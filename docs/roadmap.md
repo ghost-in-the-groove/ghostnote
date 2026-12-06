@@ -1290,7 +1290,7 @@ section 6).
   - [x] Each package's provenance attested by the workflow that builds it,
         verified by the release rehearsal, and how to verify it in
         `SECURITY.md` (SEC-15, ADR-0281)
-- [ ] FluidSynth's overlay on 2.6.3, refusing SF3 samples that are not Ogg,
+- [x] FluidSynth's overlay on 2.6.3, refusing SF3 samples that are not Ogg,
       with a check that says when it falls behind vcpkg's port (SEC-13)
 - [ ] The update dialog's links built, not taken: the release page from the
       repository and the version, the commit checked, the builds of `main`

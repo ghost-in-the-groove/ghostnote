@@ -70,5 +70,14 @@ class SharedPackageLookup(unittest.TestCase):
                                  mac_sfz / "FreePats Clean Guitar.sfz")
 
 
+class OverlaysCommandTest(unittest.TestCase):
+    def test_cmd_overlays_invokes_verify_vcpkg_overlays(self) -> None:
+        with mock.patch("ghostnote.run", return_value=0) as run_mock:
+            code = ghostnote.cmd_overlays(argparse.Namespace())
+        self.assertEqual(code, 0)
+        cmd = run_mock.call_args[0][0]
+        self.assertEqual(Path(cmd[1]).name, "verify_vcpkg_overlays.py")
+
+
 if __name__ == "__main__":
     unittest.main()

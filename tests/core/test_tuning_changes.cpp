@@ -248,7 +248,7 @@ TEST_CASE("Removing measures keeps the tuning in force after them", "[core][tuni
         CHECK(doc.song() == before);
     }
     SECTION("at the start the effective tuning becomes the starting tuning") {
-        for (const std::size_t count : {2, 3}) {
+        for (const std::size_t count : {std::size_t{2}, std::size_t{3}}) {
             doc.execute(std::make_unique<RemoveMeasures>(0, count));
             const Staff& staff = staffOf(doc.song());
             CHECK(staff.tuning() == kDropD);

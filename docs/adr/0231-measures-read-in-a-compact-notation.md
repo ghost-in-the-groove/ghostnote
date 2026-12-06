@@ -31,6 +31,10 @@ Finding a note, a technique or an issue meant reading the whole song.
    empties it. Run on a song with the same tracks and as many measures, the
    lines `read` prints give back the measures read: their headers, the
    tracks' mix changes and every staff's content.
+   A tuning mark changes the effective tuning through the next mark. Following
+   notes keep their pitches and find new positions in the same undo step, as
+   when changing the tuning at the caret (ADR-0201). The first measure sets the
+   staff's starting tuning. A tuning must match the staff's number of strings.
 3. **A measure in the notation**: its clef, tuning and simile changes first
    (`clef=bass`, `tuning=D2,A2,D3,G3,B3,E4`, `simile=one`), then its voices
    separated by `|`. A voice is words in order:

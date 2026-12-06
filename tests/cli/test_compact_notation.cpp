@@ -5,6 +5,7 @@
 // measures read in a song with the same tracks.
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/core/validation.hpp>
 #include <ghostnote/io/open.hpp>
 
 #include "compact_notation.hpp"
@@ -281,6 +282,57 @@ TEST_CASE("Compact notation: the write step puts the measure in as one undo step
     CHECK(doc.song().track(0).staff(0).measure(1).isEmpty());
     doc.undo();
     CHECK(doc.song().track(0).staff(0).measure(1).voices[0].beats.size() == 4);
+}
+
+TEST_CASE("Compact notation: writing a tuning preserves the pitches that follow",
+          "[cli][read][integrity]") {
+    const Song standard =
+        songOf({"add-track electric-guitar", "append-measures 5", "note 0 2 6 0 1",
+                "tuning 0 guitar-half-step-down from 3 frets", "note 0 4 6 0 1"});
+    Document doc(standard);
+    StepState state;
+    const auto staff = [&]() -> const Staff& {
+        return doc.song().track(0).staff(0);
+    };
+    const auto note = [&]() -> const Note& {
+        return staff().measure(2).voices[0].beats[0].notes[0];
+    };
+    runStep(doc, "write 0 1 tuning=D2,A2,D3,G3,B3,E4 1 6:0", state);
+    CHECK(note().pitch == Pitch::fromMidi(40));
+    CHECK(note().position == FretPosition{.string = 6, .fret = 2});
+    CHECK(staff().sharedMeasure(4).shares(standard.track(0).staff(0).sharedMeasure(4)));
+    CHECK(validate(doc.song()).empty());
+    const Song dropD = doc.song();
+    doc.undo();
+    CHECK(doc.song() == standard);
+    doc.redo();
+    CHECK(doc.song() == dropD);
+    runStep(doc, "write 0 1", state);
+    CHECK(doc.song() == standard);
+}
+
+TEST_CASE("Compact notation: invalid or unplayable tuning changes are atomic",
+          "[cli][read][integrity]") {
+    const Song song = songOf(
+        {"add-track electric-guitar", "add-track piano", "append-measures 3", "note 0 2 6 0 1"});
+    Document doc(song);
+    StepState state;
+    for (const std::string_view step :
+         {"write 0 1 tuning=E2,A2", "write 1 1 tuning=D2,A2,D3,G3,B3,E4",
+          "write 0 1 tuning=F2,A2,D3,G3,B3,E4"}) {
+        CAPTURE(step);
+        CHECK_THROWS(runStep(doc, step, state));
+        CHECK(doc.song() == song);
+        CHECK_FALSE(doc.canUndo());
+    }
+
+    runStep(doc, "write 0 0 tuning=D2,A2,D3,G3,B3,E4 1 6:0", state);
+    const Staff& staff = doc.song().track(0).staff(0);
+    CHECK(staff.tuning() == Tuning::preset("guitar-drop-d"));
+    CHECK_FALSE(staff.measure(0).tuning);
+    CHECK(validate(doc.song()).empty());
+    doc.undo();
+    CHECK(doc.song() == song);
 }
 
 TEST_CASE("Compact notation: a malformed measure names the word and what it takes", "[cli][read]") {

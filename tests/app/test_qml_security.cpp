@@ -25,6 +25,24 @@ using ghostnote::app::QmlNetworkAccessManagerFactory;
 
 namespace {
 
+struct ProbeServer {
+    QTcpServer server;
+    int connections = 0;
+
+    void start() {
+        REQUIRE(server.listen(QHostAddress::LocalHost));
+        QObject::connect(&server, &QTcpServer::newConnection, &server, [this] {
+            ++connections;
+            while (QTcpSocket* socket = server.nextPendingConnection()) {
+                socket->disconnectFromHost();
+                socket->deleteLater();
+            }
+        });
+    }
+
+    quint16 port() const { return server.serverPort(); }
+};
+
 bool waitFor(const std::function<bool()>& done, int timeoutMs = 3000) {
     QElapsedTimer clock;
     clock.start();
@@ -38,19 +56,11 @@ bool waitFor(const std::function<bool()>& done, int timeoutMs = 3000) {
 
 TEST_CASE("QML security: plain text renders markup literally without fetching images",
           "[app][security]") {
-    QTcpServer server;
-    REQUIRE(server.listen(QHostAddress::LocalHost));
-    int connections = 0;
-    QObject::connect(&server, &QTcpServer::newConnection, &server, [&server, &connections] {
-        ++connections;
-        while (QTcpSocket* socket = server.nextPendingConnection()) {
-            socket->disconnectFromHost();
-            socket->deleteLater();
-        }
-    });
-
-    const QString markup = QStringLiteral("Title <img src=\"http://127.0.0.1:%1/probe.png\">")
-                               .arg(server.serverPort());
+    ProbeServer baselineServer;
+    baselineServer.start();
+    const QString baselineMarkup =
+        QStringLiteral("Title <img src=\"http://127.0.0.1:%1/probe.png\">")
+            .arg(baselineServer.port());
 
     // Baseline: AutoText in QML attempts to fetch the image over HTTP.
     {
@@ -69,12 +79,18 @@ Text {
         std::unique_ptr<QQuickItem> item(qobject_cast<QQuickItem*>(component.create()));
         REQUIRE(item != nullptr);
         item->setParentItem(window.contentItem());
-        item->setProperty("text", markup);
+        item->setProperty("text", baselineMarkup);
         window.show();
-        CHECK(waitFor([&connections] { return connections > 0; }));
+        CHECK(waitFor([&baselineServer] { return baselineServer.connections > 0; }));
     }
 
-    connections = 0;
+    // Open plainServer before closing baselineServer so the OS cannot reuse the same port.
+    ProbeServer plainServer;
+    plainServer.start();
+    baselineServer.server.close();
+
+    const QString plainMarkup =
+        QStringLiteral("Title <img src=\"http://127.0.0.1:%1/probe.png\">").arg(plainServer.port());
 
     // PlainText renders the markup literally and makes zero network requests.
     {
@@ -97,28 +113,20 @@ Text {
         std::unique_ptr<QQuickItem> item(qobject_cast<QQuickItem*>(component.create()));
         REQUIRE(item != nullptr);
         item->setParentItem(window.contentItem());
-        item->setProperty("text", markup);
+        item->setProperty("text", plainMarkup);
         window.show();
         waitFor([] { return false; }, 150);
-        CHECK(item->property("text").toString() == markup);
+        CHECK(item->property("text").toString() == plainMarkup);
         CHECK(item->property("textFormat").toInt() == 0);
-        CHECK(connections == 0);
+        CHECK(plainServer.connections == 0);
         CHECK(factory.blockedCount() == 0);
     }
 }
 
 TEST_CASE("QML security: QmlNetworkAccessManagerFactory allows qrc and blocks all other hosts",
           "[app][security]") {
-    QTcpServer server;
-    REQUIRE(server.listen(QHostAddress::LocalHost));
-    int connections = 0;
-    QObject::connect(&server, &QTcpServer::newConnection, &server, [&server, &connections] {
-        ++connections;
-        while (QTcpSocket* socket = server.nextPendingConnection()) {
-            socket->disconnectFromHost();
-            socket->deleteLater();
-        }
-    });
+    ProbeServer probe;
+    probe.start();
 
     QQmlEngine engine;
     QmlNetworkAccessManagerFactory factory;
@@ -129,7 +137,7 @@ TEST_CASE("QML security: QmlNetworkAccessManagerFactory allows qrc and blocks al
 
     // Non-qrc URLs (HTTP, HTTPS, UNC/file share, local file) are blocked.
     for (const QUrl& blocked : {
-             QUrl(QStringLiteral("http://127.0.0.1:%1/probe.png").arg(server.serverPort())),
+             QUrl(QStringLiteral("http://127.0.0.1:%1/probe.png").arg(probe.port())),
              QUrl(QStringLiteral("https://example.com/probe.png")),
              QUrl(QStringLiteral("file://fileserver/share/probe.png")),
              QUrl(QStringLiteral("file:///C:/probe.png")),
@@ -140,7 +148,7 @@ TEST_CASE("QML security: QmlNetworkAccessManagerFactory allows qrc and blocks al
         CHECK(reply->error() == QNetworkReply::ContentAccessDenied);
     }
     CHECK(factory.blockedCount() == 4);
-    CHECK(connections == 0);
+    CHECK(probe.connections == 0);
 
     // Local Qt resources (qrc:) remain allowed.
     {
@@ -172,10 +180,10 @@ Text {
         item->setParentItem(window.contentItem());
         item->setProperty(
             "text",
-            QStringLiteral("<img src=\"http://127.0.0.1:%1/probe.png\">").arg(server.serverPort()));
+            QStringLiteral("<img src=\"http://127.0.0.1:%1/probe.png\">").arg(probe.port()));
         window.show();
         CHECK(waitFor([&factory] { return factory.blockedCount() >= 5; }));
-        CHECK(connections == 0);
+        CHECK(probe.connections == 0);
         CHECK(factory.blockedCount() >= 5);
     }
 }

@@ -50,7 +50,11 @@ match.
 Changes live in the measures, so inserting and undoing measures carry them.
 Removing measures keeps what is in force after them: the last change removed
 moves to the first measure after the gap, unless that measure has its own or
-the tuning there would not change. Pasting keeps the tuning in force where the
+the tuning there would not change. When removing initial measures, the tuning
+in force at the first remaining measure becomes the staff's starting tuning.
+The native reader also accepts files written by older versions with a tuning
+change at measure zero and moves it into the staff's starting tuning.
+Pasting keeps the tuning in force where the
 music lands: the pasted notes find strings when it differs from the copied
 music's, and a measure pasted over keeps its own change.
 

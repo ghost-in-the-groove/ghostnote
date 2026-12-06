@@ -1351,8 +1351,8 @@ private:
         });
     }
 
-    // The measures that retune the staff's strings (ADR-0201): after the
-    // first, to as many strings as the staff's tuning has.
+    // Retunings have as many strings as the staff's tuning (ADR-0201).
+    // Older versions could put a change at zero when deleting the start.
     void readTunings(yyjson_val* staffJson, Staff& staff, std::size_t measureCount) {
         yyjson_val* tunings = optionalArray(staffJson, "tunings");
         if (tunings == nullptr) {
@@ -1366,18 +1366,19 @@ private:
             if (!yyjson_is_obj(change)) {
                 fail("expected an object");
             }
-            if (measureCount < 2) {
-                fail("no measure after the first to change the tuning");
-            }
             const auto m = static_cast<std::size_t>(
-                integer(change, "measure", 1, static_cast<std::int64_t>(measureCount) - 1));
+                integer(change, "measure", 0, static_cast<std::int64_t>(measureCount) - 1));
             const Tuning tuning = parsed<Tuning>(change, "tuning", Tuning::parse, "a tuning");
             if (tuning.stringCount() != staff.tuning()->stringCount()) {
                 Scope inner(*this, "tuning");
                 fail(std::format("{} strings, but the staff has {}", tuning.stringCount(),
                                  staff.tuning()->stringCount()));
             }
-            staff.measure(m).tuning = SharedOptional<Tuning>(tuning);
+            if (m == 0) {
+                staff.setTuning(tuning, staff.capo());
+            } else {
+                staff.measure(m).tuning = SharedOptional<Tuning>(tuning);
+            }
         });
     }
 

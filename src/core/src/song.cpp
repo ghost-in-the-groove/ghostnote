@@ -17,12 +17,15 @@
 #include <stdexcept>
 #include <string>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 namespace ghostnote::core {
 
 namespace {
+
+static_assert(std::is_nothrow_move_assignable_v<MeasureHeader>);
 
 // Seconds from the start of the song to `target` whole notes into it at its
 // written tempos, fermatas aside. From one tempo to the next the speed holds,
@@ -116,6 +119,18 @@ MeasureLayouts withRemoved(const MeasureLayouts& layouts, std::size_t at, std::s
     return normalised(std::move(next));
 }
 
+bool loopBefore(const NamedLoop& a, const NamedLoop& b) noexcept {
+    return std::tie(a.first, a.last, a.name) < std::tie(b.first, b.last, b.name);
+}
+
+void reserveMeasures(std::vector<SharedValue<Measure>>& measures, std::size_t size) {
+    if (size > measures.capacity()) {
+        const std::size_t extra =
+            std::min(measures.capacity() / 2, measures.max_size() - measures.capacity());
+        measures.reserve(std::max(size, measures.capacity() + extra));
+    }
+}
+
 } // namespace
 
 // ---- Staff ----------------------------------------------------------------
@@ -149,25 +164,6 @@ const SharedValue<Measure>& Staff::sharedMeasure(std::size_t index) const {
 
 void Staff::swapMeasure(std::size_t index, SharedValue<Measure>& other) {
     std::swap(checkedAt(measures_, index, "Staff: no such measure"), other);
-}
-
-void Staff::keepTuningAfter(std::size_t at, std::size_t count) {
-    if (!tuning_ || at + count >= measures_.size()) {
-        return;
-    }
-    const SharedOptional<Tuning>* last = nullptr;
-    for (std::size_t m = at; m < at + count; ++m) {
-        if (const SharedOptional<Tuning>& tuning = measures_[m].get().tuning) {
-            last = &tuning;
-        }
-    }
-    if (last == nullptr || measures_[at + count].get().tuning) {
-        return;
-    }
-    const Tuning& before = at == 0 ? *tuning_ : *tuningAt(at - 1);
-    if (**last != before) {
-        measures_[at + count].edit().tuning = *last;
-    }
 }
 
 Clef Staff::clefAt(std::size_t m) const {
@@ -390,20 +386,47 @@ const Track& Song::track(std::size_t index) const {
 }
 
 void Song::insertMeasures(std::size_t at, std::size_t count) {
-    if (at > headers_.size()) {
+    const std::size_t oldSize = headers_.size();
+    if (at > oldSize) {
         throw std::out_of_range("Song: insert position past the end");
     }
+    if (count == 0) {
+        return;
+    }
+    if (count > headers_.max_size() - oldSize) {
+        throw std::length_error("Song: too many measures");
+    }
+    const std::size_t size = oldSize + count;
     const auto offset = static_cast<std::ptrdiff_t>(at);
     const MeasureHeader header = headers_.empty() ? MeasureHeader{}
                                  : at > 0         ? headers_[at - 1].continuation()
                                                   : headers_.front().continuation();
-    headers_.insert(headers_.begin() + offset, count, header);
     const SharedValue<Measure> empty;
+    // Prepare the layouts and staff capacity before changing any measure count.
+    MeasureLayouts songLayout = withInserted(layouts_, at, count);
+    std::vector<std::pair<MeasureLayouts*, MeasureLayouts>> trackLayouts;
+    for (auto& track : tracks_) {
+        if (track.layouts_) {
+            trackLayouts.emplace_back(&track.layouts_, withInserted(track.layouts_, at, count));
+        }
+        for (auto& staff : track.staves_) {
+            reserveMeasures(staff.measures_, size);
+        }
+    }
+    if (at == oldSize) {
+        headers_.resize(size, header);
+    } else {
+        // Moving and assigning headers cannot allocate; constructing them can.
+        std::vector<MeasureHeader> inserted(count, header);
+        headers_.resize(size);
+        std::move_backward(headers_.begin() + offset,
+                           headers_.begin() + static_cast<std::ptrdiff_t>(oldSize), headers_.end());
+        std::move(inserted.begin(), inserted.end(), headers_.begin() + offset);
+    }
     for (auto& track : tracks_) {
         for (auto& staff : track.staves_) {
             staff.measures_.insert(staff.measures_.begin() + offset, count, empty);
         }
-        track.layouts_ = withInserted(track.layouts_, at, count);
         // Mix changes move with their measures (ADR-0191).
         for (MixChange& change : track.mixChanges_) {
             if (change.measure >= at) {
@@ -411,7 +434,10 @@ void Song::insertMeasures(std::size_t at, std::size_t count) {
             }
         }
     }
-    layouts_ = withInserted(layouts_, at, count);
+    for (auto& [target, layout] : trackLayouts) {
+        *target = std::move(layout);
+    }
+    layouts_ = std::move(songLayout);
     for (NamedLoop& loop : loops_) {
         loop.first += loop.first >= at ? count : 0;
         loop.last += loop.last >= at ? count : 0;
@@ -419,32 +445,96 @@ void Song::insertMeasures(std::size_t at, std::size_t count) {
 }
 
 void Song::removeMeasures(std::size_t at, std::size_t count) {
+    removeMeasures(at, count, {});
+}
+
+void Song::removeMeasures(std::size_t at, std::size_t count, std::span<MeasureHeader> removed) {
     if (at > headers_.size() || count > headers_.size() - at) {
         throw std::out_of_range("Song: measure range outside the song");
     }
+    if (count == 0) {
+        return;
+    }
+    const std::size_t end = at + count;
+    struct TuningAfterGap {
+        Staff* staff;
+        std::optional<Tuning> initial{};
+        std::optional<SharedValue<Measure>> measure{};
+    };
+    MeasureLayouts songLayout = withRemoved(layouts_, at, count);
+    std::vector<std::pair<MeasureLayouts*, MeasureLayouts>> trackLayouts;
+    std::vector<TuningAfterGap> tunings;
+    for (auto& track : tracks_) {
+        if (track.layouts_) {
+            trackLayouts.emplace_back(&track.layouts_, withRemoved(track.layouts_, at, count));
+        }
+        for (auto& staff : track.staves_) {
+            if (!staff.tuning_ || end == headers_.size()) {
+                continue;
+            }
+            const auto& explicitTuning = staff.measures_[end].get().tuning;
+            if (at == 0) {
+                const Tuning& initial = *staff.tuningAt(end);
+                if (explicitTuning || initial != *staff.tuning_) {
+                    std::optional<SharedValue<Measure>> measure;
+                    if (explicitTuning) {
+                        measure = staff.measures_[end];
+                        measure->edit().tuning.reset();
+                    }
+                    tunings.push_back(
+                        {.staff = &staff, .initial = initial, .measure = std::move(measure)});
+                }
+            } else if (!explicitTuning) {
+                for (std::size_t m = end; m-- > at;) {
+                    const auto& tuning = staff.measures_[m].get().tuning;
+                    if (!tuning) {
+                        continue;
+                    }
+                    if (*tuning != *staff.tuningAt(at - 1)) {
+                        SharedValue<Measure> measure = staff.measures_[end];
+                        measure.edit().tuning = tuning;
+                        tunings.push_back({.staff = &staff, .measure = std::move(measure)});
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    // From here on, only move, erase and update the prepared values.
+    for (auto& tuning : tunings) {
+        if (tuning.initial) {
+            tuning.staff->tuning_ = *tuning.initial;
+        }
+        if (tuning.measure) {
+            tuning.staff->measures_[end] = std::move(*tuning.measure);
+        }
+    }
     const auto first = static_cast<std::ptrdiff_t>(at);
-    const auto last = static_cast<std::ptrdiff_t>(at + count);
+    const auto last = static_cast<std::ptrdiff_t>(end);
+    if (!removed.empty()) {
+        std::move(headers_.begin() + first, headers_.begin() + last, removed.begin());
+    }
     headers_.erase(headers_.begin() + first, headers_.begin() + last);
     for (auto& track : tracks_) {
         for (auto& staff : track.staves_) {
-            staff.keepTuningAfter(at, count);
             staff.measures_.erase(staff.measures_.begin() + first, staff.measures_.begin() + last);
         }
-        track.layouts_ = withRemoved(track.layouts_, at, count);
         // Those in the measures removed go with them (ADR-0191).
         std::erase_if(track.mixChanges_, [&](const MixChange& change) {
-            return change.measure >= at && change.measure < at + count;
+            return change.measure >= at && change.measure < end;
         });
         for (MixChange& change : track.mixChanges_) {
-            if (change.measure >= at + count) {
+            if (change.measure >= end) {
                 change.measure -= count;
             }
         }
     }
-    layouts_ = withRemoved(layouts_, at, count);
+    for (auto& [target, layout] : trackLayouts) {
+        *target = std::move(layout);
+    }
+    layouts_ = std::move(songLayout);
     // A loop keeps what is left of it: its measures before the gap, then
     // those after it; with none left it goes.
-    const std::size_t end = at + count;
     std::erase_if(loops_,
                   [&](const NamedLoop& loop) { return loop.first >= at && loop.last < end; });
     for (NamedLoop& loop : loops_) {
@@ -454,6 +544,7 @@ void Song::removeMeasures(std::size_t at, std::size_t count) {
         loop.first = loop.first < at ? loop.first : std::max(loop.first, end) - count;
         loop.last = loop.last >= end ? loop.last - count : at - 1;
     }
+    std::ranges::sort(loops_, loopBefore);
 }
 
 void Song::setLoops(std::vector<NamedLoop> loops) {
@@ -466,9 +557,7 @@ void Song::setLoops(std::vector<NamedLoop> loops) {
                 std::format("Song: loop \"{}\" is not measures inside the song", loop.name));
         }
     }
-    std::ranges::sort(loops, [](const NamedLoop& a, const NamedLoop& b) {
-        return std::tie(a.first, a.last, a.name) < std::tie(b.first, b.last, b.name);
-    });
+    std::ranges::sort(loops, loopBefore);
     for (std::size_t i = 0; i < loops.size(); ++i) {
         for (std::size_t j = i + 1; j < loops.size(); ++j) {
             if (loops[i].name == loops[j].name) {

@@ -23,13 +23,15 @@ namespace ghostnote::core {
 
 namespace {
 
-// Whether measures [at, at + count) of a fretted staff change its tuning.
-bool removesTuningChange(const Song& song, std::size_t at, std::size_t count) {
+// Whether deletion can carry a tuning to the first measure after the gap.
+// When deleting the start, that measure's own marker becomes the base tuning.
+bool removesTuningChange(const Song& song, std::size_t at, std::size_t end) {
+    const std::size_t stop = end + (at == 0 ? 1 : 0);
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         const Track& track = song.track(t);
         for (std::size_t s = 0; s < track.staffCount(); ++s) {
             const Staff& staff = track.staff(s);
-            for (std::size_t m = at; staff.tuning() && m < at + count; ++m) {
+            for (std::size_t m = at; staff.tuning() && m < stop; ++m) {
                 if (staff.measure(m).tuning) {
                     return true;
                 }
@@ -58,57 +60,61 @@ void RemoveMeasures::apply(Song& song) {
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         staves += song.track(t).staffCount();
     }
-    // Allocate before moving anything out, so nothing can fail half-way.
-    headers_.reserve(count_);
-    measures_.reserve(staves * count_);
-    layouts_.reserve(song.trackCount() + 1);
-    layouts_.push_back(song.measureLayouts(LayoutScope::song()));
+    // Keep the command's saved state local until the removal succeeds. A redo
+    // that fails while preparing it can then be attempted again.
+    std::vector<MeasureHeader> headers(count_);
+    std::vector<SharedValue<Measure>> measures;
+    std::vector<MeasureLayouts> layouts;
+    std::vector<std::vector<MixChange>> mixChanges;
+    measures.reserve(staves * count_);
+    layouts.reserve(song.trackCount() + 1);
+    mixChanges.reserve(song.trackCount());
+    layouts.push_back(song.measureLayouts(LayoutScope::song()));
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
-        layouts_.push_back(song.measureLayouts(LayoutScope::ofTrack(t)));
+        layouts.push_back(song.measureLayouts(LayoutScope::ofTrack(t)));
+        mixChanges.push_back(song.track(t).mixChanges());
     }
-    mixChanges_.reserve(song.trackCount());
-    for (std::size_t t = 0; t < song.trackCount(); ++t) {
-        mixChanges_.push_back(song.track(t).mixChanges());
-    }
-    loops_ = song.loops();
+    std::vector<NamedLoop> loops = song.loops();
     // A tuning change removed may move onto the measure after the gap
     // (ADR-0201): that measure as it was, for undo, where one can.
     std::vector<Carried> after;
-    if (at_ + count_ < total && removesTuningChange(song, at_, count_)) {
+    if (count_ > 0 && at_ + count_ < total && removesTuningChange(song, at_, at_ + count_)) {
         after.reserve(staves);
-        carried_.reserve(staves);
         for (std::size_t t = 0; t < song.trackCount(); ++t) {
             const Track& track = std::as_const(song).track(t);
             for (std::size_t s = 0; s < track.staffCount(); ++s) {
-                after.push_back(Carried{
-                    .track = t, .staff = s, .measure = track.staff(s).sharedMeasure(at_ + count_)});
+                const Staff& staff = track.staff(s);
+                if (staff.isFretted()) {
+                    after.push_back(Carried{.track = t,
+                                            .staff = s,
+                                            .measure = staff.sharedMeasure(at_ + count_),
+                                            .initial = staff.tuning()});
+                }
             }
         }
     }
 
-    for (std::size_t m = at_; m < at_ + count_; ++m) {
-        headers_.push_back(std::move(song.measureHeader(m)));
-    }
     // The measures are kept as the song shares them: no copy, even while a
     // copy of the song holds them too.
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         const Track& track = std::as_const(song).track(t);
         for (std::size_t s = 0; s < track.staffCount(); ++s) {
             for (std::size_t m = at_; m < at_ + count_; ++m) {
-                measures_.push_back(track.staff(s).sharedMeasure(m));
+                measures.push_back(track.staff(s).sharedMeasure(m));
             }
         }
     }
-    song.removeMeasures(at_, count_);
-    for (Carried& kept : after) {
-        if (!std::as_const(song)
-                 .track(kept.track)
-                 .staff(kept.staff)
-                 .sharedMeasure(at_)
-                 .shares(kept.measure)) {
-            carried_.push_back(std::move(kept));
-        }
-    }
+    song.removeMeasures(at_, count_, headers);
+    std::erase_if(after, [&](const Carried& kept) {
+        const Staff& staff = std::as_const(song).track(kept.track).staff(kept.staff);
+        return staff.sharedMeasure(at_).shares(kept.measure) && staff.tuning() == kept.initial;
+    });
+    headers_ = std::move(headers);
+    measures_ = std::move(measures);
+    layouts_ = std::move(layouts);
+    mixChanges_ = std::move(mixChanges);
+    loops_ = std::move(loops);
+    carried_ = std::move(after);
 }
 
 void RemoveMeasures::revert(Song& song) {
@@ -125,17 +131,19 @@ void RemoveMeasures::revert(Song& song) {
             }
         }
     }
-    // As they were before: the insertion gave them default entries.
-    song.setMeasureLayouts(LayoutScope::song(), std::move(layouts_[0]));
+    // Restore the exact values captured at removal. All allocation is in
+    // insertMeasures(), before the song or this command changes.
+    song.layouts_ = std::move(layouts_[0]);
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
-        song.setMeasureLayouts(LayoutScope::ofTrack(t), std::move(layouts_[t + 1]));
+        Track& track = song.track(t);
+        track.layouts_ = std::move(layouts_[t + 1]);
+        track.mixChanges_ = std::move(mixChanges_[t]);
     }
-    for (std::size_t t = 0; t < song.trackCount(); ++t) {
-        song.setMixChanges(t, std::move(mixChanges_[t]));
-    }
-    song.setLoops(std::move(loops_));
+    song.loops_ = std::move(loops_);
     for (Carried& kept : carried_) {
-        song.track(kept.track).staff(kept.staff).swapMeasure(at_ + count_, kept.measure);
+        Staff& staff = song.track(kept.track).staff(kept.staff);
+        staff.setTuning(kept.initial, staff.capo());
+        staff.swapMeasure(at_ + count_, kept.measure);
     }
     carried_.clear();
     headers_.clear();

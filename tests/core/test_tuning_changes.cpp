@@ -247,6 +247,21 @@ TEST_CASE("Removing measures keeps the tuning in force after them", "[core][tuni
         doc.undo();
         CHECK(doc.song() == before);
     }
+    SECTION("at the start the effective tuning becomes the starting tuning") {
+        for (const std::size_t count : {2, 3}) {
+            doc.execute(std::make_unique<RemoveMeasures>(0, count));
+            const Staff& staff = staffOf(doc.song());
+            CHECK(staff.tuning() == kDropD);
+            CHECK_FALSE(staff.measure(0).tuning);
+            CHECK(validate(doc.song()).empty());
+            const Song after = doc.song();
+            doc.undo();
+            CHECK(doc.song() == before);
+            doc.redo();
+            CHECK(doc.song() == after);
+            doc.undo();
+        }
+    }
 }
 
 TEST_CASE("Edits at the caret play frets under the tuning in force", "[core][tuning]") {

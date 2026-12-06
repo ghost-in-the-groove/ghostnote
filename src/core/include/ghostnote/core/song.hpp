@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -90,12 +91,6 @@ public:
 
 private:
     friend class Song;
-
-    // Before measures [at, at + count) go: the last tuning change among them
-    // moves to the measure after them, so the tuning in force there stays
-    // (ADR-0201), unless that measure has its own or the tuning before the
-    // gap is the same.
-    void keepTuningAfter(std::size_t at, std::size_t count);
 
     Clef clef_;
     std::optional<Tuning> tuning_;
@@ -206,6 +201,7 @@ public:
 
 private:
     friend class Song;
+    friend class RemoveMeasures;
 
     std::string name_;
     Instrument instrument_;
@@ -632,6 +628,11 @@ public:
     friend bool operator==(const Song&, const Song&) = default;
 
 private:
+    friend class RemoveMeasures;
+
+    // The command supplies one slot per removed header, so those values can
+    // move into history once there is nothing left to allocate.
+    void removeMeasures(std::size_t at, std::size_t count, std::span<MeasureHeader> removed);
     void checkPosition(std::size_t measure, const Fraction& offset) const;
 
     [[nodiscard]] MeasureLayouts& layoutsOf(LayoutScope scope);

@@ -58,6 +58,7 @@ private:
         std::size_t track = 0;
         std::size_t staff = 0;
         SharedValue<Measure> measure;
+        std::optional<Tuning> initial;
     };
     std::vector<Carried> carried_;
 };

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <exception>
 #include <format>
@@ -170,6 +171,26 @@ struct TemporaryPaths {
     std::filesystem::path part;
     std::filesystem::path scratch;
 };
+
+// Renames `from` over `to`. On Windows a file being replaced, or open
+// without leave to be deleted (another export renaming onto it at the same
+// moment, a virus scanner, a player), refuses the rename for a moment: it is
+// tried again for up to kRenameWait before giving up.
+std::error_code renameOver(const std::filesystem::path& from, const std::filesystem::path& to) {
+    std::error_code error;
+    std::filesystem::rename(from, to, error);
+#if defined(_WIN32)
+    constexpr auto kRenameWait = std::chrono::seconds(2);
+    constexpr auto kLookAgain = std::chrono::milliseconds(10);
+    const auto until = std::chrono::steady_clock::now() + kRenameWait;
+    while (error == std::errc::permission_denied && std::chrono::steady_clock::now() < until) {
+        std::this_thread::sleep_for(kLookAgain);
+        error.clear();
+        std::filesystem::rename(from, to, error);
+    }
+#endif
+    return error;
+}
 
 void removeQuietly(const std::filesystem::path& path) {
     std::error_code ignored;
@@ -546,9 +567,7 @@ std::expected<bool, std::string> exportAudio(const core::Song& song, const Seque
         for (std::size_t i = 0; i < files.size(); ++i) {
             if (!files[i].path.empty()) {
                 const std::filesystem::path& part = temporaries[i].part;
-                std::error_code error;
-                std::filesystem::rename(part, files[i].path, error);
-                if (error) {
+                if (const std::error_code error = renameOver(part, files[i].path)) {
                     return std::unexpected("cannot write " + files[i].path.string() + ": " +
                                            error.message());
                 }

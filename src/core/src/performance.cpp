@@ -110,6 +110,7 @@ void addVoice(const Song& song, const std::vector<Fraction>& starts, std::size_t
     const Staff& staff = song.track(t).staff(s);
     std::vector<OpenNote> open;
     std::vector<OpenNote> next;
+    Fraction position;
     for (std::size_t m = 0; m < staff.measureCount(); ++m) {
         // A measure repeat sounds the music of the measure it repeats.
         const Voice& voice = staff.measure(repeatSource(song, staff, m)).voices[v];
@@ -117,7 +118,10 @@ void addVoice(const Song& song, const std::vector<Fraction>& starts, std::size_t
             open.clear(); // a measure rest
             continue;
         }
-        Fraction position = starts[m];
+        if (!open.empty() && position != starts[m]) {
+            open.clear();
+        }
+        position = starts[m];
         // Of the beat before in the measure, 0 for none: grace notes borrow no
         // time from the measure before, which repeats and jumps do not always
         // play before this one.

@@ -5,6 +5,7 @@
 #include <ghostnote/core/chord_name.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/tuning.hpp>
 #include <ghostnote/core/version.hpp>
 #include <ghostnote/io/musicxml.hpp>
 
@@ -21,8 +22,10 @@
 #include <cstdint>
 #include <cstdlib>
 #include <format>
+#include <iterator>
 #include <numeric>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -2332,19 +2335,47 @@ std::string lowercase(std::string text) {
     return text;
 }
 
+// A repeat whose pitches cannot all be placed still exports as written music.
+// Drop only the positions that would contradict its sounding pitches.
+void dropInconsistentFrets(Measure& measure, const Tuning& tuning, int capo) {
+    const auto drop = [&](Note& note) {
+        if (const auto& pos = note.position;
+            pos && (pos->string < 1 || pos->string > tuning.stringCount() || pos->fret < 0 ||
+                    capo + pos->fret > Tuning::kMaxFret ||
+                    tuning.openString(pos->string).midiNumber() + capo + pos->fret !=
+                        note.pitch.midiNumber())) {
+            note.position.reset();
+        }
+    };
+    for (Voice& voice : measure.voices) {
+        for (Beat& beat : voice.beats) {
+            std::ranges::for_each(beat.notes, drop);
+            for (Grace& grace : beat.graces) {
+                std::ranges::for_each(grace.notes, drop);
+            }
+        }
+    }
+}
+
 } // namespace
 
 /// The song as MusicXML writes it (ADR-0102): each measure repeat that
 /// counts holds the music it plays, written out under its sign; one that does
 /// not count goes, with a warning. Empty when the song has no signs.
 std::optional<Song> writtenOut(const Song& song, Warnings& warnings) {
+    using TuningMark = std::pair<std::size_t, const Tuning*>;
     std::optional<Song> written;
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         const Track& track = song.track(t);
         for (std::size_t s = 0; s < track.staffCount(); ++s) {
             const Staff& staff = track.staff(s);
+            std::vector<TuningMark> tuningChanges;
             for (std::size_t m = 0; m < staff.measureCount(); ++m) {
-                if (staff.measure(m).repeat == MeasureRepeat::None) {
+                const Measure& original = staff.measure(m);
+                if (staff.isFretted() && original.tuning) {
+                    tuningChanges.emplace_back(m, &*original.tuning);
+                }
+                if (original.repeat == MeasureRepeat::None) {
                     continue;
                 }
                 if (!written) {
@@ -2355,8 +2386,27 @@ std::optional<Song> writtenOut(const Song& song, Warnings& warnings) {
                 if (source == m) {
                     measure.repeat = MeasureRepeat::None;
                     warnings.add(track.name(), "measure repeats that do not count dropped", m);
-                } else {
-                    measure.voices = staff.measure(source).voices;
+                    continue;
+                }
+                measure.voices = staff.measure(source).voices;
+                if (tuningChanges.empty() || tuningChanges.back().first <= source) {
+                    continue;
+                }
+                const auto afterSource =
+                    std::ranges::upper_bound(tuningChanges, source, {}, &TuningMark::first);
+                const Tuning& from = afterSource == tuningChanges.begin()
+                                         ? *staff.tuning()
+                                         : *std::prev(afterSource)->second;
+                const Tuning& to = *tuningChanges.back().second;
+                if (from != to) {
+                    try {
+                        placeWrittenFrets(measure, to, staff.capo(), m);
+                    } catch (const std::invalid_argument&) {
+                        measure.voices = staff.measure(source).voices;
+                        dropInconsistentFrets(measure, to, staff.capo());
+                        warnings.add(track.name(),
+                                     "unplayable fret positions in measure repeats dropped", m);
+                    }
                 }
             }
         }

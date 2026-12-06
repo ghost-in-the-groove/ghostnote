@@ -17,6 +17,8 @@
 
 namespace ghostnote::core {
 
+struct Measure;
+
 /// Where a note is played on a fretted instrument. `fret` is relative to the capo.
 struct FretPosition {
     std::int8_t string = 1;
@@ -115,5 +117,9 @@ private:
     std::array<Pitch, kMaxStrings> strings_{}; // unused slots stay default
     std::uint8_t count_ = 0;
 };
+
+/// Finds positions for one written measure under a new tuning, using the
+/// same rules as retuning a staff. Throws if a fretted note cannot be placed.
+void placeWrittenFrets(Measure& measure, const Tuning& tuning, int capo, std::size_t index);
 
 } // namespace ghostnote::core

@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -581,6 +582,8 @@ TEST_CASE("export choices: concurrent exports that both finish leave one file wh
         firstThread.join();
         secondThread.join();
 
+        INFO("first: " << (firstResult ? std::string("ok") : firstResult.error()));
+        INFO("second: " << (secondResult ? std::string("ok") : secondResult.error()));
         REQUIRE(firstResult.has_value());
         CHECK(*firstResult);
         REQUIRE(secondResult.has_value());
@@ -590,5 +593,35 @@ TEST_CASE("export choices: concurrent exports that both finish leave one file wh
         CHECK((std::ranges::equal(actual, refFirst) || std::ranges::equal(actual, refSecond)));
     }
 
+    std::filesystem::remove_all(where);
+}
+
+TEST_CASE("export choices: a file held open for a moment is still replaced", "[audio][export]") {
+    const Song song = band(2, Dynamic::FF);
+    const Sequence sequence(song);
+    const std::vector<float> reference = renderedInMemory(song, {.sampleRate = kRate});
+    const auto where = folder("held-open");
+    const std::filesystem::path destination = where / "song.wav";
+    std::ofstream(destination, std::ios::binary) << "an older file";
+
+    // Open as a player or a virus scanner opens it: on Windows, without leave
+    // to delete it, so that a rename over it is refused until it is closed.
+    auto reader = std::make_unique<std::ifstream>(destination, std::ios::binary);
+    REQUIRE(reader->is_open());
+    auto files = exportFiles(song, sequence, destination, false);
+    ExportProgress progress;
+    std::expected<bool, std::string> result = false;
+    std::thread exporting([&] {
+        result = exportAudio(song, sequence, {.sampleRate = kRate}, {}, files, floats, progress);
+    });
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    reader.reset();
+    exporting.join();
+
+    INFO((result ? std::string("ok") : result.error()));
+    REQUIRE(result.has_value());
+    CHECK(*result);
+    CHECK(namesIn(where) == std::vector<std::string>{"song.wav"});
+    CHECK(std::ranges::equal(samplesOf(destination), reference));
     std::filesystem::remove_all(where);
 }

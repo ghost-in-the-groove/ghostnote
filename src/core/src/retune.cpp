@@ -181,4 +181,58 @@ std::unique_ptr<Command> makeTuningChange(const Song& song, const TuningChange& 
     return std::make_unique<CommandGroup>("Change tuning", std::move(commands));
 }
 
+std::unique_ptr<Command> replaceWrittenMeasure(const Song& song, std::size_t track, std::size_t s,
+                                               std::size_t m, Measure content) {
+    const Staff& staff = song.track(track).staff(s);
+    const Measure& prior = staff.measure(m);
+    if (content.tuning &&
+        (!staff.tuning() || content.tuning->stringCount() != staff.tuning()->stringCount())) {
+        throw std::invalid_argument("Write measure: its tuning must match the staff's strings");
+    }
+    std::optional<Tuning> initial;
+    if (m == 0 && content.tuning) {
+        if (*content.tuning != *staff.tuning()) {
+            initial = *content.tuning;
+        }
+        content.tuning.reset();
+    }
+    if (!initial && content == prior) {
+        return nullptr;
+    }
+    if (!initial && (content.tuning == prior.tuning || !staff.tuning())) {
+        return std::make_unique<ReplaceMeasure>(track, s, m, std::move(content), "Write measure");
+    }
+
+    const Tuning& oldTuning = *staff.tuningAt(m);
+    const Tuning tuning = initial          ? *initial
+                          : content.tuning ? *content.tuning
+                          : m > 0          ? *staff.tuningAt(m - 1)
+                                           : *staff.tuning();
+    std::vector<std::unique_ptr<Command>> commands;
+    if (initial) {
+        commands.push_back(std::make_unique<SetStaffTuning>(track, s, tuning, staff.capo()));
+    }
+    commands.push_back(
+        std::make_unique<ReplaceMeasure>(track, s, m, std::move(content), "Write measure"));
+    if (oldTuning != tuning) {
+        detail::FollowedByVoice followed{};
+        for (std::size_t next = m + 1; next < staff.measureCount(); ++next) {
+            const Measure& old = staff.measure(next);
+            if (old.tuning) {
+                break;
+            }
+            if (old.isEmpty()) {
+                continue;
+            }
+            Measure moved = old;
+            detail::placeOnStrings(moved, tuning, staff.capo(), followed, next);
+            if (moved != old) {
+                commands.push_back(
+                    std::make_unique<ReplaceMeasure>(track, s, next, std::move(moved)));
+            }
+        }
+    }
+    return std::make_unique<CommandGroup>("Write measure", std::move(commands));
+}
+
 } // namespace ghostnote::core

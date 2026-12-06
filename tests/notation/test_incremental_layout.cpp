@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/effects.hpp>
+#include <ghostnote/core/retune.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/io/open.hpp>
 #include <ghostnote/notation/display_list.hpp>
@@ -501,4 +503,58 @@ TEST_CASE("An edit to a syllable held into later systems lays those systems out 
               layoutPages(*edited, staves, bravura(), options));
         CHECK(cache.lastReuse().laidOut < cache.lastReuse().systems);
     }
+}
+
+TEST_CASE("A tuning change invalidates later automatic tablature frets",
+          "[notation][pages][incremental][integrity]") {
+    using namespace ghostnote::core;
+    Song song;
+    song.addTrack(Track("Guitar", {}, {Staff(Clef::Treble, Tuning::standardGuitar())}));
+    song.appendMeasures(10);
+    song.track(0).staff(0).measure(7).voices[0].beats.push_back(Beat{
+        .duration = Duration(NoteValue::Whole), .notes = {Note{.pitch = Pitch::fromMidi(40)}}});
+    Document doc(std::move(song));
+    const std::size_t track = 0;
+    const auto staves = selectTracks(doc.song(), std::span(&track, 1), TrackView::Tablature);
+    const PageLayoutOptions options{.measuresPerSystem = 1, .credits = false};
+    PageLayoutCache cache;
+    const auto check = [&] {
+        CHECK(values(cache.layout(std::make_shared<const Song>(doc.song()), staves, bravura(),
+                                  options)) == layoutPages(doc.song(), staves, bravura(), options));
+    };
+    check();
+    doc.execute(makeTuningChange(doc.song(), {.track = 0,
+                                              .measure = 1,
+                                              .tuning = Tuning::preset("guitar-drop-d"),
+                                              .keep = Retune::Frets}));
+    check();
+    CHECK(cache.lastReuse().measured < doc.song().measureCount());
+    doc.undo();
+    check();
+    doc.redo();
+    check();
+}
+
+TEST_CASE("A meter edit invalidates the second half of a two-measure simile",
+          "[notation][pages][incremental][integrity]") {
+    using namespace ghostnote::core;
+    Song song = quarters(10);
+    song.measureHeader(2).timeSignature = TimeSignature(2, 2);
+    Staff& staff = song.track(0).staff(0);
+    staff.measure(2) = Measure{.repeat = MeasureRepeat::TwoFirst};
+    staff.measure(3) = Measure{.repeat = MeasureRepeat::TwoSecond};
+    Document doc(std::move(song));
+    const auto staves = everyStaff(doc.song());
+    const PageLayoutOptions options{.measuresPerSystem = 1, .credits = false};
+    PageLayoutCache cache;
+    const auto check = [&] {
+        CHECK(values(cache.layout(std::make_shared<const Song>(doc.song()), staves, bravura(),
+                                  options)) == layoutPages(doc.song(), staves, bravura(), options));
+    };
+    check();
+    doc.execute(changeTimeSignature(doc.song(), 1, TimeSignature(3, 4)));
+    check();
+    CHECK(cache.lastReuse().measured < doc.song().measureCount());
+    doc.undo();
+    check();
 }

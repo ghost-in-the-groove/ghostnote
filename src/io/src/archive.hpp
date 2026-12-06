@@ -4,6 +4,7 @@
 
 #include <ghostnote/io/result.hpp>
 
+#include "import_budget.hpp"
 #include <miniz.h>
 
 #include <chrono>
@@ -19,8 +20,8 @@
 
 namespace ghostnote::io::detail {
 
-/// Largest entry read from an archive (zip-bomb guard).
-inline constexpr std::size_t kMaxEntryBytes = std::size_t{512} * 1024 * 1024;
+/// Largest entry read from an archive by default.
+inline constexpr std::size_t kMaxEntryBytes = kDefaultImportBudget.maxEntryBytes;
 
 /// True when `bytes` start with a zip local file header ("PK\3\4").
 [[nodiscard]] bool looksLikeZip(std::span<const std::uint8_t> bytes) noexcept;
@@ -28,7 +29,8 @@ inline constexpr std::size_t kMaxEntryBytes = std::size_t{512} * 1024 * 1024;
 /// A zip archive read from memory; the bytes must outlive the reader.
 class ZipReader {
 public:
-    explicit ZipReader(std::span<const std::uint8_t> bytes);
+    explicit ZipReader(std::span<const std::uint8_t> bytes,
+                       std::size_t archiveLimit = kDefaultImportBudget.maxArchiveBytes);
     ZipReader(const ZipReader&) = delete;
     ZipReader& operator=(const ZipReader&) = delete;
     ZipReader(ZipReader&&) = delete;
@@ -39,7 +41,7 @@ public:
 
     /// The entry's content, followed by `padding` zero bytes that the string's
     /// size includes; nullopt when it is missing. Throws FormatError when it is
-    /// damaged or larger than `limit`.
+    /// damaged or when actual inflated bytes exceed `limit` or the archive budget.
     [[nodiscard]] std::optional<std::string>
     entry(const std::string& name, std::size_t limit = kMaxEntryBytes, std::size_t padding = 0);
 
@@ -48,6 +50,8 @@ public:
 
 private:
     mz_zip_archive zip_{};
+    std::size_t archiveLimit_ = kDefaultImportBudget.maxArchiveBytes;
+    std::size_t totalInflated_ = 0;
     bool ok_ = false;
 };
 
@@ -90,9 +94,12 @@ void writeFileAtomically(const std::filesystem::path& path,
                          std::span<const std::string_view> pieces,
                          std::chrono::milliseconds wait = kOtherWriterWait);
 
-/// The whole file. Errors: "cannot open the file", "cannot read the file".
+/// The whole regular file, bounded by `maxBytes`. Errors: "cannot open the file",
+/// "cannot read non-regular file", "file size (... bytes) exceeds limit of ... bytes",
+/// "cannot read the file".
 [[nodiscard]] std::expected<std::vector<std::uint8_t>, FormatError>
-readFile(const std::filesystem::path& path);
+readFile(const std::filesystem::path& path,
+         std::size_t maxBytes = kDefaultImportBudget.maxFileBytes);
 
 /// The path as UTF-8 text, for messages.
 [[nodiscard]] std::string displayPath(const std::filesystem::path& path);

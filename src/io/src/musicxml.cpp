@@ -7,6 +7,7 @@
 
 #include "archive.hpp"
 #include "chord_pool.hpp"
+#include "import_budget.hpp"
 #include "musicxml_parts.hpp"
 #include "musicxml_shared.hpp"
 #include "parallel.hpp"
@@ -480,7 +481,8 @@ ClefChange clefChange(const ClefInfo& clef, Clef own) {
 
 /// Reads the staff structure of a part before its notes: how many staves, which
 /// are tablature, tunings, transposition and the kind of instrument.
-PartLayout layoutPart(pugi::xml_node part, const PartInfo& info, Warnings& warnings) {
+PartLayout layoutPart(pugi::xml_node part, const PartInfo& info, Warnings& warnings,
+                      const detail::SharedBudget& budget) {
     int staffCount = 1;
     std::vector<std::optional<ClefInfo>> clefs;
     std::vector<std::optional<StaffDetails>> details;
@@ -494,7 +496,11 @@ PartLayout layoutPart(pugi::xml_node part, const PartInfo& info, Warnings& warni
     };
     for (pugi::xml_node measure : part.children("measure")) {
         for (pugi::xml_node attributes : measure.children("attributes")) {
-            staffCount = std::max(staffCount, attributes.child("staves").text().as_int(1));
+            const int declaredStaves = attributes.child("staves").text().as_int(1);
+            if (declaredStaves > 0) {
+                budget.checkStavesPerTrack(static_cast<std::size_t>(declaredStaves));
+            }
+            staffCount = std::max(staffCount, declaredStaves);
             for (pugi::xml_node clef : attributes.children("clef")) {
                 const int number = clef.attribute("number").as_int(1);
                 if (number >= 1 && number <= 16) {
@@ -528,6 +534,7 @@ PartLayout layoutPart(pugi::xml_node part, const PartInfo& info, Warnings& warni
         }
     }
     staffCount = std::clamp(staffCount, 1, 16);
+    budget.checkStavesPerTrack(static_cast<std::size_t>(staffCount));
     clefs.resize(static_cast<std::size_t>(staffCount));
     details.resize(static_cast<std::size_t>(staffCount));
 
@@ -1089,9 +1096,9 @@ NoteParts scanNote(pugi::xml_node note) {
 class PartReader {
 public:
     PartReader(const PartInfo& info, PartLayout layout, bool first, ScoreState& score,
-               Warnings& warnings)
+               Warnings& warnings, detail::SharedBudget& budget)
         : info_(info), layout_(std::move(layout)), first_(first), score_(score),
-          warnings_(warnings), mix_(info.mix), voiceIds_(layout_.staves.size()),
+          warnings_(warnings), budget_(budget), mix_(info.mix), voiceIds_(layout_.staves.size()),
           dynamics_(layout_.staves.size(), Dynamic::MF),
           hairpins_(layout_.staves.size(), Hairpin::None),
           ottavas_(layout_.staves.size(), Ottava::None), pedals_(layout_.staves.size(), false),
@@ -1110,11 +1117,17 @@ public:
     }
 
     void read(pugi::xml_node part) {
-        const auto measures = part.children("measure");
-        const auto count =
-            static_cast<std::size_t>(std::distance(measures.begin(), measures.end()));
+        std::size_t reserveCount = 0;
+        for ([[maybe_unused]] pugi::xml_node measure : part.children("measure")) {
+            ++reserveCount;
+            if (first_) {
+                budget_.shared().checkMeasures(reserveCount);
+            } else if (reserveCount >= score_.headers.size()) {
+                break;
+            }
+        }
         for (auto& staff : measures_) {
-            staff.reserve(count);
+            staff.reserve(reserveCount);
         }
         std::size_t index = 0;
         for (pugi::xml_node measure : part.children("measure")) {
@@ -1129,7 +1142,10 @@ public:
             endOpenJumps();
         }
         endSlurs();
+        budget_.flush();
     }
+
+    [[nodiscard]] std::size_t staffCount() const noexcept { return layout_.staves.size(); }
 
     [[nodiscard]] Track takeTrack() {
         Track track(info_.name, layout_.instrument, std::move(layout_.staves));
@@ -1350,6 +1366,9 @@ private:
             }
             score_.headers.push_back(std::move(header));
         }
+        if (first_) {
+            budget_.shared().checkMeasures(score_.headers.size());
+        }
 
         placeMix(index, measureLength);
         markTunings(index, events, time.measureLength());
@@ -1499,6 +1518,8 @@ private:
         if (onset < length && std::ranges::all_of(measure.voices, &Voice::isEmpty)) {
             if (const auto rests = splitLength(length); rests && !rests->empty()) {
                 for (const Duration& rest : *rests) {
+                    budget_.shared().checkBeatsPerVoice(measure.voices[0].beats.size() + 1);
+                    budget_.addBeats(1);
                     measure.voices[0].beats.push_back(Beat{.duration = rest});
                 }
             }
@@ -2635,11 +2656,15 @@ private:
         auto& pending = pendingGraces_;
         if (parts.chord && !pending.empty() && pending.back().staff == event->staff &&
             pending.back().tab == event->tab && pending.back().voice == event->voice) {
+            budget_.shared().checkNotesPerBeat(pending.back().grace.notes.size() + 1);
+            budget_.addNotes(1);
             pending.back().grace.notes.push_back(std::move(*event->note));
             pending.back().slurs.insert(pending.back().slurs.end(), event->slurs.begin(),
                                         event->slurs.end());
             return;
         }
+        budget_.addBeats(1);
+        budget_.addNotes(1);
         const bool before = parts.grace.attribute("slash").as_string() == "yes"sv ||
                             parts.grace.attribute("steal-time-previous");
         pending.push_back(PendingGrace{
@@ -2820,6 +2845,8 @@ private:
                 if (event.note && !lastDropped && !voice.beats.empty()) {
                     slurAt(event, event.staff, *slot, voice.beats.size() - 1, index);
                     Beat& beat = voice.beats.back();
+                    budget_.shared().checkNotesPerBeat(beat.notes.size() + 1);
+                    budget_.addNotes(1);
                     addLyrics(beat, event.lyrics);
                     addBeatEffects(beat.effects, event.beatEffects);
                     placed.push_back(Placed{.staff = event.staff,
@@ -2845,6 +2872,8 @@ private:
             if (gap > Fraction(0) && gap >= event.tolerance) {
                 if (const auto rests = restsFor(gap, event.written)) {
                     for (const Duration& rest : *rests) {
+                        budget_.shared().checkBeatsPerVoice(voice.beats.size() + 1);
+                        budget_.addBeats(1);
                         voice.beats.push_back(Beat{.duration = rest});
                     }
                     end += gap;
@@ -2868,10 +2897,13 @@ private:
                 continue;
             }
             for (std::size_t p = 0; p < pieces.size(); ++p) {
+                budget_.shared().checkBeatsPerVoice(voice.beats.size() + 1);
+                budget_.addBeats(1);
                 Beat beat{.duration = pieces[p]};
                 if (p == 0) {
                     slurAt(event, event.staff, *slot, voice.beats.size(), index);
                     beat.effects = event.beatEffects;
+                    budget_.shared().checkGracesPerBeat(event.graces.size());
                     beat.graces = std::move(event.graces);
                     if (!event.lyrics.empty()) {
                         beat.lyrics = SharedOptional(std::move(event.lyrics));
@@ -2883,6 +2915,8 @@ private:
                     }
                 }
                 if (event.note) {
+                    budget_.shared().checkNotesPerBeat(1);
+                    budget_.addNotes(1);
                     beat.notes.reserve(p == 0 ? chordSizes[e] : 1);
                     Note note = p + 1 < pieces.size() ? *event.note : std::move(*event.note);
                     if (p == 0) {
@@ -2916,7 +2950,12 @@ private:
             for (Voice& voice : built[staff].voices) {
                 const VoiceFill fill = voiceFill(voice, time);
                 if (fill == VoiceFill::Incomplete) {
+                    const std::size_t before = voice.beats.size();
                     (void)fillWithRests(voice, time);
+                    if (voice.beats.size() > before) {
+                        budget_.shared().checkBeatsPerVoice(voice.beats.size());
+                        budget_.addBeats(voice.beats.size() - before);
+                    }
                 } else if (fill == VoiceFill::Overfull) {
                     warn("voices longer than their measure kept as written", index);
                 }
@@ -3103,6 +3142,7 @@ private:
     std::vector<std::size_t> openJumps_{}; // the measures whose jump ending is inferred
     ScoreState& score_;                    // written by the first part only
     Warnings& warnings_;
+    detail::SharedBudget::Local budget_;
     TrackMix mix_;                        // at the start, from the part list and sounds
     std::vector<MixChange> mixChanges_{}; // in order of place (ADR-0191)
     int divisions_ = 1;
@@ -3233,9 +3273,12 @@ using Imported = std::expected<ImportResult, FormatError>;
 // The score `score` heads, its parts from `parts`. Nullopt when a part parsed
 // on its own does not parse: the text is then parsed whole, which says where.
 std::optional<Imported> importScore(pugi::xml_node score, const PartSource& parts,
-                                    std::size_t bytes, const MusicXmlOptions& options) {
+                                    std::size_t bytes, const MusicXmlOptions& options,
+                                    const detail::ImportBudget& budget) {
     const std::vector<PartInfo> partList = readPartList(score);
     const std::size_t count = parts.size();
+    detail::SharedBudget budgetTracker(budget, "MusicXML");
+    budgetTracker.checkTracks(count);
 
     // The first part writes the measure headers every other part reads, so it
     // goes first; the others only read the shared state and their own part,
@@ -3267,12 +3310,24 @@ std::optional<Imported> importScore(pugi::xml_node score, const PartSource& part
             part = own.document_element();
         }
         infos[i] = partInfo(partList, part, i);
-        PartLayout layout = layoutPart(part, infos[i], warnings[i]);
-        readers[i].emplace(infos[i], std::move(layout), i == 0, state, warnings[i]);
+        PartLayout layout = layoutPart(part, infos[i], warnings[i], budgetTracker);
+        if (i > 0) {
+            budgetTracker.addStaves(layout.staves.size(), state.headers.size());
+        }
+        readers[i].emplace(infos[i], std::move(layout), i == 0, state, warnings[i], budgetTracker);
         readers[i]->read(part);
     };
     if (count > 0) {
         readPart(0);
+    }
+    if (count > 0 && !unparsed.load()) {
+        budgetTracker.addStaves(readers[0]->staffCount(), state.headers.size());
+        if (count > 1) {
+            // Each remaining part carries at least one staff: fail before reading
+            // or expanding them when their minimum slots already pass the budget.
+            budgetTracker.checkTrackStaffMeasures(readers[0]->staffCount() + (count - 1),
+                                                  state.headers.size());
+        }
     }
     if (count > 1 && !unparsed.load()) {
         // Threads only for large documents (measured on the benchmark score).
@@ -3319,13 +3374,16 @@ std::optional<Imported> importScore(pugi::xml_node score, const PartSource& part
 }
 
 /// The score inside a compressed .mxl archive.
-std::expected<std::string, FormatError> mxlScore(std::span<const std::uint8_t> bytes) {
-    detail::ZipReader zip(bytes);
+std::expected<std::string, FormatError> mxlScore(std::span<const std::uint8_t> bytes,
+                                                 const detail::ImportBudget& budget) {
+    detail::ZipReader zip(bytes, budget.maxArchiveBytes);
     if (!zip.ok()) {
         return std::unexpected(FormatError{"damaged .mxl archive"});
     }
     std::string root;
-    if (const auto container = zip.entry("META-INF/container.xml", std::size_t{1} << 20)) {
+    const std::size_t containerLimit =
+        std::min<std::size_t>(std::size_t{1} << 20, budget.maxEntryBytes);
+    if (const auto container = zip.entry("META-INF/container.xml", containerLimit)) {
         pugi::xml_document document;
         if (!document.load_buffer(container->data(), container->size())) {
             return std::unexpected(FormatError{"damaged .mxl container"});
@@ -3353,7 +3411,7 @@ std::expected<std::string, FormatError> mxlScore(std::span<const std::uint8_t> b
             return std::unexpected(FormatError{"no MusicXML score in the .mxl archive"});
         }
     }
-    auto text = zip.entry(root);
+    auto text = zip.entry(root, budget.maxEntryBytes);
     if (!text) {
         return std::unexpected(FormatError{std::format("the .mxl archive has no {}", root)});
     }
@@ -3444,8 +3502,10 @@ Imported importOwnedText(std::span<char> xml, const Again& again, const MusicXml
 // The score inside an .mxl archive: once unpacked, a text the import owns.
 Imported importArchive(std::span<const std::uint8_t> bytes, const MusicXmlOptions& options) {
     try {
-        return mxlScore(bytes).and_then([&](std::string xml) {
-            return importOwnedText(chars(xml), [&bytes] { return mxlScore(bytes); }, options);
+        const detail::ImportBudget& budget = detail::kDefaultImportBudget;
+        return mxlScore(bytes, budget).and_then([&](std::string xml) {
+            return importOwnedText(
+                chars(xml), [&bytes, &budget] { return mxlScore(bytes, budget); }, options);
         });
     } catch (const FormatError& error) {
         return std::unexpected(error);
@@ -3491,7 +3551,7 @@ std::expected<ImportResult, FormatError> importDocument(const pugi::xml_document
 std::optional<Imported> readScore(pugi::xml_node root, const PartSource& parts, std::size_t bytes,
                                   const MusicXmlOptions& options) {
     try {
-        return importScore(root, parts, bytes, options);
+        return importScore(root, parts, bytes, options, detail::kDefaultImportBudget);
     } catch (const FormatError& error) {
         return Imported(std::unexpected(error));
     } catch (const std::exception& error) {
@@ -3513,11 +3573,13 @@ std::expected<ImportResult, FormatError> importMusicXmlBytes(std::span<const std
 
 std::expected<ImportResult, FormatError> importMusicXmlFile(const std::filesystem::path& path,
                                                             const MusicXmlOptions& options) {
-    return detail::readFile(path).and_then([&](std::vector<std::uint8_t> bytes) {
+    const std::size_t maxFile = detail::kDefaultImportBudget.maxFileBytes;
+    return detail::readFile(path, maxFile).and_then([&](std::vector<std::uint8_t> bytes) {
         if (detail::looksLikeZip(bytes)) {
             return importArchive(bytes, options);
         }
-        return importOwnedText(chars(bytes), [&path] { return detail::readFile(path); }, options);
+        return importOwnedText(
+            chars(bytes), [&path, maxFile] { return detail::readFile(path, maxFile); }, options);
     });
 }
 

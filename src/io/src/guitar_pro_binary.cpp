@@ -12,6 +12,7 @@
 
 #include "chord_pool.hpp"
 #include "gp_directions.hpp"
+#include "import_budget.hpp"
 #include "midi_shared.hpp"
 #include "warnings.hpp"
 
@@ -66,10 +67,6 @@ using core::Tuplet;
 using core::Vibrato;
 using core::Voice;
 
-constexpr std::size_t kMaxMeasures = 100'000;
-constexpr std::size_t kMaxTracks = 128;
-constexpr std::size_t kMaxBeats = 4096; // per voice and measure
-constexpr std::size_t kMaxBendPoints = 1000;
 constexpr int kStrings = 7; // every track has room for seven strings
 // Keyboards on a grand staff (ADR-0075): split at middle C, given to those
 // whose notes reach below F3 (four ledger lines under the treble staff) and
@@ -213,9 +210,14 @@ public:
     std::size_t count(std::size_t limit, std::string_view what) {
         const std::size_t start = at_;
         const std::int32_t value = i32();
-        if (value < 0 || static_cast<std::size_t>(value) > limit) {
+        if (value < 0) {
             throw FormatError{
                 std::format("Guitar Pro: damaged file: {} {} at byte {}", value, what, start)};
+        }
+        if (static_cast<std::size_t>(value) > limit) {
+            throw FormatError{
+                std::format("Guitar Pro: damaged file: {} {} at byte {} (exceeds limit of {})",
+                            value, what, start, limit)};
         }
         return static_cast<std::size_t>(value);
     }
@@ -357,8 +359,9 @@ struct TempoMark {
 
 class BinaryReader {
 public:
-    BinaryReader(std::span<const std::uint8_t> bytes, Warnings& warnings)
-        : in_(bytes), warnings_(warnings) {}
+    BinaryReader(std::span<const std::uint8_t> bytes, Warnings& warnings,
+                 const ImportBudget& budget)
+        : in_(bytes), warnings_(warnings), budget_(budget, "Guitar Pro") {}
 
     Song read() {
         readVersion();
@@ -397,8 +400,9 @@ public:
             readDirections();
             in_.skip(4); // master reverb
         }
-        const std::size_t measureCount = in_.count(kMaxMeasures, "measures");
-        const std::size_t trackCount = in_.count(kMaxTracks, "tracks");
+        const std::size_t measureCount = in_.count(budget_.budget().maxMeasures, "measures");
+        const std::size_t trackCount = in_.count(budget_.budget().maxTracks, "tracks");
+        budget_.checkTrackStaffMeasures(trackCount, measureCount);
         readHeaders(measureCount, key);
         for (std::size_t t = 0; t < trackCount; ++t) {
             readTrack(t);
@@ -461,7 +465,7 @@ private:
         if (std::string instructions = trimmed(in_.intByteString()); !instructions.empty()) {
             notes.push_back(std::move(instructions));
         }
-        const std::size_t lines = in_.count(kMaxMeasures, "notice lines");
+        const std::size_t lines = in_.count(budget_.budget().maxMeasures, "notice lines");
         for (std::size_t i = 0; i < lines; ++i) {
             if (std::string line = trimmed(in_.intByteString()); !line.empty()) {
                 notes.push_back(std::move(line));
@@ -732,7 +736,8 @@ private:
         const std::size_t voices = version_ >= 500 ? 2 : 1;
         for (std::size_t v = 0; v < voices; ++v) {
             Voice& voice = measure.voices[v];
-            const std::size_t beats = in_.count(kMaxBeats, "beats");
+            const std::size_t beats =
+                in_.count(budget_.budget().maxBeatsPerVoice, "beats per voice");
             Fraction offset;
             for (std::size_t b = 0; b < beats; ++b) {
                 readBeat(track, voice, v, m, offset);
@@ -754,6 +759,7 @@ private:
     }
 
     void readBeat(TrackData& track, Voice& voice, std::size_t v, std::size_t m, Fraction& offset) {
+        budget_.addBeats(1);
         const std::uint8_t flags = in_.u8();
         std::uint8_t status = 1; // 0 empty (takes no time), 1 notes, 2 rest
         if ((flags & 0x40U) != 0) {
@@ -788,6 +794,7 @@ private:
         for (int s = 0; s < kStrings; ++s) {
             if ((strings & (1U << static_cast<unsigned>(kStrings - 1 - s))) != 0) {
                 if (auto note = readNote(track, beat, previous, v, s + 1, defaults, m)) {
+                    budget_.checkNotesPerBeat(beat.notes.size() + 1);
                     beat.notes.push_back(std::move(*note));
                 }
             }
@@ -895,7 +902,7 @@ private:
 
     BendCurve readBend() {
         in_.skip(1 + 4); // type and the highest value
-        const std::size_t count = in_.count(kMaxBendPoints, "bend points");
+        const std::size_t count = in_.count(budget_.budget().maxBendPoints, "bend points");
         std::vector<BendPoint> points;
         for (std::size_t i = 0; i < count; ++i) {
             const std::int32_t position = in_.i32();
@@ -1065,6 +1072,7 @@ private:
 
     std::optional<Note> readNote(TrackData& track, Beat& beat, const Beat* previous, std::size_t v,
                                  int string, const NoteDefaults& defaults, std::size_t m) {
+        budget_.addNotes(1);
         const std::uint8_t flags = in_.u8();
         std::uint8_t type = 1; // 1 normal, 2 tied, 3 dead
         if ((flags & 0x20U) != 0) {
@@ -1184,6 +1192,7 @@ private:
     /// its beat, one grace for all of the beat's grace notes (ADR-0079).
     void addGrace(const TrackData& track, Beat& beat, Note& note, int string, const GraceRead& read,
                   std::size_t m) {
+        budget_.addNotes(1);
         Note grace;
         grace.effects.dynamic = dynamicFor(read.dynamic);
         grace.effects.deadNote = read.dead;
@@ -1217,9 +1226,11 @@ private:
             break;
         }
         if (beat.graces.empty()) {
+            budget_.checkGracesPerBeat(1);
             beat.graces.push_back(
                 core::Grace{.duration = read.duration, .notes = {}, .onBeat = read.onBeat});
         }
+        budget_.checkNotesPerBeat(beat.graces.front().notes.size() + 1);
         beat.graces.front().notes.push_back(std::move(grace));
     }
 
@@ -1508,10 +1519,22 @@ private:
     }
 
     Song build() {
+        std::vector<core::Track> builtTracks;
+        builtTracks.reserve(tracks_.size());
+        std::size_t totalStaves = 0;
+        for (TrackData& track : tracks_) {
+            core::Track built = trackFor(track);
+            budget_.checkStavesPerTrack(built.staffCount());
+            totalStaves += built.staffCount();
+            builtTracks.push_back(std::move(built));
+        }
+        budget_.checkTracks(builtTracks.size());
+        budget_.checkTrackStaffMeasures(totalStaves, headers_.size());
+
         Song song;
         song.info() = std::move(info_);
-        for (TrackData& track : tracks_) {
-            song.track(song.addTrack(trackFor(track))).setMix(track.mix);
+        for (std::size_t t = 0; t < tracks_.size(); ++t) {
+            song.track(song.addTrack(std::move(builtTracks[t]))).setMix(tracks_[t].mix);
         }
         song.appendMeasures(headers_.size());
         for (std::size_t m = 0; m < headers_.size(); ++m) {
@@ -1700,6 +1723,7 @@ private:
 
     ByteReader in_;
     Warnings& warnings_;
+    BudgetCounter budget_;
     int version_ = 0; // 300, 400, 406, 500, 510
     core::SongInfo info_;
     int startBpm_ = 120;
@@ -1720,11 +1744,11 @@ private:
 
 } // namespace
 
-ImportResult readGuitarProBinary(std::span<const std::uint8_t> bytes) {
+ImportResult readGuitarProBinary(std::span<const std::uint8_t> bytes, const ImportBudget& budget) {
     Warnings warnings;
     ImportResult result;
     try {
-        result.song = BinaryReader(bytes, warnings).read();
+        result.song = BinaryReader(bytes, warnings, budget).read();
     } catch (const std::invalid_argument& error) {
         throw FormatError{std::format("Guitar Pro: {}", error.what())};
     } catch (const std::out_of_range& error) {

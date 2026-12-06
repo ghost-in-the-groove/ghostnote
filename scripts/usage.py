@@ -41,6 +41,7 @@ import os
 import platform
 import re
 import shutil
+import signal
 import statistics
 import struct
 import subprocess
@@ -59,22 +60,257 @@ MIB = 1024 * 1024  # sizes are reported in MiB
 # What the app opens, for the cycles through a folder of songs.
 SONGS = (".ghost", ".gp", ".gpx", ".gp5", ".gp4", ".gp3", ".musicxml", ".mxl", ".xml", ".mid")
 
+@dataclass(frozen=True)
+class InstalledPrograms:
+    """Locations of Ghostnote's app, CLI, and bundled resources."""
+    app: Path
+    cli: Path
+    tools_dir: Path
+    soundfonts_dir: Path | None = None
+    sfz_dir: Path | None = None
+
+
+def package_tools_dir(stage: Path, *, system: str | None = None) -> Path:
+    """Folder inside a package install tree holding ghostnote and ghostnote-cli."""
+    sys_name = system or platform.system()
+    if sys_name == "Darwin":
+        return stage / "ghostnote.app" / "Contents" / "MacOS"
+    return stage / "bin"
+
+
+def package_resources_dir(stage: Path, *, system: str | None = None) -> Path:
+    """Folder inside a package install tree holding bundled SoundFont/SFZ assets."""
+    sys_name = system or platform.system()
+    if sys_name == "Darwin":
+        return stage / "ghostnote.app" / "Contents" / "Resources"
+    return stage / "share" / "ghostnote"
+
+
+def find_programs(bin_dir: Path | None = None, stage: Path | None = None, *,
+                  system: str | None = None) -> InstalledPrograms:
+    """Locates ghostnote and ghostnote-cli in either a package install tree
+    (`stage`) or a build/tools folder (`bin_dir`), handling Windows, Linux, and
+    the macOS .app bundle layout in one shared place."""
+    sys_name = system or platform.system()
+    exe = ".exe" if sys_name == "Windows" else ""
+    if bin_dir is None:
+        if stage is None:
+            raise ValueError("either bin_dir or stage must be provided")
+        tools_dir = package_tools_dir(stage, system=sys_name)
+        app = tools_dir / f"ghostnote{exe}"
+        cli = tools_dir / f"ghostnote-cli{exe}"
+        resources = package_resources_dir(stage, system=sys_name)
+    elif sys_name == "Darwin":
+        bundle_macos = bin_dir / "ghostnote.app" / "Contents" / "MacOS"
+        if bundle_macos.is_dir():
+            tools_dir = bundle_macos
+            app = bundle_macos / "ghostnote"
+            direct_cli = bin_dir / "ghostnote-cli"
+            bundle_cli = bundle_macos / "ghostnote-cli"
+            cli = direct_cli if direct_cli.exists() or not bundle_cli.exists() else bundle_cli
+        else:
+            tools_dir = bin_dir
+            app = bin_dir / "ghostnote"
+            cli = bin_dir / "ghostnote-cli"
+        if stage is not None:
+            resources = package_resources_dir(stage, system=sys_name)
+        elif tools_dir.name == "MacOS" and tools_dir.parent.name == "Contents":
+            resources = tools_dir.parent / "Resources"
+        else:
+            resources = bin_dir.parent / "share" / "ghostnote"
+    else:
+        tools_dir = bin_dir
+        app = bin_dir / f"ghostnote{exe}"
+        cli = bin_dir / f"ghostnote-cli{exe}"
+        resources = (package_resources_dir(stage, system=sys_name)
+                     if stage is not None else bin_dir.parent / "share" / "ghostnote")
+    return InstalledPrograms(
+        app=app,
+        cli=cli,
+        tools_dir=tools_dir,
+        soundfonts_dir=resources / "soundfonts",
+        sfz_dir=resources / "sfz",
+    )
+
+
 # ---------------------------------------------------------------------------
-# Process counters
+# Process counters and counter definitions
+
+
+def counter_definitions(system: str | None = None) -> dict[str, dict[str, str]]:
+    """What each reported counter actually measures and which OS interface
+    provides it on `system` (Windows, Linux, or Darwin)."""
+    sys_name = system or platform.system()
+    if sys_name == "Windows":
+        return {
+            "wall_s": {"label": "Wall s", "unit": "s",
+                       "measures": "elapsed wall-clock time",
+                       "source": "time.perf_counter()"},
+            "cpu_s": {"label": "CPU s", "unit": "s",
+                      "measures": "processor time across all threads (user + kernel)",
+                      "source": "GetProcessTimes"},
+            "peak_ws_mib": {"label": "Peak working set MiB", "unit": "MiB",
+                            "measures": "peak working set size",
+                            "source": "GetProcessMemoryInfo.PeakWorkingSetSize"},
+            "peak_private_mib": {"label": "Peak commit MiB", "unit": "MiB",
+                                 "measures": "peak committed private/pagefile bytes",
+                                 "source": "GetProcessMemoryInfo.PeakPagefileUsage"},
+            "read_mib": {"label": "Read MiB", "unit": "MiB",
+                         "measures": "all I/O bytes read (file, pipe, device)",
+                         "source": "GetProcessIoCounters.ReadTransferCount"},
+            "written_mib": {"label": "Written MiB", "unit": "MiB",
+                            "measures": "all I/O bytes written (file, pipe, device)",
+                            "source": "GetProcessIoCounters.WriteTransferCount"},
+            "hold_cpu_percent": {"label": "CPU % of a core", "unit": "%",
+                                 "measures": "processor share while held (one core = 100 %; "
+                                             "multi-threaded work can exceed 100 %)",
+                                 "source": "GetProcessTimes delta over wall span"},
+            "ws_mib": {"label": "Working set MiB", "unit": "MiB",
+                       "measures": "working set size",
+                       "source": "GetProcessMemoryInfo.WorkingSetSize"},
+            "private_mib": {"label": "Private commit MiB", "unit": "MiB",
+                            "measures": "committed private bytes",
+                            "source": "GetProcessMemoryInfo.PrivateUsage"},
+            "threads": {"label": "Threads", "unit": "count",
+                        "measures": "live OS threads",
+                        "source": "NtQuerySystemInformation"},
+            "handles": {"label": "Handles", "unit": "count",
+                        "measures": "open kernel handles",
+                        "source": "NtQuerySystemInformation"},
+            "gdi": {"label": "GDI objects", "unit": "count",
+                    "measures": "GDI object handles",
+                    "source": "GetGuiResources(GR_GDIOBJECTS)"},
+            "user": {"label": "USER objects", "unit": "count",
+                     "measures": "USER object handles",
+                     "source": "GetGuiResources(GR_USEROBJECTS)"},
+            "switches_per_s": {"label": "Context switches/s (all threads)", "unit": "1/s",
+                               "measures": "thread context switches per second",
+                               "source": "NtQuerySystemInformation"},
+        }
+    if sys_name == "Darwin":
+        return {
+            "wall_s": {"label": "Wall s", "unit": "s",
+                       "measures": "elapsed wall-clock time",
+                       "source": "time.perf_counter()"},
+            "cpu_s": {"label": "CPU s", "unit": "s",
+                      "measures": "processor time across all threads (user + kernel)",
+                      "source": "os.wait4 rusage (ru_utime + ru_stime)"},
+            "peak_ws_mib": {"label": "Peak RSS MiB", "unit": "MiB",
+                            "measures": "peak resident set size",
+                            "source": "os.wait4 rusage.ru_maxrss (bytes)"},
+            "peak_private_mib": {"label": "Peak private MiB", "unit": "MiB",
+                                 "measures": "peak private bytes",
+                                 "source": "unavailable (os.wait4 rusage does not report "
+                                           "private memory)"},
+            "read_mib": {"label": "Read MiB", "unit": "MiB",
+                         "measures": "block device input (512-byte blocks; cache hits omitted)",
+                         "source": "os.wait4 rusage.ru_inblock"},
+            "written_mib": {"label": "Written MiB", "unit": "MiB",
+                            "measures": "block device output (512-byte blocks)",
+                            "source": "os.wait4 rusage.ru_oublock"},
+            "hold_cpu_percent": {"label": "CPU % of a core", "unit": "%",
+                                 "measures": "processor share while held (one core = 100 %)",
+                                 "source": "unavailable (not sampled while running on macOS)"},
+            "ws_mib": {"label": "Working set MiB", "unit": "MiB",
+                       "measures": "resident set size",
+                       "source": "unavailable (macOS has no /proc live polling)"},
+            "private_mib": {"label": "Private MiB", "unit": "MiB",
+                            "measures": "private bytes",
+                            "source": "unavailable (macOS has no /proc live polling)"},
+            "threads": {"label": "Threads", "unit": "count",
+                        "measures": "live OS threads",
+                        "source": "unavailable (macOS has no /proc live polling)"},
+            "handles": {"label": "Handles", "unit": "count",
+                        "measures": "open file descriptors",
+                        "source": "unavailable (macOS has no /proc live polling)"},
+            "gdi": {"label": "GDI objects", "unit": "count",
+                    "measures": "Windows-only GUI resource counter",
+                    "source": "unavailable (Windows only)"},
+            "user": {"label": "USER objects", "unit": "count",
+                     "measures": "Windows-only GUI resource counter",
+                     "source": "unavailable (Windows only)"},
+            "switches_per_s": {"label": "Context switches/s (all threads)", "unit": "1/s",
+                               "measures": "thread context switches per second",
+                               "source": "unavailable (macOS has no /proc live polling)"},
+        }
+    return {
+        "wall_s": {"label": "Wall s", "unit": "s",
+                   "measures": "elapsed wall-clock time",
+                   "source": "time.perf_counter()"},
+        "cpu_s": {"label": "CPU s", "unit": "s",
+                  "measures": "processor time across all threads (user + kernel)",
+                  "source": "os.wait4 rusage (ru_utime + ru_stime)"},
+        "peak_ws_mib": {"label": "Peak RSS MiB", "unit": "MiB",
+                        "measures": "peak resident set size",
+                        "source": "os.wait4 rusage.ru_maxrss (KiB)"},
+        "peak_private_mib": {"label": "Peak private MiB", "unit": "MiB",
+                             "measures": "peak private bytes",
+                             "source": "unavailable (os.wait4 rusage does not report "
+                                       "private memory)"},
+        "read_mib": {"label": "Read MiB", "unit": "MiB",
+                     "measures": "block device input (512-byte blocks; page-cache hits omitted)",
+                     "source": "os.wait4 rusage.ru_inblock"},
+        "written_mib": {"label": "Written MiB", "unit": "MiB",
+                        "measures": "block device output (512-byte blocks)",
+                        "source": "os.wait4 rusage.ru_oublock"},
+        "hold_cpu_percent": {"label": "CPU % of a core", "unit": "%",
+                             "measures": "processor share while held (one core = 100 %)",
+                             "source": "unavailable (not sampled while running on Linux)"},
+        "ws_mib": {"label": "RSS (VmRSS) MiB", "unit": "MiB",
+                   "measures": "resident set size",
+                   "source": "/proc/<pid>/status VmRSS"},
+        "private_mib": {"label": "Anonymous RSS (RssAnon) MiB", "unit": "MiB",
+                        "measures": "resident anonymous memory (not committed private bytes)",
+                        "source": "/proc/<pid>/status RssAnon (None when omitted)"},
+        "threads": {"label": "Threads", "unit": "count",
+                    "measures": "live OS threads",
+                    "source": "/proc/<pid>/status Threads"},
+        "handles": {"label": "Open FDs", "unit": "count",
+                    "measures": "open file descriptors",
+                    "source": "/proc/<pid>/fd"},
+        "gdi": {"label": "GDI objects", "unit": "count",
+                "measures": "Windows-only GUI resource counter",
+                "source": "unavailable (Windows only)"},
+        "user": {"label": "USER objects", "unit": "count",
+                 "measures": "Windows-only GUI resource counter",
+                 "source": "unavailable (Windows only)"},
+        "switches_per_s": {"label": "Context switches/s (all threads)", "unit": "1/s",
+                           "measures": "thread context switches per second",
+                           "source": "/proc/<pid>/task/*/status ctxt_switches"},
+    }
+
+
+def missing_counter_reason(key: str, system: str | None = None) -> str:
+    """Human-readable reason why counter `key` was unavailable on `system`."""
+    defs = counter_definitions(system)
+    normalized = {
+        "hold_ws": "ws_mib",
+        "hold_private": "private_mib",
+        "hold_threads": "threads",
+        "hold_handles": "handles",
+        "hold_switches_per_s": "switches_per_s",
+    }.get(key, key)
+    info = defs.get(normalized)
+    if info and info["source"].startswith("unavailable"):
+        return info["source"].removeprefix("unavailable").strip(" ()")
+    return f"not reported by {system or platform.system()}"
 
 
 @dataclass
 class Run:
-    exit_code: int
+    exit_code: int | None
     wall: float                      # seconds
-    cpu: float                       # seconds of processor time, user and kernel
-    peak_ws: float                   # MiB: peak working set (resident set elsewhere)
-    peak_private: float | None       # MiB: peak committed private bytes (Windows)
+    cpu: float | None                # seconds of processor time, user and kernel
+    peak_ws: float | None            # MiB: peak working set (Windows) / peak RSS (POSIX)
+    peak_private: float | None       # MiB: peak commit charge (Windows); None elsewhere
     read: float | None               # MiB read (all I/O on Windows, block input elsewhere)
     written: float | None            # MiB written
-    hold: dict[str, float] = field(default_factory=dict)  # a window while the app held
+    hold: dict[str, float | None] = field(default_factory=dict)  # a window while the app held
     output: str = ""
     marks: list[tuple[str, dict]] = field(default_factory=list)  # counters at each mark
+    timed_out: bool = False
+    failure_reason: str | None = None
+    missing: dict[str, str] = field(default_factory=dict)
 
 
 if WINDOWS:
@@ -96,8 +332,40 @@ if WINDOWS:
             "ReadOperationCount", "WriteOperationCount", "OtherOperationCount",
             "ReadTransferCount", "WriteTransferCount", "OtherTransferCount")]
 
+    class _JobBasicLimitInfo(ctypes.Structure):
+        _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64),
+                    ("PerJobUserTimeLimit", ctypes.c_int64),
+                    ("LimitFlags", wt.DWORD),
+                    ("MinimumWorkingSetSize", ctypes.c_size_t),
+                    ("MaximumWorkingSetSize", ctypes.c_size_t),
+                    ("ActiveProcessLimit", wt.DWORD),
+                    ("Affinity", ctypes.c_size_t),
+                    ("PriorityClass", wt.DWORD),
+                    ("SchedulingClass", wt.DWORD)]
+
+    class _JobExtendedLimitInfo(ctypes.Structure):
+        _fields_ = [("BasicLimitInformation", _JobBasicLimitInfo),
+                    ("IoInfo", _IoCounters),
+                    ("ProcessMemoryLimit", ctypes.c_size_t),
+                    ("JobMemoryLimit", ctypes.c_size_t),
+                    ("PeakProcessMemoryUsed", ctypes.c_size_t),
+                    ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+    _JOB_OBJECT_EXTENDED_LIMIT_INFO = 9
+    _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000
+
     _psapi = ctypes.WinDLL("psapi")
     _kernel32 = ctypes.WinDLL("kernel32")
+    _kernel32.CreateJobObjectW.restype = wt.HANDLE
+    _kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wt.LPCWSTR]
+    _kernel32.SetInformationJobObject.restype = wt.BOOL
+    _kernel32.SetInformationJobObject.argtypes = [wt.HANDLE, ctypes.c_int, ctypes.c_void_p, wt.DWORD]
+    _kernel32.AssignProcessToJobObject.restype = wt.BOOL
+    _kernel32.AssignProcessToJobObject.argtypes = [wt.HANDLE, wt.HANDLE]
+    _kernel32.TerminateJobObject.restype = wt.BOOL
+    _kernel32.TerminateJobObject.argtypes = [wt.HANDLE, wt.UINT]
+    _kernel32.CloseHandle.restype = wt.BOOL
+    _kernel32.CloseHandle.argtypes = [wt.HANDLE]
 
     def _memory(handle: int) -> _MemoryCounters:
         counters = _MemoryCounters()
@@ -158,11 +426,63 @@ if WINDOWS:
             offset += following
 
 
+def _parse_proc_status(text: str) -> dict[str, str]:
+    return dict(line.split(":", 1) for line in text.splitlines() if ":" in line)
+
+
+def _read_linux_proc_counters(folder: Path) -> dict | None:
+    """Reads live process counters from a Linux /proc/<pid> directory.
+    Counters omitted by the kernel (such as RssAnon) are recorded as None with
+    the reason in `missing`, never 0."""
+    if not folder.is_dir():
+        return None
+    try:
+        status = _parse_proc_status((folder / "status").read_text())
+        switches: dict[tuple[int, int], int] = {}
+        for task in (folder / "task").iterdir():
+            try:
+                lines = (task / "status").read_text().splitlines()
+                # The start time, field 22, after the name in parentheses.
+                started = int((task / "stat").read_text().rsplit(")", 1)[1].split()[19])
+            except OSError:
+                continue  # the thread ended while the list was read
+            switches[(int(task.name), started)] = sum(
+                int(line.split(":", 1)[1]) for line in lines if "ctxt_switches:" in line)
+        missing: dict[str, str] = {
+            "gdi": "Windows-only GUI resource counter",
+            "user": "Windows-only GUI resource counter",
+        }
+        ws_mib: float | None = None
+        if "VmRSS" in status:
+            ws_mib = int(status["VmRSS"].split()[0]) / 1024
+        else:
+            missing["ws_mib"] = "VmRSS not present in /proc/<pid>/status"
+        private_mib: float | None = None
+        if "RssAnon" in status:
+            private_mib = int(status["RssAnon"].split()[0]) / 1024
+        else:
+            missing["private_mib"] = "RssAnon not present in /proc/<pid>/status"
+        threads: int | None = None
+        if "Threads" in status:
+            threads = int(status["Threads"])
+        else:
+            missing["threads"] = "Threads not present in /proc/<pid>/status"
+        handles = len(list((folder / "fd").iterdir()))
+        return {"ws_mib": ws_mib, "private_mib": private_mib,
+                "threads": threads, "handles": handles,
+                "gdi": None, "user": None, "switches": switches,
+                "missing": missing}
+    except (OSError, ValueError):
+        return None
+
+
 def process_counters(proc) -> dict | None:
-    """What a running process holds now: working set and private bytes (MiB),
-    threads, handles (open files elsewhere), GDI and USER objects (Windows),
-    and the context switches of each of its threads so far, by thread id and
-    start: each is a thread woken up. None where the system does not say."""
+    """What a running process holds now: working set/resident set and private
+    bytes (Windows: PrivateUsage committed private bytes; Linux: RssAnon
+    resident anonymous memory, None if omitted; MiB), threads, handles (open
+    file descriptors on Linux), GDI and USER objects (Windows only), and the
+    context switches of each thread so far, by thread id and start. Returns
+    None where the system does not report live counters (such as macOS)."""
     if WINDOWS:
         counted = _threads_handles_switches(proc.pid)
         if counted is None:
@@ -182,29 +502,8 @@ def process_counters(proc) -> dict | None:
         threads, handles, switches = counted
         return {"ws_mib": memory.WorkingSetSize / MIB, "private_mib": memory.PrivateUsage / MIB,
                 "threads": threads, "handles": handles, "gdi": gdi, "user": user,
-                "switches": switches}
-    folder = Path("/proc") / str(proc.pid)
-    if not folder.is_dir():
-        return None
-    try:
-        status = dict(line.split(":", 1) for line in
-                      (folder / "status").read_text().splitlines() if ":" in line)
-        switches: dict[tuple[int, int], int] = {}
-        for task in (folder / "task").iterdir():
-            try:
-                lines = (task / "status").read_text().splitlines()
-                # The start time, field 22, after the name in parentheses.
-                started = int((task / "stat").read_text().rsplit(")", 1)[1].split()[19])
-            except OSError:
-                continue  # the thread ended while the list was read
-            switches[(int(task.name), started)] = sum(
-                int(line.split(":", 1)[1]) for line in lines if "ctxt_switches:" in line)
-        return {"ws_mib": int(status["VmRSS"].split()[0]) / 1024,
-                "private_mib": int(status.get("RssAnon", "0 kB").split()[0]) / 1024,
-                "threads": int(status["Threads"]), "handles": len(list((folder / "fd").iterdir())),
-                "gdi": None, "user": None, "switches": switches}
-    except (OSError, KeyError, ValueError):
-        return None
+                "switches": switches, "missing": {}}
+    return _read_linux_proc_counters(Path("/proc") / str(proc.pid))
 
 
 def switches_between(before: dict, after: dict) -> int:
@@ -220,94 +519,247 @@ def switches_between(before: dict, after: dict) -> int:
 
 
 def _reader(stream, lines: list[str], hold_seen: threading.Event, ready: list[float],
-            on_mark) -> None:
-    for raw in iter(stream.readline, b""):
-        line = raw.decode("utf-8", "replace")
-        lines.append(line)
-        if line.startswith("mark:"):
-            # A mark not read is a mark missing; the app's output is still
-            # read to its end, or the app would block on a full pipe.
-            try:
-                on_mark(line[len("mark:"):].strip())
-            except Exception as error:  # noqa: BLE001
-                print(f"[usage] {line.strip()}: not read ({error})", file=sys.stderr)
-        if line.startswith("hold:") and not hold_seen.is_set():
-            ready.append(time.perf_counter())
-            hold_seen.set()
-    stream.close()
+            on_mark, output_done: threading.Event | None = None,
+            ready_cond: threading.Condition | None = None) -> None:
+    try:
+        for raw in iter(stream.readline, b""):
+            line = raw.decode("utf-8", "replace")
+            lines.append(line)
+            if line.startswith("mark:"):
+                # A mark not read is a mark missing; the app's output is still
+                # read to its end, or the app would block on a full pipe.
+                try:
+                    on_mark(line[len("mark:"):].strip())
+                except Exception as error:  # noqa: BLE001
+                    print(f"[usage] {line.strip()}: not read ({error})", file=sys.stderr)
+            if line.startswith("hold:") and not hold_seen.is_set():
+                if ready_cond is not None:
+                    with ready_cond:
+                        ready.append(time.perf_counter())
+                        hold_seen.set()
+                        ready_cond.notify_all()
+                else:
+                    ready.append(time.perf_counter())
+                    hold_seen.set()
+    finally:
+        stream.close()
+        if ready_cond is not None:
+            with ready_cond:
+                if output_done is not None:
+                    output_done.set()
+                ready_cond.notify_all()
+        elif output_done is not None:
+            output_done.set()
+
+
+def _create_windows_job():
+    """Creates a Job Object configured to kill all assigned processes and their
+    children when terminated or closed."""
+    job = _kernel32.CreateJobObjectW(None, None)
+    if not job:
+        return None
+    info = _JobExtendedLimitInfo()
+    info.BasicLimitInformation.LimitFlags = _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    if not _kernel32.SetInformationJobObject(
+            wt.HANDLE(job), _JOB_OBJECT_EXTENDED_LIMIT_INFO, ctypes.byref(info),
+            ctypes.sizeof(info)):
+        _kernel32.CloseHandle(wt.HANDLE(job))
+        return None
+    return job
+
+
+def _kill_windows_process_tree(proc: subprocess.Popen, job, assigned: bool) -> None:
+    """Terminates the measured process and every child process it spawned."""
+    if job and assigned and _kernel32.TerminateJobObject(wt.HANDLE(job), 1):
+        return
+    subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                   capture_output=True, check=False)
+    try:
+        proc.kill()
+    except OSError:
+        pass
+
+
+def _kill_posix_process_group(pid: int, output_done: threading.Event) -> None:
+    """Stops the child's entire process group on timeout: SIGTERM, short grace,
+    then SIGKILL before the leader is reaped so the pgid stays valid."""
+    try:
+        os.killpg(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    output_done.wait(0.2)
+    try:
+        os.killpg(pid, getattr(signal, "SIGKILL", signal.SIGTERM))
+    except ProcessLookupError:
+        pass
+
+
+def _collect_hold_window(proc: subprocess.Popen, hold: float, start: float, deadline: float,
+                         hold_seen: threading.Event, ready: list[float],
+                         output_done: threading.Event,
+                         ready_cond: threading.Condition) -> tuple[dict[str, float | None], dict[str, str]]:
+    """Waits for `hold:` up to `deadline` (stopping early on EOF), then samples
+    counters over the second half of the hold window."""
+    window: dict[str, float | None] = {}
+    missing: dict[str, str] = {}
+    with ready_cond:
+        while not hold_seen.is_set() and not output_done.is_set():
+            remaining = deadline - time.perf_counter()
+            if remaining <= 0:
+                return window, missing
+            ready_cond.wait(timeout=remaining)
+    if not hold_seen.is_set() or output_done.is_set() or time.perf_counter() >= deadline:
+        return window, missing
+    settle = hold / 2
+    span = max(hold - settle - 0.5, 0.5)
+    remaining = deadline - time.perf_counter()
+    if remaining <= 0 or output_done.wait(min(settle, remaining)):
+        return window, missing
+    remaining = deadline - time.perf_counter()
+    if remaining <= 0:
+        return window, missing
+    before = process_counters(proc)
+    if WINDOWS:
+        handle = int(proc._handle)  # noqa: SLF001 - the process handle Popen holds
+        cpu0, t0 = _cpu(handle), time.perf_counter()
+        output_done.wait(min(span, max(0.0, deadline - t0)))
+        cpu1, t1 = _cpu(handle), time.perf_counter()
+        memory = _memory(handle)
+        dt = max(t1 - t0, 1e-9)
+        window = {"cpu_percent": 100.0 * (cpu1 - cpu0) / dt,
+                  "ws": memory.WorkingSetSize / MIB,
+                  "private": memory.PrivateUsage / MIB}
+    else:
+        t0 = time.perf_counter()
+        output_done.wait(min(span, max(0.0, deadline - t0)))
+        t1 = time.perf_counter()
+        dt = max(t1 - t0, 1e-9)
+        window["cpu_percent"] = None
+        missing["hold_cpu_percent"] = missing_counter_reason("hold_cpu_percent")
+    after = process_counters(proc)
+    if before is not None and after is not None:
+        window["switches_per_s"] = switches_between(before["switches"], after["switches"]) / dt
+        window["threads"] = after["threads"]
+        window["handles"] = after["handles"]
+        if not WINDOWS:
+            window["ws"] = after["ws_mib"]
+            window["private"] = after["private_mib"]
+            for key, win_key in (("ws_mib", "hold_ws"), ("private_mib", "hold_private"),
+                                 ("threads", "hold_threads")):
+                if key in after.get("missing", {}):
+                    missing[win_key] = after["missing"][key]
+    elif not WINDOWS:
+        reason = missing_counter_reason("ws_mib")
+        for win_key in ("hold_ws", "hold_private", "hold_switches_per_s",
+                        "hold_threads", "hold_handles"):
+            window[win_key.removeprefix("hold_")] = None
+            missing[win_key] = reason
+    window["ready_s"] = ready[0] - start
+    return window, missing
 
 
 def measure(cmd: list[str], *, env: dict[str, str] | None = None, hold: float = 0.0,
             timeout: float = 900.0) -> Run:
-    """Runs cmd to its end. With hold, the app prints `hold: N s` once it is
-    ready and stays open N seconds: the processor time and memory over the
-    second half of that time, once what opening started (pages painting) has
-    settled, are reported apart. At each `mark:` line the app prints, the
-    process's counters are read (process_counters())."""
+    """Runs cmd to its end with a hard wall-clock deadline (`timeout` seconds),
+    stopping the process and every child process it started on timeout. With
+    hold, the app prints `hold: N s` once it is ready and stays open N seconds:
+    the processor time and memory over the second half of that time, once what
+    opening started (pages painting) has settled, are reported apart. At each
+    `mark:` line the app prints, the process's counters are read
+    (process_counters())."""
     lines: list[str] = []
     hold_seen = threading.Event()
+    output_done = threading.Event()
+    ready_cond = threading.Condition()
     ready: list[float] = []
     marks: list[tuple[str, dict]] = []
     start = time.perf_counter()
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+    deadline = start + timeout
+
+    job = _create_windows_job() if WINDOWS else None
+    assigned = False
+    popen_kwargs: dict = {"stdout": subprocess.PIPE, "stderr": subprocess.STDOUT, "env": env}
+    if not WINDOWS:
+        popen_kwargs["start_new_session"] = True
+    proc = subprocess.Popen(cmd, **popen_kwargs)
+    if WINDOWS and job:
+        assigned = bool(_kernel32.AssignProcessToJobObject(
+            wt.HANDLE(job), wt.HANDLE(int(proc._handle))))  # noqa: SLF001
 
     def on_mark(name: str) -> None:
         counters = process_counters(proc)
         if counters is not None:
             marks.append((name, counters))
 
-    reader = threading.Thread(target=_reader, args=(proc.stdout, lines, hold_seen, ready,
-                                                    on_mark), daemon=True)
+    reader = threading.Thread(
+        target=_reader,
+        args=(proc.stdout, lines, hold_seen, ready, on_mark, output_done, ready_cond),
+        daemon=True,
+    )
     reader.start()
-    window: dict[str, float] = {}
-    # Not proc.poll() elsewhere: it would reap the child before wait4 reads its usage.
-    if hold > 0 and hold_seen.wait(timeout) and (not WINDOWS or proc.poll() is None):
-        settle = hold / 2
-        span = max(hold - settle - 0.5, 0.5)
-        time.sleep(settle)
-        before = process_counters(proc)
+
+    try:
+        window: dict[str, float | None] = {}
+        missing: dict[str, str] = {}
+        # Not proc.poll() elsewhere on POSIX: it would reap the child before wait4 reads its usage.
+        if hold > 0:
+            window, missing = _collect_hold_window(
+                proc, hold, start, deadline, hold_seen, ready, output_done, ready_cond)
+        timed_out = False
         if WINDOWS:
-            handle = int(proc._handle)  # noqa: SLF001 - the process handle Popen holds
-            cpu0, t0 = _cpu(handle), time.perf_counter()
-            time.sleep(span)
-            cpu1, t1 = _cpu(handle), time.perf_counter()
-            memory = _memory(handle)
-            window = {"cpu_percent": 100.0 * (cpu1 - cpu0) / (t1 - t0),
-                      "ws": memory.WorkingSetSize / MIB, "private": memory.PrivateUsage / MIB}
+            remaining = max(0.0, deadline - time.perf_counter())
+            try:
+                proc.wait(timeout=remaining)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                _kill_windows_process_tree(proc, job, assigned)
+                proc.wait(timeout=5)
+            wall = time.perf_counter() - start
+            handle = int(proc._handle)  # noqa: SLF001
+            memory, io = _memory(handle), _io(handle)
+            run = Run(
+                proc.returncode, wall, _cpu(handle),
+                memory.PeakWorkingSetSize / MIB, memory.PeakPagefileUsage / MIB,
+                io.ReadTransferCount / MIB, io.WriteTransferCount / MIB,
+                window, timed_out=timed_out,
+                failure_reason=(f"timed out after {timeout:g} s" if timed_out else None),
+                missing=missing,
+            )
         else:
-            t0 = time.perf_counter()
-            time.sleep(span)
-            t1 = time.perf_counter()
-        after = process_counters(proc)
-        if before is not None and after is not None:
-            window["switches_per_s"] = (switches_between(before["switches"], after["switches"])
-                                        / (t1 - t0))
-            window["threads"] = after["threads"]
-            window["handles"] = after["handles"]
-        window["ready_s"] = ready[0] - start
-    if WINDOWS:
-        try:
-            proc.wait(timeout)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.wait()
-        wall = time.perf_counter() - start
-        handle = int(proc._handle)  # noqa: SLF001
-        memory, io = _memory(handle), _io(handle)
-        run = Run(proc.returncode, wall, _cpu(handle), memory.PeakWorkingSetSize / MIB,
-                  memory.PeakPagefileUsage / MIB, io.ReadTransferCount / MIB,
-                  io.WriteTransferCount / MIB, window)
-    else:
-        _, status, usage = os.wait4(proc.pid, 0)
-        wall = time.perf_counter() - start
-        proc.returncode = os.waitstatus_to_exitcode(status)
-        peak = usage.ru_maxrss / (MIB if sys.platform == "darwin" else 1024)
-        run = Run(proc.returncode, wall, usage.ru_utime + usage.ru_stime, peak, None,
-                  usage.ru_inblock * 512 / MIB, usage.ru_oublock * 512 / MIB, window)
-    reader.join(5)
-    run.output = "".join(lines)
-    run.marks = marks
-    return run
+            status = 0
+            rusage = None
+            delay = 0.001
+            while True:
+                waited_pid, status, rusage = os.wait4(proc.pid, os.WNOHANG)
+                if waited_pid == proc.pid:
+                    break
+                remaining = deadline - time.perf_counter()
+                if remaining <= 0:
+                    timed_out = True
+                    break
+                output_done.wait(min(delay, remaining))
+                delay = min(delay * 2, 0.02)
+            if timed_out:
+                _kill_posix_process_group(proc.pid, output_done)
+                _, status, rusage = os.wait4(proc.pid, 0)
+            wall = time.perf_counter() - start
+            proc.returncode = os.waitstatus_to_exitcode(status)
+            peak = rusage.ru_maxrss / (MIB if sys.platform == "darwin" else 1024)
+            missing.setdefault("peak_private_mib", missing_counter_reason("peak_private_mib"))
+            run = Run(
+                proc.returncode, wall, rusage.ru_utime + rusage.ru_stime,
+                peak, None, rusage.ru_inblock * 512 / MIB, rusage.ru_oublock * 512 / MIB,
+                window, timed_out=timed_out,
+                failure_reason=(f"timed out after {timeout:g} s" if timed_out else None),
+                missing=missing,
+            )
+        reader.join(5)
+        run.output = "".join(lines)
+        run.marks = marks
+        return run
+    finally:
+        if WINDOWS and job:
+            _kernel32.CloseHandle(wt.HANDLE(job))
 
 
 # ---------------------------------------------------------------------------
@@ -550,9 +1002,11 @@ class Scenario:
     hold: float = 0.0
     app: bool = False
     runs: int | None = None  # in place of --runs: the cycles are one long run each
+    timeout: float | None = None
     # The command of each run in place of cmd, given its number: the cold
     # starts make a fresh copy of the package for each.
     prepare: Callable[[int], list[str]] | None = None
+    validate: Callable[[Run], str | None] | None = None
 
 
 def _median(values: list[float | None]) -> float | None:
@@ -560,57 +1014,147 @@ def _median(values: list[float | None]) -> float | None:
     return statistics.median(present) if present else None
 
 
-def run_scenarios(scenarios: list[Scenario], runs: int, env: dict[str, str]) -> list[dict]:
+def _run_failure_reason(scenario: Scenario, run: Run) -> str | None:
+    """Returns a non-empty failure reason if `run` did not succeed cleanly,
+    catching timeouts, non-zero exits, missing/empty output files, and
+    truncated stdout markers; returns None when the run passed."""
+    if run.timed_out:
+        return run.failure_reason or "timed out"
+    if run.exit_code != 0:
+        return run.failure_reason or f"exit {run.exit_code}"
+    if scenario.output is not None:
+        if not scenario.output.exists():
+            return f"missing output file {scenario.output.name}"
+        if scenario.output.stat().st_size == 0:
+            return f"empty output file {scenario.output.name}"
+    if scenario.hold > 0 and parse_held(run.output) is None:
+        return "truncated output: missing held summary"
+    if "--type-notes" in scenario.cmd and parse_keys(run.output) is None:
+        return "truncated output: missing keys summary"
+    if "--cycles" in scenario.cmd and not run.marks:
+        return "truncated output: missing cycle marks"
+    if "--smoke-test" in scenario.cmd and "smoke-test: ok" not in run.output:
+        return "truncated output: missing smoke-test ok line"
+    if scenario.validate is not None:
+        return scenario.validate(run)
+    return None
+
+
+def _collect_missing_reasons(samples: list[Run], row: dict) -> dict[str, str]:
+    """Collects explicit reasons for every counter left empty (None) in `row`."""
+    reasons: dict[str, str] = {}
+    for run in samples:
+        reasons.update(run.missing)
+        for _, counters in run.marks:
+            for key, reason in counters.get("missing", {}).items():
+                reasons.setdefault(key, reason)
+    for key in ("peak_ws_mib", "peak_private_mib", "read_mib", "written_mib",
+                "hold_cpu_percent", "hold_ws", "hold_private",
+                "hold_switches_per_s", "hold_threads", "hold_handles"):
+        if key in row and row[key] is None:
+            reasons.setdefault(key, missing_counter_reason(key))
+    for mark in row.get("marks", []):
+        for key in ("ws_mib", "private_mib", "threads", "handles", "gdi", "user"):
+            if mark.get(key) is None:
+                reasons.setdefault(key, missing_counter_reason(key))
+    return reasons
+
+
+def run_scenarios(scenarios: list[Scenario], runs: int, env: dict[str, str], *,
+                  timeout: float = 900.0) -> list[dict]:
     results = []
     for scenario in scenarios:
-        samples: list[Run] = []
-        size = None
-        for number in range(scenario.runs or runs):
+        runs_asked = scenario.runs or runs
+        all_runs: list[Run] = []
+        run_records: list[dict] = []
+        sizes_mib: list[float] = []
+        run_timeout = scenario.timeout if scenario.timeout is not None else timeout
+        for number in range(runs_asked):
             if scenario.output is not None and scenario.output.exists():
                 scenario.output.unlink()
             cmd = scenario.prepare(number) if scenario.prepare else scenario.cmd
-            run = measure(cmd, env=env, hold=scenario.hold)
-            if run.exit_code != 0:
-                print(f"[usage] {scenario.name}: exit {run.exit_code}\n{run.output[-2000:]}",
-                      file=sys.stderr)
-                break
-            samples.append(run)
-            if scenario.output is not None and scenario.output.exists():
-                size = scenario.output.stat().st_size / MIB
-        if not samples:
-            results.append({"name": scenario.name, "failed": True})
-            continue
-        row = {
+            run = measure(cmd, env=env, hold=scenario.hold, timeout=run_timeout)
+            reason = _run_failure_reason(scenario, run)
+            file_mib = (scenario.output.stat().st_size / MIB
+                        if reason is None and scenario.output is not None
+                        and scenario.output.exists() else None)
+            if reason is not None:
+                print(f"[usage] {scenario.name} (run {number + 1}/{runs_asked}): {reason}\n"
+                      f"{run.output[-2000:]}", file=sys.stderr)
+            elif file_mib is not None:
+                sizes_mib.append(file_mib)
+            all_runs.append(run)
+            run_records.append({
+                "run": number + 1,
+                "status": "timed_out" if run.timed_out else ("failed" if reason else "passed"),
+                "ok": reason is None,
+                "timed_out": run.timed_out,
+                "exit_code": run.exit_code,
+                "reason": reason,
+                "wall_s": run.wall,
+                "cpu_s": run.cpu,
+                "peak_ws_mib": run.peak_ws,
+                "peak_private_mib": run.peak_private,
+                "read_mib": run.read,
+                "written_mib": run.written,
+                "output_mib": file_mib,
+            })
+
+        failed_records = [r for r in run_records if not r["ok"]]
+        timed_out_count = sum(1 for r in run_records if r["timed_out"])
+        failed = bool(failed_records)
+        status = ("passed" if not failed
+                  else ("timed_out" if timed_out_count == len(failed_records) else "failed"))
+        row: dict = {
             "name": scenario.name,
-            "runs": len(samples),
-            "wall_s": _median([r.wall for r in samples]),
-            "cpu_s": _median([r.cpu for r in samples]),
-            "peak_ws_mib": _median([r.peak_ws for r in samples]),
-            "peak_private_mib": _median([r.peak_private for r in samples]),
-            "read_mib": _median([r.read for r in samples]),
-            "written_mib": _median([r.written for r in samples]),
-            "output_mib": size,
+            "status": status,
+            "failed": failed,
+            "timed_out": timed_out_count > 0,
+            "runs": runs_asked,
+            "runs_asked": runs_asked,
+            "runs_done": len(run_records),
+            "runs_failed": len(failed_records),
+            "runs_timed_out": timed_out_count,
+            "failure_reasons": [r["reason"] for r in failed_records if r["reason"]],
+            "run_results": run_records,
         }
+        if failed:
+            results.append(row)
+            print(f"[usage] {_line(row)}", flush=True)
+            continue
+
+        row.update({
+            "wall_s": _median([r.wall for r in all_runs]),
+            "cpu_s": _median([r.cpu for r in all_runs]),
+            "peak_ws_mib": _median([r.peak_ws for r in all_runs]),
+            "peak_private_mib": _median([r.peak_private for r in all_runs]),
+            "read_mib": _median([r.read for r in all_runs]),
+            "written_mib": _median([r.written for r in all_runs]),
+            "output_mib": _median(sizes_mib),
+        })
         if scenario.hold:
-            held = [parse_held(r.output) or {} for r in samples]
+            held = [parse_held(r.output) or {} for r in all_runs]
             for key in ("ready_s", "cpu_percent", "ws", "private", "switches_per_s", "threads",
                         "handles"):
-                row[f"hold_{key}"] = _median([r.hold.get(key) for r in samples])
+                row[f"hold_{key}"] = _median([r.hold.get(key) for r in all_runs])
             for key in ("wake_ups_per_s", "frames_per_s"):
                 row[f"hold_{key}"] = _median([h.get(key) for h in held])
-        starts = [m for m in (parse_start(r.output) for r in samples) if m is not None]
+        starts = [m for m in (parse_start(r.output) for r in all_runs) if m is not None]
         if starts:
             row["start_from"] = starts[0]["from"]
             for moment in START_MOMENTS:
                 key = moment_key(moment)
                 row[f"start_{key}"] = _median([m.get(key) for m in starts])
-        keys = [k for k in (parse_keys(r.output) for r in samples) if k is not None]
+        keys = [k for k in (parse_keys(r.output) for r in all_runs) if k is not None]
         if keys:
             for key in keys[0]:
                 row[f"keys_{key}"] = _median([k[key] for k in keys])
-        if any(r.marks for r in samples):
-            row["marks"] = merge_marks([r.marks for r in samples])
+        if any(r.marks for r in all_runs):
+            row["marks"] = merge_marks([r.marks for r in all_runs])
             row["cycle_growth"] = cycle_growth(row["marks"])
+        missing = _collect_missing_reasons(all_runs, row)
+        if missing:
+            row["missing"] = missing
         results.append(row)
         print(f"[usage] {_line(row)}", flush=True)
     return results
@@ -620,9 +1164,22 @@ def _fmt(value: float | None, digits: int = 1) -> str:
     return "-" if value is None else f"{value:.{digits}f}"
 
 
+def _failure_summary(row: dict) -> str:
+    label = "timed out" if row.get("status") == "timed_out" else "failed"
+    asked = row.get("runs_asked")
+    failed = row.get("runs_failed")
+    reasons = "; ".join(dict.fromkeys(row.get("failure_reasons") or []))
+    if asked is not None and failed is not None:
+        detail = f"{failed}/{asked} failed"
+        if reasons:
+            detail += f": {reasons}"
+        return f"{label} ({detail})"
+    return f"{label} ({reasons})" if reasons else label
+
+
 def _line(row: dict) -> str:
     if row.get("failed"):
-        return f"{row['name']}: failed"
+        return f"{row['name']}: {_failure_summary(row)}"
     text = (f"{row['name']}: {_fmt(row['wall_s'], 2)} s, cpu {_fmt(row['cpu_s'], 2)} s, "
             f"peak {_fmt(row['peak_ws_mib'])} MiB ws / "
             f"{_fmt(row['peak_private_mib'])} MiB private, "
@@ -631,7 +1188,7 @@ def _line(row: dict) -> str:
         text += f", file {_fmt(row['output_mib'], 2)} MiB"
     if "hold_cpu_percent" in row:
         text += (f"; ready after {_fmt(row['hold_ready_s'], 2)} s, held: "
-                 f"cpu {_fmt(row['hold_cpu_percent'], 2)} % of a core, "
+                 f"cpu {_fmt(row['hold_cpu_percent'], 2)} % of a core (1 core = 100 %), "
                  f"{_fmt(row['hold_ws'])} MiB ws / {_fmt(row['hold_private'])} MiB private, "
                  f"{_fmt(row.get('hold_wake_ups_per_s'))} wake-ups/s, "
                  f"{_fmt(row.get('hold_switches_per_s'))} switches/s, "
@@ -661,35 +1218,41 @@ def _count(value: float | None) -> str:
     return "-" if value is None else f"{value:.0f}"
 
 
-def markdown(results: list[dict]) -> str:
+def markdown(results: list[dict], *, system: str | None = None) -> str:
     """The results as Markdown tables: every scenario's cost, then the held
     windows, the notes typed and the cycles, each where some scenario has
-    them."""
-    head = ("| Scenario | Wall s | CPU s | Peak working set MiB | Peak private MiB | Read MiB "
-            "| Written MiB | File MiB |\n"
+    them, followed by counter definitions and any missing-counter reasons."""
+    sys_name = system or platform.system()
+    defs = counter_definitions(sys_name)
+    head = (f"| Scenario | {defs['wall_s']['label']} | {defs['cpu_s']['label']} | "
+            f"{defs['peak_ws_mib']['label']} | {defs['peak_private_mib']['label']} | "
+            f"{defs['read_mib']['label']} | {defs['written_mib']['label']} | File MiB |\n"
             "|---|---|---|---|---|---|---|---|\n")
     rows = []
     for row in results:
         if row.get("failed"):
-            rows.append(f"| {row['name']} | failed ||||||| ")
+            rows.append(f"| {row['name']} | {_failure_summary(row)} |||||||")
             continue
         rows.append(f"| {row['name']} | {_fmt(row['wall_s'], 2)} | {_fmt(row['cpu_s'], 2)} | "
                     f"{_fmt(row['peak_ws_mib'])} | {_fmt(row['peak_private_mib'])} | "
                     f"{_fmt(row['read_mib'])} | {_fmt(row['written_mib'])} | "
                     f"{_fmt(row['output_mib'], 2)} |")
     text = head + "\n".join(rows) + "\n"
-    held = [r for r in results if "hold_cpu_percent" in r]
+    passing = [r for r in results if not r.get("failed")]
+    held = [r for r in passing if "hold_cpu_percent" in r]
     if held:
-        text += ("\n| Held | Ready s | CPU % of a core | Working set MiB | Private MiB "
+        text += (f"\n| Held | Ready s | {defs['hold_cpu_percent']['label']} (1 core = 100 %) | "
+                 f"{defs['ws_mib']['label']} | {defs['private_mib']['label']} "
                  "| Wake-ups/s (event loop) | Context switches/s (all threads) | Frames/s "
-                 "| Threads | Handles |\n|---|---|---|---|---|---|---|---|---|---|\n")
+                 f"| {defs['threads']['label']} | {defs['handles']['label']} |\n"
+                 "|---|---|---|---|---|---|---|---|---|---|\n")
         text += "".join(
             f"| {r['name']} | {_fmt(r['hold_ready_s'], 2)} | {_fmt(r['hold_cpu_percent'], 2)} | "
             f"{_fmt(r['hold_ws'])} | {_fmt(r['hold_private'])} | "
             f"{_fmt(r.get('hold_wake_ups_per_s'))} | {_fmt(r.get('hold_switches_per_s'))} | "
             f"{_fmt(r.get('hold_frames_per_s'))} | {_count(r.get('hold_threads'))} | "
             f"{_count(r.get('hold_handles'))} |\n" for r in held)
-    started = [r for r in results if "start_from" in r]
+    started = [r for r in passing if "start_from" in r]
     if started:
         text += ("\n| Start-up, ms from the process | Main | Application made | Engine loading "
                  "| Window loaded | First frame | Sound restored |\n|---|---|---|---|---|---|---|\n")
@@ -697,7 +1260,7 @@ def markdown(results: list[dict]) -> str:
             f"| {r['name']}{'' if r['start_from'] == 'the process' else ' (from main)'} | "
             + " | ".join(_fmt(r.get("start_" + moment_key(m)), 0) for m in START_MOMENTS)
             + " |\n" for r in started)
-    typing = [r for r in results if "keys_typed" in r]
+    typing = [r for r in passing if "keys_typed" in r]
     if typing:
         text += ("\n| Typing | Notes shown / typed | Key to frame ms: median, 95th percentile, "
                  "worst | Key to layout ms: median, 95th percentile, worst |\n"
@@ -708,10 +1271,12 @@ def markdown(results: list[dict]) -> str:
             f"{_fmt(r['keys_frame_worst_ms'])} | {_fmt(r['keys_layout_median_ms'])}, "
             f"{_fmt(r['keys_layout_p95_ms'])}, {_fmt(r['keys_layout_worst_ms'])} |\n"
             for r in typing)
-    cycled = [r for r in results if r.get("marks")]
+    cycled = [r for r in passing if r.get("marks")]
     if cycled:
-        text += ("\n| Cycles | At | Private MiB | Working set MiB | Threads | Handles "
-                 "| GDI objects | USER objects |\n|---|---|---|---|---|---|---|---|\n")
+        text += (f"\n| Cycles | At | {defs['private_mib']['label']} | {defs['ws_mib']['label']} | "
+                 f"{defs['threads']['label']} | {defs['handles']['label']} | "
+                 f"{defs['gdi']['label']} | {defs['user']['label']} |\n"
+                 "|---|---|---|---|---|---|---|---|\n")
         for r in cycled:
             closed = [m for m in r["marks"] if m["name"].endswith(" closed")]
             shown = [m for m in r["marks"] if m["name"] == "start"] + closed[:2] + closed[-1:]
@@ -722,6 +1287,20 @@ def markdown(results: list[dict]) -> str:
                          f"{_fmt(m['ws_mib'])} | {_count(m['threads'])} | "
                          f"{_count(m['handles'])} | {_count(m['gdi'])} | "
                          f"{_count(m['user'])} |\n")
+
+    missing_notes: dict[str, str] = {}
+    for r in results:
+        for key, reason in r.get("missing", {}).items():
+            missing_notes.setdefault(key, reason)
+    text += (f"\nCounters ({sys_name}; compare within one system only; "
+             "CPU % counts one core as 100 % so multi-threaded work can exceed 100 %):\n")
+    for key in ("peak_ws_mib", "peak_private_mib", "read_mib", "written_mib",
+                "ws_mib", "private_mib"):
+        text += f"- {defs[key]['label']}: {defs[key]['measures']} ({defs[key]['source']})\n"
+    if missing_notes:
+        text += "\nEmpty counters (`-`):\n"
+        for key, reason in missing_notes.items():
+            text += f"- {key}: {reason}\n"
     return text
 
 
@@ -761,12 +1340,13 @@ def _stage_part(relative: str) -> str:
     return "other"
 
 
-def sizes(bin_dir: Path, stage: Path | None) -> dict:
+def sizes(bin_dir: Path | None, stage: Path | None, *,
+          programs: InstalledPrograms | None = None) -> dict:
+    resolved = programs or find_programs(bin_dir, stage)
     report: dict = {"programs": {}}
-    for name in (f"ghostnote{EXE}", f"ghostnote-cli{EXE}"):
-        path = bin_dir / name
+    for path in (resolved.app, resolved.cli):
         if path.exists():
-            report["programs"][name] = path.stat().st_size / MIB
+            report["programs"][path.name] = path.stat().st_size / MIB
     if stage is not None and stage.is_dir():
         parts: dict[str, float] = {}
         files: list[tuple[float, str]] = []
@@ -780,7 +1360,11 @@ def sizes(bin_dir: Path, stage: Path | None) -> dict:
         report["stage_files"] = len(files)
         report["stage_parts"] = dict(sorted(parts.items(), key=lambda kv: -kv[1]))
         report["largest"] = [(round(s, 2), n) for s, n in sorted(files, reverse=True)[:25]]
-        archives = sorted(stage.parent.glob("Ghostnote-*.zip")) + sorted(stage.parent.glob("*.msi"))
+        archives = (sorted(stage.parent.glob("Ghostnote-*.zip"))
+                    + sorted(stage.parent.glob("*.msi"))
+                    + sorted(stage.parent.glob("Ghostnote-*.dmg"))
+                    + sorted(stage.parent.glob("Ghostnote-*.tar.gz"))
+                    + sorted(stage.parent.glob("Ghostnote-*.AppImage")))
         report["archives"] = {a.name: a.stat().st_size / MIB for a in archives}
     return report
 
@@ -790,8 +1374,9 @@ def sizes(bin_dir: Path, stage: Path | None) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--bin", type=Path, default=ROOT / "build" / "release" / "bin",
-                        help="folder holding ghostnote and ghostnote-cli")
+    parser.add_argument("--bin", type=Path, default=None,
+                        help="folder holding ghostnote and ghostnote-cli "
+                             "(default: build/release/bin, or inferred from --stage)")
     parser.add_argument("--stage", type=Path, help="a package's install folder, to size it")
     parser.add_argument("--work", type=Path, help="folder for the songs and outputs "
                         "(default: a temporary one)")
@@ -801,6 +1386,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--huge-measures", type=int, default=1500,
                         help="measures of the song the CLI works on")
     parser.add_argument("--runs", type=int, default=3, help="runs per scenario (median)")
+    parser.add_argument("--timeout", type=float, default=900.0,
+                        help="hard wall-clock deadline in seconds per run")
     parser.add_argument("--hold", type=float, default=10.0,
                         help="seconds the app stays open for the idle and playback scenarios")
     parser.add_argument("--notes", type=int, default=40,
@@ -817,9 +1404,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", type=Path, help="also write the results here")
     args = parser.parse_args(argv)
 
-    bin_dir = args.bin.resolve()
-    cli = bin_dir / f"ghostnote-cli{EXE}"
-    app = bin_dir / f"ghostnote{EXE}"
+    if args.runs < 1:
+        print(f"[usage] --runs must be at least 1 (got {args.runs})", file=sys.stderr)
+        return 1
+
+    stage = args.stage.resolve() if args.stage else None
+    bin_dir = (args.bin.resolve() if args.bin is not None
+               else (None if stage is not None else ROOT / "build" / "release" / "bin"))
+    programs = find_programs(bin_dir, stage)
+    bin_dir = bin_dir or programs.tools_dir
+    cli = programs.cli
+    app = programs.app
     if not cli.exists():
         print(f"[usage] {cli} is missing: build it first (ghostnote.py usage does)", file=sys.stderr)
         return 1
@@ -839,7 +1434,9 @@ def main(argv: list[str] | None = None) -> int:
         work.mkdir(parents=True, exist_ok=True)
 
     report: dict = {"machine": {"system": platform.platform(), "processor": platform.processor(),
+                                "os": platform.system(),
                                 "cpus": os.cpu_count(), "python": platform.python_version()},
+                    "counters": counter_definitions(),
                     "bin": str(bin_dir)}
     try:
         large_xml = work / "large.musicxml"
@@ -894,9 +1491,10 @@ def main(argv: list[str] | None = None) -> int:
                      [c, "render", str(large), "--layout", "page", "--pdf",
                       str(out / "t.pdf")], out / "t.pdf"),
         ]
-        share = bin_dir.parent / "share" / "ghostnote"
-        soundfonts = sorted((share / "soundfonts").glob("*.sf[23]")) if share.is_dir() else []
-        sfzs = sorted((share / "sfz").rglob("*.sfz")) if share.is_dir() else []
+        sf_dir = programs.soundfonts_dir
+        sfz_dir = programs.sfz_dir
+        soundfonts = sorted(sf_dir.glob("*.sf[23]")) if sf_dir and sf_dir.is_dir() else []
+        sfzs = sorted(sfz_dir.rglob("*.sfz")) if sfz_dir and sfz_dir.is_dir() else []
         if soundfonts:
             scenarios.append(Scenario("cli: render large to audio (included SoundFont)",
                                       [c, "render-audio", str(large), "--soundfont",
@@ -1006,9 +1604,8 @@ def main(argv: list[str] | None = None) -> int:
                 scenarios.append(Scenario(
                     "app: start as a person does, warm",
                     [a, *size, "--hold", "3", "--settings", str(settings)], hold=3.0, app=True))
-                stage = args.stage.resolve() if args.stage else None
-                if stage is not None and can_start_cold() and bin_dir.is_relative_to(stage):
-                    inside = bin_dir.relative_to(stage) / app.name
+                if stage is not None and can_start_cold() and app.is_relative_to(stage):
+                    inside = app.relative_to(stage)
 
                     def cold(person: bool):
                         def prepare(number: int) -> list[str]:
@@ -1056,8 +1653,12 @@ def main(argv: list[str] | None = None) -> int:
                         app=True, runs=1))
         if args.only:
             scenarios = [s for s in scenarios if args.only in s.name]
-        report["results"] = run_scenarios(scenarios, args.runs, env)
-        report["sizes"] = sizes(bin_dir, args.stage.resolve() if args.stage else None)
+        if not scenarios:
+            detail = f" matching --only {args.only!r}" if args.only else ""
+            print(f"[usage] no scenarios selected{detail}", file=sys.stderr)
+            return 1
+        report["results"] = run_scenarios(scenarios, args.runs, env, timeout=args.timeout)
+        report["sizes"] = sizes(bin_dir, stage, programs=programs)
     finally:
         if temporary is not None:
             temporary.cleanup()
@@ -1078,7 +1679,9 @@ def main(argv: list[str] | None = None) -> int:
             print("Archives: " + ", ".join(f"{k} {_fmt(v)} MiB" for k, v in sz["archives"].items()))
     if args.json:
         args.json.write_text(json.dumps(report, indent=2), encoding="utf-8")
-    return 1 if any(r.get("failed") for r in report["results"]) else 0
+    if not report["results"] or any(r.get("failed") for r in report["results"]):
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

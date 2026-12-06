@@ -837,9 +837,14 @@ void markSoundChanges(const core::Track& was, const core::Track& is, std::vector
 
 // What differs between two versions of a song with as many measures.
 struct Changes {
-    std::vector<bool> measures;       // a header or a staff's content
-    std::size_t firstHeader = kNone;  // the first measure whose header differs
-    std::vector<std::size_t> firstOn; // per staff, the first measure whose content differs
+    struct StaffChanges {
+        std::size_t content = kNone;
+        std::size_t tuning = kNone;
+    };
+
+    std::vector<bool> measures;        // a header or a staff's content
+    std::size_t firstHeader = kNone;   // the first measure whose header differs
+    std::vector<StaffChanges> firstOn; // the first changes on each displayed staff
     // What the measure before reads of a measure to close: a staff's clef
     // change (ADR-0087), a repeat start that a double barline gives way to.
     std::vector<bool> closing;
@@ -861,7 +866,7 @@ Changes changesBetween(const core::Song& before, const core::Song& now,
                        std::span<const StaffSelection> staves) {
     Changes changes;
     changes.measures.assign(now.measureCount(), false);
-    changes.firstOn.assign(staves.size(), kNone);
+    changes.firstOn.resize(staves.size());
     changes.closing.assign(now.measureCount(), false);
     if (&before == &now) {
         return changes;
@@ -877,6 +882,20 @@ Changes changesBetween(const core::Song& before, const core::Song& now,
             changes.firstHeader = std::min(changes.firstHeader, m);
             changes.closing[m] =
                 before.measureHeader(m).repeatStart != now.measureHeader(m).repeatStart;
+            // Either half of a two-measure simile reads the meter two measures back.
+            if (m + 2 < now.measureCount() &&
+                before.measureHeader(m).timeSignature.measureLength() !=
+                    now.measureHeader(m).timeSignature.measureLength()) {
+                for (const StaffSelection& selection : staves) {
+                    const auto repeat =
+                        now.track(selection.track).staff(selection.staff).measure(m + 2).repeat;
+                    if (repeat == core::MeasureRepeat::TwoFirst ||
+                        repeat == core::MeasureRepeat::TwoSecond) {
+                        changes.measures[m + 2] = true;
+                        break;
+                    }
+                }
+            }
         }
         for (std::size_t i = 0; i < staves.size(); ++i) {
             const StaffSelection& selection = staves[i];
@@ -885,8 +904,11 @@ Changes changesBetween(const core::Song& before, const core::Song& now,
             const core::Measure& b = now.track(selection.track).staff(selection.staff).measure(m);
             if (&a != &b && a != b) {
                 changes.measures[m] = true;
-                changes.firstOn[i] = std::min(changes.firstOn[i], m);
+                changes.firstOn[i].content = std::min(changes.firstOn[i].content, m);
                 changes.closing[m] = changes.closing[m] || a.clef != b.clef;
+                if (selection.view == StaffView::Tablature && a.tuning != b.tuning) {
+                    changes.firstOn[i].tuning = std::min(changes.firstOn[i].tuning, m);
+                }
             }
         }
     }
@@ -944,12 +966,12 @@ Changes changesBetween(const core::Song& before, const core::Song& now,
     // The measures whose clef in force differs (ADR-0087): a clef change moves
     // the notes of every measure up to the next change.
     for (std::size_t i = 0; i < staves.size(); ++i) {
-        if (changes.firstOn[i] == kNone) {
+        if (changes.firstOn[i].content == kNone) {
             continue;
         }
         const core::Staff& was = before.track(staves[i].track).staff(staves[i].staff);
         const core::Staff& is = now.track(staves[i].track).staff(staves[i].staff);
-        std::size_t m = changes.firstOn[i];
+        std::size_t m = changes.firstOn[i].content;
         core::Clef a = was.clefAt(m);
         core::Clef b = is.clefAt(m);
         while (true) {
@@ -961,6 +983,28 @@ Changes changesBetween(const core::Song& before, const core::Song& now,
             }
             a = was.measure(m).clef.value_or(a);
             b = is.measure(m).clef.value_or(b);
+        }
+    }
+    // Notes without positions get their frets from the effective tuning (ADR-0201).
+    for (std::size_t i = 0; i < staves.size(); ++i) {
+        std::size_t m = changes.firstOn[i].tuning;
+        if (m == kNone) {
+            continue;
+        }
+        const core::Staff& was = before.track(staves[i].track).staff(staves[i].staff);
+        const core::Staff& is = now.track(staves[i].track).staff(staves[i].staff);
+        const core::Tuning* a = was.tuningAt(m);
+        const core::Tuning* b = is.tuningAt(m);
+        bool differs = *a != *b;
+        for (; m < now.measureCount(); ++m) {
+            const auto& from = was.measure(m).tuning;
+            const auto& to = is.measure(m).tuning;
+            if (from || to) {
+                a = from ? &*from : a;
+                b = to ? &*to : b;
+                differs = *a != *b;
+            }
+            changes.measures[m] = changes.measures[m] || differs;
         }
     }
     // The measures whose spacing differs (ADR-0152). A stored break changes
@@ -1113,7 +1157,7 @@ SharedPages PageLayoutCache::layout(std::shared_ptr<const core::Song> song,
             }
         }
         for (std::size_t i = 0; i < staves.size(); ++i) {
-            if (changes.firstOn[i] < first) {
+            if (changes.firstOn[i].content < first) {
                 const StaffSelection& selection = staves[i];
                 const core::Staff& was =
                     before->song->track(selection.track).staff(selection.staff);

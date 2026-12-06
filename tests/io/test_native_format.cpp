@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/version.hpp>
 #include <ghostnote/io/native_format.hpp>
 
@@ -412,14 +413,11 @@ TEST_CASE("Reading song.json reports what is wrong and where", "[io][native]") {
         "instrument":{"kind":"pitched"},"staves":[{"clef":"treble","clefs":[{"measure":0,"clef":"soprano"}]}]}]})")
               .starts_with("tracks[0].staves[0].clefs[0].clef:"));
 
-    // A tuning change on a staff without strings, at the first measure, or
-    // to another number of strings (ADR-0201).
+    // A tuning change on a staff without strings or to another number of
+    // strings (ADR-0201).
     CHECK(error(R"({"format":"ghostnote","formatVersion":1,"measures":[{},{}],"tracks":[{"name":"x",
         "instrument":{"kind":"pitched"},"staves":[{"clef":"treble","tunings":[{"measure":1,"tuning":"D2 A2 D3 G3 B3 E4"}]}]}]})")
               .starts_with("tracks[0].staves[0].tunings:"));
-    CHECK(error(R"({"format":"ghostnote","formatVersion":1,"measures":[{},{}],"tracks":[{"name":"x",
-        "instrument":{"kind":"fretted"},"staves":[{"clef":"treble","tuning":"E2 A2 D3 G3 B3 E4","tunings":[{"measure":0,"tuning":"D2 A2 D3 G3 B3 E4"}]}]}]})")
-              .starts_with("tracks[0].staves[0].tunings[0].measure:"));
     CHECK(error(R"({"format":"ghostnote","formatVersion":1,"measures":[{},{}],"tracks":[{"name":"x",
         "instrument":{"kind":"fretted"},"staves":[{"clef":"treble","tuning":"E2 A2 D3 G3 B3 E4","tunings":[{"measure":1,"tuning":"D2 A2 D3 G3"}]}]}]})")
               .starts_with("tracks[0].staves[0].tunings[0].tuning:"));
@@ -687,6 +685,46 @@ TEST_CASE("Native files are saved atomically and loaded back", "[io][native]") {
     CHECK_FALSE(loadNative(tempFile("ghostnote-test-missing.ghost")).has_value());
     CHECK_THROWS_AS(saveNative(other, tempFile("ghostnote-no-such-dir") / "x" / "song.ghost"),
                     std::runtime_error);
+}
+
+TEST_CASE("A leading retuning and coalescing loop ranges survive a native round trip",
+          "[io][native][integrity]") {
+    using namespace core;
+    Song song;
+    song.addTrack(preset("electric-guitar"));
+    song.appendMeasures(4);
+    Staff& staff = song.track(0).staff(0);
+    staff.measure(1).tuning = SharedOptional<Tuning>(*Tuning::preset("guitar-drop-d"));
+    staff.measure(1).voices[0].beats.push_back(beat("1", {staff.frettedNoteAt(1, 6, 0)}));
+    song.setLoops({{.name = "Z", .first = 0, .last = 3}, {.name = "A", .first = 1, .last = 3}});
+    Document doc(std::move(song));
+    doc.execute(std::make_unique<RemoveMeasures>(0, 1));
+    const Song saved = doc.song();
+    const auto loaded = decodeNative(encodeNative(saved));
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == saved);
+    REQUIRE(saved.loops().size() == 2);
+    CHECK(saved.loops()[0].name == "A");
+    doc.markSaved();
+    doc.execute(std::make_unique<RemoveMeasures>(1, 1));
+    doc.undo();
+    CHECK_FALSE(doc.isModified());
+    CHECK(doc.song() == saved);
+}
+
+TEST_CASE("The native reader recovers a tuning written at measure zero",
+          "[io][native][integrity]") {
+    using namespace core;
+    const auto song = songFromJson(R"({"format":"ghostnote","formatVersion":1,"measures":[{}],
+        "tracks":[{"name":"Guitar","instrument":{"kind":"fretted"},"staves":[{"clef":"treble",
+        "tuning":"E2 A2 D3 G3 B3 E4","tunings":[{"measure":0,"tuning":"D2 A2 D3 G3 B3 E4"}],
+        "measures":[[[{"duration":"1","notes":[{"pitch":"D2","string":6,"fret":0}]}]]]}]}]})");
+    REQUIRE(song.has_value());
+    const Staff& staff = song->track(0).staff(0);
+    CHECK(staff.tuning() == Tuning::preset("guitar-drop-d"));
+    CHECK_FALSE(staff.measure(0).tuning);
+    CHECK(staff.measure(0).voices[0].beats[0].notes[0] == staff.frettedNoteAt(0, 6, 0));
+    CHECK(songToJson(*song).find("\"tunings\"") == std::string::npos);
 }
 
 TEST_CASE("Named loops are written with their names and measures", "[io][native]") {

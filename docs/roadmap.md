@@ -1159,13 +1159,14 @@ packages never need the lab, and the lab never needs an agent.
         share (LAB-3)
   - [ ] The tests' parallelism taken from `CTEST_PARALLEL_LEVEL` when it is
         set (LAB-5)
-- [ ] The systems and processors Ghostnote is offered for, named in an ADR
+- [x] The systems and processors Ghostnote is offered for, named in an ADR
       before the packages are checked on them
   - [x] Apple Silicon: a native build wanted, a disk image for each
         processor; tried every week by `apple-silicon.yml` while GitHub's
         arm64 runners take no jobs, the packages on Intel until it passes
         (LAB-10, ADR-0285)
-  - [ ] The oldest Windows, macOS and Linux distributions offered (LAB-9)
+  - [x] The oldest Windows, macOS and Linux distributions offered (LAB-9,
+        ADR-0296)
 - [ ] Costs counted on each pull request, since shared runners are too noisy
       to time (`docs/lab-study.md`, section 6; LAB-13)
   - [ ] Callgrind over `ghostnote-cli` workloads of a few seconds each, on a

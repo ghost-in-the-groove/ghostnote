@@ -239,6 +239,7 @@ one that replaces them.
 | [0293](0293-unique-temporaries-for-each-audio-export.md) | Unique temporaries for each audio export | Accepted |
 | [0294](0294-audio-commands-survive-an-older-callback.md) | Audio commands survive an older callback | Accepted |
 | [0295](0295-every-worker-job-settles-its-caller.md) | Every worker job settles its caller | Accepted |
+| [0296](0296-supported-systems.md) | Supported systems for Ghostnote 1.0 | Accepted |
 
 ## Template
 

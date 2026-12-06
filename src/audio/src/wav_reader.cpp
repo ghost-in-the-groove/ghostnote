@@ -4,12 +4,12 @@
 // even length. "fmt " says how the samples in "data" are stored.
 #include <ghostnote/audio/wav_reader.hpp>
 
+#include "sfz_path.hpp"
+
 #include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <format>
-#include <fstream>
 #include <string_view>
 #include <utility>
 
@@ -161,19 +161,11 @@ std::expected<WavAudio, std::string> decodeWav(std::span<const std::byte> bytes)
 }
 
 std::expected<WavAudio, std::string> readWav(const std::filesystem::path& path) {
-    // One sized read straight into the bytes: no per-byte iterator, no copy.
-    std::ifstream file(path, std::ios::binary | std::ios::ate);
-    const std::streamoff size = file ? static_cast<std::streamoff>(file.tellg()) : -1;
-    if (size < 0) {
-        return std::unexpected(std::format("cannot open {}", path.string()));
+    const auto bytes = detail::readRegularBinaryFile(path, detail::kMaxSfzSampleBytes);
+    if (!bytes) {
+        return std::unexpected(bytes.error());
     }
-    std::vector<std::byte> bytes(static_cast<std::size_t>(size));
-    file.seekg(0);
-    file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-    if (!file) {
-        return std::unexpected(std::format("cannot read {}", path.string()));
-    }
-    return decodeWav(bytes);
+    return decodeWav(*bytes);
 }
 
 } // namespace ghostnote::audio

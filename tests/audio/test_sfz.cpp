@@ -2,18 +2,29 @@
 // SFZ instruments as text (ADR-0066).
 #include <ghostnote/audio/sfz.hpp>
 
+#include "../temporary_path.hpp"
+#include "sfz_path.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <chrono>
 #include <expected>
+#include <filesystem>
+#include <fstream>
 #include <map>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
+#if !defined(_WIN32)
+#include <sys/stat.h>
+#endif
+
 using Catch::Matchers::WithinAbs;
 using ghostnote::audio::parseSfz;
+using ghostnote::audio::readSfz;
 using ghostnote::audio::SfzCcRange;
 using ghostnote::audio::SfzIncludeReader;
 using ghostnote::audio::sfzKey;
@@ -39,6 +50,13 @@ SfzProgram parse(std::string_view text, std::map<std::string, std::string> inclu
     auto program = parseSfz(text, files(std::move(includes)));
     REQUIRE(program.has_value());
     return *std::move(program);
+}
+
+void writeSfzText(const std::filesystem::path& path, std::string_view text) {
+    std::filesystem::create_directories(path.parent_path());
+    std::ofstream out(path, std::ios::binary);
+    out.write(text.data(), static_cast<std::streamsize>(text.size()));
+    REQUIRE(out.good());
 }
 
 } // namespace
@@ -262,3 +280,205 @@ TEST_CASE("SFZ: keyswitch and controller names are kept", "[audio][sfz]") {
     CHECK(program.regions[0].swLabel == "Palm mute");
     CHECK(program.unknownOpcodes.empty());
 }
+
+TEST_CASE("SFZ: readSfz resolves includes inside the bank folder and its parent, never above",
+          "[audio][sfz]") {
+    const auto root = ghostnote::testing::temporaryPath("ghostnote-sfz-include-containment");
+    std::filesystem::remove_all(root);
+    const ghostnote::testing::RemovedAfter removed(root);
+
+    const auto outside = root / "outside.sfz";
+    const auto pack = root / "pack";
+    const auto bank = pack / "guitar";
+    writeSfzText(outside, "<region> sample=outside.wav key=62\n");
+    writeSfzText(pack / "common" / "macros.sfz", "#define $KEY 64\n");
+    writeSfzText(bank / "maps" / "sub.sfz", "<region> sample=note.wav key=$KEY\n");
+    writeSfzText(bank / "main.sfz",
+                 "#include \"../common/macros.sfz\"\n#include \"maps/sub.sfz\"\n");
+    writeSfzText(bank / "backslash.sfz",
+                 "#include \"..\\common\\macros.sfz\"\n#include \"maps\\sub.sfz\"\n");
+
+    const auto ok = readSfz(bank / "main.sfz");
+    REQUIRE(ok.has_value());
+    REQUIRE(ok->regions.size() == 1);
+    CHECK(ok->regions[0].loKey == 64);
+
+    const auto backslashOk = readSfz(bank / "backslash.sfz");
+    REQUIRE(backslashOk.has_value());
+    REQUIRE(backslashOk->regions.size() == 1);
+    CHECK(backslashOk->regions[0].loKey == 64);
+
+    writeSfzText(bank / "escape.sfz", "#include \"../../outside.sfz\"\n");
+    CHECK_FALSE(readSfz(bank / "escape.sfz").has_value());
+
+    writeSfzText(bank / "climb.sfz", "#include \"maps/../../../outside.sfz\"\n");
+    CHECK_FALSE(readSfz(bank / "climb.sfz").has_value());
+
+    writeSfzText(bank / "dir_include.sfz", "#include \"maps\"\n");
+    CHECK_FALSE(readSfz(bank / "dir_include.sfz").has_value());
+}
+
+TEST_CASE("SFZ: readSfz refuses absolute, drive, UNC, NUL, symlink-outside and oversized includes",
+          "[audio][sfz]") {
+    const auto root = ghostnote::testing::temporaryPath("ghostnote-sfz-include-guards");
+    std::filesystem::remove_all(root);
+    const ghostnote::testing::RemovedAfter removed(root);
+
+    const auto outside = root / "secret.sfz";
+    const auto bank = root / "pack" / "guitar";
+    writeSfzText(outside, "<region> sample=secret.wav key=60\n");
+    writeSfzText(root / "pack" / "parent.sfz", "<region> sample=parent.wav key=61\n");
+    std::filesystem::create_directories(bank);
+
+    const std::vector<std::string> badIncludes{
+        "/etc/passwd",    outside.generic_string(),   R"(C:\Windows\win.ini)", "C:/Windows/win.ini",
+        "C:relative.sfz", R"(\\host\share\evil.sfz)", "//host/share/evil.sfz",
+    };
+    for (std::size_t i = 0; i < badIncludes.size(); ++i) {
+        const auto file = bank / ("bad-" + std::to_string(i) + ".sfz");
+        writeSfzText(file, "#include \"" + badIncludes[i] + "\"\n");
+        INFO("include=" << badIncludes[i]);
+        CHECK_FALSE(readSfz(file).has_value());
+    }
+
+    // Embedded NUL byte in an include path must be refused.
+    writeSfzText(bank / "good.sfz", "<region> sample=a.wav\n");
+    std::string nulInclude = "#include \"good.sfz";
+    nulInclude.push_back('\0');
+    nulInclude += "evil\"\n";
+    writeSfzText(bank / "nul.sfz", nulInclude);
+    CHECK_FALSE(readSfz(bank / "nul.sfz").has_value());
+
+    // Symlink escaping outside bank parent must be refused; symlink inside parent is allowed.
+    std::error_code linkError;
+    std::filesystem::create_symlink(outside, bank / "link_outside.sfz", linkError);
+#if !defined(_WIN32)
+    REQUIRE_FALSE(linkError);
+#endif
+    if (!linkError) {
+        writeSfzText(bank / "use_link_out.sfz", "#include \"link_outside.sfz\"\n");
+        CHECK_FALSE(readSfz(bank / "use_link_out.sfz").has_value());
+
+        std::error_code parentLinkError;
+        std::filesystem::create_symlink(root / "pack" / "parent.sfz", bank / "link_parent.sfz",
+                                        parentLinkError);
+        if (!parentLinkError) {
+            writeSfzText(bank / "use_link_in.sfz", "#include \"link_parent.sfz\"\n");
+            const auto ok = readSfz(bank / "use_link_in.sfz");
+            REQUIRE(ok.has_value());
+            REQUIRE(ok->regions.size() == 1);
+            CHECK(ok->regions[0].loKey == 61);
+        }
+    }
+
+    // Oversized text file (> 16 MiB) must be refused both directly and via #include.
+    constexpr std::uintmax_t kOversizedText = (std::uintmax_t{16} << 20U) + 1U;
+    const auto huge = bank / "huge.sfz";
+    writeSfzText(huge, "// huge\n");
+    std::filesystem::resize_file(huge, kOversizedText);
+    CHECK_FALSE(readSfz(huge).has_value());
+
+    writeSfzText(bank / "use_huge.sfz", "#include \"huge.sfz\"\n");
+    CHECK_FALSE(readSfz(bank / "use_huge.sfz").has_value());
+}
+
+TEST_CASE("SFZ: shared path resolver enforces root, traversal and size boundaries",
+          "[audio][sfz]") {
+    using ghostnote::audio::detail::hasRootOrDrivePrefix;
+    using ghostnote::audio::detail::kMaxSfzTextBytes;
+    using ghostnote::audio::detail::readRegularBinaryFile;
+    using ghostnote::audio::detail::readRegularTextFile;
+    using ghostnote::audio::detail::SfzRoot;
+
+    CHECK(hasRootOrDrivePrefix("/foo"));
+    CHECK(hasRootOrDrivePrefix(R"(\foo)"));
+    CHECK(hasRootOrDrivePrefix("//host/share/a.wav"));
+    CHECK(hasRootOrDrivePrefix(R"(\\host\share\a.wav)"));
+    CHECK(hasRootOrDrivePrefix("C:foo.wav"));
+    CHECK(hasRootOrDrivePrefix("c:/foo.wav"));
+    CHECK_FALSE(hasRootOrDrivePrefix("samples/foo.wav"));
+    CHECK_FALSE(hasRootOrDrivePrefix("../Samples/foo.wav"));
+
+    // A bank anchored at a filesystem root cannot climb into a parent folder.
+    const auto fsRoot = SfzRoot::open(std::filesystem::temp_directory_path().root_path());
+    REQUIRE(fsRoot.has_value());
+    CHECK_FALSE(fsRoot->hasParent());
+    const auto rootEscape = fsRoot->resolve("../outside.wav");
+    REQUIRE_FALSE(rootEscape.has_value());
+    CHECK(rootEscape.error().find("escapes") != std::string::npos);
+    CHECK_FALSE(fsRoot->resolve("sub/../../outside.wav").has_value());
+
+    const auto root = ghostnote::testing::temporaryPath("ghostnote-sfz-resolver-direct");
+    std::filesystem::remove_all(root);
+    const ghostnote::testing::RemovedAfter removed(root);
+
+    const auto bank = root / "pack" / "instrument";
+    const auto parentSamples = root / "pack" / "Samples";
+    const auto localFile = bank / "maps" / "a.sfz";
+    const auto parentFile = parentSamples / "note.wav";
+    writeSfzText(localFile, "<region> sample=note.wav\n");
+    writeSfzText(parentFile, "WAVE");
+
+    const auto resolver = SfzRoot::open(bank);
+    REQUIRE(resolver.has_value());
+    CHECK(resolver->hasParent());
+    CHECK(resolver->resolve("maps/a.sfz").has_value());
+    CHECK(resolver->resolve(R"(maps\a.sfz)").has_value());
+    CHECK(resolver->resolve("maps/../maps/a.sfz").has_value());
+    CHECK(resolver->resolve("../Samples/note.wav").has_value());
+    CHECK(resolver->resolve(R"(..\Samples\note.wav)").has_value());
+    CHECK(resolver->resolve("maps/../../Samples/note.wav").has_value());
+
+    CHECK_FALSE(resolver->resolve("").has_value());
+    CHECK_FALSE(resolver->resolve(".").has_value());
+    CHECK_FALSE(resolver->resolve("..").has_value());
+    CHECK_FALSE(resolver->resolve("maps/").has_value());
+    CHECK_FALSE(resolver->resolve("../../outside.wav").has_value());
+    CHECK_FALSE(resolver->resolve("C:maps/a.sfz").has_value());
+    CHECK_FALSE(resolver->resolve(R"(\\host\share\a.sfz)").has_value());
+    CHECK_FALSE(resolver->resolve("//host/share/a.sfz").has_value());
+    CHECK_FALSE(resolver->resolve("/etc/passwd").has_value());
+#if defined(_WIN32)
+    CHECK_FALSE(resolver->resolve("NUL").has_value());
+    CHECK_FALSE(resolver->resolve("CON").has_value());
+    CHECK_FALSE(resolver->resolve("NUL.sfz").has_value());
+#endif
+
+    std::string withNul = "maps/a.sfz";
+    withNul.push_back('\0');
+    CHECK_FALSE(resolver->resolve(withNul).has_value());
+
+    // Exact size cap boundary: maxBytes succeeds, maxBytes + 1 is refused.
+    const auto exact = bank / "exact.txt";
+    writeSfzText(exact, "12345678");
+    CHECK(readRegularTextFile(exact, 8).has_value());
+    CHECK_FALSE(readRegularTextFile(exact, 7).has_value());
+    CHECK(readRegularBinaryFile(exact, 8).has_value());
+    CHECK_FALSE(readRegularBinaryFile(exact, 7).has_value());
+
+    // Empty regular text files are allowed.
+    const auto empty = bank / "empty.sfz";
+    writeSfzText(empty, "");
+    const auto emptyText = readRegularTextFile(empty, kMaxSfzTextBytes);
+    REQUIRE(emptyText.has_value());
+    CHECK(emptyText->empty());
+}
+
+#if !defined(_WIN32)
+TEST_CASE("SFZ: readSfz refuses a FIFO without blocking", "[audio][sfz]") {
+    const auto root = ghostnote::testing::temporaryPath("ghostnote-sfz-include-fifo");
+    std::filesystem::remove_all(root);
+    const ghostnote::testing::RemovedAfter removed(root);
+
+    const auto bank = root / "bank";
+    std::filesystem::create_directories(bank);
+    const auto fifo = bank / "pipe.sfz";
+    REQUIRE(::mkfifo(fifo.c_str(), 0600) == 0);
+
+    writeSfzText(bank / "use_fifo.sfz", "#include \"pipe.sfz\"\n");
+    const auto started = std::chrono::steady_clock::now();
+    CHECK_FALSE(readSfz(bank / "use_fifo.sfz").has_value());
+    CHECK_FALSE(readSfz(fifo).has_value());
+    CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(2));
+}
+#endif

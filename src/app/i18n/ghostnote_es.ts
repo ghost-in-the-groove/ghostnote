@@ -4,6 +4,10 @@
 <context>
     <name>AudioController</name>
     <message>
+        <source>The audio devices could not be listed: %1</source>
+        <translation>No se pudieron listar los dispositivos de audio: %1</translation>
+    </message>
+    <message>
         <source>Audio device unavailable: %1</source>
         <translation>Dispositivo de audio no disponible: %1</translation>
     </message>

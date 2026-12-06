@@ -10,7 +10,6 @@
 
 #include <cstdint>
 #include <exception>
-#include <expected>
 #include <functional>
 #include <optional>
 #include <utility>
@@ -86,8 +85,6 @@ public:
     [[nodiscard]] const LaneWork& work() const noexcept { return work_; }
 
 private:
-    using Outcome = std::expected<Result, std::exception_ptr>;
-
     struct Request {
         std::uint64_t generation;
         Job job;
@@ -98,36 +95,33 @@ private:
     void start(Request request) {
         running_ = true;
         ++work_.run;
-        whenDone(QtConcurrent::run(pool_,
-                                   [job = std::move(request.job)]() -> Outcome {
-                                       try {
-                                           return job();
-                                       } catch (...) {
-                                           return std::unexpected(std::current_exception());
-                                       }
-                                   }),
-                 context_,
-                 [this, generation = request.generation, done = std::move(request.done),
-                  failed = std::move(request.failed)](const Outcome& outcome) {
-                     running_ = false;
-                     if (waiting_) {
-                         ++work_.stale; // a newer request waits: run it instead
-                         Request next = std::move(*waiting_);
-                         waiting_.reset();
-                         start(std::move(next));
-                         return;
-                     }
-                     notify();
-                     if (generation != generation_) {
-                         ++work_.stale;
-                         return;
-                     }
-                     if (outcome) {
-                         done(*outcome); // which may ask again
-                     } else if (failed) {
-                         failed(outcome.error());
-                     }
-                 });
+        // The job's value or its exception, never both: one settling.
+        auto settle = [this, generation = request.generation, done = std::move(request.done),
+                       failed = std::move(request.failed)](const Result* value,
+                                                           const std::exception_ptr& failure) {
+            running_ = false;
+            if (waiting_) {
+                ++work_.stale; // a newer request waits: run it instead
+                Request next = std::move(*waiting_);
+                waiting_.reset();
+                start(std::move(next));
+                return;
+            }
+            notify();
+            if (generation != generation_) {
+                ++work_.stale;
+                return;
+            }
+            if (value != nullptr) {
+                done(*value); // which may ask again
+            } else if (failed) {
+                failed(failure);
+            }
+        };
+        whenDone(
+            QtConcurrent::run(pool_, std::move(request.job)), context_,
+            [settle](const Result& value) { settle(&value, nullptr); },
+            [settle](const std::exception_ptr& failure) { settle(nullptr, failure); });
     }
 
     void notify() const {

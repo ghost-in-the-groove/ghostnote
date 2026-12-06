@@ -883,27 +883,38 @@ void ScoreDocument::writeRecovery() {
     }
     recoveryWriting_ = true;
     const SongStates::State copied = states_.startCopy();
-    whenDone(QtConcurrent::run([store = recovery_, song = copied.song, source = source_,
-                                title = title(), removals = recovery_->removals()] {
-                 return store->write(*song, source, title, removals);
-             }),
-             this, [this, store = recovery_, copied](bool written) {
-                 recoveryWriting_ = false;
-                 if (store != recovery_) {
-                     return; // written to a folder no longer used
-                 }
-                 // A write that failed, not one dropped by a removal, is tried
-                 // again; one removed since was of a song saved.
-                 if (states_.copyEnded(copied, written)) {
-                     if (!recoveredFrom_.isEmpty()) {
-                         recovery_->discard(recoveredFrom_); // this run's copy holds it now
-                         recoveredFrom_.clear();
-                     }
-                     emit recoveryWritten();
-                 }
-                 // Changes made while it was written.
-                 keepRecovery();
-             });
+    whenDone(
+        QtConcurrent::run([store = recovery_, song = copied.song, source = source_, title = title(),
+                           removals = recovery_->removals()] {
+            return store->write(*song, source, title, removals);
+        }),
+        this,
+        [this, store = recovery_, copied](bool written) {
+            recoveryCopyEnded(store, copied, written);
+        },
+        // A write that threw is one that failed: tried again.
+        [this, store = recovery_, copied](const std::exception_ptr&) {
+            recoveryCopyEnded(store, copied, false);
+        });
+}
+
+void ScoreDocument::recoveryCopyEnded(const std::shared_ptr<RecoveryStore>& store,
+                                      const SongStates::State& copied, bool written) {
+    recoveryWriting_ = false;
+    if (store != recovery_) {
+        return; // written to a folder no longer used
+    }
+    // A write that failed, not one dropped by a removal, is tried
+    // again; one removed since was of a song saved.
+    if (states_.copyEnded(copied, written)) {
+        if (!recoveredFrom_.isEmpty()) {
+            recovery_->discard(recoveredFrom_); // this run's copy holds it now
+            recoveredFrom_.clear();
+        }
+        emit recoveryWritten();
+    }
+    // Changes made while it was written.
+    keepRecovery();
 }
 
 QVariantList ScoreDocument::recoverable() {
@@ -2726,40 +2737,48 @@ void ScoreDocument::save(const QUrl& file) {
     // copied, and the revision it is at: the state written is the one marked
     // saved (ADR-0284).
     const SongStates::State written = states_.now();
-    whenDone(QtConcurrent::run(&saveQueue_,
-                               [song = written.song, local] {
-                                   try {
-                                       io::saveNative(
-                                           *song, std::filesystem::path(local.toStdU16String()));
-                                   } catch (const std::exception& error) {
-                                       return qstring(error.what());
-                                   }
-                                   return QString();
-                               }),
-             this,
-             [this, local, revision = written.revision,
-              document = documentsMade_](const QString& error) {
-                 if (--saving_ == 0) {
-                     emit savingChanged();
-                 }
-                 const QUrl saved = QUrl::fromLocalFile(local);
-                 if (!error.isEmpty()) {
-                     emit editFailed(tr("Could not save %1: %2").arg(local, error));
-                     emit saveFinished(saved, false);
-                     return;
-                 }
-                 // Unless another song replaced the one saved meanwhile.
-                 if (document == documentsMade_) {
-                     document_->markSaved(revision);
-                     if (saved != source_) {
-                         source_ = saved;
-                         emit sourceChanged();
-                         emit songChanged(); // an untitled song is named after its file
-                     }
-                     emit historyChanged();
-                 }
-                 emit saveFinished(saved, true);
-             });
+    whenDone(
+        QtConcurrent::run(&saveQueue_,
+                          [song = written.song, local] {
+                              try {
+                                  io::saveNative(*song,
+                                                 std::filesystem::path(local.toStdU16String()));
+                              } catch (const std::exception& error) {
+                                  return qstring(error.what());
+                              }
+                              return QString();
+                          }),
+        this,
+        [this, local, revision = written.revision,
+         document = documentsMade_](const QString& error) {
+            if (--saving_ == 0) {
+                emit savingChanged();
+            }
+            const QUrl saved = QUrl::fromLocalFile(local);
+            if (!error.isEmpty()) {
+                emit editFailed(tr("Could not save %1: %2").arg(local, error));
+                emit saveFinished(saved, false);
+                return;
+            }
+            // Unless another song replaced the one saved meanwhile.
+            if (document == documentsMade_) {
+                document_->markSaved(revision);
+                if (saved != source_) {
+                    source_ = saved;
+                    emit sourceChanged();
+                    emit songChanged(); // an untitled song is named after its file
+                }
+                emit historyChanged();
+            }
+            emit saveFinished(saved, true);
+        },
+        [this, local](const std::exception_ptr& failure) {
+            if (--saving_ == 0) {
+                emit savingChanged();
+            }
+            emit editFailed(tr("Could not save %1: %2").arg(local, workerError(failure)));
+            emit saveFinished(QUrl::fromLocalFile(local), false);
+        });
 }
 
 QUrl ScoreDocument::exportFile(const QString& extension) const {
@@ -2840,25 +2859,34 @@ void ScoreDocument::exportSong(const QString& local, const QString& format,
     // The song shown is shared with the worker, not copied (edited() makes a
     // new one for the next edit). io writes the file whole or not at all:
     // flushed under a temporary name, then renamed over `local`.
-    whenDone(QtConcurrent::run(&exportQueue_,
-                               [song = states_.song(), local, write] {
-                                   Written written;
-                                   try {
-                                       written.leftOut = write(
-                                           *song, std::filesystem::path(local.toStdU16String()));
-                                   } catch (const std::exception& error) {
-                                       written.error = qstring(error.what());
-                                   }
-                                   return written;
-                               }),
-             this, [this, local, format](const Written& written) {
-                 if (written.error.isEmpty()) {
-                     reportExport(local, written.leftOut, format);
-                 } else {
-                     emit editFailed(tr("Could not export %1: %2").arg(local, written.error));
-                 }
-                 emit exportFinished(QUrl::fromLocalFile(local), written.error.isEmpty());
-             });
+    whenDone(
+        QtConcurrent::run(&exportQueue_,
+                          [song = states_.song(), local, write] {
+                              Written written;
+                              try {
+                                  written.leftOut =
+                                      write(*song, std::filesystem::path(local.toStdU16String()));
+                              } catch (const std::exception& error) {
+                                  written.error = qstring(error.what());
+                              }
+                              return written;
+                          }),
+        this,
+        [this, local, format](const Written& written) {
+            if (written.error.isEmpty()) {
+                reportExport(local, written.leftOut, format);
+            } else {
+                emit editFailed(tr("Could not export %1: %2").arg(local, written.error));
+            }
+            emit exportFinished(QUrl::fromLocalFile(local), written.error.isEmpty());
+        },
+        [this, local](const std::exception_ptr& failure) { exportFailed(local, failure); });
+}
+
+// An export whose job threw: nothing was written.
+void ScoreDocument::exportFailed(const QString& local, const std::exception_ptr& failure) {
+    emit editFailed(tr("Could not export %1: %2").arg(local, workerError(failure)));
+    emit exportFinished(QUrl::fromLocalFile(local), false);
 }
 
 void ScoreDocument::reportExport(const QString& local, const std::vector<std::string>& warnings,
@@ -2917,7 +2945,8 @@ void ScoreDocument::exportAudio(const QUrl& file, std::shared_ptr<const audio::S
                                                     std::filesystem::path(local.toStdU16String()),
                                                     choice, *progress);
                           }),
-        this, [this, local, progress](const std::expected<WrittenAudio, std::string>& written) {
+        this,
+        [this, local, progress](const std::expected<WrittenAudio, std::string>& written) {
             if (audioExport_ == progress) {
                 audioExport_.reset();
                 audioExportName_.clear();
@@ -2934,6 +2963,16 @@ void ScoreDocument::exportAudio(const QUrl& file, std::shared_ptr<const audio::S
                 emit notice(tr("Stopped exporting %1: nothing was written.").arg(name));
             }
             emit exportFinished(QUrl::fromLocalFile(local), written && written->whole);
+        },
+        [this, local, progress](const std::exception_ptr& failure) {
+            if (audioExport_ == progress) {
+                audioExport_.reset();
+                audioExportName_.clear();
+                audioExportShown_ = 0.0;
+                audioExportTimer_.stop();
+                emit audioExportChanged();
+            }
+            exportFailed(local, failure);
         });
 }
 
@@ -2995,40 +3034,43 @@ void ScoreDocument::exportPdf(const QUrl& file) {
                   tr("Could not export %1: %2").arg(local, tr("The music font is missing.")));
         return;
     }
-    whenDone(QtConcurrent::run(
-                 &exportQueue_,
-                 [song = states_.song(), tracks = shownTracks(*states_.song(), track_),
-                  view = trackView(view_), font, outlines, local] {
-                     std::string pdf;
-                     try {
-                         const auto staves = notation::selectTracks(*song, tracks, view);
-                         const notation::FittedPages fitted =
-                             notation::layoutView(*song, staves, *font, song->layoutSettings());
-                         pdf = notation::toPdf(fitted.pages, *outlines,
-                                               {.staffSpace = fitted.staffSpace * 72.0 / 25.4,
-                                                .title = song->info().title,
-                                                .compress = io::zlibCompress});
-                     } catch (const std::exception& error) {
-                         return qstring(error.what());
-                     }
-                     // Written whole or not at all: a failed export leaves no half
-                     // file behind.
-                     QSaveFile out(local);
-                     const auto size = static_cast<qint64>(pdf.size());
-                     if (!out.open(QIODevice::WriteOnly) || out.write(pdf.data(), size) != size ||
-                         !out.commit()) {
-                         return out.errorString();
-                     }
-                     return QString();
-                 }),
-             this, [this, local](const QString& error) {
-                 if (error.isEmpty()) {
-                     emit notice(tr("Exported %1.").arg(QFileInfo(local).fileName()));
-                 } else {
-                     emit editFailed(tr("Could not export %1: %2").arg(local, error));
-                 }
-                 emit exportFinished(QUrl::fromLocalFile(local), error.isEmpty());
-             });
+    whenDone(
+        QtConcurrent::run(
+            &exportQueue_,
+            [song = states_.song(), tracks = shownTracks(*states_.song(), track_),
+             view = trackView(view_), font, outlines, local] {
+                std::string pdf;
+                try {
+                    const auto staves = notation::selectTracks(*song, tracks, view);
+                    const notation::FittedPages fitted =
+                        notation::layoutView(*song, staves, *font, song->layoutSettings());
+                    pdf = notation::toPdf(fitted.pages, *outlines,
+                                          {.staffSpace = fitted.staffSpace * 72.0 / 25.4,
+                                           .title = song->info().title,
+                                           .compress = io::zlibCompress});
+                } catch (const std::exception& error) {
+                    return qstring(error.what());
+                }
+                // Written whole or not at all: a failed export leaves no half
+                // file behind.
+                QSaveFile out(local);
+                const auto size = static_cast<qint64>(pdf.size());
+                if (!out.open(QIODevice::WriteOnly) || out.write(pdf.data(), size) != size ||
+                    !out.commit()) {
+                    return out.errorString();
+                }
+                return QString();
+            }),
+        this,
+        [this, local](const QString& error) {
+            if (error.isEmpty()) {
+                emit notice(tr("Exported %1.").arg(QFileInfo(local).fileName()));
+            } else {
+                emit editFailed(tr("Could not export %1: %2").arg(local, error));
+            }
+            emit exportFinished(QUrl::fromLocalFile(local), error.isEmpty());
+        },
+        [this, local](const std::exception_ptr& failure) { exportFailed(local, failure); });
 }
 
 bool ScoreDocument::execute(std::unique_ptr<core::Command> command) {

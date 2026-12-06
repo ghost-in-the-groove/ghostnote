@@ -33,6 +33,8 @@ writes songs.
   leaves out. A save never leaves half a file, even when two windows or two
   command lines save the same file at once: they take turns.
 - Keeps a copy of unsaved changes and offers it back after a crash.
+- A save, an export, a sound or an audio device that fails unexpectedly says
+  so and leaves the app ready to try again, instead of waiting for ever.
 
 ### Notation
 

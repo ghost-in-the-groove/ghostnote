@@ -949,6 +949,9 @@ limits.
     - [x] Preserve new transport and tone requests across audio callbacks
           and settle trainer handovers before releasing mix targets
           (ADR-0294).
+    - [x] Settle every other worker job of the app when it throws or is
+          cancelled: saving, exports, sounds, the device, recovery copies
+          and page painting (ADR-0295).
     - [ ] The whole app measured under load of every kind: its memory and
           latency, the processor while playing and following, the time to open,
           edit, save and export, on large and huge songs with the piano roll,

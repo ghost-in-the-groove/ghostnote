@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <exception>
 #include <memory>
 #include <utility>
 
@@ -202,24 +203,35 @@ void ScorePage::repaint() {
     const std::uint64_t ticket = ++ticket_;
     ++painting_;
     ++painting;
-    whenDone(QtConcurrent::run([page = std::move(page), scale, ratio, colours = colours_] {
-                 return ScoreDocument::painter().render(*page, scale, ratio, colours);
-             }),
-             this, [this, ticket, opaque = colours_.paper.alpha() == 255](const QImage& image) {
-                 --painting_;
-                 --painting;
-                 if (ticket != ticket_) {
-                     return;
-                 }
-                 image_ = image;
-                 imageOpaque_ = opaque;
-                 ++paints;
-                 update();
-                 if (!painted_) {
-                     painted_ = true;
-                     emit paintedChanged();
-                 }
-             });
+    whenDone(
+        QtConcurrent::run([page = std::move(page), scale, ratio, colours = colours_] {
+            return ScoreDocument::painter().render(*page, scale, ratio, colours);
+        }),
+        this,
+        [this, ticket, opaque = colours_.paper.alpha() == 255](const QImage& image) {
+            --painting_;
+            --painting;
+            if (ticket != ticket_) {
+                return;
+            }
+            image_ = image;
+            imageOpaque_ = opaque;
+            ++paints;
+            update();
+            if (!painted_) {
+                painted_ = true;
+                emit paintedChanged();
+            }
+        },
+        [this, ticket](const std::exception_ptr&) {
+            --painting_;
+            --painting;
+            // The page shown stays; this one is painted again when asked
+            // for again, not taken for the one shown.
+            if (ticket == ticket_) {
+                shown_.reset();
+            }
+        });
 }
 
 QSGNode* ScorePage::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/) {

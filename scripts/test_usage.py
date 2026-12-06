@@ -233,6 +233,318 @@ class Tables(unittest.TestCase):
         self.assertIn("| app: type notes, one track | 39 / 40 | 12.5, 30.1, 41.0 | "
                       "3.2, 5.0, 6.4 |", text)
         self.assertIn("| app: cycles | cycle 2 closed | 131.0 | 141.0 | 22 | 320 | 40 | 30 |", text)
+        self.assertIn("compare within one system only", text)
+        self.assertIn("one core as 100 %", text)
+
+
+def _fake_python(script_path: Path, body: str) -> list[str]:
+    script_path.write_text(body, encoding="utf-8")
+    return [sys.executable, str(script_path)]
+
+
+def _is_pid_alive(pid: int) -> bool:
+    if usage.WINDOWS:
+        import ctypes
+        import ctypes.wintypes as wt
+        k32 = ctypes.WinDLL("kernel32")
+        k32.OpenProcess.restype = wt.HANDLE
+        handle = k32.OpenProcess(0x1000, False, pid)
+        if not handle:
+            return False
+        try:
+            code = wt.DWORD()
+            if not k32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return False
+            return code.value == 259  # STILL_ACTIVE
+        finally:
+            k32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+class ScenarioReliability(unittest.TestCase):
+    def test_every_run_is_kept_and_one_failed_run_fails_the_scenario(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            counter = root / "count.txt"
+            prog = _fake_python(root / "flaky.py", f"""
+import pathlib, sys
+p = pathlib.Path({str(counter)!r})
+n = int(p.read_text()) + 1 if p.exists() else 1
+p.write_text(str(n))
+print(f"run {{n}}")
+if n == 2:
+    sys.exit(3)
+""")
+            results = usage.run_scenarios([usage.Scenario("flaky", prog)], runs=3, env={})
+            self.assertEqual(len(results), 1)
+            row = results[0]
+            self.assertTrue(row["failed"])
+            self.assertFalse(row["timed_out"])
+            self.assertEqual(row["status"], "failed")
+            self.assertEqual(row["runs_asked"], 3)
+            self.assertEqual(row["runs_done"], 3)
+            self.assertEqual(row["runs_failed"], 1)
+            self.assertEqual(row["failure_reasons"], ["exit 3"])
+            self.assertEqual([r["ok"] for r in row["run_results"]], [True, False, True])
+            self.assertEqual([r["exit_code"] for r in row["run_results"]], [0, 3, 0])
+            self.assertNotIn("wall_s", row)
+            report = usage.markdown(results)
+            self.assertIn("failed (1/3 failed: exit 3)", report)
+
+    def test_passing_runs_keep_every_run_and_compute_medians(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            out_file = root / "out.bin"
+            prog = _fake_python(root / "ok.py", f"""
+import pathlib
+pathlib.Path({str(out_file)!r}).write_bytes(b"abc" * 1024)
+print("done")
+""")
+            results = usage.run_scenarios(
+                [usage.Scenario("ok", prog, output=out_file)], runs=3, env={})
+            row = results[0]
+            self.assertFalse(row["failed"])
+            self.assertEqual(row["status"], "passed")
+            self.assertEqual(row["runs_asked"], 3)
+            self.assertEqual(row["runs_done"], 3)
+            self.assertEqual(row["runs_failed"], 0)
+            self.assertEqual(len(row["run_results"]), 3)
+            self.assertGreater(row["output_mib"], 0.0)
+
+    def test_empty_only_selection_fails_with_clear_message(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            (bin_dir / f"ghostnote-cli{usage.EXE}").write_bytes(b"")
+            work = root / "work"
+            work.mkdir()
+            (work / "large.ghost").write_bytes(b"g")
+            (work / "huge.ghost").write_bytes(b"g")
+            from unittest import mock
+            stderr = io.StringIO()
+            with mock.patch("usage.subprocess.run",
+                            return_value=subprocess.CompletedProcess([], 0, "", "")), \
+                    mock.patch("sys.stderr", stderr):
+                code = usage.main([
+                    "--bin", str(bin_dir),
+                    "--work", str(work),
+                    "--tracks", "1", "--measures", "1", "--huge-measures", "1",
+                    "--no-app", "--only", "no-such-scenario-anywhere",
+                ])
+            self.assertNotEqual(code, 0)
+            self.assertIn("no scenarios selected", stderr.getvalue())
+
+    def test_main_exits_nonzero_when_any_scenario_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            (bin_dir / f"ghostnote-cli{usage.EXE}").write_bytes(b"")
+            work = root / "work"
+            work.mkdir()
+            (work / "large.ghost").write_bytes(b"g")
+            (work / "huge.ghost").write_bytes(b"g")
+            from unittest import mock
+            failed_result = [{
+                "name": "cli: version (start and quit)",
+                "status": "failed",
+                "failed": True,
+                "timed_out": False,
+                "runs": 1,
+                "runs_asked": 1,
+                "runs_done": 1,
+                "runs_failed": 1,
+                "runs_timed_out": 0,
+                "failure_reasons": ["exit 2"],
+                "run_results": [],
+            }]
+            with mock.patch("usage.subprocess.run",
+                            return_value=subprocess.CompletedProcess([], 0, "", "")), \
+                    mock.patch("usage.run_scenarios", return_value=failed_result):
+                code = usage.main([
+                    "--bin", str(bin_dir),
+                    "--work", str(work),
+                    "--tracks", "1", "--measures", "1", "--huge-measures", "1",
+                    "--runs", "1", "--no-app", "--only", "version",
+                ])
+            self.assertNotEqual(code, 0)
+
+
+class DeadlinesAndTruncatedOutput(unittest.TestCase):
+    def test_hanging_process_and_grandchild_are_stopped_by_deadline(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            pid_file = root / "grandchild.pid"
+            prog = _fake_python(root / "hang.py", f"""
+import pathlib, signal, subprocess, sys, time
+if hasattr(signal, "SIGTERM"):
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+child = subprocess.Popen(
+    [sys.executable, "-c",
+     "import signal, time; "
+     "hasattr(signal, 'SIGTERM') and signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+     "time.sleep(15)"],
+)
+pathlib.Path({str(pid_file)!r}).write_text(str(child.pid))
+time.sleep(15)
+""")
+            # Wait briefly until grandchild.pid exists inside a longer run? No:
+            # 0.8s timeout is plenty for Python to spawn the grandchild (~0.1s) and write pid_file.
+            t0 = time.perf_counter()
+            results = usage.run_scenarios(
+                [usage.Scenario("hang", prog, timeout=0.8)], runs=1, env={})
+            elapsed = time.perf_counter() - t0
+            self.assertLess(elapsed, 5.0)
+            row = results[0]
+            self.assertTrue(row["failed"])
+            self.assertTrue(row["timed_out"])
+            self.assertEqual(row["status"], "timed_out")
+            self.assertEqual(row["runs_timed_out"], 1)
+            self.assertTrue(row["run_results"][0]["timed_out"])
+            self.assertIn("timed out", row["failure_reasons"][0])
+            self.assertIn("timed out", usage.markdown(results))
+            self.assertTrue(pid_file.exists(), "grandchild should have started before deadline")
+            gpid = int(pid_file.read_text())
+            # Give the OS a brief moment to finalize process table state after kill.
+            deadline = time.monotonic() + 2.0
+            while _is_pid_alive(gpid) and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertFalse(_is_pid_alive(gpid), f"grandchild {gpid} outlived deadline")
+
+    def test_early_exit_during_hold_does_not_wait_for_timeout(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            prog = _fake_python(root / "early.py", "print('hold: 1 s', flush=True)\n")
+            t0 = time.perf_counter()
+            results = usage.run_scenarios(
+                [usage.Scenario("early-hold", prog, hold=1.0, timeout=30.0)], runs=1, env={})
+            elapsed = time.perf_counter() - t0
+            self.assertLess(elapsed, 5.0)
+            self.assertTrue(results[0]["failed"])
+            self.assertFalse(results[0]["timed_out"])
+            self.assertIn("missing held summary", results[0]["failure_reasons"][0])
+
+    def test_truncated_output_and_missing_output_file_fail(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            trunc_keys = _fake_python(root / "trunc_keys.py", "print('keys: 40 typed')\n")
+            trunc_cycles = _fake_python(root / "trunc_cycles.py", "print('no marks here')\n")
+            no_file = _fake_python(root / "no_file.py", "print('ok')\n")
+            empty_file_path = root / "empty.bin"
+            empty_file = _fake_python(
+                root / "empty_file.py",
+                f"import pathlib; pathlib.Path({str(empty_file_path)!r}).write_bytes(b'')\n",
+            )
+            scenarios = [
+                usage.Scenario("keys", [*trunc_keys, "--type-notes", "40"]),
+                usage.Scenario("cycles", [*trunc_cycles, "--cycles", "2"]),
+                usage.Scenario("missing-out", no_file, output=root / "never_created.bin"),
+                usage.Scenario("empty-out", empty_file, output=empty_file_path),
+            ]
+            results = usage.run_scenarios(scenarios, runs=1, env={})
+            self.assertTrue(all(r["failed"] for r in results))
+            self.assertIn("missing keys summary", results[0]["failure_reasons"][0])
+            self.assertIn("missing cycle marks", results[1]["failure_reasons"][0])
+            self.assertIn("missing output file", results[2]["failure_reasons"][0])
+            self.assertIn("empty output file", results[3]["failure_reasons"][0])
+
+
+class PackageDiscoveryAndCounters(unittest.TestCase):
+    def test_package_binaries_located_for_windows_linux_and_macos(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            win = root / "win-stage"
+            (win / "bin").mkdir(parents=True)
+            (win / "bin" / "ghostnote.exe").write_bytes(b"app")
+            (win / "bin" / "ghostnote-cli.exe").write_bytes(b"cli")
+            win_prog = usage.find_programs(stage=win, system="Windows")
+            self.assertEqual(win_prog.app, win / "bin" / "ghostnote.exe")
+            self.assertEqual(win_prog.cli, win / "bin" / "ghostnote-cli.exe")
+            self.assertEqual(win_prog.soundfonts_dir, win / "share" / "ghostnote" / "soundfonts")
+
+            lin = root / "lin-stage"
+            (lin / "bin").mkdir(parents=True)
+            (lin / "bin" / "ghostnote").write_bytes(b"app")
+            (lin / "bin" / "ghostnote-cli").write_bytes(b"cli")
+            lin_prog = usage.find_programs(stage=lin, system="Linux")
+            self.assertEqual(lin_prog.app, lin / "bin" / "ghostnote")
+            self.assertEqual(lin_prog.cli, lin / "bin" / "ghostnote-cli")
+
+            mac = root / "mac-stage"
+            macos = mac / "ghostnote.app" / "Contents" / "MacOS"
+            macos.mkdir(parents=True)
+            (macos / "ghostnote").write_bytes(b"app123")
+            (macos / "ghostnote-cli").write_bytes(b"cli1")
+            mac_prog = usage.find_programs(stage=mac, system="Darwin")
+            self.assertEqual(mac_prog.tools_dir, macos)
+            self.assertEqual(mac_prog.app, macos / "ghostnote")
+            self.assertEqual(mac_prog.cli, macos / "ghostnote-cli")
+            self.assertEqual(
+                mac_prog.soundfonts_dir,
+                mac / "ghostnote.app" / "Contents" / "Resources" / "soundfonts",
+            )
+            sz = usage.sizes(None, mac, programs=mac_prog)
+            self.assertIn("ghostnote", sz["programs"])
+            self.assertIn("ghostnote-cli", sz["programs"])
+
+            mac_build_bin = root / "mac-build-bin"
+            (mac_build_bin / "ghostnote.app" / "Contents" / "MacOS").mkdir(parents=True)
+            (mac_build_bin / "ghostnote.app" / "Contents" / "MacOS" / "ghostnote").write_bytes(b"a")
+            (mac_build_bin / "ghostnote-cli").write_bytes(b"c")
+            mac_build = usage.find_programs(bin_dir=mac_build_bin, system="Darwin")
+            self.assertEqual(
+                mac_build.app,
+                mac_build_bin / "ghostnote.app" / "Contents" / "MacOS" / "ghostnote",
+            )
+            self.assertEqual(mac_build.cli, mac_build_bin / "ghostnote-cli")
+
+    def test_missing_linux_rssanon_is_none_with_reason_never_zero(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            proc = Path(folder) / "1234"
+            (proc / "task" / "1234").mkdir(parents=True)
+            (proc / "fd").mkdir()
+            (proc / "fd" / "0").write_text("")
+            (proc / "status").write_text("Name:\tprog\nVmRSS:\t20480 kB\nThreads:\t4\n")
+            (proc / "task" / "1234" / "status").write_text("voluntary_ctxt_switches:\t5\n")
+            (proc / "task" / "1234" / "stat").write_text("1234 (prog) S " + " ".join(["0"] * 20))
+            counted = usage._read_linux_proc_counters(proc)
+            self.assertIsNotNone(counted)
+            self.assertIsNone(counted["private_mib"])
+            self.assertIn("RssAnon", counted["missing"]["private_mib"])
+            self.assertIsNone(counted["gdi"])
+            self.assertAlmostEqual(counted["ws_mib"], 20.0)
+
+            (proc / "status").write_text(
+                "Name:\tprog\nVmRSS:\t20480 kB\nRssAnon:\t10240 kB\nThreads:\t4\n")
+            with_anon = usage._read_linux_proc_counters(proc)
+            self.assertAlmostEqual(with_anon["private_mib"], 10.0)
+            self.assertNotIn("private_mib", with_anon["missing"])
+
+    def test_counter_definitions_reflect_platform_sources_and_report_empty_reasons(self) -> None:
+        win_defs = usage.counter_definitions("Windows")
+        lin_defs = usage.counter_definitions("Linux")
+        mac_defs = usage.counter_definitions("Darwin")
+        self.assertIn("PrivateUsage", win_defs["private_mib"]["source"])
+        self.assertIn("RssAnon", lin_defs["private_mib"]["source"])
+        self.assertIn("unavailable", mac_defs["private_mib"]["source"])
+        self.assertIn("one core = 100 %", win_defs["hold_cpu_percent"]["measures"])
+
+        lin_text = usage.markdown([{
+            "name": "cli: version", "runs": 1, "wall_s": 0.1, "cpu_s": 0.1,
+            "peak_ws_mib": 10.0, "peak_private_mib": None, "read_mib": 0.0,
+            "written_mib": 0.0, "output_mib": None,
+            "missing": {"peak_private_mib": "os.wait4 rusage does not report private memory"},
+        }], system="Linux")
+        self.assertIn("Peak RSS MiB", lin_text)
+        self.assertIn("Empty counters", lin_text)
+        self.assertIn("peak_private_mib", lin_text)
 
 
 if __name__ == "__main__":

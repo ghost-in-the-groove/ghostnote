@@ -38,7 +38,7 @@ void whenDone(QFuture<T> job, QObject* context, Done done, Failed failed) {
         Failed failed;
         bool settled = false; // on context's thread
     };
-    auto handlers = std::make_shared<Handlers>(Handlers{std::move(done), std::move(failed)});
+    auto handlers = std::make_shared<Handlers>(Handlers{std::move(done), std::move(failed), false});
     const auto fail = [context, handlers](std::exception_ptr failure) {
         handlers->settled = true;
         QMetaObject::invokeMethod(

@@ -163,7 +163,9 @@ void AudioController::nextDeviceJob() {
     };
     ghostnote::app::whenDone(deviceJob_, this, finished,
                              [finished](const std::exception_ptr& failure) {
-                                 finished({.error = ghostnote::app::workerError(failure)});
+                                 DeviceJobResult failed;
+                                 failed.error = ghostnote::app::workerError(failure);
+                                 finished(failed);
                              });
 }
 

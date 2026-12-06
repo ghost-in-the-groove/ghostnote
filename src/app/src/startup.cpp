@@ -16,6 +16,7 @@
 #include "keyboard_guide.hpp"
 #include "lower_panel.hpp"
 #include "measuring.hpp"
+#include "qml_network.hpp"
 #include "quit_as_crash.hpp"
 #include "recent_scores.hpp"
 #include "score_page.hpp"
@@ -26,9 +27,11 @@
 #include "window_state.hpp"
 #include <QColor>
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QEvent>
 #include <QGuiApplication>
+#include <QHostAddress>
 #include <QIcon>
 #include <QImage>
 #include <QJSValue>
@@ -46,6 +49,8 @@
 #include <QSslSocket>
 #include <QStringList>
 #include <QStyleHints>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QVariantList>
 #include <QVariantMap>
@@ -302,8 +307,10 @@ void reportSmokeTest(bool ok, const QString& detail) {
                  detail.isEmpty() ? "" : qPrintable(QStringLiteral(" (%1)").arg(detail)));
 }
 
-Startup::Startup(QQuickWindow* window, StartupOptions options, const bool& qmlWarnings)
-    : QObject(window), window_(window), options_(std::move(options)), qmlWarnings_(qmlWarnings) {
+Startup::Startup(QQuickWindow* window, StartupOptions options, const bool& qmlWarnings,
+                 const QmlNetworkAccessManagerFactory* networkFactory)
+    : QObject(window), window_(window), options_(std::move(options)), qmlWarnings_(qmlWarnings),
+      networkFactory_(networkFactory) {
     timer_.setInterval(kTickMilliseconds);
     connect(&timer_, &QTimer::timeout, this, &Startup::tick);
 }
@@ -475,6 +482,7 @@ void Startup::queueSteps() {
         queueLayoutIssues();
         queueChosenKeys();
         queueTabOrder();
+        queuePlainText();
         return;
     }
     if (options_.smokeTest && options_.files.size() > 1) {
@@ -1615,6 +1623,266 @@ void Startup::queueUpdates() {
         if (toast == nullptr || toast->property("shown").toBool()) {
             failure_ = QStringLiteral("the same news was told twice");
         }
+        return false;
+    });
+}
+
+// Opens a song whose texts contain HTML/img markup pointing to a local TCP
+// listener, opens the panels, popups and dialogs that show song, recovery and
+// update texts, and verifies that every label renders them as plain text and
+// zero network requests are made (SEC-1).
+void Startup::queuePlainText() {
+    struct ProbeState {
+        QTcpServer server;
+        int hits = 0;
+        QString probe;
+        std::optional<QTemporaryDir> updatesDir;
+        bool opened = false;
+    };
+    const auto state = std::make_shared<ProbeState>();
+    const auto check = [this](bool ok, const QString& what) {
+        if (!ok && failure_.isEmpty()) {
+            failure_ = QStringLiteral("plain-text check failed: %1").arg(what);
+        }
+    };
+
+    // Step 1: start the local TCP probe, write a markup .ghost song and open it
+    // alongside the current song so SongTabs also displays the title.
+    steps_.emplace_back([this, state, check] {
+        if (!state->server.listen(QHostAddress::LocalHost)) {
+            check(false, QStringLiteral("could not start probe listener"));
+            return false;
+        }
+        connect(&state->server, &QTcpServer::newConnection, this, [state] {
+            ++state->hits;
+            while (QTcpSocket* socket = state->server.nextPendingConnection()) {
+                socket->disconnectFromHost();
+                socket->deleteLater();
+            }
+        });
+        state->probe = QStringLiteral("Probe <img src=\"http://127.0.0.1:%1/probe.png\">")
+                           .arg(state->server.serverPort());
+        const std::string probeUtf8 = state->probe.toStdString();
+
+        if (!scratch_) {
+            scratch_.emplace();
+        }
+        const auto* preset = core::findInstrumentPreset("electric-guitar");
+        if (preset == nullptr || songs_ == nullptr) {
+            check(false, QStringLiteral("missing preset or DocumentSet"));
+            return false;
+        }
+        core::Song song;
+        song.info().title = probeUtf8;
+        song.info().artist = probeUtf8;
+        song.addTrack(core::Track::fromPreset(*preset));
+        song.addTrack(core::Track::fromPreset(*preset));
+        song.appendMeasures(2);
+        song.measureHeader(0).section = probeUtf8;
+        song.track(0).setName(probeUtf8);
+        song.track(1).setName(probeUtf8);
+        core::Beat beat;
+        beat.duration = core::Duration(core::NoteValue::Quarter);
+        beat.chord = core::SharedOptional<core::ChordSymbol>(core::ChordSymbol{.name = probeUtf8});
+        beat.text = core::SharedOptional<std::string>(probeUtf8);
+        beat.lyrics = core::SharedOptional<std::vector<core::Syllable>>(
+            std::vector<core::Syllable>{{.text = probeUtf8}});
+        song.track(0).staff(0).measure(0).voices[0].beats.push_back(beat);
+        song.setLoops({core::NamedLoop{.name = probeUtf8, .first = 0, .last = 0}});
+
+        const QString filePath = scratch_->filePath(QStringLiteral("markup-probe.ghost"));
+        io::saveNative(song, std::filesystem::path(filePath.toStdU16String()));
+        songs_->open({QUrl::fromLocalFile(filePath)});
+        state->opened = true;
+        return false;
+    });
+
+    // Step 2: wait until the markup song finishes opening and laying out.
+    steps_.emplace_back([this, state] {
+        if (!state->opened || songs_ == nullptr || songs_->count() < 2) {
+            again_ = true;
+            return false;
+        }
+        const ScoreDocument* markup = songs_->at(1);
+        if (markup == nullptr || markup->status() != ScoreDocument::Status::Ready ||
+            markup->busy() || markup->pageCount() == 0) {
+            again_ = true;
+            return false;
+        }
+        return false;
+    });
+
+    // Step 3: open SongPane, LowerPanel, MixPopup, WordsPopup, RecoveryDialog,
+    // UpdatesDialog and toast with markup payloads.
+    steps_.emplace_back([this, state, check] {
+        window_->setProperty("showSongPane", true);
+        setLowerPanel("open", true);
+        if (auto* view = window_->findChild<QObject*>(QStringLiteral("scoreView"))) {
+            QMetaObject::invokeMethod(view, "openMixPopupAtCaret");
+            QMetaObject::invokeMethod(view, "openChordPopupAtCaret");
+        }
+        if (auto* recovery = made(QStringLiteral("recoveryDialog"))) {
+            const QVariantMap copy{
+                {QStringLiteral("title"), state->probe},
+                {QStringLiteral("source"),
+                 QUrl::fromLocalFile(QStringLiteral("/tmp/") + state->probe +
+                                     QStringLiteral(".ghost"))},
+                {QStringLiteral("written"), QDateTime::currentDateTime()},
+                {QStringLiteral("file"), QStringLiteral("probe")},
+            };
+            QMetaObject::invokeMethod(recovery, "offer",
+                                      Q_ARG(QVariant, QVariant(QVariantList{copy})));
+        }
+        if (auto* toast = window_->findChild<QObject*>(QStringLiteral("toast"))) {
+            QMetaObject::invokeMethod(toast, "show", Q_ARG(QVariant, state->probe));
+        }
+
+        // Feed UpdatesDialog a fake GitHub commit summary containing markup.
+        state->updatesDir.emplace();
+        QDir dir(state->updatesDir->path());
+        dir.mkpath(QStringLiteral("repos/ghost-in-the-groove/ghostnote"));
+        QFile releasesFile(
+            dir.filePath(QStringLiteral("repos/ghost-in-the-groove/ghostnote/releases")));
+        if (releasesFile.open(QIODevice::WriteOnly)) {
+            releasesFile.write("[]");
+        }
+        QFile commitsFile(
+            dir.filePath(QStringLiteral("repos/ghost-in-the-groove/ghostnote/commits")));
+        if (commitsFile.open(QIODevice::WriteOnly)) {
+            const QByteArray payload =
+                R"([{"sha":"2222222222222222222222222222222222222222","commit":{"message":")" +
+                state->probe.toUtf8().replace("\\", "\\\\").replace("\"", "\\\"") +
+                R"(","committer":{"date":"2099-01-01T00:00:00Z"}}}])";
+            commitsFile.write(payload);
+        }
+        if (auto* updates = window_->findChild<Updates*>()) {
+            updates->setBuild({.version = "0.2.0",
+                               .commit = "1111111111111111111111111111111111111111",
+                               .commitTime = 1795166130});
+            updates->setApi(QUrl::fromLocalFile(state->updatesDir->path()).toString());
+            updates->check();
+            if (auto* dialog = made(QStringLiteral("updatesDialog"))) {
+                QMetaObject::invokeMethod(dialog, "open");
+            }
+        } else {
+            check(false, QStringLiteral("missing Updates object"));
+        }
+        return false;
+    });
+
+    // Step 4: let QML process images/layout for a few ticks without blocking,
+    // then verify every visible QML text showing the markup uses PlainText
+    // and that the probe server received zero connections.
+    const auto settledAt = std::make_shared<qint64>(-1);
+    steps_.emplace_back([this, settledAt] {
+        if (auto* updates = window_->findChild<Updates*>()) {
+            if (updates->status() == QLatin1StringView("checking")) {
+                again_ = true;
+                return false;
+            }
+        }
+        if (*settledAt < 0) {
+            *settledAt = clock_.elapsed();
+            again_ = true;
+            return false;
+        }
+        if (clock_.elapsed() - *settledAt < 150) {
+            again_ = true;
+            return false;
+        }
+        return false;
+    });
+
+    steps_.emplace_back([this, state, check] {
+        int matchedLabels = 0;
+        const auto visitText = [&](QQuickItem* root, const auto& fn) -> void {
+            std::vector<QQuickItem*> stack{root};
+            while (!stack.empty()) {
+                QQuickItem* item = stack.back();
+                stack.pop_back();
+                if (item == nullptr) {
+                    continue;
+                }
+                if (item->inherits("QQuickText")) {
+                    fn(item);
+                }
+                for (QQuickItem* child : item->childItems()) {
+                    stack.push_back(child);
+                }
+            }
+        };
+        visitText(window_->contentItem(), [&](const QQuickItem* object) {
+            const QString text = object->property("text").toString();
+            if (!text.contains(QStringLiteral("<img src="))) {
+                return;
+            }
+            ++matchedLabels;
+            const int format = object->property("textFormat").toInt();
+            check(format == Qt::PlainText,
+                  QStringLiteral("QQuickText (%1, \"%2\") has textFormat %3 instead of PlainText")
+                      .arg(object->objectName(), text.left(40))
+                      .arg(format));
+        });
+        check(matchedLabels > 0, QStringLiteral("no QML text displayed the markup probe"));
+        check(state->hits == 0,
+              QStringLiteral("probe server received %1 connection(s) from QML").arg(state->hits));
+
+        // Open CommandPalette to verify highlighting still escapes and works with markup.
+        if (auto* palette = window_->findChild<QObject*>(QStringLiteral("commandPalette"))) {
+            QMetaObject::invokeMethod(palette, "show", Q_ARG(QString, QStringLiteral("Probe")));
+            check(palette->property("rowCount").toInt() > 0,
+                  QStringLiteral("CommandPalette found no matches for Probe"));
+        }
+        return false;
+    });
+
+    // Step 5: verify CommandPalette delegates rendered escaped StyledText and clean up.
+    steps_.emplace_back([this, state, check] {
+        if (auto* palette = window_->findChild<QObject*>(QStringLiteral("commandPalette"))) {
+            bool sawEscapedMatch = false;
+            if (auto* content = palette->property("contentItem").value<QQuickItem*>()) {
+                std::vector<QQuickItem*> stack{content};
+                while (!stack.empty()) {
+                    QQuickItem* item = stack.back();
+                    stack.pop_back();
+                    if (item == nullptr) {
+                        continue;
+                    }
+                    if (item->inherits("QQuickText") &&
+                        item->property("text").toString().contains(QStringLiteral("&lt;img"))) {
+                        sawEscapedMatch = true;
+                        check(item->property("textFormat").toInt() == 4,
+                              QStringLiteral("CommandPalette match does not use StyledText"));
+                    }
+                    for (QQuickItem* child : item->childItems()) {
+                        stack.push_back(child);
+                    }
+                }
+            }
+            check(sawEscapedMatch, QStringLiteral("CommandPalette did not show escaped match"));
+            QMetaObject::invokeMethod(palette, "close");
+        }
+        check(state->hits == 0,
+              QStringLiteral("probe server received %1 connection(s) after CommandPalette")
+                  .arg(state->hits));
+
+        // Clean up opened dialogs/panels and close the temporary markup tab.
+        for (const QString& name :
+             {QStringLiteral("recoveryDialog"), QStringLiteral("updatesDialog"),
+              QStringLiteral("mixPopup"), QStringLiteral("chordPopup")}) {
+            if (auto* obj = window_->findChild<QObject*>(name)) {
+                QMetaObject::invokeMethod(obj, "close");
+            }
+        }
+        if (auto* toast = window_->findChild<QObject*>(QStringLiteral("toast"))) {
+            toast->setProperty("shown", false);
+        }
+        setLowerPanel("open", false);
+        window_->setProperty("showSongPane", false);
+        if (songs_ != nullptr && songs_->count() > 1) {
+            songs_->close(1);
+        }
+        state->server.close();
         return false;
     });
 }
@@ -4229,6 +4497,12 @@ void Startup::finish(bool ok, const QString& detail) {
         !QGuiApplication::windowIcon().availableSizes().contains(QSize(256, 256))) {
         ok = false;
         outcome = QStringLiteral("the window has no app icon");
+    }
+    if (ok && options_.smokeTest && networkFactory_ != nullptr &&
+        networkFactory_->blockedCount() > 0) {
+        ok = false;
+        outcome = QStringLiteral("QML attempted %1 non-qrc network request(s)")
+                      .arg(networkFactory_->blockedCount());
     }
     if (ok && !options_.screenshot.isEmpty() && window_ != nullptr) {
         const QImage image = window_->grabWindow();

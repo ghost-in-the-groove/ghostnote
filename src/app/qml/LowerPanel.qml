@@ -143,7 +143,7 @@ Rectangle {
                 radius: 4
                 color: Theme.trackHue(root.document ? root.document.caretTrack : 0)
             }
-            Label {
+            PlainLabel {
                 id: trackName
 
                 anchors.verticalCenter: parent.verticalCenter

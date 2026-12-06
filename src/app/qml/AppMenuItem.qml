@@ -66,7 +66,7 @@ MenuItem {
     }
 
     contentItem: Item {
-        Label {
+        PlainLabel {
             id: name
 
             anchors.verticalCenter: parent.verticalCenter

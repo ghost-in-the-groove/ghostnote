@@ -875,7 +875,7 @@ ApplicationWindow {
                 model: detailsDialog.lines
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar {}
-                delegate: Label {
+                delegate: PlainLabel {
                     required property string modelData
 
                     width: ListView.view.width
@@ -953,7 +953,7 @@ ApplicationWindow {
                         border.color: Theme.accentInk
                     }
 
-                    Label {
+                    PlainLabel {
                         id: measureIssueLabel
 
                         anchors.verticalCenter: parent.verticalCenter
@@ -1086,7 +1086,7 @@ ApplicationWindow {
                         border.color: Theme.accentInk
                     }
 
-                    Label {
+                    PlainLabel {
                         id: issueLabel
 
                         anchors.verticalCenter: parent.verticalCenter
@@ -1129,7 +1129,7 @@ ApplicationWindow {
             }
             onRejected: window.pendingAction = null
 
-            Label {
+            PlainLabel {
                 width: unsavedDialog.availableWidth
                 text: qsTr("“%1” has changes that are not saved.").arg(score.title)
                 wrapMode: Text.Wrap
@@ -2903,7 +2903,7 @@ ApplicationWindow {
                 anchors.centerIn: parent
                 spacing: 12
 
-                Label {
+                PlainLabel {
                     id: toastText
 
                     Layout.maximumWidth: Math.max(140, scoreView.width - 104)

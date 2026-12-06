@@ -1142,22 +1142,22 @@ fleet of machines or a simulator only when a need shows, the problem it
 solves named first; gem5 left out (`docs/lab-study.md`, section 7). The
 packages never need the lab, and the lab never needs an agent.
 
-- [ ] Results to trust: `scripts/usage.py`, with which every "as light as" of
+- [x] Results to trust: `scripts/usage.py`, with which every "as light as" of
       the roadmap is measured, says what went wrong instead of hiding it,
       each case held by a test with a small fake program
-  - [ ] Every run kept: the runs asked for, done and failed with the reason;
+  - [x] Every run kept: the runs asked for, done and failed with the reason;
         a scenario with one failed run fails, and so does a selection of
         none (LAB-1, LAB-6, LAB-7)
-  - [ ] A deadline on every system: a run that hangs stopped with every
+  - [x] A deadline on every system: a run that hangs stopped with every
         process it started, on Linux and macOS as on Windows, and reported as
         timed out, not as failed (LAB-2)
-  - [ ] Each counter named for what it measures and where the system gives
+  - [x] Each counter named for what it measures and where the system gives
         it, one it does not give left empty with the reason, never 0; the
         processor's share said to count one core as 100 % (LAB-4)
-  - [ ] The programs found where each package installs them, the macOS
+  - [x] The programs found where each package installs them, the macOS
         bundle among them, in one place the smoke test and the measurement
         share (LAB-3)
-  - [ ] The tests' parallelism taken from `CTEST_PARALLEL_LEVEL` when it is
+  - [x] The tests' parallelism taken from `CTEST_PARALLEL_LEVEL` when it is
         set (LAB-5)
 - [x] The systems and processors Ghostnote is offered for, named in an ADR
       before the packages are checked on them
@@ -1167,13 +1167,13 @@ packages never need the lab, and the lab never needs an agent.
         (LAB-10, ADR-0285)
   - [x] The oldest Windows, macOS and Linux distributions offered (LAB-9,
         ADR-0296)
-- [ ] Costs counted on each pull request, since shared runners are too noisy
+- [x] Costs counted on each pull request, since shared runners are too noisy
       to time (`docs/lab-study.md`, section 6; LAB-13)
-  - [ ] Callgrind over `ghostnote-cli` workloads of a few seconds each, on a
+  - [x] Callgrind over `ghostnote-cli` workloads of a few seconds each, on a
         release build for Linux in a job of its own: importing each format,
         laying out, sequencing, rendering audio, transposing, `read` and
         `find`; each count taken twice first, and held only if it repeats
-  - [ ] The counts held by a reviewed file, as the reply bytes are
+  - [x] The counts held by a reviewed file, as the reply bytes are
         (ADR-0234): a rise beyond a margin fails with the functions that
         rose, the file is raised with `--record`, and the commit that raises
         it says why
@@ -1235,12 +1235,12 @@ held by a test that fails before it. The readers stay in Ghostnote's process
 library underneath that cannot be fixed or bounded (`docs/security-study.md`,
 section 6).
 
-- [ ] A file reaches no other host (SEC-1, SEC-2)
-  - [ ] Text from a file or the network shown as plain text, through one
+- [x] A file reaches no other host (SEC-1, SEC-2)
+  - [x] Text from a file or the network shown as plain text, through one
         label component for song, recovery and update texts; QML's network
         limited to what the app needs; `app.smoke` opens a song whose texts
         are markup and checks that nothing is fetched (SEC-1)
-  - [ ] SFZ samples and includes resolved in one place: no absolute names or
+  - [x] SFZ samples and includes resolved in one place: no absolute names or
         roots, kept under the bank's folder or its parent, regular files
         only, of a capped size; tests with a path outside, an absolute
         include and, on Linux and macOS, a FIFO (SEC-2)
@@ -1290,7 +1290,7 @@ section 6).
   - [x] Each package's provenance attested by the workflow that builds it,
         verified by the release rehearsal, and how to verify it in
         `SECURITY.md` (SEC-15, ADR-0281)
-- [ ] FluidSynth's overlay on 2.6.3, refusing SF3 samples that are not Ogg,
+- [x] FluidSynth's overlay on 2.6.3, refusing SF3 samples that are not Ogg,
       with a check that says when it falls behind vcpkg's port (SEC-13)
 - [ ] The update dialog's links built, not taken: the release page from the
       repository and the version, the commit checked, the builds of `main`

@@ -5,11 +5,12 @@
     python scripts/ghostnote.py doctor               check the toolchain
     python scripts/ghostnote.py build [--preset P]   configure if needed, then build
     python scripts/ghostnote.py test  [--preset P] [-R REGEX] [--no-build]
-    python scripts/ghostnote.py check                fast gate: format, guard, build, benchmarks built, tests
+    python scripts/ghostnote.py check                fast gate: format, guard, overlays, build, benchmarks built, tests
     python scripts/ghostnote.py bench [-- ARGS]      benchmarks in the release preset
     python scripts/ghostnote.py usage [-- ARGS]      pack, then measure the app and CLI under heavy use
     python scripts/ghostnote.py format [--check]     clang-format every C++ source
     python scripts/ghostnote.py guard                module-boundary check
+    python scripts/ghostnote.py overlays             overlay port version-drift check
     python scripts/ghostnote.py tidy [FILES...]      clang-tidy (default: changed .cpp files)
     python scripts/ghostnote.py cli -- ARGS...       run the built ghostnote-cli
     python scripts/ghostnote.py app [-- ARGS...]     run the built desktop app
@@ -38,8 +39,10 @@ import subprocess
 import sys
 import urllib.parse
 import urllib.request
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
+
+import usage
 
 ROOT = Path(__file__).resolve().parent.parent
 IS_WINDOWS = platform.system() == "Windows"
@@ -368,13 +371,29 @@ def cmd_build(args: argparse.Namespace) -> int:
     return run(["cmake", "--build", "--preset", args.preset])
 
 
+def test_parallel_level(env: Mapping[str, str] | None = None) -> int:
+    """Parallelism for CTest: CTEST_PARALLEL_LEVEL when set to a positive
+    integer, otherwise one job per core."""
+    source = os.environ if env is None else env
+    raw = source.get("CTEST_PARALLEL_LEVEL", "").strip()
+    if raw:
+        try:
+            level = int(raw)
+            if level > 0:
+                return level
+        except ValueError:
+            pass
+    return os.cpu_count() or 1
+
+
 def cmd_test(args: argparse.Namespace) -> int:
     # Build first so a test run never exercises stale binaries.
     if not getattr(args, "no_build", False) and (code := cmd_build(args)) != 0:
         return code
     # Every test is a process of its own and writes only its own files, so
-    # they run side by side, one per core (CONTRIBUTING.md).
-    cmd = ["ctest", "--preset", args.preset, "--parallel", str(os.cpu_count() or 1)]
+    # they run side by side, one per core unless CTEST_PARALLEL_LEVEL asks
+    # for another count (CONTRIBUTING.md).
+    cmd = ["ctest", "--preset", args.preset, "--parallel", str(test_parallel_level())]
     if getattr(args, "regex", None):
         cmd += ["-R", args.regex]
     return run(cmd)
@@ -409,6 +428,10 @@ def cmd_format(args: argparse.Namespace) -> int:
 
 def cmd_guard(_: argparse.Namespace) -> int:
     return run([sys.executable, str(ROOT / "scripts" / "verify_architecture.py")])
+
+
+def cmd_overlays(_: argparse.Namespace) -> int:
+    return run([sys.executable, str(ROOT / "scripts" / "verify_vcpkg_overlays.py")])
 
 
 def cmd_tidy(args: argparse.Namespace) -> int:
@@ -479,18 +502,18 @@ def cmd_usage(args: argparse.Namespace) -> int:
                                      no_guitar_sfz=False)
         if (code := cmd_package(package)) != 0:
             return code
-    if not (stage / "bin").is_dir():
-        log(f"{stage} missing - run: python scripts/ghostnote.py package")
+    programs = usage.find_programs(stage=stage)
+    if not programs.tools_dir.is_dir() or not programs.cli.exists():
+        log(f"{programs.cli} missing - run: python scripts/ghostnote.py package")
         return 1
     return subprocess.run([sys.executable, str(ROOT / "scripts" / "usage.py"),
-                           "--bin", str(stage / "bin"), "--stage", str(stage),
+                           "--bin", str(programs.tools_dir), "--stage", str(stage),
                            *_strip_dashes(args.args)],
                           cwd=ROOT, env=_without_qt_on_path(build_env()), check=False).returncode
 
 
 def cmd_app(args: argparse.Namespace) -> int:
-    bin_dir = build_dir(args.preset) / "bin"
-    exe = (bin_dir / "ghostnote.app" / "Contents" / "MacOS" / "ghostnote") if IS_MAC else bin_dir / f"ghostnote{EXE}"
+    exe = usage.find_programs(build_dir(args.preset) / "bin").app
     if not exe.exists():
         log(f"{exe} not built - run: python scripts/ghostnote.py build")
         return 1
@@ -644,17 +667,15 @@ def _fetch_appimage_runtime(arch: str) -> Path | None:
 
 def _included_soundfont(stage: Path) -> Path | None:
     """The SoundFont `stage` installed, where the app looks for it."""
-    folder = (stage / "ghostnote.app" / "Contents" / "Resources" / "soundfonts" if IS_MAC
-              else stage / "share" / "ghostnote" / "soundfonts")
-    fonts = sorted(folder.glob("*.sf[23]")) if folder.is_dir() else []
+    folder = usage.find_programs(stage=stage).soundfonts_dir
+    fonts = sorted(folder.glob("*.sf[23]")) if folder and folder.is_dir() else []
     return fonts[0] if fonts else None
 
 
 def _included_guitar_sfz(stage: Path) -> Path | None:
     """The guitar SFZ instrument `stage` installed, where the app looks for it."""
-    folder = (stage / "ghostnote.app" / "Contents" / "Resources" / "sfz" if IS_MAC
-              else stage / "share" / "ghostnote" / "sfz")
-    instruments = sorted(folder.glob("*/*.sfz")) if folder.is_dir() else []
+    folder = usage.find_programs(stage=stage).sfz_dir
+    instruments = sorted(folder.glob("*/*.sfz")) if folder and folder.is_dir() else []
     return instruments[0] if instruments else None
 
 
@@ -663,9 +684,9 @@ def _smoke_test_install(stage: Path) -> int:
     a CLI render that needs its fonts and, when the SoundFont and the guitar
     SFZ instrument came along, the app playing a song through each of them,
     with no Qt kit on PATH."""
-    tools = stage / "ghostnote.app" / "Contents" / "MacOS" if IS_MAC else stage / "bin"
-    app = tools / f"ghostnote{EXE}"
-    cli = tools / f"ghostnote-cli{EXE}"
+    programs = usage.find_programs(stage=stage)
+    app = programs.app
+    cli = programs.cli
     env = _without_qt_on_path(build_env())
     if not IS_MAC:
         env["QT_QPA_PLATFORM"] = "offscreen"  # macOS: the cocoa plugin it ships
@@ -904,6 +925,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     return _gate([
         ("format", lambda: cmd_format(ns)),
         ("guard", lambda: cmd_guard(ns)),
+        ("overlays", lambda: cmd_overlays(ns)),
         ("scripts", lambda: cmd_scripts(ns)),
         ("build", lambda: cmd_build(ns)),
         ("benchmarks", lambda: build_benchmarks(args.preset)),
@@ -916,6 +938,7 @@ def cmd_ci(args: argparse.Namespace) -> int:
     return _gate([
         ("format", lambda: cmd_format(ns)),
         ("guard", lambda: cmd_guard(ns)),
+        ("overlays", lambda: cmd_overlays(ns)),
         ("scripts", lambda: cmd_scripts(ns)),
         ("configure", lambda: configure(args.preset, fresh=True)),
         ("build", lambda: run(["cmake", "--build", "--preset", args.preset])),
@@ -945,6 +968,7 @@ def main() -> int:
     add("format", cmd_format, "clang-format C++ sources", preset=False).add_argument(
         "--check", action="store_true", help="only report differences")
     add("guard", cmd_guard, "verify module boundaries", preset=False)
+    add("overlays", cmd_overlays, "verify overlay ports have not fallen behind vcpkg", preset=False)
     add("tidy", cmd_tidy, "clang-tidy changed or given files").add_argument("files", nargs="*")
     add("cli", cmd_cli, "run ghostnote-cli").add_argument("args", nargs=argparse.REMAINDER)
     add("app", cmd_app, "run the desktop app").add_argument("args", nargs=argparse.REMAINDER)

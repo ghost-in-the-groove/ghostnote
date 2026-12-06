@@ -131,6 +131,7 @@ qt_add_qml_module(ghostnote
     qml/KeysDialog.qml
     qml/AudioExportDialog.qml
     qml/KeyboardGuide.qml
+    qml/PlainLabel.qml
     qml/SongTabs.qml
     qml/ProgramMenu.qml
   SOURCES
@@ -141,6 +142,8 @@ qt_add_qml_module(ghostnote
     src/audio_file_export.hpp
     src/audio_file_export.cpp
     src/key_names.hpp
+    src/qml_network.hpp
+    src/qml_network.cpp
     src/qml_types.hpp
     src/quit_as_crash.hpp
     src/quit_as_crash.cpp

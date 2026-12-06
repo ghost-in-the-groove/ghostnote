@@ -4,15 +4,17 @@
 # Based on the vcpkg port of the same version (MIT); fix-gcem.patch is its.
 # share-soundfonts.patch lets synthesizers on different threads play one
 # loaded SoundFont (ADR-0146).
+# refuse-non-ogg-sf3.patch rejects SF3 samples that are not Ogg Vorbis.
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO FluidSynth/fluidsynth
     REF "v${VERSION}"
-    SHA512 79420eb33695dc036c143f68574c73b897c48be0f9c54115b4fc313cda9e6d60909a8044522027746c259aa6a0fdb0d58ab456fa991c4b4714dffcd5232e063d
+    SHA512 7c6bf266fdf0bb7b2be48a2a78430279fdbe72dac736eba4d428337da176ecaa50b0f81519ba8f8a6732dff13f68b299078f567d0a7acf2d9e9978015523302c
     HEAD_REF master
     PATCHES
         fix-gcem.patch
         share-soundfonts.patch
+        refuse-non-ogg-sf3.patch
 )
 # Use the dependencies' own CMake packages, not FluidSynth's find modules.
 file(REMOVE

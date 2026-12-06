@@ -88,7 +88,11 @@ Four targets with different rules:
   set while the programs stay the same;
 - SFZ instruments (ADR-0066): `parseSfz()`/`readSfz()` read the text format
   into regions (`SfzProgram`, `SfzRegion`), listing the opcodes not played,
-  and `SfzBank` plays them through a sampler of Ghostnote's own: WAV and FLAC
+  and `SfzBank` plays them through a sampler of Ghostnote's own: `#include`s and
+  samples are resolved through one path guard (`src/sfz_path.hpp`) that refuses
+  absolute/rooted/drive/UNC paths and NUL bytes, resolves symlinks inside the
+  instrument's folder or its immediate parent, and reads only regular files
+  within per-file byte limits (16 MiB for SFZ text, 128 MiB for samples); WAV and FLAC
   samples read into memory on every core, each averaged to one channel in
   place by the task that read it (`WavAudio::intoMono()`), so that loading
   holds the final samples and only the files in flight, regions picked by

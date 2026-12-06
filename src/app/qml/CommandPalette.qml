@@ -867,7 +867,7 @@ Popup {
         }
 
         // Nothing found: what it can find.
-        Label {
+        PlainLabel {
             width: parent.width
             visible: root.rows.length === 0
             topPadding: 14

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SoundFonts as sound banks, played through FluidSynth (ADR-0043).
+#include <ghostnote/audio/audio_files.hpp>
 #include <ghostnote/audio/offline_renderer.hpp>
 #include <ghostnote/audio/player.hpp>
 #include <ghostnote/audio/sequence.hpp>
@@ -11,6 +12,7 @@
 #include "pitch_detection.hpp"
 #include "test_soundfont.hpp"
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
@@ -20,8 +22,10 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <numbers>
 #include <random>
 #include <span>
+#include <sstream>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -29,7 +33,10 @@
 
 using Catch::Matchers::ContainsSubstring;
 using Catch::Matchers::WithinRel;
+using ghostnote::audio::AudioFileFormat;
 using ghostnote::audio::builtinBank;
+using ghostnote::audio::createAudioFile;
+using ghostnote::audio::Dither;
 using ghostnote::audio::OfflineRenderer;
 using ghostnote::audio::peakLevel;
 using ghostnote::audio::Player;
@@ -38,11 +45,13 @@ using ghostnote::audio::SoundFont;
 using ghostnote::audio::SoundFontPreset;
 using ghostnote::audio::Touch;
 using ghostnote::audio::TrackSound;
+using ghostnote::audio::WavEncoding;
 using ghostnote::audio::test::defaultTestPresets;
 using ghostnote::audio::test::keyFrequency;
 using ghostnote::audio::test::pitchOf;
 using ghostnote::audio::test::TestPreset;
 using ghostnote::audio::test::writeTestSoundFont;
+using ghostnote::audio::test::writeTestSoundFont3;
 using ghostnote::core::Beat;
 using ghostnote::core::Duration;
 using ghostnote::core::Instrument;
@@ -495,4 +504,76 @@ TEST_CASE("Player: a track muted while its SoundFont sounds lets its voices go",
     const std::size_t paused = ran();
     static_cast<void>(play(0.5));
     CHECK(ran() == paused);
+}
+
+namespace {
+
+std::string encodeMonoSine(AudioFileFormat format, std::uint32_t sampleRate,
+                           std::size_t frameCount) {
+    const TemporaryFile audio(std::string(ghostnote::audio::extensionOf(format)));
+    std::vector<float> pcm(frameCount);
+    for (std::size_t i = 0; i < frameCount; ++i) {
+        const double phase = 2.0 * std::numbers::pi * 440.0 * static_cast<double>(i) /
+                             static_cast<double>(sampleRate);
+        pcm[i] = static_cast<float>(0.5 * std::sin(phase));
+    }
+    auto sink = createAudioFile(audio.path(),
+                                {.format = format,
+                                 .sampleRate = sampleRate,
+                                 .channels = 1,
+                                 .encoding = WavEncoding::Pcm16,
+                                 .dither = Dither::Off},
+                                frameCount);
+    REQUIRE(sink);
+    REQUIRE((*sink)->write(pcm));
+    REQUIRE((*sink)->finish());
+    std::ifstream in(audio.path(), std::ios::binary);
+    REQUIRE(in.good());
+    std::ostringstream bytes;
+    bytes << in.rdbuf();
+    return bytes.str();
+}
+
+} // namespace
+
+TEST_CASE("SoundFont: SF3 loads Ogg Vorbis samples and refuses other formats",
+          "[audio][soundfont]") {
+    constexpr std::uint32_t kSampleRate = 44100;
+    constexpr std::uint32_t kFrameCount = 8820;
+    constexpr std::uint32_t kLoopStart = 1000;
+    constexpr std::uint32_t kLoopEnd = 8000;
+
+    SECTION("an Ogg Vorbis SF3 sample loads and plays") {
+        const std::string ogg =
+            encodeMonoSine(AudioFileFormat::OggVorbis, kSampleRate, kFrameCount);
+        const TemporaryFile file(".sf3");
+        writeTestSoundFont3(file.path(), defaultTestPresets(), ogg, kLoopStart, kLoopEnd,
+                            kSampleRate);
+        const auto opened = SoundFont::open(file.path());
+        REQUIRE(opened.has_value());
+        const auto sound = (*opened)->sound(kGuitar, kRate);
+        CHECK(sound->stereo());
+        sound->noteOn(57, 100, Touch::Normal);
+        CHECK_THAT(pitchAtEnd(render(*sound, 0.3), 0.2), WithinRel(keyFrequency(57), 0.005));
+    }
+
+    SECTION("a non-Ogg SF3 sample is refused and falls back to the built-in synthesizer") {
+        const AudioFileFormat format =
+            GENERATE(AudioFileFormat::Wav, AudioFileFormat::Flac, AudioFileFormat::Mp3);
+        const std::string encoded = encodeMonoSine(format, kSampleRate, kFrameCount);
+        const TemporaryFile file(".sf3");
+        writeTestSoundFont3(file.path(), defaultTestPresets(), encoded, kLoopStart, kLoopEnd,
+                            kSampleRate);
+        const auto opened = SoundFont::open(file.path());
+        REQUIRE(opened.has_value());
+        const auto sound = (*opened)->sound(kGuitar, kRate);
+        CHECK_FALSE(sound->stereo());
+        const auto builtin = builtinBank()->sound(kGuitar, kRate);
+        for (TrackSound* each : {sound.get(), builtin.get()}) {
+            each->noteOn(57, 100, Touch::Normal);
+        }
+        const std::vector<float> played = render(*sound, 0.2);
+        CHECK(peakLevel(played) > 0.01f);
+        CHECK(played == render(*builtin, 0.2));
+    }
 }

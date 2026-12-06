@@ -1,0 +1,31 @@
+diff --git a/src/sfloader/fluid_sffile.c b/src/sfloader/fluid_sffile.c
+index 0467c38..d918c66 100644
+--- a/src/sfloader/fluid_sffile.c
++++ b/src/sfloader/fluid_sffile.c
+@@ -2775,6 +2775,14 @@ static int fluid_sffile_read_vorbis(SFData *sf, unsigned int start_byte, unsigne
+         return -1;
+     }
+ 
++    /* Refuse SF3 samples that are not Ogg Vorbis (patched for Ghostnote). */
++    if((sfinfo.format & SF_FORMAT_TYPEMASK) != SF_FORMAT_OGG ||
++       (sfinfo.format & SF_FORMAT_SUBMASK) != SF_FORMAT_VORBIS)
++    {
++        FLUID_LOG(FLUID_ERR, "SF3 sample is not Ogg Vorbis (format 0x%x)", sfinfo.format);
++        goto error_exit;
++    }
++
+     // Empty sample
+     if(sfinfo.frames <= 0 || sfinfo.channels <= 0)
+     {
+@@ -2791,11 +2799,6 @@ static int fluid_sffile_read_vorbis(SFData *sf, unsigned int start_byte, unsigne
+         goto error_exit;
+     }
+ 
+-    if((sfinfo.format & SF_FORMAT_OGG) == 0)
+-    {
+-        FLUID_LOG(FLUID_WARN, "OGG sample is not OGG compressed, this is not officially supported");
+-    }
+-
+     /* The frame count must fit the int return value and the PCM allocation. */
+     if(sfinfo.frames > INT_MAX || (uint64_t)sfinfo.frames > SIZE_MAX / sizeof(short))
+     {

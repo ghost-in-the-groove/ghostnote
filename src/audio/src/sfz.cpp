@@ -2,14 +2,14 @@
 #include <ghostnote/audio/sfz.hpp>
 #include <ghostnote/core/midi.hpp>
 
+#include "sfz_path.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <set>
 #include <system_error>
 
@@ -235,7 +235,11 @@ private:
         const std::string path = substituted(trim(rest));
         std::string_view name = path;
         if (name.size() >= 2 && name.front() == '"') {
-            name = name.substr(1, name.find('"', 1) - 1);
+            const std::size_t close = name.find('"', 1);
+            name = close != std::string_view::npos ? name.substr(1, close - 1) : name.substr(1);
+        }
+        if (name.find('\0') != std::string_view::npos) {
+            return std::unexpected(std::string("cannot include path with NUL byte"));
         }
         auto text = include_(name);
         if (!text) {
@@ -380,7 +384,7 @@ private:
             }
         }
         if (!region.sample.empty()) {
-            if (!region.sample.starts_with('*')) {
+            if (!region.sample.starts_with('*') && !detail::hasRootOrDrivePrefix(region.sample)) {
                 region.sample = defaultPath_ + region.sample;
             }
             program_.regions.push_back(std::move(region));
@@ -653,22 +657,24 @@ std::expected<SfzProgram, std::string> parseSfz(std::string_view text,
 }
 
 std::expected<SfzProgram, std::string> readSfz(const std::filesystem::path& path) {
-    const auto read =
-        [](const std::filesystem::path& file) -> std::expected<std::string, std::string> {
-        std::ifstream in(file, std::ios::binary);
-        if (!in) {
-            return std::unexpected(std::format("cannot open {}", file.generic_string()));
-        }
-        return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-    };
-    const auto text = read(path);
+    const auto text = detail::readRegularTextFile(path, detail::kMaxSfzTextBytes);
     if (!text) {
         return std::unexpected(text.error());
     }
-    const std::filesystem::path folder = path.parent_path();
-    auto program = parseSfz(*text, [&](std::string_view name) {
-        return read(folder / std::filesystem::path(std::string(name)));
-    });
+    const std::filesystem::path folder =
+        path.has_parent_path() ? path.parent_path() : std::filesystem::path(".");
+    const auto root = detail::SfzRoot::open(folder);
+    if (!root) {
+        return std::unexpected(std::format("{}: {}", path.generic_string(), root.error()));
+    }
+    auto program =
+        parseSfz(*text, [&](std::string_view name) -> std::expected<std::string, std::string> {
+            auto resolved = root->resolve(name);
+            if (!resolved) {
+                return std::unexpected(resolved.error());
+            }
+            return detail::readRegularTextFile(*resolved, detail::kMaxSfzTextBytes);
+        });
     if (!program) {
         return std::unexpected(std::format("{}: {}", path.generic_string(), program.error()));
     }

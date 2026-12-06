@@ -722,7 +722,7 @@ Rectangle {
 
                 // The device it listens to, on one line; the pointer reads
                 // the whole of it.
-                Label {
+                PlainLabel {
                     Layout.fillWidth: true
                     Layout.topMargin: 2
                     visible: text.length > 0

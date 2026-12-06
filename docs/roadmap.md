@@ -1280,10 +1280,10 @@ section 6).
       SFZ, WAV and FLAC, built with the `sanitize` preset's sanitizers, each
       with its corpus; minutes on each pull request, longer on a schedule;
       each crash kept as a case of the corpus
-- [ ] The build pinned and the packages attested, before the first release
+- [x] The build pinned and the packages attested, before the first release
   - [x] The AppImage's runtime at a fixed tag, checked by SHA-256 and passed
         with `--runtime-file` (SEC-16)
-  - [ ] Qt's archives checked against SHA-256 digests kept in
+  - [x] Qt's archives checked against SHA-256 digests kept in
         `install_qt.py`, failing when one is missing or differs (SEC-17)
   - [x] Actions pinned by SHA, with SHA pinning required; CI's Python tools
         from a requirements file with hashes (SEC-19, ADR-0280)

@@ -53,7 +53,8 @@ Then vcpkg and Qt as on macOS. Use `CXX=g++-14` (GCC 13 also works).
 Qt 6.12 changed the layout of its online repository; aqtinstall 3.3.0 cannot
 read it and the official MaintenanceTool requires an interactive Qt account.
 The script downloads the same official archives from `download.qt.io`, checks
-their SHA-1 and extracts them to `<outdir>/<version>/<kit>`. CI uses it too.
+their SHA-256 against the digests pinned in `scripts/install_qt.py` and extracts
+them to `<outdir>/<version>/<kit>`. CI uses it too.
 `--thin x86_64` (or `arm64`) keeps one architecture of the universal macOS kit,
 about half its size; CI does that for the runner's (ADR-0134).
 

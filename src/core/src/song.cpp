@@ -26,6 +26,10 @@ namespace ghostnote::core {
 namespace {
 
 static_assert(std::is_nothrow_move_assignable_v<MeasureHeader>);
+static_assert(std::is_nothrow_copy_constructible_v<SharedValue<Measure>>);
+static_assert(std::is_nothrow_copy_assignable_v<SharedValue<Measure>>);
+static_assert(std::is_nothrow_move_constructible_v<SharedValue<Measure>>);
+static_assert(std::is_nothrow_move_assignable_v<SharedValue<Measure>>);
 
 // Seconds from the start of the song to `target` whole notes into it at its
 // written tempos, fermatas aside. From one tempo to the next the speed holds,
@@ -121,14 +125,6 @@ MeasureLayouts withRemoved(const MeasureLayouts& layouts, std::size_t at, std::s
 
 bool loopBefore(const NamedLoop& a, const NamedLoop& b) noexcept {
     return std::tie(a.first, a.last, a.name) < std::tie(b.first, b.last, b.name);
-}
-
-void reserveMeasures(std::vector<SharedValue<Measure>>& measures, std::size_t size) {
-    if (size > measures.capacity()) {
-        const std::size_t extra =
-            std::min(measures.capacity() / 2, measures.max_size() - measures.capacity());
-        measures.reserve(std::max(size, measures.capacity() + extra));
-    }
 }
 
 } // namespace
@@ -402,31 +398,52 @@ void Song::insertMeasures(std::size_t at, std::size_t count) {
                                  : at > 0         ? headers_[at - 1].continuation()
                                                   : headers_.front().continuation();
     const SharedValue<Measure> empty;
-    // Prepare the layouts and staff capacity before changing any measure count.
+    // Prepare layouts and new header values before changing any measure count.
     MeasureLayouts songLayout = withInserted(layouts_, at, count);
     std::vector<std::pair<MeasureLayouts*, MeasureLayouts>> trackLayouts;
     for (auto& track : tracks_) {
         if (track.layouts_) {
             trackLayouts.emplace_back(&track.layouts_, withInserted(track.layouts_, at, count));
         }
-        for (auto& staff : track.staves_) {
-            reserveMeasures(staff.measures_, size);
-        }
     }
-    if (at == oldSize) {
-        headers_.resize(size, header);
-    } else {
-        // Moving and assigning headers cannot allocate; constructing them can.
-        std::vector<MeasureHeader> inserted(count, header);
-        headers_.resize(size);
-        std::move_backward(headers_.begin() + offset,
-                           headers_.begin() + static_cast<std::ptrdiff_t>(oldSize), headers_.end());
-        std::move(inserted.begin(), inserted.end(), headers_.begin() + offset);
+    std::vector<MeasureHeader> inserted;
+    if (at != oldSize) {
+        inserted.resize(count, header);
+    }
+    std::size_t insertedStaves = 0;
+    try {
+        for (auto& track : tracks_) {
+            for (auto& staff : track.staves_) {
+                staff.measures_.insert(staff.measures_.begin() + offset, count, empty);
+                ++insertedStaves;
+            }
+        }
+        if (at == oldSize) {
+            headers_.resize(size, header);
+        } else {
+            // Once resize succeeds, move assignment can open the gap without allocating.
+            headers_.resize(size);
+            std::move_backward(headers_.begin() + offset,
+                               headers_.begin() + static_cast<std::ptrdiff_t>(oldSize),
+                               headers_.end());
+            std::move(inserted.begin(), inserted.end(), headers_.begin() + offset);
+        }
+    } catch (...) {
+        // Each staff insertion has the strong guarantee. Rolling back the
+        // earlier ones only moves shared handles and cannot allocate.
+        for (auto& track : tracks_) {
+            for (auto& staff : track.staves_) {
+                if (insertedStaves == 0) {
+                    throw;
+                }
+                const auto first = staff.measures_.begin() + offset;
+                staff.measures_.erase(first, first + static_cast<std::ptrdiff_t>(count));
+                --insertedStaves;
+            }
+        }
+        throw;
     }
     for (auto& track : tracks_) {
-        for (auto& staff : track.staves_) {
-            staff.measures_.insert(staff.measures_.begin() + offset, count, empty);
-        }
         // Mix changes move with their measures (ADR-0191).
         for (MixChange& change : track.mixChanges_) {
             if (change.measure >= at) {

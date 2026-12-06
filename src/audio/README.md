@@ -62,7 +62,7 @@ Four targets with different rules:
   by side, a stem on each core, the same bytes as one after another
   (ADR-0253). Each file is written under a temporary name and renamed once
   every one is whole; a stop or a failure leaves none (`ExportProgress`,
-  ADR-0252);
+  ADR-0252, ADR-0293);
 - loudness (ADR-0252): `LoudnessMeter` measures the integrated loudness of
   ITU-R BS.1770-4, gated as EBU R 128 says (K-weighting, blocks of 400 ms
   every 100 ms, -70 LUFS and 10 LU below), holding a number every 100 ms,

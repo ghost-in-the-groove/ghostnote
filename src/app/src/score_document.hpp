@@ -41,6 +41,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -376,6 +377,9 @@ public:
     /// unsaved changes the copy does not hold yet; recoveryWritten() follows.
     /// The copy is otherwise written recoveryDelay() after a change.
     void writeRecovery();
+    /// The recovery copy `copied` written to `store`, or not.
+    void recoveryCopyEnded(const std::shared_ptr<RecoveryStore>& store,
+                           const SongStates::State& copied, bool written);
     /// How long after the first change since the copy was written it is
     /// written again: kRecoveryMilliseconds unless set otherwise, as the tests
     /// set it to see the copy written.
@@ -1057,6 +1061,7 @@ private:
                     std::vector<std::string> (*write)(const core::Song&,
                                                       const std::filesystem::path&));
     /// Tells that `local` was exported, and what its format left out.
+    void exportFailed(const QString& local, const std::exception_ptr& failure);
     void reportExport(const QString& local, const std::vector<std::string>& warnings,
                       const QString& format);
     /// Tells what the audio export into `name` wrote.

@@ -139,7 +139,9 @@ void AudioController::nextDeviceJob() {
             return result;
         });
     }
-    ghostnote::app::whenDone(deviceJob_, this, [this](const DeviceJobResult& result) {
+    // A job that throws opens nothing and lists nothing; the device is free
+    // again either way.
+    const auto finished = [this](const DeviceJobResult& result) {
         deviceBusy_ = false;
         if (opening_) {
             opening_ = false;
@@ -153,9 +155,18 @@ void AudioController::nextDeviceJob() {
             listing_ = false;
             outputDevices_ = result.outputs;
             emit outputDevicesChanged();
+            if (!result.error.isEmpty()) {
+                setErrorMessage(tr("The audio devices could not be listed: %1").arg(result.error));
+            }
         }
         nextDeviceJob();
-    });
+    };
+    ghostnote::app::whenDone(deviceJob_, this, finished,
+                             [finished](const std::exception_ptr& failure) {
+                                 DeviceJobResult failed;
+                                 failed.error = ghostnote::app::workerError(failure);
+                                 finished(failed);
+                             });
 }
 
 // The device opened, or did not and `error` says why: playback and the test
@@ -866,7 +877,8 @@ void AudioController::setSoundFont(const QString& file) {
             ghostnote::app::stampStart(ghostnote::app::StartPoint::SoundRestored);
             return opened;
         }),
-        this, [this, path, request](const auto& opened) {
+        this,
+        [this, path, request](const auto& opened) {
             setLoading(-1);
             if (request != soundFont_.request) {
                 return; // another sound was asked for since
@@ -878,6 +890,13 @@ void AudioController::setSoundFont(const QString& file) {
             }
             setErrorMessage({});
             useSoundPart(soundFont_, *opened, path);
+        },
+        [this, request](const std::exception_ptr& failure) {
+            setLoading(-1);
+            if (request == soundFont_.request) {
+                setErrorMessage(
+                    tr("The SoundFont did not open: %1").arg(ghostnote::app::workerError(failure)));
+            }
         });
 }
 
@@ -904,7 +923,8 @@ void AudioController::setSfz(const QString& tracks, const QString& file) {
         QtConcurrent::run([path] {
             return ghostnote::audio::SfzBank::open(QFileInfo(path).filesystemFilePath());
         }),
-        this, [this, part, path, request](const auto& opened) {
+        this,
+        [this, part, path, request](const auto& opened) {
             setLoading(-1);
             if (request != part->request) {
                 return; // another instrument was asked for since
@@ -920,6 +940,13 @@ void AudioController::setSfz(const QString& tracks, const QString& file) {
                     ? QString()
                     : tr("%n sample(s) of the SFZ instrument could not be read", "", missing));
             useSoundPart(*part, *opened, path);
+        },
+        [this, part, request](const std::exception_ptr& failure) {
+            setLoading(-1);
+            if (request == part->request) {
+                setErrorMessage(tr("The SFZ instrument did not open: %1")
+                                    .arg(ghostnote::app::workerError(failure)));
+            }
         });
 }
 

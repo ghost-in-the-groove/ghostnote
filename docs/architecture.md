@@ -72,7 +72,9 @@ links (a module can only use what it links) and `scripts/verify_architecture.py`
 The app's job lanes settle successful and failed worker jobs on the GUI
 event loop. A lane delivers an outcome only if its request is still current
 after the idle notification. Output-device jobs reserve the device before
-notifying observers that it is opening (ADR-0292).
+notifying observers that it is opening (ADR-0292). Every other worker job
+of the app settles its caller too: `whenDone()` takes a failure handler
+beside the result's, and exactly one of them runs (ADR-0295).
 
 Playback starts and test-tone requests carry generations. An older
 callback can finish only the generation it rendered. At a trainer pass,

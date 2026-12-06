@@ -238,6 +238,7 @@ one that replaces them.
 | [0292](0292-worker-job-failures-settle-their-lane.md) | Worker job failures settle their lane | Accepted |
 | [0293](0293-unique-temporaries-for-each-audio-export.md) | Unique temporaries for each audio export | Accepted |
 | [0294](0294-audio-commands-survive-an-older-callback.md) | Audio commands survive an older callback | Accepted |
+| [0295](0295-every-worker-job-settles-its-caller.md) | Every worker job settles its caller | Accepted |
 
 ## Template
 

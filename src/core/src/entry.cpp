@@ -6,8 +6,6 @@
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/transpose.hpp>
 
-#include "fret_placement.hpp"
-
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -278,7 +276,7 @@ bool hasEffect(const NoteEffects& fx, NoteEffect effect) {
 }
 
 /// The beat just before the caret's in its voice, across the barline; null at
-/// the start of the song or after an empty measure.
+/// the start of the song or when the previous voice does not meet the barline.
 const Beat* beatBefore(const Song& song, const Caret& caret) {
     const Staff& staff = song.track(caret.track).staff(caret.staff);
     if (caret.beat > 0) {
@@ -287,8 +285,12 @@ const Beat* beatBefore(const Song& song, const Caret& caret) {
     if (caret.measure == 0) {
         return nullptr;
     }
-    const std::vector<Beat>& beats = staff.measure(caret.measure - 1).voices.at(caret.voice).beats;
-    return beats.empty() ? nullptr : &beats.back();
+    const Voice& voice = staff.measure(caret.measure - 1).voices.at(caret.voice);
+    if (voice.isEmpty() ||
+        voice.length() != song.measureHeader(caret.measure - 1).timeSignature.measureLength()) {
+        return nullptr;
+    }
+    return &voice.beats.back();
 }
 
 /// The note of `previous` that a tie on `note` continues.
@@ -899,6 +901,19 @@ Entry toggleEffect(const Song& song, const Caret& at, NoteEffect effect) {
                 }
                 note->pitch = from->pitch;
                 note->position = from->position;
+                if (fretted) {
+                    const Tuning& tuning = *staff.tuningAt(caret.measure);
+                    const int string = from->position->string;
+                    if (string < 1 || string > tuning.stringCount()) {
+                        return refuse(caret, Refusal::NoString);
+                    }
+                    const int fret = note->pitch.midiNumber() -
+                                     tuning.openString(string).midiNumber() - staff.capo();
+                    if (fret < 0 || fret + staff.capo() > Tuning::kMaxFret) {
+                        return refuse(caret, Refusal::NoString);
+                    }
+                    note->position->fret = static_cast<std::int8_t>(fret);
+                }
             }
             fx.tiedFromPrevious = on;
             break;
@@ -1547,8 +1562,7 @@ Measure writtenOut(const Song& song, const Staff& staff, std::size_t m) {
     content.repeat = MeasureRepeat::None;
     if (const Tuning* tuning = staff.tuningAt(m);
         tuning != nullptr && *tuning != *staff.tuningAt(source)) {
-        detail::FollowedByVoice followed{};
-        detail::placeOnStrings(content, *tuning, staff.capo(), followed, m);
+        placeWrittenFrets(content, *tuning, staff.capo(), m);
     }
     return content;
 }

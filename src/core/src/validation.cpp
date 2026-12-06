@@ -155,13 +155,13 @@ std::vector<Duration> dottedBeatDurations(const Fraction& beat) {
     return durations;
 }
 
-// The beat before `beat` in the same voice, looking into the previous measure.
+// The beat before `beat` in the same voice, if it reaches the beat's start.
 const Beat* previousBeat(const Staff& staff, std::size_t measure, std::size_t voice,
-                         std::size_t beat) {
+                         std::size_t beat, bool meetsBarline) {
     if (beat > 0) {
         return &staff.measure(measure).voices[voice].beats[beat - 1];
     }
-    if (measure > 0) {
+    if (meetsBarline) {
         const auto& beats = staff.measure(measure - 1).voices[voice].beats;
         return beats.empty() ? nullptr : &beats.back();
     }
@@ -325,6 +325,7 @@ std::vector<Issue> validate(const Song& song) {
         for (std::size_t s = 0; s < track.staffCount(); ++s) {
             const Staff& staff = track.staff(s);
             const Tuning* tuning = staff.tuning() ? &*staff.tuning() : nullptr;
+            std::array<bool, Measure::kMaxVoices> meetsBarline{};
             for (std::size_t m = 0; m < staff.measureCount(); ++m) {
                 if (const SharedOptional<Tuning>& change = staff.measure(m).tuning;
                     change && tuning != nullptr) {
@@ -345,8 +346,9 @@ std::vector<Issue> validate(const Song& song) {
                         Issue atBeat = where;
                         atBeat.beat = b;
                         checkNotes(staff, tuning, atBeat, voice.beats[b],
-                                   previousBeat(staff, m, v, b), issues);
+                                   previousBeat(staff, m, v, b, meetsBarline[v]), issues);
                     }
+                    meetsBarline[v] = fill == VoiceFill::Complete;
                 }
             }
         }

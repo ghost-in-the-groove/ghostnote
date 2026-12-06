@@ -123,3 +123,12 @@ void placeOnStrings(Measure& content, const Tuning& tuning, int capo, FollowedBy
 }
 
 } // namespace ghostnote::core::detail
+
+namespace ghostnote::core {
+
+void placeWrittenFrets(Measure& measure, const Tuning& tuning, int capo, std::size_t index) {
+    detail::FollowedByVoice followed{};
+    detail::placeOnStrings(measure, tuning, capo, followed, index);
+}
+
+} // namespace ghostnote::core

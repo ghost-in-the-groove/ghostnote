@@ -3,6 +3,7 @@
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/core/validation.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -217,7 +218,7 @@ TEST_CASE("Effects: a tie takes the previous note on the string", "[core][entry]
     Song song = guitarSong();
     Staff& staff = song.track(0).staff(0);
     staff.measure(0).voices[0].beats.back() =
-        Beat{.duration = kQuarter, .notes = {staff.frettedNote(3, 7)}};
+        Beat{.duration = Duration(NoteValue::Half), .notes = {staff.frettedNote(3, 7)}};
     Document doc(std::move(song));
 
     // Fret 6 on string 3 after fret 7 on it, across the barline: tied, at fret 7.
@@ -236,6 +237,37 @@ TEST_CASE("Effects: a tie takes the previous note on the string", "[core][entry]
         const Entry nothing = toggleEffect(doc.song(), first, NoteEffect::Tie);
         CHECK(nothing.command == nullptr);
         CHECK(nothing.refused == Refusal::NoNoteToTie);
+    }
+}
+
+TEST_CASE("Effects: a tie uses the effective tuning and a beat at the barline",
+          "[core][entry][effects][integrity]") {
+    Song song = guitarSong();
+    Staff& staff = song.track(0).staff(0);
+    staff.measure(1).tuning = SharedOptional<Tuning>(*Tuning::preset("guitar-drop-d"));
+    const Duration whole(NoteValue::Whole);
+    staff.measure(0).voices[0].beats = {
+        Beat{.duration = whole, .notes = {staff.frettedNote(6, 0)}}};
+    staff.measure(1).voices[0].beats = {
+        Beat{.duration = whole, .notes = {staff.frettedNoteAt(1, 6, 2)}}};
+    const Caret caret = at(1, 0, 6);
+    SECTION("same pitch under a new tuning") {
+        Document doc(song);
+        run(doc, toggleEffect(doc.song(), caret, NoteEffect::Tie));
+        const Note& tied = onString(doc.song(), 1, 0, 6);
+        CHECK(tied.position == FretPosition{.string = 6, .fret = 2});
+        CHECK(tied.effects.tiedFromPrevious);
+        CHECK(validate(doc.song()).empty());
+        doc.undo();
+        CHECK(doc.song() == song);
+    }
+    SECTION("the string cannot play that pitch under the new tuning") {
+        staff.measure(1).tuning = SharedOptional<Tuning>(*Tuning::parse("F2 A2 D3 G3 B3 E4"));
+        CHECK(toggleEffect(song, caret, NoteEffect::Tie).refused == Refusal::NoString);
+    }
+    SECTION("the previous beat stops short of the barline") {
+        staff.measure(0).voices[0].beats[0].duration = kQuarter;
+        CHECK(toggleEffect(song, caret, NoteEffect::Tie).refused == Refusal::NoNoteToTie);
     }
 }
 

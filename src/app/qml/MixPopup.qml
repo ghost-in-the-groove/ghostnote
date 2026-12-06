@@ -117,7 +117,7 @@ Sheet {
                     color: Theme.ink
                     elide: Text.ElideRight
                 }
-                Label {
+                PlainLabel {
                     Layout.fillWidth: true
                     text: qsTr("%1 · measure %2").arg(root.mix.trackName ?? "").arg(root.mix.measure ?? 1)
                     font.pixelSize: Theme.fontCaption

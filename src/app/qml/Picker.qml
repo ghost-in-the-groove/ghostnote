@@ -56,7 +56,7 @@ ComboBox {
             radius: 4
             color: root.swatch(root.currentIndex)
         }
-        Label {
+        PlainLabel {
             id: chosenText
 
             x: chosenDot.shown ? 14 : 0
@@ -104,7 +104,7 @@ ComboBox {
                 radius: 4
                 color: root.swatch(option.index)
             }
-            Label {
+            PlainLabel {
                 id: optionText
 
                 x: root.swatches.length > 0 ? 14 : 0

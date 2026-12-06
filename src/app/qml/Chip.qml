@@ -21,7 +21,7 @@ AbstractButton {
     Accessible.name: text
     Accessible.checked: on
 
-    contentItem: Label {
+    contentItem: PlainLabel {
         id: label
 
         text: root.text

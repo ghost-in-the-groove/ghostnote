@@ -231,6 +231,7 @@ change never moves what is beside them.
 | `Picker` | One choice from a list; `swatches` puts a dot of colour before each; `takesFocus: false` for one of the score, which Tab reaches but a click leaves the keyboard with the score. |
 | `Field`, `Stepper`, `Fader` | A line of text, a number, a slider (`centred` for a pan, `tint` for a track's hue). |
 | `Chip` | A mark that is on or off, or one of a few words to pick. |
+| `PlainLabel` | A label with `textFormat: Text.PlainText`, used wherever text comes from a file, the network or the player. |
 | `TextButton` | A button with words: `kind: "main"` once per dialog or pane, `"danger"` for what takes something away. |
 | `Sheet`, `AppDialog` | What floats over the score for the caret; a dialog that asks or tells. |
 | `AppMenuBar`, `AppMenu`, `AppMenuItem`, `AppMenuSeparator` | Menus. `command: "file.save"` names the item's command: the window runs it from the keys the key map gives it, and the item shows them the platform's way (ADR-0202); `chosen` marks the current choice or a switch that is on. |

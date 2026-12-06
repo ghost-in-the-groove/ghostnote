@@ -251,7 +251,7 @@ Item {
         color: Theme.night
         border.color: Theme.nightLine
 
-        Label {
+        PlainLabel {
             id: hintLabel
 
             anchors.centerIn: parent

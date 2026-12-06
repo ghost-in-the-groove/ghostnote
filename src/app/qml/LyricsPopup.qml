@@ -188,6 +188,7 @@ Sheet {
                 implicitHeight: Math.max(verseBox.height, contentHeight + topPadding + bottomPadding)
                 padding: 9
                 placeholderText: qsTr("Verse text")
+                textFormat: TextEdit.PlainText
                 wrapMode: TextEdit.Wrap
                 selectByMouse: true
                 font.pixelSize: Theme.fontTitle

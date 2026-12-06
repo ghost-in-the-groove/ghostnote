@@ -68,7 +68,7 @@ AppDialog {
                 onClicked: root.pedal.refreshInputs()
             }
         }
-        Label {
+        PlainLabel {
             Layout.preferredWidth: root.textWidth
             visible: root.pedal.errorMessage.length > 0 || root.pedal.inputs.length === 0
             text: root.pedal.errorMessage.length > 0 ? root.pedal.errorMessage

@@ -44,7 +44,7 @@ Dialog {
         }
     }
 
-    header: Label {
+    header: PlainLabel {
         visible: root.title.length > 0
         text: root.title
         font.pixelSize: Theme.fontTitle

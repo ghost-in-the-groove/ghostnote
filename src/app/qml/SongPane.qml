@@ -429,6 +429,7 @@ Rectangle {
                     rightPadding: 9
                     placeholderText: qsTr("Notes")
                     text: root.document.credits[8]
+                    textFormat: TextEdit.PlainText
                     wrapMode: TextEdit.Wrap
                     selectByMouse: true
                     hoverEnabled: true
@@ -638,7 +639,7 @@ Rectangle {
                                 Layout.fillWidth: true
                                 spacing: 0
 
-                                Label {
+                                PlainLabel {
                                     Layout.fillWidth: true
                                     visible: !row.renaming
                                     text: row.modelData.name
@@ -669,7 +670,7 @@ Rectangle {
                                     }
                                     Keys.onEscapePressed: row.renaming = false
                                 }
-                                Label {
+                                PlainLabel {
                                     Layout.fillWidth: true
                                     visible: !row.renaming
                                     text: row.modelData.detail

@@ -2,6 +2,7 @@
 #include <ghostnote/core/version.hpp>
 
 #include "command_line.hpp"
+#include "qml_network.hpp"
 #include "start_times.hpp"
 #include "startup.hpp"
 #include "themes.hpp"
@@ -140,7 +141,9 @@ int main(int argc, char* argv[]) {
                 .filePath(QStringLiteral("recovery"));
     }
 
+    ghostnote::app::QmlNetworkAccessManagerFactory networkFactory;
     QQmlApplicationEngine engine;
+    engine.setNetworkAccessManagerFactory(&networkFactory);
     bool qmlWarnings = false;
     QObject::connect(
         &engine, &QQmlEngine::warnings, &app, [&qmlWarnings](const QList<QQmlError>& warnings) {
@@ -177,7 +180,7 @@ int main(int argc, char* argv[]) {
         }
     }
     if (line->drivesWindow()) {
-        auto* startup = new ghostnote::app::Startup(window, options, qmlWarnings);
+        auto* startup = new ghostnote::app::Startup(window, options, qmlWarnings, &networkFactory);
         startup->start();
     }
     if (options.hold) {

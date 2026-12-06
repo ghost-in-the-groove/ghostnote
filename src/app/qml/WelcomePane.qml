@@ -193,7 +193,7 @@ Item {
                                 radius: Theme.radiusSmall
                                 color: Theme.accentWash
 
-                                Label {
+                                PlainLabel {
                                     anchors.centerIn: parent
                                     width: parent.width - 6
                                     horizontalAlignment: Text.AlignHCenter
@@ -209,14 +209,14 @@ Item {
                                 Layout.fillWidth: true
                                 spacing: 0
 
-                                Label {
+                                PlainLabel {
                                     Layout.fillWidth: true
                                     text: row.modelData.name
                                     elide: Text.ElideRight
                                     font.pixelSize: Theme.fontBody
                                     color: Theme.ink
                                 }
-                                Label {
+                                PlainLabel {
                                     Layout.fillWidth: true
                                     text: row.modelData.folder
                                     elide: Text.ElideMiddle

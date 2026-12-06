@@ -1236,7 +1236,7 @@ library underneath that cannot be fixed or bounded (`docs/security-study.md`,
 section 6).
 
 - [ ] A file reaches no other host (SEC-1, SEC-2)
-  - [ ] Text from a file or the network shown as plain text, through one
+  - [x] Text from a file or the network shown as plain text, through one
         label component for song, recovery and update texts; QML's network
         limited to what the app needs; `app.smoke` opens a song whose texts
         are markup and checks that nothing is fetched (SEC-1)

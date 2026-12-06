@@ -26,6 +26,8 @@
 
 namespace ghostnote::app {
 
+class QmlNetworkAccessManagerFactory;
+
 /// Prints the outcome of `--smoke-test` ("smoke-test: ok" or "FAILED").
 void reportSmokeTest(bool ok, const QString& detail);
 
@@ -37,7 +39,8 @@ void reportSmokeTest(bool ok, const QString& detail);
 /// through the song and clicks on it.
 class Startup : public QObject {
 public:
-    Startup(QQuickWindow* window, StartupOptions options, const bool& qmlWarnings);
+    Startup(QQuickWindow* window, StartupOptions options, const bool& qmlWarnings,
+            const QmlNetworkAccessManagerFactory* networkFactory = nullptr);
 
     void start();
 
@@ -98,11 +101,13 @@ private:
     void queueWindowState();
     void queueSongs();
     void queueUpdates();
+    void queuePlainText();
     [[nodiscard]] QString overlappingBars() const;
 
     QPointer<QQuickWindow> window_;
     StartupOptions options_;
     const bool& qmlWarnings_;
+    const QmlNetworkAccessManagerFactory* networkFactory_ = nullptr;
     QPointer<ScoreDocument> score_; ///< the song the window opens with, its first
     QPointer<CaretEditor> editor_;  ///< what is at the shown song's caret
     QPointer<DocumentSet> songs_;   ///< every song open (ADR-0160)

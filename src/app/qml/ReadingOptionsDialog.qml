@@ -164,7 +164,7 @@ AppDialog {
             model: root.document.importWarnings
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {}
-            delegate: Label {
+            delegate: PlainLabel {
                 required property string modelData
 
                 width: ListView.view.width

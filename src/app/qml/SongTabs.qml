@@ -55,6 +55,10 @@ Rectangle {
             ToolTip.visible: hovered && name.truncated
             ToolTip.delay: 600
             ToolTip.text: title
+            onHoveredChanged: {
+                if (hovered && name.truncated && ToolTip.toolTip && ToolTip.toolTip.contentItem)
+                    ToolTip.toolTip.contentItem.textFormat = Text.PlainText;
+            }
 
             background: Rectangle {
                 radius: Theme.radiusSmall
@@ -65,7 +69,7 @@ Rectangle {
             }
 
             contentItem: Item {
-                Label {
+                PlainLabel {
                     id: name
 
                     anchors.left: parent.left

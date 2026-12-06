@@ -42,14 +42,14 @@ AppDialog {
     ColumnLayout {
         spacing: 10
 
-        Label {
+        PlainLabel {
             objectName: "updatesText"
             Layout.preferredWidth: root.textWidth
             text: root.finding
             wrapMode: Text.Wrap
             color: updates.status === "failed" ? Theme.dangerInk : Theme.ink
         }
-        Label {
+        PlainLabel {
             objectName: "updatesSummary"
             Layout.preferredWidth: root.textWidth
             visible: updates.status === "new-on-main"

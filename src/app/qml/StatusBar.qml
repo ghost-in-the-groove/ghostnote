@@ -30,7 +30,7 @@ Rectangle {
         color: Theme.faint
     }
 
-    component Note: Label {
+    component Note: PlainLabel {
         font.pixelSize: Theme.fontSmall
         font.features: {
             "tnum": 1
@@ -110,7 +110,7 @@ Rectangle {
         spacing: 9
 
         // Where typing goes.
-        Label {
+        PlainLabel {
             objectName: "caretStatus"
             visible: text.length > 0
             text: root.document.caretPage >= 0 ? root.editor.caretStatus : ""

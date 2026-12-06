@@ -39,7 +39,7 @@ AbstractButton {
                 path: root.iconPath
                 color: root.ink
             }
-            Label {
+            PlainLabel {
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.text
                 font.pixelSize: Theme.fontBody

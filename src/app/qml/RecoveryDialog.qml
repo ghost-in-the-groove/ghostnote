@@ -75,14 +75,14 @@ AppDialog {
                     Layout.fillWidth: true
                     spacing: 1
 
-                    Label {
+                    PlainLabel {
                         Layout.fillWidth: true
                         text: row.modelData.title
                         font.weight: Font.DemiBold
                         color: Theme.ink
                         elide: Text.ElideRight
                     }
-                    Label {
+                    PlainLabel {
                         Layout.fillWidth: true
                         text: {
                             const source = row.modelData.source.toString();

@@ -49,7 +49,7 @@ Sheet {
         RowLayout {
             Layout.fillWidth: true
 
-            Label {
+            PlainLabel {
                 Layout.fillWidth: true
                 text: root.title
                 font.pixelSize: Theme.fontBody
@@ -81,6 +81,7 @@ Sheet {
             Layout.fillWidth: true
             implicitHeight: 34
             placeholderText: root.placeholder
+            Accessible.name: root.title
             font.pixelSize: Theme.fontTitle
             onAccepted: root.apply(text)
         }

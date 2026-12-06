@@ -1,0 +1,112 @@
+name: callgrind
+
+# Count instructions of deterministic ghostnote-cli workloads on a release
+# build for Linux (docs/lab-study.md, section 6; LAB-13): shared runners are
+# too noisy to time, while Callgrind repeats across runs and catches
+# instruction-count regressions against tests/cli/instruction_counts.json.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      record:
+        description: Run each workload twice and print the recorded baseline JSON
+        type: boolean
+        default: false
+
+concurrency:
+  group: callgrind-${{ github.ref }}
+  cancel-in-progress: true
+
+# The token reads the repository and nothing else (ADR-0280).
+permissions:
+  contents: read
+
+env:
+  CMAKE_C_COMPILER_LAUNCHER: ccache
+  CMAKE_CXX_COMPILER_LAUNCHER: ccache
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_BASEDIR: ${{ github.workspace }}
+  CCACHE_MAXSIZE: 500M
+
+jobs:
+  callgrind:
+    name: callgrind-linux
+    runs-on: ubuntu-24.04
+    steps:
+      # A pull request's checkout is the commit merging it into its base, and
+      # its first parent is the base: the two hold what the pull request changes.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      # A pull request that changes only documentation builds nothing (ADR-0282).
+      - name: What the pull request changes
+        id: changes
+        shell: bash
+        run: |
+          build=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            changed=$(git diff --name-only HEAD^1 HEAD)
+            echo "$changed"
+            docs='^(docs/|README\.md$|CONTRIBUTING\.md$|SECURITY\.md$|\.github/ISSUE_TEMPLATE/|\.github/pull_request_template\.md$)'
+            if [ -n "$changed" ] && ! grep -qvE "$docs" <<< "$changed"; then
+              build=false
+              echo "Only documentation changes: nothing to build." | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
+      - if: steps.changes.outputs.build == 'true'
+        uses: $/.github/actions/toolchain
+        with:
+          ccache: "true"
+
+      - name: Install Valgrind
+        if: steps.changes.outputs.build == 'true'
+        run: sudo apt-get install -y --no-install-recommends valgrind
+
+      - name: Restore ccache
+        if: steps.changes.outputs.build == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-callgrind-${{ github.sha }}
+          restore-keys: ccache-callgrind-
+
+      - name: Reset ccache statistics
+        if: steps.changes.outputs.build == 'true'
+        run: ccache --zero-stats
+
+      - name: Configure and build ghostnote-cli (release)
+        id: build
+        if: steps.changes.outputs.build == 'true'
+        run: |
+          cmake --preset release -DGHOSTNOTE_BUILD_APP=OFF
+          cmake --build --preset release --target ghostnote-cli ghostnote_make_test_soundfont
+
+      - name: ccache statistics
+        if: always() && steps.build.outcome != 'skipped'
+        run: ccache --show-stats
+
+      # Only main saves a cache, which pull requests restore: caches saved by a
+      # pull request would serve no other branch and evict main's.
+      - name: Save ccache
+        if: always() && github.event_name == 'push' && steps.changes.outputs.build == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-callgrind-${{ github.sha }}
+
+      - name: Count instructions with Callgrind
+        if: steps.changes.outputs.build == 'true'
+        env:
+          RECORD_MODE: ${{ inputs.record }}
+        run: |
+          args=(--build build/release)
+          if [ "$RECORD_MODE" = "true" ]; then
+            args+=(--record)
+          fi
+          python3 scripts/callgrind_costs.py "${args[@]}"

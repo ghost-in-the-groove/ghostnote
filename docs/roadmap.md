@@ -1159,13 +1159,14 @@ packages never need the lab, and the lab never needs an agent.
         share (LAB-3)
   - [x] The tests' parallelism taken from `CTEST_PARALLEL_LEVEL` when it is
         set (LAB-5)
-- [ ] The systems and processors Ghostnote is offered for, named in an ADR
+- [x] The systems and processors Ghostnote is offered for, named in an ADR
       before the packages are checked on them
   - [x] Apple Silicon: a native build wanted, a disk image for each
         processor; tried every week by `apple-silicon.yml` while GitHub's
         arm64 runners take no jobs, the packages on Intel until it passes
         (LAB-10, ADR-0285)
-  - [ ] The oldest Windows, macOS and Linux distributions offered (LAB-9)
+  - [x] The oldest Windows, macOS and Linux distributions offered (LAB-9,
+        ADR-0296)
 - [ ] Costs counted on each pull request, since shared runners are too noisy
       to time (`docs/lab-study.md`, section 6; LAB-13)
   - [ ] Callgrind over `ghostnote-cli` workloads of a few seconds each, on a
@@ -1279,10 +1280,10 @@ section 6).
       SFZ, WAV and FLAC, built with the `sanitize` preset's sanitizers, each
       with its corpus; minutes on each pull request, longer on a schedule;
       each crash kept as a case of the corpus
-- [ ] The build pinned and the packages attested, before the first release
+- [x] The build pinned and the packages attested, before the first release
   - [x] The AppImage's runtime at a fixed tag, checked by SHA-256 and passed
         with `--runtime-file` (SEC-16)
-  - [ ] Qt's archives checked against SHA-256 digests kept in
+  - [x] Qt's archives checked against SHA-256 digests kept in
         `install_qt.py`, failing when one is missing or differs (SEC-17)
   - [x] Actions pinned by SHA, with SHA pinning required; CI's Python tools
         from a requirements file with hashes (SEC-19, ADR-0280)

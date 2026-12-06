@@ -9,6 +9,7 @@
 #include <ghostnote/audio/system_audio.hpp>
 
 #include "included_sound.hpp"
+#include "score_common.hpp"
 #include "start_times.hpp"
 #include "when_done.hpp"
 #include <QCoreApplication>
@@ -24,6 +25,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <optional>
 
 AudioController::AudioController(QObject* parent)
@@ -102,6 +104,7 @@ void AudioController::nextDeviceJob() {
     if (deviceBusy_ || (!openWanted_ && !listWanted_)) {
         return;
     }
+    deviceBusy_ = true; // reserve before the opening signal can request a listing
     if (!audio_) {
         // Made on this thread, which the audio runtime then belongs to.
         audio_ = makeDevice_();
@@ -136,7 +139,6 @@ void AudioController::nextDeviceJob() {
             return result;
         });
     }
-    deviceBusy_ = true;
     ghostnote::app::whenDone(deviceJob_, this, [this](const DeviceJobResult& result) {
         deviceBusy_ = false;
         if (opening_) {
@@ -271,6 +273,10 @@ void AudioController::loadSequence() {
             if (player_ && document_ && document_->song()) {
                 publishSequence(sequence, std::move(*prepared));
             }
+        },
+        [this](std::exception_ptr error) {
+            playWhenLoaded_ = false;
+            setErrorMessage(ghostnote::app::workerError(error));
         });
 }
 
@@ -354,6 +360,9 @@ void AudioController::togglePlayback() {
     if (!player_) {
         makePlayer();
     } else {
+        if (!switching_.busy()) {
+            next_.reset(); // Play can retry a replacement that failed at this rate
+        }
         followDeviceRate(); // the device may have restarted while paused
     }
     setErrorMessage({});
@@ -362,6 +371,9 @@ void AudioController::togglePlayback() {
     // it is prepared takes that back.
     if (!loaded_) {
         playWhenLoaded_ = !playWhenLoaded_;
+        if (playWhenLoaded_ && !preparing_.busy()) {
+            loadSequence();
+        }
         return;
     }
     if (player_->isPlaying()) {
@@ -502,6 +514,11 @@ void AudioController::followDeviceRate() {
                 preparing_.drop();
                 loadSequence();
             }
+        },
+        [this](std::exception_ptr error) {
+            // Until Play retries or the rate changes, keep next_ so the
+            // transport timer does not retry the same preparation every tick.
+            setErrorMessage(ghostnote::app::workerError(error));
         });
 }
 
@@ -707,6 +724,11 @@ void AudioController::prepareNextPass(int speed) {
                 nextPass_ = NextPass{
                     .sequence = made->sequence, .song = song, .speed = speed, .from = a, .to = b};
             }
+        },
+        [this](std::exception_ptr error) {
+            preparingSpeed_ = 0;
+            setTrainer(false);
+            setErrorMessage(ghostnote::app::workerError(error));
         });
 }
 

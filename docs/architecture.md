@@ -69,6 +69,11 @@ links (a module can only use what it links) and `scripts/verify_architecture.py`
 | Audio callback | JUCE device | No allocation, locks, I/O or logging; reads immutable snapshots / lock-free queues |
 | Workers | `core::WorkerPool::shared()`, one thread fewer than the cores (ADR-0053) | Jobs of `forEachIndex`: layout, import, export, sequencing, offline render; the calling thread takes jobs too. Never used by the audio callback |
 
+The app's job lanes settle successful and failed worker jobs on the GUI
+event loop. A lane delivers an outcome only if its request is still current
+after the idle notification. Output-device jobs reserve the device before
+notifying observers that it is opening (ADR-0292).
+
 Open question (milestone 4): on Linux, Qt's event loop does not service JUCE's
 message queue. Device-change notifications may need a dedicated JUCE message
 thread there. Tracked in ADR-0002.

@@ -55,7 +55,6 @@
 namespace ghostnote::app {
 
 struct ScoreLayout;
-struct SequenceResult;
 struct TextReading;
 
 /// A song opened from a file, or new, and laid out on A4 pages. Opening and
@@ -1190,7 +1189,7 @@ private:
     /// Opening and laying out: only the newest is shown (ADR-0110).
     std::unique_ptr<JobLane<ScoreLayout>> layouts_;
     /// Sequencing: only the newest is played.
-    std::unique_ptr<JobLane<SequenceResult>> sequences_;
+    std::unique_ptr<JobLane<std::shared_ptr<const audio::Sequence>>> sequences_;
     /// Reading text tablature again (ADR-0256): only the newest is put in place.
     std::unique_ptr<JobLane<TextReading>> rereads_;
     /// The text the song was read from, when text tablature, with the

@@ -9,6 +9,8 @@
 #include <QtConcurrentRun>
 
 #include <cstdint>
+#include <exception>
+#include <expected>
 #include <functional>
 #include <optional>
 #include <utility>
@@ -42,6 +44,7 @@ class JobLane {
 public:
     using Job = std::function<Result()>;
     using Done = std::function<void(const Result&)>;
+    using Failed = std::function<void(std::exception_ptr)>;
 
     /// `busyChanged`, when given, is called each time busy() changes.
     explicit JobLane(QObject* context, std::function<void()> busyChanged = {},
@@ -49,17 +52,22 @@ public:
         : context_(context), busyChanged_(std::move(busyChanged)), pool_(pool) {}
 
     /// Asks for `job`, run at once when no job runs, else once the running one
-    /// ends; `done` gets its result unless a newer request comes first.
-    void request(Job job, Done done) {
+    /// ends. On the context's event loop, the newest request gets either
+    /// `done` with its result or `failed`, if supplied, with its exception.
+    void request(Job job, Done done, Failed failed = {}) {
         ++work_.asked;
+        Request request{.generation = ++generation_,
+                        .job = std::move(job),
+                        .done = std::move(done),
+                        .failed = std::move(failed)};
         if (running_) {
             if (waiting_) {
                 ++work_.skipped;
             }
-            waiting_.emplace(Request{.job = std::move(job), .done = std::move(done)});
+            waiting_.emplace(std::move(request));
             return;
         }
-        start(Request{.job = std::move(job), .done = std::move(done)});
+        start(std::move(request));
         notify();
     }
 
@@ -78,32 +86,48 @@ public:
     [[nodiscard]] const LaneWork& work() const noexcept { return work_; }
 
 private:
+    using Outcome = std::expected<Result, std::exception_ptr>;
+
     struct Request {
+        std::uint64_t generation;
         Job job;
         Done done;
+        Failed failed;
     };
 
     void start(Request request) {
         running_ = true;
         ++work_.run;
-        whenDone(
-            QtConcurrent::run(pool_, std::move(request.job)), context_,
-            [this, generation = generation_, done = std::move(request.done)](const Result& result) {
-                running_ = false;
-                if (waiting_) {
-                    ++work_.stale; // a newer request waits: run it instead
-                    Request next = std::move(*waiting_);
-                    waiting_.reset();
-                    start(std::move(next));
-                    return;
-                }
-                notify();
-                if (generation != generation_) {
-                    ++work_.stale;
-                    return;
-                }
-                done(result); // which may ask again
-            });
+        whenDone(QtConcurrent::run(pool_,
+                                   [job = std::move(request.job)]() -> Outcome {
+                                       try {
+                                           return job();
+                                       } catch (...) {
+                                           return std::unexpected(std::current_exception());
+                                       }
+                                   }),
+                 context_,
+                 [this, generation = request.generation, done = std::move(request.done),
+                  failed = std::move(request.failed)](const Outcome& outcome) {
+                     running_ = false;
+                     if (waiting_) {
+                         ++work_.stale; // a newer request waits: run it instead
+                         Request next = std::move(*waiting_);
+                         waiting_.reset();
+                         start(std::move(next));
+                         return;
+                     }
+                     notify();
+                     if (generation != generation_) {
+                         ++work_.stale;
+                         return;
+                     }
+                     if (outcome) {
+                         done(*outcome); // which may ask again
+                     } else if (failed) {
+                         failed(outcome.error());
+                     }
+                 });
     }
 
     void notify() const {
@@ -117,7 +141,7 @@ private:
     QThreadPool* pool_;
     std::optional<Request> waiting_;
     bool running_ = false;
-    std::uint64_t generation_ = 0; ///< bumped by drop()
+    std::uint64_t generation_ = 0; ///< advanced by request() and drop()
     LaneWork work_;
 };
 

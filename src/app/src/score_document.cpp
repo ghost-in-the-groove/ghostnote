@@ -100,12 +100,6 @@ struct TextReading {
     QString error{};
 };
 
-// An edited song's sequence, or why it could not be built.
-struct SequenceResult {
-    std::shared_ptr<const audio::Sequence> sequence;
-    QString error;
-};
-
 namespace {
 
 // The score's pages are laid out with the song's layout settings (ADR-0153):
@@ -509,7 +503,8 @@ QString trackDetail(const core::Track& track) {
 ScoreDocument::ScoreDocument(QObject* parent)
     : QObject(parent), layoutMemories_(std::make_shared<LayoutMemories>()),
       layouts_(std::make_unique<JobLane<ScoreLayout>>(this, [this] { updateBusy(); })),
-      sequences_(std::make_unique<JobLane<SequenceResult>>(this, [this] { updateBusy(); })),
+      sequences_(std::make_unique<JobLane<std::shared_ptr<const audio::Sequence>>>(
+          this, [this] { updateBusy(); })),
       rereads_(std::make_unique<JobLane<TextReading>>(this, [this] { updateBusy(); })) {
     // Connected first, so that the list is up to date for whoever else hears it.
     connect(this, &ScoreDocument::songChanged, this, [this] { trackList_.setTracks(tracks()); });
@@ -789,7 +784,8 @@ void ScoreDocument::openText(const QString& text) {
             document_->markUnsaved();
             emit historyChanged();
             writeRecovery();
-        });
+        },
+        [this](std::exception_ptr error) { fail(workerError(error)); });
 }
 
 void ScoreDocument::load(const QUrl& file, std::optional<RecoveryStore::Copy> recovered) {
@@ -823,7 +819,8 @@ void ScoreDocument::load(const QUrl& file, std::optional<RecoveryStore::Copy> re
             recoveredFrom_ = recovered->file;
             emit historyChanged();
             writeRecovery();
-        });
+        },
+        [this](std::exception_ptr error) { fail(workerError(error)); });
 }
 
 QString ScoreDocument::recoveryFolder() const {
@@ -978,6 +975,10 @@ void ScoreDocument::requestLayout(bool edit) {
                 return;
             }
             apply(result, edit);
+        },
+        [this](std::exception_ptr error) {
+            states_.drop(SongStates::Follower::Pages);
+            fail(workerError(error));
         });
 }
 
@@ -986,31 +987,22 @@ void ScoreDocument::requestLayout(bool edit) {
 // with the new mix (ADR-0031).
 void ScoreDocument::resequence() {
     const SongStates::State state = states_.ask(SongStates::Follower::Sequence);
-    sequences_->request(
-        [song = state.song, heard = sequence_, practice = practice_] {
-            SequenceResult result;
-            try {
-                result.sequence = sequenceFor(*song, heard, practice);
-            } catch (const std::exception& error) {
-                result.error = qstring(error.what());
-            }
-            return result;
-        },
-        [this, state](const SequenceResult& result) {
-            if (!result.error.isEmpty()) {
-                states_.drop(SongStates::Follower::Sequence);
-                fail(result.error);
-                return;
-            }
-            // The song and its sequence change together, so whoever hears
-            // sequenceChanged sees them as a pair: sequenceSong() is the song
-            // now while the edits made since changed no sound.
-            states_.made(SongStates::Follower::Sequence, state);
-            if (result.sequence != sequence_) {
-                sequence_ = result.sequence;
-                emit sequenceChanged();
-            }
-        });
+    sequences_->request([song = state.song, heard = sequence_,
+                         practice = practice_] { return sequenceFor(*song, heard, practice); },
+                        [this, state](const std::shared_ptr<const audio::Sequence>& sequence) {
+                            // The song and its sequence change together, so whoever hears
+                            // sequenceChanged sees them as a pair: sequenceSong() is the song
+                            // now while the edits made since changed no sound.
+                            states_.made(SongStates::Follower::Sequence, state);
+                            if (sequence != sequence_) {
+                                sequence_ = sequence;
+                                emit sequenceChanged();
+                            }
+                        },
+                        [this](std::exception_ptr error) {
+                            states_.drop(SongStates::Follower::Sequence);
+                            fail(workerError(error));
+                        });
 }
 
 std::shared_ptr<const notation::DisplayList> ScoreDocument::page(int index) const {
@@ -1606,7 +1598,8 @@ void ScoreDocument::readAgain(const QVariantMap& chosen) {
             }
             return reading;
         },
-        [this](const TextReading& reading) { readAgainDone(reading); });
+        [this](const TextReading& reading) { readAgainDone(reading); },
+        [this](std::exception_ptr error) { readAgainDone({.error = workerError(error)}); });
 }
 
 void ScoreDocument::readAgainDone(const TextReading& reading) {
@@ -2059,7 +2052,8 @@ void ScoreDocument::requestPreview(std::shared_ptr<const core::Song> song) {
                 return;
             }
             apply(result, true, true);
-        });
+        },
+        [this](std::exception_ptr error) { fail(workerError(error)); });
 }
 
 void ScoreDocument::commitPreview() {

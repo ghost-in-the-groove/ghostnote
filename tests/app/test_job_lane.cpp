@@ -2,12 +2,15 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QObject>
+#include <QThread>
 #include <QThreadPool>
 #include <catch2/catch_test_macros.hpp>
 #include <job_lane.hpp>
 
 #include <future>
 #include <memory>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 using ghostnote::app::JobLane;
@@ -117,4 +120,74 @@ TEST_CASE("A lane is idle when its result is delivered, so the result may ask ag
     lane.request([] { return 1; }, again);
     CHECK(settle([&delivered] { return delivered.size() == 3; }));
     CHECK(delivered == std::vector<int>{1, 2, 3});
+}
+
+TEST_CASE("A lane runs the waiting job after its worker throws", "[app][jobs]") {
+    QObject context;
+    QThreadPool pool;
+    JobLane<int> lane(&context, {}, &pool);
+    auto gate = std::make_shared<Gate>();
+    std::vector<int> delivered;
+    int failures = 0;
+    const auto record = [&delivered](int value) {
+        delivered.push_back(value);
+    };
+
+    lane.request(
+        [gate]() -> int {
+            gate->wait();
+            throw std::runtime_error("worker failed");
+        },
+        record, [&failures](std::exception_ptr) { ++failures; });
+    lane.request([] { return 2; }, record);
+    gate->open();
+
+    REQUIRE(settle([&lane] { return !lane.busy(); }));
+    CHECK(delivered == std::vector<int>{2});
+    lane.request([] { return 3; }, record);
+    REQUIRE(settle([&lane] { return !lane.busy(); }));
+    CHECK(delivered == std::vector<int>{2, 3});
+    CHECK(failures == 0);
+    CHECK(lane.work() == LaneWork{.asked = 3, .run = 3, .stale = 1});
+}
+
+TEST_CASE("A lane reports the latest worker exception on the context thread", "[app][jobs]") {
+    QObject context;
+    JobLane<int> lane(&context);
+    std::string message;
+    lane.request([]() -> int { throw std::runtime_error("worker failed"); },
+                 [](int) { FAIL("got a value"); },
+                 [&](std::exception_ptr error) {
+                     CHECK(QThread::currentThread() == context.thread());
+                     CHECK_FALSE(lane.busy());
+                     try {
+                         std::rethrow_exception(error);
+                     } catch (const std::runtime_error& failure) {
+                         message = failure.what();
+                     }
+                 });
+
+    CHECK(message.empty());
+    REQUIRE(settle([&lane] { return !lane.busy(); }));
+    CHECK(message == "worker failed");
+}
+
+TEST_CASE("A lane skips a result superseded by its idle notification", "[app][jobs]") {
+    QObject context;
+    std::vector<int> delivered;
+    const auto record = [&delivered](int value) {
+        delivered.push_back(value);
+    };
+    bool requestedAgain = false;
+    JobLane<int> lane(&context, [&] {
+        if (!lane.busy() && !requestedAgain) {
+            requestedAgain = true;
+            lane.request([] { return 2; }, record);
+        }
+    });
+
+    lane.request([] { return 1; }, record);
+    REQUIRE(settle([&lane] { return !lane.busy(); }));
+    CHECK(delivered == std::vector<int>{2});
+    CHECK(lane.work() == LaneWork{.asked = 2, .run = 2, .stale = 1});
 }

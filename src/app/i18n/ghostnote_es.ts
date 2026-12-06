@@ -728,6 +728,13 @@
     </message>
 </context>
 <context>
+    <name>JobLane</name>
+    <message>
+        <source>The worker job failed.</source>
+        <translation>Falló la tarea en segundo plano.</translation>
+    </message>
+</context>
+<context>
     <name>KeyboardGuide</name>
     <message>
         <source>Keyboard guide</source>

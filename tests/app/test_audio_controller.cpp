@@ -21,6 +21,7 @@
 #include <QFile>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QThreadPool>
 #include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
@@ -89,6 +90,7 @@ public:
         return opened_;
     }
     [[nodiscard]] int tones() const { return tones_.load(); }
+    [[nodiscard]] int listings() const { return listings_.load(); }
     [[nodiscard]] bool hasSource() const { return source_ != nullptr; }
     [[nodiscard]] const ghostnote::audio::AudioSource* source() const { return source_; }
 
@@ -140,7 +142,10 @@ public:
         open_ = true;
         return {};
     }
-    std::vector<OutputDeviceInfo> outputDevices() override { return outputs; }
+    std::vector<OutputDeviceInfo> outputDevices() override {
+        ++listings_;
+        return outputs;
+    }
     [[nodiscard]] std::string deviceDescription() const override {
         return open_ ? "Fake / " + name_ : std::string();
     }
@@ -155,6 +160,7 @@ private:
     std::vector<OutputDeviceChoice> opened_;
     std::atomic<double> rate_{48000.0};
     std::atomic<int> tones_{0};
+    std::atomic<int> listings_{0};
     std::string name_;
     bool open_ = false;
     ghostnote::audio::AudioSource* source_ = nullptr;
@@ -697,6 +703,26 @@ TEST_CASE("transport: the outputs are looked for on a worker") {
     CHECK(phones[QStringLiteral("isDefault")] == false);
     // Looking for the outputs opens no device.
     CHECK(rig.device.opened().empty());
+}
+
+TEST_CASE("transport: a listing requested during the opening signal waits for the open") {
+    auto made = std::make_unique<FakeDevice>();
+    const FakeDevice& device = *made;
+    AudioController audio([&made] { return std::move(made); });
+    QObject::connect(&audio, &AudioController::openingDeviceChanged, &audio, [&] {
+        if (audio.openingDevice()) {
+            audio.listOutputDevices();
+            // The open job has yet to be submitted. Let any job already
+            // submitted finish while still inside the opening signal.
+            CHECK(QThreadPool::globalInstance()->waitForDone(5000));
+            CHECK(device.listings() == 0);
+        }
+    });
+
+    audio.playTestTone(440.0, 0.1);
+    REQUIRE(settle([&] { return !audio.openingDevice() && !audio.listingOutputDevices(); }));
+    CHECK(device.opened().size() == 1);
+    CHECK(device.listings() == 1);
 }
 
 TEST_CASE("transport: practice at half speed with the metronome keeps the place in the music") {

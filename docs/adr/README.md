@@ -235,6 +235,7 @@ one that replaces them.
 | [0289](0289-the-page-the-themes-own-or-one-chosen-for-each-kind.md) | The page, the theme's own or one chosen for each kind | Accepted |
 | [0290](0290-the-tuner-widens-with-the-window.md) | The tuner widens with the window | Accepted |
 | [0291](0291-one-writer-at-a-time-for-a-file-being-saved.md) | One writer at a time for a file being saved | Accepted |
+| [0292](0292-worker-job-failures-settle-their-lane.md) | Worker job failures settle their lane | Accepted |
 
 ## Template
 

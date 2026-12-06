@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <exception>
 #include <string_view>
 
 namespace ghostnote::app {
@@ -20,6 +21,19 @@ namespace ghostnote::app {
 /// Text of the model, which is UTF-8, as the interface's.
 [[nodiscard]] inline QString qstring(std::string_view text) {
     return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
+}
+
+[[nodiscard]] inline QString workerError(std::exception_ptr failure) {
+    try {
+        std::rethrow_exception(failure);
+    } catch (const std::exception& error) {
+        if (*error.what() != '\0') {
+            return qstring(error.what());
+        }
+    } catch (...) {
+        // A worker can throw a type without an error message.
+    }
+    return QCoreApplication::translate("JobLane", "The worker job failed.");
 }
 
 /// 1 for a whole note, 2 for a half note... 64.

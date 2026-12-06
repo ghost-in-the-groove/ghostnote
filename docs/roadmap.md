@@ -941,6 +941,9 @@ limits.
         sources, a changelog, the packages and their checksums on a draft
         that is published by hand (`ghostnote.py release`, ADR-0138)
   - [ ] Checks before 1.0, besides the features
+    - [x] Settle failed worker jobs, discard superseded outcomes and
+          reserve the output device before its opening notification
+          (ADR-0292).
     - [ ] The whole app measured under load of every kind: its memory and
           latency, the processor while playing and following, the time to open,
           edit, save and export, on large and huge songs with the piano roll,

@@ -1142,30 +1142,31 @@ fleet of machines or a simulator only when a need shows, the problem it
 solves named first; gem5 left out (`docs/lab-study.md`, section 7). The
 packages never need the lab, and the lab never needs an agent.
 
-- [ ] Results to trust: `scripts/usage.py`, with which every "as light as" of
+- [x] Results to trust: `scripts/usage.py`, with which every "as light as" of
       the roadmap is measured, says what went wrong instead of hiding it,
       each case held by a test with a small fake program
-  - [ ] Every run kept: the runs asked for, done and failed with the reason;
+  - [x] Every run kept: the runs asked for, done and failed with the reason;
         a scenario with one failed run fails, and so does a selection of
         none (LAB-1, LAB-6, LAB-7)
-  - [ ] A deadline on every system: a run that hangs stopped with every
+  - [x] A deadline on every system: a run that hangs stopped with every
         process it started, on Linux and macOS as on Windows, and reported as
         timed out, not as failed (LAB-2)
-  - [ ] Each counter named for what it measures and where the system gives
+  - [x] Each counter named for what it measures and where the system gives
         it, one it does not give left empty with the reason, never 0; the
         processor's share said to count one core as 100 % (LAB-4)
-  - [ ] The programs found where each package installs them, the macOS
+  - [x] The programs found where each package installs them, the macOS
         bundle among them, in one place the smoke test and the measurement
         share (LAB-3)
-  - [ ] The tests' parallelism taken from `CTEST_PARALLEL_LEVEL` when it is
+  - [x] The tests' parallelism taken from `CTEST_PARALLEL_LEVEL` when it is
         set (LAB-5)
-- [ ] The systems and processors Ghostnote is offered for, named in an ADR
+- [x] The systems and processors Ghostnote is offered for, named in an ADR
       before the packages are checked on them
   - [x] Apple Silicon: a native build wanted, a disk image for each
         processor; tried every week by `apple-silicon.yml` while GitHub's
         arm64 runners take no jobs, the packages on Intel until it passes
         (LAB-10, ADR-0285)
-  - [ ] The oldest Windows, macOS and Linux distributions offered (LAB-9)
+  - [x] The oldest Windows, macOS and Linux distributions offered (LAB-9,
+        ADR-0296)
 - [ ] Costs counted on each pull request, since shared runners are too noisy
       to time (`docs/lab-study.md`, section 6; LAB-13)
   - [ ] Callgrind over `ghostnote-cli` workloads of a few seconds each, on a

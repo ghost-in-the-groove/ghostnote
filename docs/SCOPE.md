@@ -77,10 +77,13 @@ guitar tablature and scores, on Windows, macOS and Linux.
   closed (2026-12-01: `docs/chat-study.md`).
 
 **Platforms**
-- Windows, macOS and Linux with CI and installers for all three.
-- The systems and processors offered named, and each package installed,
-  started, upgraded and removed on them as a person does before release
-  (2026-12-02: `docs/lab-study.md`).
+- Windows 10 (`1809` or later, `x86_64`; `1903` or later for UTF-8 CLI paths)
+  and Windows 11 (`x86_64`), macOS 15 or later (`x86_64` now, Apple Silicon
+  `arm64` natively once its runners pass in CI; Rosetta 2 meanwhile), and Linux
+  (`x86_64`, glibc 2.39 or newer: Ubuntu 24.04 LTS or equivalent), with CI and
+  installers for all three (ADR-0285, ADR-0296).
+- Each package installed, started, upgraded and removed on the systems named as
+  a person does before release (2026-12-02: `docs/lab-study.md`).
 
 **Throughout**
 - Simple first, deep on demand: every feature usable from its face, with full

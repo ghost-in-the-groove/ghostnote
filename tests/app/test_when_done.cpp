@@ -9,6 +9,7 @@
 #include <when_done.hpp>
 
 #include <exception>
+#include <functional>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -142,9 +143,14 @@ TEST_CASE("whenDone hands the exception a worker job threw, not Qt's wrapping of
           "[app][jobs]") {
     QObject context;
     std::string failure;
+    // Through std::function: a lambda that only throws makes Qt's code after
+    // the call unreachable, which MSVC warns about when optimising.
+    const std::function<int()> job = []() -> int {
+        throw std::runtime_error("the worker's own");
+    };
     whenDone(
-        QtConcurrent::run([]() -> int { throw std::runtime_error("the worker's own"); }), &context,
-        [](int) {}, [&failure](const std::exception_ptr& error) { failure = messageOf(error); });
+        QtConcurrent::run(job), &context, [](int) {},
+        [&failure](const std::exception_ptr& error) { failure = messageOf(error); });
     CHECK(settle([&failure] { return !failure.empty(); }));
     CHECK(failure == "the worker's own");
     for (int i = 0; i < 10; ++i) {

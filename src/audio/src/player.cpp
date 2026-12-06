@@ -219,6 +219,12 @@ Player::~Player() {
 
 namespace {
 
+constexpr std::uint64_t kPlaying = 1;
+constexpr std::uint64_t kCountingIn = 2;
+constexpr std::uint64_t kTransportFlags = kPlaying | kCountingIn;
+constexpr std::uint64_t kGenerationStep = 4;
+static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
+
 // A loop from `from` to `to` seconds of a song of `duration`, as two 32-bit
 // frames at `rate`, from in the high half; 0 for none.
 std::uint64_t loopFrames(double from, double to, double duration, double rate) noexcept {
@@ -436,25 +442,29 @@ void Player::play(const CountIn& countIn) noexcept {
 }
 
 void Player::start(int clicks, std::int64_t interval) noexcept {
-    if (isPlaying()) {
+    const std::uint64_t before = transport_.load(std::memory_order_acquire);
+    if ((before & kPlaying) != 0) {
         return;
     }
     if (position() >= duration_) {
         seek(0.0);
     }
     const bool counting = clicks > 0 && interval > 0;
-    countInClicks_.store(counting ? clicks : 0, std::memory_order_relaxed);
-    countInInterval_.store(interval, std::memory_order_relaxed);
-    countingIn_.store(counting, std::memory_order_relaxed);
-    playing_.store(true, std::memory_order_release); // publishes the count-in
+    if (counting) {
+        countInClicks_.store(clicks, std::memory_order_release);
+        countInInterval_.store(interval, std::memory_order_release);
+    }
+    const std::uint64_t generation = (before & ~kTransportFlags) + kGenerationStep;
+    transport_.store(generation | kPlaying | (counting ? kCountingIn : 0),
+                     std::memory_order_release);
 }
 
 void Player::pause() noexcept {
-    playing_.store(false, std::memory_order_release);
+    transport_.fetch_and(~kTransportFlags, std::memory_order_release);
 }
 
 bool Player::isCountingIn() const noexcept {
-    return countingIn_.load(std::memory_order_acquire);
+    return (transport_.load(std::memory_order_acquire) & kCountingIn) != 0;
 }
 
 void Player::setLoop(double from, double to) noexcept {
@@ -482,7 +492,7 @@ void Player::takeOver(const Player& other) noexcept {
 }
 
 bool Player::isPlaying() const noexcept {
-    return playing_.load(std::memory_order_acquire);
+    return (transport_.load(std::memory_order_acquire) & kPlaying) != 0;
 }
 
 double Player::position() const noexcept {
@@ -492,7 +502,12 @@ double Player::position() const noexcept {
 }
 
 void Player::tidy() noexcept {
-    delete retired_.exchange(nullptr, std::memory_order_acq_rel);
+    if (Loaded* retired = retired_.exchange(nullptr, std::memory_order_acq_rel)) {
+        // A loop handover can retire latest_. Take the slot first so that
+        // the handover that retired it is visible before updating the alias.
+        settleAtLoop(false);
+        delete retired;
+    }
 }
 
 void Player::render(std::span<float> left, std::span<float> right) noexcept {
@@ -520,18 +535,31 @@ void Player::render(std::span<float> left, std::span<float> right) noexcept {
             current_->seat(frame_);
         }
     }
-    const bool playing = playing_.load(std::memory_order_acquire);
-    if (current_ != nullptr && wasPlaying_ && !playing) {
-        current_->release();
+    std::uint64_t transport = transport_.load(std::memory_order_acquire);
+    bool playing = (transport & kPlaying) != 0;
+    const std::uint64_t generation = transport & ~kTransportFlags;
+    const bool starting = playing && generation != startGeneration_;
+    if (starting) {
+        const bool counting = (transport & kCountingIn) != 0;
+        const int clicks = counting ? countInClicks_.load(std::memory_order_acquire) : 0;
+        const std::int64_t interval =
+            counting ? countInInterval_.load(std::memory_order_acquire) : 0;
+        // Reading either parameter of a newer start observes the pause
+        // before it. In that case this callback defers the start.
+        if (counting && transport_.load(std::memory_order_relaxed) != transport) {
+            playing = false;
+        } else {
+            startGeneration_ = generation;
+            clicks_ = clicks;
+            interval_ = interval;
+            countedIn_ = 0;
+            countInEnd_ = current_ != nullptr ? static_cast<std::int64_t>(clicks_) * interval_ : 0;
+        }
     }
-    if (playing && !wasPlaying_) {
-        // A start: the count-in asked for, if any.
-        clicks_ = countInClicks_.load(std::memory_order_relaxed);
-        interval_ = countInInterval_.load(std::memory_order_relaxed);
-        countedIn_ = 0;
-        // Nothing to count in to without a song.
-        countInEnd_ = current_ != nullptr ? static_cast<std::int64_t>(clicks_) * interval_ : 0;
-    } else if (!playing) {
+    if (current_ != nullptr && wasPlaying_ && (!playing || starting)) {
+        current_->release(); // includes a pause consumed together with a new start
+    }
+    if (!playing) {
         countInEnd_ = countedIn_; // a pause ends it
     }
     wasPlaying_ = playing;
@@ -539,9 +567,13 @@ void Player::render(std::span<float> left, std::span<float> right) noexcept {
     const std::size_t frames = std::min(left.size(), right.size());
     for (std::size_t done = 0; done < frames;) {
         const std::size_t n = std::min(frames - done, maxBlockFrames_);
-        done += renderBlock(left.subspan(done, n), right.subspan(done, n));
+        done += renderBlock(left.subspan(done, n), right.subspan(done, n), transport);
     }
-    countingIn_.store(countedIn_ < countInEnd_, std::memory_order_release);
+    if (playing && (transport & kCountingIn) != 0 && countedIn_ >= countInEnd_) {
+        const std::uint64_t counted = transport & ~kCountingIn;
+        transport_.compare_exchange_strong(transport, counted, std::memory_order_release,
+                                           std::memory_order_relaxed);
+    }
     position_.store(frame_, std::memory_order_release);
 }
 
@@ -564,7 +596,8 @@ void renderClicks(Synth& synth, std::int64_t from, std::span<float> out, std::in
 
 } // namespace
 
-std::size_t Player::renderBlock(std::span<float> left, std::span<float> right) noexcept {
+std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
+                                std::uint64_t transport) noexcept {
     // Paused with nothing ringing, the block is silent and no sound needs to
     // run for it: an idle player costs next to nothing. The sounds' own
     // clocks stand still meanwhile; no voice of theirs is there to follow them.
@@ -685,7 +718,12 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right) n
         } else if (frame_ >= current_->endFrame) {
             // The end: stop and let the last notes ring out.
             frame_ = current_->endFrame;
-            playing_.store(false, std::memory_order_release);
+            // A restart after the end must see the final position, and an
+            // older block must not stop a start already published.
+            position_.store(frame_, std::memory_order_release);
+            const std::uint64_t stopped = transport & ~kTransportFlags;
+            transport_.compare_exchange_strong(transport, stopped, std::memory_order_release,
+                                               std::memory_order_relaxed);
             wasPlaying_ = false;
             current_->release();
         }
@@ -734,7 +772,10 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right) n
         current_->reset();
         retired_.store(current_, std::memory_order_release);
         current_ = nextPass;
-        loop_.store(current_->loop, std::memory_order_release);
+        // The pass brings a loop only if the boundary's loop still applies.
+        std::uint64_t expectedLoop = loop;
+        loop_.compare_exchange_strong(expectedLoop, current_->loop, std::memory_order_release,
+                                      std::memory_order_relaxed);
         frame_ = static_cast<std::int64_t>(current_->loop >> 32U);
         current_->reset();
         current_->seat(frame_);

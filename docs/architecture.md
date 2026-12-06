@@ -74,6 +74,11 @@ event loop. A lane delivers an outcome only if its request is still current
 after the idle notification. Output-device jobs reserve the device before
 notifying observers that it is opening (ADR-0292).
 
+Playback starts and test-tone requests carry generations. An older
+callback can finish only the generation it rendered. At a trainer pass,
+the control thread settles ownership of the faders before freeing the
+retired song (ADR-0294).
+
 Open question (milestone 4): on Linux, Qt's event loop does not service JUCE's
 message queue. Device-change notifications may need a dedicated JUCE message
 thread there. Tracked in ADR-0002.

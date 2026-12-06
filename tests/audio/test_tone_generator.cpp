@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/audio/tone_generator.hpp>
 
+#include "tone_request.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -62,4 +63,24 @@ TEST_CASE("renderTone has the right length, level and silent edges", "[audio][to
     REQUIRE(samples.front() == 0.0f);
     REQUIRE(samples.back() == 0.0f);
     REQUIRE_THAT(static_cast<double>(ghostnote::audio::peakLevel(samples)), WithinAbs(0.2, 1e-3));
+}
+
+TEST_CASE("A finishing test tone does not stop a newer request", "[audio][tone][handover]") {
+    ghostnote::audio::detail::ToneRequest tone;
+    tone.request(440.0, 0.5);
+    REQUIRE(tone.take().has_value());
+    CHECK(tone.isPlaying());
+
+    // The device finishes the first tone while the second request arrives.
+    tone.request(880.0, 1.0);
+    tone.finish();
+    CHECK(tone.isPlaying());
+
+    const auto request = tone.take();
+    REQUIRE(request.has_value());
+    CHECK(request->frequencyHz == 880.0);
+    CHECK(request->seconds == 1.0);
+    CHECK(tone.isPlaying());
+    tone.finish();
+    CHECK_FALSE(tone.isPlaying());
 }

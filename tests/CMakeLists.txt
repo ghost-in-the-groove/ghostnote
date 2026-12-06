@@ -36,7 +36,8 @@ ghostnote_add_unit_tests(audio
           audio/test_export_matches_playback.cpp audio/test_track_engine.cpp
   LIBRARIES ghostnote::audio ghostnote::audio_fluid ghostnote::audio_sndfile)
 # The track engine is tested through its own interface (track_engine.hpp).
-target_include_directories(ghostnote_audio_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/audio/src")
+target_include_directories(ghostnote_audio_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/audio/src"
+  "${PROJECT_SOURCE_DIR}/src/audio/backend_juce/src")
 
 # The FLAC decoder against libFLAC, which encodes the test files through
 # libsndfile (ADR-0067); it leaves a440.flac for the CLI tests.

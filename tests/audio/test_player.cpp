@@ -494,6 +494,27 @@ TEST_CASE("Player: a count-in clicks before the song starts", "[audio][player][p
     }
 }
 
+TEST_CASE("Player: restarting between callbacks starts the count-in",
+          "[audio][player][practice][handover]") {
+    const Song s = song(2, 60);
+    Player player(kRate);
+    player.load(s, Sequence(s));
+    player.play();
+    static_cast<void>(play(player, 0.5));
+    const double position = player.position();
+
+    player.pause();
+    player.play({.clicks = 2, .interval = 0.25});
+    const auto clicks = play(player, 0.25);
+    CHECK(player.isCountingIn());
+    CHECK(player.position() == position);
+    CHECK(peakLevel(clicks) > 0.01f);
+
+    static_cast<void>(play(player, 0.5));
+    CHECK_FALSE(player.isCountingIn());
+    CHECK_THAT(player.position(), WithinAbs(position + 0.25, kFrame));
+}
+
 // An A-B loop (ADR-0024): playback that reaches B goes on from A, until the
 // loop is cleared.
 TEST_CASE("Player: an A-B loop plays its passage again and again", "[audio][player][practice]") {
@@ -739,6 +760,60 @@ TEST_CASE("Player: a song handed over for the loop's next pass plays from where 
         CHECK_FALSE(player.publishAtLoop(player.preparer()(s, half), 9.0, 12.0));
         CHECK(player.atLoop() == Player::AtLoop::None);
     }
+}
+
+TEST_CASE("Player: tidying a trainer handover leaves its mix targets live",
+          "[audio][player][practice][handover]") {
+    Song s = song(2, 60);
+    const Sequence full(s);
+    const Sequence half(s, {.speed = 0.5});
+    Player player(kRate);
+    player.load(s, full);
+    player.setLoop(0.5, 1.0);
+    player.seek(0.9);
+    player.play();
+    static_cast<void>(play(player, 0.05));
+    REQUIRE(player.publishAtLoop(player.preparer()(s, half), 1.0, 2.0));
+    static_cast<void>(play(player, 0.1));
+
+    player.tidy();
+    s.track(0).setMix(TrackMix{.mute = true});
+    s.track(1).setMix(TrackMix{.mute = true});
+    player.updateMix(s);
+    CHECK_THAT(player.duration(), WithinAbs(8.0, kFrame));
+    CHECK(player.atLoop() == Player::AtLoop::Taken);
+    static_cast<void>(play(player, 0.01)); // faders ramp to silence
+    CHECK(peakLevel(play(player, 0.1)) == 0.0f);
+}
+
+TEST_CASE("Player: clearing the loop during a trainer handover wins",
+          "[audio][player][practice][handover]") {
+    const Song s = song(2, 60);
+    const Sequence full(s);
+    const Sequence half(s, {.speed = 0.5});
+    auto bank = std::make_shared<ghostnote::audio::test::CountingBank>();
+    Player player(kRate);
+    player.setSoundBank(bank);
+    player.load(s, full);
+    player.setLoop(0.5, 1.0);
+    player.seek(0.9);
+    player.play();
+    static_cast<void>(play(player, 0.05));
+    REQUIRE(player.publishAtLoop(player.preparer()(s, half), 1.0, 2.0));
+
+    // Interleave control calls when the old sounds are reset at the boundary.
+    bool cleared = false;
+    bank->onReset = [&] {
+        if (!cleared && player.atLoop() == Player::AtLoop::Taken) {
+            player.setLoop(0.0, 0.0);
+            cleared = true;
+        }
+    };
+    static_cast<void>(play(player, 1.2));
+
+    REQUIRE(cleared);
+    CHECK(player.loopPasses() == 1);
+    CHECK_THAT(player.position(), WithinAbs(2.15, kFrame));
 }
 
 // ADR-0222: a track that mute or solo keeps quiet costs nothing while it stays

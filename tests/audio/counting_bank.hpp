@@ -10,6 +10,7 @@
 #include <array>
 #include <atomic>
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -26,7 +27,7 @@ public:
                                                     double sampleRate) const override {
         ++made_;
         return std::make_unique<Counted>(bank_->sound(instrument, sampleRate),
-                                         frames_[program(instrument)]);
+                                         frames_[program(instrument)], onReset);
     }
 
     [[nodiscard]] std::string soundName(const core::Instrument& instrument) const override {
@@ -41,11 +42,14 @@ public:
         return frames_[static_cast<std::size_t>(program)].load();
     }
 
+    std::function<void()> onReset;
+
 private:
     class Counted final : public TrackSound {
     public:
-        Counted(std::unique_ptr<TrackSound> sound, std::atomic<std::size_t>& frames) noexcept
-            : sound_(std::move(sound)), frames_(frames) {}
+        Counted(std::unique_ptr<TrackSound> sound, std::atomic<std::size_t>& frames,
+                const std::function<void()>& onReset) noexcept
+            : sound_(std::move(sound)), frames_(frames), onReset_(onReset) {}
 
         void noteOn(int key, int velocity, Touch touch) noexcept override {
             sound_->noteOn(key, velocity, touch);
@@ -59,7 +63,12 @@ private:
         }
         void changeProgram(int program) noexcept override { sound_->changeProgram(program); }
         void releaseAll() noexcept override { sound_->releaseAll(); }
-        void reset() noexcept override { sound_->reset(); }
+        void reset() noexcept override {
+            if (onReset_) {
+                onReset_();
+            }
+            sound_->reset();
+        }
         void render(std::span<float> out) noexcept override {
             frames_ += out.size();
             sound_->render(out);
@@ -76,6 +85,7 @@ private:
     private:
         std::unique_ptr<TrackSound> sound_;
         std::atomic<std::size_t>& frames_;
+        const std::function<void()>& onReset_;
     };
 
     [[nodiscard]] static std::size_t program(const core::Instrument& instrument) noexcept {

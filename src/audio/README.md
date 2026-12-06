@@ -130,7 +130,11 @@ Four targets with different rules:
   playback goes back to A, with its own loop, so the speed trainer's next
   pass starts at its speed (`atLoop()`, `dropAtLoop()`, ADR-0195). A player made at a device's new
   sample rate goes on from another's place (`takeOver()`: position, loop,
-  playing or paused). Paused with no voice sounding, it fills its blocks
+  playing or paused). Play commands carry a generation so the callback can
+  start a new count-in after a pause even if both arrive between callbacks.
+  A trainer handover preserves a newer loop value, and `tidy()` settles its
+  mix targets before freeing the previous song (ADR-0294). Paused with no
+  voice sounding, it fills its blocks
   with silence without running any track's sound. A track that mute or solo
   keeps quiet runs no sound once it reaches silence and its sound has ended
   the voices that silenced: its events are followed, and the notes it holds
@@ -154,7 +158,8 @@ Four targets with different rules:
   (open a device by `OutputDeviceChoice`, list the outputs, its sample rate,
   the source it plays, the test tone) and the threads it may be used from
   (ADR-0122, ADR-0126). `SystemAudio` is the one that plays through the sound
-  card; the app tests play through one of their own;
+  card. Only the callback that finishes the current test-tone generation can
+  report it ended (ADR-0294). The app tests play through a device of their own.
 - the tone generator, fade envelope and the WAV writers (whole buffers, or
   block by block with `WavFileWriter`; 16 or 24 bits, with TPDF dither or
   without, or 32-bit floats, ADR-0210, and `PcmQuantizer`, which rounds

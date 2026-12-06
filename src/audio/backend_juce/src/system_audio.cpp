@@ -4,6 +4,7 @@
 #include <ghostnote/audio/system_audio.hpp>
 #include <ghostnote/audio/tone_generator.hpp>
 
+#include "tone_request.hpp"
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_events/juce_events.h>
 
@@ -41,17 +42,12 @@ constexpr double kFadeSeconds = 0.005;
 class ToneCallback final : public juce::AudioIODeviceCallback {
 public:
     void request(double frequencyHz, double seconds) noexcept {
-        frequencyHz_.store(frequencyHz, std::memory_order_relaxed);
-        seconds_.store(seconds, std::memory_order_relaxed);
-        restart_.store(true, std::memory_order_release);
-        playing_.store(true, std::memory_order_release);
+        tone_.request(frequencyHz, seconds);
     }
 
     void stop() noexcept { stop_.store(true, std::memory_order_release); }
 
-    [[nodiscard]] bool isPlaying() const noexcept {
-        return playing_.load(std::memory_order_acquire);
-    }
+    [[nodiscard]] bool isPlaying() const noexcept { return tone_.isPlaying(); }
 
     // Only while the callback is removed from the device.
     void setSource(AudioSource* source) noexcept { source_ = source; }
@@ -60,11 +56,9 @@ public:
     audioDeviceIOCallbackWithContext(const float* const* /*inputs*/, int /*numInputs*/,
                                      float* const* outputs, int numOutputs, int numSamples,
                                      const juce::AudioIODeviceCallbackContext& /*ctx*/) override {
-        if (restart_.exchange(false, std::memory_order_acq_rel)) {
-            generator_ = ToneGenerator(frequencyHz_.load(std::memory_order_relaxed), sampleRate_,
-                                       kToneAmplitude);
-            totalFrames_ = static_cast<std::int64_t>(
-                std::llround(seconds_.load(std::memory_order_relaxed) * sampleRate_));
+        if (const auto request = tone_.take()) {
+            generator_ = ToneGenerator(request->frequencyHz, sampleRate_, kToneAmplitude);
+            totalFrames_ = std::llround(request->seconds * sampleRate_);
             position_ = 0;
         }
         if (stop_.exchange(false, std::memory_order_acq_rel)) {
@@ -94,8 +88,8 @@ public:
             start += count;
         }
 
-        if (position_ >= totalFrames_ && !restart_.load(std::memory_order_acquire)) {
-            playing_.store(false, std::memory_order_release);
+        if (position_ >= totalFrames_) {
+            tone_.finish();
         }
     }
 
@@ -109,7 +103,7 @@ public:
         right_.assign(frames, 0.0f);
     }
 
-    void audioDeviceStopped() override { playing_.store(false, std::memory_order_release); }
+    void audioDeviceStopped() override { tone_.deviceStopped(); }
 
 private:
     void renderSource(std::size_t frames) noexcept {
@@ -123,11 +117,8 @@ private:
         }
     }
 
-    std::atomic<double> frequencyHz_{440.0};
-    std::atomic<double> seconds_{0.0};
-    std::atomic<bool> restart_{false};
+    detail::ToneRequest tone_;
     std::atomic<bool> stop_{false};
-    std::atomic<bool> playing_{false};
 
     // Audio-thread state (written in audioDeviceAboutToStart before callbacks start).
     double sampleRate_ = kDefaultSampleRate;

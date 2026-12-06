@@ -170,7 +170,8 @@ public:
     /// Seconds of the song last loaded.
     [[nodiscard]] double duration() const noexcept { return duration_; }
 
-    /// Frees songs the audio thread no longer uses. load() calls it too.
+    /// Frees songs the audio thread no longer uses, settling any handover
+    /// before freeing its previous mix targets. load() calls it too.
     void tidy() noexcept;
 
     /// Audio thread: writes the next frames to `left` and `right`, which have
@@ -184,7 +185,8 @@ private:
     /// Renders up to the size of `left`, stopping early at the start of a
     /// pass that takes a song handed over with publishAtLoop(); returns the
     /// frames rendered, at least one.
-    std::size_t renderBlock(std::span<float> left, std::span<float> right) noexcept;
+    std::size_t renderBlock(std::span<float> left, std::span<float> right,
+                            std::uint64_t transport) noexcept;
     void start(int clicks, std::int64_t interval) noexcept;
     /// The song handed over with publishAtLoop(), dropped when `drop` and the
     /// audio thread has not taken it; when it has, the control thread's song
@@ -205,14 +207,12 @@ private:
     std::atomic<Loaded*> retired_{nullptr}; // audio -> control, for tidy()
     std::atomic<Loaded*> atLoop_{nullptr};  // control -> audio, at the loop's start
     std::atomic<std::uint64_t> loopPasses_{0};
-    std::atomic<bool> playing_{false};
-    std::atomic<std::int64_t> seekTo_{-1}; // frame, -1 for none
+    std::atomic<std::uint64_t> transport_{0}; // start generation, playing and count-in bits
+    std::atomic<std::int64_t> seekTo_{-1};    // frame, -1 for none
     std::atomic<std::int64_t> position_{0};
-    // The count-in of the next start (written before playing_), and whether
-    // one clicks now.
+    // The count-in of the next start, written before publishing it.
     std::atomic<int> countInClicks_{0};
     std::atomic<std::int64_t> countInInterval_{0}; // frames
-    std::atomic<bool> countingIn_{false};
     // The loop as two 32-bit frames, from in the high half; 0 for none.
     std::atomic<std::uint64_t> loop_{0};
 
@@ -220,6 +220,7 @@ private:
     Loaded* current_ = nullptr;
     std::int64_t frame_ = 0;
     bool wasPlaying_ = false;
+    std::uint64_t startGeneration_ = 0;
     int clicks_ = 0;              // of the count-in under way
     std::int64_t interval_ = 0;   // frames between its clicks
     std::int64_t countedIn_ = 0;  // frames of it played

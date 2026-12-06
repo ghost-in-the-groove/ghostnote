@@ -1167,13 +1167,13 @@ packages never need the lab, and the lab never needs an agent.
         (LAB-10, ADR-0285)
   - [x] The oldest Windows, macOS and Linux distributions offered (LAB-9,
         ADR-0296)
-- [ ] Costs counted on each pull request, since shared runners are too noisy
+- [x] Costs counted on each pull request, since shared runners are too noisy
       to time (`docs/lab-study.md`, section 6; LAB-13)
-  - [ ] Callgrind over `ghostnote-cli` workloads of a few seconds each, on a
+  - [x] Callgrind over `ghostnote-cli` workloads of a few seconds each, on a
         release build for Linux in a job of its own: importing each format,
         laying out, sequencing, rendering audio, transposing, `read` and
         `find`; each count taken twice first, and held only if it repeats
-  - [ ] The counts held by a reviewed file, as the reply bytes are
+  - [x] The counts held by a reviewed file, as the reply bytes are
         (ADR-0234): a rise beyond a margin fails with the functions that
         rose, the file is raised with `--record`, and the commit that raises
         it says why

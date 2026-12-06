@@ -13,6 +13,7 @@ add_library(ghostnote_audio STATIC
   src/sequence.cpp
   src/sfz.cpp
   src/sfz_bank.cpp
+  src/sfz_path.cpp
   src/sound_bank.cpp
   src/speed_trainer.cpp
   src/track_engine.cpp

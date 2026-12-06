@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SFZ instruments played by Ghostnote's sampler (ADR-0066).
+#include <ghostnote/audio/flac_reader.hpp>
 #include <ghostnote/audio/sfz.hpp>
 #include <ghostnote/audio/sfz_bank.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
+#include <ghostnote/audio/wav_reader.hpp>
 #include <ghostnote/audio/wav_writer.hpp>
 #include <ghostnote/core/instrument.hpp>
 
@@ -12,6 +14,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <expected>
@@ -22,7 +25,12 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
+
+#if !defined(_WIN32)
+#include <sys/stat.h>
+#endif
 
 using Catch::Matchers::WithinRel;
 using ghostnote::audio::parseSfz;
@@ -676,3 +684,148 @@ TEST_CASE("SFZ sampler: overdriven and distortion guitars play through a drive",
     CHECK_FALSE(basses->drives(distortion).has_value());
     CHECK(basses->soundName(distortion) == ghostnote::audio::builtinBank()->soundName(distortion));
 }
+
+TEST_CASE("SFZ sampler: samples resolve inside the bank folder and its parent, never outside",
+          "[audio][sfz]") {
+    const TempFolder root("ghostnote-sfz-sample-containment");
+    const auto pack = root.path / "pack";
+    const auto bankDir = pack / "instrument";
+    std::filesystem::create_directories(pack / "Samples");
+    std::filesystem::create_directories(bankDir / "sub");
+
+    writeSine(root.path / "secret.wav", 330.0, 0.2, 44100);
+    writeSine(pack / "Samples" / "parent.wav", 440.0, 0.2, 44100);
+    writeSine(bankDir / "local.wav", 220.0, 0.2, 44100);
+
+    // Parent folder (`../Samples/parent.wav`) and default_path to parent work.
+    writeText(bankDir / "parent_ok.sfz", "<control> default_path=../Samples/\n"
+                                         "<region> sample=parent.wav pitch_keycenter=69 key=69\n");
+    const auto parentOk = SfzBank::open(bankDir / "parent_ok.sfz");
+    REQUIRE(parentOk.has_value());
+    CHECK((*parentOk)->sampleCount() == 1);
+    const auto parentSound = (*parentOk)->sound(kGuitar, kRate);
+    parentSound->noteOn(69, 100, Touch::Normal);
+    CHECK_THAT(pitchOf(render(*parentSound, 0.2), kRate), WithinRel(440.0, 0.003));
+
+    writeText(bankDir / "backslash_parent_ok.sfz",
+              "<region> sample=..\\Samples\\parent.wav pitch_keycenter=69 key=69\n");
+    const auto backslashOk = SfzBank::open(bankDir / "backslash_parent_ok.sfz");
+    REQUIRE(backslashOk.has_value());
+    CHECK((*backslashOk)->sampleCount() == 1);
+
+    // Escaping above the bank's parent must be refused even when the target exists.
+    writeText(bankDir / "escape_only.sfz", "<region> sample=../../secret.wav key=60\n");
+    CHECK_FALSE(SfzBank::open(bankDir / "escape_only.sfz").has_value());
+
+    writeText(bankDir / "escape_default_path.sfz", "<control> default_path=../../\n"
+                                                   "<region> sample=secret.wav key=60\n");
+    CHECK_FALSE(SfzBank::open(bankDir / "escape_default_path.sfz").has_value());
+
+    writeText(bankDir / "escape_nested.sfz", "<region> sample=sub/../../../secret.wav key=60\n"
+                                             "<region> sample=local.wav key=57\n");
+    const auto partial = SfzBank::open(bankDir / "escape_nested.sfz");
+    REQUIRE(partial.has_value());
+    CHECK((*partial)->sampleCount() == 1);
+    CHECK((*partial)->missingSamples() == std::vector<std::string>{"sub/../../../secret.wav"});
+}
+
+TEST_CASE("SFZ sampler: refuses absolute, drive, UNC, NUL, directory, symlink-outside and "
+          "oversized samples",
+          "[audio][sfz]") {
+    const TempFolder root("ghostnote-sfz-sample-guards");
+    const auto bankDir = root.path / "pack" / "instrument";
+    std::filesystem::create_directories(root.path / "pack" / "Samples");
+    std::filesystem::create_directories(bankDir / "samples");
+
+    const auto secretWav = root.path / "secret.wav";
+    const auto parentWav = root.path / "pack" / "Samples" / "parent.wav";
+    const auto localWav = bankDir / "samples" / "local.wav";
+    writeSine(secretWav, 330.0, 0.2, 44100);
+    writeSine(parentWav, 440.0, 0.2, 44100);
+    writeSine(localWav, 220.0, 0.2, 44100);
+
+    const std::vector<std::string> badSfzs{
+        "<region> sample=/etc/passwd\n",
+        "<region> sample=" + secretWav.generic_string() + "\n",
+        "<control> default_path=/abs/\n<region> sample=secret.wav\n",
+        "<control> default_path=samples/\n<region> sample=" + secretWav.generic_string() + "\n",
+        R"(<region> sample=C:\Windows\System32\evil.wav)"
+        "\n",
+        "<region> sample=C:/Windows/System32/evil.wav\n",
+        "<region> sample=C:evil.wav\n",
+        R"(<control> default_path=C:\outside\)"
+        "\n<region> sample=secret.wav\n",
+        R"(<region> sample=\\host\share\evil.wav)"
+        "\n",
+        "<region> sample=//host/share/evil.wav\n",
+        R"(<control> default_path=\\host\share\)"
+        "\n<region> sample=evil.wav\n",
+        "<region> sample=samples\n",
+    };
+    for (std::size_t i = 0; i < badSfzs.size(); ++i) {
+        const auto sfzPath = bankDir / ("bad-" + std::to_string(i) + ".sfz");
+        writeText(sfzPath, badSfzs[i]);
+        INFO("sfz=" << badSfzs[i]);
+        CHECK_FALSE(SfzBank::open(sfzPath).has_value());
+    }
+
+    // Embedded NUL byte inside a sample path passed to SfzBank::load must be refused.
+    SfzProgram nulProgram;
+    std::string nulSample = "samples/local.wav";
+    nulSample.push_back('\0');
+    nulSample += "evil";
+    nulProgram.regions.push_back({.sample = nulSample});
+    CHECK_FALSE(SfzBank::load(std::move(nulProgram), bankDir, "nul-test").has_value());
+
+    // Symlink pointing outside the bank's parent (file symlink and directory symlink).
+    std::error_code linkError;
+    std::filesystem::create_symlink(secretWav, bankDir / "link_outside.wav", linkError);
+#if !defined(_WIN32)
+    REQUIRE_FALSE(linkError);
+#endif
+    if (!linkError) {
+        writeText(bankDir / "use_link_out.sfz", "<region> sample=link_outside.wav\n");
+        CHECK_FALSE(SfzBank::open(bankDir / "use_link_out.sfz").has_value());
+
+        std::error_code dirLinkError;
+        std::filesystem::create_directory_symlink(root.path, bankDir / "dir_outside", dirLinkError);
+        if (!dirLinkError) {
+            writeText(bankDir / "use_dir_out.sfz", "<region> sample=dir_outside/secret.wav\n");
+            CHECK_FALSE(SfzBank::open(bankDir / "use_dir_out.sfz").has_value());
+        }
+
+        std::error_code parentLinkError;
+        std::filesystem::create_symlink(parentWav, bankDir / "link_parent.wav", parentLinkError);
+        if (!parentLinkError) {
+            writeText(bankDir / "use_link_parent.sfz", "<region> sample=link_parent.wav\n");
+            const auto ok = SfzBank::open(bankDir / "use_link_parent.sfz");
+            REQUIRE(ok.has_value());
+            CHECK((*ok)->sampleCount() == 1);
+        }
+    }
+
+    // Oversized sample file (> 128 MiB) must be refused without decoding into memory.
+    constexpr std::uintmax_t kOversizedSample = (std::uintmax_t{128} << 20U) + 1U;
+    const auto hugeWav = bankDir / "huge.wav";
+    writeSine(hugeWav, 220.0, 0.05, 44100);
+    std::filesystem::resize_file(hugeWav, kOversizedSample);
+    writeText(bankDir / "use_huge.sfz", "<region> sample=huge.wav\n");
+    CHECK_FALSE(SfzBank::open(bankDir / "use_huge.sfz").has_value());
+}
+
+#if !defined(_WIN32)
+TEST_CASE("SFZ sampler: a FIFO sample inside the bank folder is refused without blocking",
+          "[audio][sfz]") {
+    const TempFolder root("ghostnote-sfz-sample-fifo");
+    const auto fifo = root.path / "pipe.wav";
+    REQUIRE(::mkfifo(fifo.c_str(), 0600) == 0);
+    writeText(root.path / "pipe.sfz", "<region> sample=pipe.wav\n");
+
+    const auto started = std::chrono::steady_clock::now();
+    CHECK_FALSE(SfzBank::open(root.path / "pipe.sfz").has_value());
+    CHECK_FALSE(ghostnote::audio::readAudioFile(fifo).has_value());
+    CHECK_FALSE(ghostnote::audio::readWav(fifo).has_value());
+    CHECK_FALSE(ghostnote::audio::readFlac(fifo).has_value());
+    CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(2));
+}
+#endif

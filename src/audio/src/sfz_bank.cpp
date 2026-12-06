@@ -6,6 +6,8 @@
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/parallel.hpp>
 
+#include "sfz_path.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -860,8 +862,9 @@ SfzBank::open(const std::filesystem::path& path, std::shared_ptr<const SoundBank
     if (!program) {
         return std::unexpected(program.error());
     }
-    auto bank = load(*std::move(program), path.parent_path(), path.stem().string(),
-                     std::move(others), tracks);
+    const std::filesystem::path folder =
+        path.has_parent_path() ? path.parent_path() : std::filesystem::path(".");
+    auto bank = load(*std::move(program), folder, path.stem().string(), std::move(others), tracks);
     if (!bank) {
         return std::unexpected(std::format("{}: {}", path.generic_string(), bank.error()));
     }
@@ -884,10 +887,17 @@ SfzBank::load(SfzProgram program, const std::filesystem::path& folder, std::stri
     }
     std::vector<std::filesystem::path> files;
     std::vector<std::size_t> fileOf(names.size(), names.size());
+    const bool hasFileSamples = std::ranges::any_of(
+        names, [](const std::string& sampleName) { return !sampleName.starts_with('*'); });
+    const std::expected<detail::SfzRoot, std::string> root =
+        hasFileSamples ? detail::SfzRoot::open(folder)
+                       : std::unexpected(std::string("no bank folder"));
     for (std::size_t i = 0; i < names.size(); ++i) {
-        if (!names[i].starts_with('*')) {
-            fileOf[i] = files.size();
-            files.push_back(folder / std::filesystem::path(names[i]));
+        if (!names[i].starts_with('*') && root) {
+            if (auto resolved = root->resolve(names[i]); resolved) {
+                fileOf[i] = files.size();
+                files.push_back(*std::move(resolved));
+            }
         }
     }
     auto read = readSamples(files);
@@ -899,10 +909,12 @@ SfzBank::load(SfzProgram program, const std::filesystem::path& folder, std::stri
         if (names[i].starts_with('*')) {
             sample.frames = generator(names[i]);
             sample.generator = true;
-        } else if (ReadSample& file = read[fileOf[i]]; !file.frames.empty()) {
-            sample.frames = std::move(file.frames);
-            sample.rate = file.rate;
-            data->bytes += sample.frames.size() * sizeof(float);
+        } else if (fileOf[i] < read.size()) {
+            if (ReadSample& file = read[fileOf[i]]; !file.frames.empty()) {
+                sample.frames = std::move(file.frames);
+                sample.rate = file.rate;
+                data->bytes += sample.frames.size() * sizeof(float);
+            }
         }
         if (sample.frames.empty()) {
             usable[i] = false;

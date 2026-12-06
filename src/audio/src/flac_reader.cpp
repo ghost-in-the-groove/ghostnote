@@ -6,12 +6,13 @@
 // boundary and a CRC-16.
 #include <ghostnote/audio/flac_reader.hpp>
 
+#include "sfz_path.hpp"
+
 #include <algorithm>
 #include <array>
 #include <bit>
 #include <cstdint>
 #include <format>
-#include <fstream>
 #include <string_view>
 #include <vector>
 
@@ -492,21 +493,6 @@ private:
     std::array<std::vector<std::int64_t>, 8> channels_{};
 };
 
-std::expected<std::vector<std::byte>, std::string> readBytes(const std::filesystem::path& path) {
-    std::ifstream file(path, std::ios::binary | std::ios::ate);
-    const std::streamoff size = file ? static_cast<std::streamoff>(file.tellg()) : -1;
-    if (size < 0) {
-        return Unexpected(std::format("cannot open {}", path.string()));
-    }
-    std::vector<std::byte> bytes(static_cast<std::size_t>(size));
-    file.seekg(0);
-    file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-    if (!file) {
-        return Unexpected(std::format("cannot read {}", path.string()));
-    }
-    return bytes;
-}
-
 // Where the "fLaC" marker is: at the start, or after an ID3v2 tag.
 std::size_t flacStart(Bytes bytes) {
     if (startsWith(bytes, 0, "ID3") && bytes.size() >= 10) {
@@ -592,7 +578,7 @@ std::expected<WavAudio, std::string> decodeFlac(Bytes bytes) {
 }
 
 std::expected<WavAudio, std::string> readFlac(const std::filesystem::path& path) {
-    const auto bytes = readBytes(path);
+    const auto bytes = detail::readRegularBinaryFile(path, detail::kMaxSfzSampleBytes);
     if (!bytes) {
         return Unexpected(bytes.error());
     }
@@ -607,7 +593,7 @@ std::expected<WavAudio, std::string> decodeAudioFile(Bytes bytes) {
 }
 
 std::expected<WavAudio, std::string> readAudioFile(const std::filesystem::path& path) {
-    const auto bytes = readBytes(path);
+    const auto bytes = detail::readRegularBinaryFile(path, detail::kMaxSfzSampleBytes);
     if (!bytes) {
         return Unexpected(bytes.error());
     }

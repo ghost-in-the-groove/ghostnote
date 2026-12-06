@@ -1240,7 +1240,7 @@ section 6).
         label component for song, recovery and update texts; QML's network
         limited to what the app needs; `app.smoke` opens a song whose texts
         are markup and checks that nothing is fetched (SEC-1)
-  - [ ] SFZ samples and includes resolved in one place: no absolute names or
+  - [x] SFZ samples and includes resolved in one place: no absolute names or
         roots, kept under the bank's folder or its parent, regular files
         only, of a capped size; tests with a path outside, an absolute
         include and, on Linux and macOS, a FIFO (SEC-2)

@@ -133,7 +133,7 @@ Four targets with different rules:
   playing or paused). Play commands carry a generation so the callback can
   start a new count-in after a pause even if both arrive between callbacks.
   A trainer handover preserves a newer loop value, and `tidy()` settles its
-  mix targets before freeing the previous song (ADR-0293). Paused with no
+  mix targets before freeing the previous song (ADR-0294). Paused with no
   voice sounding, it fills its blocks
   with silence without running any track's sound. A track that mute or solo
   keeps quiet runs no sound once it reaches silence and its sound has ended
@@ -159,7 +159,7 @@ Four targets with different rules:
   the source it plays, the test tone) and the threads it may be used from
   (ADR-0122, ADR-0126). `SystemAudio` is the one that plays through the sound
   card. Only the callback that finishes the current test-tone generation can
-  report it ended (ADR-0293). The app tests play through a device of their own.
+  report it ended (ADR-0294). The app tests play through a device of their own.
 - the tone generator, fade envelope and the WAV writers (whole buffers, or
   block by block with `WavFileWriter`; 16 or 24 bits, with TPDF dither or
   without, or 32-bit floats, ADR-0210, and `PcmQuantizer`, which rounds

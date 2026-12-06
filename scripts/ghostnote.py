@@ -5,11 +5,12 @@
     python scripts/ghostnote.py doctor               check the toolchain
     python scripts/ghostnote.py build [--preset P]   configure if needed, then build
     python scripts/ghostnote.py test  [--preset P] [-R REGEX] [--no-build]
-    python scripts/ghostnote.py check                fast gate: format, guard, build, benchmarks built, tests
+    python scripts/ghostnote.py check                fast gate: format, guard, overlays, build, benchmarks built, tests
     python scripts/ghostnote.py bench [-- ARGS]      benchmarks in the release preset
     python scripts/ghostnote.py usage [-- ARGS]      pack, then measure the app and CLI under heavy use
     python scripts/ghostnote.py format [--check]     clang-format every C++ source
     python scripts/ghostnote.py guard                module-boundary check
+    python scripts/ghostnote.py overlays             overlay port version-drift check
     python scripts/ghostnote.py tidy [FILES...]      clang-tidy (default: changed .cpp files)
     python scripts/ghostnote.py cli -- ARGS...       run the built ghostnote-cli
     python scripts/ghostnote.py app [-- ARGS...]     run the built desktop app
@@ -427,6 +428,10 @@ def cmd_format(args: argparse.Namespace) -> int:
 
 def cmd_guard(_: argparse.Namespace) -> int:
     return run([sys.executable, str(ROOT / "scripts" / "verify_architecture.py")])
+
+
+def cmd_overlays(_: argparse.Namespace) -> int:
+    return run([sys.executable, str(ROOT / "scripts" / "verify_vcpkg_overlays.py")])
 
 
 def cmd_tidy(args: argparse.Namespace) -> int:
@@ -920,6 +925,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     return _gate([
         ("format", lambda: cmd_format(ns)),
         ("guard", lambda: cmd_guard(ns)),
+        ("overlays", lambda: cmd_overlays(ns)),
         ("scripts", lambda: cmd_scripts(ns)),
         ("build", lambda: cmd_build(ns)),
         ("benchmarks", lambda: build_benchmarks(args.preset)),
@@ -932,6 +938,7 @@ def cmd_ci(args: argparse.Namespace) -> int:
     return _gate([
         ("format", lambda: cmd_format(ns)),
         ("guard", lambda: cmd_guard(ns)),
+        ("overlays", lambda: cmd_overlays(ns)),
         ("scripts", lambda: cmd_scripts(ns)),
         ("configure", lambda: configure(args.preset, fresh=True)),
         ("build", lambda: run(["cmake", "--build", "--preset", args.preset])),
@@ -961,6 +968,7 @@ def main() -> int:
     add("format", cmd_format, "clang-format C++ sources", preset=False).add_argument(
         "--check", action="store_true", help="only report differences")
     add("guard", cmd_guard, "verify module boundaries", preset=False)
+    add("overlays", cmd_overlays, "verify overlay ports have not fallen behind vcpkg", preset=False)
     add("tidy", cmd_tidy, "clang-tidy changed or given files").add_argument("files", nargs="*")
     add("cli", cmd_cli, "run ghostnote-cli").add_argument("args", nargs=argparse.REMAINDER)
     add("app", cmd_app, "run the desktop app").add_argument("args", nargs=argparse.REMAINDER)

@@ -1,4 +1,4 @@
-# 0293. Audio commands survive an older callback
+# 0294. Audio commands survive an older callback
 
 - Status: Accepted
 - Date: 2026-12-06
@@ -30,5 +30,9 @@ live loop and the song that owns the faders (ADR-0195).
 - Playback and tone completion use lock-free atomic state. At a loop
   handover, the callback performs a single compare-exchange. Song
   reclamation stays on the control thread.
+- `Player::isCountingIn()` reads the published count-in flag, so it is
+  true from the accepted Play, before the first callback, until the
+  callback has played the count-in or a pause ends it. The app's count-in
+  indicator therefore lights at once rather than one callback later.
 - Headless tests exercise the handover, the start between callbacks and
   the tone completion interleave.

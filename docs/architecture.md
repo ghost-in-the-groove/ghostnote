@@ -77,7 +77,7 @@ notifying observers that it is opening (ADR-0292).
 Playback starts and test-tone requests carry generations. An older
 callback can finish only the generation it rendered. At a trainer pass,
 the control thread settles ownership of the faders before freeing the
-retired song (ADR-0293).
+retired song (ADR-0294).
 
 Open question (milestone 4): on Linux, Qt's event loop does not service JUCE's
 message queue. Device-change notifications may need a dedicated JUCE message

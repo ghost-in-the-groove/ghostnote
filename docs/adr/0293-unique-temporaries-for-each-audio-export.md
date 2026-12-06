@@ -72,6 +72,11 @@ cross-platform and DLL complexity for little gain.
   equal to its reference.
 - If two concurrent exports to the same destination both run to completion,
   both succeed and the destination holds the file of whichever renamed last.
+  On Windows, a rename onto a file that another rename is replacing at that
+  moment, or that a reader holds open without leave to delete it (a virus
+  scanner, a player), is refused with "access denied" for as long as it
+  lasts: the final rename is tried again every 10 ms for up to 2 seconds
+  before the export fails.
 - Cancellation and errors still remove all temporary files via `MadeFiles`. A
   hard crash mid-export leaves `<file>.<pid>-<seq>.part` (or `.part.f32`) beside
   the destination without a later export reusing those exact names.

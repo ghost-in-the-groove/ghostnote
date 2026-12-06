@@ -774,7 +774,9 @@ TEST_CASE("SFZ sampler: refuses absolute, drive, UNC, NUL, directory, symlink-ou
     std::string nulSample = "samples/local.wav";
     nulSample.push_back('\0');
     nulSample += "evil";
-    nulProgram.regions.push_back({.sample = nulSample});
+    ghostnote::audio::SfzRegion nulRegion;
+    nulRegion.sample = std::move(nulSample);
+    nulProgram.regions.push_back(std::move(nulRegion));
     CHECK_FALSE(SfzBank::load(std::move(nulProgram), bankDir, "nul-test").has_value());
 
     // Symlink pointing outside the bank's parent (file symlink and directory symlink).

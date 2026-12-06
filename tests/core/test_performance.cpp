@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/core/validation.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -89,6 +90,27 @@ TEST_CASE("Sounding notes start where their beat starts and last their written l
          .measure = 1},
     };
     CHECK(soundingNotes(song) == expected);
+}
+
+TEST_CASE("A tie across unused time diagnoses the gap and plays separate notes",
+          "[core][performance][integrity]") {
+    Song song = pianoSong(2);
+    Staff& staff = song.track(0).staff(0);
+    staff.measure(0).voices[0].beats = {beat(NoteValue::Quarter, {note(60)})};
+    staff.measure(1).voices[0].beats = {beat(NoteValue::Whole, {note(60, true)})};
+    const auto issues = ghostnote::core::validate(song);
+    REQUIRE(issues.size() == 2);
+    CHECK(issues.back().kind == ghostnote::core::IssueKind::TieWithoutPrevious);
+    const auto untied = soundingNotes(song);
+    REQUIRE(untied.size() == 2);
+    CHECK(untied[0].length == Fraction(1, 4));
+    CHECK(untied[1].start == Fraction(1));
+
+    staff.measure(0).voices[0].beats[0].duration = Duration(NoteValue::Whole);
+    CHECK(ghostnote::core::validate(song).empty());
+    const auto tied = soundingNotes(song);
+    REQUIRE(tied.size() == 1);
+    CHECK(tied.front().length == Fraction(2));
 }
 
 TEST_CASE("Sounding notes move with the triplet feel of their measures",

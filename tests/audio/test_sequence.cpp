@@ -499,6 +499,20 @@ TEST_CASE("Sequence: tied notes sound for their whole written length", "[audio][
     CHECK_THAT(tied.end, WithinAbs(3.0, kEpsilon)); // 1 s at 120, then 1 s at 60
 }
 
+TEST_CASE("Sequence: a stored tie leaves the gap before the next measure silent",
+          "[audio][sequence][integrity]") {
+    Song song = pianoSong(2);
+    voice(song, 0) = {beat(NoteValue::Quarter, {note(60)})};
+    voice(song, 1) = {beat(NoteValue::Quarter, {note(60, true)})};
+    const Sequence sequence(song);
+    const auto& events = sequence.events();
+    REQUIRE(events.size() == 4);
+    CHECK(events[1].kind == EventKind::NoteOff);
+    CHECK_THAT(events[1].time, WithinAbs(0.5, kEpsilon));
+    CHECK(events[2].kind == EventKind::NoteOn);
+    CHECK_THAT(events[2].time, WithinAbs(2.0, kEpsilon));
+}
+
 TEST_CASE("Sequence: note events for a synthesizer", "[audio][sequence]") {
     // Two voices strike the same key while it sounds: it is struck again and
     // released when the last of its notes ends.

@@ -71,6 +71,9 @@ part has more than one (a TAB staff written from its staff shares its
 style), and each measure with a sign writes out the music it plays, so that
 readers that ignore the sign still play it. A sign that does not count is
 dropped with a warning, since MusicXML has no sign without its music.
+When the repeated music lands under a different tuning, its notes find frets
+in that tuning. If the strings cannot play the passage, MusicXML keeps the
+concert pitches and warns about the fret positions it drops.
 
 ## Consequences
 

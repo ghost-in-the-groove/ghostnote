@@ -38,11 +38,14 @@ hit on a percussion staff, every note of the beat elsewhere. The effect goes on
 when any of them lacks it and off when all have it, as one undo step ("Change
 effect"). Nothing changes on a rest, the free slot or a string without a note.
 
-**A tie continues a note.** It takes the pitch and fret of the note it ties
-from, in the beat just before (across the barline): on a fretted staff that
-beat's note on the same string, elsewhere its note of the same pitch or its
-only note. With nothing to continue it is refused rather than written as a tie
-the validator would report.
+**A tie continues a note.** It takes the pitch and string of the note it ties
+from, in the beat just before it. That beat must reach the next one's onset,
+including across a barline. On a fretted staff the tie takes the note on the
+same string and uses the fret that sounds its pitch in the new beat's tuning.
+Elsewhere it takes the note of the same pitch or the beat's only note. The
+editor refuses a tie when the notes do not meet or the string cannot play
+the pitch. The validator reports a stored tie across a gap and playback leaves
+that gap silent.
 
 **A natural harmonic needs a node.** It is refused on a staff without strings
 and at a fret where no partial up to the 16th has a node

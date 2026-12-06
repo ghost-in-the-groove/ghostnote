@@ -497,6 +497,23 @@ TEST_CASE("MIDI export plays a triplet feel's pairs long and short", "[io][midi]
     CHECK(beats[2].duration.length() == Fraction(1, 4));
 }
 
+TEST_CASE("MIDI export leaves the gap before a tied measure silent", "[io][midi][integrity]") {
+    Song song = pianoSong(2);
+    Staff& staff = song.track(0).staff(0);
+    const auto note = Note{.pitch = Pitch::fromMidi(60)};
+    const Duration quarter(NoteValue::Quarter);
+    staff.measure(0).voices[0].beats = {Beat{.duration = quarter, .notes = {note}}};
+    staff.measure(1).voices[0].beats = {Beat{.duration = quarter, .notes = {note}}};
+    staff.measure(1).voices[0].beats.front().notes.front().effects.tiedFromPrevious = true;
+    const auto exported = exportMidi(song);
+    const auto imported = importMidi(bytesOf(exported.data));
+    REQUIRE(imported.has_value());
+    const auto notes = ghostnote::core::soundingNotes(imported->song);
+    REQUIRE(notes.size() == 2);
+    CHECK(notes[0].length == Fraction(1, 4));
+    CHECK(notes[1].start == Fraction(1));
+}
+
 TEST_CASE("MIDI export swings the pedal and mix changes as it swings notes", "[io][midi][feel]") {
     // ADR-0104: what a measure times plays with its triplet feel, as playback
     // plays it (audio::Sequence): the pedal and a mix change on the second

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/document.hpp>
+#include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/retune.hpp>
 #include <ghostnote/core/validation.hpp>
 #include <ghostnote/io/musicxml.hpp>
@@ -1095,6 +1096,74 @@ TEST_CASE("MusicXML export: measure repeats come back, their music written out",
         CHECK(text.find("<step>D</step>") != std::string::npos);
     }
     requireSame(song, roundTrip(song));
+}
+
+TEST_CASE("MusicXML export: a tie across a retuning keeps its pitch and frets",
+          "[musicxml][export][tuning][integrity]") {
+    using namespace core;
+    Song song;
+    song.appendMeasures(2);
+    song.addTrack(Track::fromPreset(*findInstrumentPreset("electric-guitar")));
+    Staff& staff = song.track(0).staff(0);
+    staff.measure(1).tuning = SharedOptional<Tuning>(*Tuning::preset("guitar-drop-d"));
+    const Duration whole(NoteValue::Whole);
+    staff.measure(0).voices[0].beats = {beatOf(whole, {staff.frettedNote(6, 0)})};
+    staff.measure(1).voices[0].beats = {beatOf(whole, {staff.frettedNoteAt(1, 6, 2)})};
+    Document doc(std::move(song));
+    auto edit = toggleEffect(doc.song(), Caret{.measure = 1, .string = 6}, NoteEffect::Tie);
+    REQUIRE(edit.command != nullptr);
+    doc.execute(std::move(edit.command));
+    const auto imported = reimport(exportMusicXml(doc.song()));
+    CHECK(imported.warnings.empty());
+    CHECK(validate(imported.song).empty());
+    requireSame(doc.song(), imported.song);
+}
+
+TEST_CASE("MusicXML export: a written-out simile uses the destination tuning",
+          "[musicxml][export][simile][integrity]") {
+    using namespace core;
+    Song song;
+    song.appendMeasures(2);
+    song.addTrack(Track::fromPreset(*findInstrumentPreset("electric-guitar")));
+    Staff& staff = song.track(0).staff(0);
+    const Duration whole(NoteValue::Whole);
+    const Tuning dropD = *Tuning::preset("guitar-drop-d");
+    staff.measure(0).voices[0].beats = {beatOf(whole, {staff.frettedNote(6, 0)})};
+    staff.measure(1).tuning = SharedOptional<Tuning>(dropD);
+    staff.measure(1).repeat = MeasureRepeat::One;
+
+    SECTION("both staves carry E2 at fret two") {
+        auto exported = exportMusicXml(song);
+        CHECK(exported.warnings.empty());
+        const auto first = exported.data.find(R"(<measure number="2">)");
+        REQUIRE(first != std::string::npos);
+        const auto fret = exported.data.find("<fret>2</fret>", first);
+        REQUIRE(fret != std::string::npos);
+        CHECK(exported.data.find("<fret>2</fret>", fret + 1) != std::string::npos);
+        // A reader that ignores the simile sign still gets the written notes.
+        const auto style = exported.data.find("<measure-style>", first);
+        REQUIRE(style != std::string::npos);
+        const std::string_view endStyle = "</measure-style>";
+        const auto end = exported.data.find(endStyle, style);
+        REQUIRE(end != std::string::npos);
+        exported.data.erase(style, end + endStyle.size() - style);
+        const auto imported = reimport(exported);
+        CHECK(imported.warnings.empty());
+        const Note& note = imported.song.track(0).staff(0).measure(1).voices[0].beats[0].notes[0];
+        CHECK(note.pitch == Pitch::fromMidi(40));
+        CHECK(note.position == FretPosition{.string = 6, .fret = 2});
+    }
+    SECTION("a D2 that standard tuning cannot play keeps its pitch with a warning") {
+        staff.setTuning(dropD);
+        staff.measure(0).voices[0].beats[0].notes[0] = staff.frettedNote(6, 0);
+        staff.measure(1).tuning = SharedOptional<Tuning>(Tuning::standardGuitar());
+        const auto exported = exportMusicXml(song);
+        REQUIRE(exported.warnings.size() == 1);
+        CHECK(exported.warnings[0].find("fret positions") != std::string::npos);
+        const auto imported = reimport(exported);
+        CHECK(imported.warnings.empty());
+        CHECK(imported.song.track(0).staff(0).measure(1).repeat == MeasureRepeat::One);
+    }
 }
 
 TEST_CASE("MusicXML export: a guitar's measure repeat covers its TAB staff; one that does not "

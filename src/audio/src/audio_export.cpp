@@ -9,6 +9,7 @@
 #include <atomic>
 #include <cmath>
 #include <exception>
+#include <format>
 #include <fstream>
 #include <ios>
 #include <limits>
@@ -22,6 +23,12 @@
 #include <thread>
 #include <utility>
 #include <vector>
+
+#if defined(_WIN32)
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace ghostnote::audio {
 
@@ -142,6 +149,27 @@ std::filesystem::path withSuffix(std::filesystem::path path, std::string_view su
     path += suffix;
     return path;
 }
+
+std::uint64_t processId() noexcept {
+#if defined(_WIN32)
+    return static_cast<std::uint64_t>(_getpid());
+#else
+    return static_cast<std::uint64_t>(::getpid());
+#endif
+}
+
+// A tag unique to one temporary file in this export, across threads in this
+// process and across concurrent processes.
+std::string nextTemporaryTag() {
+    static std::atomic<std::uint64_t> next{1};
+    const std::uint64_t id = next.fetch_add(1, std::memory_order_relaxed);
+    return std::format(".{}-{}", processId(), id);
+}
+
+struct TemporaryPaths {
+    std::filesystem::path part;
+    std::filesystem::path scratch;
+};
 
 void removeQuietly(const std::filesystem::path& path) {
     std::error_code ignored;
@@ -343,14 +371,17 @@ std::expected<bool, std::string> exportAudio(const core::Song& song, const Seque
     const unsigned sideBySide =
         files.size() > 1 ? core::threadsFor(options.threads, files.size(), 2, files.size()) : 1U;
     const unsigned threadsEach = sideBySide > 1 ? 1U : options.threads;
-    // Every temporary name, known before any file is made, so that the files
-    // rendered side by side never add to the list at once.
+    // Every temporary name, unique to this export and known before any file is
+    // made, so that files rendered side by side never add to the list at once
+    // and concurrent exports to one destination never share paths.
     MadeFiles made;
-    for (const ExportFile& file : files) {
-        if (!file.path.empty()) {
-            made.add(withSuffix(file.path, ".part"));
+    std::vector<TemporaryPaths> temporaries(files.size());
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        if (!files[i].path.empty()) {
+            const std::string tag = nextTemporaryTag();
+            temporaries[i].part = made.add(withSuffix(files[i].path, tag + ".part"));
             if (normalised) {
-                made.add(withSuffix(file.path, ".part.f32"));
+                temporaries[i].scratch = made.add(withSuffix(temporaries[i].part, ".f32"));
             }
         }
     }
@@ -374,7 +405,7 @@ std::expected<bool, std::string> exportAudio(const core::Song& song, const Seque
     };
     // Renders the mix or a stem: into the file's sink when not normalised,
     // into a scratch file of floats when it is, measured. False when stopped.
-    const auto render = [&](ExportFile* file, RenderedAudio& rendered,
+    const auto render = [&](ExportFile* file, const TemporaryPaths* temp, RenderedAudio& rendered,
                             const std::optional<std::size_t>& track,
                             unsigned threads) -> std::expected<bool, std::string> {
         RenderOptions fileOptions = options;
@@ -384,13 +415,13 @@ std::expected<bool, std::string> exportAudio(const core::Song& song, const Seque
         std::unique_ptr<AudioSink> sink;
         if (file != nullptr && !file->path.empty()) {
             if (normalised) {
-                auto scratch = std::make_unique<ScratchSink>(withSuffix(file->path, ".part.f32"));
+                auto scratch = std::make_unique<ScratchSink>(temp->scratch);
                 if (!scratch->isOpen()) {
-                    return std::unexpected("cannot write " + file->path.string() + ".part.f32");
+                    return std::unexpected("cannot write " + temp->scratch.string());
                 }
                 sink = std::move(scratch);
             } else {
-                auto opened = open(withSuffix(file->path, ".part"));
+                auto opened = open(temp->part);
                 if (!opened) {
                     return std::unexpected(opened.error());
                 }
@@ -428,15 +459,14 @@ std::expected<bool, std::string> exportAudio(const core::Song& song, const Seque
         return true;
     };
     // Reads a file's scratch back, scaled by `gain`, into its sink.
-    const auto scale = [&](const ExportFile& file,
+    const auto scale = [&](const TemporaryPaths& temp,
                            double gain) -> std::expected<bool, std::string> {
-        const auto scratch = withSuffix(file.path, ".part.f32");
-        auto sink = open(withSuffix(file.path, ".part"));
+        auto sink = open(temp.part);
         if (!sink) {
             return std::unexpected(sink.error());
         }
         std::int64_t last = 0;
-        auto written = writeScaled(scratch, **sink, gain, blockFrames, counting(last));
+        auto written = writeScaled(temp.scratch, **sink, gain, blockFrames, counting(last));
         if (!written) {
             return std::unexpected(written.error());
         }
@@ -447,7 +477,7 @@ std::expected<bool, std::string> exportAudio(const core::Song& song, const Seque
             return std::unexpected(finished.error());
         }
         sink->reset();
-        removeQuietly(scratch); // the disk back at once; MadeFiles forgets it later
+        removeQuietly(temp.scratch); // the disk back at once; MadeFiles forgets it later
         return true;
     };
     // Runs `job` for every file side by side; the first error, else false
@@ -456,7 +486,7 @@ std::expected<bool, std::string> exportAudio(const core::Song& song, const Seque
         std::vector<std::expected<bool, std::string>> results(files.size(), true);
         core::forEachIndex(0, files.size(), sideBySide, [&](std::size_t i) {
             try {
-                results[i] = job(files[i]);
+                results[i] = job(i);
             } catch (const std::exception& error) {
                 results[i] = std::unexpected(std::string(error.what()));
             }
@@ -476,13 +506,14 @@ std::expected<bool, std::string> exportAudio(const core::Song& song, const Seque
         RenderedAudio mix;
         if (measureMix) {
             // Its tracks on every core, before the stems take the cores.
-            auto rendered = render(nullptr, mix, std::nullopt, options.threads);
+            auto rendered = render(nullptr, nullptr, mix, std::nullopt, options.threads);
             if (!rendered || !*rendered) {
                 return rendered;
             }
         }
-        if (auto rendered = eachFile([&](ExportFile& file) {
-                return render(&file, file.rendered, file.track, threadsEach);
+        if (auto rendered = eachFile([&](std::size_t i) {
+                return render(&files[i], &temporaries[i], files[i].rendered, files[i].track,
+                              threadsEach);
             });
             !rendered || !*rendered) {
             return rendered;
@@ -492,11 +523,11 @@ std::expected<bool, std::string> exportAudio(const core::Song& song, const Seque
             // stems or as the one file written.
             const double gain =
                 normalisationGain(normalisation, measureMix ? mix : files[0].rendered);
-            if (auto scaled = eachFile([&](ExportFile& file) -> std::expected<bool, std::string> {
-                    if (file.path.empty()) {
+            if (auto scaled = eachFile([&](std::size_t i) -> std::expected<bool, std::string> {
+                    if (files[i].path.empty()) {
                         return true;
                     }
-                    return scale(file, gain);
+                    return scale(temporaries[i], gain);
                 });
                 !scaled || !*scaled) {
                 return scaled;
@@ -512,13 +543,13 @@ std::expected<bool, std::string> exportAudio(const core::Song& song, const Seque
             }
         }
         // Every file whole: each takes its name, over one already there.
-        for (const ExportFile& file : files) {
-            if (!file.path.empty()) {
-                const auto part = withSuffix(file.path, ".part");
+        for (std::size_t i = 0; i < files.size(); ++i) {
+            if (!files[i].path.empty()) {
+                const std::filesystem::path& part = temporaries[i].part;
                 std::error_code error;
-                std::filesystem::rename(part, file.path, error);
+                std::filesystem::rename(part, files[i].path, error);
                 if (error) {
-                    return std::unexpected("cannot write " + file.path.string() + ": " +
+                    return std::unexpected("cannot write " + files[i].path.string() + ": " +
                                            error.message());
                 }
                 made.forget(part);

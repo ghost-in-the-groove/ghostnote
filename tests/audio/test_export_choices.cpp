@@ -16,12 +16,17 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <memory>
+#include <mutex>
 #include <span>
 #include <string>
 #include <thread>
@@ -146,6 +151,18 @@ std::vector<float> renderedInMemory(const Song& s, const RenderOptions& options)
     const Sequence sequence(s);
     OfflineRenderer renderer(s, sequence, options);
     return renderer.renderRest();
+}
+
+// The song a fourth higher: another song of the same length, other samples.
+Song fourthUp(Song song) {
+    for (std::size_t m = 0; m < song.measureCount(); ++m) {
+        for (Beat& b : song.track(0).staff(0).measure(m).voices.at(0).beats) {
+            for (Note& n : b.notes) {
+                n.pitch = Pitch::fromMidi(n.pitch.midiNumber() + 5);
+            }
+        }
+    }
+    return song;
 }
 
 } // namespace
@@ -392,5 +409,186 @@ TEST_CASE("export choices: a stop or a failure leaves no file, nor any scratch",
         CHECK(written.error() == "no room");
         CHECK(namesIn(where).empty());
     }
+    std::filesystem::remove_all(where);
+}
+
+TEST_CASE("export choices: concurrent exports to one destination keep their own temporaries",
+          "[audio][export]") {
+    const Song first = band(3, Dynamic::FF);
+    const Song second = fourthUp(band(3, Dynamic::P));
+    const Sequence firstSeq(first);
+    const Sequence secondSeq(second);
+    const bool normalised = GENERATE(false, true);
+    const Normalisation normalisation =
+        normalised ? Normalisation{.kind = Normalisation::Kind::Peak, .target = -2.0}
+                   : Normalisation{};
+
+    const auto refDir = folder("concurrent-ref");
+    auto refFiles = exportFiles(second, secondSeq, refDir / "ref.wav", false);
+    ExportProgress refProgress;
+    REQUIRE(exportAudio(second, secondSeq, {.sampleRate = kRate}, normalisation, refFiles, floats,
+                        refProgress)
+                .value_or(false));
+    const std::vector<float> reference = samplesOf(refDir / "ref.wav");
+
+    const auto where = folder("concurrent");
+    const std::filesystem::path destination = where / "song.wav";
+
+    // Both exports meet once their output sinks are open and a first block is
+    // written; the first is then cancelled while the second finishes.
+    class CoordinatedSink final : public AudioSink {
+    public:
+        CoordinatedSink(std::unique_ptr<AudioSink> inner, std::function<void()> onBeforeFirstWrite,
+                        std::function<void()> onAfterFirstWrite,
+                        std::function<void()> onBeforeSecondWrite)
+            : inner_(std::move(inner)), onBeforeFirstWrite_(std::move(onBeforeFirstWrite)),
+              onAfterFirstWrite_(std::move(onAfterFirstWrite)),
+              onBeforeSecondWrite_(std::move(onBeforeSecondWrite)) {}
+
+        std::expected<void, std::string> write(std::span<const float> interleaved) override {
+            if (writes_ == 0 && onBeforeFirstWrite_) {
+                onBeforeFirstWrite_();
+            } else if (writes_ == 1 && onBeforeSecondWrite_) {
+                onBeforeSecondWrite_();
+            }
+            auto result = inner_->write(interleaved);
+            if (writes_ == 0 && onAfterFirstWrite_) {
+                onAfterFirstWrite_();
+            }
+            ++writes_;
+            return result;
+        }
+
+        std::expected<void, std::string> finish() override { return inner_->finish(); }
+
+    private:
+        std::unique_ptr<AudioSink> inner_;
+        std::function<void()> onBeforeFirstWrite_;
+        std::function<void()> onAfterFirstWrite_;
+        std::function<void()> onBeforeSecondWrite_;
+        std::size_t writes_ = 0;
+    };
+
+    std::mutex mutex;
+    std::condition_variable cv;
+    int opened = 0;
+    bool secondWrote = false;
+    bool firstDone = false;
+
+    const auto makeCoordinated = [&](bool isFirst, ExportProgress* ownProgress) -> SinkMaker {
+        return [&mutex, &cv, &opened, &secondWrote, &firstDone, isFirst, ownProgress](
+                   const std::filesystem::path& path,
+                   std::uint64_t frames) -> std::expected<std::unique_ptr<AudioSink>, std::string> {
+            auto inner = floats(path, frames);
+            if (!inner) {
+                return std::unexpected(inner.error());
+            }
+            {
+                std::unique_lock lock(mutex);
+                ++opened;
+                cv.notify_all();
+                cv.wait_for(lock, std::chrono::seconds(5), [&] { return opened >= 2; });
+            }
+            if (isFirst) {
+                return std::make_unique<CoordinatedSink>(
+                    std::move(*inner),
+                    [&mutex, &cv, &secondWrote, ownProgress] {
+                        std::unique_lock lock(mutex);
+                        cv.wait_for(lock, std::chrono::seconds(5), [&] { return secondWrote; });
+                        ownProgress->stop.store(true);
+                    },
+                    nullptr, nullptr);
+            }
+            return std::make_unique<CoordinatedSink>(
+                std::move(*inner), nullptr,
+                [&mutex, &cv, &secondWrote] {
+                    const std::scoped_lock lock(mutex);
+                    secondWrote = true;
+                    cv.notify_all();
+                },
+                [&mutex, &cv, &firstDone] {
+                    std::unique_lock lock(mutex);
+                    cv.wait_for(lock, std::chrono::seconds(5), [&] { return firstDone; });
+                });
+        };
+    };
+
+    auto firstFiles = exportFiles(first, firstSeq, destination, false);
+    auto secondFiles = exportFiles(second, secondSeq, destination, false);
+    ExportProgress firstProgress;
+    ExportProgress secondProgress;
+    std::expected<bool, std::string> firstResult = true;
+    std::expected<bool, std::string> secondResult = false;
+
+    std::thread firstThread([&] {
+        firstResult = exportAudio(first, firstSeq, {.sampleRate = kRate}, normalisation, firstFiles,
+                                  makeCoordinated(true, &firstProgress), firstProgress);
+        const std::scoped_lock lock(mutex);
+        firstDone = true;
+        cv.notify_all();
+    });
+    std::thread secondThread([&] {
+        secondResult =
+            exportAudio(second, secondSeq, {.sampleRate = kRate}, normalisation, secondFiles,
+                        makeCoordinated(false, &secondProgress), secondProgress);
+    });
+    firstThread.join();
+    secondThread.join();
+
+    REQUIRE(firstResult.has_value());
+    CHECK_FALSE(*firstResult);
+    REQUIRE(secondResult.has_value());
+    CHECK(*secondResult);
+    INFO("normalised: " << normalised);
+    CHECK(namesIn(where) == std::vector<std::string>{"song.wav"});
+    const std::vector<float> actual = samplesOf(destination);
+    CHECK(actual.size() == reference.size());
+    CHECK(std::ranges::equal(actual, reference));
+
+    std::filesystem::remove_all(refDir);
+    std::filesystem::remove_all(where);
+}
+
+TEST_CASE("export choices: concurrent exports that both finish leave one file whole",
+          "[audio][export]") {
+    const Song first = band(2, Dynamic::FF);
+    const Song second = fourthUp(band(2, Dynamic::P));
+    const Sequence firstSeq(first);
+    const Sequence secondSeq(second);
+    const std::vector<float> refFirst = renderedInMemory(first, {.sampleRate = kRate});
+    const std::vector<float> refSecond = renderedInMemory(second, {.sampleRate = kRate});
+
+    const auto where = folder("concurrent-both");
+    const std::filesystem::path destination = where / "song.wav";
+
+    constexpr int kRounds = 3;
+    for (int round = 0; round < kRounds; ++round) {
+        auto firstFiles = exportFiles(first, firstSeq, destination, false);
+        auto secondFiles = exportFiles(second, secondSeq, destination, false);
+        ExportProgress firstProgress;
+        ExportProgress secondProgress;
+        std::expected<bool, std::string> firstResult = false;
+        std::expected<bool, std::string> secondResult = false;
+
+        std::thread firstThread([&] {
+            firstResult = exportAudio(first, firstSeq, {.sampleRate = kRate}, {}, firstFiles,
+                                      floats, firstProgress);
+        });
+        std::thread secondThread([&] {
+            secondResult = exportAudio(second, secondSeq, {.sampleRate = kRate}, {}, secondFiles,
+                                       floats, secondProgress);
+        });
+        firstThread.join();
+        secondThread.join();
+
+        REQUIRE(firstResult.has_value());
+        CHECK(*firstResult);
+        REQUIRE(secondResult.has_value());
+        CHECK(*secondResult);
+        CHECK(namesIn(where) == std::vector<std::string>{"song.wav"});
+        const std::vector<float> actual = samplesOf(destination);
+        CHECK((std::ranges::equal(actual, refFirst) || std::ranges::equal(actual, refSecond)));
+    }
+
     std::filesystem::remove_all(where);
 }

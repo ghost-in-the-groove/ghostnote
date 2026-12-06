@@ -944,6 +944,8 @@ limits.
     - [x] Settle failed worker jobs, discard superseded outcomes and
           reserve the output device before its opening notification
           (ADR-0292).
+    - [x] Give each audio export temporary files of its own, so that two
+          exports to one file never mix or remove each other's (ADR-0293).
     - [ ] The whole app measured under load of every kind: its memory and
           latency, the processor while playing and following, the time to open,
           edit, save and export, on large and huge songs with the piano roll,

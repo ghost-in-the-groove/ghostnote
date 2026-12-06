@@ -6,6 +6,7 @@
 
 #include <miniz.h>
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -70,16 +71,24 @@ template <class Bytes = std::vector<std::uint8_t>>
 extern template std::vector<std::uint8_t> writeZip(std::span<const ZipEntry> entries);
 extern template std::string writeZip(std::span<const ZipEntry> entries);
 
-/// Writes `content` to a temporary file next to `path`, waits until the system
-/// has put it on the disk, then renames it over `path` (and on POSIX syncs the
-/// folder): a failure, or a power cut, never leaves a half-written file under
-/// that name. Throws std::runtime_error with the path.
+/// How long a write waits for another writer of the same file to finish.
+inline constexpr std::chrono::milliseconds kOtherWriterWait = std::chrono::seconds(30);
+
+/// Writes `content` to `<path>.saving`, waits until the system has put it on
+/// the disk, then renames it over `path` (and makes the rename survive a power
+/// cut): a failure, or a power cut, never leaves a half-written file under
+/// that name. One writer at a time holds the temporary file, from opening it
+/// to renaming it (ADR-0291): another write of the same path, in this process
+/// or another, waits its turn, up to kOtherWriterWait. Throws
+/// std::runtime_error with the path.
 void writeFileAtomically(const std::filesystem::path& path, std::string_view content);
 
 /// The same, with the file's text in pieces, written one after the other: a
 /// text made of parts goes to the disk without being joined in memory first.
+/// `wait` is how long to wait for another writer of the same path.
 void writeFileAtomically(const std::filesystem::path& path,
-                         std::span<const std::string_view> pieces);
+                         std::span<const std::string_view> pieces,
+                         std::chrono::milliseconds wait = kOtherWriterWait);
 
 /// The whole file. Errors: "cannot open the file", "cannot read the file".
 [[nodiscard]] std::expected<std::vector<std::uint8_t>, FormatError>

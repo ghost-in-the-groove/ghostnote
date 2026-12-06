@@ -59,7 +59,9 @@ pedal and mix changes alike through `core::playedOffset()`.
 Importers are tested against the self-made corpus in `tests/corpus/`
 (`SOURCES.md` lists every file).
 `src/archive.hpp` holds the zip and file helpers (including atomic writes,
-which put the data on the disk before the rename, and `writeZip()`, which
+which put the data on the disk before the rename and let one writer at a time
+hold a file's temporary copy, even across processes (ADR-0291), and
+`writeZip()`, which
 writes an archive straight into the bytes it returns and packs an entry given
 in pieces without joining them)
 the formats share, `src/warnings.hpp` the warning list and what the exporters say of the layout adjustments they leave out, and

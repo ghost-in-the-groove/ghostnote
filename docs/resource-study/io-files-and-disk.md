@@ -211,6 +211,8 @@ How to measure it: a test in the io suite that leaves a `<name>.saving` beside a
 
 Second reading: the code is as quoted, and `.saving` appears nowhere else in `src`, so nothing sweeps it. Two parts of the first reading are dropped. The collision of two writers is close to unreachable: saves to one path are serialised by the one-thread `saveQueue_`, exports use other extensions and so other paths, and two running copies writing the same file at the same instant already have a larger problem; a per-process suffix would also defeat the reuse that today cleans a stray file on the next save. The remark on recovery leftovers is not a defect: `RecoveryStore::left()` removes half-written files of a run that left no copy, and `removeFilesOf` removes everything of an id when its copy is discarded. What remains is the stray file after a crash, which costs disk only and only after a crash.
 
+Since (2026-12-06): two processes writing one file, two windows or two `ghostnote-cli edit --out` runs, could still meet, and on Linux and macOS leave a file mixed from both. ADR-0291 keeps the fixed name, and with it the reuse of a stray file, and lets one writer at a time hold it, across processes: the others wait their turn. The stray file after a crash is as above.
+
 ## Already solved
 
 - Atomic, durable save: temporary file, `FlushFileBuffers` / `fsync` / `F_FULLFSYNC`, then `MoveFileExW` with `MOVEFILE_WRITE_THROUGH` and a folder `fsync` on POSIX (`src/io/src/archive.cpp:37` to `:109`); a death mid-write never damages the existing file.

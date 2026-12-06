@@ -30,7 +30,8 @@ writes songs.
   signature and the columns a beat takes, and read the song again as one
   undo step; `ghostnote-cli import` takes them too.
 - Saves `.ghost` files and exports MusicXML, MIDI and PDF, saying what a format
-  leaves out.
+  leaves out. A save never leaves half a file, even when two windows or two
+  command lines save the same file at once: they take turns.
 - Keeps a copy of unsaved changes and offers it back after a crash.
 
 ### Notation

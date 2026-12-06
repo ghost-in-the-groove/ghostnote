@@ -2,6 +2,7 @@
 #include "archive.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstring>
 #include <ctime>
@@ -10,6 +11,8 @@
 #include <ios>
 #include <stdexcept>
 #include <system_error>
+#include <thread>
+#include <utility>
 
 #if defined(_WIN32)
 #ifndef NOMINMAX
@@ -21,6 +24,8 @@
 #include <windows.h>
 #else
 #include <fcntl.h>
+#include <sys/file.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <cerrno>
@@ -30,39 +35,193 @@ namespace ghostnote::io::detail {
 
 namespace {
 
-// Writes `pieces`, one after the other, to `path`, replacing it, and returns
-// once the system has put the data on the disk: renaming a file whose data
-// still sits in a cache can, after a power cut, leave the new name over an
-// empty or partial file on some file systems. False on any failure.
-bool writeToDisk(const std::filesystem::path& path, std::span<const std::string_view> pieces) {
+using Clock = std::chrono::steady_clock;
+
+// How long a writer that finds the temporary file held waits before it looks
+// again.
+constexpr std::chrono::milliseconds kLookAgain{10};
+
+// `<path>.saving`, held by one writer from the moment it opens it until it has
+// renamed it over the file it saves, or removed it (ADR-0291): two writers of
+// one file, in one process or in two, never write it at the same time, and a
+// writer renames or removes only the file it wrote. A file a crash left there
+// is taken over and emptied.
+class TemporaryFile {
+public:
+    // Opens the file, waiting until `until` while another writer holds it.
+    TemporaryFile(std::filesystem::path name, Clock::time_point until);
+    TemporaryFile(const TemporaryFile&) = delete;
+    TemporaryFile& operator=(const TemporaryFile&) = delete;
+    TemporaryFile(TemporaryFile&&) = delete;
+    TemporaryFile& operator=(TemporaryFile&&) = delete;
+    // Removes the file unless it was renamed, then lets it go.
+    ~TemporaryFile();
+
+    [[nodiscard]] bool isOpen() const noexcept;
+    // Not open because another writer still held the file at `until`.
+    [[nodiscard]] bool busy() const noexcept { return busy_; }
+
+    // Writes `pieces`, one after the other, and returns once the system has
+    // put them on the disk: renaming a file whose data still sits in a cache
+    // can, after a power cut, leave the new name over an empty or partial file
+    // on some file systems. False on any failure.
+    [[nodiscard]] bool write(std::span<const std::string_view> pieces);
+
+    // Renames the file over `path`, replacing it, and returns once the rename
+    // itself would survive a power cut.
+    [[nodiscard]] std::error_code renameOver(const std::filesystem::path& path);
+
+private:
+    std::filesystem::path name_;
 #if defined(_WIN32)
-    const HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
-                                    FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file == INVALID_HANDLE_VALUE) {
-        return false;
+    HANDLE file_ = INVALID_HANDLE_VALUE;
+#else
+    int file_ = -1;
+#endif
+    bool busy_ = false;
+    bool renamed_ = false;
+};
+
+#if defined(_WIN32)
+
+TemporaryFile::TemporaryFile(std::filesystem::path name, Clock::time_point until)
+    : name_(std::move(name)) {
+    // Not shared: while this handle is open nobody else can open the file,
+    // which is what makes another writer wait. DELETE lets the handle rename
+    // or remove the file, so that it is never closed before then.
+    for (;;) {
+        file_ = CreateFileW(name_.c_str(), GENERIC_WRITE | DELETE, 0, nullptr, CREATE_ALWAYS,
+                            FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file_ != INVALID_HANDLE_VALUE || GetLastError() != ERROR_SHARING_VIOLATION) {
+            return;
+        }
+        if (Clock::now() >= until) {
+            busy_ = true;
+            return;
+        }
+        std::this_thread::sleep_for(kLookAgain);
     }
+}
+
+TemporaryFile::~TemporaryFile() {
+    if (file_ == INVALID_HANDLE_VALUE) {
+        return;
+    }
+    if (!renamed_) {
+        FILE_DISPOSITION_INFO removal{TRUE};
+        static_cast<void>(
+            SetFileInformationByHandle(file_, FileDispositionInfo, &removal, sizeof removal));
+    }
+    CloseHandle(file_);
+}
+
+bool TemporaryFile::isOpen() const noexcept {
+    return file_ != INVALID_HANDLE_VALUE;
+}
+
+bool TemporaryFile::write(std::span<const std::string_view> pieces) {
     bool ok = true;
     for (const std::string_view content : pieces) {
         for (std::size_t done = 0; ok && done < content.size();) {
             const auto chunk =
                 static_cast<DWORD>(std::min<std::size_t>(content.size() - done, 1U << 30U));
             DWORD written = 0;
-            ok = WriteFile(file, content.data() + done, chunk, &written, nullptr) != 0 &&
+            ok = WriteFile(file_, content.data() + done, chunk, &written, nullptr) != 0 &&
                  written > 0;
             done += written;
         }
     }
-    ok = ok && FlushFileBuffers(file) != 0;
-    return CloseHandle(file) != 0 && ok;
-#else
-    const int file = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
-    if (file < 0) {
-        return false;
+    return ok && FlushFileBuffers(file_) != 0;
+}
+
+std::error_code TemporaryFile::renameOver(const std::filesystem::path& path) {
+    std::error_code error;
+    const std::filesystem::path target = std::filesystem::absolute(path, error);
+    if (error) {
+        return error;
     }
+    // Through the handle, still open: no other writer can take the file
+    // between the write and the rename, as one could between closing it and
+    // MoveFileExW().
+    const std::wstring& name = target.native();
+    const std::size_t nameBytes = name.size() * sizeof(wchar_t);
+    std::vector<std::byte> buffer(
+        std::max(sizeof(FILE_RENAME_INFO),
+                 offsetof(FILE_RENAME_INFO, FileName) + nameBytes + sizeof(wchar_t)));
+    auto* info = reinterpret_cast<FILE_RENAME_INFO*>(buffer.data());
+    info->ReplaceIfExists = TRUE;
+    info->FileNameLength = static_cast<DWORD>(nameBytes);
+    std::memcpy(info->FileName, name.data(), nameBytes);
+    if (SetFileInformationByHandle(file_, FileRenameInfo, info,
+                                   static_cast<DWORD>(buffer.size())) == 0) {
+        return {static_cast<int>(GetLastError()), std::system_category()};
+    }
+    renamed_ = true;
+    // Returns once the rename is on the disk, as MOVEFILE_WRITE_THROUGH did.
+    static_cast<void>(FlushFileBuffers(file_));
+    return {};
+}
+
+#else
+
+TemporaryFile::TemporaryFile(std::filesystem::path name, Clock::time_point until)
+    : name_(std::move(name)) {
+    for (;;) {
+        // Not emptied yet: the file may still be another writer's.
+        const int file = ::open(name_.c_str(), O_WRONLY | O_CREAT | O_CLOEXEC, 0666);
+        if (file < 0) {
+            return;
+        }
+        int locked = 0;
+        do {
+            locked = ::flock(file, LOCK_EX | LOCK_NB);
+        } while (locked != 0 && errno == EINTR);
+        // On a file system without locks (another error) the write goes on,
+        // alone or not, as it did before ADR-0291.
+        const bool held = locked != 0 && errno == EWOULDBLOCK;
+        // The writer waited for may have renamed the file over the one it
+        // saved, or removed it, after this one opened it: the name then leads
+        // elsewhere, and the file locked is no longer the temporary one.
+        struct stat byHandle{};
+        struct stat byName{};
+        if (!held && ::fstat(file, &byHandle) == 0 && ::stat(name_.c_str(), &byName) == 0 &&
+            byHandle.st_dev == byName.st_dev && byHandle.st_ino == byName.st_ino) {
+            if (::ftruncate(file, 0) == 0) {
+                file_ = file;
+            } else {
+                ::close(file);
+            }
+            return;
+        }
+        ::close(file);
+        if (Clock::now() >= until) {
+            busy_ = true;
+            return;
+        }
+        std::this_thread::sleep_for(kLookAgain);
+    }
+}
+
+TemporaryFile::~TemporaryFile() {
+    if (file_ < 0) {
+        return;
+    }
+    if (!renamed_) {
+        // The name still leads to this writer's file, whose lock it holds.
+        static_cast<void>(::unlink(name_.c_str()));
+    }
+    ::close(file_); // lets the lock go, after the rename
+}
+
+bool TemporaryFile::isOpen() const noexcept {
+    return file_ >= 0;
+}
+
+bool TemporaryFile::write(std::span<const std::string_view> pieces) {
     bool ok = true;
     for (const std::string_view content : pieces) {
         for (std::size_t done = 0; ok && done < content.size();) {
-            const ssize_t written = ::write(file, content.data() + done, content.size() - done);
+            const ssize_t written = ::write(file_, content.data() + done, content.size() - done);
             if (written < 0 && errno == EINTR) {
                 continue;
             }
@@ -75,38 +234,30 @@ bool writeToDisk(const std::filesystem::path& path, std::span<const std::string_
 #if defined(__APPLE__)
     // fsync() leaves the data in the drive's cache on macOS; F_FULLFSYNC
     // flushes it, where the file system supports it.
-    ok = ok && (::fcntl(file, F_FULLFSYNC) == 0 || ::fsync(file) == 0);
+    return ok && (::fcntl(file_, F_FULLFSYNC) == 0 || ::fsync(file_) == 0);
 #else
-    ok = ok && ::fsync(file) == 0;
-#endif
-    return ::close(file) == 0 && ok;
+    return ok && ::fsync(file_) == 0;
 #endif
 }
 
-// Renames `from` over `to`, and on POSIX syncs the folder so that the rename
-// itself survives a power cut. Windows writes the move through to the disk.
-std::error_code replaceOnDisk(const std::filesystem::path& from, const std::filesystem::path& to) {
-#if defined(_WIN32)
-    if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) ==
-        0) {
-        return {static_cast<int>(GetLastError()), std::system_category()};
-    }
-    return {};
-#else
+std::error_code TemporaryFile::renameOver(const std::filesystem::path& path) {
     std::error_code error;
-    std::filesystem::rename(from, to, error);
+    std::filesystem::rename(name_, path, error);
     if (error) {
         return error;
     }
+    renamed_ = true;
+    // The rename itself survives a power cut once the folder is synced.
     const std::filesystem::path folder =
-        to.has_parent_path() ? to.parent_path() : std::filesystem::path(".");
+        path.has_parent_path() ? path.parent_path() : std::filesystem::path(".");
     if (const int dir = ::open(folder.c_str(), O_RDONLY | O_CLOEXEC); dir >= 0) {
         static_cast<void>(::fsync(dir)); // not every file system syncs folders
         ::close(dir);
     }
     return {};
-#endif
 }
+
+#endif
 
 } // namespace
 
@@ -276,17 +427,19 @@ void writeFileAtomically(const std::filesystem::path& path, std::string_view con
 }
 
 void writeFileAtomically(const std::filesystem::path& path,
-                         std::span<const std::string_view> pieces) {
+                         std::span<const std::string_view> pieces, std::chrono::milliseconds wait) {
     std::filesystem::path temporary = path;
     temporary += ".saving";
-    if (!writeToDisk(temporary, pieces)) {
-        std::error_code ignored;
-        std::filesystem::remove(temporary, ignored);
+    // On any failure the file removes its temporary copy as it goes.
+    TemporaryFile file(std::move(temporary), Clock::now() + wait);
+    if (file.busy()) {
+        throw std::runtime_error(std::format(
+            "cannot write {}: another save of the same file has not finished", displayPath(path)));
+    }
+    if (!file.isOpen() || !file.write(pieces)) {
         throw std::runtime_error(std::format("cannot write {}", displayPath(path)));
     }
-    if (const std::error_code error = replaceOnDisk(temporary, path)) {
-        std::error_code ignored;
-        std::filesystem::remove(temporary, ignored);
+    if (const std::error_code error = file.renameOver(path)) {
         throw std::runtime_error(
             std::format("cannot replace {}: {}", displayPath(path), error.message()));
     }

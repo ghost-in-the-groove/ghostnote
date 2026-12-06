@@ -234,6 +234,7 @@ one that replaces them.
 | [0288](0288-themes-each-light-or-dark-chosen-for-each-kind.md) | Themes, each light or dark, one chosen for each kind | Accepted |
 | [0289](0289-the-page-the-themes-own-or-one-chosen-for-each-kind.md) | The page, the theme's own or one chosen for each kind | Accepted |
 | [0290](0290-the-tuner-widens-with-the-window.md) | The tuner widens with the window | Accepted |
+| [0291](0291-one-writer-at-a-time-for-a-file-being-saved.md) | One writer at a time for a file being saved | Accepted |
 
 ## Template
 

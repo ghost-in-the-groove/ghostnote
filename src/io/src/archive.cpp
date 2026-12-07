@@ -2,13 +2,13 @@
 #include "archive.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstring>
 #include <ctime>
 #include <format>
-#include <fstream>
-#include <ios>
+#include <limits>
 #include <stdexcept>
 #include <system_error>
 #include <thread>
@@ -259,6 +259,24 @@ std::error_code TemporaryFile::renameOver(const std::filesystem::path& path) {
 
 #endif
 
+[[noreturn]] void throwArchiveLimit(const std::string& name, std::size_t limit,
+                                    std::size_t archiveLimit, std::size_t totalInflated,
+                                    std::size_t archiveRemaining, bool exactSize,
+                                    std::size_t bytes) {
+    if (limit <= archiveRemaining) {
+        const std::string countText =
+            exactSize ? std::format("{}", bytes) : std::format(">{}", bytes);
+        throw FormatError{
+            std::format("archive entry \"{}\" ({} bytes) exceeds limit of {} bytes per entry", name,
+                        countText, limit)};
+    }
+    const std::size_t total = saturatingAdd(totalInflated, bytes);
+    const std::string countText = exactSize ? std::format("{}", total) : std::format(">{}", total);
+    throw FormatError{std::format(
+        "archive inflated size ({} bytes) exceeds limit of {} bytes across archive entries",
+        countText, archiveLimit)};
+}
+
 } // namespace
 
 bool looksLikeZip(std::span<const std::uint8_t> bytes) noexcept {
@@ -266,7 +284,8 @@ bool looksLikeZip(std::span<const std::uint8_t> bytes) noexcept {
            bytes[3] == 4;
 }
 
-ZipReader::ZipReader(std::span<const std::uint8_t> bytes) {
+ZipReader::ZipReader(std::span<const std::uint8_t> bytes, std::size_t archiveLimit)
+    : bytes_(bytes), archiveLimit_(archiveLimit) {
     ok_ = mz_zip_reader_init_mem(&zip_, bytes.data(), bytes.size(), 0) != 0;
 }
 
@@ -284,16 +303,123 @@ std::optional<std::string> ZipReader::entry(const std::string& name, std::size_t
     }
     const auto file = static_cast<mz_uint>(index);
     mz_zip_archive_file_stat stat{};
-    if (mz_zip_reader_file_stat(&zip_, file, &stat) == 0) {
+    if (mz_zip_reader_file_stat(&zip_, file, &stat) == 0 || !stat.m_is_supported ||
+        stat.m_is_encrypted) {
         throw FormatError{std::format("{} is damaged", name)};
     }
-    if (stat.m_uncomp_size > limit) {
-        throw FormatError{std::format("{} is too large ({} bytes)", name, stat.m_uncomp_size)};
-    }
-    const auto size = static_cast<std::size_t>(stat.m_uncomp_size);
-    std::string content(size + padding, '\0');
-    if (mz_zip_reader_extract_to_mem(&zip_, file, content.data(), size, 0) == 0) {
+
+    constexpr std::size_t kLocalHeaderSize = 30;
+    if (stat.m_local_header_ofs > bytes_.size() ||
+        bytes_.size() - static_cast<std::size_t>(stat.m_local_header_ofs) < kLocalHeaderSize) {
         throw FormatError{std::format("{} is damaged", name)};
+    }
+    const auto localOfs = static_cast<std::size_t>(stat.m_local_header_ofs);
+    const auto readLe16 = [&](std::size_t at) -> std::size_t {
+        return static_cast<std::size_t>(bytes_[at]) |
+               (static_cast<std::size_t>(bytes_[at + 1]) << 8U);
+    };
+    const std::uint32_t sig = static_cast<std::uint32_t>(bytes_[localOfs]) |
+                              (static_cast<std::uint32_t>(bytes_[localOfs + 1]) << 8U) |
+                              (static_cast<std::uint32_t>(bytes_[localOfs + 2]) << 16U) |
+                              (static_cast<std::uint32_t>(bytes_[localOfs + 3]) << 24U);
+    if (sig != 0x04034B50U) {
+        throw FormatError{std::format("{} is damaged", name)};
+    }
+    const std::size_t headerTail = readLe16(localOfs + 26) + readLe16(localOfs + 28);
+    const std::size_t dataOfs = localOfs + kLocalHeaderSize;
+    if (headerTail > bytes_.size() - dataOfs ||
+        stat.m_comp_size > bytes_.size() - (dataOfs + headerTail)) {
+        throw FormatError{std::format("{} is damaged", name)};
+    }
+    const std::span<const std::uint8_t> src =
+        bytes_.subspan(dataOfs + headerTail, static_cast<std::size_t>(stat.m_comp_size));
+
+    if (stat.m_is_directory || src.empty()) {
+        if (!stat.m_is_directory && (stat.m_method != 0 || stat.m_crc32 != MZ_CRC32_INIT)) {
+            throw FormatError{std::format("{} is damaged", name)};
+        }
+        return std::string(padding, '\0');
+    }
+
+    const std::size_t archiveRemaining = archiveLimit_ - totalInflated_;
+    const std::size_t maxOut =
+        std::min({limit, archiveRemaining, std::numeric_limits<std::size_t>::max() - padding});
+
+    if (stat.m_method == 0) {
+        if (src.size() > maxOut) {
+            throwArchiveLimit(name, limit, archiveLimit_, totalInflated_, archiveRemaining, true,
+                              src.size());
+        }
+        std::string content(src.size() + padding, '\0');
+        std::memcpy(content.data(), src.data(), src.size());
+#ifndef MINIZ_DISABLE_ZIP_READER_CRC32_CHECKS
+        if (mz_crc32(MZ_CRC32_INIT, src.data(), src.size()) != stat.m_crc32) {
+            throw FormatError{std::format("{} is damaged", name)};
+        }
+#endif
+        totalInflated_ += src.size();
+        return content;
+    }
+
+    if (stat.m_method != MZ_DEFLATED) {
+        throw FormatError{std::format("{} is damaged", name)};
+    }
+
+    // Cap the initial buffer by a safe multiple of compressed bytes so forged
+    // headers cannot force giant allocations, while honest entries avoid copies.
+    constexpr std::size_t kMaxInitialReserve = std::size_t{2} << 20U;
+    constexpr std::size_t kMinGrow = std::size_t{64} << 10U;
+    const std::size_t compBound =
+        src.size() > kMaxInitialReserve / 128U ? kMaxInitialReserve : src.size() * 128U;
+    const std::size_t safeCeiling = std::min<std::size_t>(
+        std::max<std::size_t>(compBound, std::size_t{4096}), kMaxInitialReserve);
+    const std::size_t declaredHint =
+        static_cast<std::size_t>(std::min<mz_uint64>(stat.m_uncomp_size, maxOut));
+    std::size_t initialCap = std::min(declaredHint, safeCeiling);
+    if (initialCap == 0 && maxOut > 0) {
+        initialCap = std::min<std::size_t>(maxOut, std::size_t{4096});
+    }
+
+    std::string content(initialCap + padding, '\0');
+    tinfl_decompressor inflator;
+    tinfl_init(&inflator);
+    std::size_t inOfs = 0;
+    std::size_t outOfs = 0;
+    for (;;) {
+        std::size_t inSize = src.size() - inOfs;
+        std::size_t outSize = (content.size() - padding) - outOfs;
+        const tinfl_status status = tinfl_decompress(
+            &inflator, src.data() + inOfs, &inSize, reinterpret_cast<mz_uint8*>(content.data()),
+            reinterpret_cast<mz_uint8*>(content.data() + outOfs), &outSize,
+            TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF);
+        inOfs += inSize;
+        outOfs += outSize;
+        if (status < 0 || status == TINFL_STATUS_NEEDS_MORE_INPUT) {
+            throw FormatError{std::format("{} is damaged", name)};
+        }
+        if (status == TINFL_STATUS_DONE) {
+            break;
+        }
+        const std::size_t currentCap = content.size() - padding;
+        if (currentCap >= maxOut) {
+            throwArchiveLimit(name, limit, archiveLimit_, totalInflated_, archiveRemaining, false,
+                              outOfs);
+        }
+        const std::size_t nextCap =
+            std::min(std::max<std::size_t>(kMinGrow, currentCap * 2U), maxOut);
+        content.resize(nextCap + padding);
+    }
+
+#ifndef MINIZ_DISABLE_ZIP_READER_CRC32_CHECKS
+    if (mz_crc32(MZ_CRC32_INIT, reinterpret_cast<const mz_uint8*>(content.data()), outOfs) !=
+        stat.m_crc32) {
+        throw FormatError{std::format("{} is damaged", name)};
+    }
+#endif
+    totalInflated_ += outOfs;
+    if (outOfs != content.size() - padding) {
+        content.resize(outOfs);
+        content.append(padding, '\0');
     }
     return content;
 }
@@ -445,22 +571,144 @@ void writeFileAtomically(const std::filesystem::path& path,
     }
 }
 
-std::expected<std::vector<std::uint8_t>, FormatError> readFile(const std::filesystem::path& path) {
-    std::ifstream in(path, std::ios::binary | std::ios::ate);
-    if (!in) {
+std::expected<std::vector<std::uint8_t>, FormatError> readFile(const std::filesystem::path& path,
+                                                               std::size_t maxBytes) {
+    if (path.empty() || path.native().find(static_cast<std::filesystem::path::value_type>(0)) !=
+                            std::filesystem::path::string_type::npos) {
         return std::unexpected(FormatError{"cannot open the file"});
     }
-    const std::streamoff size = in.tellg();
-    if (size < 0) {
+
+#if defined(_WIN32)
+    std::error_code error;
+    const auto status = std::filesystem::status(path, error);
+    if (error) {
+        return std::unexpected(FormatError{"cannot open the file"});
+    }
+    if (!std::filesystem::is_regular_file(status)) {
+        return std::unexpected(FormatError{"cannot read non-regular file"});
+    }
+
+    struct HandleGuard {
+        HANDLE handle = INVALID_HANDLE_VALUE;
+        explicit HandleGuard(HANDLE h) : handle(h) {}
+        ~HandleGuard() {
+            if (handle != INVALID_HANDLE_VALUE) {
+                CloseHandle(handle);
+            }
+        }
+        HandleGuard(const HandleGuard&) = delete;
+        HandleGuard& operator=(const HandleGuard&) = delete;
+    };
+
+    const HandleGuard guard(CreateFileW(
+        path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN, nullptr));
+    if (guard.handle == INVALID_HANDLE_VALUE) {
+        return std::unexpected(FormatError{"cannot open the file"});
+    }
+    if (GetFileType(guard.handle) != FILE_TYPE_DISK) {
+        return std::unexpected(FormatError{"cannot read non-regular file"});
+    }
+    LARGE_INTEGER fileSize{};
+    if (GetFileSizeEx(guard.handle, &fileSize) == 0 || fileSize.QuadPart < 0) {
         return std::unexpected(FormatError{"cannot read the file"});
     }
-    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
-    in.seekg(0);
-    in.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-    if (!in) {
-        return std::unexpected(FormatError{"cannot read the file"});
+    if (static_cast<std::uint64_t>(fileSize.QuadPart) > maxBytes) {
+        return std::unexpected(
+            FormatError{std::format("file size ({} bytes) exceeds limit of {} bytes",
+                                    static_cast<std::uint64_t>(fileSize.QuadPart), maxBytes)});
+    }
+
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(fileSize.QuadPart));
+    std::size_t total = 0;
+    while (total < bytes.size()) {
+        const auto chunk =
+            static_cast<DWORD>(std::min<std::size_t>(bytes.size() - total, std::size_t{1} << 20U));
+        DWORD got = 0;
+        if (ReadFile(guard.handle, bytes.data() + total, chunk, &got, nullptr) == 0) {
+            return std::unexpected(FormatError{"cannot read the file"});
+        }
+        if (got == 0) {
+            break;
+        }
+        total += got;
+    }
+    bytes.resize(total);
+    if (total == maxBytes) {
+        std::array<std::uint8_t, 1> extra{};
+        DWORD extraGot = 0;
+        if (ReadFile(guard.handle, extra.data(), 1, &extraGot, nullptr) != 0 && extraGot > 0) {
+            return std::unexpected(FormatError{std::format(
+                "file size (>{} bytes) exceeds limit of {} bytes", maxBytes, maxBytes)});
+        }
     }
     return bytes;
+#else
+    struct FdGuard {
+        int fd = -1;
+        explicit FdGuard(int opened) : fd(opened) {}
+        ~FdGuard() {
+            if (fd >= 0) {
+                ::close(fd);
+            }
+        }
+        FdGuard(const FdGuard&) = delete;
+        FdGuard& operator=(const FdGuard&) = delete;
+    };
+
+    const FdGuard guard(::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC));
+    if (guard.fd < 0) {
+        return std::unexpected(
+            FormatError{errno == EISDIR ? "cannot read non-regular file" : "cannot open the file"});
+    }
+    struct stat st{};
+    if (::fstat(guard.fd, &st) != 0) {
+        return std::unexpected(FormatError{"cannot read the file"});
+    }
+    if (!S_ISREG(st.st_mode)) {
+        return std::unexpected(FormatError{"cannot read non-regular file"});
+    }
+    if (st.st_size < 0) {
+        return std::unexpected(FormatError{"cannot read the file"});
+    }
+    if (static_cast<std::uintmax_t>(st.st_size) > maxBytes) {
+        return std::unexpected(
+            FormatError{std::format("file size ({} bytes) exceeds limit of {} bytes",
+                                    static_cast<std::uintmax_t>(st.st_size), maxBytes)});
+    }
+
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(st.st_size));
+    std::size_t total = 0;
+    while (total < bytes.size()) {
+        const ssize_t got = ::read(guard.fd, bytes.data() + total, bytes.size() - total);
+        if (got < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            return std::unexpected(FormatError{"cannot read the file"});
+        }
+        if (got == 0) {
+            break;
+        }
+        total += static_cast<std::size_t>(got);
+    }
+    bytes.resize(total);
+    if (total == maxBytes) {
+        std::uint8_t extra = 0;
+        for (;;) {
+            const ssize_t got = ::read(guard.fd, &extra, 1);
+            if (got < 0 && errno == EINTR) {
+                continue;
+            }
+            if (got > 0) {
+                return std::unexpected(FormatError{std::format(
+                    "file size (>{} bytes) exceeds limit of {} bytes", maxBytes, maxBytes)});
+            }
+            break;
+        }
+    }
+    return bytes;
+#endif
 }
 
 std::string displayPath(const std::filesystem::path& path) {

@@ -10,6 +10,7 @@
 #include <ghostnote/io/text_tab.hpp>
 
 #include "archive.hpp"
+#include "import_budget.hpp"
 #include "warnings.hpp"
 
 #include <algorithm>
@@ -567,8 +568,10 @@ struct TrackData {
 
 class Reader {
 public:
-    Reader(std::string_view text, const TextTabOptions& options)
-        : options_(options), time_(options.time), timeWritten_(options.time.has_value()) {
+    Reader(std::string_view text, const TextTabOptions& options,
+           const detail::ImportBudget& budget = detail::kDefaultImportBudget)
+        : options_(options), budget_(budget, "Text tablature"), time_(options.time),
+          timeWritten_(options.time.has_value()) {
         splitLines(text);
     }
 
@@ -589,6 +592,7 @@ private:
     char at(std::size_t string, std::size_t column) const;
 
     const TextTabOptions& options_;
+    detail::BudgetCounter budget_;
     std::vector<std::string_view> lines_;
     // The block being read: its lines, and their music from column origin_.
     std::vector<StringLine> strings_;
@@ -728,6 +732,8 @@ TrackData& Reader::trackFor(const std::vector<StringLine>& strings, std::size_t 
                                         "measure 1 (line {})",
                                         first + 1));
     }
+    budget_.checkTracks(tracks_.size() + 1);
+    budget_.checkTrackStaffMeasures(tracks_.size() + 1, headers_.size());
     run.tracks.push_back(tracks_.size());
     tracks_.push_back(std::move(track));
     return tracks_.back();
@@ -1404,6 +1410,8 @@ void Reader::readBlock(std::size_t first, std::size_t count, const Annotations& 
     if (top) {
         run.start = track.measures.size();
     } else if (track.measures.size() < run.start) {
+        budget_.checkMeasures(run.start);
+        budget_.checkTrackStaffMeasures(tracks_.size(), std::max(headers_.size(), run.start));
         track.measures.resize(run.start); // measure rests until the staff beside it starts
     }
     const std::string_view who = track.name;
@@ -1491,6 +1499,10 @@ void Reader::readBlock(std::size_t first, std::size_t count, const Annotations& 
             before = b;
         }
     }
+
+    const std::size_t newMeasures = track.measures.size() + segments.size();
+    budget_.checkMeasures(newMeasures);
+    budget_.checkTrackStaffMeasures(tracks_.size(), std::max(headers_.size(), newMeasures));
 
     // Each column's measure, or a bar line's, or neither; then the notes of
     // every string, read once across the whole staff.
@@ -1712,12 +1724,16 @@ void Reader::readBlock(std::size_t first, std::size_t count, const Annotations& 
         core::Measure measure;
         core::Voice& voice = measure.voices.front();
         for (const Planned& plan : planned) {
+            budget_.checkBeatsPerVoice(voice.beats.size() + 1);
+            budget_.addBeats(1);
             core::Beat beat{.duration = plan.duration};
             for (const Event* event : plan.events) {
                 try {
                     core::Note note =
                         track.shape.frettedNote(event->string, event->fret, track.spelling);
                     note.effects = event->effects;
+                    budget_.checkNotesPerBeat(beat.notes.size() + 1);
+                    budget_.addNotes(1);
                     beat.notes.push_back(note);
                     if (event->tap) {
                         beat.effects.bassTechnique = core::BassTechnique::Tap;
@@ -1746,6 +1762,8 @@ void Reader::readBlock(std::size_t first, std::size_t count, const Annotations& 
             }
             if (voice.beats.empty()) {
                 for (const core::Duration rest : durationsOf(length)) {
+                    budget_.checkBeatsPerVoice(voice.beats.size() + 1);
+                    budget_.addBeats(1);
                     voice.beats.push_back(core::Beat{.duration = rest});
                 }
             }
@@ -2050,8 +2068,11 @@ std::expected<ImportResult, FormatError> Reader::read() {
 
 std::expected<ImportResult, FormatError> importTextTab(std::string_view text,
                                                        const TextTabOptions& options) {
-    if (text.size() > kMaxTextBytes) {
-        return std::unexpected(FormatError{"text tablature: the text is over 64 MB"});
+    const std::size_t maxTextBytes =
+        std::min(kMaxTextBytes, detail::kDefaultImportBudget.maxFileBytes);
+    if (text.size() > maxTextBytes) {
+        return std::unexpected(
+            detail::limitExceededError("Text tablature", "bytes", text.size(), maxTextBytes));
     }
     if (options.beatColumns != 0 &&
         std::ranges::find(TextTabOptions::kBeatColumns, options.beatColumns) ==
@@ -2060,7 +2081,9 @@ std::expected<ImportResult, FormatError> importTextTab(std::string_view text,
             FormatError{"text tablature: a beat takes 1, 2, 3, 4, 6, 8, 12 or 16 columns"});
     }
     try {
-        return Reader(text, options).read();
+        return Reader(text, options, detail::kDefaultImportBudget).read();
+    } catch (const FormatError& error) {
+        return std::unexpected(error);
     } catch (const std::exception& error) {
         return std::unexpected(FormatError{std::format("text tablature: {}", error.what())});
     }
@@ -2068,10 +2091,14 @@ std::expected<ImportResult, FormatError> importTextTab(std::string_view text,
 
 std::expected<ImportResult, FormatError> importTextTabFile(const std::filesystem::path& path,
                                                            const TextTabOptions& options) {
-    return detail::readFile(path).and_then([&options](const std::vector<std::uint8_t>& bytes) {
-        return importTextTab(
-            std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()), options);
-    });
+    const std::size_t maxTextBytes =
+        std::min(kMaxTextBytes, detail::kDefaultImportBudget.maxFileBytes);
+    return detail::readFile(path, maxTextBytes)
+        .and_then([&options](const std::vector<std::uint8_t>& bytes) {
+            return importTextTab(
+                std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()),
+                options);
+        });
 }
 
 } // namespace ghostnote::io

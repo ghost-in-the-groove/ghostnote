@@ -13,6 +13,7 @@
 #include "gp_directions.hpp"
 #include "gpx_container.hpp"
 #include "guitar_pro_binary.hpp"
+#include "import_budget.hpp"
 #include "midi_shared.hpp"
 #include "parallel.hpp"
 #include "warnings.hpp"
@@ -34,6 +35,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <type_traits>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -150,9 +152,10 @@ std::vector<double> decimalsOf(std::string_view text) {
     return values;
 }
 
-/// Space-separated integers ("0 1 -1 -1").
-std::vector<int> intsOf(std::string_view text) {
-    std::vector<int> values;
+/// Visits space-separated integers ("0 1 -1 -1") without allocating; stops
+/// early when `fn` returns false (for void callbacks, reads every integer).
+template <typename Fn>
+void forEachInt(std::string_view text, Fn&& fn) {
     std::size_t at = 0;
     while (at < text.size()) {
         const auto start = text.find_first_not_of(" \t\r\n", at);
@@ -162,10 +165,22 @@ std::vector<int> intsOf(std::string_view text) {
         auto end = text.find_first_of(" \t\r\n", start);
         end = end == std::string_view::npos ? text.size() : end;
         if (const auto value = intOf(text.substr(start, end - start))) {
-            values.push_back(*value);
+            if constexpr (std::is_same_v<std::invoke_result_t<Fn&, int>, bool>) {
+                if (!fn(*value)) {
+                    return;
+                }
+            } else {
+                fn(*value);
+            }
         }
         at = end;
     }
+}
+
+/// Space-separated integers ("0 1 -1 -1").
+std::vector<int> intsOf(std::string_view text) {
+    std::vector<int> values;
+    forEachInt(text, [&values](int value) { values.push_back(value); });
     return values;
 }
 
@@ -937,8 +952,10 @@ public:
         }
         // Guitar Pro numbers each collection from 0: a table indexed by id then,
         // a map for anything sparser. The first element with an id wins.
-        if (dense && static_cast<std::size_t>(largest + 1) <= 2 * found.size() + 1024) {
-            table_.resize(static_cast<std::size_t>(largest + 1));
+        const auto tableSize = static_cast<std::int64_t>(largest) + 1;
+        if (dense && tableSize >= 0 &&
+            static_cast<std::size_t>(tableSize) <= 2 * found.size() + 1024) {
+            table_.resize(static_cast<std::size_t>(tableSize));
             for (const auto& [id, node] : found) {
                 pugi::xml_node& slot = table_[static_cast<std::size_t>(id)];
                 slot = slot ? slot : node;
@@ -975,9 +992,13 @@ private:
 class StaffReader {
 public:
     StaffReader(const ById& voices, const ById& beats, const ById& notes, const ById& rhythms,
-                const TrackLayout& layout, std::size_t staffIndex, Staff& staff)
+                const TrackLayout& layout, std::size_t staffIndex, Staff& staff,
+                detail::SharedBudget& budget)
         : voices_(voices), beats_(beats), notes_(notes), rhythms_(rhythms), layout_(layout),
-          staffIndex_(staffIndex), staff_(staff), clef_(staff.clef()) {}
+          staffIndex_(staffIndex), staff_(staff), clef_(staff.clef()), budget_(budget) {}
+
+    /// Flushes remaining locally batched beat and note counts to the shared budget.
+    void finish() { budget_.flush(); }
 
     /// Reads `bar` into measure `m` of the staff; bars come in order.
     void readBar(pugi::xml_node bar, std::size_t m, const KeySignature& key,
@@ -1007,40 +1028,45 @@ public:
             }
             warnings_.add(layout.name, "simile marks dropped", m);
         }
-        const std::vector<int> voiceIds = intsOf(textOf(bar.child("Voices")));
-        for (std::size_t v = 0; v < voiceIds.size(); ++v) {
-            if (voiceIds[v] < 0) {
-                continue;
-            }
+        std::size_t v = 0;
+        forEachInt(textOf(bar.child("Voices")), [&](int voiceId) {
             if (v >= Measure::kMaxVoices) {
                 warnings_.add(layout.name, "voices beyond the fourth dropped", m);
-                break;
+                return false;
             }
-            const pugi::xml_node voiceNode = voices_.find(voiceIds[v]);
+            const std::size_t slot = v++;
+            if (voiceId < 0) {
+                return true;
+            }
+            const pugi::xml_node voiceNode = voices_.find(voiceId);
             if (!voiceNode) {
                 throw FormatError{std::format("Guitar Pro: measure {} refers to missing voice {}",
-                                              m + 1, voiceIds[v])};
+                                              m + 1, voiceId)};
             }
-            Voice& voice = measure.voices[v];
+            Voice& voice = measure.voices[slot];
             // Grace beats lead into the next beat of the voice (ADR-0079).
             std::vector<core::Grace> graces;
-            for (const int beatId : intsOf(textOf(voiceNode.child("Beats")))) {
+            std::size_t voiceBeats = 0;
+            forEachInt(textOf(voiceNode.child("Beats")), [&](int beatId) {
+                budget_.shared().checkBeatsPerVoice(++voiceBeats);
+                budget_.addBeats(1);
                 auto read = readBeat(beatId, layout, staffIndex_, staff, key, m);
                 if (!read) {
-                    continue;
+                    return;
                 }
                 if (read->graceOnBeat) {
                     if (!read->beat.notes.empty()) {
+                        budget_.shared().checkGracesPerBeat(graces.size() + 1);
                         graces.push_back(core::Grace{.duration = read->beat.duration,
                                                      .notes = std::move(read->beat.notes),
                                                      .onBeat = *read->graceOnBeat});
                     }
-                    continue;
+                    return;
                 }
                 read->beat.graces = std::move(graces);
                 graces.clear();
                 voice.beats.push_back(std::move(read->beat));
-            }
+            });
             if (!graces.empty()) {
                 warnings_.add(layout.name, "grace notes after the last beat of a voice dropped", m);
             }
@@ -1051,7 +1077,8 @@ public:
             } else if (fill == core::VoiceFill::Overfull) {
                 warnings_.add(layout.name, "voices longer than their measure kept as written", m);
             }
-        }
+            return true;
+        });
     }
 
     [[nodiscard]] Warnings takeWarnings() { return std::move(warnings_); }
@@ -1123,7 +1150,10 @@ private:
         readBeatEffects(fields, beat.effects, who, m);
         const Dynamic dynamic = dynamicFor(trimmed(textOf(fields.dynamic))).value_or(Dynamic::MF);
         bool tapped = false;
-        for (const int noteId : intsOf(textOf(fields.notes))) {
+        std::size_t beatNotes = 0;
+        forEachInt(textOf(fields.notes), [&](int noteId) {
+            budget_.shared().checkNotesPerBeat(++beatNotes);
+            budget_.addNotes(1);
             const pugi::xml_node noteNode = notes_.find(noteId);
             if (!noteNode) {
                 throw FormatError{
@@ -1133,7 +1163,7 @@ private:
                 note->effects.dynamic = dynamic;
                 beat.notes.push_back(std::move(*note));
             }
-        }
+        });
         // Vibrato with the bar shakes every note of the beat (ADR-0275).
         if (fields.barVibrato) {
             const Vibrato vibrato = trimmed(textOf(fields.barVibrato.child("Strength"))) == "Wide"
@@ -1432,22 +1462,25 @@ private:
     std::size_t staffIndex_;
     Staff& staff_;
     Clef clef_; // in force at the bar read last
+    detail::SharedBudget::Local budget_;
     Warnings warnings_;
     std::unordered_map<int, Duration> durations_;
 };
 
 class GpifReader {
 public:
-    GpifReader(pugi::xml_node root, std::vector<std::uint8_t> parts, Warnings& warnings)
+    GpifReader(pugi::xml_node root, std::vector<std::uint8_t> parts, Warnings& warnings,
+               const detail::ImportBudget& budget = detail::kDefaultImportBudget)
         : root_(root), bars_(root.child("Bars"), "Bar"), voices_(root.child("Voices"), "Voice"),
           beats_(root.child("Beats"), "Beat"), notes_(root.child("Notes"), "Note"),
-          rhythms_(root.child("Rhythms"), "Rhythm"), warnings_(warnings), parts_(std::move(parts)) {
-    }
+          rhythms_(root.child("Rhythms"), "Rhythm"), warnings_(warnings),
+          budget_(budget, "Guitar Pro"), parts_(std::move(parts)) {}
 
     Song read(unsigned threads) {
         Song song;
         readInfo(song);
         for (const pugi::xml_node masterBar : root_.child("MasterBars").children("MasterBar")) {
+            budget_.checkMeasures(masterBars_.size() + 1);
             masterBars_.push_back(masterBar);
         }
         readTracks(song);
@@ -1485,24 +1518,31 @@ private:
 
     void readTracks(Song& song) {
         const auto tracks = root_.child("Tracks").children("Track");
+        std::size_t trackCount = 0;
+        for ([[maybe_unused]] const pugi::xml_node track : tracks) {
+            budget_.checkTracks(++trackCount);
+        }
         // Part configurations that do not fit the score are ignored.
-        if (parts_.size() !=
-            static_cast<std::size_t>(std::distance(tracks.begin(), tracks.end()))) {
+        if (parts_.size() != trackCount) {
             parts_.clear();
         }
         std::size_t index = 0;
         for (const pugi::xml_node track : tracks) {
             // Each staff's clef comes from its first bar.
-            const std::size_t staffCount =
-                std::max<std::size_t>(1, static_cast<std::size_t>(std::distance(
-                                             track.child("Staves").children("Staff").begin(),
-                                             track.child("Staves").children("Staff").end())));
+            std::size_t rawStaves = 0;
+            for ([[maybe_unused]] const pugi::xml_node staff :
+                 track.child("Staves").children("Staff")) {
+                budget_.checkStavesPerTrack(++rawStaves);
+            }
+            const std::size_t staffCount = std::max<std::size_t>(1, rawStaves);
             std::vector<std::string> clefs;
             for (std::size_t s = 0; s < staffCount; ++s) {
                 clefs.push_back(trimmed(textOf(firstBar(staffOffset_ + s).child("Clef"))));
             }
             const bool tablatureShown = parts_.empty() || (parts_[index] & kTablaturePart) != 0;
             TrackLayout layout = readTrack(track, index, clefs, tablatureShown, warnings_);
+            budget_.checkStavesPerTrack(layout.staves.size());
+            budget_.addStaves(layout.staves.size(), masterBars_.size());
             readTrackLyrics(track, index);
             song.track(song.addTrack(core::Track(layout.name, layout.instrument, layout.staves)))
                 .setMix(layout.mix);
@@ -1519,8 +1559,17 @@ private:
         if (masterBars_.empty()) {
             return {};
         }
-        const std::vector<int> ids = intsOf(textOf(masterBars_.front().child("Bars")));
-        return flatStaff < ids.size() ? bars_.find(ids[flatStaff]) : pugi::xml_node{};
+        pugi::xml_node found;
+        std::size_t index = 0;
+        forEachInt(textOf(masterBars_.front().child("Bars")), [&](int id) {
+            if (index == flatStaff) {
+                found = bars_.find(id);
+                return false;
+            }
+            ++index;
+            return true;
+        });
+        return found;
     }
 
     // A track's lyrics (ADR-0084): five lines of text, each from its bar
@@ -1931,7 +1980,15 @@ private:
         barIds.reserve(masterBars_.size());
         std::vector<Warnings> parts(staves_.size() + 1); // the score's, then each staff's
         for (std::size_t m = 0; m < masterBars_.size(); ++m) {
-            barIds.push_back(intsOf(textOf(masterBars_[m].child("Bars"))));
+            std::vector<int> ids;
+            ids.reserve(staves_.size());
+            if (!staves_.empty()) {
+                forEachInt(textOf(masterBars_[m].child("Bars")), [&](int id) {
+                    ids.push_back(id);
+                    return ids.size() < staves_.size();
+                });
+            }
+            barIds.push_back(std::move(ids));
             if (barIds.back().size() < staves_.size()) {
                 parts[0].add({}, "bars missing from the score left empty", m);
             }
@@ -1944,7 +2001,7 @@ private:
         const auto readStaff = [&](std::size_t flat) {
             const StaffRef ref = staves_[flat];
             StaffReader reader(voices_, beats_, notes_, rhythms_, layouts_[ref.track], ref.staff,
-                               song.track(ref.track).staff(ref.staff));
+                               song.track(ref.track).staff(ref.staff), budget_);
             std::size_t m = 0;
             const auto fail = [&](std::string message) {
                 damage[flat] = Damage{.measure = m, .error = FormatError{std::move(message)}};
@@ -1963,6 +2020,7 @@ private:
                     const core::MeasureHeader& header = song.measureHeader(m);
                     reader.readBar(bar, m, header.keySignature, header.timeSignature);
                 }
+                reader.finish();
             } catch (const FormatError& error) {
                 fail(error.message);
             } catch (const std::invalid_argument& error) {
@@ -1996,6 +2054,7 @@ private:
     ById notes_;
     ById rhythms_;
     Warnings& warnings_;
+    detail::SharedBudget budget_;
     std::vector<std::uint8_t> parts_; // per track, what the full score shows
     std::vector<pugi::xml_node> masterBars_;
     // The master bars' <Fermatas>, placed once the staves are read.
@@ -2109,14 +2168,15 @@ std::string partsOf(Read read) {
 
 std::expected<ImportResult, FormatError> importGuitarPro(std::span<const std::uint8_t> bytes,
                                                          const GuitarProOptions& options) {
+    const detail::ImportBudget& budget = detail::kDefaultImportBudget;
     if (detail::looksLikeZip(bytes)) {
-        detail::ZipReader zip(bytes);
+        detail::ZipReader zip(bytes, budget.maxArchiveBytes);
         if (!zip.ok()) {
             return std::unexpected(FormatError{"Guitar Pro: damaged zip archive"});
         }
         std::optional<std::string> score;
         try {
-            score = zip.entry("Content/score.gpif");
+            score = zip.entry("Content/score.gpif", budget.maxEntryBytes);
         } catch (const FormatError& error) {
             return std::unexpected(error);
         }
@@ -2125,8 +2185,10 @@ std::expected<ImportResult, FormatError> importGuitarPro(std::span<const std::ui
                 FormatError{"Guitar Pro: no Content/score.gpif in the archive (not a Guitar Pro 7 "
                             "or 8 file)"});
         }
-        const std::string parts =
-            partsOf([&zip] { return zip.entry("Content/PartConfiguration"); });
+        const std::string parts = partsOf([&zip] {
+            return zip.entry("Content/PartConfiguration",
+                             detail::kDefaultImportBudget.maxEntryBytes);
+        });
         return importScore(std::span(score->data(), score->size()), parts, options);
     }
     if (startsWith(bytes, "BCFZ") || startsWith(bytes, "BCFS")) {
@@ -2135,8 +2197,8 @@ std::expected<ImportResult, FormatError> importGuitarPro(std::span<const std::ui
         std::optional<detail::GpxContainer> container;
         std::optional<std::string> score;
         try {
-            container.emplace(bytes);
-            score = container->entry("score.gpif");
+            container.emplace(bytes, budget);
+            score = container->entry("score.gpif", budget.maxEntryBytes);
         } catch (const FormatError& error) {
             return std::unexpected(error);
         }
@@ -2144,13 +2206,15 @@ std::expected<ImportResult, FormatError> importGuitarPro(std::span<const std::ui
             return std::unexpected(FormatError{
                 "Guitar Pro: no score.gpif in the container (not a Guitar Pro 6 file)"});
         }
-        const std::string parts =
-            partsOf([&container] { return container->entry("PartConfiguration"); });
+        const std::string parts = partsOf([&container] {
+            return container->entry("PartConfiguration",
+                                    detail::kDefaultImportBudget.maxEntryBytes);
+        });
         return importScore(std::span(score->data(), score->size()), parts, options);
     }
     if (startsWith(bytes, "FICHIER GUITAR PRO", 1) || startsWith(bytes, "FICHIER GUITARE PRO", 1)) {
         try {
-            return detail::readGuitarProBinary(bytes);
+            return detail::readGuitarProBinary(bytes, budget);
         } catch (const FormatError& error) {
             return std::unexpected(error);
         }
@@ -2160,9 +2224,12 @@ std::expected<ImportResult, FormatError> importGuitarPro(std::span<const std::ui
 
 std::expected<ImportResult, FormatError> importGuitarProFile(const std::filesystem::path& path,
                                                              const GuitarProOptions& options) {
-    const auto bytes = detail::readFile(path);
+    const auto bytes = detail::readFile(path, detail::kDefaultImportBudget.maxFileBytes);
     if (!bytes) {
-        return std::unexpected(FormatError{std::format("cannot open {}", path.string())});
+        if (bytes.error().message == "cannot open the file") {
+            return std::unexpected(FormatError{std::format("cannot open {}", path.string())});
+        }
+        return std::unexpected(bytes.error());
     }
     return importGuitarPro(*bytes, options);
 }

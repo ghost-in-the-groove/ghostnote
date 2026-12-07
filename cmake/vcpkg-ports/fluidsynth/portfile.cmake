@@ -5,6 +5,8 @@
 # share-soundfonts.patch lets synthesizers on different threads play one
 # loaded SoundFont (ADR-0146).
 # refuse-non-ogg-sf3.patch rejects SF3 samples that are not Ogg Vorbis.
+# lockfree-atomics.patch replaces cpp11 mutex-locked atomics with lock-free
+# intrinsics so FluidSynth synthesis never locks on the audio thread.
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO FluidSynth/fluidsynth
@@ -15,6 +17,7 @@ vcpkg_from_github(
         fix-gcem.patch
         share-soundfonts.patch
         refuse-non-ogg-sf3.patch
+        lockfree-atomics.patch
 )
 # Use the dependencies' own CMake packages, not FluidSynth's find modules.
 file(REMOVE

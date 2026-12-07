@@ -85,7 +85,13 @@ together.
   and 6 with volume and pan in the lower panel (the first task that touches
   mix changes). 3 and 4 (with 28) are done: core answers the questions of a
   track's mix changes and settles what the importers read by one rule, the three
-  accidental differences decided as that rule (ADR-0297). 5 is done, before
+  accidental differences decided as that rule (ADR-0297). 6 is done for its
+  checked edits and callers: core adds checked functions for track names,
+  sounds, mixes and inserting/removing measures and tracks, `changeTempo()`
+  accepts an optional beat unit so measure-0 `beat` edits do not go behind an
+  offset-0 tempo change, and `ScoreDocument` and `ghostnote-cli edit` go through
+  checked core edits with zero no-op undo steps (the swap classes stay public in
+  `commands.hpp` so existing core unit tests stay untouched). 5 is done, before
   LAYOUT-3: `layoutView()` and
   `ViewLayout::layout()` take the song's layout settings and a
   `ViewOptions`, and the app's view, its PDF export, `render` and
@@ -123,9 +129,9 @@ together.
   (`src/io/src/open.cpp`, `ScoreDocument::nameFilters`, the CLI's
   `kImportTypes` and `foreignFormat` in `file_commands.cpp`), and the CLI picks
   an importer by extension apart from `io::openFile`: for the import task.
-- Edit commands are still built by hand in the app (14) and the CLI (13), 8
-  kinds in both, and the app refuses a program change on a drum track that
-  core refuses already: candidate 6, with the piano roll.
+- Edit commands are now checked in core and used by the app and the CLI
+  (candidate 6, done); the app keeps its translated UI refusal message for
+  percussion track program changes and its UI bounds/clamping preconditions.
 - `startup.cpp`'s audio export, SoundFont, SFZ and track-row scenarios: for
   the audio export and piano roll tasks (candidate 17).
 
@@ -829,6 +835,22 @@ nothing changes (`mix`, `tempo`, `title`, and the measure steps with a count
 of 0), where the app compares first. `SetMeasureHeader` without its checks is
 not reached from the app or the CLI. 103 of the 108 direct constructions are
 in `tests/core`.
+
+**Done (2026-12-07).** The 7 missing checked edits are now declared in
+`commands.hpp` (`changeTrackName()`, `changeTrackProgram()`, `changeTrackMix()`,
+`insertMeasures()`, `removeMeasures()`, `insertTrack()`, `removeTrack()`), each
+validating bounds and invariants before checking for a no-op or zero count.
+`changeTempo()` also accepts an optional `beatUnit` so `ghostnote-cli edit`'s
+`tempo <bpm> beat <d>` and `tempo-from 0 <bpm> beat <d>` route through
+`changeTempo()` at measure 0 rather than constructing `SetStartTempo` directly
+behind an offset-0 tempo change. `ScoreDocument` and `ghostnote-cli edit`
+steps (`edit_steps.cpp`) now use the checked core edits (including
+`changeCredit()` for `setSongTitle()`, `setArtist()`, and `titleStep()`), and
+`editMeasure()` returns null when a measure does not change (`fill` on an
+empty or full measure, etc.), leaving zero no-op undo steps in
+`ghostnote-cli edit`. The swap command classes remain public in `commands.hpp`
+so internal core callers and existing `tests/core/` tests continue working
+without churn.
 
 ## 7. Each step of `ghostnote-cli edit` declared in one place
 

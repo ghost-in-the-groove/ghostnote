@@ -352,8 +352,7 @@ right, ADR-0020), `mix-change <track> <m> <volume|pan|program>
 pan at that place, `at` whole notes into the measure, ADR-0191, or of the
 General MIDI program 0 to 127 the track plays from there, never gradual and
 not on drums, ADR-0208), `tempo <bpm> [beat <d>]`, `tempo-from <m> <bpm|none>
-[at <n/d>] [beat <d>] [gradual]` (ADR-0042: on measure 0 with neither `at`
-nor `beat`, as `tempo`, the tempo the first measure plays, in the beat the song counts in: a change at its very start when it has one, as Guitar Pro files do, otherwise the song's own; `edit --json` reports it as `"tempo"`; `at` whole notes into the measure, `beat` the duration it counts, by default the one before it, `gradual` moving on to the next, ADR-0231), `tempo-gradual <m> <on|off>` (ADR-0082), `feel <m> <none|eighth|sixteenth|dotted-eighth|dotted-sixteenth|scottish-eighth|scottish-sixteenth>` (ADR-0104), `title <text>`, `credit <title|subtitle|artist|album|words|music|copyright|transcriber|notes>
+[at <n/d>] [beat <d>] [gradual]` (ADR-0042: on measure 0 without `at`, as `tempo`, the tempo the first measure plays, in the beat named or the one the song counts in: a change at its very start when it has one, as Guitar Pro files do, otherwise the song's own; `edit --json` reports it as `"tempo"`; `at` whole notes into the measure, `beat` the duration it counts, by default the one before it, `gradual` moving on to the next, ADR-0231), `tempo-gradual <m> <on|off>` (ADR-0082), `feel <m> <none|eighth|sixteenth|dotted-eighth|dotted-sixteenth|scottish-eighth|scottish-sixteenth>` (ADR-0104), `title <text>`, `credit <title|subtitle|artist|album|words|music|copyright|transcriber|notes>
 [text]` (any line of the credits; no text clears it, ADR-0059),
 `write <track>[.<staff>] <m> [<measure>]` (the staff's measure replaced by
 the one written in `read`'s notation, as one undo step "Write measure";

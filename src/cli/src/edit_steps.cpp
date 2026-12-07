@@ -201,8 +201,12 @@ private:
 template <typename Change>
 std::unique_ptr<Command> editMeasure(const Song& song, std::size_t track, std::size_t measure,
                                      Change change) {
-    Measure content = song.track(track).staff(0).measure(measure);
+    const Measure& prior = song.track(track).staff(0).measure(measure);
+    Measure content = prior;
     change(content);
+    if (content == prior) {
+        return nullptr;
+    }
     return std::make_unique<ReplaceMeasure>(track, 0, measure, std::move(content));
 }
 
@@ -390,21 +394,17 @@ std::unique_ptr<Command> addTrackStep(const Song& song, const Step& step) {
                               instrumentPresetIds(), "ghostnote-cli instruments lists them");
     }
     const std::size_t at = step.has(2) ? step.index(2) : song.trackCount();
-    return std::make_unique<InsertTrack>(at, Track::fromPreset(*preset));
+    return insertTrack(song, at, Track::fromPreset(*preset));
 }
 
-std::unique_ptr<Command> removeTrackStep(const Song& /*song*/, const Step& step) {
-    return std::make_unique<RemoveTrack>(step.index(1));
+std::unique_ptr<Command> removeTrackStep(const Song& song, const Step& step) {
+    return removeTrack(song, step.index(1));
 }
 
 // rename-track <track> [name]
 std::unique_ptr<Command> renameTrackStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
-    std::string name = step.has(2) ? step.rest(2) : std::string();
-    if (name == song.track(track).name()) {
-        return nullptr;
-    }
-    return std::make_unique<SetTrackName>(track, std::move(name));
+    return changeTrackName(song, track, step.has(2) ? step.rest(2) : std::string());
 }
 
 // program <track> <0..127>: its sound (ADR-0206)
@@ -414,24 +414,23 @@ std::unique_ptr<Command> programStep(const Song& song, const Step& step) {
     if (step.has(3)) {
         throw StepSyntaxError("program: a track and a program from 0 to 127");
     }
-    if (program == song.track(track).instrument().midiProgram) {
-        return nullptr;
-    }
-    return std::make_unique<SetTrackProgram>(track, program);
+    return changeTrackProgram(song, track, program);
 }
 
-std::unique_ptr<Command> insertMeasuresStep(const Song& /*song*/, const Step& step) {
+std::unique_ptr<Command> insertMeasuresStep(const Song& song, const Step& step) {
+    const std::size_t at = step.index(1);
     const std::size_t count = step.has(2) ? step.index(2) : 1;
-    return std::make_unique<InsertMeasures>(step.index(1), count);
+    return insertMeasures(song, at, count);
 }
 
 std::unique_ptr<Command> appendMeasuresStep(const Song& song, const Step& step) {
-    return std::make_unique<InsertMeasures>(song.measureCount(), step.index(1));
+    return insertMeasures(song, song.measureCount(), step.index(1));
 }
 
-std::unique_ptr<Command> removeMeasuresStep(const Song& /*song*/, const Step& step) {
+std::unique_ptr<Command> removeMeasuresStep(const Song& song, const Step& step) {
+    const std::size_t at = step.index(1);
     const std::size_t count = step.has(2) ? step.index(2) : 1;
-    return std::make_unique<RemoveMeasures>(step.index(1), count);
+    return removeMeasures(song, at, count);
 }
 
 // time <m> <N/D>: from the measure until the next change of the time signature.
@@ -455,7 +454,7 @@ std::unique_ptr<Command> keyStep(const Song& song, const Step& step) {
 }
 
 // mix <track> <volume> <pan> [mute] [solo]
-std::unique_ptr<Command> mixStep(const Song& /*song*/, const Step& step) {
+std::unique_ptr<Command> mixStep(const Song& song, const Step& step) {
     TrackMix mix{.volume = step.decimal(2), .pan = step.decimal(3)};
     for (std::size_t i = 4; step.has(i); ++i) {
         if (step.word(i) == "mute") {
@@ -467,7 +466,7 @@ std::unique_ptr<Command> mixStep(const Song& /*song*/, const Step& step) {
                                   wordsOf({"mute", "solo"}));
         }
     }
-    return std::make_unique<SetTrackMix>(step.index(1), mix);
+    return changeTrackMix(song, step.index(1), mix);
 }
 
 // mix-change <track> <m> <volume|pan|program> <value|none> [at <n/d>] [gradual]
@@ -500,27 +499,19 @@ std::unique_ptr<Command> mixChangeStep(const Song& song, const Step& step) {
                      none ? std::nullopt : std::optional<double>(value), gradual);
 }
 
-// The song's own tempo, counted in `unit`: what tempo and tempo-from 0 set
-// when they name the beat.
-std::unique_ptr<Command> startTempo(const Song& song, int bpm, Duration unit) {
-    const Tempo tempo = checked("tempo", [bpm, unit] { return Tempo(bpm, unit); });
-    if (tempo == song.startTempo()) {
-        return nullptr;
-    }
-    return std::make_unique<SetStartTempo>(tempo);
-}
-
 // tempo <bpm> [beat <d>]: what the first measure plays, as tempo-from 0
 // (ADR-0042), counted in the beat it counts in or the one named (ADR-0231)
 std::unique_ptr<Command> tempoStep(const Song& song, const Step& step) {
+    const int bpm = step.number<int>(1);
+    std::optional<Duration> unit;
     if (step.has(2)) {
         if (step.word(2) != "beat" || !step.has(3) || step.has(4)) {
             throw StepSyntaxError(std::format("tempo: not beat <d>: {}", step.rest(2)),
                                   wordsOf({"beat"}));
         }
-        return startTempo(song, step.number<int>(1), step.duration(3));
+        unit = step.duration(3);
     }
-    return changeTempo(song, 0, step.number<int>(1));
+    return changeTempo(song, 0, bpm, unit);
 }
 
 // tempo-from <m> <bpm|none> [at <n/d>] [beat <d>] [gradual]: a change at the
@@ -554,15 +545,12 @@ std::unique_ptr<Command> tempoFromStep(const Song& song, const Step& step) {
                 wordsOf({"at", "beat", "gradual"}));
         }
     }
-    if (offset == Fraction{} && !gradual && !unit) {
-        return changeTempo(song, measure, bpm);
+    if (offset == Fraction{} && !gradual && (measure == 0 || !unit)) {
+        return changeTempo(song, measure, bpm, unit);
     }
     if (offset == Fraction{} && measure == 0) {
-        if (gradual) {
-            throw StepSyntaxError("tempo-from: the first measure starts at the song's tempo, "
-                                  "which is not gradual");
-        }
-        return bpm ? startTempo(song, static_cast<int>(*bpm), *unit) : nullptr;
+        throw StepSyntaxError("tempo-from: the first measure starts at the song's tempo, "
+                              "which is not gradual");
     }
     MeasureHeader header = song.measureHeader(measure);
     if (offset >= header.timeSignature.measureLength()) {
@@ -892,9 +880,7 @@ std::unique_ptr<Command> layoutSettingsStep(const Song& song, const Step& step) 
 }
 
 std::unique_ptr<Command> titleStep(const Song& song, const Step& step) {
-    SongInfo info = song.info();
-    info.title = step.rest(1);
-    return std::make_unique<SetSongInfo>(std::move(info));
+    return changeCredit(song, Credit::Title, step.rest(1));
 }
 
 // credit <line> [text]: no text clears the line

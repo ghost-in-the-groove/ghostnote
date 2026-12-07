@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/validation.hpp>
@@ -595,7 +596,7 @@ std::unique_ptr<Command> changeTripletFeel(const Song& song, std::size_t from, T
 // ---- Tempo -------------------------------------------------------------------
 
 std::unique_ptr<Command> changeTempo(const Song& song, std::size_t measure,
-                                     std::optional<double> bpm) {
+                                     std::optional<double> bpm, std::optional<Duration> beatUnit) {
     if (measure >= song.measureCount() && measure != 0) {
         throw std::out_of_range("Change tempo: no such measure");
     }
@@ -605,11 +606,12 @@ std::unique_ptr<Command> changeTempo(const Song& song, std::size_t measure,
     if (measure == 0 && (song.measureCount() == 0 ||
                          std::ranges::none_of(song.measureHeader(0).tempoChanges, atStart))) {
         // The song's own tempo starts the first measure, which always has one
-        // (ADR-0042); a new one counts in the beat it counts in.
+        // (ADR-0042); a new one counts in `beatUnit` or the beat it counts in.
         if (!bpm) {
             return nullptr;
         }
-        const Tempo tempo(*bpm, song.startTempo().beatUnit()); // Tempo checks the range
+        const Tempo tempo(
+            *bpm, beatUnit.value_or(song.startTempo().beatUnit())); // Tempo checks the range
         if (tempo == song.startTempo()) {
             return nullptr;
         }
@@ -623,7 +625,7 @@ std::unique_ptr<Command> changeTempo(const Song& song, std::size_t measure,
     std::erase_if(header.tempoChanges, atStart);
     if (bpm) {
         // Tempo checks the range.
-        const Tempo tempo(*bpm, song.tempoAt(measure).beatUnit());
+        const Tempo tempo(*bpm, beatUnit.value_or(song.tempoAt(measure).beatUnit()));
         header.tempoChanges.insert(header.tempoChanges.begin(),
                                    TempoChange{.offset = {}, .tempo = tempo, .gradual = gradual});
     }
@@ -1047,6 +1049,92 @@ std::unique_ptr<Command> changeLayoutSettings(const Song& song, const LayoutSett
         return nullptr;
     }
     return std::make_unique<SetLayoutSettings>(settings);
+}
+
+// ---- Tracks and measures -----------------------------------------------------
+
+std::unique_ptr<Command> changeTrackName(const Song& song, std::size_t track, std::string name) {
+    if (name == song.track(track).name()) {
+        return nullptr;
+    }
+    return std::make_unique<SetTrackName>(track, std::move(name));
+}
+
+std::unique_ptr<Command> changeTrackProgram(const Song& song, std::size_t track, int program) {
+    const Instrument& instrument = song.track(track).instrument();
+    if (!isMidi(program)) {
+        throw std::invalid_argument("Track: a General MIDI program is from 0 to 127");
+    }
+    if (instrument.kind == InstrumentKind::Percussion) {
+        throw std::invalid_argument("Track: a drum track plays the kit, not a program");
+    }
+    if (program == instrument.midiProgram) {
+        return nullptr;
+    }
+    return std::make_unique<SetTrackProgram>(track, program);
+}
+
+std::unique_ptr<Command> changeTrackMix(const Song& song, std::size_t track, const TrackMix& mix) {
+    const Track& target = song.track(track);
+    // Written so that NaN fails too.
+    if (!(mix.volume >= 0.0 && mix.volume <= 1.0)) {
+        throw std::invalid_argument("Track: volume must be from 0 to 1");
+    }
+    if (!(mix.pan >= -1.0 && mix.pan <= 1.0)) {
+        throw std::invalid_argument("Track: pan must be from -1 to 1");
+    }
+    if (mix == target.mix()) {
+        return nullptr;
+    }
+    return std::make_unique<SetTrackMix>(track, mix);
+}
+
+std::unique_ptr<Command> insertMeasures(const Song& song, std::size_t at, std::size_t count) {
+    if (at > song.measureCount()) {
+        throw std::out_of_range("Song: insert position past the end");
+    }
+    if (count == 0) {
+        return nullptr;
+    }
+    if (count > std::vector<MeasureHeader>{}.max_size() - song.measureCount()) {
+        throw std::length_error("Song: too many measures");
+    }
+    return std::make_unique<InsertMeasures>(at, count);
+}
+
+std::unique_ptr<Command> removeMeasures(const Song& song, std::size_t at, std::size_t count) {
+    if (at > song.measureCount() || count > song.measureCount() - at) {
+        throw std::out_of_range("Song: measure range outside the song");
+    }
+    if (count == 0) {
+        return nullptr;
+    }
+    return std::make_unique<RemoveMeasures>(at, count);
+}
+
+std::unique_ptr<Command> insertTrack(const Song& song, std::size_t at, Track track) {
+    if (at > song.trackCount()) {
+        throw std::out_of_range("Song: track index past the end");
+    }
+    const std::size_t measures = song.measureCount();
+    for (std::size_t s = 0; s < track.staffCount(); ++s) {
+        const std::size_t count = track.staff(s).measureCount();
+        if (count != 0 && count != measures) {
+            throw std::invalid_argument("Song: track has a different number of measures");
+        }
+    }
+    if (track.measureLayouts() && track.measureLayouts()->size() != measures) {
+        throw std::invalid_argument("Song: track has a different number of measure layouts");
+    }
+    if (!track.mixChanges().empty() && track.mixChanges().back().measure >= measures) {
+        throw std::invalid_argument("Song: track has mix changes past the last measure");
+    }
+    return std::make_unique<InsertTrack>(at, std::move(track));
+}
+
+std::unique_ptr<Command> removeTrack(const Song& song, std::size_t index) {
+    (void)song.track(index);
+    return std::make_unique<RemoveTrack>(index);
 }
 
 } // namespace ghostnote::core

@@ -785,7 +785,7 @@ limits.
         order, and settled by one module that the importers and the app share;
         the three differences between importers that look accidental decided
         in an ADR (`docs/architecture-review.md`, candidates 3 and 4; ADR-0297)
-  - [ ] With it, the edits that have no checked function of core get one (a
+  - [x] With it, the edits that have no checked function of core get one (a
         track's name, sound and mix; inserting and removing measures and
         tracks), and a `ghostnote-cli edit` step that changes nothing leaves no
         undo step, as the app does (candidate 6)

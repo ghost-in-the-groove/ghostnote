@@ -1764,18 +1764,20 @@ void ScoreDocument::setSongTitle(const QString& title) {
     if (!document_ || title == songTitle()) {
         return;
     }
-    core::SongInfo info = document_->song().info();
-    info.title = title.toStdString();
-    execute(std::make_unique<core::SetSongInfo>(std::move(info)));
+    if (auto change =
+            core::changeCredit(document_->song(), core::Credit::Title, title.toStdString())) {
+        execute(std::move(change));
+    }
 }
 
 void ScoreDocument::setArtist(const QString& artist) {
     if (!document_ || artist == this->artist()) {
         return;
     }
-    core::SongInfo info = document_->song().info();
-    info.artist = artist.toStdString();
-    execute(std::make_unique<core::SetSongInfo>(std::move(info)));
+    if (auto change =
+            core::changeCredit(document_->song(), core::Credit::Artist, artist.toStdString())) {
+        execute(std::move(change));
+    }
 }
 
 void ScoreDocument::setCredit(int line, const QString& text) {
@@ -2662,7 +2664,7 @@ void ScoreDocument::insertMeasure(bool after) {
     core::Caret caret = session_.caret();
     caret.measure += after ? 1 : 0;
     caret.beat = 0;
-    enter(core::Entry{.command = std::make_unique<core::InsertMeasures>(caret.measure, 1),
+    enter(core::Entry{.command = core::insertMeasures(document_->song(), caret.measure, 1),
                       .caret = caret});
 }
 
@@ -2671,20 +2673,25 @@ void ScoreDocument::removeMeasure() {
         return;
     }
     session_.endTyping();
-    execute(std::make_unique<core::RemoveMeasures>(session_.caret().measure, 1));
+    if (auto change = core::removeMeasures(document_->song(), session_.caret().measure, 1)) {
+        execute(std::move(change));
+    }
 }
 
 void ScoreDocument::setMeasureCount(int count) {
     if (!document_ || count < 1) {
         return;
     }
-    const auto current = static_cast<int>(document_->song().measureCount());
-    if (count > current) {
-        execute(std::make_unique<core::InsertMeasures>(static_cast<std::size_t>(current),
-                                                       static_cast<std::size_t>(count - current)));
-    } else if (count < current) {
-        execute(std::make_unique<core::RemoveMeasures>(static_cast<std::size_t>(count),
-                                                       static_cast<std::size_t>(current - count)));
+    const std::size_t current = document_->song().measureCount();
+    const auto target = static_cast<std::size_t>(count);
+    std::unique_ptr<core::Command> change;
+    if (target > current) {
+        change = core::insertMeasures(document_->song(), current, target - current);
+    } else if (target < current) {
+        change = core::removeMeasures(document_->song(), target, current - target);
+    }
+    if (change) {
+        execute(std::move(change));
     }
 }
 
@@ -2696,8 +2703,9 @@ void ScoreDocument::addTrack(const QString& presetId) {
     core::Track track = core::Track::fromPreset(*preset);
     track.setName(translated(kContext, kPresetNames, preset->id, preset->name).toStdString());
     const std::size_t at = document_->song().trackCount();
-    execute(std::make_unique<core::InsertTrack>(at, std::move(track)));
-    setTrack(static_cast<int>(at));
+    if (execute(core::insertTrack(document_->song(), at, std::move(track)))) {
+        setTrack(static_cast<int>(at));
+    }
 }
 
 void ScoreDocument::removeTrack(int index) {
@@ -2705,7 +2713,7 @@ void ScoreDocument::removeTrack(int index) {
         index >= static_cast<int>(document_->song().trackCount())) {
         return;
     }
-    execute(std::make_unique<core::RemoveTrack>(static_cast<std::size_t>(index)));
+    execute(core::removeTrack(document_->song(), static_cast<std::size_t>(index)));
 }
 
 void ScoreDocument::undo() {
@@ -3149,12 +3157,10 @@ void ScoreDocument::setTrackName(int track, const QString& name) {
         static_cast<std::size_t>(track) >= document_->song().trackCount()) {
         return;
     }
-    const auto index = static_cast<std::size_t>(track);
-    std::string wanted = name.trimmed().toStdString();
-    if (wanted == document_->song().track(index).name()) {
-        return;
+    if (auto change = core::changeTrackName(document_->song(), static_cast<std::size_t>(track),
+                                            name.trimmed().toStdString())) {
+        execute(std::move(change));
     }
-    execute(std::make_unique<core::SetTrackName>(index, std::move(wanted)));
 }
 
 void ScoreDocument::setTrackProgram(int track, int program) {
@@ -3164,15 +3170,13 @@ void ScoreDocument::setTrackProgram(int track, int program) {
         return;
     }
     const auto index = static_cast<std::size_t>(track);
-    const core::Instrument& instrument = document_->song().track(index).instrument();
-    if (instrument.kind == core::InstrumentKind::Percussion) {
+    if (document_->song().track(index).instrument().kind == core::InstrumentKind::Percussion) {
         emit editFailed(tr("A drum track plays the kit: its sound is the kit's."));
         return;
     }
-    if (program == instrument.midiProgram) {
-        return;
+    if (auto change = core::changeTrackProgram(document_->song(), index, program)) {
+        execute(std::move(change));
     }
-    execute(std::make_unique<core::SetTrackProgram>(index, program));
 }
 
 void ScoreDocument::setTrackMix(int track, double volume, double pan, bool mute, bool solo) {
@@ -3181,15 +3185,14 @@ void ScoreDocument::setTrackMix(int track, double volume, double pan, bool mute,
         !std::isfinite(volume) || !std::isfinite(pan)) {
         return;
     }
-    const auto index = static_cast<std::size_t>(track);
     const core::TrackMix mix{.volume = std::clamp(volume, 0.0, 1.0),
                              .pan = std::clamp(pan, -1.0, 1.0),
                              .mute = mute,
                              .solo = solo};
-    if (mix == document_->song().track(index).mix()) {
-        return;
+    if (auto change =
+            core::changeTrackMix(document_->song(), static_cast<std::size_t>(track), mix)) {
+        execute(std::move(change));
     }
-    execute(std::make_unique<core::SetTrackMix>(index, mix));
 }
 
 void ScoreDocument::setTrackTuning(int track, const QString& tuning, int capo, bool keepFrets) {

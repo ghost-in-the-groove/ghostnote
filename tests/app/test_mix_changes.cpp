@@ -446,3 +446,129 @@ TEST_CASE("mix changes: a dot clicked takes the caret to its change, on the trac
     score.caretToMixChange(changing, 99);
     CHECK(score.caret().measure == change.measure);
 }
+
+TEST_CASE("Mix points: withMovedMix and ScoreDocument point edits are one undo step", "[app]") {
+    SongToEdit song("band.gp");
+    ScoreDocument& score = song.score;
+    REQUIRE(score.song()->trackCount() >= 2);
+    const std::uint64_t layoutsBefore = score.layoutWork().asked;
+
+    // withMovedMix moves atomically and removes any overlapping point at the target.
+    ghostnote::core::Song plain = *score.song();
+    REQUIRE(plain.measureCount() >= 2);
+    const std::vector<MixChange> two{
+        {.measure = 0,
+         .offset = Fraction{0, 1},
+         .parameter = MixParameter::Volume,
+         .value = 0.4,
+         .gradual = false},
+        {.measure = 1,
+         .offset = Fraction{1, 2},
+         .parameter = MixParameter::Volume,
+         .value = 0.9,
+         .gradual = true},
+        {.measure = 0,
+         .offset = Fraction{0, 1},
+         .parameter = MixParameter::Pan,
+         .value = -0.5,
+         .gradual = false},
+    };
+    plain.setMixChanges(0, two);
+    const std::vector<MixChange> moved = ghostnote::app::withMovedMix(
+        plain, 0, MixParameter::Volume, 0, Fraction{0, 1}, 1, Fraction{1, 2}, 0.654, true);
+    REQUIRE(moved.size() == 2);
+    CHECK(moved[0].parameter == MixParameter::Pan);
+    CHECK(moved[1].measure == 1);
+    CHECK(moved[1].offset == Fraction{1, 2});
+    CHECK(moved[1].parameter == MixParameter::Volume);
+    CHECK_THAT(moved[1].value, WithinAbs(0.65, 1e-6));
+    CHECK(moved[1].gradual);
+
+    // Clear track 0 volume/pan changes first if any, then exercise ScoreDocument APIs.
+    while (!changesOf(score, 0).empty()) {
+        const MixChange c = changesOf(score, 0).back();
+        if (c.parameter == MixParameter::Program) {
+            break;
+        }
+        const auto name = ghostnote::core::nameOf(c.parameter);
+        score.removeMixPoint(0, QString::fromUtf8(name.data(), static_cast<int>(name.size())),
+                             static_cast<int>(c.measure), static_cast<int>(c.offset.numerator()),
+                             static_cast<int>(c.offset.denominator()));
+        REQUIRE(song.laidOut());
+    }
+    const std::size_t baselineCount = changesOf(score, 0).size();
+
+    // Add a volume point: 1 undo step, resequences with 0 new layouts.
+    const auto seqBeforeAdd = score.sequence();
+    score.setMixPoint(0, QStringLiteral("volume"), 0, 1, 4, 0.55, false);
+    REQUIRE(song.laidOut());
+    CHECK(score.sequence() != seqBeforeAdd);
+    CHECK(score.layoutWork().asked == layoutsBefore);
+    CHECK(changesOf(score, 0).size() == baselineCount + 1);
+
+    // Repeating an identical setMixPoint is a no-op (adds no undo step).
+    score.setMixPoint(0, QStringLiteral("volume"), 0, 1, 4, 0.55, false);
+    REQUIRE(song.laidOut());
+
+    // Move that point to measure 1 offset 1/2 as gradual: ONE undo step total.
+    score.moveMixPoint(0, QStringLiteral("volume"), 0, 1, 4, 1, 1, 2, 0.25, true);
+    REQUIRE(song.laidOut());
+    CHECK(changesOf(score, 0).size() == baselineCount + 1);
+    bool foundTarget = false;
+    for (const MixChange& c : changesOf(score, 0)) {
+        if (c.parameter == MixParameter::Volume && c.measure == 1 && c.offset == Fraction{1, 2}) {
+            foundTarget = true;
+            CHECK_THAT(c.value, WithinAbs(0.25, 1e-6));
+            CHECK(c.gradual);
+        }
+    }
+    CHECK(foundTarget);
+
+    // Identical moveMixPoint is a no-op.
+    score.moveMixPoint(0, QStringLiteral("volume"), 1, 1, 2, 1, 1, 2, 0.25, true);
+    REQUIRE(song.laidOut());
+
+    // One undo jumps straight back to (0, 1/4, 0.55, sudden).
+    score.undo();
+    REQUIRE(song.laidOut());
+    bool foundOrigin = false;
+    for (const MixChange& c : changesOf(score, 0)) {
+        if (c.parameter == MixParameter::Volume && c.measure == 0 && c.offset == Fraction{1, 4}) {
+            foundOrigin = true;
+            CHECK_THAT(c.value, WithinAbs(0.55, 1e-6));
+            CHECK_FALSE(c.gradual);
+        }
+    }
+    CHECK(foundOrigin);
+
+    // Another undo removes the added point.
+    score.undo();
+    REQUIRE(song.laidOut());
+    CHECK(changesOf(score, 0).size() == baselineCount);
+
+    // Redo restores, then removeMixPoint deletes in 1 step and undo restores.
+    score.redo();
+    REQUIRE(song.laidOut());
+    score.removeMixPoint(0, QStringLiteral("volume"), 0, 1, 4);
+    REQUIRE(song.laidOut());
+    CHECK(changesOf(score, 0).size() == baselineCount);
+    score.undo();
+    REQUIRE(song.laidOut());
+    CHECK(changesOf(score, 0).size() == baselineCount + 1);
+    CHECK(score.layoutWork().asked == layoutsBefore);
+
+    // setCaretTrack switches single shown track or preserves all-tracks view.
+    score.setTrack(0);
+    REQUIRE(song.laidOut());
+    score.setCaretTrack(1);
+    REQUIRE(song.laidOut());
+    CHECK(score.caretTrack() == 1);
+    CHECK(score.track() == 1);
+
+    score.setTrack(ScoreDocument::kAllTracks);
+    REQUIRE(song.laidOut());
+    score.setCaretTrack(0);
+    REQUIRE(song.laidOut());
+    CHECK(score.caretTrack() == 0);
+    CHECK(score.track() == ScoreDocument::kAllTracks);
+}

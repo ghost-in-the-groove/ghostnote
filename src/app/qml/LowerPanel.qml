@@ -331,6 +331,7 @@ Rectangle {
 
                         required property string lane
                         required property string name
+                        required property string kind
                         required property bool shown
                         required property int size
 
@@ -373,6 +374,35 @@ Rectangle {
                                 width: 1
                                 height: parent.height
                                 color: Theme.line
+                            }
+                        }
+                        Loader {
+                            x: Theme.laneHeader
+                            width: parent.width - x
+                            height: parent.height
+                            active: laneRow.shown && laneRow.kind === "mix"
+
+                            sourceComponent: MixLaneView {
+                                id: mixView
+
+                                objectName: "mixLane_" + laneRow.lane
+                                axis: timeAxis
+                                document: root.document
+                                parameter: laneRow.lane
+                                hue: Theme.trackHue(root.document ? root.document.caretTrack : 0)
+                                surface: Theme.surface
+                                lineColour: Theme.line
+                                ink: Theme.ink
+                                font.pixelSize: Theme.fontCaption
+                                activeFocusOnTab: true
+                                Accessible.role: Accessible.Pane
+                                Accessible.name: laneRow.name
+                                onContextMenuRequested: (x, y, onPoint, gradual) => {
+                                    mixContextMenu.targetLane = mixView;
+                                    mixContextMenu.onPoint = onPoint;
+                                    mixContextMenu.gradual = gradual;
+                                    mixContextMenu.popup(mixView, x, y);
+                                }
                             }
                         }
                         // The lower edge, dragged to make the lane taller;
@@ -466,5 +496,39 @@ Rectangle {
         width: 2
         height: laneArea.y + laneArea.height - y
         color: Theme.accent
+    }
+
+    AppMenu {
+        id: mixContextMenu
+
+        property var targetLane: null
+        property bool onPoint: false
+        property bool gradual: false
+
+        AppMenuItem {
+            text: qsTr("Gradual")
+            shown: mixContextMenu.onPoint
+            chosen: mixContextMenu.gradual
+            onTriggered: {
+                if (mixContextMenu.targetLane)
+                    mixContextMenu.targetLane.toggleContextGradual();
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Remove point")
+            shown: mixContextMenu.onPoint
+            onTriggered: {
+                if (mixContextMenu.targetLane)
+                    mixContextMenu.targetLane.removeContextPoint();
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Add point here")
+            shown: !mixContextMenu.onPoint
+            onTriggered: {
+                if (mixContextMenu.targetLane)
+                    mixContextMenu.targetLane.addContextPoint();
+            }
+        }
     }
 }

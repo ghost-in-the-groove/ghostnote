@@ -726,6 +726,23 @@ public:
     /// Puts the caret on the beat that holds change `index` of track `track`'s
     /// mix changes, showing that track when one other track is shown.
     Q_INVOKABLE void caretToMixChange(int track, int index);
+    /// Sets a volume or pan change at `measure` (0-based), `offsetNum`/`offsetDen`
+    /// whole notes into the measure, as one undo step; nothing when unchanged.
+    Q_INVOKABLE void setMixPoint(int track, const QString& parameter, int measure, int offsetNum,
+                                 int offsetDen, double value, bool gradual);
+    /// Atomically moves a volume or pan change from (`fromMeasure`, `fromNum`/`fromDen`)
+    /// to (`toMeasure`, `toNum`/`toDen`) with `value` and `gradual` as one undo step;
+    /// nothing when unchanged.
+    Q_INVOKABLE void moveMixPoint(int track, const QString& parameter, int fromMeasure, int fromNum,
+                                  int fromDen, int toMeasure, int toNum, int toDen, double value,
+                                  bool gradual);
+    /// Removes the volume or pan change at (`measure`, `offsetNum`/`offsetDen`) as
+    /// one undo step; nothing when no such change exists.
+    Q_INVOKABLE void removeMixPoint(int track, const QString& parameter, int measure, int offsetNum,
+                                    int offsetDen);
+    /// Moves the caret to `track`, switching the shown track when viewing a single
+    /// other track and keeping all tracks shown otherwise.
+    Q_INVOKABLE void setCaretTrack(int track);
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     /// Saves the song as a .ghost file (the extension is added when missing)

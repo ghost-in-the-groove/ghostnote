@@ -81,6 +81,10 @@ writes songs.
 
 ### Editing
 
+- Interactive volume and pan automation lanes in the lower panel: click to add
+  points, drag to move them, press `G` or use the context menu for gradual
+  ramps, remove points with `Delete`/`Backspace`, and jump straight from the
+  song panel's mix strips (`ADR-0298`).
 - Keyboard entry of frets, note names, drum hits, durations, tuplets and
   voices; every effect from the note effects palette or its key.
 - Tracks, measures, signatures, tempos, tunings, repeats and sections edited

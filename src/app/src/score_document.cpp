@@ -1534,6 +1534,19 @@ std::optional<core::Tuning> readTuning(const QString& text) {
     return chosen ? chosen : core::Tuning::parse(simplified);
 }
 
+std::optional<core::Fraction> mixOffset(const core::Song& song, int measure, int num, int den) {
+    if (measure < 0 || static_cast<std::size_t>(measure) >= song.measureCount() || num < 0 ||
+        den <= 0) {
+        return std::nullopt;
+    }
+    const core::Fraction offset(num, den);
+    if (offset >=
+        song.measureHeader(static_cast<std::size_t>(measure)).timeSignature.measureLength()) {
+        return std::nullopt;
+    }
+    return offset;
+}
+
 } // namespace
 
 // ---- Reading options (ADR-0256) -----------------------------------------------
@@ -3436,6 +3449,85 @@ void ScoreDocument::caretToMixChange(int track, int index) {
     const core::Track& of = document_->song().track(t);
     caret.beat = beatHolding(of.staff(caret.staff).measure(change.measure).voices[caret.voice],
                              change.offset);
+    placeCaretAt(caret);
+}
+
+void ScoreDocument::setMixPoint(int track, const QString& parameter, int measure, int offsetNum,
+                                int offsetDen, double value, bool gradual) {
+    const std::optional<core::MixParameter> which = laneParameter(parameter);
+    if (!document_ || track < 0 ||
+        static_cast<std::size_t>(track) >= document_->song().trackCount() || !which ||
+        !std::isfinite(value)) {
+        return;
+    }
+    const std::optional<core::Fraction> offset =
+        mixOffset(document_->song(), measure, offsetNum, offsetDen);
+    if (!offset) {
+        return;
+    }
+    execute(core::changeMix(document_->song(), static_cast<std::size_t>(track),
+                            static_cast<std::size_t>(measure), *offset, *which,
+                            mixValue(*which, value), gradual));
+}
+
+void ScoreDocument::moveMixPoint(int track, const QString& parameter, int fromMeasure, int fromNum,
+                                 int fromDen, int toMeasure, int toNum, int toDen, double value,
+                                 bool gradual) {
+    const std::optional<core::MixParameter> which = laneParameter(parameter);
+    if (!document_ || track < 0 ||
+        static_cast<std::size_t>(track) >= document_->song().trackCount() || !which ||
+        !std::isfinite(value)) {
+        return;
+    }
+    const std::optional<core::Fraction> fromOffset =
+        mixOffset(document_->song(), fromMeasure, fromNum, fromDen);
+    const std::optional<core::Fraction> toOffset =
+        mixOffset(document_->song(), toMeasure, toNum, toDen);
+    if (!fromOffset || !toOffset) {
+        return;
+    }
+    changeMix(static_cast<std::size_t>(track),
+              withMovedMix(document_->song(), static_cast<std::size_t>(track), *which,
+                           static_cast<std::size_t>(fromMeasure), *fromOffset,
+                           static_cast<std::size_t>(toMeasure), *toOffset, value, gradual));
+}
+
+void ScoreDocument::removeMixPoint(int track, const QString& parameter, int measure, int offsetNum,
+                                   int offsetDen) {
+    const std::optional<core::MixParameter> which = laneParameter(parameter);
+    if (!document_ || track < 0 ||
+        static_cast<std::size_t>(track) >= document_->song().trackCount() || !which) {
+        return;
+    }
+    const std::optional<core::Fraction> offset =
+        mixOffset(document_->song(), measure, offsetNum, offsetDen);
+    if (!offset) {
+        return;
+    }
+    execute(core::changeMix(document_->song(), static_cast<std::size_t>(track),
+                            static_cast<std::size_t>(measure), *offset, *which, std::nullopt));
+}
+
+void ScoreDocument::setCaretTrack(int track) {
+    if (!document_ || !hasCaret(document_->song()) || track < 0 ||
+        static_cast<std::size_t>(track) >= document_->song().trackCount()) {
+        return;
+    }
+    const auto t = static_cast<std::size_t>(track);
+    if (session_.caret().track == t && (track_ == kAllTracks || track_ == track)) {
+        return;
+    }
+    if (track_ != kAllTracks && track_ != track) {
+        setTrack(track);
+    }
+    core::Caret caret = session_.caret();
+    if (caret.track != t) {
+        core::Caret other;
+        other.track = t;
+        other.measure = caret.measure;
+        other.string = caret.string;
+        caret = other;
+    }
     placeCaretAt(caret);
 }
 

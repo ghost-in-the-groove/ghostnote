@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The lower panel's volume and pan lane view: paints the track's changes as a
+// stepped/ramped curve with interactive points and edits each change as one
+// undo step.
+#pragma once
+
+#include <ghostnote/core/fraction.hpp>
+#include <ghostnote/core/song.hpp>
+
+#include "lower_panel.hpp"
+#include "mix_lane.hpp"
+#include <QColor>
+#include <QFont>
+#include <QPointF>
+#include <QPointer>
+#include <QQuickPaintedItem>
+#include <QString>
+#include <QtQmlIntegration>
+
+#include <cstddef>
+#include <optional>
+
+class QHoverEvent;
+class QKeyEvent;
+class QMouseEvent;
+class QPainter;
+
+namespace ghostnote::app {
+
+class ScoreDocument;
+
+/// Painted interactive volume or pan lane in the lower panel. Reads
+/// `document->song()` for immediate feedback on edits, `axis->sequence()` for
+/// played-measure timing, and `document->caretTrack()` for the track shown.
+class MixLaneView : public QQuickPaintedItem {
+    Q_OBJECT
+    QML_NAMED_ELEMENT(MixLaneView)
+    Q_PROPERTY(ghostnote::app::TimeAxis* axis READ axis WRITE setAxis NOTIFY axisChanged)
+    Q_PROPERTY(ghostnote::app::ScoreDocument* document READ document WRITE setDocument NOTIFY
+                   documentChanged)
+    Q_PROPERTY(QString parameter READ parameter WRITE setParameter NOTIFY parameterChanged)
+    Q_PROPERTY(QColor hue READ hue WRITE setHue NOTIFY coloursChanged)
+    Q_PROPERTY(QColor surface READ surface WRITE setSurface NOTIFY coloursChanged)
+    Q_PROPERTY(QColor lineColour READ lineColour WRITE setLineColour NOTIFY coloursChanged)
+    Q_PROPERTY(QColor ink READ ink WRITE setInk NOTIFY coloursChanged)
+    Q_PROPERTY(QFont font READ font WRITE setFont NOTIFY coloursChanged)
+    Q_PROPERTY(int paints READ paints NOTIFY painted)
+    Q_PROPERTY(bool dragging READ dragging NOTIFY draggingChanged)
+
+public:
+    explicit MixLaneView(QQuickItem* parent = nullptr);
+
+    [[nodiscard]] TimeAxis* axis() const { return axis_; }
+    void setAxis(TimeAxis* axis);
+    [[nodiscard]] ScoreDocument* document() const { return document_; }
+    void setDocument(ScoreDocument* document);
+    [[nodiscard]] QString parameter() const { return parameter_; }
+    void setParameter(const QString& parameter);
+    [[nodiscard]] QColor hue() const { return hue_; }
+    void setHue(const QColor& colour);
+    [[nodiscard]] QColor surface() const { return surface_; }
+    void setSurface(const QColor& colour);
+    [[nodiscard]] QColor lineColour() const { return lineColour_; }
+    void setLineColour(const QColor& colour);
+    [[nodiscard]] QColor ink() const { return ink_; }
+    void setInk(const QColor& colour);
+    [[nodiscard]] QFont font() const { return font_; }
+    void setFont(const QFont& font);
+    [[nodiscard]] bool dragging() const noexcept { return dragging_; }
+    [[nodiscard]] static int paints();
+
+    void paint(QPainter* painter) override;
+
+    Q_INVOKABLE void toggleContextGradual();
+    Q_INVOKABLE void removeContextPoint();
+    Q_INVOKABLE void addContextPoint();
+
+signals:
+    void axisChanged();
+    void documentChanged();
+    void parameterChanged();
+    void coloursChanged();
+    void painted();
+    void draggingChanged();
+    void contextMenuRequested(qreal x, qreal y, bool onPoint, bool gradual);
+
+protected:
+    void geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) override;
+    void itemChange(ItemChange change, const ItemChangeData& value) override;
+    void hoverEnterEvent(QHoverEvent* event) override;
+    void hoverMoveEvent(QHoverEvent* event) override;
+    void hoverLeaveEvent(QHoverEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    void mouseUngrabEvent() override;
+    void keyPressEvent(QKeyEvent* event) override;
+
+private:
+    struct PointRef {
+        std::size_t measure = 0;
+        core::Fraction offset{};
+        std::optional<std::size_t> pass;
+        friend bool operator==(const PointRef&, const PointRef&) = default;
+    };
+
+    [[nodiscard]] TimeWindow timeWindow() const noexcept;
+    [[nodiscard]] int currentTrack() const noexcept;
+    [[nodiscard]] std::optional<core::MixParameter> resolvedParameter() const;
+    [[nodiscard]] bool hasSongAndSequence() const noexcept;
+    [[nodiscard]] bool isPointSelected(const MixLanePoint& point) const noexcept;
+    [[nodiscard]] std::optional<std::size_t> selectedPointIndex() const noexcept;
+    [[nodiscard]] QString formatValue(core::MixParameter parameter, double value) const;
+
+    void invalidateGeometry();
+    void ensureGeometry() const;
+    void syncSelectionWithSong();
+    void updateHover();
+    void setDragging(bool dragging);
+    void cancelDrag();
+    void openContextAt(double x, double y);
+
+    void drawPanCentre(QPainter* painter) const;
+    void drawAreaFill(QPainter* painter, core::MixParameter parameter) const;
+    void drawCurve(QPainter* painter) const;
+    void drawPoints(QPainter* painter) const;
+    void drawValuePill(QPainter* painter, core::MixParameter parameter) const;
+
+    QPointer<TimeAxis> axis_;
+    QPointer<ScoreDocument> document_;
+    QString parameter_;
+    QColor hue_{Qt::cyan};
+    QColor surface_{Qt::white};
+    QColor lineColour_{Qt::gray};
+    QColor ink_{Qt::black};
+    QFont font_;
+
+    int lastCaretTrack_ = -1;
+    mutable MixLaneGeometry geometry_;
+    mutable bool geometryDirty_ = true;
+
+    bool hovering_ = false;
+    QPointF hoverPos_{};
+    std::optional<std::size_t> hoveredIndex_;
+    std::optional<PointRef> selected_;
+
+    bool dragging_ = false;
+    MixLaneDrag drag_{};
+    double dragOriginalValue_ = 0.0;
+
+    std::optional<PointRef> contextPoint_;
+    std::optional<MixLanePlace> contextPlace_;
+    double contextValue_ = 0.0;
+};
+
+} // namespace ghostnote::app

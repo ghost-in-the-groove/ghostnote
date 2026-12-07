@@ -776,7 +776,7 @@ limits.
       as the score does and never moving by itself otherwise; lanes stacked
       under it, each named, shown or hidden and resized, kept as they were; in a
       short window it gives way to the score (ADR-0265)
-- [ ] Volume and pan in the lower panel: the caret's track's changes (ADR-0191)
+- [x] Volume and pan in the lower panel: the caret's track's changes (ADR-0191)
       as lines over the measures; a click adds a point, a drag moves it, a key
       or the context menu removes it, a gradual change is drawn as a ramp; each
       edit one undo step, heard at once; the song panel keeps its faders, and

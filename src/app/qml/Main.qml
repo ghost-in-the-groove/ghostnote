@@ -1934,6 +1934,8 @@ ApplicationWindow {
                     }
                     // The lower panel's view and lanes (ADR-0265).
                     AppMenu {
+                        id: lowerPanelMenu
+
                         objectName: "lowerPanelMenu"
                         title: qsTr("Lower panel")
 
@@ -1956,33 +1958,24 @@ ApplicationWindow {
                             onTriggered: window.lowerPanel().axis.showWholeSong()
                         }
                         AppMenuSeparator {}
-                        AppMenuItem {
-                            command: "panel.laneNotes"
-                            text: qsTr("Notes")
-                            enabled: window.hasScore
-                            chosen: lowerLanes.shownLanes.includes("notes")
-                            onTriggered: window.toggleLane("notes")
-                        }
-                        AppMenuItem {
-                            command: "panel.laneDynamics"
-                            text: qsTr("Dynamics")
-                            enabled: window.hasScore
-                            chosen: lowerLanes.shownLanes.includes("dynamics")
-                            onTriggered: window.toggleLane("dynamics")
-                        }
-                        AppMenuItem {
-                            command: "panel.laneVolume"
-                            text: qsTr("Volume")
-                            enabled: window.hasScore
-                            chosen: lowerLanes.shownLanes.includes("volume")
-                            onTriggered: window.toggleLane("volume")
-                        }
-                        AppMenuItem {
-                            command: "panel.lanePan"
-                            text: qsTr("Pan")
-                            enabled: window.hasScore
-                            chosen: lowerLanes.shownLanes.includes("pan")
-                            onTriggered: window.toggleLane("pan")
+                        Instantiator {
+                            model: lowerLanes
+
+                            delegate: AppMenuItem {
+                                required property string lane
+                                required property string name
+                                required property string commandSuffix
+                                required property bool shown
+
+                                command: "panel.lane" + commandSuffix
+                                text: name
+                                enabled: window.hasScore
+                                chosen: shown
+                                onTriggered: window.toggleLane(lane)
+                            }
+                            onObjectAdded: (index, object) => lowerPanelMenu.insertItem(index + 4,
+                                                                                        object)
+                            onObjectRemoved: (index, object) => lowerPanelMenu.removeItem(object)
                         }
                     }
                     AppMenuSeparator {}
@@ -2765,7 +2758,16 @@ ApplicationWindow {
                     width: fullWidth
                     document: score
                     onCloseRequested: window.showSongPane = false
-                    onMixRequested: scoreView.openMixPopupAtCaret()
+                    onMixLaneRequested: (track, parameter, measure) => {
+                        score.setCaretTrack(track);
+                        lowerLanes.show(parameter, true);
+                        lowerPanelState.open = true;
+                        if (measure >= 0 && lowerPanelState.shown) {
+                            const panel = window.lowerPanel();
+                            if (panel)
+                                Qt.callLater(() => panel.axis.showMeasure(measure));
+                        }
+                    }
                 }
             }
 

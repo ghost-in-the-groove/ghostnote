@@ -64,6 +64,15 @@ struct BeatTime {
                                                         core::MixParameter parameter,
                                                         const BeatTime& time);
 
+/// Track `track`'s changes with `parameter` moved atomically from
+/// (`fromMeasure`, `fromOffset`) to (`toMeasure`, `toOffset`) with `value`
+/// (rounded via mixValue()) and `gradual`: removes (`fromMeasure`,
+/// `fromOffset`) and inserts/replaces (`toMeasure`, `toOffset`), in order.
+[[nodiscard]] std::vector<core::MixChange>
+withMovedMix(const core::Song& song, std::size_t track, core::MixParameter parameter,
+             std::size_t fromMeasure, const core::Fraction& fromOffset, std::size_t toMeasure,
+             const core::Fraction& toOffset, double value, bool gradual);
+
 /// Track `track`'s changes with its sound from the beat of `time` on set to
 /// General MIDI program `program` (ADR-0208): the beat's sound change keeps
 /// its place, a beat without one gets one at its start. When the program is

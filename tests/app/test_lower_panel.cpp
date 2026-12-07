@@ -335,6 +335,19 @@ TEST_CASE("Lower panel: the lanes, named, shown or hidden and resized, come back
     CHECK(lanes.data(lanes.index(2), LowerLanes::ShownRole).toBool());
     CHECK(lanes.data(lanes.index(2), LowerLanes::SizeRole).toInt() == 90);
     CHECK(lanes.data(lanes.index(2), LowerLanes::NameRole).toString() == LowerLanes::tr("Volume"));
+    CHECK(lanes.data(lanes.index(0), LowerLanes::CommandSuffixRole).toString() ==
+          QStringLiteral("Notes"));
+    CHECK(lanes.data(lanes.index(1), LowerLanes::CommandSuffixRole).toString() ==
+          QStringLiteral("Dynamics"));
+    CHECK(lanes.data(lanes.index(2), LowerLanes::CommandSuffixRole).toString() ==
+          QStringLiteral("Volume"));
+    CHECK(lanes.data(lanes.index(3), LowerLanes::CommandSuffixRole).toString() ==
+          QStringLiteral("Pan"));
+    CHECK(lanes.data(lanes.index(0), LowerLanes::KindRole).toString() == QStringLiteral("notes"));
+    CHECK(lanes.data(lanes.index(1), LowerLanes::KindRole).toString() ==
+          QStringLiteral("dynamics"));
+    CHECK(lanes.data(lanes.index(2), LowerLanes::KindRole).toString() == QStringLiteral("mix"));
+    CHECK(lanes.data(lanes.index(3), LowerLanes::KindRole).toString() == QStringLiteral("mix"));
 
     // Kept as one text, read back as it was.
     LowerLanes next;

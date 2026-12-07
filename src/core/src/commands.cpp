@@ -301,9 +301,7 @@ void SetTrackMix::swapWith(Song& song) {
 }
 
 void SetMixChanges::swapWith(Song& song) {
-    std::vector<MixChange> previous = song.track(track_).mixChanges();
-    song.setMixChanges(track_, std::move(changes_)); // sorts them, or throws untouched
-    changes_ = std::move(previous);
+    song.swapMixChanges(track_, changes_);
     const auto sound = [](const MixChange& change) {
         return change.parameter == MixParameter::Program;
     };

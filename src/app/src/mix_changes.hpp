@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A track's volume and pan changing during the song (ADR-0191) as the app shows
-// and edits them (ADR-0193): the value at a place, the change a beat holds, the
-// lists of changes an edit at a beat makes, and the song panel's lanes.
+// and edits them (ADR-0193): the change a beat holds, the lists of changes an
+// edit at a beat makes, and the song panel's lanes. What the changes are at a
+// place is core's (core/mix_changes.hpp).
 #pragma once
 
 #include <ghostnote/core/entry.hpp>
@@ -42,15 +43,6 @@ struct BeatTime {
 [[nodiscard]] std::optional<std::size_t> mixChangeIn(const core::Song& song, std::size_t track,
                                                      core::MixParameter parameter,
                                                      const BeatTime& time);
-
-/// The value of `parameter` of track `track` `offset` whole notes into
-/// `measure`: the last change's at or before it, moving in a straight line in
-/// the score's time after a gradual change to the next change's value, and
-/// the track's mix (for the program, its instrument's) before the first
-/// change.
-[[nodiscard]] double mixValueAt(const core::Song& song, std::size_t track,
-                                core::MixParameter parameter, std::size_t measure,
-                                const core::Fraction& offset);
 
 /// `value` in `parameter`'s range (volume 0 to 1, pan -1 to 1), rounded to
 /// hundredths, as a fader sets it.
@@ -93,8 +85,5 @@ struct BeatTime {
 /// "pan"); nothing for another name. The app does not edit program changes
 /// (ADR-0208) as lanes.
 [[nodiscard]] std::optional<core::MixParameter> laneParameter(const QString& name);
-
-/// Whether `track` has volume or pan changes, which mixLanes() draws.
-[[nodiscard]] bool hasMixLane(const core::Track& track);
 
 } // namespace ghostnote::app

@@ -16,6 +16,7 @@
 #include "import_budget.hpp"
 #include "key_index.hpp"
 #include "midi_shared.hpp"
+#include "mix_settling.hpp"
 #include "parallel.hpp"
 #include "song_invariants.hpp"
 #include "warnings.hpp"
@@ -2127,58 +2128,41 @@ private:
                Fraction(static_cast<std::int64_t>(std::llround(clamped * kSteps)), kSteps);
     }
 
-    /// Each track's volume and pan automations after the start (ADR-0191), at
-    /// a bar and a position inside it as tempo automations are; a linear one
-    /// moves to the next one's value, as a linear tempo does (ADR-0082). One
-    /// at the very start sets the fader (mixOf()), and is a gradual change
-    /// there as well when it is linear.
+    /// Each track's volume and pan automations (ADR-0191), at a bar and a
+    /// position inside it as tempo automations are; a linear one moves to the
+    /// next one's value, as a linear tempo does (ADR-0082). One at the very
+    /// start sets the fader, and is a gradual change there as well when it is
+    /// linear. Core settles the track's list (detail::settleMix()).
     void readMixChanges(Song& song) {
         std::size_t index = 0;
         for (const pugi::xml_node track : root_.child("Tracks").children("Track")) {
             const pugi::xml_node strip = channelStrip(track);
             const BypassedMix bypassed(textOf(strip.child("ByPassedAutomations")));
             std::vector<core::MixChange> changes;
-            detail::KeyIndex changeIndex;
             for (const pugi::xml_node automation :
                  strip.child("Automations").children("Automation")) {
                 const std::optional<core::MixParameter> parameter =
                     mixParameterOf(automation, bypassed);
                 const double value = automation.child("Value").text().as_double(std::nan(""));
                 const bool gradual = automation.child("Linear").text().as_bool(false);
-                if (!parameter || !std::isfinite(value) || (atStart(automation) && !gradual)) {
+                if (!parameter || !std::isfinite(value)) {
                     continue;
                 }
                 const std::optional<Place> place = placeOf(automation, song);
                 if (!place) {
                     continue;
                 }
-                const std::size_t m = place->measure;
-                const Fraction offset = place->offset;
-                const core::MixChange change{.measure = m,
-                                             .offset = offset,
-                                             .parameter = *parameter,
-                                             .value = mixValueOf(*parameter, value),
-                                             .gradual = gradual};
-                // One change of a parameter at a place: the last one written.
-                const std::size_t found = changeIndex.find(
-                    changes.size(), [&] { return detail::hashMixKey(m, offset, *parameter); },
-                    [&](std::size_t i) {
-                        const core::MixChange& other = changes[i];
-                        return other.measure == m && other.offset == offset &&
-                               other.parameter == *parameter;
-                    });
-                if (found != detail::KeyIndex::kNotFound) {
-                    changes[found] = change;
-                } else {
-                    changes.push_back(change);
-                    changeIndex.record(changes.size(), [&](std::size_t i) {
-                        const core::MixChange& c = changes[i];
-                        return detail::hashMixKey(c.measure, c.offset, c.parameter);
-                    });
-                }
+                changes.push_back({.measure = place->measure,
+                                   .offset = place->offset,
+                                   .parameter = *parameter,
+                                   .value = mixValueOf(*parameter, value),
+                                   .gradual = gradual});
             }
-            addSoundChanges(track, song, index, changes);
-            song.setMixChanges(index++, std::move(changes));
+            addSoundChanges(track, song, changes);
+            // Of several at a place the last written counts; a volume or pan
+            // that repeats the one in force stays (ADR-0194).
+            detail::settleMix(song, index++, changes, warnings_,
+                              core::MixSettling{.keepRepeatedLevels = true});
         }
     }
 
@@ -2212,12 +2196,11 @@ private:
         return Place{.measure = m, .offset = Fraction()};
     }
 
-    /// Track `index`'s sound changes (ADR-0208): a Sound automation after the
-    /// start names one of the track's sounds by "path;name;role", and the
-    /// track plays that sound's MIDI program from there. One that keeps the
-    /// program is none; the last one at a place wins; a drum track plays its
-    /// kit.
-    void addSoundChanges(pugi::xml_node track, const Song& song, std::size_t index,
+    /// A track's sound changes (ADR-0208), added to `changes` as written: a
+    /// Sound automation after the start names one of the track's sounds by
+    /// "path;name;role", and the track plays that sound's MIDI program from
+    /// there.
+    void addSoundChanges(pugi::xml_node track, const Song& song,
                          std::vector<core::MixChange>& changes) {
         std::vector<std::pair<std::string, int>> sounds; // by "path;name;role"
         detail::KeyIndex soundIndex;
@@ -2235,7 +2218,6 @@ private:
                                   [&](std::size_t i) { return detail::hashText(sounds[i].first); });
             }
         }
-        std::vector<core::MixChange> found;
         for (const pugi::xml_node automation : track.child("Automations").children("Automation")) {
             if (trimmed(textOf(automation.child("Type"))) != "Sound" || atStart(automation)) {
                 continue;
@@ -2248,30 +2230,11 @@ private:
             if (sound == detail::KeyIndex::kNotFound || !place) {
                 continue;
             }
-            found.push_back({.measure = place->measure,
-                             .offset = place->offset,
-                             .parameter = core::MixParameter::Program,
-                             .value = static_cast<double>(sounds[sound].second)});
-        }
-        std::ranges::stable_sort(found, [](const core::MixChange& a, const core::MixChange& b) {
-            return std::tie(a.measure, a.offset) < std::tie(b.measure, b.offset);
-        });
-        const core::Track& of = song.track(index);
-        int program = of.instrument().midiProgram;
-        for (std::size_t i = 0; i < found.size(); ++i) {
-            const core::MixChange& change = found[i];
-            if (i + 1 < found.size() && found[i + 1].measure == change.measure &&
-                found[i + 1].offset == change.offset) {
-                continue; // a later one at the same place wins
-            }
-            if (of.instrument().kind == InstrumentKind::Percussion) {
-                warnings_.add(of.name(), "instrument changes dropped", change.measure);
-                continue;
-            }
-            if (static_cast<int>(change.value) != program) {
-                program = static_cast<int>(change.value);
-                changes.push_back(change);
-            }
+            changes.push_back({.measure = place->measure,
+                               .offset = place->offset,
+                               .parameter = core::MixParameter::Program,
+                               .value = static_cast<double>(sounds[sound].second),
+                               .gradual = false});
         }
     }
 

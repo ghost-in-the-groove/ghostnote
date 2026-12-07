@@ -8,6 +8,7 @@
 #include "archive.hpp"
 #include "chord_pool.hpp"
 #include "import_budget.hpp"
+#include "mix_settling.hpp"
 #include "musicxml_parts.hpp"
 #include "musicxml_shared.hpp"
 #include "parallel.hpp"
@@ -1162,22 +1163,9 @@ public:
         return track;
     }
 
-    /// The track's mix changes (ADR-0191, ADR-0208) in a song of
-    /// `measureCount` measures: one that leaves the value in force as it was
-    /// is no change.
-    [[nodiscard]] std::vector<MixChange> takeMixChanges(std::size_t measureCount) {
-        std::vector<MixChange> changes;
-        std::array<double, 3> inForce{mix_.volume, mix_.pan,
-                                      static_cast<double>(layout_.instrument.midiProgram)};
-        for (const MixChange& change : mixChanges_) {
-            double& value = inForce[std::to_underlying(change.parameter)];
-            if (change.measure < measureCount && change.value != value) {
-                changes.push_back(change);
-                value = change.value;
-            }
-        }
-        return changes;
-    }
+    /// The track's mix changes (ADR-0191, ADR-0208) as the part gives them,
+    /// in the order read: core settles them (detail::settleMix()).
+    [[nodiscard]] const std::vector<MixChange>& mixChanges() const noexcept { return mixChanges_; }
 
     /// Measures per staff, in order; fewer than the song's when the part is short.
     [[nodiscard]] std::vector<std::vector<Measure>>& measures() noexcept { return measures_; }
@@ -1821,48 +1809,18 @@ private:
         }
     }
 
-    /// The mix marks of measure `index` into the track's mix changes: at the
-    /// very start they set its mix and its instrument's program; at or past
-    /// the end of the measure they are at the start of the next; of several at
-    /// one place the last counts. A drum part plays its kit, whatever program
-    /// it names.
+    /// The mix marks of measure `index` into the track's mix changes, in the
+    /// order read: one at or past the end of the measure is at the start of
+    /// the next.
     void placeMix(std::size_t index, const Fraction& measureLength) {
         std::ranges::stable_sort(mixMarks_, std::less<>{}, &MixMark::onset);
-        const bool drums = layout_.instrument.kind == InstrumentKind::Percussion;
         for (const MixMark& mark : mixMarks_) {
             const bool next = mark.onset >= measureLength;
-            const MixChange change{.measure = next ? index + 1 : index,
-                                   .offset = next ? Fraction(0) : mark.onset,
-                                   .parameter = mark.parameter,
-                                   .value = mark.value};
-            const bool atStart = change.measure == 0 && change.offset.isZero();
-            if (drums && mark.parameter == MixParameter::Program) {
-                if (!atStart && static_cast<int>(mark.value) != layout_.instrument.midiProgram) {
-                    warn("instrument changes dropped", change.measure);
-                }
-                continue;
-            }
-            if (atStart) {
-                if (mark.parameter != MixParameter::Program) {
-                    (mark.parameter == MixParameter::Volume ? mix_.volume : mix_.pan) = mark.value;
-                } else {
-                    layout_.instrument.midiProgram = static_cast<int>(mark.value);
-                }
-                continue;
-            }
-            // The changes are in order of place, so one at this place is among
-            // the last.
-            auto same = mixChanges_.rbegin();
-            while (same != mixChanges_.rend() && same->measure == change.measure &&
-                   same->offset == change.offset && same->parameter != change.parameter) {
-                ++same;
-            }
-            if (same != mixChanges_.rend() && same->measure == change.measure &&
-                same->offset == change.offset) {
-                same->value = change.value;
-            } else {
-                mixChanges_.push_back(change);
-            }
+            mixChanges_.push_back(MixChange{.measure = next ? index + 1 : index,
+                                            .offset = next ? Fraction(0) : mark.onset,
+                                            .parameter = mark.parameter,
+                                            .value = mark.value,
+                                            .gradual = false});
         }
     }
 
@@ -3191,8 +3149,8 @@ private:
     ScoreState& score_;                    // written by the first part only
     Warnings& warnings_;
     detail::SharedBudget::Local budget_;
-    TrackMix mix_;                        // at the start, from the part list and sounds
-    std::vector<MixChange> mixChanges_{}; // in order of place (ADR-0191)
+    TrackMix mix_;                        // at the start, from the part list
+    std::vector<MixChange> mixChanges_{}; // as read, measure by measure (ADR-0191)
     std::int64_t divisions_ = 1;
     Fraction oneDivision_{1, 4};
     KeySignature concertKey_{};
@@ -3416,7 +3374,7 @@ std::optional<Imported> importScore(pugi::xml_node score, const PartSource& part
                 song.track(track).staff(staff).measure(m) = std::move(measures[staff][m]);
             }
         }
-        song.setMixChanges(track, reader->takeMixChanges(song.measureCount()));
+        detail::settleMix(song, track, reader->mixChanges(), merged);
     }
     detail::validateImportedSong(song, "MusicXML");
     return Imported(ImportResult{.song = std::move(song), .warnings = merged.lines()});

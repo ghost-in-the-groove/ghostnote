@@ -9,6 +9,7 @@
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/retune.hpp>
 #include <ghostnote/core/transpose.hpp>
@@ -1477,7 +1478,7 @@ QVariantList ScoreDocument::tracks() const {
                         {QStringLiteral("tuning"), tuning.value(QStringLiteral("notes"))},
                         {QStringLiteral("tuningPreset"), tuning.value(QStringLiteral("preset"))},
                         {QStringLiteral("capo"), tuning.value(QStringLiteral("capo"))}};
-        if (hasMixLane(track)) {
+        if (core::hasLevelChanges(track)) {
             row.insert(QStringLiteral("mixLane"), mixLanes(*states_.song(), t));
         }
         list.append(row);
@@ -3317,8 +3318,8 @@ QVariantMap ScoreDocument::caretMix() const {
         mix.insert(qstring(core::nameOf(parameter)),
                    QVariantMap{{QStringLiteral("value"),
                                 change != nullptr ? change->value
-                                                  : mixValueAt(song, caret.track, parameter,
-                                                               time->measure, time->from)},
+                                                  : core::mixValueAt(song, caret.track, parameter,
+                                                                     time->measure, time->from)},
                                {QStringLiteral("here"), change != nullptr},
                                {QStringLiteral("gradual"), change != nullptr && change->gradual}});
     }
@@ -3328,8 +3329,9 @@ QVariantMap ScoreDocument::caretMix() const {
         mixChangeIn(song, caret.track, core::MixParameter::Program, *time);
     int program = -1;
     if (track.instrument().kind != core::InstrumentKind::Percussion) {
-        program = here ? static_cast<int>(track.mixChanges()[*here].value)
-                       : static_cast<int>(mixValueAt(song, caret.track, core::MixParameter::Program,
+        program =
+            here ? static_cast<int>(track.mixChanges()[*here].value)
+                 : static_cast<int>(core::mixValueAt(song, caret.track, core::MixParameter::Program,
                                                      time->measure, time->from));
     }
     mix.insert(QStringLiteral("program"),

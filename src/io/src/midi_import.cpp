@@ -8,6 +8,7 @@
 #include "import_budget.hpp"
 #include "key_index.hpp"
 #include "midi_shared.hpp"
+#include "mix_settling.hpp"
 #include "parallel.hpp"
 #include "smf.hpp"
 #include "song_invariants.hpp"
@@ -1866,17 +1867,12 @@ core::Track trackFor(const Source& source) {
 }
 
 // A source's volume, pan and program set after its first note, where they
-// happen in the measures of `track`, the track made of it (ADR-0191,
-// ADR-0208): of several at one place the last counts, and one that leaves the
-// value as it was is no change. Past the song's end, they change nothing. A
-// drum track's programs are dropped.
-std::vector<core::MixChange> mixChangesOf(const Source& source, const core::Track& track,
-                                          const std::vector<MeasureInfo>& measures, int division,
-                                          Warnings& warnings) {
+// happen in the measures (ADR-0191, ADR-0208), in the order sent: core settles
+// them (detail::settleMix()). Before the first measure they change nothing.
+std::vector<core::MixChange> mixChangesOf(const Source& source,
+                                          const std::vector<MeasureInfo>& measures, int division) {
     std::vector<core::MixChange> changes;
-    std::array<double, 3> now{track.mix().volume, track.mix().pan,
-                              static_cast<double>(track.instrument().midiProgram)};
-    const bool drums = track.instrument().kind == core::InstrumentKind::Percussion;
+    changes.reserve(source.mix.size());
     for (const MixControl& control : source.mix) {
         const Fraction at(control.tick, 4 * std::int64_t{division});
         const auto after = std::ranges::upper_bound(measures, at, {}, &MeasureInfo::start);
@@ -1884,29 +1880,11 @@ std::vector<core::MixChange> mixChangesOf(const Source& source, const core::Trac
             continue;
         }
         const auto m = static_cast<std::size_t>(std::distance(measures.begin(), after) - 1);
-        const Fraction offset = at - measures[m].start;
-        if (offset >= measures[m].length()) {
-            continue;
-        }
-        if (drums && control.parameter == core::MixParameter::Program) {
-            warnings.add(track.name(), "program changes dropped", m);
-            continue;
-        }
-        const double value = mixValueOf(control.parameter, control.value);
-        double& inForce = now[std::to_underlying(control.parameter)];
-        // The changes at this place are the last ones made.
-        auto same = changes.rbegin();
-        while (same != changes.rend() && same->measure == m && same->offset == offset &&
-               same->parameter != control.parameter) {
-            ++same;
-        }
-        if (same != changes.rend() && same->measure == m && same->offset == offset) {
-            same->value = value;
-        } else if (value != inForce) {
-            changes.push_back(
-                {.measure = m, .offset = offset, .parameter = control.parameter, .value = value});
-        }
-        inForce = value;
+        changes.push_back({.measure = m,
+                           .offset = at - measures[m].start,
+                           .parameter = control.parameter,
+                           .value = mixValueOf(control.parameter, control.value),
+                           .gradual = false});
     }
     return changes;
 }
@@ -2201,8 +2179,8 @@ std::expected<ImportResult, FormatError> importParsed(const MidiFile& file, Warn
     }
     for (std::size_t i = 0; i < sources; ++i) {
         if (!gathered.sources[i].mix.empty() && !measures.empty()) {
-            song.setMixChanges(i, mixChangesOf(gathered.sources[i], song.track(i), measures,
-                                               file.division, warnings));
+            detail::settleMix(song, i, mixChangesOf(gathered.sources[i], measures, file.division),
+                              warnings);
         }
     }
     detail::validateImportedSong(song, "MIDI");

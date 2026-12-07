@@ -66,7 +66,10 @@ writes songs.
   and an overdriven one for the chorus: notes struck after the change play
   the new sound while those before ring on. Guitar Pro, MIDI and MusicXML
   files keep theirs. The score names the new sound where it starts; Sound >
-  Sound from here sets one at the caret.
+  Sound from here sets one at the caret. Every format's volume, pan and sound
+  changes are read by one rule: one on the first beat is the track's own, one
+  that changes nothing is dropped, and a drum kit says only the sound changes
+  it cannot play.
 - A metronome with count-in, an A-B loop, speeds from 25 to 200 %, and a tuner
   that listens to the microphone.
 - `ghostnote-cli render-audio` exports a song as audio: WAV of 16 or 24 bits,

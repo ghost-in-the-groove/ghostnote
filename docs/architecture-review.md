@@ -83,7 +83,10 @@ together.
 - Each other candidate when what its section names comes, written in
   `docs/roadmap.md` as the first step of that task: 3 and 4, folded into one,
   and 6 with volume and pan in the lower panel (the first task that touches
-  mix changes). 5 is done, before LAYOUT-3: `layoutView()` and
+  mix changes). 3 and 4 (with 28) are done: core answers the questions of a
+  track's mix changes and settles what the importers read by one rule, the three
+  accidental differences decided as that rule (ADR-0297). 5 is done, before
+  LAYOUT-3: `layoutView()` and
   `ViewLayout::layout()` take the song's layout settings and a
   `ViewOptions`, and the app's view, its PDF export, `render` and
   `edit lock-breaks` lay out through them (ADR-0243); `lock-breaks` did lay
@@ -1554,7 +1557,7 @@ and an extension (ADR-0251) stays.
 
 ## 28. A track's mix changes in core: candidates 3 and 4, counted again
 
-**Strength:** Strong · **Dependencies:** in-process · **Status:** planned, the
+**Strength:** Strong · **Dependencies:** in-process · **Status:** done (ADR-0297), the
 first step of "Volume and pan in the lower panel" (`docs/roadmap.md`)
 
 **Problem.** The raw vector is now used in 18 files, 45 times, against 16 and

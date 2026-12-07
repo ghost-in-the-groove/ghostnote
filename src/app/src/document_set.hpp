@@ -100,9 +100,9 @@ public:
     Q_INVOKABLE QVariantList recoverable();
     /// Opens a copy recoverable() offered in a song of its own, shown, as the
     /// song it was (ScoreDocument::recover()).
-    Q_INVOKABLE void recover(const QString& file);
+    Q_INVOKABLE bool recover(const QString& file);
     /// Removes a copy recoverable() offered.
-    Q_INVOKABLE void discardRecovery(const QString& file);
+    Q_INVOKABLE bool discardRecovery(const QString& file);
     /// Closes song `index` as it is, unsaved changes and all: the window asks
     /// first. Its recovery copy goes with it. The song after it is shown when
     /// it was (the one before, for the last), and closing the only song leaves
@@ -125,6 +125,7 @@ signals:
     void countChanged();
     void unsavedChanged();
     void recoveryFolderChanged();
+    void recoveryFinished(const QString& file, bool recovered);
     /// Something a song could not do, with the reason to show: a file that
     /// did not open ("missing.gp: The file could not be read."), its song
     /// closed again, or a score that could not be laid out.
@@ -155,6 +156,7 @@ private:
     std::vector<Entry> entries_; ///< in the order of the tabs, never empty
     std::size_t current_ = 0;
     QString recoveryFolder_;
+    std::shared_ptr<RecoveryStore> recoveryListing_;
     std::shared_ptr<core::Clipboard> clipboard_ = std::make_shared<core::Clipboard>();
     bool unsaved_ = false;  ///< unsaved() as last told
     bool relaying_ = false; ///< telling the songs that the clipboard changed

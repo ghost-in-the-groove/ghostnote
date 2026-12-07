@@ -791,6 +791,7 @@ void ScoreDocument::openText(const QString& text) {
 }
 
 void ScoreDocument::load(const QUrl& file, std::optional<RecoveryStore::Copy> recovered) {
+    const QString recoveryFile = recovered ? recovered->file : QString();
     status_ = Status::Loading;
     errorMessage_.clear();
     emit statusChanged();
@@ -801,6 +802,9 @@ void ScoreDocument::load(const QUrl& file, std::optional<RecoveryStore::Copy> re
         [this, recovered = std::move(recovered)](const ScoreLayout& result) {
             if (!result.error.isEmpty()) {
                 fail(result.error);
+                if (recovered) {
+                    emit recoveryFinished(recovered->file, false);
+                }
                 return;
             }
             if (!recovered) {
@@ -821,8 +825,14 @@ void ScoreDocument::load(const QUrl& file, std::optional<RecoveryStore::Copy> re
             recoveredFrom_ = recovered->file;
             emit historyChanged();
             writeRecovery();
+            emit recoveryFinished(recovered->file, true);
         },
-        [this](std::exception_ptr error) { fail(workerError(error)); });
+        [this, recoveryFile](std::exception_ptr error) {
+            fail(workerError(error));
+            if (!recoveryFile.isEmpty()) {
+                emit recoveryFinished(recoveryFile, false);
+            }
+        });
 }
 
 QString ScoreDocument::recoveryFolder() const {
@@ -846,6 +856,7 @@ void ScoreDocument::setRecoveryFolder(const QString& folder) {
     }
     recovery_ = folder.isEmpty() ? nullptr : std::make_shared<RecoveryStore>(folder);
     states_.copyRemoved();
+    recoverySource_.clear();
     recoveredFrom_.clear();
     emit recoveryFolderChanged();
     keepRecovery();
@@ -870,13 +881,14 @@ void ScoreDocument::keepRecovery() {
     }
     // Started by the first change after a write and not again by the next
     // ones, so that a song edited without a pause is still copied.
-    if (!states_.copyHoldsNow() && !recoveryTimer_.isActive()) {
+    if ((!states_.copyHoldsNow() || recoverySource_ != source_) && !recoveryTimer_.isActive()) {
         recoveryTimer_.start();
     }
 }
 
 void ScoreDocument::writeRecovery() {
-    if (!recovery_ || !states_.song() || !modified() || states_.copyHoldsNow()) {
+    if (!recovery_ || !states_.song() || !modified() ||
+        (states_.copyHoldsNow() && recoverySource_ == source_)) {
         return;
     }
     if (recoveryWriting_) {
@@ -884,24 +896,28 @@ void ScoreDocument::writeRecovery() {
         return;
     }
     recoveryWriting_ = true;
+    const bool metadataOnly = states_.copyHoldsNow();
+    const QUrl source = source_;
     const SongStates::State copied = states_.startCopy();
     whenDone(
-        QtConcurrent::run([store = recovery_, song = copied.song, source = source_, title = title(),
-                           removals = recovery_->removals()] {
-            return store->write(*song, source, title, removals);
+        QtConcurrent::run([store = recovery_, song = copied.song, source, title = title(),
+                           removals = recovery_->removals(), metadataOnly] {
+            return metadataOnly ? store->updateSource(source, title, removals)
+                                : store->write(*song, source, title, removals);
         }),
         this,
-        [this, store = recovery_, copied](bool written) {
-            recoveryCopyEnded(store, copied, written);
+        [this, store = recovery_, copied, source](bool written) {
+            recoveryCopyEnded(store, copied, source, written);
         },
         // A write that threw is one that failed: tried again.
-        [this, store = recovery_, copied](const std::exception_ptr&) {
-            recoveryCopyEnded(store, copied, false);
+        [this, store = recovery_, copied, source](const std::exception_ptr&) {
+            recoveryCopyEnded(store, copied, source, false);
         });
 }
 
 void ScoreDocument::recoveryCopyEnded(const std::shared_ptr<RecoveryStore>& store,
-                                      const SongStates::State& copied, bool written) {
+                                      const SongStates::State& copied, const QUrl& source,
+                                      bool written) {
     recoveryWriting_ = false;
     if (store != recovery_) {
         return; // written to a folder no longer used
@@ -909,7 +925,8 @@ void ScoreDocument::recoveryCopyEnded(const std::shared_ptr<RecoveryStore>& stor
     // A write that failed, not one dropped by a removal, is tried
     // again; one removed since was of a song saved.
     if (states_.copyEnded(copied, written)) {
-        if (!recoveredFrom_.isEmpty()) {
+        recoverySource_ = source;
+        if (!recoveredFrom_.isEmpty() && source_ == source) {
             recovery_->discard(recoveredFrom_); // this run's copy holds it now
             recoveredFrom_.clear();
         }
@@ -920,11 +937,15 @@ void ScoreDocument::recoveryCopyEnded(const std::shared_ptr<RecoveryStore>& stor
 }
 
 QVariantList ScoreDocument::recoverable() {
+    return listRecovery(recovery_.get());
+}
+
+QVariantList ScoreDocument::listRecovery(RecoveryStore* store) {
     QVariantList copies;
-    if (!recovery_) {
+    if (!store) {
         return copies;
     }
-    for (const RecoveryStore::Copy& copy : recovery_->left()) {
+    for (const RecoveryStore::Copy& copy : store->left()) {
         QString title = copy.title;
         if (title.isEmpty()) {
             title = copy.source.isLocalFile()
@@ -939,27 +960,21 @@ QVariantList ScoreDocument::recoverable() {
     return copies;
 }
 
-void ScoreDocument::recover(const QString& file) {
-    if (!recovery_) {
-        return;
-    }
-    for (RecoveryStore::Copy& copy : recovery_->left()) {
-        if (copy.file == file) {
-            load(QUrl::fromLocalFile(file), std::move(copy));
-            return;
+bool ScoreDocument::recover(const QString& file) {
+    if (recovery_) {
+        for (RecoveryStore::Copy& copy : recovery_->left()) {
+            if (copy.file == file) {
+                load(QUrl::fromLocalFile(file), std::move(copy));
+                return true;
+            }
         }
     }
+    return false;
 }
 
 void ScoreDocument::discardRecovery(const QString& file) {
     if (recovery_) {
         recovery_->discard(file);
-    }
-}
-
-void ScoreDocument::releaseRecovery(const QString& file) {
-    if (recovery_) {
-        recovery_->release(file);
     }
 }
 

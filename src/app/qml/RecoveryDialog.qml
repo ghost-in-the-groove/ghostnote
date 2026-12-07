@@ -11,6 +11,7 @@ AppDialog {
 
     /// The copies on offer (ScoreDocument.recoverable()), the newest first.
     property var copies: []
+    property string pendingFile
     readonly property int count: copies.length
 
     /// A copy to open as the song it was.
@@ -28,16 +29,20 @@ AppDialog {
     /// Opens copy `index` as the song it was, in a tab of its own (ADR-0160);
     /// the others stay on offer.
     function recover(index: int) {
-        const file = copies[index].file;
-        copies = copies.filter((copy, i) => i !== index);
-        if (count === 0)
-            close();
-        recoverRequested(file);
+        pendingFile = copies[index].file;
+        recoverRequested(pendingFile);
     }
 
     function discard(index: int) {
         discardRequested(copies[index].file);
-        copies = copies.filter((copy, i) => i !== index);
+    }
+
+    function settled(file, succeeded) {
+        if (pendingFile === file)
+            pendingFile = "";
+        if (!succeeded)
+            return;
+        copies = copies.filter(copy => copy.file !== file);
         if (count === 0)
             close();
     }
@@ -99,11 +104,13 @@ AppDialog {
                 TextButton {
                     kind: "danger"
                     text: qsTr("Discard")
+                    enabled: root.pendingFile.length === 0
                     onClicked: root.discard(row.index)
                 }
                 TextButton {
                     kind: "main"
                     text: qsTr("Recover")
+                    enabled: root.pendingFile.length === 0
                     onClicked: root.recover(row.index)
                 }
             }

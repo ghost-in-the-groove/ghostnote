@@ -162,22 +162,35 @@ void DocumentSet::openTablature(const QString& text) {
 }
 
 QVariantList DocumentSet::recoverable() {
-    return current()->recoverable();
-}
-
-void DocumentSet::recover(const QString& file) {
-    // The song shown listed the copy, and holds it until another song takes it.
-    ScoreDocument* listing = current();
-    ScoreDocument* document = emptyOrNew();
-    if (document != listing) {
-        listing->releaseRecovery(file);
+    if (!recoveryListing_) {
+        recoveryListing_ = current()->recovery_;
     }
-    document->recover(file);
-    setCurrentIndex(indexOf(document));
+    return ScoreDocument::listRecovery(recoveryListing_.get());
 }
 
-void DocumentSet::discardRecovery(const QString& file) {
-    current()->discardRecovery(file);
+bool DocumentSet::recover(const QString& file) {
+    if (!recoveryListing_) {
+        return false;
+    }
+    ScoreDocument* const shown = current();
+    ScoreDocument* const document = emptyOrNew();
+    const int row = indexOf(document);
+    if (!document->recovery_ || !recoveryListing_->transfer(file, *document->recovery_) ||
+        !document->recover(file)) {
+        if (document->recovery_) {
+            document->recovery_->transfer(file, *recoveryListing_);
+        }
+        if (document != shown) {
+            close(row);
+        }
+        return false;
+    }
+    setCurrentIndex(row);
+    return true;
+}
+
+bool DocumentSet::discardRecovery(const QString& file) {
+    return recoveryListing_ && recoveryListing_->discard(file);
 }
 
 void DocumentSet::close(int index) {
@@ -224,6 +237,7 @@ void DocumentSet::setRecoveryFolder(const QString& folder) {
         return;
     }
     recoveryFolder_ = folder;
+    recoveryListing_.reset();
     for (const Entry& entry : entries_) {
         entry.document->setRecoveryFolder(folder);
     }
@@ -244,6 +258,13 @@ ScoreDocument* DocumentSet::add() {
             [this, document] { rowChanged(document, {BusyRole}); });
     connect(document, &ScoreDocument::statusChanged, this,
             [this, document] { statusChanged(document); });
+    connect(document, &ScoreDocument::recoveryFinished, this,
+            [this, document](const QString& file, bool recovered) {
+                if (!recovered && recoveryListing_ && document->recovery_) {
+                    document->recovery_->transfer(file, *recoveryListing_);
+                }
+                emit recoveryFinished(file, recovered);
+            });
     const auto savedChanged = [this, document] {
         rowChanged(document, {ModifiedRole});
         updateUnsaved();

@@ -1687,6 +1687,8 @@ void Startup::queuePlainText() {
         QString probe;
         std::optional<QTemporaryDir> updatesDir;
         bool opened = false;
+        double chordHeight = 0.0;
+        double chordViewHeight = 0.0;
     };
     const auto state = std::make_shared<ProbeState>();
     const auto check = [this](bool ok, const QString& what) {
@@ -1769,13 +1771,71 @@ void Startup::queuePlainText() {
         return true;
     });
 
-    // Step 4: open MixPopup, WordsPopup, RecoveryDialog, UpdatesDialog and
-    // toast with markup payloads.
-    steps_.emplace_back([this, state, check] {
+    // Open the caret popups with markup payloads.
+    steps_.emplace_back([this] {
         if (auto* view = window_->findChild<QObject*>(QStringLiteral("scoreView"))) {
             QMetaObject::invokeMethod(view, "openMixPopupAtCaret");
             QMetaObject::invokeMethod(view, "openChordPopupAtCaret");
         }
+        return false;
+    });
+
+    // A row of chord suggestions can arrive after the card was positioned.
+    // Start near the bottom, then make the suggestions wrap as they do on
+    // opening. The card's background must remain in the score it belongs to.
+    steps_.emplace_back([this, state] {
+        auto* popup = window_->findChild<QObject*>(QStringLiteral("chordPopup"));
+        const auto* view = window_->findChild<QQuickItem*>(QStringLiteral("scoreView"));
+        if (popup == nullptr || view == nullptr) {
+            failure_ = QStringLiteral("the chord popup did not open over the score");
+            return false;
+        }
+        if (!popup->property("opened").toBool()) {
+            again_ = true;
+            return false;
+        }
+        state->chordHeight = popup->property("height").toDouble();
+        state->chordViewHeight = view->height();
+        popup->setProperty("y", state->chordViewHeight - state->chordHeight - 8.0);
+        const QStringList chords{state->probe,
+                                 QStringLiteral("Cmaj7/E"),
+                                 QStringLiteral("G7/B"),
+                                 QStringLiteral("Dm7/F"),
+                                 QStringLiteral("Ebmaj7/G"),
+                                 QStringLiteral("F#m7/A"),
+                                 QStringLiteral("Abmaj7/C"),
+                                 QStringLiteral("Bb7/D"),
+                                 QStringLiteral("Amaj7/C#")};
+        popup->setProperty("offered", chords);
+        return true;
+    });
+    steps_.emplace_back([this, state] {
+        const auto* popup = window_->findChild<QObject*>(QStringLiteral("chordPopup"));
+        const auto* view = window_->findChild<QQuickItem*>(QStringLiteral("scoreView"));
+        const auto* background =
+            popup != nullptr ? popup->property("background").value<QQuickItem*>() : nullptr;
+        if (view == nullptr || background == nullptr || !background->isVisible()) {
+            failure_ = QStringLiteral("the chord popup has no visible background");
+            return false;
+        }
+        if (popup->property("height").toDouble() < state->chordHeight + 9.0) {
+            again_ = true;
+            return false;
+        }
+        const QRectF drawn = background->mapRectToItem(view, background->boundingRect());
+        if (std::abs(view->height() - state->chordViewHeight) > 0.5) {
+            failure_ = QStringLiteral("the score changed height while the chord popup grew");
+        } else if (drawn.top() < -0.5 || drawn.bottom() > view->height() + 0.5) {
+            failure_ =
+                QStringLiteral("the grown chord popup background spans %1 to %2 in a %3-high view")
+                    .arg(drawn.top())
+                    .arg(drawn.bottom())
+                    .arg(view->height());
+        }
+        return false;
+    });
+    // Open RecoveryDialog, UpdatesDialog and the toast with markup payloads.
+    steps_.emplace_back([this, state, check] {
         if (auto* recovery = made(QStringLiteral("recoveryDialog"))) {
             const QVariantMap copy{
                 {QStringLiteral("title"), state->probe},

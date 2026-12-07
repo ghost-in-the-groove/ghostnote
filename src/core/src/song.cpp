@@ -25,6 +25,7 @@ namespace ghostnote::core {
 
 namespace {
 
+static_assert(sizeof(SharedValue<Measure>) == sizeof(void*));
 static_assert(std::is_nothrow_move_assignable_v<MeasureHeader>);
 static_assert(std::is_nothrow_copy_constructible_v<SharedValue<Measure>>);
 static_assert(std::is_nothrow_copy_assignable_v<SharedValue<Measure>>);
@@ -218,7 +219,7 @@ std::size_t approximateBytes(const Track& track) noexcept {
         bytes += sizeof(Staff);
         // Each measure is held through a shared value: its control block too.
         for (std::size_t m = 0; m < staff.measureCount(); ++m) {
-            bytes += sizeof(SharedValue<Measure>) + detail::kControlBlockBytes +
+            bytes += sizeof(SharedValue<Measure>) + SharedValue<Measure>::controlBlockBytes() +
                      approximateBytes(staff.measure(m));
         }
     }

@@ -57,3 +57,18 @@ offer a copy that is no longer needed.
   starts first after its own has ended.
 - A copy written by a later version of the format than the app reads fails to
   open like any other such file; it stays in the folder until discarded.
+
+## Publishing and claiming a copy
+
+Before replacing a recovery copy, the store moves the current generation
+aside. The worker synchronizes the published names before acknowledging the
+new copy and clearing the previous generation. If startup finds the previous
+generation without a completed replacement, it offers that copy. Files with
+only a preparation name can be cleared as before.
+
+The recovery dialog keeps its original listing store while other tabs open.
+A recovered tab takes its copy's lock directly from that store. A failed
+load returns the claim to the listing so the person can retry or discard it.
+A successful Save As updates the source of a dirty recovery copy even if
+the current revision is already backed up. A metadata-only refresh leaves
+the native song bytes in place.

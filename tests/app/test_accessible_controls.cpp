@@ -13,6 +13,7 @@
 #include <QUrl>
 #include <QVariant>
 #include <catch2/catch_test_macros.hpp>
+
 #include <memory>
 
 namespace {
@@ -96,8 +97,9 @@ Item {
                       QUrl());
     REQUIRE(component.isReady());
     const auto makeButton = [&](QQmlContext* context, const QString& name) {
-        std::unique_ptr<QQuickItem> item(qobject_cast<QQuickItem*>(
-            component.createWithInitialProperties({{QStringLiteral("objectName"), name}}, context)));
+        std::unique_ptr<QQuickItem> item(
+            qobject_cast<QQuickItem*>(component.createWithInitialProperties(
+                {{QStringLiteral("objectName"), name}}, context)));
         REQUIRE(item != nullptr);
         item->setParentItem(window.contentItem());
         return item;

@@ -86,6 +86,8 @@ writes songs.
 - Tracks, measures, signatures, tempos, tunings, repeats and sections edited
   from the song panel, the measure popup or where they are drawn; selection,
   copy, paste and transposition of measures; undo and redo.
+- `ghostnote-cli edit` steps that change nothing leave no undo step, and
+  `tempo <bpm> beat <d>` updates a tempo change starting the first measure.
 
 ### The app
 

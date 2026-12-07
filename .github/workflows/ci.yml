@@ -102,23 +102,48 @@ jobs:
         env:
           PRESET: ${{ matrix.preset }}
         run: |
-          run_smoke() {
-            if [ "$RUNNER_OS" = "Windows" ]; then
-              QT_QPA_PLATFORM=windows python scripts/ghostnote.py app --preset "$PRESET" -- --smoke-test
-            elif [ "$RUNNER_OS" = "Linux" ]; then
-              xvfb-run -a env QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 python scripts/ghostnote.py app --preset "$PRESET" -- --smoke-test
-            else
-              QT_QPA_PLATFORM=cocoa python scripts/ghostnote.py app --preset "$PRESET" -- --smoke-test
-            fi
-          }
-          if ! out=$(run_smoke 2>&1); then
-            printf '%s\n' "$out"
-            exit 1
-          fi
-          out=${out//$'\r'/}
-          printf '%s\n' "$out"
-          grep -q '^smoke-test: ok' <<< "$out"
-          grep -Eq '^graphics-backend: .+ \((windows|xcb|wayland|cocoa)\)$' <<< "$out"
+          python - <<'EOF'
+          import os
+          import re
+          import subprocess
+          import sys
+
+          runner_os = os.environ["RUNNER_OS"]
+          preset = os.environ["PRESET"]
+          env = dict(os.environ)
+          env["QT_FORCE_STDERR_LOGGING"] = "1"
+          base_cmd = [sys.executable, "scripts/ghostnote.py", "app", "--preset", preset, "--", "--smoke-test"]
+
+          if runner_os == "Windows":
+              env["QT_QPA_PLATFORM"] = "windows"
+              cmd = base_cmd
+          elif runner_os == "Linux":
+              cmd = ["xvfb-run", "-a", "env", "QT_QPA_PLATFORM=xcb", "LIBGL_ALWAYS_SOFTWARE=1", *base_cmd]
+          else:
+              env["QT_QPA_PLATFORM"] = "cocoa"
+              cmd = base_cmd
+
+          result = subprocess.run(
+              cmd,
+              env=env,
+              capture_output=True,
+              text=True,
+              encoding="utf-8",
+              errors="replace",
+              check=False,
+          )
+          stdout = result.stdout.replace("\r\n", "\n")
+          stderr = result.stderr.replace("\r\n", "\n")
+          print(f"exit code: {result.returncode}", flush=True)
+          print(f"--- stdout ---\n{stdout}", flush=True)
+          print(f"--- stderr ---\n{stderr}", flush=True)
+          if result.returncode != 0:
+              sys.exit(result.returncode)
+          if not re.search(r"^smoke-test: ok", stdout, re.M):
+              sys.exit("smoke test stdout missing 'smoke-test: ok'")
+          if not re.search(r"^graphics-backend: .+ \((windows|xcb|wayland|cocoa)\)$", stdout, re.M):
+              sys.exit("smoke test stdout missing expected graphics-backend line")
+          EOF
 
       - name: ccache statistics
         if: always() && steps.ci.outcome != 'skipped'

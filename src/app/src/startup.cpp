@@ -305,8 +305,10 @@ bool readsBefore(QQuickItem* item, QQuickItem* other, bool bar) {
 } // namespace
 
 void reportSmokeTest(bool ok, const QString& detail) {
-    std::fprintf(ok ? stdout : stderr, "smoke-test: %s%s\n", ok ? "ok" : "FAILED",
+    FILE* stream = ok ? stdout : stderr;
+    std::fprintf(stream, "smoke-test: %s%s\n", ok ? "ok" : "FAILED",
                  detail.isEmpty() ? "" : qPrintable(QStringLiteral(" (%1)").arg(detail)));
+    std::fflush(stream);
 }
 
 Startup::Startup(QQuickWindow* window, StartupOptions options, const bool& qmlWarnings,
@@ -1732,11 +1734,17 @@ void Startup::queuePlainText() {
         return false;
     });
 
-    // Step 3: open SongPane, LowerPanel, MixPopup, WordsPopup, RecoveryDialog,
-    // UpdatesDialog and toast with markup payloads.
-    steps_.emplace_back([this, state, check] {
+    // Step 3: open SongPane and LowerPanel first so scoreView updates its
+    // shrunk geometry before popups position themselves inside it.
+    steps_.emplace_back([this] {
         window_->setProperty("showSongPane", true);
         setLowerPanel("open", true);
+        return true;
+    });
+
+    // Step 4: open MixPopup, WordsPopup, RecoveryDialog, UpdatesDialog and
+    // toast with markup payloads.
+    steps_.emplace_back([this, state, check] {
         if (auto* view = window_->findChild<QObject*>(QStringLiteral("scoreView"))) {
             QMetaObject::invokeMethod(view, "openMixPopupAtCaret");
             QMetaObject::invokeMethod(view, "openChordPopupAtCaret");
@@ -1754,7 +1762,7 @@ void Startup::queuePlainText() {
                                       Q_ARG(QVariant, QVariant(QVariantList{copy})));
         }
         if (auto* toast = window_->findChild<QObject*>(QStringLiteral("toast"))) {
-            QMetaObject::invokeMethod(toast, "show", Q_ARG(QVariant, state->probe));
+            QMetaObject::invokeMethod(toast, "show", Q_ARG(QString, state->probe));
         }
 
         // Feed UpdatesDialog a fake GitHub commit summary containing markup.
@@ -1903,7 +1911,7 @@ void Startup::queuePlainText() {
             songs_->close(1);
         }
         state->server.close();
-        return false;
+        return true;
     });
 }
 
@@ -2337,6 +2345,7 @@ void Startup::queueLowerPanel() {
     };
     struct Before {
         double scoreHeight = 0.0;
+        double contentHeight = 0.0;
         int rulerPaints = 0;
         int windowHeight = 0;
         int minimumHeight = 0;
@@ -2351,6 +2360,9 @@ void Startup::queueLowerPanel() {
         }
         before->rulerPaints = TimeRuler::paints();
         before->windowHeight = window_->height();
+        before->contentHeight = window_->contentItem() != nullptr
+                                    ? window_->contentItem()->height()
+                                    : static_cast<double>(window_->height());
         before->minimumHeight = window_->minimumHeight();
         setLowerPanel("open", true);
         return true;
@@ -2425,7 +2437,8 @@ void Startup::queueLowerPanel() {
     });
     steps_.emplace_back([this, check, before] {
         if (window_->contentItem() == nullptr ||
-            window_->contentItem()->height() < static_cast<double>(before->windowHeight) - 0.5) {
+            window_->contentItem()->height() < before->contentHeight - 0.5 ||
+            !lowerPanel("shown").toBool()) {
             again_ = true;
             return false;
         }
@@ -2433,9 +2446,13 @@ void Startup::queueLowerPanel() {
         setLowerPanel("open", false);
         return true;
     });
-    steps_.emplace_back([check, before, scoreView] {
+    steps_.emplace_back([this, check, before, scoreView] {
         auto* view = scoreView();
-        check(view != nullptr && std::abs(view->height() - before->scoreHeight) < 1.0,
+        if (view == nullptr || view->height() < before->scoreHeight - 1.0) {
+            again_ = true;
+            return false;
+        }
+        check(std::abs(view->height() - before->scoreHeight) < 1.0,
               "closed, it did not give the score its room back");
         return false;
     });
@@ -4618,6 +4635,8 @@ void Startup::finish(bool ok, const QString& detail) {
             std::printf("%s\n", qPrintable(tabOrder_));
         }
     }
+    std::fflush(stdout);
+    std::fflush(stderr);
     QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
 }
 

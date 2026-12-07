@@ -309,6 +309,45 @@ def guitar_strings_named() -> bytes:
     return smf(1, q, [track(conductor), track(guitar)])
 
 
+def mix_changes() -> bytes:
+    """A guitar and a drum kit whose volume, pan and program change as they
+    play (ADR-0191, ADR-0208): the start mix and program set before the first
+    note, then changes at a beat, two at one place, ones that repeat the value
+    in force, one at the very start after the first note, and program changes
+    on the drums' channel."""
+    q = 480
+    measure = 4 * q
+    conductor = [
+        (0, text(0x03, "Corpus Mix Changes")),
+        (0, text(0x02, "CC0 1.0")),
+        (0, time_signature(4, 4, 24)),
+        (0, tempo(100)),
+    ]
+    guitar = [(0, text(0x03, "Guitar")), (0, program(0, 27))]
+    guitar += [(0, controller(0, 7, 100)), (0, controller(0, 10, 64))]  # the start mix
+    for beat in range(20):
+        note(guitar, 0, beat * q, q, [64, 67, 71, 67][beat % 4], 90)
+    guitar += [
+        (0, controller(0, 10, 96)),  # after the first note, at the very start
+        (q, controller(0, 7, 80)),  # second beat
+        (measure, controller(0, 10, 20)),
+        (measure + 2 * q, controller(0, 7, 50)),  # two at one place: the last
+        (measure + 2 * q, controller(0, 7, 80)),  # repeats the volume in force
+        (2 * measure, program(0, 29)),
+        (3 * measure, program(0, 29)),  # the program in force
+        (3 * measure + q, controller(0, 7, 80)),  # the volume in force
+        (4 * measure + 3 * q, controller(0, 10, 0)),
+    ]
+    kit = [(0, text(0x03, "Drums"))]
+    for beat in range(0, 20, 2):
+        note(kit, 9, beat * q, q // 4, 36, 100)
+    kit += [
+        (measure, program(9, 25)),  # a kit plays no other program
+        (2 * measure, program(9, 0)),  # the kit's own
+    ]
+    return smf(1, q, [track(conductor), track(guitar), track(kit)])
+
+
 FILES = {
     "played-piano.mid": played_piano,
     "drums.mid": drums,
@@ -317,6 +356,7 @@ FILES = {
     "guitar-strings.mid": guitar_strings,
     "bass-strings-format0.mid": bass_strings_format0,
     "guitar-strings-named.mid": guitar_strings_named,
+    "mix-changes.mid": mix_changes,
 }
 
 

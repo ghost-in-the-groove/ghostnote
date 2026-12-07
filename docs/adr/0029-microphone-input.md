@@ -65,3 +65,7 @@ microphone without one.
 - The microphone and playback can run at once, each on its own device.
 - Choosing an input device other than the default is left for the settings
   dialog.
+
+The tuner clears its pitch and level if the input stops or reports an error.
+Retry opens the input again and makes a detector for the new rate. An input
+that resumes at a different rate gets a fresh detector as well.

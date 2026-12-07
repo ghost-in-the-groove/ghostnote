@@ -11,6 +11,8 @@ import Ghostnote.App
 Rectangle {
     id: root
 
+    /// Which tab shows: "tracks" or "piano-roll".
+    property string activeTab: "piano-roll"
     property ScoreDocument document: null
     /// The lanes and how they are shown, which the window keeps.
     property LowerLanes lanes: null
@@ -28,6 +30,8 @@ Rectangle {
     signal closeRequested
     /// The top edge was dragged: the height the player gives the panel.
     signal heightChosen(int height)
+    signal tabRequested(string tab)
+    signal tuningRequested(int track)
 
     readonly property real timeWidth: Math.max(1, width - Theme.laneHeader)
     /// The least height it shows at: its tool row, its ruler and a small lane.
@@ -73,7 +77,48 @@ Rectangle {
         width: root.timeWidth
         position: root.cursorSeconds
         positionSpeed: root.cursorSpeed
-        following: root.playing && root.visible
+        following: root.playing && root.visible && root.activeTab === "piano-roll"
+    }
+
+    component TabPill: AbstractButton {
+        id: tabButton
+
+        property bool active: false
+
+        implicitWidth: tabLabel.implicitWidth + 18
+        implicitHeight: Theme.panelRow - 2
+        hoverEnabled: true
+        focusPolicy: Qt.TabFocus
+        Accessible.role: Accessible.PageTab
+        Accessible.name: text
+        Accessible.selected: active
+
+        background: Rectangle {
+            color: tabButton.hovered && !tabButton.active ? Theme.hover : "transparent"
+            border.width: tabButton.visualFocus ? 2 : 0
+            border.color: Theme.accentInk
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 2
+                radius: 1
+                visible: tabButton.active
+                color: Theme.accentInk
+            }
+        }
+
+        contentItem: Label {
+            id: tabLabel
+
+            text: tabButton.text
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            font.pixelSize: Theme.fontBody
+            font.weight: tabButton.active ? Font.DemiBold : Font.Normal
+            color: tabButton.active ? Theme.ink : Theme.inkSoft
+        }
     }
 
     // The top edge, dragged to give the panel its height; with the keyboard
@@ -136,21 +181,35 @@ Rectangle {
 
         Row {
             anchors.left: parent.left
-            anchors.leftMargin: 14
+            anchors.leftMargin: 8
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 8
+            spacing: 4
 
-            Label {
-                anchors.verticalCenter: parent.verticalCenter
-                text: qsTr("Piano roll")
-                font.pixelSize: Theme.fontBody
-                font.weight: Font.DemiBold
-                color: Theme.ink
+            TabPill {
+                objectName: "lowerTabTracks"
+                text: qsTr("Tracks")
+                active: root.activeTab === "tracks"
+                onClicked: root.tabRequested("tracks")
             }
+            TabPill {
+                objectName: "lowerTabPianoRoll"
+                text: qsTr("Piano roll")
+                active: root.activeTab === "piano-roll"
+                onClicked: root.tabRequested("piano-roll")
+            }
+
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 1
+                height: 14
+                color: Theme.line
+                visible: trackName.text.length > 0 && root.activeTab === "piano-roll"
+            }
+
             // The caret's track, in its icon and hue.
             Icon {
                 anchors.verticalCenter: parent.verticalCenter
-                visible: trackName.text.length > 0
+                visible: root.activeTab === "piano-roll" && trackName.text.length > 0
                 width: 16
                 height: 16
                 solid: true
@@ -166,11 +225,30 @@ Rectangle {
                 id: trackName
 
                 anchors.verticalCenter: parent.verticalCenter
+                visible: root.activeTab === "piano-roll" && text.length > 0
                 text: {
                     const names = root.document ? root.document.trackNames : [];
                     return root.document && root.document.caretTrack >= 0
                            && root.document.caretTrack < names.length
                            ? names[root.document.caretTrack] : "";
+                }
+                font.pixelSize: Theme.fontSmall
+                color: Theme.inkSoft
+            }
+
+            PlainLabel {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.activeTab === "tracks" && root.document !== null
+                leftPadding: 6
+                text: {
+                    if (!root.document)
+                        return "";
+                    const total = root.document.trackNames.length;
+                    if (!root.document.multiTrack)
+                        return qsTr("%n tracks", "", total);
+                    const shown = root.document.visibleTrackCount;
+                    return shown < total ? qsTr("%1 of %2 shown").arg(shown).arg(total)
+                                         : qsTr("All %1 shown").arg(total);
                 }
                 font.pixelSize: Theme.fontSmall
                 color: Theme.inkSoft
@@ -183,55 +261,151 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
 
-            IconButton {
-                objectName: "lowerZoomOut"
-                iconPath: Icons.zoomOut
-                tip: qsTr("Zoom out")
-                keys: KeyMap.labels["panel.zoomOut"] ?? ""
-                enabled: timeAxis.canZoomOut
-                onClicked: timeAxis.zoomOut()
-            }
-            IconButton {
-                objectName: "lowerZoomIn"
-                iconPath: Icons.zoomIn
-                tip: qsTr("Zoom in")
-                keys: KeyMap.labels["panel.zoomIn"] ?? ""
-                enabled: timeAxis.canZoomIn
-                onClicked: timeAxis.zoomIn()
-            }
-            IconButton {
-                iconPath: Icons.wholeSong
-                tip: qsTr("The whole song")
-                keys: KeyMap.labels["panel.wholeSong"] ?? ""
-                onClicked: timeAxis.showWholeSong()
-            }
-            IconButton {
-                id: lanesButton
+            Row {
+                visible: root.activeTab === "piano-roll"
+                spacing: 2
 
-                readonly property bool hasHidden: root.lanes
-                                                  && root.lanes.shownLanes.length < 4
+                IconButton {
+                    objectName: "lowerZoomOut"
+                    iconPath: Icons.zoomOut
+                    tip: qsTr("Zoom out")
+                    keys: KeyMap.labels["panel.zoomOut"] ?? ""
+                    enabled: timeAxis.canZoomOut
+                    onClicked: timeAxis.zoomOut()
+                }
+                IconButton {
+                    objectName: "lowerZoomIn"
+                    iconPath: Icons.zoomIn
+                    tip: qsTr("Zoom in")
+                    keys: KeyMap.labels["panel.zoomIn"] ?? ""
+                    enabled: timeAxis.canZoomIn
+                    onClicked: timeAxis.zoomIn()
+                }
+                IconButton {
+                    iconPath: Icons.wholeSong
+                    tip: qsTr("The whole song")
+                    keys: KeyMap.labels["panel.wholeSong"] ?? ""
+                    onClicked: timeAxis.showWholeSong()
+                }
+                IconButton {
+                    id: lanesButton
 
-                iconPath: Icons.lanes
-                tip: qsTr("Lanes")
-                onClicked: lanesMenu.popup(lanesButton, 0, lanesButton.height + 4)
+                    readonly property bool hasHidden: root.lanes
+                                                      && root.lanes.shownLanes.length < 4
 
-                Rectangle {
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: 4
-                    width: 6
-                    height: 6
-                    radius: 3
-                    color: Theme.accent
-                    visible: lanesButton.hasHidden
+                    iconPath: Icons.lanes
+                    tip: qsTr("Lanes")
+                    onClicked: lanesMenu.popup(lanesButton, 0, lanesButton.height + 4)
+
+                    Rectangle {
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 4
+                        width: 6
+                        height: 6
+                        radius: 3
+                        color: Theme.accent
+                        visible: lanesButton.hasHidden
+                    }
                 }
             }
+
+            Row {
+                visible: root.activeTab === "tracks"
+                spacing: 4
+
+                AbstractButton {
+                    id: lowerShowAll
+
+                    visible: root.document !== null && root.document.multiTrack
+                             && root.document.visibleTrackCount < root.document.trackNames.length
+                    anchors.verticalCenter: parent.verticalCenter
+                    implicitWidth: showAllLabel.implicitWidth + 16
+                    implicitHeight: Theme.toolSmall
+                    focusPolicy: Qt.TabFocus
+                    hoverEnabled: true
+                    Accessible.role: Accessible.Button
+                    Accessible.name: qsTr("Show all")
+                    onClicked: root.document.showAllTracks()
+
+                    background: Rectangle {
+                        radius: Theme.radiusSmall
+                        color: lowerShowAll.hovered ? Theme.hover : "transparent"
+                        border.width: lowerShowAll.visualFocus ? 2 : 1
+                        border.color: lowerShowAll.visualFocus ? Theme.accentInk : Theme.line
+                    }
+
+                    contentItem: PlainLabel {
+                        id: showAllLabel
+
+                        text: qsTr("Show all")
+                        font.pixelSize: Theme.fontSmall
+                        color: Theme.ink
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+
+                IconButton {
+                    id: lowerAllTracksBtn
+
+                    objectName: "lowerAllTracksButton"
+                    visible: root.document !== null && root.document.trackNames.length > 1
+                    iconPath: Icons.allTracks
+                    checked: root.document ? root.document.multiTrack : false
+                    tip: root.document && root.document.multiTrack
+                         ? qsTr("Showing multiple tracks — switch to active track only")
+                         : qsTr("Show multiple tracks in the score")
+                    onClicked: {
+                        if (root.document)
+                            root.document.multiTrack = !root.document.multiTrack;
+                    }
+
+                    Rectangle {
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 4
+                        width: 6
+                        height: 6
+                        radius: 3
+                        color: Theme.accent
+                        visible: root.document !== null && root.document.multiTrack
+                                 && root.document.visibleTrackCount < root.document.trackNames.length
+                    }
+                }
+
+                IconButton {
+                    id: lowerAddTrackBtn
+
+                    objectName: "lowerAddTrackButton"
+                    visible: root.document !== null
+                    iconPath: Icons.plus
+                    tip: qsTr("Add track…")
+                    onClicked: addTrackMenu.popup(lowerAddTrackBtn, 0, lowerAddTrackBtn.height + 4)
+                }
+
+                AddTrackMenu {
+                    id: addTrackMenu
+
+                    document: root.document
+                }
+            }
+
             IconButton {
+                objectName: "lowerClose"
                 iconPath: Icons.close
                 tip: qsTr("Close")
                 keys: KeyMap.labels["view.pianoRoll"] ?? ""
                 onClicked: root.closeRequested()
             }
+        }
+
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 1
+            color: Theme.line
+            visible: root.activeTab === "tracks"
         }
 
         AppMenu {
@@ -253,6 +427,30 @@ Rectangle {
         }
     }
 
+    // The tracks visibility and mix list, shown under the Tracks tab.
+    Loader {
+        id: tracksPaneLoader
+
+        objectName: "tracksPaneLoader"
+        y: Theme.panelRow
+        width: parent.width
+        height: Math.max(0, parent.height - y)
+        active: root.activeTab === "tracks"
+        visible: active
+        sourceComponent: TracksPane {
+            objectName: "tracksPane"
+            document: root.document
+            onMixLaneRequested: (track, parameter) => {
+                if (root.document)
+                    root.document.setCaretTrack(track);
+                if (root.lanes)
+                    root.lanes.show(parameter, true);
+                root.tabRequested("piano-roll");
+            }
+            onTuningRequested: track => root.tuningRequested(track)
+        }
+    }
+
     // The ruler, over the lanes' time.
     Rectangle {
         id: rulerRow
@@ -261,6 +459,7 @@ Rectangle {
         width: parent.width
         height: Theme.ruler
         color: Theme.surface
+        visible: root.activeTab === "piano-roll"
 
         TimeRuler {
             id: ruler
@@ -305,6 +504,7 @@ Rectangle {
         y: Theme.panelRow + Theme.ruler
         width: parent.width
         height: parent.height - y - timeScroll.height
+        visible: root.activeTab === "piano-roll"
 
         TimeGrid {
             objectName: "lowerGrid"
@@ -719,6 +919,7 @@ Rectangle {
         x: Theme.laneHeader
         anchors.bottom: parent.bottom
         width: root.timeWidth
+        visible: root.activeTab === "piano-roll"
         orientation: Qt.Horizontal
         size: Math.min(1, timeAxis.span / Math.max(0.001, total))
         // Dragged, the bar sets where the view starts; otherwise it shows it.
@@ -735,7 +936,7 @@ Rectangle {
     // Where playback stands, over the ruler and the lanes.
     Rectangle {
         objectName: "lowerCursor"
-        visible: timeAxis.cursorShown
+        visible: root.activeTab === "piano-roll" && timeAxis.cursorShown
         x: Theme.laneHeader + timeAxis.cursorX - 1
         y: Theme.panelRow
         width: 2

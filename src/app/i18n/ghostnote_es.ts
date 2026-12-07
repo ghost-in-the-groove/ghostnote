@@ -2,6 +2,17 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="es">
 <context>
+    <name>AddTrackMenu</name>
+    <message>
+        <source>Guitars</source>
+        <translation>Guitarras</translation>
+    </message>
+    <message>
+        <source>Basses</source>
+        <translation>Bajos</translation>
+    </message>
+</context>
+<context>
     <name>AudioController</name>
     <message>
         <source>The audio devices could not be listed: %1</source>
@@ -926,8 +937,27 @@
         <translation>Altura del panel inferior</translation>
     </message>
     <message>
+        <source>Tracks</source>
+        <translation>Pistas</translation>
+    </message>
+    <message>
         <source>Piano roll</source>
         <translation>Piano roll</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n tracks</source>
+        <translation>
+            <numerusform>%n pista</numerusform>
+            <numerusform>%n pistas</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 of %2 shown</source>
+        <translation>%1 de %2 visibles</translation>
+    </message>
+    <message>
+        <source>All %1 shown</source>
+        <translation>Las %1 visibles</translation>
     </message>
     <message>
         <source>Zoom out</source>
@@ -944,6 +974,22 @@
     <message>
         <source>Lanes</source>
         <translation>Carriles</translation>
+    </message>
+    <message>
+        <source>Show all</source>
+        <translation>Mostrar todas</translation>
+    </message>
+    <message>
+        <source>Showing multiple tracks — switch to active track only</source>
+        <translation>Mostrando varias pistas — cambiar solo a la pista activa</translation>
+    </message>
+    <message>
+        <source>Show multiple tracks in the score</source>
+        <translation>Mostrar varias pistas en la partitura</translation>
+    </message>
+    <message>
+        <source>Add track…</source>
+        <translation>Añadir pista…</translation>
     </message>
     <message>
         <source>Close</source>
@@ -1176,10 +1222,6 @@
         <translation>Tema oscuro</translation>
     </message>
     <message>
-        <source>Make the window taller to show the piano roll.</source>
-        <translation>Haz la ventana más alta para mostrar el piano roll.</translation>
-    </message>
-    <message>
         <source>Piano roll lanes</source>
         <translation>Pistas del piano roll</translation>
     </message>
@@ -1281,6 +1323,10 @@
     <message>
         <source>WAV</source>
         <translation>WAV</translation>
+    </message>
+    <message>
+        <source>Make the window taller to show the lower panel.</source>
+        <translation>Haz la ventana más alta para mostrar el panel inferior.</translation>
     </message>
     <message>
         <source>MP3 audio (*.mp3)</source>
@@ -1568,6 +1614,10 @@
         <translation>Afinador</translation>
     </message>
     <message>
+        <source>Tracks</source>
+        <translation>Pistas</translation>
+    </message>
+    <message>
         <source>Piano roll</source>
         <translation>Piano roll</translation>
     </message>
@@ -1818,6 +1868,14 @@
     <message>
         <source>Play a test tone</source>
         <translation>Reproducir un tono de prueba</translation>
+    </message>
+    <message>
+        <source>All tracks (%1 of %2 shown)</source>
+        <translation>Todas las pistas (%1 de %2 visibles)</translation>
+    </message>
+    <message>
+        <source>Show all tracks</source>
+        <translation>Mostrar todas las pistas</translation>
     </message>
     <message>
         <source>Drop to open</source>
@@ -2693,6 +2751,18 @@
         <translation>Nombre de la pista</translation>
     </message>
     <message>
+        <source>Hide from score</source>
+        <translation>Ocultar en la partitura</translation>
+    </message>
+    <message>
+        <source>At least one track stays shown</source>
+        <translation>Al menos una pista permanece visible</translation>
+    </message>
+    <message>
+        <source>Show in score</source>
+        <translation>Mostrar en la partitura</translation>
+    </message>
+    <message>
         <source>Sound: %1</source>
         <translation>Sonido: %1</translation>
     </message>
@@ -2749,14 +2819,6 @@
     <message>
         <source>Add track…</source>
         <translation>Añadir pista…</translation>
-    </message>
-    <message>
-        <source>Guitars</source>
-        <translation>Guitarras</translation>
-    </message>
-    <message>
-        <source>Basses</source>
-        <translation>Bajos</translation>
     </message>
 </context>
 <context>
@@ -2917,6 +2979,111 @@
     <message>
         <source>From measure %1 until the next change.</source>
         <translation>Desde el compás %1 hasta el siguiente cambio.</translation>
+    </message>
+</context>
+<context>
+    <name>TracksPane</name>
+    <message>
+        <source>Track</source>
+        <translation>Pista</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Ver</translation>
+    </message>
+    <message>
+        <source>Mix</source>
+        <translation>Mezcla</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Volumen</translation>
+    </message>
+    <message>
+        <source>Pan</source>
+        <translation>Panorama</translation>
+    </message>
+    <message>
+        <source>Instrument</source>
+        <translation>Instrumento</translation>
+    </message>
+    <message>
+        <source>Track name</source>
+        <translation>Nombre de la pista</translation>
+    </message>
+    <message>
+        <source>Hide from score</source>
+        <translation>Ocultar en la partitura</translation>
+    </message>
+    <message>
+        <source>At least one track stays shown</source>
+        <translation>Al menos una pista permanece visible</translation>
+    </message>
+    <message>
+        <source>Show in score</source>
+        <translation>Mostrar en la partitura</translation>
+    </message>
+    <message>
+        <source>M</source>
+        <comment>mute</comment>
+        <translation>M</translation>
+    </message>
+    <message>
+        <source>Mute</source>
+        <translation>Silenciar</translation>
+    </message>
+    <message>
+        <source>S</source>
+        <comment>solo</comment>
+        <translation>S</translation>
+    </message>
+    <message>
+        <source>Solo</source>
+        <translation>Solo</translation>
+    </message>
+    <message>
+        <source>Volume at the start %1 %</source>
+        <translation>Volumen al comienzo %1 %</translation>
+    </message>
+    <message>
+        <source>Volume %1 %</source>
+        <translation>Volumen %1 %</translation>
+    </message>
+    <message>
+        <source>Edit volume automation in Piano roll</source>
+        <translation>Editar automatización de volumen en el piano roll</translation>
+    </message>
+    <message>
+        <source>At the start: %1</source>
+        <translation>Al comienzo: %1</translation>
+    </message>
+    <message>
+        <source>Pan %1 % left</source>
+        <translation>Panorama %1 % a la izquierda</translation>
+    </message>
+    <message>
+        <source>Pan %1 % right</source>
+        <translation>Panorama %1 % a la derecha</translation>
+    </message>
+    <message>
+        <source>Pan centre</source>
+        <translation>Panorama al centro</translation>
+    </message>
+    <message>
+        <source>Edit pan automation in Piano roll</source>
+        <translation>Editar automatización de panorama en el piano roll</translation>
+    </message>
+    <message>
+        <source>Remove track</source>
+        <translation>Quitar pista</translation>
+    </message>
+    <message>
+        <source>Tuning and capo</source>
+        <translation>Afinación y cejilla</translation>
+    </message>
+    <message>
+        <source>Sound: %1</source>
+        <translation>Sonido: %1</translation>
     </message>
 </context>
 <context>

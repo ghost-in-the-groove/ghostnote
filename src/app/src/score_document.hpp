@@ -101,6 +101,8 @@ class ScoreDocument : public QObject {
     /// edit of the notes.
     Q_PROPERTY(QVariantList measureStarts READ measureStarts NOTIFY measureStartsChanged)
     Q_PROPERTY(int track READ track WRITE setTrack NOTIFY trackChanged)
+    Q_PROPERTY(bool multiTrack READ multiTrack WRITE setMultiTrack NOTIFY trackChanged)
+    Q_PROPERTY(int visibleTrackCount READ visibleTrackCount NOTIFY trackVisibilityChanged)
     Q_PROPERTY(View view READ view WRITE setView NOTIFY viewChanged)
     Q_PROPERTY(bool hasTablature READ hasTablature NOTIFY layoutChanged)
     Q_PROPERTY(int pageCount READ pageCount NOTIFY layoutChanged)
@@ -295,8 +297,18 @@ public:
     [[nodiscard]] double duration() const;
     [[nodiscard]] int track() const { return track_; }
     void setTrack(int track);
+    [[nodiscard]] bool multiTrack() const noexcept { return track_ == kAllTracks; }
+    void setMultiTrack(bool on);
+    [[nodiscard]] int visibleTrackCount() const;
+    Q_INVOKABLE [[nodiscard]] bool trackVisible(int track) const;
+    Q_INVOKABLE void setTrackVisible(int track, bool visible);
+    Q_INVOKABLE void toggleTrackVisible(int track);
+    Q_INVOKABLE void showAllTracks();
+    Q_INVOKABLE void focusTrack(int track);
     [[nodiscard]] View view() const { return view_; }
     void setView(View view);
+    [[nodiscard]] std::vector<std::size_t> visibleTrackIndices(const core::Song& song) const;
+    void pruneHiddenTracks();
     [[nodiscard]] bool hasTablature() const { return hasTablature_; }
     [[nodiscard]] int pageCount() const;
     /// The page size in staff spaces.
@@ -1023,6 +1035,7 @@ signals:
     void sequenceChanged();
     void measureStartsChanged();
     void trackChanged();
+    void trackVisibilityChanged();
     void viewChanged();
     void continuousChanged();
     void insertModeChanged();
@@ -1172,6 +1185,8 @@ private:
     mutable QVariantList tracks_;                     ///< tracks() of tracksOf_
     /// The song tracks_ was built for.
     mutable std::weak_ptr<const core::Song> tracksOf_;
+    mutable int tracksOfTrack_ = 0;
+    mutable std::vector<std::size_t> tracksOfHidden_;
     mutable int trackListBuilds_ = 0;        ///< trackListBuilds()
     std::optional<core::Document> document_; ///< the song being edited
     std::shared_ptr<const notation::SharedPages> pages_;
@@ -1217,6 +1232,8 @@ private:
     bool reshaped_ = false;
     int selectionRevision_ = 0;
     int track_ = 0;
+    int lastSingleTrack_ = 0;
+    std::vector<std::size_t> hiddenTracks_;
     View view_ = View::Both;
     bool continuous_ = false;
     bool showsStrips_ = false;

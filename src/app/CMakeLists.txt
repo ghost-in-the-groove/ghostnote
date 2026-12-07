@@ -132,6 +132,8 @@ qt_add_qml_module(ghostnote
     qml/PedalDialog.qml
     qml/ReadingOptionsDialog.qml
     qml/LowerPanel.qml
+    qml/TracksPane.qml
+    qml/AddTrackMenu.qml
     qml/KeysDialog.qml
     qml/AudioExportDialog.qml
     qml/KeyboardGuide.qml

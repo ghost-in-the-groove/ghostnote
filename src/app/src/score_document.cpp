@@ -200,7 +200,8 @@ static_assert(LayoutMemories::kAllTracks == ScoreDocument::kAllTracks);
 // again, and gives the pages back as they are when nothing did. Runs on a
 // worker thread and never throws.
 ScoreLayout layOut(std::shared_ptr<const core::Song> song, int track, ScoreDocument::View view,
-                   bool continuous, LayoutMemories& memories) {
+                   bool continuous, LayoutMemories& memories,
+                   std::vector<std::size_t> hiddenTracks = {}) {
     ScoreLayout result;
     result.song = song;
     result.track = track;
@@ -211,9 +212,12 @@ ScoreLayout layOut(std::shared_ptr<const core::Song> song, int track, ScoreDocum
         result.error = QObject::tr("The music font is missing.");
         return result;
     }
-    auto laidOut =
-        memories.layOut(std::move(song),
-                        {.track = track, .view = trackView(view), .continuous = continuous}, *font);
+    auto laidOut = memories.layOut(std::move(song),
+                                   {.track = track,
+                                    .view = trackView(view),
+                                    .continuous = continuous,
+                                    .hiddenTracks = std::move(hiddenTracks)},
+                                   *font);
     if (!laidOut) {
         result.error =
             QObject::tr("The score could not be laid out: %1").arg(qstring(laidOut.error()));
@@ -512,6 +516,9 @@ ScoreDocument::ScoreDocument(QObject* parent)
       rereads_(std::make_unique<JobLane<TextReading>>(this, [this] { updateBusy(); })) {
     // Connected first, so that the list is up to date for whoever else hears it.
     connect(this, &ScoreDocument::songChanged, this, [this] { trackList_.setTracks(tracks()); });
+    connect(this, &ScoreDocument::trackChanged, this, [this] { trackList_.setTracks(tracks()); });
+    connect(this, &ScoreDocument::trackVisibilityChanged, this,
+            [this] { trackList_.setTracks(tracks()); });
     // The measures played and their times change far less often than the
     // notes do: whoever draws them hears of it only then.
     connect(this, &ScoreDocument::sequenceChanged, this, [this] {
@@ -695,13 +702,167 @@ void ScoreDocument::setTrack(int track) {
         return;
     }
     const core::Caret before = session_.caret();
+    if (track >= 0) {
+        lastSingleTrack_ = track;
+    } else if (track_ >= 0) {
+        lastSingleTrack_ = track_;
+    }
     track_ = track;
+    tracksOf_.reset();
     clampCaret();
     emit trackChanged();
+    emit trackVisibilityChanged();
     if (session_.caret() != before) {
         emit caretChanged();
     }
     relayout();
+}
+
+void ScoreDocument::setMultiTrack(bool on) {
+    if (!states_.song()) {
+        return;
+    }
+    if (on) {
+        setTrack(kAllTracks);
+        return;
+    }
+    if (track_ != kAllTracks) {
+        return;
+    }
+    const int count = static_cast<int>(states_.song()->trackCount());
+    int target = caretTrack();
+    if (target < 0 || target >= count) {
+        target = std::clamp(lastSingleTrack_, 0, std::max(0, count - 1));
+    }
+    setTrack(target);
+}
+
+int ScoreDocument::visibleTrackCount() const {
+    if (!states_.song() || states_.song()->trackCount() == 0) {
+        return 0;
+    }
+    if (track_ != kAllTracks) {
+        return 1;
+    }
+    return static_cast<int>(visibleTrackIndices(*states_.song()).size());
+}
+
+bool ScoreDocument::trackVisible(int track) const {
+    if (!states_.song() || track < 0 || track >= static_cast<int>(states_.song()->trackCount())) {
+        return false;
+    }
+    if (track_ != kAllTracks) {
+        return track == track_;
+    }
+    return std::ranges::find(hiddenTracks_, static_cast<std::size_t>(track)) == hiddenTracks_.end();
+}
+
+void ScoreDocument::setTrackVisible(int track, bool visible) {
+    if (!states_.song() || track < 0 || track >= static_cast<int>(states_.song()->trackCount())) {
+        return;
+    }
+    const auto idx = static_cast<std::size_t>(track);
+    const std::size_t count = states_.song()->trackCount();
+    const core::Caret before = session_.caret();
+
+    if (track_ >= 0) {
+        if (!visible || track == track_ || count < 2) {
+            return;
+        }
+        // Comparing a hidden track from single-track view opens multitrack on those two.
+        const auto current = static_cast<std::size_t>(track_);
+        lastSingleTrack_ = track_;
+        hiddenTracks_.clear();
+        for (std::size_t t = 0; t < count; ++t) {
+            if (t != current && t != idx) {
+                hiddenTracks_.push_back(t);
+            }
+        }
+        track_ = kAllTracks;
+        tracksOf_.reset();
+        clampCaret();
+        emit trackChanged();
+        emit trackVisibilityChanged();
+        if (session_.caret() != before) {
+            emit caretChanged();
+        }
+        relayout();
+        return;
+    }
+
+    const bool currentlyVisible = trackVisible(track);
+    if (currentlyVisible == visible) {
+        return;
+    }
+    if (!visible) {
+        if (visibleTrackCount() <= 1) {
+            return;
+        }
+        hiddenTracks_.push_back(idx);
+        std::ranges::sort(hiddenTracks_);
+    } else {
+        std::erase(hiddenTracks_, idx);
+    }
+    tracksOf_.reset();
+    clampCaret();
+    emit trackVisibilityChanged();
+    if (session_.caret() != before) {
+        emit caretChanged();
+    }
+    relayout();
+}
+
+void ScoreDocument::toggleTrackVisible(int track) {
+    setTrackVisible(track, !trackVisible(track));
+}
+
+void ScoreDocument::showAllTracks() {
+    if (!states_.song()) {
+        return;
+    }
+    if (track_ != kAllTracks) {
+        hiddenTracks_.clear();
+        setTrack(kAllTracks);
+        return;
+    }
+    if (hiddenTracks_.empty()) {
+        return;
+    }
+    hiddenTracks_.clear();
+    tracksOf_.reset();
+    clampCaret();
+    emit trackVisibilityChanged();
+    relayout();
+}
+
+void ScoreDocument::focusTrack(int track) {
+    if (!states_.song() || track < 0 || track >= static_cast<int>(states_.song()->trackCount())) {
+        return;
+    }
+    if (track_ != kAllTracks) {
+        setTrack(track);
+        return;
+    }
+    if (!trackVisible(track)) {
+        setTrackVisible(track, true);
+    }
+    setCaretTrack(track);
+}
+
+std::vector<std::size_t> ScoreDocument::visibleTrackIndices(const core::Song& song) const {
+    return shownTracks(song, track_, hiddenTracks_);
+}
+
+void ScoreDocument::pruneHiddenTracks() {
+    if (!states_.song()) {
+        hiddenTracks_.clear();
+        return;
+    }
+    const std::size_t count = states_.song()->trackCount();
+    std::erase_if(hiddenTracks_, [count](std::size_t t) { return t >= count; });
+    if (count > 0 && hiddenTracks_.size() >= count) {
+        hiddenTracks_.clear();
+    }
 }
 
 void ScoreDocument::setView(View view) {
@@ -999,8 +1160,9 @@ void ScoreDocument::requestLayout(bool edit) {
     }
     layouts_->request(
         [state = states_.ask(SongStates::Follower::Pages), track = track_, view = view_,
-         continuous = continuous_, memories = layoutMemories_] {
-            ScoreLayout result = layOut(state.song, track, view, continuous, *memories);
+         continuous = continuous_, memories = layoutMemories_, hidden = hiddenTracks_] {
+            ScoreLayout result =
+                layOut(state.song, track, view, continuous, *memories, std::move(hidden));
             result.step = state.step;
             return result;
         },
@@ -1147,12 +1309,16 @@ void ScoreDocument::apply(const ScoreLayout& layout, bool edit, bool preview) {
                                       sequence_->metronome() != practice_.metronome);
         if (newSong) {
             preview_.reset();
+            hiddenTracks_.clear();
+            lastSingleTrack_ = std::max(0, layout.track);
+            tracksOf_.reset();
             emit songReplaced();
             if (!layout.source.isEmpty() && layout.source != source_) {
                 source_ = layout.source;
                 emit sourceChanged();
             }
             emit songChanged();
+            emit trackVisibilityChanged();
         }
         if (newSequence) {
             emit sequenceChanged();
@@ -1465,13 +1631,15 @@ QVariantList ScoreDocument::tracks() const {
     // Built once for each state of the song, which every edit makes anew,
     // however many read it: the track list model, each row of the song panel,
     // the sound menus and every property bound to it.
-    if (tracksOf_.lock() == states_.song()) {
+    if (tracksOf_.lock() == states_.song() && tracksOfTrack_ == track_ &&
+        tracksOfHidden_ == hiddenTracks_) {
         return tracks_;
     }
     ++trackListBuilds_;
     QVariantList list;
     list.reserve(static_cast<qsizetype>(states_.song()->trackCount()));
     const QStringList names = trackNames();
+    const int visibleCount = visibleTrackCount();
     for (std::size_t t = 0; t < states_.song()->trackCount(); ++t) {
         const core::Track& track = states_.song()->track(t);
         const core::TrackMix& mix = track.mix();
@@ -1479,6 +1647,7 @@ QVariantList ScoreDocument::tracks() const {
         // A drum track plays the kit whatever its program (ADR-0206).
         const bool kit = track.instrument().kind == core::InstrumentKind::Percussion;
         const int program = kit ? -1 : track.instrument().midiProgram;
+        const bool visible = trackVisible(static_cast<int>(t));
         QVariantMap row{{QStringLiteral("name"), names[static_cast<qsizetype>(t)]},
                         {QStringLiteral("program"), program},
                         {QStringLiteral("sound"), soundName(program)},
@@ -1489,6 +1658,8 @@ QVariantList ScoreDocument::tracks() const {
                         {QStringLiteral("mute"), mix.mute},
                         {QStringLiteral("solo"), mix.solo},
                         {QStringLiteral("audible"), states_.song()->audible(t)},
+                        {QStringLiteral("visible"), visible},
+                        {QStringLiteral("canHide"), visible && visibleCount > 1},
                         {QStringLiteral("fretted"), tuning.value(QStringLiteral("fretted"))},
                         {QStringLiteral("tuning"), tuning.value(QStringLiteral("notes"))},
                         {QStringLiteral("tuningPreset"), tuning.value(QStringLiteral("preset"))},
@@ -1500,6 +1671,8 @@ QVariantList ScoreDocument::tracks() const {
     }
     tracks_ = list;
     tracksOf_ = states_.song();
+    tracksOfTrack_ = track_;
+    tracksOfHidden_ = hiddenTracks_;
     return list;
 }
 
@@ -1774,6 +1947,9 @@ void ScoreDocument::newSong(const QString& presetId) {
     setImportWarnings({});
     startReading(nullptr); // nothing to read again, nor a reading of the song before
     track_ = 0;
+    lastSingleTrack_ = 0;
+    hiddenTracks_.clear();
+    tracksOf_.reset();
     startSession(0);
     clampCaret(); // the session hears which track is shown
     const std::array<std::size_t, 1> first{0};
@@ -1784,6 +1960,7 @@ void ScoreDocument::newSong(const QString& presetId) {
     emit songChanged();
     emit sequenceChanged();
     emit trackChanged();
+    emit trackVisibilityChanged();
     emit viewChanged();
     emit historyChanged();
     relayout();
@@ -1882,7 +2059,7 @@ static_assert(static_cast<int>(ScoreDocument::Break::Keep) == static_cast<int>(c
 
 core::LayoutScope ScoreDocument::shownScope() const {
     return notation::layoutScope(notation::selectTracks(
-        *states_.song(), shownTracks(*states_.song(), track_), trackView(view_)));
+        *states_.song(), visibleTrackIndices(*states_.song()), trackView(view_)));
 }
 
 int ScoreDocument::caretRoom() const {
@@ -1890,7 +2067,7 @@ int ScoreDocument::caretRoom() const {
         return 0;
     }
     return core::columnRoomAt(*states_.song(), session_.caret(),
-                              shownTracks(*states_.song(), track_));
+                              visibleTrackIndices(*states_.song()));
 }
 
 int ScoreDocument::caretSpacing() const {
@@ -1913,7 +2090,7 @@ void ScoreDocument::changeRoom(int quarters) {
         return;
     }
     const core::Song& song = document_->song();
-    const std::vector<std::size_t> tracks = shownTracks(song, track_);
+    const std::vector<std::size_t> tracks = visibleTrackIndices(song);
     const int room = std::clamp(core::columnRoomAt(song, session_.caret(), tracks) + quarters,
                                 int{core::Beat::kMinRoom}, int{core::Beat::kMaxRoom});
     execute(core::setColumnRoom(song, session_.caret(), tracks, room).command);
@@ -1924,7 +2101,7 @@ void ScoreDocument::removeRoom() {
         return;
     }
     const core::Song& song = document_->song();
-    execute(core::setColumnRoom(song, session_.caret(), shownTracks(song, track_), 0).command);
+    execute(core::setColumnRoom(song, session_.caret(), visibleTrackIndices(song), 0).command);
 }
 
 void ScoreDocument::changeMeasureSpacing(int percent) {
@@ -1974,7 +2151,7 @@ QVariantList ScoreDocument::caretGrips() const {
         measure >= pagesSong()->measureCount()) {
         return grips;
     }
-    const std::vector<std::size_t> tracks = shownTracks(*pagesSong(), track_);
+    const std::vector<std::size_t> tracks = visibleTrackIndices(*pagesSong());
     int column = 0;
     for (const notation::ColumnBox& at : page.columns) {
         if (at.measure != measure) {
@@ -2027,7 +2204,7 @@ void ScoreDocument::setColumnRoom(int column, int quarters) {
     }
     const core::Song& song = document_->song();
     execute(core::setColumnRoom(
-                song, session_.caret(), *start, shownTracks(song, track_),
+                song, session_.caret(), *start, visibleTrackIndices(song),
                 std::clamp(quarters, int{core::Beat::kMinRoom}, int{core::Beat::kMaxRoom}))
                 .command);
 }
@@ -2052,7 +2229,7 @@ std::unique_ptr<core::Command> ScoreDocument::previewCommand() const {
             std::pair{session_.caret().measure, static_cast<std::uint8_t>(preview_->value)}};
         return core::changeMeasureSpacing(song, shownScope(), spacings);
     }
-    return core::setColumnRoom(song, session_.caret(), preview_->start, shownTracks(song, track_),
+    return core::setColumnRoom(song, session_.caret(), preview_->start, visibleTrackIndices(song),
                                preview_->value)
         .command;
 }
@@ -2211,7 +2388,7 @@ void ScoreDocument::fillWithRests() {
         session_.hasSelection() ? adjustedMeasures(true) : std::pair{at, at + 1};
     std::vector<std::unique_ptr<core::Command>> commands;
     std::size_t left = 0;
-    for (const std::size_t t : shownTracks(song, track_)) {
+    for (const std::size_t t : visibleTrackIndices(song)) {
         core::RestFill fill = core::fillRests(song, t, first, last);
         left += fill.left;
         if (fill.command) {
@@ -2234,7 +2411,7 @@ void ScoreDocument::chooseFrets() {
         return;
     }
     const core::Song& song = document_->song();
-    const std::vector<std::size_t> tracks = shownTracks(song, track_);
+    const std::vector<std::size_t> tracks = visibleTrackIndices(song);
     const bool strings = std::ranges::any_of(tracks, [&song](std::size_t t) {
         const core::Track& track = song.track(t);
         for (std::size_t s = 0; s < track.staffCount(); ++s) {
@@ -2741,7 +2918,11 @@ void ScoreDocument::addTrack(const QString& presetId) {
     track.setName(translated(kContext, kPresetNames, preset->id, preset->name).toStdString());
     const std::size_t at = document_->song().trackCount();
     if (execute(core::insertTrack(document_->song(), at, std::move(track)))) {
-        setTrack(static_cast<int>(at));
+        if (track_ == kAllTracks) {
+            focusTrack(static_cast<int>(at));
+        } else {
+            setTrack(static_cast<int>(at));
+        }
     }
 }
 
@@ -3106,7 +3287,7 @@ void ScoreDocument::exportPdf(const QUrl& file) {
     whenDone(
         QtConcurrent::run(
             &exportQueue_,
-            [song = states_.song(), tracks = shownTracks(*states_.song(), track_),
+            [song = states_.song(), tracks = visibleTrackIndices(*states_.song()),
              view = trackView(view_), font, outlines, local] {
                 std::string pdf;
                 try {
@@ -3169,9 +3350,17 @@ void ScoreDocument::edited() {
     states_.edit(std::make_shared<const core::Song>(document_->song()), document_->revision(),
                  changes);
     const auto tracks = static_cast<int>(states_.song()->trackCount());
+    const std::size_t hiddenBefore = hiddenTracks_.size();
+    pruneHiddenTracks();
+    bool trackChangedNow = hiddenBefore != hiddenTracks_.size();
     if (track_ >= tracks) {
         track_ = std::max(0, tracks - 1);
+        trackChangedNow = true;
+    }
+    if (trackChangedNow) {
+        tracksOf_.reset();
         emit trackChanged();
+        emit trackVisibilityChanged();
     }
     clampCaret();
     emit caretChanged();
@@ -4003,10 +4192,18 @@ void ScoreDocument::clampCaret() {
     if (!document_ || !hasCaret(document_->song())) {
         return;
     }
-    session_.showTrack(document_->song(),
-                       track_ == kAllTracks
-                           ? std::nullopt
-                           : std::optional<std::size_t>(static_cast<std::size_t>(track_)));
+    const core::Song& song = document_->song();
+    if (track_ == kAllTracks) {
+        const std::vector<std::size_t> visible = visibleTrackIndices(song);
+        std::optional<std::size_t> target;
+        if (!visible.empty() &&
+            std::ranges::find(visible, session_.caret().track) == visible.end()) {
+            target = visible.front();
+        }
+        session_.showTrack(song, target);
+    } else {
+        session_.showTrack(song, std::optional<std::size_t>(static_cast<std::size_t>(track_)));
+    }
 }
 
 void ScoreDocument::placeCaretBox() {
@@ -4125,7 +4322,7 @@ QVariantList ScoreDocument::layoutMarks(int index) const {
         return marks;
     }
     const std::vector<notation::StaffSelection> staves =
-        notation::selectTracks(*pagesSong(), shownTracks(*pagesSong(), track_), trackView(view_));
+        notation::selectTracks(*pagesSong(), visibleTrackIndices(*pagesSong()), trackView(view_));
     for (const notation::LayoutMark& mark :
          notation::layoutMarks(*(*pages_)[static_cast<std::size_t>(index)], *pagesSong(), staves)) {
         const std::string_view kind = notation::markKindName(mark.kind);

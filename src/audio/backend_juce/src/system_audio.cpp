@@ -23,6 +23,7 @@
 #include <cmath>
 #include <cstdint>
 #include <format>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -36,9 +37,8 @@ namespace {
 constexpr float kToneAmplitude = 0.2f;
 constexpr double kFadeSeconds = 0.005;
 
-/// Audio-thread voice and the source it plays. Everything shared with other
-/// threads is atomic, or (the source) changed only while the callback is
-/// removed; the callback never allocates, locks or blocks.
+/// Audio-thread voice and the source it plays. The callback never allocates,
+/// locks or blocks. Device identity is checked before streaming starts.
 class ToneCallback final : public juce::AudioIODeviceCallback {
 public:
     void request(double frequencyHz, double seconds) noexcept {
@@ -49,6 +49,20 @@ public:
 
     [[nodiscard]] bool isPlaying() const noexcept { return tone_.isPlaying(); }
 
+    void choose(OutputDeviceChoice choice) {
+        const std::scoped_lock lock(deviceMutex_);
+        choice_ = std::move(choice);
+    }
+
+    [[nodiscard]] double activeRate() const noexcept {
+        return activeRate_.load(std::memory_order_relaxed);
+    }
+
+    [[nodiscard]] std::string description() const {
+        const std::scoped_lock lock(deviceMutex_);
+        return activeRate() > 0.0 ? description_ : std::string();
+    }
+
     // Only while the callback is removed from the device.
     void setSource(AudioSource* source) noexcept { source_ = source; }
 
@@ -56,6 +70,14 @@ public:
     audioDeviceIOCallbackWithContext(const float* const* /*inputs*/, int /*numInputs*/,
                                      float* const* outputs, int numOutputs, int numSamples,
                                      const juce::AudioIODeviceCallbackContext& /*ctx*/) override {
+        if (activeRate() <= 0.0) {
+            for (int channel = 0; channel < numOutputs; ++channel) {
+                if (outputs[channel] != nullptr) {
+                    std::fill_n(outputs[channel], numSamples, 0.0f);
+                }
+            }
+            return;
+        }
         if (const auto request = tone_.take()) {
             generator_ = ToneGenerator(request->frequencyHz, sampleRate_, kToneAmplitude);
             totalFrames_ = std::llround(request->seconds * sampleRate_);
@@ -94,16 +116,34 @@ public:
     }
 
     void audioDeviceAboutToStart(juce::AudioIODevice* device) override {
+        const auto type = device->getTypeName().toStdString();
+        const auto name = device->getName().toStdString();
+        const std::scoped_lock lock(deviceMutex_);
+        if (!choice_.accepts(type, name)) {
+            // JUCE can choose another route during a hotplug notification.
+            // Keep that route silent if a named output was selected.
+            audioDeviceStopped();
+            return;
+        }
         sampleRate_ = device->getCurrentSampleRate();
+        position_ = totalFrames_ = 0;
         fadeFrames_ = std::max<std::int64_t>(1, std::llround(kFadeSeconds * sampleRate_));
         // Before the callbacks start, so the callback itself never allocates.
         const auto frames =
             static_cast<std::size_t>(std::max(device->getCurrentBufferSizeSamples(), 256));
         left_.assign(frames, 0.0f);
         right_.assign(frames, 0.0f);
+        description_ = std::format("{} / {} @ {:.0f} Hz, {} samples", type, name, sampleRate_,
+                                   device->getCurrentBufferSizeSamples());
+        activeRate_.store(sampleRate_, std::memory_order_relaxed);
     }
 
-    void audioDeviceStopped() override { tone_.deviceStopped(); }
+    void audioDeviceStopped() override {
+        activeRate_.store(0.0, std::memory_order_relaxed);
+        tone_.deviceStopped();
+    }
+
+    void audioDeviceError(const juce::String& /*message*/) override { audioDeviceStopped(); }
 
 private:
     void renderSource(std::size_t frames) noexcept {
@@ -119,6 +159,10 @@ private:
 
     detail::ToneRequest tone_;
     std::atomic<bool> stop_{false};
+    std::atomic<double> activeRate_{0.0};
+    mutable std::mutex deviceMutex_;
+    OutputDeviceChoice choice_;
+    std::string description_;
 
     // Audio-thread state (written in audioDeviceAboutToStart before callbacks start).
     double sampleRate_ = kDefaultSampleRate;
@@ -217,7 +261,7 @@ SystemAudio::~SystemAudio() {
 }
 
 std::expected<void, std::string> SystemAudio::open(const OutputDeviceChoice& device) {
-    if (impl_->isOpen && impl_->device == device) {
+    if (impl_->isOpen && impl_->device == device && sampleRate() > 0.0) {
         return {};
     }
     letOtherThreadsUseCom();
@@ -237,6 +281,9 @@ std::expected<void, std::string> SystemAudio::open(const OutputDeviceChoice& dev
     }
     // A saved setup names the type and the device; without falling back to
     // the default, a device that does not open leaves none open.
+    impl_->callback.choose(device.isDefault() ? OutputDeviceChoice{}
+                                              : OutputDeviceChoice{found->first.toStdString(),
+                                                                   found->second.toStdString()});
     juce::XmlElement setup("DEVICESETUP");
     setup.setAttribute("deviceType", found->first);
     setup.setAttribute("audioOutputDeviceName", found->second);
@@ -252,6 +299,11 @@ std::expected<void, std::string> SystemAudio::open(const OutputDeviceChoice& dev
         manager.addAudioCallback(&impl_->callback);
         impl_->hasCallback = true;
     }
+    if (sampleRate() <= 0.0) {
+        return std::unexpected(std::format("the output device \"{} / {}\" did not start",
+                                           found->first.toStdString(),
+                                           found->second.toStdString()));
+    }
     impl_->device = device;
     impl_->isOpen = true;
     return {};
@@ -263,18 +315,11 @@ std::vector<OutputDeviceInfo> SystemAudio::outputDevices() {
 }
 
 std::string SystemAudio::deviceDescription() const {
-    auto* device = impl_->deviceManager.getCurrentAudioDevice();
-    if (device == nullptr) {
-        return {};
-    }
-    return std::format("{} / {} @ {:.0f} Hz, {} samples", device->getTypeName().toStdString(),
-                       device->getName().toStdString(), device->getCurrentSampleRate(),
-                       device->getCurrentBufferSizeSamples());
+    return impl_->callback.description();
 }
 
 double SystemAudio::sampleRate() const {
-    auto* device = impl_->deviceManager.getCurrentAudioDevice();
-    return device == nullptr ? 0.0 : device->getCurrentSampleRate();
+    return impl_->callback.activeRate();
 }
 
 void SystemAudio::setSource(AudioSource* source) {

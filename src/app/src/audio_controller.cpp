@@ -79,6 +79,21 @@ bool AudioController::deviceReady() const {
     return audio_ && deviceOpen_ && !deviceBusy_;
 }
 
+void AudioController::checkDevice() {
+    if (!deviceReady() || audio_->sampleRate() > 0.0) {
+        return;
+    }
+    deviceOpen_ = false;
+    playWhenOpen_ = false;
+    playWhenLoaded_ = false;
+    if (player_) {
+        player_->pause();
+    }
+    deviceDescription_.clear();
+    emit deviceDescriptionChanged();
+    setErrorMessage(tr("The audio output was disconnected."));
+}
+
 // Opening a device can take a moment, or seconds when it wakes up, so it
 // happens on a worker; what waits for it starts once it has (ADR-0122).
 void AudioController::openDevice() {
@@ -358,6 +373,7 @@ void AudioController::togglePlayback() {
     if (!document_ || !document_->song() || !document_->sequence()) {
         return;
     }
+    checkDevice();
     // A player whose device is changing plays or pauses at once; without a
     // device ready, playback starts once it is, and a second press while it
     // opens takes that back.
@@ -447,6 +463,7 @@ void AudioController::pollTransport() {
     if (!player_) {
         return;
     }
+    checkDevice();
     followDeviceRate();
     player_->tidy();
     const bool playing = player_->isPlaying();
@@ -1166,6 +1183,7 @@ void AudioController::useSoundBank() {
 }
 
 void AudioController::playTestTone(double frequencyHz, double seconds) {
+    checkDevice();
     if (!deviceReady()) {
         toneWhenOpen_ = {frequencyHz, seconds}; // once the device opens
         openDevice();
@@ -1178,6 +1196,7 @@ void AudioController::playTestTone(double frequencyHz, double seconds) {
 }
 
 void AudioController::pollPlayback() {
+    checkDevice();
     if (audio_ && !audio_->isPlaying()) {
         pollTimer_.stop();
         setPlaying(false);

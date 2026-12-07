@@ -292,6 +292,7 @@ signals:
 
 private:
     [[nodiscard]] bool deviceReady() const;
+    void checkDevice();
     void openDevice();
     void nextDeviceJob();
     void deviceOpened(const QString& error);

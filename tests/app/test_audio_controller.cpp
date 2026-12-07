@@ -6,6 +6,7 @@
 // loop's, through practice (ADR-0024) and edits.
 #include <ghostnote/audio/audio_files.hpp>
 #include <ghostnote/audio/audio_source.hpp>
+#include <ghostnote/audio/block_timer.hpp>
 #include <ghostnote/audio/loudness.hpp>
 #include <ghostnote/audio/offline_renderer.hpp>
 #include <ghostnote/audio/output_device.hpp>
@@ -109,7 +110,13 @@ public:
         float peak = 0.0f;
         while (frames > 0) {
             const std::size_t count = std::min(frames, left.size());
+            const auto started = std::chrono::steady_clock::now();
             source_->render(std::span(left.data(), count), std::span(right.data(), count));
+            if (source_->wasActive()) {
+                const auto elapsed = std::chrono::steady_clock::now() - started;
+                timing_.record(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed),
+                               rate_.load(), count);
+            }
             for (const float sample : std::span(left).first(count)) {
                 peak = std::max(peak, std::abs(sample));
             }
@@ -138,6 +145,7 @@ public:
             }
         }
         rate_.store(rate);
+        timing_.setFormat(rate, 256);
         name_ = device.isDefault() ? std::string("Default") : device.name;
         open_ = true;
         return {};
@@ -154,6 +162,15 @@ public:
     void playTone(double /*frequencyHz*/, double /*seconds*/) noexcept override { ++tones_; }
     void stop() noexcept override {}
     [[nodiscard]] bool isPlaying() const noexcept override { return false; }
+    [[nodiscard]] ghostnote::audio::BlockTiming blockTiming() const override {
+        return timing_.snapshot();
+    }
+    void resetBlockTiming() noexcept override {
+        timing_.reset();
+        if (open_) {
+            timing_.setFormat(rate_.load(), 256);
+        }
+    }
 
 private:
     mutable std::mutex mutex_;
@@ -164,6 +181,7 @@ private:
     std::string name_;
     bool open_ = false;
     ghostnote::audio::AudioSource* source_ = nullptr;
+    ghostnote::audio::BlockTimer timing_;
 };
 
 // The built-in synthesizer, made to wait while `hold` is true (up to a few
@@ -1034,4 +1052,32 @@ TEST_CASE("The sound a start restores is stamped once its worker has opened it",
     REQUIRE(audio.loadingSoundFont());
     REQUIRE(settle([&audio] { return !audio.loadingSoundFont(); }));
     CHECK_FALSE(ghostnote::app::stampStart(ghostnote::app::StartPoint::SoundRestored));
+}
+
+TEST_CASE("transport: block timings measure active playback blocks against their budget",
+          "[app][measuring]") {
+    Rig rig;
+    CHECK(rig.audio.blockTiming().count == 0);
+    REQUIRE(rig.typeANote());
+
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    rig.device.play(0.256); // 48 exact 256-frame blocks at 48 kHz
+
+    const ghostnote::audio::BlockTiming played = rig.audio.blockTiming();
+    CHECK(played.count == 48);
+    CHECK(played.sampleRate == 48000.0);
+    CHECK(played.blockSize == 256);
+    CHECK(played.budgetUs == Catch::Approx((256.0 / 48000.0) * 1'000'000.0).margin(0.01));
+    CHECK(played.medianUs >= 0.0);
+    CHECK(played.p99Us >= played.medianUs);
+    CHECK(played.worstUs >= played.p99Us);
+
+    // Pausing and waiting out decay stops recording idle silence blocks.
+    rig.audio.togglePlayback();
+    REQUIRE(settle([&rig] { return !rig.audio.playingSong(); }));
+    rig.device.play(1.0);
+    const std::uint64_t afterRingOut = rig.audio.blockTiming().count;
+    rig.device.play(0.5);
+    CHECK(rig.audio.blockTiming().count == afterRingOut);
 }

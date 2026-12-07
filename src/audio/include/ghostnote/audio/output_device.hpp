@@ -5,6 +5,8 @@
 // their own.
 #pragma once
 
+#include <ghostnote/audio/block_timer.hpp>
+
 #include <expected>
 #include <string>
 #include <string_view>
@@ -82,6 +84,13 @@ public:
 
     /// True while the test tone sounds.
     [[nodiscard]] virtual bool isPlaying() const noexcept = 0;
+
+    /// Audio callback block timings against their budget, read off the audio
+    /// thread (`count == 0` before any active block ran).
+    [[nodiscard]] virtual BlockTiming blockTiming() const = 0;
+
+    /// Clears recorded block timings while keeping the device open.
+    virtual void resetBlockTiming() noexcept = 0;
 };
 
 } // namespace ghostnote::audio

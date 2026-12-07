@@ -224,6 +224,7 @@ constexpr std::uint64_t kCountingIn = 2;
 constexpr std::uint64_t kTransportFlags = kPlaying | kCountingIn;
 constexpr std::uint64_t kGenerationStep = 4;
 static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
+static_assert(std::atomic<bool>::is_always_lock_free);
 
 // A loop from `from` to `to` seconds of a song of `duration`, as two 32-bit
 // frames at `rate`, from in the high half; 0 for none.
@@ -565,10 +566,14 @@ void Player::render(std::span<float> left, std::span<float> right) noexcept {
     wasPlaying_ = playing;
 
     const std::size_t frames = std::min(left.size(), right.size());
+    bool active = false;
     for (std::size_t done = 0; done < frames;) {
         const std::size_t n = std::min(frames - done, maxBlockFrames_);
-        done += renderBlock(left.subspan(done, n), right.subspan(done, n), transport);
+        bool blockActive = false;
+        done += renderBlock(left.subspan(done, n), right.subspan(done, n), transport, blockActive);
+        active = active || blockActive;
     }
+    active_.store(active, std::memory_order_relaxed);
     if (playing && (transport & kCountingIn) != 0 && countedIn_ >= countInEnd_) {
         const std::uint64_t counted = transport & ~kCountingIn;
         transport_.compare_exchange_strong(transport, counted, std::memory_order_release,
@@ -597,7 +602,7 @@ void renderClicks(Synth& synth, std::int64_t from, std::span<float> out, std::in
 } // namespace
 
 std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
-                                std::uint64_t transport) noexcept {
+                                std::uint64_t transport, bool& active) noexcept {
     // Paused with nothing ringing, the block is silent and no sound needs to
     // run for it: an idle player costs next to nothing. The sounds' own
     // clocks stand still meanwhile; no voice of theirs is there to follow them.
@@ -610,8 +615,10 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
     if (current_ == nullptr || (!wasPlaying_ && !ringing(*current_))) {
         std::ranges::fill(left, 0.0f);
         std::ranges::fill(right, 0.0f);
+        active = false;
         return left.size();
     }
+    active = true;
     std::size_t n = left.size();
     const std::uint64_t loop = loop_.load(std::memory_order_acquire);
     const auto loopFrom = static_cast<std::int64_t>(loop >> 32U);

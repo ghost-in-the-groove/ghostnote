@@ -178,6 +178,11 @@ public:
     /// the same size.
     void render(std::span<float> left, std::span<float> right) noexcept override;
 
+    /// True when the last render() rendered active audio or ringing voices.
+    [[nodiscard]] bool wasActive() const noexcept override {
+        return active_.load(std::memory_order_relaxed);
+    }
+
     struct Loaded;
     struct KeptSound;
 
@@ -185,8 +190,8 @@ private:
     /// Renders up to the size of `left`, stopping early at the start of a
     /// pass that takes a song handed over with publishAtLoop(); returns the
     /// frames rendered, at least one.
-    std::size_t renderBlock(std::span<float> left, std::span<float> right,
-                            std::uint64_t transport) noexcept;
+    std::size_t renderBlock(std::span<float> left, std::span<float> right, std::uint64_t transport,
+                            bool& active) noexcept;
     void start(int clicks, std::int64_t interval) noexcept;
     /// The song handed over with publishAtLoop(), dropped when `drop` and the
     /// audio thread has not taken it; when it has, the control thread's song
@@ -225,6 +230,7 @@ private:
     std::int64_t interval_ = 0;   // frames between its clicks
     std::int64_t countedIn_ = 0;  // frames of it played
     std::int64_t countInEnd_ = 0; // frames it lasts
+    std::atomic<bool> active_{false};
 };
 
 } // namespace ghostnote::audio

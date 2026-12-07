@@ -3,11 +3,13 @@
 #include <ghostnote/audio/sfz.hpp>
 
 #include "../temporary_path.hpp"
+#include "audio_budgets.hpp"
 #include "sfz_path.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <chrono>
+#include <cmath>
 #include <expected>
 #include <filesystem>
 #include <fstream>
@@ -482,3 +484,205 @@ TEST_CASE("SFZ: readSfz refuses a FIFO without blocking", "[audio][sfz]") {
     CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(2));
 }
 #endif
+
+TEST_CASE("SFZ: cascading and horizontal #define bombs are bounded and refused fast",
+          "[audio][sfz]") {
+    using ghostnote::audio::detail::parseSfzBounded;
+    using ghostnote::audio::detail::SfzParseBudget;
+
+    // Bottom-up cascading #define bomb: each macro doubles/quadruples the previous.
+    std::string bottomUp = "#define $A0 xxxxxxxxxxxxxxxx\n";
+    for (int i = 1; i <= 12; ++i) {
+        const std::string prev = "$A" + std::to_string(i - 1);
+        bottomUp += "#define $A" + std::to_string(i) + " " + prev + prev + prev + prev + "\n";
+    }
+    bottomUp += "<region> sample=$A12.wav\n";
+    const auto startedBottom = std::chrono::steady_clock::now();
+    const auto bottomResult = parseSfz(bottomUp, files({}));
+    CHECK(std::chrono::steady_clock::now() - startedBottom < std::chrono::seconds(1));
+    CHECK_FALSE(bottomResult.has_value());
+
+    // Top-down cascading #define bomb (reverse order): single-pass substitution
+    // applies each match once and never cascades across steps.
+    std::string topDown;
+    for (int i = 24; i >= 1; --i) {
+        const std::string prev = "$A" + std::to_string(i - 1);
+        topDown += "#define $A" + std::to_string(i) + " " + prev + prev + "\n";
+    }
+    topDown += "#define $A0 xxxxxxxxxxxxxxxx\n";
+    topDown += "<region> sample=$A24.wav\n";
+    const auto startedTop = std::chrono::steady_clock::now();
+    const auto topResult = parseSfz(topDown, files({}));
+    CHECK(std::chrono::steady_clock::now() - startedTop < std::chrono::seconds(1));
+    REQUIRE(topResult.has_value());
+    REQUIRE(topResult->regions.size() == 1);
+    CHECK(topResult->regions[0].sample == "$A23$A23.wav");
+
+    // Horizontal expansion bomb: one line expanding a large macro past maxLineLength.
+    const std::string horizontal =
+        "#define $BIG " + std::string(40000, 'a') + "\n" + "<region> sample=$BIG$BIG\n";
+    const auto startedHorizontal = std::chrono::steady_clock::now();
+    CHECK_FALSE(parseSfz(horizontal, files({})).has_value());
+    CHECK(std::chrono::steady_clock::now() - startedHorizontal < std::chrono::seconds(1));
+
+    // Cumulative expanded byte budget across multiple lines.
+    SfzParseBudget tinyBudget;
+    tinyBudget.maxLineLength = 256;
+    tinyBudget.maxPreprocessedBytes = 500;
+    const std::string multiLine = "#define $PAD " + std::string(200, 'x') + "\n" +
+                                  "<region> sample=$PAD\n<region> sample=$PAD\n"
+                                  "<region> sample=$PAD\n";
+    CHECK_FALSE(parseSfzBounded(multiLine, files({}), tinyBudget).has_value());
+}
+
+TEST_CASE("SFZ: many #defines stay linear and obey count and longest-name-first rules",
+          "[audio][sfz]") {
+    using ghostnote::audio::detail::parseSfzBounded;
+    using ghostnote::audio::detail::SfzParseBudget;
+
+    std::string sfz = "#define $VEL 80\n#define $VELOCITY 100\n";
+    for (int i = 0; i < 4000; ++i) {
+        sfz += "#define $K" + std::to_string(i) + " " + std::to_string(i % 128) + "\n";
+    }
+    sfz += "<region> sample=a.wav hivel=$VELOCITY lovel=$VEL key=$K60\n";
+
+    const auto started = std::chrono::steady_clock::now();
+    const auto program = parseSfz(sfz, files({}));
+    CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(1));
+    REQUIRE(program.has_value());
+    REQUIRE(program->regions.size() == 1);
+    CHECK(program->regions[0].hiVel == 100);
+    CHECK(program->regions[0].loVel == 80);
+    CHECK(program->regions[0].loKey == 60);
+
+    // Exceeding the define entry cap is refused cleanly.
+    SfzParseBudget smallDefines;
+    smallDefines.maxDefines = 3;
+    CHECK(parseSfzBounded("#define $A 1\n#define $B 2\n#define $C 3\n<region> sample=a.wav\n",
+                          files({}), smallDefines)
+              .has_value());
+    CHECK_FALSE(
+        parseSfzBounded(
+            "#define $A 1\n#define $B 2\n#define $C 3\n#define $D 4\n<region> sample=a.wav\n",
+            files({}), smallDefines)
+            .has_value());
+}
+
+TEST_CASE("SFZ: preprocessing budgets cap include count, line length and total bytes",
+          "[audio][sfz]") {
+    using ghostnote::audio::detail::parseSfzBounded;
+    using ghostnote::audio::detail::SfzParseBudget;
+
+    // Flat fan-out of 257 includes at depth 1 (under depth limit 16) is refused fast.
+    std::string manyIncludes;
+    for (int i = 0; i < 257; ++i) {
+        manyIncludes += "#include \"leaf.sfz\"\n";
+    }
+    const auto startedInc = std::chrono::steady_clock::now();
+    const auto fanOut = parseSfz(manyIncludes, files({{"leaf.sfz", "<region> sample=a.wav\n"}}));
+    CHECK(std::chrono::steady_clock::now() - startedInc < std::chrono::seconds(1));
+    CHECK_FALSE(fanOut.has_value());
+
+    SfzParseBudget incBudget;
+    incBudget.maxIncludeFiles = 2;
+    CHECK(parseSfzBounded("#include \"a.sfz\"\n#include \"a.sfz\"\n",
+                          files({{"a.sfz", "<region> sample=a.wav\n"}}), incBudget)
+              .has_value());
+    CHECK_FALSE(parseSfzBounded("#include \"a.sfz\"\n#include \"a.sfz\"\n#include \"a.sfz\"\n",
+                                files({{"a.sfz", "<region> sample=a.wav\n"}}), incBudget)
+                    .has_value());
+
+    // Excessive single line length is refused fast.
+    const std::string longLine = "<region> sample=" + std::string(65537, 'a') + ".wav\n";
+    const auto startedLine = std::chrono::steady_clock::now();
+    CHECK_FALSE(parseSfz(longLine, files({})).has_value());
+    CHECK(std::chrono::steady_clock::now() - startedLine < std::chrono::seconds(1));
+
+    SfzParseBudget lineBudget;
+    lineBudget.maxLineLength = 24;
+    CHECK(parseSfzBounded("<region> sample=1234.wav\n", files({}), lineBudget).has_value());
+    CHECK_FALSE(parseSfzBounded("<region> sample=12345.wav\n", files({}), lineBudget).has_value());
+
+    // Excessive total preprocessed bytes across includes is refused fast.
+    const std::string oneMiBLine = "// " + std::string(1020, 'x') + "\n";
+    std::string oneMiBChunk;
+    oneMiBChunk.reserve(1U << 20U);
+    while (oneMiBChunk.size() < (1U << 20U)) {
+        oneMiBChunk += oneMiBLine;
+    }
+    std::string bigIncludes;
+    for (int i = 0; i < 33; ++i) {
+        bigIncludes += "#include \"chunk.sfz\"\n";
+    }
+    const auto startedBytes = std::chrono::steady_clock::now();
+    const auto bigResult = parseSfz(bigIncludes, files({{"chunk.sfz", oneMiBChunk}}));
+    CHECK(std::chrono::steady_clock::now() - startedBytes < std::chrono::seconds(5));
+    REQUIRE_FALSE(bigResult.has_value());
+    CHECK(bigResult.error().find("preprocessing limit") != std::string::npos);
+
+    SfzParseBudget byteBudget;
+    byteBudget.maxPreprocessedBytes = 50;
+    CHECK(parseSfzBounded("<region> sample=a.wav\n", files({}), byteBudget).has_value());
+    CHECK_FALSE(parseSfzBounded("#include \"b.sfz\"\n",
+                                files({{"b.sfz", "<region> sample=aaaaaaaaaaaaaaaaaaaaaa.wav\n"}}),
+                                byteBudget)
+                    .has_value());
+}
+
+TEST_CASE("SFZ: numeric opcodes are clamped and non-finite or overflowing values are refused",
+          "[audio][sfz]") {
+    const std::string hugeNumber = "1" + std::string(400, '0');
+    const SfzProgram program = parse(
+        "<region> sample=a.wav transpose=100000 tune=999999 pitch_keytrack=999999 volume=999 "
+        "amplitude=999999 amp_veltrack=999 amp_keytrack=999 ampeg_delay=999 ampeg_attack=999 "
+        "ampeg_hold=999 ampeg_decay=999 ampeg_sustain=999 ampeg_release=999 rt_decay=-500 "
+        "tune_oncc1=999999\n"
+        "<region> sample=b.wav transpose=-100000 tune=-999999 pitch_keytrack=-999999 volume=-999 "
+        "amplitude=-50 amp_veltrack=-999 amp_keytrack=-999 ampeg_attack=-5 rt_decay=99999\n"
+        "<region> sample=c.wav tune=nan pitch_keytrack=inf volume=-inf ampeg_release=" +
+        hugeNumber + " amp_velcurve_64=nan tune_oncc1=" + hugeNumber + "\n");
+
+    REQUIRE(program.regions.size() == 3);
+
+    const auto& hi = program.regions[0];
+    CHECK(hi.transpose == 127);
+    CHECK(hi.tune == 12700.0);
+    CHECK(hi.pitchKeytrack == 1200.0);
+    CHECK(hi.volume == 48.0);
+    CHECK(hi.amplitude == 1000.0);
+    CHECK(hi.ampVeltrack == 100.0);
+    CHECK(hi.ampKeytrack == 24.0);
+    CHECK(hi.ampegDelay == 100.0);
+    CHECK(hi.ampegAttack == 100.0);
+    CHECK(hi.ampegHold == 100.0);
+    CHECK(hi.ampegDecay == 100.0);
+    CHECK(hi.ampegSustain == 100.0);
+    CHECK(hi.ampegRelease == 100.0);
+    CHECK(hi.rtDecay == 0.0);
+    REQUIRE(hi.ccModulations.size() == 1);
+    CHECK(hi.ccModulations[0].depth == 12700.0);
+
+    const auto& lo = program.regions[1];
+    CHECK(lo.transpose == -127);
+    CHECK(lo.tune == -12700.0);
+    CHECK(lo.pitchKeytrack == -1200.0);
+    CHECK(lo.volume == -144.0);
+    CHECK(lo.amplitude == 0.0);
+    CHECK(lo.ampVeltrack == -100.0);
+    CHECK(lo.ampKeytrack == -96.0);
+    CHECK(lo.ampegAttack == 0.0);
+    CHECK(lo.rtDecay == 200.0);
+
+    const auto& nonFinite = program.regions[2];
+    CHECK(std::isfinite(nonFinite.tune));
+    CHECK(nonFinite.tune == 0.0);
+    CHECK(nonFinite.pitchKeytrack == 100.0);
+    CHECK(nonFinite.volume == 0.0);
+    CHECK(nonFinite.ampegRelease == 0.001);
+    CHECK(nonFinite.ampVelcurve.empty());
+    CHECK(nonFinite.ccModulations.empty());
+
+    // Extreme key octave cannot trigger signed integer overflow.
+    CHECK_FALSE(sfzKey("c2147483647").has_value());
+    CHECK_FALSE(sfzKey("c-2147483648").has_value());
+}

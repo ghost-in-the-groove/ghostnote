@@ -1246,13 +1246,13 @@ section 6).
         roots, kept under the bank's folder or its parent, regular files
         only, of a capped size; tests with a path outside, an absolute
         include and, on Linux and macOS, a FIFO (SEC-2)
-- [ ] A sound bank that cannot hold the app
-  - [ ] A looping voice wrapped with `fmod`; the step, the pitch opcodes and
+- [x] A sound bank that cannot hold the app
+  - [x] A looping voice wrapped with `fmod`; the step, the pitch opcodes and
         sample rates clamped; numbers that are not finite refused; a test
         renders one block of each such region in time (SEC-9)
-  - [ ] SFZ preprocessing within a budget of files, bytes and line length,
+  - [x] SFZ preprocessing within a budget of files, bytes and line length,
         the defines sorted once (SEC-7)
-  - [ ] A limit of samples in each decoder and a byte budget for a bank,
+  - [x] A limit of samples in each decoder and a byte budget for a bank,
         sample names compared after `lexically_normal` (SEC-8)
 - [ ] An import budget in `ghostnote_io`, shared by every reader: the file's
       size and each entry's, tracks, staves a track, measures, their product,

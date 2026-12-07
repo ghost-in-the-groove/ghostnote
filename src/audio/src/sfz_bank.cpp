@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/audio/drive.hpp>
 #include <ghostnote/audio/flac_reader.hpp>
+#include <ghostnote/audio/sample_rate.hpp>
 #include <ghostnote/audio/sfz_bank.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/parallel.hpp>
 
+#include "audio_budgets.hpp"
 #include "sfz_path.hpp"
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <format>
@@ -54,6 +57,110 @@ constexpr std::size_t kGeneratorFrames = 2048;
 constexpr double kSilent = 1e-4;   // -80 dB: a release ends here
 constexpr double kFastOff = 0.006; // seconds a voice silenced by its group takes
 constexpr double kMinRelease = 0.001;
+constexpr double kMinPlaybackStep = 1.0 / 65536.0;
+constexpr double kMaxPlaybackStep = 65536.0;
+constexpr double kMaxGain = 10000.0;
+
+double finiteOr(double value, double fallback) noexcept {
+    return std::isfinite(value) ? value : fallback;
+}
+
+double clampSampleRate(double rate) noexcept {
+    if (!std::isfinite(rate) || rate <= 0.0) {
+        return static_cast<double>(kDefaultSampleRate);
+    }
+    return std::clamp(rate, static_cast<double>(detail::kMinAudioSampleRate),
+                      static_cast<double>(detail::kMaxAudioSampleRate));
+}
+
+double clampStep(double step) noexcept {
+    if (!std::isfinite(step) || step <= 0.0) {
+        return kMinPlaybackStep;
+    }
+    return std::clamp(step, kMinPlaybackStep, kMaxPlaybackStep);
+}
+
+// Wraps `position` into `[loopStart, loopEnd)` in O(1); returns negative when
+// the loop bounds or position are unusable.
+double wrapLoopPosition(double position, double loopStart, double loopEnd) noexcept {
+    const double loopLength = loopEnd - loopStart;
+    if (!std::isfinite(position) || !std::isfinite(loopStart) || !std::isfinite(loopEnd) ||
+        loopLength <= 0.0) {
+        return -1.0;
+    }
+    if (position < loopEnd) {
+        return std::max(position, loopStart);
+    }
+    const double wrapped = loopStart + std::fmod(position - loopStart, loopLength);
+    if (!std::isfinite(wrapped)) {
+        return -1.0;
+    }
+    if (wrapped >= loopEnd) {
+        return loopStart;
+    }
+    return std::max(wrapped, loopStart);
+}
+
+void sanitizeRegion(SfzRegion& region) {
+    region.loKey = core::clampMidi(region.loKey);
+    region.hiKey = core::clampMidi(region.hiKey);
+    region.loVel = std::clamp(region.loVel, 0, 128);
+    region.hiVel = std::clamp(region.hiVel, 0, 128);
+    region.keyCenter = core::clampMidi(region.keyCenter);
+    region.tune = std::clamp(finiteOr(region.tune, 0.0), -12700.0, 12700.0);
+    region.transpose = std::clamp(region.transpose, -127, 127);
+    region.pitchKeytrack = std::clamp(finiteOr(region.pitchKeytrack, 100.0), -1200.0, 1200.0);
+    region.volume = std::clamp(finiteOr(region.volume, 0.0), -144.0, 48.0);
+    region.amplitude = std::clamp(finiteOr(region.amplitude, 0.0), 0.0, 1000.0);
+    region.ampVeltrack = std::clamp(finiteOr(region.ampVeltrack, 100.0), -100.0, 100.0);
+    region.ampKeytrack = std::clamp(finiteOr(region.ampKeytrack, 0.0), -96.0, 24.0);
+    region.ampKeycenter = core::clampMidi(region.ampKeycenter);
+    for (auto& [velocity, gain] : region.ampVelcurve) {
+        gain = std::clamp(finiteOr(gain, 0.0), 0.0, 1.0);
+    }
+    region.ampegDelay = std::clamp(finiteOr(region.ampegDelay, 0.0), 0.0, 100.0);
+    region.ampegAttack = std::clamp(finiteOr(region.ampegAttack, 0.0), 0.0, 100.0);
+    region.ampegHold = std::clamp(finiteOr(region.ampegHold, 0.0), 0.0, 100.0);
+    region.ampegDecay = std::clamp(finiteOr(region.ampegDecay, 0.0), 0.0, 100.0);
+    region.ampegSustain = std::clamp(finiteOr(region.ampegSustain, 100.0), 0.0, 100.0);
+    region.ampegRelease = std::clamp(finiteOr(region.ampegRelease, kMinRelease), 0.0, 100.0);
+    region.seqLength = std::clamp(region.seqLength, 1, 1024);
+    region.seqPosition = std::clamp(region.seqPosition, 1, 1024);
+    region.loRand = std::clamp(finiteOr(region.loRand, 0.0), 0.0, 1.0);
+    region.hiRand = std::clamp(finiteOr(region.hiRand, 1.0), 0.0, 1.0);
+    region.group = std::clamp<std::int64_t>(region.group, 0, 1'000'000'000);
+    region.offBy = std::clamp<std::int64_t>(region.offBy, 0, 1'000'000'000);
+    region.loopStart = std::max<std::int64_t>(region.loopStart, -1);
+    region.loopEnd = std::max<std::int64_t>(region.loopEnd, -1);
+    region.offset = std::max<std::int64_t>(region.offset, 0);
+    region.end = std::max<std::int64_t>(region.end, -1);
+    region.rtDecay = std::clamp(finiteOr(region.rtDecay, 0.0), 0.0, 200.0);
+    for (SfzCcModulation& mod : region.ccModulations) {
+        if (!std::isfinite(mod.depth)) {
+            mod.depth = 0.0;
+            continue;
+        }
+        switch (mod.target) {
+        case SfzTarget::Amplitude:
+            mod.depth = std::clamp(mod.depth, -1000.0, 1000.0);
+            break;
+        case SfzTarget::Volume:
+            mod.depth = std::clamp(mod.depth, -144.0, 48.0);
+            break;
+        case SfzTarget::Tune:
+            mod.depth = std::clamp(mod.depth, -12700.0, 12700.0);
+            break;
+        case SfzTarget::AmpegDelay:
+        case SfzTarget::AmpegAttack:
+        case SfzTarget::AmpegHold:
+        case SfzTarget::AmpegDecay:
+        case SfzTarget::AmpegRelease:
+        case SfzTarget::AmpegSustain:
+            mod.depth = std::clamp(mod.depth, -100.0, 100.0);
+            break;
+        }
+    }
+}
 
 double keyFrequency(double key) noexcept {
     return 440.0 * std::exp2((key - 69.0) / 12.0);
@@ -142,7 +249,7 @@ struct Voice {
 class SfzSound final : public TrackSound {
 public:
     SfzSound(std::shared_ptr<const SfzData> data, double sampleRate, bool fretted)
-        : data_(std::move(data)), rate_(sampleRate), fretted_(fretted),
+        : data_(std::move(data)), rate_(clampSampleRate(sampleRate)), fretted_(fretted),
           sequence_(data_->program.regions.size(), 0), switch_(data_->defaultSwitch) {
         for (std::size_t cc = 0; cc < cc_.size(); ++cc) {
             cc_[cc] = data_->program.ccDefaults[cc];
@@ -192,43 +299,63 @@ public:
         }
         keyDown_[k] = false;
         --heldCount_;
-        const double held = static_cast<double>(frame_ - keyStruck_[k]) / rate_;
+        const double held =
+            std::clamp(static_cast<double>(frame_ - keyStruck_[k]) / rate_, 0.0, 86400.0);
         const Played& played = keyPlayed_[k];
         for (const std::uint32_t r : data_->offKey[k]) {
             const SfzRegion& region = data_->program.regions[r];
             if (matches(r, region, keyVelocity_[k], played)) {
-                start(r, key, keyVelocity_[k], played, decibels(-region.rtDecay * held), false);
+                const double decay = decibels(-region.rtDecay * held);
+                if (std::isfinite(decay) && decay > 0.0) {
+                    start(r, key, keyVelocity_[k], played, decay, false);
+                }
             }
         }
     }
 
     void glide(int key, double cents, double seconds) noexcept override {
+        if (!std::isfinite(cents) || !std::isfinite(seconds)) {
+            return;
+        }
+        const double clampedCents = std::clamp(cents, -12700.0, 12700.0);
         const double frames = std::round(std::clamp(seconds, 0.0, 60.0) * rate_);
         for (Voice& voice : voices_) {
-            if (voice.stage == Stage::Off || voice.key != key || !voice.held) {
+            if (voice.stage == Stage::Off || voice.key != key || !voice.held ||
+                !std::isfinite(voice.baseStep) || voice.baseStep <= 0.0 ||
+                !std::isfinite(voice.step) || voice.step <= 0.0) {
                 continue;
             }
             // A joined note sounds above the key: the glide is from its own.
-            const double target = cents - voice.offset;
+            const double target = std::clamp(clampedCents - voice.offset, -12700.0, 12700.0);
             voice.centsTarget = target;
             if (frames < 1.0) {
                 voice.glide = 0;
-                voice.step = voice.baseStep * std::exp2(target / 1200.0);
+                voice.step = clampStep(voice.baseStep * std::exp2(target / 1200.0));
             } else {
                 // From where the pitch is now, which may be halfway through
                 // another glide: a straight line in cents is a constant factor
                 // on the step each frame.
                 const double now = std::log2(voice.step / voice.baseStep) * 1200.0;
-                voice.stepFactor = std::exp2((target - now) / 1200.0 / frames);
-                voice.glide = static_cast<std::int64_t>(frames);
+                const double factor = std::exp2((target - now) / 1200.0 / frames);
+                if (!std::isfinite(factor) || factor <= 0.0) {
+                    voice.glide = 0;
+                    voice.step = clampStep(voice.baseStep * std::exp2(target / 1200.0));
+                } else {
+                    voice.stepFactor = factor;
+                    voice.glide = static_cast<std::int64_t>(frames);
+                }
             }
         }
     }
 
     void legato(int key, double cents, int velocity) noexcept override {
-        const int target = key + static_cast<int>(std::lround(cents / 100.0));
+        if (!std::isfinite(cents)) {
+            return;
+        }
+        const double clampedCents = std::clamp(cents, -12700.0, 12700.0);
+        const int target = key + static_cast<int>(std::lround(clampedCents / 100.0));
         if (!core::isMidi(key) || !core::isMidi(target)) {
-            glide(key, cents, 0.0);
+            glide(key, clampedCents, 0.0);
             return;
         }
         // The library's legato keyswitch, else its regions for a key going
@@ -245,16 +372,16 @@ public:
                                 .chance = picked.chance};
             const std::size_t count = joinedRegions(target, velocity, played, false, regions);
             if (count > 0) {
-                join(key, target, cents, velocity, played, std::span(regions).first(count));
+                join(key, target, clampedCents, velocity, played, std::span(regions).first(count));
                 return;
             }
         }
         const std::size_t count = joinedRegions(target, velocity, picked, true, regions);
         if (count == 0) {
-            glide(key, cents, 0.0);
+            glide(key, clampedCents, 0.0);
             return;
         }
-        join(key, target, cents, velocity, picked, std::span(regions).first(count));
+        join(key, target, clampedCents, velocity, picked, std::span(regions).first(count));
     }
 
     void releaseAll() noexcept override {
@@ -380,8 +507,8 @@ private:
             }
             voice->key = key;
             voice->offset = offset;
-            voice->centsTarget = cents - offset;
-            voice->step = voice->baseStep * std::exp2(voice->centsTarget / 1200.0);
+            voice->centsTarget = std::clamp(cents - offset, -12700.0, 12700.0);
+            voice->step = clampStep(voice->baseStep * std::exp2(voice->centsTarget / 1200.0));
         }
     }
 
@@ -441,10 +568,14 @@ private:
                 audible *= modulation.depth * played.value(cc_, modulation.cc);
             }
         }
-        if (audible <= 0.0 || extraGain <= 0.0) {
+        if (!(audible > 0.0) || !(extraGain > 0.0) || !std::isfinite(audible) ||
+            !std::isfinite(extraGain)) {
             return nullptr;
         }
         const SfzSample& sample = data_->samples[data_->regionSample[r]];
+        if (sample.frames.empty()) {
+            return nullptr;
+        }
         const auto frames = static_cast<double>(sample.frames.size());
         Voice& voice = freeVoice();
         voice = Voice{};
@@ -456,9 +587,10 @@ private:
         voice.order = ++order_;
         voice.frames = sample.frames.data();
 
-        double sampleRate = sample.rate;
+        double sampleRate = clampSampleRate(sample.rate);
         if (sample.generator) {
-            sampleRate = static_cast<double>(kGeneratorFrames) * keyFrequency(region.keyCenter);
+            sampleRate = static_cast<double>(kGeneratorFrames) *
+                         keyFrequency(core::clampMidi(region.keyCenter));
             voice.end = frames;
             voice.loops = true;
             voice.periodic = true;
@@ -467,6 +599,9 @@ private:
         } else {
             voice.end =
                 region.end >= 0 ? std::min(frames, static_cast<double>(region.end) + 1.0) : frames;
+            if (voice.end <= 0.0) {
+                return nullptr;
+            }
             voice.position = std::clamp(static_cast<double>(region.offset), 0.0, voice.end);
             const bool looping = region.loopMode == SfzLoopMode::Continuous ||
                                  region.loopMode == SfzLoopMode::Sustain;
@@ -481,6 +616,14 @@ private:
             voice.loops = looping && voice.loopEnd - voice.loopStart >= 2.0;
             voice.loopsHeld = region.loopMode == SfzLoopMode::Sustain;
             voice.oneShot = region.loopMode == SfzLoopMode::OneShot;
+            if (voice.loops && voice.position >= voice.loopEnd) {
+                voice.position = wrapLoopPosition(voice.position, voice.loopStart, voice.loopEnd);
+                if (voice.position < 0.0) {
+                    return nullptr;
+                }
+            } else if (!voice.loops && voice.position >= voice.end) {
+                return nullptr;
+            }
         }
         // What the controllers move, at their values now.
         double amplitude = region.amplitude / 100.0;
@@ -524,14 +667,37 @@ private:
                 break;
             }
         }
+        amplitude = std::clamp(finiteOr(amplitude, 0.0), 0.0, 1000.0);
+        volume = std::clamp(finiteOr(volume, 0.0), -144.0, 48.0);
+        tune = std::clamp(finiteOr(tune, 0.0), -12700.0, 12700.0);
+        delay = std::clamp(finiteOr(delay, 0.0), 0.0, 100.0);
+        attackTime = std::clamp(finiteOr(attackTime, 0.0), 0.0, 100.0);
+        hold = std::clamp(finiteOr(hold, 0.0), 0.0, 100.0);
+        decay = std::clamp(finiteOr(decay, 0.0), 0.0, 100.0);
+        sustain = std::clamp(finiteOr(sustain, 100.0), 0.0, 100.0);
+        releaseTime = std::clamp(finiteOr(releaseTime, kMinRelease), 0.0, 100.0);
 
-        const double semitones = (key - region.keyCenter) * region.pitchKeytrack / 100.0 +
-                                 region.transpose + tune / 100.0;
-        voice.baseStep = sampleRate / rate_ * std::exp2(semitones / 12.0);
+        const double rawSemitones = (key - region.keyCenter) * region.pitchKeytrack / 100.0 +
+                                    region.transpose + tune / 100.0;
+        if (!std::isfinite(rawSemitones)) {
+            return nullptr;
+        }
+        const double semitones = std::clamp(rawSemitones, -144.0, 144.0);
+        const double rawStep = sampleRate / rate_ * std::exp2(semitones / 12.0);
+        if (!std::isfinite(rawStep) || rawStep <= 0.0) {
+            return nullptr;
+        }
+        voice.baseStep = clampStep(rawStep);
         voice.step = voice.baseStep;
 
+        const double keyTrackDb =
+            std::clamp(region.ampKeytrack * (key - region.ampKeycenter), -144.0, 48.0);
         double gain = decibels(volume) * amplitude * velocityGain(region, velocity) *
-                      decibels(region.ampKeytrack * (key - region.ampKeycenter)) * extraGain;
+                      decibels(keyTrackDb) * extraGain;
+        if (!std::isfinite(gain) || gain < 0.0) {
+            return nullptr;
+        }
+        gain = std::clamp(gain, 0.0, kMaxGain);
         double t60 = 0.0;
         double cutoff = 0.0;
         switch (touch) {
@@ -667,6 +833,10 @@ private:
     // The sample at a fractional position: four-point Hermite between the
     // frames around it, which wrap at the loop while it loops.
     float at(const Voice& voice, double position, bool looping) const noexcept {
+        if (voice.frames == nullptr || !std::isfinite(position) || position < 0.0 ||
+            !std::isfinite(voice.end) || voice.end <= 0.0 || position >= voice.end) {
+            return 0.0f;
+        }
         // A position is never negative, so truncating floors it.
         const auto index = static_cast<std::size_t>(position);
         const auto base = static_cast<double>(index);
@@ -686,11 +856,11 @@ private:
         } else {
             const auto frame = [&](double spot) -> float {
                 if (looping && spot >= voice.loopEnd) {
-                    spot -= voice.loopEnd - voice.loopStart;
+                    spot = wrapLoopPosition(spot, voice.loopStart, voice.loopEnd);
                 } else if (voice.periodic && spot < 0.0) {
                     spot += voice.loopEnd; // a generator's period has no start
                 }
-                if (spot < 0.0 || spot >= voice.end) {
+                if (!std::isfinite(spot) || spot < 0.0 || spot >= voice.end) {
                     return 0.0f;
                 }
                 return voice.frames[static_cast<std::size_t>(spot)];
@@ -703,36 +873,64 @@ private:
         const float c1 = 0.5f * (y2 - y0);
         const float c2 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3;
         const float c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
-        return ((c3 * t + c2) * t + c1) * t + y1;
+        const float value = ((c3 * t + c2) * t + c1) * t + y1;
+        return std::isfinite(value) ? value : 0.0f;
     }
 
     void play(Voice& voice, std::span<float> out) const noexcept {
+        const bool looping = voice.loops && (!voice.loopsHeld || voice.held);
         for (float& sample : out) {
+            if (voice.frames == nullptr || !std::isfinite(voice.position) || voice.position < 0.0 ||
+                !std::isfinite(voice.step) || voice.step <= 0.0 || !std::isfinite(voice.end) ||
+                voice.end <= 0.0) {
+                voice.stage = Stage::Off;
+                return;
+            }
+            if (looping && voice.position >= voice.loopEnd) {
+                const double wrapped =
+                    wrapLoopPosition(voice.position, voice.loopStart, voice.loopEnd);
+                if (wrapped < 0.0) {
+                    voice.stage = Stage::Off;
+                    return;
+                }
+                voice.position = wrapped;
+            } else if (!looping && voice.position >= voice.end) {
+                voice.stage = Stage::Off;
+                return;
+            }
             const double level = envelope(voice);
             if (voice.stage == Stage::Off) {
                 return;
             }
-            const bool looping = voice.loops && (!voice.loopsHeld || voice.held);
             float value = at(voice, voice.position, looping) * voice.gain *
                           static_cast<float>(level * voice.damp);
             if (voice.lowPass < 1.0f) {
                 voice.filtered += voice.lowPass * (value - voice.filtered);
                 value = voice.filtered;
             }
+            if (!std::isfinite(value)) {
+                voice.stage = Stage::Off;
+                return;
+            }
             sample += value;
             voice.damp *= voice.dampCoefficient;
             if (voice.glide > 0) {
-                voice.step *= voice.stepFactor;
+                voice.step = clampStep(voice.step * voice.stepFactor);
                 if (--voice.glide == 0) {
-                    voice.step = voice.baseStep * std::exp2(voice.centsTarget / 1200.0);
+                    voice.step = clampStep(voice.baseStep * std::exp2(voice.centsTarget / 1200.0));
                 }
             }
             voice.position += voice.step;
             if (looping && voice.position >= voice.loopEnd) {
-                while (voice.position >= voice.loopEnd) {
-                    voice.position -= voice.loopEnd - voice.loopStart;
+                const double wrapped =
+                    wrapLoopPosition(voice.position, voice.loopStart, voice.loopEnd);
+                if (wrapped < 0.0) {
+                    voice.stage = Stage::Off;
+                    return;
                 }
-            } else if (voice.position >= voice.end) {
+                voice.position = wrapped;
+            } else if (!looping &&
+                       (!std::isfinite(voice.position) || voice.position >= voice.end)) {
                 voice.stage = Stage::Off;
                 return;
             }
@@ -771,17 +969,44 @@ struct ReadSample {
 // pool). Each task averages its file's channels as soon as it is decoded,
 // so the decoded channels of a file are let go before the task reads
 // another: loading holds the final samples and only the files in flight.
-// The result holds them in the order of `paths`.
-std::vector<ReadSample> readSamples(const std::vector<std::filesystem::path>& paths) {
-    std::vector<ReadSample> results(paths.size());
+// Enforces `maxBytes` across the decoded mono sample buffers as they complete.
+struct ReadSamplesResult {
+    std::vector<ReadSample> samples;
+    bool budgetExceeded = false;
+};
+
+ReadSamplesResult readSamples(const std::vector<std::filesystem::path>& paths,
+                              std::size_t maxBytes) {
+    ReadSamplesResult result;
+    result.samples.resize(paths.size());
+    std::atomic<std::size_t> totalBytes{0};
+    std::atomic<bool> exceeded{false};
     core::forEachIndex(0, paths.size(), core::threadsFor(0, paths.size(), 2, paths.size()),
                        [&](std::size_t i) {
+                           if (exceeded.load(std::memory_order_relaxed)) {
+                               return;
+                           }
                            if (auto wav = readAudioFile(paths[i]); wav && wav->frames() > 0) {
-                               results[i].rate = wav->format.sampleRate;
-                               results[i].frames = std::move(*wav).intoMono();
+                               const double rate = wav->format.sampleRate;
+                               std::vector<float> mono = std::move(*wav).intoMono();
+                               const std::size_t bytes = mono.size() * sizeof(float);
+                               std::size_t current = totalBytes.load(std::memory_order_relaxed);
+                               while (true) {
+                                   if (bytes > maxBytes || current > maxBytes - bytes) {
+                                       exceeded.store(true, std::memory_order_relaxed);
+                                       return;
+                                   }
+                                   if (totalBytes.compare_exchange_weak(
+                                           current, current + bytes, std::memory_order_relaxed)) {
+                                       break;
+                                   }
+                               }
+                               result.samples[i].rate = rate;
+                               result.samples[i].frames = std::move(mono);
                            }
                        });
-    return results;
+    result.budgetExceeded = exceeded.load(std::memory_order_relaxed);
+    return result;
 }
 
 // Whether a library's name for a control holds one of `words`, in any case.
@@ -871,68 +1096,115 @@ SfzBank::open(const std::filesystem::path& path, std::shared_ptr<const SoundBank
     return bank;
 }
 
+namespace detail {
+
 std::expected<std::shared_ptr<const SfzBank>, std::string>
-SfzBank::load(SfzProgram program, const std::filesystem::path& folder, std::string name,
-              std::shared_ptr<const SoundBank> others, SfzTracks tracks) {
+loadSfzBankBounded(SfzProgram program, const std::filesystem::path& folder, std::string name,
+                   std::shared_ptr<const SoundBank> others, SfzTracks tracks,
+                   const SfzBankBudget& budget) {
+    if (program.regions.size() > SfzParseBudget{}.maxRegions) {
+        return std::unexpected(
+            std::format("SFZ bank exceeds the {} region limit", SfzParseBudget{}.maxRegions));
+    }
     auto data = std::make_shared<SfzData>();
     data->name = std::move(name);
 
-    // Each sample once, by the name the file gives it.
-    std::map<std::string, std::uint32_t> indexOf;
-    std::vector<std::string> names;
-    for (const SfzRegion& region : program.regions) {
-        if (indexOf.try_emplace(region.sample, static_cast<std::uint32_t>(names.size())).second) {
-            names.push_back(region.sample);
+    // Deduplicate sample names after lexically_normal() (and generator names verbatim).
+    std::map<std::string, std::uint32_t> keyIndexOf;
+    std::vector<std::string> uniqueKeys;
+    std::vector<std::uint32_t> regionKey(program.regions.size(), 0);
+    for (std::size_t r = 0; r < program.regions.size(); ++r) {
+        const std::string& rawSample = program.regions[r].sample;
+        std::string key =
+            rawSample.starts_with('*') ? rawSample : normalizeLexicalSamplePath(rawSample);
+        const auto [it, inserted] =
+            keyIndexOf.try_emplace(key, static_cast<std::uint32_t>(uniqueKeys.size()));
+        if (inserted) {
+            uniqueKeys.push_back(std::move(key));
         }
+        regionKey[r] = it->second;
     }
+
+    // Resolve paths and deduplicate again by canonical resolved path so aliases/symlinks
+    // pointing to the same file are decoded and stored once.
     std::vector<std::filesystem::path> files;
-    std::vector<std::size_t> fileOf(names.size(), names.size());
+    std::map<std::filesystem::path, std::size_t> fileIndexOf;
+    std::vector<std::size_t> fileOf(uniqueKeys.size(), uniqueKeys.size());
     const bool hasFileSamples = std::ranges::any_of(
-        names, [](const std::string& sampleName) { return !sampleName.starts_with('*'); });
-    const std::expected<detail::SfzRoot, std::string> root =
-        hasFileSamples ? detail::SfzRoot::open(folder)
-                       : std::unexpected(std::string("no bank folder"));
-    for (std::size_t i = 0; i < names.size(); ++i) {
-        if (!names[i].starts_with('*') && root) {
-            if (auto resolved = root->resolve(names[i]); resolved) {
-                fileOf[i] = files.size();
-                files.push_back(*std::move(resolved));
+        uniqueKeys, [](const std::string& sampleName) { return !sampleName.starts_with('*'); });
+    const std::expected<SfzRoot, std::string> root =
+        hasFileSamples ? SfzRoot::open(folder) : std::unexpected(std::string("no bank folder"));
+    for (std::size_t i = 0; i < uniqueKeys.size(); ++i) {
+        if (!uniqueKeys[i].starts_with('*') && root) {
+            if (auto resolved = root->resolve(uniqueKeys[i]); resolved) {
+                const auto [it, inserted] = fileIndexOf.try_emplace(*resolved, files.size());
+                if (inserted) {
+                    files.push_back(*resolved);
+                }
+                fileOf[i] = it->second;
             }
         }
     }
-    auto read = readSamples(files);
-    data->samples.resize(names.size());
-    std::set<std::string> missing;
-    std::vector<bool> usable(names.size(), true);
-    for (std::size_t i = 0; i < names.size(); ++i) {
-        SfzSample& sample = data->samples[i];
-        if (names[i].starts_with('*')) {
-            sample.frames = generator(names[i]);
-            sample.generator = true;
-        } else if (fileOf[i] < read.size()) {
-            if (ReadSample& file = read[fileOf[i]]; !file.frames.empty()) {
-                sample.frames = std::move(file.frames);
-                sample.rate = file.rate;
-                data->bytes += sample.frames.size() * sizeof(float);
+    if (files.size() > budget.maxSamples) {
+        return std::unexpected(
+            std::format("SFZ bank exceeds the {} sample file limit", budget.maxSamples));
+    }
+
+    auto read = readSamples(files, budget.maxBytes);
+    if (read.budgetExceeded) {
+        return std::unexpected(
+            std::format("SFZ bank exceeds the {} byte sample limit", budget.maxBytes));
+    }
+
+    std::vector<std::uint32_t> sampleOfFile(files.size(), UINT32_MAX);
+    std::vector<std::uint32_t> sampleOfKey(uniqueKeys.size(), UINT32_MAX);
+    std::vector<bool> usableKey(uniqueKeys.size(), false);
+    for (std::size_t i = 0; i < uniqueKeys.size(); ++i) {
+        if (uniqueKeys[i].starts_with('*')) {
+            std::vector<float> frames = generator(uniqueKeys[i]);
+            if (!frames.empty()) {
+                sampleOfKey[i] = static_cast<std::uint32_t>(data->samples.size());
+                data->samples.push_back(
+                    SfzSample{.frames = std::move(frames), .rate = 0.0, .generator = true});
+                usableKey[i] = true;
             }
-        }
-        if (sample.frames.empty()) {
-            usable[i] = false;
-            missing.insert(names[i]);
+        } else if (fileOf[i] < read.samples.size()) {
+            const std::size_t fileIdx = fileOf[i];
+            if (sampleOfFile[fileIdx] != UINT32_MAX) {
+                sampleOfKey[i] = sampleOfFile[fileIdx];
+                usableKey[i] = true;
+            } else if (!read.samples[fileIdx].frames.empty()) {
+                const std::uint32_t sampleIdx = static_cast<std::uint32_t>(data->samples.size());
+                SfzSample sample;
+                sample.frames = std::move(read.samples[fileIdx].frames);
+                sample.rate = clampSampleRate(read.samples[fileIdx].rate);
+                data->bytes += sample.frames.size() * sizeof(float);
+                data->samples.push_back(std::move(sample));
+                sampleOfFile[fileIdx] = sampleIdx;
+                sampleOfKey[i] = sampleIdx;
+                usableKey[i] = true;
+            }
         }
     }
 
     // The regions whose sample was read, and the keys that strike them.
     SfzProgram kept = program;
     kept.regions.clear();
-    for (const SfzRegion& region : program.regions) {
-        const std::uint32_t sample = indexOf.at(region.sample);
-        if (!usable[sample] || region.end == 0) {
+    std::set<std::string> missing;
+    for (std::size_t idx = 0; idx < program.regions.size(); ++idx) {
+        const SfzRegion& rawRegion = program.regions[idx];
+        const std::uint32_t keyIdx = regionKey[idx];
+        if (!usableKey[keyIdx]) {
+            missing.insert(rawRegion.sample);
             continue;
         }
+        if (rawRegion.end == 0) {
+            continue;
+        }
+        SfzRegion region = rawRegion;
+        sanitizeRegion(region);
         const auto r = static_cast<std::uint32_t>(kept.regions.size());
-        kept.regions.push_back(region);
-        data->regionSample.push_back(sample);
+        data->regionSample.push_back(sampleOfKey[keyIdx]);
         const int lo = core::clampMidi(region.loKey);
         const int hi = core::clampMidi(region.hiKey);
         for (int key = lo; key <= hi; ++key) {
@@ -952,6 +1224,7 @@ SfzBank::load(SfzProgram program, const std::filesystem::path& folder, std::stri
         if (data->defaultSwitch < 0 && region.swDefault >= 0) {
             data->defaultSwitch = region.swDefault;
         }
+        kept.regions.push_back(std::move(region));
     }
     data->missing.assign(missing.begin(), missing.end());
     if (kept.regions.empty()) {
@@ -959,15 +1232,30 @@ SfzBank::load(SfzProgram program, const std::filesystem::path& folder, std::stri
                                                      : std::format("no sample could be read: {}",
                                                                    data->missing.front()));
     }
-    data->techniques = findTechniques(kept);
-    data->program = std::move(kept);
-    // Samples no kept region plays are dropped from memory.
-    for (std::size_t i = 0; i < names.size(); ++i) {
-        if (!usable[i]) {
+    std::vector<bool> usedSample(data->samples.size(), false);
+    for (const std::uint32_t sampleIdx : data->regionSample) {
+        usedSample[sampleIdx] = true;
+    }
+    for (std::size_t i = 0; i < data->samples.size(); ++i) {
+        if (!usedSample[i] && !data->samples[i].frames.empty()) {
+            if (!data->samples[i].generator) {
+                data->bytes -= data->samples[i].frames.size() * sizeof(float);
+            }
             data->samples[i] = SfzSample{};
         }
     }
+    data->techniques = findTechniques(kept);
+    data->program = std::move(kept);
     return std::make_shared<const SfzBank>(std::move(data), std::move(others), tracks);
+}
+
+} // namespace detail
+
+std::expected<std::shared_ptr<const SfzBank>, std::string>
+SfzBank::load(SfzProgram program, const std::filesystem::path& folder, std::string name,
+              std::shared_ptr<const SoundBank> others, SfzTracks tracks) {
+    return detail::loadSfzBankBounded(std::move(program), folder, std::move(name),
+                                      std::move(others), tracks, {});
 }
 
 SfzBank::SfzBank(std::shared_ptr<const SfzData> data, std::shared_ptr<const SoundBank> others,
@@ -1046,10 +1334,11 @@ std::unique_ptr<TrackSound> SfzBank::sound(const core::Instrument& instrument,
     if (!plays(instrument)) {
         return others_->sound(instrument, sampleRate);
     }
-    auto sound = std::make_unique<SfzSound>(data_, sampleRate,
+    const double safeRate = clampSampleRate(sampleRate);
+    auto sound = std::make_unique<SfzSound>(data_, safeRate,
                                             instrument.kind == core::InstrumentKind::Fretted);
     if (const auto drive = drives(instrument)) {
-        return drivenSound(std::move(sound), *drive, sampleRate);
+        return drivenSound(std::move(sound), *drive, safeRate);
     }
     return sound;
 }

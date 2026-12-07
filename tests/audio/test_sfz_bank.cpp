@@ -9,6 +9,7 @@
 #include <ghostnote/core/instrument.hpp>
 
 #include "../temporary_path.hpp"
+#include "audio_budgets.hpp"
 #include "pitch_detection.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -20,6 +21,7 @@
 #include <expected>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <numbers>
 #include <span>
@@ -831,3 +833,175 @@ TEST_CASE("SFZ sampler: a FIFO sample inside the bank folder is refused without 
     CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(2));
 }
 #endif
+
+TEST_CASE("SFZ sampler: extreme pitch, loop settings and non-finite opcodes render in bounded "
+          "time with finite audio",
+          "[audio][sfz]") {
+    const TempFolder folder("ghostnote-sfz-extreme-render");
+    writeSine(folder.path / "tone.wav", 440.0, 0.05, 48000);
+
+    // Parsed SFZ with extreme numeric opcodes and tight loop.
+    writeText(folder.path / "extreme.sfz",
+              "<region> sample=tone.wav transpose=100000 tune=999999 pitch_keytrack=999999 "
+              "pitch_keycenter=0 loop_mode=loop_continuous loop_start=0 loop_end=10 offset=500 "
+              "volume=999 amplitude=999999 ampeg_release=999\n"
+              "<region> sample=*sine transpose=-100000 tune=-999999 pitch_keytrack=-999999 "
+              "tune=nan volume=inf ampeg_attack=nan\n");
+    const auto parsedBank = SfzBank::open(folder.path / "extreme.sfz");
+    REQUIRE(parsedBank.has_value());
+
+    // Direct SfzProgram construction bypassing parseSfz, carrying NaN, Inf, huge and
+    // degenerate loop fields (using default-constructed SfzRegion for GCC compatibility).
+    const double qnan = std::numeric_limits<double>::quiet_NaN();
+    const double pinf = std::numeric_limits<double>::infinity();
+    const double ninf = -std::numeric_limits<double>::infinity();
+
+    SfzProgram direct;
+    {
+        ghostnote::audio::SfzRegion r;
+        r.sample = "tone.wav";
+        r.keyCenter = 0;
+        r.transpose = 100000;
+        r.tune = 1e9;
+        r.pitchKeytrack = 1e6;
+        r.loopMode = ghostnote::audio::SfzLoopMode::Continuous;
+        r.loopStart = 0;
+        r.loopEnd = 10;
+        r.offset = 500;
+        r.end = 1'000'000'000;
+        direct.regions.push_back(std::move(r));
+    }
+    {
+        ghostnote::audio::SfzRegion r;
+        r.sample = "tone.wav";
+        r.loopMode = ghostnote::audio::SfzLoopMode::Continuous;
+        r.loopStart = 20;
+        r.loopEnd = 20; // degenerate zero-length loop
+        r.tune = qnan;
+        r.pitchKeytrack = pinf;
+        r.volume = pinf;
+        r.amplitude = qnan;
+        r.ampVeltrack = ninf;
+        r.ampKeytrack = pinf;
+        r.ampegDelay = qnan;
+        r.ampegAttack = pinf;
+        r.ampegHold = ninf;
+        r.ampegDecay = qnan;
+        r.ampegSustain = pinf;
+        r.ampegRelease = qnan;
+        r.rtDecay = ninf;
+        r.loRand = qnan;
+        r.hiRand = pinf;
+        r.ccModulations.push_back(
+            {.target = ghostnote::audio::SfzTarget::Tune, .cc = 1, .depth = qnan});
+        r.ccModulations.push_back(
+            {.target = ghostnote::audio::SfzTarget::Amplitude, .cc = 2, .depth = pinf});
+        direct.regions.push_back(std::move(r));
+    }
+    {
+        ghostnote::audio::SfzRegion r;
+        r.sample = "*sine";
+        r.transpose = 100000;
+        r.tune = 1e12;
+        r.pitchKeytrack = 1e9;
+        direct.regions.push_back(std::move(r));
+    }
+
+    const auto directBank = SfzBank::load(std::move(direct), folder.path, "extreme-direct");
+    REQUIRE(directBank.has_value());
+
+    const auto started = std::chrono::steady_clock::now();
+    for (const auto& bank : {*parsedBank, *directBank}) {
+        for (const double rate : {kRate, 0.0, -48000.0, qnan, pinf, 1e9}) {
+            const auto sound = bank->sound(kGuitar, rate);
+            sound->noteOn(127, 127, Touch::Normal);
+            sound->glide(127, qnan, 0.1);
+            sound->glide(127, pinf, qnan);
+            sound->glide(127, 1e6, 0.0);
+            sound->legato(127, qnan, 100);
+            sound->legato(127, 1e6, 100);
+            std::vector<float> out(512, 0.0f);
+            sound->render(out);
+            CHECK(std::ranges::all_of(out, [](float s) { return std::isfinite(s); }));
+            sound->noteOff(127);
+            std::ranges::fill(out, 0.0f);
+            sound->render(out);
+            CHECK(std::ranges::all_of(out, [](float s) { return std::isfinite(s); }));
+        }
+    }
+    CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(1));
+}
+
+TEST_CASE("SFZ sampler: deduplicates equivalent sample paths after lexically_normal and enforces "
+          "bank budgets",
+          "[audio][sfz]") {
+    using ghostnote::audio::detail::loadSfzBankBounded;
+    using ghostnote::audio::detail::SfzBankBudget;
+
+    const TempFolder folder("ghostnote-sfz-dedup-and-budget");
+    std::filesystem::create_directories(folder.path / "sub");
+    writeSine(folder.path / "a.wav", 440.0, 0.1, 48000);
+    writeSine(folder.path / "b.wav", 330.0, 0.1, 48000);
+
+    const std::size_t oneSampleBytes = static_cast<std::size_t>(0.1 * 48000) * sizeof(float);
+
+    writeText(folder.path / "dedup.sfz", "<region> sample=a.wav key=60\n"
+                                         "<region> sample=./a.wav key=61\n"
+                                         "<region> sample=sub/../a.wav key=62\n"
+                                         "<region> sample=sub\\..\\a.wav key=63\n");
+    const auto dedupBank = SfzBank::open(folder.path / "dedup.sfz");
+    REQUIRE(dedupBank.has_value());
+    CHECK((*dedupBank)->program().regions.size() == 4);
+    CHECK((*dedupBank)->sampleCount() == 1);
+    CHECK((*dedupBank)->sampleBytes() == oneSampleBytes);
+
+    std::error_code symlinkErr;
+    std::filesystem::create_symlink(folder.path / "a.wav", folder.path / "alias_a.wav", symlinkErr);
+    if (!symlinkErr) {
+        writeText(folder.path / "dedup_symlink.sfz", "<region> sample=a.wav key=60\n"
+                                                     "<region> sample=alias_a.wav key=61\n");
+        const auto aliasBank = SfzBank::open(folder.path / "dedup_symlink.sfz");
+        REQUIRE(aliasBank.has_value());
+        CHECK((*aliasBank)->program().regions.size() == 2);
+        CHECK((*aliasBank)->sampleCount() == 1);
+        CHECK((*aliasBank)->sampleBytes() == oneSampleBytes);
+    }
+
+    // Every deduplicated region plays properly.
+    const auto sound = (*dedupBank)->sound(kGuitar, kRate);
+    for (const int key : {60, 61, 62, 63}) {
+        sound->reset();
+        sound->noteOn(key, 100, Touch::Normal);
+        CHECK(rms(render(*sound, 0.05)) > 0.0);
+    }
+
+    // Bank byte budget and sample file count limit refuse oversized banks cleanly.
+    auto program = parseSfz("<region> sample=a.wav key=60\n"
+                            "<region> sample=./a.wav key=61\n"
+                            "<region> sample=b.wav key=62\n",
+                            [](std::string_view) -> std::expected<std::string, std::string> {
+                                return std::unexpected(std::string("no includes"));
+                            });
+    REQUIRE(program.has_value());
+
+    SfzBankBudget exactBytes;
+    exactBytes.maxBytes = 2 * oneSampleBytes;
+    exactBytes.maxSamples = 2;
+    const auto fits = loadSfzBankBounded(*program, folder.path, "fits", nullptr,
+                                         ghostnote::audio::SfzTracks::Pitched, exactBytes);
+    REQUIRE(fits.has_value());
+    CHECK((*fits)->sampleCount() == 2);
+    CHECK((*fits)->sampleBytes() == 2 * oneSampleBytes);
+
+    SfzBankBudget tooFewBytes = exactBytes;
+    tooFewBytes.maxBytes = (2 * oneSampleBytes) - 1;
+    CHECK_FALSE(loadSfzBankBounded(*program, folder.path, "over-bytes", nullptr,
+                                   ghostnote::audio::SfzTracks::Pitched, tooFewBytes)
+                    .has_value());
+
+    SfzBankBudget tooManyFiles = exactBytes;
+    tooManyFiles.maxSamples = 1;
+    CHECK_FALSE(loadSfzBankBounded(*program, folder.path, "over-files", nullptr,
+                                   ghostnote::audio::SfzTracks::Pitched, tooManyFiles)
+                    .has_value());
+}

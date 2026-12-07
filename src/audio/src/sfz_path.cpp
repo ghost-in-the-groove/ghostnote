@@ -210,6 +210,20 @@ bool hasRootOrDrivePrefix(std::string_view path) noexcept {
     return path.size() >= 2 && isAsciiAlpha(path[0]) && path[1] == ':';
 }
 
+std::string normalizeLexicalSamplePath(std::string_view relativePath) {
+    if (relativePath.empty() || hasNul(relativePath) || hasRootOrDrivePrefix(relativePath)) {
+        return std::string(relativePath);
+    }
+    std::string slashNormalized(relativePath);
+    std::ranges::replace(slashNormalized, '\\', '/');
+    if (slashNormalized.back() == '/') {
+        return slashNormalized;
+    }
+    const std::u8string generic =
+        pathFromUtf8(slashNormalized).lexically_normal().generic_u8string();
+    return {generic.begin(), generic.end()};
+}
+
 std::expected<SfzRoot, std::string> SfzRoot::open(const std::filesystem::path& folder) {
     if (folder.empty() || hasNul(folder)) {
         return std::unexpected(std::string("no bank folder"));

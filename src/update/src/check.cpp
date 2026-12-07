@@ -146,6 +146,37 @@ std::string versionText(const VersionNumber& version) {
     return std::format("{}.{}.{}", version.major, version.minor, version.patch);
 }
 
+bool isCommitSha(std::string_view text) {
+    if (text.size() != 40) {
+        return false;
+    }
+    for (const char c : text) {
+        const bool digit = (c >= '0' && c <= '9');
+        const bool lower = (c >= 'a' && c <= 'f');
+        const bool upper = (c >= 'A' && c <= 'F');
+        if (!digit && !lower && !upper) {
+            return false;
+        }
+    }
+    return true;
+}
+
+char asciiLower(char c) {
+    return (c >= 'A' && c <= 'F') ? static_cast<char>(c - 'A' + 'a') : c;
+}
+
+bool sameCommitSha(std::string_view left, std::string_view right) {
+    if (left.size() != right.size()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < left.size(); ++i) {
+        if (asciiLower(left[i]) != asciiLower(right[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 std::optional<VersionNumber> parseVersion(std::string_view text) {
@@ -242,6 +273,11 @@ void Check::answerReleases(std::string_view body) {
             result_ = Finding{.status = Status::unknownBuild};
             return;
         }
+        if (!isCommitSha(build_.commit)) {
+            result_ = std::unexpected(
+                std::format("this build's commit \"{}\" is not a commit hash", build_.commit));
+            return;
+        }
         askedMain_ = true;
         next_ = std::format("{}/repos/{}/commits?sha=main&per_page=1&since={}", api_, kRepository,
                             formatTime(build_.commitTime + 1));
@@ -251,10 +287,12 @@ void Check::answerReleases(std::string_view body) {
         result_ = Finding{};
         return;
     }
-    const std::string page(textOf(member(newestRelease, "html_url")));
+    const std::string version = versionText(*newest);
+    const std::string page =
+        std::format("https://github.com/{}/releases/tag/v{}", kRepository, version);
     result_ = Finding{
         .status = Status::newRelease,
-        .version = versionText(*newest),
+        .version = version,
         .date = dayOf(textOf(member(newestRelease, "published_at"))),
         .page = page,
         .download = page,
@@ -280,7 +318,12 @@ void Check::answerMain(std::string_view body, std::string_view link) {
         result_ = std::unexpected(std::string("GitHub's newest commit on main has no name"));
         return;
     }
-    if (head == build_.commit) {
+    if (!isCommitSha(head)) {
+        result_ = std::unexpected(
+            std::format("GitHub's newest commit on main \"{}\" is not a commit hash", head));
+        return;
+    }
+    if (sameCommitSha(head, build_.commit)) {
         result_ = Finding{};
         return;
     }
@@ -300,7 +343,8 @@ void Check::answerMain(std::string_view body, std::string_view link) {
         .page =
             std::format("https://github.com/{}/compare/{}...{}", kRepository, build_.commit, head),
         .download = std::format(
-            "https://github.com/{}/actions/workflows/package.yml?query=branch%3Amain", kRepository),
+            "https://github.com/{}/actions/workflows/package.yml?query=branch%3Amain+event%3Apush",
+            kRepository),
     };
 }
 

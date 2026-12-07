@@ -32,7 +32,7 @@ json_has = '{"status":"up-to-date","version":""}'
 [[case]]
 name = 'update_check_main'
 run = '''--json update-check --releases {src}/update/no-releases.json --main {src}/update/main.json --main-link '<https://api.github.com/repositories/1/commits?sha=main&per_page=1&page=12>; rel="last"' --build-version 0.1.0 --build-commit 1111111111111111111111111111111111111111 --build-time 1795166130'''
-stdout = '''/ghostnote/commits\?sha=main&per_page=1&since=2026-11-20T09:15:31Z"\],"status":"new-on-main","version":"","head":"2+","changes":12,"summary":"Draw the staves' lines dimmer on the dark page","date":"2026-11-28","page":"https://github\.com/ghost-in-the-groove/ghostnote/compare/1+\.\.\.2+","download":"https://github\.com/ghost-in-the-groove/ghostnote/actions/workflows/package\.yml\?query=branch%3Amain"}'''
+stdout = '''/ghostnote/commits\?sha=main&per_page=1&since=2026-11-20T09:15:31Z"\],"status":"new-on-main","version":"","head":"2+","changes":12,"summary":"Draw the staves' lines dimmer on the dark page","date":"2026-11-28","page":"https://github\.com/ghost-in-the-groove/ghostnote/compare/1+\.\.\.2+","download":"https://github\.com/ghost-in-the-groove/ghostnote/actions/workflows/package\.yml\?query=branch%3Amain\+event%3Apush"}'''
 
 [[case]]
 name = 'update_check_needs_main'

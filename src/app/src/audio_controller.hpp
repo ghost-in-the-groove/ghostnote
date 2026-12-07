@@ -116,6 +116,9 @@ public:
     [[nodiscard]] bool playing() const { return playing_; }
     [[nodiscard]] QString deviceDescription() const { return deviceDescription_; }
     [[nodiscard]] QString errorMessage() const { return errorMessage_; }
+    /// Block timings recorded by the output device since playback started, or
+    /// empty (`count == 0`) while no device has rendered active blocks.
+    [[nodiscard]] ghostnote::audio::BlockTiming blockTiming() const;
 
     /// The output device chosen: its driver type and name, empty for the
     /// system's default.

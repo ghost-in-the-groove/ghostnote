@@ -35,6 +35,12 @@ AppDialog {
     readonly property bool news: updates.status === "new-release" || updates.status === "new-on-main"
     readonly property real textWidth: Math.min(400, (parent ? parent.width : 520) - 120)
 
+    function openUpdateUrl(url) {
+        const text = url ? url.toString() : "";
+        if (text.startsWith("https://github.com/ghost-in-the-groove/ghostnote/"))
+            Qt.openUrlExternally(url);
+    }
+
     objectName: "updatesDialog"
     title: qsTr("Updates")
     standardButtons: Dialog.Close
@@ -74,13 +80,13 @@ AppDialog {
                 objectName: "updatesPage"
                 visible: updates.status === "new-on-main"
                 text: qsTr("What's new")
-                onClicked: Qt.openUrlExternally(updates.page)
+                onClicked: root.openUpdateUrl(updates.page)
             }
             TextButton {
                 objectName: "updatesDownload"
                 kind: "main"
                 text: qsTr("Download")
-                onClicked: Qt.openUrlExternally(updates.download)
+                onClicked: root.openUpdateUrl(updates.download)
             }
         }
     }

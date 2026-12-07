@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "play_report.hpp"
+#include <catch2/catch_test_macros.hpp>
+
+#include <string>
+
+using ghostnote::audio::BlockTiming;
+using ghostnote::cli::PlayReport;
+using ghostnote::cli::playReportJson;
+using ghostnote::cli::playReportText;
+
+TEST_CASE("play report: JSON and text include block timings when blocks were rendered",
+          "[cli][play]") {
+    PlayReport base{
+        .file = "song.gp",
+        .device = "Test / Speakers @ 48000 Hz, 128 samples",
+        .from = 0.0,
+        .to = 2.0,
+        .finished = true,
+        .speed = 1.0,
+        .metronome = false,
+        .countIn = {.clicks = 0, .interval = 0.0},
+        .loop = std::nullopt,
+        .blocks = {},
+    };
+
+    const std::string emptyJson = playReportJson(base);
+    CHECK(emptyJson.find(R"("file":"song.gp")") != std::string::npos);
+    CHECK(emptyJson.find(R"("finished":true)") != std::string::npos);
+    CHECK(emptyJson.find(R"("blocks")") == std::string::npos);
+    CHECK(playReportText(base) ==
+          "played song.gp from 0.000 s to 2.000 s on Test / Speakers @ 48000 Hz, 128 samples\n");
+
+    BlockTiming timing;
+    timing.count = 750;
+    timing.sampled = 750;
+    timing.sampleRate = 48000.0;
+    timing.blockSize = 128;
+    timing.budgetUs = 2666.6667;
+    timing.medianUs = 120.5;
+    timing.p99Us = 350.0;
+    timing.worstUs = 410.2;
+    timing.overruns = 1;
+    timing.medianPercent = 4.5187;
+    timing.p99Percent = 13.125;
+    timing.worstPercent = 15.3825;
+    base.blocks = timing;
+
+    const std::string json = playReportJson(base);
+    CHECK(json.find(R"("blocks":{"count":750,"sampled":750,"sampleRate":48000,"blockSize":128,)") !=
+          std::string::npos);
+    CHECK(json.find(R"("budgetUs":2666.6667,"medianUs":120.5,"p99Us":350,"worstUs":410.2,)") !=
+          std::string::npos);
+    CHECK(json.find(R"("overruns":1})") != std::string::npos);
+
+    const std::string text = playReportText(base);
+    CHECK(text.find("played song.gp from 0.000 s to 2.000 s on ") == 0);
+    CHECK(text.find("audio-blocks: 750 blocks @ 48000 Hz, 128 frames (budget 2666.7 us): "
+                    "median 120.5 us (4.5 %), 99th percentile 350.0 us (13.1 %), "
+                    "worst 410.2 us (15.4 %), 1 overruns\n") != std::string::npos);
+}

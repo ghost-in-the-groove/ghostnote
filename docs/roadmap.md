@@ -433,7 +433,7 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
   - [x] In the app: rendered on a worker, the window going on, its progress
         shown and stoppable (`renderInto` already asks after each block):
         File > Export as audio…, the status bar showing how far it got with
-        a button that stops it, no file left when stopped; the call holds
+        a button that stops it before publication; the call holds
         the interface thread for 0.02 ms (ADR-0250)
   - [x] WAV in 16 and 24 bits, with TPDF dither from a fixed seed
         (`--no-dither` to leave it out), and 32-bit float: `--format`
@@ -1186,7 +1186,7 @@ packages never need the lab, and the lab never needs an agent.
         with no device under RealtimeSanitizer (Clang 20 or later), with all
         it calls, FluidSynth and the sampler included: an allocation, a lock
         or a system call there fails the test
-  - [ ] Each block timed against its budget, its frames over the sample
+  - [x] Each block timed against its budget, its frames over the sample
         rate: the median, the 99th percentile and the worst, with the sample
         rate and block size the device gave; counted in slots kept
         beforehand and read off the audio thread, printed by `ghostnote-cli
@@ -1294,7 +1294,7 @@ section 6).
         `SECURITY.md` (SEC-15, ADR-0281)
 - [x] FluidSynth's overlay on 2.6.3, refusing SF3 samples that are not Ogg,
       with a check that says when it falls behind vcpkg's port (SEC-13)
-- [ ] The update dialog's links built, not taken: the release page from the
+- [x] The update dialog's links built, not taken: the release page from the
       repository and the version, the commit checked, the builds of `main`
       limited to pushes (SEC-18)
 - [ ] Before 1.0: the packages signed on Windows and macOS, or why not said

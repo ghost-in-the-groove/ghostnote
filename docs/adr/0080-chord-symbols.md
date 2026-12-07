@@ -101,6 +101,8 @@ so renaming an imported chord keeps its shape. The command line types
 button opens a popup under the caret's beat (`WordsPopup`, which beat text
 shares, ADR-0081): a name typed and Enter, or one of
 the chords the song already names, sets it; the bin takes it away.
+The smoke test checks that the popup's background stays inside the score
+view after its suggestions wrap and make the popup taller.
 
 **Transposing.** Chord symbols move with their beats' notes, by the same
 interval (ADR-0026): the root and the bass keep the degree of their spelling,

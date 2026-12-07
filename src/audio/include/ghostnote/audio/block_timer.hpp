@@ -76,7 +76,7 @@ public:
     void record(std::chrono::nanoseconds duration, double sampleRate,
                 std::size_t blockFrames) noexcept {
         const std::uint64_t ns =
-            duration.count() > 0 ? static_cast<std::uint64_t>(duration.count()) : 0ULL;
+            duration.count() > 0 ? static_cast<std::uint64_t>(duration.count()) : std::uint64_t{0};
         const std::uint64_t clampedNs = std::min(ns, kValueMask);
         const std::uint64_t epoch = resetEpoch_.load(std::memory_order_acquire) & kEpochMask;
 
@@ -88,14 +88,14 @@ public:
 
         std::uint64_t countState = countState_.load(std::memory_order_acquire);
         const std::uint64_t seq =
-            (countState >> kValueBits) == epoch ? (countState & kValueMask) : 0ULL;
+            (countState >> kValueBits) == epoch ? (countState & kValueMask) : std::uint64_t{0};
         slots_[static_cast<std::size_t>(seq % Capacity)].store((epoch << kValueBits) | clampedNs,
                                                                std::memory_order_relaxed);
 
         while ((resetEpoch_.load(std::memory_order_acquire) & kEpochMask) == epoch) {
             const std::uint64_t current =
-                (countState >> kValueBits) == epoch ? (countState & kValueMask) : 0ULL;
-            const std::uint64_t nextVal = std::min(current + 1ULL, kValueMask);
+                (countState >> kValueBits) == epoch ? (countState & kValueMask) : std::uint64_t{0};
+            const std::uint64_t nextVal = std::min(current + std::uint64_t{1}, kValueMask);
             if (countState_.compare_exchange_weak(countState, (epoch << kValueBits) | nextVal,
                                                   std::memory_order_release,
                                                   std::memory_order_acquire)) {
@@ -112,8 +112,9 @@ public:
             if (!stale && !overrun) {
                 break;
             }
-            const std::uint64_t current = stale ? 0ULL : (overrunState & kValueMask);
-            const std::uint64_t nextVal = overrun ? std::min(current + 1ULL, kValueMask) : current;
+            const std::uint64_t current = stale ? std::uint64_t{0} : (overrunState & kValueMask);
+            const std::uint64_t nextVal =
+                overrun ? std::min(current + std::uint64_t{1}, kValueMask) : current;
             if (overrunsState_.compare_exchange_weak(overrunState, (epoch << kValueBits) | nextVal,
                                                      std::memory_order_release,
                                                      std::memory_order_acquire)) {
@@ -124,7 +125,7 @@ public:
         std::uint64_t worstState = worstState_.load(std::memory_order_acquire);
         while ((resetEpoch_.load(std::memory_order_acquire) & kEpochMask) == epoch) {
             const bool stale = (worstState >> kValueBits) != epoch;
-            const std::uint64_t current = stale ? 0ULL : (worstState & kValueMask);
+            const std::uint64_t current = stale ? std::uint64_t{0} : (worstState & kValueMask);
             if (!stale && current >= clampedNs) {
                 break;
             }
@@ -139,7 +140,9 @@ public:
     /// Control thread: discards recorded samples and resets counters.
     void reset() noexcept {
         const std::uint64_t nextEpoch =
-            (resetEpoch_.fetch_add(1ULL, std::memory_order_acq_rel) + 1ULL) & kEpochMask;
+            (resetEpoch_.fetch_add(std::uint64_t{1}, std::memory_order_acq_rel) +
+             std::uint64_t{1}) &
+            kEpochMask;
         resetEpochState(countState_, nextEpoch, kValueBits);
         resetEpochState(overrunsState_, nextEpoch, kValueBits);
         resetEpochState(worstState_, nextEpoch, kValueBits);
@@ -162,15 +165,16 @@ public:
                 (formatState >> 1U) != epoch) {
                 continue;
             }
-            const double rate =
-                (formatState & 1ULL) != 0ULL ? sampleRate_.load(std::memory_order_acquire) : 0.0;
+            const double rate = (formatState & std::uint64_t{1}) != std::uint64_t{0}
+                                    ? sampleRate_.load(std::memory_order_acquire)
+                                    : 0.0;
             const auto frames = static_cast<std::size_t>(blockSizeState & kValueMask);
             const std::uint64_t totalCount = countState & kValueMask;
             if (totalCount == 0) {
                 return summarizeBlockTimings({}, 0, 0, 0, rate, frames);
             }
-            const std::size_t n =
-                static_cast<std::size_t>(std::min<std::uint64_t>(totalCount, Capacity));
+            const std::size_t n = static_cast<std::size_t>(
+                std::min<std::uint64_t>(totalCount, static_cast<std::uint64_t>(Capacity)));
             std::vector<std::uint64_t> samples;
             samples.reserve(n);
             for (std::size_t i = 0; i < n; ++i) {
@@ -191,8 +195,8 @@ public:
 private:
     static constexpr unsigned kValueBits = 40;
     static constexpr unsigned kEpochBits = 24;
-    static constexpr std::uint64_t kValueMask = (1ULL << kValueBits) - 1ULL;
-    static constexpr std::uint64_t kEpochMask = (1ULL << kEpochBits) - 1ULL;
+    static constexpr std::uint64_t kValueMask = (std::uint64_t{1} << kValueBits) - std::uint64_t{1};
+    static constexpr std::uint64_t kEpochMask = (std::uint64_t{1} << kEpochBits) - std::uint64_t{1};
 
     static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
     static_assert(std::atomic<double>::is_always_lock_free);
@@ -211,7 +215,7 @@ private:
 
     void publishFormat(std::uint64_t epoch, double sampleRate, std::size_t blockSize) noexcept {
         if (sampleRate > 0.0) {
-            const std::uint64_t wantFormat = (epoch << 1U) | 1ULL;
+            const std::uint64_t wantFormat = (epoch << 1U) | std::uint64_t{1};
             std::uint64_t formatState = formatEpoch_.load(std::memory_order_acquire);
             if (formatState != wantFormat ||
                 sampleRate_.load(std::memory_order_relaxed) != sampleRate) {

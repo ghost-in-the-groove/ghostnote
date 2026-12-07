@@ -35,7 +35,7 @@ BlockTiming summarizeBlockTimings(std::span<const std::uint64_t> durationsNs,
         std::ranges::sort(sorted);
         const std::size_t n = sorted.size();
         const std::uint64_t medianNsDoubled =
-            n % 2 == 1 ? sorted[n / 2] * 2ULL : sorted[(n / 2) - 1] + sorted[n / 2];
+            n % 2 == 1 ? sorted[n / 2] * std::uint64_t{2} : sorted[(n / 2) - 1] + sorted[n / 2];
         result.medianUs = (static_cast<double>(medianNsDoubled) / 2.0) / kNsPerUs;
         const auto rank = static_cast<std::size_t>(std::ceil(0.99 * static_cast<double>(n)));
         const std::uint64_t p99Ns = sorted[std::max<std::size_t>(rank, 1) - 1];

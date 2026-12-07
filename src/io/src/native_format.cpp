@@ -7,6 +7,8 @@
 #include "archive.hpp"
 #include "chord_pool.hpp"
 #include "import_budget.hpp"
+#include "song_invariants.hpp"
+#include "utf8.hpp"
 #include <yyjson.h>
 
 #include <algorithm>
@@ -43,34 +45,6 @@ constexpr std::string_view kGeneratorName = "Ghostnote ";
 // ============================================================================
 // Writing
 // ============================================================================
-
-// The length of the UTF-8 sequence that starts at `at`; 0 when it is not
-// valid UTF-8 (RFC 3629: no overlong forms, surrogates or code points past
-// U+10FFFF).
-std::size_t sequenceLength(std::string_view text, std::size_t at) noexcept {
-    const auto byte = [&](std::size_t i) -> unsigned {
-        return at + i < text.size() ? static_cast<unsigned char>(text[at + i]) : 0U;
-    };
-    const auto follows = [&](std::size_t i) {
-        return (byte(i) & 0xC0U) == 0x80U;
-    };
-    const unsigned lead = byte(0);
-    const unsigned second = byte(1);
-    if (lead >= 0xC2U && lead <= 0xDFU) {
-        return follows(1) ? 2 : 0;
-    }
-    if (lead >= 0xE0U && lead <= 0xEFU) {
-        const bool overlong = lead == 0xE0U && second < 0xA0U;
-        const bool surrogate = lead == 0xEDU && second >= 0xA0U;
-        return follows(1) && follows(2) && !overlong && !surrogate ? 3 : 0;
-    }
-    if (lead >= 0xF0U && lead <= 0xF4U) {
-        const bool overlong = lead == 0xF0U && second < 0x90U;
-        const bool beyond = lead == 0xF4U && second >= 0x90U;
-        return follows(1) && follows(2) && follows(3) && !overlong && !beyond ? 4 : 0;
-    }
-    return 0;
-}
 
 // song.json in yyjson's compact form, written while the song is walked: the
 // text grows a value at a time, with no tree of values before it (on a large
@@ -155,7 +129,7 @@ private:
         for (std::size_t i = 0; i < value.size();) {
             const auto byte = static_cast<unsigned char>(value[i]);
             if (byte >= 0x80U) {
-                const std::size_t length = sequenceLength(value, i);
+                const std::size_t length = detail::utf8SequenceLength(value, i);
                 if (length == 0) {
                     throw std::runtime_error("cannot write song.json: text that is not UTF-8");
                 }
@@ -901,6 +875,8 @@ private:
             fail(error.what());
         } catch (const std::out_of_range& error) {
             fail(error.what());
+        } catch (const std::overflow_error& error) {
+            fail(error.what());
         }
     }
 
@@ -964,7 +940,7 @@ private:
     std::optional<double> optionalNumberIn(yyjson_val* object, const char* key, double min,
                                            double max) {
         const auto value = optionalNumber(object, key);
-        if (value && !(*value >= min && *value <= max)) {
+        if (value && !(std::isfinite(*value) && *value >= min && *value <= max)) {
             Scope scope(*this, key);
             fail(std::format("{} is outside {}..{}", *value, min, max));
         }
@@ -1088,11 +1064,11 @@ private:
         const auto num = number(text->substr(0, slash));
         const auto den = slash == std::string_view::npos ? std::optional<std::int64_t>(1)
                                                          : number(text->substr(slash + 1));
-        if (!num || !den || *den <= 0 || *num < 0) {
+        if (!num || !den || *den <= 0 || *den > detail::kMaxOffsetDenominator || *num < 0) {
             Scope scope(*this, "offset");
             fail(std::format("not a position: {}", *text));
         }
-        return Fraction(*num, *den);
+        return guarded([&] { return Fraction(*num, *den); });
     }
 
     MeasureHeader readHeader(yyjson_val* object) {
@@ -1623,6 +1599,9 @@ private:
             Scope scope(*this, "harmonic");
             fx.harmonic.kind = enumValue(harmonic, "kind", HarmonicKind::None);
             if (const auto fret = optionalNumber(harmonic, "fret")) {
+                if (!std::isfinite(*fret) || *fret < 0.0 || *fret > Tuning::kMaxFret) {
+                    fail(std::format("harmonic fret outside 0..{}", Tuning::kMaxFret));
+                }
                 const double tenths = std::round(*fret * 10.0);
                 if (!(tenths >= 0.0 && tenths <= Tuning::kMaxFret * 10.0)) {
                     fail(std::format("harmonic fret outside 0..{}", Tuning::kMaxFret));
@@ -1807,6 +1786,7 @@ std::expected<ImportResult, FormatError> readJson(char* text, std::size_t length
     try {
         Reader reader;
         ImportResult result{.song = reader.read(yyjson_doc_get_root(doc)), .warnings = {}};
+        detail::validateImportedSong(result.song, "Ghostnote");
         if (auto warning = newerWarning(reader.generator())) {
             result.warnings.push_back(std::move(*warning));
         }
@@ -1815,6 +1795,8 @@ std::expected<ImportResult, FormatError> readJson(char* text, std::size_t length
         return std::unexpected(failure);
     } catch (const ReadError& failure) {
         return std::unexpected(FormatError{failure.message});
+    } catch (const std::overflow_error& error) {
+        return std::unexpected(FormatError{error.what()});
     }
 }
 

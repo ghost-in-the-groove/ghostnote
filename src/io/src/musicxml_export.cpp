@@ -360,7 +360,7 @@ const Beat* beatAfter(const Staff& staff, std::size_t measure, std::size_t voice
 /// of divisions. A song whose tuplets need more than kMaxDivisions is rounded.
 class Grid {
 public:
-    static constexpr std::int64_t kMaxDivisions = std::int64_t{1} << 20;
+    static constexpr std::int64_t kMaxDivisions = detail::kMaxDivisions;
 
     void add(const Fraction& wholes) {
         const std::int64_t need = (wholes * Fraction(4)).denominator();

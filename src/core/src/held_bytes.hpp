@@ -21,7 +21,7 @@ template <class T>
     return text.capacity() > std::string().capacity() ? text.capacity() + 1 : 0;
 }
 
-// The control block of a shared value: two counts and two pointers.
+// The control block of a shared optional (std::shared_ptr): two counts and two pointers.
 inline constexpr std::size_t kControlBlockBytes = (2 * sizeof(long)) + (2 * sizeof(void*));
 
 // A shared value's object and its control block.

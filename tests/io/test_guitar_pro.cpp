@@ -1043,10 +1043,11 @@ TEST_CASE("Guitar Pro: what other importers are reported to lose is kept",
         const core::NoteEffects& fx = bar3[i].notes.at(0).effects;
         return std::tuple(fx.tenuto, fx.staccato, fx.accent);
     };
-    CHECK(marks(0) == std::tuple(true, false, core::Accent::None));
-    CHECK(marks(1) == std::tuple(true, true, core::Accent::None));
-    CHECK(marks(2) == std::tuple(true, false, core::Accent::Accent));
-    CHECK(marks(3) == std::tuple(false, false, core::Accent::None));
+    // Parenthesized so Catch::Decomposer avoids libstdc++ std::tuple operator<=> under Clang 20.
+    CHECK((marks(0) == std::tuple(true, false, core::Accent::None)));
+    CHECK((marks(1) == std::tuple(true, true, core::Accent::None)));
+    CHECK((marks(2) == std::tuple(true, false, core::Accent::Accent)));
+    CHECK((marks(3) == std::tuple(false, false, core::Accent::None)));
 }
 
 TEST_CASE("Guitar Pro: the whammy bar of Guitar Pro 6 to 8 is the beat's", "[io][guitarpro]") {

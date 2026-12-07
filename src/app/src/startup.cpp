@@ -1885,10 +1885,13 @@ void Startup::queuePlainText() {
     });
 
     // Step 5: verify CommandPalette delegates rendered escaped StyledText and clean up.
-    steps_.emplace_back([this, state, check] {
+    const auto waitStarted = std::make_shared<qint64>(-1);
+    steps_.emplace_back([this, state, check, waitStarted] {
         if (auto* palette = window_->findChild<QObject*>(QStringLiteral("commandPalette"))) {
+            const bool visible = palette->property("visible").toBool();
             bool sawEscapedMatch = false;
             if (auto* content = palette->property("contentItem").value<QQuickItem*>()) {
+                polishShown(content);
                 std::vector<QQuickItem*> stack{content};
                 while (!stack.empty()) {
                     QQuickItem* item = stack.back();
@@ -1907,7 +1910,23 @@ void Startup::queuePlainText() {
                     }
                 }
             }
-            check(sawEscapedMatch, QStringLiteral("CommandPalette did not show escaped match"));
+            if (!sawEscapedMatch && visible) {
+                if (*waitStarted < 0) {
+                    *waitStarted = clock_.elapsed();
+                }
+                if (clock_.elapsed() - *waitStarted < 1500) {
+                    again_ = true;
+                    return false;
+                }
+            }
+            if (!sawEscapedMatch) {
+                check(false, QStringLiteral("CommandPalette did not show escaped match "
+                                            "(visible=%1, opened=%2, leaving=%3, rowCount=%4)")
+                                 .arg(visible)
+                                 .arg(palette->property("opened").toBool())
+                                 .arg(palette->property("leaving").toBool())
+                                 .arg(palette->property("rowCount").toInt()));
+            }
             QMetaObject::invokeMethod(palette, "close");
         }
         check(state->hits == 0,

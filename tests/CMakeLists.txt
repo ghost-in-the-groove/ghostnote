@@ -24,10 +24,15 @@ endfunction()
 ghostnote_add_unit_tests(core LIBRARIES ghostnote::core)
 target_compile_definitions(ghostnote_core_tests PRIVATE GHOSTNOTE_EXPECTED_VERSION="${PROJECT_VERSION}")
 
-add_executable(ghostnote_check_measure_faults core/check_measure_faults.cpp)
-target_link_libraries(ghostnote_check_measure_faults PRIVATE ghostnote::core)
-ghostnote_target_warnings(ghostnote_check_measure_faults)
-add_test(NAME core.measure_edits_are_atomic COMMAND ghostnote_check_measure_faults)
+# Skip global operator new/delete fault injection under ThreadSanitizer and
+# RealtimeSanitizer: check_measure_faults overrides global allocator symbols that
+# conflict with Clang's TSan runtime (kept enabled for dev, release, sanitize).
+if(NOT GHOSTNOTE_SANITIZE MATCHES "(^|,)(thread|realtime)(,|$)")
+  add_executable(ghostnote_check_measure_faults core/check_measure_faults.cpp)
+  target_link_libraries(ghostnote_check_measure_faults PRIVATE ghostnote::core)
+  ghostnote_target_warnings(ghostnote_check_measure_faults)
+  add_test(NAME core.measure_edits_are_atomic COMMAND ghostnote_check_measure_faults)
+endif()
 
 ghostnote_add_unit_tests(audio
   SOURCES audio/test_audio_export.cpp audio/test_block_timer.cpp audio/test_offline_renderer.cpp
@@ -39,7 +44,8 @@ ghostnote_add_unit_tests(audio
           audio/test_flac_reader.cpp audio/test_speed_trainer.cpp audio/test_pedal.cpp
           audio/test_program_changes.cpp audio/test_audio_files.cpp
           audio/test_loudness.cpp audio/test_export_choices.cpp
-          audio/test_export_matches_playback.cpp audio/test_track_engine.cpp
+          audio/test_export_matches_playback.cpp audio/test_realtime_audio.cpp
+          audio/test_track_engine.cpp
   LIBRARIES ghostnote::audio ghostnote::audio_fluid ghostnote::audio_sndfile)
 # The track engine is tested through its own interface (track_engine.hpp).
 target_include_directories(ghostnote_audio_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/audio/src"

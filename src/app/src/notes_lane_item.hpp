@@ -92,7 +92,8 @@ public:
     [[nodiscard]] static int paints();
 
     [[nodiscard]] const std::vector<PitchRow>& rows() const noexcept { return rows_; }
-    [[nodiscard]] const std::vector<NoteBar>& bars() const noexcept { return bars_; }
+    [[nodiscard]] const std::vector<NoteBar>& bars() const noexcept { return geometry_.bars; }
+    [[nodiscard]] const NotesLaneGeometry& geometry() const noexcept { return geometry_; }
 
     void paint(QPainter* painter) override;
 
@@ -135,6 +136,8 @@ private:
     void drawRowBackgrounds(QPainter* painter) const;
     void drawSelectionBand(QPainter* painter) const;
     void drawBars(QPainter* painter) const;
+    void drawLegatoJoins(QPainter* painter) const;
+    void drawPitchLines(QPainter* painter) const;
 
     QPointer<TimeAxis> axis_;
     QPointer<ScoreDocument> document_;
@@ -157,7 +160,7 @@ private:
     double maxNoteDur_ = 0.0;
 
     std::vector<PitchRow> rows_;
-    std::vector<NoteBar> bars_;
+    NotesLaneGeometry geometry_;
     bool rowsDirty_ = true;
     bool geometryDirty_ = true;
 

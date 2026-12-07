@@ -789,13 +789,13 @@ limits.
         track's name, sound and mix; inserting and removing measures and
         tracks), and a `ghostnote-cli edit` step that changes nothing leaves no
         undo step, as the app does (candidate 6)
-- [ ] The notes, to read: the caret's track as bars on pitch rows, as they
-      play
+- [x] The notes, to read: the caret's track as bars on pitch rows, as they
+      play (ADR-0300)
   - [x] Each played note knows where it is written (measure, beat, note,
         string), and `ghostnote-cli sequence --notes` prints it (ADR-0211)
   - [x] Bars as they play, ties joined; where let ring or staccato make a note
         differ from its written length, the written length marked too
-  - [ ] Each bar shows its note's techniques: a bend, a slide, vibrato and the
+  - [x] Each bar shows its note's techniques: a bend, a slide, vibrato and the
         whammy bar as a pitch line through it, tremolo picking and trills as
         their strokes, a hammer-on or pull-off joined to the note before without
         a new attack, palm mutes, dead notes and harmonics as marks on it

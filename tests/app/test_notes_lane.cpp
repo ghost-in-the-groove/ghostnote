@@ -39,9 +39,12 @@
 namespace {
 
 using Catch::Approx;
+using ghostnote::app::CaretEditor;
 using ghostnote::app::hitNoteBar;
+using ghostnote::app::LegatoJoin;
 using ghostnote::app::maxNoteDuration;
 using ghostnote::app::NoteBar;
+using ghostnote::app::NotesLaneGeometry;
 using ghostnote::app::notesLaneGeometry;
 using ghostnote::app::notesLaneInitialScrollY;
 using ghostnote::app::notesLaneRows;
@@ -54,20 +57,31 @@ using ghostnote::app::TimeWindow;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::audio::Sequence;
 using ghostnote::core::Beat;
+using ghostnote::core::BendCurve;
+using ghostnote::core::BendForm;
+using ghostnote::core::BendPoint;
 using ghostnote::core::Caret;
 using ghostnote::core::Clef;
 using ghostnote::core::Duration;
+using ghostnote::core::Harmonic;
+using ghostnote::core::HarmonicKind;
 using ghostnote::core::Instrument;
 using ghostnote::core::InstrumentKind;
 using ghostnote::core::KeyMode;
 using ghostnote::core::KeySignature;
 using ghostnote::core::Note;
+using ghostnote::core::NoteEffect;
 using ghostnote::core::NoteValue;
 using ghostnote::core::Pitch;
+using ghostnote::core::SlideIn;
+using ghostnote::core::SlideOut;
 using ghostnote::core::Song;
 using ghostnote::core::Staff;
 using ghostnote::core::Track;
+using ghostnote::core::Trill;
 using ghostnote::core::Tuning;
+using ghostnote::core::Vibrato;
+using ghostnote::core::whammyCurve;
 
 Note pitchedNote(int key, bool tied = false) {
     Note n{.pitch = Pitch::fromMidi(key)};
@@ -322,9 +336,10 @@ TEST_CASE("Notes lane geometry: ties, staccato/let-ring, frets, ghosts, culling,
         // Full window across [0.0, 4.0s] at 100 px/s.
         const TimeWindow fullWin{.start = 0.0, .pixelsPerSecond = 100.0, .width = 500.0};
         const Caret caret{.track = 0, .staff = 0, .measure = 0, .voice = 0, .beat = 2, .string = 2};
-        const std::vector<NoteBar> bars =
+        const NotesLaneGeometry geom =
             notesLaneGeometry(seq, song, 0, caret, std::pair{std::size_t{0}, std::size_t{0}}, rows,
                               fullWin, 14.0, 0.0, static_cast<double>(rows.size()) * 14.0, maxDur);
+        const std::vector<NoteBar>& bars = geom.bars;
 
         REQUIRE(bars.size() == 4);
         // Bar 0: tied beat 0+1 (0..1s -> x=0, w=100, writtenWidth=0, string 3 fret 5, selected)
@@ -359,9 +374,10 @@ TEST_CASE("Notes lane geometry: ties, staccato/let-ring, frets, ghosts, culling,
         // Binary-search viewport starting at 2.2s catches cross-measure tie (started 1.5s, ends
         // 2.5s) and letRing (2.5..4.0s), excluding earlier notes.
         const TimeWindow clipWin{.start = 2.2, .pixelsPerSecond = 100.0, .width = 200.0};
-        const std::vector<NoteBar> clipped =
+        const NotesLaneGeometry clippedGeom =
             notesLaneGeometry(seq, song, 0, caret, std::nullopt, rows, clipWin, 14.0, 0.0,
                               static_cast<double>(rows.size()) * 14.0, maxDur);
+        const std::vector<NoteBar>& clipped = clippedGeom.bars;
         REQUIRE(clipped.size() == 2);
         CHECK(clipped[0].measure == 0);
         CHECK(clipped[0].beat == 3);
@@ -391,8 +407,9 @@ TEST_CASE("Notes lane geometry: ties, staccato/let-ring, frets, ghosts, culling,
             notesLaneRows(seq, song, 0, KeySignature{}, true); // only C4 (60)
         REQUIRE(rows.size() == 1);
         const TimeWindow win{.start = 0.0, .pixelsPerSecond = 100.0, .width = 200.0};
-        const std::vector<NoteBar> bars = notesLaneGeometry(
+        const NotesLaneGeometry geom = notesLaneGeometry(
             seq, song, 0, Caret{}, std::nullopt, rows, win, 14.0, 0.0, 40.0, maxNoteDuration(seq));
+        const std::vector<NoteBar>& bars = geom.bars;
         // Drum note excluded; Pad (ghost) placed before Lead (primary).
         REQUIRE(bars.size() == 2);
         CHECK(bars[0].ghost);
@@ -614,4 +631,375 @@ TEST_CASE("NotesLaneView & PitchHeaderView: paint, zero cursor repaints, click, 
     CHECK(lane.rows().size() == rowsWhileHidden);
     lane.setVisible(true);
     CHECK(lane.rows().size() < unfoldedCount);
+}
+
+TEST_CASE("Notes lane techniques: pitch lines, tremolo/trill, legato joins, and touch marks",
+          "[app][lower]") {
+    constexpr double kRowH = 14.0;
+    const TimeWindow fullWin{.start = 0.0, .pixelsPerSecond = 100.0, .width = 1600.0};
+
+    SECTION("bend, slides, vibrato, and whammy bar produce expected pitchPoints") {
+        Song song;
+        song.addTrack(Track("Guitar", Instrument{.name = "Guitar", .kind = InstrumentKind::Fretted},
+                            {Staff(Clef::Treble8vb, Tuning::preset("guitar"))}));
+        song.addTrack(Track("Ghost", Instrument{.name = "Ghost", .kind = InstrumentKind::Fretted},
+                            {Staff(Clef::Treble8vb, Tuning::preset("guitar"))}));
+        song.appendMeasures(2);
+        const Staff& staff = song.track(0).staff(0);
+        const Staff& ghostStaff = song.track(1).staff(0);
+
+        // Measure 0 (0.0..2.0s, 0.5s per quarter):
+        // beat 0: Bend +200 cents (rises 2 rows)
+        Note bendNote = staff.frettedNote(3, 5);
+        bendNote.effects.bend = BendCurve::bend(200);
+
+        // beat 1: SlideIn::FromBelow + SlideOut::Shift -> next note on string 3 is fret 8 (+300c)
+        Note shiftSlideNote = staff.frettedNote(3, 5);
+        shiftSlideNote.effects.slideIn = SlideIn::FromBelow;
+        shiftSlideNote.effects.slideOut = SlideOut::Shift;
+
+        // beat 2: target of shift slide (fret 8), with Vibrato::Wide (+/- 50 cents)
+        Note vibratoNote = staff.frettedNote(3, 8);
+        vibratoNote.effects.vibrato = Vibrato::Wide;
+
+        // beat 3: whammy bar dive (-400 cents -> drops 4 rows)
+        Note whammyNote = staff.frettedNote(2, 5);
+        Beat whammyBeat = makeBeat(NoteValue::Quarter, {whammyNote});
+        whammyBeat.effects.whammyBar = whammyCurve(BendForm::BendRelease, -400);
+
+        song.track(0).staff(0).measure(0).voices[0].beats = {
+            makeBeat(NoteValue::Quarter, {bendNote}),
+            makeBeat(NoteValue::Quarter, {shiftSlideNote}),
+            makeBeat(NoteValue::Quarter, {vibratoNote}),
+            whammyBeat,
+        };
+
+        // Measure 1 (2.0..4.0s):
+        // beat 0: SlideOut::Legato from fret 5 -> beat 1 fret 7 (+200 cents, no new attack)
+        Note legSlideStart = staff.frettedNote(4, 5);
+        legSlideStart.effects.slideOut = SlideOut::Legato;
+        Note legSlideEnd = staff.frettedNote(4, 7);
+        // beat 2: letRing + bend (bend stays on written 0.5s span, not stretched over rest)
+        Note letRingBend = staff.frettedNote(1, 3);
+        letRingBend.effects.letRing = true;
+        letRingBend.effects.bend = BendCurve::bend(100);
+        song.track(0).staff(0).measure(1).voices[0].beats = {
+            makeBeat(NoteValue::Quarter, {legSlideStart}),
+            makeBeat(NoteValue::Quarter, {legSlideEnd}),
+            makeBeat(NoteValue::Quarter, {letRingBend}),
+            makeBeat(NoteValue::Quarter),
+        };
+
+        // Ghost track has a bend too — must skip technique computation!
+        Note ghostBend = ghostStaff.frettedNote(3, 5);
+        ghostBend.effects.bend = BendCurve::bend(200);
+        ghostBend.effects.palmMute = true;
+        song.track(1).staff(0).measure(0).voices[0].beats = {
+            makeBeat(NoteValue::Quarter, {ghostBend}),
+        };
+
+        const Sequence seq(song);
+        const std::vector<PitchRow> rows = notesLaneRows(seq, song, 0, KeySignature{}, false);
+        const NotesLaneGeometry geom =
+            notesLaneGeometry(seq, song, 0, Caret{}, std::nullopt, rows, fullWin, kRowH, 0.0,
+                              static_cast<double>(rows.size()) * kRowH, maxNoteDuration(seq));
+
+        // 1 ghost bar + 7 primary bars.
+        REQUIRE(geom.bars.size() == 8);
+        const NoteBar& ghostBar = geom.bars[0];
+        CHECK(ghostBar.ghost);
+        CHECK(ghostBar.pitchCount == 0);
+        CHECK_FALSE(ghostBar.palmMute);
+
+        auto pointSpan = [&](const NoteBar& bar) {
+            return std::span<const QPointF>(geom.pitchPoints)
+                .subspan(bar.pitchStart, bar.pitchCount);
+        };
+
+        // Bar 1 (primary 0): bend +200 cents -> rises by 2 * kRowH.
+        const NoteBar& bendBar = geom.bars[1];
+        REQUIRE(bendBar.pitchCount >= 3);
+        const auto bendPts = pointSpan(bendBar);
+        const double bendCenterY = (static_cast<double>(bendBar.row) + 0.5) * kRowH;
+        CHECK(bendPts.front().y() == Approx(bendCenterY));
+        CHECK(bendPts.back().y() == Approx(bendCenterY - 2.0 * kRowH));
+
+        // Bar 2 (primary 1): SlideIn::FromBelow (-500c -> +5*kRowH) & SlideOut::Shift (+300c ->
+        // -3*kRowH).
+        const NoteBar& slideBar = geom.bars[2];
+        REQUIRE(slideBar.pitchCount >= 4);
+        const auto slidePts = pointSpan(slideBar);
+        const double slideCenterY = (static_cast<double>(slideBar.row) + 0.5) * kRowH;
+        CHECK(slidePts.front().y() == Approx(slideCenterY + 5.0 * kRowH));
+        CHECK(slidePts.back().y() == Approx(slideCenterY - 3.0 * kRowH));
+
+        // Bar 3 (primary 2): Vibrato::Wide (+/- 50 cents -> +/- 0.5 * kRowH).
+        const NoteBar& vibBar = geom.bars[3];
+        REQUIRE(vibBar.pitchCount >= 4);
+        const auto vibPts = pointSpan(vibBar);
+        const double vibCenterY = (static_cast<double>(vibBar.row) + 0.5) * kRowH;
+        const auto [minIt, maxIt] =
+            std::ranges::minmax_element(vibPts, {}, [](const QPointF& p) { return p.y(); });
+        CHECK(minIt->y() == Approx(vibCenterY - 0.5 * kRowH));
+        CHECK(maxIt->y() == Approx(vibCenterY + 0.5 * kRowH));
+
+        // Bar 4 (primary 3): Whammy bar dive -400 cents -> drops +4 * kRowH then returns.
+        const NoteBar& whammyBar = geom.bars[4];
+        REQUIRE(whammyBar.pitchCount >= 3);
+        const auto whammyPts = pointSpan(whammyBar);
+        const double whammyCenterY = (static_cast<double>(whammyBar.row) + 0.5) * kRowH;
+        const auto deepest =
+            std::ranges::max_element(whammyPts, {}, [](const QPointF& p) { return p.y(); });
+        CHECK(deepest->y() == Approx(whammyCenterY + 4.0 * kRowH));
+        CHECK(whammyPts.back().y() == Approx(whammyCenterY));
+
+        // Bar 5 -> Bar 6: Legato slide out (+200 cents) joins Bar 6 with legato == true.
+        const NoteBar& legStart = geom.bars[5];
+        const NoteBar& legEnd = geom.bars[6];
+        REQUIRE(legStart.pitchCount >= 3);
+        const auto legPts = pointSpan(legStart);
+        const double legCenterY = (static_cast<double>(legStart.row) + 0.5) * kRowH;
+        CHECK(legPts.back().y() == Approx(legCenterY - 2.0 * kRowH));
+        CHECK(legEnd.legato);
+        REQUIRE(geom.joins.size() == 1);
+        CHECK(static_cast<double>(geom.joins[0].fromX) ==
+              Approx(static_cast<double>(legStart.x + legStart.width)));
+        CHECK(static_cast<double>(geom.joins[0].fromY) == Approx(legCenterY));
+        CHECK(static_cast<double>(geom.joins[0].toX) == Approx(static_cast<double>(legEnd.x)));
+        CHECK(static_cast<double>(geom.joins[0].toY) ==
+              Approx((static_cast<double>(legEnd.row) + 0.5) * kRowH));
+
+        // Bar 7 (primary 6): letRing + bend keeps pitch line over written 0.5s (50 px), not 1.0s!
+        const NoteBar& ringBend = geom.bars[7];
+        REQUIRE(ringBend.pitchCount >= 3);
+        CHECK(ringBend.writtenWidth < ringBend.width);
+        const auto ringPts = pointSpan(ringBend);
+        CHECK(ringPts.back().x() ==
+              Approx(static_cast<double>(ringBend.x + ringBend.writtenWidth)));
+
+        // Non-zero scrollY must keep pitchPoints and joins in un-scrolled content coordinates.
+        const NotesLaneGeometry scrolledGeom = notesLaneGeometry(
+            seq, song, 0, Caret{}, std::nullopt, rows, fullWin, kRowH, 10.0 * kRowH,
+            static_cast<double>(rows.size()) * kRowH, maxNoteDuration(seq));
+        for (const NoteBar& sb : scrolledGeom.bars) {
+            if (sb.measure == bendBar.measure && sb.beat == bendBar.beat && !sb.ghost) {
+                const auto scrolledPts = std::span<const QPointF>(scrolledGeom.pitchPoints)
+                                             .subspan(sb.pitchStart, sb.pitchCount);
+                REQUIRE(scrolledPts.size() == bendPts.size());
+                CHECK(scrolledPts.front().y() == Approx(bendPts.front().y()));
+                CHECK(scrolledPts.back().y() == Approx(bendPts.back().y()));
+            }
+        }
+    }
+
+    SECTION("tremolo picking, continuous bend across strokes, and trills") {
+        Song song;
+        song.addTrack(Track("Guitar", Instrument{.name = "Guitar", .kind = InstrumentKind::Fretted},
+                            {Staff(Clef::Treble8vb, Tuning::preset("guitar"))}));
+        song.appendMeasures(1);
+        const Staff& staff = song.track(0).staff(0);
+
+        // Beat 0 (quarter, 0..0.5s): 16th tremolo picking (4 strokes) + Bend(200)
+        Note tremNote = staff.frettedNote(2, 5);
+        tremNote.effects.bend = BendCurve::bend(200);
+        Beat tremBeat = makeBeat(NoteValue::Quarter, {tremNote});
+        tremBeat.effects.tremoloPicking = NoteValue::Sixteenth;
+
+        // Beat 1 (quarter, 0.5..1.0s): 16th trill +2 semitones (4 alternating strokes)
+        Note trillNote = staff.frettedNote(3, 5);
+        trillNote.effects.trill = Trill{.semitones = 2, .speed = NoteValue::Sixteenth};
+        Beat trillBeat = makeBeat(NoteValue::Quarter, {trillNote});
+
+        song.track(0).staff(0).measure(0).voices[0].beats = {
+            tremBeat,
+            trillBeat,
+            makeBeat(NoteValue::Half),
+        };
+
+        const Sequence seq(song);
+        const std::vector<PitchRow> rows = notesLaneRows(seq, song, 0, KeySignature{}, false);
+        const NotesLaneGeometry geom =
+            notesLaneGeometry(seq, song, 0, Caret{}, std::nullopt, rows, fullWin, kRowH, 0.0,
+                              static_cast<double>(rows.size()) * kRowH, maxNoteDuration(seq));
+
+        REQUIRE(geom.bars.size() == 8);
+        // Strokes 0..3: tremolo with firstStroke true only on stroke 0, continuous bend across all
+        // 4!
+        for (std::size_t i = 0; i < 4; ++i) {
+            CHECK(geom.bars[i].tremolo);
+            CHECK_FALSE(geom.bars[i].trill);
+            CHECK(geom.bars[i].firstStroke == (i == 0));
+            REQUIRE(geom.bars[i].pitchCount >= 2);
+        }
+        const double tremCenterY = (static_cast<double>(geom.bars[0].row) + 0.5) * kRowH;
+        // Stroke 0 bends from 0 to 100 cents; stroke 1 continues seamlessly from 100 to 200 cents!
+        const QPointF s0End =
+            geom.pitchPoints[geom.bars[0].pitchStart + geom.bars[0].pitchCount - 1];
+        const QPointF s1Start = geom.pitchPoints[geom.bars[1].pitchStart];
+        const QPointF s1End =
+            geom.pitchPoints[geom.bars[1].pitchStart + geom.bars[1].pitchCount - 1];
+        CHECK(s0End.y() == Approx(tremCenterY - kRowH));
+        CHECK(s1Start.y() == Approx(s0End.y()));
+        CHECK(s1End.y() == Approx(tremCenterY - 2.0 * kRowH));
+
+        // Strokes 4..7: trill alternating base key and base + 2 semitones, firstStroke only on 4.
+        const int baseKey = geom.bars[4].key;
+        for (std::size_t i = 4; i < 8; ++i) {
+            CHECK(geom.bars[i].trill);
+            CHECK_FALSE(geom.bars[i].tremolo);
+            CHECK(geom.bars[i].firstStroke == (i == 4));
+            const int expectedKey = ((i - 4) % 2 == 0) ? baseKey : baseKey + 2;
+            CHECK(geom.bars[i].key == expectedKey);
+        }
+    }
+
+    SECTION("hammer-on, pull-off, palm mute, dead note, and harmonic flags") {
+        Song song;
+        song.addTrack(Track("Guitar", Instrument{.name = "Guitar", .kind = InstrumentKind::Fretted},
+                            {Staff(Clef::Treble8vb, Tuning::preset("guitar"))}));
+        song.appendMeasures(2);
+        const Staff& staff = song.track(0).staff(0);
+
+        Note first = staff.frettedNote(3, 5);
+        Note hammer = staff.frettedNote(3, 7);
+        hammer.effects.legatoFromPrevious = true;
+        Note pull = staff.frettedNote(3, 5);
+        pull.effects.legatoFromPrevious = true;
+        Note pm = staff.frettedNote(4, 5);
+        pm.effects.palmMute = true;
+
+        song.track(0).staff(0).measure(0).voices[0].beats = {
+            makeBeat(NoteValue::Quarter, {first}),
+            makeBeat(NoteValue::Quarter, {hammer}),
+            makeBeat(NoteValue::Quarter, {pull}),
+            makeBeat(NoteValue::Quarter, {pm}),
+        };
+
+        Note dead = staff.frettedNote(5, 3);
+        dead.effects.deadNote = true;
+        Note harm = staff.frettedNote(2, 12);
+        harm.effects.harmonic = Harmonic{.kind = HarmonicKind::Natural, .fretTenths = 120};
+        song.track(0).staff(0).measure(1).voices[0].beats = {
+            makeBeat(NoteValue::Quarter, {dead}),
+            makeBeat(NoteValue::Quarter, {harm}),
+            makeBeat(NoteValue::Half),
+        };
+
+        const Sequence seq(song);
+        const std::vector<PitchRow> rows = notesLaneRows(seq, song, 0, KeySignature{}, false);
+        const NotesLaneGeometry geom =
+            notesLaneGeometry(seq, song, 0, Caret{}, std::nullopt, rows, fullWin, kRowH, 0.0,
+                              static_cast<double>(rows.size()) * kRowH, maxNoteDuration(seq));
+
+        REQUIRE(geom.bars.size() == 6);
+        CHECK_FALSE(geom.bars[0].legato);
+        CHECK(geom.bars[1].legato); // hammer-on
+        CHECK(geom.bars[2].legato); // pull-off
+        CHECK(geom.bars[3].palmMute);
+        CHECK(geom.bars[4].deadNote);
+        CHECK(geom.bars[5].harmonic);
+
+        REQUIRE(geom.joins.size() == 2);
+        CHECK(static_cast<double>(geom.joins[0].fromY) ==
+              Approx((static_cast<double>(geom.bars[0].row) + 0.5) * kRowH));
+        CHECK(static_cast<double>(geom.joins[0].toY) ==
+              Approx((static_cast<double>(geom.bars[1].row) + 0.5) * kRowH));
+        CHECK(static_cast<double>(geom.joins[1].fromY) ==
+              Approx((static_cast<double>(geom.bars[1].row) + 0.5) * kRowH));
+        CHECK(static_cast<double>(geom.joins[1].toY) ==
+              Approx((static_cast<double>(geom.bars[2].row) + 0.5) * kRowH));
+    }
+}
+
+TEST_CASE("NotesLaneView paints all note techniques and keeps cached geometry on vertical scroll",
+          "[app][lower]") {
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    CaretEditor& editor = loaded.editor;
+
+    // Beat 0: bend + palm mute.
+    doc.typeDigit(5);
+    editor.setBend(static_cast<int>(BendForm::Bend), 200);
+    editor.toggleEffect(static_cast<int>(NoteEffect::PalmMute));
+
+    // Beat 1: hammer-on from beat 0 + vibrato.
+    doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
+    doc.typeDigit(7);
+    editor.toggleEffect(static_cast<int>(NoteEffect::Legato));
+    editor.setVibrato(static_cast<int>(Vibrato::Slight));
+
+    // Beat 2: dead note on another string.
+    doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
+    doc.moveCaret(ScoreDocument::CaretMove::StringDown);
+    doc.typeDigit(5);
+    editor.toggleEffect(static_cast<int>(NoteEffect::DeadNote));
+
+    // Beat 3: natural harmonic at fret 7 + slide out downwards.
+    doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
+    doc.typeDigit(7);
+    editor.setHarmonic(static_cast<int>(HarmonicKind::Natural));
+    editor.setSlideOut(static_cast<int>(SlideOut::Downwards));
+
+    // Measure 1 Beat 0: 16th tremolo picking.
+    doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
+    doc.typeDigit(7);
+    editor.setTremolo(16);
+
+    // Measure 1 Beat 1: trill.
+    doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
+    doc.typeDigit(5);
+    editor.toggleTrill();
+
+    // Measure 1 Beat 2: whammy bar dive.
+    doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
+    doc.typeDigit(5);
+    editor.setWhammy(static_cast<int>(BendForm::BendRelease), -300);
+
+    REQUIRE(loaded.laidOut());
+
+    QQuickWindow window;
+    TimeAxis axis;
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    axis.setWidth(600.0);
+    axis.showWholeSong();
+
+    NotesLaneView lane(window.contentItem());
+    lane.setSize(QSizeF(600.0, 200.0));
+    lane.setTrackHues({QVariant::fromValue(QColor(0x17, 0x8f, 0x86))});
+    lane.setSurface(QColor(Qt::white));
+    lane.setLineColour(QColor(Qt::gray));
+    lane.setInk(QColor(Qt::black));
+    lane.setAccent(QColor(0x6c, 0x4c, 0xf5));
+    lane.setKeyShade(QColor(0x6c, 0x4c, 0xf5, 32));
+    lane.setAxis(&axis);
+    lane.setDocument(&doc);
+
+    const int paintsBefore = NotesLaneView::paints();
+    QImage img(600, 200, QImage::Format_ARGB32_Premultiplied);
+    img.fill(Qt::white);
+    {
+        QPainter painter(&img);
+        lane.paint(&painter);
+    }
+    CHECK(NotesLaneView::paints() == paintsBefore + 1);
+    CHECK(hasInk(img, QColor(Qt::white).rgb()));
+    REQUIRE(!lane.geometry().bars.empty());
+    REQUIRE(!lane.geometry().pitchPoints.empty());
+    REQUIRE(!lane.geometry().joins.empty());
+
+    // Vertical scroll translates at paint time without discarding/recomputing pitchPoints.
+    const NotesLaneGeometry cachedBefore = lane.geometry();
+    const double scrollBefore = lane.scrollY();
+    lane.scrollVerticalBy(28.0);
+    CHECK(lane.scrollY() == Approx(scrollBefore + 28.0));
+    QImage scrolledImg(600, 200, QImage::Format_ARGB32_Premultiplied);
+    scrolledImg.fill(Qt::white);
+    {
+        QPainter painter(&scrolledImg);
+        lane.paint(&painter);
+    }
+    CHECK(NotesLaneView::paints() == paintsBefore + 2);
+    CHECK(hasInk(scrolledImg, QColor(Qt::white).rgb()));
+    CHECK(scrolledImg != img);
+    CHECK(lane.geometry() == cachedBefore);
 }

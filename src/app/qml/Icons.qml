@@ -112,4 +112,43 @@ QtObject {
     readonly property string noInput: "M9.5 6.5 A2.5 2.5 0 0 1 14.5 6.5 L14.5 11 A2.5 2.5 0 0 1 9.5 11 Z M6.5 11 A5.5 5.5 0 0 0 17.5 11 M12 16.5 L12 20 M9 20 L15 20 M4.5 4 L19.5 19"
     /// The tuner's arrow, filled: the way the note has to go.
     readonly property string towards: "M8 5.5 L17.5 12 L8 18.5 Z"
+
+    // Instruments, one 24 x 24 line silhouette per family.
+    readonly property string instrumentElectricGuitar: "M12 12 L10.2 10 Q8.5 9.8 7.5 12 Q5 13.5 4.2 15.5 Q3.5 17.8 5.2 19.2 L6.5 20 Q8.5 20.5 10.2 19 Q12 17.5 13.8 15.2 Q14.5 13.5 12 12 Z M12 12 L17.8 6.2 L19.8 3.8 L21 5 L18.6 7 M8.2 14.3 L9.7 15.8 M6.8 16.2 L8.3 17.7"
+    readonly property string instrumentAcousticGuitar: "M12 12 Q9.5 9.8 7.6 11.6 Q6.2 13 5 14 Q3.5 16 5.2 18.2 L5.8 18.8 Q8 20.5 10 19 Q11 18 12.4 16.4 Q14.2 14.5 12 12 Z M12 12 L18 6 M17 4.5 L19.5 7 M8.4 13.8 A1.7 1.7 0 1 0 10.2 15.6 A1.7 1.7 0 1 0 8.4 13.8 M6.2 16.6 L7.4 17.8"
+    readonly property string instrumentBass: "M11.4 12.6 L13.4 7.6 Q10.2 6.8 8.6 10.2 Q7 12.6 5 14.2 Q3.5 16.2 5 18.4 L5.8 19.2 Q8 20.6 10 18.8 Q11.5 17 13.6 15.2 Q14.8 13.8 11.4 12.6 Z M11.8 12.2 L18.8 5.2 L20.6 3.5 L20.8 6.8 L18 6 M7.8 14 L9 15.2 M9.2 15.6 L10.4 16.8"
+    readonly property string instrumentUkulele: "M12 4.5 L12 10.5 M10.2 5 L13.8 5 M12 10.5 Q8.4 10.5 8.4 12.8 Q8.4 14 9.2 14.8 Q7.4 16.4 8.2 18.5 Q9 20.5 12 20.5 Q15 20.5 15.8 18.5 Q16.6 16.4 14.8 14.8 Q15.6 14 15.6 12.8 Q15.6 10.5 12 10.5 Z M10.5 14.2 A1.5 1.5 0 1 0 13.5 14.2 A1.5 1.5 0 1 0 10.5 14.2 M10.2 17.6 L13.8 17.6"
+    readonly property string instrumentBanjo: "M5.1 11.1 A5.5 5.5 0 1 0 12.9 18.9 A5.5 5.5 0 1 0 5.1 11.1 M12.9 11.1 L19.5 4.5 M18 3.5 L20.5 6 M14.2 9.8 L12.7 8.3 M6.8 15.2 L8.8 17.2"
+    readonly property string instrumentDrums: "M4.5 12 A7.5 2.5 0 1 0 19.5 12 A7.5 2.5 0 1 0 4.5 12 M4.5 12 L4.5 17.5 A7.5 2.5 0 0 0 19.5 17.5 L19.5 12 M9 14.3 L9 19.7 M15 14.3 L15 19.7 M5.5 4.5 L14.5 10.2 M18.5 4.5 L9.5 10.2"
+    readonly property string instrumentPiano: "M4 7 Q4 5.5 5.5 5.5 L18.5 5.5 Q20 5.5 20 7 L20 17 Q20 18.5 18.5 18.5 L5.5 18.5 Q4 18.5 4 17 Z M9 12.5 L9 18.5 M15 12.5 L15 18.5 M8 5.5 L8 12.5 L10 12.5 L10 5.5 M14 5.5 L14 12.5 L16 12.5 L16 5.5"
+    readonly property string instrumentOrgan: "M4.5 16 L19.5 16 L19.5 19.5 L4.5 19.5 Z M6 16 L6 9 L12 4 L18 9 L18 16 M9 16 L9 6.5 M12 16 L12 4 M15 16 L15 6.5"
+    readonly property string instrumentChromaticPercussion: "M5 5.5 L19 9 L19 15 L5 18.5 Z M8.5 6.4 L8.5 17.6 M12 7.2 L12 16.8 M15.5 8.1 L15.5 15.9"
+    readonly property string instrumentVoice: "M9.5 6.5 A2.5 2.5 0 0 1 14.5 6.5 L14.5 11 A2.5 2.5 0 0 1 9.5 11 Z M6.5 11 A5.5 5.5 0 0 0 17.5 11 M12 16.5 L12 20 M9 20 L15 20"
+    readonly property string instrumentViolin: "M12 4 L12 9.5 M10.8 4.5 L13.2 4.5 M12 9.5 Q8.5 9.5 8.5 12 Q8.5 13 9.8 14 Q8 15.2 8 17.5 Q8 20.2 12 20.2 Q16 20.2 16 17.5 Q16 15.2 14.2 14 Q15.5 13 15.5 12 Q15.5 9.5 12 9.5 Z M4.5 17.5 L19.5 7"
+    readonly property string instrumentFlute: "M4.5 19.5 L19.5 4.5 M15.5 6 L17.5 8 M12.5 9.5 L14 11 M10.5 11.5 L12 13 M8.5 13.5 L10 15"
+    readonly property string instrumentTrumpet: "M3.5 11.5 L15.5 11.5 Q18 11.5 20.5 8 L20.5 16 Q18 12.5 15.5 12.5 M7.5 11.5 L7.5 15 Q7.5 16.5 9 16.5 L13.5 16.5 Q15 16.5 15 15 L15 11.5 M10 8.5 L10 14 M12.5 8.5 L12.5 14 M3.5 10 L3.5 13"
+    readonly property string instrumentSaxophone: "M4.5 5.5 L7.5 4.5 Q9.5 4 10 6.5 L12 16 Q12.5 19.5 15.5 19.5 Q18.5 19.5 18.5 15.5 L18.5 12 M16.5 12 L20.5 12 M9 10 L7.5 10.5 M9.8 13 L8.3 13.5"
+    readonly property string instrumentSynth: "M4 7.5 Q4 5.5 6 5.5 L18 5.5 Q20 5.5 20 7.5 L20 16.5 Q20 18.5 18 18.5 L6 18.5 Q4 18.5 4 16.5 Z M6.5 12 L9.5 8.5 L9.5 15.5 L14.5 8.5 L14.5 15.5 L17.5 12"
+
+    readonly property var instrumentMap: ({
+        "electric-guitar": instrumentElectricGuitar,
+        "acoustic-guitar": instrumentAcousticGuitar,
+        "bass": instrumentBass,
+        "ukulele": instrumentUkulele,
+        "banjo": instrumentBanjo,
+        "drums": instrumentDrums,
+        "piano": instrumentPiano,
+        "organ": instrumentOrgan,
+        "chromatic-percussion": instrumentChromaticPercussion,
+        "voice": instrumentVoice,
+        "violin": instrumentViolin,
+        "flute": instrumentFlute,
+        "trumpet": instrumentTrumpet,
+        "saxophone": instrumentSaxophone,
+        "synth": instrumentSynth
+    })
+
+    function instrument(name: string): string {
+        return instrumentMap[name] ?? instrumentElectricGuitar;
+    }
 }

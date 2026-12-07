@@ -214,4 +214,83 @@ QVariantList generalMidiSounds() {
     return families;
 }
 
+QString instrumentIcon(core::InstrumentKind kind, int program, core::Clef clef, int stringCount) {
+    const bool bassClef = clef == core::Clef::Bass || clef == core::Clef::Bass8vb;
+    switch (kind) {
+    case core::InstrumentKind::Percussion:
+        return QStringLiteral("drums");
+    case core::InstrumentKind::Keyboard:
+        if (program >= 16 && program <= 23) {
+            return QStringLiteral("organ");
+        }
+        if (program >= 80 && program <= 103) {
+            return QStringLiteral("synth");
+        }
+        return QStringLiteral("piano");
+    case core::InstrumentKind::Fretted:
+        if (program >= 104 && program <= 107) {
+            return QStringLiteral("banjo");
+        }
+        if (bassClef || (program >= 32 && program <= 39)) {
+            return QStringLiteral("bass");
+        }
+        if (stringCount == 4) {
+            return QStringLiteral("ukulele");
+        }
+        if (program == 24 || program == 25) {
+            return QStringLiteral("acoustic-guitar");
+        }
+        return QStringLiteral("electric-guitar");
+    case core::InstrumentKind::Pitched:
+        break;
+    }
+
+    if (program >= 0 && program <= 7) {
+        return QStringLiteral("piano");
+    }
+    if (program >= 8 && program <= 15) {
+        return QStringLiteral("chromatic-percussion");
+    }
+    if (program >= 16 && program <= 23) {
+        return QStringLiteral("organ");
+    }
+    if (program == 24 || program == 25) {
+        return QStringLiteral("acoustic-guitar");
+    }
+    if (program >= 26 && program <= 31) {
+        return QStringLiteral("electric-guitar");
+    }
+    if (program >= 32 && program <= 39) {
+        return QStringLiteral("bass");
+    }
+    if (program == 47 || (program >= 116 && program <= 119)) {
+        return QStringLiteral("drums");
+    }
+    if ((program >= 40 && program <= 51) || program == 55 || program == 110) {
+        return QStringLiteral("violin");
+    }
+    if (program >= 52 && program <= 54) {
+        return QStringLiteral("voice");
+    }
+    if (program >= 56 && program <= 63) {
+        return QStringLiteral("trumpet");
+    }
+    if (program >= 64 && program <= 71) {
+        return QStringLiteral("saxophone");
+    }
+    if ((program >= 72 && program <= 79) || program == 109 || program == 111) {
+        return QStringLiteral("flute");
+    }
+    if ((program >= 80 && program <= 103) || (program >= 120 && program <= 127)) {
+        return QStringLiteral("synth");
+    }
+    if (program >= 104 && program <= 107) {
+        return QStringLiteral("banjo");
+    }
+    if (program == 108 || (program >= 112 && program <= 115)) {
+        return QStringLiteral("chromatic-percussion");
+    }
+    return bassClef ? QStringLiteral("bass") : QStringLiteral("violin");
+}
+
 } // namespace ghostnote::app

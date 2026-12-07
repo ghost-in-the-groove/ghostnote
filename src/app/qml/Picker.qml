@@ -16,9 +16,14 @@ ComboBox {
     /// A colour for each choice, drawn as a dot before it; none by default,
     /// and none for a choice whose colour is transparent.
     property var swatches: []
+    /// Optional icon path for each choice, replacing the dot when non-empty.
+    property var icons: []
 
     function swatch(index: int): color {
         return index >= 0 && index < swatches.length ? swatches[index] : "transparent";
+    }
+    function iconPath(index: int): string {
+        return index >= 0 && index < icons.length ? icons[index] : "";
     }
 
     implicitWidth: 160
@@ -45,17 +50,34 @@ ComboBox {
     }
 
     contentItem: Item {
-        implicitWidth: chosenDot.width + chosenText.implicitWidth
+        readonly property string shownIcon: root.iconPath(root.currentIndex)
+        readonly property bool shownDot: shownIcon.length === 0
+                                         && root.swatch(root.currentIndex).a > 0
+
+        implicitWidth: (shownIcon.length > 0 ? 22 : shownDot ? 14 : 0) + chosenText.implicitWidth
         opacity: root.enabled ? 1.0 : 0.38
 
+        Loader {
+            anchors.verticalCenter: parent.verticalCenter
+            active: parent.shownIcon.length > 0
+            width: active ? 16 : 0
+            height: 16
+
+            sourceComponent: Icon {
+                width: 16
+                height: 16
+                lineWidth: 1.7
+                path: root.iconPath(root.currentIndex)
+                color: root.swatch(root.currentIndex).a > 0 ? root.swatch(root.currentIndex)
+                                                            : Theme.inkSoft
+            }
+        }
         Rectangle {
             id: chosenDot
 
-            readonly property bool shown: root.swatch(root.currentIndex).a > 0
-
             anchors.verticalCenter: parent.verticalCenter
-            visible: shown
-            width: shown ? 8 : 0
+            visible: parent.shownDot
+            width: parent.shownDot ? 8 : 0
             height: 8
             radius: 4
             color: root.swatch(root.currentIndex)
@@ -63,7 +85,7 @@ ComboBox {
         PlainLabel {
             id: chosenText
 
-            x: chosenDot.shown ? 14 : 0
+            x: parent.shownIcon.length > 0 ? 22 : parent.shownDot ? 14 : 0
             width: parent.width - x
             height: parent.height
             text: root.displayText
@@ -98,11 +120,30 @@ ComboBox {
         highlighted: root.highlightedIndex === index
 
         contentItem: Item {
-            implicitWidth: optionText.implicitWidth + (root.swatches.length > 0 ? 14 : 0)
+            readonly property string itemIcon: root.iconPath(option.index)
+            readonly property bool hasDot: itemIcon.length === 0 && root.swatch(option.index).a > 0
 
+            implicitWidth: optionText.implicitWidth
+                           + (itemIcon.length > 0 ? 22 : root.swatches.length > 0 ? 14 : 0)
+
+            Loader {
+                anchors.verticalCenter: parent.verticalCenter
+                active: parent.itemIcon.length > 0
+                width: active ? 16 : 0
+                height: 16
+
+                sourceComponent: Icon {
+                    width: 16
+                    height: 16
+                    lineWidth: 1.7
+                    path: root.iconPath(option.index)
+                    color: root.swatch(option.index).a > 0 ? root.swatch(option.index)
+                                                           : Theme.inkSoft
+                }
+            }
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
-                visible: root.swatch(option.index).a > 0
+                visible: parent.hasDot
                 width: 8
                 height: 8
                 radius: 4
@@ -111,7 +152,7 @@ ComboBox {
             PlainLabel {
                 id: optionText
 
-                x: root.swatches.length > 0 ? 14 : 0
+                x: parent.itemIcon.length > 0 ? 22 : root.swatches.length > 0 ? 14 : 0
                 width: parent.width - x
                 height: parent.height
                 text: root.textAt(option.index)

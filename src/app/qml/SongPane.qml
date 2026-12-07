@@ -670,12 +670,12 @@ Rectangle {
                                 radius: Theme.radiusSmall
                                 color: Qt.alpha(row.hue, Theme.dark ? 0.24 : 0.16)
 
-                                MusicSymbol {
+                                Icon {
                                     anchors.centerIn: parent
-                                    width: 22
-                                    height: 22
-                                    symbol: row.modelData.symbol
-                                    size: 18
+                                    width: 18
+                                    height: 18
+                                    lineWidth: 1.7
+                                    path: Icons.instrument(row.modelData.icon ?? "")
                                     color: row.hue
                                 }
                             }
@@ -933,6 +933,7 @@ Rectangle {
                                     required property var modelData
 
                                     text: modelData.name
+                                    iconPath: Icons.instrument(modelData.icon ?? "")
                                     onTriggered: root.document.addTrack(modelData.id)
                                 }
                                 onObjectAdded: (index, object) => guitarMenu.insertItem(index, object)
@@ -951,6 +952,7 @@ Rectangle {
                                     required property var modelData
 
                                     text: modelData.name
+                                    iconPath: Icons.instrument(modelData.icon ?? "")
                                     onTriggered: root.document.addTrack(modelData.id)
                                 }
                                 onObjectAdded: (index, object) => bassMenu.insertItem(index, object)
@@ -966,6 +968,7 @@ Rectangle {
                                 required property var modelData
 
                                 text: modelData.name
+                                iconPath: Icons.instrument(modelData.icon ?? "")
                                 onTriggered: root.document.addTrack(modelData.id)
                             }
                             // After the two submenus and the separator.

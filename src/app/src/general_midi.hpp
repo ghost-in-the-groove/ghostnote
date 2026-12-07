@@ -3,6 +3,8 @@
 // programs a track can play with and their 16 families, translated.
 #pragma once
 
+#include <ghostnote/core/instrument.hpp>
+
 #include <QString>
 #include <QVariantList>
 
@@ -19,5 +21,10 @@ namespace ghostnote::app {
 /// Every sound by family, for the menus: [{name, programs: [{program,
 /// name}]}], 16 families of 8 in General MIDI's order.
 [[nodiscard]] QVariantList generalMidiSounds();
+
+/// Icon key (matched by Icons.instrument() in QML) for an instrument kind,
+/// General MIDI program, clef and string count.
+[[nodiscard]] QString instrumentIcon(core::InstrumentKind kind, int program,
+                                     core::Clef clef = core::Clef::Treble, int stringCount = 0);
 
 } // namespace ghostnote::app

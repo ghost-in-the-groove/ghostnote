@@ -138,13 +138,19 @@ Rectangle {
                 font.weight: Font.DemiBold
                 color: Theme.ink
             }
-            // The caret's track, in its hue.
-            Rectangle {
+            // The caret's track, in its icon and hue.
+            Icon {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: trackName.text.length > 0
-                width: 8
-                height: 8
-                radius: 4
+                width: 16
+                height: 16
+                lineWidth: 1.7
+                path: {
+                    const tracks = root.document ? root.document.tracks : [];
+                    const caret = root.document ? root.document.caretTrack : -1;
+                    return caret >= 0 && caret < tracks.length
+                           ? Icons.instrument(tracks[caret].icon ?? "") : "";
+                }
                 color: Theme.trackHue(root.document ? root.document.caretTrack : 0)
             }
             PlainLabel {

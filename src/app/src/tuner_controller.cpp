@@ -85,7 +85,7 @@ std::unique_ptr<QSettings> openSettings(const QString& file) {
 }
 
 // The system's default input, opened.
-std::expected<std::unique_ptr<ghostnote::audio::MicrophoneInput>, std::string> openDefaultInput() {
+std::expected<std::unique_ptr<ghostnote::audio::MicrophoneSource>, std::string> openDefaultInput() {
     auto input = std::make_unique<ghostnote::audio::MicrophoneInput>();
     if (auto opened = input->open(); !opened) {
         return std::unexpected(opened.error());
@@ -229,13 +229,18 @@ void TunerController::start() {
         setErrorMessage(QString::fromStdString(opened.error()));
         return;
     }
-    std::unique_ptr<ghostnote::audio::MicrophoneInput> input = std::move(*opened);
-    if (input->sampleRate() <= 2.0 * ghostnote::audio::PitchDetector::kMaxFrequency) {
+    std::unique_ptr<ghostnote::audio::MicrophoneSource> input = std::move(*opened);
+    if (!input->isOpen()) {
+        setErrorMessage(tr("The audio input was disconnected."));
+        return;
+    }
+    const double rate = input->sampleRate();
+    if (rate <= 2.0 * ghostnote::audio::PitchDetector::kMaxFrequency) {
         setErrorMessage(tr("The audio input's sample rate is too low for the tuner."));
         return;
     }
     input_ = std::move(input);
-    tuner_ = std::make_unique<ghostnote::audio::Tuner>(input_->sampleRate());
+    tuner_ = std::make_unique<ghostnote::audio::Tuner>(rate);
     block_.resize(8192);
     applyOptions();
     setErrorMessage({});
@@ -262,6 +267,21 @@ void TunerController::stop() {
 }
 
 void TunerController::poll() {
+    const double rate = input_->sampleRate();
+    if (!input_->isOpen() || rate <= 0.0) {
+        stop();
+        setErrorMessage(tr("The audio input was disconnected."));
+        return;
+    }
+    if (rate != tuner_->sampleRate()) {
+        if (rate <= 2.0 * ghostnote::audio::PitchDetector::kMaxFrequency) {
+            stop();
+            setErrorMessage(tr("The audio input's sample rate is too low for the tuner."));
+            return;
+        }
+        tuner_ = std::make_unique<ghostnote::audio::Tuner>(rate);
+        applyOptions();
+    }
     bool changed = false;
     for (std::size_t got = input_->read(block_); got > 0; got = input_->read(block_)) {
         changed = tuner_->push(std::span(block_).first(got)) || changed;

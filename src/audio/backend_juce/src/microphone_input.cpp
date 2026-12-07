@@ -24,6 +24,9 @@ public:
     explicit InputCallback(SampleRing& ring) : ring_(ring) {}
 
     float takePeak() noexcept { return peak_.exchange(0.0f, std::memory_order_relaxed); }
+    [[nodiscard]] double activeRate() const noexcept {
+        return activeRate_.load(std::memory_order_relaxed);
+    }
 
     void
     audioDeviceIOCallbackWithContext(const float* const* inputs, int numInputs,
@@ -72,14 +75,20 @@ public:
         }
     }
 
-    void audioDeviceAboutToStart(juce::AudioIODevice* /*device*/) override { channel_ = 0; }
+    void audioDeviceAboutToStart(juce::AudioIODevice* device) override {
+        channel_ = 0;
+        activeRate_.store(device->getCurrentSampleRate(), std::memory_order_relaxed);
+    }
 
-    void audioDeviceStopped() override {}
+    void audioDeviceStopped() override { activeRate_.store(0.0, std::memory_order_relaxed); }
+
+    void audioDeviceError(const juce::String& /*message*/) override { audioDeviceStopped(); }
 
 private:
     SampleRing& ring_;
     int channel_ = 0; // the input listened to; audio thread only
     std::atomic<float> peak_{0.0f};
+    std::atomic<double> activeRate_{0.0};
 };
 
 } // namespace
@@ -121,9 +130,10 @@ MicrophoneInput::~MicrophoneInput() {
 }
 
 std::expected<void, std::string> MicrophoneInput::open() {
-    if (impl_->isOpen) {
+    if (isOpen()) {
         return {};
     }
+    close();
     const auto error = impl_->deviceManager.initialiseWithDefaultDevices(2, 0);
     if (error.isNotEmpty()) {
         return std::unexpected(error.toStdString());
@@ -149,12 +159,12 @@ void MicrophoneInput::close() {
 }
 
 bool MicrophoneInput::isOpen() const noexcept {
-    return impl_->isOpen;
+    return impl_->isOpen && impl_->callback.activeRate() > 0.0;
 }
 
 std::string MicrophoneInput::deviceDescription() const {
     auto* device = impl_->deviceManager.getCurrentAudioDevice();
-    if (!impl_->isOpen || device == nullptr) {
+    if (!isOpen() || device == nullptr) {
         return {};
     }
     return std::format("{} / {} @ {:.0f} Hz, {} samples", device->getTypeName().toStdString(),
@@ -163,8 +173,7 @@ std::string MicrophoneInput::deviceDescription() const {
 }
 
 double MicrophoneInput::sampleRate() const {
-    auto* device = impl_->deviceManager.getCurrentAudioDevice();
-    return !impl_->isOpen || device == nullptr ? 0.0 : device->getCurrentSampleRate();
+    return impl_->callback.activeRate();
 }
 
 std::size_t MicrophoneInput::read(std::span<float> out) noexcept {

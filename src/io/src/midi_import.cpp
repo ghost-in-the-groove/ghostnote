@@ -6,6 +6,7 @@
 
 #include "archive.hpp"
 #include "import_budget.hpp"
+#include "key_index.hpp"
 #include "midi_shared.hpp"
 #include "parallel.hpp"
 #include "smf.hpp"
@@ -844,6 +845,7 @@ const RawNote* noteAt(const std::vector<RawNote>& notes, std::int64_t tick, std:
 /// the file (a track of words only). Drums sing nothing.
 void assignLyrics(Gathered& out, int division, Warnings& warnings) {
     const std::int64_t reach = std::max(1, division / 8); // a 32nd note
+    std::vector<detail::KeyIndex> lyricIndex(out.sources.size());
     for (const LyricLine& line : out.lyrics) {
         const std::vector<Timed<Syllable>> syllables = syllablesOf(line.events);
         if (syllables.empty()) {
@@ -883,18 +885,25 @@ void assignLyrics(Gathered& out, int division, Warnings& warnings) {
             continue;
         }
         Source& source = out.sources[*target];
+        detail::KeyIndex& starts = lyricIndex[*target];
         for (const auto& [tick, syllable] : syllables) {
             const RawNote* note = noteAt(source.notes, tick, reach);
             if (note == nullptr) {
                 warnings.add("", "lyrics off the notes dropped");
                 continue;
             }
-            const auto taken = std::ranges::find(source.lyrics, note->start, &SungSyllable::start);
-            if (taken != source.lyrics.end()) {
+            const std::size_t taken = starts.find(
+                source.lyrics.size(),
+                [&] { return detail::mixHash(static_cast<std::size_t>(note->start)); },
+                [&](std::size_t i) { return source.lyrics[i].start == note->start; });
+            if (taken != detail::KeyIndex::kNotFound) {
                 warnings.add("", "lyrics sharing a note dropped");
                 continue;
             }
             source.lyrics.push_back({.start = note->start, .key = note->key, .syllable = syllable});
+            starts.record(source.lyrics.size(), [&](std::size_t i) {
+                return detail::mixHash(static_cast<std::size_t>(source.lyrics[i].start));
+            });
         }
     }
     for (Source& source : out.sources) {

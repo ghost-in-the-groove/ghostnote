@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
+#include <format>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -158,7 +159,7 @@ TEST_CASE("Main has changes this build lacks: how many, the newest and where to 
     CHECK(found.page ==
           "https://github.com/ghost-in-the-groove/ghostnote/compare/" + kCommit + "..." + kHead);
     CHECK(found.download == "https://github.com/ghost-in-the-groove/ghostnote/actions/workflows/"
-                            "package.yml?query=branch%3Amain");
+                            "package.yml?query=branch%3Amain+event%3Apush");
     CHECK(found.version.empty());
 }
 
@@ -246,4 +247,70 @@ TEST_CASE("Times before 1970 and at its start write as GitHub reads them", "[upd
     Check before(Build{.version = "0.1.0", .commit = kCommit, .commitTime = -2});
     before.answer("[]");
     CHECK(before.next().ends_with("&since=1969-12-31T23:59:59Z"));
+}
+
+TEST_CASE("Release links ignore html_url and build from repository and version", "[update]") {
+    for (const std::string_view hostile :
+         {std::string_view(R"json("html_url": "https://evil.example/phish",)json"),
+          std::string_view(R"json("html_url": "javascript:alert(1)",)json"),
+          std::string_view(R"json("html_url": "file:///etc/passwd",)json"), std::string_view("")}) {
+        INFO(hostile);
+        const std::string body = std::format(
+            R"json([{{"tag_name": "v0.3.0", "draft": false, {} "published_at": "2026-12-01T10:00:00Z"}}])json",
+            hostile);
+        Check check(build("0.2.0"));
+        check.answer(body);
+        REQUIRE(check.result().has_value());
+        CHECK(check.result()->status == Status::newRelease);
+        CHECK(check.result()->page ==
+              "https://github.com/ghost-in-the-groove/ghostnote/releases/tag/v0.3.0");
+        CHECK(check.result()->download == check.result()->page);
+    }
+}
+
+TEST_CASE("Commit hashes are checked as 40 hexadecimal digits", "[update]") {
+    const std::string mixedCaseHead = "ABCDEF0123456789abcdef0123456789ABCDEF01";
+    Check valid(build());
+    valid.answer("[]");
+    valid.answer(std::format(
+        R"([{{"sha": "{}", "commit": {{"message": "Fix", "committer": {{"date": "2026-11-28T00:30:00Z"}}}}}}])",
+        mixedCaseHead));
+    REQUIRE(valid.result().has_value());
+    CHECK(valid.result()->status == Status::newOnMain);
+    CHECK(valid.result()->head == mixedCaseHead);
+    CHECK(valid.result()->page == "https://github.com/ghost-in-the-groove/ghostnote/compare/" +
+                                      kCommit + "..." + mixedCaseHead);
+
+    Check sameMixed(build("0.2.0", "abcdef0123456789ABCDEF0123456789abcdef01"));
+    sameMixed.answer("[]");
+    sameMixed.answer(std::format(
+        R"([{{"sha": "{}", "commit": {{"message": "Fix", "committer": {{"date": "2026-11-28T00:30:00Z"}}}}}}])",
+        mixedCaseHead));
+    REQUIRE(sameMixed.result().has_value());
+    CHECK(sameMixed.result()->status == Status::upToDate);
+
+    for (const std::string_view bad : {
+             std::string_view("abc123"),
+             std::string_view("222222222222222222222222222222222222222"),   // 39 chars
+             std::string_view("22222222222222222222222222222222222222222"), // 41 chars
+             std::string_view("222222222222222222222222222222222222222g"),  // non-hex
+             std::string_view("../../evil"),
+             std::string_view("22222222222222222222222222222222222222/x"),
+             std::string_view("22222222222222222222222222222222222222?x"),
+             std::string_view("22222222222222222222222222222222222222#x"),
+         }) {
+        INFO(bad);
+        Check check(build());
+        check.answer("[]");
+        check.answer(std::format(
+            R"([{{"sha": "{}", "commit": {{"message": "Fix", "committer": {{"date": "2026-11-28T00:30:00Z"}}}}}}])",
+            bad));
+        CHECK(check.next().empty());
+        REQUIRE_FALSE(check.result().has_value());
+    }
+
+    Check badBuild(build("0.2.0", "../../evil"));
+    badBuild.answer("[]");
+    CHECK(badBuild.next().empty());
+    REQUIRE_FALSE(badBuild.result().has_value());
 }

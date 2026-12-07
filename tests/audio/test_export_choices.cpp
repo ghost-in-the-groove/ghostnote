@@ -29,6 +29,7 @@
 #include <memory>
 #include <mutex>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <utility>
@@ -134,6 +135,40 @@ const SinkMaker floats =
     return std::make_unique<WavFileWriter>(std::move(*writer));
 };
 
+class InterruptedSink final : public AudioSink {
+public:
+    InterruptedSink(std::unique_ptr<AudioSink> sink, ExportProgress* stopAtFinish)
+        : sink_(std::move(sink)), stopAtFinish_(stopAtFinish) {}
+
+    std::expected<void, std::string> write(std::span<const float> samples) override {
+        if (stopAtFinish_ == nullptr) {
+            throw std::runtime_error("encoder write failed");
+        }
+        return sink_->write(samples);
+    }
+
+    std::expected<void, std::string> finish() override {
+        stopAtFinish_->requestStop();
+        return sink_->finish();
+    }
+
+private:
+    std::unique_ptr<AudioSink> sink_;
+    ExportProgress* stopAtFinish_;
+};
+
+SinkMaker interruptedBy(ExportProgress* stopAtFinish) {
+    return [stopAtFinish](
+               const std::filesystem::path& path,
+               std::uint64_t frames) -> std::expected<std::unique_ptr<AudioSink>, std::string> {
+        auto sink = floats(path, frames);
+        if (!sink) {
+            return std::unexpected(sink.error());
+        }
+        return std::make_unique<InterruptedSink>(std::move(*sink), stopAtFinish);
+    };
+}
+
 std::vector<float> samplesOf(const std::filesystem::path& path) {
     auto audio = readWav(path);
     REQUIRE(audio.has_value());
@@ -225,6 +260,80 @@ TEST_CASE("export choices: each file appears under its name once every file is w
         CHECK(samplesOf(where / "song.wav") == renderedInMemory(s, {.sampleRate = kRate}));
     }
     std::filesystem::remove_all(where);
+}
+
+TEST_CASE("export choices: failed stem publication restores the previous files",
+          "[audio][export]") {
+    const Song s = band(1, Dynamic::P);
+    const Sequence sequence(s);
+    const auto where = folder("rollback");
+    auto files = exportFiles(s, sequence, where / "song.wav", true);
+    const bool replacing = GENERATE(false, true);
+    if (replacing) {
+        std::ofstream prior(files[0].path, std::ios::binary);
+        prior << "previous";
+        REQUIRE(prior.good());
+    }
+    REQUIRE(std::filesystem::create_directory(files[1].path));
+    const auto before = namesIn(where);
+
+    ExportProgress progress;
+    const auto written =
+        exportAudio(s, sequence, {.sampleRate = kRate}, {}, files, floats, progress);
+    REQUIRE_FALSE(written.has_value());
+    CHECK(namesIn(where) == before);
+    CHECK(std::filesystem::is_directory(files[1].path));
+    if (replacing) {
+        std::ifstream prior(files[0].path, std::ios::binary);
+        std::string contents;
+        prior >> contents;
+        CHECK(contents == "previous");
+    }
+}
+
+TEST_CASE("export choices: a throwing encoder leaves the destination available",
+          "[audio][export]") {
+    const Song s = band(1, Dynamic::P);
+    const Sequence sequence(s);
+    const auto where = folder("encoder-exception");
+    auto files = exportFiles(s, sequence, where / "song.wav", false);
+    ExportProgress progress;
+    const auto failed = exportAudio(s, sequence, {.sampleRate = kRate}, {}, files,
+                                    interruptedBy(nullptr), progress);
+    REQUIRE_FALSE(failed.has_value());
+    CHECK(failed.error() == "encoder write failed");
+    CHECK(namesIn(where).empty());
+
+    ExportProgress retry;
+    const auto written = exportAudio(s, sequence, {.sampleRate = kRate}, {}, files, floats, retry);
+    REQUIRE(written.has_value());
+    CHECK(*written);
+    CHECK(namesIn(where) == std::vector<std::string>{"song.wav"});
+}
+
+TEST_CASE("export choices: Stop during encoder finish cancels before publication",
+          "[audio][export]") {
+    const Song s = band(1, Dynamic::P);
+    const Sequence sequence(s);
+    const auto where = folder("stop-at-finish");
+    const auto output = where / "song.wav";
+    {
+        std::ofstream prior(output, std::ios::binary);
+        prior << "previous";
+        REQUIRE(prior.good());
+    }
+    const auto kind = GENERATE(Normalisation::Kind::Off, Normalisation::Kind::Peak);
+    auto files = exportFiles(s, sequence, output, false);
+    ExportProgress progress;
+    const auto written = exportAudio(s, sequence, {.sampleRate = kRate}, {.kind = kind}, files,
+                                     interruptedBy(&progress), progress);
+    REQUIRE(written.has_value());
+    CHECK_FALSE(*written);
+    CHECK(namesIn(where) == std::vector<std::string>{"song.wav"});
+    std::ifstream prior(output, std::ios::binary);
+    std::string contents;
+    prior >> contents;
+    CHECK(contents == "previous");
 }
 
 TEST_CASE("export choices: normalised to a peak, the largest sample is the target",
@@ -382,7 +491,7 @@ TEST_CASE("export choices: a stop or a failure leaves no file, nor any scratch",
             while (progress.done.load() == 0) {
                 std::this_thread::yield();
             }
-            progress.stop.store(true);
+            progress.requestStop();
         });
         const auto written =
             exportAudio(s, sequence, {.sampleRate = kRate}, normalisation, files, floats, progress);
@@ -496,7 +605,7 @@ TEST_CASE("export choices: concurrent exports to one destination keep their own 
                     [&mutex, &cv, &secondWrote, ownProgress] {
                         std::unique_lock lock(mutex);
                         cv.wait_for(lock, std::chrono::seconds(5), [&] { return secondWrote; });
-                        ownProgress->stop.store(true);
+                        ownProgress->requestStop();
                     },
                     nullptr, nullptr);
             }

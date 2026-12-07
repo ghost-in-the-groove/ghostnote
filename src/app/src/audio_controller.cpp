@@ -1216,3 +1216,10 @@ void AudioController::setErrorMessage(const QString& message) {
         emit errorMessageChanged();
     }
 }
+
+ghostnote::audio::BlockTiming AudioController::blockTiming() const {
+    if (!audio_ || deviceBusy_) {
+        return {};
+    }
+    return audio_->blockTiming();
+}

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/audio/audio_source.hpp>
+#include <ghostnote/audio/block_timer.hpp>
 #include <ghostnote/audio/sample_rate.hpp>
 #include <ghostnote/audio/system_audio.hpp>
 #include <ghostnote/audio/tone_generator.hpp>
@@ -20,6 +21,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <format>
@@ -36,6 +38,7 @@ namespace {
 
 constexpr float kToneAmplitude = 0.2f;
 constexpr double kFadeSeconds = 0.005;
+static_assert(std::chrono::steady_clock::is_steady);
 
 /// Audio-thread voice and the source it plays. The callback never allocates,
 /// locks or blocks. Device identity is checked before streaming starts.
@@ -66,6 +69,13 @@ public:
     // Only while the callback is removed from the device.
     void setSource(AudioSource* source) noexcept { source_ = source; }
 
+    void setFormat(double sampleRate, std::size_t blockSize) noexcept {
+        timing_.setFormat(sampleRate, blockSize);
+    }
+
+    [[nodiscard]] BlockTiming blockTiming() const { return timing_.snapshot(); }
+    void resetTiming() noexcept { timing_.reset(); }
+
     void
     audioDeviceIOCallbackWithContext(const float* const* /*inputs*/, int /*numInputs*/,
                                      float* const* outputs, int numOutputs, int numSamples,
@@ -78,6 +88,7 @@ public:
             }
             return;
         }
+        const auto started = std::chrono::steady_clock::now();
         if (const auto request = tone_.take()) {
             generator_ = ToneGenerator(request->frequencyHz, sampleRate_, kToneAmplitude);
             totalFrames_ = std::llround(request->seconds * sampleRate_);
@@ -113,6 +124,11 @@ public:
         if (position_ >= totalFrames_) {
             tone_.finish();
         }
+        if (source_ != nullptr && numSamples > 0 && source_->wasActive()) {
+            const auto elapsed = std::chrono::steady_clock::now() - started;
+            timing_.record(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed),
+                           sampleRate_, static_cast<std::size_t>(numSamples));
+        }
     }
 
     void audioDeviceAboutToStart(juce::AudioIODevice* device) override {
@@ -127,6 +143,8 @@ public:
         }
         sampleRate_ = device->getCurrentSampleRate();
         position_ = totalFrames_ = 0;
+        timing_.setFormat(sampleRate_, static_cast<std::size_t>(
+                                           std::max(device->getCurrentBufferSizeSamples(), 0)));
         fadeFrames_ = std::max<std::int64_t>(1, std::llround(kFadeSeconds * sampleRate_));
         // Before the callbacks start, so the callback itself never allocates.
         const auto frames =
@@ -171,6 +189,7 @@ private:
     std::int64_t totalFrames_ = 0;
     std::int64_t position_ = 0;
     AudioSource* source_ = nullptr;
+    BlockTimer timing_;
     std::vector<float> left_ = std::vector<float>(512, 0.0f);
     std::vector<float> right_ = std::vector<float>(512, 0.0f);
 };
@@ -267,6 +286,7 @@ std::expected<void, std::string> SystemAudio::open(const OutputDeviceChoice& dev
     letOtherThreadsUseCom();
     auto& manager = impl_->deviceManager;
     impl_->isOpen = false;
+    impl_->callback.resetTiming();
     manager.closeAudioDevice();
     const auto& types = manager.getAvailableDeviceTypes();
     auto found = findOutput(types, device);
@@ -343,6 +363,19 @@ void SystemAudio::stop() noexcept {
 
 bool SystemAudio::isPlaying() const noexcept {
     return impl_->callback.isPlaying();
+}
+
+BlockTiming SystemAudio::blockTiming() const {
+    return impl_->callback.blockTiming();
+}
+
+void SystemAudio::resetBlockTiming() noexcept {
+    impl_->callback.resetTiming();
+    if (auto* device = impl_->deviceManager.getCurrentAudioDevice(); device != nullptr) {
+        impl_->callback.setFormat(
+            device->getCurrentSampleRate(),
+            static_cast<std::size_t>(std::max(device->getCurrentBufferSizeSamples(), 0)));
+    }
 }
 
 } // namespace ghostnote::audio

@@ -69,7 +69,7 @@ buffers within their limits)
 the formats share, `src/import_budget.hpp` the shared import limits every
 reader checks before allocating or expanding a song (tracks, staves, measures,
 their product, beats, graces, bend points, notes, file size and archive
-bytes, failing with a `FormatError` that names the exceeded limit), `src/warnings.hpp` the warning list and what the exporters say of the layout adjustments they leave out, and
+bytes, failing with a `FormatError` that names the exceeded limit), `src/key_index.hpp` the lazy keyed index (linear up to 8 entries with no hash-table allocations, open-addressed above that), `src/chord_pool.hpp` the hash-indexed shared chord pool, `src/warnings.hpp` the warning list (keyed by part and message, with measure, line or track locations and a cap of 1,000 entries) and what the exporters say of the layout adjustments they leave out, and
 `src/musicxml_shared.hpp` the MusicXML vocabulary both directions use, `src/musicxml_parts.hpp`
 where a MusicXML text keeps its parts; `src/smf.hpp`
 reads and writes Standard MIDI File chunks and events, and `src/midi_shared.hpp`

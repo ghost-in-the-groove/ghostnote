@@ -1201,11 +1201,11 @@ packages never need the lab, and the lab never needs an agent.
         RealtimeSanitizer's
 - [ ] The packages checked as a person gets them, on the systems the ADR
       names (`docs/lab-study.md`, section 5)
-  - [ ] The MSI installed on the Windows runner, the app started from where
+  - [x] The MSI installed on the Windows runner, the app started from where
         it installed, the version before upgraded with the player's settings
         and recent scores kept, and the whole removed; the administrative
         extraction kept for its files (LAB-8)
-  - [ ] The tarball and the AppImage started on the oldest Linux
+  - [x] The tarball and the AppImage started on the oldest Linux
         distributions named, in containers on the Linux runner (LAB-9)
   - [ ] macOS built, tested, packaged and smoke-tested on an arm64 runner in
         CI and in the packages, once the weekly run of `apple-silicon.yml`
@@ -1213,7 +1213,7 @@ packages never need the lab, and the lab never needs an agent.
   - [ ] The graphics backend Qt Quick chose written by the smoke test and in
         `usage`'s report, and the smoke test run once on a real backend where
         the runner gives one, besides `offscreen` (LAB-11)
-  - [ ] Each package's identity kept with its results: version, system,
+  - [x] Each package's identity kept with its results: version, system,
         processor, SHA-256
 - [ ] After 1.0: what the lab adds only when a need shows, the problem it
       solves named first (`docs/lab-study.md`, section 9)
@@ -1264,7 +1264,7 @@ section 6).
         every beat counted against the budget (SEC-4)
   - [x] A zip entry inflated into a buffer that grows, not one of its
         declared size (SEC-5)
-- [ ] No loop quadratic in what a file sets: Guitar Pro's mix tables, chords,
+- [x] No loop quadratic in what a file sets: Guitar Pro's mix tables, chords,
       automations, fermatas and lyric lines looked up by key; warnings kept by
       key, their line in their location, their number capped; text
       tablature's annotations read with a cursor; each held by a test with a

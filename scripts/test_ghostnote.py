@@ -91,5 +91,23 @@ class OverlaysCommandTest(unittest.TestCase):
         self.assertEqual(Path(cmd[1]).name, "verify_vcpkg_overlays.py")
 
 
+class RecordPackageIdentityTest(unittest.TestCase):
+    def test_record_package_identity_writes_json_for_artifacts(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "CMakeLists.txt").write_text("project(ghostnote VERSION 0.1.0)\n", encoding="utf-8")
+            (root / "vcpkg.json").write_text('{"version": "0.1.0"}\n', encoding="utf-8")
+            out = root / "build" / "package"
+            out.mkdir(parents=True)
+            (out / "Ghostnote-0.1.0-windows-x64.zip").write_bytes(b"zip-data")
+            with mock.patch.object(ghostnote, "ROOT", root):
+                written = ghostnote._record_package_identity(
+                    out,
+                    checks=[{"name": "stage-smoke-test", "status": "passed", "details": "ok"}],
+                )
+            self.assertTrue(written.is_file())
+            self.assertIn("Ghostnote-0.1.0-windows-x64.zip", written.read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()

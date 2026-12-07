@@ -42,6 +42,7 @@ import urllib.request
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 
+import package_identity
 import usage
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -806,11 +807,26 @@ def _make_appimage(stage: Path, out: Path, required: bool) -> int:
     return 0
 
 
+def _record_package_identity(out: Path, *, checks: Sequence[dict[str, str]]) -> Path:
+    """Computes, writes, and logs the JSON identity summary for `out`."""
+    import release
+
+    identity_file = package_identity.write_package_identity(
+        out,
+        version=release.sources_version(ROOT),
+        checks=checks,
+    )
+    log(f"package identity recorded in {identity_file}")
+    sys.stdout.write(identity_file.read_text(encoding="utf-8"))
+    return identity_file
+
+
 def cmd_package(args: argparse.Namespace) -> int:
     """Builds the app and the CLI in the release preset, installs them into
     build/package/stage, smoke-tests that install and packs it with CPack
     (ADR-0048), then makes and smoke-tests the installers: the MSI package on
-    Windows, the AppImage on Linux (ADR-0065)."""
+    Windows, the AppImage on Linux (ADR-0065), and records each package's
+    identity alongside its check results."""
     preset = "release"
     soundfont = None
     if not args.no_soundfont and (soundfont := _fetch_soundfont()) is None:
@@ -840,18 +856,41 @@ def cmd_package(args: argparse.Namespace) -> int:
         install.append("--strip")
     if (code := run(install)) != 0:
         return code
-    if not args.no_smoke_test and (code := _smoke_test_install(stage)) != 0:
-        return code
+    checks: list[dict[str, str]] = []
+    if not args.no_smoke_test:
+        if (code := _smoke_test_install(stage)) != 0:
+            return code
+        checks.append({
+            "name": "stage-smoke-test",
+            "status": "passed",
+            "details": "installed tree passed app --smoke-test and CLI render",
+        })
     for old in out.glob("Ghostnote-*"):
         if old.is_file():
             old.unlink()
+    (out / package_identity.DEFAULT_IDENTITY_FILE).unlink(missing_ok=True)
     if (code := run(["cpack", "--config", str(build_dir(preset) / "CPackConfig.cmake"),
                      "-B", str(out)])) != 0:
         return code
     if IS_WINDOWS and not args.no_smoke_test:
-        return _smoke_test_msi(out, args.installers)
-    if not IS_WINDOWS and not IS_MAC:
-        return _make_appimage(stage, out, args.installers)
+        if (code := _smoke_test_msi(out, args.installers)) != 0:
+            return code
+        if sorted(out.glob("Ghostnote-*.msi")):
+            checks.append({
+                "name": "windows-msi-admin-extract",
+                "status": "passed",
+                "details": "msiexec /a unpacked MSI layout and passed smoke tests",
+            })
+    elif not IS_WINDOWS and not IS_MAC:
+        if (code := _make_appimage(stage, out, args.installers)) != 0:
+            return code
+        if sorted(out.glob("Ghostnote-*.AppImage")):
+            checks.append({
+                "name": "linux-appimage-host",
+                "status": "passed",
+                "details": "AppImage passed --smoke-test with APPIMAGE_EXTRACT_AND_RUN=1",
+            })
+    _record_package_identity(out, checks=checks)
     return 0
 
 

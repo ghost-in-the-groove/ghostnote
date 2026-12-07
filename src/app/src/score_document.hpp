@@ -380,7 +380,7 @@ public:
     void writeRecovery();
     /// The recovery copy `copied` written to `store`, or not.
     void recoveryCopyEnded(const std::shared_ptr<RecoveryStore>& store,
-                           const SongStates::State& copied, bool written);
+                           const SongStates::State& copied, const QUrl& source, bool written);
     /// How long after the first change since the copy was written it is
     /// written again: kRecoveryMilliseconds unless set otherwise, as the tests
     /// set it to see the copy written.
@@ -393,12 +393,9 @@ public:
     /// Opens a copy recoverable() offered as the song it was, with unsaved
     /// changes and its own file, if any, to save to. The copy goes once this
     /// run's own copy of the song is written.
-    Q_INVOKABLE void recover(const QString& file);
+    Q_INVOKABLE bool recover(const QString& file);
     /// Removes a copy recoverable() offered.
     Q_INVOKABLE void discardRecovery(const QString& file);
-    /// Lets go of a copy recoverable() offered, keeping it, so that another
-    /// song open recovers it (ADR-0160).
-    void releaseRecovery(const QString& file);
     /// Lays out the score again (after a track or view change).
     Q_INVOKABLE void relayout();
 
@@ -1031,6 +1028,7 @@ signals:
     void viewCentreChanged();
     /// The recovery copy of the song is on the disk.
     void recoveryWritten();
+    void recoveryFinished(const QString& file, bool recovered);
     void savingChanged();
     /// A save() is done: `saved` tells whether `file` holds the song now.
     void saveFinished(const QUrl& file, bool saved);
@@ -1203,7 +1201,11 @@ private:
     /// options asked and read with, and those each state undo and redo
     /// return to (restoreReading()).
     TextReadings readings_;
+    friend class DocumentSet;
+    static QVariantList listRecovery(RecoveryStore* store);
+
     std::shared_ptr<RecoveryStore> recovery_; ///< shared with the write running
+    QUrl recoverySource_;                     ///< the source recorded with the copy
     QTimer recoveryTimer_;                    ///< writes the copy when it fires
     bool recoveryWriting_ = false;            ///< a write is running on a worker
     QString recoveredFrom_;           ///< a recovered copy, to discard once this run's is written

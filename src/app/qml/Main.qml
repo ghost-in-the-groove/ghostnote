@@ -1189,8 +1189,19 @@ ApplicationWindow {
             objectName: "recoveryDialog"
             parent: window.contentItem
             // Each copy recovered opens in a tab of its own.
-            onRecoverRequested: file => documents.recover(file)
-            onDiscardRequested: file => documents.discardRecovery(file)
+            onRecoverRequested: file => {
+                if (!documents.recover(file))
+                    settled(file, false);
+            }
+            onDiscardRequested: file => settled(file, documents.discardRecovery(file))
+
+            Connections {
+                target: documents
+
+                function onRecoveryFinished(file, recovered) {
+                    recoveryDialogLoader.item.settled(file, recovered);
+                }
+            }
         }
     }
 

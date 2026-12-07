@@ -97,6 +97,32 @@ TEST_CASE("Recovery copies: a later write replaces the copy", "[app][recovery]")
     CHECK(left[0].source.isEmpty());
 }
 
+TEST_CASE("Recovery copies: the previous generation is offered after interrupted publication",
+          "[app][recovery]") {
+    const QTemporaryDir dir;
+    QString current;
+    const auto source = QUrl::fromLocalFile(dir.filePath(QStringLiteral("source.ghost")));
+    {
+        RecoveryStore writer(dir.path());
+        REQUIRE(writer.write(songTitled("Last acknowledged"), source,
+                             QStringLiteral("Last acknowledged"), writer.removals()));
+        current = writer.copyFile();
+    }
+    const QString base = dir.filePath(QFileInfo(current).baseName());
+    // Simulate process loss after moving the prior copy aside, before its
+    // replacement was published.
+    REQUIRE(QFile::rename(current, base + QStringLiteral(".previous.ghost")));
+    REQUIRE(QFile::rename(base + QStringLiteral(".json"), base + QStringLiteral(".previous.json")));
+
+    RecoveryStore next(dir.path());
+    const auto left = next.left();
+    REQUIRE(left.size() == 1);
+    CHECK(left.front().source == source);
+    CHECK(titleIn(left.front()) == "Last acknowledged");
+    CHECK(next.discard(left.front().file));
+    CHECK(next.left().empty());
+}
+
 TEST_CASE("Recovery copies: a removed copy is not offered", "[app][recovery]") {
     const QTemporaryDir dir;
     {

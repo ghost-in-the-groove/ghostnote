@@ -875,8 +875,6 @@ private:
             fail(error.what());
         } catch (const std::out_of_range& error) {
             fail(error.what());
-        } catch (const std::overflow_error& error) {
-            fail(error.what());
         }
     }
 
@@ -1068,7 +1066,7 @@ private:
             Scope scope(*this, "offset");
             fail(std::format("not a position: {}", *text));
         }
-        return guarded([&] { return Fraction(*num, *den); });
+        return *num == 0 ? Fraction() : Fraction(*num, *den);
     }
 
     MeasureHeader readHeader(yyjson_val* object) {
@@ -1599,10 +1597,7 @@ private:
             Scope scope(*this, "harmonic");
             fx.harmonic.kind = enumValue(harmonic, "kind", HarmonicKind::None);
             if (const auto fret = optionalNumber(harmonic, "fret")) {
-                if (!std::isfinite(*fret) || *fret < 0.0 || *fret > Tuning::kMaxFret) {
-                    fail(std::format("harmonic fret outside 0..{}", Tuning::kMaxFret));
-                }
-                const double tenths = std::round(*fret * 10.0);
+                const double tenths = std::isfinite(*fret) ? std::round(*fret * 10.0) : -1.0;
                 if (!(tenths >= 0.0 && tenths <= Tuning::kMaxFret * 10.0)) {
                     fail(std::format("harmonic fret outside 0..{}", Tuning::kMaxFret));
                 }

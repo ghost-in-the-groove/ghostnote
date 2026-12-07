@@ -1192,6 +1192,19 @@ private:
     }
 
     [[nodiscard]] static std::int64_t nonNegativeDuration(pugi::xml_node node) {
+        const std::string_view text = textView(node);
+        if (text.size() == 1 && text[0] >= '0' && text[0] <= '9') {
+            return text[0] - '0';
+        }
+        if (text.empty() || text.front() == '-') {
+            return 0;
+        }
+        std::int64_t value = 0;
+        const auto* end = text.data() + text.size();
+        const auto [ptr, error] = std::from_chars(text.data(), end, value);
+        if (error == std::errc{} && ptr == end) {
+            return value;
+        }
         return std::max<std::int64_t>(0, node.text().as_llong(0));
     }
 
@@ -3121,44 +3134,48 @@ private:
         }
     }
 
+    void checkNotePosition(const Staff& staff, const std::optional<Tuning>& tuning, Note& note,
+                           std::size_t index) {
+        if (!note.position) {
+            return;
+        }
+        if (!tuning) {
+            note.position.reset();
+            warn("string and fret without a tuning dropped", index);
+            return;
+        }
+        const int string = note.position->string;
+        const int fret = note.position->fret;
+        if (string > tuning->stringCount() || staff.capo() + fret > Tuning::kMaxFret) {
+            note.position.reset();
+            warn("string and fret off the neck dropped", index);
+            return;
+        }
+        const int fretted = tuning->midiAt(string, fret, staff.capo());
+        if (fretted != note.pitch.midiNumber()) {
+            note.pitch = respell(note.pitch, fretted, concertKey_);
+            if (note.effects.harmonic.kind == HarmonicKind::None) {
+                warn("pitches corrected to match string and fret", index);
+            }
+        }
+    }
+
     /// String and fret win over the written pitch on a fretted staff: tablature
     /// is what the player reads, under `tuning`, the one in force in the
     /// measure (ADR-0201). Natural harmonics are stored at their fret.
     void checkPositions(const Staff& staff, const std::optional<Tuning>& tuning, Measure& measure,
                         std::size_t index) {
-        const auto checkNote = [&](Note& note) {
-            if (!note.position) {
-                return;
-            }
-            if (!tuning) {
-                note.position.reset();
-                warn("string and fret without a tuning dropped", index);
-                return;
-            }
-            const int string = note.position->string;
-            const int fret = note.position->fret;
-            if (string > tuning->stringCount() || staff.capo() + fret > Tuning::kMaxFret) {
-                note.position.reset();
-                warn("string and fret off the neck dropped", index);
-                return;
-            }
-            const int fretted = tuning->midiAt(string, fret, staff.capo());
-            if (fretted != note.pitch.midiNumber()) {
-                note.pitch = respell(note.pitch, fretted, concertKey_);
-                if (note.effects.harmonic.kind == HarmonicKind::None) {
-                    warn("pitches corrected to match string and fret", index);
-                }
-            }
-        };
         for (Voice& voice : measure.voices) {
             for (Beat& beat : voice.beats) {
-                for (Grace& grace : beat.graces) {
-                    for (Note& note : grace.notes) {
-                        checkNote(note);
+                if (!beat.graces.empty()) {
+                    for (Grace& grace : beat.graces) {
+                        for (Note& note : grace.notes) {
+                            checkNotePosition(staff, tuning, note, index);
+                        }
                     }
                 }
                 for (Note& note : beat.notes) {
-                    checkNote(note);
+                    checkNotePosition(staff, tuning, note, index);
                 }
             }
         }

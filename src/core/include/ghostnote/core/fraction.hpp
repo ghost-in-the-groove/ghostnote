@@ -356,6 +356,21 @@ private:
             den_ = 1;
             return;
         }
+        constexpr std::int64_t kMin = std::numeric_limits<std::int64_t>::min();
+        if (num_ != kMin && den_ != kMin) {
+            if (den_ < 0) {
+                num_ = -num_;
+                den_ = -den_;
+            }
+            const std::int64_t g = std::gcd(num_, den_);
+            num_ /= g;
+            den_ /= g;
+            return;
+        }
+        normaliseExtreme();
+    }
+
+    constexpr void normaliseExtreme() {
         const bool negative = (num_ < 0) != (den_ < 0);
         const std::uint64_t uNum = absU64(num_);
         const std::uint64_t uDen = absU64(den_);

@@ -2,6 +2,8 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
+#include <cstring>
 #include <string>
 #include <string_view>
 
@@ -43,7 +45,17 @@ namespace ghostnote::io::detail {
 
 /// True when every byte of `text` belongs to valid UTF-8.
 [[nodiscard]] inline bool isValidUtf8(std::string_view text) noexcept {
-    for (std::size_t i = 0; i < text.size();) {
+    std::size_t i = 0;
+    const std::size_t size = text.size();
+    while (size - i >= sizeof(std::uint64_t)) {
+        std::uint64_t word = 0;
+        std::memcpy(&word, text.data() + i, sizeof(word));
+        if ((word & std::uint64_t{0x8080'8080'8080'8080U}) != 0U) {
+            break;
+        }
+        i += sizeof(std::uint64_t);
+    }
+    while (i < size) {
         if (static_cast<unsigned char>(text[i]) < 0x80U) {
             ++i;
             continue;

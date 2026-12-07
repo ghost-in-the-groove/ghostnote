@@ -7,6 +7,7 @@
 
 #include "utf8.hpp"
 
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -38,6 +39,13 @@ struct BeatCache {
     const std::vector<Syllable>* lyrics = nullptr;
 };
 
+template <typename Enum>
+    requires std::is_enum_v<Enum>
+[[nodiscard]] constexpr bool validEnum(Enum value, Enum last) noexcept {
+    return static_cast<std::size_t>(std::to_underlying(value)) <=
+           static_cast<std::size_t>(std::to_underlying(last));
+}
+
 [[noreturn]] void fail(std::string_view format, const Location& loc, std::string_view message) {
     std::string where;
     const auto append = [&](std::string_view part) {
@@ -66,8 +74,7 @@ struct BeatCache {
 template <typename Enum>
     requires std::is_enum_v<Enum>
 void checkEnum(std::string_view format, Enum value, Enum last, const Location& loc) {
-    if (static_cast<std::size_t>(std::to_underlying(value)) >
-        static_cast<std::size_t>(std::to_underlying(last))) {
+    if (!validEnum(value, last)) {
         fail(format, loc, "has an unknown enum value");
     }
 }
@@ -92,7 +99,9 @@ void checkOffset(std::string_view format, const Fraction& offset, const Fraction
 }
 
 void checkDuration(std::string_view format, const Duration& duration, const Location& loc) {
-    checkEnum(format, duration.value(), NoteValue::HundredTwentyEighth, loc);
+    if (!validEnum(duration.value(), NoteValue::HundredTwentyEighth)) {
+        fail(format, loc, "has an unknown enum value");
+    }
     if (duration.dots() < 0 || duration.dots() > Duration::kMaxDots) {
         fail(format, loc, std::format("has {} dots", duration.dots()));
     }
@@ -167,8 +176,9 @@ void checkNote(std::string_view format, const Note& note, int strings, const Loc
         }
     }
     const NoteEffects& fx = note.effects;
-    checkBendCurve(format, fx.bend, loc);
-    checkEnum(format, fx.harmonic.kind, HarmonicKind::Semi, loc);
+    if (!fx.bend.points().empty()) {
+        checkBendCurve(format, fx.bend, loc);
+    }
     if (fx.harmonic.fretTenths < 0 || fx.harmonic.fretTenths > Tuning::kMaxFret * 10) {
         fail(format, loc,
              std::format("harmonic fret tenths {} out of range", fx.harmonic.fretTenths));
@@ -176,15 +186,15 @@ void checkNote(std::string_view format, const Note& note, int strings, const Loc
     if (fx.trill.semitones < -Trill::kMaxSemitones || fx.trill.semitones > Trill::kMaxSemitones) {
         fail(format, loc, std::format("trill semitones {} out of range", fx.trill.semitones));
     }
-    checkEnum(format, fx.trill.speed, NoteValue::HundredTwentyEighth, loc);
-    checkEnum(format, fx.slideIn, SlideIn::FromAbove, loc);
-    checkEnum(format, fx.slideOut, SlideOut::Upwards, loc);
-    checkEnum(format, fx.vibrato, Vibrato::Wide, loc);
-    checkEnum(format, fx.accent, Accent::Marcato, loc);
-    checkEnum(format, fx.ornament, Ornament::InvertedTurn, loc);
-    checkEnum(format, fx.fingering, Finger::Little, loc);
-    checkEnum(format, fx.pluck, Finger::Little, loc);
-    checkEnum(format, fx.dynamic, Dynamic::FFF, loc);
+    if (!validEnum(fx.harmonic.kind, HarmonicKind::Semi) ||
+        !validEnum(fx.trill.speed, NoteValue::HundredTwentyEighth) ||
+        !validEnum(fx.slideIn, SlideIn::FromAbove) || !validEnum(fx.slideOut, SlideOut::Upwards) ||
+        !validEnum(fx.vibrato, Vibrato::Wide) || !validEnum(fx.accent, Accent::Marcato) ||
+        !validEnum(fx.ornament, Ornament::InvertedTurn) ||
+        !validEnum(fx.fingering, Finger::Little) || !validEnum(fx.pluck, Finger::Little) ||
+        !validEnum(fx.dynamic, Dynamic::FFF)) {
+        fail(format, loc, "has an unknown enum value");
+    }
 }
 
 void checkChord(std::string_view format, const ChordSymbol& symbol, const Location& loc) {
@@ -226,33 +236,39 @@ void checkBeat(std::string_view format, const Beat& beat, int strings, const Loc
         }
         cache.lyrics = beat.lyrics.operator->();
     }
-    for (const Grace& grace : beat.graces) {
-        checkDuration(format, grace.duration, loc);
-        for (const Note& note : grace.notes) {
-            checkNote(format, note, strings, loc);
+    if (!beat.graces.empty()) {
+        for (const Grace& grace : beat.graces) {
+            checkDuration(format, grace.duration, loc);
+            for (const Note& note : grace.notes) {
+                checkNote(format, note, strings, loc);
+            }
         }
     }
     for (const Note& note : beat.notes) {
         checkNote(format, note, strings, loc);
     }
     const BeatEffects& fx = beat.effects;
-    checkBendCurve(format, fx.whammyBar, loc);
-    checkEnum(format, fx.pickStroke, PickStroke::Up, loc);
-    checkEnum(format, fx.strum, Strum::Up, loc);
-    if (fx.tremoloPicking) {
-        checkEnum(format, *fx.tremoloPicking, NoteValue::HundredTwentyEighth, loc);
+    if (!fx.whammyBar.points().empty()) {
+        checkBendCurve(format, fx.whammyBar, loc);
     }
-    checkEnum(format, fx.bassTechnique, BassTechnique::Pop, loc);
-    checkEnum(format, fx.hairpin, Hairpin::Diminuendo, loc);
-    checkEnum(format, fx.fermata, Fermata::Long, loc);
-    checkEnum(format, fx.ottava, Ottava::QuindicesimaBassa, loc);
-    checkEnum(format, fx.pedal, Pedal::Change, loc);
-    checkEnum(format, fx.breath, Breath::Caesura, loc);
+    if (!validEnum(fx.pickStroke, PickStroke::Up) || !validEnum(fx.strum, Strum::Up) ||
+        (fx.tremoloPicking && !validEnum(*fx.tremoloPicking, NoteValue::HundredTwentyEighth)) ||
+        !validEnum(fx.bassTechnique, BassTechnique::Pop) ||
+        !validEnum(fx.hairpin, Hairpin::Diminuendo) || !validEnum(fx.fermata, Fermata::Long) ||
+        !validEnum(fx.ottava, Ottava::QuindicesimaBassa) || !validEnum(fx.pedal, Pedal::Change) ||
+        !validEnum(fx.breath, Breath::Caesura)) {
+        fail(format, loc, "has an unknown enum value");
+    }
 }
 
 void checkMixChanges(std::string_view format, const Track& track, const Song& song,
                      const Location& loc) {
     const auto& changes = track.mixChanges();
+    if (changes.empty()) {
+        return;
+    }
+    std::size_t cachedMeasure = SIZE_MAX;
+    Fraction cachedLength;
     for (std::size_t i = 0; i < changes.size(); ++i) {
         const MixChange& change = changes[i];
         checkEnum(format, change.parameter, MixParameter::Program, loc);
@@ -261,8 +277,11 @@ void checkMixChanges(std::string_view format, const Track& track, const Song& so
                  std::format("mix change measure {} past {}", change.measure + 1,
                              song.measureCount()));
         }
-        const Fraction length = song.measureHeader(change.measure).timeSignature.measureLength();
-        checkOffset(format, change.offset, length, loc);
+        if (change.measure != cachedMeasure) {
+            cachedMeasure = change.measure;
+            cachedLength = song.measureHeader(change.measure).timeSignature.measureLength();
+        }
+        checkOffset(format, change.offset, cachedLength, loc);
         switch (change.parameter) {
         case MixParameter::Volume:
             if (!std::isfinite(change.value) || change.value < 0.0 || change.value > 1.0) {
@@ -290,6 +309,9 @@ void checkMixChanges(std::string_view format, const Track& track, const Song& so
 }
 
 void checkHeaders(std::string_view format, const Song& song) {
+    int cachedNum = 0;
+    int cachedDen = 0;
+    Fraction cachedLength;
     for (std::size_t m = 0; m < song.measureCount(); ++m) {
         const MeasureHeader& header = song.measureHeader(m);
         const Location loc{.measure = m + 1};
@@ -303,22 +325,32 @@ void checkHeaders(std::string_view format, const Song& song) {
             header.keySignature.fifths() > KeySignature::kMaxFifths) {
             fail(format, loc, "invalid key signature");
         }
-        const Fraction measureLength = header.timeSignature.measureLength();
-        for (std::size_t i = 0; i < header.tempoChanges.size(); ++i) {
-            const TempoChange& change = header.tempoChanges[i];
-            checkOffset(format, change.offset, measureLength, loc);
-            checkTempo(format, change.tempo, loc);
-            if (i > 0 && !(header.tempoChanges[i - 1].offset < change.offset)) {
-                fail(format, loc, "tempo changes are not strictly ascending");
+        if (!header.tempoChanges.empty()) {
+            if (num != cachedNum || den != cachedDen) {
+                cachedNum = num;
+                cachedDen = den;
+                cachedLength = header.timeSignature.measureLength();
+            }
+            for (std::size_t i = 0; i < header.tempoChanges.size(); ++i) {
+                const TempoChange& change = header.tempoChanges[i];
+                checkOffset(format, change.offset, cachedLength, loc);
+                checkTempo(format, change.tempo, loc);
+                if (i > 0 && !(header.tempoChanges[i - 1].offset < change.offset)) {
+                    fail(format, loc, "tempo changes are not strictly ascending");
+                }
             }
         }
         if (header.repeatTimes != 0 && header.repeatTimes < 2) {
             fail(format, loc, std::format("invalid repeatTimes {}", header.repeatTimes));
         }
-        checkEnum(format, header.tripletFeel, TripletFeel::ScottishSixteenth, loc);
-        checkEnum(format, header.jump, JumpTo::SegnoSegno, loc);
-        checkEnum(format, header.jumpThen, JumpThen::DoubleCoda, loc);
-        checkUtf8(format, header.section, loc);
+        if (!validEnum(header.tripletFeel, TripletFeel::ScottishSixteenth) ||
+            !validEnum(header.jump, JumpTo::SegnoSegno) ||
+            !validEnum(header.jumpThen, JumpThen::DoubleCoda)) {
+            fail(format, loc, "has an unknown enum value");
+        }
+        if (!header.section.empty()) {
+            checkUtf8(format, header.section, loc);
+        }
     }
 }
 
@@ -360,9 +392,11 @@ void checkLoops(std::string_view format, const Song& song) {
 
 void checkTracks(std::string_view format, const Song& song) {
     BeatCache beatCache;
-    const Measure* cachedMeasure = nullptr;
-    int cachedStrings = 0;
-    bool cachedHasTuning = false;
+    std::array<const Measure*, 8> recentMeasures{};
+    std::size_t recentCount = 0;
+    std::size_t recentNext = 0;
+    int recentStrings = -1;
+    bool recentHasTuning = false;
 
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         const Track& track = song.track(t);
@@ -408,10 +442,27 @@ void checkTracks(std::string_view format, const Song& song) {
                 fail(format, staffLoc, "invalid tuning string count");
             }
             const int strings = hasTuning ? staff.tuning()->stringCount() : Tuning::kMaxStrings;
+            if (strings != recentStrings || hasTuning != recentHasTuning) {
+                recentCount = 0;
+                recentNext = 0;
+                recentStrings = strings;
+                recentHasTuning = hasTuning;
+            }
             for (std::size_t m = 0; m < staff.measureCount(); ++m) {
                 const Measure& measure = staff.sharedMeasure(m).get();
-                if (&measure == cachedMeasure && strings == cachedStrings &&
-                    hasTuning == cachedHasTuning) {
+                if (!measure.clef && !measure.tuning && measure.repeat == MeasureRepeat::None &&
+                    measure.voices.empty()) {
+                    continue;
+                }
+                const Measure* const ptr = &measure;
+                bool cached = false;
+                for (std::size_t r = 0; r < recentCount; ++r) {
+                    if (recentMeasures[r] == ptr) {
+                        cached = true;
+                        break;
+                    }
+                }
+                if (cached) {
                     continue;
                 }
                 const Location measureLoc{.track = t + 1, .staff = s + 1, .measure = m + 1};
@@ -434,9 +485,11 @@ void checkTracks(std::string_view format, const Song& song) {
                         checkBeat(format, beat, strings, measureLoc, beatCache);
                     }
                 }
-                cachedMeasure = &measure;
-                cachedStrings = strings;
-                cachedHasTuning = hasTuning;
+                recentMeasures[recentNext] = ptr;
+                recentNext = (recentNext + 1) % recentMeasures.size();
+                if (recentCount < recentMeasures.size()) {
+                    ++recentCount;
+                }
             }
         }
     }
@@ -446,7 +499,10 @@ void checkTracks(std::string_view format, const Song& song) {
 
 void validateImportedSong(const core::Song& song, std::string_view format) {
     for (const Credit credit : enumValues<Credit>()) {
-        checkUtf8(format, creditOf(song.info(), credit), Location{.scope = nameOf(credit)});
+        const std::string& text = creditOf(song.info(), credit);
+        if (!text.empty()) {
+            checkUtf8(format, text, Location{.scope = nameOf(credit)});
+        }
     }
     checkTempo(format, song.startTempo(), Location{.scope = "startTempo"});
     try {

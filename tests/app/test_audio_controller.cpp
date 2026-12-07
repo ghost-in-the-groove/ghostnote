@@ -582,6 +582,7 @@ TEST_CASE("transport: losing an output pauses and Play retries the chosen device
     rig.audio.togglePlayback();
     REQUIRE(rig.startsPlaying());
     rig.playAlong(0.1);
+    REQUIRE(rig.reaches(0.1));
     const double position = rig.audio.position();
 
     rig.device.restartAt(0.0);

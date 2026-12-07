@@ -96,6 +96,7 @@ ghostnote_add_unit_tests(update LIBRARIES ghostnote::update)
 target_compile_definitions(ghostnote_update_tests PRIVATE GHOSTNOTE_EXPECTED_VERSION="${PROJECT_VERSION}")
 
 add_subdirectory(cli)
+add_subdirectory(fuzz)
 
 # Benchmarks: built on demand (`python scripts/ghostnote.py bench`, release preset),
 # never part of CTest or the gate.

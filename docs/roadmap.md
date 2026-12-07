@@ -1285,7 +1285,7 @@ section 6).
         refused, numbers that are not finite refused (SEC-11)
   - [x] Every import checked against the model's rules at its end, so that
         what it gives saves and opens again (SEC-12)
-- [ ] Every reader fuzzed, guided by coverage, after the budget (SEC-14,
+- [x] Every reader fuzzed, guided by coverage, after the budget (SEC-14,
       formerly LAB-14): a libFuzzer target each for Guitar Pro 3-5, GPX,
       Guitar Pro 6 to 8, MusicXML and `.mxl`, MIDI, text tablature, `.ghost`,
       SFZ, WAV and FLAC, built with the `sanitize` preset's sanitizers, each

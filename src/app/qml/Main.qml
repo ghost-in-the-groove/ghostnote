@@ -2490,7 +2490,7 @@ ApplicationWindow {
 
             y: commandBar.height
             width: parent.width
-            height: 46
+            height: 40
             visible: window.hasScore
             color: Theme.bar
 
@@ -2500,7 +2500,7 @@ ApplicationWindow {
                 objectName: "entryBar"
                 x: 10
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.verticalCenterOffset: 1
+                anchors.verticalCenterOffset: 2
                 document: score
                 editor: caretEditor
                 notesByClick: window.notesByClick
@@ -2518,14 +2518,15 @@ ApplicationWindow {
                 anchors.right: parent.right
                 anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.verticalCenterOffset: 1
+                anchors.verticalCenterOffset: 2
                 spacing: 8
 
                 Picker {
                     id: trackPicker
 
                     objectName: "trackPicker"
-                    width: Math.max(72, Math.min(200, toolRow.spare))
+                    width: Math.max(88, Math.min(200, toolRow.spare))
+                    filled: true
                     visible: score.trackNames.length > 1
                     takesFocus: false
                     model: [qsTr("All tracks")].concat(score.trackNames)
@@ -2559,7 +2560,7 @@ ApplicationWindow {
                     objectName: "viewSwitch"
                     // In a narrow window the View menu has the same choices.
                     visible: toolRow.width >= entryBar.implicitWidth + implicitWidth + 44
-                                              + (trackPicker.visible ? 120 : 0)
+                                              + (trackPicker.visible ? 96 : 0)
                     labels: [qsTr("Notation"), qsTr("Tablature"), qsTr("Both")]
                     enabledChoices: [true, score.hasTablature, score.hasTablature]
                     currentIndex: !score.hasTablature ? 0 : score.view === ScoreDocument.Standard ? 0

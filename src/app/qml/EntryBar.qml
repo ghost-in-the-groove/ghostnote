@@ -42,7 +42,7 @@ Item {
     readonly property color ink: Theme.ink
 
     implicitWidth: row.implicitWidth
-    implicitHeight: Theme.tool
+    implicitHeight: Theme.control
 
     // A tool of the row: a click never takes the keyboard from the score, and
     // Tab reaches it (ADR-0235).
@@ -56,8 +56,9 @@ Item {
         /// Lit in the accent: what typing uses now.
         property bool lit: false
 
-        implicitWidth: Theme.tool
-        implicitHeight: Theme.tool
+        implicitWidth: 30
+        implicitHeight: Theme.toolSmall
+        padding: 0
         focusPolicy: Qt.TabFocus
         hoverEnabled: true
 
@@ -121,12 +122,12 @@ Item {
 
     component Separator: Item {
         width: 9
-        height: Theme.tool
+        height: Theme.toolSmall
 
         Rectangle {
             anchors.centerIn: parent
             width: 1
-            height: 20
+            height: 18
             color: Theme.line
         }
     }
@@ -135,264 +136,306 @@ Item {
         id: row
 
         anchors.verticalCenter: parent.verticalCenter
-        spacing: 2
+        spacing: 4
 
-        Item {
-            width: valueRow.width
-            height: Theme.tool
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: valueBox.width + 2
+            height: Theme.control
+            radius: Theme.radiusSmall
+            color: Theme.hover
+            border.color: Theme.line
 
-            // The chosen value, gliding from one to the next.
-            Rectangle {
-                readonly property Item target: valueRepeater.count > root.currentIndex
-                                               && root.currentIndex >= 0
-                                               ? valueRepeater.itemAt(root.currentIndex) : null
+            Item {
+                id: valueBox
 
-                visible: target !== null
-                x: target ? target.x : 0
-                width: Theme.tool
-                height: Theme.tool
-                radius: Theme.radiusSmall
-                color: Theme.accentWash
-                border.color: Qt.alpha(Theme.accentInk, 0.4)
+                anchors.centerIn: parent
+                width: valueRow.width
+                height: Theme.toolSmall
 
-                Behavior on x {
-                    NumberAnimation {
-                        duration: Theme.quick
-                        easing.type: Easing.OutCubic
+                // The chosen value, gliding from one to the next.
+                Rectangle {
+                    readonly property Item target: valueRepeater.count > root.currentIndex
+                                                   && root.currentIndex >= 0
+                                                   ? valueRepeater.itemAt(root.currentIndex) : null
+
+                    visible: target !== null
+                    x: target ? target.x : 0
+                    width: 30
+                    height: Theme.toolSmall
+                    radius: Theme.radiusSmall - 1
+                    color: Theme.accentWash
+                    border.color: Qt.alpha(Theme.accentInk, 0.4)
+
+                    Behavior on x {
+                        NumberAnimation {
+                            duration: Theme.quick
+                            easing.type: Easing.OutCubic
+                        }
                     }
                 }
-            }
 
-            Row {
-                id: valueRow
+                Row {
+                    id: valueRow
 
-                Repeater {
-                    id: valueRepeater
+                    Repeater {
+                        id: valueRepeater
 
-                    model: root.values
+                        model: root.values
 
-                    delegate: Tool {
-                        id: valueTool
+                        delegate: Tool {
+                            id: valueTool
 
-                        required property var modelData
-                        required property int index
+                            required property var modelData
+                            required property int index
 
-                        tip: qsTr("%1 (+ longer, - shorter)").arg(modelData.tip)
-                        onClicked: root.document.setInputValue(modelData.value)
+                            tip: qsTr("%1 (+ longer, - shorter)").arg(modelData.tip)
+                            onClicked: root.document.setInputValue(modelData.value)
 
-                        contentItem: MusicSymbol {
-                            symbol: valueTool.modelData.symbol
-                            size: 22
-                            color: valueTool.index === root.currentIndex ? Theme.accentInk : root.ink
+                            contentItem: MusicSymbol {
+                                symbol: valueTool.modelData.symbol
+                                size: 22
+                                color: valueTool.index === root.currentIndex ? Theme.accentInk : root.ink
+                            }
                         }
                     }
                 }
             }
         }
 
-        Tool {
-            tip: qsTr("Dotted (.)")
-            lit: root.document.inputDotted
-            onClicked: root.document.toggleDot()
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: modifierRow.implicitWidth + 2
+            height: Theme.control
+            radius: Theme.radiusSmall
+            color: Theme.hover
+            border.color: Theme.line
 
-            contentItem: MusicSymbol {
-                symbol: ""
-                size: 30
-                color: root.document.inputDotted ? Theme.accentInk : root.ink
-            }
-        }
+            Row {
+                id: modifierRow
 
-        // The tuplet (ADR-0050): a click toggles a triplet, a right click or a
-        // long press picks another.
-        Tool {
-            id: tuplet
+                anchors.centerIn: parent
 
-            readonly property bool on: root.document.inputTuplet > 0
+                Tool {
+                    tip: qsTr("Dotted (.)")
+                    lit: root.document.inputDotted
+                    onClicked: root.document.toggleDot()
 
-            tip: qsTr("Triplet (%1); a right click for other tuplets (%2 to %3)")
-                 .arg(KeyNames.native("Ctrl+3")).arg(KeyNames.native("Ctrl+2"))
-                 .arg(KeyNames.native("Ctrl+9"))
-            lit: on
-            onClicked: root.document.setInputTuplet(on ? 0 : 3)
-            onPressAndHold: tupletMenu.popup(tuplet, 0, tuplet.height + 6)
+                    contentItem: MusicSymbol {
+                        symbol: ""
+                        size: 30
+                        color: root.document.inputDotted ? Theme.accentInk : root.ink
+                    }
+                }
 
-            contentItem: Item {
-                MusicSymbol {
-                    anchors.centerIn: parent
-                    // The tuplet's number in the music font's tuplet digits.
-                    symbol: String.fromCharCode(0xE880 + (tuplet.on ? root.document.inputTuplet : 3))
-                    size: 30
-                    color: tuplet.on ? Theme.accentInk : root.ink
-                }
-                Rectangle {
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    anchors.margins: 3
-                    width: 4
-                    height: 4
-                    radius: 2
-                    color: tuplet.on ? Theme.accentInk : Theme.inkSoft
-                }
-            }
+                // The tuplet (ADR-0050): a click toggles a triplet, a right click or a
+                // long press picks another.
+                Tool {
+                    id: tuplet
 
-            TapHandler {
-                acceptedButtons: Qt.RightButton
-                onTapped: tupletMenu.popup(tuplet, 0, tuplet.height + 6)
-            }
+                    readonly property bool on: root.document.inputTuplet > 0
 
-            AppMenu {
-                id: tupletMenu
+                    tip: qsTr("Triplet (%1); a right click for other tuplets (%2 to %3)")
+                         .arg(KeyNames.native("Ctrl+3")).arg(KeyNames.native("Ctrl+2"))
+                         .arg(KeyNames.native("Ctrl+9"))
+                    lit: on
+                    onClicked: root.document.setInputTuplet(on ? 0 : 3)
+                    onPressAndHold: tupletMenu.popup(tuplet, 0, tuplet.height + 6)
 
-                TupletItem {
-                    actual: 2
-                    text: qsTr("Duplet (2 in the time of 3)")
-                }
-                TupletItem {
-                    actual: 3
-                    text: qsTr("Triplet (3 in the time of 2)")
-                }
-                TupletItem {
-                    actual: 4
-                    text: qsTr("Quadruplet (4 in the time of 3)")
-                }
-                TupletItem {
-                    actual: 5
-                    text: qsTr("Quintuplet (5 in the time of 4)")
-                }
-                TupletItem {
-                    actual: 6
-                    text: qsTr("Sextuplet (6 in the time of 4)")
-                }
-                TupletItem {
-                    actual: 7
-                    text: qsTr("Septuplet (7 in the time of 4)")
-                }
-                TupletItem {
-                    actual: 9
-                    text: qsTr("Nonuplet (9 in the time of 8)")
-                }
-                AppMenuSeparator {}
-                AppMenuItem {
-                    text: qsTr("No tuplet")
-                    enabled: tuplet.on
-                    onTriggered: root.document.setInputTuplet(0)
-                }
-            }
-        }
+                    contentItem: Item {
+                        MusicSymbol {
+                            anchors.centerIn: parent
+                            // The tuplet's number in the music font's tuplet digits.
+                            symbol: String.fromCharCode(0xE880 + (tuplet.on ? root.document.inputTuplet : 3))
+                            size: 30
+                            color: tuplet.on ? Theme.accentInk : root.ink
+                        }
+                        Icon {
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            anchors.rightMargin: 2
+                            anchors.bottomMargin: 2
+                            width: 8
+                            height: 8
+                            lineWidth: 1.8
+                            path: Icons.chevronDown
+                            color: tuplet.on ? Theme.accentInk : Theme.inkSoft
+                        }
+                    }
 
-        // The voice typing goes into (Alt+1 to Alt+4): a click goes on to the
-        // next one, a right click picks one. Lit outside the first voice.
-        Tool {
-            id: voiceTool
+                    TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        onTapped: tupletMenu.popup(tuplet, 0, tuplet.height + 6)
+                    }
 
-            readonly property int voice: root.document.caretVoice
+                    AppMenu {
+                        id: tupletMenu
 
-            tip: qsTr("Voice %1 (%2 to %3); a right click picks one").arg(voice)
-                 .arg(KeyNames.native("Alt+1")).arg(KeyNames.native("Alt+4"))
-            lit: voice > 1
-            onClicked: root.document.setCaretVoice(voice % 4 + 1)
-            onPressAndHold: voiceMenu.popup(voiceTool, 0, voiceTool.height + 6)
-
-            contentItem: Item {
-                Label {
-                    anchors.centerIn: parent
-                    text: qsTr("V%1").arg(voiceTool.voice)
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    font.pixelSize: Theme.fontSmall
-                    font.weight: Font.DemiBold
-                    color: voiceTool.voice > 1 ? Theme.accentInk : root.ink
+                        TupletItem {
+                            actual: 2
+                            text: qsTr("Duplet (2 in the time of 3)")
+                        }
+                        TupletItem {
+                            actual: 3
+                            text: qsTr("Triplet (3 in the time of 2)")
+                        }
+                        TupletItem {
+                            actual: 4
+                            text: qsTr("Quadruplet (4 in the time of 3)")
+                        }
+                        TupletItem {
+                            actual: 5
+                            text: qsTr("Quintuplet (5 in the time of 4)")
+                        }
+                        TupletItem {
+                            actual: 6
+                            text: qsTr("Sextuplet (6 in the time of 4)")
+                        }
+                        TupletItem {
+                            actual: 7
+                            text: qsTr("Septuplet (7 in the time of 4)")
+                        }
+                        TupletItem {
+                            actual: 9
+                            text: qsTr("Nonuplet (9 in the time of 8)")
+                        }
+                        AppMenuSeparator {}
+                        AppMenuItem {
+                            text: qsTr("No tuplet")
+                            enabled: tuplet.on
+                            onTriggered: root.document.setInputTuplet(0)
+                        }
+                    }
                 }
-                Rectangle {
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    anchors.margins: 3
-                    width: 4
-                    height: 4
-                    radius: 2
-                    color: voiceTool.voice > 1 ? Theme.accentInk : Theme.inkSoft
-                }
-            }
 
-            TapHandler {
-                acceptedButtons: Qt.RightButton
-                onTapped: voiceMenu.popup(voiceTool, 0, voiceTool.height + 6)
-            }
+                // The voice typing goes into (Alt+1 to Alt+4): a click goes on to the
+                // next one, a right click picks one. Lit outside the first voice.
+                Tool {
+                    id: voiceTool
 
-            AppMenu {
-                id: voiceMenu
+                    readonly property int voice: root.document.caretVoice
 
-                VoiceItem {
-                    voice: 1
-                }
-                VoiceItem {
-                    voice: 2
-                }
-                VoiceItem {
-                    voice: 3
-                }
-                VoiceItem {
-                    voice: 4
+                    tip: qsTr("Voice %1 (%2 to %3); a right click picks one").arg(voice)
+                         .arg(KeyNames.native("Alt+1")).arg(KeyNames.native("Alt+4"))
+                    lit: voice > 1
+                    onClicked: root.document.setCaretVoice(voice % 4 + 1)
+                    onPressAndHold: voiceMenu.popup(voiceTool, 0, voiceTool.height + 6)
+
+                    contentItem: Item {
+                        Label {
+                            anchors.centerIn: parent
+                            text: qsTr("V%1").arg(voiceTool.voice)
+                            textFormat: Text.PlainText
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            font.pixelSize: Theme.fontSmall
+                            font.weight: Font.DemiBold
+                            color: voiceTool.voice > 1 ? Theme.accentInk : root.ink
+                        }
+                        Icon {
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            anchors.rightMargin: 2
+                            anchors.bottomMargin: 2
+                            width: 8
+                            height: 8
+                            lineWidth: 1.8
+                            path: Icons.chevronDown
+                            color: voiceTool.voice > 1 ? Theme.accentInk : Theme.inkSoft
+                        }
+                    }
+
+                    TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        onTapped: voiceMenu.popup(voiceTool, 0, voiceTool.height + 6)
+                    }
+
+                    AppMenu {
+                        id: voiceMenu
+
+                        VoiceItem {
+                            voice: 1
+                        }
+                        VoiceItem {
+                            voice: 2
+                        }
+                        VoiceItem {
+                            voice: 3
+                        }
+                        VoiceItem {
+                            voice: 4
+                        }
+                    }
                 }
             }
         }
 
         Separator {}
 
-        IconTool {
-            objectName: "notesByClickTool"
-            tip: qsTr("Notes by click: a click on a staff of notation puts a note there, with Shift "
-                      + "it joins the chord")
-            keys: KeyMap.labels["edit.notesByClick"] ?? ""
-            path: Icons.notesByClick
-            lit: root.notesByClick
-            onClicked: root.notesByClickRequested()
-        }
-        Tool {
-            tip: qsTr("Insert a rest")
-            keys: KeyNames.native("Ins")
-            onClicked: root.editor.insertRest()
+        Row {
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 2
 
-            contentItem: MusicSymbol {
-                symbol: ""
-                size: 20
-                color: root.ink
+            IconTool {
+                objectName: "notesByClickTool"
+                tip: qsTr("Notes by click: a click on a staff of notation puts a note there, with Shift "
+                          + "it joins the chord")
+                keys: KeyMap.labels["edit.notesByClick"] ?? ""
+                path: Icons.notesByClick
+                lit: root.notesByClick
+                onClicked: root.notesByClickRequested()
             }
-        }
-        IconTool {
-            tip: qsTr("Delete the note (%1); the beat with %2").arg(KeyNames.native("Del"))
-                 .arg(KeyNames.native("Ctrl+Del"))
-            path: Icons.trash
-            onClicked: root.editor.deleteAtCaret()
+            Tool {
+                tip: qsTr("Insert a rest")
+                keys: KeyNames.native("Ins")
+                onClicked: root.editor.insertRest()
+
+                contentItem: MusicSymbol {
+                    symbol: ""
+                    size: 20
+                    color: root.ink
+                }
+            }
+            IconTool {
+                tip: qsTr("Delete the note (%1); the beat with %2").arg(KeyNames.native("Del"))
+                     .arg(KeyNames.native("Ctrl+Del"))
+                path: Icons.trash
+                onClicked: root.editor.deleteAtCaret()
+            }
         }
 
         Separator {}
 
-        IconTool {
-            tip: qsTr("Chord symbol")
-            keys: KeyMap.labels["edit.chord"] ?? ""
-            path: Icons.chord
-            marked: root.editor.caretChord.length > 0
-            onClicked: root.chordRequested()
-        }
-        IconTool {
-            tip: qsTr("Text")
-            keys: KeyMap.labels["edit.text"] ?? ""
-            path: Icons.text
-            marked: root.editor.caretText.length > 0
-            onClicked: root.textRequested()
-        }
-        IconTool {
-            tip: qsTr("Lyrics")
-            keys: KeyMap.labels["edit.lyrics"] ?? ""
-            path: Icons.lyrics
-            onClicked: root.lyricsRequested()
-        }
-        IconTool {
-            tip: qsTr("Measure: signatures, insert, delete")
-            keys: KeyMap.labels["edit.measure"] ?? ""
-            path: Icons.measure
-            onClicked: root.measureRequested()
+        Row {
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 2
+
+            IconTool {
+                tip: qsTr("Chord symbol")
+                keys: KeyMap.labels["edit.chord"] ?? ""
+                path: Icons.chord
+                marked: root.editor.caretChord.length > 0
+                onClicked: root.chordRequested()
+            }
+            IconTool {
+                tip: qsTr("Text")
+                keys: KeyMap.labels["edit.text"] ?? ""
+                path: Icons.text
+                marked: root.editor.caretText.length > 0
+                onClicked: root.textRequested()
+            }
+            IconTool {
+                tip: qsTr("Lyrics")
+                keys: KeyMap.labels["edit.lyrics"] ?? ""
+                path: Icons.lyrics
+                onClicked: root.lyricsRequested()
+            }
+            IconTool {
+                tip: qsTr("Measure: signatures, insert, delete")
+                keys: KeyMap.labels["edit.measure"] ?? ""
+                path: Icons.measure
+                onClicked: root.measureRequested()
+            }
         }
     }
 }

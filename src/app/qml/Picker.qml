@@ -11,6 +11,8 @@ ComboBox {
     /// Whether a click takes the keyboard: off where it must stay with the
     /// score. Tab reaches the picker either way (ADR-0235).
     property bool takesFocus: true
+    /// Paint a surface fill at rest so toolbar pickers read clearly as inputs.
+    property bool filled: false
     /// A colour for each choice, drawn as a dot before it; none by default,
     /// and none for a choice whose colour is transparent.
     property var swatches: []
@@ -35,7 +37,9 @@ ComboBox {
 
     background: Rectangle {
         radius: Theme.radiusSmall
-        color: root.down || root.popup.visible ? Theme.pressed : root.hovered ? Theme.hover : "transparent"
+        color: root.down || root.popup.visible ? Theme.pressed
+                                               : root.hovered ? Theme.hover
+                                               : root.filled ? Theme.surface : "transparent"
         border.width: root.visualFocus ? 2 : 1
         border.color: root.visualFocus ? Theme.accentInk : Theme.line
     }

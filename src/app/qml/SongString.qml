@@ -47,7 +47,7 @@ Item {
 
     readonly property real span: Math.max(0.001, duration)
     /// Room at both ends, so that the marker never leaves the window.
-    readonly property real inset: 14
+    readonly property real inset: 16
     readonly property real reach: Math.max(1, width - 2 * inset)
     /// The middle of the string, from the top of this item.
     readonly property real lineY: height / 2
@@ -88,7 +88,7 @@ Item {
         return name;
     }
 
-    implicitHeight: 16
+    implicitHeight: 14
     // Tab reaches it (ADR-0235).
     activeFocusOnTab: true
     Accessible.role: Accessible.Slider

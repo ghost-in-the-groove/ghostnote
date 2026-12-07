@@ -189,6 +189,10 @@
         <translation>Abrir una partitura</translation>
     </message>
     <message>
+        <source>Find…</source>
+        <translation>Buscar…</translation>
+    </message>
+    <message>
         <source>Save</source>
         <translation>Guardar</translation>
     </message>
@@ -2280,6 +2284,10 @@
     <message>
         <source>Playback speed</source>
         <translation>Velocidad de reproducción</translation>
+    </message>
+    <message>
+        <source>Playback speed (Speed trainer active)</source>
+        <translation>Velocidad de reproducción (Entrenador de velocidad activo)</translation>
     </message>
     <message>
         <source>%1 %</source>

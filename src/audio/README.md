@@ -167,10 +167,13 @@ Four targets with different rules:
   handover and the sounds kept;
 - `OutputDevice`, the interface of the device the transport plays through
   (open a device by `OutputDeviceChoice`, list the outputs, its sample rate,
-  the source it plays, the test tone) and the threads it may be used from
+  the source it plays, the test tone, and block budget timing via
+  `blockTiming()` / `resetBlockTiming()`) and the threads it may be used from
   (ADR-0122, ADR-0126). `SystemAudio` is the one that plays through the sound
-  card. Only the callback that finishes the current test-tone generation can
-  report it ended (ADR-0294). The app tests play through a device of their own.
+  card and times each active callback block with `BlockTimer` against the
+  device's frame budget (`blockSize / sampleRate`). Only the callback that
+  finishes the current test-tone generation can report it ended (ADR-0294).
+  The app tests play through a device of their own.
 - the tone generator, fade envelope and the WAV writers (whole buffers, or
   block by block with `WavFileWriter`; 16 or 24 bits, with TPDF dither or
   without, or 32-bit floats, ADR-0210, and `PcmQuantizer`, which rounds
@@ -223,7 +226,7 @@ comes from vcpkg.
 Code that runs inside the audio callback (`ToneGenerator`, `fadeGain`,
 `Synth` and every `TrackSound` after construction, `Player::render()`,
 `PitchDetector::detect()`,
-`SampleRing::write()`, the callbacks in
+`SampleRing::write()`, `BlockTimer::record()`, the callbacks in
 `system_audio.cpp` and `microphone_input.cpp`) must not allocate, lock, log, throw or do I/O.
 Exchange data with the audio thread through atomics or lock-free queues only.
 

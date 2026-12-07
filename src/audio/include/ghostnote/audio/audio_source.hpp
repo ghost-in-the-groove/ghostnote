@@ -19,6 +19,10 @@ public:
 
     /// Writes the next frames to `left` and `right`, which have the same size.
     virtual void render(std::span<float> left, std::span<float> right) noexcept = 0;
+
+    /// True when the last render() did active work (playing or ringing out)
+    /// rather than filling idle silence.
+    [[nodiscard]] virtual bool wasActive() const noexcept { return true; }
 };
 
 } // namespace ghostnote::audio

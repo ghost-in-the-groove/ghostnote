@@ -30,6 +30,10 @@ START = ("start: main 41.2 ms, application 120.5 ms, engine 160.0 ms, loaded 512
          "first frame 690.4 ms (from the process)\n"
          "start: sound restored 830.1 ms (from the process)\n")
 
+AUDIO_BLOCKS = ("audio-blocks: 3750 blocks @ 48000 Hz, 128 frames (budget 2666.7 us): "
+                "median 142.3 us (5.3 %), 99th percentile 410.8 us (15.4 %), "
+                "worst 980.2 us (36.8 %), 2 overruns\n")
+
 
 def _mark(private: float, threads: int, handles: int) -> dict:
     return {"ws_mib": private + 10.0, "private_mib": private, "threads": threads,
@@ -95,6 +99,48 @@ class StartLines(unittest.TestCase):
 
     def test_no_start_line_gives_nothing(self) -> None:
         self.assertIsNone(usage.parse_start(HELD))
+
+
+class AudioBlockLines(unittest.TestCase):
+    def test_audio_blocks_line_is_parsed(self) -> None:
+        parsed = usage.parse_audio_blocks("hold: 10 s\r\n" + AUDIO_BLOCKS.replace("\n", "\r\n"))
+        self.assertEqual(parsed, {
+            "count": 3750,
+            "sample_rate_hz": 48000.0,
+            "block_size": 128,
+            "budget_us": 2666.7,
+            "median_us": 142.3,
+            "median_percent": 5.3,
+            "p99_us": 410.8,
+            "p99_percent": 15.4,
+            "worst_us": 980.2,
+            "worst_percent": 36.8,
+            "overruns": 2,
+        })
+
+    def test_no_audio_blocks_line_gives_nothing(self) -> None:
+        self.assertIsNone(usage.parse_audio_blocks(HELD))
+
+    def test_scenarios_include_audio_blocks_only_when_present(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            with_audio = _fake_python(root / "with_audio.py", f"print({AUDIO_BLOCKS.strip()!r})\n")
+            without_audio = _fake_python(root / "without_audio.py", "print('ok')\n")
+            results = usage.run_scenarios([
+                usage.Scenario("play", with_audio),
+                usage.Scenario("idle", without_audio),
+            ], runs=1, env={})
+            self.assertEqual(results[0]["audio_blocks_count"], 3750)
+            self.assertEqual(results[0]["audio_blocks_budget_us"], 2666.7)
+            self.assertEqual(results[0]["audio_blocks_median_us"], 142.3)
+            self.assertEqual(results[0]["audio_blocks_p99_us"], 410.8)
+            self.assertEqual(results[0]["audio_blocks_worst_us"], 980.2)
+            self.assertEqual(results[0]["audio_blocks_overruns"], 2)
+            self.assertNotIn("audio_blocks_count", results[1])
+            report = usage.markdown(results)
+            self.assertIn("| Audio blocks | Device | Budget us | Blocks | Overruns |", report)
+            self.assertIn("| play | 48000 Hz, 128 frames | 2666.7 | 3750 | 2 | "
+                          "142.3, 410.8, 980.2 | 5.3 %, 15.4 %, 36.8 % |", report)
 
 
 @unittest.skipUnless(usage.can_start_cold(), "a copy is left out of the file cache on Windows "
@@ -235,6 +281,7 @@ class Tables(unittest.TestCase):
         self.assertIn("| app: cycles | cycle 2 closed | 131.0 | 141.0 | 22 | 320 | 40 | 30 |", text)
         self.assertIn("compare within one system only", text)
         self.assertIn("one core as 100 %", text)
+        self.assertNotIn("| Audio blocks |", text)
 
 
 def _fake_python(script_path: Path, body: str) -> list[str]:

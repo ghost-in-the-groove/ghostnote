@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "startup.hpp"
 
+#include <ghostnote/audio/block_timer.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/instrument.hpp>
@@ -3460,6 +3461,13 @@ void Startup::tick() {
                      .arg(score_->pageCount())
                      .arg(ScorePage::paintCount())
                      .arg(layouts_);
+    }
+    if (const auto* audio = window_ != nullptr ? window_->findChild<AudioController*>() : nullptr;
+        audio != nullptr) {
+        if (const audio::BlockTiming timing = audio->blockTiming(); timing.count > 0) {
+            std::printf("%s\n", audio::formatBlockTiming(timing).c_str());
+            std::fflush(stdout);
+        }
     }
     finish(true, detail);
     if (score_ != nullptr) {

@@ -30,7 +30,8 @@ ghostnote_target_warnings(ghostnote_check_measure_faults)
 add_test(NAME core.measure_edits_are_atomic COMMAND ghostnote_check_measure_faults)
 
 ghostnote_add_unit_tests(audio
-  SOURCES audio/test_audio_export.cpp audio/test_offline_renderer.cpp audio/test_player.cpp audio/test_sequence.cpp
+  SOURCES audio/test_audio_export.cpp audio/test_block_timer.cpp audio/test_offline_renderer.cpp
+          audio/test_player.cpp audio/test_sequence.cpp
           audio/test_synth.cpp audio/test_tone_generator.cpp
           audio/test_wav_reader.cpp audio/test_wav_writer.cpp audio/test_pitch_detector.cpp
           audio/test_tuner.cpp audio/test_sound_bank.cpp audio/test_sound_font.cpp
@@ -79,7 +80,8 @@ target_compile_definitions(ghostnote_notation_tests PRIVATE GHOSTNOTE_FONT_DIR="
 
 # The steps of `ghostnote-cli edit` against a song, without the executable; the
 # compact notation read back on the corpus files (ADR-0231).
-ghostnote_add_unit_tests(cli LIBRARIES ghostnote_cli_steps ghostnote_cli_json ghostnote::io)
+ghostnote_add_unit_tests(cli LIBRARIES ghostnote_cli_steps ghostnote_cli_json ghostnote::io ghostnote::audio)
+target_sources(ghostnote_cli_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/cli/src/play_report.cpp")
 # lock-breaks lays the song out with the music font.
 target_compile_definitions(ghostnote_cli_tests PRIVATE GHOSTNOTE_CORPUS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/corpus"
   GHOSTNOTE_FONT_DIR="${GHOSTNOTE_FONT_DIR}")

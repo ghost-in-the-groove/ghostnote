@@ -773,6 +773,14 @@ _KEYS = re.compile(rf"^keys: (\d+) typed, (\d+) shown; to the frame: {_SPREAD}; 
 _NONE_SHOWN = re.compile(r"^keys: (\d+) typed, 0 shown\r?$", re.MULTILINE)
 _KEY_TIMES = ("frame_median_ms", "frame_p95_ms", "frame_worst_ms", "layout_median_ms",
               "layout_p95_ms", "layout_worst_ms")
+_AUDIO_BLOCKS = re.compile(
+    r"^audio-blocks: (\d+) blocks @ ([0-9.]+) Hz, (\d+) frames \(budget ([0-9.]+) us\): "
+    r"median ([0-9.]+) us \(([0-9.]+) %\), "
+    r"99th percentile ([0-9.]+) us \(([0-9.]+) %\), "
+    r"worst ([0-9.]+) us \(([0-9.]+) %\), "
+    r"(\d+) overruns\r?$",
+    re.MULTILINE,
+)
 
 
 def parse_held(output: str) -> dict | None:
@@ -797,6 +805,29 @@ def parse_keys(output: str) -> dict | None:
         return {"typed": int(none[1]), "shown": 0, **dict.fromkeys(_KEY_TIMES)}
     values = [float(v) for v in found.groups()[2:]]
     return {"typed": int(found[1]), "shown": int(found[2]), **dict(zip(_KEY_TIMES, values))}
+
+
+def parse_audio_blocks(output: str) -> dict | None:
+    """The `audio-blocks:` line printed by `ghostnote-cli play` and the app:
+    block count, device sample rate and block size, budget, median, 99th
+    percentile and worst block duration in microseconds (and % of budget), and
+    overruns."""
+    found = _AUDIO_BLOCKS.search(output)
+    if found is None:
+        return None
+    return {
+        "count": int(found[1]),
+        "sample_rate_hz": float(found[2]),
+        "block_size": int(found[3]),
+        "budget_us": float(found[4]),
+        "median_us": float(found[5]),
+        "median_percent": float(found[6]),
+        "p99_us": float(found[7]),
+        "p99_percent": float(found[8]),
+        "worst_us": float(found[9]),
+        "worst_percent": float(found[10]),
+        "overruns": int(found[11]),
+    }
 
 
 _START = re.compile(r"^start: (.*) \(from (the process|main)\)\s*$", re.MULTILINE)
@@ -1149,6 +1180,10 @@ def run_scenarios(scenarios: list[Scenario], runs: int, env: dict[str, str], *,
         if keys:
             for key in keys[0]:
                 row[f"keys_{key}"] = _median([k[key] for k in keys])
+        audio_blocks = [b for b in (parse_audio_blocks(r.output) for r in all_runs) if b is not None]
+        if audio_blocks:
+            for key in audio_blocks[0]:
+                row[f"audio_blocks_{key}"] = _median([b[key] for b in audio_blocks])
         if any(r.marks for r in all_runs):
             row["marks"] = merge_marks([r.marks for r in all_runs])
             row["cycle_growth"] = cycle_growth(row["marks"])
@@ -1201,6 +1236,16 @@ def _line(row: dict) -> str:
         text += (f"; {row['keys_shown']:g} of {row['keys_typed']:g} notes shown, to the frame "
                  f"{_fmt(row['keys_frame_median_ms'])} / {_fmt(row['keys_frame_p95_ms'])} / "
                  f"{_fmt(row['keys_frame_worst_ms'])} ms (median / 95th / worst)")
+    if "audio_blocks_count" in row:
+        text += (f"; audio blocks ({_count(row['audio_blocks_count'])} @ "
+                 f"{_count(row['audio_blocks_sample_rate_hz'])} Hz, "
+                 f"{_count(row['audio_blocks_block_size'])} frames, "
+                 f"budget {_fmt(row['audio_blocks_budget_us'])} us): "
+                 f"{_fmt(row['audio_blocks_median_us'])} / "
+                 f"{_fmt(row['audio_blocks_p99_us'])} / "
+                 f"{_fmt(row['audio_blocks_worst_us'])} us "
+                 f"(median / 99th / worst, {_fmt(row['audio_blocks_worst_percent'])} % max), "
+                 f"{_count(row['audio_blocks_overruns'])} overruns")
     if row.get("cycle_growth"):
         growth = row["cycle_growth"]
         text += (f"; from {growth['from']} to {growth['to']}: "
@@ -1271,6 +1316,22 @@ def markdown(results: list[dict], *, system: str | None = None) -> str:
             f"{_fmt(r['keys_frame_worst_ms'])} | {_fmt(r['keys_layout_median_ms'])}, "
             f"{_fmt(r['keys_layout_p95_ms'])}, {_fmt(r['keys_layout_worst_ms'])} |\n"
             for r in typing)
+    audio_blocks = [r for r in passing if "audio_blocks_count" in r]
+    if audio_blocks:
+        text += ("\n| Audio blocks | Device | Budget us | Blocks | Overruns | "
+                 "Block time us: median, 99th percentile, worst | % of budget |\n"
+                 "|---|---|---|---|---|---|---|\n")
+        text += "".join(
+            f"| {r['name']} | {_count(r['audio_blocks_sample_rate_hz'])} Hz, "
+            f"{_count(r['audio_blocks_block_size'])} frames | "
+            f"{_fmt(r['audio_blocks_budget_us'])} | {_count(r['audio_blocks_count'])} | "
+            f"{_count(r['audio_blocks_overruns'])} | "
+            f"{_fmt(r['audio_blocks_median_us'])}, {_fmt(r['audio_blocks_p99_us'])}, "
+            f"{_fmt(r['audio_blocks_worst_us'])} | "
+            f"{_fmt(r['audio_blocks_median_percent'])} %, "
+            f"{_fmt(r['audio_blocks_p99_percent'])} %, "
+            f"{_fmt(r['audio_blocks_worst_percent'])} % |\n"
+            for r in audio_blocks)
     cycled = [r for r in passing if r.get("marks")]
     if cycled:
         text += (f"\n| Cycles | At | {defs['private_mib']['label']} | {defs['ws_mib']['label']} | "

@@ -26,6 +26,26 @@ QString fromStd(const std::string& text) {
     return QString::fromStdString(text);
 }
 
+QUrl safeGitHubUrl(const std::string& text) {
+    if (text.empty()) {
+        return {};
+    }
+    const QUrl url(fromStd(text));
+    if (!url.isValid() || url.scheme() != QLatin1StringView("https") ||
+        url.host() != QLatin1StringView("github.com") || !url.userInfo().isEmpty()) {
+        return {};
+    }
+    const QString expectedPrefix =
+        QStringLiteral("/") +
+        QString::fromUtf8(update::kRepository.data(),
+                          static_cast<qsizetype>(update::kRepository.size())) +
+        QStringLiteral("/");
+    if (!url.path().startsWith(expectedPrefix)) {
+        return {};
+    }
+    return url;
+}
+
 std::unique_ptr<QSettings> settingsIn(const QString& file) {
     return file.isEmpty() ? std::make_unique<QSettings>()
                           : std::make_unique<QSettings>(file, QSettings::IniFormat);
@@ -118,11 +138,11 @@ QString Updates::date() const {
 }
 
 QUrl Updates::page() const {
-    return QUrl(fromStd(found_.page));
+    return safeGitHubUrl(found_.page);
 }
 
 QUrl Updates::download() const {
-    return QUrl(fromStd(found_.download));
+    return safeGitHubUrl(found_.download);
 }
 
 void Updates::check() {

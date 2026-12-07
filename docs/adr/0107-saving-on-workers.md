@@ -55,3 +55,7 @@ closing the window or opening another file, must wait for it to end.
 - Exporting MusicXML and MIDI still runs on the interface thread. Both are
   quick next to PDF; they can move to the export queue the same way when they
   show.
+
+The window associates a deferred close with the document that owns the save.
+A completion settles that document's request while its tab is in the
+background as well. A Save As dialog keeps the document it was opened for.

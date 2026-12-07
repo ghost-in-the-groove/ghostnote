@@ -433,7 +433,7 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
   - [x] In the app: rendered on a worker, the window going on, its progress
         shown and stoppable (`renderInto` already asks after each block):
         File > Export as audio…, the status bar showing how far it got with
-        a button that stops it, no file left when stopped; the call holds
+        a button that stops it before publication; the call holds
         the interface thread for 0.02 ms (ADR-0250)
   - [x] WAV in 16 and 24 bits, with TPDF dither from a fixed seed
         (`--no-dither` to leave it out), and 32-bit float: `--format`
@@ -530,6 +530,8 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
       (Brazil), Russian, Japanese, Simplified Chinese and Korean, each
       musical term checked against the words Guitar Pro, MuseScore and Dorico
       use in that language, so players find the names they already know
+- [x] A tab waiting to close follows its own save even when another tab is shown
+      (ADR-0107)
 - [x] Unsaved changes kept through a crash: a copy written a few seconds after
       each change, offered back at the next start (ADR-0106)
   - [x] Recovery claims survive tab changes, a failed recovery stays on offer,
@@ -1296,7 +1298,7 @@ section 6).
         `SECURITY.md` (SEC-15, ADR-0281)
 - [x] FluidSynth's overlay on 2.6.3, refusing SF3 samples that are not Ogg,
       with a check that says when it falls behind vcpkg's port (SEC-13)
-- [ ] The update dialog's links built, not taken: the release page from the
+- [x] The update dialog's links built, not taken: the release page from the
       repository and the version, the commit checked, the builds of `main`
       limited to pushes (SEC-18)
 - [ ] Before 1.0: the packages signed on Windows and macOS, or why not said

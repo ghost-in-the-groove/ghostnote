@@ -169,6 +169,7 @@ class ScoreDocument : public QObject {
     Q_PROPERTY(bool savesInPlace READ savesInPlace NOTIFY sourceChanged)
     Q_PROPERTY(bool saving READ saving NOTIFY savingChanged)
     Q_PROPERTY(bool audioExporting READ audioExporting NOTIFY audioExportChanged)
+    Q_PROPERTY(bool audioExportCanStop READ audioExportCanStop NOTIFY audioExportChanged)
     Q_PROPERTY(double audioExportProgress READ audioExportProgress NOTIFY audioExportChanged)
     Q_PROPERTY(QString audioExportName READ audioExportName NOTIFY audioExportChanged)
     /// Where the song is copied while it has unsaved changes (ADR-0106); no
@@ -778,6 +779,7 @@ public:
     /// Whether an audio export is being rendered or waits to be.
     [[nodiscard]] bool audioExporting() const noexcept { return audioExport_ != nullptr; }
     /// How far the audio export got, from 0 to 1; 0 when none is rendered.
+    [[nodiscard]] bool audioExportCanStop() const noexcept;
     [[nodiscard]] double audioExportProgress() const noexcept;
     /// The name of the file the audio export writes, without its folder.
     [[nodiscard]] QString audioExportName() const { return audioExportName_; }
@@ -1212,10 +1214,11 @@ private:
     /// The audio export rendered or waiting, shared with its worker; null
     /// when there is none.
     std::shared_ptr<AudioExportProgress> audioExport_;
-    QString audioExportName_;       ///< audioExportName()
-    double audioExportShown_ = 0.0; ///< the progress last told
-    QTimer audioExportTimer_;       ///< reads its progress while it renders
-    double viewCentre_ = -1.0;      ///< viewCentre()
+    QString audioExportName_; ///< audioExportName()
+    double audioExportShown_ = 0.0;
+    bool audioExportStopShown_ = false; ///< the progress last told
+    QTimer audioExportTimer_;           ///< reads its progress while it renders
+    double viewCentre_ = -1.0;          ///< viewCentre()
     /// Saves run here, one at a time and in order; exports (PDF, MusicXML,
     /// MIDI, audio), one at a time, in the other. Destroyed with the document
     /// after the jobs left in them, an audio export stopped first.

@@ -18,6 +18,8 @@ MenuItem {
     property bool chosen: false
     /// Optional line icon drawn in the left indicator gutter when not checked.
     property string iconPath
+    /// Render iconPath as a solid filled shape when not checked.
+    property bool iconSolid: false
     /// Whether it is in its menu now. Hide an item with this, not with
     /// `visible`: the command palette lists the menus' items while they are
     /// closed, when every item reads as not visible (ADR-0135).
@@ -50,6 +52,7 @@ MenuItem {
         sourceComponent: Icon {
             path: active && (root.chosen || (root.checkable && root.checked)) ? Icons.check
                                                                               : root.iconPath
+            solid: !(active && (root.chosen || (root.checkable && root.checked))) && root.iconSolid
             lineWidth: root.chosen || (root.checkable && root.checked) ? 2.2 : 1.7
             color: root.chosen || (root.checkable && root.checked) ? Theme.accentInk : Theme.inkSoft
             opacity: root.enabled ? 1.0 : 0.38

@@ -144,7 +144,7 @@ Rectangle {
                 visible: trackName.text.length > 0
                 width: 16
                 height: 16
-                lineWidth: 1.7
+                solid: true
                 path: {
                     const tracks = root.document ? root.document.tracks : [];
                     const caret = root.document ? root.document.caretTrack : -1;

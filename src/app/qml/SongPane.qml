@@ -674,7 +674,7 @@ Rectangle {
                                     anchors.centerIn: parent
                                     width: 18
                                     height: 18
-                                    lineWidth: 1.7
+                                    solid: true
                                     path: Icons.instrument(row.modelData.icon ?? "")
                                     color: row.hue
                                 }
@@ -934,6 +934,7 @@ Rectangle {
 
                                     text: modelData.name
                                     iconPath: Icons.instrument(modelData.icon ?? "")
+                                    iconSolid: true
                                     onTriggered: root.document.addTrack(modelData.id)
                                 }
                                 onObjectAdded: (index, object) => guitarMenu.insertItem(index, object)
@@ -953,6 +954,7 @@ Rectangle {
 
                                     text: modelData.name
                                     iconPath: Icons.instrument(modelData.icon ?? "")
+                                    iconSolid: true
                                     onTriggered: root.document.addTrack(modelData.id)
                                 }
                                 onObjectAdded: (index, object) => bassMenu.insertItem(index, object)
@@ -969,6 +971,7 @@ Rectangle {
 
                                 text: modelData.name
                                 iconPath: Icons.instrument(modelData.icon ?? "")
+                                iconSolid: true
                                 onTriggered: root.document.addTrack(modelData.id)
                             }
                             // After the two submenus and the separator.

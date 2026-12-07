@@ -18,6 +18,8 @@ ComboBox {
     property var swatches: []
     /// Optional icon path for each choice, replacing the dot when non-empty.
     property var icons: []
+    /// Render icons as solid filled paths with no stroke.
+    property bool iconSolid: false
 
     function swatch(index: int): color {
         return index >= 0 && index < swatches.length ? swatches[index] : "transparent";
@@ -67,6 +69,7 @@ ComboBox {
                 width: 16
                 height: 16
                 lineWidth: 1.7
+                solid: root.iconSolid
                 path: root.iconPath(root.currentIndex)
                 color: root.swatch(root.currentIndex).a > 0 ? root.swatch(root.currentIndex)
                                                             : Theme.inkSoft
@@ -136,6 +139,7 @@ ComboBox {
                     width: 16
                     height: 16
                     lineWidth: 1.7
+                    solid: root.iconSolid
                     path: root.iconPath(option.index)
                     color: root.swatch(option.index).a > 0 ? root.swatch(option.index)
                                                            : Theme.inkSoft

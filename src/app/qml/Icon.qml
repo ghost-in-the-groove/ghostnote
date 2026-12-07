@@ -13,6 +13,8 @@ Item {
     property real lineWidth: 1.8
     /// Fill the shape with the colour too (play and pause symbols).
     property bool filled: false
+    /// Solid fill with no stroke (e.g. filled Track Icons).
+    property bool solid: false
 
     implicitWidth: Theme.icon
     implicitHeight: Theme.icon
@@ -25,9 +27,10 @@ Item {
         preferredRendererType: Shape.CurveRenderer
 
         ShapePath {
-            strokeColor: root.color
-            strokeWidth: root.lineWidth
-            fillColor: root.filled ? root.color : "transparent"
+            strokeColor: root.solid ? "transparent" : root.color
+            strokeWidth: root.solid ? 0 : root.lineWidth
+            fillColor: (root.solid || root.filled) ? root.color : "transparent"
+            fillRule: ShapePath.OddEvenFill
             capStyle: ShapePath.RoundCap
             joinStyle: ShapePath.RoundJoin
 

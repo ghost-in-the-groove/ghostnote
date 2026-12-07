@@ -2528,6 +2528,7 @@ ApplicationWindow {
                     // Each track in its hue and instrument icon, as in the song panel.
                     swatches: ["transparent"].concat(score.trackNames.map((name, index) => Theme.trackHue(index)))
                     icons: [""].concat(score.tracks.map(track => Icons.instrument(track.icon ?? "")))
+                    iconSolid: true
                     onActivated: index => score.track = index - 1
                     // Set after the model has been replaced: a new model resets
                     // the index, which would undo a binding.

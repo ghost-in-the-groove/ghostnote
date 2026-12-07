@@ -26,9 +26,17 @@
 #include <vector>
 
 #if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <process.h>
+#include <windows.h>
 #else
+#include <fcntl.h>
+#include <sys/file.h>
 #include <unistd.h>
+
+#include <cerrno>
 #endif
 
 namespace ghostnote::audio {
@@ -46,12 +54,16 @@ public:
     BlockWriter& operator=(const BlockWriter&) = delete;
     BlockWriter(BlockWriter&&) = delete;
     BlockWriter& operator=(BlockWriter&&) = delete;
-    ~BlockWriter() { (void)close(); }
+    ~BlockWriter() { stop(); }
 
     // Waits until the block before is written, then hands `samples` over: the
     // error of a block before, if one could not be written.
     [[nodiscard]] std::expected<void, std::string> write(std::span<const float> samples) {
         written_.acquire();
+        if (failure_) {
+            written_.release();
+            std::rethrow_exception(failure_);
+        }
         if (!result_) {
             written_.release();
             return result_;
@@ -63,23 +75,34 @@ public:
 
     // Waits until the last block is written and lets the thread go.
     [[nodiscard]] std::expected<void, std::string> close() {
+        stop();
+        if (failure_) {
+            std::rethrow_exception(failure_);
+        }
+        return result_;
+    }
+
+private:
+    void stop() noexcept {
         if (thread_.joinable()) {
             written_.acquire();
             stopping_ = true;
             handed_.release();
             thread_.join();
         }
-        return result_;
     }
 
-private:
-    void run() {
+    void run() noexcept {
         for (;;) {
             handed_.acquire();
             if (stopping_) {
                 return;
             }
-            result_ = sink_.write(samples_);
+            try {
+                result_ = sink_.write(samples_);
+            } catch (...) {
+                failure_ = std::current_exception();
+            }
             written_.release();
         }
     }
@@ -89,6 +112,7 @@ private:
     std::binary_semaphore written_{1}; // the block before is written
     std::span<const float> samples_;
     std::expected<void, std::string> result_;
+    std::exception_ptr failure_;
     bool stopping_ = false;
     std::thread thread_; // last: started once the rest is made
 };
@@ -197,6 +221,195 @@ void removeQuietly(const std::filesystem::path& path) {
     std::filesystem::remove(path, ignored);
 }
 
+// Only publication is serialized. Encoders can spend minutes working in
+// parallel, even when their destinations overlap.
+class PublicationLock {
+public:
+    PublicationLock() {
+        using namespace std::chrono_literals;
+#if defined(_WIN32)
+        mutex_ = CreateMutexW(nullptr, FALSE, L"Local\\GhostnoteAudioPublication");
+        if (mutex_ == nullptr) {
+            error_ = {static_cast<int>(GetLastError()), std::system_category()};
+            return;
+        }
+        const DWORD wait = WaitForSingleObject(mutex_, 5000);
+        if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED) {
+            error_ = wait == WAIT_TIMEOUT ? std::make_error_code(std::errc::timed_out)
+                                          : std::error_code(static_cast<int>(GetLastError()),
+                                                            std::system_category());
+        }
+#else
+        // A per-user name in the system temporary directory stays common to
+        // app and CLI exports aimed at different or overlapping directories.
+        const std::string name =
+            "/tmp/ghostnote-audio-publication-" + std::to_string(::getuid()) + ".lock";
+        file_ = ::open(name.c_str(), O_CREAT | O_RDONLY | O_CLOEXEC | O_NOFOLLOW, 0600);
+        if (file_ < 0) {
+            error_ = {errno, std::generic_category()};
+            return;
+        }
+        const auto until = std::chrono::steady_clock::now() + 5s;
+        while (::flock(file_, LOCK_EX | LOCK_NB) != 0) {
+            if (errno != EWOULDBLOCK && errno != EINTR) {
+                error_ = {errno, std::generic_category()};
+                return;
+            }
+            if (std::chrono::steady_clock::now() >= until) {
+                error_ = std::make_error_code(std::errc::timed_out);
+                return;
+            }
+            std::this_thread::sleep_for(10ms);
+        }
+#endif
+    }
+
+    PublicationLock(const PublicationLock&) = delete;
+    PublicationLock& operator=(const PublicationLock&) = delete;
+    ~PublicationLock() {
+#if defined(_WIN32)
+        if (mutex_ != nullptr) {
+            if (!error_) {
+                ReleaseMutex(mutex_);
+            }
+            CloseHandle(mutex_);
+        }
+#else
+        if (file_ >= 0) {
+            ::close(file_);
+        }
+#endif
+    }
+
+    [[nodiscard]] std::error_code error() const noexcept { return error_; }
+
+private:
+#if defined(_WIN32)
+    HANDLE mutex_ = nullptr;
+#else
+    int file_ = -1;
+#endif
+    std::error_code error_;
+};
+
+std::expected<bool, std::string> publishFiles(std::span<const ExportFile> files,
+                                              std::span<const TemporaryPaths> temporaries,
+                                              ExportProgress& progress) {
+    const auto named = [](const ExportFile& file) {
+        return !file.path.empty();
+    };
+    const auto count = std::ranges::count_if(files, named);
+    if (count == 0) {
+        return progress.beginPublication();
+    }
+    const PublicationLock lock;
+    if (progress.stopRequested()) {
+        return false;
+    }
+    if (lock.error()) {
+        return std::unexpected("cannot reserve audio destinations: " + lock.error().message());
+    }
+    const auto couldNotWrite = [](const std::filesystem::path& path, std::error_code error) {
+        return std::unexpected("cannot write " + path.string() + ": " + error.message());
+    };
+    if (count == 1) {
+        if (!progress.beginPublication()) {
+            return false;
+        }
+        const auto at =
+            static_cast<std::size_t>(std::ranges::find_if(files, named) - files.begin());
+        if (const auto error = renameOver(temporaries[at].part, files[at].path)) {
+            return couldNotWrite(files[at].path, error);
+        }
+        return true;
+    }
+
+    struct Publication {
+        std::filesystem::path previous;
+        bool backedUp = false;
+        bool installed = false;
+    };
+    std::vector<Publication> entries(files.size());
+    // Allocate names before changing any destination. Backups are renames,
+    // so keeping an existing export costs no copy of its samples.
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+        if (named(files[i])) {
+            entries[i].previous = temporaries[i].part;
+            entries[i].previous.replace_extension(".previous");
+        }
+    }
+
+    if (!progress.beginPublication()) {
+        return false;
+    }
+    std::error_code error;
+    std::size_t i = 0;
+    for (; i < entries.size(); ++i) {
+        const auto& target = files[i].path;
+        if (target.empty()) {
+            continue;
+        }
+        Publication& entry = entries[i];
+        const auto status = std::filesystem::symlink_status(target, error);
+        if (error == std::errc::no_such_file_or_directory) {
+            error.clear();
+        }
+        if (error) {
+            break;
+        }
+        if (std::filesystem::is_directory(status)) {
+            error = std::make_error_code(std::errc::is_a_directory);
+            break;
+        }
+        if (std::filesystem::exists(status)) {
+            error = renameOver(target, entry.previous);
+            if (error) {
+                break;
+            }
+            entry.backedUp = true;
+        }
+        error = renameOver(temporaries[i].part, target);
+        if (error) {
+            break;
+        }
+        entry.installed = true;
+    }
+    if (!error) {
+        for (const Publication& entry : entries) {
+            if (entry.backedUp) {
+                removeQuietly(entry.previous);
+            }
+        }
+        return true;
+    }
+
+    auto blocked = entries.size();
+    std::error_code restoreError;
+    for (std::size_t end = i + 1; end > 0; --end) {
+        const std::size_t at = end - 1;
+        const Publication& entry = entries[at];
+        std::error_code failure;
+        if (entry.backedUp) {
+            failure = renameOver(entry.previous, files[at].path);
+        } else if (entry.installed) {
+            std::filesystem::remove(files[at].path, failure);
+        }
+        if (failure && !restoreError) {
+            blocked = at;
+            restoreError = failure;
+        }
+    }
+    auto failure = couldNotWrite(files[i].path, error);
+    if (restoreError) {
+        failure.error() +=
+            "; could not restore " + files[blocked].path.string() + ": " + restoreError.message();
+        if (entries[blocked].backedUp) {
+            failure.error() += " (previous file: " + entries[blocked].previous.string() + ")";
+        }
+    }
+    return failure;
+}
+
 // Reads the floats of `scratch` back a block at a time, scales them by `gain`
 // and writes them into `sink`, on a thread of its own as renderInto() does;
 // `keepGoing(frames)` is asked after each block with the frames written.
@@ -254,7 +467,6 @@ public:
     const std::filesystem::path& add(std::filesystem::path path) {
         return paths_.emplace_back(std::move(path));
     }
-    void forget(const std::filesystem::path& path) { std::erase(paths_, path); }
 
 private:
     std::vector<std::filesystem::path> paths_;
@@ -357,6 +569,24 @@ std::vector<ExportFile> exportFiles(const core::Song& song, const Sequence& sequ
     return files;
 }
 
+bool ExportProgress::requestStop() noexcept {
+    Phase expected = Phase::Rendering;
+    return phase_.compare_exchange_strong(expected, Phase::Stopped);
+}
+
+bool ExportProgress::stopRequested() const noexcept {
+    return phase_.load(std::memory_order_relaxed) == Phase::Stopped;
+}
+
+bool ExportProgress::canStop() const noexcept {
+    return phase_.load(std::memory_order_relaxed) == Phase::Rendering;
+}
+
+bool ExportProgress::beginPublication() noexcept {
+    Phase expected = Phase::Rendering;
+    return phase_.compare_exchange_strong(expected, Phase::Publishing);
+}
+
 double ExportProgress::fraction() const noexcept {
     const std::int64_t frames = total.load(std::memory_order_relaxed);
     if (frames <= 0) {
@@ -372,7 +602,7 @@ std::expected<bool, std::string> exportAudio(const core::Song& song, const Seque
                                              const Normalisation& normalisation,
                                              std::span<ExportFile> files, const SinkMaker& makeSink,
                                              ExportProgress& progress) {
-    if (progress.stop.load()) {
+    if (progress.stopRequested()) {
         return false;
     }
     const bool normalised = normalisation.kind != Normalisation::Kind::Off;
@@ -413,8 +643,7 @@ std::expected<bool, std::string> exportAudio(const core::Song& song, const Seque
         return [&progress, &abandoned, &last](std::int64_t position) {
             progress.done.fetch_add(position - last, std::memory_order_relaxed);
             last = position;
-            return !progress.stop.load(std::memory_order_relaxed) &&
-                   !abandoned.load(std::memory_order_relaxed);
+            return !progress.stopRequested() && !abandoned.load(std::memory_order_relaxed);
         };
     };
     // Encoders are opened one at a time: some keep tables of their own,
@@ -563,21 +792,12 @@ std::expected<bool, std::string> exportAudio(const core::Song& song, const Seque
                 rendered.gain = gain;
             }
         }
-        // Every file whole: each takes its name, over one already there.
-        for (std::size_t i = 0; i < files.size(); ++i) {
-            if (!files[i].path.empty()) {
-                const std::filesystem::path& part = temporaries[i].part;
-                if (const std::error_code error = renameOver(part, files[i].path)) {
-                    return std::unexpected("cannot write " + files[i].path.string() + ": " +
-                                           error.message());
-                }
-                made.forget(part);
-            }
-        }
+        return publishFiles(files, temporaries, progress);
     } catch (const std::exception& error) {
         return std::unexpected(std::string(error.what()));
+    } catch (...) {
+        return std::unexpected("audio export failed with an unknown exception");
     }
-    return true;
 }
 
 } // namespace ghostnote::audio

@@ -537,8 +537,10 @@ ScoreDocument::ScoreDocument(QObject* parent)
     audioExportTimer_.setInterval(200);
     connect(&audioExportTimer_, &QTimer::timeout, this, [this] {
         const double progress = audioExportProgress();
-        if (progress != audioExportShown_) {
+        const bool canStop = audioExportCanStop();
+        if (progress != audioExportShown_ || canStop != audioExportStopShown_) {
             audioExportShown_ = progress;
+            audioExportStopShown_ = canStop;
             emit audioExportChanged();
         }
     });
@@ -548,7 +550,7 @@ ScoreDocument::~ScoreDocument() {
     // The export queue waits for its jobs as it is destroyed: an audio export
     // stops after the second it is on instead of rendering to the end.
     if (audioExport_) {
-        audioExport_->stop.store(true);
+        audioExport_->requestStop();
     }
     if (recovery_) {
         recovery_->remove();
@@ -2933,6 +2935,7 @@ void ScoreDocument::exportAudio(const QUrl& file, std::shared_ptr<const audio::S
     audioExport_ = progress;
     audioExportName_ = QFileInfo(local).fileName();
     audioExportShown_ = 0.0;
+    audioExportStopShown_ = true;
     audioExportTimer_.start();
     emit audioExportChanged();
     // The song shown is shared with the worker, not copied, as for the other
@@ -3008,9 +3011,14 @@ void ScoreDocument::reportAudio(const QString& name, const WrittenAudio& written
 }
 
 void ScoreDocument::stopAudioExport() {
-    if (audioExport_) {
-        audioExport_->stop.store(true);
+    if (audioExport_ && audioExport_->requestStop()) {
+        audioExportStopShown_ = false;
+        emit audioExportChanged();
     }
+}
+
+bool ScoreDocument::audioExportCanStop() const noexcept {
+    return audioExport_ && audioExport_->canStop();
 }
 
 double ScoreDocument::audioExportProgress() const noexcept {

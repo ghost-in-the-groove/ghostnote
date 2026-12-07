@@ -146,7 +146,9 @@ if(TARGET ghostnote)
     "${PROJECT_SOURCE_DIR}/src/app/src/audio_file_export.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/src/pedal_controller.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/src/tuner_controller.cpp"
-    "${PROJECT_SOURCE_DIR}/src/app/src/start_times.cpp")
+    "${PROJECT_SOURCE_DIR}/src/app/src/start_times.cpp"
+    app/test_graphics_backend.cpp
+    "${PROJECT_SOURCE_DIR}/src/app/src/graphics_backend.cpp")
   set_target_properties(ghostnote_app_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(ghostnote_app_tests PRIVATE Qt6::Qml Qt6::Quick ghostnote::notation ghostnote::core
     ghostnote::audio_juce ghostnote::audio_fluid ghostnote::audio_sndfile)
@@ -294,7 +296,7 @@ if(TARGET ghostnote)
   # ended by Escape and the undo of the first, one each however many steps,
   # and two the hour the audio export is stopped in and its undo.
   set_tests_properties(app.smoke PROPERTIES
-    PASS_REGULAR_EXPRESSION "layout issues: 1 \\(measureTooWide in measure 2\\)[\r\n]+.*smoke-test: ok \\(1 pages, [0-9]+ painted, 36 layouts\\)")
+    PASS_REGULAR_EXPRESSION "layout issues: 1 \\(measureTooWide in measure 2\\)[\r\n]+.*smoke-test: ok \\(1 pages, [0-9]+ painted, 36 layouts\\)[\r\n]+graphics-backend: .+ \\(offscreen\\)")
   # A file's smoke test lays out once more for the note a click puts on a
   # staff of notation, which it undoes (ADR-0200).
   # Two more than quartet.gp4 lays out alone: the tuning fields follow a capo

@@ -13,6 +13,7 @@
 #include "accessible_controls.hpp"
 #include "audio_controller.hpp"
 #include "caret_editor.hpp"
+#include "graphics_backend.hpp"
 #include "key_map.hpp"
 #include "keyboard_guide.hpp"
 #include "lower_panel.hpp"
@@ -392,6 +393,24 @@ QString Startup::renderSignalHops() {
 void Startup::start() {
     if (options_.smokeTest) {
         QCoreApplication::instance()->installEventFilter(this);
+    }
+    if (window_ != nullptr) {
+        const auto recordGraphicsApi = [this] {
+            if (window_ == nullptr) {
+                return;
+            }
+            if (const QSGRendererInterface* iface = window_->rendererInterface();
+                iface != nullptr) {
+                if (const auto api = iface->graphicsApi(); api != QSGRendererInterface::Unknown) {
+                    graphicsApi_.store(api);
+                }
+            }
+        };
+        if (window_->isSceneGraphInitialized()) {
+            recordGraphicsApi();
+        }
+        connect(window_, &QQuickWindow::sceneGraphInitialized, this, recordGraphicsApi,
+                Qt::DirectConnection);
     }
     if (options_.lowerPanel) {
         setLowerPanel("open", true);
@@ -2320,6 +2339,7 @@ void Startup::queueLowerPanel() {
         double scoreHeight = 0.0;
         int rulerPaints = 0;
         int windowHeight = 0;
+        int minimumHeight = 0;
     };
     auto before = std::make_shared<Before>();
     const auto scoreView = [this] {
@@ -2331,6 +2351,7 @@ void Startup::queueLowerPanel() {
         }
         before->rulerPaints = TimeRuler::paints();
         before->windowHeight = window_->height();
+        before->minimumHeight = window_->minimumHeight();
         setLowerPanel("open", true);
         return true;
     });
@@ -2364,6 +2385,13 @@ void Startup::queueLowerPanel() {
         return true;
     });
     steps_.emplace_back([this, check, before] {
+        // The ruler (QQuickPaintedItem) paints on the next frame, which on
+        // real GPU backends (Direct3D 11, Metal, OpenGL) may land after the
+        // ScoreDocument layout wait returns.
+        if (TimeRuler::paints() <= before->rulerPaints) {
+            again_ = true;
+            return false;
+        }
         auto* lane = findItem(window_->contentItem(), QStringLiteral("lane_volume"));
         if ((lane == nullptr || !lane->isVisible() || lane->height() != 100.0) &&
             failure_.isEmpty()) {
@@ -2378,16 +2406,29 @@ void Startup::queueLowerPanel() {
         if (auto* lanes = window_->findChild<LowerLanes*>(QStringLiteral("laneSet"))) {
             lanes->show(QStringLiteral("volume"), false);
         }
+        // Main.qml sets minimumHeight: 480; real windowing platforms enforce it,
+        // so relax it briefly to verify the short-window rule.
+        window_->setMinimumHeight(360);
         window_->setHeight(360);
         return true;
     });
     steps_.emplace_back([this, check, before] {
+        if (window_->contentItem() == nullptr || window_->contentItem()->height() > 360.5) {
+            again_ = true;
+            return false;
+        }
         check(lowerPanel("open").toBool() && !lowerPanel("shown").toBool(),
               "it does not give way to the score in a short window");
+        window_->setMinimumHeight(before->minimumHeight);
         window_->setHeight(before->windowHeight);
         return true;
     });
-    steps_.emplace_back([this, check] {
+    steps_.emplace_back([this, check, before] {
+        if (window_->contentItem() == nullptr ||
+            window_->contentItem()->height() < static_cast<double>(before->windowHeight) - 0.5) {
+            again_ = true;
+            return false;
+        }
         check(lowerPanel("shown").toBool(), "it did not come back as the window grew");
         setLowerPanel("open", false);
         return true;
@@ -4555,6 +4596,10 @@ void Startup::finish(bool ok, const QString& detail) {
         }
     }
     reportSmokeTest(ok, outcome);
+    if (options_.checking() && window_ != nullptr) {
+        std::printf("%s\n", qPrintable(graphicsBackendLine(window_, graphicsApi_.load())));
+        std::fflush(stdout);
+    }
     // Which steps each layout followed, after the result the tests read: when
     // the count of layouts they expect is off on one platform, this says where.
     if (!layoutSteps_.isEmpty()) {

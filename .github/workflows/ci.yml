@@ -92,6 +92,34 @@ jobs:
         if: steps.changes.outputs.build == 'true'
         run: python scripts/ghostnote.py ci --preset ${{ matrix.preset }}
 
+      # Keep the CTest suite on QT_QPA_PLATFORM=offscreen, and run one smoke test
+      # per OS on its real display platform so Qt Quick's real graphics backend
+      # (Direct3D on Windows, Mesa OpenGL under Xvfb on Linux, Cocoa/Metal on
+      # macOS) is exercised too (LAB-11).
+      - name: Smoke test on real graphics backend
+        if: steps.changes.outputs.build == 'true'
+        shell: bash
+        env:
+          PRESET: ${{ matrix.preset }}
+        run: |
+          run_smoke() {
+            if [ "$RUNNER_OS" = "Windows" ]; then
+              QT_QPA_PLATFORM=windows python scripts/ghostnote.py app --preset "$PRESET" -- --smoke-test
+            elif [ "$RUNNER_OS" = "Linux" ]; then
+              xvfb-run -a env QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 python scripts/ghostnote.py app --preset "$PRESET" -- --smoke-test
+            else
+              QT_QPA_PLATFORM=cocoa python scripts/ghostnote.py app --preset "$PRESET" -- --smoke-test
+            fi
+          }
+          if ! out=$(run_smoke 2>&1); then
+            printf '%s\n' "$out"
+            exit 1
+          fi
+          out=${out//$'\r'/}
+          printf '%s\n' "$out"
+          grep -q '^smoke-test: ok' <<< "$out"
+          grep -Eq '^graphics-backend: .+ \((windows|xcb|wayland|cocoa)\)$' <<< "$out"
+
       - name: ccache statistics
         if: always() && steps.ci.outcome != 'skipped'
         run: ccache --show-stats

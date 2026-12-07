@@ -781,6 +781,7 @@ _AUDIO_BLOCKS = re.compile(
     r"(\d+) overruns\r?$",
     re.MULTILINE,
 )
+_GRAPHICS_BACKEND = re.compile(r"^graphics-backend: (.+?) \(([^()\r\n]+)\)\r?$", re.MULTILINE)
 
 
 def parse_held(output: str) -> dict | None:
@@ -827,6 +828,21 @@ def parse_audio_blocks(output: str) -> dict | None:
         "worst_us": float(found[9]),
         "worst_percent": float(found[10]),
         "overruns": int(found[11]),
+    }
+
+
+def parse_graphics_backend(output: str) -> dict[str, str] | None:
+    """The `graphics-backend:` line printed by the app: Qt Quick's graphics
+    API and QPA platform plugin."""
+    found = _GRAPHICS_BACKEND.search(output)
+    if found is None:
+        return None
+    api = found[1].strip()
+    platform_name = found[2].strip()
+    return {
+        "api": api,
+        "platform": platform_name,
+        "label": f"{api} ({platform_name})",
     }
 
 
@@ -1115,7 +1131,7 @@ def run_scenarios(scenarios: list[Scenario], runs: int, env: dict[str, str], *,
             elif file_mib is not None:
                 sizes_mib.append(file_mib)
             all_runs.append(run)
-            run_records.append({
+            record = {
                 "run": number + 1,
                 "status": "timed_out" if run.timed_out else ("failed" if reason else "passed"),
                 "ok": reason is None,
@@ -1129,7 +1145,13 @@ def run_scenarios(scenarios: list[Scenario], runs: int, env: dict[str, str], *,
                 "read_mib": run.read,
                 "written_mib": run.written,
                 "output_mib": file_mib,
-            })
+            }
+            graphics = parse_graphics_backend(run.output)
+            if graphics is not None:
+                record["graphics_backend"] = graphics["label"]
+                record["graphics_api"] = graphics["api"]
+                record["graphics_platform"] = graphics["platform"]
+            run_records.append(record)
 
         failed_records = [r for r in run_records if not r["ok"]]
         timed_out_count = sum(1 for r in run_records if r["timed_out"])
@@ -1149,6 +1171,15 @@ def run_scenarios(scenarios: list[Scenario], runs: int, env: dict[str, str], *,
             "failure_reasons": [r["reason"] for r in failed_records if r["reason"]],
             "run_results": run_records,
         }
+        graphics_runs = [g for g in (parse_graphics_backend(r.output) for r in all_runs)
+                         if g is not None]
+        if graphics_runs:
+            labels = list(dict.fromkeys(g["label"] for g in graphics_runs))
+            apis = list(dict.fromkeys(g["api"] for g in graphics_runs))
+            platforms = list(dict.fromkeys(g["platform"] for g in graphics_runs))
+            row["graphics_backend"] = ", ".join(labels)
+            row["graphics_api"] = ", ".join(apis)
+            row["graphics_platform"] = ", ".join(platforms)
         if failed:
             results.append(row)
             print(f"[usage] {_line(row)}", flush=True)
@@ -1246,6 +1277,8 @@ def _line(row: dict) -> str:
                  f"{_fmt(row['audio_blocks_worst_us'])} us "
                  f"(median / 99th / worst, {_fmt(row['audio_blocks_worst_percent'])} % max), "
                  f"{_count(row['audio_blocks_overruns'])} overruns")
+    if "graphics_backend" in row:
+        text += f"; graphics {row['graphics_backend']}"
     if row.get("cycle_growth"):
         growth = row["cycle_growth"]
         text += (f"; from {growth['from']} to {growth['to']}: "
@@ -1348,6 +1381,17 @@ def markdown(results: list[dict], *, system: str | None = None) -> str:
                          f"{_fmt(m['ws_mib'])} | {_count(m['threads'])} | "
                          f"{_count(m['handles'])} | {_count(m['gdi'])} | "
                          f"{_count(m['user'])} |\n")
+
+    graphics = [r for r in results if r.get("graphics_backend")]
+    if graphics:
+        backends = list(dict.fromkeys(r["graphics_backend"] for r in graphics))
+        text += f"\nGraphics backend: {', '.join(backends)}\n"
+        if len(backends) > 1:
+            text += "\n| Graphics | Backend | Platform |\n|---|---|---|\n"
+            text += "".join(
+                f"| {r['name']} | {r.get('graphics_api', r['graphics_backend'])} | "
+                f"{r.get('graphics_platform', '-')} |\n"
+                for r in graphics)
 
     missing_notes: dict[str, str] = {}
     for r in results:
@@ -1719,6 +1763,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[usage] no scenarios selected{detail}", file=sys.stderr)
             return 1
         report["results"] = run_scenarios(scenarios, args.runs, env, timeout=args.timeout)
+        graphics_backends = list(dict.fromkeys(
+            r["graphics_backend"] for r in report["results"] if r.get("graphics_backend")))
+        if graphics_backends:
+            report["graphics_backends"] = graphics_backends
+            report["graphics_backend"] = (
+                graphics_backends[0] if len(graphics_backends) == 1
+                else ", ".join(graphics_backends))
         report["sizes"] = sizes(bin_dir, stage, programs=programs)
     finally:
         if temporary is not None:

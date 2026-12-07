@@ -56,6 +56,8 @@ class NotesLaneView : public QQuickPaintedItem {
     Q_PROPERTY(QColor accent READ accent WRITE setAccent NOTIFY coloursChanged)
     Q_PROPERTY(QColor keyShade READ keyShade WRITE setKeyShade NOTIFY coloursChanged)
     Q_PROPERTY(QFont font READ font WRITE setFont NOTIFY coloursChanged)
+    Q_PROPERTY(bool dimInactiveVoices READ dimInactiveVoices WRITE setDimInactiveVoices NOTIFY
+                   dimInactiveVoicesChanged)
     Q_PROPERTY(int paints READ paints NOTIFY painted)
 
 public:
@@ -89,6 +91,8 @@ public:
     void setKeyShade(const QColor& colour);
     [[nodiscard]] QFont font() const { return font_; }
     void setFont(const QFont& font);
+    [[nodiscard]] bool dimInactiveVoices() const noexcept { return dimInactiveVoices_; }
+    void setDimInactiveVoices(bool dim);
     [[nodiscard]] static int paints();
 
     [[nodiscard]] const std::vector<PitchRow>& rows() const noexcept { return rows_; }
@@ -109,6 +113,7 @@ signals:
     void scrollRangeChanged();
     void rowsChanged();
     void coloursChanged();
+    void dimInactiveVoicesChanged();
     void painted();
 
 protected:
@@ -165,6 +170,7 @@ private:
     bool geometryDirty_ = true;
 
     bool hovering_ = false;
+    bool dimInactiveVoices_ = true;
     QPointF hoverPos_{};
     std::optional<std::size_t> hoveredIndex_;
 };

@@ -79,6 +79,7 @@ inline DisplayList restacked(std::span<const DisplayList> strips) {
         append(page.texts, moved.texts);
         append(page.curves, moved.curves);
         append(page.polygons, moved.polygons);
+        page.voiceMask |= moved.voiceMask;
         page.width = strip.width;
         top += strip.bottom;
     }

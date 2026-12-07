@@ -1821,4 +1821,61 @@ bool hasEffectAtCaret(const Song& song, const Caret& at, NoteEffect effect) {
     return any;
 }
 
+Entry swapVoices(const Song& song, const Caret& at, std::size_t voiceA, std::size_t voiceB) {
+    if (voiceA >= Measure::kMaxVoices || voiceB >= Measure::kMaxVoices) {
+        throw std::out_of_range("Voice index out of range");
+    }
+    const Caret caret = clampCaret(song, at);
+    if (voiceA == voiceB) {
+        return unchanged(caret);
+    }
+    Measure content = measureAt(song, caret);
+    if (content.voices[voiceA] == content.voices[voiceB]) {
+        return unchanged(caret);
+    }
+    std::swap(content.voices[voiceA], content.voices[voiceB]);
+    Caret next = caret;
+    if (next.voice == voiceA || next.voice == voiceB) {
+        next.beat = std::min(next.beat, content.voices[next.voice].beats.size());
+    }
+    return replace(next, std::move(content),
+                   std::format("Swap voices {} and {}", voiceA + 1, voiceB + 1));
+}
+
+Entry moveVoice(const Song& song, const Caret& at, std::size_t fromVoice, std::size_t toVoice) {
+    if (fromVoice >= Measure::kMaxVoices || toVoice >= Measure::kMaxVoices) {
+        throw std::out_of_range("Voice index out of range");
+    }
+    const Caret caret = clampCaret(song, at);
+    if (fromVoice == toVoice) {
+        return unchanged(caret);
+    }
+    Measure content = measureAt(song, caret);
+    if (content.voices[fromVoice].isEmpty()) {
+        return unchanged(caret);
+    }
+    content.voices[toVoice] = std::move(content.voices[fromVoice]);
+    content.voices[fromVoice].beats.clear();
+    Caret next = caret;
+    if (next.voice == fromVoice) {
+        next.voice = toVoice;
+    } else if (next.voice == toVoice) {
+        next.beat = std::min(next.beat, content.voices[toVoice].beats.size());
+    }
+    return replace(next, std::move(content),
+                   std::format("Move voice {} to voice {}", fromVoice + 1, toVoice + 1));
+}
+
+Entry clearVoice(const Song& song, const Caret& at) {
+    const Caret caret = clampCaret(song, at);
+    Measure content = measureAt(song, caret);
+    if (content.voices[caret.voice].isEmpty()) {
+        return unchanged(caret);
+    }
+    content.voices[caret.voice].beats.clear();
+    Caret next = caret;
+    next.beat = 0;
+    return replace(next, std::move(content), std::format("Clear voice {}", caret.voice + 1));
+}
+
 } // namespace ghostnote::core

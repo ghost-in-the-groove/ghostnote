@@ -305,6 +305,17 @@ void NotesLaneView::setFont(const QFont& font) {
     }
 }
 
+void NotesLaneView::setDimInactiveVoices(bool dim) {
+    if (dim == dimInactiveVoices_) {
+        return;
+    }
+    dimInactiveVoices_ = dim;
+    if (isVisible()) {
+        update();
+    }
+    emit dimInactiveVoicesChanged();
+}
+
 int NotesLaneView::paints() {
     return notesLanePaints.load();
 }
@@ -713,6 +724,14 @@ void NotesLaneView::drawBars(QPainter* painter) const {
     const QFontMetricsF metrics(labelFont);
     painter->setFont(labelFont);
 
+    const std::uint32_t activeVoice =
+        document_ ? static_cast<std::uint32_t>(std::max(0, document_->caretVoice() - 1)) : 0U;
+    const bool dimOtherVoices =
+        dimInactiveVoices_ &&
+        std::ranges::any_of(geometry_.bars, [activeVoice](const NoteBar& item) {
+            return !item.ghost && item.voice != activeVoice;
+        });
+
     for (std::size_t i = 0; i < geometry_.bars.size(); ++i) {
         const NoteBar& bar = geometry_.bars[i];
         const qreal yRow = static_cast<qreal>(bar.row) * rowHeight_ - scrollY_;
@@ -748,9 +767,16 @@ void NotesLaneView::drawBars(QPainter* painter) const {
         const QRectF barRect(x, y, w, h);
         const QPainterPath shape = barShapePath(barRect, radius, bar.legato);
         const QColor fillHue = barAdjustedHue(hue, bar);
-        const QColor fg = textOnHue(fillHue);
-        const float fillAlpha = bar.deadNote ? ((hovered || bar.atCaret) ? 0.72f : 0.62f)
-                                             : ((hovered || bar.atCaret) ? 0.94f : 0.86f);
+        const bool dimVoice =
+            dimOtherVoices && bar.voice != activeVoice && !hovered && !bar.atCaret;
+        const float voiceScale = dimVoice ? 0.34f : 1.0f;
+        QColor fg = textOnHue(fillHue);
+        if (dimVoice) {
+            fg.setAlphaF(0.62f);
+        }
+        const float fillAlpha = (bar.deadNote ? ((hovered || bar.atCaret) ? 0.72f : 0.62f)
+                                              : ((hovered || bar.atCaret) ? 0.94f : 0.86f)) *
+                                voiceScale;
 
         if (bar.writtenWidth > bar.width + 1.5f) {
             const qreal writtenRight = x + static_cast<qreal>(bar.writtenWidth);
@@ -822,7 +848,7 @@ void NotesLaneView::drawBars(QPainter* painter) const {
         } else {
             QColor border = hovered ? ink_ : fillHue.darker(125);
             if (!hovered) {
-                border.setAlphaF(0.75f);
+                border.setAlphaF(0.75f * voiceScale);
             }
             borderPen = QPen(border, hovered ? 1.5 : 1.0);
         }
@@ -922,6 +948,14 @@ void NotesLaneView::drawLegatoJoins(QPainter* painter) const {
     if (geometry_.joins.empty()) {
         return;
     }
+    const std::uint32_t activeVoice =
+        document_ ? static_cast<std::uint32_t>(std::max(0, document_->caretVoice() - 1)) : 0U;
+    const bool dimOtherVoices =
+        dimInactiveVoices_ &&
+        std::ranges::any_of(geometry_.bars, [activeVoice](const NoteBar& item) {
+            return !item.ghost && item.voice != activeVoice;
+        });
+
     painter->setBrush(Qt::NoBrush);
     for (const LegatoJoin& join : geometry_.joins) {
         const qreal minY = static_cast<qreal>(std::min(join.fromY, join.toY)) - scrollY_ - 12.0;
@@ -948,7 +982,10 @@ void NotesLaneView::drawLegatoJoins(QPainter* painter) const {
         }
 
         QColor joinCol = (join.atCaret || join.selected) ? accent_ : hueForTrack(join.track);
-        if (!join.atCaret) {
+        const bool dimJoin = dimOtherVoices && join.voice != activeVoice && !join.atCaret;
+        if (dimJoin) {
+            joinCol.setAlphaF(0.30f);
+        } else if (!join.atCaret) {
             joinCol.setAlphaF(0.88f);
         }
         painter->setPen(

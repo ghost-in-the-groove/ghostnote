@@ -2837,6 +2837,28 @@ int ScoreDocument::caretTrack() const {
                : -1;
 }
 
+int ScoreDocument::caretOccupiedVoices() const {
+    if (!document_ || !core::hasCaret(document_->song())) {
+        return 0;
+    }
+    const core::Song& song = document_->song();
+    const core::Caret caret = core::clampCaret(song, session_.caret());
+    const core::Measure& measure =
+        song.track(caret.track).staff(caret.staff).measure(caret.measure);
+    int mask = 0;
+    for (std::size_t v = 0; v < core::Measure::kMaxVoices; ++v) {
+        if (!measure.voices[v].isEmpty()) {
+            mask |= (1 << static_cast<int>(v));
+        }
+    }
+    return mask;
+}
+
+int ScoreDocument::caretMeasureVoiceCount() const {
+    const int mask = caretOccupiedVoices();
+    return (mask & 1) + ((mask >> 1) & 1) + ((mask >> 2) & 1) + ((mask >> 3) & 1);
+}
+
 int ScoreDocument::caretTimeNumerator() const {
     return document_ && session_.caret().measure < document_->song().measureCount()
                ? document_->song().measureHeader(session_.caret().measure).timeSignature.numerator()
@@ -3876,6 +3898,33 @@ void ScoreDocument::setCaretVoice(int voice) {
     session_.setVoice(document_->song(), static_cast<std::size_t>(voice - 1));
     inputMaybeChanged(input);
     placeCaretBox();
+}
+
+void ScoreDocument::swapVoices(int voiceA, int voiceB) {
+    if (!document_ || !core::hasCaret(document_->song()) || voiceA < 1 ||
+        voiceA > static_cast<int>(core::Measure::kMaxVoices) || voiceB < 1 ||
+        voiceB > static_cast<int>(core::Measure::kMaxVoices)) {
+        return;
+    }
+    enter(core::swapVoices(document_->song(), session_.caret(),
+                           static_cast<std::size_t>(voiceA - 1),
+                           static_cast<std::size_t>(voiceB - 1)));
+}
+
+void ScoreDocument::moveCaretVoiceTo(int voice) {
+    if (!document_ || !core::hasCaret(document_->song()) || voice < 1 ||
+        voice > static_cast<int>(core::Measure::kMaxVoices)) {
+        return;
+    }
+    enter(core::moveVoice(document_->song(), session_.caret(), session_.caret().voice,
+                          static_cast<std::size_t>(voice - 1)));
+}
+
+void ScoreDocument::clearCaretVoice() {
+    if (!document_ || !core::hasCaret(document_->song())) {
+        return;
+    }
+    enter(core::clearVoice(document_->song(), session_.caret()));
 }
 
 bool ScoreDocument::placeCaret(int index, double x, double y) {

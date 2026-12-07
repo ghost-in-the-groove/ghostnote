@@ -1228,6 +1228,41 @@ void voiceStep(Document& doc, EditSession& session, const Step& step) {
     session.setVoice(song, static_cast<std::size_t>(voice - 1));
 }
 
+int parseVoiceNumber(const Step& step, std::size_t index, std::string_view verb) {
+    const int voice = step.number<int>(index);
+    if (voice < 1 || voice > static_cast<int>(Measure::kMaxVoices)) {
+        throw StepSyntaxError(std::format("{}: 1 to {}, not {}", verb, Measure::kMaxVoices, voice));
+    }
+    return voice;
+}
+
+// swap-voices <1-4> <1-4>: swaps two voices in the caret's measure
+void swapVoicesStep(Document& doc, EditSession& session, const Step& step) {
+    const Song& song = doc.song();
+    requireCaret(song, session);
+    const int a = parseVoiceNumber(step, 1, "swap-voices");
+    const int b = parseVoiceNumber(step, 2, "swap-voices");
+    (void)session.enter(doc, swapVoices(song, session.caret(), static_cast<std::size_t>(a - 1),
+                                        static_cast<std::size_t>(b - 1)));
+}
+
+// move-voice <1-4> <1-4>: moves one voice into another in the caret's measure
+void moveVoiceStep(Document& doc, EditSession& session, const Step& step) {
+    const Song& song = doc.song();
+    requireCaret(song, session);
+    const int from = parseVoiceNumber(step, 1, "move-voice");
+    const int to = parseVoiceNumber(step, 2, "move-voice");
+    (void)session.enter(doc, moveVoice(song, session.caret(), static_cast<std::size_t>(from - 1),
+                                       static_cast<std::size_t>(to - 1)));
+}
+
+// clear-voice: clears all beats of the caret's voice in its measure
+void clearVoiceStep(Document& doc, EditSession& session, const Step& /*step*/) {
+    const Song& song = doc.song();
+    requireCaret(song, session);
+    (void)session.enter(doc, clearVoice(song, session.caret()));
+}
+
 // typing <insert|overwrite>: what typing a note does on a beat
 void typingStep(Document& /*doc*/, EditSession& session, const Step& step) {
     const std::string_view mode = step.word(1);
@@ -1872,6 +1907,18 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .forms = {"caret <track> <m> <beat> [string]"},
      .run = &caretStep},
     {.verb = "voice", .section = Section::Caret, .forms = {"voice <1-4>"}, .run = &voiceStep},
+    {.verb = "swap-voices",
+     .section = Section::Caret,
+     .forms = {"swap-voices <1-4> <1-4>"},
+     .run = &swapVoicesStep},
+    {.verb = "move-voice",
+     .section = Section::Caret,
+     .forms = {"move-voice <1-4> <1-4>"},
+     .run = &moveVoiceStep},
+    {.verb = "clear-voice",
+     .section = Section::Caret,
+     .forms = {"clear-voice"},
+     .run = &clearVoiceStep},
     {.verb = "right",
      .section = Section::Caret,
      .forms = {"right"},

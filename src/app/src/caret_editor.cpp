@@ -115,7 +115,15 @@ QString CaretEditor::caretStatus() const {
                                    : tr("Measures %1-%2 selected").arg(first).arg(last));
     }
     parts.append(tr("Measure %1").arg(where().measure + 1));
-    if (where().voice > 0) {
+    const core::Measure& measure =
+        song.track(where().track).staff(where().staff).measure(where().measure);
+    int occupiedVoices = 0;
+    for (const core::Voice& voice : measure.voices) {
+        if (!voice.isEmpty()) {
+            ++occupiedVoices;
+        }
+    }
+    if (where().voice > 0 || occupiedVoices > 1) {
         parts.append(tr("Voice %1").arg(where().voice + 1));
     }
     parts.append(core::onFreeSlot(song, where()) ? tr("New beat")

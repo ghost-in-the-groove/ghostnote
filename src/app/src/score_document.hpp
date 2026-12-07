@@ -191,6 +191,8 @@ class ScoreDocument : public QObject {
     Q_PROPERTY(int caretTrack READ caretTrack NOTIFY caretChanged)
     Q_PROPERTY(int caretMeasure READ caretMeasure NOTIFY caretChanged)
     Q_PROPERTY(int caretVoice READ caretVoice NOTIFY caretChanged)
+    Q_PROPERTY(int caretOccupiedVoices READ caretOccupiedVoices NOTIFY caretChanged)
+    Q_PROPERTY(int caretMeasureVoiceCount READ caretMeasureVoiceCount NOTIFY caretChanged)
     Q_PROPERTY(int caretTimeNumerator READ caretTimeNumerator NOTIFY caretChanged)
     Q_PROPERTY(int caretTimeDenominator READ caretTimeDenominator NOTIFY caretChanged)
     Q_PROPERTY(int caretKeyFifths READ caretKeyFifths NOTIFY caretChanged)
@@ -846,6 +848,12 @@ public:
     /// Moves the caret to voice `voice` (1 to 4) of its measure, at its beat or
     /// the nearest one that voice has; typing then goes there.
     Q_INVOKABLE void setCaretVoice(int voice);
+    /// Swaps voices `voiceA` and `voiceB` (1 to 4) in the caret's measure.
+    Q_INVOKABLE void swapVoices(int voiceA, int voiceB);
+    /// Moves the caret's voice into `voice` (1 to 4) in the caret's measure and clears the source.
+    Q_INVOKABLE void moveCaretVoiceTo(int voice);
+    /// Clears all beats of the caret's current voice in its measure.
+    Q_INVOKABLE void clearCaretVoice();
     /// Puts the caret where a click at (x, y) on page `index` points, in staff
     /// spaces from the page's top-left corner. Returns whether it moved there.
     Q_INVOKABLE bool placeCaret(int index, double x, double y);
@@ -881,6 +889,11 @@ public:
     /// The caret's measure, 0-based, and its signatures.
     [[nodiscard]] int caretMeasure() const { return static_cast<int>(session_.caret().measure); }
     [[nodiscard]] int caretTrack() const;
+    /// Four-bit mask of non-empty voices (bit v set when voice v+1 has beats) in the caret's
+    /// measure.
+    [[nodiscard]] int caretOccupiedVoices() const;
+    /// How many voices have beats in the caret's measure (0 to 4).
+    [[nodiscard]] int caretMeasureVoiceCount() const;
     [[nodiscard]] int caretTimeNumerator() const;
     [[nodiscard]] int caretTimeDenominator() const;
     [[nodiscard]] int caretKeyFifths() const;

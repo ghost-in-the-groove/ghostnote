@@ -263,3 +263,21 @@ TEST_CASE("Window state: a window goes back onto the screens there are", "[app][
     CHECK(place.size() == screens[1].size() - WindowState::kFrameRoom);
     CHECK(screens[1].contains(place));
 }
+
+TEST_CASE("Window state: dimInactiveVoices defaults on and persists", "[app][window]") {
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString file = dir.filePath(QStringLiteral("settings.ini"));
+    {
+        WindowState state;
+        state.setSettingsFile(file);
+        state.setRemember(true);
+        CHECK(state.dimInactiveVoices());
+        state.setProperty("dimInactiveVoices", false);
+        state.save();
+    }
+    WindowState next;
+    next.setSettingsFile(file);
+    next.setRemember(true);
+    CHECK_FALSE(next.dimInactiveVoices());
+}

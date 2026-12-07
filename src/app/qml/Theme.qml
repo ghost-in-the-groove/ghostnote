@@ -111,6 +111,26 @@ QtObject {
         return trackHues[((index % trackHues.length) + trackHues.length) % trackHues.length];
     }
 
+    /// Semantic hue for voices 1 to 4: voice 1 keeps the theme/page accent,
+    /// while voices 2 to 4 use distinct, legible hues for active carets and pills.
+    function voiceHue(voice: int, onPage: bool): color {
+        const isLight = onPage ? !pageDark : !dark;
+        switch (voice) {
+        case 2:
+            return isLight ? "#1B7D54" : "#2E9E6E";
+        case 3:
+            return isLight ? "#94540A" : "#D48A29";
+        case 4:
+            return isLight ? "#6F42A6" : "#9B6BCC";
+        default:
+            return onPage ? pageAccentInk : accentInk;
+        }
+    }
+
+    function voiceBadgeText(voice: int): color {
+        return voice === 1 ? pageAccentText : (pageDark ? "#111318" : "#FFFFFF");
+    }
+
     /// Corners: controls, cards and panels, sheets that float.
     readonly property real radiusSmall: 6
     readonly property real radiusCard: 8

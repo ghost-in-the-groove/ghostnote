@@ -67,6 +67,7 @@ struct LegatoJoin {
     float toX = 0.0f;
     float toY = 0.0f; // un-scrolled content Y at rowHeight
     std::uint32_t track = 0;
+    std::uint32_t voice = 0;
     bool atCaret = false;
     bool selected = false;
     friend bool operator==(const LegatoJoin&, const LegatoJoin&) = default;

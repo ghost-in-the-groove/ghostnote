@@ -36,6 +36,7 @@ const QString kDarkThemePage = QStringLiteral("darkThemePage");
 const QString kDarkPage = QStringLiteral("darkPage");
 const QString kContinuous = QStringLiteral("continuous");
 const QString kLayoutMarks = QStringLiteral("layoutMarks");
+const QString kDimInactiveVoices = QStringLiteral("dimInactiveVoices");
 const QString kSecondDigit = QStringLiteral("secondDigit");
 
 // What the zoom may follow; anything else read back is the default.
@@ -158,6 +159,7 @@ void WindowState::read() {
             : (settings->value(kDarkPage, true).toBool() ? QString() : QStringLiteral("white"));
     continuous_ = settings->value(kContinuous, continuous_).toBool();
     layoutMarks_ = settings->value(kLayoutMarks, layoutMarks_).toBool();
+    dimInactiveVoices_ = settings->value(kDimInactiveVoices, dimInactiveVoices_).toBool();
     const int secondDigit = settings->value(kSecondDigit, secondDigit_).toInt();
     secondDigit_ =
         secondDigit == 0 || secondDigit == 700 || secondDigit == 1500 ? secondDigit : 700;
@@ -193,6 +195,7 @@ void WindowState::save() const {
     settings->remove(kDarkPage);
     settings->setValue(kContinuous, continuous_);
     settings->setValue(kLayoutMarks, layoutMarks_);
+    settings->setValue(kDimInactiveVoices, dimInactiveVoices_);
     settings->setValue(kSecondDigit, secondDigit_);
 }
 

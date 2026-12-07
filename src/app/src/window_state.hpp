@@ -74,6 +74,8 @@ class WindowState : public QObject {
     Q_PROPERTY(bool continuous MEMBER continuous_ NOTIFY stateChanged)
     /// The marks where the layout is adjusted (ADR-0152).
     Q_PROPERTY(bool layoutMarks MEMBER layoutMarks_ NOTIFY stateChanged)
+    /// Softens voices other than the caret's on the score and Piano roll.
+    Q_PROPERTY(bool dimInactiveVoices MEMBER dimInactiveVoices_ NOTIFY stateChanged)
     /// How long after a digit, in milliseconds, a second one makes a
     /// two-digit fret: 700 or 1500, or 0 for until another key; a time read
     /// back that is none of these is 700.
@@ -125,6 +127,7 @@ public:
     [[nodiscard]] QString darkThemePage() const { return darkThemePage_; }
     [[nodiscard]] bool continuous() const noexcept { return continuous_; }
     [[nodiscard]] bool layoutMarks() const noexcept { return layoutMarks_; }
+    [[nodiscard]] bool dimInactiveVoices() const noexcept { return dimInactiveVoices_; }
     [[nodiscard]] int secondDigit() const noexcept { return secondDigit_; }
 
     /// Writes the state to the settings, while `remember` is on. Called as
@@ -175,6 +178,7 @@ private:
     QString darkThemePage_;
     bool continuous_ = false;
     bool layoutMarks_ = false;
+    bool dimInactiveVoices_ = true;
     int secondDigit_ = 700;
 };
 

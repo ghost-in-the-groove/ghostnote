@@ -630,6 +630,7 @@ private:
                 slideIncoming_[chord.voice] = false;
                 continue;
             }
+            const ScopedVoice scopedVoice(*this, static_cast<std::uint8_t>(chord.voice + 1));
             draw(chord);
             drawGraces(chord);
             ties(chord);
@@ -639,6 +640,11 @@ private:
         }
         for (const Column& column : columns_) {
             if (column.roll != core::Strum::None) {
+                const std::uint8_t rollVoice =
+                    !column.chords.empty()
+                        ? static_cast<std::uint8_t>(chords_[column.chords.front()].voice + 1)
+                        : 0;
+                const ScopedVoice scopedVoice(*this, rollVoice);
                 arpeggio(column);
             }
         }
@@ -654,9 +660,13 @@ private:
         }
         beamLines_.clear();
         for (const std::vector<std::size_t>& group : beamGroups_) {
+            const ScopedVoice scopedVoice(
+                *this, static_cast<std::uint8_t>(chords_[group.front()].voice + 1));
             beamLines_.push_back(beam(group));
         }
         for (const TupletSpan& group : tuplets_) {
+            const ScopedVoice scopedVoice(
+                *this, static_cast<std::uint8_t>(chords_[group.first].voice + 1));
             tuplet(group);
         }
         fingerings();
@@ -695,6 +705,7 @@ private:
             if (marks.empty()) {
                 continue;
             }
+            const ScopedVoice scopedVoice(*this, static_cast<std::uint8_t>(chord.voice + 1));
             const bool below = voiceCount_ > 1 ? !voiceUp_[chord.voice] : lowerStaff_;
             const double middle = chord.x + (chord.headLeft + chord.headRight) / 2;
             double half = 0.0;
@@ -762,6 +773,7 @@ private:
             if (!mark) {
                 continue;
             }
+            const ScopedVoice scopedVoice(*this, static_cast<std::uint8_t>(chord.voice + 1));
             const BoundingBox& box = metrics(*mark).box;
             const bool below = voiceCount_ > 1 && !voiceUp_[chord.voice];
             const double x = chord.x + centre - (box.southWest.x + box.northEast.x) / 2;
@@ -812,6 +824,7 @@ private:
         }
         for (const Chord& chord : chords_) {
             if (chord.measureRest) {
+                const ScopedVoice scopedVoice(*this, static_cast<std::uint8_t>(chord.voice + 1));
                 const BoundingBox& box = metrics(Glyph::RestWhole).box;
                 const double middle = (start + barline) / 2;
                 glyph(Glyph::RestWhole, middle - (box.southWest.x + box.northEast.x) / 2,
@@ -1255,7 +1268,9 @@ private:
                                              .thickness = kArpeggioThickness,
                                              .endThickness = kArpeggioThickness,
                                              .role = Role::Arpeggio,
+                                             .voice = currentVoice(),
                                              .measure = measure_});
+            markVoice(currentVoice());
         }
         if (down) {
             const double half = kArpeggioWidth / 2;
@@ -1977,10 +1992,7 @@ private:
             for (int level = 0; level < beams; ++level) {
                 const double y = up ? beamTip + thickness / 2 + level * step
                                     : beamTip - thickness / 2 - level * step;
-                list_.beams.push_back(BeamItem{.left = {left, y},
-                                               .right = {right, y},
-                                               .thickness = thickness,
-                                               .measure = measure_});
+                StaffWriter::beam({left, y}, {right, y}, thickness);
             }
         }
         if (legatoFromGrace(*chord.beat)) {
@@ -2110,6 +2122,7 @@ private:
         for (std::size_t v = 0; v < slideStarts_.size(); ++v) {
             std::vector<SlideStart>& starts = slideStarts_[v];
             if (next < song_.measureCount() && !staff_.measure(next).voices[v].beats.empty()) {
+                const ScopedVoice scopedVoice(*this, static_cast<std::uint8_t>(v + 1));
                 const std::vector<core::Note>& notes =
                     staff_.measure(next).voices[v].beats.front().notes;
                 for (const SlideStart& start : starts) {
@@ -2217,10 +2230,8 @@ private:
         for (int level = 1; level <= levels; ++level) {
             const double offset = (up ? 1.0 : -1.0) * (thickness / 2 + (level - 1) * step);
             const auto add = [&](double left, double right) {
-                list_.beams.push_back(BeamItem{.left = {left, edgeAt(left) + offset},
-                                               .right = {right, edgeAt(right) + offset},
-                                               .thickness = thickness,
-                                               .measure = measure_});
+                StaffWriter::beam({left, edgeAt(left) + offset}, {right, edgeAt(right) + offset},
+                                  thickness);
             };
             std::size_t i = 0;
             while (i < group.size()) {
@@ -2368,6 +2379,7 @@ private:
             if (starts.empty() || beats.empty()) {
                 continue;
             }
+            const ScopedVoice scopedVoice(*this, static_cast<std::uint8_t>(v + 1));
             for (const core::Note& note : beats.front().notes) {
                 if (!note.effects.tiedFromPrevious) {
                     continue;
@@ -2593,6 +2605,7 @@ private:
         if (notes.empty() || ends < 2) {
             return;
         }
+        const ScopedVoice scopedVoice(*this, static_cast<std::uint8_t>(v + 1));
         bool above = true;
         if (notes.front().voiceSide != 0) {
             above = notes.front().voiceSide < 0;

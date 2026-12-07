@@ -64,6 +64,7 @@ using Strings = std::array<bool, core::Tuning::kMaxStrings + 1>;
 
 struct TabNote {
     const core::Note* note = nullptr;
+    std::uint8_t voice = 0;
     int string = 1;
     int fret = 0;
     std::string text;
@@ -101,6 +102,7 @@ struct PendingBend {
     double top = 0.0;    // top of the fret number
     bool pre = false;    // bent before the attack
     bool release = false;
+    std::uint8_t voice = 0;
     std::string label;
     std::size_t measure = 0;
 };
@@ -164,7 +166,10 @@ public:
         repeat_ = shownRepeat(song_, staff_, m);
         columns_.clear();
         bool notes = false;
-        for (const core::Voice& voice : staff_.measure(m).voices) {
+        const core::Measure& measure = staff_.measure(m);
+        for (std::size_t v = 0; v < measure.voices.size(); ++v) {
+            const core::Voice& voice = measure.voices[v];
+            const std::uint8_t voiceNumber = static_cast<std::uint8_t>(v + 1);
             Fraction at;
             for (const core::Beat& beat : voice.beats) {
                 TabColumn& column = columnAt(at);
@@ -175,6 +180,7 @@ public:
                         continue; // placed below, once the column's strings are known
                     }
                     if (std::optional<TabNote> tab = tabNote(note)) {
+                        tab->voice = voiceNumber;
                         column.notes.push_back(std::move(*tab));
                         notes = true;
                     }
@@ -183,6 +189,7 @@ public:
                     TabGrace small;
                     for (const core::Note& note : grace.notes) {
                         if (std::optional<TabNote> tab = tabNote(note, kFretSize * kGraceScale)) {
+                            tab->voice = voiceNumber;
                             small.notes.push_back(std::move(*tab));
                         }
                     }
@@ -196,7 +203,9 @@ public:
         // A note without a position (read from a file that has none) takes
         // the lowest fret on a string no other note of its column is on, in
         // any voice, so that two fret numbers never share a place (ADR-0150).
-        for (const core::Voice& voice : staff_.measure(m).voices) {
+        for (std::size_t v = 0; v < measure.voices.size(); ++v) {
+            const core::Voice& voice = measure.voices[v];
+            const std::uint8_t voiceNumber = static_cast<std::uint8_t>(v + 1);
             Fraction at;
             for (const core::Beat& beat : voice.beats) {
                 if (std::ranges::any_of(beat.notes,
@@ -212,6 +221,7 @@ public:
                         }
                         if (std::optional<TabNote> tab = tabNote(note, kFretSize, &taken)) {
                             taken[static_cast<std::size_t>(tab->string)] = true;
+                            tab->voice = voiceNumber;
                             column.notes.push_back(std::move(*tab));
                             notes = true;
                         }
@@ -296,6 +306,7 @@ public:
         measureRepeat(repeat_, start, barline);
         if (columns_.empty()) {
             if (alone_ && repeat_ == core::MeasureRepeat::None) {
+                const ScopedVoice scopedVoice(*this, 1);
                 glyphCentred(Glyph::RestWhole, (start + barline) / 2, height() / 2, Role::Rest);
             }
             lanes_.column({}, barline, barline, measure_);
@@ -306,6 +317,7 @@ public:
             const double centre = column.x + centreOf(column);
             if (column.notes.empty()) {
                 if (alone_) {
+                    const ScopedVoice scopedVoice(*this, 1);
                     glyphCentred(restFor(*column.beats.front()), centre, height() / 2, Role::Rest);
                 }
             }
@@ -368,11 +380,14 @@ private:
     // The rhythm shown under the staff: the first voice of the measure with
     // notes (ADR-0041).
     void readRhythm(const core::Measure& measure) {
-        for (const core::Voice& voice : measure.voices) {
+        rhythmVoice_ = 0;
+        for (std::size_t v = 0; v < measure.voices.size(); ++v) {
+            const core::Voice& voice = measure.voices[v];
             if (std::ranges::none_of(voice.beats,
                                      [](const core::Beat& beat) { return !beat.isRest(); })) {
                 continue;
             }
+            rhythmVoice_ = static_cast<std::uint8_t>(v + 1);
             Fraction at;
             for (const core::Beat& beat : voice.beats) {
                 rhythm_.push_back(
@@ -392,6 +407,7 @@ private:
     // whole notes, half the stem for halves, horizontal beams at the stems'
     // end.
     void drawRhythm() {
+        const ScopedVoice scopedVoice(*this, rhythmVoice_);
         const double top = height() + kRhythmGap;
         const double end = top + kRhythmStem;
         const double stemWidth = defaults_.stemThickness;
@@ -471,10 +487,7 @@ private:
         for (int level = 1; level <= levels; ++level) {
             const double y = end - thickness / 2 - (level - 1) * step;
             const auto add = [&](double left, double right) {
-                list_.beams.push_back(BeamItem{.left = {left, y},
-                                               .right = {right, y},
-                                               .thickness = thickness,
-                                               .measure = measure_});
+                StaffWriter::beam({left, y}, {right, y}, thickness);
             };
             std::size_t k = 0;
             while (k < group.size()) {
@@ -602,6 +615,7 @@ private:
     }
 
     void drawNote(const TabNote& note, double centre) {
+        const ScopedVoice scopedVoice(*this, note.voice);
         const double y = kLineSpace * (note.string - 1);
         const double half = note.width / 2;
         const double cap = capHeight(note.size);
@@ -655,6 +669,7 @@ private:
                                                 .top = y - cap / 2,
                                                 .pre = pre,
                                                 .release = release,
+                                                .voice = note.voice,
                                                 .label = bendLabel(effects.bend.maxCents()),
                                                 .measure = measure_});
             lanes_.use(Lane::Bend);
@@ -671,6 +686,7 @@ private:
                                                      : ColumnTechniques{});
             const double tip = lanes_.bottom(Lane::Bend);
             for (const PendingBend& bend : pendingBends_) {
+                const ScopedVoice scopedVoice(*this, bend.voice);
                 measure_ = bend.measure;
                 bendArrows(bend, tip);
             }
@@ -721,7 +737,9 @@ private:
         item.thickness = kLineThickness;
         item.endThickness = kLineThickness;
         item.role = Role::Bend;
+        item.voice = currentVoice();
         item.measure = measure_;
+        markVoice(currentVoice());
         list_.curves.push_back(item);
     }
 
@@ -746,6 +764,7 @@ private:
     mutable std::size_t tuningMeasure_ = std::numeric_limits<std::size_t>::max();
     mutable const core::Tuning* tuningHere_ = nullptr;
     bool alone_; // no standard notation of the staff: rests and rhythm show here
+    std::uint8_t rhythmVoice_ = 0;
     std::vector<RhythmItem> rhythm_; // the voice whose rhythm shows, in the measure read last
     std::vector<double> rhythmX_;    // the stems' x
     TechniqueLanes lanes_;

@@ -31,6 +31,8 @@ Item {
     property real cursorSeconds: -1
     /// Whether playback plays: the cursor then shows wherever it is.
     property bool playing: false
+    /// Dim notes belonging to voices other than the caret's active voice.
+    property bool dimInactiveVoices: true
     /// Set while playback is stopped once the score was touched: the caret
     /// put somewhere by a click or the keys, which take playback with them,
     /// or the song edited. The caret then marks the place and the cursor
@@ -1011,6 +1013,8 @@ Item {
                                             paper: root.paper
                                             ink: root.ink
                                             staff: root.staffInk
+                                            activeVoice: root.dimInactiveVoices && root.document
+                                                         ? root.document.caretVoice : 0
                                             opacity: painted ? 1.0 : 0.0
 
                                             Behavior on opacity {
@@ -1450,6 +1454,17 @@ Item {
                                 readonly property real strength: Theme.pageDark ? 1.8 : 1.0
                                 // On notation alone the cell is the band: its frame.
                                 readonly property bool whole: cell.height >= column.height - 0.01
+                                readonly property int voice: root.document ? root.document.caretVoice : 1
+                                readonly property int occupiedCount: root.document
+                                                                     ? root.document.caretMeasureVoiceCount
+                                                                     : 0
+                                readonly property bool showVoiceCue: voice > 1 || occupiedCount > 1
+                                readonly property color bandColor: showVoiceCue
+                                                                   ? Theme.voiceHue(voice, true)
+                                                                   : Theme.pageAccent
+                                readonly property color frameColor: showVoiceCue
+                                                                    ? Theme.voiceHue(voice, true)
+                                                                    : root.markColor
 
                                 objectName: "caret"
                                 visible: root.document.caretPage === sheet.index
@@ -1470,7 +1485,7 @@ Item {
                                     width: caret.width
                                     height: caret.column.height * caret.scale
                                     radius: Math.min(width / 2, 0.6 * caret.scale)
-                                    color: Qt.alpha(Theme.pageAccent,
+                                    color: Qt.alpha(caret.bandColor,
                                                     (caret.lit ? 0.12 : 0.05) * caret.strength)
                                 }
                                 // A frame round the fret number or the note, never
@@ -1479,6 +1494,8 @@ Item {
                                 // numbers on the strings next to it, half of it
                                 // outside the cell.
                                 Rectangle {
+                                    id: caretCell
+
                                     readonly property real line: caret.lit
                                         ? Math.max(1, Math.min(2, 0.14 * caret.scale)) : 1
 
@@ -1489,7 +1506,7 @@ Item {
                                     height: caret.cell.height * caret.scale + line
                                     radius: Math.min(width, height) * 0.24
                                     color: "transparent"
-                                    border.color: Qt.alpha(root.markColor, caret.lit ? 1.0 : 0.5)
+                                    border.color: Qt.alpha(caret.frameColor, caret.lit ? 1.0 : 0.5)
                                     border.width: line
 
                                     Behavior on y {
@@ -1498,6 +1515,32 @@ Item {
                                             duration: 90
                                             easing.type: Easing.OutCubic
                                         }
+                                    }
+                                }
+                                // Compact active-voice badge on the caret in polyphonic measures
+                                // or when typing into voices 2 to 4.
+                                Rectangle {
+                                    readonly property bool placeBelow: caretCell.y < 18
+
+                                    objectName: "caretVoiceBadge"
+                                    visible: caret.showVoiceCue
+                                    x: -Math.max(0, (width - caretCell.width) / 2)
+                                    y: placeBelow ? caretCell.y + caretCell.height + 3 : caretCell.y - height - 3
+                                    width: Math.max(20, voiceBadgeLabel.implicitWidth + 8)
+                                    height: 15
+                                    radius: 4
+                                    color: Qt.alpha(Theme.voiceHue(caret.voice, true),
+                                                    caret.lit ? 0.94 : 0.72)
+
+                                    Label {
+                                        id: voiceBadgeLabel
+
+                                        anchors.centerIn: parent
+                                        text: qsTr("V%1").arg(caret.voice)
+                                        textFormat: Text.PlainText
+                                        font.pixelSize: 10
+                                        font.weight: Font.Bold
+                                        color: Theme.voiceBadgeText(caret.voice)
                                     }
                                 }
                             }

@@ -813,3 +813,43 @@ TEST_CASE("Entry: delete on a staff without strings leaves a rest", "[core][entr
     run(doc, deleteAtCaret(doc.song(), at(0, 0)));
     CHECK(firstVoice(doc.song(), 0).beats == std::vector<Beat>{Beat{.duration = kHalf}});
 }
+
+TEST_CASE("Entry: swapVoices, moveVoice and clearVoice edit one measure and undo cleanly",
+          "[core][entry][voices]") {
+    Document doc(fluteSong());
+    run(doc, enterPitch(doc.song(), at(0, 0), Step::C, kQuarter));
+    Caret v2 = at(0, 0);
+    v2.voice = 1;
+    run(doc, enterPitch(doc.song(), v2, Step::E, kHalf));
+    const Voice origV1 = doc.song().track(0).staff(0).measure(0).voices[0];
+    const Voice origV2 = doc.song().track(0).staff(0).measure(0).voices[1];
+
+    // No-op cases produce no command, invalid voice indices throw.
+    CHECK(swapVoices(doc.song(), at(0, 0), 0, 0).command == nullptr);
+    CHECK(swapVoices(doc.song(), at(0, 0), 2, 3).command == nullptr);
+    CHECK_THROWS_AS(swapVoices(doc.song(), at(0, 0), 0, 4), std::out_of_range);
+    CHECK_THROWS_AS(moveVoice(doc.song(), at(0, 0), 4, 0), std::out_of_range);
+
+    // Swap voices 1 and 2, then undo back.
+    run(doc, swapVoices(doc.song(), at(0, 0), 0, 1));
+    CHECK(doc.song().track(0).staff(0).measure(0).voices[0] == origV2);
+    CHECK(doc.song().track(0).staff(0).measure(0).voices[1] == origV1);
+    doc.undo();
+    CHECK(doc.song().track(0).staff(0).measure(0).voices[0] == origV1);
+    CHECK(doc.song().track(0).staff(0).measure(0).voices[1] == origV2);
+
+    // Move voice 2 -> voice 3 follows caret when caret is on voice 2.
+    CHECK(moveVoice(doc.song(), at(0, 0), 2, 0).command == nullptr);
+    const Caret movedCaret = run(doc, moveVoice(doc.song(), v2, 1, 2));
+    CHECK(movedCaret.voice == 2);
+    CHECK(doc.song().track(0).staff(0).measure(0).voices[1].isEmpty());
+    CHECK(doc.song().track(0).staff(0).measure(0).voices[2] == origV2);
+
+    // Clear voice 3 empties it and resets caret beat to 0; undo restores it.
+    const Caret clearedCaret = run(doc, clearVoice(doc.song(), movedCaret));
+    CHECK(clearedCaret.beat == 0);
+    CHECK(doc.song().track(0).staff(0).measure(0).voices[2].isEmpty());
+    CHECK(clearVoice(doc.song(), clearedCaret).command == nullptr);
+    doc.undo();
+    CHECK(doc.song().track(0).staff(0).measure(0).voices[2] == origV2);
+}

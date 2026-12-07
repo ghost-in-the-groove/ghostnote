@@ -60,11 +60,16 @@ Importers are tested against the self-made corpus in `tests/corpus/`
 (`SOURCES.md` lists every file).
 `src/archive.hpp` holds the zip and file helpers (including atomic writes,
 which put the data on the disk before the rename and let one writer at a time
-hold a file's temporary copy, even across processes (ADR-0291), and
+hold a file's temporary copy, even across processes (ADR-0291), `readFile()`
+refusing non-regular or oversized files, and
 `writeZip()`, which
 writes an archive straight into the bytes it returns and packs an entry given
-in pieces without joining them)
-the formats share, `src/warnings.hpp` the warning list and what the exporters say of the layout adjustments they leave out, and
+in pieces without joining them, while `ZipReader` inflates entries into growing
+buffers within their limits)
+the formats share, `src/import_budget.hpp` the shared import limits every
+reader checks before allocating or expanding a song (tracks, staves, measures,
+their product, beats, graces, bend points, notes, file size and archive
+bytes, failing with a `FormatError` that names the exceeded limit), `src/warnings.hpp` the warning list and what the exporters say of the layout adjustments they leave out, and
 `src/musicxml_shared.hpp` the MusicXML vocabulary both directions use, `src/musicxml_parts.hpp`
 where a MusicXML text keeps its parts; `src/smf.hpp`
 reads and writes Standard MIDI File chunks and events, and `src/midi_shared.hpp`

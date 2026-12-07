@@ -1254,15 +1254,15 @@ section 6).
         the defines sorted once (SEC-7)
   - [x] A limit of samples in each decoder and a byte budget for a bank,
         sample names compared after `lexically_normal` (SEC-8)
-- [ ] An import budget in `ghostnote_io`, shared by every reader: the file's
+- [x] An import budget in `ghostnote_io`, shared by every reader: the file's
       size and each entry's, tracks, staves a track, measures, their product,
       beats and notes; a file past it refused with a `FormatError` that names
       the limit (SEC-5)
-  - [ ] MIDI: the song ends near its last note, end-of-track ignored on
+  - [x] MIDI: the song ends near its last note, end-of-track ignored on
         tracks without notes (SEC-3)
-  - [ ] Guitar Pro 6 to 8: the binary reader's limits, notes a beat capped,
+  - [x] Guitar Pro 6 to 8: the binary reader's limits, notes a beat capped,
         every beat counted against the budget (SEC-4)
-  - [ ] A zip entry inflated into a buffer that grows, not one of its
+  - [x] A zip entry inflated into a buffer that grows, not one of its
         declared size (SEC-5)
 - [ ] No loop quadratic in what a file sets: Guitar Pro's mix tables, chords,
       automations, fermatas and lyric lines looked up by key; warnings kept by

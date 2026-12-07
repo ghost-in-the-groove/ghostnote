@@ -5,6 +5,7 @@
 #include <ghostnote/audio/flac_reader.hpp>
 #include <ghostnote/audio/wav_writer.hpp>
 
+#include "audio_budgets.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
@@ -351,4 +352,40 @@ TEST_CASE("FLAC: an ID3v2 tag in front is skipped, and audio files are told apar
     REQUIRE(wav.has_value());
     CHECK(wav->format.sampleRate == 8000);
     CHECK(wav->frames() == 2);
+}
+
+TEST_CASE("FLAC: out-of-range sample rates and streams past the sample cap are refused",
+          "[audio][flac]") {
+    using ghostnote::audio::detail::decodeFlacBounded;
+    using ghostnote::audio::detail::kMaxDecodedSamples;
+
+    const auto oneFrame = frame(0, 4, 0, [](BitWriter& w) {
+        w.put(0, 1);
+        w.put(0, 6); // constant
+        w.put(0, 1);
+        w.putSigned(0, 16);
+    });
+
+    CHECK_FALSE(decodeFlac(stream(500, 1, 16, 4, {oneFrame})).has_value());
+    CHECK_FALSE(decodeFlac(stream(500000, 1, 16, 4, {oneFrame})).has_value());
+    CHECK(decodeFlac(stream(1000, 1, 16, 4, {oneFrame})).has_value());
+    CHECK(decodeFlac(stream(384000, 1, 16, 4, {oneFrame})).has_value());
+
+    // Header claiming more than kMaxDecodedSamples is refused immediately without allocation.
+    const auto headerOverLimit = stream(48000, 2, 16, (kMaxDecodedSamples / 2) + 1, {oneFrame});
+    CHECK_FALSE(decodeFlac(headerOverLimit).has_value());
+
+    // Unknown-length stream (totalSamples == 0) cannot grow past the decoded sample limit.
+    std::vector<std::vector<std::byte>> unknownFrames;
+    for (unsigned i = 0; i < 3; ++i) {
+        unknownFrames.push_back(frame(i, 64, 0, [](BitWriter& w) {
+            w.put(0, 1);
+            w.put(0, 6); // constant
+            w.put(0, 1);
+            w.putSigned(0, 16);
+        }));
+    }
+    const auto unknownStream = stream(48000, 1, 16, 0, unknownFrames);
+    CHECK(decodeFlacBounded(unknownStream, 192).has_value());
+    CHECK_FALSE(decodeFlacBounded(unknownStream, 191).has_value());
 }

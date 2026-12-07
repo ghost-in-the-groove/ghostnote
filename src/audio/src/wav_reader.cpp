@@ -4,12 +4,15 @@
 // even length. "fmt " says how the samples in "data" are stored.
 #include <ghostnote/audio/wav_reader.hpp>
 
+#include "audio_budgets.hpp"
 #include "sfz_path.hpp"
 
 #include <bit>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <format>
 #include <string_view>
 #include <utility>
 
@@ -90,18 +93,21 @@ std::vector<float> WavAudio::intoMono() && {
     // that frame is read.
     const std::size_t count = out.size() / channels;
     for (std::size_t f = 0; f < count; ++f) {
-        float sum = 0.0f;
+        double sum = 0.0;
         for (std::size_t c = 0; c < channels; ++c) {
-            sum += out[(f * channels) + c];
+            sum += static_cast<double>(out[(f * channels) + c]);
         }
-        out[f] = sum / static_cast<float>(channels);
+        out[f] = static_cast<float>(sum / static_cast<double>(channels));
     }
     out.resize(count);
     out.shrink_to_fit();
     return out;
 }
 
-std::expected<WavAudio, std::string> decodeWav(std::span<const std::byte> bytes) {
+namespace detail {
+
+std::expected<WavAudio, std::string> decodeWavBounded(std::span<const std::byte> bytes,
+                                                      std::size_t maxSamples) {
     if (bytes.size() < 12 || !idIs(bytes, 0, "RIFF") || !idIs(bytes, 8, "WAVE")) {
         return std::unexpected(std::string("not a RIFF/WAVE file"));
     }
@@ -143,21 +149,40 @@ std::expected<WavAudio, std::string> decodeWav(std::span<const std::byte> bytes)
                 return std::unexpected(
                     std::format("unsupported sample format {} with {} bits", encoding, bits));
             }
-            if (channels == 0 || sampleRate == 0) {
-                return std::unexpected(std::string("no channels or no sample rate"));
+            if (channels == 0) {
+                return std::unexpected(std::string("no channels"));
+            }
+            if (sampleRate < kMinAudioSampleRate || sampleRate > kMaxAudioSampleRate) {
+                return std::unexpected(
+                    std::format("sample rate {} Hz is out of range ({} to {} Hz)", sampleRate,
+                                kMinAudioSampleRate, kMaxAudioSampleRate));
             }
             const std::size_t width = bits / 8U;
             const std::size_t count = size / width / channels * channels;
+            if (count > maxSamples) {
+                return std::unexpected(
+                    std::format("WAV audio exceeds the {} sample limit", maxSamples));
+            }
             WavAudio audio{.format = {.sampleRate = sampleRate, .channels = channels}};
             audio.samples.resize(count);
             for (std::size_t i = 0; i < count; ++i) {
-                audio.samples[i] = sampleAt(bytes, body + (i * width), encoding, bits);
+                const float sample = sampleAt(bytes, body + (i * width), encoding, bits);
+                if (!std::isfinite(sample)) {
+                    return std::unexpected(std::string("WAV file contains non-finite sample"));
+                }
+                audio.samples[i] = sample;
             }
             return audio;
         }
         at = body + size + (size % 2); // chunks are padded to an even length
     }
     return std::unexpected(std::string(haveFormat ? "no data chunk" : "no format chunk"));
+}
+
+} // namespace detail
+
+std::expected<WavAudio, std::string> decodeWav(std::span<const std::byte> bytes) {
+    return detail::decodeWavBounded(bytes, detail::kMaxDecodedSamples);
 }
 
 std::expected<WavAudio, std::string> readWav(const std::filesystem::path& path) {

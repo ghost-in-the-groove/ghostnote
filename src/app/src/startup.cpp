@@ -18,6 +18,7 @@
 #include "keyboard_guide.hpp"
 #include "lower_panel.hpp"
 #include "measuring.hpp"
+#include "mix_lane_item.hpp"
 #include "qml_network.hpp"
 #include "quit_as_crash.hpp"
 #include "recent_scores.hpp"
@@ -2453,6 +2454,7 @@ void Startup::queueLowerPanel() {
         double scoreHeight = 0.0;
         double contentHeight = 0.0;
         int rulerPaints = 0;
+        int mixPaints = 0;
         int windowHeight = 0;
         int minimumHeight = 0;
     };
@@ -2465,6 +2467,7 @@ void Startup::queueLowerPanel() {
             before->scoreHeight = view->height();
         }
         before->rulerPaints = TimeRuler::paints();
+        before->mixPaints = MixLaneView::paints();
         before->windowHeight = window_->height();
         before->contentHeight = window_->contentItem() != nullptr
                                     ? window_->contentItem()->height()
@@ -2503,10 +2506,11 @@ void Startup::queueLowerPanel() {
         return true;
     });
     steps_.emplace_back([this, check, before] {
-        // The ruler (QQuickPaintedItem) paints on the next frame, which on
-        // real GPU backends (Direct3D 11, Metal, OpenGL) may land after the
-        // ScoreDocument layout wait returns.
-        if (TimeRuler::paints() <= before->rulerPaints) {
+        // The ruler and mix lane (QQuickPaintedItem) paint on the next frame,
+        // which on real GPU backends (Direct3D 11, Metal, OpenGL) may land after
+        // the ScoreDocument layout wait returns.
+        if (TimeRuler::paints() <= before->rulerPaints ||
+            MixLaneView::paints() <= before->mixPaints) {
             again_ = true;
             return false;
         }
@@ -2520,6 +2524,20 @@ void Startup::queueLowerPanel() {
                                                     : QStringLiteral("hidden"))
                            .arg(lane == nullptr ? 0.0 : lane->height());
         }
+        auto* mixLane = findItem(window_->contentItem(), QStringLiteral("mixLane_volume"));
+        check(mixLane != nullptr && mixLane->isVisible() &&
+                  MixLaneView::paints() > before->mixPaints,
+              "its volume lane was not painted");
+        bool hasLaneVolumeCommand = false;
+        const QQmlListReference items(window_, "commandItems");
+        for (qsizetype at = 0; at < items.count(); ++at) {
+            if (items.at(at)->property("command").toString() ==
+                QStringLiteral("panel.laneVolume")) {
+                hasLaneVolumeCommand = true;
+                break;
+            }
+        }
+        check(hasLaneVolumeCommand, "its panel.laneVolume command is missing");
         check(TimeRuler::paints() > before->rulerPaints, "its ruler was not painted");
         if (auto* lanes = window_->findChild<LowerLanes*>(QStringLiteral("laneSet"))) {
             lanes->show(QStringLiteral("volume"), false);

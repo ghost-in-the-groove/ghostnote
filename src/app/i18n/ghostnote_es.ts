@@ -965,6 +965,18 @@
         <source>No lane is shown: choose some under Lanes.</source>
         <translation>No se muestra ningún carril: elige alguno en Carriles.</translation>
     </message>
+    <message>
+        <source>Gradual</source>
+        <translation>Gradual</translation>
+    </message>
+    <message>
+        <source>Remove point</source>
+        <translation>Quitar punto</translation>
+    </message>
+    <message>
+        <source>Add point here</source>
+        <translation>Añadir punto aquí</translation>
+    </message>
 </context>
 <context>
     <name>LyricsPopup</name>
@@ -1526,22 +1538,6 @@
     <message>
         <source>The whole song</source>
         <translation>Toda la canción</translation>
-    </message>
-    <message>
-        <source>Notes</source>
-        <translation>Notas</translation>
-    </message>
-    <message>
-        <source>Dynamics</source>
-        <translation>Dinámicas</translation>
-    </message>
-    <message>
-        <source>Volume</source>
-        <translation>Volumen</translation>
-    </message>
-    <message>
-        <source>Pan</source>
-        <translation>Panorama</translation>
     </message>
     <message>
         <source>Next song</source>
@@ -4357,6 +4353,28 @@
     <message>
         <source>Pan</source>
         <translation>Panorama</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::MixLaneView</name>
+    <message>
+        <source>%1%</source>
+        <translation>%1%</translation>
+    </message>
+    <message>
+        <source>C</source>
+        <comment>pan centre</comment>
+        <translation>C</translation>
+    </message>
+    <message>
+        <source>%1% L</source>
+        <comment>pan left</comment>
+        <translation>%1% I</translation>
+    </message>
+    <message>
+        <source>%1% R</source>
+        <comment>pan right</comment>
+        <translation>%1% D</translation>
     </message>
 </context>
 <context>

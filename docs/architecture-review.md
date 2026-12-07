@@ -1599,7 +1599,9 @@ fourth expansion in play order.
 ## 29. The kinds of lane declared once
 
 **Strength:** Worth exploring · **Dependencies:** in-process · **Status:**
-with volume and pan, the second kind of lane
+Settled in ADR-0298: lane specifications (`kLanes`) live once in
+`src/app/src/lower_panel.cpp`, `Main.qml` builds the View submenu via
+`Instantiator`, and `src/cli/src/app_commands.cpp` lists `panel.lane*`.
 
 **Files:** `src/app/src/lower_panel.cpp`, `src/app/qml/Main.qml`,
 `src/app/qml/LowerPanel.qml`, `src/cli/src/app_commands.cpp`

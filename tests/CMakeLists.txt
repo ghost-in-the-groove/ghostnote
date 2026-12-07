@@ -145,6 +145,8 @@ if(TARGET ghostnote)
     app/test_accessible_controls.cpp
     "${PROJECT_SOURCE_DIR}/src/app/src/accessible_controls.cpp"
     app/test_score_page.cpp
+    app/test_mix_lane.cpp
+    "${PROJECT_SOURCE_DIR}/src/app/src/mix_lane_item.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/src/score_document.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/src/score_page.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/src/document_set.cpp"

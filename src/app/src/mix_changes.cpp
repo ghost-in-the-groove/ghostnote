@@ -131,6 +131,37 @@ std::vector<core::MixChange> withoutMixAt(const core::Song& song, std::size_t tr
     return changes;
 }
 
+std::vector<core::MixChange> withMovedMix(const core::Song& song, std::size_t track,
+                                          core::MixParameter parameter, std::size_t fromMeasure,
+                                          const core::Fraction& fromOffset, std::size_t toMeasure,
+                                          const core::Fraction& toOffset, double value,
+                                          bool gradual) {
+    if (track >= song.trackCount()) {
+        return {};
+    }
+    std::vector<core::MixChange> changes = song.track(track).mixChanges();
+    if (parameter == core::MixParameter::Program || toMeasure >= song.measureCount() ||
+        toOffset < core::Fraction{} ||
+        toOffset >= song.measureHeader(toMeasure).timeSignature.measureLength() ||
+        !std::isfinite(value)) {
+        return changes;
+    }
+    std::erase_if(changes, [&](const core::MixChange& change) {
+        if (change.parameter != parameter) {
+            return false;
+        }
+        return (change.measure == fromMeasure && change.offset == fromOffset) ||
+               (change.measure == toMeasure && change.offset == toOffset);
+    });
+    changes.push_back({.measure = toMeasure,
+                       .offset = toOffset,
+                       .parameter = parameter,
+                       .value = mixValue(parameter, value),
+                       .gradual = gradual});
+    std::ranges::sort(changes, core::mixChangeBefore);
+    return changes;
+}
+
 std::vector<core::MixChange> withSoundAt(const core::Song& song, std::size_t track,
                                          const BeatTime& time, int program) {
     constexpr core::MixParameter kProgram = core::MixParameter::Program;

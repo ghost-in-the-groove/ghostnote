@@ -193,6 +193,7 @@ class ScoreDocument : public QObject {
     Q_PROPERTY(int caretTimeDenominator READ caretTimeDenominator NOTIFY caretChanged)
     Q_PROPERTY(int caretKeyFifths READ caretKeyFifths NOTIFY caretChanged)
     Q_PROPERTY(bool caretKeyMinor READ caretKeyMinor NOTIFY caretChanged)
+    Q_PROPERTY(QString caretKeyName READ caretKeyName NOTIFY caretChanged)
     Q_PROPERTY(QVariantMap caretNavigation READ caretNavigation NOTIFY caretChanged)
     Q_PROPERTY(QVariantMap caretRepeats READ caretRepeats NOTIFY caretChanged)
     Q_PROPERTY(QVariantMap caretTempo READ caretTempo NOTIFY caretChanged)
@@ -743,6 +744,10 @@ public:
     /// Moves the caret to `track`, switching the shown track when viewing a single
     /// other track and keeping all tracks shown otherwise.
     Q_INVOKABLE void setCaretTrack(int track);
+    /// Puts the caret on the note at (`track`, `staff`, `measure`, `voice`,
+    /// `beat`, `string`), switching single-track view to `track` when needed.
+    Q_INVOKABLE void caretToNote(int track, int staff, int measure, int voice, int beat,
+                                 int string);
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     /// Saves the song as a .ghost file (the extension is added when missing)
@@ -868,6 +873,7 @@ public:
     [[nodiscard]] int caretTimeDenominator() const;
     [[nodiscard]] int caretKeyFifths() const;
     [[nodiscard]] bool caretKeyMinor() const;
+    [[nodiscard]] QString caretKeyName() const;
     [[nodiscard]] QVariantMap caretNavigation() const {
         return navigationAt(static_cast<int>(session_.caret().measure));
     }

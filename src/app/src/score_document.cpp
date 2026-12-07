@@ -2686,6 +2686,14 @@ bool ScoreDocument::caretKeyMinor() const {
                core::KeyMode::Minor;
 }
 
+QString ScoreDocument::caretKeyName() const {
+    if (!document_ || session_.caret().measure >= document_->song().measureCount()) {
+        return {};
+    }
+    return QString::fromStdString(
+        document_->song().measureHeader(session_.caret().measure).keySignature.toString());
+}
+
 void ScoreDocument::insertMeasure(bool after) {
     if (!document_ || !hasCaret(document_->song())) {
         return;
@@ -3547,6 +3555,56 @@ void ScoreDocument::setCaretTrack(int track) {
         caret = other;
     }
     placeCaretAt(caret);
+}
+
+void ScoreDocument::caretToNote(int track, int staff, int measure, int voice, int beat,
+                                int string) {
+    if (!document_ || !hasCaret(document_->song()) || track < 0 || staff < 0 || measure < 0 ||
+        voice < 0 || beat < 0) {
+        return;
+    }
+    const core::Song& song = document_->song();
+    const auto t = static_cast<std::size_t>(track);
+    const auto s = static_cast<std::size_t>(staff);
+    const auto m = static_cast<std::size_t>(measure);
+    const auto v = static_cast<std::size_t>(voice);
+    const auto b = static_cast<std::size_t>(beat);
+    if (t >= song.trackCount() || m >= song.measureCount() || v >= core::Measure::kMaxVoices) {
+        return;
+    }
+    const core::Track& trackObj = song.track(t);
+    if (s >= trackObj.staffCount()) {
+        return;
+    }
+    const core::Staff& staffObj = trackObj.staff(s);
+    if (m >= staffObj.measureCount()) {
+        return;
+    }
+    const core::Voice& voiceObj = staffObj.measure(core::repeatSource(song, staffObj, m)).voices[v];
+    if (b > voiceObj.beats.size()) {
+        return;
+    }
+
+    int resolvedString = string;
+    if (resolvedString <= 0) {
+        resolvedString = 1;
+        if (staffObj.clef() == core::Clef::Percussion && b < voiceObj.beats.size() &&
+            !voiceObj.beats[b].notes.empty()) {
+            const int midi = voiceObj.beats[b].notes.front().pitch.midiNumber();
+            const auto pieces = core::drumPieces();
+            const auto found = std::ranges::find(pieces, midi, &core::DrumPiece::key);
+            if (found != pieces.end()) {
+                resolvedString = static_cast<int>(found - pieces.begin()) + 1;
+            }
+        }
+    }
+
+    if (track_ != kAllTracks && track_ != track) {
+        setTrack(track);
+    }
+    const core::Caret target{
+        .track = t, .staff = s, .measure = m, .voice = v, .beat = b, .string = resolvedString};
+    placeCaretAt(target);
 }
 
 void ScoreDocument::fail(const QString& message) {

@@ -3502,10 +3502,10 @@ Imported importOwnedText(std::span<char> xml, const Again& again, const MusicXml
 // The score inside an .mxl archive: once unpacked, a text the import owns.
 Imported importArchive(std::span<const std::uint8_t> bytes, const MusicXmlOptions& options) {
     try {
-        const detail::ImportBudget& budget = detail::kDefaultImportBudget;
-        return mxlScore(bytes, budget).and_then([&](std::string xml) {
+        return mxlScore(bytes, detail::kDefaultImportBudget).and_then([&](std::string xml) {
             return importOwnedText(
-                chars(xml), [&bytes, &budget] { return mxlScore(bytes, budget); }, options);
+                chars(xml), [&bytes] { return mxlScore(bytes, detail::kDefaultImportBudget); },
+                options);
         });
     } catch (const FormatError& error) {
         return std::unexpected(error);
@@ -3573,14 +3573,18 @@ std::expected<ImportResult, FormatError> importMusicXmlBytes(std::span<const std
 
 std::expected<ImportResult, FormatError> importMusicXmlFile(const std::filesystem::path& path,
                                                             const MusicXmlOptions& options) {
-    const std::size_t maxFile = detail::kDefaultImportBudget.maxFileBytes;
-    return detail::readFile(path, maxFile).and_then([&](std::vector<std::uint8_t> bytes) {
-        if (detail::looksLikeZip(bytes)) {
-            return importArchive(bytes, options);
-        }
-        return importOwnedText(
-            chars(bytes), [&path, maxFile] { return detail::readFile(path, maxFile); }, options);
-    });
+    return detail::readFile(path, detail::kDefaultImportBudget.maxFileBytes)
+        .and_then([&](std::vector<std::uint8_t> bytes) {
+            if (detail::looksLikeZip(bytes)) {
+                return importArchive(bytes, options);
+            }
+            return importOwnedText(
+                chars(bytes),
+                [&path] {
+                    return detail::readFile(path, detail::kDefaultImportBudget.maxFileBytes);
+                },
+                options);
+        });
 }
 
 } // namespace ghostnote::io

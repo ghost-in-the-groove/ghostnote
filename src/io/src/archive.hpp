@@ -49,6 +49,7 @@ public:
     [[nodiscard]] std::vector<std::string> names();
 
 private:
+    std::span<const std::uint8_t> bytes_{};
     mz_zip_archive zip_{};
     std::size_t archiveLimit_ = kDefaultImportBudget.maxArchiveBytes;
     std::size_t totalInflated_ = 0;

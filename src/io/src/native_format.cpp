@@ -1439,6 +1439,7 @@ private:
                 auto& target = measure.voices[v].beats;
                 const std::size_t beatCount = yyjson_arr_size(beats);
                 budget_.checkBeatsPerVoice(beatCount);
+                budget_.addBeats(beatCount);
                 target.reserve(beatCount);
                 forEach(beats, [&](std::size_t, yyjson_val* beat) {
                     target.push_back(readBeat(beat, strings));
@@ -1478,7 +1479,6 @@ private:
         if (!yyjson_is_obj(object)) {
             fail("expected an object");
         }
-        budget_.addBeats(1);
         Beat beat{.duration = duration(object, "duration"), .notes = {}};
         if (const auto room =
                 optionalNumberIn(object, "room", Beat::kMinRoom / 4.0, Beat::kMaxRoom / 4.0)) {
@@ -1504,6 +1504,7 @@ private:
             Scope scope(*this, "graces");
             const std::size_t graceCount = yyjson_arr_size(graces);
             budget_.checkGracesPerBeat(graceCount);
+            budget_.addBeats(graceCount);
             beat.graces.reserve(graceCount);
             forEach(graces, [&](std::size_t, yyjson_val* grace) {
                 beat.graces.push_back(readGrace(grace, strings));
@@ -1513,6 +1514,7 @@ private:
             Scope scope(*this, "notes");
             const std::size_t noteCount = yyjson_arr_size(notes);
             budget_.checkNotesPerBeat(noteCount);
+            budget_.addNotes(noteCount);
             beat.notes.reserve(noteCount);
             forEach(notes, [&](std::size_t, yyjson_val* note) {
                 beat.notes.push_back(readNote(note, strings));
@@ -1554,12 +1556,12 @@ private:
         if (!yyjson_is_obj(object)) {
             fail("expected an object");
         }
-        budget_.addBeats(1);
         Grace grace{.duration = duration(object, "duration"), .notes = {}};
         if (yyjson_val* notes = optionalArray(object, "notes")) {
             Scope scope(*this, "notes");
             const std::size_t noteCount = yyjson_arr_size(notes);
             budget_.checkNotesPerBeat(noteCount);
+            budget_.addNotes(noteCount);
             grace.notes.reserve(noteCount);
             forEach(notes, [&](std::size_t, yyjson_val* note) {
                 grace.notes.push_back(readNote(note, strings));
@@ -1573,7 +1575,6 @@ private:
         if (!yyjson_is_obj(object)) {
             fail("expected an object");
         }
-        budget_.addNotes(1);
         Note note{.pitch = parsed<Pitch>(object, "pitch", Pitch::parse, "a pitch"),
                   .position = std::nullopt};
         const auto string = optionalInteger(object, "string", 1, strings);

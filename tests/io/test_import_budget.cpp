@@ -233,7 +233,8 @@ TEST_CASE("Import budget: forged zip declared sizes grow incrementally and overs
     CHECK(*extracted == kSmallPayload);
     CHECK(extracted->capacity() < (std::size_t{1} << 20U));
 
-    // Also verify end-to-end importer works when a small native .ghost or .mxl claims 500 MiB.
+    // Also verify end-to-end importer works when a small native .ghost or .mxl claims 500 MiB,
+    // or underclaims 0 bytes for a multi-chunk entry requiring growth + YYJSON padding.
     core::Song song;
     song.info().title = "Tiny";
     song.appendMeasures(1);
@@ -242,6 +243,15 @@ TEST_CASE("Import budget: forged zip declared sizes grow incrementally and overs
     const auto decoded = ghostnote::io::readNative(nativeBytes);
     REQUIRE(decoded.has_value());
     CHECK(decoded->song.info().title == "Tiny");
+
+    core::Song grownSong;
+    grownSong.info().title = std::string(12'000, 't');
+    grownSong.appendMeasures(1);
+    std::vector<std::uint8_t> underclaimedNative = ghostnote::io::encodeNative(grownSong);
+    forgeZipDeclaredSize(underclaimedNative, "song.json", 0U);
+    const auto decodedUnderclaimed = ghostnote::io::readNative(underclaimedNative);
+    REQUIRE(decodedUnderclaimed.has_value());
+    CHECK(decodedUnderclaimed->song.info().title == grownSong.info().title);
 
     const std::string tinyXml = "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\">"
                                 "<part-name>P</part-name></score-part></part-list><part id=\"P1\">"

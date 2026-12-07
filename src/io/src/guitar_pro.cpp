@@ -2185,8 +2185,9 @@ std::expected<ImportResult, FormatError> importGuitarPro(std::span<const std::ui
                 FormatError{"Guitar Pro: no Content/score.gpif in the archive (not a Guitar Pro 7 "
                             "or 8 file)"});
         }
-        const std::string parts = partsOf([&zip, &budget] {
-            return zip.entry("Content/PartConfiguration", budget.maxEntryBytes);
+        const std::string parts = partsOf([&zip] {
+            return zip.entry("Content/PartConfiguration",
+                             detail::kDefaultImportBudget.maxEntryBytes);
         });
         return importScore(std::span(score->data(), score->size()), parts, options);
     }
@@ -2205,8 +2206,9 @@ std::expected<ImportResult, FormatError> importGuitarPro(std::span<const std::ui
             return std::unexpected(FormatError{
                 "Guitar Pro: no score.gpif in the container (not a Guitar Pro 6 file)"});
         }
-        const std::string parts = partsOf([&container, &budget] {
-            return container->entry("PartConfiguration", budget.maxEntryBytes);
+        const std::string parts = partsOf([&container] {
+            return container->entry("PartConfiguration",
+                                    detail::kDefaultImportBudget.maxEntryBytes);
         });
         return importScore(std::span(score->data(), score->size()), parts, options);
     }

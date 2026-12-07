@@ -102,10 +102,21 @@ struct ExportFile {
 struct ExportProgress {
     std::atomic<std::int64_t> done{0};  ///< frames rendered or written so far
     std::atomic<std::int64_t> total{0}; ///< frames to render and write, 0 until known
-    std::atomic<bool> stop{false};
+    /// Returns true if Stop was accepted before publication.
+    bool requestStop() noexcept;
+    [[nodiscard]] bool stopRequested() const noexcept;
+    [[nodiscard]] bool canStop() const noexcept;
+
+    /// Called by the worker once it can publish. Stop and publication are
+    /// mutually exclusive.
+    [[nodiscard]] bool beginPublication() noexcept;
 
     /// done / total, from 0 to 1.
     [[nodiscard]] double fraction() const noexcept;
+
+private:
+    enum class Phase : std::uint8_t { Rendering, Stopped, Publishing };
+    std::atomic<Phase> phase_{Phase::Rendering};
 };
 
 /// Opens the file at `path` for `frames` frames: a WAV file of

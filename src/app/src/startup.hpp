@@ -89,6 +89,7 @@ private:
     [[nodiscard]] bool measureFirst();
     void clickCursor();
     [[nodiscard]] bool uncoverScore();
+    [[nodiscard]] bool ensureWindowFocus(qint64& waitStarted);
     void queueCursorAfterEdit();
     void queueHoldStill();
     void queueFollow();

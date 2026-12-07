@@ -412,6 +412,9 @@ QString Startup::renderSignalHops() {
 void Startup::start() {
     if (options_.smokeTest) {
         QCoreApplication::instance()->installEventFilter(this);
+        if (window_ != nullptr) {
+            window_->requestActivate();
+        }
     }
     if (window_ != nullptr) {
         const auto recordGraphicsApi = [this] {
@@ -1039,9 +1042,13 @@ void Startup::queueChosenKeys() {
     const auto popupShows = [this] {
         return ghostnote::app::popupShows(window_);
     };
-    steps_.emplace_back([this, check, keyMap, itemOf, popupShows] {
+    const auto focusWaitStarted = std::make_shared<qint64>(-1);
+    steps_.emplace_back([this, check, keyMap, itemOf, popupShows, focusWaitStarted] {
         if (popupShows()) {
             again_ = true;
+            return false;
+        }
+        if (!ensureWindowFocus(*focusWaitStarted)) {
             return false;
         }
         KeyMap* keys = keyMap();
@@ -3272,12 +3279,17 @@ void Startup::queueCommands() {
         return true;
     });
     // Its command runs once it has closed: the step waits for the edit.
-    steps_.emplace_back([this, check, palmMuted, chosen, shows, anotherPopupShows, keyboard] {
+    const auto focusWaitStarted = std::make_shared<qint64>(-1);
+    steps_.emplace_back([this, check, palmMuted, chosen, shows, anotherPopupShows, keyboard,
+                         focusWaitStarted] {
         if (!commanding_) {
             return false;
         }
         if (anotherPopupShows()) {
             again_ = true;
+            return false;
+        }
+        if (!ensureWindowFocus(*focusWaitStarted)) {
             return false;
         }
         check(!palmMuted(), "the note typed is already palm muted");
@@ -3658,6 +3670,21 @@ bool Startup::uncoverScore() {
     if (auto* toast = window_->findChild<QQuickItem*>(QStringLiteral("toast"));
         toast != nullptr && toast->isVisible()) {
         toast->setProperty("shown", false);
+        again_ = true;
+        return false;
+    }
+    return true;
+}
+
+bool Startup::ensureWindowFocus(qint64& waitStarted) {
+    if (window_ == nullptr || QGuiApplication::focusWindow() == window_) {
+        return true;
+    }
+    window_->requestActivate();
+    if (waitStarted < 0) {
+        waitStarted = clock_.elapsed();
+    }
+    if (clock_.elapsed() - waitStarted < 1000) {
         again_ = true;
         return false;
     }

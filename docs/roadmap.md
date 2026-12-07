@@ -1190,7 +1190,7 @@ packages never need the lab, and the lab never needs an agent.
         with no device under RealtimeSanitizer (Clang 20 or later), with all
         it calls, FluidSynth and the sampler included: an allocation, a lock
         or a system call there fails the test
-  - [ ] Each block timed against its budget, its frames over the sample
+  - [x] Each block timed against its budget, its frames over the sample
         rate: the median, the 99th percentile and the worst, with the sample
         rate and block size the device gave; counted in slots kept
         beforehand and read off the audio thread, printed by `ghostnote-cli
@@ -1268,7 +1268,7 @@ section 6).
         every beat counted against the budget (SEC-4)
   - [x] A zip entry inflated into a buffer that grows, not one of its
         declared size (SEC-5)
-- [ ] No loop quadratic in what a file sets: Guitar Pro's mix tables, chords,
+- [x] No loop quadratic in what a file sets: Guitar Pro's mix tables, chords,
       automations, fermatas and lyric lines looked up by key; warnings kept by
       key, their line in their location, their number capped; text
       tablature's annotations read with a cursor; each held by a test with a

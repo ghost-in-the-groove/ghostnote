@@ -588,7 +588,9 @@ from there. `play --count-in` clicks it before playing, and `--loop FROM TO`
 loops a passage, or `--loop-named NAME` one of the song's named loops, from
 the first time its first measure plays to the end of its last measure played
 from then on (ADR-0197); without `--seconds`, a looped `play` stops after
-going round the loop twice. `trainer` takes `--loop-named` too.
+going round the loop twice. When blocks were rendered, `play` prints an
+`audio-blocks:` line (sample rate, block size, budget, median, 99th percentile,
+worst, and overruns) and includes `"blocks"` in its `--json` output. `trainer` takes `--loop-named` too.
 
 `trainer` plays a loop pass after pass with the speed trainer (ADR-0195), on a
 player rendered block by block with no device: the first pass at the first of

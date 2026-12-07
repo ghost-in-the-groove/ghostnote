@@ -5,6 +5,8 @@
 #include <ghostnote/core/measure_layout.hpp>
 #include <ghostnote/core/song.hpp>
 
+#include "key_index.hpp"
+
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -19,20 +21,49 @@
 namespace ghostnote::io::detail {
 
 /// Dropped or changed features, one line per (part, feature) with where it first
-/// happened and how often.
+/// happened and how often, capped at `kMaxEntries` distinct warnings.
 class Warnings {
 public:
+    static constexpr std::size_t kMaxEntries = 1000;
+
+    /// Where the first instance of a warning happened (0-based index).
+    struct Location {
+        enum class Kind : std::uint8_t { None, Measure, Line, Track };
+
+        Kind kind = Kind::None;
+        std::size_t index = 0;
+
+        [[nodiscard]] static constexpr Location none() noexcept { return {}; }
+        [[nodiscard]] static constexpr Location atMeasure(std::size_t measure) noexcept {
+            return {.kind = Kind::Measure, .index = measure};
+        }
+        [[nodiscard]] static constexpr Location atLine(std::size_t line) noexcept {
+            return {.kind = Kind::Line, .index = line};
+        }
+        [[nodiscard]] static constexpr Location atTrack(std::size_t track) noexcept {
+            return {.kind = Kind::Track, .index = track};
+        }
+    };
+
+    /// `who` is a part or track name, empty for the whole score; `location` is
+    /// where it first happened.
+    void add(std::string_view who, std::string_view what, Location location) {
+        addEntry(who, what, location, 1);
+    }
+
     /// `who` is a part or track name, empty for the whole score; `measure` is 0-based,
     /// nullopt for problems of the file rather than of a measure.
     void add(std::string_view who, std::string_view what,
              std::optional<std::size_t> measure = std::nullopt) {
-        for (Entry& entry : entries_) {
-            if (entry.who == who && entry.what == what) {
-                ++entry.count;
-                return;
-            }
+        add(who, what, measure ? Location::atMeasure(*measure) : Location::none());
+    }
+
+    /// Adds `count` occurrences at `location` in O(1).
+    void addMany(std::string_view who, std::string_view what, Location location,
+                 std::size_t count) {
+        if (count > 0) {
+            addEntry(who, what, location, count);
         }
-        entries_.push_back(Entry{std::string(who), std::string(what), measure, 1});
     }
 
     /// Adds `other`'s entries after these (parts are merged in score order), as if
@@ -41,6 +72,7 @@ public:
         for (const Entry& entry : other.entries_) {
             appendEntry(entry);
         }
+        suppressed_ += other.suppressed_;
     }
 
     /// Adds the entries of `parts` (each read on its own, measure by measure, as
@@ -56,7 +88,10 @@ public:
         std::vector<Ref> refs;
         for (std::size_t p = 0; p < parts.size(); ++p) {
             for (const Entry& entry : parts[p].entries_) {
-                refs.push_back(Ref{entry.measure.value_or(SIZE_MAX), p, &entry});
+                const std::size_t measure = entry.location.kind == Location::Kind::Measure
+                                                ? entry.location.index
+                                                : SIZE_MAX;
+                refs.push_back(Ref{measure, p, &entry});
             }
         }
         std::ranges::stable_sort(refs, {},
@@ -64,27 +99,53 @@ public:
         for (const Ref& ref : refs) {
             appendEntry(*ref.entry);
         }
+        for (const Warnings& part : parts) {
+            suppressed_ += part.suppressed_;
+        }
     }
 
-    [[nodiscard]] bool empty() const noexcept { return entries_.empty(); }
+    [[nodiscard]] bool empty() const noexcept { return entries_.empty() && suppressed_ == 0; }
+    [[nodiscard]] std::size_t entryCount() const noexcept { return entries_.size(); }
+    [[nodiscard]] std::size_t suppressedCount() const noexcept { return suppressed_; }
 
     /// "Part: feature (measure N)" or "Part: feature (K times, first in measure N)";
-    /// without a measure, "Part: feature" or "Part: feature (K times)".
+    /// likewise for line/track locations, or without a location: "Part: feature" or
+    /// "Part: feature (K times)".
     [[nodiscard]] std::vector<std::string> lines() const {
         std::vector<std::string> result;
-        result.reserve(entries_.size());
+        result.reserve(entries_.size() + (suppressed_ > 0 ? 1U : 0U));
         for (const Entry& entry : entries_) {
             std::string where;
-            if (entry.measure) {
-                where = entry.count == 1 ? std::format(" (measure {})", *entry.measure + 1)
+            switch (entry.location.kind) {
+            case Location::Kind::None:
+                if (entry.count > 1) {
+                    where = std::format(" ({} times)", entry.count);
+                }
+                break;
+            case Location::Kind::Measure:
+                where = entry.count == 1 ? std::format(" (measure {})", entry.location.index + 1)
                                          : std::format(" ({} times, first in measure {})",
-                                                       entry.count, *entry.measure + 1);
-            } else if (entry.count > 1) {
-                where = std::format(" ({} times)", entry.count);
+                                                       entry.count, entry.location.index + 1);
+                break;
+            case Location::Kind::Line:
+                where = entry.count == 1 ? std::format(" (line {})", entry.location.index + 1)
+                                         : std::format(" ({} times, first on line {})", entry.count,
+                                                       entry.location.index + 1);
+                break;
+            case Location::Kind::Track:
+                where = entry.count == 1 ? std::format(" (track {})", entry.location.index + 1)
+                                         : std::format(" ({} times, first in track {})",
+                                                       entry.count, entry.location.index + 1);
+                break;
             }
             result.push_back(entry.who.empty()
                                  ? std::format("{}{}", entry.what, where)
                                  : std::format("{}: {}{}", entry.who, entry.what, where));
+        }
+        if (suppressed_ > 0) {
+            result.push_back(suppressed_ == 1
+                                 ? std::string("1 more warning dropped")
+                                 : std::format("{} more warnings dropped", suppressed_));
         }
         return result;
     }
@@ -93,22 +154,39 @@ private:
     struct Entry {
         std::string who;
         std::string what;
-        std::optional<std::size_t> measure{};
+        Location location{};
         std::size_t count = 0;
     };
 
+    [[nodiscard]] static std::size_t hashKey(std::string_view who, std::string_view what) noexcept {
+        return hashCombine(hashText(who), hashText(what));
+    }
+
     void appendEntry(const Entry& entry) {
-        const auto same = std::ranges::find_if(entries_, [&entry](const Entry& mine) {
-            return mine.who == entry.who && mine.what == entry.what;
-        });
-        if (same == entries_.end()) {
-            entries_.push_back(entry);
-        } else {
-            same->count += entry.count;
+        addEntry(entry.who, entry.what, entry.location, entry.count);
+    }
+
+    void addEntry(std::string_view who, std::string_view what, Location location,
+                  std::size_t count) {
+        const std::size_t found = index_.find(
+            entries_.size(), [&] { return hashKey(who, what); },
+            [&](std::size_t i) { return entries_[i].who == who && entries_[i].what == what; });
+        if (found != KeyIndex::kNotFound) {
+            entries_[found].count += count;
+            return;
         }
+        if (entries_.size() >= kMaxEntries) {
+            suppressed_ += count;
+            return;
+        }
+        entries_.push_back(Entry{std::string(who), std::string(what), location, count});
+        index_.record(entries_.size(),
+                      [&](std::size_t i) { return hashKey(entries_[i].who, entries_[i].what); });
     }
 
     std::vector<Entry> entries_;
+    KeyIndex index_;
+    std::size_t suppressed_ = 0;
 };
 
 /// Adds what a format without layout adjustments (ADR-0152) leaves out of

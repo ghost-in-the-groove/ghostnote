@@ -938,7 +938,7 @@ private:
     std::optional<double> optionalNumberIn(yyjson_val* object, const char* key, double min,
                                            double max) {
         const auto value = optionalNumber(object, key);
-        if (value && !(std::isfinite(*value) && *value >= min && *value <= max)) {
+        if (value && !(*value >= min && *value <= max)) {
             Scope scope(*this, key);
             fail(std::format("{} is outside {}..{}", *value, min, max));
         }

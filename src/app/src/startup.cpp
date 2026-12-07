@@ -13,6 +13,7 @@
 #include "accessible_controls.hpp"
 #include "audio_controller.hpp"
 #include "caret_editor.hpp"
+#include "graphics_backend.hpp"
 #include "key_map.hpp"
 #include "keyboard_guide.hpp"
 #include "lower_panel.hpp"
@@ -132,6 +133,23 @@ QVariantMap mapOf(const QVariant& value) {
 // them as they were.
 int pagesUpdated() {
     return ScorePage::paintCount() + ScorePage::keptCount();
+}
+
+// Whether any band item is currently loaded in the view: when the viewport is
+// scrolled past all bands on a short page, no ScorePage exists to repaint.
+bool anyScorePage(const QQuickItem* item) {
+    if (item == nullptr) {
+        return false;
+    }
+    if (qobject_cast<const ScorePage*>(item) != nullptr) {
+        return true;
+    }
+    for (const QQuickItem* child : item->childItems()) {
+        if (anyScorePage(child)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // The highlight of the symbol under the pointer on page `index`, searching the
@@ -304,8 +322,10 @@ bool readsBefore(QQuickItem* item, QQuickItem* other, bool bar) {
 } // namespace
 
 void reportSmokeTest(bool ok, const QString& detail) {
-    std::fprintf(ok ? stdout : stderr, "smoke-test: %s%s\n", ok ? "ok" : "FAILED",
+    FILE* stream = ok ? stdout : stderr;
+    std::fprintf(stream, "smoke-test: %s%s\n", ok ? "ok" : "FAILED",
                  detail.isEmpty() ? "" : qPrintable(QStringLiteral(" (%1)").arg(detail)));
+    std::fflush(stream);
 }
 
 Startup::Startup(QQuickWindow* window, StartupOptions options, const bool& qmlWarnings,
@@ -392,6 +412,27 @@ QString Startup::renderSignalHops() {
 void Startup::start() {
     if (options_.smokeTest) {
         QCoreApplication::instance()->installEventFilter(this);
+        if (window_ != nullptr) {
+            window_->requestActivate();
+        }
+    }
+    if (window_ != nullptr) {
+        const auto recordGraphicsApi = [this] {
+            if (window_ == nullptr) {
+                return;
+            }
+            if (const QSGRendererInterface* iface = window_->rendererInterface();
+                iface != nullptr) {
+                if (const auto api = iface->graphicsApi(); api != QSGRendererInterface::Unknown) {
+                    graphicsApi_.store(api);
+                }
+            }
+        };
+        if (window_->isSceneGraphInitialized()) {
+            recordGraphicsApi();
+        }
+        connect(window_, &QQuickWindow::sceneGraphInitialized, this, recordGraphicsApi,
+                Qt::DirectConnection);
     }
     if (options_.lowerPanel) {
         setLowerPanel("open", true);
@@ -1001,9 +1042,13 @@ void Startup::queueChosenKeys() {
     const auto popupShows = [this] {
         return ghostnote::app::popupShows(window_);
     };
-    steps_.emplace_back([this, check, keyMap, itemOf, popupShows] {
+    const auto focusWaitStarted = std::make_shared<qint64>(-1);
+    steps_.emplace_back([this, check, keyMap, itemOf, popupShows, focusWaitStarted] {
         if (popupShows()) {
             again_ = true;
+            return false;
+        }
+        if (!ensureWindowFocus(*focusWaitStarted)) {
             return false;
         }
         KeyMap* keys = keyMap();
@@ -1129,13 +1174,15 @@ void Startup::queueTabOrder() {
             editProblem_ = QStringLiteral("tab order check failed: %1").arg(what);
         }
     };
-    // Both sides of the score shown, and no popup holding the keys.
+    // Both sides of the score shown when the window is roomy enough for both,
+    // and no popup holding the keys.
     steps_.emplace_back([this] {
         if (popupShows(window_)) {
             again_ = true;
             return false;
         }
-        window_->setProperty("showSongPane", true);
+        const bool roomy = window_->property("roomy").toBool();
+        window_->setProperty("showSongPane", roomy);
         if (auto* palette = window_->findChild<QObject*>(QStringLiteral("effectsPanel"))) {
             palette->setProperty("opened", true);
         }
@@ -1150,9 +1197,10 @@ void Startup::queueTabOrder() {
             check(false, QStringLiteral("no score, note effects or song panel"));
             return false;
         }
-        // Once both have slid in.
+        // Once both (or the palette alone in a narrower window) have slid in.
+        const bool roomy = window_->property("roomy").toBool();
         if (palette->width() < palette->property("fullWidth").toDouble() ||
-            dock->width() < songPane->width()) {
+            (roomy && dock->width() < songPane->width())) {
             again_ = true;
             return false;
         }
@@ -1713,11 +1761,17 @@ void Startup::queuePlainText() {
         return false;
     });
 
-    // Step 3: open SongPane, LowerPanel, MixPopup, WordsPopup, RecoveryDialog,
-    // UpdatesDialog and toast with markup payloads.
-    steps_.emplace_back([this, state, check] {
+    // Step 3: open SongPane and LowerPanel first so scoreView updates its
+    // shrunk geometry before popups position themselves inside it.
+    steps_.emplace_back([this] {
         window_->setProperty("showSongPane", true);
         setLowerPanel("open", true);
+        return true;
+    });
+
+    // Step 4: open MixPopup, WordsPopup, RecoveryDialog, UpdatesDialog and
+    // toast with markup payloads.
+    steps_.emplace_back([this, state, check] {
         if (auto* view = window_->findChild<QObject*>(QStringLiteral("scoreView"))) {
             QMetaObject::invokeMethod(view, "openMixPopupAtCaret");
             QMetaObject::invokeMethod(view, "openChordPopupAtCaret");
@@ -1735,7 +1789,7 @@ void Startup::queuePlainText() {
                                       Q_ARG(QVariant, QVariant(QVariantList{copy})));
         }
         if (auto* toast = window_->findChild<QObject*>(QStringLiteral("toast"))) {
-            QMetaObject::invokeMethod(toast, "show", Q_ARG(QVariant, state->probe));
+            QMetaObject::invokeMethod(toast, "show", Q_ARG(QString, state->probe));
         }
 
         // Feed UpdatesDialog a fake GitHub commit summary containing markup.
@@ -1838,10 +1892,13 @@ void Startup::queuePlainText() {
     });
 
     // Step 5: verify CommandPalette delegates rendered escaped StyledText and clean up.
-    steps_.emplace_back([this, state, check] {
+    const auto waitStarted = std::make_shared<qint64>(-1);
+    steps_.emplace_back([this, state, check, waitStarted] {
         if (auto* palette = window_->findChild<QObject*>(QStringLiteral("commandPalette"))) {
+            const bool visible = palette->property("visible").toBool();
             bool sawEscapedMatch = false;
             if (auto* content = palette->property("contentItem").value<QQuickItem*>()) {
+                polishShown(content);
                 std::vector<QQuickItem*> stack{content};
                 while (!stack.empty()) {
                     QQuickItem* item = stack.back();
@@ -1860,7 +1917,23 @@ void Startup::queuePlainText() {
                     }
                 }
             }
-            check(sawEscapedMatch, QStringLiteral("CommandPalette did not show escaped match"));
+            if (!sawEscapedMatch && visible) {
+                if (*waitStarted < 0) {
+                    *waitStarted = clock_.elapsed();
+                }
+                if (clock_.elapsed() - *waitStarted < 1500) {
+                    again_ = true;
+                    return false;
+                }
+            }
+            if (!sawEscapedMatch) {
+                check(false, QStringLiteral("CommandPalette did not show escaped match "
+                                            "(visible=%1, opened=%2, leaving=%3, rowCount=%4)")
+                                 .arg(visible)
+                                 .arg(palette->property("opened").toBool())
+                                 .arg(palette->property("leaving").toBool())
+                                 .arg(palette->property("rowCount").toInt()));
+            }
             QMetaObject::invokeMethod(palette, "close");
         }
         check(state->hits == 0,
@@ -1884,7 +1957,7 @@ void Startup::queuePlainText() {
             songs_->close(1);
         }
         state->server.close();
-        return false;
+        return true;
     });
 }
 
@@ -2318,8 +2391,10 @@ void Startup::queueLowerPanel() {
     };
     struct Before {
         double scoreHeight = 0.0;
+        double contentHeight = 0.0;
         int rulerPaints = 0;
         int windowHeight = 0;
+        int minimumHeight = 0;
     };
     auto before = std::make_shared<Before>();
     const auto scoreView = [this] {
@@ -2331,6 +2406,10 @@ void Startup::queueLowerPanel() {
         }
         before->rulerPaints = TimeRuler::paints();
         before->windowHeight = window_->height();
+        before->contentHeight = window_->contentItem() != nullptr
+                                    ? window_->contentItem()->height()
+                                    : static_cast<double>(window_->height());
+        before->minimumHeight = window_->minimumHeight();
         setLowerPanel("open", true);
         return true;
     });
@@ -2364,6 +2443,13 @@ void Startup::queueLowerPanel() {
         return true;
     });
     steps_.emplace_back([this, check, before] {
+        // The ruler (QQuickPaintedItem) paints on the next frame, which on
+        // real GPU backends (Direct3D 11, Metal, OpenGL) may land after the
+        // ScoreDocument layout wait returns.
+        if (TimeRuler::paints() <= before->rulerPaints) {
+            again_ = true;
+            return false;
+        }
         auto* lane = findItem(window_->contentItem(), QStringLiteral("lane_volume"));
         if ((lane == nullptr || !lane->isVisible() || lane->height() != 100.0) &&
             failure_.isEmpty()) {
@@ -2378,23 +2464,41 @@ void Startup::queueLowerPanel() {
         if (auto* lanes = window_->findChild<LowerLanes*>(QStringLiteral("laneSet"))) {
             lanes->show(QStringLiteral("volume"), false);
         }
+        // Main.qml sets minimumHeight: 480; real windowing platforms enforce it,
+        // so relax it briefly to verify the short-window rule.
+        window_->setMinimumHeight(360);
         window_->setHeight(360);
         return true;
     });
     steps_.emplace_back([this, check, before] {
+        if (window_->contentItem() == nullptr || window_->contentItem()->height() > 360.5) {
+            again_ = true;
+            return false;
+        }
         check(lowerPanel("open").toBool() && !lowerPanel("shown").toBool(),
               "it does not give way to the score in a short window");
+        window_->setMinimumHeight(before->minimumHeight);
         window_->setHeight(before->windowHeight);
         return true;
     });
-    steps_.emplace_back([this, check] {
+    steps_.emplace_back([this, check, before] {
+        if (window_->contentItem() == nullptr ||
+            window_->contentItem()->height() < before->contentHeight - 0.5 ||
+            !lowerPanel("shown").toBool()) {
+            again_ = true;
+            return false;
+        }
         check(lowerPanel("shown").toBool(), "it did not come back as the window grew");
         setLowerPanel("open", false);
         return true;
     });
-    steps_.emplace_back([check, before, scoreView] {
+    steps_.emplace_back([this, check, before, scoreView] {
         auto* view = scoreView();
-        check(view != nullptr && std::abs(view->height() - before->scoreHeight) < 1.0,
+        if (view == nullptr || view->height() < before->scoreHeight - 1.0) {
+            again_ = true;
+            return false;
+        }
+        check(std::abs(view->height() - before->scoreHeight) < 1.0,
               "closed, it did not give the score its room back");
         return false;
     });
@@ -3175,12 +3279,17 @@ void Startup::queueCommands() {
         return true;
     });
     // Its command runs once it has closed: the step waits for the edit.
-    steps_.emplace_back([this, check, palmMuted, chosen, shows, anotherPopupShows, keyboard] {
+    const auto focusWaitStarted = std::make_shared<qint64>(-1);
+    steps_.emplace_back([this, check, palmMuted, chosen, shows, anotherPopupShows, keyboard,
+                         focusWaitStarted] {
         if (!commanding_) {
             return false;
         }
         if (anotherPopupShows()) {
             again_ = true;
+            return false;
+        }
+        if (!ensureWindowFocus(*focusWaitStarted)) {
             return false;
         }
         check(!palmMuted(), "the note typed is already palm muted");
@@ -3323,15 +3432,19 @@ void Startup::tick() {
     }
     if (waiting_) {
         // An edit that changes nothing drawn asks for no layout (ADR-0111).
+        const bool noVisibleBands = ScorePage::paintingCount() == 0 &&
+                                    !anyScorePage(window_->contentItem()) &&
+                                    clock_.elapsed() - stepStarted_ > 150;
         const bool laidOut =
-            score_ != nullptr &&
-            (score_->layoutWork().asked == layoutsAskedBefore_ ||
-             (laidOut_ && (score_->pageCount() == 0 || pagesUpdated() > paintsBefore_)));
+            score_ != nullptr && (score_->layoutWork().asked == layoutsAskedBefore_ ||
+                                  (laidOut_ && (score_->pageCount() == 0 ||
+                                                pagesUpdated() > paintsBefore_ || noVisibleBands)));
         const bool settled =
             laidOut && !score_->busy() && score_->status() == ScoreDocument::Status::Ready;
         if (!settled) {
             if (clock_.elapsed() - stepStarted_ > kStepTimeoutMilliseconds) {
-                finish(false, QStringLiteral("timed out"));
+                finish(false,
+                       QStringLiteral("timed out waiting for layout at step %1").arg(stepsRun_));
             }
             return;
         }
@@ -3372,7 +3485,7 @@ void Startup::tick() {
             if (againSince_ < 0) {
                 againSince_ = clock_.elapsed();
             } else if (clock_.elapsed() - againSince_ > kStepTimeoutMilliseconds) {
-                finish(false, QStringLiteral("timed out"));
+                finish(false, QStringLiteral("timed out retrying step %1").arg(stepsRun_));
                 return;
             }
             steps_.push_front(std::move(step));
@@ -3557,6 +3670,21 @@ bool Startup::uncoverScore() {
     if (auto* toast = window_->findChild<QQuickItem*>(QStringLiteral("toast"));
         toast != nullptr && toast->isVisible()) {
         toast->setProperty("shown", false);
+        again_ = true;
+        return false;
+    }
+    return true;
+}
+
+bool Startup::ensureWindowFocus(qint64& waitStarted) {
+    if (window_ == nullptr || QGuiApplication::focusWindow() == window_) {
+        return true;
+    }
+    window_->requestActivate();
+    if (waitStarted < 0) {
+        waitStarted = clock_.elapsed();
+    }
+    if (clock_.elapsed() - waitStarted < 1000) {
         again_ = true;
         return false;
     }
@@ -4555,6 +4683,10 @@ void Startup::finish(bool ok, const QString& detail) {
         }
     }
     reportSmokeTest(ok, outcome);
+    if (options_.checking() && window_ != nullptr) {
+        std::printf("%s\n", qPrintable(graphicsBackendLine(window_, graphicsApi_.load())));
+        std::fflush(stdout);
+    }
     // Which steps each layout followed, after the result the tests read: when
     // the count of layouts they expect is off on one platform, this says where.
     if (!layoutSteps_.isEmpty()) {
@@ -4573,6 +4705,8 @@ void Startup::finish(bool ok, const QString& detail) {
             std::printf("%s\n", qPrintable(tabOrder_));
         }
     }
+    std::fflush(stdout);
+    std::fflush(stderr);
     QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
 }
 

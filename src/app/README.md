@@ -190,6 +190,10 @@ ghostnote [FILE...] [--track N|all] [--view notation|tab|both] [--seek SECONDS]
   the start, without the loop), then prints `smoke-test: ok (P pages, N painted, L layouts)`; a file that cannot be
   opened fails. CTest runs it with `QT_QPA_PLATFORM=offscreen` (`app.smoke`,
   `app.smoke_open_*`, `app.smoke_tuner`), so CI checks the UI without a screen.
+  Every checking and measurement run also prints
+  `graphics-backend: <api> (<qpa-platform>)` (the graphics API Qt Quick chose
+  and the Qt platform plugin, e.g. `Direct3D 11 (windows)` or
+  `Software (offscreen)`) after `smoke-test: ...`.
 - `--hold-still`, with `--smoke-test`, edits a new song a page long above the
   caret, which lays the score out again: the caret's staff must hold still on
   screen (`app.smoke_hold_still`).

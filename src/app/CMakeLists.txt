@@ -149,6 +149,8 @@ qt_add_qml_module(ghostnote
     src/quit_as_crash.cpp
     src/caret_editor.hpp
     src/caret_editor.cpp
+    src/graphics_backend.hpp
+    src/graphics_backend.cpp
     src/score_common.hpp
     src/score_document.hpp
     src/score_document.cpp

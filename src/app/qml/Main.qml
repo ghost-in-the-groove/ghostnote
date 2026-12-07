@@ -2687,6 +2687,13 @@ ApplicationWindow {
         Connections {
             target: lowerPanelState
 
+            function onOpenChanged() {
+                if (lowerPanelState.open && lowerPanelState.shown) {
+                    const panel = window.lowerPanel();
+                    if (panel)
+                        panel.focusCaret();
+                }
+            }
             function onShownChanged() {
                 if (lowerPanelState.shown)
                     window.made(lowerPanelLoader);

@@ -958,6 +958,14 @@
         <translation>Ocultar el carril %1</translation>
     </message>
     <message>
+        <source>Fold</source>
+        <translation>Plegar</translation>
+    </message>
+    <message>
+        <source>Show only pitches in use</source>
+        <translation>Mostrar solo las alturas en uso</translation>
+    </message>
+    <message>
         <source>Height of the %1 lane</source>
         <translation>Altura del carril %1</translation>
     </message>
@@ -4375,6 +4383,13 @@
         <source>%1% R</source>
         <comment>pan right</comment>
         <translation>%1% D</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::NotesLaneView</name>
+    <message>
+        <source>Drum %1</source>
+        <translation>Percusión %1</translation>
     </message>
 </context>
 <context>

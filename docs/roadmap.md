@@ -793,20 +793,20 @@ limits.
       play
   - [x] Each played note knows where it is written (measure, beat, note,
         string), and `ghostnote-cli sequence --notes` prints it (ADR-0211)
-  - [ ] Bars as they play, ties joined; where let ring or staccato make a note
+  - [x] Bars as they play, ties joined; where let ring or staccato make a note
         differ from its written length, the written length marked too
   - [ ] Each bar shows its note's techniques: a bend, a slide, vibrato and the
         whammy bar as a pitch line through it, tremolo picking and trills as
         their strokes, a hammer-on or pull-off joined to the note before without
         a new attack, palm mutes, dead notes and harmonics as marks on it
-  - [ ] A keyboard at the left with names spelled as the key spells them; the
+  - [x] A keyboard at the left with names spelled as the key spells them; the
         key's notes shaded, the others never hidden; rows folded to the pitches
         in use on demand
-  - [ ] String and fret on each bar of a fretted track; drums as rows named
+  - [x] String and fret on each bar of a fretted track; drums as rows named
         after the kit's pieces, the empty ones folded away
-  - [ ] The other tracks as faint bars in their hues, a track chosen from them
+  - [x] The other tracks as faint bars in their hues, a track chosen from them
         becoming the caret's
-  - [ ] Linked to the score both ways: a click on a bar puts the caret on its
+  - [x] Linked to the score both ways: a click on a bar puts the caret on its
         note, the caret's notes and the selection lit in both; the panel opens
         on the caret's notes
 - [ ] Velocity from the score: each note's velocity as a stalk in a dynamics

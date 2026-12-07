@@ -33,10 +33,19 @@ Rectangle {
     /// The least height it shows at: its tool row, its ruler and a small lane.
     readonly property int smallest: Theme.panelRow + Theme.ruler + 56
 
+    property bool notesFolded: false
+    property var notesLaneItem: null
+
     /// Shows the caret's measure, as the panel opens.
     function showCaret() {
         if (document)
             timeAxis.showMeasure(document.caretMeasure);
+    }
+    /// Centres horizontally on the caret's measure and vertically on its notes.
+    function focusCaret() {
+        showCaret();
+        if (notesLaneItem)
+            notesLaneItem.centreOnCaret();
     }
     function wheel(event) {
         if (event.modifiers & Qt.ControlModifier) {
@@ -52,7 +61,7 @@ Rectangle {
         if (visible)
             showCaret();
     }
-    Component.onCompleted: showCaret()
+    Component.onCompleted: focusCaret()
 
     color: Theme.bar
     clip: true
@@ -343,14 +352,14 @@ Rectangle {
                         // The lane's name at the left, and Hide.
                         Rectangle {
                             width: Theme.laneHeader
-                            height: parent.height
+                            height: laneRow.kind === "notes" ? 26 : parent.height
                             color: Theme.bar
 
                             Label {
                                 anchors.left: parent.left
                                 anchors.leftMargin: 14
                                 anchors.right: hideButton.left
-                                y: 8
+                                y: laneRow.kind === "notes" ? 5 : 8
                                 text: laneRow.name
                                 elide: Text.ElideRight
                                 font.pixelSize: Theme.fontSmall
@@ -361,7 +370,7 @@ Rectangle {
 
                                 anchors.right: parent.right
                                 anchors.rightMargin: 4
-                                y: 4
+                                y: laneRow.kind === "notes" ? 1 : 4
                                 implicitWidth: 24
                                 implicitHeight: 24
                                 padding: 5
@@ -374,6 +383,145 @@ Rectangle {
                                 width: 1
                                 height: parent.height
                                 color: Theme.line
+                            }
+                            Rectangle {
+                                anchors.bottom: parent.bottom
+                                width: parent.width
+                                height: 1
+                                visible: laneRow.kind === "notes"
+                                color: Theme.line
+                            }
+                        }
+                        // Top strip for the notes lane: key signature and Fold toggle.
+                        Rectangle {
+                            x: Theme.laneHeader
+                            width: parent.width - x
+                            height: 26
+                            visible: laneRow.kind === "notes"
+                            color: Theme.bar
+
+                            PlainLabel {
+                                anchors.left: parent.left
+                                anchors.leftMargin: 10
+                                anchors.right: foldNotesButton.visible ? foldNotesButton.left
+                                                                       : parent.right
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: root.document ? root.document.caretKeyName : ""
+                                elide: Text.ElideRight
+                                font.pixelSize: Theme.fontCaption
+                                color: Theme.inkSoft
+                                visible: text.length > 0
+                            }
+                            Chip {
+                                id: foldNotesButton
+
+                                objectName: "lowerFoldNotes"
+                                anchors.right: parent.right
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                implicitHeight: 20
+                                text: qsTr("Fold")
+                                tip: qsTr("Show only pitches in use")
+                                on: root.notesFolded
+                                visible: !(notesLoader.item?.percussion ?? false)
+                                onClicked: root.notesFolded = !root.notesFolded
+                            }
+                            Rectangle {
+                                anchors.bottom: parent.bottom
+                                width: parent.width
+                                height: 1
+                                color: Theme.line
+                            }
+                        }
+                        Loader {
+                            id: notesLoader
+
+                            y: 26
+                            width: parent.width
+                            height: Math.max(0, parent.height - 26)
+                            active: laneRow.shown && laneRow.kind === "notes"
+
+                            sourceComponent: Item {
+                                readonly property bool percussion: notesView.percussion
+
+                                WheelHandler {
+                                    orientation: Qt.Vertical
+                                    acceptedModifiers: Qt.NoModifier
+                                    onWheel: event => {
+                                        if (notesView.maxScrollY > 0) {
+                                            notesView.scrollVerticalBy(-event.angleDelta.y / 120
+                                                                       * notesView.rowHeight * 3);
+                                            event.accepted = true;
+                                        } else {
+                                            event.accepted = false;
+                                        }
+                                    }
+                                }
+
+                                PitchHeaderView {
+                                    objectName: "pitchHeader"
+                                    x: 0
+                                    width: Theme.laneHeader
+                                    height: parent.height
+                                    notesLane: notesView
+                                    surface: Theme.surface
+                                    lineColour: Theme.line
+                                    ink: Theme.ink
+                                    inkSoft: Theme.inkSoft
+                                    keyShade: Theme.accentWash
+                                    accent: Theme.accentInk
+                                    font.pixelSize: Theme.fontCaption
+                                }
+
+                                NotesLaneView {
+                                    id: notesView
+
+                                    objectName: "notesLane"
+                                    x: Theme.laneHeader
+                                    width: root.timeWidth
+                                    height: parent.height
+                                    axis: timeAxis
+                                    document: root.document
+                                    folded: root.notesFolded
+                                    trackHues: Theme.trackHues
+                                    surface: Theme.surface
+                                    lineColour: Theme.line
+                                    ink: Theme.ink
+                                    accent: Theme.accentInk
+                                    keyShade: Theme.accentWash
+                                    font.pixelSize: Theme.fontCaption
+                                    activeFocusOnTab: true
+                                    Accessible.role: Accessible.Pane
+                                    Accessible.name: laneRow.name
+                                    Component.onCompleted: root.notesLaneItem = notesView
+                                    Component.onDestruction: {
+                                        if (root.notesLaneItem === notesView)
+                                            root.notesLaneItem = null;
+                                    }
+                                }
+
+                                Scroll {
+                                    id: notesScroll
+
+                                    anchors.top: parent.top
+                                    anchors.bottom: parent.bottom
+                                    anchors.right: parent.right
+                                    orientation: Qt.Vertical
+                                    visible: notesView.maxScrollY > 0
+                                    size: notesView.contentHeight > 0
+                                          ? Math.min(1, notesView.height / notesView.contentHeight)
+                                          : 1
+                                    Binding on position {
+                                        when: !notesScroll.pressed
+                                        value: notesView.contentHeight > 0
+                                               ? notesView.scrollY / notesView.contentHeight : 0
+                                    }
+                                    onPositionChanged: {
+                                        if (pressed)
+                                            notesView.scrollY = position * notesView.contentHeight;
+                                    }
+                                }
                             }
                         }
                         Loader {

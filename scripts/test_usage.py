@@ -5,6 +5,7 @@ process counters, run by `ghostnote.py check`."""
 from __future__ import annotations
 
 import io
+import json
 import os
 import subprocess
 import sys
@@ -33,6 +34,8 @@ START = ("start: main 41.2 ms, application 120.5 ms, engine 160.0 ms, loaded 512
 AUDIO_BLOCKS = ("audio-blocks: 3750 blocks @ 48000 Hz, 128 frames (budget 2666.7 us): "
                 "median 142.3 us (5.3 %), 99th percentile 410.8 us (15.4 %), "
                 "worst 980.2 us (36.8 %), 2 overruns\n")
+
+GRAPHICS_BACKEND = "graphics-backend: Direct3D 11 (windows)\n"
 
 
 def _mark(private: float, threads: int, handles: int) -> dict:
@@ -141,6 +144,109 @@ class AudioBlockLines(unittest.TestCase):
             self.assertIn("| Audio blocks | Device | Budget us | Blocks | Overruns |", report)
             self.assertIn("| play | 48000 Hz, 128 frames | 2666.7 | 3750 | 2 | "
                           "142.3, 410.8, 980.2 | 5.3 %, 15.4 %, 36.8 % |", report)
+
+
+class GraphicsBackendLines(unittest.TestCase):
+    def test_graphics_backend_line_is_parsed(self) -> None:
+        self.assertEqual(
+            usage.parse_graphics_backend("smoke-test: ok\r\n" + GRAPHICS_BACKEND.replace("\n", "\r\n")),
+            {"api": "Direct3D 11", "platform": "windows", "label": "Direct3D 11 (windows)"},
+        )
+        self.assertEqual(
+            usage.parse_graphics_backend("graphics-backend: Software (offscreen)\n"),
+            {"api": "Software", "platform": "offscreen", "label": "Software (offscreen)"},
+        )
+        self.assertIsNone(usage.parse_graphics_backend(HELD))
+
+    def test_scenarios_record_graphics_backend_in_runs_scenario_and_markdown(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            with_gpu = _fake_python(
+                root / "with_gpu.py",
+                "print('smoke-test: ok')\n"
+                "print('graphics-backend: Direct3D 11 (windows)')\n",
+            )
+            with_sw = _fake_python(
+                root / "with_sw.py",
+                "print('smoke-test: ok')\n"
+                "print('graphics-backend: Software (offscreen)')\n",
+            )
+            cli_only = _fake_python(root / "cli_only.py", "print('ok')\n")
+            results = usage.run_scenarios([
+                usage.Scenario("app-gpu", with_gpu),
+                usage.Scenario("cli", cli_only),
+            ], runs=1, env={})
+            self.assertEqual(results[0]["graphics_backend"], "Direct3D 11 (windows)")
+            self.assertEqual(results[0]["graphics_api"], "Direct3D 11")
+            self.assertEqual(results[0]["graphics_platform"], "windows")
+            self.assertEqual(results[0]["run_results"][0]["graphics_backend"],
+                             "Direct3D 11 (windows)")
+            self.assertNotIn("graphics_backend", results[1])
+            self.assertNotIn("graphics_backend", results[1]["run_results"][0])
+
+            report = usage.markdown(results)
+            self.assertIn("Graphics backend: Direct3D 11 (windows)", report)
+            self.assertNotIn("| Graphics | Backend | Platform |", report)
+
+            mixed = usage.run_scenarios([
+                usage.Scenario("app-gpu", with_gpu),
+                usage.Scenario("app-sw", with_sw),
+            ], runs=1, env={})
+            mixed_report = usage.markdown(mixed)
+            self.assertIn("Graphics backend: Direct3D 11 (windows), Software (offscreen)",
+                          mixed_report)
+            self.assertIn("| Graphics | Backend | Platform |", mixed_report)
+            self.assertIn("| app-gpu | Direct3D 11 | windows |", mixed_report)
+            self.assertIn("| app-sw | Software | offscreen |", mixed_report)
+
+    def test_main_writes_top_level_graphics_backend_summary_to_json(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            (bin_dir / f"ghostnote-cli{usage.EXE}").write_bytes(b"")
+            work = root / "work"
+            work.mkdir()
+            (work / "large.ghost").write_bytes(b"g")
+            (work / "huge.ghost").write_bytes(b"g")
+            report_path = root / "report.json"
+            from unittest import mock
+            scenario_results = [{
+                "name": "app: welcome pane, idle",
+                "status": "passed",
+                "failed": False,
+                "timed_out": False,
+                "runs": 1,
+                "runs_asked": 1,
+                "runs_done": 1,
+                "runs_failed": 0,
+                "runs_timed_out": 0,
+                "failure_reasons": [],
+                "run_results": [{"run": 1, "ok": True, "graphics_backend": "Metal (cocoa)"}],
+                "wall_s": 1.0,
+                "cpu_s": 0.2,
+                "peak_ws_mib": 100.0,
+                "peak_private_mib": None,
+                "read_mib": 0.0,
+                "written_mib": 0.0,
+                "output_mib": None,
+                "graphics_backend": "Metal (cocoa)",
+                "graphics_api": "Metal",
+                "graphics_platform": "cocoa",
+            }]
+            with mock.patch("usage.subprocess.run",
+                            return_value=subprocess.CompletedProcess([], 0, "", "")), \
+                    mock.patch("usage.run_scenarios", return_value=scenario_results):
+                code = usage.main([
+                    "--bin", str(bin_dir),
+                    "--work", str(work),
+                    "--tracks", "1", "--measures", "1", "--huge-measures", "1",
+                    "--runs", "1", "--no-app", "--json", str(report_path),
+                ])
+            self.assertEqual(code, 0)
+            payload = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertEqual(payload["graphics_backend"], "Metal (cocoa)")
+            self.assertEqual(payload["graphics_backends"], ["Metal (cocoa)"])
 
 
 @unittest.skipUnless(usage.can_start_cold(), "a copy is left out of the file cache on Windows "
@@ -282,6 +388,7 @@ class Tables(unittest.TestCase):
         self.assertIn("compare within one system only", text)
         self.assertIn("one core as 100 %", text)
         self.assertNotIn("| Audio blocks |", text)
+        self.assertNotIn("Graphics backend:", text)
 
 
 def _fake_python(script_path: Path, body: str) -> list[str]:

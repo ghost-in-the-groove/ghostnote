@@ -13,12 +13,14 @@
 #include <QPointF>
 #include <QPointer>
 #include <QQuickWindow>
+#include <QSGRendererInterface>
 #include <QSize>
 #include <QString>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QUrl>
 
+#include <atomic>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -87,6 +89,7 @@ private:
     [[nodiscard]] bool measureFirst();
     void clickCursor();
     [[nodiscard]] bool uncoverScore();
+    [[nodiscard]] bool ensureWindowFocus(qint64& waitStarted);
     void queueCursorAfterEdit();
     void queueHoldStill();
     void queueFollow();
@@ -172,6 +175,8 @@ private:
     AccessibleControls controls_;          ///< the controls each step shows, held to ADR-0235
     int threadHops_ = 0;                   ///< signals QML took from another thread (ADR-0265)
     QString tabOrder_;                     ///< how the Tab key went round the window, once it did
+    std::atomic<QSGRendererInterface::GraphicsApi> graphicsApi_{
+        QSGRendererInterface::Unknown}; ///< Qt Quick's chosen backend once initialized
 };
 
 } // namespace ghostnote::app

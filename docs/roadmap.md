@@ -1219,7 +1219,7 @@ packages never need the lab, and the lab never needs an agent.
   - [ ] macOS built, tested, packaged and smoke-tested on an arm64 runner in
         CI and in the packages, once the weekly run of `apple-silicon.yml`
         passes several weeks in a row (LAB-10, ADR-0285)
-  - [ ] The graphics backend Qt Quick chose written by the smoke test and in
+  - [x] The graphics backend Qt Quick chose written by the smoke test and in
         `usage`'s report, and the smoke test run once on a real backend where
         the runner gives one, besides `offscreen` (LAB-11)
   - [x] Each package's identity kept with its results: version, system,

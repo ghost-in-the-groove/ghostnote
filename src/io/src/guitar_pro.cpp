@@ -17,6 +17,7 @@
 #include "key_index.hpp"
 #include "midi_shared.hpp"
 #include "parallel.hpp"
+#include "song_invariants.hpp"
 #include "warnings.hpp"
 #include <pugixml.hpp>
 
@@ -33,6 +34,7 @@
 #include <optional>
 #include <ranges>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -333,7 +335,8 @@ ChordsById chordsOf(pugi::xml_node collection, std::size_t strings, bool drums) 
             const int count =
                 std::clamp(diagram.attribute("stringCount").as_int(6), 1, Tuning::kMaxStrings);
             const std::size_t width = strings > 0 ? strings : static_cast<std::size_t>(count);
-            const int base = diagram.attribute("baseFret").as_int(0);
+            const int base =
+                std::clamp(diagram.attribute("baseFret").as_int(0), 0, Tuning::kMaxFret - 1);
             ChordDiagram grid{
                 .firstFret = static_cast<std::uint8_t>(std::clamp(base + 1, 1, Tuning::kMaxFret)),
                 .frets = std::vector<std::int8_t>(width, ChordDiagram::kMuted)};
@@ -341,9 +344,11 @@ ChordsById chordsOf(pugi::xml_node collection, std::size_t strings, bool drums) 
             for (const pugi::xml_node fret : diagram.children("Fret")) {
                 const int fromLowest = fret.attribute("string").as_int(-1);
                 const int value = fret.attribute("fret").as_int(-1);
+                if (fromLowest < 0 || fromLowest >= count) {
+                    continue;
+                }
                 const int index = count - 1 - fromLowest;
-                if (fromLowest >= 0 && index >= 0 && std::cmp_less(index, width) && value >= 0 &&
-                    value <= Tuning::kMaxFret) {
+                if (std::cmp_less(index, width) && value >= 0 && value <= Tuning::kMaxFret) {
                     grid.frets[static_cast<std::size_t>(index)] = static_cast<std::int8_t>(value);
                     played = true;
                 }
@@ -400,14 +405,17 @@ std::optional<core::MixParameter> mixParameterOf(pugi::xml_node automation, Bypa
 
 // A channel strip's value, from 0 to 1, as TrackMix holds it.
 double mixValueOf(core::MixParameter parameter, double value) {
-    return parameter == core::MixParameter::Volume ? std::clamp(value, 0.0, 1.0)
-                                                   : std::clamp((value * 2.0) - 1.0, -1.0, 1.0);
+    if (!std::isfinite(value)) {
+        return parameter == core::MixParameter::Volume ? core::TrackMix::kDefaultVolume : 0.0;
+    }
+    const double unit = std::clamp(value, 0.0, 1.0);
+    return parameter == core::MixParameter::Volume ? unit : (unit * 2.0) - 1.0;
 }
 
 // Whether an automation stands at the very start of the song.
 bool atStart(pugi::xml_node automation) {
-    return intOf(automation.child("Bar"), 0) == 0 &&
-           automation.child("Position").text().as_double(0.0) == 0.0;
+    const double pos = automation.child("Position").text().as_double(0.0);
+    return intOf(automation.child("Bar"), 0) == 0 && std::isfinite(pos) && pos == 0.0;
 }
 
 // The mixer at the start of the song: the channel strip's pan and volume, both
@@ -500,8 +508,9 @@ TrackLayout readTrack(pugi::xml_node track, std::size_t index,
         return tuned ? tuningOf(ownerOf(s)) : std::nullopt;
     };
 
-    const int chromatic = intOf(track.child("Transpose").child("Chromatic"), 0);
-    int octave = intOf(track.child("Transpose").child("Octave"), 0);
+    const int chromatic = std::clamp(intOf(track.child("Transpose").child("Chromatic"), 0),
+                                     -core::kMidiMax, core::kMidiMax);
+    int octave = std::clamp(intOf(track.child("Transpose").child("Octave"), 0), -10, 10);
     // Guitar Pro 6 writes no transposition: guitars and basses sound an octave
     // below their notes, as in every other version.
     if (!track.child("Transpose") && !layout.percussion &&
@@ -560,11 +569,15 @@ TrackLayout readTrack(pugi::xml_node track, std::size_t index,
                              ? "Drums"
                              : std::string(core::generalMidiName(core::clampMidi(program)));
     }
+    const int writtenOffset = layout.percussion
+                                  ? 0
+                                  : std::clamp(-(chromatic + core::kSemitonesPerOctave * octave),
+                                               -core::kMidiMax, core::kMidiMax);
     layout.instrument = Instrument{
         .name = instrumentName.empty() ? layout.name : instrumentName,
         .kind = kind,
         .midiProgram = layout.percussion ? 0 : program,
-        .writtenOffset = layout.percussion ? 0 : -(chromatic + core::kSemitonesPerOctave * octave),
+        .writtenOffset = writtenOffset,
     };
     layout.mix = mixOf(track);
     return layout;
@@ -618,10 +631,13 @@ std::optional<Pitch> pitchOf(pugi::xml_node pitch) {
     static constexpr std::string_view kSteps = "CDEFGAB";
     const auto index = step.size() == 1 ? kSteps.find(step[0]) : std::string_view::npos;
     const auto octave = intOf(textOf(pitch.child("Octave")));
-    if (index == std::string_view::npos || !octave) {
+    if (index == std::string_view::npos || !octave || *octave < -1 || *octave > 12) {
         return std::nullopt;
     }
     const std::string accidental = trimmed(textOf(pitch.child("Accidental")));
+    if (accidental.size() > 8) {
+        return std::nullopt;
+    }
     int alter = 0;
     for (const char c : accidental) {
         alter += c == '#' ? 1 : c == 'b' ? -1 : 0;
@@ -660,7 +676,8 @@ struct CurveNumbers {
         }};
         for (const auto& [suffix, number] : numbers) {
             if (suffix == name) {
-                *number = property.child("Float").text().as_double(0.0);
+                const double value = property.child("Float").text().as_double(0.0);
+                *number = std::isfinite(value) ? std::optional(value) : std::nullopt;
                 return true;
             }
         }
@@ -675,9 +692,14 @@ struct CurveNumbers {
         std::vector<BendPoint> points;
         points.reserve(4);
         const auto add = [&](double offset, double value) {
-            const int position = std::clamp(static_cast<int>(std::lround(offset)), 0, 100);
-            const int cents = std::clamp(static_cast<int>(std::lround(value * 2.0)),
-                                         -BendCurve::kMaxCents, BendCurve::kMaxCents);
+            if (!std::isfinite(offset) || !std::isfinite(value)) {
+                return;
+            }
+            const int position = static_cast<int>(std::lround(std::clamp(offset, 0.0, 100.0)));
+            const double halfCents = static_cast<double>(BendCurve::kMaxCents) / 2.0;
+            const int cents = std::clamp(
+                static_cast<int>(std::lround(std::clamp(value, -halfCents, halfCents) * 2.0)),
+                -BendCurve::kMaxCents, BendCurve::kMaxCents);
             if (points.empty() || position > points.back().position) {
                 points.push_back(BendPoint{.position = position, .cents = cents});
             }
@@ -708,7 +730,8 @@ CurveNumbers whammyOf(pugi::xml_node whammy) {
         if (!attribute) {
             return std::nullopt;
         }
-        return attribute.as_double(0.0);
+        const double value = attribute.as_double(0.0);
+        return std::isfinite(value) ? std::optional(value) : std::nullopt;
     };
     return CurveNumbers{
         .originValue = number("originValue"),
@@ -777,7 +800,8 @@ std::optional<Pitch> tonePitchOf(pugi::xml_node tone, pugi::xml_node octave,
                                  std::string_view accidental, const KeySignature& key) {
     const auto pitchClass = intOf(textOf(tone.child("Step")));
     const auto number = intOf(textOf(octave.child("Number")));
-    if (!pitchClass || !number || *pitchClass < 0 || *pitchClass > 11) {
+    if (!pitchClass || !number || *pitchClass < 0 || *pitchClass > 11 || *number < -1 ||
+        *number > 12) {
         return std::nullopt;
     }
     const int midi = core::kSemitonesPerOctave * *number + *pitchClass;
@@ -1364,8 +1388,8 @@ private:
             std::optional<core::FretPosition> position;
             if (!strings.empty() && stringIndex && fret && *stringIndex >= 0 &&
                 static_cast<std::size_t>(*stringIndex) < strings.size()) {
-                const int open = strings[static_cast<std::size_t>(*stringIndex)];
-                int relative = *fret;
+                const std::int64_t open = strings[static_cast<std::size_t>(*stringIndex)];
+                std::int64_t relative = *fret;
                 // Frets count from the capo; a sounding pitch that says
                 // otherwise wins.
                 if (midi && open + staff.capo() + relative != *midi && open + relative == *midi) {
@@ -1376,7 +1400,7 @@ private:
                         core::FretPosition{.string = static_cast<std::int8_t>(
                                                static_cast<int>(strings.size()) - *stringIndex),
                                            .fret = static_cast<std::int8_t>(relative)};
-                    midi = midi.value_or(open + staff.capo() + relative);
+                    midi = midi.value_or(static_cast<int>(open + staff.capo() + relative));
                     if (*midi != open + staff.capo() + relative) {
                         position.reset(); // inconsistent: keep the sound
                         warnings_.add(who, "fret positions that disagree with the pitch dropped",
@@ -1405,7 +1429,8 @@ private:
         // in sixteenths (ADR-0090).
         if (fields.trill) {
             const auto other = intOf(textOf(fields.trill));
-            const int semitones = other ? *other - note.pitch.midiNumber() : 0;
+            const int semitones =
+                (other && core::isMidi(*other)) ? *other - note.pitch.midiNumber() : 0;
             if (semitones != 0 && std::abs(semitones) <= core::Trill::kMaxSemitones) {
                 note.effects.trill = core::Trill{.semitones = static_cast<std::int8_t>(semitones),
                                                  .speed = core::NoteValue::Sixteenth};
@@ -1460,9 +1485,9 @@ private:
         }
         if (const pugi::xml_node type = fields.harmonicType) {
             const std::string kind = trimmed(textOf(type.child("HType")));
-            const double fret = fields.harmonicFret.child("HFret").text().as_double(12.0);
-            const auto tenths =
-                static_cast<std::int16_t>(std::clamp(std::lround(fret * 10.0), 0L, 300L));
+            const double rawFret = fields.harmonicFret.child("HFret").text().as_double(12.0);
+            const double fret = std::isfinite(rawFret) ? std::clamp(rawFret, 0.0, 30.0) : 12.0;
+            const auto tenths = static_cast<std::int16_t>(std::lround(fret * 10.0));
             // Guitar Pro writes the kind capitalised, but files from other
             // programs write it in lower case.
             if (const auto known = harmonicNamed(kind)) {
@@ -1770,7 +1795,7 @@ private:
                 const KeyMode mode = textOf(node.child("Mode")) == std::string_view("Minor")
                                          ? KeyMode::Minor
                                          : KeyMode::Major;
-                if (std::abs(fifths) <= KeySignature::kMaxFifths) {
+                if (fifths >= -KeySignature::kMaxFifths && fifths <= KeySignature::kMaxFifths) {
                     key = KeySignature(fifths, mode);
                 }
             }
@@ -2041,8 +2066,11 @@ private:
                                  : intOf(std::string_view(value).substr(space)).value_or(2);
             const Tempo tempo(bpm, beatUnitFor(unit));
             const int bar = intOf(automation.child("Bar"), 0);
-            const double position =
-                std::clamp(automation.child("Position").text().as_double(0.0), 0.0, 1.0);
+            const double rawPosition = automation.child("Position").text().as_double(0.0);
+            if (!std::isfinite(rawPosition)) {
+                continue;
+            }
+            const double position = std::clamp(rawPosition, 0.0, 1.0);
             // A linear point moves to the next one's tempo (ADR-0082).
             const bool gradual = automation.child("Linear").text().as_bool(false);
             if (bar == 0 && position == 0.0) {
@@ -2094,8 +2122,9 @@ private:
     /// rounded to 960ths of it.
     static Fraction offsetInBar(const core::MeasureHeader& header, double position) {
         constexpr std::int64_t kSteps = 960;
+        const double clamped = std::isfinite(position) ? std::clamp(position, 0.0, 1.0) : 0.0;
         return header.timeSignature.measureLength() *
-               Fraction(static_cast<std::int64_t>(std::llround(position * kSteps)), kSteps);
+               Fraction(static_cast<std::int64_t>(std::llround(clamped * kSteps)), kSteps);
     }
 
     /// Each track's volume and pan automations after the start (ADR-0191), at
@@ -2169,8 +2198,11 @@ private:
         }
         auto m = static_cast<std::size_t>(bar);
         const core::MeasureHeader& header = song.measureHeader(m);
-        const Fraction offset = offsetInBar(
-            header, std::clamp(automation.child("Position").text().as_double(0.0), 0.0, 1.0));
+        const double rawPosition = automation.child("Position").text().as_double(0.0);
+        if (!std::isfinite(rawPosition)) {
+            return std::nullopt;
+        }
+        const Fraction offset = offsetInBar(header, std::clamp(rawPosition, 0.0, 1.0));
         if (offset < header.timeSignature.measureLength()) {
             return Place{.measure = m, .offset = offset};
         }
@@ -2316,6 +2348,8 @@ private:
                 fail(std::format("Guitar Pro: {}", error.what()));
             } catch (const std::out_of_range& error) {
                 fail(std::format("Guitar Pro: {}", error.what()));
+            } catch (const std::overflow_error& error) {
+                fail(std::format("Guitar Pro: {}", error.what()));
             }
             parts[flat + 1] = reader.takeWarnings();
             if (ref.staff == 0 && reader.hasDispatchedLyrics()) {
@@ -2435,6 +2469,7 @@ std::expected<ImportResult, FormatError> importScore(std::span<char> xml, std::s
     try {
         ImportResult result;
         result.song = GpifReader(root, fullScoreParts(parts), warnings).read(options.threads);
+        detail::validateImportedSong(result.song, "Guitar Pro");
         result.warnings = warnings.lines();
         return result;
     } catch (const FormatError& error) {
@@ -2442,6 +2477,8 @@ std::expected<ImportResult, FormatError> importScore(std::span<char> xml, std::s
     } catch (const std::invalid_argument& error) {
         return std::unexpected(FormatError{std::format("Guitar Pro: {}", error.what())});
     } catch (const std::out_of_range& error) {
+        return std::unexpected(FormatError{std::format("Guitar Pro: {}", error.what())});
+    } catch (const std::overflow_error& error) {
         return std::unexpected(FormatError{std::format("Guitar Pro: {}", error.what())});
     }
 }

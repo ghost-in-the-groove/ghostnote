@@ -1278,12 +1278,12 @@ section 6).
       key, their line in their location, their number capped; text
       tablature's annotations read with a cursor; each held by a test with a
       time limit (SEC-6)
-- [ ] Arithmetic a file cannot overflow (SEC-10 to SEC-12)
-  - [ ] `Fraction` checked, throwing on overflow; MusicXML's `<divisions>`
+- [x] Arithmetic a file cannot overflow (SEC-10 to SEC-12)
+  - [x] `Fraction` checked, throwing on overflow; MusicXML's `<divisions>`
         and `.ghost`'s denominators bounded (SEC-10)
-  - [ ] Values bounded before arithmetic, FLAC residuals past 32 bits
+  - [x] Values bounded before arithmetic, FLAC residuals past 32 bits
         refused, numbers that are not finite refused (SEC-11)
-  - [ ] Every import checked against the model's rules at its end, so that
+  - [x] Every import checked against the model's rules at its end, so that
         what it gives saves and opens again (SEC-12)
 - [ ] Every reader fuzzed, guided by coverage, after the budget (SEC-14,
       formerly LAB-14): a libFuzzer target each for Guitar Pro 3-5, GPX,

@@ -67,6 +67,11 @@ public:
         return block_ == other.block_;
     }
 
+    /// Whether another handle currently references the same block.
+    [[nodiscard]] bool isShared() const noexcept {
+        return block_ != nullptr && block_->refs.load(std::memory_order_acquire) > 1;
+    }
+
     /// Control header bytes kept beside T inside each allocated block.
     [[nodiscard]] static constexpr std::size_t controlBlockBytes() noexcept {
         return sizeof(Block) - sizeof(T);

@@ -15,6 +15,7 @@
 #include "import_budget.hpp"
 #include "key_index.hpp"
 #include "midi_shared.hpp"
+#include "song_invariants.hpp"
 #include "warnings.hpp"
 
 #include <algorithm>
@@ -511,7 +512,7 @@ private:
     void readHeaders(std::size_t count, int songKey) {
         TimeSignature time;
         KeySignature key;
-        if (std::abs(songKey) <= KeySignature::kMaxFifths) {
+        if (songKey >= -KeySignature::kMaxFifths && songKey <= KeySignature::kMaxFifths) {
             key = KeySignature(songKey, KeyMode::Major);
         }
         headers_.reserve(count);
@@ -624,7 +625,7 @@ private:
     KeySignature readKey(const KeySignature& previous, std::size_t m) {
         const int fifths = in_.i8();
         const KeyMode mode = in_.i8() == 1 ? KeyMode::Minor : KeyMode::Major;
-        if (std::abs(fifths) > KeySignature::kMaxFifths) {
+        if (fifths < -KeySignature::kMaxFifths || fifths > KeySignature::kMaxFifths) {
             warnings_.add({}, "unsupported key signatures replaced by the previous one", m);
             return previous;
         }
@@ -907,8 +908,8 @@ private:
             const std::int32_t position = in_.i32();
             const std::int32_t value = in_.i32();
             in_.skip(1); // vibrato
-            const auto percent = static_cast<int>(std::clamp(
-                std::lround(static_cast<double>(position) * 100.0 / kBendPositions), 0L, 100L));
+            const double rawPercent = static_cast<double>(position) * 100.0 / kBendPositions;
+            const int percent = static_cast<int>(std::lround(std::clamp(rawPercent, 0.0, 100.0)));
             const int cents =
                 2 * std::clamp(value, -BendCurve::kMaxCents / 2, BendCurve::kMaxCents / 2);
             if ((points.empty() || percent > points.back().position) &&
@@ -1302,7 +1303,8 @@ private:
             const int other = in_.i8();
             const std::uint8_t period = in_.u8();
             const int semitones = other - fret;
-            if (fret >= 0 && semitones != 0 && std::abs(semitones) <= core::Trill::kMaxSemitones) {
+            if (fret >= 0 && semitones != 0 && semitones >= -core::Trill::kMaxSemitones &&
+                semitones <= core::Trill::kMaxSemitones) {
                 effects.trill = core::Trill{.semitones = static_cast<std::int8_t>(semitones),
                                             .speed = period == 1   ? NoteValue::Sixteenth
                                                      : period == 3 ? NoteValue::SixtyFourth
@@ -1583,6 +1585,11 @@ private:
                 for (Measure& measure : track.measures) {
                     for (Voice& voice : measure.voices) {
                         for (Beat& beat : voice.beats) {
+                            for (core::Grace& grace : beat.graces) {
+                                for (Note& note : grace.notes) {
+                                    note.position.reset();
+                                }
+                            }
                             for (Note& note : beat.notes) {
                                 note.position.reset();
                             }
@@ -1791,9 +1798,12 @@ ImportResult readGuitarProBinary(std::span<const std::uint8_t> bytes, const Impo
     ImportResult result;
     try {
         result.song = BinaryReader(bytes, warnings, budget).read();
+        validateImportedSong(result.song, "Guitar Pro");
     } catch (const std::invalid_argument& error) {
         throw FormatError{std::format("Guitar Pro: {}", error.what())};
     } catch (const std::out_of_range& error) {
+        throw FormatError{std::format("Guitar Pro: {}", error.what())};
+    } catch (const std::overflow_error& error) {
         throw FormatError{std::format("Guitar Pro: {}", error.what())};
     }
     result.warnings = warnings.lines();

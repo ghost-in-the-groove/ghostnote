@@ -10,7 +10,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLockFile>
-#include <QSaveFile>
 #include <QUuid>
 
 #include <algorithm>
@@ -62,14 +61,6 @@ bool renameOver(const QString& from, const QString& to) {
     return !error;
 }
 
-bool prepareSource(const QString& prepared, const QUrl& source, const QString& title) {
-    const QJsonObject about{{QStringLiteral("source"), source.toString(QUrl::FullyEncoded)},
-                            {QStringLiteral("title"), title}};
-    const QByteArray json = QJsonDocument(about).toJson(QJsonDocument::Compact);
-    QSaveFile file(prepared);
-    return file.open(QIODevice::WriteOnly) && file.write(json) == json.size() && file.commit();
-}
-
 #if defined(_WIN32)
 bool syncFile(const QString& file) {
     const auto path = pathFrom(file);
@@ -84,30 +75,74 @@ bool syncFile(const QString& file) {
     return synced;
 }
 #else
-bool syncDirectory(const QString& folder) {
-    const int dir = ::open(pathFrom(folder).c_str(), O_RDONLY | O_CLOEXEC | O_DIRECTORY);
-    if (dir < 0) {
+bool syncPath(const QString& path, int flags) {
+    const int file = ::open(pathFrom(path).c_str(), flags | O_CLOEXEC);
+    if (file < 0) {
         return false;
     }
+#if defined(__APPLE__)
+    if ((flags & O_DIRECTORY) == 0 && ::fcntl(file, F_FULLFSYNC) == 0) {
+        ::close(file);
+        return true;
+    }
+#endif
     int result = 0;
     do {
-        result = ::fsync(dir);
+        result = ::fsync(file);
     } while (result < 0 && errno == EINTR);
-    ::close(dir);
+    ::close(file);
     return result == 0;
+}
+
+bool syncFile(const QString& file) {
+    return syncPath(file, O_RDWR);
 }
 #endif
 
+bool prepareSource(const QString& prepared, const QUrl& source, const QString& title) {
+    const QJsonObject about{{QStringLiteral("source"), source.toString(QUrl::FullyEncoded)},
+                            {QStringLiteral("title"), title}};
+    const QByteArray json = QJsonDocument(about).toJson(QJsonDocument::Compact);
+    QFile file(prepared);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(json) != json.size() ||
+        !file.flush()) {
+        return false;
+    }
+    file.close();
+    return syncFile(prepared);
+}
+
 // The temporary names were already durable. The second rename needs a
 // durability barrier of its own, on the worker and outside the name lock.
-bool syncPublication(const QString& folder, const QString& source, const QString& song = {}) {
+bool syncPublication(const QString& folder, const QString& source, const QString& song = {},
+                     const QString& newFolderParent = {}) {
 #if defined(_WIN32)
     static_cast<void>(folder);
+    static_cast<void>(newFolderParent);
     return syncFile(source) && (song.isEmpty() || syncFile(song));
 #else
     static_cast<void>(source);
     static_cast<void>(song);
-    return syncDirectory(folder);
+    if (!syncPath(folder, O_RDONLY | O_DIRECTORY)) {
+        return false;
+    }
+    if (newFolderParent.isEmpty()) {
+        return true;
+    }
+    QString parent = QFileInfo(QDir(folder).absolutePath()).absolutePath();
+    for (;;) {
+        if (!syncPath(parent, O_RDONLY | O_DIRECTORY)) {
+            return false;
+        }
+        if (parent == newFolderParent) {
+            return true;
+        }
+        const QString next = QFileInfo(parent).absolutePath();
+        if (next == parent) {
+            return false;
+        }
+        parent = next;
+    }
 #endif
 }
 
@@ -137,6 +172,16 @@ bool RecoveryStore::write(const core::Song& song, const QUrl& source, const QStr
         }
         // The lock comes first: a copy on the disk without it is a left one.
         if (!lock_) {
+#if !defined(_WIN32)
+            if (!QDir(folder_).exists()) {
+                // Commit names of directories created for the first copy as
+                // well as the copy's own name.
+                newFolderParent_ = QFileInfo(QDir(folder_).absolutePath()).absolutePath();
+                while (!QDir(newFolderParent_).exists()) {
+                    newFolderParent_ = QFileInfo(newFolderParent_).absolutePath();
+                }
+            }
+#endif
             if (!QDir().mkpath(folder_)) {
                 return false;
             }
@@ -178,11 +223,12 @@ bool RecoveryStore::write(const core::Song& song, const QUrl& source, const QStr
                     preserve(songFile, previousSong) && renameOver(songPrepared, songFile) &&
                     renameOver(sourcePrepared, sourceFile);
     }
-    if (published && syncPublication(folder_, sourceFile, songFile)) {
+    if (published && syncPublication(folder_, sourceFile, songFile, newFolderParent_)) {
         const std::scoped_lock guard(mutex_);
         if (removals == removals_) {
             QFile::remove(previousSong);
             QFile::remove(previousSource);
+            newFolderParent_.clear();
             return true;
         }
     }

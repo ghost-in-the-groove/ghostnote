@@ -104,6 +104,7 @@ private:
     QString id_;                      ///< names this run's files
     mutable std::mutex mutex_;        ///< over the members below and the files' names
     std::mutex writing_;              ///< one write() at a time
+    QString newFolderParent_;         ///< sync newly created names through this parent
     std::unique_ptr<QLockFile> lock_; ///< this run's, from its first write
     Taken taken_;                     ///< left copies' locks, by id
     std::uint64_t removals_ = 0;

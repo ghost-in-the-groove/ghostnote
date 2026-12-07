@@ -181,6 +181,9 @@ TEST_CASE("Updates: nothing released, main's changes counted from the Link heade
     CHECK(updates.page() == QUrl("https://github.com/ghost-in-the-groove/ghostnote/compare/"
                                  "1111111111111111111111111111111111111111..."
                                  "2222222222222222222222222222222222222222"));
+    CHECK(updates.download() ==
+          QUrl("https://github.com/ghost-in-the-groove/ghostnote/actions/workflows/"
+               "package.yml?query=branch%3Amain+event%3Apush"));
     REQUIRE(github.requests.size() == 2);
     CHECK(github.requests[1] == kCommitsPath + "?sha=main&per_page=1&since=2026-11-20T09:15:31Z");
 }
@@ -309,4 +312,28 @@ TEST_CASE("Updates: whether to check at start and the news told, kept while reme
     const QSettings settings(file, QSettings::IniFormat);
     CHECK(settings.value("updates/checkAtStart").toBool() == false);
     CHECK(settings.value("updates/told").toString() == "release 0.3.0");
+}
+
+TEST_CASE("Updates: ignores hostile html_url and rejects malformed commit hashes",
+          "[app][updates]") {
+    FakeGitHub github;
+    Updates updates;
+
+    github.answer(kReleasesPath, {.body = R"([{"tag_name": "v0.3.0", "draft": false,
+                                "html_url": "https://evil.example/phish",
+                                "published_at": "2026-12-01T10:00:00Z"}])"});
+    checkAgainst(updates, github);
+    CHECK(updates.status() == "new-release");
+    CHECK(updates.page() ==
+          QUrl("https://github.com/ghost-in-the-groove/ghostnote/releases/tag/v0.3.0"));
+    CHECK(updates.download() == updates.page());
+
+    github.answer(kReleasesPath, {.body = "[]"});
+    github.answer(kCommitsPath, {.body = R"([{"sha": "../../evil",
+                                "commit": {"message": "Bad",
+                                           "committer": {"date": "2026-11-28T09:00:00Z"}}}])"});
+    checkAgainst(updates, github);
+    CHECK(updates.status() == "failed");
+    CHECK(updates.page().isEmpty());
+    CHECK(updates.download().isEmpty());
 }

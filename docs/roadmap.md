@@ -1294,7 +1294,7 @@ section 6).
         `SECURITY.md` (SEC-15, ADR-0281)
 - [x] FluidSynth's overlay on 2.6.3, refusing SF3 samples that are not Ogg,
       with a check that says when it falls behind vcpkg's port (SEC-13)
-- [ ] The update dialog's links built, not taken: the release page from the
+- [x] The update dialog's links built, not taken: the release page from the
       repository and the version, the commit checked, the builds of `main`
       limited to pushes (SEC-18)
 - [ ] Before 1.0: the packages signed on Windows and macOS, or why not said

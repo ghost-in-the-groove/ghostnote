@@ -13,6 +13,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
+#include <QPolygonF>
 #include <QRectF>
 
 #include <algorithm>
@@ -49,6 +50,58 @@ QFont fittedFont(QFont base, double rowHeight) {
 
 QColor textOnHue(const QColor& hue) noexcept {
     return hue.lightnessF() > 0.52f ? QColor(0x14, 0x12, 0x10) : QColor(Qt::white);
+}
+
+QColor barAdjustedHue(const QColor& hue, const NoteBar& bar) {
+    const float satScale = bar.deadNote ? 0.40f : (bar.palmMute ? 0.65f : 1.0f);
+    if (satScale < 1.0f && hue.hslHueF() >= 0.0f) {
+        return QColor::fromHslF(hue.hslHueF(), hue.hslSaturationF() * satScale, hue.lightnessF(),
+                                hue.alphaF());
+    }
+    return hue;
+}
+
+QPainterPath rightRoundedPath(const QRectF& rect, qreal radius, bool close) {
+    const qreal r = std::min({radius, rect.width() * 0.5, rect.height() * 0.5});
+    QPainterPath path;
+    path.moveTo(rect.left(), rect.top());
+    path.lineTo(rect.right() - r, rect.top());
+    if (r > 0.0) {
+        path.quadTo(QPointF(rect.right(), rect.top()), QPointF(rect.right(), rect.top() + r));
+        path.lineTo(rect.right(), rect.bottom() - r);
+        path.quadTo(QPointF(rect.right(), rect.bottom()), QPointF(rect.right() - r, rect.bottom()));
+    } else {
+        path.lineTo(rect.right(), rect.bottom());
+    }
+    path.lineTo(rect.left(), rect.bottom());
+    if (close) {
+        path.closeSubpath();
+    }
+    return path;
+}
+
+QPainterPath barShapePath(const QRectF& rect, qreal radius, bool squareLeft) {
+    if (squareLeft) {
+        return rightRoundedPath(rect, radius, true);
+    }
+    QPainterPath path;
+    path.addRoundedRect(rect, radius, radius);
+    return path;
+}
+
+void drawLegatoBarBorder(QPainter* painter, const QRectF& rect, qreal radius, const QPen& pen) {
+    painter->setBrush(Qt::NoBrush);
+    painter->setPen(pen);
+    painter->drawPath(rightRoundedPath(rect, radius, false));
+
+    QPen leftPen = pen;
+    QColor leftCol = pen.color();
+    leftCol.setAlphaF(leftCol.alphaF() * 0.45f);
+    leftPen.setColor(leftCol);
+    leftPen.setStyle(Qt::DashLine);
+    painter->setPen(leftPen);
+    painter->drawLine(QPointF(rect.left(), rect.top() + 0.5),
+                      QPointF(rect.left(), rect.bottom() - 0.5));
 }
 
 } // namespace
@@ -161,7 +214,12 @@ void NotesLaneView::setScrollY(double scrollY) {
         return;
     }
     scrollY_ = clamped;
-    invalidateGeometry();
+    if (hovering_) {
+        updateHover();
+    }
+    if (isVisible()) {
+        update();
+    }
     emit scrollYChanged();
 }
 
@@ -393,7 +451,7 @@ void NotesLaneView::ensureGeometry() {
         return;
     }
     geometryDirty_ = false;
-    bars_.clear();
+    geometry_ = NotesLaneGeometry{};
     if (!hasSongAndSequence() || rows_.empty() || !(width() > 0.0) || !(height() > 0.0)) {
         return;
     }
@@ -408,16 +466,23 @@ void NotesLaneView::ensureGeometry() {
         selection = std::pair{static_cast<std::size_t>(document_->selectionFirst()),
                               static_cast<std::size_t>(document_->selectionLast())};
     }
-    bars_ = notesLaneGeometry(*seq, *document_->song(), static_cast<std::size_t>(currentTrack()),
-                              document_->caret(), selection, rows_, timeWindow(), rowHeight_,
-                              scrollY_, height(), maxNoteDur_);
+    // Keep all rows in un-scrolled content coordinates so vertical scrolling
+    // only translates by `-scrollY_` at paint time without recomputing `pitchLine()`.
+    geometry_ = notesLaneGeometry(
+        *seq, *document_->song(), static_cast<std::size_t>(currentTrack()), document_->caret(),
+        selection, rows_, timeWindow(), rowHeight_, 0.0, contentHeight(), maxNoteDur_);
 }
 
 void NotesLaneView::clampScrollY() {
     const double clamped = std::clamp(scrollY_, 0.0, maxScrollY());
     if (clamped != scrollY_) {
         scrollY_ = clamped;
-        geometryDirty_ = true;
+        if (hovering_) {
+            updateHover();
+        }
+        if (isVisible()) {
+            update();
+        }
         emit scrollYChanged();
     }
 }
@@ -451,7 +516,7 @@ void NotesLaneView::updateHover() {
     }
     ensureGeometry();
     const std::optional<std::size_t> hit =
-        hitNoteBar(bars_, hoverPos_.x(), hoverPos_.y(), rowHeight_, scrollY_);
+        hitNoteBar(geometry_.bars, hoverPos_.x(), hoverPos_.y(), rowHeight_, scrollY_);
     if (hit != hoveredIndex_) {
         hoveredIndex_ = hit;
         update();
@@ -524,10 +589,10 @@ void NotesLaneView::mousePressEvent(QMouseEvent* event) {
     }
     forceActiveFocus(Qt::MouseFocusReason);
     ensureGeometry();
-    if (const std::optional<std::size_t> hit =
-            hitNoteBar(bars_, event->position().x(), event->position().y(), rowHeight_, scrollY_);
+    if (const std::optional<std::size_t> hit = hitNoteBar(
+            geometry_.bars, event->position().x(), event->position().y(), rowHeight_, scrollY_);
         hit && document_ != nullptr && document_->song()) {
-        const NoteBar& bar = bars_[*hit];
+        const NoteBar& bar = geometry_.bars[*hit];
         int stringArg = static_cast<int>(bar.string);
         if (stringArg <= 0) {
             stringArg = 1;
@@ -561,6 +626,8 @@ void NotesLaneView::paint(QPainter* painter) {
     drawRowBackgrounds(painter);
     drawSelectionBand(painter);
     drawBars(painter);
+    drawLegatoJoins(painter);
+    drawPitchLines(painter);
 
     emit painted();
 }
@@ -639,22 +706,26 @@ void NotesLaneView::drawSelectionBand(QPainter* painter) const {
 }
 
 void NotesLaneView::drawBars(QPainter* painter) const {
-    if (bars_.empty()) {
+    if (geometry_.bars.empty()) {
         return;
     }
     const QFont labelFont = fittedFont(font_, rowHeight_);
     const QFontMetricsF metrics(labelFont);
     painter->setFont(labelFont);
 
-    for (std::size_t i = 0; i < bars_.size(); ++i) {
-        const NoteBar& bar = bars_[i];
+    for (std::size_t i = 0; i < geometry_.bars.size(); ++i) {
+        const NoteBar& bar = geometry_.bars[i];
+        const qreal yRow = static_cast<qreal>(bar.row) * rowHeight_ - scrollY_;
+        if (yRow + rowHeight_ <= 0.0 || yRow >= height()) {
+            continue;
+        }
         const bool hovered = hoveredIndex_ && *hoveredIndex_ == i;
         const QColor hue = hueForTrack(bar.track);
         const qreal x = static_cast<qreal>(bar.x);
-        const qreal w = static_cast<qreal>(std::max(bar.width, kMinNoteBarWidth));
 
         if (bar.ghost) {
-            const qreal y = static_cast<qreal>(bar.row) * rowHeight_ - scrollY_ + 1.5;
+            const qreal w = static_cast<qreal>(std::max(bar.width, kMinNoteBarWidth));
+            const qreal y = yRow + 1.5;
             const qreal h = std::max(4.0, rowHeight_ - 3.0);
             const qreal radius = std::min(3.0, h * 0.35);
             QColor fill = hue;
@@ -667,17 +738,26 @@ void NotesLaneView::drawBars(QPainter* painter) const {
             continue;
         }
 
-        const qreal y = static_cast<qreal>(bar.row) * rowHeight_ - scrollY_ + 1.0;
+        const qreal rawW = static_cast<qreal>(bar.width);
+        const qreal strokeInset = (bar.tremolo || bar.trill) && rawW >= 4.0 ? 0.85 : 0.0;
+        const qreal w = std::max(static_cast<qreal>(kMinNoteBarWidth), rawW - strokeInset);
+        const qreal y = yRow + 1.0;
         const qreal h = std::max(4.0, rowHeight_ - 2.0);
-        const qreal radius = std::min(3.0, h * 0.35);
+        const qreal radius =
+            (bar.tremolo || bar.trill) ? std::min(2.0, h * 0.25) : std::min(3.0, h * 0.35);
         const QRectF barRect(x, y, w, h);
+        const QPainterPath shape = barShapePath(barRect, radius, bar.legato);
+        const QColor fillHue = barAdjustedHue(hue, bar);
+        const QColor fg = textOnHue(fillHue);
+        const float fillAlpha = bar.deadNote ? ((hovered || bar.atCaret) ? 0.72f : 0.62f)
+                                             : ((hovered || bar.atCaret) ? 0.94f : 0.86f);
 
         if (bar.writtenWidth > bar.width + 1.5f) {
             const qreal writtenRight = x + static_cast<qreal>(bar.writtenWidth);
             if (writtenRight > x + w + 0.5) {
-                QColor ghostFill = hue;
+                QColor ghostFill = fillHue;
                 ghostFill.setAlphaF(0.10f);
-                QColor ghostPen = hue;
+                QColor ghostPen = fillHue;
                 ghostPen.setAlphaF(0.60f);
                 painter->setBrush(ghostFill);
                 painter->setPen(QPen(ghostPen, 1.0, Qt::DashLine));
@@ -689,65 +769,234 @@ void NotesLaneView::drawBars(QPainter* painter) const {
 
         if (bar.writtenWidth > 0.0f && bar.writtenWidth < bar.width - 1.5f) {
             const qreal splitX = x + static_cast<qreal>(bar.writtenWidth);
-            QPainterPath path;
-            path.addRoundedRect(barRect, radius, radius);
             painter->save();
-            painter->setClipPath(path);
-            QColor headFill = hue;
-            headFill.setAlphaF((hovered || bar.atCaret) ? 0.94f : 0.86f);
-            QColor tailFill = hue;
+            painter->setClipPath(shape);
+            QColor headFill = fillHue;
+            headFill.setAlphaF(fillAlpha);
+            QColor tailFill = fillHue;
             tailFill.setAlphaF(0.38f);
             painter->fillRect(QRectF(x, y, std::max(0.0, splitX - x), h), headFill);
             painter->fillRect(QRectF(splitX, y, std::max(0.0, (x + w) - splitX), h), tailFill);
             painter->restore();
 
-            QColor tickCol = textOnHue(hue);
+            QColor tickCol = fg;
             tickCol.setAlphaF(0.85f);
             painter->setPen(QPen(tickCol, 1.5));
             painter->drawLine(QPointF(splitX, y + 1.0), QPointF(splitX, y + h - 1.0));
         } else {
-            QColor fill = hue;
-            fill.setAlphaF((hovered || bar.atCaret) ? 0.94f : 0.86f);
+            QColor fill = fillHue;
+            fill.setAlphaF(fillAlpha);
             painter->setPen(Qt::NoPen);
             painter->setBrush(fill);
-            painter->drawRoundedRect(barRect, radius, radius);
+            painter->drawPath(shape);
         }
 
+        if (bar.harmonic || bar.palmMute) {
+            painter->save();
+            painter->setClipPath(shape);
+            if (bar.harmonic) {
+                QColor glow(Qt::white);
+                glow.setAlphaF(0.24f);
+                painter->fillRect(QRectF(x, y, w, std::max(1.5, h * 0.28)), glow);
+            }
+            if (bar.palmMute) {
+                QColor hatchCol = fg;
+                hatchCol.setAlphaF(0.32f);
+                painter->setPen(QPen(hatchCol, 1.0));
+                const qreal hatchTop = y + h * 0.52;
+                const qreal hatchBot = y + h;
+                for (qreal hx = x - 2.0; hx < x + w; hx += 4.5) {
+                    painter->drawLine(QPointF(hx, hatchBot), QPointF(hx + 3.0, hatchTop));
+                }
+            }
+            painter->restore();
+        }
+
+        QPen borderPen;
         if (bar.atCaret) {
-            painter->setPen(QPen(accent_, 2.0));
-            painter->setBrush(Qt::NoBrush);
-            painter->drawRoundedRect(barRect, radius, radius);
+            borderPen = QPen(accent_, 2.0);
         } else if (bar.selected) {
             QColor sel = accent_;
             sel.setAlphaF(0.85f);
-            painter->setPen(QPen(sel, 1.5));
-            painter->setBrush(Qt::NoBrush);
-            painter->drawRoundedRect(barRect, radius, radius);
+            borderPen = QPen(sel, 1.5);
         } else {
-            QColor border = hovered ? ink_ : hue.darker(125);
+            QColor border = hovered ? ink_ : fillHue.darker(125);
             if (!hovered) {
                 border.setAlphaF(0.75f);
             }
-            painter->setPen(QPen(border, hovered ? 1.5 : 1.0));
+            borderPen = QPen(border, hovered ? 1.5 : 1.0);
+        }
+        if (bar.legato) {
+            drawLegatoBarBorder(painter, barRect, radius, borderPen);
+        } else {
+            painter->setPen(borderPen);
             painter->setBrush(Qt::NoBrush);
-            painter->drawRoundedRect(barRect, radius, radius);
+            painter->drawPath(shape);
         }
 
-        if (bar.string > 0 && bar.fret >= 0 && w >= 10.0) {
-            const QString full =
-                QStringLiteral("%1\u00B7%2").arg(static_cast<int>(bar.string)).arg(bar.fret);
-            const QString shortLabel = QString::number(bar.fret);
-            QString text;
-            if (metrics.horizontalAdvance(full) <= w - 6.0) {
-                text = full;
-            } else if (metrics.horizontalAdvance(shortLabel) <= w - 4.0) {
-                text = shortLabel;
-            }
-            if (!text.isEmpty()) {
-                painter->setPen(textOnHue(hue));
-                painter->drawText(QRectF(x + 2.0, y, w - 4.0, h), Qt::AlignCenter, text);
+        qreal leftPad = 2.5;
+        const qreal markSize = std::clamp(h - 4.0, 4.0, 8.0);
+        const qreal centerY = y + h * 0.5;
+
+        if (bar.harmonic && w >= leftPad + markSize + 1.5) {
+            const qreal cx = x + leftPad + markSize * 0.5;
+            const qreal r = markSize * 0.42;
+            const QPolygonF diamond({
+                QPointF(cx, centerY - r),
+                QPointF(cx + r, centerY),
+                QPointF(cx, centerY + r),
+                QPointF(cx - r, centerY),
+            });
+            QPen diaPen(fg, 1.25);
+            diaPen.setJoinStyle(Qt::MiterJoin);
+            painter->setPen(diaPen);
+            painter->setBrush(Qt::NoBrush);
+            painter->drawPolygon(diamond);
+            leftPad += markSize + 2.5;
+        }
+
+        if (bar.deadNote && w >= leftPad + markSize + 1.5) {
+            const qreal cx = x + leftPad + markSize * 0.5;
+            const qreal r = markSize * 0.36;
+            painter->setPen(QPen(fg, 1.35, Qt::SolidLine, Qt::RoundCap));
+            painter->drawLine(QPointF(cx - r, centerY - r), QPointF(cx + r, centerY + r));
+            painter->drawLine(QPointF(cx - r, centerY + r), QPointF(cx + r, centerY - r));
+            leftPad += markSize + 2.5;
+        }
+
+        const bool wantsFretLabel = bar.firstStroke && bar.string > 0 && bar.fret >= 0;
+        if (bar.palmMute && w >= 14.0) {
+            const QString pm = QStringLiteral("PM");
+            const qreal pmW = metrics.horizontalAdvance(pm);
+            const qreal avail = (x + w - 2.0) - (x + leftPad);
+            const qreal fretReserve =
+                wantsFretLabel ? metrics.horizontalAdvance(QString::number(bar.fret)) + 5.0 : 0.0;
+            if (avail >= pmW + 2.0 + fretReserve) {
+                QColor pmCol = fg;
+                pmCol.setAlphaF(0.85f);
+                painter->setPen(pmCol);
+                painter->drawText(QRectF(x + leftPad, y, pmW + 1.0, h),
+                                  Qt::AlignLeft | Qt::AlignVCenter, pm);
+                leftPad += pmW + 3.0;
             }
         }
+
+        bool drewFretLabel = false;
+        if (wantsFretLabel && w >= 10.0) {
+            const qreal availW = (x + w - 2.0) - (x + leftPad);
+            if (availW >= 6.0) {
+                const QString full =
+                    QStringLiteral("%1\u00B7%2").arg(static_cast<int>(bar.string)).arg(bar.fret);
+                const QString shortLabel = QString::number(bar.fret);
+                QString text;
+                if (metrics.horizontalAdvance(full) <= availW - 2.0) {
+                    text = full;
+                } else if (metrics.horizontalAdvance(shortLabel) <= availW) {
+                    text = shortLabel;
+                }
+                if (!text.isEmpty()) {
+                    painter->setPen(fg);
+                    painter->drawText(QRectF(x + leftPad, y, availW, h), Qt::AlignCenter, text);
+                    drewFretLabel = true;
+                }
+            }
+        }
+
+        if ((bar.tremolo || bar.trill) && !drewFretLabel && w >= 4.5 && h >= 5.0) {
+            const qreal freeRight = x + w - 1.5;
+            const qreal freeLeft = x + leftPad;
+            if (freeRight > freeLeft + 1.5) {
+                const qreal cx = 0.5 * (freeLeft + freeRight);
+                const qreal dx = std::min(2.0, (freeRight - freeLeft) * 0.28);
+                const qreal dy = std::min(3.0, h * 0.28);
+                QColor tickCol = fg;
+                tickCol.setAlphaF(0.42f);
+                painter->setPen(QPen(tickCol, 1.1, Qt::SolidLine, Qt::RoundCap));
+                painter->drawLine(QPointF(cx - dx, centerY + dy), QPointF(cx + dx, centerY - dy));
+            }
+        }
+    }
+}
+
+void NotesLaneView::drawLegatoJoins(QPainter* painter) const {
+    if (geometry_.joins.empty()) {
+        return;
+    }
+    painter->setBrush(Qt::NoBrush);
+    for (const LegatoJoin& join : geometry_.joins) {
+        const qreal minY = static_cast<qreal>(std::min(join.fromY, join.toY)) - scrollY_ - 12.0;
+        const qreal maxY = static_cast<qreal>(std::max(join.fromY, join.toY)) - scrollY_ + 12.0;
+        if (maxY < 0.0 || minY > height()) {
+            continue;
+        }
+        const QPointF p0(static_cast<qreal>(join.fromX), static_cast<qreal>(join.fromY) - scrollY_);
+        const QPointF p1(static_cast<qreal>(join.toX), static_cast<qreal>(join.toY) - scrollY_);
+        const qreal dx = p1.x() - p0.x();
+        const qreal dy = p1.y() - p0.y();
+        const qreal midX = 0.5 * (p0.x() + p1.x());
+        const qreal midY = 0.5 * (p0.y() + p1.y());
+        QPointF ctrl(midX, midY);
+        if (std::abs(dy) < 1.0) {
+            ctrl.setY(midY - std::max(4.0, rowHeight_ * 0.4));
+        } else {
+            const qreal dist = std::hypot(dx, dy);
+            const qreal arch = std::clamp(dist * 0.25, 4.0, 9.0);
+            ctrl.setX(midX - arch);
+            if (dx > 0.0) {
+                ctrl.setY(midY - arch * 0.35);
+            }
+        }
+
+        QColor joinCol = (join.atCaret || join.selected) ? accent_ : hueForTrack(join.track);
+        if (!join.atCaret) {
+            joinCol.setAlphaF(0.88f);
+        }
+        painter->setPen(
+            QPen(joinCol, join.atCaret ? 2.0 : 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        QPainterPath path;
+        path.moveTo(p0);
+        path.quadTo(ctrl, p1);
+        painter->drawPath(path);
+    }
+}
+
+void NotesLaneView::drawPitchLines(QPainter* painter) const {
+    if (geometry_.bars.empty() || geometry_.pitchPoints.empty()) {
+        return;
+    }
+    QColor haloCol = surface_;
+    haloCol.setAlphaF(0.75f);
+    const QPen haloPen(haloCol, 3.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    const QPen strokePen(ink_, 1.75, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+
+    painter->setBrush(Qt::NoBrush);
+    QPolygonF polyline;
+    for (const NoteBar& bar : geometry_.bars) {
+        if (bar.pitchCount < 2) {
+            continue;
+        }
+        const std::size_t start = static_cast<std::size_t>(bar.pitchStart);
+        const std::size_t count = static_cast<std::size_t>(bar.pitchCount);
+        if (start + count > geometry_.pitchPoints.size()) {
+            continue;
+        }
+        polyline.clear();
+        bool anyVisibleY = false;
+        for (std::size_t k = 0; k < count; ++k) {
+            const QPointF& pt = geometry_.pitchPoints[start + k];
+            const qreal py = pt.y() - scrollY_;
+            if (py >= -4.0 && py <= height() + 4.0) {
+                anyVisibleY = true;
+            }
+            polyline.append(QPointF(pt.x(), py));
+        }
+        if (!anyVisibleY) {
+            continue;
+        }
+        painter->setPen(haloPen);
+        painter->drawPolyline(polyline);
+        painter->setPen(strokePen);
+        painter->drawPolyline(polyline);
     }
 }
 

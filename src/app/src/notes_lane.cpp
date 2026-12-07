@@ -2,6 +2,7 @@
 #include "notes_lane.hpp"
 
 #include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/audio/synth.hpp>
 #include <ghostnote/core/duration.hpp>
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/fraction.hpp>
@@ -9,6 +10,7 @@
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/pitch.hpp>
+#include <ghostnote/core/pitch_line.hpp>
 
 #include <QCoreApplication>
 
@@ -92,16 +94,57 @@ std::array<int, 128> buildKeyToRow(std::span<const PitchRow> rows) noexcept {
     return lookup;
 }
 
-std::optional<double> computeWrittenEndSeconds(const audio::Sequence& sequence,
-                                               const core::Song& song, const core::Staff& staff,
-                                               const audio::PlayedNote& played,
-                                               const core::Voice& startVoice,
-                                               const core::Beat& startBeat,
-                                               const core::Note& startNote) {
-    if (startBeat.effects.tremoloPicking || startNote.effects.trill.isTrill() ||
-        startNote.effects.ornament != core::Ornament::None) {
-        return std::nullopt;
+struct WrittenNoteContext {
+    const core::Staff* staff = nullptr;
+    const core::Voice* voice = nullptr;
+    const core::Beat* beat = nullptr;
+    const core::Note* note = nullptr;
+    const core::BeatEffects* beatEffects = nullptr;
+};
+
+WrittenNoteContext resolveWrittenNote(const core::Song& song,
+                                      const audio::PlayedNote& played) noexcept {
+    static const core::BeatEffects kGraceBeatEffects{};
+    const core::Track& trackObj = song.track(played.track);
+    if (played.staff >= trackObj.staffCount() || played.voice >= core::Measure::kMaxVoices) {
+        return {};
     }
+    const core::Staff& staffObj = trackObj.staff(played.staff);
+    if (played.measure >= staffObj.measureCount()) {
+        return {};
+    }
+    const core::Voice& voiceObj = staffObj.measure(played.measure).voices[played.voice];
+    if (played.beat >= voiceObj.beats.size()) {
+        return {};
+    }
+    const core::Beat& beatObj = voiceObj.beats[played.beat];
+    if (played.grace == 0) {
+        if (played.note >= beatObj.notes.size()) {
+            return {};
+        }
+        return {.staff = &staffObj,
+                .voice = &voiceObj,
+                .beat = &beatObj,
+                .note = &beatObj.notes[played.note],
+                .beatEffects = &beatObj.effects};
+    }
+    const std::size_t graceIdx = static_cast<std::size_t>(played.grace - 1U);
+    if (graceIdx >= beatObj.graces.size() || played.note >= beatObj.graces[graceIdx].notes.size()) {
+        return {};
+    }
+    return {.staff = &staffObj,
+            .voice = &voiceObj,
+            .beat = &beatObj,
+            .note = &beatObj.graces[graceIdx].notes[played.note],
+            .beatEffects = &kGraceBeatEffects};
+}
+
+std::optional<double> computeTiedWrittenEndSeconds(const audio::Sequence& sequence,
+                                                   const core::Song& song, const core::Staff& staff,
+                                                   const audio::PlayedNote& played,
+                                                   const core::Voice& startVoice,
+                                                   const core::Beat& startBeat,
+                                                   const core::Note& startNote) {
     const std::span<const audio::PlayedMeasure> measures = sequence.measures();
     if (played.pass >= measures.size()) {
         return std::nullopt;
@@ -204,6 +247,103 @@ std::optional<double> computeWrittenEndSeconds(const audio::Sequence& sequence,
                                          : into;
     const double share = endLen > core::Fraction{} ? (swungInto / endLen).toDouble() : 0.0;
     return endPm.start + share * (endPm.end - endPm.start);
+}
+
+bool sameWrittenStroke(const audio::PlayedNote& a, const audio::PlayedNote& b) noexcept {
+    return a.track == b.track && a.staff == b.staff && a.voice == b.voice && a.pass == b.pass &&
+           a.measure == b.measure && a.beat == b.beat && a.grace == b.grace && a.note == b.note;
+}
+
+std::pair<std::size_t, std::size_t> findStrokeRun(std::span<const audio::PlayedNote> notes,
+                                                  std::span<const audio::PlayedMeasure> measures,
+                                                  std::size_t noteIdx, double maxSpanEnd) noexcept {
+    const audio::PlayedNote& note = notes[noteIdx];
+    const double passStart =
+        note.pass < measures.size() ? measures[note.pass].start - kWindowMarginSeconds : 0.0;
+    std::size_t firstIdx = noteIdx;
+    for (std::size_t j = noteIdx; j > 0;) {
+        --j;
+        if (notes[j].start < passStart) {
+            break;
+        }
+        if (sameWrittenStroke(notes[j], note)) {
+            firstIdx = j;
+        }
+    }
+    std::size_t lastIdx = noteIdx;
+    for (std::size_t j = noteIdx + 1; j < notes.size(); ++j) {
+        if (notes[j].start >= maxSpanEnd) {
+            break;
+        }
+        if (sameWrittenStroke(notes[j], note)) {
+            lastIdx = j;
+        }
+    }
+    return {firstIdx, lastIdx};
+}
+
+std::optional<std::size_t> findPreviousOnString(std::span<const audio::PlayedNote> notes,
+                                                std::size_t noteIdx) noexcept {
+    const audio::PlayedNote& note = notes[noteIdx];
+    for (std::size_t j = noteIdx; j > 0;) {
+        --j;
+        const audio::PlayedNote& candidate = notes[j];
+        if (candidate.track == note.track && candidate.staff == note.staff &&
+            candidate.string == note.string && !sameWrittenStroke(candidate, note)) {
+            return j;
+        }
+    }
+    return std::nullopt;
+}
+
+int findNextKeyOnString(std::span<const audio::PlayedNote> notes, std::size_t afterIdx,
+                        const audio::PlayedNote& note) noexcept {
+    for (std::size_t j = afterIdx + 1; j < notes.size(); ++j) {
+        const audio::PlayedNote& candidate = notes[j];
+        if (candidate.track == note.track && candidate.staff == note.staff &&
+            candidate.string == note.string && !sameWrittenStroke(candidate, note)) {
+            return candidate.key;
+        }
+    }
+    return -1;
+}
+
+bool clipPitchLine(std::span<const core::PitchPoint> line, double from, double to,
+                   std::vector<core::PitchPoint>& out) {
+    if (line.empty() || (from <= 0.0 && to >= line.back().time)) {
+        return false;
+    }
+    const auto at = [&](double t) {
+        const auto next = std::ranges::upper_bound(line, t, {}, &core::PitchPoint::time);
+        if (next == line.begin()) {
+            return line.front().cents;
+        }
+        if (next == line.end()) {
+            return line.back().cents;
+        }
+        const core::PitchPoint& before = *(next - 1);
+        const double span = next->time - before.time;
+        return span > 0.0 ? before.cents + ((next->cents - before.cents) * (t - before.time) / span)
+                          : before.cents;
+    };
+    out.clear();
+    out.push_back({.time = 0.0, .cents = at(from)});
+    for (const core::PitchPoint& pt : line) {
+        if (pt.time > from && pt.time < to) {
+            out.push_back({.time = pt.time - from, .cents = pt.cents});
+        }
+    }
+    if (to > from) {
+        out.push_back({.time = to - from, .cents = at(to)});
+    }
+    return true;
+}
+
+bool hasPitchMovement(const core::NoteEffects& effects,
+                      const core::BeatEffects& beatEffects) noexcept {
+    return !effects.bend.isEmpty() || !beatEffects.whammyBar.isEmpty() ||
+           effects.vibrato != core::Vibrato::None || effects.slideIn != core::SlideIn::None ||
+           effects.slideOut != core::SlideOut::None;
 }
 
 bool hitsBar(const NoteBar& bar, double x, int targetRow) noexcept {
@@ -379,27 +519,27 @@ double maxNoteDuration(const audio::Sequence& sequence) noexcept {
     return maxDur;
 }
 
-std::vector<NoteBar> notesLaneGeometry(const audio::Sequence& sequence, const core::Song& song,
-                                       std::size_t caretTrack, const core::Caret& caret,
-                                       std::optional<std::pair<std::size_t, std::size_t>> selection,
-                                       std::span<const PitchRow> rows, const TimeWindow& window,
-                                       double rowHeight, double scrollY, double viewHeight,
-                                       double maxNoteDur) {
-    std::vector<NoteBar> bars;
+NotesLaneGeometry notesLaneGeometry(const audio::Sequence& sequence, const core::Song& song,
+                                    std::size_t caretTrack, const core::Caret& caret,
+                                    std::optional<std::pair<std::size_t, std::size_t>> selection,
+                                    std::span<const PitchRow> rows, const TimeWindow& window,
+                                    double rowHeight, double scrollY, double viewHeight,
+                                    double maxNoteDur) {
+    NotesLaneGeometry geometry;
     const std::vector<audio::PlayedNote>& notes = sequence.notes();
     if (notes.empty() || caretTrack >= song.trackCount() || rows.empty() || !(window.width > 0.0) ||
         !(window.pixelsPerSecond > 0.0) || !(rowHeight > 0.0) || !(viewHeight > 0.0)) {
-        return bars;
+        return geometry;
     }
 
     const double speed = sequence.speed();
     if (!(speed > 0.0)) {
-        return bars;
+        return geometry;
     }
     const double fromSeq = window.start / speed;
     const double toSeq = window.end() / speed;
     if (!(toSeq > fromSeq)) {
-        return bars;
+        return geometry;
     }
 
     const double searchFrom =
@@ -408,7 +548,7 @@ std::vector<NoteBar> notesLaneGeometry(const audio::Sequence& sequence, const co
     const auto endIt =
         std::ranges::lower_bound(beginIt, notes.end(), toSeq, {}, &audio::PlayedNote::start);
     if (beginIt == endIt) {
-        return bars;
+        return geometry;
     }
 
     const std::array<int, 128> keyToRow = buildKeyToRow(rows);
@@ -416,8 +556,13 @@ std::vector<NoteBar> notesLaneGeometry(const audio::Sequence& sequence, const co
         song.track(caretTrack).instrument().kind == core::InstrumentKind::Percussion;
     const double scale = speed * window.pixelsPerSecond;
     const double viewBottom = scrollY + viewHeight;
+    const std::span<const audio::PlayedMeasure> measures = sequence.measures();
 
     std::vector<NoteBar> primary;
+    std::vector<double> scratchTimes;
+    std::vector<core::PitchPoint> scratchPoints;
+    std::vector<core::PitchPoint> scratchClip;
+
     for (auto it = beginIt; it != endIt; ++it) {
         const audio::PlayedNote& note = *it;
         if (note.end <= fromSeq || note.start >= toSeq) {
@@ -441,70 +586,136 @@ std::vector<NoteBar> notesLaneGeometry(const audio::Sequence& sequence, const co
         }
 
         const bool isGhost = static_cast<std::size_t>(note.track) != caretTrack;
-        NoteBar bar{
-            .x = static_cast<float>(window.x(note.start * speed)),
-            .width = static_cast<float>(std::max(0.0, note.end - note.start) * scale),
-            .writtenWidth = 0.0f,
-            .row = row,
-            .track = note.track,
-            .staff = note.staff,
-            .voice = note.voice,
-            .measure = note.measure,
-            .beat = note.beat,
-            .string = note.string,
-            .fret = -1,
-            .key = note.key,
-            .ghost = isGhost,
-            .atCaret = false,
-            .selected = false,
-        };
+        NoteBar bar{};
+        bar.x = static_cast<float>(window.x(note.start * speed));
+        bar.width = static_cast<float>(std::max(0.0, note.end - note.start) * scale);
+        bar.row = row;
+        bar.track = note.track;
+        bar.staff = note.staff;
+        bar.voice = note.voice;
+        bar.measure = note.measure;
+        bar.beat = note.beat;
+        bar.string = note.string;
+        bar.key = note.key;
+        bar.ghost = isGhost;
 
         if (isGhost) {
-            bars.push_back(bar);
+            geometry.bars.push_back(bar);
             continue;
         }
 
+        const auto noteIdx = static_cast<std::size_t>(std::distance(notes.begin(), it));
         bar.atCaret = note.track == caret.track && note.staff == caret.staff &&
                       note.measure == caret.measure && note.voice == caret.voice &&
                       note.beat == caret.beat;
         bar.selected =
             selection && note.measure >= selection->first && note.measure <= selection->second;
+        bar.legato = !note.struck;
 
-        const core::Track& trackObj = song.track(note.track);
-        if (note.staff < trackObj.staffCount() && note.voice < core::Measure::kMaxVoices) {
-            const core::Staff& staffObj = trackObj.staff(note.staff);
-            if (note.measure < staffObj.measureCount()) {
-                const core::Voice& voiceObj = staffObj.measure(note.measure).voices[note.voice];
-                if (note.beat < voiceObj.beats.size()) {
-                    const core::Beat& beatObj = voiceObj.beats[note.beat];
-                    if (note.grace == 0) {
-                        if (note.note < beatObj.notes.size()) {
-                            const core::Note& writtenNote = beatObj.notes[note.note];
-                            if (note.string > 0 && writtenNote.position) {
-                                bar.fret = writtenNote.position->fret;
-                            }
-                            if (const std::optional<double> writtenEndSeq =
-                                    computeWrittenEndSeconds(sequence, song, staffObj, note,
-                                                             voiceObj, beatObj, writtenNote)) {
-                                const double writtenEndWritten = *writtenEndSeq * speed;
-                                const double playedEndWritten = note.end * speed;
-                                if (std::abs(writtenEndWritten - playedEndWritten) >
-                                        kWrittenDiffThresholdSeconds &&
-                                    *writtenEndSeq > note.start) {
-                                    bar.writtenWidth =
-                                        static_cast<float>((*writtenEndSeq - note.start) * scale);
-                                }
-                            }
-                        }
-                    } else {
-                        const std::size_t graceIdx = static_cast<std::size_t>(note.grace - 1U);
-                        if (graceIdx < beatObj.graces.size() &&
-                            note.note < beatObj.graces[graceIdx].notes.size()) {
-                            const core::Note& graceNote = beatObj.graces[graceIdx].notes[note.note];
-                            if (note.string > 0 && graceNote.position) {
-                                bar.fret = graceNote.position->fret;
-                            }
-                        }
+        const WrittenNoteContext written = resolveWrittenNote(song, note);
+        std::optional<double> tiedWrittenEndSeq;
+        if (written.note != nullptr) {
+            if (note.string > 0 && written.note->position) {
+                bar.fret = written.note->position->fret;
+            }
+            if (note.grace == 0) {
+                tiedWrittenEndSeq =
+                    computeTiedWrittenEndSeconds(sequence, song, *written.staff, note,
+                                                 *written.voice, *written.beat, *written.note);
+                if (tiedWrittenEndSeq && !written.beat->effects.tremoloPicking &&
+                    !written.note->effects.trill.isTrill() &&
+                    written.note->effects.ornament == core::Ornament::None) {
+                    const double writtenEndWritten = *tiedWrittenEndSeq * speed;
+                    const double playedEndWritten = note.end * speed;
+                    if (std::abs(writtenEndWritten - playedEndWritten) >
+                            kWrittenDiffThresholdSeconds &&
+                        *tiedWrittenEndSeq > note.start) {
+                        bar.writtenWidth =
+                            static_cast<float>((*tiedWrittenEndSeq - note.start) * scale);
+                    }
+                }
+            }
+            bar.tremolo = written.beatEffects->tremoloPicking.has_value();
+            if (!caretPercussion) {
+                bar.trill = written.note->effects.trill.isTrill();
+                bar.palmMute =
+                    note.touch == audio::Touch::PalmMute || written.note->effects.palmMute;
+                bar.deadNote = note.touch == audio::Touch::Dead || written.note->effects.deadNote;
+                bar.harmonic = note.touch == audio::Touch::Harmonic ||
+                               written.note->effects.harmonic.kind != core::HarmonicKind::None;
+            }
+        } else if (!caretPercussion) {
+            bar.palmMute = note.touch == audio::Touch::PalmMute;
+            bar.deadNote = note.touch == audio::Touch::Dead;
+            bar.harmonic = note.touch == audio::Touch::Harmonic;
+        }
+
+        std::pair<std::size_t, std::size_t> strokeRun{noteIdx, noteIdx};
+        if (bar.tremolo || bar.trill) {
+            const double maxSpanEnd =
+                std::max(note.end, tiedWrittenEndSeq.value_or(note.end)) + kWindowMarginSeconds;
+            strokeRun = findStrokeRun(notes, measures, noteIdx, maxSpanEnd);
+            bar.firstStroke = (noteIdx == strokeRun.first);
+        }
+
+        const double rowCenterY = (static_cast<double>(row) + 0.5) * rowHeight;
+        if (bar.legato && note.string > 0) {
+            if (const std::optional<std::size_t> prevIdx = findPreviousOnString(notes, noteIdx)) {
+                const audio::PlayedNote& prev = notes[*prevIdx];
+                if (core::isMidi(prev.key)) {
+                    const int prevRow = keyToRow[static_cast<std::size_t>(prev.key)];
+                    if (prevRow >= 0) {
+                        geometry.joins.push_back({
+                            .fromX = static_cast<float>(window.x(prev.end * speed)),
+                            .fromY = static_cast<float>((static_cast<double>(prevRow) + 0.5) *
+                                                        rowHeight),
+                            .toX = bar.x,
+                            .toY = static_cast<float>(rowCenterY),
+                            .track = note.track,
+                            .atCaret = bar.atCaret,
+                            .selected = bar.selected,
+                        });
+                    }
+                }
+            }
+        }
+
+        if (!caretPercussion && written.note != nullptr &&
+            hasPitchMovement(written.note->effects, *written.beatEffects)) {
+            const core::NoteEffects& effects = written.note->effects;
+            int nextKey = -1;
+            if (note.string > 0 && (effects.slideOut == core::SlideOut::Shift ||
+                                    effects.slideOut == core::SlideOut::Legato)) {
+                nextKey = findNextKeyOnString(notes, strokeRun.second, note);
+            }
+            const double slideOut = core::slideOutCents(effects.slideOut, note.key, nextKey);
+            const double spanStart = notes[strokeRun.first].start;
+            const double lastEnd = notes[strokeRun.second].end;
+            const double spanEnd =
+                tiedWrittenEndSeq && *tiedWrittenEndSeq > spanStart && *tiedWrittenEndSeq < lastEnd
+                    ? *tiedWrittenEndSeq
+                    : lastEnd;
+            const double spanSec = spanEnd - spanStart;
+            if (spanSec > 0.0) {
+                core::pitchLine(effects, written.beatEffects->whammyBar, spanSec, slideOut,
+                                scratchTimes, scratchPoints);
+                bool clipped = false;
+                if (strokeRun.first < strokeRun.second) {
+                    const double clipFrom = std::max(0.0, note.start - spanStart);
+                    const double clipTo =
+                        std::max(clipFrom, std::min(note.end, spanEnd) - spanStart);
+                    clipped = clipPitchLine(scratchPoints, clipFrom, clipTo, scratchClip);
+                }
+                const std::vector<core::PitchPoint>& finalPts =
+                    clipped ? scratchClip : scratchPoints;
+                if (finalPts.size() >= 2) {
+                    bar.pitchStart = static_cast<std::uint32_t>(geometry.pitchPoints.size());
+                    bar.pitchCount = static_cast<std::uint32_t>(finalPts.size());
+                    const double barX = static_cast<double>(bar.x);
+                    for (const core::PitchPoint& pt : finalPts) {
+                        const double px = barX + pt.time * scale;
+                        const double py = rowCenterY - (pt.cents / 100.0) * rowHeight;
+                        geometry.pitchPoints.emplace_back(px, py);
                     }
                 }
             }
@@ -513,8 +724,8 @@ std::vector<NoteBar> notesLaneGeometry(const audio::Sequence& sequence, const co
         primary.push_back(bar);
     }
 
-    bars.insert(bars.end(), primary.begin(), primary.end());
-    return bars;
+    geometry.bars.insert(geometry.bars.end(), primary.begin(), primary.end());
+    return geometry;
 }
 
 std::optional<std::size_t> hitNoteBar(std::span<const NoteBar> bars, double x, double y,

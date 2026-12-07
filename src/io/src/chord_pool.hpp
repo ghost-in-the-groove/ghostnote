@@ -4,7 +4,9 @@
 
 #include <ghostnote/core/measure.hpp>
 
-#include <algorithm>
+#include "key_index.hpp"
+
+#include <cstddef>
 #include <utility>
 #include <vector>
 
@@ -15,17 +17,34 @@ namespace ghostnote::io::detail {
 class ChordPool {
 public:
     [[nodiscard]] core::SharedOptional<core::ChordSymbol> share(core::ChordSymbol symbol) {
-        const auto known = std::ranges::find_if(
-            chords_,
-            [&](const core::SharedOptional<core::ChordSymbol>& chord) { return *chord == symbol; });
-        if (known != chords_.end()) {
-            return *known;
+        const std::size_t found = index_.find(
+            chords_.size(), [&] { return hashChord(symbol); },
+            [&](std::size_t i) { return *chords_[i] == symbol; });
+        if (found != KeyIndex::kNotFound) {
+            return chords_[found];
         }
-        return chords_.emplace_back(std::move(symbol));
+        chords_.emplace_back(std::move(symbol));
+        index_.record(chords_.size(), [&](std::size_t i) { return hashChord(*chords_[i]); });
+        return chords_.back();
     }
 
 private:
+    [[nodiscard]] static std::size_t hashChord(const core::ChordSymbol& symbol) noexcept {
+        std::size_t seed = hashText(symbol.name);
+        seed = hashCombine(seed, symbol.diagram.has_value() ? 1U : 0U);
+        if (symbol.diagram) {
+            seed = hashCombine(seed, symbol.diagram->firstFret);
+            seed = hashCombine(seed, symbol.diagram->frets.size());
+            for (const std::int8_t fret : symbol.diagram->frets) {
+                seed =
+                    hashCombine(seed, static_cast<std::size_t>(static_cast<unsigned char>(fret)));
+            }
+        }
+        return seed;
+    }
+
     std::vector<core::SharedOptional<core::ChordSymbol>> chords_;
+    KeyIndex index_;
 };
 
 } // namespace ghostnote::io::detail

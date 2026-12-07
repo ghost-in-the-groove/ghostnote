@@ -224,7 +224,7 @@ std::expected<MidiTrack, FormatError> readTrack(std::span<const std::uint8_t> ch
         }
         track.events.push_back(std::move(event));
     }
-    warnings.add("", std::format("track {} has no end-of-track event", number + 1));
+    warnings.add("", "track has no end-of-track event", Warnings::Location::atTrack(number));
     track.end = tick;
     return track;
 }

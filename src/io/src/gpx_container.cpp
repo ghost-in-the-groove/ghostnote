@@ -96,13 +96,17 @@ private:
 /// a four-bit word size and two numbers of that many bits (least significant
 /// first) copy `length` earlier bytes from `offset` bytes before the end, but
 /// never more than `offset`.
-std::vector<std::uint8_t> unpack(std::span<const std::uint8_t> packed) {
+std::vector<std::uint8_t> unpack(std::span<const std::uint8_t> packed, const ImportBudget& budget) {
     if (packed.size() < 4) {
         throw damaged("it ends early");
     }
     const std::size_t expected = le32(packed, 0);
     if (expected > kMaxUnpacked) {
         throw damaged("it claims more than 64 MB");
+    }
+    if (expected > budget.maxEntryBytes) {
+        throw limitExceededError("Guitar Pro", "unpacked container bytes", expected,
+                                 budget.maxEntryBytes);
     }
     std::vector<std::uint8_t> out;
     out.reserve(std::min(expected, packed.size() * 16));
@@ -141,7 +145,8 @@ std::vector<std::uint8_t> unpack(std::span<const std::uint8_t> packed) {
 /// Looks `name` up in a "BCFS" file system (`fs` starts after the four
 /// letters). Sector 0 is unused; each file entry is followed by its data
 /// sectors, so the next entry comes after the last of them.
-std::optional<std::string> findFile(std::span<const std::uint8_t> fs, std::string_view name) {
+std::optional<std::string> findFile(std::span<const std::uint8_t> fs, std::string_view name,
+                                    std::size_t limit) {
     for (std::size_t offset = kSector; offset + 4 <= fs.size(); offset += kSector) {
         if (le32(fs, offset) != kFileEntry) {
             continue;
@@ -153,6 +158,10 @@ std::optional<std::string> findFile(std::span<const std::uint8_t> fs, std::strin
         const std::string entry(nameField.begin(), std::ranges::find(nameField, 0));
         const std::size_t size = le32(fs, offset + kSizeAt);
         const bool wanted = entry == name;
+        if (wanted && size > limit) {
+            throw limitExceededError("Guitar Pro", std::format("bytes in entry \"{}\"", entry),
+                                     size, limit);
+        }
         std::string content;
         std::size_t last = offset;
         const std::size_t end = std::min(fs.size(), offset + kSector);
@@ -169,6 +178,11 @@ std::optional<std::string> findFile(std::span<const std::uint8_t> fs, std::strin
                 const std::size_t stop = std::min(fs.size(), start + kSector);
                 content.append(fs.begin() + static_cast<std::ptrdiff_t>(start),
                                fs.begin() + static_cast<std::ptrdiff_t>(stop));
+                if (std::min(content.size(), size) > limit) {
+                    throw limitExceededError("Guitar Pro",
+                                             std::format("bytes in entry \"{}\"", entry),
+                                             std::min(content.size(), size), limit);
+                }
             }
             last = std::max(last, start);
         }
@@ -185,9 +199,9 @@ std::optional<std::string> findFile(std::span<const std::uint8_t> fs, std::strin
 
 } // namespace
 
-GpxContainer::GpxContainer(std::span<const std::uint8_t> bytes) {
+GpxContainer::GpxContainer(std::span<const std::uint8_t> bytes, const ImportBudget& budget) {
     if (startsWith(bytes, "BCFZ")) {
-        unpacked_ = unpack(bytes.subspan(4));
+        unpacked_ = unpack(bytes.subspan(4), budget);
         if (!startsWith(unpacked_, "BCFS")) {
             throw damaged("the unpacked data is not a file system");
         }
@@ -198,9 +212,9 @@ GpxContainer::GpxContainer(std::span<const std::uint8_t> bytes) {
     }
 }
 
-std::optional<std::string> GpxContainer::entry(std::string_view name) const {
+std::optional<std::string> GpxContainer::entry(std::string_view name, std::size_t limit) const {
     const std::span<const std::uint8_t> fs = unpacked_.empty() ? plain_ : std::span(unpacked_);
-    return findFile(fs.subspan(4), name);
+    return findFile(fs.subspan(4), name, limit);
 }
 
 } // namespace ghostnote::io::detail

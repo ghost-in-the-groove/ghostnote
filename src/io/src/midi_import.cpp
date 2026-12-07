@@ -5,6 +5,7 @@
 #include <ghostnote/io/midi.hpp>
 
 #include "archive.hpp"
+#include "import_budget.hpp"
 #include "midi_shared.hpp"
 #include "parallel.hpp"
 #include "smf.hpp"
@@ -540,11 +541,14 @@ void readStrings(std::vector<Source>& sources, std::size_t first,
     std::ranges::move(kept, std::back_inserter(sources));
 }
 
-Gathered gather(const MidiFile& file, Warnings& warnings) {
+Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter& budget) {
     Gathered out;
+    bool anyNotes = false;
+    std::int64_t maxSmallEmptyEnd = 0;
     for (std::size_t t = 0; t < file.tracks.size(); ++t) {
         const detail::MidiTrack& track = file.tracks[t];
-        out.end = std::max(out.end, track.end);
+        bool trackHasNotes = false;
+        std::int64_t lastTrackNoteTick = 0;
         std::string trackName;
         std::string instrumentName;
         std::vector<Timed<std::string>> lyrics;
@@ -565,6 +569,9 @@ Gathered gather(const MidiFile& file, Warnings& warnings) {
         const auto source = [&](int channel) -> Source& {
             auto& index = sourceOf[static_cast<std::size_t>(channel)];
             if (!index) {
+                if (out.sources.size() >= budget.budget().maxTracks + 16) {
+                    budget.checkTracks(out.sources.size() + 1);
+                }
                 index = out.sources.size();
                 out.sources.push_back(Source{.channel = channel});
             }
@@ -586,9 +593,14 @@ Gathered gather(const MidiFile& file, Warnings& warnings) {
             if (kind == detail::kNoteOn && event.data[1] > 0) {
                 (void)source(channel);
                 started[static_cast<std::size_t>(channel)] = true;
+                trackHasNotes = true;
+                anyNotes = true;
+                lastTrackNoteTick = std::max(lastTrackNoteTick, event.tick);
                 queue.emplace_back(event.tick, event.data[1]);
             } else if (kind == detail::kNoteOff || kind == detail::kNoteOn) {
                 if (!queue.empty()) {
+                    budget.addNotes(1);
+                    lastTrackNoteTick = std::max(lastTrackNoteTick, event.tick);
                     source(channel).notes.push_back(
                         RawNote{.start = queue.front().first,
                                 .end = event.tick,
@@ -634,13 +646,27 @@ Gathered gather(const MidiFile& file, Warnings& warnings) {
                 warnings.add("", "pitch bends dropped");
             }
         }
+        std::int64_t effectiveTrackEnd = 0;
+        if (trackHasNotes) {
+            // End-of-track can trail legitimate ending rests, never millions of empty bars.
+            const std::int64_t maxTrailingTicks = 8 * std::int64_t{file.division};
+            const std::int64_t cap =
+                lastTrackNoteTick <= std::numeric_limits<std::int64_t>::max() - maxTrailingTicks
+                    ? lastTrackNoteTick + maxTrailingTicks
+                    : std::numeric_limits<std::int64_t>::max();
+            effectiveTrackEnd = std::clamp<std::int64_t>(track.end, 0, cap);
+            out.end = std::max(out.end, effectiveTrackEnd);
+        } else if (track.end >= 0 && track.end <= 128 * std::int64_t{file.division}) {
+            maxSmallEmptyEnd = std::max(maxSmallEmptyEnd, track.end);
+        }
         for (std::size_t channel = 0; channel < sourceOf.size(); ++channel) {
             if (sourceOf[channel]) {
                 Source& s = out.sources[*sourceOf[channel]];
                 s.volume = volumeOf[channel];
                 s.pan = panOf[channel];
-                if (downOf[channel] && track.end > *downOf[channel]) { // down to the end
-                    pedalsOf[channel].push_back({.down = *downOf[channel], .up = track.end});
+                if (downOf[channel] && effectiveTrackEnd > *downOf[channel]) { // down to the end
+                    pedalsOf[channel].push_back(
+                        {.down = *downOf[channel], .up = effectiveTrackEnd});
                 }
                 s.pedals = std::move(pedalsOf[channel]);
             }
@@ -651,9 +677,10 @@ Gathered gather(const MidiFile& file, Warnings& warnings) {
             for (int key = 0; key < 128; ++key) {
                 for (const auto& [start, velocity] :
                      sounding[static_cast<std::size_t>(channel * 128 + key)]) {
+                    budget.addNotes(1);
                     source(channel).notes.push_back(
                         RawNote{.start = start,
-                                .end = std::max(track.end, start),
+                                .end = std::max(effectiveTrackEnd, start),
                                 .key = key,
                                 .velocity = static_cast<std::int16_t>(velocity)});
                     unterminated = true;
@@ -678,6 +705,7 @@ Gathered gather(const MidiFile& file, Warnings& warnings) {
             return named.has_value();
         });
         readStrings(out.sources, firstSource, tunings, file.division);
+        budget.checkTracks(out.sources.size());
         // The first track of a format 1 file without channel events is the
         // conductor track: its name is the title. In format 0 too.
         const bool conductor =
@@ -703,6 +731,9 @@ Gathered gather(const MidiFile& file, Warnings& warnings) {
         }
     }
     readKaraoke(out);
+    if (!anyNotes) {
+        out.end = maxSmallEmptyEnd;
+    }
     for (const Source& source : out.sources) {
         for (const RawNote& note : source.notes) {
             out.end = std::max(out.end, note.end);
@@ -914,7 +945,8 @@ std::optional<TimeSignature> meterFor(const Fraction& length, int denominator) {
     return TimeSignature(static_cast<int>(count.numerator()), static_cast<int>(den));
 }
 
-std::vector<MeasureInfo> layMeasures(const Gathered& in, int division, Warnings& warnings) {
+std::vector<MeasureInfo> layMeasures(const Gathered& in, int division, Warnings& warnings,
+                                     const detail::ImportBudget& budget) {
     const auto at = [division](std::int64_t tick) {
         return Fraction(tick, 4 * std::int64_t{division});
     };
@@ -930,6 +962,7 @@ std::vector<MeasureInfo> layMeasures(const Gathered& in, int division, Warnings&
     Fraction position;
     applyTimesUpTo(position);
     while (position < songEnd) {
+        detail::checkLimit("MIDI", "measures", measures.size() + 1, budget.maxMeasures);
         Fraction length = time.measureLength();
         TimeSignature meter = time;
         if (nextTime < in.times.size()) {
@@ -1619,7 +1652,8 @@ Loudness loudnessOf(int velocity, const StaffLoudness& staff, std::size_t m) {
 // does not).
 void writeVoice(const std::vector<Chord>& chords, std::size_t voiceIndex, bool percussion,
                 const std::vector<MeasureInfo>& measures, const Grids& grids,
-                const StaffLoudness& loudness, core::Staff& staff, bool& offStrings) {
+                const StaffLoudness& loudness, core::Staff& staff, bool& offStrings,
+                detail::SharedBudget::Local& budget) {
     std::size_t next = 0;
     // The tuning in force, followed measure by measure (staff.tuningAt() would
     // look back from each).
@@ -1646,6 +1680,8 @@ void writeVoice(const std::vector<Chord>& chords, std::size_t voiceIndex, bool p
         const auto rests = [&](const Fraction& until) {
             for (const Duration& d : spellRhythm(measure, subdivisions, position - measure.start,
                                                  until - measure.start, true)) {
+                budget.shared().checkBeatsPerVoice(beats.size() + 1);
+                budget.addBeats(1);
                 beats.push_back(Beat{.duration = d});
             }
             position = until;
@@ -1661,6 +1697,10 @@ void writeVoice(const std::vector<Chord>& chords, std::size_t voiceIndex, bool p
             const std::size_t struck = measureAt(measures, chord.start);
             for (const Duration& d : spellRhythm(measure, subdivisions, start - measure.start,
                                                  end - measure.start, false)) {
+                budget.shared().checkBeatsPerVoice(beats.size() + 1);
+                budget.addBeats(1);
+                budget.shared().checkNotesPerBeat(chord.notes.size());
+                budget.addNotes(chord.notes.size());
                 Beat beat{.duration = d};
                 for (const auto& [key, velocity, string] : chord.notes) {
                     Note note{.pitch = percussion ? Pitch::fromMidi(key) : measure.key.spell(key)};
@@ -1949,10 +1989,11 @@ void markPedals(core::Track& track, const std::vector<std::vector<PlacedPedallin
 }
 
 void writeNotes(core::Track& result, const Source& source, const std::vector<MeasureInfo>& measures,
-                int division, Warnings& warnings) {
+                int division, Warnings& warnings, detail::SharedBudget& sharedBudget) {
     if (measures.empty()) {
         return;
     }
+    detail::SharedBudget::Local localBudget(sharedBudget);
     const bool percussion = source.channel == detail::kPercussionChannel;
     const std::string& name = result.name();
 
@@ -2016,7 +2057,7 @@ void writeNotes(core::Track& result, const Source& source, const std::vector<Mea
                 const Voices placed =
                     assignVoices(drumHits(std::move(hands[v]), measures), shortened);
                 writeVoice(placed[0], v, true, measures, grids, loudness, result.staff(s),
-                           offStrings);
+                           offStrings, localBudget);
             }
             continue;
         }
@@ -2044,7 +2085,8 @@ void writeNotes(core::Track& result, const Source& source, const std::vector<Mea
         const StaffLoudness loudness = staffLoudness(strikes, measures);
         const Voices placed = assignVoices(std::move(notes), shortened);
         for (std::size_t v = 0; v < placed.size(); ++v) {
-            writeVoice(placed[v], v, false, measures, grids, loudness, result.staff(s), offStrings);
+            writeVoice(placed[v], v, false, measures, grids, loudness, result.staff(s), offStrings,
+                       localBudget);
         }
         placeLyrics(result.staff(s), lyrics[s], grids, measures, name, warnings);
         pedals[s].reserve(source.pedals.size());
@@ -2053,6 +2095,7 @@ void writeNotes(core::Track& result, const Source& source, const std::vector<Mea
                                  .up = std::min(grids.snap(pedalling.up), songEnd)});
         }
     }
+    localBudget.flush();
     if (!percussion && !source.pedals.empty()) {
         markPedals(result, pedals, measures);
     }
@@ -2065,10 +2108,27 @@ void writeNotes(core::Track& result, const Source& source, const std::vector<Mea
 }
 
 std::expected<ImportResult, FormatError> importParsed(const MidiFile& file, Warnings& warnings,
-                                                      const MidiOptions& options) {
-    Gathered gathered = gather(file, warnings);
+                                                      const MidiOptions& options,
+                                                      const detail::ImportBudget& budget) {
+    detail::BudgetCounter gatherBudget(budget, "MIDI");
+    Gathered gathered = gather(file, warnings, gatherBudget);
     assignLyrics(gathered, file.division, warnings);
-    const std::vector<MeasureInfo> measures = layMeasures(gathered, file.division, warnings);
+    const std::vector<MeasureInfo> measures =
+        layMeasures(gathered, file.division, warnings, budget);
+
+    std::vector<core::Track> tracks;
+    tracks.reserve(gathered.sources.size());
+    std::size_t totalStaves = 0;
+    std::size_t notes = 0;
+    gatherBudget.checkTracks(gathered.sources.size());
+    for (const Source& source : gathered.sources) {
+        core::Track track = trackFor(source);
+        gatherBudget.checkStavesPerTrack(track.staffCount());
+        totalStaves += track.staffCount();
+        tracks.push_back(std::move(track));
+        notes += source.notes.size();
+    }
+    detail::checkTrackStaffMeasures("MIDI", totalStaves, measures.size(), budget);
 
     ImportResult result;
     Song& song = result.song;
@@ -2098,18 +2158,18 @@ std::expected<ImportResult, FormatError> importParsed(const MidiFile& file, Warn
         header.tempoChanges = measures[m].tempos;
         header.section = std::move(measures[m].section);
     }
-    std::size_t notes = 0;
-    for (const Source& source : gathered.sources) {
-        song.addTrack(trackFor(source));
-        notes += source.notes.size();
+    for (core::Track& track : tracks) {
+        song.addTrack(std::move(track));
     }
 
     // Each track's notes depend only on its source and the measures: written on
     // several threads into their own tracks, warnings merged in track order.
     const std::size_t sources = gathered.sources.size();
+    detail::SharedBudget writeBudget(budget, "MIDI");
     std::vector<Warnings> trackWarnings(sources);
     const auto write = [&](std::size_t i) {
-        writeNotes(song.track(i), gathered.sources[i], measures, file.division, trackWarnings[i]);
+        writeNotes(song.track(i), gathered.sources[i], measures, file.division, trackWarnings[i],
+                   writeBudget);
     };
     constexpr std::size_t kParallelNotes = 20'000; // measured on the benchmark song
     detail::forEachIndex(
@@ -2131,19 +2191,26 @@ std::expected<ImportResult, FormatError> importParsed(const MidiFile& file, Warn
 
 std::expected<ImportResult, FormatError> importMidi(std::span<const std::uint8_t> bytes,
                                                     const MidiOptions& options) {
-    Warnings warnings;
-    const auto file = detail::readSmf(bytes, warnings);
-    if (!file) {
-        return std::unexpected(file.error());
+    try {
+        Warnings warnings;
+        const auto file = detail::readSmf(bytes, warnings, detail::kDefaultImportBudget);
+        if (!file) {
+            return std::unexpected(file.error());
+        }
+        return importParsed(*file, warnings, options, detail::kDefaultImportBudget);
+    } catch (const FormatError& error) {
+        return std::unexpected(error);
     }
-    return importParsed(*file, warnings, options);
 }
 
 std::expected<ImportResult, FormatError> importMidiFile(const std::filesystem::path& path,
                                                         const MidiOptions& options) {
-    const auto bytes = detail::readFile(path);
+    const auto bytes = detail::readFile(path, detail::kDefaultImportBudget.maxFileBytes);
     if (!bytes) {
-        return std::unexpected(FormatError{std::format("cannot open {}", path.string())});
+        if (bytes.error().message == "cannot open the file") {
+            return std::unexpected(FormatError{std::format("cannot open {}", path.string())});
+        }
+        return std::unexpected(bytes.error());
     }
     return importMidi(*bytes, options);
 }

@@ -1962,6 +1962,41 @@ void Startup::queueSongs() {
         std::printf("songs: closed the second, %d open\n", songs_->count());
         return false;
     });
+    steps_.emplace_back([this, check] {
+        scratch_.emplace();
+        const QString blocked = scratch_->filePath(QStringLiteral("blocked.ghost"));
+        check(QDir().mkpath(blocked), "could not block the save destination");
+        saved_.reset();
+        score_->setSongTitle(QStringLiteral("Keep these edits"));
+        score_->save(QUrl::fromLocalFile(blocked));
+        QMetaObject::invokeMethod(window_, "closeSong");
+        songs_->newSong(QStringLiteral("electric-guitar"));
+        return false;
+    });
+    steps_.emplace_back([this, check] {
+        if (!saved_ || songs_->current()->busy()) {
+            again_ = true;
+            return false;
+        }
+        check(!*saved_ && songs_->current() != score_, "the background save must fail");
+        songs_->current()->setSongTitle(QStringLiteral("Other tab"));
+        songs_->current()->save(
+            QUrl::fromLocalFile(scratch_->filePath(QStringLiteral("other.ghost"))));
+        return false;
+    });
+    steps_.emplace_back([this, check] {
+        if (songs_->current()->saving()) {
+            again_ = true;
+            return false;
+        }
+        check(!songs_->current()->modified(), "the other tab did not save");
+        if (songs_->count() != 2 || !score_ || songs_->indexOf(score_) != 0 ||
+            !score_->modified() || score_->songTitle() != QStringLiteral("Keep these edits")) {
+            failure_ =
+                QStringLiteral("a successful save in another tab closed the tab whose save failed");
+        }
+        return false;
+    });
 }
 
 // The window's state kept in `--window-state`'s file (ADR-0137). A run that

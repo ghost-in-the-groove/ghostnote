@@ -809,10 +809,10 @@ limits.
   - [x] Linked to the score both ways: a click on a bar puts the caret on its
         note, the caret's notes and the selection lit in both; the panel opens
         on the caret's notes
-- [ ] Velocity from the score: each note's velocity as a stalk in a dynamics
+- [x] Velocity from the score: each note's velocity as a stalk in a dynamics
       lane, under the dynamics, accents and hairpins that make it (ADR-0045,
-      ADR-0078); a dynamic or a hairpin changed there is written into the score,
-      not kept in the lane
+      ADR-0078, ADR-0301); a dynamic or a hairpin changed there is written into
+      the score, not kept in the lane
 - [ ] The notes, to edit: the written notes; every gesture one undo step and
       heard as it is made
   - [ ] No tools to switch: a click on an empty cell adds a note of the last

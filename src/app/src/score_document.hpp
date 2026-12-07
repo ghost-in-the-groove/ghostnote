@@ -748,6 +748,17 @@ public:
     /// `beat`, `string`), switching single-track view to `track` when needed.
     Q_INVOKABLE void caretToNote(int track, int staff, int measure, int voice, int beat,
                                  int string);
+    /// Sets the written dynamic passage starting at (`track`, `staff`,
+    /// `measure`, `voice`, `beat`) to `dynamic` (a core::Dynamic index) as one
+    /// undo step ("Change dynamic"); nothing when unchanged or indices invalid.
+    Q_INVOKABLE void setDynamicAt(int track, int staff, int measure, int voice, int beat,
+                                  int dynamic);
+    /// Sets BeatEffects::hairpin to `hairpin` (a core::Hairpin index) across
+    /// beats in `voice` of (`track`, `staff`) from (`firstMeasure`, `firstBeat`)
+    /// through (`lastMeasure`, `lastBeat`) inclusive as one undo step ("Change
+    /// beat effects"); nothing when unchanged or indices invalid.
+    Q_INVOKABLE void setHairpinRange(int track, int staff, int voice, int firstMeasure,
+                                     int firstBeat, int lastMeasure, int lastBeat, int hairpin);
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     /// Saves the song as a .ghost file (the extension is added when missing)

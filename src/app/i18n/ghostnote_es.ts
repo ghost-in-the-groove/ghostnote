@@ -985,6 +985,22 @@
         <source>Add point here</source>
         <translation>Añadir punto aquí</translation>
     </message>
+    <message>
+        <source>Dynamic</source>
+        <translation>Dinámica</translation>
+    </message>
+    <message>
+        <source>Crescendo</source>
+        <translation>Crescendo</translation>
+    </message>
+    <message>
+        <source>Diminuendo</source>
+        <translation>Diminuendo</translation>
+    </message>
+    <message>
+        <source>No hairpin</source>
+        <translation>Sin regulador</translation>
+    </message>
 </context>
 <context>
     <name>LyricsPopup</name>

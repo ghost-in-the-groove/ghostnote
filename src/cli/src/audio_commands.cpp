@@ -23,6 +23,7 @@
 #include <ghostnote/core/song.hpp>
 
 #include "common.hpp"
+#include "play_report.hpp"
 #include <CLI/CLI.hpp>
 
 #include <algorithm>
@@ -976,29 +977,19 @@ int runPlay(bool json, const PlayOptions& options) {
     const double to = player.position();
     system.setSource(nullptr);
 
-    if (json) {
-        JsonWriter out;
-        out.beginObject()
-            .field("file", options.file)
-            .field("device", system.deviceDescription())
-            .field("from", from)
-            .field("to", to)
-            .field("finished", finished);
-        writePractice(out, sequence);
-        out.key("countIn");
-        writeCountIn(out, countIn);
-        out.key("loop");
-        if (looping) {
-            out.beginArray().value(loopFrom).value(loopTo).endArray();
-        } else {
-            out.null();
-        }
-        out.endObject();
-        std::cout << out.text() << '\n';
-    } else {
-        std::cout << std::format("played {} from {:.3f} s to {:.3f} s on {}\n", options.file, from,
-                                 to, system.deviceDescription());
-    }
+    const PlayReport report{
+        .file = options.file,
+        .device = system.deviceDescription(),
+        .from = from,
+        .to = to,
+        .finished = finished,
+        .speed = sequence.speed(),
+        .metronome = sequence.metronome(),
+        .countIn = countIn,
+        .loop = looping ? std::optional{std::pair{loopFrom, loopTo}} : std::nullopt,
+        .blocks = system.blockTiming(),
+    };
+    std::cout << (json ? playReportJson(report) + '\n' : playReportText(report));
     return finished ? kExitOk
                     : fail("playback did not finish; the audio callback may not be running");
 }

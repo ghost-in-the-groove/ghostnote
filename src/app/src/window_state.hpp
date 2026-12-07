@@ -52,6 +52,7 @@ class WindowState : public QObject {
     Q_PROPERTY(bool lowerPanel MEMBER lowerPanel_ NOTIFY stateChanged)
     Q_PROPERTY(int lowerPanelHeight MEMBER lowerPanelHeight_ NOTIFY stateChanged)
     Q_PROPERTY(QString lowerLanes MEMBER lowerLanes_ NOTIFY stateChanged)
+    Q_PROPERTY(QString lowerTab READ lowerTab WRITE setLowerTab NOTIFY stateChanged)
     /// What the zoom follows: "page" (the page across the view up to the
     /// reading zoom, ADR-0133), "width", or "" for `zoom`, chosen by hand.
     Q_PROPERTY(QString zoomFit READ zoomFit WRITE setZoomFit NOTIFY stateChanged)
@@ -111,6 +112,8 @@ public:
     [[nodiscard]] bool lowerPanel() const noexcept { return lowerPanel_; }
     [[nodiscard]] int lowerPanelHeight() const noexcept { return lowerPanelHeight_; }
     [[nodiscard]] QString lowerLanes() const { return lowerLanes_; }
+    [[nodiscard]] QString lowerTab() const { return lowerTab_; }
+    void setLowerTab(const QString& tab);
     [[nodiscard]] QString zoomFit() const { return zoomFit_; }
     void setZoomFit(const QString& fit);
     [[nodiscard]] double zoom() const noexcept { return zoom_; }
@@ -162,6 +165,7 @@ private:
     bool lowerPanel_ = false;
     int lowerPanelHeight_ = kLowerPanelHeight;
     QString lowerLanes_;
+    QString lowerTab_ = QStringLiteral("piano-roll");
     QString zoomFit_ = QStringLiteral("page");
     double zoom_ = 1.0;
     QString appearance_ = QStringLiteral("system");

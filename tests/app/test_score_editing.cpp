@@ -1155,3 +1155,61 @@ TEST_CASE("editing: the track list is built once for each state of the song, how
     CHECK(score.trackListBuilds() == built + 2);
     CHECK(song.unchanged());
 }
+
+TEST_CASE("editing: multitrack visibility and active track focus") {
+    Editing editing;
+    ScoreDocument& score = editing.score;
+    score.addTrack(QStringLiteral("electric-bass"));
+    score.addTrack(QStringLiteral("piano"));
+    REQUIRE(score.trackNames().size() == 3);
+    REQUIRE(settle([&] { return score.caretPage() >= 0; }));
+
+    // Toggling multitrack on and off remembers the previous single track.
+    score.setTrack(1);
+    CHECK_FALSE(score.multiTrack());
+    CHECK(score.visibleTrackCount() == 1);
+    CHECK(score.trackVisible(1));
+    CHECK_FALSE(score.trackVisible(0));
+
+    score.setMultiTrack(true);
+    CHECK(score.multiTrack());
+    CHECK(score.track() == ScoreDocument::kAllTracks);
+    CHECK(score.visibleTrackCount() == 3);
+
+    score.setMultiTrack(false);
+    CHECK_FALSE(score.multiTrack());
+    CHECK(score.track() == 1);
+
+    // Showing another track from single-track view promotes to a two-track comparison.
+    score.setTrackVisible(2, true);
+    CHECK(score.multiTrack());
+    CHECK(score.visibleTrackCount() == 2);
+    CHECK_FALSE(score.trackVisible(0));
+    CHECK(score.trackVisible(1));
+    CHECK(score.trackVisible(2));
+
+    // Hiding the caret's track moves the caret to a visible track, and the last
+    // visible track cannot be hidden.
+    score.focusTrack(1);
+    CHECK(score.multiTrack());
+    CHECK(score.caretTrack() == 1);
+    score.toggleTrackVisible(1);
+    CHECK(score.visibleTrackCount() == 1);
+    CHECK_FALSE(score.trackVisible(1));
+    CHECK(score.trackVisible(2));
+    CHECK(score.caretTrack() == 2);
+    score.toggleTrackVisible(2);
+    CHECK(score.visibleTrackCount() == 1);
+    CHECK(score.trackVisible(2));
+
+    // Focusing a hidden track in multitrack keeps multitrack on, reveals it,
+    // and moves the caret there.
+    score.focusTrack(0);
+    CHECK(score.multiTrack());
+    CHECK(score.trackVisible(0));
+    CHECK(score.caretTrack() == 0);
+
+    score.showAllTracks();
+    CHECK(score.multiTrack());
+    CHECK(score.visibleTrackCount() == 3);
+}

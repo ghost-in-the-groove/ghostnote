@@ -204,12 +204,14 @@ ApplicationWindow {
     }
 
     /// Shows or hides lane `lane` of the lower panel; a lane shown opens the
-    /// panel.
+    /// panel on the piano roll tab.
     function toggleLane(lane: string) {
         const on = !lowerLanes.shownLanes.includes(lane);
         lowerLanes.show(lane, on);
-        if (on)
+        if (on) {
+            lowerPanelState.tab = "piano-roll";
             lowerPanelState.open = true;
+        }
     }
 
     /// The song panel, made now if it has not been yet (START-1).
@@ -231,6 +233,7 @@ ApplicationWindow {
                 showSongPane = showSongPane || windowState.songPane;
             lowerPanelState.open = lowerPanelState.open || windowState.lowerPanel;
             lowerPanelState.height = windowState.lowerPanelHeight;
+            lowerPanelState.tab = windowState.lowerTab;
             lowerLanes.state = windowState.lowerLanes;
             Themes.lightTheme = windowState.lightTheme;
             Themes.darkTheme = windowState.darkTheme;
@@ -248,6 +251,7 @@ ApplicationWindow {
         windowState.songPane = Qt.binding(() => window.showSongPane);
         windowState.lowerPanel = Qt.binding(() => lowerPanelState.open);
         windowState.lowerPanelHeight = Qt.binding(() => lowerPanelState.height);
+        windowState.lowerTab = Qt.binding(() => lowerPanelState.tab);
         windowState.lowerLanes = Qt.binding(() => lowerLanes.state);
         windowState.appearance = Qt.binding(() => Themes.appearance);
         windowState.lightTheme = Qt.binding(() => Themes.lightTheme);
@@ -648,6 +652,7 @@ ApplicationWindow {
 
         property bool open: false
         property int height: 300
+        property string tab: "piano-roll"
         /// It is open, there is a song, and the score keeps Theme.scoreRoom
         /// over it: in a short window it gives way to the score.
         readonly property bool shown: open && window.hasScore
@@ -658,7 +663,20 @@ ApplicationWindow {
             const opening = !open;
             open = opening;
             if (opening && !shown)
-                toast.show(qsTr("Make the window taller to show the piano roll."));
+                toast.show(qsTr("Make the window taller to show the lower panel."));
+        }
+
+        function toggleTab(target: string) {
+            if (!open) {
+                tab = target;
+                open = true;
+                if (!shown)
+                    toast.show(qsTr("Make the window taller to show the lower panel."));
+            } else if (tab !== target) {
+                tab = target;
+            } else {
+                open = false;
+            }
         }
     }
 
@@ -1944,11 +1962,27 @@ ApplicationWindow {
                         onTriggered: window.toggleTuner()
                     }
                     AppMenuItem {
+                        objectName: "allTracksMenuItem"
+                        command: "view.allTracks"
+                        text: qsTr("All tracks")
+                        enabled: window.hasScore && score.trackNames.length > 1
+                        chosen: window.hasScore && score.multiTrack
+                        onTriggered: score.multiTrack = !score.multiTrack
+                    }
+                    AppMenuItem {
+                        objectName: "tracksTabMenuItem"
+                        command: "view.tracks"
+                        text: qsTr("Tracks")
+                        enabled: window.hasScore
+                        chosen: lowerPanelState.shown && lowerPanelState.tab === "tracks"
+                        onTriggered: lowerPanelState.toggleTab("tracks")
+                    }
+                    AppMenuItem {
                         command: "view.pianoRoll"
                         text: qsTr("Piano roll")
                         enabled: window.hasScore
-                        chosen: lowerPanelState.shown
-                        onTriggered: lowerPanelState.toggle()
+                        chosen: lowerPanelState.shown && lowerPanelState.tab === "piano-roll"
+                        onTriggered: lowerPanelState.toggleTab("piano-roll")
                     }
                     // The lower panel's view and lanes (ADR-0265).
                     AppMenu {
@@ -2485,6 +2519,7 @@ ApplicationWindow {
             /// What is left for the track picker once the tools and the view
             /// switch have their room.
             readonly property real spare: width - entryBar.implicitWidth - 44
+                                          - (allTracksToggle.visible ? allTracksToggle.implicitWidth + 8 : 0)
                                           - (viewSwitch.visible ? viewSwitch.implicitWidth + 8 : 0)
 
             y: commandBar.height
@@ -2520,6 +2555,37 @@ ApplicationWindow {
                 anchors.verticalCenterOffset: 2
                 spacing: 8
 
+                IconButton {
+                    id: allTracksToggle
+
+                    objectName: "allTracksToggle"
+                    visible: score.trackNames.length > 1
+                    implicitWidth: Theme.toolSmall
+                    implicitHeight: Theme.toolSmall
+                    padding: 4
+                    iconPath: Icons.allTracks
+                    checked: score.multiTrack
+                    onClicked: score.multiTrack = !score.multiTrack
+                    tip: score.multiTrack
+                         ? (score.visibleTrackCount < score.trackNames.length
+                            ? qsTr("All tracks (%1 of %2 shown)").arg(score.visibleTrackCount).arg(score.trackNames.length)
+                            : qsTr("All tracks"))
+                         : qsTr("Show all tracks")
+
+                    // Restrained indicator when multitrack is showing a filtered subset.
+                    Rectangle {
+                        width: 5
+                        height: 5
+                        radius: 2.5
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.topMargin: 3
+                        anchors.rightMargin: 3
+                        color: Theme.accent
+                        visible: score.multiTrack && score.visibleTrackCount < score.trackNames.length
+                    }
+                }
+
                 Picker {
                     id: trackPicker
 
@@ -2528,19 +2594,21 @@ ApplicationWindow {
                     filled: true
                     visible: score.trackNames.length > 1
                     takesFocus: false
-                    model: [qsTr("All tracks")].concat(score.trackNames)
+                    model: score.trackNames
                     // Each track in its hue and instrument icon, as in the song panel.
-                    swatches: ["transparent"].concat(score.trackNames.map((name, index) => Theme.trackHue(index)))
-                    icons: [""].concat(score.tracks.map(track => Icons.instrument(track.icon ?? "")))
+                    swatches: score.trackNames.map((name, index) => Theme.trackHue(index))
+                    icons: score.tracks.map(track => Icons.instrument(track.icon ?? ""))
                     iconSolid: true
-                    onActivated: index => score.track = index - 1
+                    onActivated: index => score.focusTrack(index)
                     // Set after the model has been replaced: a new model resets
                     // the index, which would undo a binding.
                     onModelChanged: Qt.callLater(showTrack)
                     Accessible.name: qsTr("Track")
 
                     function showTrack() {
-                        currentIndex = score.track + 1;
+                        const active = score.multiTrack ? score.caretTrack : score.track;
+                        if (active >= 0 && active < count)
+                            currentIndex = active;
                     }
 
                     Connections {
@@ -2548,6 +2616,10 @@ ApplicationWindow {
 
                         function onTrackChanged() {
                             trackPicker.showTrack();
+                        }
+                        function onCaretChanged() {
+                            if (score.multiTrack)
+                                trackPicker.showTrack();
                         }
                     }
                     ToolTip.visible: hovered && !popup.visible
@@ -2561,7 +2633,9 @@ ApplicationWindow {
                     objectName: "viewSwitch"
                     // In a narrow window the View menu has the same choices.
                     visible: toolRow.width >= entryBar.implicitWidth + implicitWidth + 44
-                                              + (trackPicker.visible ? 96 : 0)
+                                              + (trackPicker.visible
+                                                 ? 96 + (allTracksToggle.visible ? allTracksToggle.implicitWidth + 8 : 0)
+                                                 : 0)
                     labels: [qsTr("Notation"), qsTr("Tablature"), qsTr("Both")]
                     enabledChoices: [true, score.hasTablature, score.hasTablature]
                     currentIndex: !score.hasTablature ? 0 : score.view === ScoreDocument.Standard ? 0
@@ -2728,9 +2802,17 @@ ApplicationWindow {
                 objectName: "lowerPanel"
                 document: score
                 lanes: lowerLanes
+                activeTab: lowerPanelState.tab
                 cursorSeconds: audio.playingSong || audio.position > 0 ? audio.position : -1
                 cursorSpeed: audio.positionSpeed
                 playing: audio.playingSong
+                onTabRequested: tab => lowerPanelState.tab = tab
+                onTuningRequested: track => {
+                    window.showSongPane = true;
+                    const pane = window.songPane();
+                    if (pane)
+                        pane.openTuning(track);
+                }
                 onSeekRequested: seconds => audio.seek(seconds)
                 onCloseRequested: lowerPanelState.open = false
                 onHeightChosen: height => lowerPanelState.height = Math.max(smallest, Math.min(
@@ -2822,6 +2904,7 @@ ApplicationWindow {
                     onMixLaneRequested: (track, parameter, measure) => {
                         score.setCaretTrack(track);
                         lowerLanes.show(parameter, true);
+                        lowerPanelState.tab = "piano-roll";
                         lowerPanelState.open = true;
                         if (measure >= 0 && lowerPanelState.shown) {
                             const panel = window.lowerPanel();
@@ -2891,7 +2974,7 @@ ApplicationWindow {
                 implicitHeight: Theme.toolSmall
                 padding: 4
                 iconPath: Icons.panelBottom
-                tip: qsTr("Piano roll")
+                tip: lowerPanelState.tab === "tracks" ? qsTr("Tracks") : qsTr("Piano roll")
                 keys: KeyMap.labels["view.pianoRoll"] ?? ""
                 checked: lowerPanelState.shown
                 onClicked: lowerPanelState.toggle()

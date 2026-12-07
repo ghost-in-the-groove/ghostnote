@@ -254,6 +254,40 @@ TEST_CASE("layout memories: a layout that fails says why and keeps no song's pag
     CHECK(all->pages->size() == 1);
 }
 
+TEST_CASE("layout memories: multitrack visibility subsets are cached separately") {
+    using ghostnote::core::Song;
+    Song song;
+    song.addTrack(ghostnote::core::Track("Lead", {}, {ghostnote::core::Staff{}}));
+    song.addTrack(ghostnote::core::Track("Rhythm", {}, {ghostnote::core::Staff{}}));
+    song.addTrack(ghostnote::core::Track("Bass", {}, {ghostnote::core::Staff{}}));
+    song.appendMeasures(4);
+    const auto shared = std::make_shared<const Song>(std::move(song));
+
+    const std::array<std::size_t, 1> hideMiddle{1};
+    CHECK(ghostnote::app::shownTracks(*shared, LayoutMemories::kAllTracks, hideMiddle) ==
+          std::vector<std::size_t>{0, 2});
+    const std::array<std::size_t, 3> hideAll{0, 1, 2};
+    CHECK(ghostnote::app::shownTracks(*shared, LayoutMemories::kAllTracks, hideAll) ==
+          std::vector<std::size_t>{0});
+
+    LayoutMemories memories;
+    const View all{.track = LayoutMemories::kAllTracks};
+    const View noMiddle{.track = LayoutMemories::kAllTracks, .hiddenTracks = {1}};
+    const auto firstAll = memories.layOut(shared, all, bravura());
+    REQUIRE(firstAll.has_value());
+    CHECK_FALSE(firstAll->kept);
+    const auto firstNoMiddle = memories.layOut(shared, noMiddle, bravura());
+    REQUIRE(firstNoMiddle.has_value());
+    CHECK_FALSE(firstNoMiddle->kept);
+    CHECK(memories.keeps(all));
+    CHECK(memories.keeps(noMiddle));
+
+    const auto againAll = memories.layOut(shared, all, bravura());
+    REQUIRE(againAll.has_value());
+    CHECK(againAll->kept);
+    CHECK(againAll->pages == firstAll->pages);
+}
+
 TEST_CASE("Layout memories benchmarks", "[!benchmark][app][.]") {
     using ghostnote::core::Song;
     Song song = songWithAWideMeasure(120);

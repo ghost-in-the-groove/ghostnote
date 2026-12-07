@@ -590,6 +590,8 @@ Rectangle {
                         required property int index
                         required property var modelData
                         readonly property bool shown: root.document.track === index
+                                                      || (root.document.multiTrack
+                                                          && root.document.caretTrack === index)
                         readonly property bool tuningOpen: root.tuningTrack === index
                                                            && modelData.fretted === true
                         /// The track's hue, the same wherever it shows.
@@ -620,9 +622,9 @@ Rectangle {
                         // Tab reaches the track: Space or Enter shows it, F2
                         // types another name (ADR-0235).
                         activeFocusOnTab: true
-                        Keys.onSpacePressed: root.document.track = row.index
-                        Keys.onReturnPressed: root.document.track = row.index
-                        Keys.onEnterPressed: root.document.track = row.index
+                        Keys.onSpacePressed: root.document.focusTrack(row.index)
+                        Keys.onReturnPressed: root.document.focusTrack(row.index)
+                        Keys.onEnterPressed: root.document.focusTrack(row.index)
                         Keys.onPressed: event => {
                             if (event.key === Qt.Key_F2 && !renaming) {
                                 rename();
@@ -658,7 +660,7 @@ Rectangle {
                         }
 
                         TapHandler {
-                            onTapped: root.document.track = row.index
+                            onTapped: root.document.focusTrack(row.index)
                         }
 
                         RowLayout {
@@ -733,6 +735,25 @@ Rectangle {
                                     color: Theme.inkSoft
                                     elide: Text.ElideRight
                                 }
+                            }
+
+                            // Visibility in the score, separate from Mute/Solo.
+                            IconButton {
+                                objectName: "songTrackVisibleButton"
+                                implicitWidth: Theme.toolSmall
+                                implicitHeight: Theme.toolSmall
+                                padding: 5
+                                visible: trackRows.count > 1
+                                enabled: !row.modelData.visible || row.modelData.canHide === true
+                                opacity: !row.modelData.visible ? 0.55
+                                         : hover.hovered || hovered || visualFocus || row.shown
+                                           ? 0.92 : 0.68
+                                iconPath: row.modelData.visible ? Icons.eye : Icons.eyeOff
+                                tip: row.modelData.visible
+                                     ? (row.modelData.canHide ? qsTr("Hide from score")
+                                                              : qsTr("At least one track stays shown"))
+                                     : qsTr("Show in score")
+                                onClicked: root.document.toggleTrackVisible(row.index)
                             }
 
                             // The General MIDI program it plays (ADR-0206); a
@@ -927,67 +948,10 @@ Rectangle {
                     text: qsTr("Add track…")
                     onClicked: addMenu.popup(addButton, 0, addButton.height + 4)
 
-                    AppMenu {
+                    AddTrackMenu {
                         id: addMenu
 
-                        readonly property var presets: root.document.instrumentPresets
-
-                        AppMenu {
-                            id: guitarMenu
-
-                            title: qsTr("Guitars")
-
-                            Instantiator {
-                                model: addMenu.presets.filter(p => p.group === "guitar")
-                                delegate: AppMenuItem {
-                                    required property var modelData
-
-                                    text: modelData.name
-                                    iconPath: Icons.instrument(modelData.icon ?? "")
-                                    iconSolid: true
-                                    onTriggered: root.document.addTrack(modelData.id)
-                                }
-                                onObjectAdded: (index, object) => guitarMenu.insertItem(index, object)
-                                onObjectRemoved: (index, object) => guitarMenu.removeItem(object)
-                            }
-                        }
-
-                        AppMenu {
-                            id: bassMenu
-
-                            title: qsTr("Basses")
-
-                            Instantiator {
-                                model: addMenu.presets.filter(p => p.group === "bass")
-                                delegate: AppMenuItem {
-                                    required property var modelData
-
-                                    text: modelData.name
-                                    iconPath: Icons.instrument(modelData.icon ?? "")
-                                    iconSolid: true
-                                    onTriggered: root.document.addTrack(modelData.id)
-                                }
-                                onObjectAdded: (index, object) => bassMenu.insertItem(index, object)
-                                onObjectRemoved: (index, object) => bassMenu.removeItem(object)
-                            }
-                        }
-
-                        AppMenuSeparator {}
-
-                        Instantiator {
-                            model: addMenu.presets.filter(p => p.group === "other")
-                            delegate: AppMenuItem {
-                                required property var modelData
-
-                                text: modelData.name
-                                iconPath: Icons.instrument(modelData.icon ?? "")
-                                iconSolid: true
-                                onTriggered: root.document.addTrack(modelData.id)
-                            }
-                            // After the two submenus and the separator.
-                            onObjectAdded: (index, object) => addMenu.insertItem(index + 3, object)
-                            onObjectRemoved: (index, object) => addMenu.removeItem(object)
-                        }
+                        document: root.document
                     }
                 }
 

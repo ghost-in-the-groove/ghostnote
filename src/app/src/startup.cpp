@@ -4689,8 +4689,8 @@ QString Startup::overlappingBars() const {
         !measure->isVisible()) {
         return QStringLiteral("the command bar shows the metronome and not the measure");
     }
-    return crowded(
-        {QStringLiteral("entryBar"), QStringLiteral("trackPicker"), QStringLiteral("viewSwitch")});
+    return crowded({QStringLiteral("entryBar"), QStringLiteral("allTracksToggle"),
+                    QStringLiteral("trackPicker"), QStringLiteral("viewSwitch")});
 }
 
 void Startup::finish(bool ok, const QString& detail) {

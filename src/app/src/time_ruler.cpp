@@ -95,8 +95,9 @@ void TimeRuler::setAxis(TimeAxis* axis) {
         connect(axis_, &TimeAxis::marksChanged, this, [this] { update(); });
         // Another song may number more measures, or name a section anew.
         connect(axis_, &TimeAxis::timeChanged, this, [this] {
-            measureNumbers();
-            update();
+            if (!measureNumbers()) {
+                update();
+            }
         });
         measureNumbers();
     }
@@ -131,6 +132,7 @@ void TimeRuler::setSection(const QColor& colour) {
 void TimeRuler::setFont(const QFont& font) {
     if (font != font_) {
         font_ = font;
+        metrics_ = QFontMetricsF(font_);
         measureNumbers();
         update();
         emit coloursChanged();
@@ -141,15 +143,17 @@ int TimeRuler::paints() {
     return rulerPaints.load();
 }
 
-void TimeRuler::measureNumbers() {
+bool TimeRuler::measureNumbers() {
     if (axis_ == nullptr) {
-        return;
+        return false;
     }
     // A number as wide as the song's last, and room around it.
-    const QFontMetricsF metrics(font_);
     const std::shared_ptr<const core::Song>& song = axis_->song();
-    axis_->setNumberRoom(
-        metrics.horizontalAdvance(QString::number(song ? song->measureCount() : 1)) + 10.0);
+    const double before = axis_->numberRoom();
+    const double needed =
+        metrics_.horizontalAdvance(QString::number(song ? song->measureCount() : 1)) + 10.0;
+    axis_->setNumberRoom(needed);
+    return needed != before;
 }
 
 void TimeRuler::paint(QPainter* painter) {
@@ -160,8 +164,9 @@ void TimeRuler::paint(QPainter* painter) {
     }
     const core::Song& song = *axis_->song();
     const std::vector<TimeMark>& shown = axis_->marks();
-    const QFontMetricsF metrics(font_);
     painter->setFont(font_);
+    const QPen tickPen(tick_, 1.0);
+    const QPen sectionPen(section_, 2.0);
     const qreal bottom = height();
     // Measures reach from the middle down; beats are short ticks.
     const qreal measureTop = std::round(bottom * 0.45);
@@ -169,7 +174,7 @@ void TimeRuler::paint(QPainter* painter) {
     for (std::size_t index = 0; index < shown.size(); ++index) {
         const TimeMark& mark = shown[index];
         const qreal x = std::floor(static_cast<qreal>(mark.x)) + 0.5;
-        painter->setPen(QPen(tick_, 1.0));
+        painter->setPen(tickPen);
         painter->drawLine(QPointF(x, mark.beat == 0 ? measureTop : beatTop), QPointF(x, bottom));
         if (mark.beat != 0) {
             continue;
@@ -187,11 +192,11 @@ void TimeRuler::paint(QPainter* painter) {
                     break;
                 }
             }
-            painter->setPen(QPen(section_, 2.0));
+            painter->setPen(sectionPen);
             painter->drawLine(QPointF(x + 0.5, 1.0), QPointF(x + 0.5, measureTop));
             const QString name = QString::fromStdString(song.measureHeader(mark.measure).section);
-            painter->drawText(QPointF(x + 5.0, metrics.ascent() + 1.0),
-                              metrics.elidedText(name, Qt::ElideRight, std::max(0.0, room)));
+            painter->drawText(QPointF(x + 5.0, metrics_.ascent() + 1.0),
+                              metrics_.elidedText(name, Qt::ElideRight, std::max(0.0, room)));
         }
     }
     emit painted();
@@ -240,6 +245,13 @@ void TimeGrid::setBeatLine(const QColor& colour) {
 
 int TimeGrid::lineCount() const {
     return axis_ != nullptr ? static_cast<int>(axis_->marks().size()) : 0;
+}
+
+void TimeGrid::geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) {
+    QQuickItem::geometryChange(newGeometry, oldGeometry);
+    if (newGeometry.size() != oldGeometry.size()) {
+        update();
+    }
 }
 
 QSGNode* TimeGrid::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/) {

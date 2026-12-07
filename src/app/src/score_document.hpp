@@ -467,10 +467,10 @@ public:
     [[nodiscard]] int keyFifths() const;
     [[nodiscard]] bool keyMinor() const;
     /// One map per track: name, instrument, detail (strings and tuning, or the
-    /// kind of instrument), symbol (a clef of the music font) and its mix:
+    /// kind of instrument), icon (the instrument silhouette key) and its mix:
     /// volume (0 to 1), pan (-1 to 1), mute, solo, and audible when it sounds
     /// (ADR-0039).
-    /// The tracks: name, detail, symbol, mix ("volume", "pan", "mute", "solo",
+    /// The tracks: name, detail, icon, mix ("volume", "pan", "mute", "solo",
     /// "audible"), tuning ("fretted", "tuning", "tuningPreset", "capo", as
     /// trackTuning() names them "fretted", "notes", "preset" and "capo") and,
     /// for a track whose volume or pan changes during the song, "mixLane"
@@ -482,8 +482,8 @@ public:
     /// tracks() as a model the song panel keeps its rows in: what changes
     /// changes only its rows. Follows songChanged.
     [[nodiscard]] QAbstractItemModel* trackList() { return &trackList_; }
-    /// The instruments a track can be added for: id, name and group (guitar,
-    /// bass or other), in a menu's order.
+    /// The instruments a track can be added for: id, name, icon and group
+    /// (guitar, bass or other), in a menu's order.
     [[nodiscard]] static QVariantList instrumentPresets();
     [[nodiscard]] static QVariantList generalMidiSounds();
     /// The tuning presets (ADR-0046): id, name and notes, the open strings

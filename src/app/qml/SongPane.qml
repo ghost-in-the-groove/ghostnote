@@ -47,46 +47,77 @@ Rectangle {
     }
 
     color: Theme.bar
-    clip: true
 
     // The heading of a group of fields, which hides or shows them.
-    component GroupHeading: AbstractButton {
+    component GroupHeading: ColumnLayout {
         id: heading
 
+        property string text
         property bool open: true
+        property bool divided: true
+        property bool marked: false
 
         Layout.fillWidth: true
-        Layout.topMargin: 8
-        implicitHeight: 24
-        focusPolicy: Qt.TabFocus
-        hoverEnabled: true
-        Accessible.name: text
-        onClicked: open = !open
+        Layout.topMargin: divided ? 4 : 8
+        spacing: 4
 
-        background: Rectangle {
-            radius: 4
-            color: "transparent"
-            border.width: heading.visualFocus ? 2 : 0
-            border.color: Theme.accentInk
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 1
+            visible: heading.divided
+            color: Theme.line
         }
 
-        contentItem: Item {
-            Label {
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - 18
-                text: heading.text
-                font.pixelSize: Theme.fontSmall
-                font.weight: Font.DemiBold
-                color: heading.hovered ? Theme.ink : Theme.inkSoft
-                elide: Text.ElideRight
+        AbstractButton {
+            id: headingButton
+
+            Layout.fillWidth: true
+            implicitHeight: 24
+            focusPolicy: Qt.TabFocus
+            hoverEnabled: true
+            Accessible.role: Accessible.Button
+            Accessible.name: heading.text
+            onClicked: heading.open = !heading.open
+
+            background: Rectangle {
+                radius: 4
+                color: "transparent"
+                border.width: headingButton.visualFocus ? 2 : 0
+                border.color: Theme.accentInk
             }
-            Icon {
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                width: 14
-                height: 14
-                path: heading.open ? Icons.chevronDown : Icons.chevronRight
-                color: heading.hovered ? Theme.ink : Theme.inkSoft
+
+            contentItem: Item {
+                Label {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - (dot.visible ? 30 : 18)
+                    text: heading.text
+                    font.pixelSize: Theme.fontSmall
+                    font.weight: Font.DemiBold
+                    color: headingButton.hovered ? Theme.ink : Theme.inkSoft
+                    elide: Text.ElideRight
+                }
+                Rectangle {
+                    id: dot
+
+                    anchors.right: chevron.left
+                    anchors.rightMargin: 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 6
+                    height: 6
+                    radius: 3
+                    color: Theme.accent
+                    visible: !heading.open && heading.marked
+                }
+                Icon {
+                    id: chevron
+
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 14
+                    height: 14
+                    path: heading.open ? Icons.chevronDown : Icons.chevronRight
+                    color: headingButton.hovered ? Theme.ink : Theme.inkSoft
+                }
             }
         }
     }
@@ -105,6 +136,7 @@ Rectangle {
 
         required property int line
         required property string name
+        required property var credits
 
         Layout.fillWidth: true
 
@@ -113,7 +145,7 @@ Rectangle {
         }
         Field {
             Layout.fillWidth: true
-            text: root.document.credits[credit.line]
+            text: credit.credits[credit.line] ?? ""
             Accessible.name: credit.name
             onEditingFinished: root.document.setCredit(credit.line, text)
         }
@@ -211,8 +243,8 @@ Rectangle {
                     objectName: "mixDot"
                     x: modelData.x * groove.width - width / 2
                     y: 2 + modelData.y * groove.inner - height / 2
-                    width: 14
-                    height: 14
+                    width: 20
+                    height: 20
                     // Tab reaches each change, and Space or Enter takes the
                     // caret to it (ADR-0235).
                     activeFocusOnTab: true
@@ -256,7 +288,7 @@ Rectangle {
         property color tint
 
         implicitWidth: 24
-        implicitHeight: 22
+        implicitHeight: 24
         focusPolicy: Qt.TabFocus
         hoverEnabled: true
         Accessible.role: Accessible.CheckBox
@@ -334,6 +366,10 @@ Rectangle {
             ColumnLayout {
                 id: fields
 
+                readonly property var songCredits: root.document.credits
+                readonly property bool hasCredits: [1, 3, 4, 5, 6, 7, 8].some(
+                                                       i => (songCredits[i] ?? "").length > 0)
+
                 x: 14
                 y: 2
                 width: root.fullWidth - 29
@@ -342,6 +378,7 @@ Rectangle {
                 GroupHeading {
                     id: songGroup
 
+                    divided: false
                     text: qsTr("Song")
                 }
 
@@ -402,6 +439,7 @@ Rectangle {
                     id: creditsGroup
 
                     open: false
+                    marked: fields.hasCredits
                     text: qsTr("Credits")
                 }
 
@@ -424,6 +462,7 @@ Rectangle {
                         visible: creditsGroup.open
                         line: modelData.line
                         name: modelData.name
+                        credits: fields.songCredits
                     }
                 }
 
@@ -438,7 +477,7 @@ Rectangle {
                     leftPadding: 9
                     rightPadding: 9
                     placeholderText: qsTr("Notes")
-                    text: root.document.credits[8]
+                    text: fields.songCredits[8] ?? ""
                     textFormat: TextEdit.PlainText
                     wrapMode: TextEdit.Wrap
                     selectByMouse: true
@@ -518,9 +557,15 @@ Rectangle {
                 }
 
                 // The tracks' heading, with nothing to fold.
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    Layout.preferredHeight: 1
+                    color: Theme.line
+                }
                 Label {
                     Layout.fillWidth: true
-                    Layout.topMargin: 8
+                    Layout.topMargin: 2
                     Layout.preferredHeight: 24
                     verticalAlignment: Text.AlignVCenter
                     text: qsTr("Tracks")
@@ -571,7 +616,7 @@ Rectangle {
                         Layout.fillWidth: true
                         Layout.preferredHeight: closedHeight + (tuningOpen ? tuning.implicitHeight + 14 : 0)
                         radius: Theme.radiusCard
-                        clip: true
+                        clip: tuning.active
                         // Tab reaches the track: Space or Enter shows it, F2
                         // types another name (ADR-0235).
                         activeFocusOnTab: true
@@ -635,12 +680,12 @@ Rectangle {
                                 radius: Theme.radiusSmall
                                 color: Qt.alpha(row.hue, Theme.dark ? 0.24 : 0.16)
 
-                                MusicSymbol {
+                                Icon {
                                     anchors.centerIn: parent
-                                    width: 22
-                                    height: 22
-                                    symbol: row.modelData.symbol
-                                    size: 18
+                                    width: 18
+                                    height: 18
+                                    solid: true
+                                    path: Icons.instrument(row.modelData.icon ?? "")
                                     color: row.hue
                                 }
                             }
@@ -700,8 +745,9 @@ Rectangle {
                                 implicitHeight: Theme.toolSmall
                                 padding: 5
                                 visible: row.modelData.program >= 0
-                                opacity: hover.hovered || row.shown || programMenu.opened
-                                         && programMenu.track === row.index ? 1.0 : 0.0
+                                opacity: hover.hovered || hovered || visualFocus || row.shown
+                                         || (programMenu.opened && programMenu.track === row.index)
+                                         ? 1.0 : 0.55
                                 iconPath: Icons.sound
                                 tip: qsTr("Sound: %1").arg(row.modelData.sound)
                                 onClicked: {
@@ -716,7 +762,8 @@ Rectangle {
                                 implicitHeight: Theme.toolSmall
                                 padding: 5
                                 visible: row.modelData.fretted === true
-                                opacity: hover.hovered || row.shown || row.tuningOpen ? 1.0 : 0.0
+                                opacity: hover.hovered || hovered || visualFocus || row.shown
+                                         || row.tuningOpen ? 1.0 : 0.55
                                 checked: row.tuningOpen
                                 iconPath: Icons.tuning
                                 tip: qsTr("Tuning and capo")
@@ -724,11 +771,14 @@ Rectangle {
                             }
 
                             IconButton {
+                                Layout.leftMargin: 4
                                 implicitWidth: Theme.toolSmall
                                 implicitHeight: Theme.toolSmall
                                 padding: 5
                                 visible: trackRows.count > 1
-                                opacity: hover.hovered || row.shown ? 1.0 : 0.0
+                                opacity: hover.hovered || hovered || visualFocus || row.shown
+                                         ? 1.0 : 0.45
+                                danger: true
                                 iconPath: Icons.trash
                                 tip: qsTr("Remove track")
                                 onClicked: root.document.removeTrack(row.index)
@@ -880,17 +930,21 @@ Rectangle {
                     AppMenu {
                         id: addMenu
 
+                        readonly property var presets: root.document.instrumentPresets
+
                         AppMenu {
                             id: guitarMenu
 
                             title: qsTr("Guitars")
 
                             Instantiator {
-                                model: root.document.instrumentPresets.filter(p => p.group === "guitar")
+                                model: addMenu.presets.filter(p => p.group === "guitar")
                                 delegate: AppMenuItem {
                                     required property var modelData
 
                                     text: modelData.name
+                                    iconPath: Icons.instrument(modelData.icon ?? "")
+                                    iconSolid: true
                                     onTriggered: root.document.addTrack(modelData.id)
                                 }
                                 onObjectAdded: (index, object) => guitarMenu.insertItem(index, object)
@@ -904,11 +958,13 @@ Rectangle {
                             title: qsTr("Basses")
 
                             Instantiator {
-                                model: root.document.instrumentPresets.filter(p => p.group === "bass")
+                                model: addMenu.presets.filter(p => p.group === "bass")
                                 delegate: AppMenuItem {
                                     required property var modelData
 
                                     text: modelData.name
+                                    iconPath: Icons.instrument(modelData.icon ?? "")
+                                    iconSolid: true
                                     onTriggered: root.document.addTrack(modelData.id)
                                 }
                                 onObjectAdded: (index, object) => bassMenu.insertItem(index, object)
@@ -919,11 +975,13 @@ Rectangle {
                         AppMenuSeparator {}
 
                         Instantiator {
-                            model: root.document.instrumentPresets.filter(p => p.group === "other")
+                            model: addMenu.presets.filter(p => p.group === "other")
                             delegate: AppMenuItem {
                                 required property var modelData
 
                                 text: modelData.name
+                                iconPath: Icons.instrument(modelData.icon ?? "")
+                                iconSolid: true
                                 onTriggered: root.document.addTrack(modelData.id)
                             }
                             // After the two submenus and the separator.

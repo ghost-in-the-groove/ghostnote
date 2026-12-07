@@ -10,14 +10,15 @@ int TrackList::rowCount(const QModelIndex& parent) const {
 }
 
 QVariant TrackList::data(const QModelIndex& index, int role) const {
-    if (role != kRowRole || !index.isValid() || index.row() >= rows_.size()) {
+    if (role != kRowRole || !index.isValid() || index.row() < 0 || index.row() >= rows_.size()) {
         return {};
     }
     return rows_[index.row()];
 }
 
 QHash<int, QByteArray> TrackList::roleNames() const {
-    return {{kRowRole, QByteArrayLiteral("modelData")}};
+    static const QHash<int, QByteArray> roles{{kRowRole, QByteArrayLiteral("modelData")}};
+    return roles;
 }
 
 void TrackList::setTracks(const QVariantList& tracks) {

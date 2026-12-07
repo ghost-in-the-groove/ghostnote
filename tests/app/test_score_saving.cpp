@@ -13,7 +13,10 @@
 #include "songs_to_edit.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QObject>
 #include <QString>
 #include <QTemporaryDir>
@@ -304,4 +307,47 @@ TEST_CASE("recovery: a copy recovered goes once this run's copy holds its song")
     REQUIRE(score.recovery() != nullptr);
     REQUIRE(score.recovery()->hasCopy());
     CHECK(titleIn(score.recovery()->copyFile()) == "Recovered");
+}
+
+TEST_CASE("recovery: a pending Save As updates the source of the newer recovery copy") {
+    const QTemporaryDir folder;
+    REQUIRE(folder.isValid());
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    const auto original = QUrl::fromLocalFile(folder.filePath(QStringLiteral("original.ghost")));
+    const auto newFile = QUrl::fromLocalFile(folder.filePath(QStringLiteral("new.ghost")));
+    Saves saves(score);
+    score.save(original);
+    REQUIRE(saves.finished());
+    REQUIRE(*saves.saved);
+    REQUIRE(score.source() == original);
+
+    score.setRecoveryFolder(folder.filePath(QStringLiteral("recovery")));
+    score.setRecoveryDelay(kDelay);
+    score.setSongTitle(QStringLiteral("Saved revision"));
+    saves.saved.reset();
+    score.save(newFile);
+    score.setSongTitle(QStringLiteral("Recover this revision"));
+    score.writeRecovery(); // starts with the original source before Save As settles
+    REQUIRE(saves.finished());
+    REQUIRE(*saves.saved);
+    CHECK(score.modified());
+    CHECK(score.source() == newFile);
+
+    const QString file = score.recovery()->copyFile();
+    const QString metadata = QFileInfo(file).absolutePath() + QLatin1Char('/') +
+                             QFileInfo(file).completeBaseName() + QStringLiteral(".json");
+    REQUIRE(settle([&] {
+        QFile about(metadata);
+        if (!about.open(QIODevice::ReadOnly)) {
+            return false;
+        }
+        const auto source = QJsonDocument::fromJson(about.readAll())
+                                .object()
+                                .value(QStringLiteral("source"))
+                                .toString();
+        return QUrl(source) == newFile && titleIn(file) == "Recover this revision";
+    }));
+    CHECK(titleIn(original.toLocalFile()).empty());
+    CHECK(titleIn(newFile.toLocalFile()) == "Saved revision");
 }

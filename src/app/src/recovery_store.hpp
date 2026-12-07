@@ -11,6 +11,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <vector>
 
 class QLockFile;
@@ -67,6 +68,8 @@ public:
     /// written.
     bool write(const core::Song& song, const QUrl& source, const QString& title,
                std::uint64_t removals);
+    /// Changes the home of the existing copy without writing the song again.
+    bool updateSource(const QUrl& source, const QString& title, std::uint64_t removals);
     /// Removes this run's copy: the song was saved, or its changes discarded.
     void remove();
     /// Whether this run's copy is on the disk.
@@ -83,8 +86,11 @@ public:
     /// in the folder offers it: the song recovered into another song open
     /// (ADR-0160). False for any other file.
     bool release(const QString& file);
+    /// Hands an offered copy's claim to another store without releasing its lock.
+    bool transfer(const QString& file, RecoveryStore& to);
 
 private:
+    [[nodiscard]] std::optional<Copy> copyOf(const QString& id) const;
     [[nodiscard]] QString pathOf(const QString& id, const char* extension) const;
     /// Removes the files named after `id`, but for its lock.
     void removeFilesOf(const QString& id) const;

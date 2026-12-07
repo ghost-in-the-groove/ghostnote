@@ -1,0 +1,110 @@
+name: fuzz
+
+# Coverage-guided libFuzzer runs for every file and audio reader (SEC-14),
+# built with Clang, AddressSanitizer, and UndefinedBehaviorSanitizer. Short
+# runs on pull requests touching readers, libraries, or fuzzers; longer runs
+# weekly on a schedule.
+on:
+  pull_request:
+    paths:
+      - src/core/**
+      - src/audio/**
+      - src/io/**
+      - tests/**
+      - cmake/**
+      - CMakeLists.txt
+      - CMakePresets.json
+      - vcpkg.json
+      - scripts/run_fuzzers.py
+      - scripts/test_run_fuzzers.py
+      - .github/workflows/fuzz.yml
+      - .github/actions/**
+  schedule:
+    - cron: "0 4 * * 0"
+  workflow_dispatch:
+    inputs:
+      seconds_per_target:
+        description: Fuzzing budget per target in seconds
+        type: string
+        default: "60"
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+# The token reads the repository and nothing else (ADR-0280).
+permissions:
+  contents: read
+
+env:
+  CMAKE_C_COMPILER_LAUNCHER: ccache
+  CMAKE_CXX_COMPILER_LAUNCHER: ccache
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_BASEDIR: ${{ github.workspace }}
+  CCACHE_MAXSIZE: 500M
+
+jobs:
+  fuzz:
+    name: fuzz-linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/toolchain
+        with:
+          ccache: "true"
+
+      - name: Install Clang 20
+        run: sudo apt-get install -y --no-install-recommends clang-20 libclang-rt-20-dev llvm-20
+
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-fuzz-${{ github.sha }}
+          restore-keys: ccache-fuzz-
+
+      - name: Reset ccache statistics
+        run: ccache --zero-stats
+
+      - name: Configure and build fuzzers
+        env:
+          CC: clang-20
+          CXX: clang++-20
+        run: |
+          cmake --preset fuzz
+          cmake --build --preset fuzz --target ghostnote_fuzzers
+
+      - name: ccache statistics
+        if: always()
+        run: ccache --show-stats
+
+      - name: Save ccache
+        if: always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-fuzz-${{ github.sha }}
+
+      - name: Run coverage-guided fuzzers
+        env:
+          INPUT_SECONDS: ${{ inputs.seconds_per_target }}
+        run: |
+          seconds=15
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            seconds=180
+          elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_SECONDS" ]; then
+            seconds="$INPUT_SECONDS"
+          fi
+          python3 scripts/run_fuzzers.py --build build/fuzz --seconds "$seconds" --artifacts build/fuzz/artifacts
+
+      - name: Upload crash artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-artifacts
+          path: build/fuzz/artifacts
+          if-no-files-found: ignore
+          retention-days: 14

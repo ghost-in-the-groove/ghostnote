@@ -1,0 +1,12 @@
+// Basic SFZ seed
+<control>
+default_path=samples/
+set_cc64=0
+label_cc64=Sustain
+
+<global> ampeg_release=0.25 volume=-3
+<master> sw_lokey=c1 sw_hikey=d1 sw_default=c1
+<group> lovel=1 hivel=127 seq_length=2 seq_position=1
+/* block comment */
+<region> sample=*sine key=c4 ampeg_attack=0.01 amp_velcurve_127=1.0 locc64=0 hicc64=127 volume_oncc1=-6 loop_mode=continuous trigger=attack
+<region> sample=note c#4.wav lokey=db4 hikey=g5 pitch_keycenter=61 lorand=0.0 hirand=0.5 group=1 off_by=1 off_mode=normal sw_last=c1 sw_label=Pick

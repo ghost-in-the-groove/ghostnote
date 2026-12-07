@@ -19,6 +19,7 @@
 #include "lower_panel.hpp"
 #include "measuring.hpp"
 #include "mix_lane_item.hpp"
+#include "notes_lane_item.hpp"
 #include "qml_network.hpp"
 #include "quit_as_crash.hpp"
 #include "recent_scores.hpp"
@@ -2455,6 +2456,7 @@ void Startup::queueLowerPanel() {
         double contentHeight = 0.0;
         int rulerPaints = 0;
         int mixPaints = 0;
+        int notesPaints = 0;
         int windowHeight = 0;
         int minimumHeight = 0;
     };
@@ -2468,6 +2470,7 @@ void Startup::queueLowerPanel() {
         }
         before->rulerPaints = TimeRuler::paints();
         before->mixPaints = MixLaneView::paints();
+        before->notesPaints = NotesLaneView::paints();
         before->windowHeight = window_->height();
         before->contentHeight = window_->contentItem() != nullptr
                                     ? window_->contentItem()->height()
@@ -2510,10 +2513,18 @@ void Startup::queueLowerPanel() {
         // which on real GPU backends (Direct3D 11, Metal, OpenGL) may land after
         // the ScoreDocument layout wait returns.
         if (TimeRuler::paints() <= before->rulerPaints ||
-            MixLaneView::paints() <= before->mixPaints) {
+            MixLaneView::paints() <= before->mixPaints ||
+            NotesLaneView::paints() <= before->notesPaints) {
             again_ = true;
             return false;
         }
+        auto* notesLane = findItem(window_->contentItem(), QStringLiteral("notesLane"));
+        check(notesLane != nullptr && notesLane->isVisible() &&
+                  NotesLaneView::paints() > before->notesPaints,
+              "its notes lane was not painted");
+        auto* pitchHeader = findItem(window_->contentItem(), QStringLiteral("pitchHeader"));
+        check(pitchHeader != nullptr && pitchHeader->isVisible() && PitchHeaderView::paints() > 0,
+              "its pitch header was not painted");
         auto* lane = findItem(window_->contentItem(), QStringLiteral("lane_volume"));
         if ((lane == nullptr || !lane->isVisible() || lane->height() != 100.0) &&
             failure_.isEmpty()) {

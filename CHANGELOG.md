@@ -116,6 +116,11 @@ writes songs.
   dynamics, the volume and the pan, each shown, hidden and resized. Its height
   and its lanes are kept from one run to the next, and in a short window it
   gives way to the score.
+- A piano roll notes lane in the lower panel showing the caret track's played
+  bars (ties joined, staccato and let-ring written lengths marked, string and
+  fret labels on fretted tracks) over a key-spelled keyboard or active drum kit
+  header with on-demand folding, faint ghost bars from other tracks, and two-way
+  caret/selection sync with the score.
 - `ghostnote-cli` does from a terminal what the app does, with JSON output.
   `ghostnote-cli sequence --notes` lists the notes as played with where each is
   written: its measure, beat, note and string.

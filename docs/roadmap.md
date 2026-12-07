@@ -421,6 +421,9 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
   - [x] The changes shown in the song panel and edited at the caret (ADR-0193)
 - [x] `ghostnote-cli render-audio` offline render + event-log tests, with a built-in synthesizer (ADR-0018)
 - [x] Real-time playback through the built-in synthesizer, `ghostnote-cli play` (ADR-0019)
+  - [x] A disconnected output pauses playback and can be reopened by Play.
+        Playback through a named output stays silent on an automatic fallback
+        (ADR-0122).
   - [x] A device that restarts at another sample rate gets a player made at that
         rate, from the same place in the music
 - [x] Transport, playback cursor and click-to-seek in the app, `ghostnote-cli render --cursor-at`

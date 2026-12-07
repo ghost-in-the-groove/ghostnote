@@ -585,6 +585,37 @@ TEST_CASE("transport: the test tone waits for the device") {
     CHECK(rig.device.tones() == 1);
 }
 
+TEST_CASE("transport: a named output refuses a fallback route") {
+    const OutputDeviceChoice phones{"Fake", "Phones"};
+    CHECK(phones.accepts("Fake", "Phones"));
+    CHECK_FALSE(phones.accepts("Fake", "Speakers"));
+    CHECK_FALSE(phones.accepts("Other driver", "Phones"));
+    CHECK(OutputDeviceChoice{}.accepts("Fake", "Speakers"));
+}
+
+TEST_CASE("transport: losing an output pauses and Play retries the chosen device") {
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    rig.audio.setOutputDevice(QStringLiteral("Fake"), QStringLiteral("Phones"));
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    rig.playAlong(0.1);
+    REQUIRE(rig.reaches(0.1));
+    const double position = rig.audio.position();
+
+    rig.device.restartAt(0.0);
+    REQUIRE(settle([&] { return !rig.audio.playingSong(); }));
+    CHECK_FALSE(rig.audio.errorMessage().isEmpty());
+    CHECK(rig.audio.position() == Catch::Approx(position));
+    CHECK(rig.device.opened().size() == 1);
+
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    CHECK(rig.device.opened() ==
+          std::vector<OutputDeviceChoice>{{"Fake", "Phones"}, {"Fake", "Phones"}});
+    CHECK(rig.audio.errorMessage().isEmpty());
+}
+
 TEST_CASE("transport: a device chosen while another opens is opened next, and Play waits for it") {
     Rig rig;
     rig.device.holdOpen = true;

@@ -2,7 +2,7 @@
  "format": "midi",
  "out": null,
  "warnings": [
-  "Drums: program changes dropped (2 times, first in measure 2)"
+  "Drums: instrument changes dropped (measure 2)"
  ],
  "song": {
   "format": "ghostnote",
@@ -32,13 +32,10 @@
      "writtenOffset": 12
     },
     "mix": {
-     "volume": 0.7874015748031497
+     "volume": 0.7874015748031497,
+     "pan": 0.5079365079365079
     },
     "mixChanges": [
-     {
-      "measure": 0,
-      "pan": 0.5079365079365079
-     },
      {
       "measure": 0,
       "offset": "1/4",
@@ -47,11 +44,6 @@
      {
       "measure": 1,
       "pan": -0.6984126984126984
-     },
-     {
-      "measure": 1,
-      "offset": "1/2",
-      "volume": 0.6299212598425197
      },
      {
       "measure": 4,

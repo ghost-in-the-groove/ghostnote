@@ -15,6 +15,7 @@
 #include "import_budget.hpp"
 #include "key_index.hpp"
 #include "midi_shared.hpp"
+#include "mix_settling.hpp"
 #include "song_invariants.hpp"
 #include "warnings.hpp"
 
@@ -1515,26 +1516,16 @@ private:
     }
 
     // A track's sound changes from its mix tables' instruments (ADR-0208), in
-    // order of place: one that keeps the program it plays is none, and a drum
-    // track plays its kit.
-    std::vector<core::MixChange> programChangesOf(const TrackData& track) {
+    // order of place, as written: core settles them (detail::settleMix()).
+    static std::vector<core::MixChange> programChangesOf(const TrackData& track) {
         std::vector<core::MixChange> changes;
-        int program = track.program;
         for (const MixTableRead& table : track.mixTables) {
-            if (table.parameter != core::MixParameter::Program) {
-                continue;
-            }
-            if (track.percussion) {
-                warnings_.add(track.name, "instrument changes dropped", table.measure);
-                continue;
-            }
-            const auto to = static_cast<int>(table.value);
-            if (to != program) {
-                program = to;
+            if (table.parameter == core::MixParameter::Program) {
                 changes.push_back({.measure = table.measure,
                                    .offset = table.offset,
                                    .parameter = core::MixParameter::Program,
-                                   .value = table.value});
+                                   .value = table.value,
+                                   .gradual = false});
             }
         }
         return changes;
@@ -1580,7 +1571,9 @@ private:
         for (std::size_t t = 0; t < tracks_.size(); ++t) {
             TrackData& track = tracks_[t];
             core::Track& written = song.track(t);
-            song.setMixChanges(t, mixChangesOf(track, song));
+            // A volume or pan that repeats the one in force stays (ADR-0194).
+            detail::settleMix(song, t, mixChangesOf(track, song), warnings_,
+                              core::MixSettling{.keepRepeatedLevels = true});
             if (!written.staff(0).tuning().has_value()) {
                 for (Measure& measure : track.measures) {
                     for (Voice& voice : measure.voices) {

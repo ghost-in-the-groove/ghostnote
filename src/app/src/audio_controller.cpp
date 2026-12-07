@@ -11,13 +11,11 @@
 #include "included_sound.hpp"
 #include "score_common.hpp"
 #include "start_times.hpp"
-#include "when_done.hpp"
 #include <QCoreApplication>
 #include <QFileInfo>
 #include <QSettings>
 #include <QUrl>
 #include <QVariantMap>
-#include <QtConcurrent/QtConcurrentRun>
 
 #include <algorithm>
 #include <array>
@@ -32,11 +30,32 @@ AudioController::AudioController(QObject* parent)
     : AudioController([] { return std::make_unique<ghostnote::audio::SystemAudio>(); }, parent) {}
 
 AudioController::AudioController(DeviceFactory makeDevice, QObject* parent)
-    : QObject(parent), makeDevice_(std::move(makeDevice)),
+    : QObject(parent), device_(std::move(makeDevice), this),
       includedSoundFont_(ghostnote::app::includedSoundFont(QCoreApplication::applicationDirPath())),
       includedGuitarSfz_(
           ghostnote::app::includedGuitarSfz(QCoreApplication::applicationDirPath())) {
     using namespace std::chrono_literals;
+    connect(&device_, &ghostnote::app::OutputDeviceSession::choiceChanged, this,
+            &AudioController::outputDeviceChanged);
+    connect(&device_, &ghostnote::app::OutputDeviceSession::descriptionChanged, this,
+            &AudioController::deviceDescriptionChanged);
+    connect(&device_, &ghostnote::app::OutputDeviceSession::outputsChanged, this,
+            &AudioController::outputDevicesChanged);
+    connect(&device_, &ghostnote::app::OutputDeviceSession::openingChanged, this,
+            &AudioController::openingDeviceChanged);
+    connect(&device_, &ghostnote::app::OutputDeviceSession::openSettled, this,
+            &AudioController::deviceOpened);
+    connect(&device_, &ghostnote::app::OutputDeviceSession::toneStarted, this, [this] {
+        setErrorMessage({});
+        setPlaying(true);
+        pollTimer_.start();
+    });
+    connect(&device_, &ghostnote::app::OutputDeviceSession::disconnected, this,
+            &AudioController::deviceDisconnected);
+    connect(&device_, &ghostnote::app::OutputDeviceSession::listFailed, this,
+            [this](const QString& error) {
+                setErrorMessage(tr("The audio devices could not be listed: %1").arg(error));
+            });
     pollTimer_.setInterval(50ms);
     connect(&pollTimer_, &QTimer::timeout, this, &AudioController::pollPlayback);
     // About one screen refresh: the cursor follows the position.
@@ -46,10 +65,7 @@ AudioController::AudioController(DeviceFactory makeDevice, QObject* parent)
 }
 
 AudioController::~AudioController() {
-    deviceJob_.waitForFinished(); // a device job uses audio_ until it ends
-    if (audio_) {
-        audio_->setSource(nullptr); // the audio thread lets go of the player first
-    }
+    device_.shutdown(); // wait for any device job and release player_ before it dies
 }
 
 void AudioController::setDocument(ghostnote::app::ScoreDocument* document) {
@@ -74,128 +90,26 @@ void AudioController::setDocument(ghostnote::app::ScoreDocument* document) {
     emit documentChanged();
 }
 
-// The device is open and no device job holds audio_: this thread may use it.
-bool AudioController::deviceReady() const {
-    return audio_ && deviceOpen_ && !deviceBusy_;
-}
-
-void AudioController::checkDevice() {
-    if (!deviceReady() || audio_->sampleRate() > 0.0) {
-        return;
-    }
-    deviceOpen_ = false;
+void AudioController::deviceDisconnected() {
     playWhenOpen_ = false;
     playWhenLoaded_ = false;
     if (player_) {
         player_->pause();
     }
-    deviceDescription_.clear();
-    emit deviceDescriptionChanged();
     setErrorMessage(tr("The audio output was disconnected."));
 }
 
-// Opening a device can take a moment, or seconds when it wakes up, so it
-// happens on a worker; what waits for it starts once it has (ADR-0122).
-void AudioController::openDevice() {
-    if (opening_ && openingDevice_ == outputDevice_) {
-        return; // already on its way
-    }
-    openWanted_ = true;
-    nextDeviceJob();
-}
-
 void AudioController::listOutputDevices() {
-    if (listWanted_ || listing_) {
-        return;
-    }
-    listWanted_ = true;
-    emit outputDevicesChanged();
-    nextDeviceJob();
+    device_.listOutputs();
 }
 
-// One device job at a time, opening before listing. While one runs, only the
-// worker uses audio_.
-void AudioController::nextDeviceJob() {
-    if (deviceBusy_ || (!openWanted_ && !listWanted_)) {
-        return;
-    }
-    deviceBusy_ = true; // reserve before the opening signal can request a listing
-    if (!audio_) {
-        // Made on this thread, which the audio runtime then belongs to.
-        audio_ = makeDevice_();
-    }
-    ghostnote::audio::OutputDevice* audio = audio_.get(); // outlives the job: see the destructor
-    if (openWanted_) {
-        openWanted_ = false;
-        opening_ = true;
-        openingDevice_ = outputDevice_;
-        deviceOpen_ = false;
-        emit openingDeviceChanged();
-        deviceJob_ = QtConcurrent::run([audio, device = openingDevice_] {
-            DeviceJobResult result;
-            if (auto opened = audio->open(device); !opened) {
-                result.error = QString::fromStdString(opened.error());
-            } else {
-                result.description = QString::fromStdString(audio->deviceDescription());
-            }
-            return result;
-        });
-    } else {
-        listWanted_ = false;
-        listing_ = true;
-        deviceJob_ = QtConcurrent::run([audio] {
-            DeviceJobResult result;
-            for (const auto& device : audio->outputDevices()) {
-                result.outputs.append(
-                    QVariantMap{{QStringLiteral("type"), QString::fromStdString(device.type)},
-                                {QStringLiteral("name"), QString::fromStdString(device.name)},
-                                {QStringLiteral("isDefault"), device.isDefault}});
-            }
-            return result;
-        });
-    }
-    // A job that throws opens nothing and lists nothing; the device is free
-    // again either way.
-    const auto finished = [this](const DeviceJobResult& result) {
-        deviceBusy_ = false;
-        if (opening_) {
-            opening_ = false;
-            if (deviceDescription_ != result.description) {
-                deviceDescription_ = result.description;
-                emit deviceDescriptionChanged();
-            }
-            deviceOpened(result.error);
-            emit openingDeviceChanged();
-        } else {
-            listing_ = false;
-            outputDevices_ = result.outputs;
-            emit outputDevicesChanged();
-            if (!result.error.isEmpty()) {
-                setErrorMessage(tr("The audio devices could not be listed: %1").arg(result.error));
-            }
-        }
-        nextDeviceJob();
-    };
-    ghostnote::app::whenDone(deviceJob_, this, finished,
-                             [finished](const std::exception_ptr& failure) {
-                                 DeviceJobResult failed;
-                                 failed.error = ghostnote::app::workerError(failure);
-                                 finished(failed);
-                             });
-}
-
-// The device opened, or did not and `error` says why: playback and the test
-// tone asked for meanwhile start, unless another device was chosen since.
+// The device opened, or did not and `error` says why: playback asked for
+// meanwhile starts, unless another device was chosen since.
 void AudioController::deviceOpened(const QString& error) {
-    deviceOpen_ = error.isEmpty();
-    if (openWanted_) {
-        return; // what waits for a device waits for that one
-    }
-    if (!deviceOpen_) {
+    if (!error.isEmpty()) {
         setErrorMessage(tr("Audio device unavailable: %1").arg(error));
         playWhenOpen_ = false;
         playWhenLoaded_ = false;
-        toneWhenOpen_.reset();
         if (player_) {
             player_->pause();
             pollTransport();
@@ -209,19 +123,14 @@ void AudioController::deviceOpened(const QString& error) {
         playWhenOpen_ = false;
         togglePlayback();
     }
-    if (toneWhenOpen_) {
-        const auto [frequencyHz, seconds] = *toneWhenOpen_;
-        toneWhenOpen_.reset();
-        playTestTone(frequencyHz, seconds);
-    }
 }
 
 QString AudioController::outputDeviceType() const {
-    return QString::fromStdString(outputDevice_.type);
+    return device_.deviceType();
 }
 
 QString AudioController::outputDeviceName() const {
-    return QString::fromStdString(outputDevice_.name);
+    return device_.deviceName();
 }
 
 // The player renders at the device's rate and plays the document's song,
@@ -230,10 +139,10 @@ QString AudioController::outputDeviceName() const {
 // General, and the interface goes on meanwhile. The player is silent until
 // the song is published.
 void AudioController::makePlayer() {
-    player_ = std::make_unique<ghostnote::audio::Player>(audio_->sampleRate());
+    player_ = std::make_unique<ghostnote::audio::Player>(device_.sampleRate());
     player_->setSoundBank(bank_);
     preparing_.drop();
-    audio_->setSource(player_.get());
+    device_.setSource(player_.get());
     loadSequence();
 }
 
@@ -373,14 +282,14 @@ void AudioController::togglePlayback() {
     if (!document_ || !document_->song() || !document_->sequence()) {
         return;
     }
-    checkDevice();
+    device_.checkDisconnected();
     // A player whose device is changing plays or pauses at once; without a
     // device ready, playback starts once it is, and a second press while it
     // opens takes that back.
-    if (!deviceReady() && !(player_ && deviceBusy_)) {
+    if (!device_.isReady() && !(player_ && device_.isBusy())) {
         playWhenOpen_ = !playWhenOpen_;
         if (playWhenOpen_) {
-            openDevice();
+            device_.open();
         }
         return;
     }
@@ -463,7 +372,7 @@ void AudioController::pollTransport() {
     if (!player_) {
         return;
     }
-    checkDevice();
+    device_.checkDisconnected();
     followDeviceRate();
     player_->tidy();
     const bool playing = player_->isPlaying();
@@ -501,7 +410,7 @@ void AudioController::pollTransport() {
 // place in the music. Its sounds are made on a worker meanwhile, as the
 // first Play's are.
 void AudioController::followDeviceRate() {
-    const double rate = deviceReady() ? audio_->sampleRate() : 0.0;
+    const double rate = device_.sampleRate();
     if (rate <= 0.0 || rate == player_->sampleRate() || !document_ || !loaded_ ||
         loaded_ != document_->sequence() || !document_->sequenceSong() ||
         (next_ && next_->sampleRate() == rate)) {
@@ -522,7 +431,7 @@ void AudioController::followDeviceRate() {
             dropNextPass(); // made for the old player's rate
             // The device, the song or its sound changed while it was
             // prepared: a player for what is current now, if any.
-            if (!deviceReady() || audio_->sampleRate() != next->sampleRate() ||
+            if (!device_.isReady() || device_.sampleRate() != next->sampleRate() ||
                 loaded_ != sequence || bank_ != bank) {
                 followDeviceRate();
                 return;
@@ -534,7 +443,7 @@ void AudioController::followDeviceRate() {
             trainerBase_ = next->loopPasses() - (player_->loopPasses() - trainerBase_);
             // Once the device plays the new player, the old one is no longer
             // called.
-            audio_->setSource(next.get());
+            device_.setSource(next.get());
             player_ = std::move(next);
             // A song still being prepared for the old player is prepared
             // again for this one.
@@ -1017,20 +926,13 @@ void AudioController::restoreSound() {
 }
 
 void AudioController::setOutputDevice(const QString& type, const QString& name) {
-    ghostnote::audio::OutputDeviceChoice device{
-        .type = name.isEmpty() ? std::string() : type.toStdString(), .name = name.toStdString()};
-    if (device == outputDevice_) {
+    if (!device_.setChoice(type, name)) {
         return;
     }
-    outputDevice_ = std::move(device);
-    emit outputDeviceChanged();
     if (rememberSound_) {
         QSettings settings;
         settings.setValue(kOutputTypeKey, outputDeviceType());
         settings.setValue(kOutputNameKey, outputDeviceName());
-    }
-    if (deviceOpen_ || opening_) {
-        openDevice(); // what plays moves to it
     }
 }
 
@@ -1183,21 +1085,16 @@ void AudioController::useSoundBank() {
 }
 
 void AudioController::playTestTone(double frequencyHz, double seconds) {
-    checkDevice();
-    if (!deviceReady()) {
-        toneWhenOpen_ = {frequencyHz, seconds}; // once the device opens
-        openDevice();
-        return;
+    if (device_.playTone(frequencyHz, seconds)) {
+        setErrorMessage({});
+        setPlaying(true);
+        pollTimer_.start();
     }
-    setErrorMessage({});
-    audio_->playTone(frequencyHz, seconds);
-    setPlaying(true);
-    pollTimer_.start();
 }
 
 void AudioController::pollPlayback() {
-    checkDevice();
-    if (audio_ && !audio_->isPlaying()) {
+    device_.checkDisconnected();
+    if (!device_.isTonePlaying()) {
         pollTimer_.stop();
         setPlaying(false);
     }
@@ -1218,8 +1115,5 @@ void AudioController::setErrorMessage(const QString& message) {
 }
 
 ghostnote::audio::BlockTiming AudioController::blockTiming() const {
-    if (!audio_ || deviceBusy_) {
-        return {};
-    }
-    return audio_->blockTiming();
+    return device_.blockTiming();
 }

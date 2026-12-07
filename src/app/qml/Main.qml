@@ -89,7 +89,7 @@ ApplicationWindow {
     property var pendingAction: null
     /// What waits for the saves being written, asked for again once they are
     /// all on the disk.
-    property var savedAction: null
+    readonly property var savedActions: new WeakMap()
     property bool closing: false
 
     width: 1280
@@ -167,7 +167,7 @@ ApplicationWindow {
         if (!song)
             return;
         documents.currentIndex = index;
-        whenSaved(() => {
+        whenSaved(song, () => {
             documents.close(documents.indexOf(song));
             if (then)
                 then();
@@ -288,24 +288,25 @@ ApplicationWindow {
 
     /// Runs `action` at once, or after asking whether to save the changes.
     /// While a save is written, decides once it is on the disk.
-    function whenSaved(action) {
-        if (score.saving) {
-            savedAction = action;
+    function whenSaved(document, action) {
+        if (document.saving) {
+            savedActions.set(document, action);
             return;
         }
-        if (!score.modified) {
+        if (!document.modified) {
             action();
             return;
         }
-        pendingAction = action;
+        documents.currentIndex = documents.indexOf(document);
+        pendingAction = { document, action };
         made(unsavedDialogLoader).open();
     }
 
     function runPendingAction() {
-        const action = pendingAction;
+        const pending = pendingAction;
         pendingAction = null;
-        if (action)
-            action();
+        if (pending)
+            pending.action();
     }
 
     /// Asks for scores to open, each in a tab of its own beside the songs
@@ -417,9 +418,14 @@ ApplicationWindow {
     }
 
     /// Saves, then runs `action` once the song is on the disk.
-    function saveThen(action) {
-        savedAction = action;
-        save();
+    function saveThen(pending) {
+        const document = pending.document;
+        if (document.savesInPlace) {
+            savedActions.set(document, pending.action);
+            document.save(document.source);
+        } else {
+            saveAs(document, pending.action);
+        }
     }
 
     /// Saves to the song's own file, or asks where when it has none.
@@ -427,7 +433,13 @@ ApplicationWindow {
         if (score.savesInPlace)
             score.save(score.source);
         else
-            saveDialog.open();
+            saveAs(score, null);
+    }
+
+    function saveAs(document, action) {
+        saveDialog.document = document;
+        saveDialog.afterSave = action;
+        saveDialog.open();
     }
 
     /// Asks where to export the score as PDF, suggesting a file beside the song's.
@@ -553,15 +565,15 @@ ApplicationWindow {
             // after asking again if the song changed meanwhile. A failed
             // save drops it.
             function onSaveFinished(file, saved) {
-                if (document !== window.score)
+                if (!saved) {
+                    window.savedActions.delete(document);
                     return;
-                if (!saved)
-                    window.savedAction = null;
-                if (document.saving || !window.savedAction)
+                }
+                const action = window.savedActions.get(document);
+                if (document.saving || !action)
                     return;
-                const action = window.savedAction;
-                window.savedAction = null;
-                window.whenSaved(action);
+                window.savedActions.delete(document);
+                window.whenSaved(document, action);
             }
             function onNotice(message) {
                 toast.inform(message, []);
@@ -784,8 +796,24 @@ ApplicationWindow {
         fileMode: FileDialog.SaveFile
         nameFilters: [qsTr("Ghostnote (*.ghost)")]
         defaultSuffix: "ghost"
-        onAccepted: score.save(selectedFile)
-        onRejected: window.savedAction = null
+        property ScoreDocument document
+        property var afterSave: null
+
+        onAccepted: {
+            const target = document;
+            const action = afterSave;
+            document = null;
+            afterSave = null;
+            if (!target || documents.indexOf(target) < 0)
+                return;
+            if (action)
+                window.savedActions.set(target, action);
+            target.save(selectedFile);
+        }
+        onRejected: {
+            document = null;
+            afterSave = null;
+        }
     }
 
     FileDialog {
@@ -1119,9 +1147,9 @@ ApplicationWindow {
             title: qsTr("Save the changes?")
             standardButtons: Dialog.Save | Dialog.Discard | Dialog.Cancel
             onAccepted: {
-                const action = window.pendingAction;
+                const pending = window.pendingAction;
                 window.pendingAction = null;
-                window.saveThen(action);
+                window.saveThen(pending);
             }
             onDiscarded: {
                 close();
@@ -1447,7 +1475,7 @@ ApplicationWindow {
                         command: "file.saveAs"
                         text: qsTr("Save as…")
                         enabled: window.hasScore
-                        onTriggered: saveDialog.open()
+                        onTriggered: window.saveAs(score, null)
                     }
                     AppMenuSeparator {}
                     AppMenuItem {

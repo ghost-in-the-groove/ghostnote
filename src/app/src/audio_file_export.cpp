@@ -59,7 +59,7 @@ writeSongAudio(const core::Song& song, std::shared_ptr<const audio::SoundBank> b
                const std::filesystem::path& path, const AudioExportChoice& choice,
                AudioExportProgress& progress) {
     WrittenAudio written;
-    if (progress.stop.load()) {
+    if (progress.stopRequested()) {
         return written;
     }
     try {

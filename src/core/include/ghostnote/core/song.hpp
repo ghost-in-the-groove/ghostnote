@@ -16,7 +16,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
-#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -201,7 +200,6 @@ public:
 
 private:
     friend class Song;
-    friend class RemoveMeasures;
 
     std::string name_;
     Instrument instrument_;
@@ -480,6 +478,41 @@ struct PedalSpan {
 /// (ADR-0092), its voices joined as Song::pedalSpans() joins staves.
 [[nodiscard]] std::vector<PedalSpan> pedalSpans(const Measure& measure);
 
+class Song;
+
+/// An opaque reversible slice removed by Song::takeMeasures() and put back by
+/// Song::restoreMeasures() (ADR-0005, ADR-0299). Holds removed measures as
+/// shared handles along with headers, layout adjustments, mix changes, named
+/// loops, and any ADR-0201 tuning carryover.
+class RemovedMeasures {
+public:
+    [[nodiscard]] std::size_t count() const noexcept { return headers_.size(); }
+    [[nodiscard]] bool empty() const noexcept { return headers_.empty(); }
+    [[nodiscard]] std::size_t heldBytes() const noexcept;
+
+private:
+    friend class Song;
+
+    struct Carried {
+        std::size_t track = 0;
+        std::size_t staff = 0;
+        std::optional<SharedValue<Measure>> measure;
+        std::optional<Tuning> initial;
+    };
+
+    std::vector<MeasureHeader> headers_;
+    // Track by track, staff by staff, shared as the song held them (ADR-0051).
+    std::vector<SharedValue<Measure>> measures_;
+    // The song's measure layouts, then each track's, as they were (ADR-0152).
+    std::vector<MeasureLayouts> layouts_;
+    // Each track's mix changes as they were (ADR-0191).
+    std::vector<std::vector<MixChange>> mixChanges_;
+    // The named loops as they were (ADR-0197).
+    std::vector<NamedLoop> loops_;
+    // The measures after the gap that a tuning change moved onto (ADR-0201).
+    std::vector<Carried> carried_;
+};
+
 /// The whole document (ADR-0004). Keeps every staff of every track at exactly
 /// measureCount() measures.
 class Song {
@@ -533,6 +566,16 @@ public:
     /// moves to the measure after it (ADR-0201). Throws std::out_of_range when
     /// the range is not inside the song.
     void removeMeasures(std::size_t at, std::size_t count = 1);
+
+    /// Removes measures [at, at + count) from every staff and returns them in
+    /// a snapshot that restoreMeasures() can put back atomically.
+    [[nodiscard]] RemovedMeasures takeMeasures(std::size_t at, std::size_t count = 1);
+
+    /// Restores a slice taken by takeMeasures() before measure `at`, leaving
+    /// both `*this` and `removed` unchanged if allocation fails. Throws
+    /// std::out_of_range when `at > measureCount()` and std::invalid_argument
+    /// if `removed` does not match this song's track and staff structure.
+    void restoreMeasures(std::size_t at, RemovedMeasures&& removed);
 
     /// Throws std::out_of_range for a missing measure.
     [[nodiscard]] MeasureHeader& measureHeader(std::size_t index);
@@ -628,15 +671,12 @@ public:
     friend bool operator==(const Song&, const Song&) = default;
 
 private:
-    friend class RemoveMeasures;
     friend class SetMixChanges;
 
     // Share validation with the setter; the edit gets the old list by swap.
     void swapMixChanges(std::size_t index, std::vector<MixChange>& changes);
 
-    // The command supplies one slot per removed header, so those values can
-    // move into history once there is nothing left to allocate.
-    void removeMeasures(std::size_t at, std::size_t count, std::span<MeasureHeader> removed);
+    void removeMeasuresImpl(std::size_t at, std::size_t count, RemovedMeasures* taken);
     void checkPosition(std::size_t measure, const Fraction& offset) const;
 
     [[nodiscard]] MeasureLayouts& layoutsOf(LayoutScope scope);

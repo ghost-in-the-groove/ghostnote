@@ -465,31 +465,66 @@ void Song::insertMeasures(std::size_t at, std::size_t count) {
     }
 }
 
-void Song::removeMeasures(std::size_t at, std::size_t count) {
-    removeMeasures(at, count, {});
+std::size_t RemovedMeasures::heldBytes() const noexcept {
+    std::size_t bytes = headers_.size() * sizeof(MeasureHeader);
+    for (const SharedValue<Measure>& measure : measures_) {
+        bytes += approximateBytes(measure.get());
+    }
+    for (const MeasureLayouts& layouts : layouts_) {
+        bytes += detail::sharedBytes(layouts);
+    }
+    for (const std::vector<MixChange>& changes : mixChanges_) {
+        bytes += detail::heapBytes(changes);
+    }
+    bytes += detail::heapBytes(loops_);
+    for (const Carried& kept : carried_) {
+        if (kept.measure) {
+            bytes += approximateBytes(kept.measure->get());
+        }
+    }
+    return bytes;
 }
 
-void Song::removeMeasures(std::size_t at, std::size_t count, std::span<MeasureHeader> removed) {
+void Song::removeMeasures(std::size_t at, std::size_t count) {
+    removeMeasuresImpl(at, count, nullptr);
+}
+
+RemovedMeasures Song::takeMeasures(std::size_t at, std::size_t count) {
+    RemovedMeasures taken;
+    removeMeasuresImpl(at, count, &taken);
+    return taken;
+}
+
+void Song::removeMeasuresImpl(std::size_t at, std::size_t count, RemovedMeasures* taken) {
     if (at > headers_.size() || count > headers_.size() - at) {
         throw std::out_of_range("Song: measure range outside the song");
     }
     if (count == 0) {
+        if (taken != nullptr) {
+            *taken = {};
+        }
         return;
     }
     const std::size_t end = at + count;
     struct TuningAfterGap {
-        Staff* staff;
+        std::size_t track = 0;
+        std::size_t staff = 0;
+        Staff* staffPtr = nullptr;
         std::optional<Tuning> initial{};
         std::optional<SharedValue<Measure>> measure{};
+        std::optional<Tuning> priorInitial{};
+        std::optional<SharedValue<Measure>> priorMeasure{};
     };
     MeasureLayouts songLayout = withRemoved(layouts_, at, count);
     std::vector<std::pair<MeasureLayouts*, MeasureLayouts>> trackLayouts;
     std::vector<TuningAfterGap> tunings;
-    for (auto& track : tracks_) {
+    for (std::size_t t = 0; t < tracks_.size(); ++t) {
+        Track& track = tracks_[t];
         if (track.layouts_) {
             trackLayouts.emplace_back(&track.layouts_, withRemoved(track.layouts_, at, count));
         }
-        for (auto& staff : track.staves_) {
+        for (std::size_t s = 0; s < track.staves_.size(); ++s) {
+            Staff& staff = track.staves_[s];
             if (!staff.tuning_ || end == headers_.size()) {
                 continue;
             }
@@ -498,12 +533,19 @@ void Song::removeMeasures(std::size_t at, std::size_t count, std::span<MeasureHe
                 const Tuning& initial = *staff.tuningAt(end);
                 if (explicitTuning || initial != *staff.tuning_) {
                     std::optional<SharedValue<Measure>> measure;
+                    std::optional<SharedValue<Measure>> priorMeasure;
                     if (explicitTuning) {
-                        measure = staff.measures_[end];
+                        priorMeasure = staff.measures_[end];
+                        measure = *priorMeasure;
                         measure->edit().tuning.reset();
                     }
-                    tunings.push_back(
-                        {.staff = &staff, .initial = initial, .measure = std::move(measure)});
+                    tunings.push_back({.track = t,
+                                       .staff = s,
+                                       .staffPtr = &staff,
+                                       .initial = initial,
+                                       .measure = std::move(measure),
+                                       .priorInitial = staff.tuning_,
+                                       .priorMeasure = std::move(priorMeasure)});
                 }
             } else if (!explicitTuning) {
                 for (std::size_t m = end; m-- > at;) {
@@ -512,28 +554,64 @@ void Song::removeMeasures(std::size_t at, std::size_t count, std::span<MeasureHe
                         continue;
                     }
                     if (*tuning != *staff.tuningAt(at - 1)) {
-                        SharedValue<Measure> measure = staff.measures_[end];
+                        SharedValue<Measure> priorMeasure = staff.measures_[end];
+                        SharedValue<Measure> measure = priorMeasure;
                         measure.edit().tuning = tuning;
-                        tunings.push_back({.staff = &staff, .measure = std::move(measure)});
+                        tunings.push_back({.track = t,
+                                           .staff = s,
+                                           .staffPtr = &staff,
+                                           .measure = std::move(measure),
+                                           .priorMeasure = std::move(priorMeasure)});
                     }
                     break;
                 }
             }
         }
     }
+    RemovedMeasures snapshot;
+    if (taken != nullptr) {
+        std::size_t staves = 0;
+        for (const Track& track : tracks_) {
+            staves += track.staves_.size();
+        }
+        snapshot.headers_.resize(count);
+        snapshot.measures_.reserve(staves * count);
+        snapshot.layouts_.reserve(tracks_.size() + 1);
+        snapshot.mixChanges_.reserve(tracks_.size());
+        snapshot.layouts_.push_back(layouts_);
+        for (const Track& track : tracks_) {
+            snapshot.layouts_.push_back(track.layouts_);
+            snapshot.mixChanges_.push_back(track.mixChanges_);
+        }
+        snapshot.loops_ = loops_;
+        for (const Track& track : tracks_) {
+            for (const Staff& staff : track.staves_) {
+                for (std::size_t m = at; m < end; ++m) {
+                    snapshot.measures_.push_back(staff.sharedMeasure(m));
+                }
+            }
+        }
+        snapshot.carried_.reserve(tunings.size());
+        for (auto& tuning : tunings) {
+            snapshot.carried_.push_back({.track = tuning.track,
+                                         .staff = tuning.staff,
+                                         .measure = std::move(tuning.priorMeasure),
+                                         .initial = std::move(tuning.priorInitial)});
+        }
+    }
     // From here on, only move, erase and update the prepared values.
     for (auto& tuning : tunings) {
         if (tuning.initial) {
-            tuning.staff->tuning_ = *tuning.initial;
+            tuning.staffPtr->tuning_ = *tuning.initial;
         }
         if (tuning.measure) {
-            tuning.staff->measures_[end] = std::move(*tuning.measure);
+            tuning.staffPtr->measures_[end] = std::move(*tuning.measure);
         }
     }
     const auto first = static_cast<std::ptrdiff_t>(at);
     const auto last = static_cast<std::ptrdiff_t>(end);
-    if (!removed.empty()) {
-        std::move(headers_.begin() + first, headers_.begin() + last, removed.begin());
+    if (taken != nullptr) {
+        std::move(headers_.begin() + first, headers_.begin() + last, snapshot.headers_.begin());
     }
     headers_.erase(headers_.begin() + first, headers_.begin() + last);
     for (auto& track : tracks_) {
@@ -566,6 +644,94 @@ void Song::removeMeasures(std::size_t at, std::size_t count, std::span<MeasureHe
         loop.last = loop.last >= end ? loop.last - count : at - 1;
     }
     std::ranges::sort(loops_, loopBefore);
+    if (taken != nullptr) {
+        *taken = std::move(snapshot);
+    }
+}
+
+void Song::restoreMeasures(std::size_t at, RemovedMeasures&& removed) {
+    const std::size_t oldSize = headers_.size();
+    if (at > oldSize) {
+        throw std::out_of_range("Song: restore position past the end");
+    }
+    const std::size_t count = removed.count();
+    if (count == 0) {
+        removed = {};
+        return;
+    }
+    if (count > headers_.max_size() - oldSize) {
+        throw std::length_error("Song: too many measures");
+    }
+    std::size_t staves = 0;
+    for (const Track& track : tracks_) {
+        staves += track.staves_.size();
+    }
+    if (removed.layouts_.size() != tracks_.size() + 1 ||
+        removed.mixChanges_.size() != tracks_.size() ||
+        removed.measures_.size() != staves * count) {
+        throw std::invalid_argument("Song: removed measures do not match the song");
+    }
+    for (const RemovedMeasures::Carried& kept : removed.carried_) {
+        if (kept.track >= tracks_.size() || kept.staff >= tracks_[kept.track].staves_.size() ||
+            (kept.measure && at == oldSize)) {
+            throw std::invalid_argument("Song: removed measures do not match the song");
+        }
+    }
+    const std::size_t size = oldSize + count;
+    const auto offset = static_cast<std::ptrdiff_t>(at);
+    const SharedValue<Measure> empty;
+    std::size_t insertedStaves = 0;
+    try {
+        for (auto& track : tracks_) {
+            for (auto& staff : track.staves_) {
+                staff.measures_.insert(staff.measures_.begin() + offset, count, empty);
+                ++insertedStaves;
+            }
+        }
+        headers_.resize(size);
+    } catch (...) {
+        for (auto& track : tracks_) {
+            for (auto& staff : track.staves_) {
+                if (insertedStaves == 0) {
+                    throw;
+                }
+                const auto first = staff.measures_.begin() + offset;
+                staff.measures_.erase(first, first + static_cast<std::ptrdiff_t>(count));
+                --insertedStaves;
+            }
+        }
+        throw;
+    }
+    // All allocations succeeded; move the snapshot back without allocating.
+    if (at != oldSize) {
+        std::move_backward(headers_.begin() + offset,
+                           headers_.begin() + static_cast<std::ptrdiff_t>(oldSize), headers_.end());
+    }
+    std::move(removed.headers_.begin(), removed.headers_.end(), headers_.begin() + offset);
+    auto next = removed.measures_.begin();
+    for (auto& track : tracks_) {
+        for (auto& staff : track.staves_) {
+            for (std::size_t m = at; m < at + count; ++m) {
+                staff.measures_[m] = std::move(*next++);
+            }
+        }
+    }
+    layouts_ = std::move(removed.layouts_[0]);
+    for (std::size_t t = 0; t < tracks_.size(); ++t) {
+        tracks_[t].layouts_ = std::move(removed.layouts_[t + 1]);
+        tracks_[t].mixChanges_ = std::move(removed.mixChanges_[t]);
+    }
+    loops_ = std::move(removed.loops_);
+    for (RemovedMeasures::Carried& kept : removed.carried_) {
+        Staff& staff = tracks_[kept.track].staves_[kept.staff];
+        if (kept.initial) {
+            staff.tuning_ = std::move(kept.initial);
+        }
+        if (kept.measure) {
+            staff.measures_[at + count] = std::move(*kept.measure);
+        }
+    }
+    removed = {};
 }
 
 void Song::setLoops(std::vector<NamedLoop> loops) {

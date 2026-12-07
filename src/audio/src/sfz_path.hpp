@@ -24,6 +24,12 @@ inline constexpr std::size_t kMaxSfzSampleBytes = std::size_t{128} << 20U; // 12
 /// Windows drive prefix (`C:` / `c:`).
 [[nodiscard]] bool hasRootOrDrivePrefix(std::string_view path) noexcept;
 
+/// Normalizes separators and `.` / `..` segments with `lexically_normal()` for
+/// relative SFZ sample paths so equivalent spellings deduplicate; rooted,
+/// drive-prefixed, NUL-containing, empty, or trailing-slash paths are kept
+/// verbatim for `SfzRoot::resolve()` to refuse and report.
+[[nodiscard]] std::string normalizeLexicalSamplePath(std::string_view relativePath);
+
 /// Resolved anchor for one SFZ instrument's folder, constructed once per load
 /// to avoid repeating directory canonicalization across every region/include.
 class SfzRoot {

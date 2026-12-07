@@ -1244,23 +1244,23 @@ section 6).
         roots, kept under the bank's folder or its parent, regular files
         only, of a capped size; tests with a path outside, an absolute
         include and, on Linux and macOS, a FIFO (SEC-2)
-- [ ] A sound bank that cannot hold the app
-  - [ ] A looping voice wrapped with `fmod`; the step, the pitch opcodes and
+- [x] A sound bank that cannot hold the app
+  - [x] A looping voice wrapped with `fmod`; the step, the pitch opcodes and
         sample rates clamped; numbers that are not finite refused; a test
         renders one block of each such region in time (SEC-9)
-  - [ ] SFZ preprocessing within a budget of files, bytes and line length,
+  - [x] SFZ preprocessing within a budget of files, bytes and line length,
         the defines sorted once (SEC-7)
-  - [ ] A limit of samples in each decoder and a byte budget for a bank,
+  - [x] A limit of samples in each decoder and a byte budget for a bank,
         sample names compared after `lexically_normal` (SEC-8)
-- [ ] An import budget in `ghostnote_io`, shared by every reader: the file's
+- [x] An import budget in `ghostnote_io`, shared by every reader: the file's
       size and each entry's, tracks, staves a track, measures, their product,
       beats and notes; a file past it refused with a `FormatError` that names
       the limit (SEC-5)
-  - [ ] MIDI: the song ends near its last note, end-of-track ignored on
+  - [x] MIDI: the song ends near its last note, end-of-track ignored on
         tracks without notes (SEC-3)
-  - [ ] Guitar Pro 6 to 8: the binary reader's limits, notes a beat capped,
+  - [x] Guitar Pro 6 to 8: the binary reader's limits, notes a beat capped,
         every beat counted against the budget (SEC-4)
-  - [ ] A zip entry inflated into a buffer that grows, not one of its
+  - [x] A zip entry inflated into a buffer that grows, not one of its
         declared size (SEC-5)
 - [ ] No loop quadratic in what a file sets: Guitar Pro's mix tables, chords,
       automations, fermatas and lyric lines looked up by key; warnings kept by

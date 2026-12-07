@@ -6,6 +6,7 @@
 
 #include "archive.hpp"
 #include "chord_pool.hpp"
+#include "import_budget.hpp"
 #include <yyjson.h>
 
 #include <algorithm>
@@ -807,6 +808,9 @@ private:
 
 class Reader {
 public:
+    explicit Reader(const detail::ImportBudget& budget = detail::kDefaultImportBudget)
+        : budget_(budget, "Ghostnote") {}
+
     Song read(yyjson_val* root) {
         if (!yyjson_is_obj(root)) {
             fail("the document is not a JSON object");
@@ -838,7 +842,9 @@ public:
         }
         if (yyjson_val* measures = optionalArray(root, "measures")) {
             Scope scope(*this, "measures");
-            song.appendMeasures(yyjson_arr_size(measures));
+            const std::size_t measureCount = yyjson_arr_size(measures);
+            budget_.checkMeasures(measureCount);
+            song.appendMeasures(measureCount);
             forEach(measures, [&](std::size_t m, yyjson_val* header) {
                 song.measureHeader(m) = readHeader(header);
             });
@@ -847,6 +853,7 @@ public:
         readLoops(root, song);
         if (yyjson_val* tracks = optionalArray(root, "tracks")) {
             Scope scope(*this, "tracks");
+            budget_.checkTracks(yyjson_arr_size(tracks));
             forEach(tracks, [&](std::size_t, yyjson_val* track) { readTrack(track, song); });
         }
         // Who wrote the file says nothing about the song: anything but text
@@ -1174,9 +1181,13 @@ private:
         }
 
         yyjson_val* stavesJson = requiredArray(object, "staves");
+        const std::size_t staffCount = yyjson_arr_size(stavesJson);
+        budget_.checkStavesPerTrack(staffCount);
+        budget_.addStaves(staffCount, song.measureCount());
         std::vector<Staff> staves;
         {
             Scope scope(*this, "staves");
+            staves.reserve(staffCount);
             forEach(stavesJson, [&](std::size_t, yyjson_val* staff) {
                 if (!yyjson_is_obj(staff)) {
                     fail("expected an object");
@@ -1426,7 +1437,10 @@ private:
                     fail("expected an array of beats");
                 }
                 auto& target = measure.voices[v].beats;
-                target.reserve(yyjson_arr_size(beats));
+                const std::size_t beatCount = yyjson_arr_size(beats);
+                budget_.checkBeatsPerVoice(beatCount);
+                budget_.addBeats(beatCount);
+                target.reserve(beatCount);
                 forEach(beats, [&](std::size_t, yyjson_val* beat) {
                     target.push_back(readBeat(beat, strings));
                 });
@@ -1488,14 +1502,20 @@ private:
         }
         if (yyjson_val* graces = optionalArray(object, "graces")) {
             Scope scope(*this, "graces");
-            beat.graces.reserve(yyjson_arr_size(graces));
+            const std::size_t graceCount = yyjson_arr_size(graces);
+            budget_.checkGracesPerBeat(graceCount);
+            budget_.addBeats(graceCount);
+            beat.graces.reserve(graceCount);
             forEach(graces, [&](std::size_t, yyjson_val* grace) {
                 beat.graces.push_back(readGrace(grace, strings));
             });
         }
         if (yyjson_val* notes = optionalArray(object, "notes")) {
             Scope scope(*this, "notes");
-            beat.notes.reserve(yyjson_arr_size(notes));
+            const std::size_t noteCount = yyjson_arr_size(notes);
+            budget_.checkNotesPerBeat(noteCount);
+            budget_.addNotes(noteCount);
+            beat.notes.reserve(noteCount);
             forEach(notes, [&](std::size_t, yyjson_val* note) {
                 beat.notes.push_back(readNote(note, strings));
             });
@@ -1539,7 +1559,10 @@ private:
         Grace grace{.duration = duration(object, "duration"), .notes = {}};
         if (yyjson_val* notes = optionalArray(object, "notes")) {
             Scope scope(*this, "notes");
-            grace.notes.reserve(yyjson_arr_size(notes));
+            const std::size_t noteCount = yyjson_arr_size(notes);
+            budget_.checkNotesPerBeat(noteCount);
+            budget_.addNotes(noteCount);
+            grace.notes.reserve(noteCount);
             forEach(notes, [&](std::size_t, yyjson_val* note) {
                 grace.notes.push_back(readNote(note, strings));
             });
@@ -1576,7 +1599,10 @@ private:
             return {};
         }
         Scope scope(*this, key);
+        const std::size_t pointCount = yyjson_arr_size(points);
+        budget_.checkBendPoints(pointCount);
         std::vector<BendPoint> result;
+        result.reserve(std::min(pointCount, BendCurve::kMaxPoints));
         forEach(points, [&](std::size_t, yyjson_val* pair) {
             if (!yyjson_is_arr(pair) || yyjson_arr_size(pair) != 2) {
                 fail("expected [position, cents]");
@@ -1665,6 +1691,7 @@ private:
     }
 
     JsonPath path_;
+    detail::BudgetCounter budget_;
     detail::ChordPool chords_;
     std::string generator_;
 };
@@ -1784,6 +1811,8 @@ std::expected<ImportResult, FormatError> readJson(char* text, std::size_t length
             result.warnings.push_back(std::move(*warning));
         }
         return result;
+    } catch (const FormatError& failure) {
+        return std::unexpected(failure);
     } catch (const ReadError& failure) {
         return std::unexpected(FormatError{failure.message});
     }
@@ -1793,16 +1822,17 @@ std::expected<ImportResult, FormatError> readJson(char* text, std::size_t length
 // readInPlace() needs.
 std::expected<std::string, FormatError> nativeJson(std::span<const std::uint8_t> bytes) {
     try {
-        detail::ZipReader zip(bytes);
+        const detail::ImportBudget& budget = detail::kDefaultImportBudget;
+        detail::ZipReader zip(bytes, budget.maxArchiveBytes);
         if (!zip.ok()) {
             return std::unexpected(FormatError{"not a Ghostnote file (not a zip archive)"});
         }
-        const auto mime = zip.entry("mimetype", 256);
+        const auto mime = zip.entry("mimetype", std::min<std::size_t>(256, budget.maxEntryBytes));
         if (mime && *mime != kNativeMimeType) {
             return std::unexpected(
                 FormatError{std::format("not a Ghostnote file (mimetype {})", *mime)});
         }
-        auto json = zip.entry("song.json", detail::kMaxEntryBytes, YYJSON_PADDING_SIZE);
+        auto json = zip.entry("song.json", budget.maxEntryBytes, YYJSON_PADDING_SIZE);
         if (!json) {
             return std::unexpected(FormatError{"not a Ghostnote file (no song.json)"});
         }
@@ -1856,8 +1886,9 @@ std::expected<Song, FormatError> loadNative(const std::filesystem::path& path) {
 
 std::expected<ImportResult, FormatError> openNative(const std::filesystem::path& path) {
     // The file's bytes go before the song is read: only its text is held then.
-    auto json = detail::readFile(path).and_then(
-        [](const std::vector<std::uint8_t>& bytes) { return nativeJson(bytes); });
+    auto json =
+        detail::readFile(path, detail::kDefaultImportBudget.maxFileBytes)
+            .and_then([](const std::vector<std::uint8_t>& bytes) { return nativeJson(bytes); });
     return std::move(json).and_then(readInPlace);
 }
 

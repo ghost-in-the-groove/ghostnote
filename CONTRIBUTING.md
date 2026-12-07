@@ -22,6 +22,7 @@ Always go through the task runner (use `py` instead of `python` on Windows):
 | `python scripts/ghostnote.py test --preset sanitize` | Build and run every test but the app's with AddressSanitizer and UndefinedBehaviorSanitizer (GCC or Clang; CI's `sanitize` job, ADR-0105) |
 | `python scripts/ghostnote.py test --preset rtsan -R realtime` | Build and run the real-time audio tests with RealtimeSanitizer (Clang 20 or later; CI's `rtsan-tsan` job) |
 | `python scripts/ghostnote.py test --preset tsan` | Build and run every test but the app's with ThreadSanitizer (Clang or GCC; CI's `rtsan-tsan` job) |
+| `python scripts/run_fuzzers.py --build build/fuzz` | Run the coverage-guided libFuzzer targets (`cmake --preset fuzz` with Clang; CI's `fuzz` job) |
 | `python scripts/ghostnote.py bench` | Build and run the benchmarks in the optimised `release` preset (results: `docs/performance.md`) |
 | `python scripts/ghostnote.py usage` | Pack the app, then measure it and the CLI under heavy use on large songs: time, processor, peak memory, disk traffic, sizes (`scripts/usage.py`; results: `docs/performance.md`) |
 | `python scripts/ghostnote.py package` | Build the app and the CLI in the `release` preset, install, smoke-test and pack them, with the MSI installer or AppImage where their tools are found, and MuseScore General and a guitar SFZ instrument downloaded once and included (`--no-soundfont`, `--no-guitar-sfz` to leave them out; `build/package/`, ADR-0048, ADR-0065, ADR-0069, ADR-0072) |

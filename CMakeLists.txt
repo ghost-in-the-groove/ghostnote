@@ -14,6 +14,7 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 option(GHOSTNOTE_BUILD_APP "Build the Qt desktop application" ON)
 option(GHOSTNOTE_BUILD_TESTS "Build unit and integration tests" ON)
+option(GHOSTNOTE_BUILD_FUZZERS "Build coverage-guided libFuzzer targets" OFF)
 option(GHOSTNOTE_WARNINGS_AS_ERRORS "Treat compiler warnings in Ghostnote sources as errors" OFF)
 # Sanitizers built into Ghostnote's own code, such as "address,undefined" (the
 # sanitize preset, ADR-0105); see cmake/GhostnoteWarnings.cmake.
@@ -28,6 +29,9 @@ if(GHOSTNOTE_SANITIZE MATCHES "(^|,)realtime(,|$)")
   if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 20)
     message(FATAL_ERROR "RealtimeSanitizer (GHOSTNOTE_SANITIZE=realtime) needs Clang 20 or later (found ${CMAKE_CXX_COMPILER_VERSION})")
   endif()
+endif()
+if(GHOSTNOTE_BUILD_FUZZERS AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  message(FATAL_ERROR "GHOSTNOTE_BUILD_FUZZERS needs Clang (with libFuzzer)")
 endif()
 
 # A compiler cache such as ccache (CI sets one) can only reuse MSVC objects that
@@ -102,6 +106,8 @@ endif()
 if(GHOSTNOTE_BUILD_TESTS)
   enable_testing()
   add_subdirectory(tests)
+elseif(GHOSTNOTE_BUILD_FUZZERS)
+  add_subdirectory(tests/fuzz)
 endif()
 
 include(GhostnotePackaging)

@@ -112,6 +112,39 @@ bool check(const Song& song, Edit edit) {
     return false;
 }
 
+bool checkAutomationUndo(Song song) {
+    std::vector<MixChange> changes;
+    for (std::size_t m = 0; m < song.measureCount(); ++m) {
+        changes.push_back({.measure = m,
+                           .offset = Fraction(3, 4),
+                           .parameter = MixParameter::Volume,
+                           .value = 0.25});
+    }
+    song.setMixChanges(0, std::move(changes));
+    Document doc(song);
+    doc.execute(changeTimeSignature(doc.song(), 0, TimeSignature(2, 4)));
+    doc.markSaved();
+    const Song before = doc.song();
+    const auto revision = doc.revision();
+    try {
+        allocationsLeft = 0;
+        doc.undo();
+    } catch (const std::bad_alloc&) {
+        allocationsLeft = -1;
+        if (doc.song() != before || doc.revision() != revision || doc.isModified() ||
+            doc.undoCount() != 1 || doc.canRedo()) {
+            return false;
+        }
+        doc.undo();
+    }
+    allocationsLeft = -1;
+    if (doc.song() != song || doc.canUndo() || doc.redoCount() != 1) {
+        return false;
+    }
+    doc.redo();
+    return doc.song() == before && doc.revision() == revision && !doc.isModified();
+}
+
 } // namespace
 
 int main() {
@@ -134,6 +167,10 @@ int main() {
                       << static_cast<int>(edit) << '\n';
             return 1;
         }
+    }
+    if (!checkAutomationUndo(song)) {
+        std::cerr << "Allocation failure left the meter and automation out of sync\n";
+        return 1;
     }
     return 0;
 }

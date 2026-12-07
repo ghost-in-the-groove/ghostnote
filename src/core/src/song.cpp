@@ -328,6 +328,10 @@ bool Song::audible(std::size_t index) const {
 }
 
 void Song::setMixChanges(std::size_t index, std::vector<MixChange> changes) {
+    swapMixChanges(index, changes);
+}
+
+void Song::swapMixChanges(std::size_t index, std::vector<MixChange>& changes) {
     Track& target = track(index);
     std::ranges::sort(changes, mixChangeBefore);
     for (std::size_t i = 0; i < changes.size(); ++i) {
@@ -370,7 +374,7 @@ void Song::setMixChanges(std::size_t index, std::vector<MixChange> changes) {
                             nameOf(change.parameter), change.measure + 1));
         }
     }
-    target.mixChanges_ = std::move(changes);
+    target.mixChanges_.swap(changes);
 }
 
 Track& Song::track(std::size_t index) {

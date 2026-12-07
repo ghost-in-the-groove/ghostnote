@@ -1179,7 +1179,7 @@ packages never need the lab, and the lab never needs an agent.
         (ADR-0234): a rise beyond a margin fails with the functions that
         rose, the file is raised with `--record`, and the commit that raises
         it says why
-- [ ] The audio thread checked, not only promised (`CONTRIBUTING.md`, rule
+- [x] The audio thread checked, not only promised (`CONTRIBUTING.md`, rule
       3), and the threads checked for data races, before the first effect of
       Milestone 8 (LAB-12, LAB-15)
   - [x] `Player::render`, which the device's callback calls, run by a test

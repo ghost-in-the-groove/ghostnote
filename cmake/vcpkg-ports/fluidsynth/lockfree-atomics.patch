@@ -1,0 +1,143 @@
+diff --git a/src/utils/fluid_sys_cpp11.h b/src/utils/fluid_sys_cpp11.h
+--- a/src/utils/fluid_sys_cpp11.h
++++ b/src/utils/fluid_sys_cpp11.h
+@@ -33,6 +33,9 @@
+ 
+ #include <assert.h>
+ #include <stdbool.h>
++#if defined(_MSC_VER)
++#include <intrin.h>
++#endif
+ 
+ #define FALSE (0)
+ #define TRUE (!FALSE)
+@@ -120,9 +123,126 @@
+ void fluid_private_set(fluid_private_t priv, void *value);
+ 
+ 
+-/* Atomic operations */
+-
+-#include "fluid_locked_atomics.h"
++/* Atomic operations (lock-free; patched for Ghostnote so real-time audio
++ * never acquires _atomic_lock). */
++
++#if defined(_MSC_VER)
++static FLUID_INLINE int
++_fluid_atomic_int_get(fluid_atomic_int_t *pi)
++{
++#if defined(_M_IX86) || defined(_M_AMD64) || defined(_M_X64)
++    int value = *(const volatile int *)pi;
++    _ReadWriteBarrier();
++    return value;
++#else
++    return (int)_InterlockedCompareExchange((volatile long *)pi, 0, 0);
++#endif
++}
++
++static FLUID_INLINE void
++_fluid_atomic_int_set(fluid_atomic_int_t *pi, int val)
++{
++    _InterlockedExchange((volatile long *)pi, (long)val);
++}
++
++static FLUID_INLINE bool
++_fluid_atomic_int_dec_and_test(fluid_atomic_int_t *pi)
++{
++    return _InterlockedDecrement((volatile long *)pi) == 0;
++}
++
++static FLUID_INLINE bool
++_fluid_atomic_int_compare_and_exchange(fluid_atomic_int_t *pi, int old, int _new)
++{
++    return _InterlockedCompareExchange((volatile long *)pi, (long)_new, (long)old) == (long)old;
++}
++
++static FLUID_INLINE int
++_fluid_atomic_int_add(fluid_atomic_int_t *pi, int add)
++{
++    return (int)_InterlockedExchangeAdd((volatile long *)pi, (long)add);
++}
++
++static FLUID_INLINE bool
++fluid_atomic_pointer_compare_and_exchange(void *pp, void *old, void *_new)
++{
++    return _InterlockedCompareExchangePointer((void * volatile *)pp, _new, old) == old;
++}
++
++static FLUID_INLINE void *
++fluid_atomic_pointer_get(void *pp)
++{
++#if defined(_M_IX86) || defined(_M_AMD64) || defined(_M_X64)
++    void *value = *(void * const volatile *)pp;
++    _ReadWriteBarrier();
++    return value;
++#else
++    return _InterlockedCompareExchangePointer((void * volatile *)pp, NULL, NULL);
++#endif
++}
++
++static FLUID_INLINE void
++fluid_atomic_pointer_set(void *pp, void *val)
++{
++    _InterlockedExchangePointer((void * volatile *)pp, val);
++}
++#else
++static FLUID_INLINE int
++_fluid_atomic_int_get(fluid_atomic_int_t *pi)
++{
++    return __atomic_load_n(pi, __ATOMIC_SEQ_CST);
++}
++
++static FLUID_INLINE void
++_fluid_atomic_int_set(fluid_atomic_int_t *pi, int val)
++{
++    __atomic_store_n(pi, val, __ATOMIC_SEQ_CST);
++}
++
++static FLUID_INLINE bool
++_fluid_atomic_int_dec_and_test(fluid_atomic_int_t *pi)
++{
++    return __atomic_sub_fetch(pi, 1, __ATOMIC_SEQ_CST) == 0;
++}
++
++static FLUID_INLINE bool
++_fluid_atomic_int_compare_and_exchange(fluid_atomic_int_t *pi, int old, int _new)
++{
++    return __atomic_compare_exchange_n(pi, &old, _new, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
++}
++
++static FLUID_INLINE int
++_fluid_atomic_int_add(fluid_atomic_int_t *pi, int add)
++{
++    return __atomic_fetch_add(pi, add, __ATOMIC_SEQ_CST);
++}
++
++static FLUID_INLINE bool
++fluid_atomic_pointer_compare_and_exchange(void *pp, void *old, void *_new)
++{
++    return __atomic_compare_exchange_n((void **)pp, &old, _new, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
++}
++
++static FLUID_INLINE void *
++fluid_atomic_pointer_get(void *pp)
++{
++    return __atomic_load_n((void **)pp, __ATOMIC_SEQ_CST);
++}
++
++static FLUID_INLINE void
++fluid_atomic_pointer_set(void *pp, void *val)
++{
++    __atomic_store_n((void **)pp, val, __ATOMIC_SEQ_CST);
++}
++#endif
++
++#define fluid_atomic_int_inc(_pi) fluid_atomic_int_add(_pi, 1)
++#define fluid_atomic_int_get(_pi) _fluid_atomic_int_get((fluid_atomic_int_t *)(_pi))
++#define fluid_atomic_int_set(_pi, _val) _fluid_atomic_int_set((fluid_atomic_int_t *)(_pi), _val)
++#define fluid_atomic_int_dec_and_test(_pi) _fluid_atomic_int_dec_and_test((fluid_atomic_int_t *)(_pi))
++#define fluid_atomic_int_compare_and_exchange(_pi, _old, _new) _fluid_atomic_int_compare_and_exchange((fluid_atomic_int_t *)(_pi), _old, _new)
++#define fluid_atomic_int_add(_pi, _add) _fluid_atomic_int_add((fluid_atomic_int_t *)(_pi), _add)
++#define fluid_atomic_int_exchange_and_add fluid_atomic_int_add
+ 
+ 
+ /* Threads */

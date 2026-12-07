@@ -433,7 +433,7 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
   - [x] In the app: rendered on a worker, the window going on, its progress
         shown and stoppable (`renderInto` already asks after each block):
         File > Export as audio…, the status bar showing how far it got with
-        a button that stops it, no file left when stopped; the call holds
+        a button that stops it before publication; the call holds
         the interface thread for 0.02 ms (ADR-0250)
   - [x] WAV in 16 and 24 bits, with TPDF dither from a fixed seed
         (`--no-dither` to leave it out), and 32-bit float: `--format`

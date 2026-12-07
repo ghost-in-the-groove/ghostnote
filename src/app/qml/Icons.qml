@@ -114,7 +114,7 @@ QtObject {
     readonly property string towards: "M8 5.5 L17.5 12 L8 18.5 Z"
 
     // Instruments, one 24 x 24 line silhouette per family.
-    readonly property string instrumentElectricGuitar: "M1.6 19.4 L9.4 11.6 L9.8 8.8 L16.2 2.4 Q18.4 5.4 21.6 7.8 L15.2 14.2 L12.4 14.6 L4.6 22.4 M9.4 11.6 L12.4 14.6 M6.8 14.2 L9.8 17.2 M4.2 16.8 L7.2 19.8 M11.4 7.2 L9.6 5.4 M14.0 4.6 L12.2 2.8 M16.8 12.6 L18.6 14.4 M19.4 10.0 L21.2 11.8"
+    readonly property string instrumentElectricGuitar: "M3.8 20 L8.5 14 Q8.2 12.8 8.9 11.8 L15.6 6 C17.8 3.4 21.4 6.6 18.9 9 Q17.5 10.1 16.2 9.5 L15.4 15.6 Q12.8 14.8 11.3 16.2 L6.6 22.2 M8.5 14 L11.3 16.2 M6.1 17 L9 19.2 M7.2 9.3 L7.5 9 M9.2 7.6 L9.5 7.3 M11.2 5.8 L11.5 5.6 M13.2 4.1 L13.5 3.8"
     readonly property string instrumentAcousticGuitar: "M12 12 Q9.5 9.8 7.6 11.6 Q6.2 13 5 14 Q3.5 16 5.2 18.2 L5.8 18.8 Q8 20.5 10 19 Q11 18 12.4 16.4 Q14.2 14.5 12 12 Z M12 12 L18 6 M17 4.5 L19.5 7 M8.4 13.8 A1.7 1.7 0 1 0 10.2 15.6 A1.7 1.7 0 1 0 8.4 13.8 M6.2 16.6 L7.4 17.8"
     readonly property string instrumentBass: "M11.4 12.6 L13.4 7.6 Q10.2 6.8 8.6 10.2 Q7 12.6 5 14.2 Q3.5 16.2 5 18.4 L5.8 19.2 Q8 20.6 10 18.8 Q11.5 17 13.6 15.2 Q14.8 13.8 11.4 12.6 Z M11.8 12.2 L18.8 5.2 L20.6 3.5 L20.8 6.8 L18 6 M7.8 14 L9 15.2 M9.2 15.6 L10.4 16.8"
     readonly property string instrumentUkulele: "M12 4.5 L12 10.5 M10.2 5 L13.8 5 M12 10.5 Q8.4 10.5 8.4 12.8 Q8.4 14 9.2 14.8 Q7.4 16.4 8.2 18.5 Q9 20.5 12 20.5 Q15 20.5 15.8 18.5 Q16.6 16.4 14.8 14.8 Q15.6 14 15.6 12.8 Q15.6 10.5 12 10.5 Z M10.5 14.2 A1.5 1.5 0 1 0 13.5 14.2 A1.5 1.5 0 1 0 10.5 14.2 M10.2 17.6 L13.8 17.6"

@@ -236,18 +236,6 @@
         <source>Find a command</source>
         <translation>Buscar un comando</translation>
     </message>
-    <message>
-        <source>Note effects</source>
-        <translation>Efectos de nota</translation>
-    </message>
-    <message>
-        <source>Song and tracks</source>
-        <translation>Canción y pistas</translation>
-    </message>
-    <message>
-        <source>Tuner</source>
-        <translation>Afinador</translation>
-    </message>
 </context>
 <context>
     <name>CommandPalette</name>

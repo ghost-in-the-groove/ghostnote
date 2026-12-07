@@ -65,7 +65,7 @@ ApplicationWindow {
     /// Wide enough for a panel at each side of the score. Narrower, opening
     /// one closes the one at the other side. Declared here, where its signal
     /// shares no bit of QML's mask with a frame signal (ADR-0265).
-    readonly property bool roomy: width >= 1040
+    readonly property bool roomy: width >= 1120
     /// The marks where the layout is adjusted (ADR-0152), over the pages of
     /// every song shown.
     property bool layoutMarks: false
@@ -653,6 +653,13 @@ ApplicationWindow {
         readonly property bool shown: open && window.hasScore
                                       && content.height - Theme.scoreRoom >= Theme.panelRow
                                       + Theme.ruler + 56
+
+        function toggle() {
+            const opening = !open;
+            open = opening;
+            if (opening && !shown)
+                toast.show(qsTr("Make the window taller to show the piano roll."));
+        }
     }
 
     // The lower panel's lanes (ADR-0265), kept with the window whether the
@@ -1410,14 +1417,8 @@ ApplicationWindow {
             document: score
             playback: audio
             hasScore: window.hasScore
-            songPaneShown: window.showSongPane
-            tunerShown: window.showTuner
-            paletteShown: palette.opened
-            onPaletteToggled: palette.opened = !palette.opened
             onOpenRequested: window.openScore()
             onSaveRequested: window.save()
-            onSongPaneToggled: window.showSongPane = !window.showSongPane
-            onTunerRequested: window.toggleTuner()
             onCommandsRequested: commandPalette.show("")
 
             /// Opens the menu named `name` (file, edit, view, layout, sound, help).
@@ -1936,13 +1937,7 @@ ApplicationWindow {
                         text: qsTr("Piano roll")
                         enabled: window.hasScore
                         chosen: lowerPanelState.shown
-                        onTriggered: {
-                            const opening = !lowerPanelState.open;
-                            lowerPanelState.open = opening;
-                            if (opening && !lowerPanelState.shown) {
-                                toast.show(qsTr("Make the window taller to show the piano roll."));
-                            }
-                        }
+                        onTriggered: lowerPanelState.toggle()
                     }
                     // The lower panel's view and lanes (ADR-0265).
                     AppMenu {
@@ -2600,7 +2595,8 @@ ApplicationWindow {
 
         WelcomePane {
             anchors.fill: parent
-            anchors.rightMargin: rightDock.width
+            anchors.leftMargin: leftPanelRail.visible ? leftPanelRail.width : 0
+            anchors.rightMargin: rightDock.width + rightPanelRail.width
             opacity: window.hasScore ? 0.0 : 1.0
             visible: opacity > 0
             recentScores: recent.scores
@@ -2618,6 +2614,31 @@ ApplicationWindow {
             }
         }
 
+        // The left edge strip: toggles panels that dock on the left.
+        PanelRail {
+            id: leftPanelRail
+
+            objectName: "leftPanelRail"
+            side: "left"
+            z: 2
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            visible: window.hasScore
+
+            IconButton {
+                objectName: "effectsRailButton"
+                implicitWidth: Theme.toolSmall
+                implicitHeight: Theme.toolSmall
+                padding: 4
+                iconPath: Icons.panelLeft
+                tip: qsTr("Note effects")
+                keys: KeyMap.labels["view.noteEffects"] ?? ""
+                checked: palette.opened
+                onClicked: palette.opened = !palette.opened
+            }
+        }
+
         // The note effects (ADR-0109): slides in from the left; the score
         // makes room for it.
         EffectsPalette {
@@ -2632,7 +2653,7 @@ ApplicationWindow {
 
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            anchors.left: parent.left
+            anchors.left: leftPanelRail.right
             width: shown ? fullWidth : 0
             visible: width > 0
             document: score
@@ -2754,9 +2775,10 @@ ApplicationWindow {
             }
             Component.onCompleted: held = panel
 
+            z: 1
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            anchors.right: parent.right
+            anchors.right: rightPanelRail.left
             width: Math.round(slid * (held === "tuner" ? tunerWidth : fullWidth))
             visible: width > 0
             clip: true
@@ -2801,6 +2823,56 @@ ApplicationWindow {
                 remember: window.rememberSettings
                 document: score
                 onCloseRequested: window.showTuner = false
+            }
+        }
+
+        // The right edge strip: panels that dock at the right edge at the top,
+        // and lower panel views at the bottom.
+        PanelRail {
+            id: rightPanelRail
+
+            objectName: "rightPanelRail"
+            side: "right"
+            z: 2
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.right: parent.right
+
+            IconButton {
+                objectName: "songPaneRailButton"
+                visible: window.hasScore
+                implicitWidth: Theme.toolSmall
+                implicitHeight: Theme.toolSmall
+                padding: 4
+                iconPath: Icons.panelRight
+                tip: qsTr("Song and tracks")
+                keys: KeyMap.labels["view.songAndTracks"] ?? ""
+                checked: window.showSongPane
+                onClicked: window.showSongPane = !window.showSongPane
+            }
+            IconButton {
+                objectName: "tunerRailButton"
+                implicitWidth: Theme.toolSmall
+                implicitHeight: Theme.toolSmall
+                padding: 4
+                iconPath: Icons.tuner
+                tip: qsTr("Tuner")
+                keys: KeyMap.labels["view.tuner"] ?? ""
+                checked: window.showTuner
+                onClicked: window.toggleTuner()
+            }
+
+            bottomTools: IconButton {
+                objectName: "pianoRollRailButton"
+                visible: window.hasScore
+                implicitWidth: Theme.toolSmall
+                implicitHeight: Theme.toolSmall
+                padding: 4
+                iconPath: Icons.panelBottom
+                tip: qsTr("Piano roll")
+                keys: KeyMap.labels["view.pianoRoll"] ?? ""
+                checked: lowerPanelState.shown
+                onClicked: lowerPanelState.toggle()
             }
         }
 

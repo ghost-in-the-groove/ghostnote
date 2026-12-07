@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The command bar across the top of the window, dark in every theme: the mark
 // and the menus, the file tools, the transport with its readings and the
-// practice controls, the command palette and the panels. Its lower edge is
-// the song string. In a narrow window the file tools go first, then the tempo
-// and the time, then the metronome and the count-in, and the measure last.
+// practice controls, and the command palette. Its lower edge is the song
+// string, while the workspace panels live on the left and right rails. In a
+// narrow window an independent greedy budget drops optional groups in priority
+// order while keeping high-frequency tools visible.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -18,17 +19,9 @@ Rectangle {
     property bool hasScore: false
     /// The menus: an AppMenuBar, placed beside the mark.
     property alias menus: menuSlot.data
-    /// Whether the song and tracks panel shows, the note effects palette and
-    /// the tuner.
-    property bool songPaneShown: false
-    property bool paletteShown: false
-    property bool tunerShown: false
 
     signal openRequested
     signal saveRequested
-    signal songPaneToggled
-    signal paletteToggled
-    signal tunerRequested
     /// The command palette's button (ADR-0135).
     signal commandsRequested
 
@@ -73,9 +66,7 @@ Rectangle {
     readonly property real wideSearchWidth: Math.ceil(10 + 16 + 6 + searchLabelMetrics.advanceWidth
                                                       + (commandKeys.length > 0
                                                          ? 6 + searchKeyMetrics.advanceWidth : 0) + 10)
-    readonly property real workspaceWidth: (hasScore ? 2 * (30 + 2) : 0) + 30 + 2
-    readonly property real panelsBaseWidth: compactSearchWidth + panels.spacing + 1 + panels.spacing
-                                            + workspaceWidth
+    readonly property real panelsBaseWidth: compactSearchWidth
 
     // What always shows, plus an independent greedy budget so optional readouts
     // and file tools stay visible as long as they fit individually.
@@ -414,56 +405,6 @@ Rectangle {
                                                                           ? Theme.nightWell : "transparent"
                     border.width: commandsButton.visualFocus ? 2 : root.showSearchLabel ? 1 : 0
                     border.color: commandsButton.visualFocus ? Theme.lilac : Theme.nightLine
-                }
-            }
-
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 1
-                height: 16
-                color: Theme.nightLine
-            }
-
-            Rectangle {
-                id: workspaceCapsule
-
-                anchors.verticalCenter: parent.verticalCenter
-                width: workspaceRow.implicitWidth + 2
-                height: Theme.control
-                radius: Theme.radiusSmall
-                color: Theme.nightWell
-                border.color: Theme.nightLine
-
-                Row {
-                    id: workspaceRow
-
-                    anchors.centerIn: parent
-                    spacing: 2
-
-                    BarTool {
-                        visible: root.hasScore
-                        iconPath: Icons.panelLeft
-                        tip: qsTr("Note effects")
-                        keys: KeyMap.labels["view.noteEffects"] ?? ""
-                        checked: root.paletteShown
-                        onClicked: root.paletteToggled()
-                    }
-                    BarTool {
-                        visible: root.hasScore
-                        iconPath: Icons.panelRight
-                        tip: qsTr("Song and tracks")
-                        keys: KeyMap.labels["view.songAndTracks"] ?? ""
-                        // Bound, not checkable: the panel also closes by itself.
-                        checked: root.songPaneShown
-                        onClicked: root.songPaneToggled()
-                    }
-                    BarTool {
-                        iconPath: Icons.tuner
-                        tip: qsTr("Tuner")
-                        keys: KeyMap.labels["view.tuner"] ?? ""
-                        checked: root.tunerShown
-                        onClicked: root.tunerRequested()
-                    }
                 }
             }
         }

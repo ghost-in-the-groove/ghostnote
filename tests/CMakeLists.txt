@@ -24,10 +24,15 @@ endfunction()
 ghostnote_add_unit_tests(core LIBRARIES ghostnote::core)
 target_compile_definitions(ghostnote_core_tests PRIVATE GHOSTNOTE_EXPECTED_VERSION="${PROJECT_VERSION}")
 
-add_executable(ghostnote_check_measure_faults core/check_measure_faults.cpp)
-target_link_libraries(ghostnote_check_measure_faults PRIVATE ghostnote::core)
-ghostnote_target_warnings(ghostnote_check_measure_faults)
-add_test(NAME core.measure_edits_are_atomic COMMAND ghostnote_check_measure_faults)
+# Skip global operator new/delete fault injection under ThreadSanitizer and
+# RealtimeSanitizer: check_measure_faults overrides global allocator symbols that
+# conflict with Clang's TSan runtime (kept enabled for dev, release, sanitize).
+if(NOT GHOSTNOTE_SANITIZE MATCHES "(^|,)(thread|realtime)(,|$)")
+  add_executable(ghostnote_check_measure_faults core/check_measure_faults.cpp)
+  target_link_libraries(ghostnote_check_measure_faults PRIVATE ghostnote::core)
+  ghostnote_target_warnings(ghostnote_check_measure_faults)
+  add_test(NAME core.measure_edits_are_atomic COMMAND ghostnote_check_measure_faults)
+endif()
 
 ghostnote_add_unit_tests(audio
   SOURCES audio/test_audio_export.cpp audio/test_block_timer.cpp audio/test_offline_renderer.cpp

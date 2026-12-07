@@ -3,6 +3,7 @@
 // view is still making is judged once it is made, not half-way.
 #include "../../src/app/src/accessible_controls.hpp"
 #include <QQmlComponent>
+#include <QQmlContext>
 #include <QQmlEngine>
 #include <QQmlIncubationController>
 #include <QQmlIncubator>
@@ -10,7 +11,9 @@
 #include <QQuickWindow>
 #include <QString>
 #include <QUrl>
+#include <QVariant>
 #include <catch2/catch_test_macros.hpp>
+#include <memory>
 
 namespace {
 
@@ -76,4 +79,47 @@ Item {
     CHECK(controls.problems().isEmpty());
     CHECK(incubator.isReady());
     CHECK(controls.controls() == 1);
+}
+
+TEST_CASE("Accessible controls: a cancelled row with an invalid context is skipped",
+          "[app][accessible]") {
+    QQmlEngine engine;
+    QQuickWindow window;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+import QtQuick
+Item {
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+}
+)",
+                      QUrl());
+    REQUIRE(component.isReady());
+    const auto makeButton = [&](QQmlContext* context, const QString& name) {
+        std::unique_ptr<QQuickItem> item(qobject_cast<QQuickItem*>(
+            component.createWithInitialProperties({{QStringLiteral("objectName"), name}}, context)));
+        REQUIRE(item != nullptr);
+        item->setParentItem(window.contentItem());
+        return item;
+    };
+
+    // A view can abandon the context of a reserved row before it takes its
+    // items out of the window. Their names may never have been bound.
+    auto rowContext = std::make_unique<QQmlContext>(engine.rootContext());
+    const auto cancelled = makeButton(rowContext.get(), QStringLiteral("cancelled"));
+    const auto unnamed = makeButton(engine.rootContext(), QStringLiteral("unnamed"));
+    rowContext.reset();
+    REQUIRE(cancelled->isVisible());
+    REQUIRE(qmlContext(cancelled.get()) != nullptr);
+    REQUIRE_FALSE(qmlContext(cancelled.get())->isValid());
+    REQUIRE(qmlContext(unnamed.get()) != nullptr);
+    REQUIRE(qmlContext(unnamed.get())->isValid());
+
+    ghostnote::app::AccessibleControls controls;
+    controls.walk(window.contentItem());
+    REQUIRE(controls.problems().size() == 1);
+    const QString& problem = controls.problems().front();
+    CAPTURE(problem);
+    CHECK(problem.contains(QStringLiteral(" unnamed")));
+    CHECK(problem.endsWith(QStringLiteral("lacks a name")));
 }

@@ -305,6 +305,11 @@ void AccessibleControls::visit(QQuickItem* item) {
 }
 
 void AccessibleControls::check(QQuickItem* control, const QObject* attached) {
+    // A view can abandon a delegate before taking its items out of the
+    // window. Its invalid context will never finish binding those controls.
+    if (const auto* context = qmlContext(control); context != nullptr && !context->isValid()) {
+        return;
+    }
     ++controls_;
     if (accessible(attached, &Type::ignored).toBool()) {
         return;

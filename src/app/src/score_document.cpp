@@ -690,9 +690,13 @@ void ScoreDocument::setTrack(int track) {
         track >= static_cast<int>(states_.song()->trackCount())) {
         return;
     }
+    const core::Caret before = session_.caret();
     track_ = track;
-    emit trackChanged();
     clampCaret();
+    emit trackChanged();
+    if (session_.caret() != before) {
+        emit caretChanged();
+    }
     relayout();
 }
 
@@ -1095,6 +1099,8 @@ void ScoreDocument::apply(const ScoreLayout& layout, bool edit, bool preview) {
     }
     reshaped_ = false;
     bool practiceMoved = false;
+    bool trackMoved = false;
+    bool viewMoved = false;
     if (!preview) {
         // Only a song just opened replaces the song: the layout of an edit
         // can come after edits that laid nothing out, and the song stays as
@@ -1134,11 +1140,11 @@ void ScoreDocument::apply(const ScoreLayout& layout, bool edit, bool preview) {
         }
         if (layout.track != track_) {
             track_ = layout.track;
-            emit trackChanged();
+            trackMoved = true;
         }
         if (layout.view != view_) {
             view_ = layout.view;
-            emit viewChanged();
+            viewMoved = true;
         }
     }
     pages_ = layout.pages;
@@ -1176,6 +1182,13 @@ void ScoreDocument::apply(const ScoreLayout& layout, bool edit, bool preview) {
     layoutIssueCount_ = layout.issueCount;
     const bool measuresMoved = layout.measureIssues != measureIssues_;
     measureIssues_ = layout.measureIssues;
+    clampCaret();
+    if (trackMoved) {
+        emit trackChanged();
+    }
+    if (viewMoved) {
+        emit viewChanged();
+    }
     emit layoutChanged();
     if (issuesMoved) {
         emit layoutIssuesChanged();
@@ -1183,7 +1196,6 @@ void ScoreDocument::apply(const ScoreLayout& layout, bool edit, bool preview) {
     if (measuresMoved) {
         emit measureIssuesChanged();
     }
-    clampCaret();
     placeCaretBox();
     if (status_ != Status::Ready) {
         status_ = Status::Ready;

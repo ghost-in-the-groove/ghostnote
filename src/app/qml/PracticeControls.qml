@@ -347,6 +347,7 @@ RowLayout {
 
                 GridLayout {
                     Layout.fillWidth: true
+                    visible: root.playback.trainer
                     columns: 2
                     columnSpacing: 8
                     rowSpacing: 6
@@ -401,6 +402,17 @@ RowLayout {
                     }
                 }
 
+                Label {
+                    Layout.fillWidth: true
+                    visible: !root.playback.trainer
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: Theme.fontSmall
+                    color: Theme.inkSoft
+                    text: qsTr("%1 % → %2 %, +%3 % every %n pass(es)", "", root.playback.trainerEvery)
+                              .arg(root.playback.trainerFrom)
+                              .arg(root.playback.trainerTo)
+                              .arg(root.playback.trainerStep)
+                }
                 Label {
                     objectName: "trainerStatus"
                     Layout.fillWidth: true

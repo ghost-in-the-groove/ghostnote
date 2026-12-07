@@ -216,11 +216,23 @@ Item {
             onClicked: root.document.setInputTuplet(on ? 0 : 3)
             onPressAndHold: tupletMenu.popup(tuplet, 0, tuplet.height + 6)
 
-            contentItem: MusicSymbol {
-                // The tuplet's number in the music font's tuplet digits.
-                symbol: String.fromCharCode(0xE880 + (tuplet.on ? root.document.inputTuplet : 3))
-                size: 30
-                color: tuplet.on ? Theme.accentInk : root.ink
+            contentItem: Item {
+                MusicSymbol {
+                    anchors.centerIn: parent
+                    // The tuplet's number in the music font's tuplet digits.
+                    symbol: String.fromCharCode(0xE880 + (tuplet.on ? root.document.inputTuplet : 3))
+                    size: 30
+                    color: tuplet.on ? Theme.accentInk : root.ink
+                }
+                Rectangle {
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.margins: 3
+                    width: 4
+                    height: 4
+                    radius: 2
+                    color: tuplet.on ? Theme.accentInk : Theme.inkSoft
+                }
             }
 
             TapHandler {
@@ -281,13 +293,25 @@ Item {
             onClicked: root.document.setCaretVoice(voice % 4 + 1)
             onPressAndHold: voiceMenu.popup(voiceTool, 0, voiceTool.height + 6)
 
-            contentItem: Label {
-                text: qsTr("V%1").arg(voiceTool.voice)
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                font.pixelSize: Theme.fontSmall
-                font.weight: Font.DemiBold
-                color: voiceTool.voice > 1 ? Theme.accentInk : root.ink
+            contentItem: Item {
+                Label {
+                    anchors.centerIn: parent
+                    text: qsTr("V%1").arg(voiceTool.voice)
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    font.pixelSize: Theme.fontSmall
+                    font.weight: Font.DemiBold
+                    color: voiceTool.voice > 1 ? Theme.accentInk : root.ink
+                }
+                Rectangle {
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.margins: 3
+                    width: 4
+                    height: 4
+                    radius: 2
+                    color: voiceTool.voice > 1 ? Theme.accentInk : Theme.inkSoft
+                }
             }
 
             TapHandler {

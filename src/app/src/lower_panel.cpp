@@ -356,10 +356,19 @@ QVariant LowerLanes::data(const QModelIndex& index, int role) const {
     switch (role) {
     case LaneRole:
         return lanes().at(index.row());
-    case NameRole: {
-        const std::array names{tr("Notes"), tr("Dynamics"), tr("Volume"), tr("Pan")};
-        return names.at(row);
-    }
+    case NameRole:
+        switch (row) {
+        case 0:
+            return tr("Notes");
+        case 1:
+            return tr("Dynamics");
+        case 2:
+            return tr("Volume");
+        case 3:
+            return tr("Pan");
+        default:
+            return {};
+        }
     case ShownRole:
         return lanes_.at(row).shown;
     case SizeRole:
@@ -372,11 +381,12 @@ QVariant LowerLanes::data(const QModelIndex& index, int role) const {
 }
 
 QHash<int, QByteArray> LowerLanes::roleNames() const {
-    return {{LaneRole, "lane"},
-            {NameRole, "name"},
-            {ShownRole, "shown"},
-            {SizeRole, "size"},
-            {SmallestRole, "smallest"}};
+    static const QHash<int, QByteArray> roles{{LaneRole, "lane"},
+                                              {NameRole, "name"},
+                                              {ShownRole, "shown"},
+                                              {SizeRole, "size"},
+                                              {SmallestRole, "smallest"}};
+    return roles;
 }
 
 QString LowerLanes::state() const {
@@ -412,8 +422,14 @@ void LowerLanes::setState(const QString& state) {
         read[at] = {.shown = words.at(1) == u"1",
                     .height = std::clamp(height, smallest(at), kTallest)};
     }
+    bool anyChanged = false;
     for (std::size_t index = 0; index < read.size(); ++index) {
-        set(index, read.at(index));
+        if (applyLane(index, read.at(index))) {
+            anyChanged = true;
+        }
+    }
+    if (anyChanged) {
+        emit changed();
     }
 }
 
@@ -464,15 +480,28 @@ void LowerLanes::resize(const QString& lane, int height) {
     set(at, {.shown = lanes_.at(at).shown, .height = std::clamp(height, smallest(at), kTallest)});
 }
 
-void LowerLanes::set(std::size_t index, Lane lane) {
+bool LowerLanes::applyLane(std::size_t index, Lane lane) {
     Lane& now = lanes_.at(index);
-    if (now.shown == lane.shown && now.height == lane.height) {
-        return;
+    QList<int> roles;
+    if (now.shown != lane.shown) {
+        roles.append(ShownRole);
+    }
+    if (now.height != lane.height) {
+        roles.append(SizeRole);
+    }
+    if (roles.isEmpty()) {
+        return false;
     }
     now = lane;
     const QModelIndex row = this->index(static_cast<int>(index));
-    emit dataChanged(row, row);
-    emit changed();
+    emit dataChanged(row, row, roles);
+    return true;
+}
+
+void LowerLanes::set(std::size_t index, Lane lane) {
+    if (applyLane(index, lane)) {
+        emit changed();
+    }
 }
 
 } // namespace ghostnote::app

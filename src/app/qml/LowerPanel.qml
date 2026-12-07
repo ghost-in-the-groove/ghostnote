@@ -55,7 +55,6 @@ Rectangle {
     Component.onCompleted: showCaret()
 
     color: Theme.bar
-    clip: true
 
     TimeAxis {
         id: timeAxis
@@ -89,9 +88,14 @@ Rectangle {
         Keys.onDownPressed: root.heightChosen(root.height - 16)
 
         Rectangle {
-            anchors.fill: parent
-            color: Theme.accent
-            visible: edge.activeFocus
+            anchors.centerIn: parent
+            width: 28
+            height: 2
+            radius: 1
+            color: edge.activeFocus ? Theme.accent : edgeHover.hovered ? Theme.inkSoft : Theme.faint
+        }
+        HoverHandler {
+            id: edgeHover
         }
         MouseArea {
             property real pressedAt: 0
@@ -147,9 +151,12 @@ Rectangle {
                 id: trackName
 
                 anchors.verticalCenter: parent.verticalCenter
-                text: root.document && root.document.caretTrack >= 0
-                      && root.document.caretTrack < root.document.trackNames.length
-                      ? root.document.trackNames[root.document.caretTrack] : ""
+                text: {
+                    const names = root.document ? root.document.trackNames : [];
+                    return root.document && root.document.caretTrack >= 0
+                           && root.document.caretTrack < names.length
+                           ? names[root.document.caretTrack] : "";
+                }
                 font.pixelSize: Theme.fontSmall
                 color: Theme.inkSoft
             }
@@ -186,9 +193,23 @@ Rectangle {
             IconButton {
                 id: lanesButton
 
+                readonly property bool hasHidden: root.lanes
+                                                  && root.lanes.shownLanes.length < 4
+
                 iconPath: Icons.lanes
                 tip: qsTr("Lanes")
                 onClicked: lanesMenu.popup(lanesButton, 0, lanesButton.height + 4)
+
+                Rectangle {
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 4
+                    width: 6
+                    height: 6
+                    radius: 3
+                    color: Theme.accent
+                    visible: lanesButton.hasHidden
+                }
             }
             IconButton {
                 iconPath: Icons.close

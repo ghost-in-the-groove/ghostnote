@@ -26,11 +26,10 @@ MenuItem {
     visible: shown
     implicitWidth: leftPadding + name.implicitWidth + rightPadding
                    + (keys.length > 0 ? keysLabel.implicitWidth + 28 : 0)
-                   + (subMenu ? 16 : 0)
     implicitHeight: visible ? 30 : 0
     Accessible.checked: chosen || checked
     leftPadding: 30
-    rightPadding: 12
+    rightPadding: subMenu ? 30 : 12
     topPadding: 0
     bottomPadding: 0
     spacing: 0

@@ -54,23 +54,24 @@ Rectangle {
     }
 
     // What always shows, and what comes back as the window has room for it:
-    // the measure, the metronome and the count-in, the time, the tempo, the
-    // file tools.
+    // the file tools (so Save/Undo/Redo stay reachable), then the measure, the
+    // metronome and the count-in, the time, and the tempo last.
     readonly property real needed: 10 + mark.width + 8 + menuSlot.implicitWidth + 16
                                    + (hasScore ? transportCore.implicitWidth + 12 + practice.coreWidth + 16
                                                : 0)
                                    + panels.implicitWidth + 8
     readonly property real spare: width - needed
     readonly property real wellEdge: 2
-    readonly property real withMeasure: measureCell.implicitWidth + wellEdge + 12
+    readonly property real fileRoom: files.implicitWidth + 12
+    readonly property real withFiles: fileRoom
+    readonly property real withMeasure: withFiles + measureCell.implicitWidth + wellEdge + 12
     readonly property real withToggles: withMeasure + practice.toggles
+    readonly property bool showFiles: spare >= withFiles
     readonly property bool showMeasure: spare >= withMeasure
     readonly property bool showToggles: spare >= withToggles
     readonly property bool showTime: spare >= withToggles + timeCell.implicitWidth + 1
     readonly property bool showTempo: spare >= withToggles + timeCell.implicitWidth
                                                + tempoCell.implicitWidth + 2
-    readonly property bool showFiles: spare >= withToggles + timeCell.implicitWidth
-                                               + tempoCell.implicitWidth + 2 + files.implicitWidth + 12
 
     implicitHeight: 48
     color: Theme.night

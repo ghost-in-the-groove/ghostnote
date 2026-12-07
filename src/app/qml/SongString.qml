@@ -244,7 +244,7 @@ Item {
 
         visible: root.enabled && (area.containsMouse || area.pressed)
         x: Math.max(4, Math.min(root.width - width - 4, area.mouseX - width / 2))
-        y: root.lineY + 12
+        y: root.lineY - height - 10
         width: hintLabel.implicitWidth + 14
         height: 22
         radius: Theme.radiusSmall

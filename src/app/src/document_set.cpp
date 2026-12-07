@@ -66,10 +66,11 @@ QVariant DocumentSet::data(const QModelIndex& index, int role) const {
 }
 
 QHash<int, QByteArray> DocumentSet::roleNames() const {
-    return {{DocumentRole, "document"},
-            {TitleRole, "title"},
-            {ModifiedRole, "modified"},
-            {BusyRole, "busy"}};
+    static const QHash<int, QByteArray> roles{{DocumentRole, "document"},
+                                              {TitleRole, "title"},
+                                              {ModifiedRole, "modified"},
+                                              {BusyRole, "busy"}};
+    return roles;
 }
 
 void DocumentSet::setCurrentIndex(int index) {

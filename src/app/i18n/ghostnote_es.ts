@@ -494,6 +494,10 @@
         <translation>Digitación: otra vez para el dedo siguiente</translation>
     </message>
     <message>
+        <source>Click a measure in the score to place the caret.</source>
+        <translation>Haz clic en un compás de la partitura para situar el cursor.</translation>
+    </message>
+    <message>
         <source>Plucking finger: again for the next one</source>
         <translation>Dedo que pulsa: otra vez para el siguiente</translation>
     </message>
@@ -1144,6 +1148,22 @@
         <translation>Tema oscuro</translation>
     </message>
     <message>
+        <source>Make the window taller to show the piano roll.</source>
+        <translation>Haz la ventana más alta para mostrar el piano roll.</translation>
+    </message>
+    <message>
+        <source>Piano roll lanes</source>
+        <translation>Pistas del piano roll</translation>
+    </message>
+    <message>
+        <source>Reset room before the beat</source>
+        <translation>Restablecer espacio antes del tiempo</translation>
+    </message>
+    <message>
+        <source>Reset measure spacing</source>
+        <translation>Restablecer espaciado del compás</translation>
+    </message>
+    <message>
         <source>Keyboard guide…</source>
         <translation>Guía de teclado…</translation>
     </message>
@@ -1336,6 +1356,10 @@
         <translation>Guardar como…</translation>
     </message>
     <message>
+        <source>Export</source>
+        <translation>Exportar</translation>
+    </message>
+    <message>
         <source>Export as PDF…</source>
         <translation>Exportar como PDF…</translation>
     </message>
@@ -1520,10 +1544,6 @@
         <translation>Piano roll</translation>
     </message>
     <message>
-        <source>Lower panel</source>
-        <translation>Panel inferior</translation>
-    </message>
-    <message>
         <source>The whole song</source>
         <translation>Toda la canción</translation>
     </message>
@@ -1564,20 +1584,12 @@
         <translation>Menos espacio antes del tiempo</translation>
     </message>
     <message>
-        <source>No room before the beat</source>
-        <translation>Sin espacio antes del tiempo</translation>
-    </message>
-    <message>
         <source>Looser measure</source>
         <translation>Compás más holgado</translation>
     </message>
     <message>
         <source>Tighter measure</source>
         <translation>Compás más apretado</translation>
-    </message>
-    <message>
-        <source>Measure spaced as the others</source>
-        <translation>Compás espaciado como los demás</translation>
     </message>
     <message>
         <source>Start a system here</source>
@@ -1698,6 +1710,10 @@
     <message>
         <source>Remove the sound change here</source>
         <translation>Quitar el cambio de sonido de aquí</translation>
+    </message>
+    <message>
+        <source>Soundbank</source>
+        <translation>Banco de sonido</translation>
     </message>
     <message>
         <source>Opening the SoundFont…</source>
@@ -1839,10 +1855,6 @@
         <translation>La clave de este pentagrama desde este compás</translation>
     </message>
     <message>
-        <source>Repeat</source>
-        <translation>Repetición</translation>
-    </message>
-    <message>
         <source>None</source>
         <translation>Ninguna</translation>
     </message>
@@ -1903,6 +1915,10 @@
         <translation>Acelerar o frenar hasta el siguiente cambio de tempo</translation>
     </message>
     <message>
+        <source>Repeat barlines</source>
+        <translation>Barras de repetición</translation>
+    </message>
+    <message>
         <source>Swing</source>
         <translation>Swing</translation>
     </message>
@@ -1949,10 +1965,6 @@
     <message>
         <source>Intro, Verse, Chorus…</source>
         <translation>Intro, estrofa, estribillo…</translation>
-    </message>
-    <message>
-        <source>Signs and jumps</source>
-        <translation>Señales y saltos</translation>
     </message>
     <message>
         <source>Segno</source>
@@ -2023,10 +2035,6 @@
         <translation>al Doble Coda</translation>
     </message>
     <message>
-        <source>Repeats</source>
-        <translation>Repeticiones</translation>
-    </message>
-    <message>
         <source>Start</source>
         <translation>Inicio</translation>
     </message>
@@ -2041,6 +2049,22 @@
     <message>
         <source>%1 times</source>
         <translation>%1 veces</translation>
+    </message>
+    <message>
+        <source>Clef and tuning</source>
+        <translation>Clave y afinación</translation>
+    </message>
+    <message>
+        <source>Signs, jumps and swing</source>
+        <translation>Señales, saltos y swing</translation>
+    </message>
+    <message>
+        <source>Measure repeat</source>
+        <translation>Repetición de compás</translation>
+    </message>
+    <message>
+        <source>Endings and barline</source>
+        <translation>Casillas y barra</translation>
     </message>
     <message>
         <source>Endings</source>
@@ -2332,6 +2356,13 @@
     <message>
         <source>How many times the loop plays at a speed before the next</source>
         <translation>Cuántas veces suena el bucle a una velocidad antes de la siguiente</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 % → %2 %, +%3 % every %n pass(es)</source>
+        <translation>
+            <numerusform>%1 % → %2 %, +%3 % cada %n vuelta</numerusform>
+            <numerusform>%1 % → %2 %, +%3 % cada %n vueltas</numerusform>
+        </translation>
     </message>
     <message>
         <source>Mark an A-B loop to start</source>
@@ -3148,6 +3179,14 @@
     <message>
         <source>Recent</source>
         <translation>Recientes</translation>
+    </message>
+    <message>
+        <source>Clear recent scores</source>
+        <translation>Vaciar partituras recientes</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Vaciar</translation>
     </message>
     <message>
         <source>The scores you open show here, the latest first, to pick up where you left them.</source>

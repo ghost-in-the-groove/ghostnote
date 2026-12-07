@@ -18,6 +18,8 @@ ToolButton {
     property string keys
     /// On the command bar, which is dark in every theme.
     property bool nightBar: false
+    /// Tints the icon with dangerInk on hover for destructive actions.
+    property bool danger: false
 
     readonly property color ink: nightBar ? Theme.pearl : Theme.ink
     readonly property color lit: nightBar ? Theme.lilac : Theme.accentInk
@@ -43,13 +45,14 @@ ToolButton {
                                                         : root.hovered ? (root.nightBar ? Theme.nightHover
                                                                                         : Theme.hover)
                                                                        : "transparent"
-        border.width: root.visualFocus ? 2 : 0
-        border.color: root.lit
+        border.width: root.visualFocus ? 2 : root.checked ? 1 : 0
+        border.color: root.visualFocus ? root.lit : Qt.alpha(root.lit, 0.55)
     }
 
     contentItem: Icon {
         path: root.iconPath
-        color: root.checked ? root.lit : root.ink
+        color: root.danger && root.hovered && root.enabled ? Theme.dangerInk
+               : root.checked ? root.lit : root.ink
         opacity: root.enabled ? 1.0 : 0.38
     }
 

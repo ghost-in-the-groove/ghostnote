@@ -406,6 +406,56 @@ TEST_CASE("Player: after a seek, the position never reads from before it", "[aud
     CHECK(stale == 0);
 }
 
+TEST_CASE("Player: prepared handovers, mix updates and trainer loops with a live audio thread",
+          "[audio][player][handover]") {
+    const Song a = song(8, 60);
+    const Song b = song(8, 64);
+    const Sequence sa(a);
+    const Sequence sb(b);
+    const Sequence half(a, {.speed = 0.5});
+    Player player(kRate, 256);
+    player.load(a, sa);
+    player.setLoop(0.2, 0.5);
+    player.play();
+
+    std::atomic<bool> done{false};
+    std::thread audio([&] {
+        std::vector<float> left(256);
+        std::vector<float> right(256);
+        while (!done.load(std::memory_order_acquire)) {
+            player.render(left, right);
+        }
+    });
+
+    const std::vector<TrackMix> muted{TrackMix{.mute = true}, TrackMix{}};
+    const std::vector<TrackMix> normal{TrackMix{}, TrackMix{}};
+    for (int i = 0; i < 60; ++i) {
+        auto prepare = player.preparer();
+        std::optional<ghostnote::audio::PreparedSong> prepared;
+        std::thread worker([&] {
+            prepared.emplace(
+                prepare(i % 2 == 0 ? b : a, i % 3 == 0 ? half : (i % 2 == 0 ? sb : sa)));
+        });
+        worker.join();
+        REQUIRE(prepared.has_value());
+        if (i % 4 == 0) {
+            CHECK(player.publishAtLoop(std::move(*prepared), 0.2, 0.5));
+            static_cast<void>(player.atLoop());
+            static_cast<void>(player.loopPasses());
+        } else {
+            CHECK(player.publish(std::move(*prepared)));
+        }
+        player.updateMix(i % 2 == 0 ? muted : normal);
+        player.updateMix(i % 2 == 0 ? b : a);
+        player.tidy();
+    }
+    static_cast<void>(player.dropAtLoop());
+    done.store(true, std::memory_order_release);
+    audio.join();
+    player.tidy();
+    CHECK(player.position() <= player.duration());
+}
+
 // The metronome (ADR-0024) plays live as offline. The mix applies to the
 // song's tracks only: muting them all leaves the clicks.
 TEST_CASE("Player: plays the metronome, which the track mix leaves alone",

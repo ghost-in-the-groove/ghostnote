@@ -21,6 +21,14 @@ set(GHOSTNOTE_SANITIZE "" CACHE STRING "Sanitizers for Ghostnote's own code with
 if(GHOSTNOTE_SANITIZE AND MSVC)
   message(FATAL_ERROR "GHOSTNOTE_SANITIZE needs GCC or Clang (Linux or macOS)")
 endif()
+if(GHOSTNOTE_SANITIZE MATCHES "(^|,)realtime(,|$)")
+  if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "RealtimeSanitizer (GHOSTNOTE_SANITIZE=realtime) needs Clang 20 or later")
+  endif()
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 20)
+    message(FATAL_ERROR "RealtimeSanitizer (GHOSTNOTE_SANITIZE=realtime) needs Clang 20 or later (found ${CMAKE_CXX_COMPILER_VERSION})")
+  endif()
+endif()
 
 # A compiler cache such as ccache (CI sets one) can only reuse MSVC objects that
 # carry their debug information (/Z7), not the ones that share a .pdb (/Zi).

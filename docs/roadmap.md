@@ -123,6 +123,8 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
       dead note, harmonics, vibrato, ties) as data
 - [x] Measure validation (voice fills its measure), rests auto-fill
 - [x] Command pattern with undo/redo
+  - [x] Undoing a meter edit and its relocated automation keeps the song and
+        history in step under allocation failure (ADR-0191)
 - [x] Native format v1 (zip container + JSON), round-trip tests
 - [x] `ghostnote-cli new`, `ghostnote-cli dump --json` (model snapshot used by later tests)
 
@@ -537,6 +539,10 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
       (ADR-0107)
 - [x] Unsaved changes kept through a crash: a copy written a few seconds after
       each change, offered back at the next start (ADR-0106)
+  - [x] Recovery claims survive tab changes, a failed recovery stays on offer,
+        and Save As updates the source of an already copied revision.
+  - [x] The previous recovery generation survives interrupted publication
+        and can be found on restart (ADR-0106).
 - [x] Saving and PDF export on workers: the window goes on while they are
       written, and edits made meanwhile stay unsaved (ADR-0107)
 - [ ] Saving and PDF export checked at their edges: two saves asked one after
@@ -1182,10 +1188,10 @@ packages never need the lab, and the lab never needs an agent.
         (ADR-0234): a rise beyond a margin fails with the functions that
         rose, the file is raised with `--record`, and the commit that raises
         it says why
-- [ ] The audio thread checked, not only promised (`CONTRIBUTING.md`, rule
+- [x] The audio thread checked, not only promised (`CONTRIBUTING.md`, rule
       3), and the threads checked for data races, before the first effect of
       Milestone 8 (LAB-12, LAB-15)
-  - [ ] `Player::render`, which the device's callback calls, run by a test
+  - [x] `Player::render`, which the device's callback calls, run by a test
         with no device under RealtimeSanitizer (Clang 20 or later), with all
         it calls, FluidSynth and the sampler included: an allocation, a lock
         or a system call there fails the test
@@ -1194,7 +1200,7 @@ packages never need the lab, and the lab never needs an agent.
         rate and block size the device gave; counted in slots kept
         beforehand and read off the audio thread, printed by `ghostnote-cli
         play` and the app, read by `usage.py`
-  - [ ] The tests without a window under ThreadSanitizer, in the same job,
+  - [x] The tests without a window under ThreadSanitizer, in the same job,
         which needs Clang as RealtimeSanitizer does: the worker pool, the
         layouts and renders it runs, the sample ring and a new player handed
         to the audio thread. The app's tests stay out while Qt is not

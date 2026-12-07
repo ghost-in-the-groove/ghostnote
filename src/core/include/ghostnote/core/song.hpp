@@ -629,6 +629,10 @@ public:
 
 private:
     friend class RemoveMeasures;
+    friend class SetMixChanges;
+
+    // Share validation with the setter; the edit gets the old list by swap.
+    void swapMixChanges(std::size_t index, std::vector<MixChange>& changes);
 
     // The command supplies one slot per removed header, so those values can
     // move into history once there is nothing left to allocate.

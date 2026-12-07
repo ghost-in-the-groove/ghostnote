@@ -1,0 +1,420 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Real-time audio thread safety for Player::render() across every sound engine
+// (built-in synthesizer, FluidSynth, and SFZ sampler; LAB-12).
+#include <ghostnote/audio/player.hpp>
+#include <ghostnote/audio/sample_rate.hpp>
+#include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/audio/sfz_bank.hpp>
+#include <ghostnote/audio/sound_bank.hpp>
+#include <ghostnote/audio/sound_font.hpp>
+#include <ghostnote/audio/tone_generator.hpp>
+#include <ghostnote/audio/wav_writer.hpp>
+#include <ghostnote/core/effects.hpp>
+#include <ghostnote/core/song.hpp>
+
+#include "../temporary_path.hpp"
+#include "test_soundfont.hpp"
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <numbers>
+#include <span>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
+#include <vector>
+
+#if defined(__has_feature)
+#if __has_feature(realtime_sanitizer)
+#define GHOSTNOTE_HAS_RTSAN 1
+#else
+#define GHOSTNOTE_HAS_RTSAN 0
+#endif
+#else
+#define GHOSTNOTE_HAS_RTSAN 0
+#endif
+
+#if GHOSTNOTE_HAS_RTSAN
+#include <sanitizer/rtsan_interface.h>
+#define GHOSTNOTE_NONBLOCKING [[clang::nonblocking]]
+#else
+#define GHOSTNOTE_NONBLOCKING
+#endif
+
+namespace {
+
+using ghostnote::audio::kDefaultSampleRate;
+using ghostnote::audio::peakLevel;
+using ghostnote::audio::Player;
+using ghostnote::audio::Sequence;
+using ghostnote::audio::SfzBank;
+using ghostnote::audio::SoundFont;
+using ghostnote::audio::test::defaultTestPresets;
+using ghostnote::audio::test::writeTestSoundFont;
+using ghostnote::core::Beat;
+using ghostnote::core::BendCurve;
+using ghostnote::core::Duration;
+using ghostnote::core::Fraction;
+using ghostnote::core::Harmonic;
+using ghostnote::core::HarmonicKind;
+using ghostnote::core::Instrument;
+using ghostnote::core::InstrumentKind;
+using ghostnote::core::MixParameter;
+using ghostnote::core::Note;
+using ghostnote::core::NoteEffects;
+using ghostnote::core::NoteValue;
+using ghostnote::core::Pitch;
+using ghostnote::core::Song;
+using ghostnote::core::Staff;
+using ghostnote::core::Track;
+using ghostnote::core::TrackMix;
+using ghostnote::testing::RemovedAfter;
+using ghostnote::testing::temporaryPath;
+
+constexpr double kRate = kDefaultSampleRate;
+constexpr std::size_t kMaxBlockFrames = 256;
+
+// Enters Clang's RealtimeSanitizer real-time context only around
+// Player::render() so test setup, Catch2 assertions, and cleanup remain outside.
+void renderRealtime(Player& player, std::span<float> left,
+                    std::span<float> right) noexcept GHOSTNOTE_NONBLOCKING {
+    player.render(left, right);
+}
+
+// Renders `frames` frames in chunks of `blockFrames` using preallocated buffers
+// and returns the peak output level observed across both channels.
+float renderBlocksRealtime(Player& player, std::span<float> leftScratch,
+                           std::span<float> rightScratch, std::size_t totalFrames,
+                           std::size_t blockFrames) noexcept {
+    float peak = 0.0f;
+    for (std::size_t done = 0; done < totalFrames;) {
+        const std::size_t n = std::min(blockFrames, totalFrames - done);
+        const std::span<float> left = leftScratch.first(n);
+        const std::span<float> right = rightScratch.first(n);
+        renderRealtime(player, left, right);
+        peak = std::max({peak, peakLevel(left), peakLevel(right)});
+        done += n;
+    }
+    return peak;
+}
+
+Beat noteBeat(NoteValue value, std::vector<int> keys, NoteEffects effects = {}) {
+    Beat result{.duration = Duration(value)};
+    for (const int key : keys) {
+        result.notes.push_back(Note{.pitch = Pitch::fromMidi(key), .effects = effects});
+    }
+    return result;
+}
+
+Song builtinSong() {
+    Song song;
+    song.addTrack(
+        Track("Piano", Instrument{.kind = InstrumentKind::Keyboard, .midiProgram = 0}, {Staff{}}));
+    song.addTrack(
+        Track("Guitar", Instrument{.kind = InstrumentKind::Fretted, .midiProgram = 25}, {Staff{}}));
+    song.addTrack(
+        Track("Lead", Instrument{.kind = InstrumentKind::Fretted, .midiProgram = 29}, {Staff{}}));
+    song.addTrack(
+        Track("Bass", Instrument{.kind = InstrumentKind::Fretted, .midiProgram = 33}, {Staff{}}));
+    song.addTrack(Track("Drums", Instrument{.kind = InstrumentKind::Percussion, .midiProgram = 0},
+                        {Staff{}}));
+    song.appendMeasures(4);
+
+    NoteEffects bend;
+    bend.bend = BendCurve({{.position = 0, .cents = 0}, {.position = 5, .cents = 200}});
+    NoteEffects palmMute;
+    palmMute.palmMute = true;
+    NoteEffects dead;
+    dead.deadNote = true;
+    NoteEffects harmonic;
+    harmonic.harmonic = Harmonic{.kind = HarmonicKind::Artificial, .fretTenths = 120};
+    NoteEffects legato;
+    legato.legatoFromPrevious = true;
+
+    for (std::size_t m = 0; m < 4; ++m) {
+        song.track(0).staff(0).measure(m).voices[0].beats = {
+            noteBeat(NoteValue::Half, {60, 64, 67}),
+            noteBeat(NoteValue::Half, {62, 65, 69}),
+        };
+        song.track(1).staff(0).measure(m).voices[0].beats = {
+            noteBeat(NoteValue::Quarter, {52, 59, 64}, bend),
+            noteBeat(NoteValue::Quarter, {55}, palmMute),
+            noteBeat(NoteValue::Quarter, {57}, legato),
+            noteBeat(NoteValue::Quarter, {59}, m % 2 == 0 ? dead : harmonic),
+        };
+        song.track(2).staff(0).measure(m).voices[0].beats = {
+            noteBeat(NoteValue::Half, {45, 52}, bend),
+            noteBeat(NoteValue::Half, {48, 55}),
+        };
+        song.track(3).staff(0).measure(m).voices[0].beats = {
+            noteBeat(NoteValue::Whole, {36}),
+        };
+        song.track(4).staff(0).measure(m).voices[0].beats = {
+            noteBeat(NoteValue::Quarter, {36, 42}),
+            noteBeat(NoteValue::Quarter, {38, 46}),
+            noteBeat(NoteValue::Quarter, {36, 42}),
+            noteBeat(NoteValue::Quarter, {38, 49}),
+        };
+    }
+
+    song.setMixChanges(
+        0,
+        {{.measure = 0, .offset = Fraction(1, 2), .parameter = MixParameter::Program, .value = 16},
+         {.measure = 1, .offset = Fraction(0), .parameter = MixParameter::Program, .value = 48},
+         {.measure = 0,
+          .offset = Fraction(0),
+          .parameter = MixParameter::Volume,
+          .value = 0.5,
+          .gradual = true},
+         {.measure = 2, .offset = Fraction(0), .parameter = MixParameter::Volume, .value = 0.9},
+         {.measure = 1,
+          .offset = Fraction(0),
+          .parameter = MixParameter::Pan,
+          .value = -0.6,
+          .gradual = true},
+         {.measure = 3, .offset = Fraction(0), .parameter = MixParameter::Pan, .value = 0.6}});
+    return song;
+}
+
+Song soundFontSong() {
+    Song song;
+    song.addTrack(
+        Track("Guitar", Instrument{.kind = InstrumentKind::Fretted, .midiProgram = 25}, {Staff{}}));
+    song.addTrack(
+        Track("Bass", Instrument{.kind = InstrumentKind::Fretted, .midiProgram = 33}, {Staff{}}));
+    song.addTrack(Track("Drums", Instrument{.kind = InstrumentKind::Percussion, .midiProgram = 0},
+                        {Staff{}}));
+    song.appendMeasures(3);
+
+    NoteEffects bend;
+    bend.bend = BendCurve({{.position = 0, .cents = 0}, {.position = 5, .cents = 200}});
+    NoteEffects palmMute;
+    palmMute.palmMute = true;
+    NoteEffects dead;
+    dead.deadNote = true;
+    NoteEffects harmonic;
+    harmonic.harmonic = Harmonic{.kind = HarmonicKind::Artificial, .fretTenths = 120};
+
+    for (std::size_t m = 0; m < 3; ++m) {
+        song.track(0).staff(0).measure(m).voices[0].beats = {
+            noteBeat(NoteValue::Quarter, {57, 64}, bend),
+            noteBeat(NoteValue::Quarter, {57}, palmMute),
+            noteBeat(NoteValue::Quarter, {57}, dead),
+            noteBeat(NoteValue::Quarter, {57}, harmonic),
+        };
+        song.track(1).staff(0).measure(m).voices[0].beats = {
+            noteBeat(NoteValue::Half, {45}),
+            noteBeat(NoteValue::Half, {40}),
+        };
+        song.track(2).staff(0).measure(m).voices[0].beats = {
+            noteBeat(NoteValue::Quarter, {36}),
+            noteBeat(NoteValue::Quarter, {38}),
+            noteBeat(NoteValue::Quarter, {42}),
+            noteBeat(NoteValue::Quarter, {49}),
+        };
+    }
+
+    song.setMixChanges(
+        0,
+        {{.measure = 1, .offset = Fraction(0), .parameter = MixParameter::Program, .value = 0},
+         {.measure = 0,
+          .offset = Fraction(0),
+          .parameter = MixParameter::Volume,
+          .value = 0.7,
+          .gradual = true},
+         {.measure = 2, .offset = Fraction(0), .parameter = MixParameter::Volume, .value = 1.0}});
+    return song;
+}
+
+Song sfzSong() {
+    Song song;
+    song.addTrack(
+        Track("Guitar", Instrument{.kind = InstrumentKind::Fretted, .midiProgram = 25}, {Staff{}}));
+    song.addTrack(
+        Track("Lead", Instrument{.kind = InstrumentKind::Fretted, .midiProgram = 30}, {Staff{}}));
+    song.addTrack(Track("Drums", Instrument{.kind = InstrumentKind::Percussion, .midiProgram = 0},
+                        {Staff{}}));
+    song.appendMeasures(3);
+
+    NoteEffects bend;
+    bend.bend = BendCurve({{.position = 0, .cents = 0}, {.position = 5, .cents = 200}});
+    NoteEffects palmMute;
+    palmMute.palmMute = true;
+    NoteEffects dead;
+    dead.deadNote = true;
+    NoteEffects harmonic;
+    harmonic.harmonic = Harmonic{.kind = HarmonicKind::Artificial, .fretTenths = 120};
+    NoteEffects legato;
+    legato.legatoFromPrevious = true;
+
+    for (std::size_t m = 0; m < 3; ++m) {
+        song.track(0).staff(0).measure(m).voices[0].beats = {
+            noteBeat(NoteValue::Quarter, {57, 64}, bend),
+            noteBeat(NoteValue::Quarter, {59}, legato),
+            noteBeat(NoteValue::Quarter, {52}, palmMute),
+            noteBeat(NoteValue::Quarter, {55}, m % 2 == 0 ? dead : harmonic),
+        };
+        song.track(1).staff(0).measure(m).voices[0].beats = {
+            noteBeat(NoteValue::Half, {45, 52}, bend),
+            noteBeat(NoteValue::Half, {57}),
+        };
+        song.track(2).staff(0).measure(m).voices[0].beats = {
+            noteBeat(NoteValue::Quarter, {36}),
+            noteBeat(NoteValue::Quarter, {38}),
+            noteBeat(NoteValue::Quarter, {42}),
+            noteBeat(NoteValue::Quarter, {49}),
+        };
+    }
+
+    song.setMixChanges(
+        0, {{.measure = 1, .offset = Fraction(0), .parameter = MixParameter::Program, .value = 24},
+            {.measure = 0,
+             .offset = Fraction(0),
+             .parameter = MixParameter::Pan,
+             .value = -0.5,
+             .gradual = true},
+            {.measure = 2, .offset = Fraction(0), .parameter = MixParameter::Pan, .value = 0.5}});
+    return song;
+}
+
+void writeSineWav(const std::filesystem::path& path, double frequency, double seconds,
+                  std::uint32_t sampleRate) {
+    std::vector<float> samples(static_cast<std::size_t>(seconds * sampleRate));
+    for (std::size_t i = 0; i < samples.size(); ++i) {
+        samples[i] = static_cast<float>(0.5 * std::sin(2.0 * std::numbers::pi * frequency *
+                                                       static_cast<double>(i) / sampleRate));
+    }
+    REQUIRE(
+        ghostnote::audio::writeWavPcm16(path, samples, {.sampleRate = sampleRate, .channels = 1}));
+}
+
+void exercisePlayerPlayback(Player& player, const Song& song, const Sequence& sequence,
+                            const Sequence& trainerSequence) {
+    std::vector<float> left(1024, 0.0f);
+    std::vector<float> right(1024, 0.0f);
+    float peak = 0.0f;
+
+    // Idle render before playback starts.
+    static_cast<void>(renderBlocksRealtime(player, left, right, 512, 128));
+
+    // Count-in (2.0 s at 120 BPM) followed by measure 0 (chords, bends, touches,
+    // program change, drums, and metronome).
+    player.play(sequence.countInAt(0.0));
+    peak = std::max(peak, renderBlocksRealtime(player, left, right, 96000, 256));
+    peak = std::max(peak, renderBlocksRealtime(player, left, right, 96000, 512));
+
+    // Mute and unmute a track to exercise silence settling and held-note chase.
+    Song muted = song;
+    muted.track(0).setMix(TrackMix{.mute = true});
+    player.updateMix(muted);
+    peak = std::max(peak, renderBlocksRealtime(player, left, right, 9600, 256));
+    player.updateMix(song);
+    peak = std::max(peak, renderBlocksRealtime(player, left, right, 14400, 512));
+
+    // Seek into measure 1, then render a block larger than maxBlockFrames_.
+    player.seek(2.0);
+    peak = std::max(peak, renderBlocksRealtime(player, left, right, 48000, 1024));
+    peak = std::max(peak, renderBlocksRealtime(player, left, right, 48000, 512));
+
+    // Loop playback and trainer handover across a loop boundary.
+    player.setLoop(1.0, 1.5);
+    player.seek(1.4);
+    REQUIRE(player.publishAtLoop(player.preparer()(song, trainerSequence), 1.0, 2.0));
+    peak = std::max(peak, renderBlocksRealtime(player, left, right, 12000, 256));
+    player.tidy();
+
+    // Clear the loop and publish a replacement song while playing.
+    player.setLoop(0.0, 0.0);
+    REQUIRE(player.publish(player.preparer()(song, sequence)));
+    peak = std::max(peak, renderBlocksRealtime(player, left, right, 4096, 256));
+    player.tidy();
+
+    // Pause, ring out, and reach idle silence.
+    player.pause();
+    static_cast<void>(renderBlocksRealtime(player, left, right, 48000, 512));
+
+    // Play through the end of the song to auto-stop.
+    player.seek(std::max(0.0, player.duration() - 0.1));
+    player.play();
+    static_cast<void>(renderBlocksRealtime(player, left, right, 16384, 512));
+    CHECK_FALSE(player.isPlaying());
+    CHECK(peak > 0.01f);
+}
+
+} // namespace
+
+TEST_CASE("Player realtime: built-in synthesizer renders without allocations or locks",
+          "[audio][realtime][player]") {
+    const Song song = builtinSong();
+    const Sequence sequence(song, {.metronome = true});
+    const Sequence trainerSequence(song, {.speed = 0.75, .metronome = true});
+    Player player(kRate, kMaxBlockFrames);
+    player.load(song, sequence);
+
+    exercisePlayerPlayback(player, song, sequence, trainerSequence);
+}
+
+TEST_CASE("Player realtime: FluidSynth renders without allocations or locks",
+          "[audio][realtime][player][soundfont]") {
+    const std::filesystem::path sf2Path = temporaryPath("ghostnote-realtime-test.sf2");
+    const RemovedAfter cleanup(sf2Path);
+    writeTestSoundFont(sf2Path, defaultTestPresets());
+    const auto opened = SoundFont::open(sf2Path);
+    REQUIRE(opened.has_value());
+    REQUIRE((*opened)->soundName(Instrument{.kind = InstrumentKind::Fretted, .midiProgram = 25}) ==
+            "Test Guitar");
+
+    const Song song = soundFontSong();
+    const Sequence sequence(song, {.metronome = true});
+    const Sequence trainerSequence(song, {.speed = 0.75, .metronome = true});
+    Player player(kRate, kMaxBlockFrames);
+    player.setSoundBank(*opened);
+    player.load(song, sequence);
+
+    exercisePlayerPlayback(player, song, sequence, trainerSequence);
+}
+
+TEST_CASE("Player realtime: SFZ sampler renders without allocations or locks",
+          "[audio][realtime][player][sfz]") {
+    const std::filesystem::path folder = temporaryPath("ghostnote-realtime-sfz");
+    const RemovedAfter cleanup(folder);
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    writeSineWav(folder / "a3.wav", 220.0, 0.25, static_cast<std::uint32_t>(kRate));
+    {
+        std::ofstream out(folder / "instrument.sfz", std::ios::binary);
+        out << "<global> sw_lokey=24 sw_hikey=27 sw_default=24\n"
+               "<group> sw_last=24 sw_label=Sustain\n"
+               "<region> sample=a3.wav pitch_keycenter=57 lokey=40 hikey=80 "
+               "loop_mode=loop_continuous loop_start=1000 loop_end=10000 seq_length=2 "
+               "seq_position=1 ampeg_release=0.05\n"
+               "<region> sample=*sine pitch_keycenter=69 lokey=40 hikey=80 seq_length=2 "
+               "seq_position=2 ampeg_release=0.05\n"
+               "<region> sample=*sine trigger=legato lokey=40 hikey=80 ampeg_release=0.05\n"
+               "<region> sample=*sine trigger=release lokey=40 hikey=80 ampeg_release=0.02\n"
+               "<group> sw_last=25 sw_label=Palm Mute\n"
+               "<region> sample=*sine lokey=40 hikey=80 ampeg_release=0.04\n"
+               "<group> sw_last=26 sw_label=Dead notes\n"
+               "<region> sample=*sine lokey=40 hikey=80 ampeg_release=0.02\n"
+               "<group> sw_last=27 sw_label=Harmonics\n"
+               "<region> sample=*sine lokey=40 hikey=80 ampeg_release=0.08\n";
+    }
+    const auto bank = SfzBank::open(folder / "instrument.sfz");
+    REQUIRE(bank.has_value());
+
+    const Song song = sfzSong();
+    const Sequence sequence(song, {.metronome = true});
+    const Sequence trainerSequence(song, {.speed = 0.75, .metronome = true});
+    Player player(kRate, kMaxBlockFrames);
+    player.setSoundBank(*bank);
+    player.load(song, sequence);
+
+    exercisePlayerPlayback(player, song, sequence, trainerSequence);
+}

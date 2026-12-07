@@ -123,3 +123,6 @@ sets or removes one (ADR-0003).
 - A gradual change moves linearly in time when played and linearly in the
   score's time when exported to MIDI; they part only where the tempo changes
   during the ramp.
+- A meter edit that moves mix changes swaps the validated lists with its undo
+  step. Reverting the mix after restoring the measure headers needs no new
+  list allocation.

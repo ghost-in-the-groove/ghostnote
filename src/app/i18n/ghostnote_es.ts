@@ -8,6 +8,10 @@
         <translation>No se pudieron listar los dispositivos de audio: %1</translation>
     </message>
     <message>
+        <source>The audio output was disconnected.</source>
+        <translation>La salida de audio se ha desconectado.</translation>
+    </message>
+    <message>
         <source>Audio device unavailable: %1</source>
         <translation>Dispositivo de audio no disponible: %1</translation>
     </message>
@@ -2933,6 +2937,10 @@
     <message>
         <source>Chromatic</source>
         <translation>Cromático</translation>
+    </message>
+    <message>
+        <source>The audio input was disconnected.</source>
+        <translation>La entrada de audio se ha desconectado.</translation>
     </message>
     <message>
         <source>The audio input&apos;s sample rate is too low for the tuner.</source>

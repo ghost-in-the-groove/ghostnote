@@ -24,19 +24,30 @@ struct InputDeviceInfo {
 /// Call from the main thread.
 [[nodiscard]] std::vector<InputDeviceInfo> listInputDevices();
 
+/// The input sampled by the tuner. Device operations stay on the control thread.
+class MicrophoneSource {
+public:
+    virtual ~MicrophoneSource() = default;
+    [[nodiscard]] virtual bool isOpen() const noexcept = 0;
+    [[nodiscard]] virtual std::string deviceDescription() const = 0;
+    [[nodiscard]] virtual double sampleRate() const = 0;
+    virtual std::size_t read(std::span<float> out) noexcept = 0;
+    virtual float takePeak() noexcept = 0;
+};
+
 /// Listens to the default input device. Its callback queues the samples of
 /// the loudest input channel in a lock-free ring, so it never allocates, locks
 /// or blocks; one other thread takes them with read().
 ///
 /// Independent of SystemAudio: listening never interrupts playback. Construct,
 /// open(), close() and destroy on the main thread.
-class MicrophoneInput {
+class MicrophoneInput final : public MicrophoneSource {
 public:
     /// Samples queued at most: over 5 s at 48 kHz.
     static constexpr std::size_t kQueueSamples = std::size_t{1} << 18U;
 
     MicrophoneInput();
-    ~MicrophoneInput();
+    ~MicrophoneInput() override;
     MicrophoneInput(const MicrophoneInput&) = delete;
     MicrophoneInput& operator=(const MicrophoneInput&) = delete;
     MicrophoneInput(MicrophoneInput&&) = delete;
@@ -49,20 +60,20 @@ public:
     /// Stops listening and closes the device. Idempotent.
     void close();
 
-    [[nodiscard]] bool isOpen() const noexcept;
+    [[nodiscard]] bool isOpen() const noexcept override;
 
     /// Human-readable "<type> / <device> @ <rate> Hz, <buffer> samples"; empty if closed.
-    [[nodiscard]] std::string deviceDescription() const;
+    [[nodiscard]] std::string deviceDescription() const override;
 
     /// The device's sample rate in Hz; 0 while closed.
-    [[nodiscard]] double sampleRate() const;
+    [[nodiscard]] double sampleRate() const override;
 
     /// Takes up to `out.size()` of the samples heard since the last call,
     /// oldest first, and returns how many. Call from one thread at a time.
-    std::size_t read(std::span<float> out) noexcept;
+    std::size_t read(std::span<float> out) noexcept override;
 
     /// The loudest sample heard since the last call, from 0 to 1.
-    float takePeak() noexcept;
+    float takePeak() noexcept override;
 
     /// Samples dropped because read() was not called often enough.
     [[nodiscard]] std::size_t dropped() const noexcept;

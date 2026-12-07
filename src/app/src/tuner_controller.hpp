@@ -17,7 +17,7 @@
 #include <vector>
 
 namespace ghostnote::audio {
-class MicrophoneInput;
+class MicrophoneSource;
 class Tuner;
 } // namespace ghostnote::audio
 
@@ -55,7 +55,7 @@ public:
 
     /// Opens the input the tuner listens to, or says why it could not.
     using InputOpener = std::function<
-        std::expected<std::unique_ptr<ghostnote::audio::MicrophoneInput>, std::string>()>;
+        std::expected<std::unique_ptr<ghostnote::audio::MicrophoneSource>, std::string>()>;
 
     /// Listens to the system's default input.
     explicit TunerController(QObject* parent = nullptr);
@@ -136,7 +136,7 @@ private:
     [[nodiscard]] std::optional<ghostnote::core::Tuning> tuningAt(int index) const;
 
     InputOpener openInput_;
-    std::unique_ptr<ghostnote::audio::MicrophoneInput> input_;
+    std::unique_ptr<ghostnote::audio::MicrophoneSource> input_;
     std::unique_ptr<ghostnote::audio::Tuner> tuner_;
     std::vector<float> block_;
     QTimer pollTimer_;

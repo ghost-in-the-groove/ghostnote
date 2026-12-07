@@ -6,11 +6,13 @@
 // boundary and a CRC-16.
 #include <ghostnote/audio/flac_reader.hpp>
 
+#include "audio_budgets.hpp"
 #include "sfz_path.hpp"
 
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstdint>
 #include <format>
 #include <string_view>
@@ -336,7 +338,8 @@ public:
           scale_(1.0 / static_cast<double>(std::uint64_t{1} << (info.bitDepth - 1))) {}
 
     // Decodes the frame at `at` and returns the byte after it.
-    std::expected<std::size_t, std::string> frame(std::size_t at, std::vector<float>& samples) {
+    std::expected<std::size_t, std::string> frame(std::size_t at, std::vector<float>& samples,
+                                                  std::size_t maxSamples) {
         BitReader reader(bytes_, at);
         if (reader.bits(15) != 0x7FFC) {
             return Unexpected(std::format("no frame where one should start, at byte {}", at));
@@ -411,6 +414,10 @@ public:
         if (reader.bits(8) != crc8(bytes_.subspan(at, headerEnd - at)) || reader.overrun()) {
             return Unexpected(std::format("the frame header at byte {} is damaged", at));
         }
+        const std::size_t remaining = maxSamples - samples.size();
+        if (blockSize > remaining / channels) {
+            return Unexpected(std::format("FLAC stream exceeds the {} sample limit", maxSamples));
+        }
 
         for (unsigned channel = 0; channel < channels; ++channel) {
             std::vector<std::int64_t>& buffer = channels_[channel];
@@ -434,7 +441,12 @@ public:
         float* out = samples.data() + first;
         for (std::size_t i = 0; i < blockSize; ++i) {
             for (unsigned channel = 0; channel < channels; ++channel) {
-                *out++ = static_cast<float>(static_cast<double>(channels_[channel][i]) * scale_);
+                const float value =
+                    static_cast<float>(static_cast<double>(channels_[channel][i]) * scale_);
+                if (!std::isfinite(value)) {
+                    return Unexpected(std::string("FLAC stream decoded a non-finite sample"));
+                }
+                *out++ = value;
             }
         }
         return frameEnd + 2;
@@ -507,9 +519,11 @@ std::size_t flacStart(Bytes bytes) {
 
 } // namespace
 
-std::expected<WavAudio, std::string> decodeFlac(Bytes bytes) {
+namespace detail {
+
+std::expected<WavAudio, std::string> decodeFlacBounded(Bytes bytes, std::size_t maxSamples) {
     std::size_t at = flacStart(bytes);
-    if (!startsWith(bytes, at, "fLaC")) {
+    if (at > bytes.size() || !startsWith(bytes, at, "fLaC")) {
         return Unexpected("not a FLAC file");
     }
     at += 4;
@@ -547,24 +561,36 @@ std::expected<WavAudio, std::string> decodeFlac(Bytes bytes) {
         }
         at = body + length;
     }
-    if (info.sampleRate == 0 || info.bitDepth < 4) {
+    if (!haveInfo || info.bitDepth < 4 || info.bitDepth > 32 || info.channels == 0 ||
+        info.channels > 8) {
         return Unexpected("the stream information is not valid");
+    }
+    if (info.sampleRate < kMinAudioSampleRate || info.sampleRate > kMaxAudioSampleRate) {
+        return Unexpected(std::format("sample rate {} Hz is out of range ({} to {} Hz)",
+                                      info.sampleRate, kMinAudioSampleRate, kMaxAudioSampleRate));
+    }
+    const std::uint64_t maxFrames = static_cast<std::uint64_t>(maxSamples) / info.channels;
+    if (info.totalSamples > maxFrames) {
+        return Unexpected(std::format("FLAC stream exceeds the {} sample limit", maxSamples));
     }
 
     WavAudio audio;
     audio.format = {.sampleRate = info.sampleRate,
                     .channels = static_cast<std::uint16_t>(info.channels)};
-    // Silence compresses to almost nothing: trust the count only so far.
-    if (info.totalSamples > 0 && info.totalSamples * info.channels <= std::size_t{1} << 28U) {
-        audio.samples.reserve(static_cast<std::size_t>(info.totalSamples) * info.channels);
+    const std::uint64_t wanted = info.totalSamples * info.channels;
+    // Silence compresses well, so reserve proportionally to the file size
+    // rather than trusting an inflated header count on a tiny stream.
+    if (wanted > 0) {
+        const std::size_t cappedReserve = std::min<std::size_t>(
+            static_cast<std::size_t>(wanted), std::max<std::size_t>(bytes.size() * 8U, 4096U));
+        audio.samples.reserve(cappedReserve);
     }
     FrameDecoder decoder(bytes, info);
-    const std::uint64_t wanted = info.totalSamples * info.channels;
     while (at + 2 <= bytes.size()) {
         if (wanted > 0 && audio.samples.size() >= wanted) {
             break; // whatever follows the last frame, such as a tag, is not audio
         }
-        auto next = decoder.frame(at, audio.samples);
+        auto next = decoder.frame(at, audio.samples, maxSamples);
         if (!next) {
             return Unexpected(next.error());
         }
@@ -575,6 +601,12 @@ std::expected<WavAudio, std::string> decodeFlac(Bytes bytes) {
                                       audio.samples.size() / info.channels, info.totalSamples));
     }
     return audio;
+}
+
+} // namespace detail
+
+std::expected<WavAudio, std::string> decodeFlac(Bytes bytes) {
+    return detail::decodeFlacBounded(bytes, detail::kMaxDecodedSamples);
 }
 
 std::expected<WavAudio, std::string> readFlac(const std::filesystem::path& path) {

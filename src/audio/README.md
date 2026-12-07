@@ -88,18 +88,25 @@ Four targets with different rules:
   set while the programs stay the same;
 - SFZ instruments (ADR-0066): `parseSfz()`/`readSfz()` read the text format
   into regions (`SfzProgram`, `SfzRegion`), listing the opcodes not played,
-  and `SfzBank` plays them through a sampler of Ghostnote's own: `#include`s and
-  samples are resolved through one path guard (`src/sfz_path.hpp`) that refuses
-  absolute/rooted/drive/UNC paths and NUL bytes, resolves symlinks inside the
-  instrument's folder or its immediate parent, and reads only regular files
-  within per-file byte limits (16 MiB for SFZ text, 128 MiB for samples); WAV and FLAC
-  samples read into memory on every core, each averaged to one channel in
-  place by the task that read it (`WavAudio::intoMono()`), so that loading
+  and `SfzBank` plays them through a sampler of Ghostnote's own: preprocessing
+  enforces explicit budgets (`src/audio_budgets.hpp`: 16 include depth, 256
+  included files, 32 MiB total preprocessed bytes, 64 KiB line length, 4096
+  `#define`s with single-pass substitution and length ordering maintained once,
+  65536 regions), clamps numeric opcodes and rejects non-finite values;
+  `#include`s and samples are resolved through one path guard (`src/sfz_path.hpp`)
+  that refuses absolute/rooted/drive/UNC paths and NUL bytes, resolves symlinks
+  inside the instrument's folder or its immediate parent, and reads only regular
+  files within per-file byte limits (16 MiB for SFZ text, 128 MiB for samples);
+  sample paths deduplicate after `lexically_normal()` and canonical resolution
+  within bank-wide sample limits (16384 files, 1 GiB decoded mono floats); WAV
+  and FLAC samples read into memory on every core, each averaged to one channel
+  in place by the task that read it (`WavAudio::intoMono()`), so that loading
   holds the final samples and only the files in flight, regions picked by
   key, velocity,
   controllers, keyswitch and round robin (in turn, or at random with
   `lorand`/`hirand` from a generator of each sound's own, the same sequence
-  every time), the amplitude envelope, loops,
+  every time), the amplitude envelope, loops (wrapped in O(1) with `std::fmod`
+  and bounded playback step),
   release samples and exclusive groups, 64 voices per track, each note glided
   on its own.
   An instrument plays every pitched track, or only the guitars or the basses
@@ -160,16 +167,21 @@ Four targets with different rules:
   handover and the sounds kept;
 - `OutputDevice`, the interface of the device the transport plays through
   (open a device by `OutputDeviceChoice`, list the outputs, its sample rate,
-  the source it plays, the test tone) and the threads it may be used from
+  the source it plays, the test tone, and block budget timing via
+  `blockTiming()` / `resetBlockTiming()`) and the threads it may be used from
   (ADR-0122, ADR-0126). `SystemAudio` is the one that plays through the sound
-  card. Only the callback that finishes the current test-tone generation can
-  report it ended (ADR-0294). The app tests play through a device of their own.
+  card and times each active callback block with `BlockTimer` against the
+  device's frame budget (`blockSize / sampleRate`). Only the callback that
+  finishes the current test-tone generation can report it ended (ADR-0294).
+  The app tests play through a device of their own.
 - the tone generator, fade envelope and the WAV writers (whole buffers, or
   block by block with `WavFileWriter`; 16 or 24 bits, with TPDF dither or
   without, or 32-bit floats, ADR-0210, and `PcmQuantizer`, which rounds
   samples as they do for another file to encode, ADR-0251), `readWav()`/`decodeWav()` for
   PCM and float WAV files, `readFlac()`/`decodeFlac()` for FLAC files, decoded
-  by Ghostnote from RFC 9639 (ADR-0067), and `readAudioFile()` for either;
+  by Ghostnote from RFC 9639 (ADR-0067), and `readAudioFile()` for either, each
+  validating sample rates (1000 to 384000 Hz), rejecting non-finite decoded
+  samples and capping decoded output at 64M samples per file;
 - the tuner's `PitchDetector` (YIN, ADR-0028) and `tunerReading()`, which names
   the nearest note, its cents and the nearest open string; `Tuner`, which
   turns a stream of samples into steady readings, and `SampleRing`, the
@@ -214,7 +226,7 @@ comes from vcpkg.
 Code that runs inside the audio callback (`ToneGenerator`, `fadeGain`,
 `Synth` and every `TrackSound` after construction, `Player::render()`,
 `PitchDetector::detect()`,
-`SampleRing::write()`, the callbacks in
+`SampleRing::write()`, `BlockTimer::record()`, the callbacks in
 `system_audio.cpp` and `microphone_input.cpp`) must not allocate, lock, log, throw or do I/O.
 Exchange data with the audio thread through atomics or lock-free queues only.
 

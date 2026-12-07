@@ -2,12 +2,14 @@
 #include <ghostnote/audio/wav_reader.hpp>
 #include <ghostnote/audio/wav_writer.hpp>
 
+#include "audio_budgets.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -159,4 +161,34 @@ TEST_CASE("What is not a WAV file Ghostnote can read is refused", "[audio][wav]"
     truncated.resize(truncated.size() - 1);
     CHECK_FALSE(decodeWav(truncated));
     CHECK_FALSE(ghostnote::audio::readWav("no/such/file.wav"));
+}
+
+TEST_CASE("WAV reader validates sample rates, rejects non-finite floats and enforces sample cap",
+          "[audio][wav]") {
+    using ghostnote::audio::detail::decodeWavBounded;
+
+    const std::vector<std::byte> onePcm16{std::byte{0}, std::byte{0}};
+    CHECK_FALSE(decodeWav(wav({.rate = 0}, onePcm16)).has_value());
+    CHECK_FALSE(decodeWav(wav({.rate = 999}, onePcm16)).has_value());
+    CHECK_FALSE(decodeWav(wav({.rate = 384001}, onePcm16)).has_value());
+    CHECK_FALSE(decodeWav(wav({.rate = 0xFFFFFFFFU}, onePcm16)).has_value());
+    CHECK(decodeWav(wav({.rate = 1000}, onePcm16)).has_value());
+    CHECK(decodeWav(wav({.rate = 384000}, onePcm16)).has_value());
+
+    for (const float bad :
+         {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+          -std::numeric_limits<float>::infinity()}) {
+        std::vector<std::byte> floatData;
+        putLE(floatData, std::bit_cast<std::uint32_t>(bad), 4);
+        CHECK_FALSE(decodeWav(wav({.encoding = 3, .bits = 32}, floatData)).has_value());
+    }
+    // 64-bit float whose finite value overflows 32-bit float to infinity is refused too.
+    std::vector<std::byte> hugeDouble;
+    putLE(hugeDouble, std::bit_cast<std::uint64_t>(1e100), 8);
+    CHECK_FALSE(decodeWav(wav({.encoding = 3, .bits = 64}, hugeDouble)).has_value());
+
+    const std::vector<std::byte> fourPcm16(8, std::byte{0});
+    const auto fourSamples = wav({.rate = 44100}, fourPcm16);
+    CHECK(decodeWavBounded(fourSamples, 4).has_value());
+    CHECK_FALSE(decodeWavBounded(fourSamples, 3).has_value());
 }

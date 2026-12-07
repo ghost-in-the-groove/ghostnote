@@ -13,6 +13,8 @@
 #include "gp_directions.hpp"
 #include "gpx_container.hpp"
 #include "guitar_pro_binary.hpp"
+#include "import_budget.hpp"
+#include "key_index.hpp"
 #include "midi_shared.hpp"
 #include "parallel.hpp"
 #include "warnings.hpp"
@@ -34,6 +36,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <type_traits>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -96,10 +99,18 @@ std::string trimmed(std::string_view text) {
 
 /// The syllables Guitar Pro dispatched to a beat, one <Line> per verse; a
 /// hyphen after one joins it to the next (ADR-0084).
-core::SharedOptional<std::vector<core::Syllable>> lyricsOf(pugi::xml_node lyrics) {
+core::SharedOptional<std::vector<core::Syllable>>
+lyricsOf(pugi::xml_node lyrics, Warnings& warnings, const std::string& who, std::size_t m) {
     std::vector<core::Syllable> verses;
     for (const pugi::xml_node line : lyrics.children("Line")) {
         std::string text = trimmed(textOf(line));
+        if (verses.size() >= core::kMaxVerses) {
+            if (!text.empty()) {
+                warnings.add(who, "verses after the 16th dropped", m);
+                break;
+            }
+            continue;
+        }
         const bool hyphen = text.size() > 1 && text.back() == '-';
         if (hyphen) {
             text.pop_back();
@@ -150,9 +161,10 @@ std::vector<double> decimalsOf(std::string_view text) {
     return values;
 }
 
-/// Space-separated integers ("0 1 -1 -1").
-std::vector<int> intsOf(std::string_view text) {
-    std::vector<int> values;
+/// Visits space-separated integers ("0 1 -1 -1") without allocating; stops
+/// early when `fn` returns false (for void callbacks, reads every integer).
+template <typename Fn>
+void forEachInt(std::string_view text, Fn&& fn) {
     std::size_t at = 0;
     while (at < text.size()) {
         const auto start = text.find_first_not_of(" \t\r\n", at);
@@ -162,10 +174,22 @@ std::vector<int> intsOf(std::string_view text) {
         auto end = text.find_first_of(" \t\r\n", start);
         end = end == std::string_view::npos ? text.size() : end;
         if (const auto value = intOf(text.substr(start, end - start))) {
-            values.push_back(*value);
+            if constexpr (std::is_same_v<std::invoke_result_t<Fn&, int>, bool>) {
+                if (!fn(*value)) {
+                    return;
+                }
+            } else {
+                fn(*value);
+            }
         }
         at = end;
     }
+}
+
+/// Space-separated integers ("0 1 -1 -1").
+std::vector<int> intsOf(std::string_view text) {
+    std::vector<int> values;
+    forEachInt(text, [&values](int value) { values.push_back(value); });
     return values;
 }
 
@@ -219,7 +243,33 @@ constexpr std::uint8_t kMaxRepeatTimes = 255;
 constexpr std::uint8_t kTablaturePart = 2;
 
 /// A staff's chord symbols by the id its beats refer to them by (ADR-0080).
-using ChordsById = std::vector<std::pair<int, core::SharedOptional<ChordSymbol>>>;
+struct ChordsById {
+    std::vector<std::pair<int, core::SharedOptional<ChordSymbol>>> entries;
+    detail::KeyIndex index;
+
+    void add(int id, core::SharedOptional<ChordSymbol> symbol) {
+        const std::size_t found = index.find(
+            entries.size(), [id] { return detail::mixHash(static_cast<std::size_t>(id)); },
+            [&](std::size_t i) { return entries[i].first == id; });
+        if (found != detail::KeyIndex::kNotFound) {
+            return;
+        }
+        entries.emplace_back(id, std::move(symbol));
+        index.record(entries.size(), [&](std::size_t i) {
+            return detail::mixHash(static_cast<std::size_t>(entries[i].first));
+        });
+    }
+
+    [[nodiscard]] std::optional<core::SharedOptional<ChordSymbol>> find(int id) const {
+        const std::size_t found = index.find(
+            entries.size(), [id] { return detail::mixHash(static_cast<std::size_t>(id)); },
+            [&](std::size_t i) { return entries[i].first == id; });
+        if (found == detail::KeyIndex::kNotFound) {
+            return std::nullopt;
+        }
+        return entries[found].second;
+    }
+};
 
 struct TrackLayout {
     std::string name;
@@ -303,7 +353,7 @@ ChordsById chordsOf(pugi::xml_node collection, std::size_t strings, bool drums) 
             }
         }
         if (!symbol.name.empty() || symbol.diagram) {
-            chords.emplace_back(id, core::SharedOptional(std::move(symbol)));
+            chords.add(id, core::SharedOptional(std::move(symbol)));
         }
     }
     return chords;
@@ -328,14 +378,24 @@ pugi::xml_node channelStrip(pugi::xml_node track) {
 
 // What a channel strip's automation sets: the pan (parameter 11) or the
 // volume (parameter 12); nothing for another one, or one the strip bypasses.
-std::optional<core::MixParameter> mixParameterOf(pugi::xml_node automation,
-                                                 std::string_view bypassed) {
+struct BypassedMix {
+    bool pan = false;
+    bool volume = false;
+
+    explicit BypassedMix(std::string_view bypassed) noexcept
+        : pan(bypassed.find("DSPParam_11") != std::string_view::npos),
+          volume(bypassed.find("DSPParam_12") != std::string_view::npos) {}
+};
+
+std::optional<core::MixParameter> mixParameterOf(pugi::xml_node automation, BypassedMix bypassed) {
     const std::string type = trimmed(textOf(automation.child("Type")));
-    if ((type != "DSPParam_11" && type != "DSPParam_12") ||
-        bypassed.find(type) != std::string_view::npos) {
-        return std::nullopt;
+    if (type == "DSPParam_11") {
+        return bypassed.pan ? std::nullopt : std::optional(core::MixParameter::Pan);
     }
-    return type == "DSPParam_11" ? core::MixParameter::Pan : core::MixParameter::Volume;
+    if (type == "DSPParam_12") {
+        return bypassed.volume ? std::nullopt : std::optional(core::MixParameter::Volume);
+    }
+    return std::nullopt;
 }
 
 // A channel strip's value, from 0 to 1, as TrackMix holds it.
@@ -368,7 +428,7 @@ core::TrackMix mixOf(pugi::xml_node track) {
     const std::vector<double> parameters = decimalsOf(textOf(strip.child("Parameters")));
     double pan = parameters.size() > kVolume ? parameters[kPan] : 0.5;
     double volume = parameters.size() > kVolume ? parameters[kVolume] : mix.volume;
-    const std::string_view bypassed = textOf(strip.child("ByPassedAutomations"));
+    const BypassedMix bypassed(textOf(strip.child("ByPassedAutomations")));
     for (const pugi::xml_node automation : strip.child("Automations").children("Automation")) {
         const std::optional<core::MixParameter> parameter = mixParameterOf(automation, bypassed);
         if (parameter && atStart(automation)) {
@@ -937,8 +997,10 @@ public:
         }
         // Guitar Pro numbers each collection from 0: a table indexed by id then,
         // a map for anything sparser. The first element with an id wins.
-        if (dense && static_cast<std::size_t>(largest + 1) <= 2 * found.size() + 1024) {
-            table_.resize(static_cast<std::size_t>(largest + 1));
+        const auto tableSize = static_cast<std::int64_t>(largest) + 1;
+        if (dense && tableSize >= 0 &&
+            static_cast<std::size_t>(tableSize) <= 2 * found.size() + 1024) {
+            table_.resize(static_cast<std::size_t>(tableSize));
             for (const auto& [id, node] : found) {
                 pugi::xml_node& slot = table_[static_cast<std::size_t>(id)];
                 slot = slot ? slot : node;
@@ -975,9 +1037,13 @@ private:
 class StaffReader {
 public:
     StaffReader(const ById& voices, const ById& beats, const ById& notes, const ById& rhythms,
-                const TrackLayout& layout, std::size_t staffIndex, Staff& staff)
+                const TrackLayout& layout, std::size_t staffIndex, Staff& staff,
+                detail::SharedBudget& budget)
         : voices_(voices), beats_(beats), notes_(notes), rhythms_(rhythms), layout_(layout),
-          staffIndex_(staffIndex), staff_(staff), clef_(staff.clef()) {}
+          staffIndex_(staffIndex), staff_(staff), clef_(staff.clef()), budget_(budget) {}
+
+    /// Flushes remaining locally batched beat and note counts to the shared budget.
+    void finish() { budget_.flush(); }
 
     /// Reads `bar` into measure `m` of the staff; bars come in order.
     void readBar(pugi::xml_node bar, std::size_t m, const KeySignature& key,
@@ -1007,40 +1073,45 @@ public:
             }
             warnings_.add(layout.name, "simile marks dropped", m);
         }
-        const std::vector<int> voiceIds = intsOf(textOf(bar.child("Voices")));
-        for (std::size_t v = 0; v < voiceIds.size(); ++v) {
-            if (voiceIds[v] < 0) {
-                continue;
-            }
+        std::size_t v = 0;
+        forEachInt(textOf(bar.child("Voices")), [&](int voiceId) {
             if (v >= Measure::kMaxVoices) {
                 warnings_.add(layout.name, "voices beyond the fourth dropped", m);
-                break;
+                return false;
             }
-            const pugi::xml_node voiceNode = voices_.find(voiceIds[v]);
+            const std::size_t slot = v++;
+            if (voiceId < 0) {
+                return true;
+            }
+            const pugi::xml_node voiceNode = voices_.find(voiceId);
             if (!voiceNode) {
                 throw FormatError{std::format("Guitar Pro: measure {} refers to missing voice {}",
-                                              m + 1, voiceIds[v])};
+                                              m + 1, voiceId)};
             }
-            Voice& voice = measure.voices[v];
+            Voice& voice = measure.voices[slot];
             // Grace beats lead into the next beat of the voice (ADR-0079).
             std::vector<core::Grace> graces;
-            for (const int beatId : intsOf(textOf(voiceNode.child("Beats")))) {
+            std::size_t voiceBeats = 0;
+            forEachInt(textOf(voiceNode.child("Beats")), [&](int beatId) {
+                budget_.shared().checkBeatsPerVoice(++voiceBeats);
+                budget_.addBeats(1);
                 auto read = readBeat(beatId, layout, staffIndex_, staff, key, m);
                 if (!read) {
-                    continue;
+                    return;
                 }
                 if (read->graceOnBeat) {
                     if (!read->beat.notes.empty()) {
+                        budget_.shared().checkGracesPerBeat(graces.size() + 1);
                         graces.push_back(core::Grace{.duration = read->beat.duration,
                                                      .notes = std::move(read->beat.notes),
                                                      .onBeat = *read->graceOnBeat});
                     }
-                    continue;
+                    return;
                 }
                 read->beat.graces = std::move(graces);
                 graces.clear();
                 voice.beats.push_back(std::move(read->beat));
-            }
+            });
             if (!graces.empty()) {
                 warnings_.add(layout.name, "grace notes after the last beat of a voice dropped", m);
             }
@@ -1051,10 +1122,12 @@ public:
             } else if (fill == core::VoiceFill::Overfull) {
                 warnings_.add(layout.name, "voices longer than their measure kept as written", m);
             }
-        }
+            return true;
+        });
     }
 
     [[nodiscard]] Warnings takeWarnings() { return std::move(warnings_); }
+    [[nodiscard]] bool hasDispatchedLyrics() const noexcept { return hasDispatchedLyrics_; }
 
 private:
     Duration durationOf(int rhythmId, const std::string& who, std::size_t m) {
@@ -1118,12 +1191,16 @@ private:
             beat.text = core::SharedOptional(std::string(text)); // ADR-0081
         }
         if (fields.lyrics) {
-            beat.lyrics = lyricsOf(fields.lyrics);
+            beat.lyrics = lyricsOf(fields.lyrics, warnings_, who, m);
+            hasDispatchedLyrics_ = hasDispatchedLyrics_ || beat.lyrics.hasValue();
         }
         readBeatEffects(fields, beat.effects, who, m);
         const Dynamic dynamic = dynamicFor(trimmed(textOf(fields.dynamic))).value_or(Dynamic::MF);
         bool tapped = false;
-        for (const int noteId : intsOf(textOf(fields.notes))) {
+        std::size_t beatNotes = 0;
+        forEachInt(textOf(fields.notes), [&](int noteId) {
+            budget_.shared().checkNotesPerBeat(++beatNotes);
+            budget_.addNotes(1);
             const pugi::xml_node noteNode = notes_.find(noteId);
             if (!noteNode) {
                 throw FormatError{
@@ -1133,7 +1210,7 @@ private:
                 note->effects.dynamic = dynamic;
                 beat.notes.push_back(std::move(*note));
             }
-        }
+        });
         // Vibrato with the bar shakes every note of the beat (ADR-0275).
         if (fields.barVibrato) {
             const Vibrato vibrato = trimmed(textOf(fields.barVibrato.child("Strength"))) == "Wide"
@@ -1157,15 +1234,13 @@ private:
     /// collection (ADR-0080).
     core::SharedOptional<ChordSymbol> chordOf(pugi::xml_node chord, const std::string& who,
                                               std::size_t m) {
-        const ChordsById& chords = layout_.chords[staffIndex_];
         const std::optional<int> id = intOf(textOf(chord));
-        const auto found = std::ranges::find_if(
-            chords, [&](const auto& entry) { return id && entry.first == *id; });
-        if (found == chords.end()) {
+        const auto found = id ? layout_.chords[staffIndex_].find(*id) : std::nullopt;
+        if (!found) {
             warnings_.add(who, "chords missing from the diagram collection dropped", m);
             return {};
         }
-        return found->second;
+        return *found;
     }
 
     void warnBeat(const BeatFields& fields, const std::string& who, std::size_t m) {
@@ -1432,22 +1507,26 @@ private:
     std::size_t staffIndex_;
     Staff& staff_;
     Clef clef_; // in force at the bar read last
+    detail::SharedBudget::Local budget_;
     Warnings warnings_;
+    bool hasDispatchedLyrics_ = false;
     std::unordered_map<int, Duration> durations_;
 };
 
 class GpifReader {
 public:
-    GpifReader(pugi::xml_node root, std::vector<std::uint8_t> parts, Warnings& warnings)
+    GpifReader(pugi::xml_node root, std::vector<std::uint8_t> parts, Warnings& warnings,
+               const detail::ImportBudget& budget = detail::kDefaultImportBudget)
         : root_(root), bars_(root.child("Bars"), "Bar"), voices_(root.child("Voices"), "Voice"),
           beats_(root.child("Beats"), "Beat"), notes_(root.child("Notes"), "Note"),
-          rhythms_(root.child("Rhythms"), "Rhythm"), warnings_(warnings), parts_(std::move(parts)) {
-    }
+          rhythms_(root.child("Rhythms"), "Rhythm"), warnings_(warnings),
+          budget_(budget, "Guitar Pro"), parts_(std::move(parts)) {}
 
     Song read(unsigned threads) {
         Song song;
         readInfo(song);
         for (const pugi::xml_node masterBar : root_.child("MasterBars").children("MasterBar")) {
+            budget_.checkMeasures(masterBars_.size() + 1);
             masterBars_.push_back(masterBar);
         }
         readTracks(song);
@@ -1485,25 +1564,32 @@ private:
 
     void readTracks(Song& song) {
         const auto tracks = root_.child("Tracks").children("Track");
+        std::size_t trackCount = 0;
+        for ([[maybe_unused]] const pugi::xml_node track : tracks) {
+            budget_.checkTracks(++trackCount);
+        }
         // Part configurations that do not fit the score are ignored.
-        if (parts_.size() !=
-            static_cast<std::size_t>(std::distance(tracks.begin(), tracks.end()))) {
+        if (parts_.size() != trackCount) {
             parts_.clear();
         }
         std::size_t index = 0;
         for (const pugi::xml_node track : tracks) {
             // Each staff's clef comes from its first bar.
-            const std::size_t staffCount =
-                std::max<std::size_t>(1, static_cast<std::size_t>(std::distance(
-                                             track.child("Staves").children("Staff").begin(),
-                                             track.child("Staves").children("Staff").end())));
+            std::size_t rawStaves = 0;
+            for ([[maybe_unused]] const pugi::xml_node staff :
+                 track.child("Staves").children("Staff")) {
+                budget_.checkStavesPerTrack(++rawStaves);
+            }
+            const std::size_t staffCount = std::max<std::size_t>(1, rawStaves);
             std::vector<std::string> clefs;
             for (std::size_t s = 0; s < staffCount; ++s) {
                 clefs.push_back(trimmed(textOf(firstBar(staffOffset_ + s).child("Clef"))));
             }
             const bool tablatureShown = parts_.empty() || (parts_[index] & kTablaturePart) != 0;
             TrackLayout layout = readTrack(track, index, clefs, tablatureShown, warnings_);
-            readTrackLyrics(track, index);
+            budget_.checkStavesPerTrack(layout.staves.size());
+            budget_.addStaves(layout.staves.size(), masterBars_.size());
+            readTrackLyrics(track, index, layout.name);
             song.track(song.addTrack(core::Track(layout.name, layout.instrument, layout.staves)))
                 .setMix(layout.mix);
             for (std::size_t s = 0; s < layout.staves.size(); ++s) {
@@ -1519,42 +1605,150 @@ private:
         if (masterBars_.empty()) {
             return {};
         }
-        const std::vector<int> ids = intsOf(textOf(masterBars_.front().child("Bars")));
-        return flatStaff < ids.size() ? bars_.find(ids[flatStaff]) : pugi::xml_node{};
+        pugi::xml_node found;
+        std::size_t index = 0;
+        forEachInt(textOf(masterBars_.front().child("Bars")), [&](int id) {
+            if (index == flatStaff) {
+                found = bars_.find(id);
+                return false;
+            }
+            ++index;
+            return true;
+        });
+        return found;
     }
 
     // A track's lyrics (ADR-0084): five lines of text, each from its bar
     // (Offset, 0 for the first). Once Guitar Pro has dispatched them, its beats
     // hold the syllables, read with them; otherwise they go on the track's
     // first staff when its beats are read.
-    void readTrackLyrics(pugi::xml_node track, std::size_t index) {
+    void readTrackLyrics(pugi::xml_node track, std::size_t index, std::string_view trackName) {
         const pugi::xml_node lyrics = track.child("Lyrics");
         if (std::string_view(lyrics.attribute("dispatched").as_string()) == "true") {
             return;
         }
         std::size_t verse = 0;
         for (const pugi::xml_node line : lyrics.children("Line")) {
-            if (const std::string_view text = textOf(line.child("Text")); !trimmed(text).empty()) {
-                verses_.push_back(PendingVerse{.track = index,
-                                               .verse = verse,
-                                               .first = static_cast<std::size_t>(std::max(
-                                                   0, line.child("Offset").text().as_int())),
-                                               .text = std::string(text)});
+            const std::string_view text = textOf(line.child("Text"));
+            if (trimmed(text).empty()) {
+                ++verse;
+                continue;
             }
+            if (verse >= core::kMaxVerses) {
+                warnings_.add(trackName, "verses after the 16th dropped");
+                break;
+            }
+            verses_.push_back(PendingVerse{.track = index,
+                                           .verse = verse,
+                                           .first = static_cast<std::size_t>(
+                                               std::max(0, line.child("Offset").text().as_int())),
+                                           .text = std::string(text)});
             ++verse;
         }
     }
 
     void placeVerses(Song& song) {
-        std::vector<std::size_t> left(song.trackCount());
-        for (const PendingVerse& verse : verses_) {
-            left[verse.track] += core::placeVerse(song.track(verse.track).staff(0), verse.verse,
-                                                  verse.first, verse.text);
-        }
-        for (std::size_t t = 0; t < left.size(); ++t) {
-            if (left[t] > 0) {
-                warnings_.add(song.track(t).name(), "lyrics after the last note dropped");
+        std::size_t start = 0;
+        while (start < verses_.size()) {
+            const std::size_t trackIndex = verses_[start].track;
+            std::size_t end = start + 1;
+            while (end < verses_.size() && verses_[end].track == trackIndex) {
+                ++end;
             }
+            struct TrackVerse {
+                std::size_t verse = 0;
+                std::size_t first = 0;
+                std::vector<std::optional<core::Syllable>> syllables{};
+                std::size_t next = 0;
+            };
+            std::vector<TrackVerse> active;
+            active.reserve(end - start);
+            std::size_t minFirst = SIZE_MAX;
+            std::size_t withSyllables = 0;
+            for (std::size_t k = start; k < end; ++k) {
+                auto syllables = core::syllablesOf(verses_[k].text);
+                minFirst = std::min(minFirst, verses_[k].first);
+                if (!syllables.empty()) {
+                    ++withSyllables;
+                }
+                active.push_back(TrackVerse{.verse = verses_[k].verse,
+                                            .first = verses_[k].first,
+                                            .syllables = std::move(syllables),
+                                            .next = 0});
+            }
+            core::Staff& staff = song.track(trackIndex).staff(0);
+            const bool hadDispatched =
+                trackIndex < staffHasLyrics_.size() && staffHasLyrics_[trackIndex];
+            std::vector<core::SharedOptional<std::vector<core::Syllable>>> placed;
+            for (std::size_t m = minFirst; m < staff.measureCount(); ++m) {
+                if (withSyllables == 0 && !hadDispatched) {
+                    break;
+                }
+                const std::vector<Beat>& beats = std::as_const(staff).measure(m).voices[0].beats;
+                if (beats.empty()) {
+                    continue;
+                }
+                placed.clear();
+                bool changed = false;
+                for (const Beat& beat : beats) {
+                    const bool sings = std::ranges::any_of(beat.notes, [](const Note& note) {
+                        return !note.effects.tiedFromPrevious;
+                    });
+                    if (!beat.lyrics && (!sings || withSyllables == 0)) {
+                        placed.push_back(beat.lyrics);
+                        continue;
+                    }
+                    std::vector<core::Syllable> updated =
+                        beat.lyrics ? *beat.lyrics : std::vector<core::Syllable>{};
+                    for (TrackVerse& tv : active) {
+                        if (m < tv.first) {
+                            continue;
+                        }
+                        core::Syllable syllable;
+                        if (sings && tv.next < tv.syllables.size()) {
+                            syllable = tv.syllables[tv.next].value_or(core::Syllable{});
+                            ++tv.next;
+                            if (tv.next == tv.syllables.size()) {
+                                --withSyllables;
+                            }
+                        }
+                        if (syllable.text.empty()) {
+                            if (tv.verse < updated.size()) {
+                                updated[tv.verse] = core::Syllable{};
+                            }
+                        } else {
+                            if (tv.verse >= updated.size()) {
+                                updated.resize(tv.verse + 1);
+                            }
+                            updated[tv.verse] = std::move(syllable);
+                        }
+                    }
+                    while (!updated.empty() && updated.back().text.empty()) {
+                        updated.pop_back();
+                    }
+                    core::SharedOptional<std::vector<core::Syllable>> nextLyrics =
+                        updated.empty() ? core::SharedOptional<std::vector<core::Syllable>>{}
+                                        : core::SharedOptional(std::move(updated));
+                    changed = changed || nextLyrics != beat.lyrics;
+                    placed.push_back(std::move(nextLyrics));
+                }
+                if (changed) {
+                    std::vector<Beat>& written = staff.measure(m).voices[0].beats;
+                    for (std::size_t b = 0; b < written.size(); ++b) {
+                        written[b].lyrics = std::move(placed[b]);
+                    }
+                }
+            }
+            std::size_t left = 0;
+            for (const TrackVerse& tv : active) {
+                left += static_cast<std::size_t>(std::count_if(
+                    tv.syllables.begin() + static_cast<std::ptrdiff_t>(tv.next), tv.syllables.end(),
+                    [](const std::optional<core::Syllable>& s) { return s.has_value(); }));
+            }
+            if (left > 0) {
+                warnings_.add(song.track(trackIndex).name(), "lyrics after the last note dropped");
+            }
+            start = end;
         }
     }
 
@@ -1649,46 +1843,147 @@ private:
     // track, each at an offset in quarter notes. They go on the beats that
     // start there or, when none does, on the beats that hold the offset.
     void placeFermatas(Song& song) {
+        struct Target {
+            Fraction at{};
+            Fermata kind = Fermata::Short;
+            std::size_t count = 0;
+            std::size_t firstOrder = 0;
+            bool matchedStart = false;
+            bool matchedWithin = false;
+        };
         for (const auto& [m, fermatas] : fermatas_) {
+            std::vector<Target> targets;
+            detail::KeyIndex index;
+            std::size_t order = 0;
+            std::size_t unknownCount = 0;
+            std::size_t firstUnknownOrder = SIZE_MAX;
             for (const pugi::xml_node item : fermatas.children("Fermata")) {
+                const std::size_t currentOrder = order++;
                 const auto kind = fermataNamed(trimmed(textOf(item.child("Type"))));
                 const auto at = quartersOf(trimmed(textOf(item.child("Offset"))));
                 if (!kind || !at) {
-                    warnings_.add({}, "unknown fermatas dropped", m);
-                } else if (!holdBeats(song, m, *at, *kind, false) &&
-                           !holdBeats(song, m, *at, *kind, true)) {
-                    warnings_.add({}, "fermatas on no beat dropped", m);
+                    if (unknownCount == 0) {
+                        firstUnknownOrder = currentOrder;
+                    }
+                    ++unknownCount;
+                    continue;
+                }
+                const std::size_t found = index.find(
+                    targets.size(), [&] { return detail::hashFraction(*at); },
+                    [&](std::size_t i) { return targets[i].at == *at; });
+                if (found != detail::KeyIndex::kNotFound) {
+                    targets[found].kind = std::max(targets[found].kind, *kind);
+                    ++targets[found].count;
+                } else {
+                    targets.push_back(Target{.at = *at,
+                                             .kind = *kind,
+                                             .count = 1,
+                                             .firstOrder = currentOrder,
+                                             .matchedStart = false,
+                                             .matchedWithin = false});
+                    index.record(targets.size(), [&](std::size_t i) {
+                        return detail::hashFraction(targets[i].at);
+                    });
                 }
             }
-        }
-    }
-
-    /// Gives the beats of measure `m` that start at `at`, in whole notes, or
-    /// with `within` those that hold it, the fermata `kind`, keeping a longer
-    /// one a beat has; false when no beat does.
-    static bool holdBeats(Song& song, std::size_t m, Fraction at, Fermata kind, bool within) {
-        bool held = false;
-        for (std::size_t t = 0; t < song.trackCount(); ++t) {
-            core::Track& track = song.track(t);
-            for (std::size_t s = 0; s < track.staffCount(); ++s) {
-                for (Voice& voice : track.staff(s).measure(m).voices) {
-                    Fraction start;
-                    for (Beat& beat : voice.beats) {
-                        const Fraction end = start + beat.duration.length();
-                        if (start == at || (within && start < at && at < end)) {
-                            beat.effects.fermata = std::max(beat.effects.fermata, kind);
-                            held = true;
-                            break;
+            if (!targets.empty()) {
+                if (targets.size() > 1) {
+                    std::ranges::sort(targets, {}, &Target::at);
+                }
+                for (std::size_t t = 0; t < song.trackCount(); ++t) {
+                    core::Track& track = song.track(t);
+                    for (std::size_t s = 0; s < track.staffCount(); ++s) {
+                        for (Voice& voice : track.staff(s).measure(m).voices) {
+                            if (voice.beats.empty()) {
+                                continue;
+                            }
+                            Fraction start;
+                            std::size_t ti = 0;
+                            for (Beat& beat : voice.beats) {
+                                while (ti < targets.size() && targets[ti].at < start) {
+                                    ++ti;
+                                }
+                                if (ti == targets.size()) {
+                                    break;
+                                }
+                                if (targets[ti].at == start) {
+                                    beat.effects.fermata =
+                                        std::max(beat.effects.fermata, targets[ti].kind);
+                                    targets[ti].matchedStart = true;
+                                    ++ti;
+                                }
+                                start += beat.duration.length();
+                            }
                         }
-                        if (at < end) {
-                            break; // no beat of the voice starts there
+                    }
+                }
+                std::vector<Target*> remaining;
+                for (Target& target : targets) {
+                    if (!target.matchedStart) {
+                        remaining.push_back(&target);
+                    }
+                }
+                if (!remaining.empty()) {
+                    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+                        core::Track& track = song.track(t);
+                        for (std::size_t s = 0; s < track.staffCount(); ++s) {
+                            for (Voice& voice : track.staff(s).measure(m).voices) {
+                                if (voice.beats.empty()) {
+                                    continue;
+                                }
+                                Fraction start;
+                                std::size_t ti = 0;
+                                for (Beat& beat : voice.beats) {
+                                    const Fraction end = start + beat.duration.length();
+                                    while (ti < remaining.size() && remaining[ti]->at <= start) {
+                                        ++ti;
+                                    }
+                                    if (ti == remaining.size()) {
+                                        break;
+                                    }
+                                    while (ti < remaining.size() && remaining[ti]->at < end) {
+                                        beat.effects.fermata =
+                                            std::max(beat.effects.fermata, remaining[ti]->kind);
+                                        remaining[ti]->matchedWithin = true;
+                                        ++ti;
+                                    }
+                                    start = end;
+                                }
+                            }
                         }
-                        start = end;
                     }
                 }
             }
+            std::size_t missedCount = 0;
+            std::size_t firstMissOrder = SIZE_MAX;
+            for (const Target& target : targets) {
+                if (!target.matchedStart && !target.matchedWithin) {
+                    missedCount += target.count;
+                    firstMissOrder = std::min(firstMissOrder, target.firstOrder);
+                }
+            }
+            const auto addUnknown = [&] {
+                warnings_.addMany({}, "unknown fermatas dropped", Warnings::Location::atMeasure(m),
+                                  unknownCount);
+            };
+            const auto addMissed = [&] {
+                warnings_.addMany({}, "fermatas on no beat dropped",
+                                  Warnings::Location::atMeasure(m), missedCount);
+            };
+            if (unknownCount > 0 && missedCount > 0) {
+                if (firstUnknownOrder < firstMissOrder) {
+                    addUnknown();
+                    addMissed();
+                } else {
+                    addMissed();
+                    addUnknown();
+                }
+            } else if (unknownCount > 0) {
+                addUnknown();
+            } else if (missedCount > 0) {
+                addMissed();
+            }
         }
-        return held;
     }
 
     // <TripletFeel> (ADR-0104): how the bar plays its pairs of eighths or
@@ -1720,6 +2015,14 @@ private:
     /// Tempo automations: "bpm unit" at a bar and a position inside it (a share
     /// of the bar).
     void readTempos(Song& song) {
+        struct PendingTempo {
+            std::size_t measure = 0;
+            Fraction offset{};
+            Tempo tempo{};
+            bool gradual = false;
+        };
+        std::vector<PendingTempo> unique;
+        detail::KeyIndex index;
         for (const pugi::xml_node automation :
              root_.child("MasterTrack").child("Automations").children("Automation")) {
             if (textOf(automation.child("Type")) != std::string_view("Tempo")) {
@@ -1732,7 +2035,7 @@ private:
                 warnings_.add({}, "tempos outside 10-999 bpm dropped");
                 continue;
             }
-            const auto space = value.find_first_of(" 	");
+            const auto space = value.find_first_of(" \t");
             const int unit = space == std::string::npos
                                  ? 2
                                  : intOf(std::string_view(value).substr(space)).value_or(2);
@@ -1751,23 +2054,39 @@ private:
             if (bar < 0 || static_cast<std::size_t>(bar) >= song.measureCount()) {
                 continue;
             }
-            core::MeasureHeader& header = song.measureHeader(static_cast<std::size_t>(bar));
+            const auto m = static_cast<std::size_t>(bar);
+            const core::MeasureHeader& header = song.measureHeader(m);
             const Fraction offset = offsetInBar(header, position);
             if (offset >= header.timeSignature.measureLength()) {
                 continue;
             }
-            auto& changes = header.tempoChanges;
-            const auto at =
-                std::ranges::find_if(changes, [&offset](const core::TempoChange& change) {
-                    return change.offset >= offset;
+            const std::size_t found = index.find(
+                unique.size(), [&] { return detail::hashPlace(m, offset); },
+                [&](std::size_t i) {
+                    return unique[i].measure == m && unique[i].offset == offset;
                 });
-            if (at != changes.end() && at->offset == offset) {
-                at->tempo = tempo;
-                at->gradual = gradual;
+            if (found != detail::KeyIndex::kNotFound) {
+                unique[found].tempo = tempo;
+                unique[found].gradual = gradual;
             } else {
-                changes.insert(
-                    at, core::TempoChange{.offset = offset, .tempo = tempo, .gradual = gradual});
+                unique.push_back(PendingTempo{
+                    .measure = m, .offset = offset, .tempo = tempo, .gradual = gradual});
+                index.record(unique.size(), [&](std::size_t i) {
+                    return detail::hashPlace(unique[i].measure, unique[i].offset);
+                });
             }
+        }
+        std::vector<std::size_t> touched;
+        for (const PendingTempo& entry : unique) {
+            auto& changes = song.measureHeader(entry.measure).tempoChanges;
+            if (changes.empty()) {
+                touched.push_back(entry.measure);
+            }
+            changes.push_back(core::TempoChange{
+                .offset = entry.offset, .tempo = entry.tempo, .gradual = entry.gradual});
+        }
+        for (const std::size_t m : touched) {
+            std::ranges::sort(song.measureHeader(m).tempoChanges, {}, &core::TempoChange::offset);
         }
     }
 
@@ -1788,8 +2107,9 @@ private:
         std::size_t index = 0;
         for (const pugi::xml_node track : root_.child("Tracks").children("Track")) {
             const pugi::xml_node strip = channelStrip(track);
-            const std::string_view bypassed = textOf(strip.child("ByPassedAutomations"));
+            const BypassedMix bypassed(textOf(strip.child("ByPassedAutomations")));
             std::vector<core::MixChange> changes;
+            detail::KeyIndex changeIndex;
             for (const pugi::xml_node automation :
                  strip.child("Automations").children("Automation")) {
                 const std::optional<core::MixParameter> parameter =
@@ -1811,14 +2131,21 @@ private:
                                              .value = mixValueOf(*parameter, value),
                                              .gradual = gradual};
                 // One change of a parameter at a place: the last one written.
-                const auto same = std::ranges::find_if(changes, [&](const core::MixChange& other) {
-                    return other.measure == m && other.offset == offset &&
-                           other.parameter == *parameter;
-                });
-                if (same != changes.end()) {
-                    *same = change;
+                const std::size_t found = changeIndex.find(
+                    changes.size(), [&] { return detail::hashMixKey(m, offset, *parameter); },
+                    [&](std::size_t i) {
+                        const core::MixChange& other = changes[i];
+                        return other.measure == m && other.offset == offset &&
+                               other.parameter == *parameter;
+                    });
+                if (found != detail::KeyIndex::kNotFound) {
+                    changes[found] = change;
                 } else {
                     changes.push_back(change);
+                    changeIndex.record(changes.size(), [&](std::size_t i) {
+                        const core::MixChange& c = changes[i];
+                        return detail::hashMixKey(c.measure, c.offset, c.parameter);
+                    });
                 }
             }
             addSoundChanges(track, song, index, changes);
@@ -1861,11 +2188,20 @@ private:
     void addSoundChanges(pugi::xml_node track, const Song& song, std::size_t index,
                          std::vector<core::MixChange>& changes) {
         std::vector<std::pair<std::string, int>> sounds; // by "path;name;role"
+        detail::KeyIndex soundIndex;
         for (const pugi::xml_node sound : track.child("Sounds").children("Sound")) {
-            sounds.emplace_back(std::format("{};{};{}", trimmed(textOf(sound.child("Path"))),
-                                            trimmed(textOf(sound.child("Name"))),
-                                            trimmed(textOf(sound.child("Role")))),
-                                core::clampMidi(intOf(sound.child("MIDI").child("Program"), 0)));
+            std::string key = std::format("{};{};{}", trimmed(textOf(sound.child("Path"))),
+                                          trimmed(textOf(sound.child("Name"))),
+                                          trimmed(textOf(sound.child("Role"))));
+            const std::size_t existing = soundIndex.find(
+                sounds.size(), [&] { return detail::hashText(key); },
+                [&](std::size_t i) { return sounds[i].first == key; });
+            if (existing == detail::KeyIndex::kNotFound) {
+                sounds.emplace_back(std::move(key), core::clampMidi(intOf(
+                                                        sound.child("MIDI").child("Program"), 0)));
+                soundIndex.record(sounds.size(),
+                                  [&](std::size_t i) { return detail::hashText(sounds[i].first); });
+            }
         }
         std::vector<core::MixChange> found;
         for (const pugi::xml_node automation : track.child("Automations").children("Automation")) {
@@ -1873,16 +2209,17 @@ private:
                 continue;
             }
             const std::string named = trimmed(textOf(automation.child("Value")));
-            const auto sound =
-                std::ranges::find(sounds, named, &std::pair<std::string, int>::first);
+            const std::size_t sound = soundIndex.find(
+                sounds.size(), [&] { return detail::hashText(named); },
+                [&](std::size_t i) { return sounds[i].first == named; });
             const std::optional<Place> place = placeOf(automation, song);
-            if (sound == sounds.end() || !place) {
+            if (sound == detail::KeyIndex::kNotFound || !place) {
                 continue;
             }
             found.push_back({.measure = place->measure,
                              .offset = place->offset,
                              .parameter = core::MixParameter::Program,
-                             .value = static_cast<double>(sound->second)});
+                             .value = static_cast<double>(sounds[sound].second)});
         }
         std::ranges::stable_sort(found, [](const core::MixChange& a, const core::MixChange& b) {
             return std::tie(a.measure, a.offset) < std::tie(b.measure, b.offset);
@@ -1931,7 +2268,15 @@ private:
         barIds.reserve(masterBars_.size());
         std::vector<Warnings> parts(staves_.size() + 1); // the score's, then each staff's
         for (std::size_t m = 0; m < masterBars_.size(); ++m) {
-            barIds.push_back(intsOf(textOf(masterBars_[m].child("Bars"))));
+            std::vector<int> ids;
+            ids.reserve(staves_.size());
+            if (!staves_.empty()) {
+                forEachInt(textOf(masterBars_[m].child("Bars")), [&](int id) {
+                    ids.push_back(id);
+                    return ids.size() < staves_.size();
+                });
+            }
+            barIds.push_back(std::move(ids));
             if (barIds.back().size() < staves_.size()) {
                 parts[0].add({}, "bars missing from the score left empty", m);
             }
@@ -1941,10 +2286,11 @@ private:
             std::optional<FormatError> error;
         };
         std::vector<Damage> damage(staves_.size());
+        staffHasLyrics_.assign(layouts_.size(), 0);
         const auto readStaff = [&](std::size_t flat) {
             const StaffRef ref = staves_[flat];
             StaffReader reader(voices_, beats_, notes_, rhythms_, layouts_[ref.track], ref.staff,
-                               song.track(ref.track).staff(ref.staff));
+                               song.track(ref.track).staff(ref.staff), budget_);
             std::size_t m = 0;
             const auto fail = [&](std::string message) {
                 damage[flat] = Damage{.measure = m, .error = FormatError{std::move(message)}};
@@ -1963,6 +2309,7 @@ private:
                     const core::MeasureHeader& header = song.measureHeader(m);
                     reader.readBar(bar, m, header.keySignature, header.timeSignature);
                 }
+                reader.finish();
             } catch (const FormatError& error) {
                 fail(error.message);
             } catch (const std::invalid_argument& error) {
@@ -1971,6 +2318,9 @@ private:
                 fail(std::format("Guitar Pro: {}", error.what()));
             }
             parts[flat + 1] = reader.takeWarnings();
+            if (ref.staff == 0 && reader.hasDispatchedLyrics()) {
+                staffHasLyrics_[ref.track] = 1;
+            }
         };
         constexpr std::size_t kParallelNotes = 20'000; // measured on the benchmark song
         detail::forEachIndex(
@@ -1996,6 +2346,7 @@ private:
     ById notes_;
     ById rhythms_;
     Warnings& warnings_;
+    detail::SharedBudget budget_;
     std::vector<std::uint8_t> parts_; // per track, what the full score shows
     std::vector<pugi::xml_node> masterBars_;
     // The master bars' <Fermatas>, placed once the staves are read.
@@ -2011,6 +2362,7 @@ private:
         std::string text{};
     };
     std::vector<PendingVerse> verses_;
+    std::vector<std::uint8_t> staffHasLyrics_;
 };
 
 // What the full score shows of each track, read from Guitar Pro's
@@ -2109,14 +2461,15 @@ std::string partsOf(Read read) {
 
 std::expected<ImportResult, FormatError> importGuitarPro(std::span<const std::uint8_t> bytes,
                                                          const GuitarProOptions& options) {
+    const detail::ImportBudget& budget = detail::kDefaultImportBudget;
     if (detail::looksLikeZip(bytes)) {
-        detail::ZipReader zip(bytes);
+        detail::ZipReader zip(bytes, budget.maxArchiveBytes);
         if (!zip.ok()) {
             return std::unexpected(FormatError{"Guitar Pro: damaged zip archive"});
         }
         std::optional<std::string> score;
         try {
-            score = zip.entry("Content/score.gpif");
+            score = zip.entry("Content/score.gpif", budget.maxEntryBytes);
         } catch (const FormatError& error) {
             return std::unexpected(error);
         }
@@ -2125,8 +2478,10 @@ std::expected<ImportResult, FormatError> importGuitarPro(std::span<const std::ui
                 FormatError{"Guitar Pro: no Content/score.gpif in the archive (not a Guitar Pro 7 "
                             "or 8 file)"});
         }
-        const std::string parts =
-            partsOf([&zip] { return zip.entry("Content/PartConfiguration"); });
+        const std::string parts = partsOf([&zip] {
+            return zip.entry("Content/PartConfiguration",
+                             detail::kDefaultImportBudget.maxEntryBytes);
+        });
         return importScore(std::span(score->data(), score->size()), parts, options);
     }
     if (startsWith(bytes, "BCFZ") || startsWith(bytes, "BCFS")) {
@@ -2135,8 +2490,8 @@ std::expected<ImportResult, FormatError> importGuitarPro(std::span<const std::ui
         std::optional<detail::GpxContainer> container;
         std::optional<std::string> score;
         try {
-            container.emplace(bytes);
-            score = container->entry("score.gpif");
+            container.emplace(bytes, budget);
+            score = container->entry("score.gpif", budget.maxEntryBytes);
         } catch (const FormatError& error) {
             return std::unexpected(error);
         }
@@ -2144,13 +2499,15 @@ std::expected<ImportResult, FormatError> importGuitarPro(std::span<const std::ui
             return std::unexpected(FormatError{
                 "Guitar Pro: no score.gpif in the container (not a Guitar Pro 6 file)"});
         }
-        const std::string parts =
-            partsOf([&container] { return container->entry("PartConfiguration"); });
+        const std::string parts = partsOf([&container] {
+            return container->entry("PartConfiguration",
+                                    detail::kDefaultImportBudget.maxEntryBytes);
+        });
         return importScore(std::span(score->data(), score->size()), parts, options);
     }
     if (startsWith(bytes, "FICHIER GUITAR PRO", 1) || startsWith(bytes, "FICHIER GUITARE PRO", 1)) {
         try {
-            return detail::readGuitarProBinary(bytes);
+            return detail::readGuitarProBinary(bytes, budget);
         } catch (const FormatError& error) {
             return std::unexpected(error);
         }
@@ -2160,9 +2517,12 @@ std::expected<ImportResult, FormatError> importGuitarPro(std::span<const std::ui
 
 std::expected<ImportResult, FormatError> importGuitarProFile(const std::filesystem::path& path,
                                                              const GuitarProOptions& options) {
-    const auto bytes = detail::readFile(path);
+    const auto bytes = detail::readFile(path, detail::kDefaultImportBudget.maxFileBytes);
     if (!bytes) {
-        return std::unexpected(FormatError{std::format("cannot open {}", path.string())});
+        if (bytes.error().message == "cannot open the file") {
+            return std::unexpected(FormatError{std::format("cannot open {}", path.string())});
+        }
+        return std::unexpected(bytes.error());
     }
     return importGuitarPro(*bytes, options);
 }

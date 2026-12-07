@@ -435,7 +435,7 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
   - [x] In the app: rendered on a worker, the window going on, its progress
         shown and stoppable (`renderInto` already asks after each block):
         File > Export as audio…, the status bar showing how far it got with
-        a button that stops it, no file left when stopped; the call holds
+        a button that stops it before publication; the call holds
         the interface thread for 0.02 ms (ADR-0250)
   - [x] WAV in 16 and 24 bits, with TPDF dither from a fixed seed
         (`--no-dither` to leave it out), and 32-bit float: `--format`
@@ -532,6 +532,8 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
       (Brazil), Russian, Japanese, Simplified Chinese and Korean, each
       musical term checked against the words Guitar Pro, MuseScore and Dorico
       use in that language, so players find the names they already know
+- [x] A tab waiting to close follows its own save even when another tab is shown
+      (ADR-0107)
 - [x] Unsaved changes kept through a crash: a copy written a few seconds after
       each change, offered back at the next start (ADR-0106)
 - [x] Saving and PDF export on workers: the window goes on while they are
@@ -1186,7 +1188,7 @@ packages never need the lab, and the lab never needs an agent.
         with no device under RealtimeSanitizer (Clang 20 or later), with all
         it calls, FluidSynth and the sampler included: an allocation, a lock
         or a system call there fails the test
-  - [ ] Each block timed against its budget, its frames over the sample
+  - [x] Each block timed against its budget, its frames over the sample
         rate: the median, the 99th percentile and the worst, with the sample
         rate and block size the device gave; counted in slots kept
         beforehand and read off the audio thread, printed by `ghostnote-cli
@@ -1246,25 +1248,25 @@ section 6).
         roots, kept under the bank's folder or its parent, regular files
         only, of a capped size; tests with a path outside, an absolute
         include and, on Linux and macOS, a FIFO (SEC-2)
-- [ ] A sound bank that cannot hold the app
-  - [ ] A looping voice wrapped with `fmod`; the step, the pitch opcodes and
+- [x] A sound bank that cannot hold the app
+  - [x] A looping voice wrapped with `fmod`; the step, the pitch opcodes and
         sample rates clamped; numbers that are not finite refused; a test
         renders one block of each such region in time (SEC-9)
-  - [ ] SFZ preprocessing within a budget of files, bytes and line length,
+  - [x] SFZ preprocessing within a budget of files, bytes and line length,
         the defines sorted once (SEC-7)
-  - [ ] A limit of samples in each decoder and a byte budget for a bank,
+  - [x] A limit of samples in each decoder and a byte budget for a bank,
         sample names compared after `lexically_normal` (SEC-8)
-- [ ] An import budget in `ghostnote_io`, shared by every reader: the file's
+- [x] An import budget in `ghostnote_io`, shared by every reader: the file's
       size and each entry's, tracks, staves a track, measures, their product,
       beats and notes; a file past it refused with a `FormatError` that names
       the limit (SEC-5)
-  - [ ] MIDI: the song ends near its last note, end-of-track ignored on
+  - [x] MIDI: the song ends near its last note, end-of-track ignored on
         tracks without notes (SEC-3)
-  - [ ] Guitar Pro 6 to 8: the binary reader's limits, notes a beat capped,
+  - [x] Guitar Pro 6 to 8: the binary reader's limits, notes a beat capped,
         every beat counted against the budget (SEC-4)
-  - [ ] A zip entry inflated into a buffer that grows, not one of its
+  - [x] A zip entry inflated into a buffer that grows, not one of its
         declared size (SEC-5)
-- [ ] No loop quadratic in what a file sets: Guitar Pro's mix tables, chords,
+- [x] No loop quadratic in what a file sets: Guitar Pro's mix tables, chords,
       automations, fermatas and lyric lines looked up by key; warnings kept by
       key, their line in their location, their number capped; text
       tablature's annotations read with a cursor; each held by a test with a
@@ -1294,7 +1296,7 @@ section 6).
         `SECURITY.md` (SEC-15, ADR-0281)
 - [x] FluidSynth's overlay on 2.6.3, refusing SF3 samples that are not Ogg,
       with a check that says when it falls behind vcpkg's port (SEC-13)
-- [ ] The update dialog's links built, not taken: the release page from the
+- [x] The update dialog's links built, not taken: the release page from the
       repository and the version, the commit checked, the builds of `main`
       limited to pushes (SEC-18)
 - [ ] Before 1.0: the packages signed on Windows and macOS, or why not said

@@ -224,6 +224,7 @@ Rectangle {
                 }
                 SmallTool {
                     objectName: "stopAudioExportButton"
+                    enabled: root.document.audioExportCanStop
                     anchors.verticalCenter: parent.verticalCenter
                     iconPath: Icons.close
                     tip: qsTr("Stop exporting")

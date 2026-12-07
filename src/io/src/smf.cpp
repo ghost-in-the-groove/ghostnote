@@ -140,7 +140,8 @@ private:
 // for error messages.
 std::expected<MidiTrack, FormatError> readTrack(std::span<const std::uint8_t> chunk,
                                                 std::size_t base, std::size_t number,
-                                                Warnings& warnings) {
+                                                Warnings& warnings, std::size_t& remainingEvents,
+                                                std::size_t eventLimit) {
     Reader in(chunk);
     MidiTrack track;
     std::int64_t tick = 0;
@@ -151,6 +152,11 @@ std::expected<MidiTrack, FormatError> readTrack(std::span<const std::uint8_t> ch
             "MIDI: {} in the event at byte {} (track {})", what, base + eventStart, number + 1)});
     };
     while (in.remaining() > 0) {
+        if (remainingEvents == 0) {
+            return std::unexpected(
+                limitExceededError("MIDI", "events", saturatingAdd(eventLimit, 1), eventLimit));
+        }
+        --remainingEvents;
         eventStart = in.offset();
         const auto delta = in.varLength();
         if (!delta) {
@@ -218,7 +224,7 @@ std::expected<MidiTrack, FormatError> readTrack(std::span<const std::uint8_t> ch
         }
         track.events.push_back(std::move(event));
     }
-    warnings.add("", std::format("track {} has no end-of-track event", number + 1));
+    warnings.add("", "track has no end-of-track event", Warnings::Location::atTrack(number));
     track.end = tick;
     return track;
 }
@@ -259,7 +265,7 @@ std::string writeSmf(const MidiFile& file) {
 }
 
 std::expected<MidiFile, FormatError> readSmf(std::span<const std::uint8_t> bytes,
-                                             Warnings& warnings) {
+                                             Warnings& warnings, const ImportBudget& budget) {
     Reader in(bytes);
     const auto id = in.text(bytes.size() < 4 ? 0U : 4U);
     if (!id || *id != "MThd") {
@@ -282,6 +288,12 @@ std::expected<MidiFile, FormatError> readSmf(std::span<const std::uint8_t> bytes
     if (division == 0) {
         return std::unexpected(FormatError{"MIDI: zero ticks per quarter note"});
     }
+    const std::size_t maxTrackChunks = std::max<std::size_t>(
+        saturatingAdd(checkedProduct(budget.maxTracks, 4).value_or(budget.maxTracks), 16), 32);
+    const std::size_t maxEvents =
+        saturatingAdd(checkedProduct(budget.maxTotalNotes, 4).value_or(budget.maxTotalNotes),
+                      saturatingAdd(checkedProduct(budget.maxMeasures, 4).value_or(0), 1024));
+    std::size_t remainingEvents = maxEvents;
     MidiFile file{.format = static_cast<int>(format), .division = static_cast<int>(division)};
     while (in.remaining() >= 8) {
         const std::size_t chunkStart = in.offset();
@@ -293,8 +305,12 @@ std::expected<MidiFile, FormatError> readSmf(std::span<const std::uint8_t> bytes
             length = static_cast<std::uint32_t>(in.remaining());
         }
         if (type == "MTrk") {
+            if (file.tracks.size() >= maxTrackChunks) {
+                return std::unexpected(limitExceededError("MIDI", "track chunks",
+                                                          file.tracks.size() + 1, maxTrackChunks));
+            }
             auto track = readTrack(bytes.subspan(in.offset(), length), in.offset(),
-                                   file.tracks.size(), warnings);
+                                   file.tracks.size(), warnings, remainingEvents, maxEvents);
             if (!track) {
                 return std::unexpected(track.error());
             }

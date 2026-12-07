@@ -5,6 +5,7 @@
 
 #include <ghostnote/io/result.hpp>
 
+#include "import_budget.hpp"
 #include "warnings.hpp"
 
 #include <array>
@@ -86,7 +87,8 @@ struct MidiFile {
 /// Decodes a file. Fails on anything that is not a Standard MIDI File with a
 /// ticks-per-quarter division; tolerates (with a warning) chunk lengths that run
 /// past the end of the file and tracks without an end-of-track event.
-[[nodiscard]] std::expected<MidiFile, FormatError> readSmf(std::span<const std::uint8_t> bytes,
-                                                           Warnings& warnings);
+[[nodiscard]] std::expected<MidiFile, FormatError>
+readSmf(std::span<const std::uint8_t> bytes, Warnings& warnings,
+        const ImportBudget& budget = kDefaultImportBudget);
 
 } // namespace ghostnote::io::detail

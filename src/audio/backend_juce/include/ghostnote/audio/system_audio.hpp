@@ -39,6 +39,8 @@ public:
     void playTone(double frequencyHz, double seconds) noexcept override;
     void stop() noexcept override;
     [[nodiscard]] bool isPlaying() const noexcept override;
+    [[nodiscard]] BlockTiming blockTiming() const override;
+    void resetBlockTiming() noexcept override;
 
 private:
     struct Impl;

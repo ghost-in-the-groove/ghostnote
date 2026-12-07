@@ -84,3 +84,19 @@ cross-platform and DLL complexity for little gain.
   one destination with one cancelled while the other writes (plain and
   normalised: the cancelled one removes its files before the other goes on), and
   when both finish.
+
+## Publishing a set of stems
+
+Rendering and encoding still run independently. Ghostnote holds one
+cross-process lock only during publication, including rollback, so a failed
+export cannot restore a destination over another Ghostnote export's result.
+A single output uses the direct replacement. A set of stems first saves the
+prior names beside each destination by rename, then installs the rendered
+files. A publication failure restores prior names in reverse order and
+removes any new stems. If the file system refuses restoration, the error
+names the path and the prior file is kept.
+
+Stop and publication compete for one state transition. A stop accepted
+during the last encoder flush leaves the destinations untouched. Once
+publication starts, the Stop control disables. The encoder's block writer
+passes exceptions back to the export thread before the job settles.

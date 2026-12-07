@@ -2,21 +2,31 @@
 #include <ghostnote/audio/sfz.hpp>
 #include <ghostnote/core/midi.hpp>
 
+#include "audio_budgets.hpp"
 #include "sfz_path.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <charconv>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <functional>
 #include <set>
 #include <system_error>
+#include <unordered_map>
 
 namespace ghostnote::audio {
 namespace {
 
-constexpr int kMaxIncludeDepth = 16;
+struct StringHash {
+    using is_transparent = void;
+    [[nodiscard]] std::size_t operator()(std::string_view text) const noexcept {
+        return std::hash<std::string_view>{}(text);
+    }
+};
 
 bool isNameChar(char c) noexcept {
     return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '$';
@@ -73,6 +83,7 @@ std::optional<double> number<double>(std::string_view text) noexcept {
     double scale = 1.0;
     bool digits = false;
     bool fraction = false;
+    int droppedWholeDigits = 0;
     for (const char c : text) {
         if (c == '.' && !fraction) {
             fraction = true;
@@ -88,13 +99,21 @@ std::optional<double> number<double>(std::string_view text) noexcept {
                 scale *= 10.0;
             }
         } else if (!fraction) {
+            ++droppedWholeDigits;
+            if (droppedWholeDigits > 300) {
+                return std::nullopt;
+            }
             scale /= 10.0; // a whole part too long to hold: drop its last digits
         }
     }
-    if (!digits) {
+    if (!digits || scale == 0.0) {
         return std::nullopt;
     }
-    return sign * static_cast<double>(mantissa) / scale;
+    const double value = sign * static_cast<double>(mantissa) / scale;
+    if (!std::isfinite(value)) {
+        return std::nullopt;
+    }
+    return value;
 }
 
 // The opcode's name with every run of digits as "N": "lfo02_pitch_oncc113"
@@ -137,34 +156,68 @@ enum class Level : std::uint8_t { Control, Global, Master, Group, Region, Skippe
 
 class Parser {
 public:
-    explicit Parser(const SfzIncludeReader& include) : include_(include) {}
+    Parser(const SfzIncludeReader& include, const detail::SfzParseBudget& budget)
+        : include_(include), budget_(budget) {}
 
     std::expected<void, std::string> parse(std::string_view text, int depth) {
-        if (depth > kMaxIncludeDepth) {
+        if (depth > budget_.maxIncludeDepth) {
             return std::unexpected(
-                std::format("includes nest more than {} deep", kMaxIncludeDepth));
+                std::format("includes nest more than {} deep", budget_.maxIncludeDepth));
         }
+        if (text.size() > budget_.maxPreprocessedBytes - inputBytes_) {
+            return std::unexpected(std::format("SFZ text exceeds the {} byte preprocessing limit",
+                                               budget_.maxPreprocessedBytes));
+        }
+        inputBytes_ += text.size();
+
         const std::string clean = withoutComments(text);
         std::size_t start = 0;
         while (start <= clean.size()) {
             const std::size_t end = std::min(clean.find('\n', start), clean.size());
-            const std::string_view line = trim(std::string_view(clean).substr(start, end - start));
+            const std::string_view rawLine = std::string_view(clean).substr(start, end - start);
+            if (rawLine.size() > budget_.maxLineLength) {
+                return std::unexpected(
+                    std::format("SFZ line exceeds the {} byte limit", budget_.maxLineLength));
+            }
+            const std::string_view line = trim(rawLine);
             start = end + 1;
             if (line.starts_with("#define")) {
-                define(line.substr(7));
+                if (auto ok = define(line.substr(7)); !ok) {
+                    return ok;
+                }
             } else if (line.starts_with("#include")) {
                 if (auto included = includeFile(line.substr(8), depth); !included) {
                     return included;
                 }
             } else if (!line.empty()) {
-                scan(substituted(line));
+                if (defines_.empty() || line.find('$') == std::string_view::npos) {
+                    if (line.size() > budget_.maxPreprocessedBytes - expandedBytes_) {
+                        return std::unexpected(
+                            std::format("SFZ text exceeds the {} byte preprocessing limit",
+                                        budget_.maxPreprocessedBytes));
+                    }
+                    expandedBytes_ += line.size();
+                    if (auto ok = scan(line); !ok) {
+                        return ok;
+                    }
+                } else {
+                    auto expanded = substituted(line);
+                    if (!expanded) {
+                        return std::unexpected(expanded.error());
+                    }
+                    if (auto ok = scan(*expanded); !ok) {
+                        return ok;
+                    }
+                }
             }
         }
         return {};
     }
 
-    SfzProgram finish() {
-        endRegion();
+    std::expected<SfzProgram, std::string> finish() {
+        if (auto ok = endRegion(); !ok) {
+            return std::unexpected(ok.error());
+        }
         program_.unknownOpcodes.assign(unknown_.begin(), unknown_.end());
         program_.skippedHeaders.assign(skipped_.begin(), skipped_.end());
         return std::move(program_);
@@ -203,37 +256,135 @@ private:
         return result;
     }
 
-    void define(std::string_view rest) {
+    std::expected<void, std::string> define(std::string_view rest) {
         rest = trim(rest);
         const std::size_t space = rest.find_first_of(" \t");
         if (space == std::string_view::npos || !rest.starts_with('$')) {
-            return;
+            return {};
         }
-        defines_.emplace_back(std::string(rest.substr(0, space)),
-                              std::string(trim(rest.substr(space))));
-        // Longer names first, so "$VEL" never eats the start of "$VELOCITY".
-        std::ranges::stable_sort(defines_, [](const Opcode& a, const Opcode& b) {
-            return a.first.size() > b.first.size();
-        });
+        const std::string_view name = rest.substr(0, space);
+        const std::string_view rawValue = trim(rest.substr(space));
+        std::string value;
+        if (!defines_.empty() && rawValue.find('$') != std::string_view::npos) {
+            auto expanded = substituted(rawValue);
+            if (!expanded) {
+                return std::unexpected(expanded.error());
+            }
+            value = *std::move(expanded);
+        } else {
+            value = std::string(rawValue);
+        }
+        const auto existing = defines_.find(name);
+        if (existing == defines_.end()) {
+            if (defines_.size() >= budget_.maxDefines) {
+                return std::unexpected(
+                    std::format("SFZ defines exceed the {} entry limit", budget_.maxDefines));
+            }
+            const std::size_t added = name.size() + value.size();
+            if (added > budget_.maxPreprocessedBytes - defineBytes_) {
+                return std::unexpected(
+                    std::format("SFZ defines exceed the {} byte preprocessing limit",
+                                budget_.maxPreprocessedBytes));
+            }
+            defineBytes_ += added;
+            defines_.emplace(std::string(name), std::move(value));
+            // Keep distinct name lengths sorted longest-first once at insertion so
+            // "$VEL" never eats the start of "$VELOCITY", without re-sorting all defines.
+            const auto pos =
+                std::ranges::lower_bound(defineLengths_, name.size(), std::greater<>{});
+            if (pos == defineLengths_.end() || *pos != name.size()) {
+                defineLengths_.insert(pos, name.size());
+            }
+        } else {
+            const std::size_t baseBytes = defineBytes_ - existing->second.size();
+            if (value.size() > budget_.maxPreprocessedBytes - baseBytes) {
+                return std::unexpected(
+                    std::format("SFZ defines exceed the {} byte preprocessing limit",
+                                budget_.maxPreprocessedBytes));
+            }
+            defineBytes_ = baseBytes + value.size();
+            existing->second = std::move(value);
+        }
+        return {};
     }
 
-    std::string substituted(std::string_view line) const {
-        std::string result(line);
-        if (result.find('$') == std::string::npos) {
-            return result;
+    // Single-pass left-to-right macro substitution bounded by line length and total
+    // preprocessed bytes; replacements are never re-scanned.
+    std::expected<std::string, std::string> substituted(std::string_view line) {
+        if (defines_.empty() || line.find('$') == std::string_view::npos) {
+            if (line.size() > budget_.maxPreprocessedBytes - expandedBytes_) {
+                return std::unexpected(
+                    std::format("SFZ text exceeds the {} byte preprocessing limit",
+                                budget_.maxPreprocessedBytes));
+            }
+            expandedBytes_ += line.size();
+            return std::string(line);
         }
-        for (const auto& [name, value] : defines_) {
-            for (std::size_t at = result.find(name); at != std::string::npos;
-                 at = result.find(name, at + value.size())) {
-                result.replace(at, name.size(), value);
+        std::string result;
+        std::size_t pos = 0;
+        while (pos < line.size()) {
+            const std::size_t dollar = line.find('$', pos);
+            if (dollar == std::string_view::npos) {
+                const std::string_view tail = line.substr(pos);
+                if (tail.size() > budget_.maxLineLength - result.size()) {
+                    return std::unexpected(std::format(
+                        "SFZ expanded line exceeds the {} byte limit", budget_.maxLineLength));
+                }
+                result.append(tail);
+                break;
+            }
+            const std::string_view prefix = line.substr(pos, dollar - pos);
+            if (prefix.size() > budget_.maxLineLength - result.size()) {
+                return std::unexpected(std::format("SFZ expanded line exceeds the {} byte limit",
+                                                   budget_.maxLineLength));
+            }
+            result.append(prefix);
+            const std::size_t avail = line.size() - dollar;
+            bool matched = false;
+            for (const std::size_t len : defineLengths_) {
+                if (len > avail) {
+                    continue;
+                }
+                const auto found = defines_.find(line.substr(dollar, len));
+                if (found != defines_.end()) {
+                    if (found->second.size() > budget_.maxLineLength - result.size()) {
+                        return std::unexpected(std::format(
+                            "SFZ expanded line exceeds the {} byte limit", budget_.maxLineLength));
+                    }
+                    result.append(found->second);
+                    pos = dollar + len;
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched) {
+                if (1 > budget_.maxLineLength - result.size()) {
+                    return std::unexpected(std::format(
+                        "SFZ expanded line exceeds the {} byte limit", budget_.maxLineLength));
+                }
+                result.push_back('$');
+                pos = dollar + 1;
             }
         }
+        if (result.size() > budget_.maxPreprocessedBytes - expandedBytes_) {
+            return std::unexpected(std::format("SFZ text exceeds the {} byte preprocessing limit",
+                                               budget_.maxPreprocessedBytes));
+        }
+        expandedBytes_ += result.size();
         return result;
     }
 
     std::expected<void, std::string> includeFile(std::string_view rest, int depth) {
-        const std::string path = substituted(trim(rest));
-        std::string_view name = path;
+        if (includeCount_ >= budget_.maxIncludeFiles) {
+            return std::unexpected(
+                std::format("includes exceed the {} file limit", budget_.maxIncludeFiles));
+        }
+        ++includeCount_;
+        auto path = substituted(trim(rest));
+        if (!path) {
+            return std::unexpected(path.error());
+        }
+        std::string_view name = *path;
         if (name.size() >= 2 && name.front() == '"') {
             const std::size_t close = name.find('"', 1);
             name = close != std::string_view::npos ? name.substr(1, close - 1) : name.substr(1);
@@ -250,15 +401,17 @@ private:
 
     // Headers and opcodes on one line. A value runs to the next opcode or
     // header, so a sample path may hold spaces.
-    void scan(std::string_view line) {
+    std::expected<void, std::string> scan(std::string_view line) {
         std::size_t i = 0;
         while (i < line.size()) {
             if (line[i] == '<') {
                 const std::size_t close = line.find('>', i);
                 if (close == std::string_view::npos) {
-                    return;
+                    return {};
                 }
-                header(lower(trim(line.substr(i + 1, close - i - 1))));
+                if (auto ok = header(lower(trim(line.substr(i + 1, close - i - 1)))); !ok) {
+                    return ok;
+                }
                 i = close + 1;
                 continue;
             }
@@ -268,7 +421,7 @@ private:
             }
             const std::size_t equals = line.find('=', i);
             if (equals == std::string_view::npos) {
-                return;
+                return {};
             }
             const std::string name = lower(trim(line.substr(i, equals - i)));
             const std::size_t valueStart = equals + 1;
@@ -276,6 +429,7 @@ private:
             opcode(name, std::string(trim(line.substr(valueStart, valueEnd - valueStart))));
             i = valueEnd;
         }
+        return {};
     }
 
     // Where the value starting at `from` ends: at the next header, or at the
@@ -304,8 +458,10 @@ private:
         return line.size();
     }
 
-    void header(const std::string& name) {
-        endRegion();
+    std::expected<void, std::string> header(const std::string& name) {
+        if (auto ok = endRegion(); !ok) {
+            return ok;
+        }
         if (name == "control") {
             level_ = Level::Control;
         } else if (name == "global") {
@@ -328,6 +484,7 @@ private:
             level_ = Level::Skipped;
             skipped_.insert(name);
         }
+        return {};
     }
 
     void opcode(const std::string& name, std::string value) {
@@ -370,9 +527,9 @@ private:
         }
     }
 
-    void endRegion() {
+    std::expected<void, std::string> endRegion() {
         if (!inRegion_) {
-            return;
+            return {};
         }
         inRegion_ = false;
         SfzRegion region;
@@ -384,11 +541,36 @@ private:
             }
         }
         if (!region.sample.empty()) {
+            if (program_.regions.size() >= budget_.maxRegions) {
+                return std::unexpected(
+                    std::format("SFZ instrument exceeds the {} region limit", budget_.maxRegions));
+            }
             if (!region.sample.starts_with('*') && !detail::hasRootOrDrivePrefix(region.sample)) {
                 region.sample = defaultPath_ + region.sample;
             }
             program_.regions.push_back(std::move(region));
         }
+        return {};
+    }
+
+    static double clampModulationDepth(SfzTarget target, double depth) noexcept {
+        switch (target) {
+        case SfzTarget::Amplitude:
+            return std::clamp(depth, -1000.0, 1000.0);
+        case SfzTarget::Volume:
+            return std::clamp(depth, -144.0, 48.0);
+        case SfzTarget::Tune:
+            return std::clamp(depth, -12700.0, 12700.0);
+        case SfzTarget::AmpegDelay:
+        case SfzTarget::AmpegAttack:
+        case SfzTarget::AmpegHold:
+        case SfzTarget::AmpegDecay:
+        case SfzTarget::AmpegRelease:
+            return std::clamp(depth, -100.0, 100.0);
+        case SfzTarget::AmpegSustain:
+            return std::clamp(depth, -100.0, 100.0);
+        }
+        return 0.0;
     }
 
     // Sets one opcode on a region. False for one Ghostnote does not play.
@@ -407,30 +589,33 @@ private:
                 field = *k;
             }
         };
-        const auto setReal = [&](double& field) {
-            if (const auto v = real(); v) {
-                field = *v;
+        const auto setClampedReal = [&](double& field, double lo, double hi) {
+            if (const auto v = real(); v && std::isfinite(*v)) {
+                field = std::clamp(*v, lo, hi);
             }
         };
-        const auto setInt = [&](int& field) {
+        const auto setClampedInt = [&](int& field, std::int64_t lo, std::int64_t hi) {
             if (const auto v = whole(); v) {
-                field = static_cast<int>(std::clamp<std::int64_t>(*v, -100000, 100000));
+                field = static_cast<int>(std::clamp(*v, lo, hi));
             }
         };
-        const auto setWhole = [&](std::int64_t& field) {
+        const auto setClampedWhole = [&](std::int64_t& field, std::int64_t lo, std::int64_t hi) {
             if (const auto v = whole(); v) {
-                field = *v;
+                field = std::clamp(*v, lo, hi);
             }
         };
 
+        constexpr auto kMaxFrameIndex = static_cast<std::int64_t>(detail::kMaxDecodedSamples);
         if (const auto modulation = ccModulation(name); modulation) {
-            if (const auto depth = real(); depth && core::isMidi(modulation->second)) {
+            if (const auto depth = real();
+                depth && std::isfinite(*depth) && core::isMidi(modulation->second)) {
                 auto& list = region.ccModulations;
                 std::erase_if(list, [&](const SfzCcModulation& m) {
                     return m.target == modulation->first && m.cc == modulation->second;
                 });
-                list.push_back(
-                    {.target = modulation->first, .cc = modulation->second, .depth = *depth});
+                list.push_back({.target = modulation->first,
+                                .cc = modulation->second,
+                                .depth = clampModulationDepth(modulation->first, *depth)});
             }
         } else if (name == "sample") {
             region.sample = value;
@@ -444,30 +629,30 @@ private:
         } else if (name == "hikey") {
             setKey(region.hiKey);
         } else if (name == "lovel") {
-            setInt(region.loVel);
+            setClampedInt(region.loVel, 0, 128);
         } else if (name == "hivel") {
-            setInt(region.hiVel);
+            setClampedInt(region.hiVel, 0, 128);
         } else if (name == "pitch_keycenter") {
             setKey(region.keyCenter);
         } else if (name == "tune" || name == "pitch") {
-            setReal(region.tune);
+            setClampedReal(region.tune, -12700.0, 12700.0);
         } else if (name == "transpose") {
-            setInt(region.transpose);
+            setClampedInt(region.transpose, -127, 127);
         } else if (name == "pitch_keytrack") {
-            setReal(region.pitchKeytrack);
+            setClampedReal(region.pitchKeytrack, -1200.0, 1200.0);
         } else if (name == "volume" || name == "gain") {
-            setReal(region.volume);
+            setClampedReal(region.volume, -144.0, 48.0);
         } else if (name == "amplitude") {
-            setReal(region.amplitude);
+            setClampedReal(region.amplitude, 0.0, 1000.0);
         } else if (name == "amp_veltrack") {
-            setReal(region.ampVeltrack);
+            setClampedReal(region.ampVeltrack, -100.0, 100.0);
         } else if (name == "amp_keytrack") {
-            setReal(region.ampKeytrack);
+            setClampedReal(region.ampKeytrack, -96.0, 24.0);
         } else if (name == "amp_keycenter") {
             setKey(region.ampKeycenter);
         } else if (const auto velocity = suffixNumber(name, "amp_velcurve_"); velocity) {
             const auto gain = real();
-            if (!gain || !core::isMidi(*velocity)) {
+            if (!gain || !std::isfinite(*gain) || !core::isMidi(*velocity)) {
                 return true;
             }
             std::erase_if(region.ampVelcurve,
@@ -475,25 +660,25 @@ private:
             region.ampVelcurve.emplace_back(*velocity, std::clamp(*gain, 0.0, 1.0));
             std::ranges::sort(region.ampVelcurve);
         } else if (name == "ampeg_delay") {
-            setReal(region.ampegDelay);
+            setClampedReal(region.ampegDelay, 0.0, 100.0);
         } else if (name == "ampeg_attack") {
-            setReal(region.ampegAttack);
+            setClampedReal(region.ampegAttack, 0.0, 100.0);
         } else if (name == "ampeg_hold") {
-            setReal(region.ampegHold);
+            setClampedReal(region.ampegHold, 0.0, 100.0);
         } else if (name == "ampeg_decay") {
-            setReal(region.ampegDecay);
+            setClampedReal(region.ampegDecay, 0.0, 100.0);
         } else if (name == "ampeg_sustain") {
-            setReal(region.ampegSustain);
+            setClampedReal(region.ampegSustain, 0.0, 100.0);
         } else if (name == "ampeg_release") {
-            setReal(region.ampegRelease);
+            setClampedReal(region.ampegRelease, 0.0, 100.0);
         } else if (name == "seq_length") {
-            setInt(region.seqLength);
+            setClampedInt(region.seqLength, 1, 1024);
         } else if (name == "seq_position") {
-            setInt(region.seqPosition);
+            setClampedInt(region.seqPosition, 1, 1024);
         } else if (name == "lorand") {
-            setReal(region.loRand);
+            setClampedReal(region.loRand, 0.0, 1.0);
         } else if (name == "hirand") {
-            setReal(region.hiRand);
+            setClampedReal(region.hiRand, 0.0, 1.0);
         } else if (name == "trigger") {
             const std::string kind = lower(value);
             region.trigger = kind == "release" || kind == "release_key" ? SfzTrigger::Release
@@ -513,9 +698,9 @@ private:
         } else if (name == "sw_default") {
             setKey(region.swDefault);
         } else if (name == "group" || name == "polyphony_group") {
-            setWhole(region.group);
+            setClampedWhole(region.group, 0, 1'000'000'000);
         } else if (name == "off_by") {
-            setWhole(region.offBy);
+            setClampedWhole(region.offBy, 0, 1'000'000'000);
         } else if (name == "off_mode") {
             region.offFast = lower(value) != "normal";
         } else if (name == "loop_mode" || name == "loopmode") {
@@ -526,15 +711,15 @@ private:
                               : mode == "loop_sustain"    ? SfzLoopMode::Sustain
                                                           : SfzLoopMode::NoLoop;
         } else if (name == "loop_start" || name == "loopstart") {
-            setWhole(region.loopStart);
+            setClampedWhole(region.loopStart, -1, kMaxFrameIndex);
         } else if (name == "loop_end" || name == "loopend") {
-            setWhole(region.loopEnd);
+            setClampedWhole(region.loopEnd, -1, kMaxFrameIndex);
         } else if (name == "offset") {
-            setWhole(region.offset);
+            setClampedWhole(region.offset, 0, kMaxFrameIndex);
         } else if (name == "end") {
-            setWhole(region.end);
+            setClampedWhole(region.end, -1, kMaxFrameIndex);
         } else if (name == "rt_decay") {
-            setReal(region.rtDecay);
+            setClampedReal(region.rtDecay, 0.0, 200.0);
         } else if (name == "sw_label") {
             region.swLabel = value;
         } else if (name.starts_with("bend_") || name.starts_with("amplitude_smoothcc")) {
@@ -595,6 +780,7 @@ private:
     }
 
     const SfzIncludeReader& include_;
+    detail::SfzParseBudget budget_;
     SfzProgram program_;
     Level level_ = Level::Control;
     std::vector<Opcode> global_;
@@ -603,7 +789,12 @@ private:
     std::vector<Opcode> region_;
     bool inRegion_ = false;
     std::string defaultPath_;
-    std::vector<Opcode> defines_;
+    std::unordered_map<std::string, std::string, StringHash, std::equal_to<>> defines_;
+    std::vector<std::size_t> defineLengths_;
+    std::size_t includeCount_ = 0;
+    std::size_t inputBytes_ = 0;
+    std::size_t expandedBytes_ = 0;
+    std::size_t defineBytes_ = 0;
     std::set<std::string> unknown_;
     std::set<std::string> skipped_;
 };
@@ -637,7 +828,7 @@ std::optional<int> sfzKey(std::string_view text) {
         text.remove_prefix(1);
     }
     const auto octave = number<int>(text);
-    if (!octave) {
+    if (!octave || *octave < -2 || *octave > 10) {
         return std::nullopt;
     }
     const int key = (*octave + 1) * core::kSemitonesPerOctave + semitone;
@@ -647,13 +838,23 @@ std::optional<int> sfzKey(std::string_view text) {
     return key;
 }
 
-std::expected<SfzProgram, std::string> parseSfz(std::string_view text,
-                                                const SfzIncludeReader& include) {
-    Parser parser(include);
+namespace detail {
+
+std::expected<SfzProgram, std::string> parseSfzBounded(std::string_view text,
+                                                       const SfzIncludeReader& include,
+                                                       const SfzParseBudget& budget) {
+    Parser parser(include, budget);
     if (auto parsed = parser.parse(text, 0); !parsed) {
         return std::unexpected(parsed.error());
     }
     return parser.finish();
+}
+
+} // namespace detail
+
+std::expected<SfzProgram, std::string> parseSfz(std::string_view text,
+                                                const SfzIncludeReader& include) {
+    return detail::parseSfzBounded(text, include, {});
 }
 
 std::expected<SfzProgram, std::string> readSfz(const std::filesystem::path& path) {

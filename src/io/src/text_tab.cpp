@@ -10,6 +10,8 @@
 #include <ghostnote/io/text_tab.hpp>
 
 #include "archive.hpp"
+#include "chord_pool.hpp"
+#include "import_budget.hpp"
 #include "warnings.hpp"
 
 #include <algorithm>
@@ -567,8 +569,10 @@ struct TrackData {
 
 class Reader {
 public:
-    Reader(std::string_view text, const TextTabOptions& options)
-        : options_(options), time_(options.time), timeWritten_(options.time.has_value()) {
+    Reader(std::string_view text, const TextTabOptions& options,
+           const detail::ImportBudget& budget = detail::kDefaultImportBudget)
+        : options_(options), budget_(budget, "Text tablature"), time_(options.time),
+          timeWritten_(options.time.has_value()) {
         splitLines(text);
     }
 
@@ -576,7 +580,7 @@ public:
 
 private:
     void splitLines(std::string_view text);
-    void readProse(std::string_view line);
+    void readProse(std::string_view line, std::size_t lineIndex);
     void readRun(std::size_t first, std::size_t count);
     std::vector<std::size_t> partsOf(std::size_t first, std::size_t count) const;
     Annotations annotationsOf(std::size_t first, std::size_t end) const;
@@ -589,6 +593,7 @@ private:
     char at(std::size_t string, std::size_t column) const;
 
     const TextTabOptions& options_;
+    detail::BudgetCounter budget_;
     std::vector<std::string_view> lines_;
     // The block being read: its lines, and their music from column origin_.
     std::vector<StringLine> strings_;
@@ -604,6 +609,7 @@ private:
     bool timeAssumed_ = false; // a measure read before any time signature
     std::optional<std::vector<Letter>> writtenTuning_{};
     int capo_ = 0;
+    detail::ChordPool chords_;
     detail::Warnings warnings_;
 };
 
@@ -625,7 +631,7 @@ void Reader::splitLines(std::string_view text) {
     }
 }
 
-void Reader::readProse(std::string_view line) {
+void Reader::readProse(std::string_view line, std::size_t lineIndex) {
     if (blank(line)) {
         return;
     }
@@ -642,7 +648,8 @@ void Reader::readProse(std::string_view line) {
     // One line may say several: "Standard tuning, capo 2, 96 bpm".
     if (const auto tuning = tuningOf(line)) {
         if (tuning->empty()) {
-            warnings_.add({}, std::format("tuning \"{}\" not understood", trimmed(line)));
+            warnings_.add({}, "tuning not understood",
+                          detail::Warnings::Location::atLine(lineIndex));
         } else {
             writtenTuning_ = tuning;
         }
@@ -724,10 +731,11 @@ TrackData& Reader::trackFor(const std::vector<StringLine>& strings, std::size_t 
         warnings_.add(name, "no tuning written: standard tuning assumed");
     }
     if (!tracks_.empty() && run.tracks.empty()) {
-        warnings_.add(name, std::format("staves with another tuning read as another track, from "
-                                        "measure 1 (line {})",
-                                        first + 1));
+        warnings_.add(name, "staves with another tuning read as another track, from measure 1",
+                      detail::Warnings::Location::atLine(first));
     }
+    budget_.checkTracks(tracks_.size() + 1);
+    budget_.checkTrackStaffMeasures(tracks_.size() + 1, headers_.size());
     run.tracks.push_back(tracks_.size());
     tracks_.push_back(std::move(track));
     return tracks_.back();
@@ -1382,6 +1390,36 @@ std::optional<core::TimeSignature> meterOf(const core::Fraction& length) {
     return std::nullopt;
 }
 
+struct SpanGroup {
+    std::vector<Span> palmMute{};
+    std::vector<Span> letRing{};
+};
+
+SpanGroup splitAndMergeSpans(std::span<const Span> spans) {
+    SpanGroup group;
+    for (const Span& span : spans) {
+        (span.letRing ? group.letRing : group.palmMute).push_back(span);
+    }
+    const auto merge = [](std::vector<Span>& list) {
+        if (list.size() <= 1) {
+            return;
+        }
+        std::ranges::sort(list, {}, &Span::first);
+        std::size_t out = 0;
+        for (std::size_t i = 1; i < list.size(); ++i) {
+            if (list[i].first <= list[out].last) {
+                list[out].last = std::max(list[out].last, list[i].last);
+            } else {
+                list[++out] = list[i];
+            }
+        }
+        list.resize(out + 1);
+    };
+    merge(group.palmMute);
+    merge(group.letRing);
+    return group;
+}
+
 void Reader::readBlock(std::size_t first, std::size_t count, const Annotations& notes, Run& run) {
     strings_.clear();
     music_.clear();
@@ -1404,6 +1442,8 @@ void Reader::readBlock(std::size_t first, std::size_t count, const Annotations& 
     if (top) {
         run.start = track.measures.size();
     } else if (track.measures.size() < run.start) {
+        budget_.checkMeasures(run.start);
+        budget_.checkTrackStaffMeasures(tracks_.size(), std::max(headers_.size(), run.start));
         track.measures.resize(run.start); // measure rests until the staff beside it starts
     }
     const std::string_view who = track.name;
@@ -1492,6 +1532,10 @@ void Reader::readBlock(std::size_t first, std::size_t count, const Annotations& 
         }
     }
 
+    const std::size_t newMeasures = track.measures.size() + segments.size();
+    budget_.checkMeasures(newMeasures);
+    budget_.checkTrackStaffMeasures(tracks_.size(), std::max(headers_.size(), newMeasures));
+
     // Each column's measure, or a bar line's, or neither; then the notes of
     // every string, read once across the whole staff.
     std::vector<std::size_t> segmentOf(end - body, kNone);
@@ -1522,6 +1566,22 @@ void Reader::readBlock(std::size_t first, std::size_t count, const Annotations& 
             }
         }
     }
+    std::vector<int> barRepeatTimes;
+    if (!bars.empty() && !times.empty()) {
+        barRepeatTimes.assign(bars.size(), 0);
+        for (const Token& token : times) {
+            const auto next = std::ranges::upper_bound(bars, token.column + 2, {}, &BarLine::first);
+            if (next != bars.begin()) {
+                const auto barIndex = static_cast<std::size_t>(std::prev(next) - bars.begin());
+                barRepeatTimes[barIndex] = *timesOf(token.text);
+            }
+        }
+    }
+    const SpanGroup spanGroup = splitAndMergeSpans(notes.spans);
+    std::size_t rhythmCursor = 0;
+    std::size_t pmCursor = 0;
+    std::size_t lrCursor = 0;
+    std::size_t chordCursor = 0;
 
     const std::size_t firstMeasure = track.measures.size();
     std::vector<NoteBeat> noteBeats;
@@ -1537,11 +1597,15 @@ void Reader::readBlock(std::size_t first, std::size_t count, const Annotations& 
         // written, the meter they fill is the measure's.
         std::vector<Token> letters;
         core::Fraction filled;
-        for (const Token& token : notes.rhythm) {
-            if (token.column >= segment.from && token.column < segment.to) {
-                letters.push_back(token);
-                filled = filled + rhythmLetter(token.text)->length();
-            }
+        while (rhythmCursor < notes.rhythm.size() &&
+               notes.rhythm[rhythmCursor].column < segment.from) {
+            ++rhythmCursor;
+        }
+        while (rhythmCursor < notes.rhythm.size() &&
+               notes.rhythm[rhythmCursor].column < segment.to) {
+            const Token& token = notes.rhythm[rhythmCursor++];
+            letters.push_back(token);
+            filled = filled + rhythmLetter(token.text)->length();
         }
         bool meterFromLetters = false;
         if (!timeWritten_ && !letters.empty()) {
@@ -1570,12 +1634,8 @@ void Reader::readBlock(std::size_t first, std::size_t count, const Annotations& 
                 header.repeatTimes = std::max(header.repeatTimes, 2);
             }
             header.doubleBar = header.doubleBar || bar.doubleBar;
-            for (const Token& token : times) {
-                const bool next = segment.barAfter + 1 < bars.size() &&
-                                  bars[segment.barAfter + 1].first <= token.column + 2;
-                if (token.column + 2 >= bar.first && !next) {
-                    header.repeatTimes = *timesOf(token.text);
-                }
+            if (!barRepeatTimes.empty() && barRepeatTimes[segment.barAfter] > 0) {
+                header.repeatTimes = barRepeatTimes[segment.barAfter];
             }
         }
 
@@ -1597,14 +1657,21 @@ void Reader::readBlock(std::size_t first, std::size_t count, const Annotations& 
         }
         std::ranges::stable_sort(events, {}, &Event::column);
         for (Event& event : events) {
-            for (const Span& span : notes.spans) {
-                if (event.column >= span.first && event.column <= span.last) {
-                    if (span.letRing) {
-                        event.effects.letRing = true;
-                    } else {
-                        event.effects.palmMute = true;
-                    }
-                }
+            while (pmCursor < spanGroup.palmMute.size() &&
+                   spanGroup.palmMute[pmCursor].last < event.column) {
+                ++pmCursor;
+            }
+            if (pmCursor < spanGroup.palmMute.size() &&
+                event.column >= spanGroup.palmMute[pmCursor].first) {
+                event.effects.palmMute = true;
+            }
+            while (lrCursor < spanGroup.letRing.size() &&
+                   spanGroup.letRing[lrCursor].last < event.column) {
+                ++lrCursor;
+            }
+            if (lrCursor < spanGroup.letRing.size() &&
+                event.column >= spanGroup.letRing[lrCursor].first) {
+                event.effects.letRing = true;
             }
         }
         // A note that starts inside another's fret ("10" over "8") is played
@@ -1640,13 +1707,13 @@ void Reader::readBlock(std::size_t first, std::size_t count, const Annotations& 
                 planned.push_back(Planned{*rhythmLetter(letter.text), {}, letter.column});
             }
             if (filled == length) {
+                std::size_t letterCursor = 0;
                 for (const Cluster& cluster : clusters) {
-                    std::size_t beat = 0;
-                    for (std::size_t l = 0; l < letters.size(); ++l) {
-                        if (letters[l].column <= cluster.column + 1) {
-                            beat = l;
-                        }
+                    while (letterCursor + 1 < letters.size() &&
+                           letters[letterCursor + 1].column <= cluster.column + 1) {
+                        ++letterCursor;
                     }
+                    const std::size_t beat = letterCursor;
                     for (const Event* event : cluster.events) {
                         auto& into = planned[beat].events;
                         if (std::ranges::any_of(
@@ -1712,12 +1779,16 @@ void Reader::readBlock(std::size_t first, std::size_t count, const Annotations& 
         core::Measure measure;
         core::Voice& voice = measure.voices.front();
         for (const Planned& plan : planned) {
+            budget_.checkBeatsPerVoice(voice.beats.size() + 1);
+            budget_.addBeats(1);
             core::Beat beat{.duration = plan.duration};
             for (const Event* event : plan.events) {
                 try {
                     core::Note note =
                         track.shape.frettedNote(event->string, event->fret, track.spelling);
                     note.effects = event->effects;
+                    budget_.checkNotesPerBeat(beat.notes.size() + 1);
+                    budget_.addNotes(1);
                     beat.notes.push_back(note);
                     if (event->tap) {
                         beat.effects.bassTechnique = core::BassTechnique::Tap;
@@ -1740,27 +1811,40 @@ void Reader::readBlock(std::size_t first, std::size_t count, const Annotations& 
         }
 
         // Chord names over the measure go on the beat under them.
-        for (const Token& chord : notes.chords) {
-            if (chord.column + 1 < segment.from || chord.column >= segment.to) {
-                continue;
-            }
+        while (chordCursor < notes.chords.size() &&
+               notes.chords[chordCursor].column + 1 < segment.from) {
+            ++chordCursor;
+        }
+        std::size_t plannedCursor = 0;
+        std::size_t chordBeat = 0;
+        for (; chordCursor < notes.chords.size() && notes.chords[chordCursor].column < segment.to;
+             ++chordCursor) {
+            const Token& chord = notes.chords[chordCursor];
             if (voice.beats.empty()) {
                 for (const core::Duration rest : durationsOf(length)) {
+                    budget_.checkBeatsPerVoice(voice.beats.size() + 1);
+                    budget_.addBeats(1);
                     voice.beats.push_back(core::Beat{.duration = rest});
                 }
             }
-            std::size_t beat = 0;
-            for (std::size_t p = 0; p < planned.size(); ++p) {
-                if (planned[p].column != kNone && planned[p].column <= chord.column + 1) {
-                    beat = p;
+            while (plannedCursor < planned.size()) {
+                if (planned[plannedCursor].column == kNone) {
+                    ++plannedCursor;
+                    continue;
                 }
+                if (planned[plannedCursor].column <= chord.column + 1) {
+                    chordBeat = plannedCursor;
+                    ++plannedCursor;
+                    continue;
+                }
+                break;
             }
-            if (voice.beats[beat].chord) {
+            if (voice.beats[chordBeat].chord) {
                 warnings_.add(who, "two chord names over one beat: the later dropped", m);
                 continue;
             }
-            voice.beats[beat].chord =
-                core::SharedOptional<core::ChordSymbol>(core::ChordSymbol{std::string(chord.text)});
+            voice.beats[chordBeat].chord =
+                chords_.share(core::ChordSymbol{std::string(chord.text)});
         }
         track.measures.push_back(std::move(measure));
     }
@@ -1989,7 +2073,7 @@ std::expected<ImportResult, FormatError> Reader::read() {
     std::size_t i = 0;
     while (i < lines_.size()) {
         if (!stringLine(lines_[i])) {
-            readProse(lines_[i]);
+            readProse(lines_[i], i);
             ++i;
             continue;
         }
@@ -2001,9 +2085,8 @@ std::expected<ImportResult, FormatError> Reader::read() {
             readRun(i, count);
             ++staves;
         } else if (count >= 2) {
-            warnings_.add({},
-                          std::format("{} lines of tablature read as text, not a staff (line {})",
-                                      count, i + 1));
+            warnings_.add({}, std::format("{} lines of tablature read as text, not a staff", count),
+                          detail::Warnings::Location::atLine(i));
         }
         i += count;
     }
@@ -2050,8 +2133,11 @@ std::expected<ImportResult, FormatError> Reader::read() {
 
 std::expected<ImportResult, FormatError> importTextTab(std::string_view text,
                                                        const TextTabOptions& options) {
-    if (text.size() > kMaxTextBytes) {
-        return std::unexpected(FormatError{"text tablature: the text is over 64 MB"});
+    const std::size_t maxTextBytes =
+        std::min(kMaxTextBytes, detail::kDefaultImportBudget.maxFileBytes);
+    if (text.size() > maxTextBytes) {
+        return std::unexpected(
+            detail::limitExceededError("Text tablature", "bytes", text.size(), maxTextBytes));
     }
     if (options.beatColumns != 0 &&
         std::ranges::find(TextTabOptions::kBeatColumns, options.beatColumns) ==
@@ -2060,7 +2146,9 @@ std::expected<ImportResult, FormatError> importTextTab(std::string_view text,
             FormatError{"text tablature: a beat takes 1, 2, 3, 4, 6, 8, 12 or 16 columns"});
     }
     try {
-        return Reader(text, options).read();
+        return Reader(text, options, detail::kDefaultImportBudget).read();
+    } catch (const FormatError& error) {
+        return std::unexpected(error);
     } catch (const std::exception& error) {
         return std::unexpected(FormatError{std::format("text tablature: {}", error.what())});
     }
@@ -2068,10 +2156,14 @@ std::expected<ImportResult, FormatError> importTextTab(std::string_view text,
 
 std::expected<ImportResult, FormatError> importTextTabFile(const std::filesystem::path& path,
                                                            const TextTabOptions& options) {
-    return detail::readFile(path).and_then([&options](const std::vector<std::uint8_t>& bytes) {
-        return importTextTab(
-            std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()), options);
-    });
+    const std::size_t maxTextBytes =
+        std::min(kMaxTextBytes, detail::kDefaultImportBudget.maxFileBytes);
+    return detail::readFile(path, maxTextBytes)
+        .and_then([&options](const std::vector<std::uint8_t>& bytes) {
+            return importTextTab(
+                std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()),
+                options);
+        });
 }
 
 } // namespace ghostnote::io

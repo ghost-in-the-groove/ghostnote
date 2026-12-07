@@ -8,9 +8,11 @@
 #include "archive.hpp"
 #include "chord_pool.hpp"
 #include "import_budget.hpp"
+#include "mix_settling.hpp"
 #include "musicxml_parts.hpp"
 #include "musicxml_shared.hpp"
 #include "parallel.hpp"
+#include "song_invariants.hpp"
 #include "warnings.hpp"
 #include <pugixml.hpp>
 
@@ -31,6 +33,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -79,7 +82,7 @@ int intIn(pugi::xml_node node, int fallback, int low, int high) {
 
 double numberIn(pugi::xml_node node, double low, double high) {
     const double value = node.text().as_double(0.0);
-    return std::isnan(value) ? 0.0 : std::clamp(value, low, high);
+    return std::isfinite(value) ? std::clamp(value, low, high) : std::clamp(0.0, low, high);
 }
 
 /// A decimal from `low` to `high`, or nullopt if the text is not one.
@@ -219,7 +222,11 @@ std::optional<double> leadingNumber(std::string_view text) {
         return std::nullopt;
     }
     const std::string number(text.substr(digit));
-    return std::strtod(number.c_str(), nullptr);
+    const double value = std::strtod(number.c_str(), nullptr);
+    if (!std::isfinite(value)) {
+        return std::nullopt;
+    }
+    return value;
 }
 
 /// The note sounded at `midi`, keeping the source spelling when only the
@@ -734,7 +741,10 @@ Beat* beatStartingAt(Measure& measure, const Fraction& onset) {
 
 /// Sharps or flats for an alteration in semitones.
 std::string alterText(double alter) {
-    const long semitones = std::clamp(std::lround(alter), -2L, 2L);
+    if (!std::isfinite(alter)) {
+        return {};
+    }
+    const long semitones = std::lround(std::clamp(alter, -2.0, 2.0));
     return std::string(static_cast<std::size_t>(std::abs(semitones)), semitones > 0 ? '#' : 'b');
 }
 
@@ -1153,22 +1163,9 @@ public:
         return track;
     }
 
-    /// The track's mix changes (ADR-0191, ADR-0208) in a song of
-    /// `measureCount` measures: one that leaves the value in force as it was
-    /// is no change.
-    [[nodiscard]] std::vector<MixChange> takeMixChanges(std::size_t measureCount) {
-        std::vector<MixChange> changes;
-        std::array<double, 3> inForce{mix_.volume, mix_.pan,
-                                      static_cast<double>(layout_.instrument.midiProgram)};
-        for (const MixChange& change : mixChanges_) {
-            double& value = inForce[std::to_underlying(change.parameter)];
-            if (change.measure < measureCount && change.value != value) {
-                changes.push_back(change);
-                value = change.value;
-            }
-        }
-        return changes;
-    }
+    /// The track's mix changes (ADR-0191, ADR-0208) as the part gives them,
+    /// in the order read: core settles them (detail::settleMix()).
+    [[nodiscard]] const std::vector<MixChange>& mixChanges() const noexcept { return mixChanges_; }
 
     /// Measures per staff, in order; fewer than the song's when the part is short.
     [[nodiscard]] std::vector<std::vector<Measure>>& measures() noexcept { return measures_; }
@@ -1178,8 +1175,25 @@ private:
         warnings_.add(info_.name, what, measure);
     }
 
-    [[nodiscard]] Fraction divisionsToWholes(int divisions) const {
-        return Fraction(divisions, 4 * static_cast<std::int64_t>(divisions_));
+    [[nodiscard]] Fraction divisionsToWholes(std::int64_t divisions) const {
+        return Fraction(divisions, 4 * divisions_);
+    }
+
+    [[nodiscard]] static std::int64_t nonNegativeDuration(pugi::xml_node node) {
+        const std::string_view text = textView(node);
+        if (text.size() == 1 && text[0] >= '0' && text[0] <= '9') {
+            return text[0] - '0';
+        }
+        if (text.empty() || text.front() == '-') {
+            return 0;
+        }
+        std::int64_t value = 0;
+        const auto* end = text.data() + text.size();
+        const auto [ptr, error] = std::from_chars(text.data(), end, value);
+        if (error == std::errc{} && ptr == end) {
+            return value;
+        }
+        return std::max<std::int64_t>(0, node.text().as_llong(0));
     }
 
     [[nodiscard]] StaffMap staffFor(int number) const {
@@ -1232,7 +1246,7 @@ private:
                     readGrace(parts, cursor, index, dynamics);
                     continue;
                 }
-                const Fraction length = divisionsToWholes(parts.duration.text().as_int(0));
+                const Fraction length = divisionsToWholes(nonNegativeDuration(parts.duration));
                 const bool chord = parts.chord;
                 const Fraction onset = chord ? lastOnset : cursor;
                 if (!chord) {
@@ -1251,10 +1265,10 @@ private:
                     events.push_back(std::move(*event));
                 }
             } else if (name == "backup") {
-                cursor -= divisionsToWholes(child.child("duration").text().as_int(0));
+                cursor -= divisionsToWholes(nonNegativeDuration(child.child("duration")));
                 cursor = std::max(cursor, Fraction(0));
             } else if (name == "forward") {
-                cursor += divisionsToWholes(child.child("duration").text().as_int(0));
+                cursor += divisionsToWholes(nonNegativeDuration(child.child("duration")));
                 end = std::max(end, cursor);
             } else if (name == "direction") {
                 readDirection(child, cursor, index, dynamics, hairpins, tempos, texts,
@@ -1324,7 +1338,7 @@ private:
             std::ranges::stable_sort(tempos, std::less<>{}, &TempoMark::onset);
             auto& changes = header.tempoChanges;
             for (const TempoMark& mark : tempos) {
-                if (mark.onset >= measureLength) {
+                if (mark.onset < Fraction(0) || mark.onset >= measureLength) {
                     continue;
                 }
                 if (index == 0 && mark.onset.isZero()) {
@@ -1501,7 +1515,7 @@ private:
         if (symbol.name.empty() && !symbol.diagram) {
             return;
         }
-        const Fraction offset = divisionsToWholes(harmony.child("offset").text().as_int(0));
+        const Fraction offset = divisionsToWholes(harmony.child("offset").text().as_llong(0));
         chords.push_back(ChordMark{.onset = std::max(Fraction(0), cursor + offset),
                                    .staff = staff,
                                    .symbol = std::move(symbol)});
@@ -1591,8 +1605,16 @@ private:
     void readAttributes(pugi::xml_node attributes, std::size_t index, const Fraction& cursor,
                         MeasureHeader* header) {
         if (const pugi::xml_node divisions = attributes.child("divisions")) {
-            const int value = divisions.text().as_int(0);
-            divisions_ = value > 0 ? value : 1;
+            const std::string_view text = textView(divisions);
+            std::int64_t value = 0;
+            const auto* end = text.data() + text.size();
+            const auto [ptr, error] = std::from_chars(text.data(), end, value);
+            if (text.empty() || error != std::errc{} || ptr != end || value <= 0 ||
+                value > detail::kMaxDivisions) {
+                throw FormatError{std::format("MusicXML: divisions {} is outside 1..{}", text,
+                                              detail::kMaxDivisions)};
+            }
+            divisions_ = value;
             oneDivision_ = divisionsToWholes(1);
         }
         // The notes after a new transposition sound by it, and so does the key
@@ -1731,11 +1753,13 @@ private:
             header.tripletFeel = TripletFeel::None;
             return;
         }
-        const int first = swing.child("first").text().as_int(0);
-        const int second = swing.child("second").text().as_int(0);
+        const std::int64_t first = swing.child("first").text().as_llong(0);
+        const std::int64_t second = swing.child("second").text().as_llong(0);
         const std::string_view type = trim(swing.child("swing-type").text().as_string());
         const bool sixteenth = type == "16th";
-        if (first <= 0 || second <= 0 || (!sixteenth && !type.empty() && type != "eighth")) {
+        constexpr std::int64_t kMaxSwingPart = 10'000;
+        if (first <= 0 || second <= 0 || first > kMaxSwingPart || second > kMaxSwingPart ||
+            (!sixteenth && !type.empty() && type != "eighth")) {
             warn("unusual swing dropped", index);
             return;
         }
@@ -1765,7 +1789,7 @@ private:
     void readMix(pugi::xml_node sound, const Fraction& cursor, const Fraction& onset) {
         Fraction at = onset;
         if (const pugi::xml_node offset = sound.child("offset")) {
-            at = std::max(Fraction(0), cursor + divisionsToWholes(offset.text().as_int(0)));
+            at = std::max(Fraction(0), cursor + divisionsToWholes(offset.text().as_llong(0)));
         }
         for (pugi::xml_node midi : sound.children("midi-instrument")) {
             if (const auto volume = midiVolume(midi)) {
@@ -1785,48 +1809,18 @@ private:
         }
     }
 
-    /// The mix marks of measure `index` into the track's mix changes: at the
-    /// very start they set its mix and its instrument's program; at or past
-    /// the end of the measure they are at the start of the next; of several at
-    /// one place the last counts. A drum part plays its kit, whatever program
-    /// it names.
+    /// The mix marks of measure `index` into the track's mix changes, in the
+    /// order read: one at or past the end of the measure is at the start of
+    /// the next.
     void placeMix(std::size_t index, const Fraction& measureLength) {
         std::ranges::stable_sort(mixMarks_, std::less<>{}, &MixMark::onset);
-        const bool drums = layout_.instrument.kind == InstrumentKind::Percussion;
         for (const MixMark& mark : mixMarks_) {
             const bool next = mark.onset >= measureLength;
-            const MixChange change{.measure = next ? index + 1 : index,
-                                   .offset = next ? Fraction(0) : mark.onset,
-                                   .parameter = mark.parameter,
-                                   .value = mark.value};
-            const bool atStart = change.measure == 0 && change.offset.isZero();
-            if (drums && mark.parameter == MixParameter::Program) {
-                if (!atStart && static_cast<int>(mark.value) != layout_.instrument.midiProgram) {
-                    warn("instrument changes dropped", change.measure);
-                }
-                continue;
-            }
-            if (atStart) {
-                if (mark.parameter != MixParameter::Program) {
-                    (mark.parameter == MixParameter::Volume ? mix_.volume : mix_.pan) = mark.value;
-                } else {
-                    layout_.instrument.midiProgram = static_cast<int>(mark.value);
-                }
-                continue;
-            }
-            // The changes are in order of place, so one at this place is among
-            // the last.
-            auto same = mixChanges_.rbegin();
-            while (same != mixChanges_.rend() && same->measure == change.measure &&
-                   same->offset == change.offset && same->parameter != change.parameter) {
-                ++same;
-            }
-            if (same != mixChanges_.rend() && same->measure == change.measure &&
-                same->offset == change.offset) {
-                same->value = change.value;
-            } else {
-                mixChanges_.push_back(change);
-            }
+            mixChanges_.push_back(MixChange{.measure = next ? index + 1 : index,
+                                            .offset = next ? Fraction(0) : mark.onset,
+                                            .parameter = mark.parameter,
+                                            .value = mark.value,
+                                            .gradual = false});
         }
     }
 
@@ -1871,7 +1865,7 @@ private:
                        std::vector<TempoMark>& tempos, std::vector<TextMark>& texts,
                        MeasureHeader* header) {
         const Fraction onset = std::max(
-            Fraction(0), cursor + divisionsToWholes(direction.child("offset").text().as_int(0)));
+            Fraction(0), cursor + divisionsToWholes(direction.child("offset").text().as_llong(0)));
         std::optional<std::size_t> staff;
         if (const pugi::xml_node number = direction.child("staff")) {
             staff = staffFor(number.text().as_int(1)).staff;
@@ -3098,6 +3092,32 @@ private:
         }
     }
 
+    void checkNotePosition(const Staff& staff, const std::optional<Tuning>& tuning, Note& note,
+                           std::size_t index) {
+        if (!note.position) {
+            return;
+        }
+        if (!tuning) {
+            note.position.reset();
+            warn("string and fret without a tuning dropped", index);
+            return;
+        }
+        const int string = note.position->string;
+        const int fret = note.position->fret;
+        if (string > tuning->stringCount() || staff.capo() + fret > Tuning::kMaxFret) {
+            note.position.reset();
+            warn("string and fret off the neck dropped", index);
+            return;
+        }
+        const int fretted = tuning->midiAt(string, fret, staff.capo());
+        if (fretted != note.pitch.midiNumber()) {
+            note.pitch = respell(note.pitch, fretted, concertKey_);
+            if (note.effects.harmonic.kind == HarmonicKind::None) {
+                warn("pitches corrected to match string and fret", index);
+            }
+        }
+    }
+
     /// String and fret win over the written pitch on a fretted staff: tablature
     /// is what the player reads, under `tuning`, the one in force in the
     /// measure (ADR-0201). Natural harmonics are stored at their fret.
@@ -3105,29 +3125,15 @@ private:
                         std::size_t index) {
         for (Voice& voice : measure.voices) {
             for (Beat& beat : voice.beats) {
-                for (Note& note : beat.notes) {
-                    if (!note.position) {
-                        continue;
-                    }
-                    if (!tuning) {
-                        note.position.reset();
-                        warn("string and fret without a tuning dropped", index);
-                        continue;
-                    }
-                    const int string = note.position->string;
-                    const int fret = note.position->fret;
-                    if (string > tuning->stringCount() || staff.capo() + fret > Tuning::kMaxFret) {
-                        note.position.reset();
-                        warn("string and fret off the neck dropped", index);
-                        continue;
-                    }
-                    const int fretted = tuning->midiAt(string, fret, staff.capo());
-                    if (fretted != note.pitch.midiNumber()) {
-                        note.pitch = respell(note.pitch, fretted, concertKey_);
-                        if (note.effects.harmonic.kind == HarmonicKind::None) {
-                            warn("pitches corrected to match string and fret", index);
+                if (!beat.graces.empty()) {
+                    for (Grace& grace : beat.graces) {
+                        for (Note& note : grace.notes) {
+                            checkNotePosition(staff, tuning, note, index);
                         }
                     }
+                }
+                for (Note& note : beat.notes) {
+                    checkNotePosition(staff, tuning, note, index);
                 }
             }
         }
@@ -3143,9 +3149,9 @@ private:
     ScoreState& score_;                    // written by the first part only
     Warnings& warnings_;
     detail::SharedBudget::Local budget_;
-    TrackMix mix_;                        // at the start, from the part list and sounds
-    std::vector<MixChange> mixChanges_{}; // in order of place (ADR-0191)
-    int divisions_ = 1;
+    TrackMix mix_;                        // at the start, from the part list
+    std::vector<MixChange> mixChanges_{}; // as read, measure by measure (ADR-0191)
+    std::int64_t divisions_ = 1;
     Fraction oneDivision_{1, 4};
     KeySignature concertKey_{};
     std::vector<std::optional<ClefInfo>> lastClefs_{}; // per MusicXML staff number
@@ -3368,8 +3374,9 @@ std::optional<Imported> importScore(pugi::xml_node score, const PartSource& part
                 song.track(track).staff(staff).measure(m) = std::move(measures[staff][m]);
             }
         }
-        song.setMixChanges(track, reader->takeMixChanges(song.measureCount()));
+        detail::settleMix(song, track, reader->mixChanges(), merged);
     }
+    detail::validateImportedSong(song, "MusicXML");
     return Imported(ImportResult{.song = std::move(song), .warnings = merged.lines()});
 }
 

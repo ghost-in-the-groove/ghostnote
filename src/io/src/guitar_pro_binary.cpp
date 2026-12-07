@@ -15,6 +15,8 @@
 #include "import_budget.hpp"
 #include "key_index.hpp"
 #include "midi_shared.hpp"
+#include "mix_settling.hpp"
+#include "song_invariants.hpp"
 #include "warnings.hpp"
 
 #include <algorithm>
@@ -511,7 +513,7 @@ private:
     void readHeaders(std::size_t count, int songKey) {
         TimeSignature time;
         KeySignature key;
-        if (std::abs(songKey) <= KeySignature::kMaxFifths) {
+        if (songKey >= -KeySignature::kMaxFifths && songKey <= KeySignature::kMaxFifths) {
             key = KeySignature(songKey, KeyMode::Major);
         }
         headers_.reserve(count);
@@ -624,7 +626,7 @@ private:
     KeySignature readKey(const KeySignature& previous, std::size_t m) {
         const int fifths = in_.i8();
         const KeyMode mode = in_.i8() == 1 ? KeyMode::Minor : KeyMode::Major;
-        if (std::abs(fifths) > KeySignature::kMaxFifths) {
+        if (fifths < -KeySignature::kMaxFifths || fifths > KeySignature::kMaxFifths) {
             warnings_.add({}, "unsupported key signatures replaced by the previous one", m);
             return previous;
         }
@@ -907,8 +909,8 @@ private:
             const std::int32_t position = in_.i32();
             const std::int32_t value = in_.i32();
             in_.skip(1); // vibrato
-            const auto percent = static_cast<int>(std::clamp(
-                std::lround(static_cast<double>(position) * 100.0 / kBendPositions), 0L, 100L));
+            const double rawPercent = static_cast<double>(position) * 100.0 / kBendPositions;
+            const int percent = static_cast<int>(std::lround(std::clamp(rawPercent, 0.0, 100.0)));
             const int cents =
                 2 * std::clamp(value, -BendCurve::kMaxCents / 2, BendCurve::kMaxCents / 2);
             if ((points.empty() || percent > points.back().position) &&
@@ -1302,7 +1304,8 @@ private:
             const int other = in_.i8();
             const std::uint8_t period = in_.u8();
             const int semitones = other - fret;
-            if (fret >= 0 && semitones != 0 && std::abs(semitones) <= core::Trill::kMaxSemitones) {
+            if (fret >= 0 && semitones != 0 && semitones >= -core::Trill::kMaxSemitones &&
+                semitones <= core::Trill::kMaxSemitones) {
                 effects.trill = core::Trill{.semitones = static_cast<std::int8_t>(semitones),
                                             .speed = period == 1   ? NoteValue::Sixteenth
                                                      : period == 3 ? NoteValue::SixtyFourth
@@ -1513,26 +1516,16 @@ private:
     }
 
     // A track's sound changes from its mix tables' instruments (ADR-0208), in
-    // order of place: one that keeps the program it plays is none, and a drum
-    // track plays its kit.
-    std::vector<core::MixChange> programChangesOf(const TrackData& track) {
+    // order of place, as written: core settles them (detail::settleMix()).
+    static std::vector<core::MixChange> programChangesOf(const TrackData& track) {
         std::vector<core::MixChange> changes;
-        int program = track.program;
         for (const MixTableRead& table : track.mixTables) {
-            if (table.parameter != core::MixParameter::Program) {
-                continue;
-            }
-            if (track.percussion) {
-                warnings_.add(track.name, "instrument changes dropped", table.measure);
-                continue;
-            }
-            const auto to = static_cast<int>(table.value);
-            if (to != program) {
-                program = to;
+            if (table.parameter == core::MixParameter::Program) {
                 changes.push_back({.measure = table.measure,
                                    .offset = table.offset,
                                    .parameter = core::MixParameter::Program,
-                                   .value = table.value});
+                                   .value = table.value,
+                                   .gradual = false});
             }
         }
         return changes;
@@ -1578,11 +1571,18 @@ private:
         for (std::size_t t = 0; t < tracks_.size(); ++t) {
             TrackData& track = tracks_[t];
             core::Track& written = song.track(t);
-            song.setMixChanges(t, mixChangesOf(track, song));
+            // A volume or pan that repeats the one in force stays (ADR-0194).
+            detail::settleMix(song, t, mixChangesOf(track, song), warnings_,
+                              core::MixSettling{.keepRepeatedLevels = true});
             if (!written.staff(0).tuning().has_value()) {
                 for (Measure& measure : track.measures) {
                     for (Voice& voice : measure.voices) {
                         for (Beat& beat : voice.beats) {
+                            for (core::Grace& grace : beat.graces) {
+                                for (Note& note : grace.notes) {
+                                    note.position.reset();
+                                }
+                            }
                             for (Note& note : beat.notes) {
                                 note.position.reset();
                             }
@@ -1791,9 +1791,12 @@ ImportResult readGuitarProBinary(std::span<const std::uint8_t> bytes, const Impo
     ImportResult result;
     try {
         result.song = BinaryReader(bytes, warnings, budget).read();
+        validateImportedSong(result.song, "Guitar Pro");
     } catch (const std::invalid_argument& error) {
         throw FormatError{std::format("Guitar Pro: {}", error.what())};
     } catch (const std::out_of_range& error) {
+        throw FormatError{std::format("Guitar Pro: {}", error.what())};
+    } catch (const std::overflow_error& error) {
         throw FormatError{std::format("Guitar Pro: {}", error.what())};
     }
     result.warnings = warnings.lines();

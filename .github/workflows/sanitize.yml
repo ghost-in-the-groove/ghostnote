@@ -15,6 +15,7 @@ on:
       - src/audio/**
       - src/io/**
       - src/notation/**
+      - src/update/**
       - src/cli/**
       - tests/**
       - cmake/**
@@ -72,3 +73,54 @@ jobs:
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-sanitize-${{ github.sha }}
+
+  rtsan-tsan:
+    name: rtsan-tsan-linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/toolchain
+        with:
+          ccache: "true"
+
+      - name: Install Clang 20
+        run: sudo apt-get install -y --no-install-recommends clang-20 libclang-rt-20-dev llvm-20
+
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-rtsan-tsan-${{ github.sha }}
+          restore-keys: ccache-rtsan-tsan-
+
+      - name: Reset ccache statistics
+        run: ccache --zero-stats
+
+      - name: Build and test audio playback with RealtimeSanitizer
+        env:
+          CC: clang-20
+          CXX: clang++-20
+        run: |
+          cmake --preset rtsan
+          cmake --build --preset rtsan --target ghostnote_audio_tests
+          python scripts/ghostnote.py test --preset rtsan --no-build -R "realtime"
+
+      - name: Build and test non-window targets with ThreadSanitizer
+        env:
+          CC: clang-20
+          CXX: clang++-20
+        run: python scripts/ghostnote.py test --preset tsan
+
+      - name: ccache statistics
+        if: always()
+        run: ccache --show-stats
+
+      - name: Save ccache
+        if: always() && github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-rtsan-tsan-${{ github.sha }}

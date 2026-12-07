@@ -1,0 +1,308 @@
+{
+ "format": "musicxml",
+ "out": null,
+ "warnings": [
+  "Drumset: instrument changes dropped (measure 2)"
+ ],
+ "song": {
+  "format": "ghostnote",
+  "formatVersion": 1,
+  "generator": "Ghostnote",
+  "info": {
+   "title": "Corpus Mix Changes"
+  },
+  "tempo": {
+   "bpm": 120
+  },
+  "measures": [
+   {},
+   {},
+   {},
+   {}
+  ],
+  "tracks": [
+   {
+    "name": "Guitar",
+    "instrument": {
+     "name": "Guitar",
+     "kind": "pitched",
+     "midiProgram": 27
+    },
+    "mix": {
+     "volume": 0.9
+    },
+    "mixChanges": [
+     {
+      "measure": 0,
+      "offset": "1/4",
+      "volume": 0.6
+     },
+     {
+      "measure": 1,
+      "offset": "1/2",
+      "pan": -0.5
+     },
+     {
+      "measure": 3,
+      "offset": "1/4",
+      "volume": 0.5
+     }
+    ],
+    "programChanges": [
+     {
+      "measure": 2,
+      "program": 29
+     }
+    ],
+    "staves": [
+     {
+      "clef": "treble",
+      "measures": [
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E4"
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "G4"
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "B4"
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "G4"
+           }
+          ]
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E4"
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "G4"
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "B4"
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "G4"
+           }
+          ]
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E4"
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "G4"
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "B4"
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "G4"
+           }
+          ]
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E4"
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "text": "softer",
+          "notes": [
+           {
+            "pitch": "G4"
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "B4"
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E5"
+           }
+          ]
+         }
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Drumset",
+    "instrument": {
+     "name": "Drumset",
+     "kind": "percussion"
+    },
+    "staves": [
+     {
+      "clef": "percussion",
+      "measures": [
+       [
+        [
+         {
+          "duration": "2",
+          "notes": [
+           {
+            "pitch": "C2"
+           }
+          ]
+         },
+         {
+          "duration": "2",
+          "notes": [
+           {
+            "pitch": "C2"
+           }
+          ]
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "2",
+          "notes": [
+           {
+            "pitch": "C2"
+           }
+          ]
+         },
+         {
+          "duration": "2",
+          "notes": [
+           {
+            "pitch": "C2"
+           }
+          ]
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "2",
+          "notes": [
+           {
+            "pitch": "C2"
+           }
+          ]
+         },
+         {
+          "duration": "2",
+          "notes": [
+           {
+            "pitch": "C2"
+           }
+          ]
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "2",
+          "notes": [
+           {
+            "pitch": "C2"
+           }
+          ]
+         },
+         {
+          "duration": "2",
+          "notes": [
+           {
+            "pitch": "C2"
+           }
+          ]
+         }
+        ]
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "durationSeconds": 8,
+ "issues": []
+}

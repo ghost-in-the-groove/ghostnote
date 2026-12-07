@@ -232,6 +232,8 @@ public:
     enum Role : int {
         LaneRole = Qt::UserRole + 1, ///< the lane's id
         NameRole,                    ///< its name, in the interface's language
+        CommandSuffixRole,           ///< command id suffix ("Notes", "Dynamics", ...)
+        KindRole,                    ///< what draws the lane ("notes", "dynamics", "mix")
         ShownRole,
         SizeRole, ///< its height in pixels
         SmallestRole,
@@ -244,6 +246,7 @@ public:
     static constexpr int kSmallestNotes = 64;
     static constexpr int kSmallest = 32;
     static constexpr int kTallest = 1200;
+    static constexpr std::size_t kLaneCount = 4;
 
     explicit LowerLanes(QObject* parent = nullptr);
 
@@ -280,7 +283,7 @@ private:
     bool applyLane(std::size_t index, Lane lane);
     void set(std::size_t index, Lane lane);
 
-    std::array<Lane, 4> lanes_;
+    std::array<Lane, kLaneCount> lanes_;
 };
 
 } // namespace ghostnote::app

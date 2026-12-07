@@ -16,6 +16,7 @@ add_library(ghostnote_app_view STATIC
   src/layout_memories.cpp
   src/lower_panel.cpp
   src/mix_changes.cpp
+  src/mix_lane.cpp
   src/page_bands.cpp
   src/recent_scores.cpp
   src/recovery_store.cpp
@@ -150,6 +151,8 @@ qt_add_qml_module(ghostnote
     src/quit_as_crash.cpp
     src/caret_editor.hpp
     src/caret_editor.cpp
+    src/graphics_backend.hpp
+    src/graphics_backend.cpp
     src/score_common.hpp
     src/score_document.hpp
     src/score_document.cpp
@@ -159,6 +162,8 @@ qt_add_qml_module(ghostnote
     src/measuring.cpp
     src/score_page.hpp
     src/score_page.cpp
+    src/mix_lane_item.hpp
+    src/mix_lane_item.cpp
     src/time_ruler.hpp
     src/time_ruler.cpp
     src/start_times.hpp

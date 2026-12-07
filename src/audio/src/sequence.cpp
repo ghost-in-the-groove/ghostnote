@@ -7,6 +7,7 @@
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/fraction.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/parallel.hpp>
 #include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/pitch_line.hpp>
@@ -658,21 +659,18 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
     // Each track's mix changes every time their measure is played (ADR-0191),
     // timed as notes are.
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
-        const std::vector<core::MixChange>& changes = song.track(t).mixChanges();
-        if (changes.empty()) {
+        if (song.track(t).mixChanges().empty()) {
             continue;
         }
         mixPoints_.resize(song.trackCount());
-        for (const PlayedMeasure& played : measures_) {
-            const auto [first, last] =
-                std::ranges::equal_range(changes, played.measure, {}, &core::MixChange::measure);
-            for (auto change = first; change != last; ++change) {
-                mixPoints_[t][std::to_underlying(change->parameter)].push_back(
-                    {.time = played.start + secondsInto(played.measure, change->offset),
-                     .value = change->value,
-                     .gradual = change->gradual});
-            }
-        }
+        core::forEachPlayed(
+            song.track(t), order, [&](std::size_t k, const core::MixChange& change) {
+                const PlayedMeasure& played = measures_[k];
+                mixPoints_[t][std::to_underlying(change.parameter)].push_back(
+                    {.time = played.start + secondsInto(played.measure, change.offset),
+                     .value = change.value,
+                     .gradual = change.gradual});
+            });
     }
 
     // Where every played measure's tempi start and how it is counted, for

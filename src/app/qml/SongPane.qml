@@ -17,9 +17,10 @@ Rectangle {
     required property ScoreDocument document
 
     signal closeRequested
-    /// A change of a track's volume or pan was chosen on its lane: the caret
-    /// is on it, for the popup of the caret's volume and pan (ADR-0193).
-    signal mixRequested
+    /// A change of a track's volume or pan, or its small lane, was chosen: the
+    /// lower panel opens on that track and parameter (`measure` is 0-based, or
+    /// -1 to leave the view where it stands).
+    signal mixLaneRequested(int track, string parameter, int measure)
 
     /// Its width while it shows.
     readonly property real fullWidth: 320
@@ -200,6 +201,13 @@ Rectangle {
             radius: 3
             color: Qt.alpha(lane.hue, Theme.dark ? 0.1 : 0.07)
 
+            MouseArea {
+                anchors.fill: parent
+                Accessible.ignored: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.mixLaneRequested(lane.track, lane.parameter, -1)
+            }
+
             Shape {
                 anchors.fill: parent
                 preferredRendererType: Shape.CurveRenderer
@@ -228,7 +236,8 @@ Rectangle {
 
                     function go() {
                         root.document.caretToMixChange(lane.track, dot.modelData.index);
-                        root.mixRequested();
+                        root.mixLaneRequested(lane.track, lane.parameter,
+                                              dot.modelData.measure - 1);
                     }
 
                     objectName: "mixDot"
@@ -244,26 +253,27 @@ Rectangle {
                     Keys.onEnterPressed: go()
                     Accessible.role: Accessible.Button
                     Accessible.name: lane.describe(modelData)
-                    ToolTip.visible: pointer.hovered || activeFocus
+                    ToolTip.visible: dotPointer.containsMouse || activeFocus
                     ToolTip.delay: 300
                     ToolTip.text: lane.describe(modelData)
 
                     Rectangle {
                         anchors.centerIn: parent
-                        width: pointer.hovered || dot.activeFocus ? 9 : 7
+                        width: dotPointer.containsMouse || dot.activeFocus ? 9 : 7
                         height: width
                         radius: width / 2
                         color: lane.hue
                         border.width: dot.activeFocus ? 2 : 1
                         border.color: dot.activeFocus ? Theme.accentInk : Theme.bar
                     }
-                    HoverHandler {
-                        id: pointer
+                    MouseArea {
+                        id: dotPointer
 
+                        anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                    }
-                    TapHandler {
-                        onTapped: dot.go()
+                        Accessible.ignored: true
+                        onClicked: dot.go()
                     }
                 }
             }

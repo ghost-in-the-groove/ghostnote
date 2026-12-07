@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "layout_common.hpp"
 
+#include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include <algorithm>
@@ -1048,17 +1049,14 @@ void AboveRow::collect(const core::Staff& staff, std::size_t m, std::vector<Colu
     read_.clear();
     // The track's sound changes in the measure, each where it starts, where a
     // column may have no beat (ADR-0208).
-    for (auto change = std::ranges::lower_bound(mix_, m, {}, &core::MixChange::measure);
-         change != mix_.end() && change->measure == m; ++change) {
-        if (change->parameter != core::MixParameter::Program) {
-            continue;
-        }
-        auto found = std::ranges::find(read_, change->offset, &Read::start);
+    for (const core::MixChange& change :
+         core::changesOf(core::changesIn(mix_, m), core::MixParameter::Program)) {
+        auto found = std::ranges::find(read_, change.offset, &Read::start);
         if (found == read_.end()) {
-            found = read_.insert(read_.end(),
-                                 Read{.start = change->offset, .length = core::Fraction()});
+            found =
+                read_.insert(read_.end(), Read{.start = change.offset, .length = core::Fraction()});
         }
-        found->program = static_cast<int>(change->value);
+        found->program = static_cast<int>(change.value);
     }
     for (const core::Voice& voice : measure.voices) {
         core::Fraction at;

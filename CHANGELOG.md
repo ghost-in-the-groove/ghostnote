@@ -66,7 +66,10 @@ writes songs.
   and an overdriven one for the chorus: notes struck after the change play
   the new sound while those before ring on. Guitar Pro, MIDI and MusicXML
   files keep theirs. The score names the new sound where it starts; Sound >
-  Sound from here sets one at the caret.
+  Sound from here sets one at the caret. Every format's volume, pan and sound
+  changes are read by one rule: one on the first beat is the track's own, one
+  that changes nothing is dropped, and a drum kit says only the sound changes
+  it cannot play.
 - A metronome with count-in, an A-B loop, speeds from 25 to 200 %, and a tuner
   that listens to the microphone.
 - `ghostnote-cli render-audio` exports a song as audio: WAV of 16 or 24 bits,
@@ -78,11 +81,17 @@ writes songs.
 
 ### Editing
 
+- Interactive volume and pan automation lanes in the lower panel: click to add
+  points, drag to move them, press `G` or use the context menu for gradual
+  ramps, remove points with `Delete`/`Backspace`, and jump straight from the
+  song panel's mix strips (`ADR-0298`).
 - Keyboard entry of frets, note names, drum hits, durations, tuplets and
   voices; every effect from the note effects palette or its key.
 - Tracks, measures, signatures, tempos, tunings, repeats and sections edited
   from the song panel, the measure popup or where they are drawn; selection,
   copy, paste and transposition of measures; undo and redo.
+- `ghostnote-cli edit` steps that change nothing leave no undo step, and
+  `tempo <bpm> beat <d>` updates a tempo change starting the first measure.
 
 ### The app
 

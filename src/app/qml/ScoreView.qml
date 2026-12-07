@@ -481,6 +481,8 @@ Item {
     function openWordsPopupAtCaret(popup) {
         if (!popup || document.caretPage < 0)
             return;
+        if (typeof popup.opening === "function")
+            popup.opening();
         const at = caretPoint();
         const top = at.y - document.caretRect.height * unit * shownZoom;
         const below = at.y + 12;
@@ -1633,6 +1635,11 @@ Item {
             document: root.document
             editor: root.editor
             onClosed: root.forceActiveFocus()
+            onOpened: root.keepInside(symbolCard)
+            onHeightChanged: {
+                if (visible)
+                    root.keepInside(symbolCard);
+            }
         }
     }
 
@@ -1655,6 +1662,11 @@ Item {
             onOpening: offered = root.editor.songChords()
             onApplied: words => root.editor.setChordSymbol(words)
             onClosed: root.forceActiveFocus()
+            onOpened: root.keepInside(chordPopup)
+            onHeightChanged: {
+                if (visible)
+                    root.keepInside(chordPopup);
+            }
         }
     }
 
@@ -1676,6 +1688,11 @@ Item {
             onOpening: offered = root.editor.songTexts()
             onApplied: words => root.editor.setBeatText(words)
             onClosed: root.forceActiveFocus()
+            onOpened: root.keepInside(textPopup)
+            onHeightChanged: {
+                if (visible)
+                    root.keepInside(textPopup);
+            }
         }
     }
 
@@ -1706,6 +1723,11 @@ Item {
 
             document: root.document
             onClosed: root.forceActiveFocus()
+            onOpened: root.keepInside(mixPopup)
+            onHeightChanged: {
+                if (visible)
+                    root.keepInside(mixPopup);
+            }
         }
     }
 
@@ -1722,6 +1744,11 @@ Item {
             document: root.document
             editor: root.editor
             onClosed: root.forceActiveFocus()
+            onOpened: root.keepInside(lyricsPopup)
+            onHeightChanged: {
+                if (visible)
+                    root.keepInside(lyricsPopup);
+            }
         }
     }
 

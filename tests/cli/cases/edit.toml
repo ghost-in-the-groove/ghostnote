@@ -1211,6 +1211,22 @@ json_has = [
   '{"undo":{"count":5,"next":"Change tempo"}}',
 ]
 
+[[case]]
+name = 'edit_tempo_beat_overrides_first_measure_change'
+run = '--json edit "add-track electric-guitar" "append-measures 3" "tempo-from 1 90" "remove-measures 0" "tempo 120 beat 4." "tempo 120 beat 4."'
+json_has = [
+  '{"tempo":120,"measures":[{"tempo":120},{"time":"4/4"}]}',
+  '{"undo":{"count":5,"next":"Change tempo"}}',
+]
+
+[[case]]
+name = 'edit_noop_steps_leave_no_undo'
+run = '--json edit "append-measures 0" "insert-measures 0 0" "remove-measures 0 0" "tempo 120" "tempo 120 beat 4" "credit title"'
+json_has = [
+  '{"undo":{"count":0,"next":null}}',
+  '{"modified":false}',
+]
+
 # Triplet feel (ADR-0104): swung eighths from measure 1, straight again in
 # measure 2; at quarter = 120 the second eighth starts after a third of a
 # second, saved, read back and played.

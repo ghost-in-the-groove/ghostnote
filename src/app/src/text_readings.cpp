@@ -33,6 +33,15 @@ TextReadings::Ask TextReadings::ask(const io::TextTabOptions& options) {
     return options == read_ ? Ask::Drop : Ask::Read;
 }
 
+void TextReadings::discardHistory(std::uint64_t oldest, std::uint64_t parent) noexcept {
+    if (!readings_.empty() && readings_.begin()->first < oldest) {
+        readings_.erase(readings_.begin(), readings_.lower_bound(oldest));
+    }
+    if (!readings_.empty() && readings_.rbegin()->first > parent) {
+        readings_.erase(readings_.upper_bound(parent), readings_.end());
+    }
+}
+
 void TextReadings::replaced(const io::TextTabOptions& options, const QStringList& warnings,
                             std::uint64_t before, const QStringList& warningsBefore,
                             std::uint64_t after) {

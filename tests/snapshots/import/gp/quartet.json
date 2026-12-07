@@ -2,8 +2,8 @@
  "format": "guitarpro",
  "out": null,
  "warnings": [
-  "Drums: instrument changes dropped (measure 2)",
   "Drums: gradual volume and pan changes written as sudden ones (measure 2)",
+  "Drums: instrument changes dropped (measure 2)",
   "Melody: lyrics after the last note dropped"
  ],
  "song": {

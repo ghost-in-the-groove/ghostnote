@@ -14,6 +14,7 @@ add_library(ghostnote_core STATIC
   src/instrument.cpp
   src/lyrics.cpp
   src/measure.cpp
+  src/mix_changes.cpp
   src/parallel.cpp
   src/performance.cpp
   src/pitch.cpp

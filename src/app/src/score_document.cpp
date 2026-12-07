@@ -9,6 +9,7 @@
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/retune.hpp>
 #include <ghostnote/core/transpose.hpp>
@@ -798,6 +799,7 @@ void ScoreDocument::openText(const QString& text) {
 }
 
 void ScoreDocument::load(const QUrl& file, std::optional<RecoveryStore::Copy> recovered) {
+    const QString recoveryFile = recovered ? recovered->file : QString();
     status_ = Status::Loading;
     errorMessage_.clear();
     emit statusChanged();
@@ -808,6 +810,9 @@ void ScoreDocument::load(const QUrl& file, std::optional<RecoveryStore::Copy> re
         [this, recovered = std::move(recovered)](const ScoreLayout& result) {
             if (!result.error.isEmpty()) {
                 fail(result.error);
+                if (recovered) {
+                    emit recoveryFinished(recovered->file, false);
+                }
                 return;
             }
             if (!recovered) {
@@ -828,8 +833,14 @@ void ScoreDocument::load(const QUrl& file, std::optional<RecoveryStore::Copy> re
             recoveredFrom_ = recovered->file;
             emit historyChanged();
             writeRecovery();
+            emit recoveryFinished(recovered->file, true);
         },
-        [this](std::exception_ptr error) { fail(workerError(error)); });
+        [this, recoveryFile](std::exception_ptr error) {
+            fail(workerError(error));
+            if (!recoveryFile.isEmpty()) {
+                emit recoveryFinished(recoveryFile, false);
+            }
+        });
 }
 
 QString ScoreDocument::recoveryFolder() const {
@@ -853,6 +864,7 @@ void ScoreDocument::setRecoveryFolder(const QString& folder) {
     }
     recovery_ = folder.isEmpty() ? nullptr : std::make_shared<RecoveryStore>(folder);
     states_.copyRemoved();
+    recoverySource_.clear();
     recoveredFrom_.clear();
     emit recoveryFolderChanged();
     keepRecovery();
@@ -877,13 +889,14 @@ void ScoreDocument::keepRecovery() {
     }
     // Started by the first change after a write and not again by the next
     // ones, so that a song edited without a pause is still copied.
-    if (!states_.copyHoldsNow() && !recoveryTimer_.isActive()) {
+    if ((!states_.copyHoldsNow() || recoverySource_ != source_) && !recoveryTimer_.isActive()) {
         recoveryTimer_.start();
     }
 }
 
 void ScoreDocument::writeRecovery() {
-    if (!recovery_ || !states_.song() || !modified() || states_.copyHoldsNow()) {
+    if (!recovery_ || !states_.song() || !modified() ||
+        (states_.copyHoldsNow() && recoverySource_ == source_)) {
         return;
     }
     if (recoveryWriting_) {
@@ -891,24 +904,28 @@ void ScoreDocument::writeRecovery() {
         return;
     }
     recoveryWriting_ = true;
+    const bool metadataOnly = states_.copyHoldsNow();
+    const QUrl source = source_;
     const SongStates::State copied = states_.startCopy();
     whenDone(
-        QtConcurrent::run([store = recovery_, song = copied.song, source = source_, title = title(),
-                           removals = recovery_->removals()] {
-            return store->write(*song, source, title, removals);
+        QtConcurrent::run([store = recovery_, song = copied.song, source, title = title(),
+                           removals = recovery_->removals(), metadataOnly] {
+            return metadataOnly ? store->updateSource(source, title, removals)
+                                : store->write(*song, source, title, removals);
         }),
         this,
-        [this, store = recovery_, copied](bool written) {
-            recoveryCopyEnded(store, copied, written);
+        [this, store = recovery_, copied, source](bool written) {
+            recoveryCopyEnded(store, copied, source, written);
         },
         // A write that threw is one that failed: tried again.
-        [this, store = recovery_, copied](const std::exception_ptr&) {
-            recoveryCopyEnded(store, copied, false);
+        [this, store = recovery_, copied, source](const std::exception_ptr&) {
+            recoveryCopyEnded(store, copied, source, false);
         });
 }
 
 void ScoreDocument::recoveryCopyEnded(const std::shared_ptr<RecoveryStore>& store,
-                                      const SongStates::State& copied, bool written) {
+                                      const SongStates::State& copied, const QUrl& source,
+                                      bool written) {
     recoveryWriting_ = false;
     if (store != recovery_) {
         return; // written to a folder no longer used
@@ -916,7 +933,8 @@ void ScoreDocument::recoveryCopyEnded(const std::shared_ptr<RecoveryStore>& stor
     // A write that failed, not one dropped by a removal, is tried
     // again; one removed since was of a song saved.
     if (states_.copyEnded(copied, written)) {
-        if (!recoveredFrom_.isEmpty()) {
+        recoverySource_ = source;
+        if (!recoveredFrom_.isEmpty() && source_ == source) {
             recovery_->discard(recoveredFrom_); // this run's copy holds it now
             recoveredFrom_.clear();
         }
@@ -927,11 +945,15 @@ void ScoreDocument::recoveryCopyEnded(const std::shared_ptr<RecoveryStore>& stor
 }
 
 QVariantList ScoreDocument::recoverable() {
+    return listRecovery(recovery_.get());
+}
+
+QVariantList ScoreDocument::listRecovery(RecoveryStore* store) {
     QVariantList copies;
-    if (!recovery_) {
+    if (!store) {
         return copies;
     }
-    for (const RecoveryStore::Copy& copy : recovery_->left()) {
+    for (const RecoveryStore::Copy& copy : store->left()) {
         QString title = copy.title;
         if (title.isEmpty()) {
             title = copy.source.isLocalFile()
@@ -946,27 +968,21 @@ QVariantList ScoreDocument::recoverable() {
     return copies;
 }
 
-void ScoreDocument::recover(const QString& file) {
-    if (!recovery_) {
-        return;
-    }
-    for (RecoveryStore::Copy& copy : recovery_->left()) {
-        if (copy.file == file) {
-            load(QUrl::fromLocalFile(file), std::move(copy));
-            return;
+bool ScoreDocument::recover(const QString& file) {
+    if (recovery_) {
+        for (RecoveryStore::Copy& copy : recovery_->left()) {
+            if (copy.file == file) {
+                load(QUrl::fromLocalFile(file), std::move(copy));
+                return true;
+            }
         }
     }
+    return false;
 }
 
 void ScoreDocument::discardRecovery(const QString& file) {
     if (recovery_) {
         recovery_->discard(file);
-    }
-}
-
-void ScoreDocument::releaseRecovery(const QString& file) {
-    if (recovery_) {
-        recovery_->release(file);
     }
 }
 
@@ -1477,7 +1493,7 @@ QVariantList ScoreDocument::tracks() const {
                         {QStringLiteral("tuning"), tuning.value(QStringLiteral("notes"))},
                         {QStringLiteral("tuningPreset"), tuning.value(QStringLiteral("preset"))},
                         {QStringLiteral("capo"), tuning.value(QStringLiteral("capo"))}};
-        if (hasMixLane(track)) {
+        if (core::hasLevelChanges(track)) {
             row.insert(QStringLiteral("mixLane"), mixLanes(*states_.song(), t));
         }
         list.append(row);
@@ -1532,6 +1548,19 @@ std::optional<core::Tuning> readTuning(const QString& text) {
     const std::string simplified = text.simplified().toStdString();
     std::optional<core::Tuning> chosen = core::Tuning::preset(simplified);
     return chosen ? chosen : core::Tuning::parse(simplified);
+}
+
+std::optional<core::Fraction> mixOffset(const core::Song& song, int measure, int num, int den) {
+    if (measure < 0 || static_cast<std::size_t>(measure) >= song.measureCount() || num < 0 ||
+        den <= 0) {
+        return std::nullopt;
+    }
+    const core::Fraction offset(num, den);
+    if (offset >=
+        song.measureHeader(static_cast<std::size_t>(measure)).timeSignature.measureLength()) {
+        return std::nullopt;
+    }
+    return offset;
 }
 
 } // namespace
@@ -1764,18 +1793,20 @@ void ScoreDocument::setSongTitle(const QString& title) {
     if (!document_ || title == songTitle()) {
         return;
     }
-    core::SongInfo info = document_->song().info();
-    info.title = title.toStdString();
-    execute(std::make_unique<core::SetSongInfo>(std::move(info)));
+    if (auto change =
+            core::changeCredit(document_->song(), core::Credit::Title, title.toStdString())) {
+        execute(std::move(change));
+    }
 }
 
 void ScoreDocument::setArtist(const QString& artist) {
     if (!document_ || artist == this->artist()) {
         return;
     }
-    core::SongInfo info = document_->song().info();
-    info.artist = artist.toStdString();
-    execute(std::make_unique<core::SetSongInfo>(std::move(info)));
+    if (auto change =
+            core::changeCredit(document_->song(), core::Credit::Artist, artist.toStdString())) {
+        execute(std::move(change));
+    }
 }
 
 void ScoreDocument::setCredit(int line, const QString& text) {
@@ -2662,7 +2693,7 @@ void ScoreDocument::insertMeasure(bool after) {
     core::Caret caret = session_.caret();
     caret.measure += after ? 1 : 0;
     caret.beat = 0;
-    enter(core::Entry{.command = std::make_unique<core::InsertMeasures>(caret.measure, 1),
+    enter(core::Entry{.command = core::insertMeasures(document_->song(), caret.measure, 1),
                       .caret = caret});
 }
 
@@ -2671,20 +2702,25 @@ void ScoreDocument::removeMeasure() {
         return;
     }
     session_.endTyping();
-    execute(std::make_unique<core::RemoveMeasures>(session_.caret().measure, 1));
+    if (auto change = core::removeMeasures(document_->song(), session_.caret().measure, 1)) {
+        execute(std::move(change));
+    }
 }
 
 void ScoreDocument::setMeasureCount(int count) {
     if (!document_ || count < 1) {
         return;
     }
-    const auto current = static_cast<int>(document_->song().measureCount());
-    if (count > current) {
-        execute(std::make_unique<core::InsertMeasures>(static_cast<std::size_t>(current),
-                                                       static_cast<std::size_t>(count - current)));
-    } else if (count < current) {
-        execute(std::make_unique<core::RemoveMeasures>(static_cast<std::size_t>(count),
-                                                       static_cast<std::size_t>(current - count)));
+    const std::size_t current = document_->song().measureCount();
+    const auto target = static_cast<std::size_t>(count);
+    std::unique_ptr<core::Command> change;
+    if (target > current) {
+        change = core::insertMeasures(document_->song(), current, target - current);
+    } else if (target < current) {
+        change = core::removeMeasures(document_->song(), target, current - target);
+    }
+    if (change) {
+        execute(std::move(change));
     }
 }
 
@@ -2696,8 +2732,9 @@ void ScoreDocument::addTrack(const QString& presetId) {
     core::Track track = core::Track::fromPreset(*preset);
     track.setName(translated(kContext, kPresetNames, preset->id, preset->name).toStdString());
     const std::size_t at = document_->song().trackCount();
-    execute(std::make_unique<core::InsertTrack>(at, std::move(track)));
-    setTrack(static_cast<int>(at));
+    if (execute(core::insertTrack(document_->song(), at, std::move(track)))) {
+        setTrack(static_cast<int>(at));
+    }
 }
 
 void ScoreDocument::removeTrack(int index) {
@@ -2705,7 +2742,7 @@ void ScoreDocument::removeTrack(int index) {
         index >= static_cast<int>(document_->song().trackCount())) {
         return;
     }
-    execute(std::make_unique<core::RemoveTrack>(static_cast<std::size_t>(index)));
+    execute(core::removeTrack(document_->song(), static_cast<std::size_t>(index)));
 }
 
 void ScoreDocument::undo() {
@@ -3101,12 +3138,14 @@ bool ScoreDocument::execute(std::unique_ptr<core::Command> command) {
     if (!document_ || !command) {
         return false;
     }
+    const std::uint64_t parent = document_->revision();
     try {
         document_->execute(std::move(command));
     } catch (const std::exception& error) {
         emit editFailed(qstring(error.what()));
         return false;
     }
+    readings_.discardHistory(document_->oldestRevision(), parent);
     session_.songChanged(document_->song());
     edited();
     return true;
@@ -3149,12 +3188,10 @@ void ScoreDocument::setTrackName(int track, const QString& name) {
         static_cast<std::size_t>(track) >= document_->song().trackCount()) {
         return;
     }
-    const auto index = static_cast<std::size_t>(track);
-    std::string wanted = name.trimmed().toStdString();
-    if (wanted == document_->song().track(index).name()) {
-        return;
+    if (auto change = core::changeTrackName(document_->song(), static_cast<std::size_t>(track),
+                                            name.trimmed().toStdString())) {
+        execute(std::move(change));
     }
-    execute(std::make_unique<core::SetTrackName>(index, std::move(wanted)));
 }
 
 void ScoreDocument::setTrackProgram(int track, int program) {
@@ -3164,15 +3201,13 @@ void ScoreDocument::setTrackProgram(int track, int program) {
         return;
     }
     const auto index = static_cast<std::size_t>(track);
-    const core::Instrument& instrument = document_->song().track(index).instrument();
-    if (instrument.kind == core::InstrumentKind::Percussion) {
+    if (document_->song().track(index).instrument().kind == core::InstrumentKind::Percussion) {
         emit editFailed(tr("A drum track plays the kit: its sound is the kit's."));
         return;
     }
-    if (program == instrument.midiProgram) {
-        return;
+    if (auto change = core::changeTrackProgram(document_->song(), index, program)) {
+        execute(std::move(change));
     }
-    execute(std::make_unique<core::SetTrackProgram>(index, program));
 }
 
 void ScoreDocument::setTrackMix(int track, double volume, double pan, bool mute, bool solo) {
@@ -3181,15 +3216,14 @@ void ScoreDocument::setTrackMix(int track, double volume, double pan, bool mute,
         !std::isfinite(volume) || !std::isfinite(pan)) {
         return;
     }
-    const auto index = static_cast<std::size_t>(track);
     const core::TrackMix mix{.volume = std::clamp(volume, 0.0, 1.0),
                              .pan = std::clamp(pan, -1.0, 1.0),
                              .mute = mute,
                              .solo = solo};
-    if (mix == document_->song().track(index).mix()) {
-        return;
+    if (auto change =
+            core::changeTrackMix(document_->song(), static_cast<std::size_t>(track), mix)) {
+        execute(std::move(change));
     }
-    execute(std::make_unique<core::SetTrackMix>(index, mix));
 }
 
 void ScoreDocument::setTrackTuning(int track, const QString& tuning, int capo, bool keepFrets) {
@@ -3318,8 +3352,8 @@ QVariantMap ScoreDocument::caretMix() const {
         mix.insert(qstring(core::nameOf(parameter)),
                    QVariantMap{{QStringLiteral("value"),
                                 change != nullptr ? change->value
-                                                  : mixValueAt(song, caret.track, parameter,
-                                                               time->measure, time->from)},
+                                                  : core::mixValueAt(song, caret.track, parameter,
+                                                                     time->measure, time->from)},
                                {QStringLiteral("here"), change != nullptr},
                                {QStringLiteral("gradual"), change != nullptr && change->gradual}});
     }
@@ -3329,8 +3363,9 @@ QVariantMap ScoreDocument::caretMix() const {
         mixChangeIn(song, caret.track, core::MixParameter::Program, *time);
     int program = -1;
     if (track.instrument().kind != core::InstrumentKind::Percussion) {
-        program = here ? static_cast<int>(track.mixChanges()[*here].value)
-                       : static_cast<int>(mixValueAt(song, caret.track, core::MixParameter::Program,
+        program =
+            here ? static_cast<int>(track.mixChanges()[*here].value)
+                 : static_cast<int>(core::mixValueAt(song, caret.track, core::MixParameter::Program,
                                                      time->measure, time->from));
     }
     mix.insert(QStringLiteral("program"),
@@ -3432,6 +3467,85 @@ void ScoreDocument::caretToMixChange(int track, int index) {
     const core::Track& of = document_->song().track(t);
     caret.beat = beatHolding(of.staff(caret.staff).measure(change.measure).voices[caret.voice],
                              change.offset);
+    placeCaretAt(caret);
+}
+
+void ScoreDocument::setMixPoint(int track, const QString& parameter, int measure, int offsetNum,
+                                int offsetDen, double value, bool gradual) {
+    const std::optional<core::MixParameter> which = laneParameter(parameter);
+    if (!document_ || track < 0 ||
+        static_cast<std::size_t>(track) >= document_->song().trackCount() || !which ||
+        !std::isfinite(value)) {
+        return;
+    }
+    const std::optional<core::Fraction> offset =
+        mixOffset(document_->song(), measure, offsetNum, offsetDen);
+    if (!offset) {
+        return;
+    }
+    execute(core::changeMix(document_->song(), static_cast<std::size_t>(track),
+                            static_cast<std::size_t>(measure), *offset, *which,
+                            mixValue(*which, value), gradual));
+}
+
+void ScoreDocument::moveMixPoint(int track, const QString& parameter, int fromMeasure, int fromNum,
+                                 int fromDen, int toMeasure, int toNum, int toDen, double value,
+                                 bool gradual) {
+    const std::optional<core::MixParameter> which = laneParameter(parameter);
+    if (!document_ || track < 0 ||
+        static_cast<std::size_t>(track) >= document_->song().trackCount() || !which ||
+        !std::isfinite(value)) {
+        return;
+    }
+    const std::optional<core::Fraction> fromOffset =
+        mixOffset(document_->song(), fromMeasure, fromNum, fromDen);
+    const std::optional<core::Fraction> toOffset =
+        mixOffset(document_->song(), toMeasure, toNum, toDen);
+    if (!fromOffset || !toOffset) {
+        return;
+    }
+    changeMix(static_cast<std::size_t>(track),
+              withMovedMix(document_->song(), static_cast<std::size_t>(track), *which,
+                           static_cast<std::size_t>(fromMeasure), *fromOffset,
+                           static_cast<std::size_t>(toMeasure), *toOffset, value, gradual));
+}
+
+void ScoreDocument::removeMixPoint(int track, const QString& parameter, int measure, int offsetNum,
+                                   int offsetDen) {
+    const std::optional<core::MixParameter> which = laneParameter(parameter);
+    if (!document_ || track < 0 ||
+        static_cast<std::size_t>(track) >= document_->song().trackCount() || !which) {
+        return;
+    }
+    const std::optional<core::Fraction> offset =
+        mixOffset(document_->song(), measure, offsetNum, offsetDen);
+    if (!offset) {
+        return;
+    }
+    execute(core::changeMix(document_->song(), static_cast<std::size_t>(track),
+                            static_cast<std::size_t>(measure), *offset, *which, std::nullopt));
+}
+
+void ScoreDocument::setCaretTrack(int track) {
+    if (!document_ || !hasCaret(document_->song()) || track < 0 ||
+        static_cast<std::size_t>(track) >= document_->song().trackCount()) {
+        return;
+    }
+    const auto t = static_cast<std::size_t>(track);
+    if (session_.caret().track == t && (track_ == kAllTracks || track_ == track)) {
+        return;
+    }
+    if (track_ != kAllTracks && track_ != track) {
+        setTrack(track);
+    }
+    core::Caret caret = session_.caret();
+    if (caret.track != t) {
+        core::Caret other;
+        other.track = t;
+        other.measure = caret.measure;
+        other.string = caret.string;
+        caret = other;
+    }
     placeCaretAt(caret);
 }
 

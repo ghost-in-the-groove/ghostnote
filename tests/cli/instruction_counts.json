@@ -1033,112 +1033,116 @@
       }
     },
     "open-ghost": {
-      "instructions": 10458868,
+      "instructions": 10686153,
       "repeat_drift_percent": 0.0,
       "top_functions": {
         "(below main)": {
           "self": 40,
-          "inclusive": 10458868
+          "inclusive": 10686153
         },
         "0x000000000001f530": {
           "self": 23,
-          "inclusive": 10458868
+          "inclusive": 10686153
         },
         "__libc_start_main@@GLIBC_2.34": {
           "self": 243,
-          "inclusive": 7380870
+          "inclusive": 7589285
         },
         "main": {
           "self": 196,
-          "inclusive": 7348244
+          "inclusive": 7556659
         },
         "CLI::App::parse(int, char const* const*)": {
           "self": 2,
-          "inclusive": 4503832
+          "inclusive": 4710822
         },
         "void CLI::App::parse_char_t<char>(int, char const* const*)": {
           "self": 116,
-          "inclusive": 4503830
+          "inclusive": 4710820
         },
         "CLI::App::parse(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >&&)": {
           "self": 17,
-          "inclusive": 4503340
+          "inclusive": 4710330
         },
         "CLI::App::run_callback(bool, bool)": {
           "self": 285,
-          "inclusive": 4454337
+          "inclusive": 4661277
         },
         "CLI::App::run_callback(bool, bool)'2": {
           "self": 44,
-          "inclusive": 4453895
+          "inclusive": 4660814
         },
         "std::_Function_handler<void (), ghostnote::cli::addFileCommands(CLI::App&, ghostnote::cli::Context&)::{lambda()#2}>::_M_invoke(std::_Any_data const&)": {
           "self": 10,
-          "inclusive": 4453851
+          "inclusive": 4660770
         },
         "ghostnote::cli::(anonymous namespace)::runDump(bool, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)": {
           "self": 99,
-          "inclusive": 4453841
+          "inclusive": 4660760
         },
         "ghostnote::io::openNative(std::filesystem::__cxx11::path const&)": {
-          "self": 51,
-          "inclusive": 3857000
+          "self": 52,
+          "inclusive": 4052460
         },
         "ghostnote::io::(anonymous namespace)::readJson(char*, unsigned long, unsigned int, yyjson_alc const*)": {
-          "self": 12094,
-          "inclusive": 3276437
+          "self": 12373,
+          "inclusive": 3497382
         },
         "_dl_start": {
           "self": 636,
-          "inclusive": 2979469
+          "inclusive": 2998316
         },
         "_dl_sysdep_start": {
           "self": 37,
-          "inclusive": 2978796
+          "inclusive": 2997643
         },
         "dl_main": {
           "self": 1919,
-          "inclusive": 2885895
+          "inclusive": 2904131
         },
         "_dl_relocate_object": {
-          "self": 744889,
-          "inclusive": 2782860
+          "self": 746919,
+          "inclusive": 2800279
         },
         "ghostnote::io::(anonymous namespace)::Reader::readTrack(yyjson_val*, ghostnote::core::Song&)": {
-          "self": 99606,
-          "inclusive": 2578602
+          "self": 3179,
+          "inclusive": 2608836
+        },
+        "ghostnote::io::(anonymous namespace)::Reader::readTrack(yyjson_val*, ghostnote::core::Song&)::{lambda(unsigned long, yyjson_val*)#2}::operator()(unsigned long, yyjson_val*) const": {
+          "self": 95377,
+          "inclusive": 2588012
         },
         "ghostnote::io::(anonymous namespace)::Reader::readBeat(yyjson_val*, int)": {
-          "self": 241664,
-          "inclusive": 2314510
+          "self": 268032,
+          "inclusive": 2348721
         },
         "_dl_lookup_symbol_x": {
-          "self": 892316,
-          "inclusive": 2123927
+          "self": 891543,
+          "inclusive": 2124973
         },
         "do_lookup_x": {
-          "self": 917250,
-          "inclusive": 1231611
+          "self": 915379,
+          "inclusive": 1233430
         },
         "ghostnote::io::(anonymous namespace)::Reader::readNote(yyjson_val*, int)": {
           "self": 147136,
-          "inclusive": 1054992
+          "inclusive": 1043128
         },
         "yyjson_read_opts": {
           "self": 661619,
-          "inclusive": 662118
+          "inclusive": 662115
         },
         "yyjson_val* ghostnote::io::(anonymous namespace)::Reader::optionalOf<bool (*)(yyjson_val const*)>(yyjson_val*, char const*, bool (*)(yyjson_val const*), char const*)": {
           "self": 425812,
-          "inclusive": 572608
+          "inclusive": 574595
         },
         "malloc": {
-          "self": 203507,
-          "inclusive": 534120
+          "self": 200544,
+          "inclusive": 529333
         },
         "free": {
-          "self": 137297,
-          "inclusive": 465136
+          "self": 135181,
+          "inclusive": 459148
         },
         "void std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_construct<char*>(char*, char*, std::forward_iterator_tag) [clone .isra.0]": {
           "self": 249267,
@@ -1149,40 +1153,40 @@
           "inclusive": 346224
         },
         "_int_malloc": {
-          "self": 319293,
-          "inclusive": 329478
+          "self": 317705,
+          "inclusive": 327654
         },
         "_int_free": {
-          "self": 271367,
-          "inclusive": 327803
-        },
-        "check_match": {
-          "self": 171344,
-          "inclusive": 313577
-        },
-        "ghostnote::io::(anonymous namespace)::Reader::optionalInteger(yyjson_val*, char const*, long, long)": {
-          "self": 165542,
-          "inclusive": 303804
+          "self": 267664,
+          "inclusive": 323931
         },
         "ghostnote::core::validate(ghostnote::core::Song const&)": {
           "self": 138386,
-          "inclusive": 298958
+          "inclusive": 318542
+        },
+        "check_match": {
+          "self": 171228,
+          "inclusive": 317267
+        },
+        "ghostnote::io::(anonymous namespace)::Reader::optionalInteger(yyjson_val*, char const*, long, long)": {
+          "self": 165542,
+          "inclusive": 303177
         },
         "__strlen_avx2": {
-          "self": 217652,
-          "inclusive": 217652
+          "self": 217624,
+          "inclusive": 217624
         },
         "ghostnote::core::Pitch::parse(std::basic_string_view<char, std::char_traits<char> >)": {
           "self": 149216,
           "inclusive": 172400
         },
         "__memcpy_avx_unaligned_erms": {
-          "self": 169459,
-          "inclusive": 169459
+          "self": 169558,
+          "inclusive": 169558
         },
         "strcmp": {
-          "self": 163315,
-          "inclusive": 163315
+          "self": 166823,
+          "inclusive": 166823
         }
       }
     },

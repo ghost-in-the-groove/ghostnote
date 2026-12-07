@@ -380,7 +380,7 @@ public:
     void writeRecovery();
     /// The recovery copy `copied` written to `store`, or not.
     void recoveryCopyEnded(const std::shared_ptr<RecoveryStore>& store,
-                           const SongStates::State& copied, bool written);
+                           const SongStates::State& copied, const QUrl& source, bool written);
     /// How long after the first change since the copy was written it is
     /// written again: kRecoveryMilliseconds unless set otherwise, as the tests
     /// set it to see the copy written.
@@ -393,12 +393,9 @@ public:
     /// Opens a copy recoverable() offered as the song it was, with unsaved
     /// changes and its own file, if any, to save to. The copy goes once this
     /// run's own copy of the song is written.
-    Q_INVOKABLE void recover(const QString& file);
+    Q_INVOKABLE bool recover(const QString& file);
     /// Removes a copy recoverable() offered.
     Q_INVOKABLE void discardRecovery(const QString& file);
-    /// Lets go of a copy recoverable() offered, keeping it, so that another
-    /// song open recovers it (ADR-0160).
-    void releaseRecovery(const QString& file);
     /// Lays out the score again (after a track or view change).
     Q_INVOKABLE void relayout();
 
@@ -729,6 +726,23 @@ public:
     /// Puts the caret on the beat that holds change `index` of track `track`'s
     /// mix changes, showing that track when one other track is shown.
     Q_INVOKABLE void caretToMixChange(int track, int index);
+    /// Sets a volume or pan change at `measure` (0-based), `offsetNum`/`offsetDen`
+    /// whole notes into the measure, as one undo step; nothing when unchanged.
+    Q_INVOKABLE void setMixPoint(int track, const QString& parameter, int measure, int offsetNum,
+                                 int offsetDen, double value, bool gradual);
+    /// Atomically moves a volume or pan change from (`fromMeasure`, `fromNum`/`fromDen`)
+    /// to (`toMeasure`, `toNum`/`toDen`) with `value` and `gradual` as one undo step;
+    /// nothing when unchanged.
+    Q_INVOKABLE void moveMixPoint(int track, const QString& parameter, int fromMeasure, int fromNum,
+                                  int fromDen, int toMeasure, int toNum, int toDen, double value,
+                                  bool gradual);
+    /// Removes the volume or pan change at (`measure`, `offsetNum`/`offsetDen`) as
+    /// one undo step; nothing when no such change exists.
+    Q_INVOKABLE void removeMixPoint(int track, const QString& parameter, int measure, int offsetNum,
+                                    int offsetDen);
+    /// Moves the caret to `track`, switching the shown track when viewing a single
+    /// other track and keeping all tracks shown otherwise.
+    Q_INVOKABLE void setCaretTrack(int track);
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     /// Saves the song as a .ghost file (the extension is added when missing)
@@ -1031,6 +1045,7 @@ signals:
     void viewCentreChanged();
     /// The recovery copy of the song is on the disk.
     void recoveryWritten();
+    void recoveryFinished(const QString& file, bool recovered);
     void savingChanged();
     /// A save() is done: `saved` tells whether `file` holds the song now.
     void saveFinished(const QUrl& file, bool saved);
@@ -1203,7 +1218,11 @@ private:
     /// options asked and read with, and those each state undo and redo
     /// return to (restoreReading()).
     TextReadings readings_;
+    friend class DocumentSet;
+    static QVariantList listRecovery(RecoveryStore* store);
+
     std::shared_ptr<RecoveryStore> recovery_; ///< shared with the write running
+    QUrl recoverySource_;                     ///< the source recorded with the copy
     QTimer recoveryTimer_;                    ///< writes the copy when it fires
     bool recoveryWriting_ = false;            ///< a write is running on a worker
     QString recoveredFrom_;           ///< a recovered copy, to discard once this run's is written

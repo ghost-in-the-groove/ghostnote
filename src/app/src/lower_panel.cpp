@@ -27,7 +27,50 @@ namespace {
 // Numbers every 1, 2, 4... measures, at most this many apart.
 constexpr int kLargestStep = 1 << 16;
 
-constexpr std::array<std::string_view, 4> kLaneIds{"notes", "dynamics", "volume", "pan"};
+struct LaneSpec {
+    std::string_view id;
+    std::string_view commandSuffix;
+    const char* name;
+    std::string_view kind;
+    bool defaultShown = false;
+    int defaultHeight = 0;
+    int smallestHeight = 0;
+};
+
+constexpr std::array<LaneSpec, LowerLanes::kLaneCount> kLanes{{
+    {.id = "notes",
+     .commandSuffix = "Notes",
+     .name = QT_TRANSLATE_NOOP("ghostnote::app::LowerLanes", "Notes"),
+     .kind = "notes",
+     .defaultShown = true,
+     .defaultHeight = LowerLanes::kNotesHeight,
+     .smallestHeight = LowerLanes::kSmallestNotes},
+    {.id = "dynamics",
+     .commandSuffix = "Dynamics",
+     .name = QT_TRANSLATE_NOOP("ghostnote::app::LowerLanes", "Dynamics"),
+     .kind = "dynamics",
+     .defaultShown = true,
+     .defaultHeight = LowerLanes::kLaneHeight,
+     .smallestHeight = LowerLanes::kSmallest},
+    {.id = "volume",
+     .commandSuffix = "Volume",
+     .name = QT_TRANSLATE_NOOP("ghostnote::app::LowerLanes", "Volume"),
+     .kind = "mix",
+     .defaultShown = false,
+     .defaultHeight = LowerLanes::kLaneHeight,
+     .smallestHeight = LowerLanes::kSmallest},
+    {.id = "pan",
+     .commandSuffix = "Pan",
+     .name = QT_TRANSLATE_NOOP("ghostnote::app::LowerLanes", "Pan"),
+     .kind = "mix",
+     .defaultShown = false,
+     .defaultHeight = LowerLanes::kLaneHeight,
+     .smallestHeight = LowerLanes::kSmallest},
+}};
+
+QString toQString(std::string_view text) {
+    return QString::fromLatin1(text.data(), static_cast<qsizetype>(text.size()));
+}
 
 } // namespace
 
@@ -321,25 +364,26 @@ LowerLanes::LowerLanes(QObject* parent) : QAbstractListModel(parent) {
 LowerLanes::Lane LowerLanes::first(std::size_t index) {
     // The notes and their dynamics show at first; the volume and the pan when
     // asked for.
-    return index == 0 ? Lane{.shown = true, .height = kNotesHeight}
-                      : Lane{.shown = index == 1, .height = kLaneHeight};
+    const LaneSpec& spec = kLanes.at(index);
+    return {.shown = spec.defaultShown, .height = spec.defaultHeight};
 }
 
 int LowerLanes::smallest(std::size_t index) {
-    return index == 0 ? kSmallestNotes : kSmallest;
+    return kLanes.at(index).smallestHeight;
 }
 
 int LowerLanes::indexOf(const QString& lane) {
-    const auto found = std::ranges::find_if(kLaneIds, [&lane](std::string_view id) {
-        return lane == QLatin1StringView(id.data(), static_cast<qsizetype>(id.size()));
+    const auto found = std::ranges::find_if(kLanes, [&lane](const LaneSpec& spec) {
+        return lane == QLatin1StringView(spec.id.data(), static_cast<qsizetype>(spec.id.size()));
     });
-    return found == kLaneIds.end() ? -1 : static_cast<int>(found - kLaneIds.begin());
+    return found == kLanes.end() ? -1 : static_cast<int>(found - kLanes.begin());
 }
 
 QStringList LowerLanes::lanes() {
     QStringList out;
-    for (const std::string_view id : kLaneIds) {
-        out.append(QString::fromLatin1(id.data(), static_cast<qsizetype>(id.size())));
+    out.reserve(static_cast<qsizetype>(kLanes.size()));
+    for (const LaneSpec& spec : kLanes) {
+        out.append(toQString(spec.id));
     }
     return out;
 }
@@ -353,28 +397,22 @@ QVariant LowerLanes::data(const QModelIndex& index, int role) const {
         return {};
     }
     const auto row = static_cast<std::size_t>(index.row());
+    const LaneSpec& spec = kLanes.at(row);
     switch (role) {
     case LaneRole:
-        return lanes().at(index.row());
+        return toQString(spec.id);
     case NameRole:
-        switch (row) {
-        case 0:
-            return tr("Notes");
-        case 1:
-            return tr("Dynamics");
-        case 2:
-            return tr("Volume");
-        case 3:
-            return tr("Pan");
-        default:
-            return {};
-        }
+        return tr(spec.name);
+    case CommandSuffixRole:
+        return toQString(spec.commandSuffix);
+    case KindRole:
+        return toQString(spec.kind);
     case ShownRole:
         return lanes_.at(row).shown;
     case SizeRole:
         return lanes_.at(row).height;
     case SmallestRole:
-        return smallest(row);
+        return spec.smallestHeight;
     default:
         return {};
     }
@@ -383,6 +421,8 @@ QVariant LowerLanes::data(const QModelIndex& index, int role) const {
 QHash<int, QByteArray> LowerLanes::roleNames() const {
     static const QHash<int, QByteArray> roles{{LaneRole, "lane"},
                                               {NameRole, "name"},
+                                              {CommandSuffixRole, "commandSuffix"},
+                                              {KindRole, "kind"},
                                               {ShownRole, "shown"},
                                               {SizeRole, "size"},
                                               {SmallestRole, "smallest"}};

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "mix_changes.hpp"
 
+#include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/names.hpp>
 
 #include <QPointF>
@@ -19,45 +20,6 @@ namespace ghostnote::app {
 
 namespace {
 
-/// Whole notes from the start of the song to places met in order: each
-/// measure's length is added once, so a track's changes, in order, take one
-/// pass over the measures.
-class Places {
-public:
-    explicit Places(const core::Song& song) : song_(song) {}
-
-    [[nodiscard]] core::Fraction at(std::size_t measure, const core::Fraction& offset) {
-        measure = std::min(measure, song_.measureCount());
-        if (measure < next_) { // back: from the start again
-            next_ = 0;
-            start_ = {};
-        }
-        for (; next_ < measure; ++next_) {
-            start_ += song_.measureHeader(next_).timeSignature.measureLength();
-        }
-        return start_ + offset;
-    }
-
-private:
-    const core::Song& song_;
-    std::size_t next_ = 0;
-    core::Fraction start_;
-};
-
-/// The track's mix, and its instrument's program: the value before a
-/// parameter's first change.
-double startValue(const core::Track& track, core::MixParameter parameter) {
-    switch (parameter) {
-    case core::MixParameter::Volume:
-        return track.mix().volume;
-    case core::MixParameter::Pan:
-        return track.mix().pan;
-    case core::MixParameter::Program:
-        return static_cast<double>(track.instrument().midiProgram);
-    }
-    return 0.0;
-}
-
 /// Where `value` of `parameter` stands on its lane, from the top: volume up
 /// from the bottom, pan up for left.
 double laneHeight(core::MixParameter parameter, double value) {
@@ -73,12 +35,6 @@ std::optional<core::MixParameter> laneParameter(const QString& name) {
         return std::nullopt;
     }
     return parameter;
-}
-
-bool hasMixLane(const core::Track& track) {
-    return std::ranges::any_of(track.mixChanges(), [](const core::MixChange& change) {
-        return change.parameter != core::MixParameter::Program;
-    });
 }
 
 std::optional<BeatTime> caretBeatTime(const core::Song& song, const core::Caret& caret) {
@@ -122,41 +78,13 @@ std::optional<std::size_t> mixChangeIn(const core::Song& song, std::size_t track
         return std::nullopt;
     }
     const std::vector<core::MixChange>& changes = song.track(track).mixChanges();
-    for (std::size_t i = 0; i < changes.size(); ++i) {
-        const core::MixChange& change = changes[i];
-        if (change.parameter == parameter && change.measure == time.measure &&
-            change.offset >= time.from && change.offset < time.to) {
-            return i;
+    for (const core::MixChange& change : core::changesIn(changes, time.measure)) {
+        if (change.parameter == parameter && change.offset >= time.from &&
+            change.offset < time.to) {
+            return static_cast<std::size_t>(&change - changes.data());
         }
     }
     return std::nullopt;
-}
-
-double mixValueAt(const core::Song& song, std::size_t track, core::MixParameter parameter,
-                  std::size_t measure, const core::Fraction& offset) {
-    const core::Track& of = song.track(track);
-    const core::Fraction at = Places(song).at(measure, offset);
-    Places places(song);
-    double value = startValue(of, parameter);
-    const core::MixChange* last = nullptr;
-    core::Fraction lastAt;
-    for (const core::MixChange& change : of.mixChanges()) {
-        if (change.parameter != parameter) {
-            continue;
-        }
-        const core::Fraction where = places.at(change.measure, change.offset);
-        if (where > at) {
-            if (last == nullptr || !last->gradual) {
-                return value;
-            }
-            const double share = ((at - lastAt) / (where - lastAt)).toDouble();
-            return last->value + ((change.value - last->value) * share);
-        }
-        last = &change;
-        lastAt = where;
-        value = change.value;
-    }
-    return value;
 }
 
 double mixValue(core::MixParameter parameter, double value) {
@@ -212,18 +140,7 @@ std::vector<core::MixChange> withSoundAt(const core::Song& song, std::size_t tra
     const std::optional<std::size_t> here = mixChangeIn(song, track, kProgram, time);
     const core::Fraction at = here ? song.track(track).mixChanges()[*here].offset : time.from;
     std::vector<core::MixChange> changes = withoutMixAt(song, track, kProgram, time);
-    // The program in force before the beat: the last change before its time.
-    int before = song.track(track).instrument().midiProgram;
-    for (const core::MixChange& change : changes) {
-        if (change.measure > time.measure ||
-            (change.measure == time.measure && change.offset >= time.from)) {
-            break;
-        }
-        if (change.parameter == kProgram) {
-            before = static_cast<int>(change.value);
-        }
-    }
-    if (program != before) {
+    if (program != core::programBefore(song.track(track), time.measure, time.from)) {
         changes.push_back({.measure = time.measure,
                            .offset = at,
                            .parameter = kProgram,
@@ -241,16 +158,15 @@ QVariantMap mixLanes(const core::Song& song, std::size_t track) {
         return lanes;
     }
     const std::vector<core::MixChange>& changes = of.mixChanges();
-    // Where each change is across the song, in one pass over the measures.
+    // Where each change is across the song, in one walk over the measures.
     std::vector<double> across;
     across.reserve(changes.size());
-    Places places(song);
-    for (const core::MixChange& change : changes) {
-        across.push_back(places.at(change.measure, change.offset).toDouble() / length);
+    for (const core::Fraction& place : core::writtenPlaces(song, changes)) {
+        across.push_back(place.toDouble() / length);
     }
     for (const core::MixParameter parameter :
          std::array{core::MixParameter::Volume, core::MixParameter::Pan}) {
-        double value = startValue(of, parameter);
+        double value = core::startValue(of, parameter);
         bool gradual = false;
         QVariantList line{QPointF(0.0, laneHeight(parameter, value))};
         QVariantList dots;

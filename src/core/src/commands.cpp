@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/validation.hpp>
 
@@ -302,11 +303,7 @@ void SetTrackMix::swapWith(Song& song) {
 
 void SetMixChanges::swapWith(Song& song) {
     song.swapMixChanges(track_, changes_);
-    const auto sound = [](const MixChange& change) {
-        return change.parameter == MixParameter::Program;
-    };
-    drawn_ = !std::ranges::equal(changes_ | std::views::filter(sound),
-                                 song.track(track_).mixChanges() | std::views::filter(sound));
+    drawn_ = !sameSoundChanges(changes_, song.track(track_).mixChanges());
 }
 
 void SetLoops::swapWith(Song& song) {

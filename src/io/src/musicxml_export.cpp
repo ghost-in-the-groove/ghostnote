@@ -4,6 +4,7 @@
 // unchanged, the rest is listed in the warnings.
 #include <ghostnote/core/chord_name.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/tuning.hpp>
 #include <ghostnote/core/version.hpp>
@@ -1298,8 +1299,7 @@ private:
     /// importer reads a sound at the very start as the start mix.
     void collectMixMarks(std::size_t m) {
         mixMarks_.clear();
-        for (const MixChange& change :
-             std::ranges::equal_range(track_.mixChanges(), m, {}, &MixChange::measure)) {
+        for (const MixChange& change : core::changesIn(track_, m)) {
             const bool program = change.parameter == MixParameter::Program; // ADR-0208
             if (m == 0 && change.offset.isZero() && program) {
                 warnings_.add(track_.name(),

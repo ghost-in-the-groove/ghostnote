@@ -5,6 +5,7 @@
 // lays nothing out, the change a beat holds wherever it stands, the song
 // panel's lanes, and the caret taken to a change.
 #include <ghostnote/core/fraction.hpp>
+#include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/io/native_format.hpp>
 
@@ -298,10 +299,10 @@ TEST_CASE("mix changes: a track's sound changes are not drawn or edited as lanes
         ghostnote::core::Track::fromPreset(*ghostnote::core::findInstrumentPreset("piano")));
     song.appendMeasures(2);
     song.setMixChanges(0, {{.measure = 1, .parameter = MixParameter::Program, .value = 4}});
-    CHECK_FALSE(ghostnote::app::hasMixLane(song.track(0))); // ADR-0208
+    CHECK_FALSE(ghostnote::core::hasLevelChanges(song.track(0))); // ADR-0208
     song.setMixChanges(0, {{.measure = 1, .parameter = MixParameter::Program, .value = 4},
                            {.measure = 1, .value = 0.5}});
-    CHECK(ghostnote::app::hasMixLane(song.track(0)));
+    CHECK(ghostnote::core::hasLevelChanges(song.track(0)));
     CHECK(ghostnote::app::laneParameter(QStringLiteral("volume")) == MixParameter::Volume);
     CHECK(ghostnote::app::laneParameter(QStringLiteral("pan")) == MixParameter::Pan);
     CHECK_FALSE(ghostnote::app::laneParameter(QStringLiteral("program")).has_value());

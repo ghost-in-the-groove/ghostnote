@@ -1186,7 +1186,7 @@ packages never need the lab, and the lab never needs an agent.
         with no device under RealtimeSanitizer (Clang 20 or later), with all
         it calls, FluidSynth and the sampler included: an allocation, a lock
         or a system call there fails the test
-  - [ ] Each block timed against its budget, its frames over the sample
+  - [x] Each block timed against its budget, its frames over the sample
         rate: the median, the 99th percentile and the worst, with the sample
         rate and block size the device gave; counted in slots kept
         beforehand and read off the audio thread, printed by `ghostnote-cli

@@ -31,6 +31,10 @@ struct OutputDeviceChoice {
     std::string name;
 
     [[nodiscard]] bool isDefault() const noexcept { return name.empty(); }
+    /// Whether an active route is authorized by this choice.
+    [[nodiscard]] bool accepts(std::string_view driver, std::string_view output) const noexcept {
+        return isDefault() || (name == output && (type.empty() || type == driver));
+    }
     friend bool operator==(const OutputDeviceChoice&, const OutputDeviceChoice&) = default;
 };
 

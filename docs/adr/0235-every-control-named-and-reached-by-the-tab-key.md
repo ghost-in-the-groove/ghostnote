@@ -66,7 +66,9 @@ once a reader is active. So the test reads what the QML declares.
   test with one line, written once while the control lives. The line gives the
   control's type, id and words, the nearest item above it with an id, and its
   file, then what it lacks. The log also counts the controls, the items, the
-  walks and their time.
+  walks and their time. A view can abandon a delegate before removing its
+  items. A control whose QML context has been invalidated is skipped because
+  its bindings will never finish.
 - **The tab order.** Plain `app.smoke` shows both sides of the score and takes
   the keyboard from the score round the main window with Tab, typed as the
   system types it, and back to the score. Then it does the same with

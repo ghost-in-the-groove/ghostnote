@@ -3122,12 +3122,14 @@ bool ScoreDocument::execute(std::unique_ptr<core::Command> command) {
     if (!document_ || !command) {
         return false;
     }
+    const std::uint64_t parent = document_->revision();
     try {
         document_->execute(std::move(command));
     } catch (const std::exception& error) {
         emit editFailed(qstring(error.what()));
         return false;
     }
+    readings_.discardHistory(document_->oldestRevision(), parent);
     session_.songChanged(document_->song());
     edited();
     return true;

@@ -1264,7 +1264,7 @@ section 6).
         every beat counted against the budget (SEC-4)
   - [x] A zip entry inflated into a buffer that grows, not one of its
         declared size (SEC-5)
-- [ ] No loop quadratic in what a file sets: Guitar Pro's mix tables, chords,
+- [x] No loop quadratic in what a file sets: Guitar Pro's mix tables, chords,
       automations, fermatas and lyric lines looked up by key; warnings kept by
       key, their line in their location, their number capped; text
       tablature's annotations read with a cursor; each held by a test with a

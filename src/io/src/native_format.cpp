@@ -1597,7 +1597,7 @@ private:
             Scope scope(*this, "harmonic");
             fx.harmonic.kind = enumValue(harmonic, "kind", HarmonicKind::None);
             if (const auto fret = optionalNumber(harmonic, "fret")) {
-                const double tenths = std::isfinite(*fret) ? std::round(*fret * 10.0) : -1.0;
+                const double tenths = std::round(*fret * 10.0);
                 if (!(tenths >= 0.0 && tenths <= Tuning::kMaxFret * 10.0)) {
                     fail(std::format("harmonic fret outside 0..{}", Tuning::kMaxFret));
                 }

@@ -26,6 +26,22 @@ namespace {
 
 using namespace core;
 
+static_assert(std::to_underlying(HarmonicKind::None) == 0);
+static_assert(std::to_underlying(SlideIn::None) == 0);
+static_assert(std::to_underlying(SlideOut::None) == 0);
+static_assert(std::to_underlying(Vibrato::None) == 0);
+static_assert(std::to_underlying(Accent::None) == 0);
+static_assert(std::to_underlying(Ornament::None) == 0);
+static_assert(std::to_underlying(Finger::None) == 0);
+static_assert(std::to_underlying(PickStroke::None) == 0);
+static_assert(std::to_underlying(Strum::None) == 0);
+static_assert(std::to_underlying(BassTechnique::None) == 0);
+static_assert(std::to_underlying(Hairpin::None) == 0);
+static_assert(std::to_underlying(Fermata::None) == 0);
+static_assert(std::to_underlying(Ottava::None) == 0);
+static_assert(std::to_underlying(Pedal::None) == 0);
+static_assert(std::to_underlying(Breath::None) == 0);
+
 struct Context {
     std::string_view format{};
     std::string_view scope{};
@@ -225,15 +241,13 @@ inline void checkUtf8(const Context& ctx, std::string_view text) {
 }
 
 inline void checkDuration(const Context& ctx, const Duration& duration) {
-    const Tuplet& tuplet = duration.tuplet();
-    const unsigned tupletBad =
-        (tuplet.actual() == 1 && tuplet.normal() == 1)
-            ? 0U
-            : (static_cast<unsigned>(!inClosedRange(tuplet.actual(), 1, Tuplet::kMaxCount)) |
-               static_cast<unsigned>(!inClosedRange(tuplet.normal(), 1, Tuplet::kMaxCount)));
-    if ((static_cast<unsigned>(!validEnum(duration.value(), NoteValue::HundredTwentyEighth)) |
-         static_cast<unsigned>(!inClosedRange(duration.dots(), 0, Duration::kMaxDots)) |
-         tupletBad) != 0U) {
+    const Tuplet tuplet = duration.tuplet();
+    const unsigned bad =
+        static_cast<unsigned>(!validEnum(duration.value(), NoteValue::HundredTwentyEighth)) |
+        static_cast<unsigned>(!inClosedRange(duration.dots(), 0, Duration::kMaxDots)) |
+        static_cast<unsigned>(!inClosedRange(tuplet.actual(), 1, Tuplet::kMaxCount)) |
+        static_cast<unsigned>(!inClosedRange(tuplet.normal(), 1, Tuplet::kMaxCount));
+    if (bad != 0U) {
         failDuration(ctx, duration);
     }
 }
@@ -282,24 +296,8 @@ void checkBendCurve(const Context& ctx, const BendCurve& curve) {
     }
 }
 
-inline void checkNote(const Context& ctx, const Note& note, int strings) {
-    if ((static_cast<unsigned>(
-             !inClosedRange(note.pitch.alter(), Pitch::kMinAlter, Pitch::kMaxAlter)) |
-         static_cast<unsigned>(!inClosedRange(note.pitch.midiNumber(), 0, kMidiMax))) != 0U) {
-        failMsg(ctx, "has a pitch outside MIDI 0..127");
-    }
-    if (note.position) {
-        if ((static_cast<unsigned>(!inClosedRange(note.position->string, 1, strings)) |
-             static_cast<unsigned>(!inClosedRange(note.position->fret, 0, Tuning::kMaxFret))) !=
-            0U) {
-            failPosition(ctx, *note.position, strings);
-        }
-    }
-    const NoteEffects& fx = note.effects;
-    if (!fx.bend.points().empty()) {
-        checkBendCurve(ctx, fx.bend);
-    }
-    const unsigned badEffects =
+void checkNonDefaultNoteEffects(const Context& ctx, const NoteEffects& fx) {
+    const unsigned bad =
         static_cast<unsigned>(!inClosedRange(fx.harmonic.fretTenths, 0, Tuning::kMaxFret * 10)) |
         static_cast<unsigned>(
             !inClosedRange(fx.trill.semitones, -Trill::kMaxSemitones, Trill::kMaxSemitones)) |
@@ -313,8 +311,63 @@ inline void checkNote(const Context& ctx, const Note& note, int strings) {
         static_cast<unsigned>(!validEnum(fx.fingering, Finger::Little)) |
         static_cast<unsigned>(!validEnum(fx.pluck, Finger::Little)) |
         static_cast<unsigned>(!validEnum(fx.dynamic, Dynamic::FFF));
-    if (badEffects != 0U) {
+    if (bad != 0U) {
         failNoteEffects(ctx, fx);
+    }
+}
+
+void checkNonDefaultBeatEffects(const Context& ctx, const BeatEffects& fx) {
+    const unsigned bad =
+        static_cast<unsigned>(!validEnum(fx.pickStroke, PickStroke::Up)) |
+        static_cast<unsigned>(!validEnum(fx.strum, Strum::Up)) |
+        static_cast<unsigned>(fx.tremoloPicking &&
+                              !validEnum(*fx.tremoloPicking, NoteValue::HundredTwentyEighth)) |
+        static_cast<unsigned>(!validEnum(fx.bassTechnique, BassTechnique::Pop)) |
+        static_cast<unsigned>(!validEnum(fx.hairpin, Hairpin::Diminuendo)) |
+        static_cast<unsigned>(!validEnum(fx.fermata, Fermata::Long)) |
+        static_cast<unsigned>(!validEnum(fx.ottava, Ottava::QuindicesimaBassa)) |
+        static_cast<unsigned>(!validEnum(fx.pedal, Pedal::Change)) |
+        static_cast<unsigned>(!validEnum(fx.breath, Breath::Caesura));
+    if (bad != 0U) {
+        failMsg(ctx, "has an unknown enum value");
+    }
+}
+
+inline void checkNote(const Context& ctx, const Note& note, int strings) {
+    const unsigned badPitch = static_cast<unsigned>(!validEnum(note.pitch.step(), Step::B)) |
+                              static_cast<unsigned>(!inClosedRange(
+                                  note.pitch.alter(), Pitch::kMinAlter, Pitch::kMaxAlter));
+    if (badPitch != 0U || !inClosedRange(note.pitch.midiNumber(), 0, kMidiMax)) {
+        failMsg(ctx, "has a pitch outside MIDI 0..127");
+    }
+    if (note.position) {
+        if ((static_cast<unsigned>(!inClosedRange(note.position->string, 1, strings)) |
+             static_cast<unsigned>(!inClosedRange(note.position->fret, 0, Tuning::kMaxFret))) !=
+            0U) {
+            failPosition(ctx, *note.position, strings);
+        }
+    }
+    const NoteEffects& fx = note.effects;
+    if (!fx.bend.points().empty()) {
+        checkBendCurve(ctx, fx.bend);
+    }
+    // NoteEffects defaults are 0 except Dynamic::MF and Trill speed ThirtySecond;
+    // XOR folds those two defaults to 0 so all default effects validate in one branch.
+    const unsigned nonDefault =
+        static_cast<unsigned>(fx.harmonic.fretTenths) | static_cast<unsigned>(fx.trill.semitones) |
+        static_cast<unsigned>(std::to_underlying(fx.harmonic.kind)) |
+        static_cast<unsigned>(std::to_underlying(fx.slideIn)) |
+        static_cast<unsigned>(std::to_underlying(fx.slideOut)) |
+        static_cast<unsigned>(std::to_underlying(fx.vibrato)) |
+        static_cast<unsigned>(std::to_underlying(fx.accent)) |
+        static_cast<unsigned>(std::to_underlying(fx.ornament)) |
+        static_cast<unsigned>(std::to_underlying(fx.fingering)) |
+        static_cast<unsigned>(std::to_underlying(fx.pluck)) |
+        static_cast<unsigned>(std::to_underlying(fx.trill.speed) ^
+                              std::to_underlying(NoteValue::ThirtySecond)) |
+        static_cast<unsigned>(std::to_underlying(fx.dynamic) ^ std::to_underlying(Dynamic::MF));
+    if (nonDefault != 0U) {
+        checkNonDefaultNoteEffects(ctx, fx);
     }
 }
 
@@ -372,19 +425,17 @@ inline void checkBeat(Context& ctx, const Beat& beat, int strings) {
     if (!fx.whammyBar.points().empty()) {
         checkBendCurve(ctx, fx.whammyBar);
     }
-    const unsigned badBeatFx =
-        static_cast<unsigned>(!validEnum(fx.pickStroke, PickStroke::Up)) |
-        static_cast<unsigned>(!validEnum(fx.strum, Strum::Up)) |
-        static_cast<unsigned>(fx.tremoloPicking &&
-                              !validEnum(*fx.tremoloPicking, NoteValue::HundredTwentyEighth)) |
-        static_cast<unsigned>(!validEnum(fx.bassTechnique, BassTechnique::Pop)) |
-        static_cast<unsigned>(!validEnum(fx.hairpin, Hairpin::Diminuendo)) |
-        static_cast<unsigned>(!validEnum(fx.fermata, Fermata::Long)) |
-        static_cast<unsigned>(!validEnum(fx.ottava, Ottava::QuindicesimaBassa)) |
-        static_cast<unsigned>(!validEnum(fx.pedal, Pedal::Change)) |
-        static_cast<unsigned>(!validEnum(fx.breath, Breath::Caesura));
-    if (badBeatFx != 0U) {
-        failMsg(ctx, "has an unknown enum value");
+    const unsigned nonDefault = static_cast<unsigned>(std::to_underlying(fx.pickStroke)) |
+                                static_cast<unsigned>(std::to_underlying(fx.strum)) |
+                                static_cast<unsigned>(fx.tremoloPicking.has_value()) |
+                                static_cast<unsigned>(std::to_underlying(fx.bassTechnique)) |
+                                static_cast<unsigned>(std::to_underlying(fx.hairpin)) |
+                                static_cast<unsigned>(std::to_underlying(fx.fermata)) |
+                                static_cast<unsigned>(std::to_underlying(fx.ottava)) |
+                                static_cast<unsigned>(std::to_underlying(fx.pedal)) |
+                                static_cast<unsigned>(std::to_underlying(fx.breath));
+    if (nonDefault != 0U) {
+        checkNonDefaultBeatEffects(ctx, fx);
     }
 }
 
@@ -583,21 +634,25 @@ void checkTracks(Context& ctx, const Song& song) {
                 recentHasTuning = hasTuning;
             }
             for (std::size_t m = 0; m < staff.measureCount(); ++m) {
-                const Measure& measure = staff.sharedMeasure(m).get();
+                const SharedValue<Measure>& shared = staff.sharedMeasure(m);
+                const Measure& measure = shared.get();
                 if (!measure.clef && !measure.tuning && measure.repeat == MeasureRepeat::None &&
                     measure.voices.empty()) {
                     continue;
                 }
+                const bool isSharedBlock = shared.isShared();
                 const Measure* const ptr = &measure;
-                bool cached = false;
-                for (std::size_t r = 0; r < recentCount; ++r) {
-                    if (recentMeasures[r] == ptr) {
-                        cached = true;
-                        break;
+                if (isSharedBlock) {
+                    bool cached = false;
+                    for (std::size_t r = 0; r < recentCount; ++r) {
+                        if (recentMeasures[r] == ptr) {
+                            cached = true;
+                            break;
+                        }
                     }
-                }
-                if (cached) {
-                    continue;
+                    if (cached) {
+                        continue;
+                    }
                 }
                 ctx.measure = m + 1;
                 if ((measure.clef && !validEnum(*measure.clef, Clef::Percussion)) ||
@@ -619,10 +674,12 @@ void checkTracks(Context& ctx, const Song& song) {
                         }
                     }
                 }
-                recentMeasures[recentNext] = ptr;
-                recentNext = (recentNext + 1) % recentMeasures.size();
-                if (recentCount < recentMeasures.size()) {
-                    ++recentCount;
+                if (isSharedBlock) {
+                    recentMeasures[recentNext] = ptr;
+                    recentNext = (recentNext + 1) % recentMeasures.size();
+                    if (recentCount < recentMeasures.size()) {
+                        ++recentCount;
+                    }
                 }
             }
         }

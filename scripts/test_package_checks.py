@@ -212,7 +212,9 @@ class LinuxContainerChecksTest(unittest.TestCase):
         self.assertEqual(len(images), 2)
         self.assertNotEqual(images[1], "ubuntu:24.04")
         self.assertIn("libopengl0", package_checks.LINUX_CONTAINER_SPECS[0].runtime_packages)
+        self.assertIn("libgssapi-krb5-2", package_checks.LINUX_CONTAINER_SPECS[0].runtime_packages)
         self.assertIn("libglvnd-opengl", package_checks.LINUX_CONTAINER_SPECS[1].runtime_packages)
+        self.assertIn("krb5-libs", package_checks.LINUX_CONTAINER_SPECS[1].runtime_packages)
         for spec in package_checks.LINUX_CONTAINER_SPECS:
             for pkg in spec.runtime_packages:
                 lower = pkg.lower()
@@ -236,6 +238,7 @@ class LinuxContainerChecksTest(unittest.TestCase):
         self.assertIn("--appimage-extract-and-run --smoke-test", script)
         self.assertIn("--appimage-extract", script)
         self.assertIn("smoke-test: ok", script)
+        self.assertIn('ldd /tmp/tarball/bin/ghostnote | grep "not found" || true', script)
 
     def test_docker_run_command_and_run_linux_container_checks(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

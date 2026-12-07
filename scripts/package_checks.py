@@ -33,6 +33,7 @@ SETTINGS_APP = "Ghostnote"
 # Minimal user-level runtime packages per ADR-0296 (no -dev/-devel, no compilers,
 # no Qt packages).
 UBUNTU_RUNTIME_PACKAGES: tuple[str, ...] = (
+    "ca-certificates",
     "libasound2t64",
     "libdbus-1-3",
     "libegl1",
@@ -42,9 +43,11 @@ UBUNTU_RUNTIME_PACKAGES: tuple[str, ...] = (
     "libglib2.0-0t64",
     "libglvnd0",
     "libglx0",
+    "libgssapi-krb5-2",
     "libice6",
     "libopengl0",
     "libsm6",
+    "libssl3t64",
     "libwayland-client0",
     "libwayland-cursor0",
     "libwayland-egl1",
@@ -70,15 +73,18 @@ UBUNTU_RUNTIME_PACKAGES: tuple[str, ...] = (
     "libxkbcommon-x11-0",
     "libxkbcommon0",
     "libxrandr2",
+    "libzstd1",
 )
 
 FEDORA_RUNTIME_PACKAGES: tuple[str, ...] = (
     "alsa-lib",
+    "ca-certificates",
     "dbus-libs",
     "fontconfig",
     "freetype",
     "glib2",
     "gzip",
+    "krb5-libs",
     "libICE",
     "libSM",
     "libX11",
@@ -98,8 +104,10 @@ FEDORA_RUNTIME_PACKAGES: tuple[str, ...] = (
     "libxcb",
     "libxkbcommon",
     "libxkbcommon-x11",
+    "libzstd",
     "mesa-libEGL",
     "mesa-libGL",
+    "openssl-libs",
     "tar",
     "xcb-util",
     "xcb-util-cursor",
@@ -702,6 +710,9 @@ cli_out=$(/tmp/tarball/bin/ghostnote-cli --json version)
 printf '%s\\n' "$cli_out"
 grep -q {ver_q} <<< "$cli_out"
 
+if command -v ldd >/dev/null 2>&1; then
+  ldd /tmp/tarball/bin/ghostnote | grep "not found" || true
+fi
 tar_smoke=$(/tmp/tarball/bin/ghostnote --smoke-test)
 printf '%s\\n' "$tar_smoke"
 grep -q "smoke-test: ok" <<< "$tar_smoke"

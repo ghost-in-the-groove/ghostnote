@@ -33,6 +33,18 @@ class TestParallelLevel(unittest.TestCase):
         self.assertEqual(code, 0)
         run_mock.assert_called_once_with(["ctest", "--preset", "sanitize", "--parallel", "4"])
 
+    def test_cmd_test_passes_rtsan_and_tsan_presets_with_regex(self) -> None:
+        for preset, regex in (("rtsan", "realtime"), ("tsan", None)):
+            args = argparse.Namespace(preset=preset, regex=regex, no_build=True)
+            with mock.patch.dict(os.environ, {"CTEST_PARALLEL_LEVEL": "4"}, clear=False), \
+                    mock.patch("ghostnote.run", return_value=0) as run_mock:
+                code = ghostnote.cmd_test(args)
+            self.assertEqual(code, 0)
+            expected = ["ctest", "--preset", preset, "--parallel", "4"]
+            if regex:
+                expected += ["-R", regex]
+            run_mock.assert_called_once_with(expected)
+
 
 class SharedPackageLookup(unittest.TestCase):
     def test_cmd_usage_finds_macos_bundle_stage_without_bin_dir(self) -> None:

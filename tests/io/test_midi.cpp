@@ -1035,9 +1035,10 @@ TEST_CASE("MIDI import gives a note held over a barline the loudness it was stru
                          {Dynamic::MP, Accent::Marcato, false}});
     const auto measure2 = loudnessOf(staff.measure(1).voices[0]);
     REQUIRE(measure2.size() == 4);
-    CHECK(measure2[0] == T{Dynamic::MP, Accent::None, false});
+    // Parenthesized so Catch::Decomposer avoids libstdc++ std::tuple operator<=> under Clang 20.
+    CHECK((measure2[0] == T{Dynamic::MP, Accent::None, false}));
     CHECK(staff.measure(1).voices[0].beats[0].notes[0].effects.tiedFromPrevious);
-    CHECK(measure2[1] == T{Dynamic::F, Accent::None, false});
+    CHECK((measure2[1] == T{Dynamic::F, Accent::None, false}));
 }
 
 TEST_CASE("MIDI import puts held notes in their own voice", "[io][midi]") {

@@ -40,7 +40,16 @@ UBUNTU_RUNTIME_PACKAGES: tuple[str, ...] = (
     "libfreetype6",
     "libgl1",
     "libglib2.0-0t64",
+    "libglvnd0",
+    "libglx0",
+    "libice6",
+    "libopengl0",
+    "libsm6",
+    "libwayland-client0",
+    "libwayland-cursor0",
+    "libwayland-egl1",
     "libx11-6",
+    "libx11-xcb1",
     "libxcb-cursor0",
     "libxcb-glx0",
     "libxcb-icccm4",
@@ -70,12 +79,22 @@ FEDORA_RUNTIME_PACKAGES: tuple[str, ...] = (
     "freetype",
     "glib2",
     "gzip",
+    "libICE",
+    "libSM",
     "libX11",
+    "libX11-xcb",
     "libXcomposite",
     "libXcursor",
     "libXext",
     "libXinerama",
     "libXrandr",
+    "libglvnd-egl",
+    "libglvnd-glx",
+    "libglvnd-opengl",
+    "libstdc++",
+    "libwayland-client",
+    "libwayland-cursor",
+    "libwayland-egl",
     "libxcb",
     "libxkbcommon",
     "libxkbcommon-x11",
@@ -222,7 +241,7 @@ def build_earlier_msi_command(
     return [
         "cpack",
         "--config",
-        str(cpack_config),
+        str(cpack_config.resolve()),
         "-G",
         "WIX",
         "-D",
@@ -230,7 +249,7 @@ def build_earlier_msi_command(
         "-D",
         f"CPACK_PACKAGE_FILE_NAME=Ghostnote-{earlier_version}-windows-x64",
         "-B",
-        str(out_dir),
+        str(out_dir.resolve()),
     ]
 
 
@@ -489,6 +508,8 @@ def run_windows_msi_check(out_dir: Path, build_dir: Path, version: str) -> dict[
     """Runs the full LAB-8 MSI install, start, upgrade, and uninstall check on Windows."""
     if os.name != "nt":
         raise RuntimeError("windows-msi check can only run on Windows")
+    out_dir = out_dir.resolve()
+    build_dir = build_dir.resolve()
     msi_candidates = sorted(out_dir.glob(f"Ghostnote-{version}-*.msi"))
     if not msi_candidates:
         raise FileNotFoundError(f"no MSI found for version {version} in {out_dir}")
@@ -725,6 +746,7 @@ def run_linux_container_checks(
     specs: Sequence[ContainerSpec] = LINUX_CONTAINER_SPECS,
 ) -> list[dict[str, Any]]:
     """Runs tarball and AppImage checks in clean Linux containers per ADR-0296."""
+    out_dir = out_dir.resolve()
     tarballs = sorted(out_dir.glob(f"Ghostnote-{version}-*.tar.gz"))
     appimages = sorted(out_dir.glob(f"Ghostnote-{version}-*.AppImage"))
     if not tarballs:
@@ -778,9 +800,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     version = args.version or release.sources_version(ROOT)
 
     if args.command == "windows-msi":
-        run_windows_msi_check(args.out, args.build, version)
+        run_windows_msi_check(args.out.resolve(), args.build.resolve(), version)
     elif args.command == "linux-containers":
-        run_linux_container_checks(args.out, version)
+        run_linux_container_checks(args.out.resolve(), version)
     return 0
 
 

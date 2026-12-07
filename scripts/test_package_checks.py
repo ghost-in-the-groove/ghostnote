@@ -130,13 +130,15 @@ class WindowsMsiHelpersTest(unittest.TestCase):
             ["msiexec", "/x", str(msi), "/qn", "/norestart", "/l*v", str(log_path)],
         )
         cpack = package_checks.build_earlier_msi_command(
-            Path("C:/repo/build/release/CPackConfig.cmake"),
+            Path("build/release/CPackConfig.cmake"),
             "0.0.9",
-            Path("C:/tmp/earlier"),
+            Path("tmp/earlier"),
         )
         self.assertIn("CPACK_PACKAGE_VERSION=0.0.9", cpack)
         self.assertIn("CPACK_PACKAGE_FILE_NAME=Ghostnote-0.0.9-windows-x64", cpack)
         self.assertEqual(cpack[:2], ["cpack", "--config"])
+        self.assertTrue(Path(cpack[2]).is_absolute())
+        self.assertTrue(Path(cpack[-1]).is_absolute())
 
     def test_clean_runtime_env_strips_qt_vcpkg_and_build_paths(self) -> None:
         base = {
@@ -209,6 +211,8 @@ class LinuxContainerChecksTest(unittest.TestCase):
         self.assertEqual(images[0], "ubuntu:24.04")
         self.assertEqual(len(images), 2)
         self.assertNotEqual(images[1], "ubuntu:24.04")
+        self.assertIn("libopengl0", package_checks.LINUX_CONTAINER_SPECS[0].runtime_packages)
+        self.assertIn("libglvnd-opengl", package_checks.LINUX_CONTAINER_SPECS[1].runtime_packages)
         for spec in package_checks.LINUX_CONTAINER_SPECS:
             for pkg in spec.runtime_packages:
                 lower = pkg.lower()

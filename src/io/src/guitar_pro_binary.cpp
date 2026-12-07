@@ -13,6 +13,7 @@
 #include "chord_pool.hpp"
 #include "gp_directions.hpp"
 #include "import_budget.hpp"
+#include "key_index.hpp"
 #include "midi_shared.hpp"
 #include "warnings.hpp"
 
@@ -330,6 +331,7 @@ struct TrackData {
     int capo = 0;
     int program = 0;
     std::vector<MixTableRead> mixTables; // volume and balance (ADR-0191, ADR-0194)
+    detail::KeyIndex mixTableIndex;
     std::vector<Measure> measures;
     std::array<std::array<StringState, kStrings>, 2> voices{};
     long long pitchSum = 0;
@@ -513,6 +515,7 @@ private:
             key = KeySignature(songKey, KeyMode::Major);
         }
         headers_.reserve(count);
+        unsigned repeatTaken = 0;
         for (std::size_t m = 0; m < count; ++m) {
             if (version_ >= 500 && m > 0) {
                 in_.skip(1);
@@ -538,8 +541,13 @@ private:
                     header.repeatTimes = repeatTimes(in_.u8() + 1);
                 }
                 if ((flags & 0x10U) != 0) {
-                    header.alternateEndings = endingUpTo(in_.u8(), header.repeatStart);
+                    header.alternateEndings =
+                        endingUpTo(in_.u8(), header.repeatStart ? 0U : repeatTaken);
                 }
+                if (header.repeatStart) {
+                    repeatTaken = 0;
+                }
+                repeatTaken |= static_cast<unsigned>(header.alternateEndings);
                 if ((flags & 0x20U) != 0) {
                     header.section = readMarker();
                 }
@@ -601,16 +609,7 @@ private:
 
     // The times up to `number` that no earlier alternate ending of the current
     // repeat takes (Guitar Pro 3 and 4).
-    [[nodiscard]] std::uint8_t endingUpTo(int number, bool repeatStartsHere) const {
-        unsigned taken = 0;
-        if (!repeatStartsHere) {
-            for (auto it = headers_.rbegin(); it != headers_.rend(); ++it) {
-                taken |= static_cast<unsigned>(it->alternateEndings);
-                if (it->repeatStart) {
-                    break;
-                }
-            }
-        }
+    [[nodiscard]] static std::uint8_t endingUpTo(int number, unsigned taken) {
         const unsigned upTo = (1U << std::clamp(number, 0, MeasureHeader::kMaxEnding)) - 1U;
         return static_cast<std::uint8_t>(upTo & ~taken);
     }
@@ -1036,13 +1035,20 @@ private:
                                     .value = value,
                                     .beats = std::max(beats, 0)};
             // One change of a parameter at a place: the last voice's.
-            const auto same = std::ranges::find_if(track.mixTables, [&](const MixTableRead& c) {
-                return c.measure == m && c.offset == offset && c.parameter == parameter;
-            });
-            if (same != track.mixTables.end()) {
-                *same = made;
+            const std::size_t found = track.mixTableIndex.find(
+                track.mixTables.size(), [&] { return detail::hashMixKey(m, offset, parameter); },
+                [&](std::size_t i) {
+                    const MixTableRead& c = track.mixTables[i];
+                    return c.measure == m && c.offset == offset && c.parameter == parameter;
+                });
+            if (found != detail::KeyIndex::kNotFound) {
+                track.mixTables[found] = made;
             } else {
                 track.mixTables.push_back(made);
+                track.mixTableIndex.record(track.mixTables.size(), [&](std::size_t i) {
+                    const MixTableRead& c = track.mixTables[i];
+                    return detail::hashMixKey(c.measure, c.offset, c.parameter);
+                });
             }
         };
         if (values[0] >= 0) {
@@ -1404,10 +1410,11 @@ private:
     // Where a mix table that takes some beats gets to its value: the start of
     // the beat that many of its voice's beats after the table's own. One that
     // runs past the song's last beat gets there at the start of that beat.
-    [[nodiscard]] Place endOfTransition(const TrackData& track, const MixTableRead& table) const {
+    [[nodiscard]] Place endOfTransition(const TrackData& track, const MixTableRead& table,
+                                        std::span<const std::size_t> nextNonEmpty) const {
         Place last{.measure = table.measure, .offset = table.offset};
         int left = table.beats;
-        for (std::size_t m = table.measure; m < track.measures.size(); ++m) {
+        for (std::size_t m = table.measure; m < track.measures.size(); m = nextNonEmpty[m + 1]) {
             Fraction at{};
             for (const Beat& beat : track.measures[m].voices[table.voice].beats) {
                 if (m == table.measure && at < table.offset) {
@@ -1442,6 +1449,19 @@ private:
             return Place{.measure = a.measure, .offset = a.offset} <
                    Place{.measure = b.measure, .offset = b.offset};
         });
+        std::array<std::vector<std::size_t>, 2> nextNonEmpty;
+        const auto nextFor = [&](std::size_t voice) -> std::span<const std::size_t> {
+            if (nextNonEmpty[voice].empty()) {
+                const std::size_t count = track.measures.size();
+                nextNonEmpty[voice].resize(count + 1, count);
+                for (std::size_t m = count; m-- > 0;) {
+                    nextNonEmpty[voice][m] = track.measures[m].voices[voice].beats.empty()
+                                                 ? nextNonEmpty[voice][m + 1]
+                                                 : m;
+                }
+            }
+            return nextNonEmpty[voice];
+        };
         std::vector<core::MixChange> changes = programChangesOf(track);
         for (const core::MixParameter parameter :
              {core::MixParameter::Volume, core::MixParameter::Pan}) {
@@ -1466,7 +1486,7 @@ private:
                     changes.push_back(sudden);
                     continue;
                 }
-                const Place end = endOfTransition(track, table);
+                const Place end = endOfTransition(track, table, nextFor(table.voice));
                 if (end == at) {
                     warnings_.add(track.name,
                                   "gradual volume and pan changes written as sudden ones",
@@ -1554,9 +1574,7 @@ private:
         } else {
             warnings_.add({}, "tempos outside 10-999 bpm dropped");
         }
-        for (const TempoMark& mark : tempos_) {
-            addTempo(song, mark);
-        }
+        addTempos(song);
         for (std::size_t t = 0; t < tracks_.size(); ++t) {
             TrackData& track = tracks_[t];
             core::Track& written = song.track(t);
@@ -1700,24 +1718,48 @@ private:
             {Staff(low ? Clef::Bass : Clef::Treble)});
     }
 
-    static void addTempo(Song& song, const TempoMark& mark) {
-        const core::Tempo tempo(mark.bpm);
-        if (mark.measure == 0 && mark.offset == Fraction(0)) {
-            song.setStartTempo(tempo);
-            return;
+    void addTempos(Song& song) const {
+        struct PendingTempo {
+            std::size_t measure = 0;
+            Fraction offset{};
+            core::Tempo tempo{};
+        };
+        std::vector<PendingTempo> unique;
+        detail::KeyIndex index;
+        std::vector<std::size_t> touched;
+        for (const TempoMark& mark : tempos_) {
+            const core::Tempo tempo(mark.bpm);
+            if (mark.measure == 0 && mark.offset == Fraction(0)) {
+                song.setStartTempo(tempo);
+                continue;
+            }
+            if (mark.offset >= song.measureHeader(mark.measure).timeSignature.measureLength()) {
+                continue;
+            }
+            const std::size_t found = index.find(
+                unique.size(), [&] { return detail::hashPlace(mark.measure, mark.offset); },
+                [&](std::size_t i) {
+                    return unique[i].measure == mark.measure && unique[i].offset == mark.offset;
+                });
+            if (found != detail::KeyIndex::kNotFound) {
+                unique[found].tempo = tempo;
+            } else {
+                unique.push_back(
+                    PendingTempo{.measure = mark.measure, .offset = mark.offset, .tempo = tempo});
+                index.record(unique.size(), [&](std::size_t i) {
+                    return detail::hashPlace(unique[i].measure, unique[i].offset);
+                });
+            }
         }
-        core::MeasureHeader& header = song.measureHeader(mark.measure);
-        if (mark.offset >= header.timeSignature.measureLength()) {
-            return;
+        for (const PendingTempo& entry : unique) {
+            auto& changes = song.measureHeader(entry.measure).tempoChanges;
+            if (changes.empty()) {
+                touched.push_back(entry.measure);
+            }
+            changes.push_back(core::TempoChange{.offset = entry.offset, .tempo = entry.tempo});
         }
-        auto& changes = header.tempoChanges;
-        const auto at = std::ranges::find_if(changes, [&mark](const core::TempoChange& change) {
-            return change.offset >= mark.offset;
-        });
-        if (at != changes.end() && at->offset == mark.offset) {
-            at->tempo = tempo;
-        } else {
-            changes.insert(at, core::TempoChange{.offset = mark.offset, .tempo = tempo});
+        for (const std::size_t m : touched) {
+            std::ranges::sort(song.measureHeader(m).tempoChanges, {}, &core::TempoChange::offset);
         }
     }
 

@@ -123,6 +123,8 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
       dead note, harmonics, vibrato, ties) as data
 - [x] Measure validation (voice fills its measure), rests auto-fill
 - [x] Command pattern with undo/redo
+  - [x] Undoing a meter edit and its relocated automation keeps the song and
+        history in step under allocation failure (ADR-0191)
 - [x] Native format v1 (zip container + JSON), round-trip tests
 - [x] `ghostnote-cli new`, `ghostnote-cli dump --json` (model snapshot used by later tests)
 

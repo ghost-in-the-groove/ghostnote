@@ -75,8 +75,8 @@ struct MixLaneDrag {
 
 /// Visible curve polyline and change points for one mix lane.
 struct MixLaneGeometry {
-    std::vector<QPointF> line;
-    std::vector<MixLanePoint> points;
+    std::vector<QPointF> line{};
+    std::vector<MixLanePoint> points{};
     friend bool operator==(const MixLaneGeometry&, const MixLaneGeometry&) = default;
 };
 

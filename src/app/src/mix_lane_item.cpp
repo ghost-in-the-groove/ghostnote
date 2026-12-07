@@ -452,6 +452,8 @@ void MixLaneView::mousePressEvent(QMouseEvent* event) {
         mixValue(*parameter, mixLaneValue(*parameter, event->position().y(), height()));
     setDragging(true);
     drag_ = {.moving = false,
+             .fromMeasure = 0,
+             .fromOffset = {},
              .toMeasure = place->measure,
              .toOffset = place->offset,
              .value = value,
@@ -550,7 +552,8 @@ void MixLaneView::mouseReleaseEvent(QMouseEvent* event) {
 void MixLaneView::mouseUngrabEvent() {
     if (dragging_) {
         const bool wasMoving = drag_.moving;
-        const PointRef orig{.measure = drag_.fromMeasure, .offset = drag_.fromOffset};
+        const PointRef orig{
+            .measure = drag_.fromMeasure, .offset = drag_.fromOffset, .pass = std::nullopt};
         cancelDrag();
         if (wasMoving) {
             selected_ = orig;
@@ -566,7 +569,8 @@ void MixLaneView::keyPressEvent(QKeyEvent* event) {
     if (event->key() == Qt::Key_Escape) {
         if (dragging_) {
             const bool wasMoving = drag_.moving;
-            const PointRef orig{.measure = drag_.fromMeasure, .offset = drag_.fromOffset};
+            const PointRef orig{
+                .measure = drag_.fromMeasure, .offset = drag_.fromOffset, .pass = std::nullopt};
             cancelDrag();
             if (wasMoving) {
                 selected_ = orig;
@@ -694,8 +698,7 @@ void MixLaneView::drawAreaFill(QPainter* painter, core::MixParameter parameter) 
     if (geometry_.line.size() < 2) {
         return;
     }
-    const double baseValue = parameter == core::MixParameter::Volume ? 0.0 : 0.0;
-    const qreal baseY = mixLaneY(parameter, baseValue, height());
+    const qreal baseY = mixLaneY(parameter, 0.0, height());
     QPolygonF polygon;
     polygon.reserve(static_cast<qsizetype>(geometry_.line.size()) + 2);
     for (const QPointF& pt : geometry_.line) {

@@ -100,7 +100,7 @@ private:
     struct PointRef {
         std::size_t measure = 0;
         core::Fraction offset{};
-        std::optional<std::size_t> pass;
+        std::optional<std::size_t> pass = std::nullopt;
         friend bool operator==(const PointRef&, const PointRef&) = default;
     };
 

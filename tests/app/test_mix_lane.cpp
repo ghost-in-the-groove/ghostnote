@@ -62,7 +62,7 @@ using ghostnote::core::TimeSignature;
 using ghostnote::core::Track;
 using ghostnote::core::TrackMix;
 
-Song plainSong(int measures = 4) {
+Song plainSong(std::size_t measures = 4) {
     Song song;
     song.addTrack(
         Track("Piano", Instrument{.name = "Piano", .kind = InstrumentKind::Keyboard}, {Staff{}}));
@@ -290,6 +290,8 @@ TEST_CASE("Mix lane geometry: stepped, gradual, clipped viewport, repeats, and d
         CHECK(moved.points[1].pos.x() == Approx(100.0)); // 5.0s * 20
 
         const MixLaneDrag createDrag{.moving = false,
+                                     .fromMeasure = 0,
+                                     .fromOffset = {},
                                      .toMeasure = 2,
                                      .toOffset = Fraction{0, 1},
                                      .value = 0.25,

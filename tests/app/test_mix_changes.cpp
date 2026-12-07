@@ -491,7 +491,7 @@ TEST_CASE("Mix points: withMovedMix and ScoreDocument point edits are one undo s
             break;
         }
         const auto name = ghostnote::core::nameOf(c.parameter);
-        score.removeMixPoint(0, QString::fromUtf8(name.data(), static_cast<int>(name.size())),
+        score.removeMixPoint(0, QString::fromUtf8(name.data(), static_cast<qsizetype>(name.size())),
                              static_cast<int>(c.measure), static_cast<int>(c.offset.numerator()),
                              static_cast<int>(c.offset.denominator()));
         REQUIRE(song.laidOut());

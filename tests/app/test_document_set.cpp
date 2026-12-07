@@ -11,6 +11,7 @@
 #include <QClipboard>
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QGuiApplication>
 #include <QList>
 #include <QObject>
@@ -422,28 +423,64 @@ TEST_CASE("songs: unsaved changes are found from the song shown on") {
 TEST_CASE("songs: copies left by a run that ended are recovered each in a song of its own") {
     const QTemporaryDir folder;
     {
-        // What a run that ended with two unsaved songs left: their copies,
+        // What a run that ended with three unsaved songs left: their copies,
         // which the stores keep as they go.
         RecoveryStore riff(folder.path());
         RecoveryStore ballad(folder.path());
+        RecoveryStore reel(folder.path());
         REQUIRE(riff.write(songTitled("Riff"), {}, QStringLiteral("Riff"), riff.removals()));
         REQUIRE(
             ballad.write(songTitled("Ballad"), {}, QStringLiteral("Ballad"), ballad.removals()));
+        REQUIRE(reel.write(songTitled("Reel"), {}, QStringLiteral("Reel"), reel.removals()));
     }
     DocumentSet songs;
     songs.setRecoveryFolder(folder.path());
     const QVariantList left = songs.recoverable();
-    REQUIRE(left.size() == 2);
+    REQUIRE(left.size() == 3);
 
     // The song shown listed them; each goes into a song of its own.
-    songs.recover(left[0].toMap().value(QStringLiteral("file")).toString());
-    songs.recover(left[1].toMap().value(QStringLiteral("file")).toString());
-    REQUIRE(songs.count() == 2);
-    CHECK(songs.currentIndex() == 1);
+    for (const QVariant& copy : left) {
+        songs.recover(copy.toMap().value(QStringLiteral("file")).toString());
+    }
+    REQUIRE(songs.count() == 3);
+    CHECK(songs.currentIndex() == 2);
     REQUIRE(settle([&] { return allReady(songs); }));
-    QStringList titles{songs.at(0)->songTitle(), songs.at(1)->songTitle()};
+    QStringList titles;
+    for (int i = 0; i < songs.count(); ++i) {
+        CHECK(songs.at(i)->modified());
+        titles.append(songs.at(i)->songTitle());
+    }
     titles.sort();
-    CHECK(titles == QStringList{QStringLiteral("Ballad"), QStringLiteral("Riff")});
-    CHECK(songs.at(0)->modified());
-    CHECK(songs.at(1)->modified());
+    CHECK(titles ==
+          QStringList{QStringLiteral("Ballad"), QStringLiteral("Reel"), QStringLiteral("Riff")});
+}
+
+TEST_CASE("songs: a failed recovery stays offered and can still be discarded") {
+    const QTemporaryDir folder;
+    DocumentSet songs;
+    songs.setRecoveryFolder(folder.path());
+    songs.newSong(QStringLiteral("electric-guitar"));
+    QString path;
+    {
+        RecoveryStore writer(folder.path());
+        REQUIRE(writer.write(songTitled("Riff"), {}, QStringLiteral("Riff"), writer.removals()));
+        path = writer.copyFile();
+    }
+    const QVariantList left = songs.recoverable();
+    REQUIRE(left.size() == 1);
+    {
+        QFile damaged(path);
+        REQUIRE(damaged.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        REQUIRE(damaged.write("not a song") == 10);
+    }
+
+    bool failed = false;
+    QObject::connect(
+        &songs, &DocumentSet::recoveryFinished,
+        [&](const QString& file, bool recovered) { failed = file == path && !recovered; });
+    REQUIRE(songs.recover(path));
+    REQUIRE(settle([&] { return failed; }));
+    CHECK(songs.recoverable().size() == 1);
+    CHECK(songs.discardRecovery(path));
+    CHECK(songs.recoverable().isEmpty());
 }

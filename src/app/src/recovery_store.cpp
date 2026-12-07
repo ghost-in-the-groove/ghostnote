@@ -19,6 +19,18 @@
 #include <system_error>
 #include <utility>
 
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+
+#include <cerrno>
+#endif
+
 namespace ghostnote::app {
 
 namespace {
@@ -28,6 +40,8 @@ constexpr char kSourceExtension[] = "json"; // where it came from
 constexpr char kLockExtension[] = "lock";   // held by the run that writes it
 // Added to the files a write prepares before renaming them into place.
 constexpr char kPreparing[] = ".part";
+constexpr char kPreviousSong[] = "previous.ghost";
+constexpr char kPreviousSource[] = "previous.json";
 
 QJsonObject readSource(const QString& file) {
     QFile source(file);
@@ -45,6 +59,91 @@ bool renameOver(const QString& from, const QString& to) {
     std::error_code error;
     std::filesystem::rename(pathFrom(from), pathFrom(to), error);
     return !error;
+}
+
+#if defined(_WIN32)
+bool syncFile(const QString& file) {
+    const auto path = pathFrom(file);
+    const HANDLE handle = CreateFileW(path.c_str(), GENERIC_WRITE,
+                                      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                      nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+    const bool synced = FlushFileBuffers(handle) != 0;
+    CloseHandle(handle);
+    return synced;
+}
+#else
+bool syncPath(const QString& path, int flags) {
+    const int file = ::open(pathFrom(path).c_str(), flags | O_CLOEXEC);
+    if (file < 0) {
+        return false;
+    }
+#if defined(__APPLE__)
+    if ((flags & O_DIRECTORY) == 0 && ::fcntl(file, F_FULLFSYNC) == 0) {
+        ::close(file);
+        return true;
+    }
+#endif
+    int result = 0;
+    do {
+        result = ::fsync(file);
+    } while (result < 0 && errno == EINTR);
+    ::close(file);
+    return result == 0;
+}
+
+bool syncFile(const QString& file) {
+    return syncPath(file, O_RDWR);
+}
+#endif
+
+bool prepareSource(const QString& prepared, const QUrl& source, const QString& title) {
+    const QJsonObject about{{QStringLiteral("source"), source.toString(QUrl::FullyEncoded)},
+                            {QStringLiteral("title"), title}};
+    const QByteArray json = QJsonDocument(about).toJson(QJsonDocument::Compact);
+    QFile file(prepared);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(json) != json.size() ||
+        !file.flush()) {
+        return false;
+    }
+    file.close();
+    return syncFile(prepared);
+}
+
+// The temporary names were already durable. The second rename needs a
+// durability barrier of its own, on the worker and outside the name lock.
+bool syncPublication(const QString& folder, const QString& source, const QString& song = {},
+                     const QString& newFolderParent = {}) {
+#if defined(_WIN32)
+    static_cast<void>(folder);
+    static_cast<void>(newFolderParent);
+    return syncFile(source) && (song.isEmpty() || syncFile(song));
+#else
+    static_cast<void>(source);
+    static_cast<void>(song);
+    if (!syncPath(folder, O_RDONLY | O_DIRECTORY)) {
+        return false;
+    }
+    if (newFolderParent.isEmpty()) {
+        return true;
+    }
+    QString parent = QFileInfo(QDir(folder).absolutePath()).absolutePath();
+    for (;;) {
+        if (!syncPath(parent, O_RDONLY | O_DIRECTORY)) {
+            return false;
+        }
+        if (parent == newFolderParent) {
+            return true;
+        }
+        const QString next = QFileInfo(parent).absolutePath();
+        if (next == parent) {
+            return false;
+        }
+        parent = next;
+    }
+#endif
 }
 
 } // namespace
@@ -73,6 +172,16 @@ bool RecoveryStore::write(const core::Song& song, const QUrl& source, const QStr
         }
         // The lock comes first: a copy on the disk without it is a left one.
         if (!lock_) {
+#if !defined(_WIN32)
+            if (!QDir(folder_).exists()) {
+                // Commit names of directories created for the first copy as
+                // well as the copy's own name.
+                newFolderParent_ = QFileInfo(QDir(folder_).absolutePath()).absolutePath();
+                while (!QDir(newFolderParent_).exists()) {
+                    newFolderParent_ = QFileInfo(newFolderParent_).absolutePath();
+                }
+            }
+#endif
             if (!QDir().mkpath(folder_)) {
                 return false;
             }
@@ -90,23 +199,36 @@ bool RecoveryStore::write(const core::Song& song, const QUrl& source, const QStr
     const QString sourceFile = pathOf(id_, kSourceExtension);
     const QString songPrepared = songFile + QLatin1StringView(kPreparing);
     const QString sourcePrepared = sourceFile + QLatin1StringView(kPreparing);
-    const QJsonObject about{{QStringLiteral("source"), source.toString(QUrl::FullyEncoded)},
-                            {QStringLiteral("title"), title}};
+    const QString previousSong = pathOf(id_, kPreviousSong);
+    const QString previousSource = pathOf(id_, kPreviousSource);
     bool prepared = false;
     try {
         io::saveNative(song, pathFrom(songPrepared));
-        QFile file(sourcePrepared);
-        prepared = file.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
-                   file.write(QJsonDocument(about).toJson(QJsonDocument::Compact)) >= 0 &&
-                   file.flush();
+        prepared = prepareSource(sourcePrepared, source, title);
     } catch (const std::exception&) {
         prepared = false;
     }
+
+    bool published = false;
     if (prepared) {
+        const auto preserve = [](const QString& file, const QString& previous) {
+            const QFileInfo original(file);
+            return !original.exists() || (original.isFile() && (QFileInfo::exists(previous) ||
+                                                                renameOver(file, previous)));
+        };
         const std::scoped_lock guard(mutex_);
-        // Unless the copy was removed meanwhile: the song was saved.
-        if (removals == removals_ && renameOver(sourcePrepared, sourceFile) &&
-            renameOver(songPrepared, songFile)) {
+        // The last acknowledged generation stays recoverable through the
+        // change of names, including if this process stops between renames.
+        published = removals == removals_ && preserve(sourceFile, previousSource) &&
+                    preserve(songFile, previousSong) && renameOver(songPrepared, songFile) &&
+                    renameOver(sourcePrepared, sourceFile);
+    }
+    if (published && syncPublication(folder_, sourceFile, songFile, newFolderParent_)) {
+        const std::scoped_lock guard(mutex_);
+        if (removals == removals_) {
+            QFile::remove(previousSong);
+            QFile::remove(previousSource);
+            newFolderParent_.clear();
             return true;
         }
     }
@@ -115,15 +237,37 @@ bool RecoveryStore::write(const core::Song& song, const QUrl& source, const QStr
     return false;
 }
 
+bool RecoveryStore::updateSource(const QUrl& source, const QString& title, std::uint64_t removals) {
+    const std::scoped_lock writing(writing_);
+    const QString file = pathOf(id_, kSourceExtension);
+    const QString prepared = file + QLatin1StringView(kPreparing);
+    if (!prepareSource(prepared, source, title)) {
+        return false;
+    }
+    bool published = false;
+    {
+        const std::scoped_lock guard(mutex_);
+        published =
+            removals == removals_ && QFileInfo::exists(copyFile()) && renameOver(prepared, file);
+    }
+    if (!published) {
+        QFile::remove(prepared);
+        return false;
+    }
+    return syncPublication(folder_, file) && removals == this->removals();
+}
+
 void RecoveryStore::remove() {
     const std::scoped_lock guard(mutex_);
     ++removals_;
     QFile::remove(pathOf(id_, kSongExtension));
     QFile::remove(pathOf(id_, kSourceExtension));
+    QFile::remove(pathOf(id_, kPreviousSong));
+    QFile::remove(pathOf(id_, kPreviousSource));
 }
 
 bool RecoveryStore::hasCopy() const {
-    return QFileInfo::exists(copyFile());
+    return QFileInfo::exists(copyFile()) || QFileInfo::exists(pathOf(id_, kPreviousSong));
 }
 
 QString RecoveryStore::copyFile() const {
@@ -151,26 +295,23 @@ std::vector<RecoveryStore::Copy> RecoveryStore::left() {
         if (id == id_) {
             continue;
         }
+        std::unique_ptr<QLockFile> lock;
         if (!taken_.contains(id)) {
-            auto lock = std::make_unique<QLockFile>(pathOf(id, kLockExtension));
+            lock = std::make_unique<QLockFile>(pathOf(id, kLockExtension));
             lock->setStaleLockTime(0);
             if (!lock->tryLock(0)) {
                 continue; // its run still goes on
             }
-            if (!QFileInfo::exists(pathOf(id, kSongExtension))) {
-                // What a run left besides a copy: files half written when
-                // it ended, or a lock it held after removing its copy.
-                removeFilesOf(id);
-                continue; // and the lock goes with `lock`
-            }
-            taken_.emplace(id, std::move(lock));
         }
-        const QFileInfo file(pathOf(id, kSongExtension));
-        const QJsonObject about = readSource(pathOf(id, kSourceExtension));
-        copies.push_back({.file = file.absoluteFilePath(),
-                          .source = QUrl(about.value(QStringLiteral("source")).toString()),
-                          .title = about.value(QStringLiteral("title")).toString(),
-                          .written = file.lastModified()});
+        if (auto copy = copyOf(id)) {
+            if (lock) {
+                taken_.emplace(id, std::move(lock));
+            }
+            copies.push_back(std::move(*copy));
+        } else if (lock) {
+            // A run that ended before writing a recoverable generation.
+            removeFilesOf(id);
+        }
     }
     std::ranges::sort(copies, [](const Copy& a, const Copy& b) {
         return a.written != b.written ? a.written > b.written : a.file < b.file;
@@ -178,11 +319,38 @@ std::vector<RecoveryStore::Copy> RecoveryStore::left() {
     return copies;
 }
 
+std::optional<RecoveryStore::Copy> RecoveryStore::copyOf(const QString& id) const {
+    QFileInfo file(pathOf(id, kSongExtension));
+    const QFileInfo last(pathOf(id, kPreviousSong));
+    const bool previous =
+        last.isFile() && (!file.isFile() || !QFileInfo::exists(pathOf(id, kSourceExtension)));
+    if (previous) {
+        file = last;
+    }
+    if (!file.isFile()) {
+        return std::nullopt;
+    }
+    QJsonObject about = readSource(pathOf(id, previous ? kPreviousSource : kSourceExtension));
+    if (about.isEmpty()) {
+        about = readSource(pathOf(id, previous ? kSourceExtension : kPreviousSource));
+    }
+    return Copy{.file = file.absoluteFilePath(),
+                .source = QUrl(about.value(QStringLiteral("source")).toString()),
+                .title = about.value(QStringLiteral("title")).toString(),
+                .written = file.lastModified()};
+}
+
 bool RecoveryStore::discard(const QString& file) {
     const std::scoped_lock guard(mutex_);
     const auto taken = takenCopy(file);
     if (taken == taken_.end()) {
         return false;
+    }
+    for (const char* extension : {kPreviousSong, kSongExtension}) {
+        const QString copy = pathOf(taken->first, extension);
+        if (QFileInfo::exists(copy) && !QFile::remove(copy)) {
+            return false;
+        }
     }
     removeFilesOf(taken->first);
     taken_.erase(taken); // and with it the lock file
@@ -199,12 +367,31 @@ bool RecoveryStore::release(const QString& file) {
     return true;
 }
 
+bool RecoveryStore::transfer(const QString& file, RecoveryStore& to) {
+    if (&to == this) {
+        const std::scoped_lock guard(mutex_);
+        return takenCopy(file) != taken_.end();
+    }
+    if (folder_ != to.folder_) {
+        return false;
+    }
+    const std::scoped_lock guard(mutex_, to.mutex_);
+    const auto claim = takenCopy(file);
+    if (claim == taken_.end() || to.taken_.contains(claim->first)) {
+        return false;
+    }
+    to.taken_.insert(taken_.extract(claim));
+    return true;
+}
+
 RecoveryStore::Taken::iterator RecoveryStore::takenCopy(const QString& file) {
     const QFileInfo info(file);
-    const QString id = info.completeBaseName();
+    const QString id = info.baseName();
     const auto taken = taken_.find(id);
+    const QString absolute = info.absoluteFilePath();
     if (taken == taken_.end() ||
-        info.absoluteFilePath() != QFileInfo(pathOf(id, kSongExtension)).absoluteFilePath()) {
+        (absolute != QFileInfo(pathOf(id, kSongExtension)).absoluteFilePath() &&
+         absolute != QFileInfo(pathOf(id, kPreviousSong)).absoluteFilePath())) {
         return taken_.end();
     }
     return taken;

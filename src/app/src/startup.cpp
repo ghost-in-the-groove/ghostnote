@@ -135,6 +135,23 @@ int pagesUpdated() {
     return ScorePage::paintCount() + ScorePage::keptCount();
 }
 
+// Whether any band item is currently loaded in the view: when the viewport is
+// scrolled past all bands on a short page, no ScorePage exists to repaint.
+bool anyScorePage(const QQuickItem* item) {
+    if (item == nullptr) {
+        return false;
+    }
+    if (qobject_cast<const ScorePage*>(item) != nullptr) {
+        return true;
+    }
+    for (const QQuickItem* child : item->childItems()) {
+        if (anyScorePage(child)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // The highlight of the symbol under the pointer on page `index`, searching the
 // items `item` shows: it lies over that page's paper, whose coordinates it
 // shares. Null while the view has not made that page.
@@ -1150,13 +1167,15 @@ void Startup::queueTabOrder() {
             editProblem_ = QStringLiteral("tab order check failed: %1").arg(what);
         }
     };
-    // Both sides of the score shown, and no popup holding the keys.
+    // Both sides of the score shown when the window is roomy enough for both,
+    // and no popup holding the keys.
     steps_.emplace_back([this] {
         if (popupShows(window_)) {
             again_ = true;
             return false;
         }
-        window_->setProperty("showSongPane", true);
+        const bool roomy = window_->property("roomy").toBool();
+        window_->setProperty("showSongPane", roomy);
         if (auto* palette = window_->findChild<QObject*>(QStringLiteral("effectsPanel"))) {
             palette->setProperty("opened", true);
         }
@@ -1171,9 +1190,10 @@ void Startup::queueTabOrder() {
             check(false, QStringLiteral("no score, note effects or song panel"));
             return false;
         }
-        // Once both have slid in.
+        // Once both (or the palette alone in a narrower window) have slid in.
+        const bool roomy = window_->property("roomy").toBool();
         if (palette->width() < palette->property("fullWidth").toDouble() ||
-            dock->width() < songPane->width()) {
+            (roomy && dock->width() < songPane->width())) {
             again_ = true;
             return false;
         }
@@ -3381,15 +3401,19 @@ void Startup::tick() {
     }
     if (waiting_) {
         // An edit that changes nothing drawn asks for no layout (ADR-0111).
+        const bool noVisibleBands = ScorePage::paintingCount() == 0 &&
+                                    !anyScorePage(window_->contentItem()) &&
+                                    clock_.elapsed() - stepStarted_ > 150;
         const bool laidOut =
-            score_ != nullptr &&
-            (score_->layoutWork().asked == layoutsAskedBefore_ ||
-             (laidOut_ && (score_->pageCount() == 0 || pagesUpdated() > paintsBefore_)));
+            score_ != nullptr && (score_->layoutWork().asked == layoutsAskedBefore_ ||
+                                  (laidOut_ && (score_->pageCount() == 0 ||
+                                                pagesUpdated() > paintsBefore_ || noVisibleBands)));
         const bool settled =
             laidOut && !score_->busy() && score_->status() == ScoreDocument::Status::Ready;
         if (!settled) {
             if (clock_.elapsed() - stepStarted_ > kStepTimeoutMilliseconds) {
-                finish(false, QStringLiteral("timed out"));
+                finish(false,
+                       QStringLiteral("timed out waiting for layout at step %1").arg(stepsRun_));
             }
             return;
         }
@@ -3430,7 +3454,7 @@ void Startup::tick() {
             if (againSince_ < 0) {
                 againSince_ = clock_.elapsed();
             } else if (clock_.elapsed() - againSince_ > kStepTimeoutMilliseconds) {
-                finish(false, QStringLiteral("timed out"));
+                finish(false, QStringLiteral("timed out retrying step %1").arg(stepsRun_));
                 return;
             }
             steps_.push_front(std::move(step));

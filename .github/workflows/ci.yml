@@ -107,21 +107,38 @@ jobs:
           import re
           import subprocess
           import sys
+          from pathlib import Path
+
+          sys.path.insert(0, "scripts")
+          import usage
 
           runner_os = os.environ["RUNNER_OS"]
           preset = os.environ["PRESET"]
+          app_exe = usage.find_programs(Path("build") / preset / "bin").app
+          if not app_exe.exists():
+              sys.exit(f"{app_exe} not built")
+
           env = dict(os.environ)
           env["QT_FORCE_STDERR_LOGGING"] = "1"
-          base_cmd = [sys.executable, "scripts/ghostnote.py", "app", "--preset", preset, "--", "--smoke-test"]
-
+          qt_root = env.get("QT_ROOT_DIR")
           if runner_os == "Windows":
+              if qt_root:
+                  env["PATH"] = str(Path(qt_root) / "bin") + os.pathsep + env.get("PATH", "")
               env["QT_QPA_PLATFORM"] = "windows"
-              cmd = base_cmd
+              cmd = [str(app_exe), "--smoke-test"]
           elif runner_os == "Linux":
-              cmd = ["xvfb-run", "-a", "env", "QT_QPA_PLATFORM=xcb", "LIBGL_ALWAYS_SOFTWARE=1", *base_cmd]
+              cmd = [
+                  "xvfb-run",
+                  "-a",
+                  "env",
+                  "QT_QPA_PLATFORM=xcb",
+                  "LIBGL_ALWAYS_SOFTWARE=1",
+                  str(app_exe),
+                  "--smoke-test",
+              ]
           else:
               env["QT_QPA_PLATFORM"] = "cocoa"
-              cmd = base_cmd
+              cmd = [str(app_exe), "--smoke-test"]
 
           result = subprocess.run(
               cmd,

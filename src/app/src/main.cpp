@@ -117,7 +117,6 @@ int main(int argc, char* argv[]) {
     if (checking) {
         // The catalog the UI is shown with, which app.smoke_spanish checks.
         std::printf("ui language: %s\n", qPrintable(ghostnoteTranslator.language()));
-        std::fflush(stdout);
     }
     if (checking && ownSettings) {
         // A check never asks the network for a newer Ghostnote.
@@ -178,7 +177,6 @@ int main(int argc, char* argv[]) {
                 QStringLiteral("Ghostnote.App"), QStringLiteral("Themes"))) {
             std::printf("theme: %s (%s)\n", qPrintable(themes->current()),
                         themes->dark() ? "dark" : "light");
-            std::fflush(stdout);
         }
     }
     if (line->drivesWindow()) {

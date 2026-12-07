@@ -539,6 +539,10 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
       (ADR-0107)
 - [x] Unsaved changes kept through a crash: a copy written a few seconds after
       each change, offered back at the next start (ADR-0106)
+  - [x] Recovery claims survive tab changes, a failed recovery stays on offer,
+        and Save As updates the source of an already copied revision.
+  - [x] The previous recovery generation survives interrupted publication
+        and can be found on restart (ADR-0106).
 - [x] Saving and PDF export on workers: the window goes on while they are
       written, and edits made meanwhile stay unsaved (ADR-0107)
 - [ ] Saving and PDF export checked at their edges: two saves asked one after

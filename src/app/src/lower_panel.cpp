@@ -419,13 +419,10 @@ QVariant LowerLanes::data(const QModelIndex& index, int role) const {
 }
 
 QHash<int, QByteArray> LowerLanes::roleNames() const {
-    static const QHash<int, QByteArray> roles{{LaneRole, "lane"},
-                                              {NameRole, "name"},
-                                              {CommandSuffixRole, "commandSuffix"},
-                                              {KindRole, "kind"},
-                                              {ShownRole, "shown"},
-                                              {SizeRole, "size"},
-                                              {SmallestRole, "smallest"}};
+    static const QHash<int, QByteArray> roles{
+        {LaneRole, "lane"},        {NameRole, "name"},   {CommandSuffixRole, "commandSuffix"},
+        {KindRole, "kind"},        {ShownRole, "shown"}, {SizeRole, "size"},
+        {SmallestRole, "smallest"}};
     return roles;
 }
 

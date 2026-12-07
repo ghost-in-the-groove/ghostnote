@@ -43,7 +43,7 @@ Rectangle {
         default property alias tools: groupRow.data
 
         implicitWidth: groupRow.implicitWidth
-        implicitHeight: 22
+        implicitHeight: 24
         radius: Theme.radiusSmall
         color: Theme.hover
 
@@ -88,13 +88,13 @@ Rectangle {
 
     component SmallTool: IconButton {
         implicitWidth: 26
-        implicitHeight: 22
+        implicitHeight: 24
         padding: 3
         leftPadding: 5
         rightPadding: 5
     }
 
-    implicitHeight: 28
+    implicitHeight: 30
     color: Theme.bar
 
     Rectangle {
@@ -265,7 +265,7 @@ Rectangle {
                 id: zoomLevel
 
                 implicitWidth: 48
-                implicitHeight: 22
+                implicitHeight: 24
                 hoverEnabled: true
                 focusPolicy: Qt.TabFocus
                 text: Math.round(root.view.zoom * 100) + "%"

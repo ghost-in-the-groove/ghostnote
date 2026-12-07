@@ -133,6 +133,7 @@ public:
     }
     [[nodiscard]] const std::shared_ptr<const core::Song>& song() const { return song_; }
     /// The pixels a measure's number needs to be written (the ruler's font).
+    [[nodiscard]] double numberRoom() const noexcept { return numberRoom_; }
     void setNumberRoom(double pixels);
     /// The marks in view, worked out when the sequence, the song or the view
     /// changes (marksChanged() when they differ).
@@ -279,6 +280,7 @@ private:
     [[nodiscard]] static int smallest(std::size_t index);
     [[nodiscard]] static int indexOf(const QString& lane);
     // Sets lane `index`, telling the views when it changed.
+    bool applyLane(std::size_t index, Lane lane);
     void set(std::size_t index, Lane lane);
 
     std::array<Lane, kLaneCount> lanes_;

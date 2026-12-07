@@ -450,19 +450,22 @@ QString presetGroup(const core::InstrumentPreset& preset) {
                                                    : QStringLiteral("guitar");
 }
 
-// A clef of the music font that stands for the track's instrument.
-QString trackSymbol(const core::Track& track) {
-    const core::Clef clef = track.staff(0).clef();
-    const bool bassClef = clef == core::Clef::Bass || clef == core::Clef::Bass8vb;
-    switch (track.instrument().kind) {
-    case core::InstrumentKind::Percussion:
-        return QString(QChar(0xE069)); // unpitched percussion clef
-    case core::InstrumentKind::Fretted:
-        return QString(QChar(bassClef ? 0xE062 : 0xE06D)); // F clef, tablature clef
-    default:
-        break;
+// The instrument icon key matching Icons.instrument() in QML.
+QString trackIcon(const core::Track& track) {
+    const core::Staff& staff = track.staff(0);
+    const int strings = staff.tuning() ? static_cast<int>(staff.tuning()->stringCount()) : 0;
+    return instrumentIcon(track.instrument().kind, track.instrument().midiProgram, staff.clef(),
+                          strings);
+}
+
+QString presetIcon(const core::InstrumentPreset& preset) {
+    int strings = 0;
+    if (!preset.tuningPreset.empty()) {
+        if (const auto tuning = core::Tuning::preset(preset.tuningPreset)) {
+            strings = tuning->stringCount();
+        }
     }
-    return QString(QChar(bassClef ? 0xE062 : 0xE050)); // F clef, G clef
+    return instrumentIcon(preset.kind, preset.midiProgram, preset.clefs[0], strings);
 }
 
 // "6 strings · E A D G B E", "Percussion", "2 staves".
@@ -691,9 +694,13 @@ void ScoreDocument::setTrack(int track) {
         track >= static_cast<int>(states_.song()->trackCount())) {
         return;
     }
+    const core::Caret before = session_.caret();
     track_ = track;
-    emit trackChanged();
     clampCaret();
+    emit trackChanged();
+    if (session_.caret() != before) {
+        emit caretChanged();
+    }
     relayout();
 }
 
@@ -1111,6 +1118,8 @@ void ScoreDocument::apply(const ScoreLayout& layout, bool edit, bool preview) {
     }
     reshaped_ = false;
     bool practiceMoved = false;
+    bool trackMoved = false;
+    bool viewMoved = false;
     if (!preview) {
         // Only a song just opened replaces the song: the layout of an edit
         // can come after edits that laid nothing out, and the song stays as
@@ -1150,11 +1159,11 @@ void ScoreDocument::apply(const ScoreLayout& layout, bool edit, bool preview) {
         }
         if (layout.track != track_) {
             track_ = layout.track;
-            emit trackChanged();
+            trackMoved = true;
         }
         if (layout.view != view_) {
             view_ = layout.view;
-            emit viewChanged();
+            viewMoved = true;
         }
     }
     pages_ = layout.pages;
@@ -1192,6 +1201,13 @@ void ScoreDocument::apply(const ScoreLayout& layout, bool edit, bool preview) {
     layoutIssueCount_ = layout.issueCount;
     const bool measuresMoved = layout.measureIssues != measureIssues_;
     measureIssues_ = layout.measureIssues;
+    clampCaret();
+    if (trackMoved) {
+        emit trackChanged();
+    }
+    if (viewMoved) {
+        emit viewChanged();
+    }
     emit layoutChanged();
     if (issuesMoved) {
         emit layoutIssuesChanged();
@@ -1199,7 +1215,6 @@ void ScoreDocument::apply(const ScoreLayout& layout, bool edit, bool preview) {
     if (measuresMoved) {
         emit measureIssuesChanged();
     }
-    clampCaret();
     placeCaretBox();
     if (status_ != Status::Ready) {
         status_ = Status::Ready;
@@ -1468,7 +1483,7 @@ QVariantList ScoreDocument::tracks() const {
                         {QStringLiteral("program"), program},
                         {QStringLiteral("sound"), soundName(program)},
                         {QStringLiteral("detail"), trackDetail(track)},
-                        {QStringLiteral("symbol"), trackSymbol(track)},
+                        {QStringLiteral("icon"), trackIcon(track)},
                         {QStringLiteral("volume"), mix.volume},
                         {QStringLiteral("pan"), mix.pan},
                         {QStringLiteral("mute"), mix.mute},
@@ -1498,6 +1513,7 @@ QVariantList ScoreDocument::instrumentPresets() {
         list.append(QVariantMap{
             {QStringLiteral("id"), qstring(preset.id)},
             {QStringLiteral("name"), translated(kContext, kPresetNames, preset.id, preset.name)},
+            {QStringLiteral("icon"), presetIcon(preset)},
             {QStringLiteral("group"), presetGroup(preset)}});
     }
     return list;

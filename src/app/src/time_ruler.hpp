@@ -6,6 +6,7 @@
 #include "lower_panel.hpp"
 #include <QColor>
 #include <QFont>
+#include <QFontMetricsF>
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickPaintedItem>
@@ -81,14 +82,16 @@ signals:
     void painted();
 
 private:
-    // Tells the axis the room a measure's number needs in this font.
-    void measureNumbers();
+    // Tells the axis the room a measure's number needs in this font; returns
+    // whether that room changed (which emits marksChanged()).
+    bool measureNumbers();
 
     QPointer<TimeAxis> axis_;
     QColor ink_{Qt::black};
     QColor tick_{Qt::gray};
     QColor section_{Qt::darkMagenta};
     QFont font_;
+    QFontMetricsF metrics_{font_};
 };
 
 /// The grid under the lower panel's lanes: a line at each measure as it plays
@@ -113,6 +116,9 @@ public:
     [[nodiscard]] QColor beatLine() const { return beatLine_; }
     void setBeatLine(const QColor& colour);
     [[nodiscard]] int lineCount() const;
+
+protected:
+    void geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) override;
 
 signals:
     void axisChanged();

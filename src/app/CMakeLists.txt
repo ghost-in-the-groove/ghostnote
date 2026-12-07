@@ -85,6 +85,7 @@ qt_add_qml_module(ghostnote
     qml/Theme.qml
     qml/Icons.qml
     qml/CommandBar.qml
+    qml/PanelRail.qml
     qml/SongString.qml
     qml/Readout.qml
     qml/StatusBar.qml

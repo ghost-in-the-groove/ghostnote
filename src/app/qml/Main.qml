@@ -65,7 +65,7 @@ ApplicationWindow {
     /// Wide enough for a panel at each side of the score. Narrower, opening
     /// one closes the one at the other side. Declared here, where its signal
     /// shares no bit of QML's mask with a frame signal (ADR-0265).
-    readonly property bool roomy: width >= 1040
+    readonly property bool roomy: width >= 1120
     /// The marks where the layout is adjusted (ADR-0152), over the pages of
     /// every song shown.
     property bool layoutMarks: false
@@ -137,8 +137,11 @@ ApplicationWindow {
             audio.restoreSound();
         }
         const recoverable = documents.recoverable();
-        if (recoverable.length > 0)
-            made(recoveryDialogLoader).offer(recoverable);
+        if (recoverable.length > 0) {
+            const dialog = made(recoveryDialogLoader);
+            if (dialog)
+                dialog.offer(recoverable);
+        }
     }
 
     onClosing: close => {
@@ -192,7 +195,7 @@ ApplicationWindow {
     /// What `loader` makes, made now if it has not been yet (START-1).
     function made(loader: Loader) {
         loader.active = true;
-        return loader.item;
+        return loader.status === Loader.Ready ? loader.item : null;
     }
 
     /// The lower panel, made now if it has not been yet (START-1).
@@ -299,7 +302,9 @@ ApplicationWindow {
         }
         documents.currentIndex = documents.indexOf(document);
         pendingAction = { document, action };
-        made(unsavedDialogLoader).open();
+        const dialog = made(unsavedDialogLoader);
+        if (dialog)
+            dialog.open();
     }
 
     function runPendingAction() {
@@ -357,6 +362,8 @@ ApplicationWindow {
     /// Lists the layout issues of the pages shown (ADR-0150).
     function showLayoutIssues() {
         const dialog = made(layoutIssuesDialogLoader);
+        if (!dialog)
+            return;
         dialog.lines = score.layoutIssueList();
         dialog.open();
     }
@@ -370,6 +377,8 @@ ApplicationWindow {
     /// Lists the voices of the tracks shown that do not fill their measure.
     function showMeasureIssues() {
         const dialog = made(measureIssuesDialogLoader);
+        if (!dialog)
+            return;
         dialog.lines = score.measureIssueList();
         dialog.open();
     }
@@ -409,6 +418,8 @@ ApplicationWindow {
         if (first < 0)
             return;
         const dialog = made(saveLoopDialogLoader);
+        if (!dialog)
+            return;
         dialog.first = first;
         dialog.last = last;
         const section = score.sectionAt(first);
@@ -642,6 +653,13 @@ ApplicationWindow {
         readonly property bool shown: open && window.hasScore
                                       && content.height - Theme.scoreRoom >= Theme.panelRow
                                       + Theme.ruler + 56
+
+        function toggle() {
+            const opening = !open;
+            open = opening;
+            if (opening && !shown)
+                toast.show(qsTr("Make the window taller to show the piano roll."));
+        }
     }
 
     // The lower panel's lanes (ADR-0265), kept with the window whether the
@@ -1410,14 +1428,8 @@ ApplicationWindow {
             document: score
             playback: audio
             hasScore: window.hasScore
-            songPaneShown: window.showSongPane
-            tunerShown: window.showTuner
-            paletteShown: palette.opened
-            onPaletteToggled: palette.opened = !palette.opened
             onOpenRequested: window.openScore()
             onSaveRequested: window.save()
-            onSongPaneToggled: window.showSongPane = !window.showSongPane
-            onTunerRequested: window.toggleTuner()
             onCommandsRequested: commandPalette.show("")
 
             /// Opens the menu named `name` (file, edit, view, layout, sound, help).
@@ -1489,49 +1501,55 @@ ApplicationWindow {
                         onTriggered: window.saveAs(score, null)
                     }
                     AppMenuSeparator {}
-                    AppMenuItem {
-                        command: "file.exportPdf"
-                        // The score as shown, on A4 pages (ADR-0074).
-                        text: qsTr("Export as PDF…")
+                    AppMenu {
+                        objectName: "exportMenu"
+                        title: qsTr("Export")
                         enabled: window.hasScore
-                        onTriggered: window.exportPdf()
-                    }
-                    AppMenuItem {
-                        command: "file.exportMusicXml"
-                        text: qsTr("Export as MusicXML…")
-                        enabled: window.hasScore
-                        onTriggered: window.exportMusicXml()
-                    }
-                    AppMenuItem {
-                        command: "file.exportMidi"
-                        text: qsTr("Export as MIDI…")
-                        enabled: window.hasScore
-                        onTriggered: window.exportMidi(false)
-                    }
-                    AppMenuItem {
-                        command: "file.exportMidiStrings"
-                        // Each guitar's strings on a channel of their own,
-                        // bends and slides as pitch bend (ADR-0258).
-                        text: qsTr("Export as MIDI, a channel a string…")
-                        enabled: window.hasScore
-                        onTriggered: window.exportMidi(true)
-                    }
-                    AppMenuItem {
-                        command: "file.exportAudioNow"
-                        // Simple first (ADR-0252): the whole song beside its
-                        // file, as the mixer has it, in the format chosen last.
-                        // One at a time: the status bar stops the one rendered.
-                        text: qsTr("Export as audio (%1)").arg(window.audioFormatName(audio.audioFormat))
-                        enabled: window.hasScore && !score.audioExporting
-                        onTriggered: audio.exportAudioNow()
-                    }
-                    AppMenuItem {
-                        command: "file.exportAudio"
-                        // In depth: a range, the rate, stems, the master's
-                        // chain, normalising.
-                        text: qsTr("Export as audio…")
-                        enabled: window.hasScore && !score.audioExporting
-                        onTriggered: window.exportAudio()
+
+                        AppMenuItem {
+                            command: "file.exportPdf"
+                            // The score as shown, on A4 pages (ADR-0074).
+                            text: qsTr("Export as PDF…")
+                            enabled: window.hasScore
+                            onTriggered: window.exportPdf()
+                        }
+                        AppMenuItem {
+                            command: "file.exportMusicXml"
+                            text: qsTr("Export as MusicXML…")
+                            enabled: window.hasScore
+                            onTriggered: window.exportMusicXml()
+                        }
+                        AppMenuItem {
+                            command: "file.exportMidi"
+                            text: qsTr("Export as MIDI…")
+                            enabled: window.hasScore
+                            onTriggered: window.exportMidi(false)
+                        }
+                        AppMenuItem {
+                            command: "file.exportMidiStrings"
+                            // Each guitar's strings on a channel of their own,
+                            // bends and slides as pitch bend (ADR-0258).
+                            text: qsTr("Export as MIDI, a channel a string…")
+                            enabled: window.hasScore
+                            onTriggered: window.exportMidi(true)
+                        }
+                        AppMenuItem {
+                            command: "file.exportAudioNow"
+                            // Simple first (ADR-0252): the whole song beside its
+                            // file, as the mixer has it, in the format chosen last.
+                            // One at a time: the status bar stops the one rendered.
+                            text: qsTr("Export as audio (%1)").arg(window.audioFormatName(audio.audioFormat))
+                            enabled: window.hasScore && !score.audioExporting
+                            onTriggered: audio.exportAudioNow()
+                        }
+                        AppMenuItem {
+                            command: "file.exportAudio"
+                            // In depth: a range, the rate, stems, the master's
+                            // chain, normalising.
+                            text: qsTr("Export as audio…")
+                            enabled: window.hasScore && !score.audioExporting
+                            onTriggered: window.exportAudio()
+                        }
                     }
                     AppMenuSeparator {}
                     AppMenuItem {
@@ -1929,15 +1947,15 @@ ApplicationWindow {
                         command: "view.pianoRoll"
                         text: qsTr("Piano roll")
                         enabled: window.hasScore
-                        chosen: window.hasScore && lowerPanelState.open
-                        onTriggered: lowerPanelState.open = !lowerPanelState.open
+                        chosen: lowerPanelState.shown
+                        onTriggered: lowerPanelState.toggle()
                     }
                     // The lower panel's view and lanes (ADR-0265).
                     AppMenu {
                         id: lowerPanelMenu
 
                         objectName: "lowerPanelMenu"
-                        title: qsTr("Lower panel")
+                        title: qsTr("Piano roll lanes")
 
                         AppMenuItem {
                             command: "panel.zoomIn"
@@ -2018,7 +2036,7 @@ ApplicationWindow {
                     AppMenuItem {
                         objectName: "noRoomItem"
                         command: "layout.noRoom"
-                        text: qsTr("No room before the beat")
+                        text: qsTr("Reset room before the beat")
                         enabled: window.atCaret && score.caretRoom !== 0
                         onTriggered: score.removeRoom()
                     }
@@ -2040,7 +2058,7 @@ ApplicationWindow {
                     AppMenuItem {
                         objectName: "spacedAsOthersItem"
                         command: "layout.spacedAsOthers"
-                        text: qsTr("Measure spaced as the others")
+                        text: qsTr("Reset measure spacing")
                         enabled: window.atCaret
                         onTriggered: score.resetMeasureSpacing()
                     }
@@ -2266,63 +2284,68 @@ ApplicationWindow {
                         enabled: score.caretPage >= 0 && (score.caretMix.program?.here ?? false)
                         onTriggered: score.removeCaretSound()
                     }
-                    AppMenuItem {
-                        command: "sound.soundFont"
-                        text: audio.loadingSoundFont ? qsTr("Opening the SoundFont…")
-                                                     : audio.soundFontName.length > 0
-                                                       ? qsTr("SoundFont: %1").arg(audio.soundFontName)
-                                                       : qsTr("Choose a SoundFont…")
-                        enabled: !audio.loadingSoundFont
-                        onTriggered: soundFontDialog.open()
-                    }
-                    AppMenuItem {
-                        command: "sound.includedSoundFont"
-                        // The SoundFont that comes with Ghostnote (ADR-0069), back
-                        // after another sound was chosen.
-                        shown: audio.includedSoundFont.length > 0
-                        text: qsTr("Use the included SoundFont")
-                        enabled: audio.soundFont !== audio.includedSoundFont
-                                 && !audio.loadingSoundFont
-                        onTriggered: audio.setSoundFont(audio.includedSoundFont)
-                    }
-                    AppMenuItem {
-                        command: "sound.guitarSfz"
-                        text: audio.guitarSfzName.length > 0
-                              ? qsTr("Guitars: %1").arg(audio.guitarSfzName)
-                              : qsTr("Choose an SFZ instrument for the guitars…")
-                        enabled: !audio.loadingSoundFont
-                        onTriggered: {
-                            sfzDialog.tracks = "guitars";
-                            sfzDialog.open();
+                    AppMenu {
+                        objectName: "soundbankMenu"
+                        title: qsTr("Soundbank")
+
+                        AppMenuItem {
+                            command: "sound.soundFont"
+                            text: audio.loadingSoundFont ? qsTr("Opening the SoundFont…")
+                                                         : audio.soundFontName.length > 0
+                                                           ? qsTr("SoundFont: %1").arg(audio.soundFontName)
+                                                           : qsTr("Choose a SoundFont…")
+                            enabled: !audio.loadingSoundFont
+                            onTriggered: soundFontDialog.open()
                         }
-                    }
-                    AppMenuItem {
-                        command: "sound.includedGuitar"
-                        // The guitar SFZ instrument that comes with Ghostnote
-                        // (ADR-0072).
-                        shown: audio.includedGuitarSfz.length > 0
-                        text: qsTr("Use the included guitar")
-                        enabled: audio.guitarSfz !== audio.includedGuitarSfz
-                                 && !audio.loadingSoundFont
-                        onTriggered: audio.setSfz("guitars", audio.includedGuitarSfz)
-                    }
-                    AppMenuItem {
-                        command: "sound.bassSfz"
-                        text: audio.bassSfzName.length > 0
-                              ? qsTr("Basses: %1").arg(audio.bassSfzName)
-                              : qsTr("Choose an SFZ instrument for the basses…")
-                        enabled: !audio.loadingSoundFont
-                        onTriggered: {
-                            sfzDialog.tracks = "basses";
-                            sfzDialog.open();
+                        AppMenuItem {
+                            command: "sound.includedSoundFont"
+                            // The SoundFont that comes with Ghostnote (ADR-0069), back
+                            // after another sound was chosen.
+                            shown: audio.includedSoundFont.length > 0
+                            text: qsTr("Use the included SoundFont")
+                            enabled: audio.soundFont !== audio.includedSoundFont
+                                     && !audio.loadingSoundFont
+                            onTriggered: audio.setSoundFont(audio.includedSoundFont)
                         }
-                    }
-                    AppMenuItem {
-                        command: "sound.builtinSynth"
-                        text: qsTr("Use the built-in synthesizer")
-                        enabled: (audio.soundFont.length > 0 || audio.guitarSfz.length > 0
-                                  || audio.bassSfz.length > 0) && !audio.loadingSoundFont
-                        onTriggered: audio.useBuiltinSound()
+                        AppMenuItem {
+                            command: "sound.guitarSfz"
+                            text: audio.guitarSfzName.length > 0
+                                  ? qsTr("Guitars: %1").arg(audio.guitarSfzName)
+                                  : qsTr("Choose an SFZ instrument for the guitars…")
+                            enabled: !audio.loadingSoundFont
+                            onTriggered: {
+                                sfzDialog.tracks = "guitars";
+                                sfzDialog.open();
+                            }
+                        }
+                        AppMenuItem {
+                            command: "sound.includedGuitar"
+                            // The guitar SFZ instrument that comes with Ghostnote
+                            // (ADR-0072).
+                            shown: audio.includedGuitarSfz.length > 0
+                            text: qsTr("Use the included guitar")
+                            enabled: audio.guitarSfz !== audio.includedGuitarSfz
+                                     && !audio.loadingSoundFont
+                            onTriggered: audio.setSfz("guitars", audio.includedGuitarSfz)
+                        }
+                        AppMenuItem {
+                            command: "sound.bassSfz"
+                            text: audio.bassSfzName.length > 0
+                                  ? qsTr("Basses: %1").arg(audio.bassSfzName)
+                                  : qsTr("Choose an SFZ instrument for the basses…")
+                            enabled: !audio.loadingSoundFont
+                            onTriggered: {
+                                sfzDialog.tracks = "basses";
+                                sfzDialog.open();
+                            }
+                        }
+                        AppMenuItem {
+                            command: "sound.builtinSynth"
+                            text: qsTr("Use the built-in synthesizer")
+                            enabled: (audio.soundFont.length > 0 || audio.guitarSfz.length > 0
+                                      || audio.bassSfz.length > 0) && !audio.loadingSoundFont
+                            onTriggered: audio.useBuiltinSound()
+                        }
                     }
                     AppMenuSeparator {}
                     AppMenu {
@@ -2466,7 +2489,7 @@ ApplicationWindow {
 
             y: commandBar.height
             width: parent.width
-            height: 46
+            height: 40
             visible: window.hasScore
             color: Theme.bar
 
@@ -2476,7 +2499,7 @@ ApplicationWindow {
                 objectName: "entryBar"
                 x: 10
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.verticalCenterOffset: 1
+                anchors.verticalCenterOffset: 2
                 document: score
                 editor: caretEditor
                 notesByClick: window.notesByClick
@@ -2494,19 +2517,22 @@ ApplicationWindow {
                 anchors.right: parent.right
                 anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.verticalCenterOffset: 1
+                anchors.verticalCenterOffset: 2
                 spacing: 8
 
                 Picker {
                     id: trackPicker
 
                     objectName: "trackPicker"
-                    width: Math.max(112, Math.min(200, toolRow.spare))
+                    width: Math.max(88, Math.min(200, toolRow.spare))
+                    filled: true
                     visible: score.trackNames.length > 1
                     takesFocus: false
                     model: [qsTr("All tracks")].concat(score.trackNames)
-                    // Each track in its hue, as in the song panel.
+                    // Each track in its hue and instrument icon, as in the song panel.
                     swatches: ["transparent"].concat(score.trackNames.map((name, index) => Theme.trackHue(index)))
+                    icons: [""].concat(score.tracks.map(track => Icons.instrument(track.icon ?? "")))
+                    iconSolid: true
                     onActivated: index => score.track = index - 1
                     // Set after the model has been replaced: a new model resets
                     // the index, which would undo a binding.
@@ -2535,7 +2561,7 @@ ApplicationWindow {
                     objectName: "viewSwitch"
                     // In a narrow window the View menu has the same choices.
                     visible: toolRow.width >= entryBar.implicitWidth + implicitWidth + 44
-                                              + (trackPicker.visible ? 120 : 0)
+                                              + (trackPicker.visible ? 96 : 0)
                     labels: [qsTr("Notation"), qsTr("Tablature"), qsTr("Both")]
                     enabledChoices: [true, score.hasTablature, score.hasTablature]
                     currentIndex: !score.hasTablature ? 0 : score.view === ScoreDocument.Standard ? 0
@@ -2575,7 +2601,8 @@ ApplicationWindow {
 
         WelcomePane {
             anchors.fill: parent
-            anchors.rightMargin: rightDock.width
+            anchors.leftMargin: leftPanelRail.visible ? leftPanelRail.width : 0
+            anchors.rightMargin: rightDock.width + rightPanelRail.width
             opacity: window.hasScore ? 0.0 : 1.0
             visible: opacity > 0
             recentScores: recent.scores
@@ -2583,12 +2610,38 @@ ApplicationWindow {
             onNewRequested: window.newSong()
             onRecentRequested: file => window.openFiles([file])
             onForgetRequested: file => recent.remove(file)
+            onClearRequested: recent.clear()
 
             Behavior on opacity {
                 NumberAnimation {
                     duration: Theme.calm
                     easing.type: Easing.OutCubic
                 }
+            }
+        }
+
+        // The left edge strip: toggles panels that dock on the left.
+        PanelRail {
+            id: leftPanelRail
+
+            objectName: "leftPanelRail"
+            side: "left"
+            z: 2
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            visible: window.hasScore
+
+            IconButton {
+                objectName: "effectsRailButton"
+                implicitWidth: Theme.toolSmall
+                implicitHeight: Theme.toolSmall
+                padding: 4
+                iconPath: Icons.panelLeft
+                tip: qsTr("Note effects")
+                keys: KeyMap.labels["view.noteEffects"] ?? ""
+                checked: palette.opened
+                onClicked: palette.opened = !palette.opened
             }
         }
 
@@ -2606,7 +2659,7 @@ ApplicationWindow {
 
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            anchors.left: parent.left
+            anchors.left: leftPanelRail.right
             width: shown ? fullWidth : 0
             visible: width > 0
             document: score
@@ -2735,9 +2788,10 @@ ApplicationWindow {
             }
             Component.onCompleted: held = panel
 
+            z: 1
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            anchors.right: parent.right
+            anchors.right: rightPanelRail.left
             width: Math.round(slid * (held === "tuner" ? tunerWidth : fullWidth))
             visible: width > 0
             clip: true
@@ -2791,6 +2845,56 @@ ApplicationWindow {
                 remember: window.rememberSettings
                 document: score
                 onCloseRequested: window.showTuner = false
+            }
+        }
+
+        // The right edge strip: panels that dock at the right edge at the top,
+        // and lower panel views at the bottom.
+        PanelRail {
+            id: rightPanelRail
+
+            objectName: "rightPanelRail"
+            side: "right"
+            z: 2
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.right: parent.right
+
+            IconButton {
+                objectName: "songPaneRailButton"
+                visible: window.hasScore
+                implicitWidth: Theme.toolSmall
+                implicitHeight: Theme.toolSmall
+                padding: 4
+                iconPath: Icons.panelRight
+                tip: qsTr("Song and tracks")
+                keys: KeyMap.labels["view.songAndTracks"] ?? ""
+                checked: window.showSongPane
+                onClicked: window.showSongPane = !window.showSongPane
+            }
+            IconButton {
+                objectName: "tunerRailButton"
+                implicitWidth: Theme.toolSmall
+                implicitHeight: Theme.toolSmall
+                padding: 4
+                iconPath: Icons.tuner
+                tip: qsTr("Tuner")
+                keys: KeyMap.labels["view.tuner"] ?? ""
+                checked: window.showTuner
+                onClicked: window.toggleTuner()
+            }
+
+            bottomTools: IconButton {
+                objectName: "pianoRollRailButton"
+                visible: window.hasScore
+                implicitWidth: Theme.toolSmall
+                implicitHeight: Theme.toolSmall
+                padding: 4
+                iconPath: Icons.panelBottom
+                tip: qsTr("Piano roll")
+                keys: KeyMap.labels["view.pianoRoll"] ?? ""
+                checked: lowerPanelState.shown
+                onClicked: lowerPanelState.toggle()
             }
         }
 
@@ -2974,6 +3078,8 @@ ApplicationWindow {
                             return;
                         }
                         const dialog = window.made(detailsDialogLoader);
+                        if (!dialog)
+                            return;
                         dialog.title = toast.message;
                         dialog.lines = toast.details;
                         toast.shown = false;
@@ -2997,6 +3103,8 @@ ApplicationWindow {
                 return;
             }
             const dialog = window.made(detailsDialogLoader);
+            if (!dialog)
+                return;
             dialog.title = qsTr("What opening the file changed or left out");
             dialog.lines = score.importWarnings;
             dialog.open();

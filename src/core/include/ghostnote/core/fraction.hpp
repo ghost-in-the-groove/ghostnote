@@ -29,6 +29,9 @@ public:
         if (den_ == 0) {
             throw std::invalid_argument("Fraction: zero denominator");
         }
+        if (den_ == 1) {
+            return;
+        }
         normalise();
     }
 
@@ -180,12 +183,12 @@ private:
 
     [[nodiscard]] static constexpr Uint128 addU128(Uint128 a, Uint128 b) noexcept {
         const std::uint64_t lo = a.lo + b.lo;
-        const std::uint64_t carry = lo < a.lo ? 1 : 0;
+        const std::uint64_t carry = lo < a.lo ? std::uint64_t{1} : std::uint64_t{0};
         return {a.hi + b.hi + carry, lo};
     }
 
     [[nodiscard]] static constexpr Uint128 subU128(Uint128 a, Uint128 b) noexcept {
-        const std::uint64_t borrow = a.lo < b.lo ? 1 : 0;
+        const std::uint64_t borrow = a.lo < b.lo ? std::uint64_t{1} : std::uint64_t{0};
         return {a.hi - b.hi - borrow, a.lo - b.lo};
     }
 
@@ -206,6 +209,12 @@ private:
 
     [[nodiscard]] static constexpr Fraction addSub(const Fraction& a, const Fraction& b,
                                                    bool subtract) {
+        if (a.num_ == 0) {
+            return subtract ? -b : b;
+        }
+        if (b.num_ == 0) {
+            return a;
+        }
         // When every term fits below 2^31, cross-products and their sum stay under 2^63.
         if (fitsCrossProduct(a) && fitsCrossProduct(b)) {
             const std::int64_t g = std::gcd(a.den_, b.den_);
@@ -222,6 +231,11 @@ private:
             const std::int64_t k = std::gcd(num, g);
             return Fraction(NormalisedTag{}, num / k, da * (b.den_ / k));
         }
+        return addSubSlow(a, b, subtract);
+    }
+
+    [[nodiscard]] static constexpr Fraction addSubSlow(const Fraction& a, const Fraction& b,
+                                                       bool subtract) {
 
         const std::uint64_t an = absU64(a.num_);
         const std::uint64_t bn = absU64(b.num_);

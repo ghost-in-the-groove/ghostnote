@@ -17,6 +17,7 @@
 #include <type_traits>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
 namespace ghostnote::io::detail {
 
@@ -24,210 +25,253 @@ namespace {
 
 using namespace core;
 
-[[noreturn]] void fail(std::string_view format, std::string_view message) {
-    throw FormatError{std::format("{}: invalid song invariant: {}", format, message)};
+struct Location {
+    std::string_view scope{};
+    std::size_t track = 0;   // 1-based when non-zero
+    std::size_t staff = 0;   // 1-based when non-zero
+    std::size_t measure = 0; // 1-based when non-zero
+};
+
+struct BeatCache {
+    const ChordSymbol* chord = nullptr;
+    const std::string* text = nullptr;
+    const std::vector<Syllable>* lyrics = nullptr;
+};
+
+[[noreturn]] void fail(std::string_view format, const Location& loc, std::string_view message) {
+    std::string where;
+    const auto append = [&](std::string_view part) {
+        if (!where.empty()) {
+            where += ' ';
+        }
+        where += part;
+    };
+    if (loc.track > 0) {
+        append(std::format("track {}", loc.track));
+    }
+    if (loc.staff > 0) {
+        append(std::format("staff {}", loc.staff));
+    }
+    if (loc.measure > 0) {
+        append(std::format("measure {}", loc.measure));
+    }
+    if (!loc.scope.empty()) {
+        append(loc.scope);
+    }
+    throw FormatError{
+        where.empty() ? std::format("{}: invalid song invariant: {}", format, message)
+                      : std::format("{}: invalid song invariant: {} {}", format, where, message)};
 }
 
 template <typename Enum>
     requires std::is_enum_v<Enum>
-void checkEnum(std::string_view format, Enum value, Enum last, std::string_view where) {
+void checkEnum(std::string_view format, Enum value, Enum last, const Location& loc) {
     if (static_cast<std::size_t>(std::to_underlying(value)) >
         static_cast<std::size_t>(std::to_underlying(last))) {
-        fail(format, std::format("{} has an unknown enum value", where));
+        fail(format, loc, "has an unknown enum value");
     }
 }
 
-void checkUtf8(std::string_view format, std::string_view text, std::string_view where) {
+void checkUtf8(std::string_view format, std::string_view text, const Location& loc) {
     if (!isValidUtf8(text)) {
-        fail(format, std::format("{} is not valid UTF-8", where));
+        fail(format, loc, "is not valid UTF-8");
     }
 }
 
 void checkOffset(std::string_view format, const Fraction& offset, const Fraction& limit,
-                 std::string_view where) {
+                 const Location& loc) {
     if (offset < Fraction(0) || offset >= limit) {
-        fail(format, std::format("{} offset {} is outside [0, {})", where, offset.toString(),
-                                 limit.toString()));
+        fail(format, loc,
+             std::format("offset {} is outside [0, {})", offset.toString(), limit.toString()));
     }
     if (offset.denominator() > kMaxOffsetDenominator) {
-        fail(format, std::format("{} offset denominator {} exceeds {}", where, offset.denominator(),
-                                 kMaxOffsetDenominator));
+        fail(format, loc,
+             std::format("offset denominator {} exceeds {}", offset.denominator(),
+                         kMaxOffsetDenominator));
     }
 }
 
-void checkDuration(std::string_view format, const Duration& duration, std::string_view where) {
-    checkEnum(format, duration.value(), NoteValue::HundredTwentyEighth, where);
+void checkDuration(std::string_view format, const Duration& duration, const Location& loc) {
+    checkEnum(format, duration.value(), NoteValue::HundredTwentyEighth, loc);
     if (duration.dots() < 0 || duration.dots() > Duration::kMaxDots) {
-        fail(format, std::format("{} has {} dots", where, duration.dots()));
+        fail(format, loc, std::format("has {} dots", duration.dots()));
     }
     const Tuplet& tuplet = duration.tuplet();
     if (tuplet.actual() < 1 || tuplet.actual() > Tuplet::kMaxCount || tuplet.normal() < 1 ||
         tuplet.normal() > Tuplet::kMaxCount) {
-        fail(format, std::format("{} has an out-of-range tuplet", where));
+        fail(format, loc, "has an out-of-range tuplet");
     }
 }
 
-void checkTempo(std::string_view format, const Tempo& tempo, std::string_view where) {
+void checkTempo(std::string_view format, const Tempo& tempo, const Location& loc) {
     if (!std::isfinite(tempo.bpm()) || tempo.bpm() < Tempo::kMinBpm ||
         tempo.bpm() > Tempo::kMaxBpm) {
-        fail(format, std::format("{} bpm {} is outside {}..{}", where, tempo.bpm(), Tempo::kMinBpm,
-                                 Tempo::kMaxBpm));
+        fail(format, loc,
+             std::format("bpm {} is outside {}..{}", tempo.bpm(), Tempo::kMinBpm, Tempo::kMaxBpm));
     }
-    checkDuration(format, tempo.beatUnit(), where);
+    checkDuration(format, tempo.beatUnit(), loc);
 }
 
 void checkLayouts(std::string_view format, const MeasureLayouts& layouts, std::size_t measureCount,
-                  std::string_view where) {
+                  const Location& loc) {
     if (!layouts) {
         return;
     }
     if (layouts->size() != measureCount) {
-        fail(format, std::format("{} has {} layouts for {} measures", where, layouts->size(),
-                                 measureCount));
+        fail(format, loc,
+             std::format("has {} layouts for {} measures", layouts->size(), measureCount));
     }
     for (std::size_t m = 0; m < layouts->size(); ++m) {
         const MeasureLayout& layout = (*layouts)[m];
-        checkEnum(format, layout.breakBefore, Break::Keep, where);
+        checkEnum(format, layout.breakBefore, Break::Keep, loc);
         if (layout.spacing < MeasureLayout::kMinSpacing ||
             layout.spacing > MeasureLayout::kMaxSpacing) {
-            fail(format, std::format("{} measure {} spacing {} is outside {}..{}", where, m + 1,
-                                     layout.spacing, MeasureLayout::kMinSpacing,
-                                     MeasureLayout::kMaxSpacing));
+            fail(format, Location{.scope = loc.scope, .track = loc.track, .measure = m + 1},
+                 std::format("spacing {} is outside {}..{}", layout.spacing,
+                             MeasureLayout::kMinSpacing, MeasureLayout::kMaxSpacing));
         }
     }
 }
 
-void checkBendCurve(std::string_view format, const BendCurve& curve, std::string_view where) {
+void checkBendCurve(std::string_view format, const BendCurve& curve, const Location& loc) {
     const auto& points = curve.points();
     if (points.size() > BendCurve::kMaxPoints) {
-        fail(format, std::format("{} has {} bend points", where, points.size()));
+        fail(format, loc, std::format("has {} bend points", points.size()));
     }
     int previous = -1;
     for (const BendPoint& point : points) {
         if (point.position < 0 || point.position > 100 || point.position <= previous) {
-            fail(format, std::format("{} has non-increasing bend positions", where));
+            fail(format, loc, "has non-increasing bend positions");
         }
         if (point.cents < -BendCurve::kMaxCents || point.cents > BendCurve::kMaxCents) {
-            fail(format, std::format("{} has bend cents {} out of range", where, point.cents));
+            fail(format, loc, std::format("has bend cents {} out of range", point.cents));
         }
         previous = point.position;
     }
 }
 
-void checkNote(std::string_view format, const Note& note, int strings, std::string_view where) {
+void checkNote(std::string_view format, const Note& note, int strings, const Location& loc) {
     if (note.pitch.alter() < Pitch::kMinAlter || note.pitch.alter() > Pitch::kMaxAlter ||
         !isMidi(note.pitch.midiNumber())) {
-        fail(format, std::format("{} has a pitch outside MIDI 0..127", where));
+        fail(format, loc, "has a pitch outside MIDI 0..127");
     }
     if (note.position) {
         if (note.position->string < 1 || note.position->string > strings) {
-            fail(format, std::format("{} uses string {} when the staff allows 1..{}", where,
-                                     note.position->string, strings));
+            fail(format, loc,
+                 std::format("uses string {} when the staff allows 1..{}", note.position->string,
+                             strings));
         }
         if (note.position->fret < 0 || note.position->fret > Tuning::kMaxFret) {
-            fail(format, std::format("{} uses fret {} outside 0..{}", where, note.position->fret,
-                                     Tuning::kMaxFret));
+            fail(format, loc,
+                 std::format("uses fret {} outside 0..{}", note.position->fret, Tuning::kMaxFret));
         }
     }
     const NoteEffects& fx = note.effects;
-    checkBendCurve(format, fx.bend, where);
-    checkEnum(format, fx.harmonic.kind, HarmonicKind::Semi, where);
+    checkBendCurve(format, fx.bend, loc);
+    checkEnum(format, fx.harmonic.kind, HarmonicKind::Semi, loc);
     if (fx.harmonic.fretTenths < 0 || fx.harmonic.fretTenths > Tuning::kMaxFret * 10) {
-        fail(format,
-             std::format("{} harmonic fret tenths {} out of range", where, fx.harmonic.fretTenths));
+        fail(format, loc,
+             std::format("harmonic fret tenths {} out of range", fx.harmonic.fretTenths));
     }
     if (fx.trill.semitones < -Trill::kMaxSemitones || fx.trill.semitones > Trill::kMaxSemitones) {
-        fail(format, std::format("{} trill semitones {} out of range", where, fx.trill.semitones));
+        fail(format, loc, std::format("trill semitones {} out of range", fx.trill.semitones));
     }
-    checkEnum(format, fx.trill.speed, NoteValue::HundredTwentyEighth, where);
-    checkEnum(format, fx.slideIn, SlideIn::FromAbove, where);
-    checkEnum(format, fx.slideOut, SlideOut::Upwards, where);
-    checkEnum(format, fx.vibrato, Vibrato::Wide, where);
-    checkEnum(format, fx.accent, Accent::Marcato, where);
-    checkEnum(format, fx.ornament, Ornament::InvertedTurn, where);
-    checkEnum(format, fx.fingering, Finger::Little, where);
-    checkEnum(format, fx.pluck, Finger::Little, where);
-    checkEnum(format, fx.dynamic, Dynamic::FFF, where);
+    checkEnum(format, fx.trill.speed, NoteValue::HundredTwentyEighth, loc);
+    checkEnum(format, fx.slideIn, SlideIn::FromAbove, loc);
+    checkEnum(format, fx.slideOut, SlideOut::Upwards, loc);
+    checkEnum(format, fx.vibrato, Vibrato::Wide, loc);
+    checkEnum(format, fx.accent, Accent::Marcato, loc);
+    checkEnum(format, fx.ornament, Ornament::InvertedTurn, loc);
+    checkEnum(format, fx.fingering, Finger::Little, loc);
+    checkEnum(format, fx.pluck, Finger::Little, loc);
+    checkEnum(format, fx.dynamic, Dynamic::FFF, loc);
 }
 
-void checkBeat(std::string_view format, const Beat& beat, int strings, std::string_view where) {
-    checkDuration(format, beat.duration, where);
+void checkChord(std::string_view format, const ChordSymbol& symbol, const Location& loc) {
+    checkUtf8(format, symbol.name, loc);
+    if (symbol.diagram) {
+        const ChordDiagram& grid = *symbol.diagram;
+        if (grid.firstFret < 1 || grid.firstFret > Tuning::kMaxFret) {
+            fail(format, loc, std::format("chord firstFret {} out of range", grid.firstFret));
+        }
+        if (grid.frets.empty() ||
+            grid.frets.size() > static_cast<std::size_t>(Tuning::kMaxStrings)) {
+            fail(format, loc, std::format("chord diagram has {} strings", grid.frets.size()));
+        }
+        for (const std::int8_t fret : grid.frets) {
+            if (fret < ChordDiagram::kMuted || fret > Tuning::kMaxFret) {
+                fail(format, loc, std::format("chord fret {} out of range", fret));
+            }
+        }
+    }
+}
+
+void checkBeat(std::string_view format, const Beat& beat, int strings, const Location& loc,
+               BeatCache& cache) {
+    checkDuration(format, beat.duration, loc);
     if (beat.room < Beat::kMinRoom || beat.room > Beat::kMaxRoom) {
-        fail(format, std::format("{} room {} is out of range", where, beat.room));
+        fail(format, loc, std::format("room {} is out of range", beat.room));
     }
-    if (beat.chord) {
-        checkUtf8(format, beat.chord->name, where);
-        if (beat.chord->diagram) {
-            const ChordDiagram& grid = *beat.chord->diagram;
-            if (grid.firstFret < 1 || grid.firstFret > Tuning::kMaxFret) {
-                fail(format,
-                     std::format("{} chord firstFret {} out of range", where, grid.firstFret));
-            }
-            if (grid.frets.empty() ||
-                grid.frets.size() > static_cast<std::size_t>(Tuning::kMaxStrings)) {
-                fail(format,
-                     std::format("{} chord diagram has {} strings", where, grid.frets.size()));
-            }
-            for (const std::int8_t fret : grid.frets) {
-                if (fret < ChordDiagram::kMuted || fret > Tuning::kMaxFret) {
-                    fail(format, std::format("{} chord fret {} out of range", where, fret));
-                }
-            }
-        }
+    if (beat.chord && beat.chord.operator->() != cache.chord) {
+        checkChord(format, *beat.chord, loc);
+        cache.chord = beat.chord.operator->();
     }
-    if (beat.text) {
-        checkUtf8(format, *beat.text, where);
+    if (beat.text && beat.text.operator->() != cache.text) {
+        checkUtf8(format, *beat.text, loc);
+        cache.text = beat.text.operator->();
     }
-    if (beat.lyrics) {
+    if (beat.lyrics && beat.lyrics.operator->() != cache.lyrics) {
         for (const Syllable& syllable : *beat.lyrics) {
-            checkUtf8(format, syllable.text, where);
+            checkUtf8(format, syllable.text, loc);
         }
+        cache.lyrics = beat.lyrics.operator->();
     }
     for (const Grace& grace : beat.graces) {
-        checkDuration(format, grace.duration, where);
+        checkDuration(format, grace.duration, loc);
         for (const Note& note : grace.notes) {
-            checkNote(format, note, strings, where);
+            checkNote(format, note, strings, loc);
         }
     }
     for (const Note& note : beat.notes) {
-        checkNote(format, note, strings, where);
+        checkNote(format, note, strings, loc);
     }
     const BeatEffects& fx = beat.effects;
-    checkBendCurve(format, fx.whammyBar, where);
-    checkEnum(format, fx.pickStroke, PickStroke::Up, where);
-    checkEnum(format, fx.strum, Strum::Up, where);
+    checkBendCurve(format, fx.whammyBar, loc);
+    checkEnum(format, fx.pickStroke, PickStroke::Up, loc);
+    checkEnum(format, fx.strum, Strum::Up, loc);
     if (fx.tremoloPicking) {
-        checkEnum(format, *fx.tremoloPicking, NoteValue::HundredTwentyEighth, where);
+        checkEnum(format, *fx.tremoloPicking, NoteValue::HundredTwentyEighth, loc);
     }
-    checkEnum(format, fx.bassTechnique, BassTechnique::Pop, where);
-    checkEnum(format, fx.hairpin, Hairpin::Diminuendo, where);
-    checkEnum(format, fx.fermata, Fermata::Long, where);
-    checkEnum(format, fx.ottava, Ottava::QuindicesimaBassa, where);
-    checkEnum(format, fx.pedal, Pedal::Change, where);
-    checkEnum(format, fx.breath, Breath::Caesura, where);
+    checkEnum(format, fx.bassTechnique, BassTechnique::Pop, loc);
+    checkEnum(format, fx.hairpin, Hairpin::Diminuendo, loc);
+    checkEnum(format, fx.fermata, Fermata::Long, loc);
+    checkEnum(format, fx.ottava, Ottava::QuindicesimaBassa, loc);
+    checkEnum(format, fx.pedal, Pedal::Change, loc);
+    checkEnum(format, fx.breath, Breath::Caesura, loc);
 }
 
 void checkMixChanges(std::string_view format, const Track& track, const Song& song,
-                     std::string_view where) {
+                     const Location& loc) {
     const auto& changes = track.mixChanges();
     for (std::size_t i = 0; i < changes.size(); ++i) {
         const MixChange& change = changes[i];
-        checkEnum(format, change.parameter, MixParameter::Program, where);
+        checkEnum(format, change.parameter, MixParameter::Program, loc);
         if (change.measure >= song.measureCount()) {
-            fail(format, std::format("{} mix change measure {} past {}", where, change.measure + 1,
-                                     song.measureCount()));
+            fail(format, loc,
+                 std::format("mix change measure {} past {}", change.measure + 1,
+                             song.measureCount()));
         }
         const Fraction length = song.measureHeader(change.measure).timeSignature.measureLength();
-        checkOffset(format, change.offset, length, where);
+        checkOffset(format, change.offset, length, loc);
         switch (change.parameter) {
         case MixParameter::Volume:
             if (!std::isfinite(change.value) || change.value < 0.0 || change.value > 1.0) {
-                fail(format, std::format("{} mix volume {} outside 0..1", where, change.value));
+                fail(format, loc, std::format("mix volume {} outside 0..1", change.value));
             }
             break;
         case MixParameter::Pan:
             if (!std::isfinite(change.value) || change.value < -1.0 || change.value > 1.0) {
-                fail(format, std::format("{} mix pan {} outside -1..1", where, change.value));
+                fail(format, loc, std::format("mix pan {} outside -1..1", change.value));
             }
             break;
         case MixParameter::Program:
@@ -235,12 +279,12 @@ void checkMixChanges(std::string_view format, const Track& track, const Song& so
                 change.value > static_cast<double>(kMidiMax) ||
                 change.value != std::floor(change.value) || change.gradual ||
                 track.instrument().kind == InstrumentKind::Percussion) {
-                fail(format, std::format("{} invalid program mix change", where));
+                fail(format, loc, "invalid program mix change");
             }
             break;
         }
         if (i > 0 && !mixChangeBefore(changes[i - 1], change)) {
-            fail(format, std::format("{} mix changes are out of order or duplicated", where));
+            fail(format, loc, "mix changes are out of order or duplicated");
         }
     }
 }
@@ -248,33 +292,33 @@ void checkMixChanges(std::string_view format, const Track& track, const Song& so
 void checkHeaders(std::string_view format, const Song& song) {
     for (std::size_t m = 0; m < song.measureCount(); ++m) {
         const MeasureHeader& header = song.measureHeader(m);
-        const std::string where = std::format("measure {}", m + 1);
+        const Location loc{.measure = m + 1};
         const int num = header.timeSignature.numerator();
         const int den = header.timeSignature.denominator();
         if (num < 1 || num > TimeSignature::kMaxNumerator || den < 1 || den > 64 ||
             (den & (den - 1)) != 0) {
-            fail(format, std::format("{} invalid time signature {}/{}", where, num, den));
+            fail(format, loc, std::format("invalid time signature {}/{}", num, den));
         }
         if (header.keySignature.fifths() < -KeySignature::kMaxFifths ||
             header.keySignature.fifths() > KeySignature::kMaxFifths) {
-            fail(format, std::format("{} invalid key signature", where));
+            fail(format, loc, "invalid key signature");
         }
         const Fraction measureLength = header.timeSignature.measureLength();
         for (std::size_t i = 0; i < header.tempoChanges.size(); ++i) {
             const TempoChange& change = header.tempoChanges[i];
-            checkOffset(format, change.offset, measureLength, where);
-            checkTempo(format, change.tempo, where);
+            checkOffset(format, change.offset, measureLength, loc);
+            checkTempo(format, change.tempo, loc);
             if (i > 0 && !(header.tempoChanges[i - 1].offset < change.offset)) {
-                fail(format, std::format("{} tempo changes are not strictly ascending", where));
+                fail(format, loc, "tempo changes are not strictly ascending");
             }
         }
         if (header.repeatTimes != 0 && header.repeatTimes < 2) {
-            fail(format, std::format("{} invalid repeatTimes {}", where, header.repeatTimes));
+            fail(format, loc, std::format("invalid repeatTimes {}", header.repeatTimes));
         }
-        checkEnum(format, header.tripletFeel, TripletFeel::ScottishSixteenth, where);
-        checkEnum(format, header.jump, JumpTo::SegnoSegno, where);
-        checkEnum(format, header.jumpThen, JumpThen::DoubleCoda, where);
-        checkUtf8(format, header.section, where);
+        checkEnum(format, header.tripletFeel, TripletFeel::ScottishSixteenth, loc);
+        checkEnum(format, header.jump, JumpTo::SegnoSegno, loc);
+        checkEnum(format, header.jumpThen, JumpThen::DoubleCoda, loc);
+        checkUtf8(format, header.section, loc);
     }
 }
 
@@ -283,90 +327,116 @@ void checkLoops(std::string_view format, const Song& song) {
     if (loops.empty()) {
         return;
     }
-    std::unordered_set<std::string_view> names;
-    names.reserve(loops.size());
-    for (const NamedLoop& loop : loops) {
+    const Location loc{.scope = "loop"};
+    for (std::size_t i = 0; i < loops.size(); ++i) {
+        const NamedLoop& loop = loops[i];
         if (loop.name.empty()) {
-            fail(format, "loop name must not be empty");
+            fail(format, loc, "name must not be empty");
         }
-        checkUtf8(format, loop.name, "loop.name");
+        checkUtf8(format, loop.name, loc);
         if (loop.first > loop.last || loop.last >= song.measureCount()) {
-            fail(format, std::format("loop \"{}\" measure range {}..{} out of bounds", loop.name,
-                                     loop.first, loop.last));
+            fail(format, loc,
+                 std::format("\"{}\" measure range {}..{} out of bounds", loop.name, loop.first,
+                             loop.last));
         }
-        if (!names.insert(loop.name).second) {
-            fail(format, std::format("duplicate loop name \"{}\"", loop.name));
+        if (loops.size() <= 8) {
+            for (std::size_t j = 0; j < i; ++j) {
+                if (loops[j].name == loop.name) {
+                    fail(format, loc, std::format("duplicate name \"{}\"", loop.name));
+                }
+            }
+        }
+    }
+    if (loops.size() > 8) {
+        std::unordered_set<std::string_view> names;
+        names.reserve(loops.size());
+        for (const NamedLoop& loop : loops) {
+            if (!names.insert(loop.name).second) {
+                fail(format, loc, std::format("duplicate name \"{}\"", loop.name));
+            }
         }
     }
 }
 
 void checkTracks(std::string_view format, const Song& song) {
+    BeatCache beatCache;
+    const Measure* cachedMeasure = nullptr;
+    int cachedStrings = 0;
+    bool cachedHasTuning = false;
+
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         const Track& track = song.track(t);
-        const std::string trackWhere = std::format("track {}", t + 1);
-        checkUtf8(format, track.name(), trackWhere);
+        const Location trackLoc{.track = t + 1};
+        checkUtf8(format, track.name(), trackLoc);
         const Instrument& inst = track.instrument();
-        checkUtf8(format, inst.name, trackWhere);
-        checkEnum(format, inst.kind, InstrumentKind::Pitched, trackWhere);
+        checkUtf8(format, inst.name, trackLoc);
+        checkEnum(format, inst.kind, InstrumentKind::Pitched, trackLoc);
         if (!isMidi(inst.midiProgram)) {
-            fail(format, std::format("{} invalid MIDI program {}", trackWhere, inst.midiProgram));
+            fail(format, trackLoc, std::format("invalid MIDI program {}", inst.midiProgram));
         }
         if (inst.writtenOffset < -kMidiMax || inst.writtenOffset > kMidiMax) {
-            fail(format,
-                 std::format("{} writtenOffset {} out of range", trackWhere, inst.writtenOffset));
+            fail(format, trackLoc,
+                 std::format("writtenOffset {} out of range", inst.writtenOffset));
         }
         const TrackMix& mix = track.mix();
         if (!std::isfinite(mix.volume) || mix.volume < 0.0 || mix.volume > 1.0) {
-            fail(format, std::format("{} volume {} outside 0..1", trackWhere, mix.volume));
+            fail(format, trackLoc, std::format("volume {} outside 0..1", mix.volume));
         }
         if (!std::isfinite(mix.pan) || mix.pan < -1.0 || mix.pan > 1.0) {
-            fail(format, std::format("{} pan {} outside -1..1", trackWhere, mix.pan));
+            fail(format, trackLoc, std::format("pan {} outside -1..1", mix.pan));
         }
-        checkMixChanges(format, track, song, trackWhere);
-        checkLayouts(format, track.measureLayouts(), song.measureCount(), trackWhere);
+        checkMixChanges(format, track, song, trackLoc);
+        checkLayouts(format, track.measureLayouts(), song.measureCount(), trackLoc);
         if (track.staffCount() == 0) {
-            fail(format, std::format("{} has no staves", trackWhere));
+            fail(format, trackLoc, "has no staves");
         }
         for (std::size_t s = 0; s < track.staffCount(); ++s) {
             const Staff& staff = track.staff(s);
-            const std::string staffWhere = std::format("{} staff {}", trackWhere, s + 1);
-            checkEnum(format, staff.clef(), Clef::Percussion, staffWhere);
+            const Location staffLoc{.track = t + 1, .staff = s + 1};
+            checkEnum(format, staff.clef(), Clef::Percussion, staffLoc);
             if (staff.capo() < 0 || staff.capo() > Tuning::kMaxFret) {
-                fail(format, std::format("{} capo {} out of range", staffWhere, staff.capo()));
+                fail(format, staffLoc, std::format("capo {} out of range", staff.capo()));
             }
             if (staff.measureCount() != song.measureCount()) {
-                fail(format, std::format("{} has {} measures for {}", staffWhere,
-                                         staff.measureCount(), song.measureCount()));
+                fail(format, staffLoc,
+                     std::format("has {} measures for {}", staff.measureCount(),
+                                 song.measureCount()));
             }
-            if (staff.tuning() && (staff.tuning()->stringCount() < 1 ||
-                                   staff.tuning()->stringCount() > Tuning::kMaxStrings)) {
-                fail(format, std::format("{} invalid tuning string count", staffWhere));
+            const bool hasTuning = staff.tuning().has_value();
+            if (hasTuning && (staff.tuning()->stringCount() < 1 ||
+                              staff.tuning()->stringCount() > Tuning::kMaxStrings)) {
+                fail(format, staffLoc, "invalid tuning string count");
             }
-            const int strings =
-                staff.tuning() ? staff.tuning()->stringCount() : Tuning::kMaxStrings;
+            const int strings = hasTuning ? staff.tuning()->stringCount() : Tuning::kMaxStrings;
             for (std::size_t m = 0; m < staff.measureCount(); ++m) {
-                const Measure& measure = staff.measure(m);
-                const std::string measureWhere = std::format("{} measure {}", staffWhere, m + 1);
-                if (measure.clef) {
-                    checkEnum(format, *measure.clef, Clef::Percussion, measureWhere);
+                const Measure& measure = staff.sharedMeasure(m).get();
+                if (&measure == cachedMeasure && strings == cachedStrings &&
+                    hasTuning == cachedHasTuning) {
+                    continue;
                 }
-                checkEnum(format, measure.repeat, MeasureRepeat::TwoSecond, measureWhere);
+                const Location measureLoc{.track = t + 1, .staff = s + 1, .measure = m + 1};
+                if (measure.clef) {
+                    checkEnum(format, *measure.clef, Clef::Percussion, measureLoc);
+                }
+                checkEnum(format, measure.repeat, MeasureRepeat::TwoSecond, measureLoc);
                 if (measure.tuning) {
-                    if (!staff.tuning()) {
-                        fail(format, std::format("{} sets a tuning on a staff without strings",
-                                                 measureWhere));
+                    if (!hasTuning) {
+                        fail(format, measureLoc, "sets a tuning on a staff without strings");
                     }
-                    if (measure.tuning->stringCount() != staff.tuning()->stringCount()) {
-                        fail(format, std::format("{} retunes to {} strings when staff has {}",
-                                                 measureWhere, measure.tuning->stringCount(),
-                                                 staff.tuning()->stringCount()));
+                    if (measure.tuning->stringCount() != strings) {
+                        fail(format, measureLoc,
+                             std::format("retunes to {} strings when staff has {}",
+                                         measure.tuning->stringCount(), strings));
                     }
                 }
                 for (const Voice& voice : measure.voices) {
                     for (const Beat& beat : voice.beats) {
-                        checkBeat(format, beat, strings, measureWhere);
+                        checkBeat(format, beat, strings, measureLoc, beatCache);
                     }
                 }
+                cachedMeasure = &measure;
+                cachedStrings = strings;
+                cachedHasTuning = hasTuning;
             }
         }
     }
@@ -376,16 +446,16 @@ void checkTracks(std::string_view format, const Song& song) {
 
 void validateImportedSong(const core::Song& song, std::string_view format) {
     for (const Credit credit : enumValues<Credit>()) {
-        checkUtf8(format, creditOf(song.info(), credit), nameOf(credit));
+        checkUtf8(format, creditOf(song.info(), credit), Location{.scope = nameOf(credit)});
     }
-    checkTempo(format, song.startTempo(), "startTempo");
+    checkTempo(format, song.startTempo(), Location{.scope = "startTempo"});
     try {
         checkLayoutSettings(song.layoutSettings());
     } catch (const std::invalid_argument& error) {
-        fail(format, error.what());
+        fail(format, Location{.scope = "layoutSettings"}, error.what());
     }
     checkLayouts(format, song.measureLayouts(LayoutScope::song()), song.measureCount(),
-                 "song layout");
+                 Location{.scope = "song layout"});
     checkLoops(format, song);
     checkHeaders(format, song);
     checkTracks(format, song);

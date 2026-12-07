@@ -365,8 +365,9 @@ TEST_CASE("SEC-12: every corpus file opens and round-trips through .ghost",
             continue;
         }
         std::string ext = entry.path().extension().string();
-        std::ranges::transform(ext, ext.begin(),
-                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        std::ranges::transform(ext, ext.begin(), [](char c) {
+            return static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        });
         if (std::ranges::find(extensions, ext) == extensions.end()) {
             continue;
         }

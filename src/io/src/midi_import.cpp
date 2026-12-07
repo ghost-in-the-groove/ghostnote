@@ -1224,7 +1224,8 @@ public:
         const double unitTicks = measure.cell().toDouble() * ticksPerWhole_ / s;
         const std::int64_t k =
             std::isfinite(offset) && std::isfinite(unitTicks) && unitTicks > 0.0
-                ? std::llround(std::clamp(offset / unitTicks, 0.0, static_cast<double>(s)))
+                ? static_cast<std::int64_t>(
+                      std::llround(std::clamp(offset / unitTicks, 0.0, static_cast<double>(s))))
                 : 0;
         return cellStart + measure.cell() * Fraction(k, s);
     }

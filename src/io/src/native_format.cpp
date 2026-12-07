@@ -1795,8 +1795,8 @@ std::expected<ImportResult, FormatError> readJson(char* text, std::size_t length
         return std::unexpected(failure);
     } catch (const ReadError& failure) {
         return std::unexpected(FormatError{failure.message});
-    } catch (const std::overflow_error& error) {
-        return std::unexpected(FormatError{error.what()});
+    } catch (const std::overflow_error& overflow) {
+        return std::unexpected(FormatError{overflow.what()});
     }
 }
 

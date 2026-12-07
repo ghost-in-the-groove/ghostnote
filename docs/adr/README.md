@@ -240,6 +240,7 @@ one that replaces them.
 | [0294](0294-audio-commands-survive-an-older-callback.md) | Audio commands survive an older callback | Accepted |
 | [0295](0295-every-worker-job-settles-its-caller.md) | Every worker job settles its caller | Accepted |
 | [0296](0296-supported-systems.md) | Supported systems for Ghostnote 1.0 | Accepted |
+| [0298](0298-document-set-close-coordination.md) | Tab close and quit coordination inside DocumentSet | Accepted |
 
 ## Template
 

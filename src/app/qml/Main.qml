@@ -85,11 +85,6 @@ ApplicationWindow {
         }
         keepOneSide(true);
     }
-    /// What to do once unsaved changes are saved or discarded.
-    property var pendingAction: null
-    /// What waits for the saves being written, asked for again once they are
-    /// all on the disk.
-    readonly property var savedActions: new WeakMap()
     property bool closing: false
 
     width: 1280
@@ -145,38 +140,12 @@ ApplicationWindow {
         if (closing || !documents.unsaved)
             return;
         close.accepted = false;
-        closeUnsaved();
-    }
-
-    /// Shows each song with unsaved changes in turn, asks whether to save
-    /// them and closes it, then quits. Cancelling stops there.
-    function closeUnsaved() {
-        const index = documents.nextUnsaved();
-        if (index >= 0) {
-            closeSongAt(index, closeUnsaved);
-            return;
-        }
-        closing = true;
-        close();
-    }
-
-    /// Closes song `index`, shown first to ask whether to save its changes;
-    /// then runs `then`, when given.
-    function closeSongAt(index, then) {
-        const song = documents.at(index);
-        if (!song)
-            return;
-        documents.currentIndex = index;
-        whenSaved(song, () => {
-            documents.close(documents.indexOf(song));
-            if (then)
-                then();
-        });
+        documents.requestCloseAll();
     }
 
     /// Closes the song shown, asking first whether to save its changes.
     function closeSong() {
-        closeSongAt(documents.currentIndex, null);
+        documents.requestClose(documents.currentIndex);
     }
 
     /// Shows the song in the next tab, from the last back to the first.
@@ -286,29 +255,6 @@ ApplicationWindow {
     }
     onRoomyChanged: keepOneSide(true)
 
-    /// Runs `action` at once, or after asking whether to save the changes.
-    /// While a save is written, decides once it is on the disk.
-    function whenSaved(document, action) {
-        if (document.saving) {
-            savedActions.set(document, action);
-            return;
-        }
-        if (!document.modified) {
-            action();
-            return;
-        }
-        documents.currentIndex = documents.indexOf(document);
-        pendingAction = { document, action };
-        made(unsavedDialogLoader).open();
-    }
-
-    function runPendingAction() {
-        const pending = pendingAction;
-        pendingAction = null;
-        if (pending)
-            pending.action();
-    }
-
     /// Asks for scores to open, each in a tab of its own beside the songs
     /// open (ADR-0160).
     function openScore() {
@@ -417,28 +363,16 @@ ApplicationWindow {
         dialog.open();
     }
 
-    /// Saves, then runs `action` once the song is on the disk.
-    function saveThen(pending) {
-        const document = pending.document;
-        if (document.savesInPlace) {
-            savedActions.set(document, pending.action);
-            document.save(document.source);
-        } else {
-            saveAs(document, pending.action);
-        }
-    }
-
     /// Saves to the song's own file, or asks where when it has none.
     function save() {
         if (score.savesInPlace)
             score.save(score.source);
         else
-            saveAs(score, null);
+            saveAs(score);
     }
 
-    function saveAs(document, action) {
+    function saveAs(document) {
         saveDialog.document = document;
-        saveDialog.afterSave = action;
         saveDialog.open();
     }
 
@@ -509,6 +443,12 @@ ApplicationWindow {
         objectName: "documents"
         recoveryFolder: window.recoveryFolder
         onFailed: message => toast.show(message)
+        onPromptUnsaved: made(unsavedDialogLoader).open()
+        onSavePathRequested: document => saveAs(document)
+        onReadyToQuit: {
+            window.closing = true;
+            window.close();
+        }
     }
 
     // The shown song takes the window's view, and a choice made in the
@@ -560,20 +500,6 @@ ApplicationWindow {
             }
             function onEditFailed(message) {
                 toast.show(message);
-            }
-            // What waited for the saves runs once the last one is written,
-            // after asking again if the song changed meanwhile. A failed
-            // save drops it.
-            function onSaveFinished(file, saved) {
-                if (!saved) {
-                    window.savedActions.delete(document);
-                    return;
-                }
-                const action = window.savedActions.get(document);
-                if (document.saving || !action)
-                    return;
-                window.savedActions.delete(document);
-                window.whenSaved(document, action);
             }
             function onNotice(message) {
                 toast.inform(message, []);
@@ -797,22 +723,16 @@ ApplicationWindow {
         nameFilters: [qsTr("Ghostnote (*.ghost)")]
         defaultSuffix: "ghost"
         property ScoreDocument document
-        property var afterSave: null
 
         onAccepted: {
             const target = document;
-            const action = afterSave;
             document = null;
-            afterSave = null;
-            if (!target || documents.indexOf(target) < 0)
-                return;
-            if (action)
-                window.savedActions.set(target, action);
-            target.save(selectedFile);
+            documents.saveTo(target, selectedFile);
         }
         onRejected: {
+            const target = document;
             document = null;
-            afterSave = null;
+            documents.cancelSavePath(target);
         }
     }
 
@@ -1146,16 +1066,12 @@ ApplicationWindow {
             modal: true
             title: qsTr("Save the changes?")
             standardButtons: Dialog.Save | Dialog.Discard | Dialog.Cancel
-            onAccepted: {
-                const pending = window.pendingAction;
-                window.pendingAction = null;
-                window.saveThen(pending);
-            }
+            onAccepted: documents.saveClosing()
             onDiscarded: {
                 close();
-                window.runPendingAction();
+                documents.discardClosing();
             }
-            onRejected: window.pendingAction = null
+            onRejected: documents.cancelClosing()
 
             PlainLabel {
                 width: unsavedDialog.availableWidth
@@ -2571,7 +2487,7 @@ ApplicationWindow {
             height: implicitHeight
             visible: documents.count > 1
             songs: documents
-            onCloseRequested: index => window.closeSongAt(index, null)
+            onCloseRequested: index => documents.requestClose(index)
         }
     }
 

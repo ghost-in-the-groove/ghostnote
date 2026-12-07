@@ -10,6 +10,7 @@
 #include "score_document.hpp"
 #include <QClipboard>
 #include <QCoreApplication>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QGuiApplication>
@@ -483,4 +484,165 @@ TEST_CASE("songs: a failed recovery stays offered and can still be discarded") {
     CHECK(songs.recoverable().size() == 1);
     CHECK(songs.discardRecovery(path));
     CHECK(songs.recoverable().isEmpty());
+}
+
+TEST_CASE("songs: closing coordinates prompt, save-as, cancel, and discard") {
+    const QTemporaryDir folder;
+    DocumentSet songs;
+    songs.newSong(QStringLiteral("electric-guitar"));
+    ScoreDocument* first = songs.current();
+    songs.newSong(QStringLiteral("piano"));
+    ScoreDocument* second = songs.current();
+    REQUIRE(settle([&] { return allReady(songs); }));
+
+    QList<ScoreDocument*> prompted;
+    QList<ScoreDocument*> pathsRequested;
+    QObject::connect(&songs, &DocumentSet::promptUnsaved,
+                     [&](ScoreDocument* doc) { prompted.append(doc); });
+    QObject::connect(&songs, &DocumentSet::savePathRequested,
+                     [&](ScoreDocument* doc) { pathsRequested.append(doc); });
+
+    // Unmodified closes at once without prompting.
+    songs.requestClose(1);
+    CHECK(songs.count() == 1);
+    CHECK(songs.current() == first);
+    CHECK(prompted.isEmpty());
+
+    // Modified switches to the tab and prompts; cancel leaves it open.
+    first->setSongTitle(QStringLiteral("Draft"));
+    songs.requestClose(0);
+    REQUIRE(prompted.size() == 1);
+    CHECK(prompted.front() == first);
+    songs.cancelClosing();
+    CHECK(songs.count() == 1);
+    CHECK(songs.current() == first);
+
+    // Save-as path cancelled keeps the tab open; accepted saves and closes it.
+    songs.requestClose(0);
+    REQUIRE(prompted.size() == 2);
+    songs.saveClosing();
+    REQUIRE(pathsRequested.size() == 1);
+    CHECK(pathsRequested.front() == first);
+    songs.cancelSavePath(first);
+    CHECK(songs.current() == first);
+
+    songs.requestClose(0);
+    REQUIRE(prompted.size() == 3);
+    songs.saveClosing();
+    REQUIRE(pathsRequested.size() == 2);
+    const QUrl target = QUrl::fromLocalFile(folder.filePath(QStringLiteral("draft.ghost")));
+    songs.saveTo(first, target);
+    REQUIRE(settle([&] { return songs.current() != first; }));
+    CHECK(songs.count() == 1);
+    CHECK(songs.current()->song() == nullptr);
+    CHECK(QFile::exists(target.toLocalFile()));
+
+    // File-backed document saves in place, and discard closes without saving.
+    songs.open({target});
+    ScoreDocument* reopened = songs.current();
+    REQUIRE(settle([&] { return allReady(songs); }));
+    reopened->setSongTitle(QStringLiteral("Saved in place"));
+    songs.requestClose(0);
+    REQUIRE(prompted.size() == 4);
+    songs.saveClosing();
+    REQUIRE(settle([&] { return songs.current() != reopened; }));
+    CHECK(songs.count() == 1);
+
+    songs.newSong(QStringLiteral("electric-bass"));
+    ScoreDocument* third = songs.current();
+    REQUIRE(settle([&] { return allReady(songs); }));
+    third->setSongTitle(QStringLiteral("Discard me"));
+    songs.requestClose(0);
+    REQUIRE(prompted.size() == 5);
+    songs.discardClosing();
+    CHECK(songs.current() != third);
+    CHECK(songs.current()->song() == nullptr);
+    (void)second;
+}
+
+TEST_CASE("songs: edit during in-flight save re-prompts and failed save stays open across tabs") {
+    const QTemporaryDir folder;
+    DocumentSet songs;
+    songs.newSong(QStringLiteral("electric-guitar"));
+    ScoreDocument* first = songs.current();
+    songs.newSong(QStringLiteral("piano"));
+    ScoreDocument* second = songs.current();
+    REQUIRE(settle([&] { return allReady(songs); }));
+
+    QList<ScoreDocument*> prompted;
+    QObject::connect(&songs, &DocumentSet::promptUnsaved,
+                     [&](ScoreDocument* doc) { prompted.append(doc); });
+
+    // Edit arriving while a deferred close waits on save re-prompts instead of closing.
+    first->setSongTitle(QStringLiteral("V1"));
+    const QUrl firstFile = QUrl::fromLocalFile(folder.filePath(QStringLiteral("first.ghost")));
+    first->save(firstFile);
+    REQUIRE(first->saving());
+    songs.requestClose(0);
+    first->setSongTitle(QStringLiteral("V2"));
+    REQUIRE(settle([&] { return !first->saving(); }));
+    REQUIRE(prompted.size() == 1);
+    CHECK(prompted.front() == first);
+    CHECK(songs.indexOf(first) == 0);
+    songs.cancelClosing();
+
+    // Concurrent saves across tabs: blocked save on tab 0 fails while tab 1 saves cleanly.
+    const QString blocked = folder.filePath(QStringLiteral("blocked.ghost"));
+    REQUIRE(QDir().mkpath(blocked));
+    bool firstFailed = false;
+    QObject::connect(first, &ScoreDocument::saveFinished,
+                     [&](const QUrl&, bool saved) { firstFailed = !saved; });
+    first->save(QUrl::fromLocalFile(blocked));
+    songs.requestClose(0);
+    songs.setCurrentIndex(1);
+    second->setSongTitle(QStringLiteral("Other tab"));
+    second->save(QUrl::fromLocalFile(folder.filePath(QStringLiteral("other.ghost"))));
+    REQUIRE(settle([&] { return firstFailed && !first->saving() && !second->saving(); }));
+    CHECK(songs.count() == 2);
+    CHECK(songs.indexOf(first) == 0);
+    CHECK(first->modified());
+    CHECK_FALSE(second->modified());
+}
+
+TEST_CASE("songs: requestCloseAll walks unsaved tabs and stops on cancel or emits readyToQuit") {
+    const QTemporaryDir folder;
+    DocumentSet songs;
+    songs.newSong(QStringLiteral("electric-guitar"));
+    ScoreDocument* first = songs.current();
+    songs.newSong(QStringLiteral("piano"));
+    ScoreDocument* second = songs.current();
+    REQUIRE(settle([&] { return allReady(songs); }));
+
+    QList<ScoreDocument*> prompted;
+    int quitReady = 0;
+    QObject::connect(&songs, &DocumentSet::promptUnsaved,
+                     [&](ScoreDocument* doc) { prompted.append(doc); });
+    QObject::connect(&songs, &DocumentSet::readyToQuit, [&] { ++quitReady; });
+
+    // Clean tabs quit immediately.
+    songs.requestCloseAll();
+    CHECK(quitReady == 1);
+    CHECK(prompted.isEmpty());
+
+    // Two modified tabs: cancelling the second stops the quit sequence.
+    first->setSongTitle(QStringLiteral("One"));
+    second->setSongTitle(QStringLiteral("Two"));
+    songs.requestCloseAll();
+    REQUIRE(prompted.size() == 1);
+    CHECK(prompted.back() == second);
+    songs.discardClosing();
+    REQUIRE(prompted.size() == 2);
+    CHECK(prompted.back() == first);
+    songs.cancelClosing();
+    CHECK(quitReady == 1);
+    CHECK(songs.count() == 1);
+    CHECK(songs.current() == first);
+
+    // Saving the remaining tab completes requestCloseAll() and emits readyToQuit().
+    songs.requestCloseAll();
+    REQUIRE(prompted.size() == 3);
+    songs.saveClosing();
+    songs.saveTo(first, QUrl::fromLocalFile(folder.filePath(QStringLiteral("one.ghost"))));
+    REQUIRE(settle([&] { return quitReady == 2; }));
+    CHECK_FALSE(songs.unsaved());
 }

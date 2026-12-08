@@ -111,8 +111,19 @@ Song band() {
 }
 
 // band() through mixing effects (ADR-0340): a chain on each track, sends to
-// both buses, a chain on each bus and on the master.
+// both buses, a chain on each bus and on the master; equalisers among them
+// (ADR-0341), whose filters ring on past the sound.
 Song bandWithEffects() {
+    using ghostnote::core::EqBand;
+    using ghostnote::core::EqShape;
+    using ghostnote::core::EqSlope;
+    const auto eq = [](std::vector<EqBand> bands) {
+        Effect effect = Effect::of(EffectKind::Equalizer);
+        for (std::size_t b = 0; b < bands.size(); ++b) {
+            ghostnote::core::setEqBand(effect.values, b, bands[b]);
+        }
+        return effect;
+    };
     using P = ghostnote::core::UtilityParameter;
     const auto utility = [](double gain, double width, bool phase = false) {
         Effect effect = Effect::of(EffectKind::Utility);
@@ -123,13 +134,20 @@ Song bandWithEffects() {
     };
     Song s = band();
     s.setEffects(ChainPlace::ofTrack(0), {utility(-2.5, 140.0), utility(1.0, 60.0, true)});
-    s.setEffects(ChainPlace::ofTrack(1), {utility(3.0, 100.0)});
+    s.setEffects(ChainPlace::ofTrack(1),
+                 {utility(3.0, 100.0),
+                  eq({{.shape = EqShape::LowCut, .frequency = 60.0, .slope = EqSlope::TwentyFour},
+                      {.shape = EqShape::Bell, .frequency = 400.0, .gain = 6.0, .q = 4.0},
+                      {.shape = EqShape::HighShelf, .frequency = 6000.0, .gain = -4.0}})});
     s.setEffects(ChainPlace::ofTrack(2), {utility(-1.0, 180.0)});
     s.track(0).setSends({.reverb = 0.6, .delay = 0.3});
     s.track(2).setSends({.reverb = 0.4});
     s.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-4.0, 0.0)});
     s.setEffects(ChainPlace::ofBus(Bus::Delay), {utility(-6.0, 200.0, true)});
-    s.setEffects(ChainPlace::ofBus(Bus::Master), {utility(1.5, 120.0)});
+    s.setEffects(
+        ChainPlace::ofBus(Bus::Master),
+        {utility(1.5, 120.0), eq({{.shape = EqShape::Notch, .frequency = 1000.0, .q = 2.0},
+                                  {.shape = EqShape::HighCut, .frequency = 12000.0, .q = 1.5}})});
     return s;
 }
 

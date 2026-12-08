@@ -435,10 +435,25 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         effect.values[P::kWidth] = width;
         return effect;
     };
+    // An equaliser of every shape, its bands retuned while playing (ADR-0341).
+    using EqP = ghostnote::core::EqParameter;
+    const auto eq = [](double shift) {
+        Effect effect = Effect::of(EffectKind::Equalizer);
+        for (std::size_t b = 0; b < EqP::kBands; ++b) {
+            ghostnote::core::setEqBand(effect.values, b,
+                                       {.shape = static_cast<ghostnote::core::EqShape>(1 + (b % 6)),
+                                        .frequency = (40.0 * static_cast<double>(b + 1)) + shift,
+                                        .gain = b % 2 == 0 ? 3.0 : -3.0,
+                                        .q = 1.0 + static_cast<double>(b % 3),
+                                        .slope = static_cast<ghostnote::core::EqSlope>(b % 4)});
+        }
+        effect.values[EqP::kOutput] = -3.0;
+        return effect;
+    };
     Song song = builtinSong();
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
-        song.setEffects(ChainPlace::ofTrack(t),
-                        {utility(-1.0 - static_cast<double>(t), 120.0), utility(0.5, 80.0)});
+        song.setEffects(ChainPlace::ofTrack(t), {utility(-1.0 - static_cast<double>(t), 120.0),
+                                                 utility(0.5, 80.0), eq(0.0)});
         song.track(t).setSends({.reverb = 0.5, .delay = 0.25});
     }
     song.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-6.0, 0.0)});
@@ -457,6 +472,7 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
     std::vector<Effect> chain = song.effects(ChainPlace::ofTrack(0));
     chain[0].values[P::kGain] = -12.0;
     chain[1].bypassed = true;
+    chain[2] = eq(25.0);
     changed.setEffects(ChainPlace::ofTrack(0), chain);
     changed.track(1).setSends({.reverb = 1.0});
     REQUIRE(player.updateEffects(changed));

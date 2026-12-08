@@ -1205,3 +1205,54 @@ blocks and rendered in blocks of a second, as an export renders.
   processor of 576 bytes (two 64-frame crossfade buffers) and 8 bytes per
   parameter. A bus that nothing sends to and that holds no effect gets no
   frames; a used one holds two of the largest block (4 KiB at 512 frames).
+
+### The equaliser
+
+**2026-12-08, the equaliser (ADR-0341).** Reference machine, `release`
+preset, under load from other work: the player's and the render's plain rows
+and the "equaliser benchmarks" in turns, four rounds, 60 samples each; the
+median and the lowest of the rounds' means. The usual equaliser has six bands
+(a low cut of 24 dB/oct, a low shelf, three bells, a high shelf: seven
+sections); the full one 24 bells a third of an octave apart.
+
+| Benchmark | Median | Lowest |
+|---|---|---|
+| 1 s of an eq of 24 bells over sounding stereo frames | 3.30 ms | 3.25 ms |
+| 1 s of an eq of 24 cuts of 48 dB/oct (96 sections) | 12.41 ms | 12.40 ms |
+| 1 s of the usual eq of 6 bands | 1.11 ms | 1.11 ms |
+| 1 s of an eq of 24 bells, every band retuned each 512-frame block | 6.94 ms | 6.58 ms |
+| 1 s of the large song playing, all 20 tracks heard (no effects) | 11.79 ms | 11.48 ms |
+| the same with the usual eq on each of its 20 tracks | 32.03 ms | 30.87 ms |
+| render 10 s of the large song on every core (no effects) | 21.69 ms | 21.44 ms |
+| the same with the usual eq on each track | 36.81 ms | 35.23 ms |
+
+- **A section costs about 1.4 ns a frame on each side**, 0.13 to 0.16 ms
+  per second of stereo frames: the usual equaliser takes 0.11 % of a core,
+  the full one 0.33 %, the steepest (96 sections) 1.2 %. On the large song,
+  the usual equaliser on all 20 tracks adds 20 ms a second of playing (2 %
+  of a core) and 15 ms per 10 s of the render on every core.
+- **The filter runs as fast as its state's chain.** Each section's frames
+  depend on the frame before, so a section waits on the latency of the
+  sums from one frame's state to the next, not on how many it does. The
+  first build kept the state in the section and updated it as Simper
+  writes it: 6.87 ms for the 24 bells, 55 ms for the song. With the state
+  in locals for the length of a piece (MSVC, with no type-based alias
+  analysis, read it again after every store to the frames): 5.61 and 42 ms.
+  With the sums gathered on the input and the two states, the chain three
+  operations long instead of five and the output three products instead of
+  five: 3.28 and 31 ms. Packing both sides in one vector register would
+  halve it again; it is left for when equalisers are many.
+- **Retuning** every band every block, as a hand dragging the whole curve
+  would, costs twice the steady figure: the coefficients move every frame
+  for 256 frames of each 512, each step working out the filter's taps again
+  (one division), and each block designs the 24 bands again.
+- **An eq that changes nothing costs nothing**: a band of no shape,
+  bypassed or at 0 dB has no section, and a flat eq is skipped whole (a
+  test checks the frames bit for bit); on silence it falls asleep once its
+  sections' tails have rung out, as every effect does (ADR-0340).
+- **Memory.** An eq holds its 145 values in the song (1,160 bytes, writing
+  only those off their defaults to song.json). In the player its processor
+  adds 96 sections of 168 bytes (coefficients now, gliding to and by how
+  much, and the state of both sides) and the 24 bands it was designed from,
+  about 17 KiB, allocated when the chain is built, never on the audio
+  thread.

@@ -166,7 +166,14 @@ Four targets with different rules:
   tail, waking on the samples alone, so its output does not depend on how the
   frames are split: playback and the offline render give the same samples.
   The kinds (`src/effect_processor.hpp`, `detail::EffectProcessor`) are the
-  utility so far: gain, polarity, mono and width;
+  utility (gain, polarity, mono and width) and the equaliser (ADR-0341,
+  `src/equalizer.cpp`): up to 24 bands of one to four second-order sections,
+  each designed to match its analog prototype up to the Nyquist frequency
+  (`src/eq_design.hpp`, after Vicanek) and run as a trapezoidal
+  state-variable filter whose coefficients glide over 256 frames when a band
+  moves; only the bands whose values moved are designed again, a band that
+  changes nothing runs nothing, and the state is flushed on a grid of 64
+  frames counted from its reset, the same however blocks split the frames;
 - the tracks both play (`src/track_engine.hpp`, ADR-0287):
   `detail::makeTracks()` makes a song's tracks once for `OfflineRenderer` and
   `Player`: each track with something to play, then the metronome's, with its

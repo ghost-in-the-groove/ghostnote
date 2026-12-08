@@ -5,6 +5,8 @@ add_library(ghostnote_audio STATIC
   src/block_timer.cpp
   src/drive.cpp
   src/effect_chain.cpp
+  src/eq_design.cpp
+  src/equalizer.cpp
   src/offline_renderer.cpp
   src/output_device.cpp
   src/pitch_detector.cpp

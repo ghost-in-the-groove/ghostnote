@@ -1,0 +1,147 @@
+# End-to-end cases of ghostnote-cli: the equaliser (ADR-0341): its parameters
+# listed, its bands added, set and removed, each one undo step, the bands listed,
+# and render-audio hearing them.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'eq_kinds'
+run = 'effects'
+stdout = ['\neq\n  output            -24 to 24 dB, 0\n',
+          '\n  band<n>-shape     none, bell, low-shelf, high-shelf, low-cut, high-cut, notch; none\n',
+          '\n  band<n>-slope     12, 24, 36, 48; 12\n',
+          '\n  band<n>: n from 0 to 23\n']
+
+[[case]]
+name = 'eq_kinds_json'
+run = '--json effects'
+json_has = [
+  '{"kind":"eq","parameters":[{"name":"output","unit":"dB","min":-24,"max":24,"default":0}],"repeated":{"prefix":"band","count":24}}',
+  '{"name":"shape","unit":"choice","default":"none","choices":["none","bell","low-shelf","high-shelf","low-cut","high-cut","notch"]}',
+  '{"name":"frequency","unit":"Hz","min":10,"max":22000,"default":1000}',
+  '{"name":"q","unit":"Q","min":0.1,"max":40,"default":0.707}',
+]
+
+# An eq on a track and one on the master; bands added in the first free
+# place, set, removed; each edit one undo step, named.
+[[case]]
+name = 'eq_edit'
+run = '--json edit --out {out}/cli-eq.ghost "add-track electric-guitar" "append-measures 1" "note 0 0 3 2 1" "effect-add 0 eq" "eq-band-add 0 0 bell 250 gain -4 q 2" "eq-band-add 0 0 low-cut 80 slope 24" "eq-band-set 0 0 0 frequency 300 gain -6" "effect-set 0 0 band5-shape notch" "effect-set 0 0 output -1.5" "eq-band-remove 0 0 1" "effect-add master eq" "eq-band-add master 0 high-shelf 9000 gain 2 bypass on"'
+json_has = '{"undo":{"count":12,"next":"Add band"}}'
+makes = 'cli-eq.ghost'
+
+[[case]]
+name = 'eq_of_a_song'
+run = 'effects {out}/cli-eq.ghost'
+stdout = ['^track 0 [^\n]*\n  0 eq output -1\.5 dB; band0 shape bell, frequency 300 Hz, gain -6 dB, q 2; band5 shape notch\n',
+          '\nmaster\n  0 eq band0 shape high-shelf, frequency 9000 Hz, gain 2 dB, bypass on\n$']
+
+[[case]]
+name = 'eq_of_a_song_json'
+run = '--json effects {out}/cli-eq.ghost'
+json_has = [
+  '{"kind":"eq","bypassed":false,"values":{"output":-1.5},"bands":[{"band":0,"shape":"bell","frequency":300,"gain":-6,"q":2,"slope":"12","bypass":0},{"band":5,"shape":"notch","frequency":1000}]}',
+  '{"master":[{"kind":"eq","bands":[{"band":0,"shape":"high-shelf","bypass":1}]}]}',
+]
+
+# The band freed by eq-band-remove is the next one added.
+[[case]]
+name = 'eq_band_freed'
+run = 'edit --in {out}/cli-eq.ghost --out {out}/cli-eq-refilled.ghost "eq-band-add 0 0 high-cut 12000 slope 48 q 1"'
+makes = 'cli-eq-refilled.ghost'
+
+[[case]]
+name = 'eq_band_freed_listed'
+run = 'effects {out}/cli-eq-refilled.ghost'
+stdout = '; band1 shape high-cut, frequency 12000 Hz, q 1, slope 48;'
+
+[[case]]
+name = 'eq_undo'
+run = '--json edit --in {out}/cli-eq.ghost "eq-band-remove 0 0 0" undo "eq-band-set 0 0 0 gain -6"'
+json_has = '{"undo":{"count":0,"next":null},"redo":{"count":1,"next":"Remove band"}}'
+
+[[case]]
+name = 'eq_step_bad_shape'
+run = 'edit --in {out}/cli-eq.ghost "eq-band-add 0 0 tilt 300"'
+exit = 2
+stderr = ['eq-band-add: not a shape of band: tilt', 'valid: bell, low-shelf, high-shelf, low-cut, high-cut, notch']
+
+[[case]]
+name = 'eq_step_bad_slope'
+run = 'edit --in {out}/cli-eq.ghost "eq-band-set 0 0 0 shape low-cut slope 18"'
+exit = 2
+stderr = ['eq-band-set: a slope of 12, 24, 36 or 48, not 18', 'valid: 12, 24, 36, 48']
+
+[[case]]
+name = 'eq_step_bad_field'
+run = 'edit --in {out}/cli-eq.ghost "eq-band-set 0 0 0 width 3"'
+exit = 2
+stderr = ["eq-band-set: not a band's parameter: width", 'valid: shape, frequency, gain, q, slope, bypass']
+
+[[case]]
+name = 'eq_step_out_of_range'
+run = 'edit --in {out}/cli-eq.ghost "eq-band-set 0 0 0 frequency 5"'
+exit = 1
+stderr = "eq's band0-frequency must be from 10 to 22000"
+
+[[case]]
+name = 'eq_step_not_an_eq'
+run = 'edit --in {out}/cli-mix-effects.ghost "eq-band-add 0 0 bell 300"'
+exit = 1
+stderr = 'effect 0 is a utility, not an eq'
+
+[[case]]
+name = 'eq_step_free_band'
+run = 'edit --in {out}/cli-eq.ghost "eq-band-remove 0 0 7"'
+exit = 1
+stderr = 'band 7 is free already'
+
+[[case]]
+name = 'eq_step_no_band'
+run = 'edit --in {out}/cli-eq.ghost "eq-band-set 0 0 24 gain 3"'
+exit = 1
+stderr = 'no band 24: an equaliser has bands 0 to 23'
+
+[[case]]
+name = 'eq_step_choice_by_name'
+run = 'edit --in {out}/cli-eq.ghost "effect-set 0 0 band0-shape 2"'
+exit = 2
+stderr = ['effect-set: not a band0-shape: 2', 'valid: none, bell, low-shelf, high-shelf, low-cut, high-cut, notch']
+
+[[case]]
+name = 'eq_step_bad_parameter'
+run = '--json edit --in {out}/cli-eq.ghost "effect-set 0 0 band0-width 3"'
+exit = 2
+stdout = '"valid":\["output","band<n>-shape","band<n>-frequency","band<n>-gain","band<n>-q","band<n>-slope","band<n>-bypass"\]'
+
+# render-audio hears it. A guitar note as it sounds dry (tests/cli/cases/
+# effects.toml); a 48 dB/oct high cut at 20 Hz leaves next to nothing; a
+# boost of 18 dB under it makes it louder; a flat eq leaves it as it was.
+[[case]]
+name = 'eq_render_cut'
+run = '--json edit --out {out}/cli-eq-cut.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 eq" "eq-band-add 0 0 high-cut 20 slope 48"'
+makes = 'cli-eq-cut.ghost'
+
+[[case]]
+name = 'eq_render_cut_heard'
+run = '--json render-audio {out}/cli-eq-cut.ghost --tail 0 --no-master'
+stdout = '"peak":0\.000[0-9]*,'
+
+[[case]]
+name = 'eq_render_boost'
+run = '--json edit --out {out}/cli-eq-boost.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 eq" "eq-band-add 0 0 bell 200 gain 18 q 0.5"'
+makes = 'cli-eq-boost.ghost'
+
+[[case]]
+name = 'eq_render_boost_heard'
+run = '--json render-audio {out}/cli-eq-boost.ghost --tail 0 --no-master'
+stdout = '"rms":0\.01[5-9][0-9]*,'
+
+[[case]]
+name = 'eq_render_flat'
+run = '--json edit --out {out}/cli-eq-flat.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 eq" "eq-band-add 0 0 bell 200" "eq-band-add 0 0 low-shelf 100" "eq-band-add 0 0 notch 3000 bypass on"'
+makes = 'cli-eq-flat.ghost'
+
+[[case]]
+name = 'eq_render_flat_heard'
+run = '--json render-audio {out}/cli-eq-flat.ghost --tail 0 --no-master'
+stdout = '"peak":0\.[1-9][0-9]*,"rms":0\.011[0-9]*,'

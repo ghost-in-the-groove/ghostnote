@@ -341,6 +341,134 @@ TEST_CASE("mixing effects benchmarks", "[benchmark][audio][player][effects]") {
 
 namespace {
 
+// An equaliser with `bands` (ADR-0341).
+ghostnote::core::Effect benchEq(const std::vector<ghostnote::core::EqBand>& bands) {
+    ghostnote::core::Effect effect =
+        ghostnote::core::Effect::of(ghostnote::core::EffectKind::Equalizer);
+    for (std::size_t b = 0; b < bands.size(); ++b) {
+        ghostnote::core::setEqBand(effect.values, b, bands[b]);
+    }
+    return effect;
+}
+
+// A track's usual equaliser: a cut of 24 dB/oct, two shelves and three
+// bells.
+ghostnote::core::Effect typicalEq(double shift) {
+    using ghostnote::core::EqShape;
+    return benchEq({
+        {.shape = EqShape::LowCut,
+         .frequency = 70.0 + shift,
+         .slope = ghostnote::core::EqSlope::TwentyFour},
+        {.shape = EqShape::LowShelf, .frequency = 150.0 + shift, .gain = 2.0},
+        {.shape = EqShape::Bell, .frequency = 400.0 + shift, .gain = -3.0, .q = 1.5},
+        {.shape = EqShape::Bell, .frequency = 1800.0 + shift, .gain = 2.5, .q = 1.0},
+        {.shape = EqShape::Bell, .frequency = 3500.0 + shift, .gain = -2.0, .q = 4.0},
+        {.shape = EqShape::HighShelf, .frequency = 9000.0 + shift, .gain = 1.5},
+    });
+}
+
+// Every band of an equaliser in use: 24 bells a third of an octave apart.
+ghostnote::core::Effect fullEq() {
+    std::vector<ghostnote::core::EqBand> bands;
+    for (std::size_t b = 0; b < ghostnote::core::EqParameter::kBands; ++b) {
+        bands.push_back({.shape = ghostnote::core::EqShape::Bell,
+                         .frequency = 40.0 * std::pow(2.0, static_cast<double>(b) / 3.0),
+                         .gain = b % 2 == 0 ? 3.0 : -3.0,
+                         .q = 2.0});
+    }
+    return benchEq(bands);
+}
+
+// 1 s of `chain` over sounding stereo frames in 512-frame blocks.
+float chainSecond(ghostnote::audio::EffectChain& chain, std::vector<float>& left,
+                  std::vector<float>& right) {
+    for (int b = 0; b < 94; ++b) {
+        for (std::size_t i = 0; i < left.size(); ++i) {
+            left[i] = 0.25f;
+            right[i] = -0.25f;
+        }
+        chain.process(left, right);
+    }
+    return left[0];
+}
+
+} // namespace
+
+TEST_CASE("equaliser benchmarks", "[benchmark][audio][player][effects][eq]") {
+    std::vector<float> left(512);
+    std::vector<float> right(512);
+    const std::vector<ghostnote::core::Effect> full{fullEq()};
+    ghostnote::audio::EffectChain fullChain(full, 48000.0);
+    BENCHMARK("1 s of an eq of 24 bells over sounding stereo frames (512-frame blocks)") {
+        return chainSecond(fullChain, left, right);
+    };
+    std::vector<ghostnote::core::EqBand> cuts;
+    for (std::size_t b = 0; b < ghostnote::core::EqParameter::kBands; ++b) {
+        cuts.push_back({.shape = b % 2 == 0 ? ghostnote::core::EqShape::LowCut
+                                            : ghostnote::core::EqShape::HighCut,
+                        .frequency = b % 2 == 0 ? 20.0 : 20000.0,
+                        .slope = ghostnote::core::EqSlope::FortyEight});
+    }
+    const std::vector<ghostnote::core::Effect> steep{benchEq(cuts)};
+    ghostnote::audio::EffectChain steepChain(steep, 48000.0);
+    BENCHMARK("1 s of an eq of 24 cuts of 48 dB/oct (96 sections) over sounding stereo frames") {
+        return chainSecond(steepChain, left, right);
+    };
+    const std::vector<ghostnote::core::Effect> typical{typicalEq(0.0)};
+    ghostnote::audio::EffectChain typicalChain(typical, 48000.0);
+    BENCHMARK("1 s of an eq of 6 bands over sounding stereo frames") {
+        return chainSecond(typicalChain, left, right);
+    };
+    // Its 24 bands moving every block, as a hand on the curve moves them.
+    std::vector<ghostnote::core::Effect> moving{fullEq()};
+    ghostnote::audio::EffectChain movingChain(moving, 48000.0);
+    double shift = 0.0;
+    BENCHMARK("1 s of an eq of 24 bells, every band retuned each 512-frame block") {
+        for (int b = 0; b < 94; ++b) {
+            shift = shift > 10.0 ? 0.0 : shift + 1.0;
+            for (std::size_t band = 0; band < ghostnote::core::EqParameter::kBands; ++band) {
+                moving[0].values[ghostnote::core::EqParameter::of(
+                    band, ghostnote::core::EqParameter::kFrequency)] =
+                    40.0 * std::pow(2.0, static_cast<double>(band) / 3.0) + shift;
+            }
+            static_cast<void>(movingChain.update(moving));
+            for (std::size_t i = 0; i < left.size(); ++i) {
+                left[i] = 0.25f;
+                right[i] = -0.25f;
+            }
+            movingChain.process(left, right);
+        }
+        return left[0];
+    };
+
+    // The large song with the usual eq on each of its 20 tracks: against "1 s
+    // of the large song playing, all 20 tracks heard" above.
+    const ghostnote::core::Song plain = ghostnote::bench::largeSong();
+    ghostnote::core::Song song = plain;
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        song.setEffects(ghostnote::core::ChainPlace::ofTrack(t),
+                        {typicalEq(static_cast<double>(t))});
+    }
+    const ghostnote::audio::Sequence sequence(song);
+    const auto heard = playingPlayer(song, sequence, ghostnote::audio::builtinBank(), false);
+    BENCHMARK("1 s of the large song playing, an eq of 6 bands on each of its 20 tracks") {
+        return playSecond(*heard, left, right);
+    };
+    const auto tenSeconds = [&](const ghostnote::core::Song& rendered) {
+        ghostnote::audio::OfflineRenderer renderer(rendered, sequence, {.sampleRate = 48000.0});
+        std::vector<float> block(2 * 48000);
+        for (int s = 0; s < 10; ++s) {
+            static_cast<void>(renderer.render(block));
+        }
+        return block[0];
+    };
+    BENCHMARK("render 10 s of the large song, an eq of 6 bands on each track, on every core") {
+        return tenSeconds(song);
+    };
+}
+
+namespace {
+
 // The SoundFont the SoundFont benchmarks play: the file GHOSTNOTE_BENCH_SOUNDFONT
 // names (MuseScore General, as the packages hold it), or else the tests' small
 // one, a looped sine, written to the temporary folder for this process and

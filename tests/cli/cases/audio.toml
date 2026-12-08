@@ -205,6 +205,13 @@ name = 'render_audio_stems'
 run = '--json render-audio {corpus}/gp/band.gp --tail 0 --stems --out {out}/band.wav'
 stdout = '"files":\[{"path":"[^"]*band-1-Bass\.wav","track":0,"name":"Bass","frames":256000,"peak":0\.[0-9]+,"rms":0\.[0-9]+,"loudness":null,"gain":1},{"path":"[^"]*band-2-Piano\.wav","track":1,.*"path":"[^"]*band-3-Drums\.wav","track":2,.*"path":"[^"]*band-4-Clarinet\.wav","track":3,"name":"Clarinet",[^}]*}\],"soundFont":null,'
 
+# Stems normalised take the mix's gain, and the line tells the mix's
+# loudness, the target, not the first stem's.
+[[case]]
+name = 'render_audio_stems_normalized_text'
+run = 'render-audio {corpus}/gp/band.gp --tail 0 --stems --normalize loudness --target -30 --out {out}/band-quiet.wav'
+stdout = 'normalized to loudness -30\.0 LUFS: gain [+-][0-9.]+ dB, -30\.0 LUFS\n'
+
 [[case]]
 name = 'render_audio_stems_need_out'
 run = 'render-audio {corpus}/gp/band.gp --stems'

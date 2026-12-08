@@ -722,9 +722,9 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
         return audio::createAudioFile(path, settings, frames);
     };
     audio::ExportProgress progress;
-    if (auto written = audio::exportAudio(*song, sequence, renderOptions, normalisation, files,
-                                          makeSink, progress);
-        !written) {
+    const auto written = audio::exportAudio(*song, sequence, renderOptions, normalisation, files,
+                                            makeSink, progress);
+    if (!written) {
         return fail(written.error());
     }
     const std::vector<std::string> sounds = files.back().sounds;
@@ -856,8 +856,9 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
     if (options.noMaster) {
         std::cout << "  without the master's chain\n";
     }
-    if (normalisation.kind != audio::Normalisation::Kind::Off) {
-        const audio::RenderedAudio& normalised = files.front().rendered;
+    if (normalisation.kind != audio::Normalisation::Kind::Off && written->mix) {
+        // The mix's, which the stems take their gain from.
+        const audio::RenderedAudio& normalised = *written->mix;
         std::cout << std::format("  normalized to {} {:.1f} {}: gain {:+.2f} dB", options.normalize,
                                  normalisation.target,
                                  normalisation.kind == audio::Normalisation::Kind::Peak ? "dBFS"

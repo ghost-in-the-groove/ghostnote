@@ -58,6 +58,9 @@ const std::array kDefaults{
     DefaultKeys{
         .command = "roll.resetVelocity", .standard = std::nullopt, .keys = {"Ctrl+Shift+D"}},
     DefaultKeys{
+        .command = "roll.togglePlayedMode", .standard = std::nullopt, .keys = {"Ctrl+Shift+E"}},
+    DefaultKeys{.command = "roll.resetTiming", .standard = std::nullopt, .keys = {"Ctrl+Shift+B"}},
+    DefaultKeys{
         .command = "view.zoomIn", .standard = Standard::ZoomIn, .keys = {"Ctrl++", "Ctrl+="}},
     DefaultKeys{.command = "view.zoomOut", .standard = Standard::ZoomOut, .keys = {"Ctrl+-"}},
     DefaultKeys{.command = "view.fitWidth", .standard = std::nullopt, .keys = {"Ctrl+0"}},

@@ -435,7 +435,11 @@ QString LowerLanes::state() const {
                          .arg(lanes_.at(index).shown ? 1 : 0)
                          .arg(lanes_.at(index).height));
     }
-    return parts.join(QLatin1Char(','));
+    QString encoded = parts.join(QLatin1Char(','));
+    if (playedMode_) {
+        encoded += QStringLiteral(";mode=played");
+    }
+    return encoded;
 }
 
 void LowerLanes::setState(const QString& state) {
@@ -443,7 +447,10 @@ void LowerLanes::setState(const QString& state) {
     for (std::size_t index = 0; index < read.size(); ++index) {
         read[index] = first(index);
     }
-    for (const QStringView part : QStringView(state).split(QLatin1Char(','))) {
+    bool nextPlayedMode = false;
+    const auto segments = QStringView(state).split(QLatin1Char(';'));
+    const QStringView lanesPart = segments.isEmpty() ? QStringView{} : segments.first();
+    for (const QStringView part : lanesPart.split(QLatin1Char(','))) {
         const auto words = part.trimmed().split(QLatin1Char(' '), Qt::SkipEmptyParts);
         if (words.size() != 3) {
             continue;
@@ -459,15 +466,37 @@ void LowerLanes::setState(const QString& state) {
         read[at] = {.shown = words.at(1) == u"1",
                     .height = std::clamp(height, smallest(at), kTallest)};
     }
+    for (qsizetype i = 1; i < segments.size(); ++i) {
+        const QStringView option = segments.at(i).trimmed();
+        if (option == u"mode=played") {
+            nextPlayedMode = true;
+        } else if (option == u"mode=written") {
+            nextPlayedMode = false;
+        }
+    }
     bool anyChanged = false;
     for (std::size_t index = 0; index < read.size(); ++index) {
         if (applyLane(index, read.at(index))) {
             anyChanged = true;
         }
     }
-    if (anyChanged) {
+    const bool modeChanged = nextPlayedMode != playedMode_;
+    if (modeChanged) {
+        playedMode_ = nextPlayedMode;
+        emit playedModeChanged();
+    }
+    if (anyChanged || modeChanged) {
         emit changed();
     }
+}
+
+void LowerLanes::setPlayedMode(bool played) {
+    if (played == playedMode_) {
+        return;
+    }
+    playedMode_ = played;
+    emit playedModeChanged();
+    emit changed();
 }
 
 int LowerLanes::shownHeight() const {

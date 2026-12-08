@@ -325,4 +325,8 @@ TEST_CASE("key map: the keyboard guide shows a command's keys as the player give
     const auto& measures = guide.front().lines.at(1);
     CHECK(shown({}, measures.what) == QStringList({keys.label(QStringLiteral("Ctrl+Left")),
                                                    keys.label(QStringLiteral("Ctrl+Right"))}));
+    CHECK(KeyMap::defaultCommands().contains(QStringLiteral("roll.togglePlayedMode")));
+    CHECK(KeyMap::defaultCommands().contains(QStringLiteral("roll.resetTiming")));
+    CHECK_FALSE(shown(QStringLiteral("roll.togglePlayedMode"), {}).isEmpty());
+    CHECK_FALSE(shown(QStringLiteral("roll.resetTiming"), {}).isEmpty());
 }

@@ -1611,3 +1611,156 @@ TEST_CASE("editing: scaleSelectedVelocities, offsetSelectedVelocities, and apply
     score.undo();
     CHECK(*score.song() == beforeApply);
 }
+
+TEST_CASE("editing: per-note played timing overrides, compound applyRollTimings, and reset",
+          "[app]") {
+    using ghostnote::core::NoteTiming;
+    using ghostnote::core::RollNoteRef;
+
+    Editing editing;
+    ScoreDocument& score = editing.score;
+    ghostnote::app::CaretEditor editor;
+    editor.setDocument(&score);
+
+    int customTimingSignals = 0;
+    QObject::connect(&score, &ScoreDocument::customTimingChanged, [&] { ++customTimingSignals; });
+
+    // Enter notes on measure 0 (beats 0..2) and measure 1 (beat 0).
+    score.addRollNoteAt(0, 0, 0, 0, 0, 1, 52); // E3
+    score.addRollNoteAt(0, 0, 0, 0, 1, 4, 55); // G3
+    score.addRollNoteAt(0, 0, 0, 0, 1, 2, 57); // A3
+    score.addRollNoteAt(0, 0, 1, 0, 0, 1, 59); // B3
+    score.clearRollSelection();
+    CHECK_FALSE(score.hasCustomSelectedTiming());
+    CHECK(customTimingSignals > 0);
+
+    // 1. Single-note setRollNoteTiming clamps bounds and treats no-ops as zero undo steps.
+    score.setRollNoteTiming(0, 0, 0, 0, 0, 0, 99999, 99999);
+    CHECK(score.undoName() == ScoreDocument::tr("Change note timing"));
+    CHECK(editing.beats(0)[0].notes[0].effects.timing ==
+          NoteTiming{.startOffset = static_cast<std::int16_t>(NoteTiming::kMaxStartOffset),
+                     .playedLength = static_cast<std::uint16_t>(NoteTiming::kMaxLength)});
+    CHECK_FALSE(score.hasCustomSelectedTiming()); // caret is on measure 1 beat 0
+    REQUIRE(editing.beats(0)[0].notes[0].position.has_value());
+    score.caretToNote(0, 0, 0, 0, 0, editing.beats(0)[0].notes[0].position->string);
+    CHECK(score.hasCustomSelectedTiming());
+
+    const auto songAfterFirst = *score.song();
+    score.setRollNoteTiming(0, 0, 0, 0, 0, 0, NoteTiming::kMaxStartOffset, NoteTiming::kMaxLength);
+    CHECK(*score.song() == songAfterFirst);
+
+    score.setRollNoteTiming(0, 0, 0, 0, 0, 0, -120, 300);
+    CHECK(editing.beats(0)[0].notes[0].effects.timing ==
+          NoteTiming{.startOffset = -120, .playedLength = 300});
+
+    const auto failuresBefore = editing.failures.size();
+    score.setRollNoteTiming(0, 0, 0, 0, 0, 99, 60, 240);
+    CHECK(editing.failures.size() == failuresBefore + 1);
+
+    // 2. Tied continuation walk-back + deduplication in applyRollTimings (compound undo step +
+    //    RollSelectionScope).
+    score.selectRollNote(0, 0, 0, 0, 1, 0, false, false);
+    score.selectRollNote(0, 0, 0, 0, 2, 0, false, true);
+    REQUIRE(score.rollSelectionCount() == 2);
+
+    const std::array<std::pair<RollNoteRef, NoteTiming>, 3> batchUpdates{{
+        {RollNoteRef{.track = 0, .staff = 0, .measure = 0, .voice = 0, .beat = 1, .note = 0},
+         NoteTiming{.startOffset = -60, .playedLength = 210}},
+        {RollNoteRef{.track = 0, .staff = 0, .measure = 0, .voice = 0, .beat = 1, .note = 0},
+         NoteTiming{.startOffset = 45, .playedLength = 360}},
+        {RollNoteRef{.track = 0, .staff = 0, .measure = 0, .voice = 0, .beat = 2, .note = 0},
+         NoteTiming{.startOffset = -90, .playedLength = 0}},
+    }};
+    score.applyRollTimings(batchUpdates, QStringLiteral("Change note timing"));
+    CHECK(score.undoName() == ScoreDocument::tr("Change note timing"));
+    CHECK(score.rollSelectionCount() == 2);
+    CHECK(editing.beats(0)[1].notes[0].effects.timing ==
+          NoteTiming{.startOffset = 45, .playedLength = 360});
+    CHECK(editing.beats(0)[2].notes[0].effects.timing ==
+          NoteTiming{.startOffset = -90, .playedLength = 0});
+    CHECK(score.hasCustomSelectedTiming());
+
+    // Re-applying identical timings creates zero undo step.
+    const auto beforeNoopBatch = *score.song();
+    score.applyRollTimings(batchUpdates, QStringLiteral("Change note timing"));
+    CHECK(*score.song() == beforeNoopBatch);
+
+    // Single undo reverts both together.
+    score.undo();
+    CHECK_FALSE(editing.beats(0)[1].notes[0].effects.timing.isCustom());
+    CHECK_FALSE(editing.beats(0)[2].notes[0].effects.timing.isCustom());
+    score.redo();
+    CHECK(editing.beats(0)[1].notes[0].effects.timing.startOffset == 45);
+    CHECK(editing.beats(0)[2].notes[0].effects.timing.startOffset == -90);
+
+    // 3. Reset via resetNoteTimingAt and resetSelectedTiming() on roll selection.
+    score.selectRollNote(0, 0, 0, 0, 1, 0, false, false);
+    score.selectRollNote(0, 0, 0, 0, 2, 0, false, true);
+    REQUIRE(score.rollSelectionCount() == 2);
+    score.resetNoteTimingAt(0, 0, 0, 0, 1, 0);
+    CHECK(score.undoName() == ScoreDocument::tr("Reset played timing to notation"));
+    CHECK_FALSE(editing.beats(0)[1].notes[0].effects.timing.isCustom());
+    CHECK_FALSE(editing.beats(0)[2].notes[0].effects.timing.isCustom());
+    CHECK_FALSE(score.hasCustomSelectedTiming());
+    score.undo();
+    CHECK(editing.beats(0)[1].notes[0].effects.timing.startOffset == 45);
+    CHECK(editing.beats(0)[2].notes[0].effects.timing.startOffset == -90);
+
+    score.selectRollNote(0, 0, 0, 0, 1, 0, false, false);
+    score.selectRollNote(0, 0, 0, 0, 2, 0, false, true);
+    CHECK(score.hasCustomSelectedTiming());
+    score.resetSelectedTiming();
+    CHECK(score.undoName() == ScoreDocument::tr("Reset played timing to notation"));
+    CHECK_FALSE(editing.beats(0)[1].notes[0].effects.timing.isCustom());
+    CHECK_FALSE(editing.beats(0)[2].notes[0].effects.timing.isCustom());
+    CHECK_FALSE(score.hasCustomSelectedTiming());
+    CHECK(editing.beats(0)[0].notes[0].effects.timing.isCustom()); // beat 0 wasn't selected
+
+    // 4. Measure selection checks and resets beat notes and grace notes in ONE undo step.
+    score.clearRollSelection();
+    score.setRollNoteTiming(0, 0, 1, 0, 0, 0, 120, 400);
+    REQUIRE(editing.beats(0)[1].notes[0].position.has_value());
+    score.caretToNote(0, 0, 0, 0, 1, editing.beats(0)[1].notes[0].position->string);
+    editor.toggleGraceNote();
+    REQUIRE(!editing.beats(0)[1].graces.empty());
+    {
+        ghostnote::core::Song working = *score.song();
+        working.track(0).staff(0).measure(0).voices[0].beats[1].graces[0].notes[0].effects.timing =
+            NoteTiming{.startOffset = -40, .playedLength = 120};
+        REQUIRE(score.executeSongBatch(working, "Change note timing"));
+    }
+    score.caretToNote(0, 0, 0, 0, 2, editing.beats(0)[2].notes[0].position->string);
+    CHECK_FALSE(score.hasCustomSelectedTiming());
+    score.caretToMeasure(0);
+    score.extendSelection(1);
+    REQUIRE(score.hasSelection());
+    CHECK(score.hasCustomSelectedTiming());
+
+    score.resetSelectedTiming();
+    CHECK(score.undoName() == ScoreDocument::tr("Reset played timing to notation"));
+    CHECK_FALSE(score.hasCustomSelectedTiming());
+    CHECK_FALSE(editing.beats(0)[0].notes[0].effects.timing.isCustom());
+    CHECK_FALSE(editing.beats(0)[1].graces[0].notes[0].effects.timing.isCustom());
+    CHECK_FALSE(editing.beats(1)[0].notes[0].effects.timing.isCustom());
+
+    score.undo();
+    CHECK(editing.beats(0)[0].notes[0].effects.timing ==
+          NoteTiming{.startOffset = -120, .playedLength = 300});
+    CHECK(editing.beats(0)[1].graces[0].notes[0].effects.timing ==
+          NoteTiming{.startOffset = -40, .playedLength = 120});
+    CHECK(editing.beats(1)[0].notes[0].effects.timing ==
+          NoteTiming{.startOffset = 120, .playedLength = 400});
+
+    // 5. Caret reset (no roll selection, no measure selection).
+    score.clearSelection();
+    score.caretToNote(0, 0, 1, 0, 0, editing.beats(1)[0].notes[0].position->string);
+    CHECK(score.hasCustomSelectedTiming());
+    score.resetSelectedTiming();
+    CHECK(score.undoName() == ScoreDocument::tr("Reset played timing to notation"));
+    CHECK_FALSE(editing.beats(1)[0].notes[0].effects.timing.isCustom());
+    CHECK_FALSE(score.hasCustomSelectedTiming());
+
+    const auto beforeNoopReset = *score.song();
+    score.resetSelectedTiming();
+    CHECK(*score.song() == beforeNoopReset);
+}

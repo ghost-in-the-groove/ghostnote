@@ -98,6 +98,14 @@ writes songs.
 
 ### Editing
 
+- Interactive played-timing display and editing in the piano roll notes lane:
+  written notes shown as a thin line with end-ticks beside the played note bar,
+  an always-visible `Written` / `Played` mode toggle remembered across runs,
+  edge diamond markers on notes with custom start offsets or hand-set lengths,
+  continuous Played-mode horizontal start-offset dragging (with 4 px written
+  snap) and right-edge played-length dragging, 1/64th-note (`30`-tick)
+  keyboard nudging across multi-note selections as single undo steps, and `Edit
+  ▸ Piano roll ▸ Reset played timing to notation` (`ADR-0371`).
 - Interactive dynamics lane in the lower panel showing velocity stalks,
   written dynamic marks, and hairpin wedges from the score: click a stalk to
   place the caret and update piano roll selection, drag stalks vertically for

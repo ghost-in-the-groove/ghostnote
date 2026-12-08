@@ -1446,11 +1446,12 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         kind chosen by where the click falls (a cut at either end, a shelf
         dragged from an end, a bell elsewhere); a drag for frequency and gain,
         the wheel for width; a small panel beside the selected node
-  - [ ] Bell, low and high shelf, low and high cut from 12 to 48 dB/oct, notch;
-        up to 24 bands
-  - [ ] Filters matched to the analog response so they do not cramp near the
+  - [x] Bell, low and high shelf, low and high cut from 12 to 48 dB/oct, notch;
+        up to 24 bands (ADR-0341; from `ghostnote-cli` until the chain's
+        interface)
+  - [x] Filters matched to the analog response so they do not cramp near the
         top of the spectrum (Vicanek), on state-variable filters retuned sample
-        by sample without zipper noise; minimum phase, zero latency
+        by sample without zipper noise; minimum phase, zero latency (ADR-0341)
   - [ ] The spectrum before and after, while shown; a range that grows while
         dragging; a piano and note names along the frequency axis, a frequency
         typed as "2k" or "A4"

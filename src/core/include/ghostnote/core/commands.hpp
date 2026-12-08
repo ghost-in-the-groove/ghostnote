@@ -623,6 +623,28 @@ struct RestFill {
                                                           std::size_t index, std::size_t parameter,
                                                           double value);
 
+/// Puts `band` into the first free band of the equaliser `index` of the chain
+/// at `place` (ADR-0341): "Add band". Throws std::invalid_argument when the
+/// effect is not an equaliser, every band is taken, `band` has no shape or
+/// one of its values is out of range.
+[[nodiscard]] std::unique_ptr<Command> addEqBand(const Song& song, ChainPlace place,
+                                                 std::size_t index, const EqBand& band);
+
+/// Sets band `band` of the equaliser `index` of the chain at `place` to
+/// `value`: "Change band"; null when it is so already. Throws
+/// std::out_of_range for a band past the last and std::invalid_argument as
+/// addEqBand() does.
+[[nodiscard]] std::unique_ptr<Command> changeEqBand(const Song& song, ChainPlace place,
+                                                    std::size_t index, std::size_t band,
+                                                    const EqBand& value);
+
+/// Frees band `band` of the equaliser `index` of the chain at `place`, its
+/// values back to their defaults: "Remove band". Throws std::out_of_range for
+/// a band past the last and std::invalid_argument when the band is free
+/// already or the effect is not an equaliser.
+[[nodiscard]] std::unique_ptr<Command> removeEqBand(const Song& song, ChainPlace place,
+                                                    std::size_t index, std::size_t band);
+
 /// Gives track `track` the sends `sends` (ADR-0340), "Change sends"; null when
 /// it has them. Throws std::out_of_range for a missing track and
 /// std::invalid_argument as checkSends() does.

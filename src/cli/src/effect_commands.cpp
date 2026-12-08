@@ -9,6 +9,7 @@
 #include "json_writer.hpp"
 #include <CLI/CLI.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <format>
 #include <iostream>
@@ -26,45 +27,152 @@ using core::Effect;
 using core::EffectParameter;
 using core::ParameterUnit;
 
-// A value as the steps take it: a switch on or off, a number with its unit.
+// A value as the steps take it: a switch on or off, a choice by its name, a
+// number with its unit.
 std::string valueText(const EffectParameter& parameter, double value) {
-    if (parameter.unit == ParameterUnit::Switch) {
+    switch (parameter.unit) {
+    case ParameterUnit::Switch:
         return value != 0.0 ? "on" : "off";
+    case ParameterUnit::Choice:
+        return std::string(parameter.choices[static_cast<std::size_t>(value)]);
+    case ParameterUnit::Quality:
+        return std::format("{}", value);
+    case ParameterUnit::Decibels:
+    case ParameterUnit::Percent:
+    case ParameterUnit::Hertz:
+        break;
     }
     return std::format("{} {}", value, core::nameOf(parameter.unit));
 }
 
-// effects: each kind, then each of its parameters' unit, range and default.
+// A parameter's range as text: its choices, on or off, or from min to max.
+std::string rangeText(const EffectParameter& parameter) {
+    if (parameter.unit == ParameterUnit::Switch) {
+        return "on or off";
+    }
+    if (parameter.unit == ParameterUnit::Choice) {
+        std::string text;
+        for (const std::string_view choice : parameter.choices) {
+            text += std::format("{}{}", text.empty() ? "" : ", ", choice);
+        }
+        return text;
+    }
+    if (parameter.unit == ParameterUnit::Quality) {
+        return std::format("{} to {}", parameter.min, parameter.max);
+    }
+    return std::format("{} to {} {}", parameter.min, parameter.max, core::nameOf(parameter.unit));
+}
+
+// A parameter's range and default as `effects` lists them: "-48 to 24 dB,
+// 0", "on or off, off", "none, bell, ...; none".
+std::string rangeAndDefault(const EffectParameter& parameter) {
+    switch (parameter.unit) {
+    case ParameterUnit::Switch:
+        return std::format("{}, {}", rangeText(parameter), valueText(parameter, parameter.initial));
+    case ParameterUnit::Choice:
+        return std::format("{}; {}", rangeText(parameter), valueText(parameter, parameter.initial));
+    case ParameterUnit::Decibels:
+    case ParameterUnit::Percent:
+    case ParameterUnit::Hertz:
+    case ParameterUnit::Quality:
+        break;
+    }
+    return std::format("{}, {}", rangeText(parameter), parameter.initial);
+}
+
+// The name a repeated parameter is listed under: its own after the prefix,
+// "band<n>-shape" for "band0-shape".
+std::string listedName(const core::RepeatedParameters& repeated, std::string_view name) {
+    return std::format("{}<n>-{}", repeated.prefix, name.substr(name.find('-') + 1));
+}
+
+// Whether parameter `p` of a kind is one of those it repeats, past the first
+// group (listed once, as the first group's).
+bool repeatedLater(const core::RepeatedParameters& repeated, std::size_t p) {
+    return repeated.count > 0 && p >= repeated.first + repeated.size &&
+           p < repeated.first + (repeated.size * repeated.count);
+}
+
+bool repeatedAt(const core::RepeatedParameters& repeated, std::size_t p) {
+    return repeated.count > 0 && p >= repeated.first &&
+           p < repeated.first + (repeated.size * repeated.count);
+}
+
+void writeParameter(JsonWriter& out, const EffectParameter& parameter, std::string_view name) {
+    out.beginObject()
+        .field("name", name)
+        .field("unit", core::nameOf(parameter.unit))
+        .field("min", parameter.min)
+        .field("max", parameter.max);
+    if (parameter.unit == ParameterUnit::Choice) {
+        out.field("default", parameter.choices[static_cast<std::size_t>(parameter.initial)])
+            .key("choices")
+            .beginArray();
+        for (const std::string_view choice : parameter.choices) {
+            out.value(choice);
+        }
+        out.endArray();
+    } else {
+        out.field("default", parameter.initial);
+    }
+    out.endObject();
+}
+
+// effects: each kind, then each of its parameters' unit, range and default;
+// those it repeats once, with how many times.
 int runKinds(bool json) {
     JsonWriter out;
     out.beginObject().key("kinds").beginArray();
     for (const core::EffectKind kind : core::enumValues<core::EffectKind>()) {
         const std::span<const EffectParameter> parameters = core::effectParameters(kind);
+        const core::RepeatedParameters repeated = core::repeatedParameters(kind);
         if (!json) {
             std::cout << core::nameOf(kind) << '\n';
-            for (const EffectParameter& parameter : parameters) {
-                if (parameter.unit == ParameterUnit::Switch) {
-                    std::cout << std::format("  {:<8} on or off, {}\n", parameter.name,
-                                             valueText(parameter, parameter.initial));
-                } else {
-                    std::cout << std::format("  {:<8} {} to {} {}, {}\n", parameter.name,
-                                             parameter.min, parameter.max,
-                                             core::nameOf(parameter.unit), parameter.initial);
+            std::size_t width = 8;
+            for (std::size_t p = 0; p < parameters.size(); ++p) {
+                if (!repeatedLater(repeated, p)) {
+                    width = std::max(width, repeatedAt(repeated, p)
+                                                ? listedName(repeated, parameters[p].name).size()
+                                                : parameters[p].name.size());
                 }
+            }
+            for (std::size_t p = 0; p < parameters.size(); ++p) {
+                if (repeatedLater(repeated, p)) {
+                    continue;
+                }
+                const EffectParameter& parameter = parameters[p];
+                const std::string name = repeatedAt(repeated, p)
+                                             ? listedName(repeated, parameter.name)
+                                             : std::string(parameter.name);
+                std::cout << std::format("  {:<{}} {}\n", name, width, rangeAndDefault(parameter));
+            }
+            if (repeated.count > 0) {
+                std::cout << std::format("  {}<n>: n from 0 to {}\n", repeated.prefix,
+                                         repeated.count - 1);
             }
             continue;
         }
         out.beginObject().field("kind", core::nameOf(kind)).key("parameters").beginArray();
-        for (const EffectParameter& parameter : parameters) {
-            out.beginObject()
-                .field("name", parameter.name)
-                .field("unit", core::nameOf(parameter.unit))
-                .field("min", parameter.min)
-                .field("max", parameter.max)
-                .field("default", parameter.initial)
-                .endObject();
+        for (std::size_t p = 0; p < parameters.size(); ++p) {
+            if (!repeatedAt(repeated, p)) {
+                writeParameter(out, parameters[p], parameters[p].name);
+            }
         }
-        out.endArray().endObject();
+        out.endArray();
+        if (repeated.count > 0) {
+            out.key("repeated")
+                .beginObject()
+                .field("prefix", repeated.prefix)
+                .field("count", repeated.count)
+                .key("parameters")
+                .beginArray();
+            for (std::size_t p = repeated.first; p < repeated.first + repeated.size; ++p) {
+                const std::string_view name = parameters[p].name;
+                writeParameter(out, parameters[p], name.substr(name.find('-') + 1));
+            }
+            out.endArray().endObject();
+        }
+        out.endObject();
     }
     if (json) {
         out.endArray().endObject();
@@ -73,19 +181,52 @@ int runKinds(bool json) {
     return kExitOk;
 }
 
+// Whether group `g` of the parameters `effect` repeats holds a value away
+// from its default.
+bool groupUsed(const Effect& effect, std::span<const EffectParameter> parameters,
+               const core::RepeatedParameters& repeated, std::size_t g) {
+    const std::size_t first = repeated.first + (g * repeated.size);
+    for (std::size_t p = first; p < first + repeated.size; ++p) {
+        if (effect.values[p] != parameters[p].initial) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // A chain as text, an effect a line, from `indent`: its number, its kind and
-// the values it does not leave at their defaults.
+// the values it does not leave at their defaults; those it repeats by group
+// ("band0 shape bell, frequency 250 Hz").
 void printChain(std::span<const Effect> chain, std::string_view indent) {
     for (std::size_t e = 0; e < chain.size(); ++e) {
         const Effect& effect = chain[e];
         std::string line = std::format("{}{} {}", indent, e, core::nameOf(effect.kind));
         const std::span<const EffectParameter> parameters = core::effectParameters(effect.kind);
+        const core::RepeatedParameters repeated = core::repeatedParameters(effect.kind);
         bool first = true;
         for (std::size_t p = 0; p < parameters.size(); ++p) {
-            if (effect.values[p] != parameters[p].initial) {
+            if (!repeatedAt(repeated, p) && effect.values[p] != parameters[p].initial) {
                 line += std::format("{} {} {}", first ? "" : ",", parameters[p].name,
                                     valueText(parameters[p], effect.values[p]));
                 first = false;
+            }
+        }
+        for (std::size_t g = 0; g < repeated.count; ++g) {
+            if (!groupUsed(effect, parameters, repeated, g)) {
+                continue;
+            }
+            line += std::format("{} {}{}", first ? "" : ";", repeated.prefix, g);
+            first = false;
+            bool firstValue = true;
+            const std::size_t from = repeated.first + (g * repeated.size);
+            for (std::size_t p = from; p < from + repeated.size; ++p) {
+                if (effect.values[p] != parameters[p].initial) {
+                    const std::string_view name = parameters[p].name;
+                    line += std::format("{} {} {}", firstValue ? "" : ",",
+                                        name.substr(name.find('-') + 1),
+                                        valueText(parameters[p], effect.values[p]));
+                    firstValue = false;
+                }
             }
         }
         if (effect.bypassed) {
@@ -95,7 +236,19 @@ void printChain(std::span<const Effect> chain, std::string_view indent) {
     }
 }
 
-// A chain as JSON: each effect's kind, bypass and every value by name.
+// One value as JSON: a choice by its name, the rest as numbers.
+void writeValue(JsonWriter& out, const EffectParameter& parameter, std::string_view name,
+                double value) {
+    if (parameter.unit == ParameterUnit::Choice) {
+        out.field(name, parameter.choices[static_cast<std::size_t>(value)]);
+    } else {
+        out.field(name, value);
+    }
+}
+
+// A chain as JSON: each effect's kind, bypass and every value by name; for
+// a kind that repeats parameters, each group with a value off its default
+// under its prefix ("bands": [{"band": 0, "shape": "bell", ...}]).
 void writeChain(JsonWriter& out, std::span<const Effect> chain) {
     out.beginArray();
     for (const Effect& effect : chain) {
@@ -105,10 +258,31 @@ void writeChain(JsonWriter& out, std::span<const Effect> chain) {
             .key("values")
             .beginObject();
         const std::span<const EffectParameter> parameters = core::effectParameters(effect.kind);
+        const core::RepeatedParameters repeated = core::repeatedParameters(effect.kind);
         for (std::size_t p = 0; p < parameters.size(); ++p) {
-            out.field(parameters[p].name, effect.values[p]);
+            if (!repeatedAt(repeated, p)) {
+                writeValue(out, parameters[p], parameters[p].name, effect.values[p]);
+            }
         }
-        out.endObject().endObject();
+        out.endObject();
+        if (repeated.count > 0) {
+            out.key(std::format("{}s", repeated.prefix)).beginArray();
+            for (std::size_t g = 0; g < repeated.count; ++g) {
+                if (!groupUsed(effect, parameters, repeated, g)) {
+                    continue;
+                }
+                out.beginObject().field(repeated.prefix, g);
+                const std::size_t from = repeated.first + (g * repeated.size);
+                for (std::size_t p = from; p < from + repeated.size; ++p) {
+                    const std::string_view name = parameters[p].name;
+                    writeValue(out, parameters[p], name.substr(name.find('-') + 1),
+                               effect.values[p]);
+                }
+                out.endObject();
+            }
+            out.endArray();
+        }
+        out.endObject();
     }
     out.endArray();
 }

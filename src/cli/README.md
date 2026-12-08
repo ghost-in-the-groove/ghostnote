@@ -84,7 +84,10 @@ the `drum` step takes), `keys` every key (`{"keys": [{"name", "fifths"}]}`),
 `font --glyphs` the SMuFL names `--glyph` takes, `devices` and `midi-inputs`
 what `--device` and `--input` take, `effects` the kinds of mixing effects and
 each parameter's unit, range and default (`{"kinds": [{"kind", "parameters":
-[{"name", "unit", "min", "max", "default"}]}]}`, ADR-0340); `edit --help`
+[{"name", "unit", "min", "max", "default"}]}]}`, ADR-0340; a choice gives its
+`"choices"` and its default by name, and the parameters a kind repeats, the
+eq's 24 bands, come once under `"repeated": {"prefix", "count", "parameters"}`,
+named `band<n>-shape` and so on, ADR-0341); `edit --help`
 spells the words each step takes (`strum <down|up|none>`), and a step whose
 names are listed elsewhere says where when it fails.
 
@@ -94,7 +97,9 @@ them with the values not at their defaults, then the reverb bus's, the delay
 bus's and the master's chains. With `--json`: `{"tracks": [{"track", "name",
 "effects": [{"kind", "bypassed", "values": {name: value}}], "sends":
 {"reverb", "delay"}}], "buses": {"reverb", "delay", "master"}}`, every value
-by name.
+by name, a choice by its name; an eq's bands that are not at their defaults
+come under `"bands": [{"band", "shape", "frequency", "gain", "q", "slope",
+"bypass"}]` (in text, `band0 shape bell, frequency 300 Hz, ...`).
 
 `tune` reads a WAV file (PCM or float) or a FLAC file (channels mixed to mono), detects the
 pitch in windows half a window apart (ADR-0028) and reports the median of the
@@ -365,7 +370,14 @@ effect `<n>`; ADR-0340), `effect-remove <track|reverb|delay|master> <n>`,
 `effect-move <track|reverb|delay|master> <n> <to>`,
 `effect-bypass <track|reverb|delay|master> <n> on|off` (on: the effect leaves
 the sound as it comes), `effect-set <track|reverb|delay|master> <n> <parameter> <value|on|off>`
-(a parameter by its name, as `effects` lists it; a switch on or off), `send
+(a parameter by its name, as `effects` lists it; a switch on or off, a choice
+by its name), `eq-band-add <track|reverb|delay|master> <n> <shape> <frequency> [gain <dB>] [q <q>] [slope <12|24|36|48>]`
+(a band of eq `<n>` in its first free place, of 24, ADR-0341: `bell`,
+`low-shelf`, `high-shelf`, `low-cut`, `high-cut` or `notch`; the slope is a
+cut's, in dB per octave),
+`eq-band-set <track|reverb|delay|master> <n> <band> <shape|frequency|gain|q|slope|bypass> <value> [...]`
+(any of a band's values, in pairs, as one undo step), `eq-band-remove <track|reverb|delay|master> <n> <band>`
+(the band's place freed, its values back to their defaults), `send
 <track> reverb|delay <0..1>` (how much of the track, after its fader and pan,
 goes to the bus; the gain is the level squared): each one undo step, refused
 when a value is out of its range; `mix-change <track> <m> <volume|pan|program>

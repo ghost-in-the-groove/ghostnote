@@ -135,3 +135,55 @@ TEST_CASE("native effects: values out of range fail where they are", "[io][nativ
     CHECK(failure("", R"("buses":{"delay":[{"kind":"utility","gain":-60}]},)") ==
           "buses.delay[0].gain: -60 is outside -48..24");
 }
+
+TEST_CASE("native effects: an eq's bands survive a round trip, choices by name",
+          "[io][native][effects][eq]") {
+    using core::EqBand;
+    using core::EqShape;
+    using core::EqSlope;
+    core::Song song = oneTrack();
+    Effect eq = Effect::of(EffectKind::Equalizer);
+    eq.values[core::EqParameter::kOutput] = -1.5;
+    core::setEqBand(eq.values, 0,
+                    {.shape = EqShape::Bell, .frequency = 250.0, .gain = -4.0, .q = 2.0});
+    core::setEqBand(eq.values, 2,
+                    {.shape = EqShape::LowCut, .frequency = 80.0, .slope = EqSlope::FortyEight});
+    core::setEqBand(
+        eq.values, 23,
+        {.shape = EqShape::HighShelf, .frequency = 9000.0, .gain = 2.0, .bypassed = true});
+    song.setEffects(ChainPlace::ofTrack(0), {eq});
+    song.setEffects(ChainPlace::ofBus(Bus::Master), {Effect::of(EffectKind::Equalizer)});
+
+    const std::string json = songToJson(song);
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == song);
+    CHECK(
+        json.find(
+            R"("effects":[{"kind":"eq","output":-1.5,"band0-shape":"bell","band0-frequency":250,"band0-gain":-4,"band0-q":2,"band2-shape":"low-cut","band2-frequency":80,"band2-slope":"48","band23-shape":"high-shelf","band23-frequency":9000,"band23-gain":2,"band23-bypass":1}])") !=
+        std::string::npos);
+    CHECK(json.find(R"("master":[{"kind":"eq"}])") != std::string::npos);
+}
+
+TEST_CASE("native effects: an eq's choice this Ghostnote does not know is left at its default",
+          "[io][native][effects][eq]") {
+    const auto read = readSongJson(withEffects(
+        R"("effects":[{"kind":"eq","band0-shape":"tilt","band0-gain":3,"band1-shape":"notch"}],)"));
+    REQUIRE(read.has_value());
+    const std::vector<Effect>& chain = read->song.track(0).effects();
+    REQUIRE(chain.size() == 1);
+    CHECK(core::eqBand(chain[0].values, 0).shape == core::EqShape::None);
+    CHECK(core::eqBand(chain[0].values, 0).gain == 3.0);
+    CHECK(core::eqBand(chain[0].values, 1).shape == core::EqShape::Notch);
+    REQUIRE(read->warnings.size() == 1);
+    CHECK(read->warnings[0] ==
+          "a choice this Ghostnote does not know left at its default: eq band0-shape tilt");
+
+    const auto failure = songFromJson(withEffects(R"("effects":[{"kind":"eq","band0-shape":1}],)"));
+    REQUIRE_FALSE(failure.has_value());
+    CHECK(failure.error().message == "tracks[0].effects[0].band0-shape: expected a name");
+    const auto high =
+        songFromJson(withEffects(R"("effects":[{"kind":"eq","band3-frequency":5}],)"));
+    REQUIRE_FALSE(high.has_value());
+    CHECK(high.error().message == "tracks[0].effects[0].band3-frequency: 5 is outside 10..22000");
+}

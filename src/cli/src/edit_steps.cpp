@@ -531,6 +531,21 @@ bool onOrOff(const Step& step, std::size_t i) {
 // Where the kinds and their parameters are listed.
 constexpr std::string_view kEffectsListed = "ghostnote-cli effects lists the kinds and parameters";
 
+// Word `i` as one of `parameter`'s choices: its place in their list.
+std::size_t choiceOf(const Step& step, std::size_t i, const EffectParameter& parameter) {
+    const std::string_view word = step.word(i);
+    const auto found = std::ranges::find(parameter.choices, word);
+    if (found != parameter.choices.end()) {
+        return static_cast<std::size_t>(found - parameter.choices.begin());
+    }
+    std::vector<std::string> names;
+    for (const std::string_view choice : parameter.choices) {
+        names.emplace_back(choice);
+    }
+    throw StepSyntaxError(std::format("{}: not a {}: {}", step.verb(), parameter.name, word),
+                          std::move(names), std::string(kEffectsListed));
+}
+
 // The kind of effect word `i` names.
 EffectKind effectKindOf(const Step& step, std::size_t i) {
     const std::string_view word = step.word(i);
@@ -599,21 +614,138 @@ std::unique_ptr<Command> effectSetStep(const Song& song, const Step& step) {
     const std::string_view name = step.word(3);
     const std::optional<std::size_t> parameter = parameterIndex(kind, name);
     if (!parameter) {
+        // Those a kind repeats are named once, as band<n>-shape.
+        const RepeatedParameters repeated = repeatedParameters(kind);
+        const std::span<const EffectParameter> known = effectParameters(kind);
         std::vector<std::string> names;
-        for (const EffectParameter& known : effectParameters(kind)) {
-            names.emplace_back(known.name);
+        for (std::size_t p = 0; p < known.size(); ++p) {
+            const bool inGroup = repeated.count > 0 && p >= repeated.first &&
+                                 p < repeated.first + (repeated.size * repeated.count);
+            if (!inGroup) {
+                names.emplace_back(known[p].name);
+            } else if (p < repeated.first + repeated.size) {
+                const std::string_view own = known[p].name.substr(known[p].name.find('-') + 1);
+                names.push_back(std::format("{}<n>-{}", repeated.prefix, own));
+            }
         }
         throw StepSyntaxError(
             std::format("effect-set: not a parameter of a {}: {}", nameOf(kind), name),
             std::move(names), std::string(kEffectsListed));
     }
     const EffectParameter& known = effectParameters(kind)[*parameter];
-    const double value =
-        known.unit == ParameterUnit::Switch ? (onOrOff(step, 4) ? 1.0 : 0.0) : step.decimal(4);
+    double value = 0.0;
+    if (known.unit == ParameterUnit::Switch) {
+        value = onOrOff(step, 4) ? 1.0 : 0.0;
+    } else if (known.unit == ParameterUnit::Choice) {
+        value = static_cast<double>(choiceOf(step, 4, known));
+    } else {
+        value = step.decimal(4);
+    }
     if (step.has(5)) {
         throw StepSyntaxError(std::format("effect-set: one value, not {}", step.rest(4)));
     }
     return setEffectParameter(song, place, index, *parameter, value);
+}
+
+// ---- The equaliser's bands (ADR-0341) -----------------------------------------
+
+// The band words from `i` on set, in pairs: shape <shape>, frequency <Hz>,
+// gain <dB>, q <q>, slope 12|24|36|48, bypass on|off.
+EqBand bandWords(const Step& step, std::size_t i, EqBand band) {
+    while (step.has(i)) {
+        const std::string_view field = step.word(i);
+        if (!step.has(i + 1)) {
+            throw StepSyntaxError(std::format("{}: {} needs a value", step.verb(), field));
+        }
+        if (field == "shape") {
+            const std::optional<EqShape> shape = parseName<EqShape>(step.word(i + 1));
+            if (!shape || *shape == EqShape::None) {
+                throw StepSyntaxError(
+                    std::format("{}: not a shape of band: {}", step.verb(), step.word(i + 1)),
+                    wordsOf({"bell", "low-shelf", "high-shelf", "low-cut", "high-cut", "notch"}),
+                    std::string(kEffectsListed));
+            }
+            band.shape = *shape;
+        } else if (field == "frequency") {
+            band.frequency = step.decimal(i + 1);
+        } else if (field == "gain") {
+            band.gain = step.decimal(i + 1);
+        } else if (field == "q") {
+            band.q = step.decimal(i + 1);
+        } else if (field == "slope") {
+            const std::optional<EqSlope> slope = parseName<EqSlope>(step.word(i + 1));
+            if (!slope) {
+                throw StepSyntaxError(std::format("{}: a slope of 12, 24, 36 or 48, not {}",
+                                                  step.verb(), step.word(i + 1)),
+                                      namesOf<EqSlope>(), std::string(kEffectsListed));
+            }
+            band.slope = *slope;
+        } else if (field == "bypass") {
+            band.bypassed = onOrOff(step, i + 1);
+        } else {
+            throw StepSyntaxError(std::format("{}: not a band's parameter: {}", step.verb(), field),
+                                  wordsOf({"shape", "frequency", "gain", "q", "slope", "bypass"}));
+        }
+        i += 2;
+    }
+    return band;
+}
+
+// The equaliser `index` of the chain at `place`, as core's edits refuse one
+// that is not there.
+const Effect& equalizerAt(const Song& song, ChainPlace place, std::size_t index) {
+    const Effect& effect = effectAt(song, place, index);
+    if (effect.kind != EffectKind::Equalizer) {
+        throw std::invalid_argument(
+            std::format("effect {} is a {}, not an eq", index, nameOf(effect.kind)));
+    }
+    return effect;
+}
+
+// eq-band-add <chain> <n> <shape> <frequency> [gain <dB>] [q <q>]
+// [slope <12|24|36|48>]: a band in the first free place of eq <n>.
+std::unique_ptr<Command> eqBandAddStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const std::size_t index = step.index(2);
+    EqBand band;
+    const std::string_view shapeWord = step.word(3);
+    const std::optional<EqShape> shape = parseName<EqShape>(shapeWord);
+    if (!shape || *shape == EqShape::None) {
+        throw StepSyntaxError(
+            std::format("eq-band-add: not a shape of band: {}", shapeWord),
+            wordsOf({"bell", "low-shelf", "high-shelf", "low-cut", "high-cut", "notch"}),
+            std::string(kEffectsListed));
+    }
+    band.shape = *shape;
+    band.frequency = step.decimal(4);
+    band = bandWords(step, 5, band);
+    return addEqBand(song, place, index, band);
+}
+
+// eq-band-set <chain> <n> <band> <parameter> <value> [<parameter> <value>...]:
+// band <band> of eq <n>, as one undo step.
+std::unique_ptr<Command> eqBandSetStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const std::size_t index = step.index(2);
+    const std::size_t which = step.index(3);
+    if (!step.has(4)) {
+        throw StepSyntaxError("eq-band-set: no parameter to set",
+                              wordsOf({"shape", "frequency", "gain", "q", "slope", "bypass"}));
+    }
+    const Effect& effect = equalizerAt(song, place, index);
+    if (which >= EqParameter::kBands) {
+        throw std::out_of_range(std::format("no band {}: an equaliser has bands 0 to {}", which,
+                                            EqParameter::kBands - 1));
+    }
+    const EqBand band = bandWords(step, 4, eqBand(effect.values, which));
+    return changeEqBand(song, place, index, which, band);
+}
+
+// eq-band-remove <chain> <n> <band>: band <band> of eq <n> freed.
+std::unique_ptr<Command> eqBandRemoveStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const std::size_t index = step.index(2);
+    return removeEqBand(song, place, index, step.index(3));
 }
 
 // send <track> reverb|delay <level>: how much of the track, after its fader,
@@ -1969,9 +2101,10 @@ constexpr std::array<SectionText, 9> kSectionTexts{{
      .about = "the effects on a track, a bus or the master, and what each track sends",
      .notes = "A chain is a track's (from 0), a bus's (reverb, delay) or the master's; its "
               "effects count from 0 in the order the sound goes through them. <kind> and its "
-              "parameters as ghostnote-cli effects lists them; a switch takes on or off. A send "
-              "is how much of the track, after its fader and pan, goes to the reverb or delay "
-              "bus: 0 to 1."},
+              "parameters as ghostnote-cli effects lists them; a switch takes on or off, a "
+              "choice its name. An eq's bands count from 0 to 23; eq-band-add takes the first "
+              "free one. A send is how much of the track, after its fader and pan, goes to the "
+              "reverb or delay bus: 0 to 1."},
     {.name = "measures",
      .about = "measures, their time, key and tempo, repeats, endings, signs, sections, loops",
      .notes = "Measures count from 0. <key> as ghostnote-cli keys lists it (\"D major\"); "
@@ -2094,6 +2227,20 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Effects,
      .forms = {"effect-set <track|reverb|delay|master> <n> <parameter> <value|on|off>"},
      .run = &effectSetStep},
+    {.verb = "eq-band-add",
+     .section = Section::Effects,
+     .forms = {"eq-band-add <track|reverb|delay|master> <n> <shape> <frequency> [gain <dB>] "
+               "[q <q>] [slope <12|24|36|48>]"},
+     .run = &eqBandAddStep},
+    {.verb = "eq-band-set",
+     .section = Section::Effects,
+     .forms = {"eq-band-set <track|reverb|delay|master> <n> <band> "
+               "<shape|frequency|gain|q|slope|bypass> <value> [...]"},
+     .run = &eqBandSetStep},
+    {.verb = "eq-band-remove",
+     .section = Section::Effects,
+     .forms = {"eq-band-remove <track|reverb|delay|master> <n> <band>"},
+     .run = &eqBandRemoveStep},
     {.verb = "send",
      .section = Section::Effects,
      .forms = {"send <track> reverb|delay <0..1>"},

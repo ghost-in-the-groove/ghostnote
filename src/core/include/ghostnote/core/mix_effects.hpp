@@ -21,24 +21,30 @@ namespace ghostnote::core {
 enum class EffectKind : std::uint8_t {
     /// Gain, polarity, mono and stereo width: a channel strip's utility.
     Utility,
+    /// An equaliser of up to 24 bands (ADR-0341).
+    Equalizer,
 };
 template <>
 struct EnumNames<EffectKind> {
-    static constexpr auto kNames = std::to_array<std::string_view>({"utility"});
+    static constexpr auto kNames = std::to_array<std::string_view>({"utility", "eq"});
 };
-static_assert(namesEnd(EffectKind::Utility));
+static_assert(namesEnd(EffectKind::Equalizer));
 
 /// How a parameter's value reads.
 enum class ParameterUnit : std::uint8_t {
     Decibels, ///< a level in dB
     Percent,  ///< a share, 100 for all
     Switch,   ///< 0 for off, 1 for on
+    Hertz,    ///< a frequency in Hz
+    Quality,  ///< a filter's Q: its centre frequency over its width
+    Choice,   ///< one of its choices, by its place in their list
 };
 template <>
 struct EnumNames<ParameterUnit> {
-    static constexpr auto kNames = std::to_array<std::string_view>({"dB", "%", "switch"});
+    static constexpr auto kNames =
+        std::to_array<std::string_view>({"dB", "%", "switch", "Hz", "Q", "choice"});
 };
-static_assert(namesEnd(ParameterUnit::Switch));
+static_assert(namesEnd(ParameterUnit::Choice));
 
 /// One parameter of a kind of effect: its name (as `ghostnote-cli` and the
 /// native format write it), its unit, its range and its default. A parameter's
@@ -50,9 +56,11 @@ struct EffectParameter {
     double min = 0.0;
     double max = 1.0;
     double initial = 0.0;
+    /// A choice's names, in order: its value is the place of one of them.
+    std::span<const std::string_view> choices{};
 
     /// Whether `value` may be this parameter's: a number in its range, and a
-    /// whole number for a switch.
+    /// whole number for a switch or a choice.
     [[nodiscard]] bool allows(double value) const noexcept;
 };
 
@@ -64,8 +72,73 @@ struct UtilityParameter {
     static constexpr std::size_t kWidth = 3; ///< %, 0 (mono) to 200; a stereo sound's
 };
 
+/// What an equaliser's band does to the sound (ADR-0341).
+enum class EqShape : std::uint8_t {
+    None,      ///< no band: the place is free
+    Bell,      ///< a boost or cut around its frequency
+    LowShelf,  ///< a boost or cut below its frequency
+    HighShelf, ///< a boost or cut above its frequency
+    LowCut,    ///< a high-pass: below its frequency taken away
+    HighCut,   ///< a low-pass: above its frequency taken away
+    Notch,     ///< its frequency taken away, the rest left
+};
+template <>
+struct EnumNames<EqShape> {
+    static constexpr auto kNames = std::to_array<std::string_view>(
+        {"none", "bell", "low-shelf", "high-shelf", "low-cut", "high-cut", "notch"});
+};
+static_assert(namesEnd(EqShape::Notch));
+
+/// How steeply a cut falls, in dB per octave.
+enum class EqSlope : std::uint8_t {
+    Twelve,
+    TwentyFour,
+    ThirtySix,
+    FortyEight,
+};
+template <>
+struct EnumNames<EqSlope> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"12", "24", "36", "48"});
+};
+static_assert(namesEnd(EqSlope::FortyEight));
+
+/// The equaliser's parameters, by their place in its list: its output, then
+/// kBands bands of kPerBand parameters each, named "band<n>-<name>" with n
+/// from 0 (band0-shape, band0-frequency...).
+struct EqParameter {
+    static constexpr std::size_t kOutput = 0; ///< dB, -24 to +24
+    static constexpr std::size_t kBands = 24;
+    static constexpr std::size_t kFirstBand = 1;
+    static constexpr std::size_t kPerBand = 6;
+    // A band's parameters, by their place among its own.
+    static constexpr std::size_t kShape = 0;     ///< an EqShape
+    static constexpr std::size_t kFrequency = 1; ///< Hz, 10 to 22000
+    static constexpr std::size_t kGain = 2;      ///< dB, -30 to +30; a bell's and a shelf's
+    static constexpr std::size_t kQ = 3;         ///< 0.1 to 40; a bell's, a notch's, a cut's
+    static constexpr std::size_t kSlope = 4;     ///< an EqSlope; a cut's
+    static constexpr std::size_t kBypass = 5;    ///< the band heard as if it were not there
+
+    /// The place of parameter `field` of band `band` in the equaliser's list.
+    [[nodiscard]] static constexpr std::size_t of(std::size_t band, std::size_t field) noexcept {
+        return kFirstBand + (band * kPerBand) + field;
+    }
+};
+
 /// The parameters of `kind`, in order.
 [[nodiscard]] std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept;
+
+/// The parameters a kind repeats: `count` groups of `size` parameters from
+/// place `first`, named "<prefix><n>-<name>" with n from 0 (an equaliser's
+/// bands); a count of 0 for a kind that repeats none.
+struct RepeatedParameters {
+    std::string_view prefix;
+    std::size_t first = 0;
+    std::size_t size = 0;
+    std::size_t count = 0;
+};
+
+/// The parameters `kind` repeats.
+[[nodiscard]] RepeatedParameters repeatedParameters(EffectKind kind) noexcept;
 
 /// The place of `kind`'s parameter named `name`, or nothing.
 [[nodiscard]] std::optional<std::size_t> parameterIndex(EffectKind kind,
@@ -83,6 +156,29 @@ struct Effect {
 
     friend bool operator==(const Effect&, const Effect&) = default;
 };
+
+/// One band of an equaliser, as its values read.
+struct EqBand {
+    EqShape shape = EqShape::None;
+    double frequency = 1000.0;
+    double gain = 0.0;
+    double q = 0.707;
+    EqSlope slope = EqSlope::Twelve;
+    bool bypassed = false;
+
+    /// Whether the band changes the sound: a shape, not bypassed, and a gain
+    /// unless it takes something away (a bell or a shelf at 0 dB leaves the
+    /// sound as it is).
+    [[nodiscard]] bool changesSound() const noexcept;
+
+    friend bool operator==(const EqBand&, const EqBand&) = default;
+};
+
+/// Band `band` of an equaliser whose values, in order, are `values`.
+[[nodiscard]] EqBand eqBand(std::span<const double> values, std::size_t band) noexcept;
+
+/// Writes `value` as band `band` into an equaliser's `values`.
+void setEqBand(std::span<double> values, std::size_t band, const EqBand& value) noexcept;
 
 /// The most effects one chain holds.
 inline constexpr std::size_t kMaxEffects = 16;

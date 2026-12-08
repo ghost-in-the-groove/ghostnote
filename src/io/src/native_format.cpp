@@ -311,7 +311,8 @@ private:
 
     // A chain of effects (ADR-0340) as `key`; nothing when it is empty. Each
     // effect names its kind, says when it is bypassed and gives only the
-    // parameters away from their default, by name.
+    // parameters away from their default, by name; a choice by the name of
+    // what it chooses (ADR-0341).
     void effects(std::string_view key, const std::vector<Effect>& chain) {
         if (chain.empty()) {
             return;
@@ -324,7 +325,13 @@ private:
             flag("bypassed", effect.bypassed);
             const std::span<const EffectParameter> parameters = effectParameters(effect.kind);
             for (std::size_t p = 0; p < parameters.size(); ++p) {
-                if (effect.values[p] != parameters[p].initial) {
+                if (effect.values[p] == parameters[p].initial) {
+                    continue;
+                }
+                if (parameters[p].unit == ParameterUnit::Choice) {
+                    text(parameters[p].name,
+                         parameters[p].choices[static_cast<std::size_t>(effect.values[p])]);
+                } else {
                     number(parameters[p].name, effect.values[p]);
                 }
             }
@@ -1360,6 +1367,23 @@ private:
                 yyjson_val* value = yyjson_obj_iter_get_val(keyJson);
                 const std::string fieldName(field);
                 Scope scope(*this, fieldName.c_str());
+                if (parameter.unit == ParameterUnit::Choice) {
+                    // A choice by its name; one a newer Ghostnote added is
+                    // left at its default with a warning.
+                    if (!yyjson_is_str(value)) {
+                        fail("expected a name");
+                    }
+                    const std::string_view chosen = keyOf(value);
+                    const auto found = std::ranges::find(parameter.choices, chosen);
+                    if (found == parameter.choices.end()) {
+                        warnings_.push_back(std::format(
+                            "a choice this Ghostnote does not know left at its default: {} {} {}",
+                            kindName, field, chosen));
+                        continue;
+                    }
+                    effect.values[*p] = static_cast<double>(found - parameter.choices.begin());
+                    continue;
+                }
                 if (!yyjson_is_num(value)) {
                     fail("expected a number");
                 }

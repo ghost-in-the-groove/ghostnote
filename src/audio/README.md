@@ -176,7 +176,15 @@ Four targets with different rules:
   state-variable filter whose coefficients glide over 256 frames when a band
   moves; only the bands whose values moved are designed again, a band that
   changes nothing runs nothing, and the state is flushed on a grid of 64
-  frames counted from its reset, the same however blocks split the frames.
+  frames counted from its reset, the same however blocks split the frames;
+  and the compressor (ADR-0343, `src/compressor.cpp`): feedforward, the
+  static curve with its knee worked out in dB and smoothed by a branching
+  peak detector (or decoupled, or on the power, by its character), a slow
+  stage for a release that follows the music, link, a side-chain high-pass,
+  hold, a lookahead delay line and 2x oversampling through a half-band filter
+  of 63 taps; `EffectChain::latency()` sums the frames effects delay the sound
+  by, and `EffectChain::gainReduction()` reads, from any thread, the most a
+  compressor took off in its last block (an atomic the audio thread stores).
   Parameters that change during the song (ADR-0342) come from the
   sequence's lanes (`Sequence::effectLanes()`, points in seconds every time
   their measure is played), which a chain copies when it is made: it then

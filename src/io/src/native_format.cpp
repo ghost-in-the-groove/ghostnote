@@ -342,6 +342,9 @@ private:
     void parameterValue(std::string_view key, const EffectParameter& parameter, double value) {
         if (parameter.unit == ParameterUnit::Choice) {
             text(key, parameter.choices[static_cast<std::size_t>(value)]);
+        } else if (std::isinf(value)) {
+            // A ratio of infinity (ADR-0343): JSON has no number for it.
+            text(key, "inf");
         } else {
             number(key, value);
         }
@@ -1427,8 +1430,14 @@ private:
                     effect.values[*p] = static_cast<double>(found - parameter.choices.begin());
                     continue;
                 }
+                if (yyjson_is_str(value) && keyOf(value) == "inf" && std::isinf(parameter.max)) {
+                    // A ratio of infinity, written as a word (ADR-0343).
+                    effect.values[*p] = parameter.max;
+                    continue;
+                }
                 if (!yyjson_is_num(value)) {
-                    fail("expected a number");
+                    fail(std::isinf(parameter.max) ? "expected a number or \"inf\""
+                                                   : "expected a number");
                 }
                 const double number = yyjson_get_num(value);
                 if (!parameter.allows(number)) {
@@ -1487,6 +1496,8 @@ private:
                     return;
                 }
                 changed = static_cast<double>(found - parameter.choices.begin());
+            } else if (yyjson_is_str(value) && keyOf(value) == "inf" && std::isinf(parameter.max)) {
+                changed = parameter.max; // a ratio of infinity (ADR-0343)
             } else {
                 if (!yyjson_is_num(value)) {
                     fail("expected a number as \"value\"");

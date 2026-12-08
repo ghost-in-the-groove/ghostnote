@@ -24,28 +24,32 @@ enum class EffectKind : std::uint8_t {
     Utility,
     /// An equaliser of up to 24 bands (ADR-0341).
     Equalizer,
+    /// A compressor, down to a limiter (ADR-0343).
+    Compressor,
 };
 template <>
 struct EnumNames<EffectKind> {
-    static constexpr auto kNames = std::to_array<std::string_view>({"utility", "eq"});
+    static constexpr auto kNames = std::to_array<std::string_view>({"utility", "eq", "compressor"});
 };
-static_assert(namesEnd(EffectKind::Equalizer));
+static_assert(namesEnd(EffectKind::Compressor));
 
 /// How a parameter's value reads.
 enum class ParameterUnit : std::uint8_t {
-    Decibels, ///< a level in dB
-    Percent,  ///< a share, 100 for all
-    Switch,   ///< 0 for off, 1 for on
-    Hertz,    ///< a frequency in Hz
-    Quality,  ///< a filter's Q: its centre frequency over its width
-    Choice,   ///< one of its choices, by its place in their list
+    Decibels,     ///< a level in dB
+    Percent,      ///< a share, 100 for all
+    Switch,       ///< 0 for off, 1 for on
+    Hertz,        ///< a frequency in Hz
+    Quality,      ///< a filter's Q: its centre frequency over its width
+    Choice,       ///< one of its choices, by its place in their list
+    Milliseconds, ///< a time in ms
+    Ratio,        ///< a compressor's ratio, n to 1, up to infinity ("inf")
 };
 template <>
 struct EnumNames<ParameterUnit> {
     static constexpr auto kNames =
-        std::to_array<std::string_view>({"dB", "%", "switch", "Hz", "Q", "choice"});
+        std::to_array<std::string_view>({"dB", "%", "switch", "Hz", "Q", "choice", "ms", "ratio"});
 };
-static_assert(namesEnd(ParameterUnit::Choice));
+static_assert(namesEnd(ParameterUnit::Ratio));
 
 /// One parameter of a kind of effect: its name (as `ghostnote-cli` and the
 /// native format write it), its unit, its range and its default. A parameter's
@@ -65,9 +69,11 @@ struct EffectParameter {
     [[nodiscard]] bool allows(double value) const noexcept;
 
     /// Whether it may move gradually from one value to another during the
-    /// song (ADR-0342): any but a switch or a choice, which change at once.
+    /// song (ADR-0342): any but a switch, a choice or a ratio, which change
+    /// at once (a ratio may be infinity, which nothing glides to or from).
     [[nodiscard]] constexpr bool glides() const noexcept {
-        return unit != ParameterUnit::Switch && unit != ParameterUnit::Choice;
+        return unit != ParameterUnit::Switch && unit != ParameterUnit::Choice &&
+               unit != ParameterUnit::Ratio;
     }
 };
 
@@ -129,6 +135,41 @@ struct EqParameter {
     [[nodiscard]] static constexpr std::size_t of(std::size_t band, std::size_t field) noexcept {
         return kFirstBand + (band * kPerBand) + field;
     }
+};
+
+/// How a compressor works (ADR-0343): each character its own curve and
+/// timing, none sounding like another.
+enum class CompressorCharacter : std::uint8_t {
+    Clean, ///< the curve and the times as set, from the peaks
+    Glue,  ///< from the average level, a softer knee, a release that follows
+    Punch, ///< a harder knee and a slower attack that lets the hits through
+    Opto,  ///< a very soft knee, slow to grip, a release in two stages
+};
+template <>
+struct EnumNames<CompressorCharacter> {
+    static constexpr auto kNames =
+        std::to_array<std::string_view>({"clean", "glue", "punch", "opto"});
+};
+static_assert(namesEnd(CompressorCharacter::Opto));
+
+/// The compressor's parameters, by their place in its list (ADR-0343).
+struct CompressorParameter {
+    static constexpr std::size_t kThreshold = 0;    ///< dB, -60 to 0
+    static constexpr std::size_t kRatio = 1;        ///< 1 to infinity, a limiter
+    static constexpr std::size_t kAttack = 2;       ///< ms, 0 to 300
+    static constexpr std::size_t kRelease = 3;      ///< ms, 5 to 5000
+    static constexpr std::size_t kKnee = 4;         ///< dB, 0 (hard) to 24
+    static constexpr std::size_t kRange = 5;        ///< dB, 0 to 60: the most it takes off
+    static constexpr std::size_t kMix = 6;          ///< %, 0 (dry) to 100
+    static constexpr std::size_t kMakeup = 7;       ///< dB, -24 to 24
+    static constexpr std::size_t kAutoMakeup = 8;   ///< an estimate of the level taken off, added
+    static constexpr std::size_t kLink = 9;         ///< %, 0 (each side its own) to 100
+    static constexpr std::size_t kSidechainHp = 10; ///< Hz, 0 (none) to 1000: not heard below
+    static constexpr std::size_t kAutoRelease = 11; ///< %, how much the release follows the music
+    static constexpr std::size_t kCharacter = 12;   ///< a CompressorCharacter
+    static constexpr std::size_t kHold = 13;        ///< ms, 0 to 500, before it releases
+    static constexpr std::size_t kLookahead = 14;   ///< ms, 0 to 10; as much latency
+    static constexpr std::size_t kOversample = 15;  ///< at twice the rate; adds latency
 };
 
 /// The parameters of `kind`, in order.

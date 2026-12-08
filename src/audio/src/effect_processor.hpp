@@ -55,6 +55,15 @@ public:
     /// silent, as its values stand; none while bypassed.
     [[nodiscard]] std::int64_t tail() const noexcept;
 
+    /// Audio thread: the frames by which it delays the sound (a lookahead,
+    /// an oversampling filter), as its values stand; none when it does not
+    /// run.
+    [[nodiscard]] std::int64_t latency() const noexcept { return active() ? latencyFrames() : 0; }
+
+    /// Any thread: the most it took off the sound in the last block it ran,
+    /// in dB (ADR-0343); 0 for a kind that takes nothing off.
+    [[nodiscard]] virtual float gainReduction() const noexcept { return 0.0f; }
+
     /// Audio thread: runs it over `left` and `right` (empty for mono) in place.
     void run(std::span<float> left, std::span<float> right) noexcept;
 
@@ -93,6 +102,9 @@ protected:
     virtual void process(std::span<float> left, std::span<float> right) noexcept = 0;
     /// Audio thread: forgets the sound it holds, not its values.
     virtual void clear() noexcept = 0;
+    /// Audio thread: the frames by which it delays the sound, as its values
+    /// stand; none for most kinds.
+    [[nodiscard]] virtual std::int64_t latencyFrames() const noexcept { return 0; }
 
     /// For a kind's constructor: takes the values it was made with.
     void takeFirst() noexcept { take(taken_, true); }
@@ -131,6 +143,10 @@ static_assert(std::atomic<std::uint32_t>::is_always_lock_free);
 /// An equaliser (ADR-0341) of `effect`'s values at `sampleRate`.
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeEqualizer(const core::Effect& effect,
                                                              double sampleRate);
+
+/// A compressor (ADR-0343) of `effect`'s values at `sampleRate`.
+[[nodiscard]] std::unique_ptr<EffectProcessor> makeCompressor(const core::Effect& effect,
+                                                              double sampleRate);
 
 /// The index of the last frame of `left` or `right` that is not silent (not
 /// exactly 0), or none.

@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <numbers>
 #include <span>
@@ -450,10 +451,28 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         effect.values[EqP::kOutput] = -3.0;
         return effect;
     };
+    // A compressor in each character, looking ahead and oversampled, its
+    // values moved while playing (ADR-0343).
+    using CompP = ghostnote::core::CompressorParameter;
+    const auto compressor = [](double character, double threshold) {
+        Effect effect = Effect::of(EffectKind::Compressor);
+        effect.values[CompP::kThreshold] = threshold;
+        effect.values[CompP::kCharacter] = character;
+        effect.values[CompP::kAutoRelease] = 50.0;
+        effect.values[CompP::kHold] = 5.0;
+        effect.values[CompP::kSidechainHp] = 80.0;
+        effect.values[CompP::kLink] = 50.0;
+        effect.values[CompP::kLookahead] = 2.0;
+        effect.values[CompP::kOversample] = 1.0;
+        effect.values[CompP::kAutoMakeup] = 1.0;
+        effect.values[CompP::kMix] = 70.0;
+        return effect;
+    };
     Song song = builtinSong();
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
-        song.setEffects(ChainPlace::ofTrack(t), {utility(-1.0 - static_cast<double>(t), 120.0),
-                                                 utility(0.5, 80.0), eq(0.0)});
+        song.setEffects(ChainPlace::ofTrack(t),
+                        {utility(-1.0 - static_cast<double>(t), 120.0), utility(0.5, 80.0), eq(0.0),
+                         compressor(static_cast<double>(t % 4), -30.0)});
         song.track(t).setSends({.reverb = 0.5, .delay = 0.25});
     }
     song.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-6.0, 0.0)});
@@ -472,7 +491,7 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         }
     }
     master.changes.push_back({.measure = 2, .parameter = P::kMono, .value = 1.0});
-    song.setEffects(ChainPlace::ofBus(Bus::Master), {master});
+    song.setEffects(ChainPlace::ofBus(Bus::Master), {master, compressor(1.0, -20.0)});
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         std::vector<Effect> chain = song.effects(ChainPlace::ofTrack(t));
         chain[1].changes = {
@@ -493,6 +512,9 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
     chain[0].values[P::kGain] = -12.0;
     chain[1].bypassed = true;
     chain[2] = eq(25.0);
+    chain[3] = compressor(3.0, -40.0);
+    chain[3].values[CompP::kOversample] = 0.0;
+    chain[3].values[CompP::kRatio] = std::numeric_limits<double>::infinity();
     changed.setEffects(ChainPlace::ofTrack(0), chain);
     changed.track(1).setSends({.reverb = 1.0});
     REQUIRE(player.updateEffects(changed));

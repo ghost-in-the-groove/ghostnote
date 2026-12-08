@@ -99,7 +99,9 @@ bus's and the master's chains. With `--json`: `{"tracks": [{"track", "name",
 {"reverb", "delay"}}], "buses": {"reverb", "delay", "master"}}`, every value
 by name, a choice by its name; an eq's bands that are not at their defaults
 come under `"bands": [{"band", "shape", "frequency", "gain", "q", "slope",
-"bypass"}]` (in text, `band0 shape bell, frequency 300 Hz, ...`).
+"bypass"}]` (in text, `band0 shape bell, frequency 300 Hz, ...`). A
+compressor's ratio of infinity, a limiter's, is `inf` in the steps, the
+listings and `--json` (ADR-0343).
 
 `tune` reads a WAV file (PCM or float) or a FLAC file (channels mixed to mono), detects the
 pitch in windows half a window apart (ADR-0028) and reports the median of the

@@ -1,0 +1,113 @@
+# End-to-end cases of ghostnote-cli: the compressor (ADR-0343): its parameters
+# listed, a ratio of infinity and a character set by name, each edit one undo
+# step, the native format keeping them, and render-audio hearing it.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'compressor_kinds'
+run = 'effects'
+stdout = ['\ncompressor\n  threshold    -60 to 0 dB, -18\n  ratio        1 to inf, 4\n  attack       0 to 300 ms, 10\n',
+          '\n  character    clean, glue, punch, opto; clean\n',
+          '\n  lookahead    0 to 10 ms, 0\n  oversample   on or off, off\n']
+
+[[case]]
+name = 'compressor_kinds_json'
+run = '--json effects'
+json_has = [
+  '{"name":"ratio","unit":"ratio","min":1,"max":"inf","default":4}',
+  '{"name":"release","unit":"ms","min":5,"max":5000,"default":150}',
+  '{"name":"character","unit":"choice","min":0,"max":3,"default":"clean","choices":["clean","glue","punch","opto"]}',
+]
+
+# A limiter on a track: a ratio of infinity, no attack, no knee; each edit
+# one undo step.
+[[case]]
+name = 'compressor_edit'
+run = '--json edit --out {out}/cli-compressor.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 compressor" "effect-set 0 0 threshold -40" "effect-set 0 0 ratio inf" "effect-set 0 0 attack 0" "effect-set 0 0 knee 0"'
+json_has = '{"undo":{"count":5,"next":"Change effect"}}'
+makes = 'cli-compressor.ghost'
+
+# A limiter at -40 dB keeps the note's peak of 0.2 at 0.01.
+[[case]]
+name = 'compressor_render_limits'
+run = '--json render-audio {out}/cli-compressor.ghost --tail 0 --no-master'
+stdout = '"peak":0\.01,"rms":0\.002[0-9]*,'
+
+[[case]]
+name = 'compressor_more'
+run = '--json edit --out {out}/cli-compressor-more.ghost --in {out}/cli-compressor.ghost "effect-set 0 0 makeup 12" "effect-set 0 0 character punch" "effect-set 0 0 lookahead 3" "effect-set 0 0 oversample on" "effect-add master compressor" "effect-set master 0 character glue" "effect-set master 0 sidechain-hp 90"'
+json_has = '{"undo":{"count":7,"next":"Change effect"}}'
+makes = 'cli-compressor-more.ghost'
+
+# The native format keeps them, the ratio of infinity and the characters.
+[[case]]
+name = 'compressor_of_a_song'
+run = 'effects {out}/cli-compressor-more.ghost'
+stdout = ['^track 0 [^\n]*\n  0 compressor threshold -40 dB, ratio inf, attack 0 ms, knee 0 dB, makeup 12 dB, character punch, lookahead 3 ms, oversample on\n',
+          '\nmaster\n  0 compressor sidechain-hp 90 Hz, character glue\n$']
+
+[[case]]
+name = 'compressor_of_a_song_json'
+run = '--json effects {out}/cli-compressor-more.ghost'
+json_has = [
+  '{"kind":"compressor","bypassed":false,"values":{"threshold":-40,"ratio":"inf","attack":0,"release":150,"knee":0,"range":60,"mix":100,"makeup":12,"auto-makeup":0,"link":100,"sidechain-hp":0,"auto-release":0,"character":"punch","hold":0,"lookahead":3,"oversample":1}}',
+]
+
+# Made up by 12 dB after it, the limited note comes out at about 0.04.
+[[case]]
+name = 'compressor_render_more'
+run = '--json render-audio {out}/cli-compressor-more.ghost --tail 0 --no-master'
+stdout = '"peak":0\.04[0-9]*,'
+
+[[case]]
+name = 'compressor_undo'
+run = '--json edit --in {out}/cli-compressor.ghost "effect-set 0 0 ratio 2" "effect-set 0 0 character opto" undo'
+json_has = '{"undo":{"count":1,"next":"Change effect"},"redo":{"count":1,"next":"Change effect"}}'
+
+# Dry, it leaves the note as it was.
+[[case]]
+name = 'compressor_render_dry'
+run = '--json edit --out {out}/cli-compressor-dry.ghost --in {out}/cli-compressor.ghost "effect-set 0 0 mix 0"'
+makes = 'cli-compressor-dry.ghost'
+
+[[case]]
+name = 'compressor_render_dry_heard'
+run = '--json render-audio {out}/cli-compressor-dry.ghost --tail 0 --no-master'
+stdout = '"peak":0\.2,"rms":0\.011[0-9]*,'
+
+[[case]]
+name = 'compressor_step_bad_character'
+run = 'edit --in {out}/cli-compressor.ghost "effect-set 0 0 character warm"'
+exit = 2
+stderr = ['effect-set: not a character: warm', 'valid: clean, glue, punch, opto']
+
+[[case]]
+name = 'compressor_step_out_of_range'
+run = 'edit --in {out}/cli-compressor.ghost "effect-set 0 0 lookahead 20"'
+exit = 1
+stderr = "compressor's lookahead must be from 0 to 10"
+
+[[case]]
+name = 'compressor_step_low_ratio'
+run = 'edit --in {out}/cli-compressor.ghost "effect-set 0 0 ratio 0.5"'
+exit = 1
+stderr = "compressor's ratio must be from 1 to inf"
+
+# During the song (ADR-0342) a ratio changes at once, to infinity too, and a
+# threshold gradually; nothing glides to or from infinity.
+[[case]]
+name = 'compressor_changes'
+run = '--json edit --in {out}/cli-compressor.ghost --out {out}/cli-compressor-changes.ghost "effect-change 0 0 ratio 0 2" "effect-change 0 0 ratio 0 inf at 1/2" "effect-change 0 0 threshold 0 -20 gradual"'
+json_has = '{"undo":{"count":3,"next":"Change effect changes"}}'
+makes = 'cli-compressor-changes.ghost'
+
+[[case]]
+name = 'compressor_changes_listed'
+run = '--json effects {out}/cli-compressor-changes.ghost'
+json_has = '{"changes":[{"measure":0,"parameter":"threshold","value":-20,"gradual":true},{"measure":0,"parameter":"ratio","value":2,"gradual":false},{"measure":0,"offset":"1/2","parameter":"ratio","value":"inf","gradual":false}]}'
+
+[[case]]
+name = 'compressor_change_ratio_gradual'
+run = 'edit --in {out}/cli-compressor.ghost "effect-change 0 0 ratio 0 8 gradual"'
+exit = 1
+stderr = "compressor's ratio changes at once, not gradually"

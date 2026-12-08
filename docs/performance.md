@@ -1336,3 +1336,55 @@ gradually every half second, so every grid block designs and glides all 24.
   (0.96 MB for that song), and each chain copies its lanes when it is made,
   so the player and the render hold them once more, never allocating on the
   audio thread.
+
+### The compressor
+
+**2026-12-08, the compressor (ADR-0343).** Reference machine, `release`
+preset, under load from other work: the player's, the render's and the
+mixing effects' rows and the "compressor benchmarks" in turns, three rounds,
+60 samples each; the median and the lowest of the rounds' means. The noise
+the compressor hears peaks at -6 dBFS against a threshold of -18 dB, so it
+compresses all the time; the song's compressors are at -30 dB, each track's
+in another character, on top of the utilities, sends and buses of "Mixing
+effects" above.
+
+| Benchmark | Median | Lowest |
+|---|---|---|
+| 1 s of a compressor over stereo noise, compressing throughout | 1.33 ms | 1.30 ms |
+| the same, glue, its side chain high-passed | 1.97 ms | 1.53 ms |
+| the same, its sides half linked, its release following the music | 2.16 ms | 2.14 ms |
+| the same, looking ahead 5 ms, oversampled 2x | 5.19 ms | 5.06 ms |
+| 1 s of a compressor over stereo frames below its threshold | 295 µs | 289 µs |
+| 1 s of the large song playing, the utilities, sends and buses | 12.22 ms | 11.74 ms |
+| the same with a compressor on each of its 20 tracks, its buses and its master | 36.29 ms | 33.07 ms |
+| render 10 s of the large song, the utilities, sends and buses, on every core | 24.92 ms | 23.56 ms |
+| the same with the compressors | 63.86 ms | 62.34 ms |
+
+- **A compressor costs about 1.3 ms per second of stereo frames while it
+  compresses** (0.13 % of a core, about the usual six-band equaliser), 0.3 ms
+  while the sound stays below its knee, when it works out no logarithm and no
+  gain. On the large song, 23 compressors add 24 ms a second of playing (2.4 %
+  of a core) and 39 ms per 10 s of the render on every core.
+- **Its own log2 and exp2, its state in locals.** The first build called
+  `std::log2` and `std::exp2` every frame and kept its state in its members,
+  which MSVC read again after every store to the frames: 2.88 ms a second,
+  1.08 ms below the threshold, 67 ms for the song. With the state in locals
+  for the length of a block and the sides' paths made at compile time: 1.86,
+  0.39 and 49 ms. With a log2 from the exponent and a short series on the
+  mantissa, and an exp2 from a power of two and a short series, each within
+  1e-7 dB: 1.33, 0.30 and 36 ms.
+- **What the options cost**: the side chain's high-pass and the average
+  level a few tenths of a millisecond; two sides apart twice the detector,
+  the logarithm and the gain (each side its own); 2x oversampling four
+  times as much, two half-band filters of 32 products on each side and the
+  detector at twice the rate, which is why it waits until asked.
+- **A compressor that changes nothing costs nothing**: dry, at a ratio of 1
+  or a range of 0 without makeup, it is skipped (a test checks the frames bit
+  for bit); asleep on silence once its release has let go, as every effect
+  does (ADR-0340).
+- **Memory.** A compressor holds 16 values in the song (128 bytes, writing
+  only those off their defaults to song.json). In the player its processor
+  is about 2.2 KiB (the oversampling's histories, its detectors and filters,
+  the 576-byte crossfade of every effect) and two delay lines for the longest
+  lookahead at twice the rate, 7.7 KiB at 48 kHz, allocated when the chain is
+  built, never on the audio thread.

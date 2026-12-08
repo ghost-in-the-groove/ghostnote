@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <format>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -123,6 +124,64 @@ static_assert(kEqualizer[EqP::of(23, EqP::kFrequency)].name == "band23-frequency
 static_assert(kEqualizer[EqP::of(0, EqP::kShape)].name == "band0-shape");
 static_assert(kEqualizer[EqP::kOutput].name == "output");
 
+// The compressor (ADR-0343).
+using CompP = CompressorParameter;
+constexpr auto kCompressor = std::to_array<EffectParameter>({
+    {.name = "threshold",
+     .unit = ParameterUnit::Decibels,
+     .min = -60.0,
+     .max = 0.0,
+     .initial = -18.0},
+    {.name = "ratio",
+     .unit = ParameterUnit::Ratio,
+     .min = 1.0,
+     .max = std::numeric_limits<double>::infinity(),
+     .initial = 4.0},
+    {.name = "attack",
+     .unit = ParameterUnit::Milliseconds,
+     .min = 0.0,
+     .max = 300.0,
+     .initial = 10.0},
+    {.name = "release",
+     .unit = ParameterUnit::Milliseconds,
+     .min = 5.0,
+     .max = 5000.0,
+     .initial = 150.0},
+    {.name = "knee", .unit = ParameterUnit::Decibels, .min = 0.0, .max = 24.0, .initial = 6.0},
+    {.name = "range", .unit = ParameterUnit::Decibels, .min = 0.0, .max = 60.0, .initial = 60.0},
+    {.name = "mix", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 100.0},
+    {.name = "makeup", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0},
+    {.name = "auto-makeup", .unit = ParameterUnit::Switch},
+    {.name = "link", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 100.0},
+    {.name = "sidechain-hp", .unit = ParameterUnit::Hertz, .min = 0.0, .max = 1000.0},
+    {.name = "auto-release", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0},
+    {.name = "character",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(EnumNames<CompressorCharacter>::kNames.size() - 1),
+     .choices = EnumNames<CompressorCharacter>::kNames},
+    {.name = "hold", .unit = ParameterUnit::Milliseconds, .min = 0.0, .max = 500.0},
+    {.name = "lookahead", .unit = ParameterUnit::Milliseconds, .min = 0.0, .max = 10.0},
+    {.name = "oversample", .unit = ParameterUnit::Switch},
+});
+static_assert(kCompressor[CompP::kThreshold].name == "threshold");
+static_assert(kCompressor[CompP::kRatio].name == "ratio");
+static_assert(kCompressor[CompP::kAttack].name == "attack");
+static_assert(kCompressor[CompP::kRelease].name == "release");
+static_assert(kCompressor[CompP::kKnee].name == "knee");
+static_assert(kCompressor[CompP::kRange].name == "range");
+static_assert(kCompressor[CompP::kMix].name == "mix");
+static_assert(kCompressor[CompP::kMakeup].name == "makeup");
+static_assert(kCompressor[CompP::kAutoMakeup].name == "auto-makeup");
+static_assert(kCompressor[CompP::kLink].name == "link");
+static_assert(kCompressor[CompP::kSidechainHp].name == "sidechain-hp");
+static_assert(kCompressor[CompP::kAutoRelease].name == "auto-release");
+static_assert(kCompressor[CompP::kCharacter].name == "character");
+static_assert(kCompressor[CompP::kHold].name == "hold");
+static_assert(kCompressor[CompP::kLookahead].name == "lookahead");
+static_assert(kCompressor[CompP::kOversample].name == "oversample");
+static_assert(kCompressor.size() == CompP::kOversample + 1);
+
 // The equaliser `index` of `chain`, which must be one.
 void checkEqualizer(std::span<const Effect> chain, std::size_t index);
 
@@ -199,6 +258,8 @@ std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept {
         return kUtility;
     case EffectKind::Equalizer:
         return kEqualizer;
+    case EffectKind::Compressor:
+        return kCompressor;
     }
     return {};
 }
@@ -336,6 +397,15 @@ bool changesSound(const Effect& effect) noexcept {
             }
         }
         return false;
+    }
+    case EffectKind::Compressor: {
+        // Dry, it is not heard; at a ratio of 1 or a range of 0 it takes
+        // nothing off, and then only its makeup changes the level.
+        const std::span<const double> v = effect.values;
+        if (v[CompP::kMix] == 0.0) {
+            return false;
+        }
+        return (v[CompP::kRatio] > 1.0 && v[CompP::kRange] > 0.0) || v[CompP::kMakeup] != 0.0;
     }
     }
     return true;

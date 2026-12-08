@@ -10,6 +10,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <limits>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -188,6 +189,51 @@ TEST_CASE("native effects: an eq's choice this Ghostnote does not know is left a
     CHECK(high.error().message == "tracks[0].effects[0].band3-frequency: 5 is outside 10..22000");
 }
 
+TEST_CASE("native effects: a compressor survives a round trip, a ratio of infinity as \"inf\"",
+          "[io][native][effects][compressor]") {
+    using CompP = core::CompressorParameter;
+    core::Song song = oneTrack();
+    Effect squeeze = Effect::of(EffectKind::Compressor);
+    squeeze.values[CompP::kThreshold] = -24.0;
+    squeeze.values[CompP::kRatio] = std::numeric_limits<double>::infinity();
+    squeeze.values[CompP::kAttack] = 0.5;
+    squeeze.values[CompP::kCharacter] = 3.0; // opto
+    squeeze.values[CompP::kAutoMakeup] = 1.0;
+    squeeze.values[CompP::kLookahead] = 2.0;
+    Effect glue = Effect::of(EffectKind::Compressor);
+    glue.values[CompP::kRatio] = 2.0;
+    glue.values[CompP::kCharacter] = 1.0;
+    glue.values[CompP::kSidechainHp] = 90.0;
+    song.setEffects(ChainPlace::ofTrack(0), {squeeze});
+    song.setEffects(ChainPlace::ofBus(Bus::Master), {glue});
+
+    const std::string json = songToJson(song);
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == song);
+    CHECK(
+        json.find(
+            R"("effects":[{"kind":"compressor","threshold":-24,"ratio":"inf","attack":0.5,"auto-makeup":1,"character":"opto","lookahead":2}])") !=
+        std::string::npos);
+    CHECK(
+        json.find(
+            R"("master":[{"kind":"compressor","ratio":2,"sidechain-hp":90,"character":"glue"}])") !=
+        std::string::npos);
+
+    // Only a ratio, whose top is infinity, takes "inf"; any other word fails.
+    const auto word =
+        songFromJson(withEffects(R"("effects":[{"kind":"compressor","threshold":"inf"}],)"));
+    REQUIRE_FALSE(word.has_value());
+    CHECK(word.error().message == "tracks[0].effects[0].threshold: expected a number");
+    const auto other =
+        songFromJson(withEffects(R"("effects":[{"kind":"compressor","ratio":"max"}],)"));
+    REQUIRE_FALSE(other.has_value());
+    CHECK(other.error().message == R"(tracks[0].effects[0].ratio: expected a number or "inf")");
+    const auto low = songFromJson(withEffects(R"("effects":[{"kind":"compressor","ratio":0.5}],)"));
+    REQUIRE_FALSE(low.has_value());
+    CHECK(low.error().message == "tracks[0].effects[0].ratio: 0.5 is outside 1..inf");
+}
+
 TEST_CASE("native effects: an effect's changes survive a round trip, choices by name",
           "[io][native][effects][changes]") {
     using core::EffectChange;
@@ -265,4 +311,28 @@ TEST_CASE("native effects: a change out of range fails where it is",
             R"([{"measure":0,"parameter":"gain","value":1},{"measure":0,"parameter":"gain","value":2}])")
             .find("two changes") != std::string::npos);
     CHECK(failure(R"({"measure":0})") == "tracks[0].effects[0].changes: expected an array");
+}
+
+TEST_CASE("native effects: a compressor's change to a ratio of infinity is written \"inf\"",
+          "[io][native][effects][compressor][changes]") {
+    using CompP = core::CompressorParameter;
+    core::Song song = oneTrack();
+    song.appendMeasures(1);
+    Effect squeeze = Effect::of(EffectKind::Compressor);
+    squeeze.changes = {{.measure = 1,
+                        .parameter = CompP::kRatio,
+                        .value = std::numeric_limits<double>::infinity()}};
+    song.setEffects(ChainPlace::ofTrack(0), {squeeze});
+    const std::string json = songToJson(song);
+    CHECK(json.find(R"("changes":[{"measure":1,"parameter":"ratio","value":"inf"}])") !=
+          std::string::npos);
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == song);
+    // Only a ratio's change takes "inf".
+    const auto word = songFromJson(withEffects(
+        R"("effects":[{"kind":"compressor","changes":[{"measure":0,"parameter":"threshold","value":"inf"}]}],)"));
+    REQUIRE_FALSE(word.has_value());
+    CHECK(word.error().message ==
+          R"(tracks[0].effects[0].changes[0]: expected a number as "value")");
 }

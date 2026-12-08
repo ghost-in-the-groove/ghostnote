@@ -252,6 +252,8 @@ std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, doubl
         return std::make_unique<Utility>(effect);
     case core::EffectKind::Equalizer:
         return makeEqualizer(effect, sampleRate);
+    case core::EffectKind::Compressor:
+        return makeCompressor(effect, sampleRate);
     }
     return std::make_unique<Utility>(core::Effect::of(core::EffectKind::Utility));
 }
@@ -344,6 +346,18 @@ bool EffectChain::update(std::span<const core::Effect> effects) noexcept {
         effects_[e]->set(effects[e]);
     }
     return true;
+}
+
+std::int64_t EffectChain::latency() const noexcept {
+    std::int64_t frames = 0;
+    for (const std::unique_ptr<detail::EffectProcessor>& effect : effects_) {
+        frames += effect->latency();
+    }
+    return frames;
+}
+
+float EffectChain::gainReduction(std::size_t effect) const noexcept {
+    return effect < effects_.size() ? effects_[effect]->gainReduction() : 0.0f;
 }
 
 void EffectChain::sleep() noexcept {

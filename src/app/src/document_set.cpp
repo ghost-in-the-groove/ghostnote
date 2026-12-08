@@ -200,6 +200,14 @@ void DocumentSet::close(int index) {
     }
     const auto at = static_cast<std::size_t>(index);
     ScoreDocument* closing = entries_[at].document;
+    if (closing == prompting_) {
+        prompting_.clear();
+        promptingQuit_ = false;
+    }
+    if (closing == awaitingPath_) {
+        awaitingPath_.clear();
+        awaitingPathQuit_ = false;
+    }
     if (entries_.size() == 1) {
         add(); // the empty song left in its place
     }
@@ -223,6 +231,91 @@ void DocumentSet::close(int index) {
     // It goes once the views have let go of it; its jobs end first.
     closing->disconnect(this);
     closing->deleteLater();
+}
+
+void DocumentSet::requestClose(int index) {
+    if (index < 0 || index >= count()) {
+        return;
+    }
+    setCurrentIndex(index);
+    proceedClose(entries_[static_cast<std::size_t>(index)], false);
+}
+
+void DocumentSet::requestCloseAll() {
+    const int index = nextUnsaved();
+    if (index < 0) {
+        emit readyToQuit();
+        return;
+    }
+    setCurrentIndex(index);
+    proceedClose(entries_[static_cast<std::size_t>(index)], true);
+}
+
+void DocumentSet::saveClosing() {
+    ScoreDocument* const doc = prompting_.data();
+    const bool quitAfter = promptingQuit_;
+    prompting_.clear();
+    promptingQuit_ = false;
+    const int index = indexOf(doc);
+    if (doc == nullptr || index < 0) {
+        return;
+    }
+    Entry& entry = entries_[static_cast<std::size_t>(index)];
+    if (doc->savesInPlace()) {
+        entry.closeAfterSave = true;
+        entry.quitAfterClose = entry.quitAfterClose || quitAfter;
+        doc->save(doc->source());
+        return;
+    }
+    awaitingPath_ = doc;
+    awaitingPathQuit_ = quitAfter;
+    emit savePathRequested(doc);
+}
+
+void DocumentSet::discardClosing() {
+    ScoreDocument* const doc = prompting_.data();
+    const bool quitAfter = promptingQuit_;
+    prompting_.clear();
+    promptingQuit_ = false;
+    const int index = indexOf(doc);
+    if (doc == nullptr || index < 0) {
+        return;
+    }
+    close(index);
+    if (quitAfter) {
+        requestCloseAll();
+    }
+}
+
+void DocumentSet::cancelClosing() {
+    prompting_.clear();
+    promptingQuit_ = false;
+}
+
+void DocumentSet::saveTo(ScoreDocument* document, const QUrl& file) {
+    const int index = indexOf(document);
+    if (document == nullptr || index < 0) {
+        if (document == awaitingPath_) {
+            awaitingPath_.clear();
+            awaitingPathQuit_ = false;
+        }
+        return;
+    }
+    if (document == awaitingPath_) {
+        Entry& entry = entries_[static_cast<std::size_t>(index)];
+        entry.closeAfterSave = true;
+        entry.quitAfterClose = entry.quitAfterClose || awaitingPathQuit_;
+        awaitingPath_.clear();
+        awaitingPathQuit_ = false;
+    }
+    document->save(file);
+}
+
+void DocumentSet::cancelSavePath(ScoreDocument* document) {
+    if (document == awaitingPath_) {
+        awaitingPath_.clear();
+        awaitingPathQuit_ = false;
+    }
 }
 
 void DocumentSet::showNext() {
@@ -272,6 +365,8 @@ ScoreDocument* DocumentSet::add() {
     };
     connect(document, &ScoreDocument::historyChanged, this, savedChanged);
     connect(document, &ScoreDocument::savingChanged, this, savedChanged);
+    connect(document, &ScoreDocument::saveFinished, this,
+            [this, document](const QUrl&, bool saved) { onSaveFinished(document, saved); });
     // What one song copies, the others can paste.
     connect(document, &ScoreDocument::clipboardChanged, this, [this, document] {
         if (relaying_) {
@@ -334,6 +429,47 @@ void DocumentSet::statusChanged(ScoreDocument* document) {
                         : tr("%1: %2").arg(QFileInfo(opening.toLocalFile()).fileName(),
                                            document->errorMessage()));
     close(row);
+}
+
+void DocumentSet::proceedClose(Entry& entry, bool quitAfter) {
+    ScoreDocument* const document = entry.document;
+    if (document->saving()) {
+        entry.closeAfterSave = true;
+        entry.quitAfterClose = entry.quitAfterClose || quitAfter;
+        return;
+    }
+    const int index = indexOf(document);
+    if (!document->modified()) {
+        close(index);
+        if (quitAfter) {
+            requestCloseAll();
+        }
+        return;
+    }
+    setCurrentIndex(index);
+    prompting_ = document;
+    promptingQuit_ = quitAfter;
+    emit promptUnsaved(document);
+}
+
+void DocumentSet::onSaveFinished(ScoreDocument* document, bool saved) {
+    const int index = indexOf(document);
+    if (index < 0) {
+        return;
+    }
+    Entry& entry = entries_[static_cast<std::size_t>(index)];
+    if (!saved) {
+        entry.closeAfterSave = false;
+        entry.quitAfterClose = false;
+        return;
+    }
+    if (document->saving() || !entry.closeAfterSave) {
+        return;
+    }
+    const bool quitAfter = entry.quitAfterClose;
+    entry.closeAfterSave = false;
+    entry.quitAfterClose = false;
+    proceedClose(entry, quitAfter);
 }
 
 void DocumentSet::updateUnsaved() {

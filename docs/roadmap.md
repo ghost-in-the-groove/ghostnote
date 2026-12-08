@@ -862,7 +862,7 @@ limits.
   - [ ] The selection's played starts and velocities made more human, by an
         amount, as one undo step; given back to their notation by the command
         that already does it
-  - [ ] The selection's velocities scaled, offset or drawn as a line in the
+  - [x] The selection's velocities scaled, offset or drawn as a line in the
         dynamics lane
 
 ## Milestone 6 - Practice tools

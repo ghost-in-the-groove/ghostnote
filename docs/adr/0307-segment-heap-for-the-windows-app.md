@@ -13,7 +13,7 @@ The Windows CI reproduction and allocator controls are recorded in
 ## Decision
 
 The MSVC build of the desktop app embeds a manifest requesting the Windows
-segment heap. Windows supports this setting starting with Windows 10 version
+segment heap alongside Qt's normal application manifest. Windows supports this setting starting with Windows 10 version
 2004. Earlier supported releases use their default heap (ADR-0296).
 [Microsoft application manifests](https://learn.microsoft.com/en-us/windows/win32/sbscs/application-manifests#heaptype)
 
@@ -22,4 +22,5 @@ segment heap. Windows supports this setting starting with Windows 10 version
 The loader chooses the heap at process startup. Closing a document does not
 have to walk or trim the process heap. The app builds and ships the manifest
 with its executable. On Windows, `app.windows_heap_manifest` checks the
-embedded resource in the built executable.
+heap setting and Qt's long-path and compatibility settings in the built
+executable.

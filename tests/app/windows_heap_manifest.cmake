@@ -10,3 +10,9 @@ set(heap_element "<([A-Za-z0-9_.-]+:)?heapType([ \t\r\n]+[^>]*)?>[ \t\r\n]*Segme
 if(NOT contents MATCHES "${heap_element}")
   message(FATAL_ERROR "The desktop executable does not request the Windows segment heap.\n${contents}")
 endif()
+
+# Qt's default manifest supports long paths and declares Windows 10 compatibility.
+set(long_paths "<([A-Za-z0-9_.-]+:)?longPathAware([ \t\r\n]+[^>]*)?>[ \t\r\n]*true[ \t\r\n]*</([A-Za-z0-9_.-]+:)?longPathAware>")
+if(NOT contents MATCHES "${long_paths}" OR NOT contents MATCHES "8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a")
+  message(FATAL_ERROR "The desktop executable lost Qt's default manifest settings.\n${contents}")
+endif()

@@ -221,8 +221,8 @@ if(WIN32)
   configure_file(ghostnote.rc.in "${CMAKE_CURRENT_BINARY_DIR}/ghostnote.rc" @ONLY)
   target_sources(ghostnote PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/ghostnote.rc")
   if(MSVC)
-    # Let the Windows loader select the segment heap (ADR-0307).
-    target_sources(ghostnote PRIVATE ghostnote.manifest)
+    # Merge the heap setting after Qt has added its default manifest (ADR-0307).
+    cmake_language(DEFER CALL target_sources ghostnote PRIVATE ghostnote.manifest)
   endif()
   set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/ghostnote.rc" PROPERTIES
     OBJECT_DEPENDS "${_ghostnote_icon_ico}")

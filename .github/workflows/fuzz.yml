@@ -10,7 +10,8 @@ on:
       - src/core/**
       - src/audio/**
       - src/io/**
-      - tests/**
+      - tests/fuzz/**
+      - tests/**/CMakeLists.txt
       - cmake/**
       - CMakeLists.txt
       - CMakePresets.json

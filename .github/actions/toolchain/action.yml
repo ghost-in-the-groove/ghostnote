@@ -44,10 +44,19 @@ runs:
     # (Microsoft's among them) hold nothing these packages need, and one that
     # does not answer fails apt-get update, as packages.microsoft.com did with
     # a 403 on 2026-11-27.
+    #
+    # A mirror that stalls must not hold the job. The image's mirror list
+    # falls back to archive.ubuntu.com, but only once a request has waited 30
+    # seconds without data: on 2026-12-08 a stalling regional mirror turned the
+    # one-minute install into thirty (6.9 MB in 29 min 45 s), in two runs of
+    # eight. Ten seconds still lets a slow mirror send, and holds for every
+    # later apt-get in the job too (valgrind, clang).
     - name: Linux packages
       if: runner.os == 'Linux'
       shell: bash
       run: |
+        printf 'Acquire::http::Timeout "10";\nAcquire::https::Timeout "10";\n' |
+          sudo tee /etc/apt/apt.conf.d/99ghostnote-timeouts > /dev/null
         sudo rm -f /var/lib/man-db/auto-update
         for list in /etc/apt/sources.list.d/*; do
           [ -f "$list" ] || continue

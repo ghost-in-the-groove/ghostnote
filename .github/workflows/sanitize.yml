@@ -18,6 +18,7 @@ on:
       - src/update/**
       - src/cli/**
       - tests/**
+      - "!tests/app/**"
       - cmake/**
       - CMakeLists.txt
       - CMakePresets.json

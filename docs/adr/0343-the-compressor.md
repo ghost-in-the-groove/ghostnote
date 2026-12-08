@@ -201,7 +201,11 @@ hears them (a limiter at -40 dB keeps a note's peak of 0.2 at 0.01).
     within 2.4e-6 of itself; lookahead's delay is its frames exactly;
   - its output is the same whatever the blocks (1, 37, 512 frames or all at
     once), every character with every option on, sleeping and waking.
-- **Costs** are in `docs/performance.md` ("Mixing effects", the compressor).
+- **Costs** (`docs/performance.md`, "Mixing effects", the compressor): 1.3
+  ms per second of stereo frames while it compresses (0.13 % of a core), 0.3
+  ms below its knee, 5.2 ms oversampled; a compressor on each of the large
+  song's 20 tracks, its buses and its master add 24 ms a second of playing
+  (2.4 % of a core).
 - A compressor holds a 16-value effect (128 bytes) in the model; its
   processor in the player, with its delay lines, about 9.5 KB at 48 kHz.
 - The `effects` listing grew by the compressor's 16 lines

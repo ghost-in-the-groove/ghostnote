@@ -153,6 +153,43 @@ bool voiceFillsToBarline(const core::Song& song, const core::Staff& staffObj,
 
 } // namespace
 
+int scaledVelocity(int current, double factor) noexcept {
+    if (!std::isfinite(factor)) {
+        return core::clampVelocity(current);
+    }
+    const double product = std::clamp(static_cast<double>(current) * factor, 0.0,
+                                      static_cast<double>(core::kMidiMax + 1));
+    return core::clampVelocity(static_cast<int>(std::lround(product)));
+}
+
+int offsetVelocity(int current, int delta) noexcept {
+    const long long sum = static_cast<long long>(current) + static_cast<long long>(delta);
+    return static_cast<int>(std::clamp(sum, 1LL, static_cast<long long>(core::kMidiMax)));
+}
+
+int lineVelocityAt(double x, double x0, int v0, double x1, int v1) noexcept {
+    const int sv0 = core::clampVelocity(v0);
+    const int sv1 = core::clampVelocity(v1);
+    const double dx = x1 - x0;
+    if (!std::isfinite(x) || !std::isfinite(x0) || !std::isfinite(x1) || std::abs(dx) < 1e-6) {
+        return sv1;
+    }
+    const double t = std::clamp((x - x0) / dx, 0.0, 1.0);
+    const double interp = static_cast<double>(sv0) + t * static_cast<double>(sv1 - sv0);
+    return core::clampVelocity(static_cast<int>(std::lround(interp)));
+}
+
+bool lineAffectsStalk(const VelocityStalk& stalk, const VelocityLineDraft& draft,
+                      bool selectedOnly) noexcept {
+    if (stalk.grace != 0 || (selectedOnly && !stalk.selected)) {
+        return false;
+    }
+    const double sx = static_cast<double>(stalk.x);
+    const double minX = std::min(draft.x0, draft.x1);
+    const double maxX = std::max(draft.x0, draft.x1);
+    return sx >= minX && sx <= maxX;
+}
+
 core::Dynamic nearestDynamic(int velocity) noexcept {
     const int clamped = core::clampVelocity(velocity);
     core::Dynamic best = core::Dynamic::PPP;

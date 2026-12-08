@@ -91,7 +91,6 @@ Rectangle {
     }
 
     color: Theme.bar
-    clip: true
     onOpenedChanged: wake()
     onQuietChanged: if (!quiet) unheard = false
     Component.onCompleted: wake()
@@ -280,7 +279,28 @@ Rectangle {
                             }
                             ShapePath {
                                 strokeColor: Theme.success
-                                strokeWidth: (root.inTune ? 9 : 5) * root.grow
+                                strokeWidth: 5 * root.grow
+                                fillColor: "transparent"
+                                capStyle: ShapePath.RoundCap
+
+                                PathAngleArc {
+                                    centerX: gauge.width / 2
+                                    centerY: gauge.centerY
+                                    radiusX: gauge.radius
+                                    radiusY: gauge.radius
+                                    startAngle: -90 - tuner.inTuneCents * gauge.degreesPerCent
+                                    sweepAngle: 2 * tuner.inTuneCents * gauge.degreesPerCent
+                                }
+                            }
+                        }
+                        Shape {
+                            anchors.fill: parent
+                            visible: root.inTune
+                            preferredRendererType: Shape.CurveRenderer
+
+                            ShapePath {
+                                strokeColor: Theme.success
+                                strokeWidth: 9 * root.grow
                                 fillColor: "transparent"
                                 capStyle: ShapePath.RoundCap
 
@@ -355,6 +375,7 @@ Rectangle {
                             id: noteName
 
                             text: root.shownName
+                            textFormat: Text.PlainText
                             font.pixelSize: root.sized(Theme.tunerNote)
                             font.weight: Font.Bold
                             color: root.inTune ? Theme.successInk : Theme.ink
@@ -370,6 +391,7 @@ Rectangle {
 
                             y: noteName.baselineOffset - noteOctave.baselineOffset
                             text: root.shownOctave
+                            textFormat: Text.PlainText
                             font.pixelSize: root.sized(Theme.tunerOctave)
                             font.weight: Font.DemiBold
                             color: Theme.inkSoft
@@ -505,8 +527,10 @@ Rectangle {
                                 Layout.alignment: Qt.AlignBaseline
                                 horizontalAlignment: Text.AlignRight
                                 text: root.signedCents(root.offset)
+                                textFormat: Text.PlainText
                                 font.pixelSize: root.sized(Theme.tunerCents)
                                 font.weight: Font.DemiBold
+                                font.preferShaping: false
                                 font.features: {
                                     "tnum": 1
                                 }
@@ -555,7 +579,9 @@ Rectangle {
                                   ? qsTr("Heard %1%2 · %3 Hz").arg(tuner.noteName).arg(tuner.octave)
                                     .arg(root.decimal(tuner.frequency))
                                   : qsTr("%1 Hz").arg(root.decimal(tuner.frequency))
+                            textFormat: Text.PlainText
                             font.pixelSize: Theme.fontSmall
+                            font.preferShaping: false
                             color: Theme.inkSoft
                         }
                     }
@@ -646,7 +672,7 @@ Rectangle {
                             radius: strings.size / 2
                             color: tuned ? Theme.successWash : current ? Theme.accentWash : "transparent"
                             border.color: tuned ? Theme.success : current ? Theme.accentInk : Theme.gauge
-                            border.width: current ? 1.5 : 1
+                            border.width: current ? 2 : 1
 
                             Label {
                                 anchors.centerIn: parent

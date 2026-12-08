@@ -8,8 +8,11 @@
 #include "import_budget.hpp"
 #include "key_index.hpp"
 #include "midi_shared.hpp"
+#include "mix_settling.hpp"
 #include "parallel.hpp"
 #include "smf.hpp"
+#include "song_invariants.hpp"
+#include "utf8.hpp"
 #include "warnings.hpp"
 
 #include <algorithm>
@@ -25,6 +28,7 @@
 #include <map>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string_view>
 #include <system_error>
 #include <tuple>
@@ -153,27 +157,27 @@ void readMeta(const MidiEvent& event, Gathered& out, std::string& trackName,
     switch (event.type) {
     case detail::kMetaTrackName:
         if (trackName.empty()) {
-            trackName = p;
+            trackName = detail::sanitizeUtf8(p);
         }
         break;
     case detail::kMetaInstrumentName:
         if (instrumentName.empty()) {
-            instrumentName = p;
+            instrumentName = detail::sanitizeUtf8(p);
         }
         break;
     case detail::kMetaCopyright:
         if (out.copyright.empty()) {
-            out.copyright = p;
+            out.copyright = detail::sanitizeUtf8(p);
         }
         break;
     case detail::kMetaLyric:
-        lyrics.push_back({event.tick, p});
+        lyrics.push_back({event.tick, detail::sanitizeUtf8(p)});
         break;
     case detail::kMetaText:
-        texts.push_back({event.tick, p});
+        texts.push_back({event.tick, detail::sanitizeUtf8(p)});
         break;
     case detail::kMetaMarker:
-        out.markers.push_back({event.tick, p});
+        out.markers.push_back({event.tick, detail::sanitizeUtf8(p)});
         break;
     case detail::kMetaTempo:
         if (p.size() >= 3) {
@@ -493,10 +497,8 @@ void readStrings(std::vector<Source>& sources, std::size_t first,
 
     std::vector<std::pair<std::span<const std::size_t>, Strung>> guitars;
     if (!named.empty()) {
-        // A channel for each string of the tuning with the most.
-        const auto strings = std::ranges::max(named, {}, [](const Timed<NamedTuning>& tuning) {
-                                 return tuning.value.tuning.stringCount();
-                             }).value.tuning.stringCount();
+        // A channel for each string of the track's starting tuning.
+        const int strings = named.front().value.tuning.stringCount();
         if (runs.size() == 1 && std::ssize(runs.front()) <= strings) {
             guitars.emplace_back(runs.front(), Strung{.tuning = named.front().value.tuning});
         }
@@ -705,6 +707,7 @@ Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter&
             }
             return named.has_value();
         });
+        std::ranges::stable_sort(tunings, {}, &Timed<NamedTuning>::tick);
         readStrings(out.sources, firstSource, tunings, file.division);
         budget.checkTracks(out.sources.size());
         // The first track of a format 1 file without channel events is the
@@ -1220,7 +1223,11 @@ public:
             measure.cell() * Fraction(static_cast<std::int64_t>(cell - measure.firstCell));
         const int s = subdivisions_[cell];
         const double unitTicks = measure.cell().toDouble() * ticksPerWhole_ / s;
-        const auto k = std::clamp<std::int64_t>(std::llround(offset / unitTicks), 0, s);
+        const std::int64_t k =
+            std::isfinite(offset) && std::isfinite(unitTicks) && unitTicks > 0.0
+                ? static_cast<std::int64_t>(
+                      std::llround(std::clamp(offset / unitTicks, 0.0, static_cast<double>(s))))
+                : 0;
         return cellStart + measure.cell() * Fraction(k, s);
     }
 
@@ -1860,17 +1867,12 @@ core::Track trackFor(const Source& source) {
 }
 
 // A source's volume, pan and program set after its first note, where they
-// happen in the measures of `track`, the track made of it (ADR-0191,
-// ADR-0208): of several at one place the last counts, and one that leaves the
-// value as it was is no change. Past the song's end, they change nothing. A
-// drum track's programs are dropped.
-std::vector<core::MixChange> mixChangesOf(const Source& source, const core::Track& track,
-                                          const std::vector<MeasureInfo>& measures, int division,
-                                          Warnings& warnings) {
+// happen in the measures (ADR-0191, ADR-0208), in the order sent: core settles
+// them (detail::settleMix()). Before the first measure they change nothing.
+std::vector<core::MixChange> mixChangesOf(const Source& source,
+                                          const std::vector<MeasureInfo>& measures, int division) {
     std::vector<core::MixChange> changes;
-    std::array<double, 3> now{track.mix().volume, track.mix().pan,
-                              static_cast<double>(track.instrument().midiProgram)};
-    const bool drums = track.instrument().kind == core::InstrumentKind::Percussion;
+    changes.reserve(source.mix.size());
     for (const MixControl& control : source.mix) {
         const Fraction at(control.tick, 4 * std::int64_t{division});
         const auto after = std::ranges::upper_bound(measures, at, {}, &MeasureInfo::start);
@@ -1878,29 +1880,11 @@ std::vector<core::MixChange> mixChangesOf(const Source& source, const core::Trac
             continue;
         }
         const auto m = static_cast<std::size_t>(std::distance(measures.begin(), after) - 1);
-        const Fraction offset = at - measures[m].start;
-        if (offset >= measures[m].length()) {
-            continue;
-        }
-        if (drums && control.parameter == core::MixParameter::Program) {
-            warnings.add(track.name(), "program changes dropped", m);
-            continue;
-        }
-        const double value = mixValueOf(control.parameter, control.value);
-        double& inForce = now[std::to_underlying(control.parameter)];
-        // The changes at this place are the last ones made.
-        auto same = changes.rbegin();
-        while (same != changes.rend() && same->measure == m && same->offset == offset &&
-               same->parameter != control.parameter) {
-            ++same;
-        }
-        if (same != changes.rend() && same->measure == m && same->offset == offset) {
-            same->value = value;
-        } else if (value != inForce) {
-            changes.push_back(
-                {.measure = m, .offset = offset, .parameter = control.parameter, .value = value});
-        }
-        inForce = value;
+        changes.push_back({.measure = m,
+                           .offset = at - measures[m].start,
+                           .parameter = control.parameter,
+                           .value = mixValueOf(control.parameter, control.value),
+                           .gradual = false});
     }
     return changes;
 }
@@ -2032,7 +2016,14 @@ void writeNotes(core::Track& result, const Source& source, const std::vector<Mea
         const std::size_t m = measureAt(measures, at);
         for (std::size_t s = 0; s < staffCount; ++s) {
             core::Staff& staff = result.staff(s);
-            if (staff.isFretted() && *staff.tuningAt(m) != tuning) {
+            if (!staff.isFretted()) {
+                continue;
+            }
+            if (tuning.stringCount() != staff.tuning()->stringCount()) {
+                warnings.add(name, "tuning changes to another number of strings dropped", m);
+                break;
+            }
+            if (*staff.tuningAt(m) != tuning) {
                 staff.measure(m).tuning = core::SharedOptional<core::Tuning>(tuning);
             }
         }
@@ -2188,10 +2179,11 @@ std::expected<ImportResult, FormatError> importParsed(const MidiFile& file, Warn
     }
     for (std::size_t i = 0; i < sources; ++i) {
         if (!gathered.sources[i].mix.empty() && !measures.empty()) {
-            song.setMixChanges(i, mixChangesOf(gathered.sources[i], song.track(i), measures,
-                                               file.division, warnings));
+            detail::settleMix(song, i, mixChangesOf(gathered.sources[i], measures, file.division),
+                              warnings);
         }
     }
+    detail::validateImportedSong(song, "MIDI");
     result.warnings = warnings.lines();
     return result;
 }
@@ -2209,6 +2201,12 @@ std::expected<ImportResult, FormatError> importMidi(std::span<const std::uint8_t
         return importParsed(*file, warnings, options, detail::kDefaultImportBudget);
     } catch (const FormatError& error) {
         return std::unexpected(error);
+    } catch (const std::invalid_argument& error) {
+        return std::unexpected(FormatError{std::format("MIDI: {}", error.what())});
+    } catch (const std::out_of_range& error) {
+        return std::unexpected(FormatError{std::format("MIDI: {}", error.what())});
+    } catch (const std::overflow_error& error) {
+        return std::unexpected(FormatError{std::format("MIDI: {}", error.what())});
     }
 }
 

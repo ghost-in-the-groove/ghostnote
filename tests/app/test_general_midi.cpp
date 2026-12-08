@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The General MIDI sounds as the interface names them (ADR-0206).
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/tuning.hpp>
 
 #include "general_midi.hpp"
+#include <QSet>
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
 #include <catch2/catch_test_macros.hpp>
 
 using ghostnote::app::generalMidiSounds;
+using ghostnote::app::instrumentIcon;
 using ghostnote::app::soundFamily;
 using ghostnote::app::soundName;
 
@@ -49,4 +52,124 @@ TEST_CASE("general MIDI: the menus list 16 families of 8 in order") {
         }
     }
     CHECK(expected == 128);
+}
+
+TEST_CASE("general MIDI: every preset and program maps to an instrument icon") {
+    const QSet<QString> valid{
+        QStringLiteral("electric-guitar"),
+        QStringLiteral("distortion-guitar"),
+        QStringLiteral("jazz-guitar"),
+        QStringLiteral("acoustic-guitar"),
+        QStringLiteral("classical-guitar"),
+        QStringLiteral("seven-string-guitar"),
+        QStringLiteral("eight-string-guitar"),
+        QStringLiteral("bass"),
+        QStringLiteral("five-string-bass"),
+        QStringLiteral("six-string-bass"),
+        QStringLiteral("fretless-bass"),
+        QStringLiteral("ukulele"),
+        QStringLiteral("mandolin"),
+        QStringLiteral("banjo"),
+        QStringLiteral("lute"),
+        QStringLiteral("shamisen"),
+        QStringLiteral("lyre"),
+        QStringLiteral("harp"),
+        QStringLiteral("drums"),
+        QStringLiteral("cymbal"),
+        QStringLiteral("tom"),
+        QStringLiteral("drum-machine"),
+        QStringLiteral("bell"),
+        QStringLiteral("chimes"),
+        QStringLiteral("claves"),
+        QStringLiteral("cowbell"),
+        QStringLiteral("chromatic-percussion"),
+        QStringLiteral("vibraphone"),
+        QStringLiteral("taiko"),
+        QStringLiteral("timpani"),
+        QStringLiteral("kalimba"),
+        QStringLiteral("piano"),
+        QStringLiteral("electric-piano"),
+        QStringLiteral("organ"),
+        QStringLiteral("harmonica"),
+        QStringLiteral("accordion"),
+        QStringLiteral("synth"),
+        QStringLiteral("voice"),
+        QStringLiteral("choir"),
+        QStringLiteral("violin"),
+        QStringLiteral("viola"),
+        QStringLiteral("cello"),
+        QStringLiteral("contrabass"),
+        QStringLiteral("string-ensemble"),
+        QStringLiteral("french-horn"),
+        QStringLiteral("trumpet"),
+        QStringLiteral("tuba"),
+        QStringLiteral("trombone"),
+        QStringLiteral("brass-section"),
+        QStringLiteral("flute"),
+        QStringLiteral("clarinet"),
+        QStringLiteral("bassoon"),
+        QStringLiteral("oboe"),
+        QStringLiteral("recorder"),
+        QStringLiteral("pan-flute"),
+        QStringLiteral("ocarina"),
+        QStringLiteral("saxophone"),
+        QStringLiteral("tenor-sax"),
+        QStringLiteral("baritone-sax"),
+        QStringLiteral("soprano-sax"),
+    };
+
+    QSet<QString> seen;
+    for (const auto& preset : ghostnote::core::instrumentPresets()) {
+        int strings = 0;
+        if (!preset.tuningPreset.empty()) {
+            if (const auto tuning = ghostnote::core::Tuning::preset(preset.tuningPreset)) {
+                strings = tuning->stringCount();
+            }
+        }
+        const QString icon =
+            instrumentIcon(preset.kind, preset.midiProgram, preset.clefs[0], strings);
+        INFO(preset.id);
+        CHECK(valid.contains(icon));
+        seen.insert(icon);
+    }
+    // Every built-in preset gets its own distinct icon key.
+    CHECK(seen.size() == static_cast<qsizetype>(ghostnote::core::instrumentPresets().size()));
+
+    for (int program = 0; program < 128; ++program) {
+        const QString icon = instrumentIcon(ghostnote::core::InstrumentKind::Pitched, program);
+        INFO(program);
+        CHECK(valid.contains(icon));
+        seen.insert(icon);
+    }
+    // Additional fretted string counts that are not in the 19 default presets.
+    seen.insert(instrumentIcon(ghostnote::core::InstrumentKind::Fretted, 30,
+                               ghostnote::core::Clef::Treble8vb, 8));
+    seen.insert(instrumentIcon(ghostnote::core::InstrumentKind::Fretted, 33,
+                               ghostnote::core::Clef::Bass8vb, 6));
+    CHECK(seen.size() == valid.size());
+
+    // Fretted refinements across presets and string counts.
+    CHECK(instrumentIcon(ghostnote::core::InstrumentKind::Fretted, 33,
+                         ghostnote::core::Clef::Bass8vb, 4) == QStringLiteral("bass"));
+    CHECK(instrumentIcon(ghostnote::core::InstrumentKind::Fretted, 33,
+                         ghostnote::core::Clef::Bass8vb, 5) == QStringLiteral("five-string-bass"));
+    CHECK(instrumentIcon(ghostnote::core::InstrumentKind::Fretted, 35,
+                         ghostnote::core::Clef::Bass8vb, 4) == QStringLiteral("fretless-bass"));
+    CHECK(instrumentIcon(ghostnote::core::InstrumentKind::Fretted, 24,
+                         ghostnote::core::Clef::Treble, 4) == QStringLiteral("ukulele"));
+    CHECK(instrumentIcon(ghostnote::core::InstrumentKind::Fretted, 25,
+                         ghostnote::core::Clef::Treble, 4) == QStringLiteral("mandolin"));
+    CHECK(instrumentIcon(ghostnote::core::InstrumentKind::Fretted, 24,
+                         ghostnote::core::Clef::Treble8vb,
+                         6) == QStringLiteral("classical-guitar"));
+    CHECK(instrumentIcon(ghostnote::core::InstrumentKind::Fretted, 25,
+                         ghostnote::core::Clef::Treble8vb, 6) == QStringLiteral("acoustic-guitar"));
+    CHECK(instrumentIcon(ghostnote::core::InstrumentKind::Fretted, 27,
+                         ghostnote::core::Clef::Treble8vb, 6) == QStringLiteral("electric-guitar"));
+    CHECK(instrumentIcon(ghostnote::core::InstrumentKind::Fretted, 30,
+                         ghostnote::core::Clef::Treble8vb,
+                         6) == QStringLiteral("distortion-guitar"));
+    CHECK(instrumentIcon(ghostnote::core::InstrumentKind::Fretted, 30,
+                         ghostnote::core::Clef::Treble8vb,
+                         7) == QStringLiteral("seven-string-guitar"));
 }

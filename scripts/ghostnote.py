@@ -995,7 +995,7 @@ def main() -> int:
         p = sub.add_parser(name, help=help_text)
         if preset:
             p.add_argument("--preset", default=DEFAULT_PRESET,
-                           help="CMake preset (dev, release, sanitize, rtsan, tsan)")
+                           help="CMake preset (dev, release, sanitize, rtsan, tsan, fuzz)")
         p.set_defaults(func=func)
         return p
 

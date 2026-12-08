@@ -396,19 +396,20 @@ private:
 [[nodiscard]] std::unique_ptr<Command> changeKeySignature(const Song& song, std::size_t from,
                                                           KeySignature key);
 
-/// Sets the tempo that starts measure `measure`, in beats per minute of the
-/// beat the song counts in there (a dotted quarter in 6/8 stays one), or with
-/// no `bpm` takes it away; it holds until the next tempo change. Changes later
-/// in the measure stay. One undo step; null when nothing would change. The
-/// first measure plays at the song's own tempo unless a change starts it:
-/// there the edit sets the song's tempo, in the beat it counts in, and none
-/// changes nothing (ADR-0042). Measure 0 is the song's tempo even before the
-/// song has measures, so the app's song pane and `ghostnote-cli edit "tempo <bpm>"`
-/// set it here. Throws std::out_of_range when the song has no measure
-/// `measure` (beyond the first), and std::invalid_argument for a bpm outside
-/// the range of Tempo.
+/// Sets the tempo that starts measure `measure`, in beats per minute of
+/// `beatUnit` or, when omitted, the beat the song counts in there (a dotted
+/// quarter in 6/8 stays one), or with no `bpm` takes it away; it holds until
+/// the next tempo change. Changes later in the measure stay. One undo step;
+/// null when nothing would change. The first measure plays at the song's own
+/// tempo unless a change starts it: there the edit sets the song's tempo, in
+/// `beatUnit` or the beat it counts in, and none changes nothing (ADR-0042).
+/// Measure 0 is the song's tempo even before the song has measures, so the
+/// app's song pane and `ghostnote-cli edit "tempo <bpm>"` set it here. Throws
+/// std::out_of_range when the song has no measure `measure` (beyond the
+/// first), and std::invalid_argument for a bpm outside the range of Tempo.
 [[nodiscard]] std::unique_ptr<Command> changeTempo(const Song& song, std::size_t measure,
-                                                   std::optional<double> bpm);
+                                                   std::optional<double> bpm,
+                                                   std::optional<Duration> beatUnit = std::nullopt);
 
 /// Makes the tempo change that starts `measure` gradual, moving to the next
 /// change's tempo, or sudden again (ADR-0082), as one undo step ("Change
@@ -544,5 +545,50 @@ struct RestFill {
 /// std::invalid_argument as checkLayoutSettings() does.
 [[nodiscard]] std::unique_ptr<Command> changeLayoutSettings(const Song& song,
                                                             const LayoutSettings& settings);
+
+/// Gives track `track` the name `name` (empty leaves the track without one),
+/// as one undo step, "Rename track"; null when it already has that name.
+/// Throws std::out_of_range for a missing track.
+[[nodiscard]] std::unique_ptr<Command> changeTrackName(const Song& song, std::size_t track,
+                                                       std::string name);
+
+/// Gives track `track` the General MIDI program `program` (0 to 127,
+/// ADR-0206), as one undo step, "Change sound"; null when it already plays
+/// that program. Throws std::out_of_range for a missing track and
+/// std::invalid_argument for a program outside 0 to 127 or on a drum track,
+/// even when `program` equals the stored field.
+[[nodiscard]] std::unique_ptr<Command> changeTrackProgram(const Song& song, std::size_t track,
+                                                          int program);
+
+/// Gives track `track` the mix `mix` (volume 0 to 1, pan -1 to 1, mute and
+/// solo; ADR-0020), as one undo step, "Change mix"; null when nothing changes.
+/// Throws std::out_of_range for a missing track and std::invalid_argument
+/// when volume or pan is out of range or not a number (matching Track::setMix).
+[[nodiscard]] std::unique_ptr<Command> changeTrackMix(const Song& song, std::size_t track,
+                                                      const TrackMix& mix);
+
+/// Inserts `count` empty measures before measure `at` (`at == measureCount()`
+/// appends) in every staff, as one undo step, "Insert measures"; null when
+/// `count == 0`. Throws std::out_of_range when `at > song.measureCount()` and
+/// std::length_error if adding `count` measures overflows.
+[[nodiscard]] std::unique_ptr<Command> insertMeasures(const Song& song, std::size_t at,
+                                                      std::size_t count = 1);
+
+/// Removes measures [at, at + count) from every staff, keeping them for
+/// undo, as one undo step, "Remove measures"; null when `count == 0`. Throws
+/// std::out_of_range when the range is outside the song.
+[[nodiscard]] std::unique_ptr<Command> removeMeasures(const Song& song, std::size_t at,
+                                                      std::size_t count = 1);
+
+/// Inserts `track` before track `at` (`at == trackCount()` appends), as one
+/// undo step, "Add track". Throws std::out_of_range when
+/// `at > song.trackCount()`, and std::invalid_argument when a staff, the
+/// track's measure layouts or its mix changes do not fit the song's measures
+/// (matching Song::insertTrack).
+[[nodiscard]] std::unique_ptr<Command> insertTrack(const Song& song, std::size_t at, Track track);
+
+/// Removes track `index`, keeping it for undo, as one undo step, "Remove
+/// track". Throws std::out_of_range for a missing track.
+[[nodiscard]] std::unique_ptr<Command> removeTrack(const Song& song, std::size_t index);
 
 } // namespace ghostnote::core

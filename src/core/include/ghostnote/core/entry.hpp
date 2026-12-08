@@ -343,6 +343,14 @@ template <typename Value>
 /// dynamic; refused (NothingAtCaret) when no note follows the caret.
 [[nodiscard]] Entry setDynamic(const Song& song, const Caret& caret, Dynamic dynamic);
 
+/// Sets the per-note velocity of the notes the caret is on (as for
+/// toggleEffect), along with any notes tied to them across beats and
+/// barlines, as one undo step ("Change note velocity", ADR-0303). Nothing
+/// changes when they all have it already; refused (NothingAtCaret) on a
+/// rest, the free slot or a string without a note. Throws
+/// std::invalid_argument if `velocity` is out of range for its mode.
+[[nodiscard]] Entry setNoteVelocity(const Song& song, const Caret& caret, NoteVelocity velocity);
+
 /// Chord symbol entry (ADR-0080): names the caret's beat `name` (spaces
 /// around it dropped), rest or not, as one undo step ("Set chord symbol"); an
 /// empty name takes its chord symbol away ("Remove chord symbol"). On a staff

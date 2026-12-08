@@ -17,6 +17,7 @@ Item {
     signal newRequested
     signal recentRequested(url file)
     signal forgetRequested(url file)
+    signal clearRequested
 
     /// Side by side when there is room for both columns.
     readonly property bool wide: width >= 760
@@ -118,14 +119,46 @@ Item {
                 Layout.alignment: Qt.AlignTop
                 spacing: 2
 
-                Label {
+                RowLayout {
                     Layout.fillWidth: true
                     Layout.bottomMargin: 6
-                    leftPadding: 8
-                    text: qsTr("Recent")
-                    font.pixelSize: Theme.fontSmall
-                    font.weight: Font.DemiBold
-                    color: Theme.inkSoft
+
+                    Label {
+                        Layout.fillWidth: true
+                        leftPadding: 8
+                        text: qsTr("Recent")
+                        font.pixelSize: Theme.fontSmall
+                        font.weight: Font.DemiBold
+                        color: Theme.inkSoft
+                    }
+
+                    AbstractButton {
+                        id: clearButton
+
+                        visible: recentList.count > 0
+                        hoverEnabled: true
+                        focusPolicy: Qt.TabFocus
+                        leftPadding: 6
+                        rightPadding: 6
+                        topPadding: 2
+                        bottomPadding: 2
+                        Accessible.name: qsTr("Clear recent scores")
+                        onClicked: root.clearRequested()
+
+                        background: Rectangle {
+                            radius: Theme.radiusSmall
+                            color: clearButton.down ? Theme.pressed
+                                                    : clearButton.hovered ? Theme.hover : "transparent"
+                            border.width: clearButton.visualFocus ? 2 : 0
+                            border.color: Theme.accentInk
+                        }
+
+                        contentItem: Label {
+                            text: qsTr("Clear")
+                            font.pixelSize: Theme.fontCaption
+                            color: clearButton.hovered ? Theme.ink : Theme.inkSoft
+                        }
+                    }
                 }
 
                 // Before any score was opened: what the list is for.
@@ -186,12 +219,14 @@ Item {
                             anchors.rightMargin: 4
                             spacing: 11
 
-                            // The file's format, as a badge.
+                            // The file's format, as a neutral badge.
                             Rectangle {
                                 Layout.preferredWidth: 46
                                 Layout.preferredHeight: 26
                                 radius: Theme.radiusSmall
-                                color: Theme.accentWash
+                                color: Theme.hover
+                                border.width: 1
+                                border.color: Theme.line
 
                                 PlainLabel {
                                     anchors.centerIn: parent
@@ -199,7 +234,7 @@ Item {
                                     horizontalAlignment: Text.AlignHCenter
                                     elide: Text.ElideRight
                                     text: row.modelData.format
-                                    color: Theme.accentInk
+                                    color: Theme.inkSoft
                                     font.pixelSize: Theme.fontCaption
                                     font.weight: Font.DemiBold
                                 }
@@ -231,7 +266,7 @@ Item {
                                 padding: 6
                                 iconPath: Icons.close
                                 tip: qsTr("Remove from the list")
-                                opacity: hover.hovered || hovered || visualFocus ? 1.0 : 0.0
+                                opacity: hover.hovered || hovered || visualFocus ? 1.0 : 0.45
                                 onClicked: root.forgetRequested(row.modelData.url)
                             }
                         }

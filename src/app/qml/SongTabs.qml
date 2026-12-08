@@ -89,10 +89,11 @@ Rectangle {
 
                     objectName: "closeSong"
                     anchors.right: parent.right
-                    anchors.rightMargin: 4
+                    anchors.rightMargin: 2
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 20
-                    height: 20
+                    width: 24
+                    height: 24
+                    padding: 2
                     hoverEnabled: true
                     focusPolicy: Qt.TabFocus
                     onClicked: root.closeRequested(tab.index)

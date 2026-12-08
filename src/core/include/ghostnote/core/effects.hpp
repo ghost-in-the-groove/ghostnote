@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -237,6 +238,39 @@ static_assert(namesEnd(Dynamic::FFF));
     return kVelocities[static_cast<std::size_t>(dynamic)];
 }
 
+/// How a note's per-note velocity overrides or adjusts score dynamics (ADR-0303).
+enum class VelocityMode : std::uint8_t { Dynamic, Offset, Value };
+template <>
+struct EnumNames<VelocityMode> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"dynamic", "offset", "value"});
+};
+static_assert(namesEnd(VelocityMode::Value));
+
+/// Per-note velocity adjustment beyond written dynamics and accents:
+/// inherited from dynamics (`Dynamic`, `value == 0`), shifted from them
+/// (`Offset`, `-127..127`), or an explicit MIDI velocity (`Value`, `1..127`).
+struct NoteVelocity {
+    VelocityMode mode = VelocityMode::Dynamic;
+    std::int8_t value = 0;
+
+    [[nodiscard]] constexpr bool isCustom() const noexcept { return mode != VelocityMode::Dynamic; }
+
+    [[nodiscard]] constexpr bool isValid() const noexcept {
+        static_assert(std::numeric_limits<std::int8_t>::max() == 127);
+        switch (mode) {
+        case VelocityMode::Dynamic:
+            return value == 0;
+        case VelocityMode::Offset:
+            return value >= -127;
+        case VelocityMode::Value:
+            return value >= 1;
+        }
+        return false;
+    }
+
+    friend constexpr bool operator==(const NoteVelocity&, const NoteVelocity&) noexcept = default;
+};
+
 /// Semitones above the open string that a natural harmonic touched at `fret`
 /// sounds (12 -> 12, 7 -> 19, 5 -> 24, 4 -> 28...). std::nullopt when the fret
 /// is not near a node of the first 16 partials.
@@ -245,11 +279,11 @@ static_assert(namesEnd(Dynamic::FFF));
 /// How a note is played. "FromPrevious" flags join a note to the previous note
 /// on the same string or pitch: no new attack.
 struct NoteEffects {
-    // Largest members first to keep padding small, the flags as bits (see the
-    // memory benchmark: a Note stays 48 bytes).
+    // Largest members first to keep padding small, the flags as bits.
     BendCurve bend{};
     Harmonic harmonic{};
     Trill trill{};                       // ADR-0090
+    NoteVelocity velocity{};             // ADR-0303
     bool tiedFromPrevious : 1 = false;   // tie: same pitch, sustained
     bool legatoFromPrevious : 1 = false; // hammer-on (higher) or pull-off (lower)
     SlideIn slideIn = SlideIn::None;

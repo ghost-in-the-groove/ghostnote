@@ -1,0 +1,83 @@
+# 0302. Interactive piano roll note editing
+
+- Status: Accepted
+- Date: 2026-12-08
+
+## Context
+
+[ADR-0300](0300-the-piano-roll-notes-lane.md) brought written and played note bars,
+legato joins, ghost tracks, and technique pitch lines to the lower panel's
+notes lane (`NotesLaneView`), with click-to-caret synchronisation. Meanwhile,
+`core/piano_roll.hpp` introduced undoable written-grid editing (`addRollNote()`,
+`removeRollNote()`, `moveRollNote()`, `resizeRollNote()`, and `shiftNoteString()`)
+with rest splitting, cross-barline ties, tuplet preservation, and fretted hand
+and string rules ([ADR-0196](0196-frets-chosen-for-the-hand.md)).
+
+To edit music directly inside the piano roll without switching modes or tools,
+the UI needed zoom-aware grid hit-testing, smooth zero-copy drag previews,
+multi-note selection bridged to existing score and effect commands, context
+actions, and customizable `Edit ▸ Keys…` menu commands alongside lane-local
+shortcuts.
+
+## Decision
+
+1. **Pure C++ hit zones, zoom-snapped grid cells, live drag preview, and navigation (`src/app/src/notes_lane.{hpp,cpp}`)**:
+   - Extend `NoteBar` with `sourceMeasure` (via `core::repeatSource()`),
+     `noteIndex` inside `beat.notes`, and `ref()` returning `core::RollNoteRef`.
+   - `notesLaneCellAt()` maps view coordinates `(x, y)` to a written source
+     measure, zoom-aware rhythmic grid offset (halving `pulseLength()` down to
+     `1/16` while grid spacing stays `>= 24` px, clamped `< measureLength`),
+     grid step (`notesLaneSnapStep()`), and pitch row key.
+   - `hitNoteBarZone()` distinguishes the right resize handle (`RightEdge`
+     within `min(edgeWidth, max(width, kMinNoteBarWidth) * 0.35)`) on primary
+     non-grace bars from `Body` hits.
+   - `notesLaneGeometry()` accepts `selectedNotes` and a `const NotesLaneDrag*`
+     preview (`Move` / `Resize`), shifting and resizing selected bars visually
+     during mouse drags with zero `core::Song` copy.
+   - `notesLaneOrderedNotes()` and `notesLaneNavigate()` traverse attack notes
+     chronologically (skipping `tiedFromPrevious` continuations and repeat
+     duplicates) and move vertically within chords before nearest pitch neighbours.
+2. **Piano roll selection, last duration tracking, and batch command bridge (`src/app/src/score_document.{hpp,cpp}`, `src/app/src/caret_editor.{hpp,cpp}`)**:
+   - Maintain sorted, deduplicated `rollSelection_` (`hasRollSelection`,
+     `rollSelectionCount`) cleared on `clearSelection()`, `clearRollSelection()`,
+     song open/new, track switch, non-roll caret moves, paste, undo, and redo.
+   - Track `rollLastDuration_`, initialised from `session_.input()` and kept
+     aligned with `setInputDuration`, `addRollNoteAt()`, `resizeRollNote()`,
+     and clicking a note bar (`selectRollNote()`).
+   - Provide `Q_INVOKABLE` piano roll edits (`addRollNoteAt`, `moveRollNote`,
+     `resizeRollNote`, `removeRollNote`, `removeRollSelection`,
+     `shiftRollString`, `moveRollSelectionTime`, `resizeRollSelectionBy`, and
+     `navigateRollNote`), committing multi-note batches via `executeSongBatch()`
+     as single undoable `core::ReplaceMeasure` / `core::CommandGroup` steps and
+     emitting core refusals through `editFailed()`.
+   - Bridge existing score commands (`copy()`, `paste()`, `transposeSelection()`,
+     `chooseFrets()`) and `CaretEditor` note-level effect actions
+     (`toggleEffect()`, `setBend()`, and setters routed through
+     `changeNoteEffects()`) to act on `rollSelection_` when populated,
+     deduplicating unfretted chord beats so chord toggles never flip twice.
+3. **Toolless gestures, context menu, and shortcuts (`src/app/src/notes_lane_item.{hpp,cpp}`, `src/app/qml/LowerPanel.qml`, `src/app/qml/Main.qml`, `src/app/src/keyboard_guide.cpp`)**:
+   - `NotesLaneView` accepts left and right mouse buttons and updates cursor
+     shapes across empty cells, primary bodies (`OpenHandCursor` /
+     `ClosedHandCursor`), primary right edges (`SizeHorCursor`), and ghost
+     tracks (`PointingHandCursor`).
+   - Empty click adds a note with `rollLastDuration_`; note click focuses and
+     selects (`Shift` extends range, `Ctrl` toggles); body drag moves and right-edge
+     drag resizes live with `Escape` cancellation and release commit.
+   - Right-click opens `notesContextMenu` in `LowerPanel.qml` for note actions
+     (`Delete note`, `Move to string above`/`below`, `Copy`, `Transpose up`/`down`,
+     `Choose strings and frets`) and empty-cell actions (`Add note here`, `Paste`).
+   - Expose the 15 `roll.*` commands under `Edit ▸ Piano roll` in `Main.qml`
+     for `Edit ▸ Keys…` ([ADR-0202](0202-keys-the-player-chooses.md)) and command
+     palette discovery without binding global default shortcuts that would
+     conflict with score entry, while documenting lane shortcuts in
+     `keyboardGuide()`.
+
+## Consequences
+
+- Every mouse gesture and multi-note piano roll shortcut writes back through the
+  written score as one undo step and updates both notation and audio sequence.
+- Leaving `roll.*` unbound in `KeyMap::kDefaults` avoids stealing score entry keys
+  while still allowing players to bind custom keys in `Edit ▸ Keys…`.
+- Keeping the 15 `roll.*` window commands distinct from CLI `roll-*` steps in
+  `tests/cli/app_commands.py` keeps window command verification green without
+  modifying `src/cli/`.

@@ -18,6 +18,7 @@
 #include <ghostnote/audio/tuner.hpp>
 #include <ghostnote/audio/wav_reader.hpp>
 #include <ghostnote/audio/wav_writer.hpp>
+#include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/song.hpp>
@@ -323,6 +324,10 @@ std::string sequenceJson(const audio::Sequence& sequence, const SequenceOptions&
                 .field("end", note.end)
                 .field("key", note.key)
                 .field("velocity", note.velocity);
+            if (note.velocityOverride.isCustom()) {
+                json.field("velocityMode", core::nameOf(note.velocityOverride.mode))
+                    .field("velocityValue", static_cast<int>(note.velocityOverride.value));
+            }
             writeTouch(json, note.touch);
             if (!note.struck) {
                 json.field("struck", false);
@@ -402,10 +407,19 @@ int runSequence(bool json, const SequenceOptions& options) {
     }
     if (options.notes) {
         for (const audio::PlayedNote& note : sequence.notes()) {
+            std::string overrideText;
+            if (note.velocityOverride.isCustom()) {
+                overrideText =
+                    note.velocityOverride.mode == core::VelocityMode::Offset
+                        ? std::format(" (offset {:+})",
+                                      static_cast<int>(note.velocityOverride.value))
+                        : std::format(" (value {})", static_cast<int>(note.velocityOverride.value));
+            }
             std::cout << std::format(
-                "{:9.3f} {:9.3f}  track {} staff {} voice {}  {}  key {:3} velocity {:3}{}{}\n",
+                "{:9.3f} {:9.3f}  track {} staff {} voice {}  {}  key {:3} velocity {:3}{}{}{}\n",
                 note.start, note.end, note.track, note.staff, note.voice, writtenText(note),
-                note.key, note.velocity, touchText(note.touch), note.struck ? "" : "  legato");
+                note.key, note.velocity, overrideText, touchText(note.touch),
+                note.struck ? "" : "  legato");
         }
     }
     if (options.events) {

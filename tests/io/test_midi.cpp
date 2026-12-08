@@ -1818,7 +1818,7 @@ TEST_CASE("MIDI import lists what the model cannot hold", "[io][midi]") {
     CHECK(imported->warnings ==
           std::vector<std::string>{"pitch bends dropped",
                                    "notes without a note-off end with their track",
-                                   "Drums: program changes dropped (measure 1)"});
+                                   "Drums: instrument changes dropped (measure 1)"});
 }
 
 TEST_CASE("MIDI import keeps a channel's later programs as its sound changes", "[io][midi]") {

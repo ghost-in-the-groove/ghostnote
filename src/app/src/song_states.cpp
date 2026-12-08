@@ -67,7 +67,7 @@ const SongStates::Song& SongStates::followed(Follower follower) const noexcept {
 }
 
 SongStates::State SongStates::startCopy() {
-    copy_ = now_;
+    copy_ = CopyRevision{.step = now_.step, .revision = now_.revision};
     return now_;
 }
 

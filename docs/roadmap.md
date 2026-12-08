@@ -776,64 +776,64 @@ limits.
       as the score does and never moving by itself otherwise; lanes stacked
       under it, each named, shown or hidden and resized, kept as they were; in a
       short window it gives way to the score (ADR-0265)
-- [ ] Volume and pan in the lower panel: the caret's track's changes (ADR-0191)
+- [x] Volume and pan in the lower panel: the caret's track's changes (ADR-0191)
       as lines over the measures; a click adds a point, a drag moves it, a key
       or the context menu removes it, a gradual change is drawn as a ramp; each
       edit one undo step, heard at once; the song panel keeps its faders, and
       its small lanes open these
-  - [ ] First, a track's mix changes asked of core by parameter, place and play
+  - [x] First, a track's mix changes asked of core by parameter, place and play
         order, and settled by one module that the importers and the app share;
         the three differences between importers that look accidental decided
-        in an ADR (`docs/architecture-review.md`, candidates 3 and 4)
-  - [ ] With it, the edits that have no checked function of core get one (a
+        in an ADR (`docs/architecture-review.md`, candidates 3 and 4; ADR-0297)
+  - [x] With it, the edits that have no checked function of core get one (a
         track's name, sound and mix; inserting and removing measures and
         tracks), and a `ghostnote-cli edit` step that changes nothing leaves no
         undo step, as the app does (candidate 6)
-- [ ] The notes, to read: the caret's track as bars on pitch rows, as they
-      play
+- [x] The notes, to read: the caret's track as bars on pitch rows, as they
+      play (ADR-0300)
   - [x] Each played note knows where it is written (measure, beat, note,
         string), and `ghostnote-cli sequence --notes` prints it (ADR-0211)
-  - [ ] Bars as they play, ties joined; where let ring or staccato make a note
+  - [x] Bars as they play, ties joined; where let ring or staccato make a note
         differ from its written length, the written length marked too
-  - [ ] Each bar shows its note's techniques: a bend, a slide, vibrato and the
+  - [x] Each bar shows its note's techniques: a bend, a slide, vibrato and the
         whammy bar as a pitch line through it, tremolo picking and trills as
         their strokes, a hammer-on or pull-off joined to the note before without
         a new attack, palm mutes, dead notes and harmonics as marks on it
-  - [ ] A keyboard at the left with names spelled as the key spells them; the
+  - [x] A keyboard at the left with names spelled as the key spells them; the
         key's notes shaded, the others never hidden; rows folded to the pitches
         in use on demand
-  - [ ] String and fret on each bar of a fretted track; drums as rows named
+  - [x] String and fret on each bar of a fretted track; drums as rows named
         after the kit's pieces, the empty ones folded away
-  - [ ] The other tracks as faint bars in their hues, a track chosen from them
+  - [x] The other tracks as faint bars in their hues, a track chosen from them
         becoming the caret's
-  - [ ] Linked to the score both ways: a click on a bar puts the caret on its
+  - [x] Linked to the score both ways: a click on a bar puts the caret on its
         note, the caret's notes and the selection lit in both; the panel opens
         on the caret's notes
-- [ ] Velocity from the score: each note's velocity as a stalk in a dynamics
+- [x] Velocity from the score: each note's velocity as a stalk in a dynamics
       lane, under the dynamics, accents and hairpins that make it (ADR-0045,
-      ADR-0078); a dynamic or a hairpin changed there is written into the score,
-      not kept in the lane
-- [ ] The notes, to edit: the written notes; every gesture one undo step and
+      ADR-0078, ADR-0301); a dynamic or a hairpin changed there is written into
+      the score, not kept in the lane
+- [x] The notes, to edit: the written notes; every gesture one undo step and
       heard as it is made
-  - [ ] No tools to switch: a click on an empty cell adds a note of the last
+  - [x] No tools to switch: a click on an empty cell adds a note of the last
         length used, a drag moves a bar in time and pitch, a drag of its end
         changes its length, a key or the context menu removes it
-  - [ ] Starts and lengths on a grid of written values, tuplets among them; the
+  - [x] Starts and lengths on a grid of written values, tuplets among them; the
         score writes the ties, rests and beams, and nothing is reinterpreted
         behind the player's back
-  - [ ] Pitch on fretted staves: a note keeps its string and changes its fret
+  - [x] Pitch on fretted staves: a note keeps its string and changes its fret
         when it can, otherwise it goes where the hand is (ADR-0196); a written
         finger keeps it where it is; commands move it to the string above or
         below
-  - [ ] Every command with keys the player can change (Edit ▸ Keys…,
+  - [x] Every command with keys the player can change (Edit ▸ Keys…,
         ADR-0202): the arrows go from note to note and move or lengthen the
         selection; the score's commands (copy, paste, transpose, fretting,
         effects) act on the piano roll's selection
-  - [ ] Each gesture a `ghostnote-cli edit` step, so the piano roll's edits are
+  - [x] Each gesture a `ghostnote-cli edit` step, so the piano roll's edits are
         tested headlessly
 - [ ] A velocity of its own per note, beyond dynamics and accents: an offset
       from what they give or a value of its own, as MuseScore 3 kept them
-  - [ ] In the model and kept by the native format (ADR-0139), heard in
+  - [x] In the model and kept by the native format (ADR-0139), heard in
         playback, shown by `ghostnote-cli sequence --notes`, set by `ghostnote-cli edit`
   - [ ] Dragged on the note's stalk in the dynamics lane and marked there, with
         a command that gives the selected notes back to their dynamics
@@ -1251,7 +1251,7 @@ packages never need the lab, and the lab never needs an agent.
   - [ ] macOS built, tested, packaged and smoke-tested on an arm64 runner in
         CI and in the packages, once the weekly run of `apple-silicon.yml`
         passes several weeks in a row (LAB-10, ADR-0285)
-  - [ ] The graphics backend Qt Quick chose written by the smoke test and in
+  - [x] The graphics backend Qt Quick chose written by the smoke test and in
         `usage`'s report, and the smoke test run once on a real backend where
         the runner gives one, besides `offscreen` (LAB-11)
   - [x] Each package's identity kept with its results: version, system,
@@ -1310,14 +1310,14 @@ section 6).
       key, their line in their location, their number capped; text
       tablature's annotations read with a cursor; each held by a test with a
       time limit (SEC-6)
-- [ ] Arithmetic a file cannot overflow (SEC-10 to SEC-12)
-  - [ ] `Fraction` checked, throwing on overflow; MusicXML's `<divisions>`
+- [x] Arithmetic a file cannot overflow (SEC-10 to SEC-12)
+  - [x] `Fraction` checked, throwing on overflow; MusicXML's `<divisions>`
         and `.ghost`'s denominators bounded (SEC-10)
-  - [ ] Values bounded before arithmetic, FLAC residuals past 32 bits
+  - [x] Values bounded before arithmetic, FLAC residuals past 32 bits
         refused, numbers that are not finite refused (SEC-11)
-  - [ ] Every import checked against the model's rules at its end, so that
+  - [x] Every import checked against the model's rules at its end, so that
         what it gives saves and opens again (SEC-12)
-- [ ] Every reader fuzzed, guided by coverage, after the budget (SEC-14,
+- [x] Every reader fuzzed, guided by coverage, after the budget (SEC-14,
       formerly LAB-14): a libFuzzer target each for Guitar Pro 3-5, GPX,
       Guitar Pro 6 to 8, MusicXML and `.mxl`, MIDI, text tablature, `.ghost`,
       SFZ, WAV and FLAC, built with the `sanitize` preset's sanitizers, each

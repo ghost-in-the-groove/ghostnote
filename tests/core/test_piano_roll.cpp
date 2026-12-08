@@ -8,7 +8,11 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstddef>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -553,4 +557,509 @@ TEST_CASE("Piano roll: setRollNoteTiming updates tied chain attack only and pres
         const Staff& staff = doc.song().track(0).staff(0);
         CHECK(staff.measure(1).voices[0].beats[2].notes[0].effects.timing == e4Timing);
     }
+}
+
+TEST_CASE("Piano roll: quantizePlayedStarts snaps straight, partial strength, swing, and tied "
+          "chains without changing written notation",
+          "[core][piano-roll][timing]") {
+    Document doc(makeSong("piano", 4));
+    const Duration kSixteenth(NoteValue::Sixteenth);
+
+    // Measure 0: beats at 0 (offset +30, custom playedLength=300), 1/8 (offset -50), 1/4..1/2
+    // triplet eighths (480, 640, 800 ticks), Quarter rest at 1/2, and 3/4 tied across barline into
+    // measure 1 [0, 1/4) with startOffset = +45 on attack.
+    applyEntry(
+        doc, addRollNote(doc.song(), RollPlace{.measure = 0, .offset = Fraction(0)}, 60, kEighth));
+    applyEntry(doc, addRollNote(doc.song(), RollPlace{.measure = 0, .offset = Fraction(1, 8)}, 62,
+                                kEighth));
+    applyEntry(doc, addRollNote(doc.song(), RollPlace{.measure = 0, .offset = Fraction(1, 4)}, 64,
+                                kTripletEighth));
+    applyEntry(doc, addRollNote(doc.song(), RollPlace{.measure = 0, .offset = Fraction(1, 3)}, 65,
+                                kTripletEighth));
+    applyEntry(doc, addRollNote(doc.song(), RollPlace{.measure = 0, .offset = Fraction(5, 12)}, 66,
+                                kTripletEighth));
+    applyEntry(
+        doc, addRollNote(doc.song(), RollPlace{.measure = 0, .offset = Fraction(3, 4)}, 67, kHalf));
+
+    const RollNoteRef n0{.measure = 0, .beat = 0, .note = 0};
+    const RollNoteRef n1{.measure = 0, .beat = 1, .note = 0};
+    const RollNoteRef n2{.measure = 0, .beat = 2, .note = 0};
+    const RollNoteRef n3{.measure = 0, .beat = 3, .note = 0};
+    const RollNoteRef n4{.measure = 0, .beat = 4, .note = 0};
+    // Beat 5 is the quarter rest filling [1/2, 3/4).
+    const RollNoteRef n5Attack{.measure = 0, .beat = 6, .note = 0};
+    const RollNoteRef n5Cont{.measure = 1, .beat = 0, .note = 0};
+
+    applyEntry(
+        doc, setRollNoteTiming(doc.song(), n0, NoteTiming{.startOffset = 30, .playedLength = 300}));
+    applyEntry(doc, setRollNoteTiming(doc.song(), n1, NoteTiming{.startOffset = -50}));
+    applyEntry(doc, setRollNoteTiming(doc.song(), n5Attack, NoteTiming{.startOffset = 45}));
+
+    // Invalid option validation.
+    CHECK_THROWS_AS(
+        quantizePlayedStarts(doc.song(), std::array{n0}, QuantizeOptions{.grid = Fraction(0)}),
+        std::invalid_argument);
+    CHECK_THROWS_AS(
+        quantizePlayedStarts(doc.song(), std::array{n0}, QuantizeOptions{.grid = Fraction(-1, 16)}),
+        std::invalid_argument);
+    CHECK_THROWS_AS(
+        quantizePlayedStarts(doc.song(), std::array{n0}, QuantizeOptions{.strength = -0.01}),
+        std::invalid_argument);
+    CHECK_THROWS_AS(
+        quantizePlayedStarts(doc.song(), std::array{n0}, QuantizeOptions{.strength = 1.01}),
+        std::invalid_argument);
+    CHECK_THROWS_AS(
+        quantizePlayedStarts(doc.song(), std::array{n0},
+                             QuantizeOptions{.strength = std::numeric_limits<double>::quiet_NaN()}),
+        std::invalid_argument);
+    CHECK_THROWS_AS(
+        quantizePlayedStarts(doc.song(), std::array{n0},
+                             QuantizeOptions{.swing = std::numeric_limits<double>::infinity()}),
+        std::invalid_argument);
+    CHECK_THROWS_AS(
+        quantizePlayedStarts(doc.song(), std::array{n0}, QuantizeOptions{.swing = -0.1}),
+        std::invalid_argument);
+    CHECK_THROWS_AS(quantizePlayedStarts(doc.song(), std::array{n0}, QuantizeOptions{.swing = 1.1}),
+                    std::invalid_argument);
+
+    // Empty refs and invalid-only refs.
+    CHECK(quantizePlayedStarts(doc.song(), {}).command == nullptr);
+    const RollNoteRef restRef{.measure = 0, .beat = 5, .note = 0};
+    const RollNoteRef oobMeasure{.measure = 99, .beat = 0, .note = 0};
+    CHECK(quantizePlayedStarts(doc.song(), std::array{restRef, oobMeasure}).refused ==
+          Refusal::NothingAtCaret);
+
+    // strength == 0 is a zero-copy no-op on valid refs, but still refuses invalid-only refs.
+    CHECK(quantizePlayedStarts(doc.song(), std::array{n0}, QuantizeOptions{.strength = 0.0})
+              .command == nullptr);
+    CHECK(quantizePlayedStarts(doc.song(), std::array{restRef}, QuantizeOptions{.strength = 0.0})
+              .refused == Refusal::NothingAtCaret);
+
+    // Partial strength (0.5) on 16th grid (120 ticks): n0 (+30 -> +15), n1 (-50 -> -25).
+    const Song beforePartial = doc.song();
+    const SharedValue<Measure> untouchedM2 = doc.song().track(0).staff(0).sharedMeasure(2);
+    const SharedValue<Measure> untouchedM1 = doc.song().track(0).staff(0).sharedMeasure(1);
+    const std::vector<std::string> writtenSummaryBefore =
+        beatSummary(doc.song().track(0).staff(0).measure(0).voices[0]);
+
+    // Include restRef + continuation ref n5Cont to verify filtering & backward chain walk.
+    const std::array partialRefs{restRef, n0, n1, n5Cont, n5Attack};
+    applyEntry(doc,
+               quantizePlayedStarts(doc.song(), partialRefs,
+                                    QuantizeOptions{.grid = Fraction(1, 16), .strength = 0.5}),
+               "Quantize played starts");
+    {
+        const Staff& staff = doc.song().track(0).staff(0);
+        // Measure 1 (continuation only) and measure 2 remained shared!
+        CHECK(staff.sharedMeasure(1).shares(untouchedM1));
+        CHECK(staff.sharedMeasure(2).shares(untouchedM2));
+        CHECK(beatSummary(staff.measure(0).voices[0]) == writtenSummaryBefore);
+
+        CHECK(staff.measure(0).voices[0].beats[0].notes[0].effects.timing ==
+              NoteTiming{.startOffset = 15, .playedLength = 300});
+        CHECK(staff.measure(0).voices[0].beats[1].notes[0].effects.timing ==
+              NoteTiming{.startOffset = -25});
+        CHECK(staff.measure(0).voices[0].beats[6].notes[0].effects.timing ==
+              NoteTiming{.startOffset = 23});
+        CHECK(staff.measure(1).voices[0].beats[0].notes[0].effects.timing == NoteTiming{});
+    }
+    doc.undo();
+    CHECK(doc.song() == beforePartial);
+    doc.redo();
+    CHECK(doc.song().track(0).staff(0).measure(0).voices[0].beats[0].notes[0].effects.timing ==
+          NoteTiming{.startOffset = 15, .playedLength = 300});
+
+    // Full strength (1.0) on 16th grid: snaps n0->0, n1->0, n2 (480->480 => 0), n3 (640->600 =>
+    // -40), n4 (800->840 => +40), n5Attack->0. Note n0 keeps playedLength=300!
+    const std::array allRefs{n0, n1, n2, n3, n4, n5Cont};
+    applyEntry(doc,
+               quantizePlayedStarts(doc.song(), allRefs,
+                                    QuantizeOptions{.grid = Fraction(1, 16), .strength = 1.0}),
+               "Quantize played starts");
+    {
+        const Voice& v0 = doc.song().track(0).staff(0).measure(0).voices[0];
+        CHECK(beatSummary(v0) == writtenSummaryBefore);
+        CHECK(v0.beats[0].notes[0].effects.timing ==
+              NoteTiming{.startOffset = 0, .playedLength = 300});
+        CHECK(v0.beats[1].notes[0].effects.timing == NoteTiming{});
+        CHECK(v0.beats[2].notes[0].effects.timing == NoteTiming{});
+        CHECK(v0.beats[3].notes[0].effects.timing == NoteTiming{.startOffset = -40});
+        CHECK(v0.beats[4].notes[0].effects.timing == NoteTiming{.startOffset = 40});
+        CHECK(v0.beats[6].notes[0].effects.timing == NoteTiming{});
+    }
+
+    // Already on grid -> zero-copy no-op!
+    const std::size_t undoBeforeNoop = doc.undoCount();
+    CHECK(quantizePlayedStarts(doc.song(), std::array{n0, n1, n5Attack},
+                               QuantizeOptions{.grid = Fraction(1, 16), .strength = 1.0})
+              .command == nullptr);
+    CHECK(doc.undoCount() == undoBeforeNoop);
+
+    // Unused variable check: make sure kSixteenth isn't unused — test 16th swing in measure 2!
+    applyEntry(doc, addRollNote(doc.song(), RollPlace{.measure = 2, .offset = Fraction(0)}, 60,
+                                kSixteenth));
+    applyEntry(doc, addRollNote(doc.song(), RollPlace{.measure = 2, .offset = Fraction(1, 16)}, 62,
+                                kSixteenth));
+    const RollNoteRef m2n0{.measure = 2, .beat = 0, .note = 0};
+    const RollNoteRef m2n1{.measure = 2, .beat = 1, .note = 0};
+    applyEntry(doc, quantizePlayedStarts(
+                        doc.song(), std::array{m2n0, m2n1},
+                        QuantizeOptions{.grid = Fraction(1, 16), .strength = 1.0, .swing = 1.0}));
+    CHECK(doc.song().track(0).staff(0).measure(2).voices[0].beats[0].notes[0].effects.timing ==
+          NoteTiming{});
+    CHECK(doc.song().track(0).staff(0).measure(2).voices[0].beats[1].notes[0].effects.timing ==
+          NoteTiming{.startOffset = 40}); // 120/3 = +40 ticks for 2:1 16th swing
+}
+
+TEST_CASE("Piano roll: quantizePlayedStarts handles swing ratios, incomplete measure pairs, and "
+          "startOffset clamping",
+          "[core][piano-roll][timing]") {
+    // 7/16 measure: 3 eighth-note grid slots (0, 1/8, 1/4) + 1/16 left.
+    // Pair 0..1 (0..1/4) fits inside 7/16 (480 <= 840) -> k=1 swings.
+    // Pair 2..3 (1/4..1/2) is cut by barline (960 > 840) -> k=3 stays straight!
+    Song song = makeSong("piano", 2);
+    song.measureHeader(0).timeSignature = TimeSignature(7, 16);
+    Document doc(std::move(song));
+
+    applyEntry(
+        doc, addRollNote(doc.song(), RollPlace{.measure = 0, .offset = Fraction(0)}, 60, kEighth));
+    applyEntry(doc, addRollNote(doc.song(), RollPlace{.measure = 0, .offset = Fraction(1, 8)}, 62,
+                                kEighth));
+    applyEntry(doc, addRollNote(doc.song(), RollPlace{.measure = 0, .offset = Fraction(1, 4)}, 64,
+                                kEighth));
+    applyEntry(doc, addRollNote(doc.song(), RollPlace{.measure = 0, .offset = Fraction(3, 8)}, 65,
+                                Duration(NoteValue::Sixteenth)));
+
+    const RollNoteRef b0{.measure = 0, .beat = 0, .note = 0};
+    const RollNoteRef b1{.measure = 0, .beat = 1, .note = 0};
+    const RollNoteRef b2{.measure = 0, .beat = 2, .note = 0};
+    const RollNoteRef b3{.measure = 0, .beat = 3, .note = 0};
+    const std::array refs{b0, b1, b2, b3};
+
+    // swing = 0.0 keeps 50/50 (already on grid -> no-op).
+    CHECK(quantizePlayedStarts(doc.song(), refs,
+                               QuantizeOptions{.grid = Fraction(1, 8), .swing = 0.0})
+              .command == nullptr);
+
+    // swing = 0.5 -> b1 (k=1) shifts by 0.5 * 80 = +40 ticks; b0 (k=0), b2 (k=2), b3 (k=3, cut)
+    // stay 0.
+    applyEntry(doc, quantizePlayedStarts(doc.song(), refs,
+                                         QuantizeOptions{.grid = Fraction(1, 8), .swing = 0.5}));
+    {
+        const Voice& v = doc.song().track(0).staff(0).measure(0).voices[0];
+        CHECK(v.beats[0].notes[0].effects.timing.startOffset == 0);
+        CHECK(v.beats[1].notes[0].effects.timing.startOffset == 40);
+        CHECK(v.beats[2].notes[0].effects.timing.startOffset == 0);
+        CHECK(v.beats[3].notes[0].effects.timing.startOffset == 0);
+    }
+
+    // swing = 1.0 -> b1 lands on 2:1 triplet feel (+80 ticks -> 320 ticks = swung(Eighth, 1/8,
+    // 7/16)
+    // * 1920), while b3 stays straight (0).
+    applyEntry(doc, quantizePlayedStarts(doc.song(), refs,
+                                         QuantizeOptions{.grid = Fraction(1, 8), .swing = 1.0}));
+    {
+        const Voice& v = doc.song().track(0).staff(0).measure(0).voices[0];
+        CHECK(v.beats[1].notes[0].effects.timing.startOffset == 80);
+        CHECK(v.beats[3].notes[0].effects.timing.startOffset == 0);
+    }
+
+    // Clamping at +-NoteTiming::kMaxStartOffset (+-7680):
+    // Note at offset 0 with startOffset +7600 quantized to 5-whole grid -> target 9600 -> +7680.
+    // Overfull measure note at offset 5 wholes (9600) with startOffset -7000 quantized to 4-whole
+    // grid -> target 0 -> offset -9600 -> clamped to -7680.
+    Song clampSong = makeSong("piano", 1);
+    {
+        Voice& v = clampSong.track(0).staff(0).measure(0).voices[0];
+        v.beats.push_back(Beat{.duration = kWhole, .notes = {Note{.pitch = Pitch::fromMidi(60)}}});
+        v.beats.push_back(Beat{.duration = Duration(NoteValue::DoubleWhole),
+                               .notes = {Note{.pitch = Pitch::fromMidi(62)}}});
+        v.beats.push_back(Beat{.duration = Duration(NoteValue::DoubleWhole),
+                               .notes = {Note{.pitch = Pitch::fromMidi(64)}}});
+        v.beats.push_back(Beat{.duration = kWhole, .notes = {Note{.pitch = Pitch::fromMidi(65)}}});
+        v.beats[0].notes[0].effects.timing.startOffset = 7600;
+        v.beats[3].notes[0].effects.timing.startOffset = -7000;
+    }
+    Document clampDoc(std::move(clampSong));
+    applyEntry(clampDoc,
+               quantizePlayedStarts(clampDoc.song(),
+                                    std::array{RollNoteRef{.measure = 0, .beat = 0, .note = 0}},
+                                    QuantizeOptions{.grid = Fraction(5, 1), .strength = 1.0}));
+    CHECK(clampDoc.song()
+              .track(0)
+              .staff(0)
+              .measure(0)
+              .voices[0]
+              .beats[0]
+              .notes[0]
+              .effects.timing.startOffset == NoteTiming::kMaxStartOffset);
+
+    applyEntry(clampDoc,
+               quantizePlayedStarts(clampDoc.song(),
+                                    std::array{RollNoteRef{.measure = 0, .beat = 3, .note = 0}},
+                                    QuantizeOptions{.grid = Fraction(4, 1), .strength = 1.0}));
+    CHECK(clampDoc.song()
+              .track(0)
+              .staff(0)
+              .measure(0)
+              .voices[0]
+              .beats[3]
+              .notes[0]
+              .effects.timing.startOffset == -NoteTiming::kMaxStartOffset);
+}
+
+TEST_CASE("Piano roll: humanizeRollNotes is deterministic, bounded, chain-aware, and undoable",
+          "[core][piano-roll][timing][velocity]") {
+    Document doc(makeSong("piano", 4));
+    // Measure 0: three 8th notes with different VelocityModes:
+    // beat 0: Dynamic (default), playedLength = 210
+    // beat 1: Offset (-10)
+    // beat 2: Value (100)
+    // Measure 0 beat 3 (3/4) tied across barline into Measure 1 beat 0 (1/4) with Value (90).
+    applyEntry(
+        doc, addRollNote(doc.song(), RollPlace{.measure = 0, .offset = Fraction(0)}, 60, kEighth));
+    applyEntry(doc, addRollNote(doc.song(), RollPlace{.measure = 0, .offset = Fraction(1, 8)}, 62,
+                                kEighth));
+    applyEntry(doc, addRollNote(doc.song(), RollPlace{.measure = 0, .offset = Fraction(1, 4)}, 64,
+                                kEighth));
+    applyEntry(
+        doc, addRollNote(doc.song(), RollPlace{.measure = 0, .offset = Fraction(3, 4)}, 67, kHalf));
+
+    const RollNoteRef r0{.measure = 0, .beat = 0, .note = 0};
+    const RollNoteRef r1{.measure = 0, .beat = 1, .note = 0};
+    const RollNoteRef r2{.measure = 0, .beat = 2, .note = 0};
+    const RollNoteRef rTiedAttack{.measure = 0, .beat = 4, .note = 0};
+    const RollNoteRef rTiedCont{.measure = 1, .beat = 0, .note = 0};
+
+    applyEntry(doc, setRollNoteTiming(doc.song(), r0, NoteTiming{.playedLength = 210}));
+    applyEntry(doc, setRollNoteVelocity(doc.song(), r1,
+                                        NoteVelocity{.mode = VelocityMode::Offset, .value = -10}));
+    applyEntry(doc, setRollNoteVelocity(doc.song(), r2,
+                                        NoteVelocity{.mode = VelocityMode::Value, .value = 100}));
+    applyEntry(doc, setRollNoteVelocity(doc.song(), rTiedAttack,
+                                        NoteVelocity{.mode = VelocityMode::Value, .value = 90}));
+
+    // Invalid options throw std::invalid_argument.
+    CHECK_THROWS_AS(humanizeRollNotes(doc.song(), std::array{r0}, HumanizeOptions{.amount = -0.01}),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(humanizeRollNotes(doc.song(), std::array{r0}, HumanizeOptions{.amount = 1.01}),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(
+        humanizeRollNotes(doc.song(), std::array{r0},
+                          HumanizeOptions{.amount = std::numeric_limits<double>::quiet_NaN()}),
+        std::invalid_argument);
+    CHECK_THROWS_AS(
+        humanizeRollNotes(doc.song(), std::array{r0}, HumanizeOptions{.maxTimingTicks = -1}),
+        std::invalid_argument);
+    CHECK_THROWS_AS(
+        humanizeRollNotes(doc.song(), std::array{r0},
+                          HumanizeOptions{.maxTimingTicks = NoteTiming::kMaxStartOffset + 1}),
+        std::invalid_argument);
+    CHECK_THROWS_AS(
+        humanizeRollNotes(doc.song(), std::array{r0}, HumanizeOptions{.maxVelocityDelta = -1}),
+        std::invalid_argument);
+    CHECK_THROWS_AS(
+        humanizeRollNotes(doc.song(), std::array{r0}, HumanizeOptions{.maxVelocityDelta = 128}),
+        std::invalid_argument);
+
+    // No-op & NothingAtCaret checks.
+    CHECK(humanizeRollNotes(doc.song(), {}).command == nullptr);
+    const RollNoteRef restRef{.measure = 0, .beat = 3, .note = 0};
+    CHECK(humanizeRollNotes(doc.song(), std::array{restRef}).refused == Refusal::NothingAtCaret);
+    CHECK(humanizeRollNotes(doc.song(), std::array{restRef}, HumanizeOptions{.amount = 0.0})
+              .refused == Refusal::NothingAtCaret);
+    CHECK(humanizeRollNotes(doc.song(), std::array{r0}, HumanizeOptions{.amount = 0.0}).command ==
+          nullptr);
+    CHECK(humanizeRollNotes(
+              doc.song(), std::array{r0},
+              HumanizeOptions{.amount = 0.5, .maxTimingTicks = 0, .maxVelocityDelta = 0})
+              .command == nullptr);
+
+    // Input ref order and tied-continuation refs must not change the output for equal seed.
+    const HumanizeOptions opts{
+        .amount = 0.5, .maxTimingTicks = 24, .maxVelocityDelta = 16, .seed = 42};
+    const std::array forwardRefs{r0, r1, r2, rTiedAttack};
+    const std::array reversedRefs{rTiedCont, r2, r1, r0, rTiedAttack};
+
+    Document docA(doc.song());
+    Document docB(doc.song());
+    const SharedValue<Measure> untouchedM2 = docA.song().track(0).staff(0).sharedMeasure(2);
+    const std::vector<std::string> writtenSummaryM0 =
+        beatSummary(docA.song().track(0).staff(0).measure(0).voices[0]);
+    const std::vector<std::string> writtenSummaryM1 =
+        beatSummary(docA.song().track(0).staff(0).measure(1).voices[0]);
+
+    applyEntry(docA, humanizeRollNotes(docA.song(), forwardRefs, opts), "Humanize notes");
+    applyEntry(docB, humanizeRollNotes(docB.song(), reversedRefs, opts), "Humanize notes");
+    CHECK(docA.song() == docB.song());
+    CHECK(docA.song().track(0).staff(0).sharedMeasure(2).shares(untouchedM2));
+    CHECK(beatSummary(docA.song().track(0).staff(0).measure(0).voices[0]) == writtenSummaryM0);
+    CHECK(beatSummary(docA.song().track(0).staff(0).measure(1).voices[0]) == writtenSummaryM1);
+
+    // Bounds check and mode behavior across notes.
+    {
+        const Staff& staff = docA.song().track(0).staff(0);
+        const Note& n0 = staff.measure(0).voices[0].beats[0].notes[0];
+        const Note& n1 = staff.measure(0).voices[0].beats[1].notes[0];
+        const Note& n2 = staff.measure(0).voices[0].beats[2].notes[0];
+        const Note& nTiedHead = staff.measure(0).voices[0].beats[4].notes[0];
+        const Note& nTiedTail = staff.measure(1).voices[0].beats[0].notes[0];
+
+        const int maxT = static_cast<int>(std::llround(opts.amount * opts.maxTimingTicks));
+        const int maxV = static_cast<int>(std::llround(opts.amount * opts.maxVelocityDelta));
+        CHECK(std::abs(n0.effects.timing.startOffset) <= maxT);
+        CHECK(n0.effects.timing.playedLength == 210); // preserved
+        CHECK(std::abs(n1.effects.timing.startOffset) <= maxT);
+        CHECK(std::abs(n2.effects.timing.startOffset) <= maxT);
+        CHECK(std::abs(nTiedHead.effects.timing.startOffset) <= maxT);
+        CHECK(nTiedTail.effects.timing == NoteTiming{}); // continuation keeps default timing
+
+        // Dynamic -> Offset (or Dynamic if delta==0)
+        CHECK(std::abs(static_cast<int>(n0.effects.velocity.value)) <= maxV);
+        if (n0.effects.velocity.value != 0) {
+            CHECK(n0.effects.velocity.mode == VelocityMode::Offset);
+        } else {
+            CHECK(n0.effects.velocity.mode == VelocityMode::Dynamic);
+        }
+
+        // Offset (-10) shifted within [-10 - maxV, -10 + maxV]
+        if (n1.effects.velocity.mode == VelocityMode::Dynamic) {
+            CHECK(n1.effects.velocity.value == 0);
+            CHECK(10 <= maxV);
+        } else {
+            CHECK(n1.effects.velocity.mode == VelocityMode::Offset);
+            CHECK(std::abs(static_cast<int>(n1.effects.velocity.value) - (-10)) <= maxV);
+        }
+
+        // Value (100) shifted within [100 - maxV, 100 + maxV]
+        CHECK(n2.effects.velocity.mode == VelocityMode::Value);
+        CHECK(std::abs(static_cast<int>(n2.effects.velocity.value) - 100) <= maxV);
+
+        // Tied chain shares identical velocity across attack and continuation!
+        CHECK(nTiedHead.effects.velocity == nTiedTail.effects.velocity);
+        CHECK(nTiedHead.effects.velocity.mode == VelocityMode::Value);
+        CHECK(std::abs(static_cast<int>(nTiedHead.effects.velocity.value) - 90) <= maxV);
+    }
+
+    // Different seed produces different variation.
+    Document docOtherSeed(doc.song());
+    applyEntry(docOtherSeed, humanizeRollNotes(docOtherSeed.song(), forwardRefs,
+                                               HumanizeOptions{.amount = 1.0,
+                                                               .maxTimingTicks = 24,
+                                                               .maxVelocityDelta = 16,
+                                                               .seed = 999}));
+    CHECK(docOtherSeed.song() != docA.song());
+
+    // Single undo step and redo.
+    const Song beforeUndo = docA.song();
+    docA.undo();
+    CHECK(docA.song() == doc.song());
+    docA.redo();
+    CHECK(docA.song() == beforeUndo);
+
+    // Resetting timing and velocity returns notes back to written defaults.
+    applyEntry(docA, setRollNoteTiming(docA.song(), r0, NoteTiming{.playedLength = 210}));
+    applyEntry(docA, setRollNoteVelocity(docA.song(), r0, NoteVelocity{}));
+    CHECK(docA.song().track(0).staff(0).measure(0).voices[0].beats[0].notes[0].effects.timing ==
+          NoteTiming{.playedLength = 210});
+    CHECK(docA.song().track(0).staff(0).measure(0).voices[0].beats[0].notes[0].effects.velocity ==
+          NoteVelocity{});
+
+    // Edge case: Offset normalizing to Dynamic when delta brings offset to 0, and Value clamping at
+    // 1..127 + timing clamping at +-kMaxStartOffset.
+    Document edgeDoc(makeSong("piano", 1));
+    applyEntry(edgeDoc, addRollNote(edgeDoc.song(), RollPlace{.offset = Fraction(0)}, 60, kHalf));
+    const RollNoteRef eRef{.measure = 0, .beat = 0, .note = 0};
+    // Find a seed where deltaVel != 0 and deltaTicks != 0 so we also test clamping.
+    applyEntry(edgeDoc,
+               setRollNoteVelocity(edgeDoc.song(), eRef,
+                                   NoteVelocity{.mode = VelocityMode::Value, .value = 127}));
+    applyEntry(edgeDoc, setRollNoteTiming(edgeDoc.song(), eRef,
+                                          NoteTiming{.startOffset = NoteTiming::kMaxStartOffset}));
+    applyEntry(edgeDoc,
+               humanizeRollNotes(edgeDoc.song(), std::array{eRef},
+                                 HumanizeOptions{.amount = 1.0,
+                                                 .maxTimingTicks = NoteTiming::kMaxStartOffset,
+                                                 .maxVelocityDelta = 127,
+                                                 .seed = 7}));
+    const Note& edgeNote = edgeDoc.song().track(0).staff(0).measure(0).voices[0].beats[0].notes[0];
+    CHECK(edgeNote.effects.timing.isValid());
+    CHECK(edgeNote.effects.velocity.isValid());
+    CHECK(edgeNote.effects.velocity.mode == VelocityMode::Value);
+    CHECK(edgeNote.effects.velocity.value >= 1);
+    CHECK(edgeNote.effects.velocity.value <= 127);
+
+    // Offset -> Dynamic normalization check: set Offset to exact negation of seed 7's deltaVel
+    // when starting from Dynamic, then re-run seed 7 with maxTimingTicks=0.
+    Document normDoc(makeSong("piano", 1));
+    applyEntry(normDoc, addRollNote(normDoc.song(), RollPlace{.offset = Fraction(0)}, 60, kHalf));
+    const HumanizeOptions velOnly{
+        .amount = 1.0, .maxTimingTicks = 0, .maxVelocityDelta = 30, .seed = 123};
+    applyEntry(normDoc, humanizeRollNotes(normDoc.song(), std::array{eRef}, velOnly));
+    const int appliedDelta = normDoc.song()
+                                 .track(0)
+                                 .staff(0)
+                                 .measure(0)
+                                 .voices[0]
+                                 .beats[0]
+                                 .notes[0]
+                                 .effects.velocity.value;
+    REQUIRE(appliedDelta != 0);
+    // Reset to opposite Offset, then apply same seed -> must land back on Dynamic (value 0)!
+    applyEntry(normDoc,
+               setRollNoteVelocity(normDoc.song(), eRef,
+                                   NoteVelocity{.mode = VelocityMode::Offset,
+                                                .value = static_cast<std::int8_t>(-appliedDelta)}));
+    applyEntry(normDoc, humanizeRollNotes(normDoc.song(), std::array{eRef}, velOnly));
+    CHECK(
+        normDoc.song().track(0).staff(0).measure(0).voices[0].beats[0].notes[0].effects.velocity ==
+        NoteVelocity{});
+
+    // Multi-track batch quantize & humanize commits as one undo step and keeps other measures
+    // shared.
+    Song multiSong = makeSong("piano", 2);
+    multiSong.addTrack(Track::fromPreset(*findInstrumentPreset("electric-guitar")));
+    Document multiDoc(std::move(multiSong));
+    applyEntry(multiDoc, addRollNote(multiDoc.song(),
+                                     RollPlace{.track = 0, .measure = 0, .offset = Fraction(0)}, 60,
+                                     kQuarter));
+    applyEntry(multiDoc, addRollNote(multiDoc.song(),
+                                     RollPlace{.track = 1, .measure = 0, .offset = Fraction(1, 8)},
+                                     52, kQuarter));
+    const RollNoteRef t0Note{.track = 0, .measure = 0, .beat = 0, .note = 0};
+    const RollNoteRef t1Note{.track = 1, .measure = 0, .beat = 1, .note = 0};
+    const Song beforeMultiHumanize = multiDoc.song();
+    const SharedValue<Measure> t0UntouchedM1 = multiDoc.song().track(0).staff(0).sharedMeasure(1);
+    const SharedValue<Measure> t1UntouchedM1 = multiDoc.song().track(1).staff(0).sharedMeasure(1);
+    applyEntry(multiDoc,
+               humanizeRollNotes(
+                   multiDoc.song(), std::array{t1Note, t0Note},
+                   HumanizeOptions{
+                       .amount = 1.0, .maxTimingTicks = 24, .maxVelocityDelta = 16, .seed = 5}),
+               "Humanize notes");
+    CHECK(multiDoc.song().track(0).staff(0).sharedMeasure(1).shares(t0UntouchedM1));
+    CHECK(multiDoc.song().track(1).staff(0).sharedMeasure(1).shares(t1UntouchedM1));
+    applyEntry(multiDoc,
+               quantizePlayedStarts(multiDoc.song(), std::array{t0Note, t1Note},
+                                    QuantizeOptions{.grid = Fraction(1, 8), .strength = 1.0}),
+               "Quantize played starts");
+    CHECK(multiDoc.song()
+              .track(0)
+              .staff(0)
+              .measure(0)
+              .voices[0]
+              .beats[0]
+              .notes[0]
+              .effects.timing.startOffset == 0);
+    CHECK(multiDoc.song()
+              .track(1)
+              .staff(0)
+              .measure(0)
+              .voices[0]
+              .beats[1]
+              .notes[0]
+              .effects.timing.startOffset == 0);
+    multiDoc.undo();
+    multiDoc.undo();
+    CHECK(multiDoc.song() == beforeMultiHumanize);
 }

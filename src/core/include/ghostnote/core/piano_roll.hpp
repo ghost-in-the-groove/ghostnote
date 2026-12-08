@@ -9,7 +9,9 @@
 #include <ghostnote/core/song.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace ghostnote::core {
@@ -108,5 +110,53 @@ splitIntoDurations(const Fraction& length, std::optional<Duration> preferred = s
 /// refuses `Refusal::NothingAtCaret` when `ref` points to no note. Throws
 /// `std::invalid_argument` if `timing` is out of range.
 [[nodiscard]] Entry setRollNoteTiming(const Song& song, const RollNoteRef& ref, NoteTiming timing);
+
+/// Parameters for `quantizePlayedStarts()` (ADR-0372): grid spacing in whole
+/// notes, blend `strength` (`0..1`), and triplet `swing` (`0..1`, shifting odd
+/// grid subdivisions up to 2:1 triplet feel).
+struct QuantizeOptions {
+    Fraction grid{1, 16};
+    double strength = 1.0;
+    double swing = 0.0;
+
+    friend bool operator==(const QuantizeOptions&, const QuantizeOptions&) = default;
+};
+
+/// Quantizes played attack starts (`NoteEffects::timing.startOffset`) of the
+/// addressed notes onto `options.grid` without altering written notation or
+/// `playedLength` (ADR-0306, ADR-0372), in one undo step ("Quantize played
+/// starts"). Resolves tied chains back to their attack notes and deduplicates in
+/// canonical note order. Returns no-op (`command == nullptr`) when `refs` is
+/// empty, `options.strength == 0`, or no attack start changes; refuses
+/// `Refusal::NothingAtCaret` when non-empty `refs` addresses no valid note.
+/// Throws `std::invalid_argument` when options are out of range.
+[[nodiscard]] Entry quantizePlayedStarts(const Song& song, std::span<const RollNoteRef> refs,
+                                         QuantizeOptions options = {});
+
+/// Parameters for `humanizeRollNotes()` (ADR-0372): overall `amount` (`0..1`),
+/// peak timing scatter in 480-ppqn ticks, peak MIDI velocity scatter, and PRNG
+/// `seed` for deterministic per-note variation.
+struct HumanizeOptions {
+    double amount = 0.35;
+    int maxTimingTicks = 24;
+    int maxVelocityDelta = 16;
+    std::uint64_t seed = 0;
+
+    friend constexpr bool operator==(const HumanizeOptions&,
+                                     const HumanizeOptions&) noexcept = default;
+};
+
+/// Adds deterministic, bounded timing and velocity variation to the addressed
+/// notes without altering written notation or `playedLength` (ADR-0303,
+/// ADR-0306, ADR-0372), in one undo step ("Humanize notes"). Resolves tied
+/// chains to canonical attack notes before seeding so input order never
+/// affects the result; applies timing shifts to attack notes only and velocity
+/// deltas across each full tied chain. Returns no-op (`command == nullptr`)
+/// when `refs` is empty, `options.amount == 0`, both maxima are zero, or no
+/// note changes; refuses `Refusal::NothingAtCaret` when non-empty `refs`
+/// addresses no valid note. Throws `std::invalid_argument` when options are
+/// out of range.
+[[nodiscard]] Entry humanizeRollNotes(const Song& song, std::span<const RollNoteRef> refs,
+                                      HumanizeOptions options = {});
 
 } // namespace ghostnote::core

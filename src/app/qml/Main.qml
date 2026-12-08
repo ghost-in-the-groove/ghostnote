@@ -1867,6 +1867,13 @@ ApplicationWindow {
                             enabled: window.hasScore
                             onTriggered: window.edit(() => score.removeRollSelection())
                         }
+                        AppMenuSeparator {}
+                        AppMenuItem {
+                            command: "roll.resetVelocity"
+                            text: qsTr("Reset velocities to dynamics")
+                            enabled: window.hasScore && score.hasCustomSelectedVelocity
+                            onTriggered: score.resetSelectedVelocities()
+                        }
                     }
                     AppMenuSeparator {}
                     AppMenuItem {

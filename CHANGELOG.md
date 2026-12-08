@@ -150,6 +150,10 @@ writes songs.
   (`setNoteTiming()`, `setRollNoteTiming()`), audio sequencing, the `.ghost`
   native format, compact notation (`off=`, `plen=`), and `ghostnote-cli edit`
   (`timing`) / `sequence --notes` (`ADR-0306`).
+- Core batch quantize (`quantizePlayedStarts()`, supporting grid, strength, and
+  swing) and deterministic seeded humanization (`humanizeRollNotes()`, timing
+  scatter on attacks and velocity scatter across tied chains) in
+  `piano_roll.hpp` without disturbing written notation (`ADR-0372`).
 
 ### The app
 

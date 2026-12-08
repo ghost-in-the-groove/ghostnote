@@ -187,6 +187,12 @@ if(TARGET ghostnote)
     DISCOVERY_MODE PRE_TEST
     DL_PATHS "$<TARGET_FILE_DIR:Qt6::Core>")
 
+  if(WIN32 AND MSVC)
+    add_test(NAME app.windows_heap_manifest
+      COMMAND "${CMAKE_COMMAND}" "-DMT=${CMAKE_MT}" "-DAPP=$<TARGET_FILE:ghostnote>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/app/windows_heap_manifest.cmake")
+  endif()
+
   # The window without a screen: it loads cleanly and, given a file, lays it
   # out, paints its first page and shows it in every view and with all tracks.
   # Then it edits the song (a new one without a file) through the window and

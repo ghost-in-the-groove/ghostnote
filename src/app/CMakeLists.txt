@@ -220,6 +220,10 @@ if(WIN32)
   set(_ghostnote_icon_ico "${GHOSTNOTE_ICON_DIR}/ghostnote.ico")
   configure_file(ghostnote.rc.in "${CMAKE_CURRENT_BINARY_DIR}/ghostnote.rc" @ONLY)
   target_sources(ghostnote PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/ghostnote.rc")
+  if(MSVC)
+    # Let the Windows loader select the segment heap (ADR-0307).
+    target_sources(ghostnote PRIVATE ghostnote.manifest)
+  endif()
   set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/ghostnote.rc" PROPERTIES
     OBJECT_DEPENDS "${_ghostnote_icon_ico}")
 elseif(APPLE)

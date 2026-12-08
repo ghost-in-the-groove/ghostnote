@@ -40,6 +40,7 @@ using ghostnote::audio::exportAudio;
 using ghostnote::audio::ExportFile;
 using ghostnote::audio::exportFiles;
 using ghostnote::audio::ExportProgress;
+using ghostnote::audio::ExportReport;
 using ghostnote::audio::LoudnessMeter;
 using ghostnote::audio::Normalisation;
 using ghostnote::audio::OfflineRenderer;
@@ -248,7 +249,7 @@ TEST_CASE("export choices: each file appears under its name once every file is w
     const auto written =
         exportAudio(s, sequence, {.sampleRate = kRate}, {}, files, looking, progress);
     REQUIRE(written.has_value());
-    CHECK(*written);
+    CHECK(written->whole);
     CHECK(opened == files.size());
     CHECK(progress.done.load() == progress.total.load());
     CHECK(progress.fraction() == 1.0);
@@ -307,7 +308,7 @@ TEST_CASE("export choices: a throwing encoder leaves the destination available",
     ExportProgress retry;
     const auto written = exportAudio(s, sequence, {.sampleRate = kRate}, {}, files, floats, retry);
     REQUIRE(written.has_value());
-    CHECK(*written);
+    CHECK(written->whole);
     CHECK(namesIn(where) == std::vector<std::string>{"song.wav"});
 }
 
@@ -328,7 +329,7 @@ TEST_CASE("export choices: Stop during encoder finish cancels before publication
     const auto written = exportAudio(s, sequence, {.sampleRate = kRate}, {.kind = kind}, files,
                                      interruptedBy(&progress), progress);
     REQUIRE(written.has_value());
-    CHECK_FALSE(*written);
+    CHECK_FALSE(written->whole);
     CHECK(namesIn(where) == std::vector<std::string>{"song.wav"});
     std::ifstream prior(output, std::ios::binary);
     std::string contents;
@@ -347,7 +348,7 @@ TEST_CASE("export choices: normalised to a peak, the largest sample is the targe
         exportAudio(s, sequence, {.sampleRate = kRate},
                     {.kind = Normalisation::Kind::Peak, .target = -3.0}, files, floats, progress);
     REQUIRE(written.has_value());
-    REQUIRE(*written);
+    REQUIRE(written->whole);
     // The render scaled, sample by sample, with no second render: the scratch
     // file is gone.
     const std::vector<float> held = renderedInMemory(s, {.sampleRate = kRate});
@@ -377,12 +378,16 @@ TEST_CASE("export choices: normalised to a loudness, the file measures it", "[au
                         {.kind = Normalisation::Kind::Loudness, .target = -30.0, .ceiling = -1.0},
                         files, floats, progress);
         REQUIRE(written.has_value());
-        REQUIRE(*written);
+        REQUIRE(written->whole);
         LoudnessMeter meter(kRate);
         meter.add(samplesOf(where / "song.wav"));
         CHECK(meter.integrated() == Catch::Approx(-30.0).margin(0.01));
         REQUIRE(files[0].rendered.loudness.has_value());
         CHECK(*files[0].rendered.loudness == Catch::Approx(-30.0).margin(0.01));
+        // One file, the mix: the report tells it.
+        REQUIRE(written->mix.has_value());
+        REQUIRE(written->mix->loudness.has_value());
+        CHECK(*written->mix->loudness == Catch::Approx(-30.0).margin(0.01));
     }
     SECTION("louder than the ceiling lets it: as loud as the peak at -1 dBFS") {
         auto files = exportFiles(s, sequence, where / "song.wav", false);
@@ -392,7 +397,7 @@ TEST_CASE("export choices: normalised to a loudness, the file measures it", "[au
                         {.kind = Normalisation::Kind::Loudness, .target = 0.0, .ceiling = -1.0},
                         files, floats, progress);
         REQUIRE(written.has_value());
-        REQUIRE(*written);
+        REQUIRE(written->whole);
         const std::vector<float> samples = samplesOf(where / "song.wav");
         CHECK(peakOf(samples) == Catch::Approx(std::pow(10.0, -1.0 / 20.0)).epsilon(1e-6));
         REQUIRE(files[0].rendered.loudness.has_value());
@@ -413,12 +418,23 @@ TEST_CASE("export choices: stems normalised take the mix's gain and still sum to
     auto stems = exportFiles(s, sequence, where / "song.wav", true);
     auto mix = exportFiles(s, sequence, where / "mix.wav", false);
     ExportProgress progress;
-    REQUIRE(exportAudio(s, sequence, options, peak, stems, floats, progress).value_or(false));
+    const auto report = exportAudio(s, sequence, options, peak, stems, floats, progress);
+    REQUIRE(report.has_value());
+    REQUIRE(report->whole);
     // The mix measured as well: four renders and three files written.
     CHECK(progress.total.load() == 7 * stems[0].rendered.frames);
     CHECK(progress.done.load() == progress.total.load());
     ExportProgress mixProgress;
-    REQUIRE(exportAudio(s, sequence, options, peak, mix, floats, mixProgress).value_or(false));
+    REQUIRE(exportAudio(s, sequence, options, peak, mix, floats, mixProgress)
+                .value_or(ExportReport{})
+                .whole);
+    // The report tells the mix the stems add up to, not the first stem.
+    REQUIRE(report->mix.has_value());
+    CHECK(report->mix->frames == mix[0].rendered.frames);
+    CHECK(report->mix->peak == Catch::Approx(mix[0].rendered.peak).epsilon(1e-6));
+    CHECK(report->mix->rms == Catch::Approx(mix[0].rendered.rms).epsilon(1e-6));
+    CHECK(report->mix->gain == Catch::Approx(mix[0].rendered.gain));
+    CHECK(report->mix->peak == Catch::Approx(std::pow(10.0, -1.0 / 20.0)).epsilon(1e-6));
     const std::vector<float> normalisedMix = samplesOf(where / "mix.wav");
     std::vector<float> sum(normalisedMix.size(), 0.0f);
     for (const ExportFile& stem : stems) {
@@ -452,7 +468,7 @@ TEST_CASE("export choices: stems rendered side by side are those rendered one at
             exportAudio(s, sequence, {.sampleRate = kRate, .threads = threads, .master = false},
                         normalisation, files, floats, progress);
         REQUIRE(written.has_value());
-        REQUIRE(*written);
+        REQUIRE(written->whole);
         CHECK(progress.done.load() == progress.total.load());
         CHECK(progress.fraction() == 1.0);
         std::vector<std::vector<float>> samples;
@@ -497,7 +513,7 @@ TEST_CASE("export choices: a stop or a failure leaves no file, nor any scratch",
             exportAudio(s, sequence, {.sampleRate = kRate}, normalisation, files, floats, progress);
         stopper.join();
         REQUIRE(written.has_value());
-        CHECK_FALSE(*written);
+        CHECK_FALSE(written->whole);
         CHECK(progress.done.load() < progress.total.load());
         CHECK(namesIn(where).empty());
     }
@@ -538,7 +554,8 @@ TEST_CASE("export choices: concurrent exports to one destination keep their own 
     ExportProgress refProgress;
     REQUIRE(exportAudio(second, secondSeq, {.sampleRate = kRate}, normalisation, refFiles, floats,
                         refProgress)
-                .value_or(false));
+                .value_or(ExportReport{})
+                .whole);
     const std::vector<float> reference = samplesOf(refDir / "ref.wav");
 
     const auto where = folder("concurrent");
@@ -627,8 +644,8 @@ TEST_CASE("export choices: concurrent exports to one destination keep their own 
     auto secondFiles = exportFiles(second, secondSeq, destination, false);
     ExportProgress firstProgress;
     ExportProgress secondProgress;
-    std::expected<bool, std::string> firstResult = true;
-    std::expected<bool, std::string> secondResult = false;
+    std::expected<ExportReport, std::string> firstResult;
+    std::expected<ExportReport, std::string> secondResult;
 
     std::thread firstThread([&] {
         firstResult = exportAudio(first, firstSeq, {.sampleRate = kRate}, normalisation, firstFiles,
@@ -646,9 +663,9 @@ TEST_CASE("export choices: concurrent exports to one destination keep their own 
     secondThread.join();
 
     REQUIRE(firstResult.has_value());
-    CHECK_FALSE(*firstResult);
+    CHECK_FALSE(firstResult->whole);
     REQUIRE(secondResult.has_value());
-    CHECK(*secondResult);
+    CHECK(secondResult->whole);
     INFO("normalised: " << normalised);
     CHECK(namesIn(where) == std::vector<std::string>{"song.wav"});
     const std::vector<float> actual = samplesOf(destination);
@@ -677,8 +694,8 @@ TEST_CASE("export choices: concurrent exports that both finish leave one file wh
         auto secondFiles = exportFiles(second, secondSeq, destination, false);
         ExportProgress firstProgress;
         ExportProgress secondProgress;
-        std::expected<bool, std::string> firstResult = false;
-        std::expected<bool, std::string> secondResult = false;
+        std::expected<ExportReport, std::string> firstResult;
+        std::expected<ExportReport, std::string> secondResult;
 
         std::thread firstThread([&] {
             firstResult = exportAudio(first, firstSeq, {.sampleRate = kRate}, {}, firstFiles,
@@ -694,9 +711,9 @@ TEST_CASE("export choices: concurrent exports that both finish leave one file wh
         INFO("first: " << (firstResult ? std::string("ok") : firstResult.error()));
         INFO("second: " << (secondResult ? std::string("ok") : secondResult.error()));
         REQUIRE(firstResult.has_value());
-        CHECK(*firstResult);
+        CHECK(firstResult->whole);
         REQUIRE(secondResult.has_value());
-        CHECK(*secondResult);
+        CHECK(secondResult->whole);
         CHECK(namesIn(where) == std::vector<std::string>{"song.wav"});
         const std::vector<float> actual = samplesOf(destination);
         CHECK((std::ranges::equal(actual, refFirst) || std::ranges::equal(actual, refSecond)));
@@ -719,7 +736,7 @@ TEST_CASE("export choices: a file held open for a moment is still replaced", "[a
     REQUIRE(reader->is_open());
     auto files = exportFiles(song, sequence, destination, false);
     ExportProgress progress;
-    std::expected<bool, std::string> result = false;
+    std::expected<ExportReport, std::string> result;
     std::thread exporting([&] {
         result = exportAudio(song, sequence, {.sampleRate = kRate}, {}, files, floats, progress);
     });
@@ -729,7 +746,7 @@ TEST_CASE("export choices: a file held open for a moment is still replaced", "[a
 
     INFO((result ? std::string("ok") : result.error()));
     REQUIRE(result.has_value());
-    CHECK(*result);
+    CHECK(result->whole);
     CHECK(namesIn(where) == std::vector<std::string>{"song.wav"});
     CHECK(std::ranges::equal(samplesOf(destination), reference));
     std::filesystem::remove_all(where);

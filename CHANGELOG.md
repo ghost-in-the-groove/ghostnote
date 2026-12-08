@@ -38,6 +38,8 @@ writes songs.
 - Keeps a copy of unsaved changes and offers it back after a crash.
 - A save, an export, a sound or an audio device that fails unexpectedly says
   so and leaves the app ready to try again, instead of waiting for ever.
+- A file that cannot be read says why in the same words whatever its format,
+  and a name in any alphabet no longer breaks the message on Windows.
 
 ### Notation
 
@@ -85,7 +87,9 @@ writes songs.
   loop; the mix or one file per track (stems). It writes the file as it
   renders, so a long song takes no more memory than a short one. Two
   exports to the same file at once never mix: each writes its own temporary
-  file, and stopping one leaves the other whole.
+  file, and stopping one leaves the other whole. Stems normalised tell the
+  mix's peak and loudness, the level they were scaled to, not the first
+  track's.
 
 ### Editing
 

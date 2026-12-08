@@ -225,7 +225,7 @@ std::size_t approximateBytes(const Track& track) noexcept {
         }
     }
     for (const Effect& effect : track.effects()) {
-        bytes += detail::heapBytes(effect.values);
+        bytes += detail::heapBytes(effect.values) + detail::heapBytes(effect.changes);
     }
     return bytes + detail::heapBytes(track.mixChanges()) + detail::heapBytes(track.effects()) +
            detail::sharedBytes(track.measureLayouts());

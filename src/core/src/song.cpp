@@ -223,7 +223,10 @@ std::size_t approximateBytes(const Track& track) noexcept {
                      approximateBytes(staff.measure(m));
         }
     }
-    return bytes + detail::heapBytes(track.mixChanges()) +
+    for (const Effect& effect : track.effects()) {
+        bytes += detail::heapBytes(effect.values);
+    }
+    return bytes + detail::heapBytes(track.mixChanges()) + detail::heapBytes(track.effects()) +
            detail::sharedBytes(track.measureLayouts());
 }
 
@@ -323,6 +326,11 @@ void Track::setMix(const TrackMix& mix) {
     mix_ = mix;
 }
 
+void Track::setSends(const TrackSends& sends) {
+    checkSends(sends);
+    sends_ = sends;
+}
+
 bool Song::audible(std::size_t index) const {
     return track(index).mix().audible(
         std::ranges::any_of(tracks_, [](const Track& other) { return other.mix().solo; }));
@@ -330,6 +338,30 @@ bool Song::audible(std::size_t index) const {
 
 void Song::setMixChanges(std::size_t index, std::vector<MixChange> changes) {
     swapMixChanges(index, changes);
+}
+
+const std::vector<Effect>& Song::effects(ChainPlace place) const {
+    if (place.track) {
+        return track(*place.track).effects_;
+    }
+    return busEffects_.at(static_cast<std::size_t>(place.bus));
+}
+
+std::vector<Effect>& Song::chainAt(ChainPlace place) {
+    if (place.track) {
+        return track(*place.track).effects_;
+    }
+    return busEffects_.at(static_cast<std::size_t>(place.bus));
+}
+
+void Song::setEffects(ChainPlace place, std::vector<Effect> effects) {
+    swapEffects(place, effects);
+}
+
+void Song::swapEffects(ChainPlace place, std::vector<Effect>& effects) {
+    std::vector<Effect>& chain = chainAt(place);
+    checkEffects(effects);
+    chain.swap(effects);
 }
 
 void Song::swapMixChanges(std::size_t index, std::vector<MixChange>& changes) {

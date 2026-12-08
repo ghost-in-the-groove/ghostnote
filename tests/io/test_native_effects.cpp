@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Mixing effects in song.json (ADR-0340): the tracks' chains and sends, the
+// buses' and the master's chains, written only when a song has them, read
+// back as they were, and what this Ghostnote does not know left out with a
+// warning.
+#include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/song.hpp>
+#include <ghostnote/io/native_format.hpp>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace core = ghostnote::core;
+using core::Bus;
+using core::ChainPlace;
+using core::Effect;
+using core::EffectKind;
+using core::UtilityParameter;
+using ghostnote::io::readSongJson;
+using ghostnote::io::songFromJson;
+using ghostnote::io::songToJson;
+
+namespace {
+
+core::Song oneTrack() {
+    core::Song song;
+    song.addTrack(core::Track::fromPreset(*core::findInstrumentPreset("electric-guitar")));
+    song.appendMeasures(1);
+    return song;
+}
+
+Effect utility(double gain, double width = 100.0) {
+    Effect effect = Effect::of(EffectKind::Utility);
+    effect.values[UtilityParameter::kGain] = gain;
+    effect.values[UtilityParameter::kWidth] = width;
+    return effect;
+}
+
+// A song.json of one guitar and one measure whose track holds `track` and
+// whose song holds `song` besides, as written by hand.
+std::string withEffects(std::string_view track, std::string_view song = "") {
+    std::string json = songToJson(oneTrack());
+    const std::string staves = R"("staves":)";
+    json.insert(json.find(staves), std::string(track));
+    if (!song.empty()) {
+        json.insert(json.find(R"("tracks":)"), std::string(song));
+    }
+    return json;
+}
+
+} // namespace
+
+TEST_CASE("native effects: chains, sends and buses survive a round trip", "[io][native][effects]") {
+    core::Song song = oneTrack();
+    Effect bypassed = utility(-6.0);
+    bypassed.bypassed = true;
+    Effect inverted = Effect::of(EffectKind::Utility);
+    inverted.values[UtilityParameter::kPhase] = 1.0;
+    inverted.values[UtilityParameter::kMono] = 1.0;
+    song.setEffects(ChainPlace::ofTrack(0), {bypassed, inverted});
+    song.track(0).setSends({.reverb = 0.5, .delay = 0.125});
+    song.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-3.5)});
+    song.setEffects(ChainPlace::ofBus(Bus::Master), {utility(0.0, 150.0), utility(2.0)});
+
+    const std::string json = songToJson(song);
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == song);
+
+    // Only what is away from the defaults, by name.
+    CHECK(
+        json.find(
+            R"("effects":[{"kind":"utility","bypassed":true,"gain":-6},{"kind":"utility","phase":1,"mono":1}])") !=
+        std::string::npos);
+    CHECK(json.find(R"("sends":{"reverb":0.5,"delay":0.125})") != std::string::npos);
+    CHECK(
+        json.find(
+            R"("buses":{"reverb":[{"kind":"utility","gain":-3.5}],"master":[{"kind":"utility","width":150},{"kind":"utility","gain":2}]})") !=
+        std::string::npos);
+    CHECK(json.find(R"("delay":[)") == std::string::npos);
+}
+
+TEST_CASE("native effects: a song with none writes nothing of them", "[io][native][effects]") {
+    core::Song song = oneTrack();
+    // A send of nothing and an empty chain are none.
+    song.track(0).setSends({});
+    song.setEffects(ChainPlace::ofBus(Bus::Delay), {});
+    const std::string json = songToJson(song);
+    CHECK(json.find("effects") == std::string::npos);
+    CHECK(json.find("sends") == std::string::npos);
+    CHECK(json.find("buses") == std::string::npos);
+    CHECK(json == songToJson(oneTrack()));
+}
+
+TEST_CASE("native effects: what this Ghostnote does not know is left out and said",
+          "[io][native][effects]") {
+    const auto read = readSongJson(withEffects(
+        R"("effects":[{"kind":"reverberator","size":3},{"kind":"utility","gain":-2,"tilt":4}],)",
+        R"("buses":{"master":[{"kind":"utility"}],"monitor":[{"kind":"utility"}]},)"));
+    REQUIRE(read.has_value());
+    const std::vector<Effect>& chain = read->song.track(0).effects();
+    REQUIRE(chain.size() == 1);
+    CHECK(chain[0].values[UtilityParameter::kGain] == -2.0);
+    CHECK(read->song.effects(ChainPlace::ofBus(Bus::Master)).size() == 1);
+    REQUIRE(read->warnings.size() == 2);
+    CHECK(read->warnings[0] == "an effect this Ghostnote does not know left out: reverberator");
+    CHECK(read->warnings[1] == "a utility parameter this Ghostnote does not know left out: tilt");
+}
+
+TEST_CASE("native effects: values out of range fail where they are", "[io][native][effects]") {
+    const auto failure = [](std::string_view track, std::string_view song = "") {
+        const auto read = songFromJson(withEffects(track, song));
+        REQUIRE_FALSE(read.has_value());
+        return read.error().message;
+    };
+    CHECK(failure(R"("effects":[{"kind":"utility","gain":40}],)") ==
+          "tracks[0].effects[0].gain: 40 is outside -48..24");
+    CHECK(failure(R"("effects":[{"kind":"utility","mono":0.5}],)") ==
+          "tracks[0].effects[0].mono: 0.5 is not 0 or 1");
+    CHECK(failure(R"("effects":[{"kind":"utility","width":"wide"}],)") ==
+          "tracks[0].effects[0].width: expected a number");
+    CHECK(failure(R"("effects":[{"gain":1}],)") == R"(tracks[0].effects[0]: missing "kind")");
+    CHECK(failure(R"("effects":{"kind":"utility"},)") == "tracks[0].effects: expected an array");
+    CHECK(failure(R"("sends":{"reverb":2},)") == "tracks[0].sends.reverb: 2 is outside 0..1");
+    std::string many = R"("effects":[)";
+    for (int i = 0; i < 17; ++i) {
+        many += std::string(i == 0 ? "" : ",") + R"({"kind":"utility"})";
+    }
+    many += "],";
+    CHECK(failure(many) == "tracks[0].effects: a chain holds at most 16 effects");
+    CHECK(failure("", R"("buses":{"delay":[{"kind":"utility","gain":-60}]},)") ==
+          "buses.delay[0].gain: -60 is outside -48..24");
+}

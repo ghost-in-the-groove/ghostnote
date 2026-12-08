@@ -73,6 +73,11 @@ writes songs.
   changes are read by one rule: one on the first beat is the track's own, one
   that changes nothing is dropped, and a drum kit says only the sound changes
   it cannot play.
+- Mixing effects, so far from `ghostnote-cli` and in saved songs: a chain of
+  effects on each track before its fader, a reverb bus and a delay bus that
+  every track sends to, and a chain on the master; the first effect is a
+  utility (gain, polarity, mono, stereo width). Playback and exports play
+  them alike, and an effect that changes nothing costs nothing.
 - A metronome with count-in, an A-B loop, speeds from 25 to 200 %, and a tuner
   that listens to the microphone.
 - `ghostnote-cli render-audio` exports a song as audio: WAV of 16 or 24 bits,

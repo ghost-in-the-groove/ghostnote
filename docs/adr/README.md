@@ -249,6 +249,7 @@ one that replaces them.
 | [0304](0304-output-device-session.md) | Output device session behind AudioController | Accepted |
 | [0305](0305-document-set-close-coordination.md) | Tab close and quit coordination inside DocumentSet | Accepted |
 | [0306](0306-reversible-measure-slice-in-song.md) | Reversible measure slice inside Song | Accepted |
+| [0340](0340-mixing-effects-chains-buses-and-the-master.md) | Mixing effects: chains, buses and the master | Accepted |
 
 ## Template
 

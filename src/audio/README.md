@@ -152,8 +152,21 @@ Four targets with different rules:
   the voices that silenced: its events are followed, and the notes it holds
   (`detail::HeldNotes`, with their pitch and program) are struck again when
   it is heard again, a drum kit's hits excepted, so a long note is not lost
-  (ADR-0222). It is an `AudioSource`, the interface a
-  device plays;
+  (ADR-0222). `updateEffects()` hands the values and bypasses of a song's
+  effects and its tracks' sends to the audio thread without loading it again,
+  and says when a chain changed in kind or order needs a load (ADR-0340). It
+  is an `AudioSource`, the interface a device plays;
+- mixing effects (ADR-0340): `EffectChain` runs a chain of a song's effects
+  (`core::Effect`) over blocks of frames in place, mono or stereo: made on
+  the control thread or a worker, its values handed over through atomics
+  (`update()`, a value gliding over the next block, a bypass crossfading over
+  64 frames), never allocating, locking or waiting on the audio thread. An
+  effect that changes nothing (bypassed, or a utility at unity) is skipped,
+  and the chain sleeps once its input has been silent for longer than its
+  tail, waking on the samples alone, so its output does not depend on how the
+  frames are split: playback and the offline render give the same samples.
+  The kinds (`src/effect_processor.hpp`, `detail::EffectProcessor`) are the
+  utility so far: gain, polarity, mono and width;
 - the tracks both play (`src/track_engine.hpp`, ADR-0287):
   `detail::makeTracks()` makes a song's tracks once for `OfflineRenderer` and
   `Player`: each track with something to play, then the metronome's, with its
@@ -162,10 +175,17 @@ Four targets with different rules:
   of volume and pan, the headroom and a stem's track alone. A track
   (`detail::EngineTrack`) seats itself on the program in force at a frame
   (`ProgramChanges`), plays a block, letting every note go where a range
-  ends, and gives its level at a frame; `detail::master()` is the master's
-  chain, today the limiter. The player keeps what only real time needs: its
-  faders, the chase of a track heard again, the count-in, the loop's
-  handover and the sounds kept;
+  ends, runs its chain of effects (`runEffects()`) and gives its level at a
+  frame. `detail::Buses` holds the reverb and delay buses each track sends
+  to, after its fader and pan, and the master's chain: a bus no track sends
+  to and with no effect holds no frames. The song's tracks mix first, then
+  what the buses give back, then the master's chain runs, then the
+  metronome's clicks go in, past every effect, and `detail::master()`, the
+  soft limiter, ends the mix. The offline render mixes its tracks in pieces
+  of 2048 frames side by side, every track in order within a piece, so a
+  frame's sum does not depend on the threads. The player keeps what only
+  real time needs: its faders, the chase of a track heard again, the
+  count-in, the loop's handover and the sounds kept;
 - `OutputDevice`, the interface of the device the transport plays through
   (open a device by `OutputDeviceChoice`, list the outputs, its sample rate,
   the source it plays, the test tone, and block budget timing via

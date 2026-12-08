@@ -95,7 +95,8 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
              .sound = soundOf(t, instrument, programsOf(instrument, changes)),
              .events = std::move(events[t]),
              .programs = ProgramChanges(instrument.midiProgram, changes, rate),
-             .curve = MixCurve::of(sequence, t)});
+             .curve = MixCurve::of(sequence, t),
+             .chain = EffectChain(song.track(t).effects(), rate)});
     }
     if (!events[tracks].empty()) {
         add({.index = tracks,
@@ -112,6 +113,114 @@ void master(std::span<float> left, std::span<float> right) noexcept {
     }
     for (float& sample : right) {
         sample = limit(sample);
+    }
+}
+
+namespace {
+
+constexpr std::array kSendBuses{core::Bus::Reverb, core::Bus::Delay};
+
+// Whether a track of `song` sends to `bus`.
+[[nodiscard]] bool sentTo(const core::Song& song, core::Bus bus) noexcept {
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        const core::TrackSends& sends = song.track(t).sends();
+        if ((bus == core::Bus::Reverb ? sends.reverb : sends.delay) > 0.0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+Buses::Buses(const core::Song& song, double rate, std::size_t frames)
+    : master_(song.effects(core::ChainPlace::ofBus(core::Bus::Master)), rate) {
+    for (const core::Bus bus : kSendBuses) {
+        Bus& made = buses_[static_cast<std::size_t>(bus)];
+        const std::vector<core::Effect>& effects = song.effects(core::ChainPlace::ofBus(bus));
+        made.used = !effects.empty() || sentTo(song, bus);
+        if (made.used) {
+            made.chain = EffectChain(effects, rate);
+            made.left.assign(frames, 0.0f);
+            made.right.assign(frames, 0.0f);
+        }
+    }
+}
+
+bool Buses::used(core::Bus bus) const noexcept {
+    return bus != core::Bus::Master && buses_[static_cast<std::size_t>(bus)].used;
+}
+
+void Buses::fit(std::size_t frames) {
+    for (Bus& bus : buses_) {
+        if (bus.used && bus.left.size() < frames) {
+            bus.left.resize(frames);
+            bus.right.resize(frames);
+        }
+    }
+}
+
+Buses::Frames Buses::feed(core::Bus bus, std::size_t n) noexcept {
+    Bus& fed = buses_[static_cast<std::size_t>(bus)];
+    const std::span<float> left = std::span(fed.left).first(n);
+    const std::span<float> right = std::span(fed.right).first(n);
+    if (!fed.fed) {
+        std::ranges::fill(left, 0.0f);
+        std::ranges::fill(right, 0.0f);
+        fed.fed = true;
+    }
+    return {.left = left, .right = right};
+}
+
+void Buses::finish(std::span<float> left, std::span<float> right, bool masterChain) noexcept {
+    const std::size_t n = left.size();
+    for (const core::Bus place : kSendBuses) {
+        Bus& bus = buses_[static_cast<std::size_t>(place)];
+        // Sent nothing and asleep, a bus gives silence: it is skipped.
+        if (!bus.used || (!bus.fed && !bus.chain.awake())) {
+            continue;
+        }
+        const Frames frames = feed(place, n);
+        bus.chain.process(frames.left, frames.right);
+        for (std::size_t i = 0; i < n; ++i) {
+            left[i] += frames.left[i];
+            right[i] += frames.right[i];
+        }
+        bus.fed = false;
+    }
+    if (masterChain) {
+        master_.process(left, right);
+    }
+}
+
+bool Buses::ringing() const noexcept {
+    return master_.awake() ||
+           std::ranges::any_of(buses_, [](const Bus& bus) { return bus.chain.awake(); });
+}
+
+void Buses::sleep() noexcept {
+    master_.sleep();
+    for (Bus& bus : buses_) {
+        bus.chain.sleep();
+    }
+}
+
+bool Buses::fits(const core::Song& song) const noexcept {
+    if (!master_.fits(song.effects(core::ChainPlace::ofBus(core::Bus::Master)))) {
+        return false;
+    }
+    return std::ranges::all_of(kSendBuses, [&](core::Bus bus) {
+        const Bus& held = buses_[static_cast<std::size_t>(bus)];
+        return held.chain.fits(song.effects(core::ChainPlace::ofBus(bus))) &&
+               (held.used || !sentTo(song, bus));
+    });
+}
+
+void Buses::update(const core::Song& song) noexcept {
+    static_cast<void>(master_.update(song.effects(core::ChainPlace::ofBus(core::Bus::Master))));
+    for (const core::Bus bus : kSendBuses) {
+        static_cast<void>(buses_[static_cast<std::size_t>(bus)].chain.update(
+            song.effects(core::ChainPlace::ofBus(bus))));
     }
 }
 

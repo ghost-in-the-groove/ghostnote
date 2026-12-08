@@ -201,6 +201,46 @@ private:
     bool drawn_ = false; // the last apply or revert changed the sound changes
 };
 
+/// Replaces a chain of effects (ADR-0340; see Song::setEffects), as an undo
+/// step of the given name ("Add effect", "Change effect"...).
+class SetEffects final : public Command {
+public:
+    SetEffects(ChainPlace place, std::vector<Effect> effects, std::string name)
+        : place_(place), effects_(std::move(effects)), name_(std::move(name)) {}
+    void apply(Song& song) override { song.swapEffects(place_, effects_); }
+    void revert(Song& song) override { song.swapEffects(place_, effects_); }
+    [[nodiscard]] std::string_view name() const noexcept override { return name_; }
+    /// Not drawn; what playback plays.
+    [[nodiscard]] Changes changes() const noexcept override {
+        return {.notation = false, .sound = true};
+    }
+    [[nodiscard]] std::size_t heldBytes() const noexcept override;
+
+private:
+    ChainPlace place_;
+    std::vector<Effect> effects_;
+    std::string name_;
+};
+
+/// Changes how much of a track goes to the reverb and delay buses (ADR-0340).
+class SetTrackSends final : public Command {
+public:
+    SetTrackSends(std::size_t track, TrackSends sends) : track_(track), sends_(sends) {}
+    void apply(Song& song) override { swapWith(song); }
+    void revert(Song& song) override { swapWith(song); }
+    [[nodiscard]] std::string_view name() const noexcept override { return "Change sends"; }
+    /// Not drawn; what playback plays.
+    [[nodiscard]] Changes changes() const noexcept override {
+        return {.notation = false, .sound = true};
+    }
+
+private:
+    void swapWith(Song& song);
+
+    std::size_t track_;
+    TrackSends sends_;
+};
+
 /// Replaces the song's named loops (ADR-0197; see Song::setLoops), as an undo
 /// step of the given name ("Save loop", "Remove loop", "Rename loop").
 class SetLoops final : public Command {
@@ -549,6 +589,45 @@ struct RestFill {
 /// when volume or pan is out of range or not a number (matching Track::setMix).
 [[nodiscard]] std::unique_ptr<Command> changeTrackMix(const Song& song, std::size_t track,
                                                       const TrackMix& mix);
+
+// The chains of effects (ADR-0340), an edit at a time: each is one SetEffects
+// named as below, null when nothing would change. Each throws
+// std::out_of_range for a missing track or effect, and std::invalid_argument
+// for what Song::setEffects() rejects.
+
+/// Puts an effect of `kind`, every parameter at its default, into the chain at
+/// `place`, before its effect `at` or, with none, at its end: "Add effect".
+/// Throws std::invalid_argument when the chain holds kMaxEffects already.
+[[nodiscard]] std::unique_ptr<Command> addEffect(const Song& song, ChainPlace place,
+                                                 EffectKind kind,
+                                                 std::optional<std::size_t> at = std::nullopt);
+
+/// Takes effect `index` out of the chain at `place`: "Remove effect".
+[[nodiscard]] std::unique_ptr<Command> removeEffect(const Song& song, ChainPlace place,
+                                                    std::size_t index);
+
+/// Moves effect `from` of the chain at `place` to be its effect `to`, the
+/// others keeping their order: "Move effect"; null when `from == to`.
+[[nodiscard]] std::unique_ptr<Command> moveEffect(const Song& song, ChainPlace place,
+                                                  std::size_t from, std::size_t to);
+
+/// Bypasses effect `index` of the chain at `place`, or turns it on again:
+/// "Bypass effect" or "Turn effect on"; null when it is so already.
+[[nodiscard]] std::unique_ptr<Command> bypassEffect(const Song& song, ChainPlace place,
+                                                    std::size_t index, bool bypassed);
+
+/// Sets parameter `parameter` (its place in effectParameters()) of effect
+/// `index` of the chain at `place` to `value`: "Change effect"; null when it
+/// has that value. Throws std::out_of_range for a parameter its kind lacks.
+[[nodiscard]] std::unique_ptr<Command> setEffectParameter(const Song& song, ChainPlace place,
+                                                          std::size_t index, std::size_t parameter,
+                                                          double value);
+
+/// Gives track `track` the sends `sends` (ADR-0340), "Change sends"; null when
+/// it has them. Throws std::out_of_range for a missing track and
+/// std::invalid_argument as checkSends() does.
+[[nodiscard]] std::unique_ptr<Command> changeTrackSends(const Song& song, std::size_t track,
+                                                        const TrackSends& sends);
 
 /// Inserts `count` empty measures before measure `at` (`at == measureCount()`
 /// appends) in every staff, as one undo step, "Insert measures"; null when

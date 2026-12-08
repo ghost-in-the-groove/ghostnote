@@ -75,20 +75,6 @@ int hairpinAtBeat(const core::Song& song, std::size_t track, std::size_t staff, 
     return static_cast<int>(beats[beat].effects.hairpin);
 }
 
-int previewVelocityFor(const VelocityStalk& stalk, core::Dynamic targetDynamic) noexcept {
-    int vel = core::dynamicVelocity(targetDynamic);
-    constexpr int kDynamicStep = 16;
-    if (stalk.accent == core::Accent::Accent) {
-        vel += kDynamicStep;
-    } else if (stalk.accent == core::Accent::Marcato) {
-        vel += 2 * kDynamicStep;
-    }
-    if (stalk.ghostNote) {
-        vel -= 2 * kDynamicStep;
-    }
-    return core::clampVelocity(vel);
-}
-
 } // namespace
 
 DynamicsLaneView::DynamicsLaneView(QQuickItem* parent) : QQuickPaintedItem(parent) {
@@ -263,9 +249,10 @@ bool DynamicsLaneView::dragTargetMatches(const VelocityStalk& stalk) const noexc
     if (!pressedStalk_) {
         return false;
     }
-    return stalk.track == pressedStalk_->track && stalk.staff == pressedStalk_->staff &&
-           stalk.measure == pressedStalk_->measure && stalk.voice == pressedStalk_->voice &&
-           stalk.beat == pressedStalk_->beat && stalk.string == pressedStalk_->string;
+    return stalk.grace == pressedStalk_->grace && stalk.track == pressedStalk_->track &&
+           stalk.staff == pressedStalk_->staff && stalk.measure == pressedStalk_->measure &&
+           stalk.voice == pressedStalk_->voice && stalk.beat == pressedStalk_->beat &&
+           stalk.noteIndex == pressedStalk_->noteIndex;
 }
 
 void DynamicsLaneView::invalidateGeometry() {
@@ -292,7 +279,7 @@ void DynamicsLaneView::ensureGeometry() const {
     }
     geometry_ = dynamicsLaneGeometry(*axis_->sequence(), *document_->song(),
                                      static_cast<std::size_t>(currentTrack()), document_->caret(),
-                                     selection, timeWindow());
+                                     selection, timeWindow(), document_->rollSelection());
 }
 
 void DynamicsLaneView::updateHover() {
@@ -316,7 +303,10 @@ void DynamicsLaneView::updateHover() {
             update();
         }
     }
-    if (hoveredStalk_ || hoveredWedge_) {
+    if (hoveredStalk_) {
+        const VelocityStalk& stalk = geometry_.stalks[*hoveredStalk_];
+        setCursor(stalk.grace == 0 ? Qt::SizeVerCursor : Qt::PointingHandCursor);
+    } else if (hoveredWedge_) {
         setCursor(Qt::PointingHandCursor);
     } else {
         unsetCursor();
@@ -331,10 +321,11 @@ void DynamicsLaneView::setDragging(bool dragging) {
 }
 
 void DynamicsLaneView::cancelDrag() {
-    const bool hadState = dragging_ || pressedStalk_.has_value() || dragDynamic_.has_value();
+    const bool hadState = dragging_ || pressedStalk_.has_value() || dragVelocity_.has_value();
     pressedStalk_.reset();
-    dragDynamic_.reset();
+    dragVelocity_.reset();
     dragMoved_ = false;
+    dragSelectionUpdatedOnPress_ = false;
     setDragging(false);
     setKeepMouseGrab(false);
     unsetCursor();
@@ -371,7 +362,8 @@ void DynamicsLaneView::openContextAt(double x, double y) {
                                       .beat = wedge.firstBeat,
                                       .string = 1};
             const int curDyn = static_cast<int>(core::dynamicAt(song, atCaret));
-            emit contextMenuRequested(x, y, true, curDyn, static_cast<int>(wedge.kind), true);
+            emit contextMenuRequested(x, y, true, curDyn, static_cast<int>(wedge.kind), true,
+                                      false);
             return;
         }
         std::optional<std::size_t> hitMark;
@@ -396,7 +388,7 @@ void DynamicsLaneView::openContextAt(double x, double y) {
             };
             const int curHairpin =
                 hairpinAtBeat(song, track, mark.staff, mark.measure, mark.voice, mark.beat);
-            emit contextMenuRequested(x, y, true, static_cast<int>(mark.dynamic), curHairpin,
+            emit contextMenuRequested(x, y, true, static_cast<int>(mark.dynamic), curHairpin, false,
                                       false);
             return;
         }
@@ -405,24 +397,29 @@ void DynamicsLaneView::openContextAt(double x, double y) {
     if (const std::optional<std::size_t> hitStalk =
             hitVelocityStalk(geometry_.stalks, x, y, stalkTop(), stalkBottom())) {
         const VelocityStalk& stalk = geometry_.stalks[*hitStalk];
+        const bool customVel = stalk.hasCustomVelocity();
         contextTarget_ = ContextTarget{
             .track = stalk.track,
             .staff = stalk.staff,
             .voice = stalk.voice,
             .measure = stalk.measure,
             .beat = stalk.beat,
+            .noteIndex = stalk.noteIndex,
+            .grace = stalk.grace,
+            .hasCustomVelocity = customVel,
             .wedge = std::nullopt,
             .onWedge = false,
         };
         const int curHairpin =
             hairpinAtBeat(song, stalk.track, stalk.staff, stalk.measure, stalk.voice, stalk.beat);
-        emit contextMenuRequested(x, y, true, static_cast<int>(stalk.dynamic), curHairpin, false);
+        emit contextMenuRequested(x, y, true, static_cast<int>(stalk.dynamic), curHairpin, false,
+                                  customVel);
         return;
     }
 
     contextTarget_.reset();
     emit contextMenuRequested(x, y, false, static_cast<int>(core::Dynamic::MF),
-                              static_cast<int>(core::Hairpin::None), false);
+                              static_cast<int>(core::Hairpin::None), false, false);
 }
 
 void DynamicsLaneView::applyContextDynamic(int dynamic) {
@@ -492,6 +489,31 @@ void DynamicsLaneView::applyContextHairpin(int hairpin) {
                                static_cast<int>(target.voice), static_cast<int>(target.measure),
                                static_cast<int>(target.beat), static_cast<int>(target.measure),
                                static_cast<int>(target.beat), hairpin);
+}
+
+void DynamicsLaneView::applyContextResetVelocity() {
+    if (document_ == nullptr) {
+        return;
+    }
+    if (contextTarget_ && contextTarget_->noteIndex && contextTarget_->grace == 0) {
+        const ContextTarget target = *contextTarget_;
+        const core::RollNoteRef ref{.track = target.track,
+                                    .staff = target.staff,
+                                    .measure = target.measure,
+                                    .voice = target.voice,
+                                    .beat = target.beat,
+                                    .note = *target.noteIndex};
+        const auto& sel = document_->rollSelection();
+        const bool inMultiRoll = sel.size() > 1 && std::ranges::find(sel, ref) != sel.end();
+        if (target.hasCustomVelocity || inMultiRoll) {
+            document_->resetNoteVelocityAt(
+                static_cast<int>(target.track), static_cast<int>(target.staff),
+                static_cast<int>(target.measure), static_cast<int>(target.voice),
+                static_cast<int>(target.beat), static_cast<int>(*target.noteIndex));
+            return;
+        }
+    }
+    document_->resetSelectedVelocities();
 }
 
 void DynamicsLaneView::geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) {
@@ -576,18 +598,42 @@ void DynamicsLaneView::mousePressEvent(QMouseEvent* event) {
     if (const std::optional<std::size_t> hit =
             hitVelocityStalk(geometry_.stalks, event->position().x(), event->position().y(),
                              stalkTop(), stalkBottom())) {
-        pressedStalk_ = geometry_.stalks[*hit];
+        const VelocityStalk hitStalk = geometry_.stalks[*hit];
+        pressedStalk_ = hitStalk;
         dragStartPos_ = event->position();
         dragMoved_ = false;
-        dragDynamic_ = pressedStalk_->dynamic;
+        dragSelectionUpdatedOnPress_ = false;
         hoverPos_ = event->position();
-        setKeepMouseGrab(true);
+        if (hitStalk.grace == 0) {
+            const bool shift = (event->modifiers() & Qt::ShiftModifier) != 0;
+            const bool ctrl = (event->modifiers() & Qt::ControlModifier) != 0;
+            const core::RollNoteRef ref = hitStalk.ref();
+            const auto& existing = document_->rollSelection();
+            const bool alreadySelected = std::ranges::find(existing, ref) != existing.end();
+            if (shift || ctrl) {
+                document_->selectRollNote(
+                    static_cast<int>(hitStalk.track), static_cast<int>(hitStalk.staff),
+                    static_cast<int>(hitStalk.measure), static_cast<int>(hitStalk.voice),
+                    static_cast<int>(hitStalk.beat), static_cast<int>(hitStalk.noteIndex), shift,
+                    ctrl);
+                dragSelectionUpdatedOnPress_ = true;
+            } else if (!alreadySelected || existing.size() <= 1) {
+                document_->selectRollNote(
+                    static_cast<int>(hitStalk.track), static_cast<int>(hitStalk.staff),
+                    static_cast<int>(hitStalk.measure), static_cast<int>(hitStalk.voice),
+                    static_cast<int>(hitStalk.beat), static_cast<int>(hitStalk.noteIndex), false,
+                    false);
+                dragSelectionUpdatedOnPress_ = true;
+            }
+            dragVelocity_ = hitStalk.velocity;
+            setKeepMouseGrab(true);
+        }
     }
     event->accept();
 }
 
 void DynamicsLaneView::mouseMoveEvent(QMouseEvent* event) {
-    if (!pressedStalk_) {
+    if (!pressedStalk_ || pressedStalk_->grace != 0) {
         QQuickPaintedItem::mouseMoveEvent(event);
         return;
     }
@@ -602,9 +648,8 @@ void DynamicsLaneView::mouseMoveEvent(QMouseEvent* event) {
         const double top = stalkTop();
         const double bottom = stalkBottom();
         const double clampedY = std::clamp(event->position().y(), top, bottom);
-        const core::Dynamic snapped = nearestDynamic(dynamicsVelocityAtY(clampedY, top, bottom));
         hoverPos_ = event->position();
-        dragDynamic_ = snapped;
+        dragVelocity_ = dynamicsVelocityAtY(clampedY, top, bottom);
         if (isVisible()) {
             update();
         }
@@ -620,23 +665,38 @@ void DynamicsLaneView::mouseReleaseEvent(QMouseEvent* event) {
     setKeepMouseGrab(false);
     const VelocityStalk target = *pressedStalk_;
     const bool didDrag = dragMoved_;
-    const core::Dynamic wanted = dragDynamic_.value_or(target.dynamic);
+    const bool selectionUpdated = dragSelectionUpdatedOnPress_;
+    const std::optional<int> wantedVel = dragVelocity_;
     pressedStalk_.reset();
-    dragDynamic_.reset();
+    dragVelocity_.reset();
     dragMoved_ = false;
+    dragSelectionUpdatedOnPress_ = false;
     setDragging(false);
     unsetCursor();
 
     if (document_ != nullptr) {
-        if (didDrag) {
-            document_->setDynamicAt(static_cast<int>(target.track), static_cast<int>(target.staff),
-                                    static_cast<int>(target.measure),
-                                    static_cast<int>(target.voice), static_cast<int>(target.beat),
-                                    static_cast<int>(wanted));
-        } else {
-            document_->caretToNote(static_cast<int>(target.track), static_cast<int>(target.staff),
-                                   static_cast<int>(target.measure), static_cast<int>(target.voice),
-                                   static_cast<int>(target.beat), static_cast<int>(target.string));
+        if (didDrag && target.grace == 0 && wantedVel) {
+            if (*wantedVel != target.velocity) {
+                document_->setRollNoteVelocity(
+                    static_cast<int>(target.track), static_cast<int>(target.staff),
+                    static_cast<int>(target.measure), static_cast<int>(target.voice),
+                    static_cast<int>(target.beat), static_cast<int>(target.noteIndex), *wantedVel);
+            }
+        } else if (!didDrag) {
+            if (target.grace == 0) {
+                if (!selectionUpdated) {
+                    document_->selectRollNote(
+                        static_cast<int>(target.track), static_cast<int>(target.staff),
+                        static_cast<int>(target.measure), static_cast<int>(target.voice),
+                        static_cast<int>(target.beat), static_cast<int>(target.noteIndex), false,
+                        false);
+                }
+            } else {
+                document_->caretToNote(
+                    static_cast<int>(target.track), static_cast<int>(target.staff),
+                    static_cast<int>(target.measure), static_cast<int>(target.voice),
+                    static_cast<int>(target.beat), static_cast<int>(target.string));
+            }
             forceActiveFocus(Qt::MouseFocusReason);
         }
     }
@@ -915,11 +975,31 @@ void DynamicsLaneView::drawStalks(QPainter* painter, double top, double bottom) 
     if (geometry_.stalks.empty() || !(bottom > top)) {
         return;
     }
+    bool multiDrag = false;
+    int dragDelta = 0;
+    std::span<const core::RollNoteRef> rollSel;
+    if (dragging_ && dragVelocity_ && pressedStalk_ && pressedStalk_->grace == 0) {
+        dragDelta = *dragVelocity_ - pressedStalk_->velocity;
+        if (document_ != nullptr) {
+            rollSel = document_->rollSelection();
+            if (rollSel.size() > 1 &&
+                std::ranges::find(rollSel, pressedStalk_->ref()) != rollSel.end()) {
+                multiDrag = true;
+            }
+        }
+    }
     for (std::size_t i = 0; i < geometry_.stalks.size(); ++i) {
         const VelocityStalk& stalk = geometry_.stalks[i];
-        const bool isDragged = dragging_ && dragDynamic_ && dragTargetMatches(stalk);
-        const int displayVel =
-            isDragged ? previewVelocityFor(stalk, *dragDynamic_) : stalk.velocity;
+        const bool isAnchorDragged = dragging_ && dragVelocity_ && dragTargetMatches(stalk);
+        const bool isMultiDragged = multiDrag && stalk.grace == 0 &&
+                                    std::ranges::find(rollSel, stalk.ref()) != rollSel.end();
+        const bool isDragged = isAnchorDragged || isMultiDragged;
+        int displayVel = stalk.velocity;
+        if (isAnchorDragged && dragVelocity_) {
+            displayVel = *dragVelocity_;
+        } else if (isMultiDragged) {
+            displayVel = core::clampVelocity(stalk.velocity + dragDelta);
+        }
         const qreal sx = static_cast<qreal>(stalk.x);
         const qreal sy = dynamicsVelocityY(displayVel, top, bottom);
         const bool hovered = !dragging_ && hoveredStalk_ && *hoveredStalk_ == i;
@@ -933,29 +1013,56 @@ void DynamicsLaneView::drawStalks(QPainter* painter, double top, double bottom) 
         painter->setPen(QPen(col, active ? 2.2 : 1.6, Qt::SolidLine, Qt::RoundCap));
         painter->drawLine(QPointF(sx, bottom), QPointF(sx, sy));
 
+        const bool customHead =
+            stalk.hasCustomVelocity() || (isDragged && displayVel != stalk.velocity);
         const qreal radius = active ? 4.0 : 3.0;
+        const qreal diamondRadius = radius + 1.0;
         if (stalk.atCaret || isDragged) {
             QColor halo = accent_;
             halo.setAlphaF(0.28f);
             painter->setPen(Qt::NoPen);
             painter->setBrush(halo);
-            painter->drawEllipse(QPointF(sx, sy), radius + 3.0, radius + 3.0);
+            if (customHead) {
+                const qreal hr = diamondRadius + 3.0;
+                const QPolygonF poly({QPointF(sx, sy - hr), QPointF(sx + hr, sy),
+                                      QPointF(sx, sy + hr), QPointF(sx - hr, sy)});
+                painter->drawPolygon(poly);
+            } else {
+                painter->drawEllipse(QPointF(sx, sy), radius + 3.0, radius + 3.0);
+            }
         } else if (stalk.selected) {
             QColor ring = accent_;
             ring.setAlphaF(0.60f);
             painter->setPen(QPen(ring, 1.2));
             painter->setBrush(Qt::NoBrush);
-            painter->drawEllipse(QPointF(sx, sy), radius + 2.0, radius + 2.0);
+            if (customHead) {
+                const qreal rr = diamondRadius + 2.2;
+                const QPolygonF poly({QPointF(sx, sy - rr), QPointF(sx + rr, sy),
+                                      QPointF(sx, sy + rr), QPointF(sx - rr, sy)});
+                painter->drawPolygon(poly);
+            } else {
+                painter->drawEllipse(QPointF(sx, sy), radius + 2.0, radius + 2.0);
+            }
         }
 
         if (stalk.ghostNote) {
             painter->setPen(QPen(col, 1.5));
             painter->setBrush(surface_);
+        } else if (customHead) {
+            painter->setPen(QPen(ink_, 1.15));
+            painter->setBrush(col);
         } else {
             painter->setPen(QPen(surface_, 1.0));
             painter->setBrush(col);
         }
-        painter->drawEllipse(QPointF(sx, sy), radius, radius);
+        if (customHead) {
+            const QPolygonF poly({QPointF(sx, sy - diamondRadius), QPointF(sx + diamondRadius, sy),
+                                  QPointF(sx, sy + diamondRadius),
+                                  QPointF(sx - diamondRadius, sy)});
+            painter->drawPolygon(poly);
+        } else {
+            painter->drawEllipse(QPointF(sx, sy), radius, radius);
+        }
 
         if (stalk.accent != core::Accent::None) {
             const qreal cy = std::max(kDynamicsMarkBand + 3.5, sy - (active ? 8.5 : 7.5));
@@ -975,10 +1082,10 @@ void DynamicsLaneView::drawStalks(QPainter* painter, double top, double bottom) 
 }
 
 void DynamicsLaneView::drawDragPreview(QPainter* painter, double top, double bottom) const {
-    if (!dragging_ || !dragDynamic_ || !(bottom > top)) {
+    if (!dragging_ || !dragVelocity_ || !(bottom > top)) {
         return;
     }
-    const int previewVel = core::dynamicVelocity(*dragDynamic_);
+    const int previewVel = *dragVelocity_;
     const qreal previewY = dynamicsVelocityY(previewVel, top, bottom);
 
     QColor lineCol = accent_;
@@ -986,21 +1093,23 @@ void DynamicsLaneView::drawDragPreview(QPainter* painter, double top, double bot
     painter->setPen(QPen(lineCol, 1.25, Qt::DashLine));
     painter->drawLine(QPointF(0.0, previewY), QPointF(width(), previewY));
 
-    const QString label = dynamicLabel(*dragDynamic_);
+    const QString label = QString::number(previewVel);
     QFont badgeFont = font_;
-    badgeFont.setItalic(true);
+    badgeFont.setItalic(false);
     badgeFont.setBold(true);
     painter->setFont(badgeFont);
     const QFontMetricsF metrics(badgeFont);
     const qreal pillW = metrics.horizontalAdvance(label) + 2.0 * kPillPadX;
     const qreal pillH = metrics.height() + 2.0 * kPillPadY;
     const qreal anchorX = pressedStalk_ ? static_cast<qreal>(pressedStalk_->x) : hoverPos_.x();
-    const qreal x = std::clamp(anchorX - pillW * 0.5, 4.0, std::max(4.0, width() - pillW - 4.0));
-    qreal y = previewY - pillH - kPillGap;
-    if (y < kDynamicsMarkBand + 2.0) {
-        y = std::min(previewY + kPillGap,
-                     std::max(kDynamicsMarkBand + 2.0, height() - pillH - 2.0));
+    qreal x = anchorX + kPillGap;
+    if (x + pillW > width() - 4.0) {
+        x = anchorX - pillW - kPillGap;
     }
+    x = std::clamp(x, 4.0, std::max(4.0, width() - pillW - 4.0));
+    const qreal minY = kDynamicsMarkBand + 2.0;
+    const qreal maxY = std::max(minY, height() - pillH - 2.0);
+    const qreal y = std::clamp(previewY - pillH * 0.5, minY, maxY);
     const QRectF box(x, y, pillW, pillH);
     painter->setPen(QPen(accent_, 1.0));
     painter->setBrush(surface_);

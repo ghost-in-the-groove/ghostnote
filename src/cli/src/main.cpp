@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdio>
 #include <exception>
 #include <format>
 #include <iostream>
@@ -101,13 +102,53 @@ ghostnote::cli::Failure parseFailure(const CLI::App& app, const CLI::ParseError&
     return failure;
 }
 
+#ifdef _WIN32
+// Output is UTF-8 (as are arguments, through the manifest): a console shows it
+// so only at the UTF-8 code page. That code page belongs to the whole console,
+// though, and every process in it reads it: a compiler started meanwhile in the
+// same console prints in UTF-8 too, and Ninja no longer recognises its header
+// lines. So the code page changes only when the output goes to a console, and
+// is given back on exit. Output to a pipe or a file is bytes either way.
+class Utf8Console {
+public:
+    Utf8Console() {
+        if (!isConsole(STD_OUTPUT_HANDLE) && !isConsole(STD_ERROR_HANDLE)) {
+            return;
+        }
+        previous_ = GetConsoleOutputCP();
+        if (previous_ == 0 || previous_ == CP_UTF8 || !SetConsoleOutputCP(CP_UTF8)) {
+            previous_ = 0;
+        }
+    }
+    ~Utf8Console() {
+        if (previous_ != 0) {
+            std::cout.flush();
+            std::cerr.flush();
+            std::fflush(nullptr);
+            SetConsoleOutputCP(previous_);
+        }
+    }
+    Utf8Console(const Utf8Console&) = delete;
+    Utf8Console& operator=(const Utf8Console&) = delete;
+
+private:
+    // A console answers for its mode; a pipe, a file or NUL does not.
+    static bool isConsole(DWORD stream) {
+        DWORD mode = 0;
+        return GetConsoleMode(GetStdHandle(stream), &mode) != 0;
+    }
+
+    UINT previous_ = 0;
+};
+#endif
+
 } // namespace
 
 int main(int argc, char** argv) {
     using namespace ghostnote::cli;
 #ifdef _WIN32
-    // Output is UTF-8 (as are arguments, through the manifest): show it so.
-    SetConsoleOutputCP(CP_UTF8);
+    // Static, so that it gives the code page back on every way out of main.
+    static const Utf8Console utf8Console;
 #endif
 
     CLI::App app{"Ghostnote command-line tools (headless)", "ghostnote-cli"};

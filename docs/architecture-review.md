@@ -1778,7 +1778,7 @@ reach both readers. The percussion warning goes with candidate 28.
 
 - **Scope:** the 58 commits from dd1455e to `main` at 7fe8f7d (#463 to #524),
   read area by area (the app, audio, io and core), after the fifth pass
-  (candidates 31 to 37, kept with #504). Candidates 1 to 37 are not proposed
+  (candidates 31 to 37, recorded with #504). Candidates 1 to 37 are not proposed
   again. The figures were counted at 5ad696f; those behind candidate 38 were
   counted again at 7fe8f7d. A fault called deduced was read from the code,
   not run.

@@ -38,6 +38,8 @@ writes songs.
 - Keeps a copy of unsaved changes and offers it back after a crash.
 - A save, an export, a sound or an audio device that fails unexpectedly says
   so and leaves the app ready to try again, instead of waiting for ever.
+- A file that cannot be read says why in the same words whatever its format,
+  and a name in any alphabet no longer breaks the message on Windows.
 
 ### Notation
 

@@ -85,6 +85,10 @@ writes songs.
   octave and notches, whose curves keep to their analog shapes up to the top
   of the spectrum instead of narrowing there, moved while playing without
   clicks or zipper noise, with no latency.
+- Every parameter of an effect can change during the song, at once or
+  gradually, as a track's volume and pan do: so far from `ghostnote-cli`
+  and in saved songs. Playback and exports hear the changes alike, sample
+  for sample.
 - A saturation, so far from `ghostnote-cli` and in saved songs: tube, tape,
   warm and clip, a drive up to 48 dB, the lows or the highs kept clean, tone,
   mix and output, the level matched by default. It runs at twice the rate

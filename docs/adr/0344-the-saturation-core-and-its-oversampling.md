@@ -125,6 +125,9 @@ section 2):
   level.
 - A mix of 0 is the sound left as it came, bit for bit: the effect then skips
   the core, crossfading over 64 frames into and out of it.
+- Its parameters change during the song as any effect's do (ADR-0342): the
+  drive, tone, mix and output glide over the grid's 256 frames, the style,
+  clean band, match and oversampling change at once.
 - A saturation set to `oversampling 4x` runs at 4x; one at 2x runs at 2x in
   playback. Exports run every saturation at 4x (section 5).
 - `EffectChain::latency()` adds up its effects' latencies; the chain does not

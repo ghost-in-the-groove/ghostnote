@@ -3,6 +3,7 @@
 // track's sends pass, and the edits of a chain.
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/placed_changes.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include "held_bytes.hpp"
@@ -10,9 +11,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <format>
 #include <iterator>
 #include <memory>
+#include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -178,6 +182,33 @@ void checkEqualizer(std::span<const Effect> chain, std::size_t index) {
     }
 }
 
+// Throws std::invalid_argument unless `effect`'s changes (ADR-0342) are in
+// order, one per place and parameter, of parameters it has and with values
+// they allow, a switch's or a choice's at once.
+void checkChanges(const Effect& effect, std::span<const EffectParameter> parameters) {
+    for (std::size_t i = 0; i < effect.changes.size(); ++i) {
+        const EffectChange& change = effect.changes[i];
+        if (change.parameter >= parameters.size()) {
+            throw std::invalid_argument(std::format("a {} has no parameter {} to change",
+                                                    nameOf(effect.kind), change.parameter));
+        }
+        const EffectParameter& parameter = parameters[change.parameter];
+        if (!parameter.allows(change.value)) {
+            throw std::invalid_argument(std::format(
+                "{}'s {} cannot change to {}", nameOf(effect.kind), parameter.name, change.value));
+        }
+        if (change.gradual && !parameter.glides()) {
+            throw std::invalid_argument(std::format("{}'s {} changes at once, not gradually",
+                                                    nameOf(effect.kind), parameter.name));
+        }
+        if (i > 0 && !effectChangeBefore(effect.changes[i - 1], change)) {
+            throw std::invalid_argument(
+                std::format("two changes of {}'s {} at one place in measure {}, or out of order",
+                            nameOf(effect.kind), parameter.name, change.measure + 1));
+        }
+    }
+}
+
 // `chain` changed as `name` says, as one undo step.
 std::unique_ptr<Command> edited(ChainPlace place, std::vector<Effect> chain, std::string name) {
     checkEffects(chain);
@@ -304,12 +335,26 @@ void checkEffects(std::span<const Effect> chain) {
                                                         parameter.min, parameter.max));
             }
         }
+        checkChanges(effect, parameters);
     }
+}
+
+bool effectChangeBefore(const EffectChange& a, const EffectChange& b) noexcept {
+    if (a.measure != b.measure) {
+        return a.measure < b.measure;
+    }
+    if (a.offset != b.offset) {
+        return a.offset < b.offset;
+    }
+    return a.parameter < b.parameter;
 }
 
 bool changesSound(const Effect& effect) noexcept {
     if (effect.bypassed) {
         return false;
+    }
+    if (!effect.changes.empty()) {
+        return true;
     }
     const std::span<const EffectParameter> parameters = effectParameters(effect.kind);
     switch (effect.kind) {
@@ -345,7 +390,7 @@ void checkSends(const TrackSends& sends) {
 std::size_t SetEffects::heldBytes() const noexcept {
     std::size_t bytes = detail::heapBytes(effects_);
     for (const Effect& effect : effects_) {
-        bytes += detail::heapBytes(effect.values);
+        bytes += detail::heapBytes(effect.values) + detail::heapBytes(effect.changes);
     }
     return bytes;
 }
@@ -424,6 +469,41 @@ std::unique_ptr<Command> setEffectParameter(const Song& song, ChainPlace place, 
     std::vector<Effect> chain = now;
     chain[index].values[parameter] = value;
     return edited(place, std::move(chain), "Change effect");
+}
+
+std::unique_ptr<Command> changeEffect(const Song& song, ChainPlace place, std::size_t index,
+                                      std::size_t parameter, std::size_t measure,
+                                      const Fraction& offset, std::optional<double> value,
+                                      bool gradual) {
+    const std::vector<Effect>& now = song.effects(place);
+    checkIndex(now, index);
+    const std::span<const EffectParameter> parameters = effectParameters(now[index].kind);
+    if (parameter >= parameters.size()) {
+        throw std::out_of_range(
+            std::format("a {} has no parameter {}", nameOf(now[index].kind), parameter));
+    }
+    if (measure >= song.measureCount()) {
+        throw std::invalid_argument(
+            std::format("no measure {} in a song of {}", measure, song.measureCount()));
+    }
+    if (offset < Fraction(0) ||
+        offset >= song.measureHeader(measure).timeSignature.measureLength()) {
+        throw std::invalid_argument(std::format("the change is outside measure {}", measure));
+    }
+    const EffectChange wanted{.measure = measure,
+                              .offset = offset,
+                              .parameter = parameter,
+                              .value = value.value_or(0.0),
+                              .gradual = value.has_value() && gradual};
+    std::optional<std::vector<EffectChange>> changes =
+        withChangeAt(std::span<const EffectChange>(now[index].changes), wanted, value.has_value(),
+                     effectChangeBefore);
+    if (!changes) {
+        return nullptr;
+    }
+    std::vector<Effect> chain = now;
+    chain[index].changes = std::move(*changes);
+    return edited(place, std::move(chain), "Change effect changes");
 }
 
 std::unique_ptr<Command> addEqBand(const Song& song, ChainPlace place, std::size_t index,

@@ -144,6 +144,8 @@ base speaks one vocabulary. American terms follow MusicXML.
 | efecto (de mezcla) | mixing effect | `Effect`, `EffectKind` | What changes a track's or the mix's sound after it is played: a kind, its values by parameter and a bypass flag (ADR-0340). Not a note's technique (`NoteEffects`) |
 | utilidad | utility | `EffectKind::Utility` | The simplest effect: gain, polarity, mono and stereo width (ADR-0340) |
 | ecualizador | equaliser, eq | `EffectKind::Equalizer` | An effect of up to 24 bands and an output gain (ADR-0341) |
+| cambio de efecto (automatización) | effect change | `EffectChange`, `Effect::changes` | A parameter of an effect changing at a place in the song, at once or gradually to the next change, as a mix change does; the effect's own value holds before the first one (ADR-0342) |
+| carril | lane | `EffectLane`, `Sequence::effectLanes()` | One parameter's changes as the song is played, in seconds, every time their measure is played (ADR-0342) |
 | saturación | saturation | `EffectKind::Saturation` | An effect that drives the sound into a curve for its harmonics: a drive, a style (tube, tape, warm, clip), a clean band, tone, mix and output, the level matched by an estimate, oversampled 2x or 4x (ADR-0344) |
 | sobremuestreo | oversampling | `detail::Oversampler` | Running a shaper at 2x, 4x or 8x the rate, so that the harmonics it makes above the Nyquist frequency are filtered off instead of folding back as aliasing (ADR-0344) |
 | banda | band | `EqBand` | One filter of an equaliser: a shape (bell, low or high shelf, low or high cut, notch), a frequency, a gain, a Q and, for a cut, a slope of 12 to 48 dB per octave; counted from 0 (ADR-0341) |

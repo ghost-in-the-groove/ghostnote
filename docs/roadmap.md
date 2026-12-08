@@ -1415,8 +1415,10 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [ ] The song keeps them: settings in the model and the native format
         (ADR-0139), each gesture one undo step, presets of Ghostnote's and the
         player's; FabFilter's names, style names and look not used
-  - [ ] Every parameter can change during the song as volume and pan do
-        (ADR-0191), as a lane in the lower panel, with no step to enable it
+  - [x] Every parameter can change during the song as volume and pan do
+        (ADR-0191, ADR-0342; from `ghostnote-cli` until the chain's
+        interface)
+  - [ ] Each of them as a lane in the lower panel, with no step to enable it
   - [x] `ghostnote-cli` lists, sets and renders them (`render-audio`), so each
         effect is tested headlessly (ADR-0340)
 - [ ] Simple first, deep on demand (`docs/depth-study.md`): each effect opens

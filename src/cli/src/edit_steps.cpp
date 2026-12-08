@@ -608,13 +608,9 @@ std::unique_ptr<Command> effectBypassStep(const Song& song, const Step& step) {
     return bypassEffect(song, place, index, onOrOff(step, 3));
 }
 
-// effect-set <chain> <n> <parameter> <value>: a parameter by its name, a
-// switch on or off.
-std::unique_ptr<Command> effectSetStep(const Song& song, const Step& step) {
-    const ChainPlace place = chainOf(step, 1);
-    const std::size_t index = step.index(2);
-    const EffectKind kind = effectAt(song, place, index).kind;
-    const std::string_view name = step.word(3);
+// The parameter of a `kind` word `i` names.
+std::size_t parameterOf(const Step& step, std::size_t i, EffectKind kind) {
+    const std::string_view name = step.word(i);
     const std::optional<std::size_t> parameter = parameterIndex(kind, name);
     if (!parameter) {
         // Those a kind repeats are named once, as band<n>-shape.
@@ -632,22 +628,63 @@ std::unique_ptr<Command> effectSetStep(const Song& song, const Step& step) {
             }
         }
         throw StepSyntaxError(
-            std::format("effect-set: not a parameter of a {}: {}", nameOf(kind), name),
+            std::format("{}: not a parameter of a {}: {}", step.verb(), nameOf(kind), name),
             std::move(names), std::string(kEffectsListed));
     }
-    const EffectParameter& known = effectParameters(kind)[*parameter];
-    double value = 0.0;
-    if (known.unit == ParameterUnit::Switch) {
-        value = onOrOff(step, 4) ? 1.0 : 0.0;
-    } else if (known.unit == ParameterUnit::Choice) {
-        value = static_cast<double>(choiceOf(step, 4, known));
-    } else {
-        value = step.decimal(4);
+    return *parameter;
+}
+
+// The value of `parameter` word `i` gives: on or off for a switch, a choice's
+// name, a number for the others.
+double parameterValueOf(const Step& step, std::size_t i, const EffectParameter& parameter) {
+    if (parameter.unit == ParameterUnit::Switch) {
+        return onOrOff(step, i) ? 1.0 : 0.0;
     }
+    if (parameter.unit == ParameterUnit::Choice) {
+        return static_cast<double>(choiceOf(step, i, parameter));
+    }
+    return step.decimal(i);
+}
+
+// effect-set <chain> <n> <parameter> <value>: a parameter by its name, a
+// switch on or off.
+std::unique_ptr<Command> effectSetStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const std::size_t index = step.index(2);
+    const EffectKind kind = effectAt(song, place, index).kind;
+    const std::size_t parameter = parameterOf(step, 3, kind);
+    const double value = parameterValueOf(step, 4, effectParameters(kind)[parameter]);
     if (step.has(5)) {
         throw StepSyntaxError(std::format("effect-set: one value, not {}", step.rest(4)));
     }
-    return setEffectParameter(song, place, index, *parameter, value);
+    return setEffectParameter(song, place, index, parameter, value);
+}
+
+// effect-change <chain> <n> <parameter> <m> <value|none> [at <n/d>] [gradual]
+// (ADR-0342): sets or removes the change of an effect's parameter at a place.
+std::unique_ptr<Command> effectChangeStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const std::size_t index = step.index(2);
+    const EffectKind kind = effectAt(song, place, index).kind;
+    const std::size_t parameter = parameterOf(step, 3, kind);
+    const std::size_t measure = step.index(4);
+    const bool none = step.word(5) == "none";
+    const double value = none ? 0.0 : parameterValueOf(step, 5, effectParameters(kind)[parameter]);
+    Fraction offset;
+    bool gradual = false;
+    for (std::size_t i = 6; step.has(i); ++i) {
+        if (step.word(i) == "gradual" && !none) {
+            gradual = true;
+        } else if (step.word(i) == "at" && step.has(i + 1)) {
+            offset = wholeNotes(step.word(++i));
+        } else {
+            throw StepSyntaxError(
+                std::format("effect-change: not at <n/d> or gradual: {}", step.word(i)),
+                wordsOf({"at", "gradual"}));
+        }
+    }
+    return changeEffect(song, place, index, parameter, measure, offset,
+                        none ? std::nullopt : std::optional<double>(value), gradual);
 }
 
 // ---- The equaliser's bands (ADR-0341) -----------------------------------------
@@ -2296,6 +2333,11 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Effects,
      .forms = {"effect-set <track|reverb|delay|master> <n> <parameter> <value|on|off>"},
      .run = &effectSetStep},
+    {.verb = "effect-change",
+     .section = Section::Effects,
+     .forms = {"effect-change <track|reverb|delay|master> <n> <parameter> <m> <value|none> "
+               "[at <n/d>] [gradual]"},
+     .run = &effectChangeStep},
     {.verb = "eq-band-add",
      .section = Section::Effects,
      .forms = {"eq-band-add <track|reverb|delay|master> <n> <shape> <frequency> [gain <dB>] "

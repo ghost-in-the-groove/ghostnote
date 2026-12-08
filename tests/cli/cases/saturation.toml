@@ -86,3 +86,16 @@ makes = 'cli-saturation-clipped.ghost'
 name = 'saturation_render_clipped_heard'
 run = '--json render-audio {out}/cli-saturation-clipped.ghost --tail 0 --no-master'
 stdout = '"rms":0\.[3-7][0-9]*,'
+
+# Its parameters change during the song (ADR-0342): the drive gradually, the
+# style at once, by name.
+[[case]]
+name = 'saturation_changes'
+run = '--json edit --out {out}/cli-saturation-changes.ghost "add-track electric-guitar" "append-measures 2" "effect-add 0 saturation" "effect-change 0 0 drive 1 30 gradual" "effect-change 0 0 style 1 clip at 1/2"'
+json_has = '{"undo":{"count":5,"next":"Change effect changes"}}'
+makes = 'cli-saturation-changes.ghost'
+
+[[case]]
+name = 'saturation_changes_listed'
+run = 'effects {out}/cli-saturation-changes.ghost'
+stdout = '\n  0 saturation\n    measure 1: drive 30 dB, gradual\n    measure 1 at 1/2: style clip\n'

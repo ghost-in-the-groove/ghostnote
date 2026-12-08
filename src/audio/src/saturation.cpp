@@ -24,7 +24,7 @@ using P = core::SaturationParameter;
 // Frames over which a value that moves glides (the grid of ADR-0342's
 // changes), and over which the sound crosses between the core and the dry
 // frames left as they came.
-constexpr std::size_t kGlide = 256;
+constexpr auto kGlide = static_cast<std::size_t>(kGlideFrames);
 constexpr std::size_t kFade = 64;
 
 double gainOf(double db) noexcept {
@@ -107,9 +107,9 @@ public:
     }
 
 protected:
-    void take(std::span<const double> values) noexcept override {
+    void take(std::span<const double> values, bool snap) noexcept override {
         const SaturationSettings settings = saturationSettings(values, exporting_);
-        core_.set(settings, first_ ? 0 : kGlide);
+        core_.set(settings, first_ || snap ? 0 : kGlide);
         wantDirect_ = settings.mix == 0.0;
         gainTo_ = static_cast<float>(settings.output);
     }

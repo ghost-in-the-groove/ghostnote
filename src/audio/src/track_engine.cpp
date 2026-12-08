@@ -3,6 +3,7 @@
 
 #include <ghostnote/core/instrument.hpp>
 
+#include "effect_processor.hpp"
 #include "program_set.hpp"
 
 #include <algorithm>
@@ -96,7 +97,8 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
              .events = std::move(events[t]),
              .programs = ProgramChanges(instrument.midiProgram, changes, rate),
              .curve = MixCurve::of(sequence, t),
-             .chain = EffectChain(song.track(t).effects(), rate)});
+             .chain = EffectChain(song.track(t).effects(), rate,
+                                  sequence.effectLanes(core::ChainPlace::ofTrack(t)))});
     }
     if (!events[tracks].empty()) {
         add({.index = tracks,
@@ -106,6 +108,39 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
     }
     return made;
 }
+
+std::size_t piecesOf(std::int64_t frame, std::size_t count, std::int64_t holdAt,
+                     std::span<SongPiece, 2> pieces) noexcept {
+    if (frame >= holdAt) {
+        pieces[0] = {.at = 0, .count = count, .frame = holdAt, .held = true};
+        return 1;
+    }
+    const auto before = static_cast<std::size_t>(
+        std::min<std::int64_t>(static_cast<std::int64_t>(count), holdAt - frame));
+    pieces[0] = {.at = 0, .count = before, .frame = frame, .held = false};
+    if (before == count) {
+        return 1;
+    }
+    pieces[1] = {.at = before, .count = count - before, .frame = holdAt, .held = true};
+    return 2;
+}
+
+void runChain(EffectChain& chain, std::span<float> left, std::span<float> right,
+              std::span<const SongPiece> pieces) noexcept {
+    if (!chain.moves()) {
+        chain.process(left, right);
+        return;
+    }
+    for (const SongPiece& piece : pieces) {
+        chain.process(left.subspan(piece.at, piece.count),
+                      right.empty() ? right : right.subspan(piece.at, piece.count), piece.frame,
+                      piece.held);
+    }
+}
+
+// An effect's changes take their values on the grid mix changes move on
+// (ADR-0342), so that both move together.
+static_assert(kGlideFrames == kMixFrames);
 
 void master(std::span<float> left, std::span<float> right) noexcept {
     for (float& sample : left) {
@@ -133,14 +168,16 @@ constexpr std::array kSendBuses{core::Bus::Reverb, core::Bus::Delay};
 
 } // namespace
 
-Buses::Buses(const core::Song& song, double rate, std::size_t frames)
-    : master_(song.effects(core::ChainPlace::ofBus(core::Bus::Master)), rate) {
+Buses::Buses(const core::Song& song, const Sequence& sequence, double rate, std::size_t frames)
+    : master_(song.effects(core::ChainPlace::ofBus(core::Bus::Master)), rate,
+              sequence.effectLanes(core::ChainPlace::ofBus(core::Bus::Master))) {
     for (const core::Bus bus : kSendBuses) {
         Bus& made = buses_[static_cast<std::size_t>(bus)];
         const std::vector<core::Effect>& effects = song.effects(core::ChainPlace::ofBus(bus));
         made.used = !effects.empty() || sentTo(song, bus);
         if (made.used) {
-            made.chain = EffectChain(effects, rate);
+            made.chain =
+                EffectChain(effects, rate, sequence.effectLanes(core::ChainPlace::ofBus(bus)));
             made.left.assign(frames, 0.0f);
             made.right.assign(frames, 0.0f);
         }
@@ -172,7 +209,8 @@ Buses::Frames Buses::feed(core::Bus bus, std::size_t n) noexcept {
     return {.left = left, .right = right};
 }
 
-void Buses::finish(std::span<float> left, std::span<float> right, bool masterChain) noexcept {
+void Buses::finish(std::span<float> left, std::span<float> right, std::span<const SongPiece> pieces,
+                   bool masterChain) noexcept {
     const std::size_t n = left.size();
     for (const core::Bus place : kSendBuses) {
         Bus& bus = buses_[static_cast<std::size_t>(place)];
@@ -181,7 +219,7 @@ void Buses::finish(std::span<float> left, std::span<float> right, bool masterCha
             continue;
         }
         const Frames frames = feed(place, n);
-        bus.chain.process(frames.left, frames.right);
+        runChain(bus.chain, frames.left, frames.right, pieces);
         for (std::size_t i = 0; i < n; ++i) {
             left[i] += frames.left[i];
             right[i] += frames.right[i];
@@ -189,7 +227,7 @@ void Buses::finish(std::span<float> left, std::span<float> right, bool masterCha
         bus.fed = false;
     }
     if (masterChain) {
-        master_.process(left, right);
+        runChain(master_, left, right, pieces);
     }
 }
 

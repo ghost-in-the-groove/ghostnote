@@ -44,10 +44,20 @@ void EffectProcessor::prepare() noexcept {
         return;
     }
     seen_ = version;
-    for (std::size_t p = 0; p < taken_.size(); ++p) {
-        taken_[p] = values_[p].load(std::memory_order_relaxed);
+    if (moving_.empty()) {
+        for (std::size_t p = 0; p < taken_.size(); ++p) {
+            taken_[p] = values_[p].load(std::memory_order_relaxed);
+        }
+    } else {
+        // Those that move during the song keep the value they move to.
+        for (std::size_t p = 0; p < taken_.size(); ++p) {
+            base_[p] = values_[p].load(std::memory_order_relaxed);
+            if (moving_[p] == 0) {
+                taken_[p] = base_[p];
+            }
+        }
     }
-    take(taken_);
+    take(taken_, false);
     const bool off = bypassed_.load(std::memory_order_relaxed);
     if (off != off_) {
         off_ = off;
@@ -75,6 +85,18 @@ void EffectProcessor::run(std::span<float> left, std::span<float> right) noexcep
     if (!off_ && changes()) {
         process(left, right);
     }
+}
+
+void EffectProcessor::moves(std::size_t parameter) {
+    if (moving_.empty()) {
+        moving_.assign(taken_.size(), 0);
+        base_ = taken_;
+    }
+    moving_[parameter] = 1;
+}
+
+double EffectProcessor::base(std::size_t parameter) const noexcept {
+    return base_.empty() ? taken_[parameter] : base_[parameter];
 }
 
 void EffectProcessor::reset() noexcept {
@@ -125,23 +147,37 @@ constexpr Matrix kUnity{};
 
 // Gain, polarity, mono and width: a 2 x 2 matrix on stereo frames, from the
 // sum and the difference of the sides (mid and side), and a gain on mono
-// frames, which have no side. A value that moves glides over the block.
+// frames, which have no side. A value that moves glides over kGlideFrames
+// frames, a step each frame, across blocks: the same however the frames are
+// split into blocks (ADR-0342).
 class Utility final : public EffectProcessor {
 public:
-    explicit Utility(const core::Effect& effect) : EffectProcessor(effect) {
-        takeFirst();
-        now_ = to_;
-    }
+    explicit Utility(const core::Effect& effect) : EffectProcessor(effect) { takeFirst(); }
 
 protected:
-    void take(std::span<const double> values) noexcept override {
+    void take(std::span<const double> values, bool snap) noexcept override {
         using P = core::UtilityParameter;
         const double polarity = values[P::kPhase] != 0.0 ? -1.0 : 1.0;
         const double gain = std::pow(10.0, values[P::kGain] / 20.0) * polarity;
         const double width = values[P::kMono] != 0.0 ? 0.0 : values[P::kWidth] / 100.0;
-        to_ = {.gain = static_cast<float>(gain),
-               .same = static_cast<float>(gain * (1.0 + width) / 2.0),
-               .other = static_cast<float>(gain * (1.0 - width) / 2.0)};
+        const Matrix target{.gain = static_cast<float>(gain),
+                            .same = static_cast<float>(gain * (1.0 + width) / 2.0),
+                            .other = static_cast<float>(gain * (1.0 - width) / 2.0)};
+        if (snap) {
+            now_ = target;
+            to_ = target;
+            gliding_ = 0;
+            return;
+        }
+        if (target == to_) {
+            return;
+        }
+        to_ = target;
+        constexpr auto kFrames = static_cast<float>(kGlideFrames);
+        step_ = {.gain = (to_.gain - now_.gain) / kFrames,
+                 .same = (to_.same - now_.same) / kFrames,
+                 .other = (to_.other - now_.other) / kFrames};
+        gliding_ = kGlideFrames;
     }
 
     [[nodiscard]] bool changes() const noexcept override {
@@ -152,38 +188,35 @@ protected:
 
     void process(std::span<float> left, std::span<float> right) noexcept override {
         const std::size_t n = left.size();
-        const Matrix from = now_;
-        const Matrix to = to_;
-        now_ = to_;
-        if (right.empty()) {
-            if (from.gain == to.gain) {
-                for (float& sample : left) {
-                    sample *= to.gain;
-                }
-                return;
+        const bool stereo = !right.empty();
+        std::size_t i = 0;
+        for (; i < n && gliding_ > 0; ++i) {
+            if (--gliding_ == 0) {
+                now_ = to_;
+            } else {
+                now_.gain += step_.gain;
+                now_.same += step_.same;
+                now_.other += step_.other;
             }
-            for (std::size_t i = 0; i < n; ++i) {
-                left[i] *= from.gain + ((to.gain - from.gain) * fraction(i, n));
+            apply(left, right, i, stereo);
+        }
+        // The matrix in locals: the frames are floats too, so a store to
+        // them would otherwise have it read again every frame, and the loop
+        // would not be vectorised.
+        if (!stereo) {
+            const float gain = now_.gain;
+            for (std::size_t j = i; j < n; ++j) {
+                left[j] *= gain;
             }
             return;
         }
-        if (from == to) {
-            for (std::size_t i = 0; i < n; ++i) {
-                const float l = left[i];
-                const float r = right[i];
-                left[i] = (to.same * l) + (to.other * r);
-                right[i] = (to.other * l) + (to.same * r);
-            }
-            return;
-        }
-        for (std::size_t i = 0; i < n; ++i) {
-            const float t = fraction(i, n);
-            const float same = from.same + ((to.same - from.same) * t);
-            const float other = from.other + ((to.other - from.other) * t);
-            const float l = left[i];
-            const float r = right[i];
-            left[i] = (same * l) + (other * r);
-            right[i] = (other * l) + (same * r);
+        const float same = now_.same;
+        const float other = now_.other;
+        for (std::size_t j = i; j < n; ++j) {
+            const float l = left[j];
+            const float r = right[j];
+            left[j] = (same * l) + (other * r);
+            right[j] = (other * l) + (same * r);
         }
     }
 
@@ -192,14 +225,23 @@ protected:
     void clear() noexcept override {}
 
 private:
-    // How far a glide over `n` frames has gone at frame `i`: all the way at
-    // the last.
-    [[nodiscard]] static float fraction(std::size_t i, std::size_t n) noexcept {
-        return static_cast<float>(i + 1) / static_cast<float>(n);
+    // Frame `i` through the matrix as it stands.
+    void apply(std::span<float> left, std::span<float> right, std::size_t i,
+               bool stereo) const noexcept {
+        if (!stereo) {
+            left[i] *= now_.gain;
+            return;
+        }
+        const float l = left[i];
+        const float r = right[i];
+        left[i] = (now_.same * l) + (now_.other * r);
+        right[i] = (now_.other * l) + (now_.same * r);
     }
 
-    Matrix now_{}; // as it stands
-    Matrix to_{};  // where it goes
+    Matrix now_{};  // as it stands
+    Matrix to_{};   // where it goes
+    Matrix step_{}; // by how much a frame, while gliding
+    int gliding_ = 0;
 };
 
 } // namespace
@@ -240,11 +282,42 @@ std::optional<std::size_t> firstSound(std::span<const float> left,
 
 EffectChain::EffectChain() noexcept = default;
 
-EffectChain::EffectChain(std::span<const core::Effect> effects, double sampleRate) {
+EffectChain::EffectChain(std::span<const core::Effect> effects, double sampleRate,
+                         std::span<const EffectLane> lanes)
+    : rate_(sampleRate) {
     effects_.reserve(effects.size());
     for (const core::Effect& effect : effects) {
         effects_.push_back(detail::makeProcessor(effect, sampleRate));
     }
+    // Only the lanes of parameters these effects change, to values they
+    // allow: a sequence made from another song brings others.
+    for (const EffectLane& lane : lanes) {
+        if (lane.effect >= effects.size()) {
+            continue;
+        }
+        const core::Effect& effect = effects[lane.effect];
+        const std::span<const core::EffectParameter> parameters =
+            core::effectParameters(effect.kind);
+        const bool changed =
+            std::ranges::contains(effect.changes, lane.parameter, &core::EffectChange::parameter);
+        if (changed && std::ranges::all_of(lane.points, [&](const MixPoint& point) {
+                return parameters[lane.parameter].allows(point.value);
+            })) {
+            lanes_.push_back(lane);
+        }
+    }
+    if (lanes_.empty()) {
+        return;
+    }
+    changes_.reserve(effects.size());
+    for (const core::Effect& effect : effects) {
+        changes_.push_back(effect.changes);
+    }
+    for (const EffectLane& lane : lanes_) {
+        effects_[lane.effect]->moves(lane.parameter);
+    }
+    // Where they stand at the start of the song, before it runs.
+    takeLanes(0, true);
 }
 
 EffectChain::~EffectChain() = default;
@@ -252,9 +325,17 @@ EffectChain::EffectChain(EffectChain&&) noexcept = default;
 EffectChain& EffectChain::operator=(EffectChain&&) noexcept = default;
 
 bool EffectChain::fits(std::span<const core::Effect> effects) const noexcept {
-    return effects.size() == effects_.size() &&
-           std::ranges::equal(effects_, effects, {}, &detail::EffectProcessor::kind,
-                              &core::Effect::kind);
+    if (effects.size() != effects_.size() ||
+        !std::ranges::equal(effects_, effects, {}, &detail::EffectProcessor::kind,
+                            &core::Effect::kind)) {
+        return false;
+    }
+    // Changes during the song are in its lanes, which a new chain makes.
+    if (changes_.empty()) {
+        return std::ranges::all_of(
+            effects, [](const core::Effect& effect) { return effect.changes.empty(); });
+    }
+    return std::ranges::equal(changes_, effects, {}, {}, &core::Effect::changes);
 }
 
 bool EffectChain::update(std::span<const core::Effect> effects) noexcept {
@@ -285,7 +366,56 @@ void EffectChain::forExport() noexcept {
     }
 }
 
+void EffectChain::takeLanes(std::int64_t frame, bool snap) noexcept {
+    const double seconds = static_cast<double>(frame) / rate_;
+    for (std::size_t l = 0; l < lanes_.size(); ++l) {
+        const EffectLane& lane = lanes_[l];
+        detail::EffectProcessor& effect = *effects_[lane.effect];
+        effect.move(lane.parameter, mixValueAt(lane.points, seconds, effect.base(lane.parameter)));
+        // Lanes go by effect: the last of an effect's hands its values over.
+        if (l + 1 == lanes_.size() || lanes_[l + 1].effect != lane.effect) {
+            effect.retake(snap);
+        }
+    }
+}
+
 void EffectChain::process(std::span<float> left, std::span<float> right) noexcept {
+    run(left, right);
+}
+
+void EffectChain::process(std::span<float> left, std::span<float> right, std::int64_t frame,
+                          bool held) noexcept {
+    if (lanes_.empty()) {
+        run(left, right);
+        return;
+    }
+    if (held) {
+        // Standing at the values there, the next frames a jump.
+        takeLanes(frame, true);
+        run(left, right);
+        next_ = -1;
+        return;
+    }
+    // In pieces that end on the grid: at each of its points, the values at
+    // the end of the grid's block, glided to while awake; at once after a
+    // jump, or asleep, when nothing sounds that a step could be heard in.
+    constexpr auto kGrid = static_cast<std::int64_t>(detail::kGlideFrames);
+    const std::size_t n = left.size();
+    std::size_t at = 0;
+    while (at < n) {
+        const std::int64_t now = frame + static_cast<std::int64_t>(at);
+        const std::int64_t into = ((now % kGrid) + kGrid) % kGrid;
+        const std::size_t count = std::min(n - at, static_cast<std::size_t>(kGrid - into));
+        if (now != next_ || into == 0) {
+            takeLanes(now - into + kGrid, now != next_ || asleep_);
+        }
+        run(left.subspan(at, count), right.empty() ? right : right.subspan(at, count));
+        at += count;
+        next_ = now + static_cast<std::int64_t>(count);
+    }
+}
+
+void EffectChain::run(std::span<float> left, std::span<float> right) noexcept {
     if (effects_.empty()) {
         return;
     }

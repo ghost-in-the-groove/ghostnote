@@ -13,7 +13,7 @@ The Windows CI reproduction and allocator controls are recorded in
 ## Decision
 
 The MSVC build of the desktop app embeds a manifest requesting the Windows
-segment heap alongside Qt's normal application manifest. Windows supports this setting starting with Windows 10 version
+segment heap and retaining Qt's default Windows settings. Windows supports this setting starting with Windows 10 version
 2004. Earlier supported releases use their default heap (ADR-0296).
 [Microsoft application manifests](https://learn.microsoft.com/en-us/windows/win32/sbscs/application-manifests#heaptype)
 

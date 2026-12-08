@@ -13,6 +13,7 @@
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/refusal.hpp>
@@ -499,6 +500,130 @@ std::unique_ptr<Command> mixChangeStep(const Song& song, const Step& step) {
     }
     return changeMix(song, track, measure, offset, *parameter,
                      none ? std::nullopt : std::optional<double>(value), gradual);
+}
+
+// ---- Effects (ADR-0340) ------------------------------------------------------
+
+// The chain word `i` names: a track's number, or reverb, delay or master.
+ChainPlace chainOf(const Step& step, std::size_t i) {
+    const std::string_view word = step.word(i);
+    if (const std::optional<Bus> bus = parseName<Bus>(word)) {
+        return ChainPlace::ofBus(*bus);
+    }
+    if (!word.empty() && std::ranges::all_of(word, [](char c) { return c >= '0' && c <= '9'; })) {
+        return ChainPlace::ofTrack(step.index(i));
+    }
+    throw StepSyntaxError(
+        std::format("{}: a track's number, reverb, delay or master, not {}", step.verb(), word),
+        namesOf<Bus>());
+}
+
+// Word `i` as a switch: on or off.
+bool onOrOff(const Step& step, std::size_t i) {
+    const std::string_view word = step.word(i);
+    if (word == "on" || word == "off") {
+        return word == "on";
+    }
+    throw StepSyntaxError(std::format("{}: on or off, not {}", step.verb(), word),
+                          wordsOf({"on", "off"}));
+}
+
+// Where the kinds and their parameters are listed.
+constexpr std::string_view kEffectsListed = "ghostnote-cli effects lists the kinds and parameters";
+
+// The kind of effect word `i` names.
+EffectKind effectKindOf(const Step& step, std::size_t i) {
+    const std::string_view word = step.word(i);
+    if (const std::optional<EffectKind> kind = parseName<EffectKind>(word)) {
+        return *kind;
+    }
+    throw StepSyntaxError(std::format("{}: not a kind of effect: {}", step.verb(), word),
+                          namesOf<EffectKind>(), std::string(kEffectsListed));
+}
+
+// The effect `index` of the chain at `place`, as core's edits refuse one
+// that is not there.
+const Effect& effectAt(const Song& song, ChainPlace place, std::size_t index) {
+    const std::vector<Effect>& chain = song.effects(place);
+    if (index >= chain.size()) {
+        throw std::out_of_range(std::format("no effect {} in a chain of {}", index, chain.size()));
+    }
+    return chain[index];
+}
+
+// effect-add <chain> <kind> [at <n>]: an effect at its defaults, at the end
+// of the chain or before its effect <n>.
+std::unique_ptr<Command> effectAddStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const EffectKind kind = effectKindOf(step, 2);
+    std::optional<std::size_t> at;
+    if (step.has(3)) {
+        if (step.word(3) != "at" || !step.has(4) || step.has(5)) {
+            throw StepSyntaxError(std::format("effect-add: not at <n>: {}", step.rest(3)),
+                                  wordsOf({"at"}));
+        }
+        at = step.index(4);
+    }
+    return addEffect(song, place, kind, at);
+}
+
+// The words are read in order, one statement each: the order of a call's
+// arguments is the compiler's, and the first word missing is the one named.
+
+// effect-remove <chain> <n>
+std::unique_ptr<Command> effectRemoveStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    return removeEffect(song, place, step.index(2));
+}
+
+// effect-move <chain> <n> <to>: effect <n> becomes effect <to>.
+std::unique_ptr<Command> effectMoveStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const std::size_t from = step.index(2);
+    return moveEffect(song, place, from, step.index(3));
+}
+
+// effect-bypass <chain> <n> on|off: on leaves the sound as it comes.
+std::unique_ptr<Command> effectBypassStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const std::size_t index = step.index(2);
+    return bypassEffect(song, place, index, onOrOff(step, 3));
+}
+
+// effect-set <chain> <n> <parameter> <value>: a parameter by its name, a
+// switch on or off.
+std::unique_ptr<Command> effectSetStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const std::size_t index = step.index(2);
+    const EffectKind kind = effectAt(song, place, index).kind;
+    const std::string_view name = step.word(3);
+    const std::optional<std::size_t> parameter = parameterIndex(kind, name);
+    if (!parameter) {
+        std::vector<std::string> names;
+        for (const EffectParameter& known : effectParameters(kind)) {
+            names.emplace_back(known.name);
+        }
+        throw StepSyntaxError(
+            std::format("effect-set: not a parameter of a {}: {}", nameOf(kind), name),
+            std::move(names), std::string(kEffectsListed));
+    }
+    const EffectParameter& known = effectParameters(kind)[*parameter];
+    const double value =
+        known.unit == ParameterUnit::Switch ? (onOrOff(step, 4) ? 1.0 : 0.0) : step.decimal(4);
+    if (step.has(5)) {
+        throw StepSyntaxError(std::format("effect-set: one value, not {}", step.rest(4)));
+    }
+    return setEffectParameter(song, place, index, *parameter, value);
+}
+
+// send <track> reverb|delay <level>: how much of the track, after its fader,
+// goes to the bus, 0 to 1.
+std::unique_ptr<Command> sendStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const Bus bus = kindOf<Bus>(step.verb(), step.word(2), Bus::Master);
+    TrackSends sends = song.track(track).sends();
+    (bus == Bus::Reverb ? sends.reverb : sends.delay) = step.decimal(3);
+    return changeTrackSends(song, track, sends);
 }
 
 // tempo <bpm> [beat <d>]: what the first measure plays, as tempo-from 0
@@ -1816,6 +1941,7 @@ using ChangesHistory = void (*)(Document&);
 enum class Section : std::uint8_t {
     None,
     Song,
+    Effects,
     Measures,
     Layout,
     Notes,
@@ -1832,13 +1958,20 @@ struct SectionText {
     std::string_view notes;
 };
 
-constexpr std::array<SectionText, 8> kSectionTexts{{
+constexpr std::array<SectionText, 9> kSectionTexts{{
     {.name = "song",
      .about = "the tracks, their sound and tuning, the credits",
      .notes = "Tracks count from 0. <preset> is a name ghostnote-cli instruments lists; "
               "<notes> are open strings from the lowest (D2 A2 D3 G3 B3 E4) or a preset "
               "ghostnote-cli tunings lists. Volume 0 to 1, pan -1 (left) to 1; at <n/d> is "
               "whole notes into the measure."},
+    {.name = "effects",
+     .about = "the effects on a track, a bus or the master, and what each track sends",
+     .notes = "A chain is a track's (from 0), a bus's (reverb, delay) or the master's; its "
+              "effects count from 0 in the order the sound goes through them. <kind> and its "
+              "parameters as ghostnote-cli effects lists them; a switch takes on or off. A send "
+              "is how much of the track, after its fader and pan, goes to the reverb or delay "
+              "bus: 0 to 1."},
     {.name = "measures",
      .about = "measures, their time, key and tempo, repeats, endings, signs, sections, loops",
      .notes = "Measures count from 0. <key> as ghostnote-cli keys lists it (\"D major\"); "
@@ -1940,6 +2073,30 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Song,
      .forms = {"mix-change <track> <m> <volume|pan|program> <value|none> [at <n/d>] [gradual]"},
      .run = &mixChangeStep},
+    {.verb = "effect-add",
+     .section = Section::Effects,
+     .forms = {"effect-add <track|reverb|delay|master> <kind> [at <n>]"},
+     .run = &effectAddStep},
+    {.verb = "effect-remove",
+     .section = Section::Effects,
+     .forms = {"effect-remove <track|reverb|delay|master> <n>"},
+     .run = &effectRemoveStep},
+    {.verb = "effect-move",
+     .section = Section::Effects,
+     .forms = {"effect-move <track|reverb|delay|master> <n> <to>"},
+     .run = &effectMoveStep},
+    {.verb = "effect-bypass",
+     .section = Section::Effects,
+     .forms = {"effect-bypass <track|reverb|delay|master> <n> on|off"},
+     .run = &effectBypassStep},
+    {.verb = "effect-set",
+     .section = Section::Effects,
+     .forms = {"effect-set <track|reverb|delay|master> <n> <parameter> <value|on|off>"},
+     .run = &effectSetStep},
+    {.verb = "send",
+     .section = Section::Effects,
+     .forms = {"send <track> reverb|delay <0..1>"},
+     .run = &sendStep},
     {.verb = "tempo",
      .section = Section::Measures,
      .forms = {"tempo <bpm> [beat <d>]"},

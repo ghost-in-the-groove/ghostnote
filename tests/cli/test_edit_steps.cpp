@@ -266,7 +266,7 @@ TEST_CASE("Edit steps: every name a step takes is in its forms or listed by a co
           "[cli][edit]") {
     // ADR-0230: where a step names something, the help spells the names
     // allowed there, or its failure names the command that lists them
-    // (instruments, keys, tunings). Each step is tried with a word no step
+    // (instruments, keys, tunings, effects). Each step is tried with a word no step
     // takes in each of its first places, the places before it zero, and in
     // the places after a name it takes.
     std::vector<std::string> steps;
@@ -300,7 +300,8 @@ TEST_CASE("Edit steps: every name a step takes is in its forms or listed by a co
         const auto words = formWords(verb);
         const bool listed = error->hint().contains("ghostnote-cli instruments") ||
                             error->hint().contains("ghostnote-cli keys") ||
-                            error->hint().contains("ghostnote-cli tunings");
+                            error->hint().contains("ghostnote-cli tunings") ||
+                            error->hint().contains("ghostnote-cli effects");
         for (const std::string& name : error->valid()) {
             CAPTURE(step, name, error->hint());
             CHECK((words.contains(name) || listed));
@@ -350,8 +351,8 @@ TEST_CASE("Edit steps: the help by sections holds every step once, in the table'
             at = found;
         }
     }
-    CHECK(names == std::vector<std::string_view>{"song", "measures", "layout", "notes", "caret",
-                                                 "techniques", "history", "notation"});
+    CHECK(names == std::vector<std::string_view>{"song", "effects", "measures", "layout", "notes",
+                                                 "caret", "techniques", "history", "notation"});
     std::ranges::sort(forms);
     std::vector<std::string_view> all(stepForms().begin(), stepForms().end());
     std::ranges::sort(all);
@@ -410,7 +411,7 @@ TEST_CASE("Edit steps: each verb with no words after it fails or runs as it alwa
     for (const std::string_view form : stepForms()) {
         verbs.insert(form.substr(0, form.find(' ')));
     }
-    CHECK(verbs.size() == 98);
+    CHECK(verbs.size() == 104);
     for (const std::string_view verb : verbs) {
         CAPTURE(verb);
         Run song = runSteps({"add-track electric-guitar", "append-measures 2", "caret 0 0 0"});

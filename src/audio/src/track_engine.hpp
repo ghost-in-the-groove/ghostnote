@@ -5,6 +5,7 @@
 // changes, and played block by block the same way by both.
 #pragma once
 
+#include <ghostnote/audio/effect_chain.hpp>
 #include <ghostnote/audio/sample_rate.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
@@ -13,6 +14,7 @@
 #include "playback.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -62,6 +64,7 @@ struct EngineTrack {
     std::size_t stop = std::numeric_limits<std::size_t>::max();
     ProgramChanges programs{};
     MixCurve curve{};            ///< how its volume and pan change (ADR-0191)
+    EffectChain chain{};         ///< its effects, before its fader (ADR-0340)
     std::vector<float> buffer{}; ///< its frames of the block
     std::vector<float> right{};  ///< a stereo sound's right channel (ADR-0207), empty for mono
 
@@ -124,6 +127,17 @@ struct EngineTrack {
     /// rings.
     void run(std::size_t at, std::size_t count) noexcept;
 
+    /// Runs its effects over the first `count` frames of its buffers, as
+    /// they go to its fader (ADR-0340).
+    void runEffects(std::size_t count) noexcept {
+        chain.process(slice(buffer, 0, count), slice(right, 0, count));
+    }
+
+    /// Whether its sound or its effects still sound.
+    [[nodiscard]] bool ringing() const noexcept {
+        return sound->activeVoices() > 0 || chain.awake();
+    }
+
     /// Its frames of the block: `count` from `at`, and those of the right
     /// channel, none for a mono sound.
     [[nodiscard]] std::span<const float> frames(std::size_t at, std::size_t count) const noexcept {
@@ -179,8 +193,70 @@ struct EngineTracks {
 [[nodiscard]] EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
                                       const EngineOptions& options, const SoundOf& soundOf);
 
-/// The master's chain over a block of the mix (ADR-0252), in place: today the
-/// soft limiter (limit()), sample by sample.
+/// The soft limiter at the end of the master (ADR-0252) over a block of the
+/// mix, in place, sample by sample (limit()).
 void master(std::span<float> left, std::span<float> right) noexcept;
+
+/// The reverb and delay buses that the tracks send to and the master's chain
+/// (ADR-0340), as playback and the offline render run them. A bus the song
+/// does not use (no effect on it and no track sending to it) holds no
+/// frames, and a song with none of them costs nothing.
+class Buses {
+public:
+    Buses() = default;
+    /// The buses and master chain of `song` at `rate`, each bus used with
+    /// frames for blocks of `frames` (none: fit() makes them). Not real-time
+    /// safe.
+    Buses(const core::Song& song, double rate, std::size_t frames);
+
+    /// Whether `bus` (the reverb's or the delay's) holds frames.
+    [[nodiscard]] bool used(core::Bus bus) const noexcept;
+
+    /// Makes the buses used hold `frames`. It may allocate: for the offline
+    /// render, whose blocks are as long as it is asked.
+    void fit(std::size_t frames);
+
+    /// The frames of a bus for a block.
+    struct Frames {
+        std::span<float> left;
+        std::span<float> right;
+    };
+
+    /// The first `n` frames of `bus`, which must be used, to add what the
+    /// tracks send to it: silenced at the first call of a block.
+    [[nodiscard]] Frames feed(core::Bus bus, std::size_t n) noexcept;
+
+    /// Ends the mix of a block of `left` and `right`: runs each bus's chain
+    /// over what was sent to it and adds what comes back, at unity; then,
+    /// with `masterChain`, runs the master's chain over the whole.
+    void finish(std::span<float> left, std::span<float> right, bool masterChain = true) noexcept;
+
+    /// Whether a chain of theirs still sounds.
+    [[nodiscard]] bool ringing() const noexcept;
+
+    /// Forgets what their chains were running, as after a seek.
+    void sleep() noexcept;
+
+    /// Whether update() takes the effects and sends of `song`: its chains hold
+    /// the same kinds in the same order, and no track sends to a bus that
+    /// holds no frames.
+    [[nodiscard]] bool fits(const core::Song& song) const noexcept;
+
+    /// Control thread: hands the values of `song`'s bus and master chains to
+    /// the audio thread (EffectChain::update()), when fits().
+    void update(const core::Song& song) noexcept;
+
+private:
+    struct Bus {
+        EffectChain chain{};
+        std::vector<float> left{};
+        std::vector<float> right{};
+        bool used = false;
+        bool fed = false; // sent to in the block under way
+    };
+
+    std::array<Bus, 2> buses_{}; // the reverb's, the delay's
+    EffectChain master_{};
+};
 
 } // namespace ghostnote::audio::detail

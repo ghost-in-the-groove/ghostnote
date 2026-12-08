@@ -52,11 +52,13 @@ struct Player::KeptSound {
 /// A song ready for the audio thread: everything render() needs, allocated on
 /// the control thread.
 struct Player::Loaded {
-    // A song track's fader as the audio thread read it for a block.
+    // A song track's fader and sends as the audio thread read them for a
+    // block.
     struct Heard {
         double volume = core::TrackMix::kDefaultVolume;
         double pan = 0.0;
         bool audible = true;
+        std::array<float, 2> sends{}; // the reverb's and the delay's gains
 
         friend bool operator==(const Heard&, const Heard&) = default;
     };
@@ -112,14 +114,19 @@ struct Player::Loaded {
     float headroom = 1.0f;
     // The loop it plays when handed over with publishAtLoop(), as loop_.
     std::uint64_t loop = 0;
-    // A song track's fader and whether it sounds: written by the control
-    // thread (updateMix), read by the audio thread at the start of each block.
+    // The buses the tracks send to and the master's chain (ADR-0340).
+    detail::Buses buses{};
+    // A song track's fader, whether it sounds and its sends: written by the
+    // control thread (updateMix, updateEffects), read by the audio thread at
+    // the start of each block.
     struct Fader {
         std::atomic<double> volume{core::TrackMix::kDefaultVolume};
         std::atomic<double> pan{0.0};
         std::atomic<bool> audible{true};
+        std::array<std::atomic<float>, 2> sends{}; // gains: the reverb's, the delay's
     };
     static_assert(std::atomic<double>::is_always_lock_free);
+    static_assert(std::atomic<float>::is_always_lock_free);
     std::vector<Fader> faders;
 
     void setFader(std::size_t t, const core::TrackMix& mix, bool audible) noexcept {
@@ -128,7 +135,12 @@ struct Player::Loaded {
         faders[t].audible.store(audible, std::memory_order_relaxed);
     }
 
-    // A track's fader as it stands; the metronome has none.
+    void setSends(std::size_t t, const core::TrackSends& sends) noexcept {
+        faders[t].sends[0].store(detail::sendGain(sends.reverb), std::memory_order_relaxed);
+        faders[t].sends[1].store(detail::sendGain(sends.delay), std::memory_order_relaxed);
+    }
+
+    // A track's fader and sends as they stand; the metronome has none.
     [[nodiscard]] Heard heard(const Track& track) const noexcept {
         if (track.engine.metronome) {
             return {};
@@ -136,7 +148,34 @@ struct Player::Loaded {
         const Fader& fader = faders[track.engine.index];
         return {.volume = fader.volume.load(std::memory_order_relaxed),
                 .pan = fader.pan.load(std::memory_order_relaxed),
-                .audible = track.audible};
+                .audible = track.audible,
+                .sends = {fader.sends[0].load(std::memory_order_relaxed),
+                          fader.sends[1].load(std::memory_order_relaxed)}};
+    }
+
+    // Whether update() takes the effects and sends of `song`, of as many
+    // tracks: each chain holds the same kinds in the same order.
+    [[nodiscard]] bool effectsFit(const core::Song& song) const noexcept {
+        return song.trackCount() == songTracks && buses.fits(song) &&
+               std::ranges::all_of(tracks, [&](const Track& track) {
+                   return track.engine.metronome ||
+                          track.engine.chain.fits(song.track(track.engine.index).effects());
+               });
+    }
+
+    // Hands the values of `song`'s effects and its sends to the audio
+    // thread, when effectsFit().
+    void updateEffects(const core::Song& song) noexcept {
+        for (Track& track : tracks) {
+            if (!track.engine.metronome) {
+                static_cast<void>(
+                    track.engine.chain.update(song.track(track.engine.index).effects()));
+            }
+        }
+        for (std::size_t t = 0; t < songTracks; ++t) {
+            setSends(t, song.track(t).sends());
+        }
+        buses.update(song);
     }
 
     // A track's level at the song's `frame` with its fader at `fader`, moved
@@ -175,12 +214,15 @@ struct Player::Loaded {
         }
     }
 
-    // Silences every sound at once, letting their notes go.
+    // Silences every sound at once, letting their notes go, and every
+    // effect's tail.
     void reset() noexcept {
         for (Track& track : tracks) {
             track.engine.sound->reset();
+            track.engine.chain.sleep();
             track.held.clear();
         }
+        buses.sleep();
     }
 
     // Releases every note, to ring out.
@@ -286,8 +328,10 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
     loaded->endFrame = made.endFrame;
     loaded->left.assign(maxBlockFrames, 0.0f);
     loaded->right.assign(maxBlockFrames, 0.0f);
+    loaded->buses = detail::Buses(song, sampleRate, maxBlockFrames);
     for (std::size_t t = 0; t < tracks; ++t) {
         loaded->setFader(t, song.track(t).mix(), song.audible(t));
+        loaded->setSends(t, song.track(t).sends());
     }
     loaded->tracks.reserve(made.tracks.size());
     for (detail::EngineTrack& engine : made.tracks) {
@@ -299,7 +343,12 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
             const core::TrackMix& mix = song.track(t).mix();
             const core::Instrument& instrument = song.track(t).instrument();
             added.applied = engine.levelAt(0, sampleRate, mix, song.audible(t), made.headroom);
-            added.heard = {.volume = mix.volume, .pan = mix.pan, .audible = song.audible(t)};
+            const core::TrackSends& sends = song.track(t).sends();
+            added.heard = {
+                .volume = mix.volume,
+                .pan = mix.pan,
+                .audible = song.audible(t),
+                .sends = {detail::sendGain(sends.reverb), detail::sendGain(sends.delay)}};
             added.held.setProgram(instrument.midiProgram);
             // A drum hit struck late would sound off the beat (ADR-0222).
             added.chases = instrument.kind != core::InstrumentKind::Percussion;
@@ -432,6 +481,22 @@ void Player::updateMix(std::span<const core::TrackMix> mixes) noexcept {
             loaded->setFader(t, mixes[t], mixes[t].audible(anySolo));
         }
     }
+}
+
+bool Player::updateEffects(const core::Song& song) noexcept {
+    // The song handed over for the loop's next pass hears them too; neither
+    // takes them unless both do.
+    for (const Loaded* loaded : {latest_, atLoopLatest_}) {
+        if (loaded != nullptr && !loaded->effectsFit(song)) {
+            return false;
+        }
+    }
+    for (Loaded* loaded : {latest_, atLoopLatest_}) {
+        if (loaded != nullptr) {
+            loaded->updateEffects(song);
+        }
+    }
+    return true;
 }
 
 void Player::play() noexcept {
@@ -607,9 +672,9 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
     // run for it: an idle player costs next to nothing. The sounds' own
     // clocks stand still meanwhile; no voice of theirs is there to follow them.
     const auto ringing = [](const Loaded& loaded) {
-        return loaded.countIn.activeVoices() > 0 ||
+        return loaded.countIn.activeVoices() > 0 || loaded.buses.ringing() ||
                std::ranges::any_of(loaded.tracks, [](const Loaded::Track& track) {
-                   return track.engine.sound->activeVoices() > 0;
+                   return track.engine.ringing();
                });
     };
     if (current_ == nullptr || (!wasPlaying_ && !ringing(*current_))) {
@@ -740,33 +805,60 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
     const std::span<float> mixRight(current_->right.data(), n);
     std::ranges::fill(mixLeft, 0.0f);
     std::ranges::fill(mixRight, 0.0f);
-    for (Loaded::Track& track : current_->tracks) {
+    const auto mixTrack = [&](Loaded::Track& track) {
         if (track.silent) {
-            continue; // mixed at silence, and staying there
+            track.engine.chain.sleep(); // what it held was mixed at silence
+            return;                     // mixed at silence, and staying there
         }
+        track.engine.runEffects(n);
         const Loaded::Heard heard = current_->heard(track);
         const detail::TrackLevel target = current_->level(track, heard, frame_);
-        if (heard != track.heard || !pieced || track.engine.curve.empty()) {
-            // A fader moved: over the block, so that nothing clicks. A level
-            // that holds still mixes the same either way.
-            detail::mixInto(track.engine.frames(0, n), track.engine.rightFrames(0, n),
-                            track.applied, target, mixLeft, mixRight);
-        } else {
+        const bool moved = heard != track.heard || !pieced || track.engine.curve.empty();
+        // Into the mix (`from` and `to` 1) or a bus, at the track's level
+        // times a send's gain before the block and now.
+        const auto into = [&](float from, float to, std::span<float> left, std::span<float> right) {
+            if (moved) {
+                // A fader or a send moved: over the block, so that nothing
+                // clicks. A level that holds still mixes the same either way.
+                detail::mixInto(track.engine.frames(0, n), track.engine.rightFrames(0, n),
+                                detail::scaled(track.applied, from), detail::scaled(target, to),
+                                left, right);
+                return;
+            }
             // Along its mix changes as the offline render mixes them.
             const auto levelAt = [&](std::int64_t frame) {
-                return current_->level(track, heard, frame);
+                return detail::scaled(current_->level(track, heard, frame), to);
             };
             for (const Piece& piece : std::span(pieces).first(pieceCount)) {
-                detail::mixAlong(levelAt, track.engine.frames(piece.at, piece.count),
-                                 track.engine.rightFrames(piece.at, piece.count), piece.frame,
-                                 piece.held ? piece.frame
-                                            : std::numeric_limits<std::int64_t>::max(),
-                                 mixLeft.subspan(piece.at, piece.count),
-                                 mixRight.subspan(piece.at, piece.count));
+                detail::mixAlong(
+                    levelAt, track.engine.frames(piece.at, piece.count),
+                    track.engine.rightFrames(piece.at, piece.count), piece.frame,
+                    piece.held ? piece.frame : std::numeric_limits<std::int64_t>::max(),
+                    left.subspan(piece.at, piece.count), right.subspan(piece.at, piece.count));
+            }
+        };
+        into(1.0f, 1.0f, mixLeft, mixRight);
+        for (const core::Bus bus : {core::Bus::Reverb, core::Bus::Delay}) {
+            const auto b = static_cast<std::size_t>(bus);
+            if ((heard.sends[b] > 0.0f || track.heard.sends[b] > 0.0f) &&
+                current_->buses.used(bus)) {
+                const detail::Buses::Frames sent = current_->buses.feed(bus, n);
+                into(track.heard.sends[b], heard.sends[b], sent.left, sent.right);
             }
         }
         track.heard = heard;
         track.applied = target;
+    };
+    // The song's tracks, what comes back from the buses and the master's
+    // chain; then the clicks, which no effect changes (ADR-0340).
+    for (Loaded::Track& track : current_->tracks) {
+        if (!track.engine.metronome) {
+            mixTrack(track);
+        }
+    }
+    current_->buses.finish(mixLeft, mixRight);
+    if (!current_->tracks.empty() && current_->tracks.back().engine.metronome) {
+        mixTrack(current_->tracks.back());
     }
     detail::mixInto(slice(current_->countInBuffer, 0, n), detail::kMetronomeLevel,
                     detail::kMetronomeLevel, mixLeft, mixRight);

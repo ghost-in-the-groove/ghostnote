@@ -64,7 +64,7 @@ struct AudioExportChoice {
 struct WrittenAudio {
     bool whole = false;                       ///< false when it was stopped
     std::vector<std::filesystem::path> files; ///< in the order written
-    audio::RenderedAudio rendered{};          ///< the mix's, or the first stem's
+    audio::RenderedAudio rendered{};          ///< the mix's, beside stems normalised too
 };
 
 /// Renders `song` as written, at its own tempo and without the metronome,

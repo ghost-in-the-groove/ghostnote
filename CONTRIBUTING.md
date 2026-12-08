@@ -32,6 +32,7 @@ Always go through the task runner (use `py` instead of `python` on Windows):
 | `python scripts/ghostnote.py app` | Launch the desktop app |
 | `python scripts/ghostnote.py translations` | Refresh the UI translation files after changing UI strings |
 | `python scripts/ghostnote.py release version` | Print the version the sources carry; `release prepare X.Y.Z` sets a new one and dates the changelog's Unreleased section, never tagging or pushing (`docs/releasing.md`, ADR-0138) |
+| `python scripts/ghostnote.py adr` | List the ADRs in `docs/adr/` by number: status and title, read from each file (the folder keeps no index) |
 
 The runner loads MSVC on Windows by itself; do not hand-roll `cmake`/`vcvars` calls.
 Build output: `build/dev/` (executables in `build/dev/bin/`). Toolchain setup:

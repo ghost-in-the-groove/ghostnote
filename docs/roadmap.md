@@ -1135,7 +1135,7 @@ limits.
       - [x] Output device lifecycle, worker serialization, disconnect detection
             and queued test-tone intent held in `OutputDeviceSession` behind
             `AudioController`, tested directly against a fake `OutputDevice`
-            (candidate 31, ADR-0297)
+            (candidate 31, ADR-0304)
       - [x] Reversible measure slice capture and restoration moved into
             `Song::takeMeasures` / `Song::restoreMeasures` via opaque
             `RemovedMeasures`, removing both `friend class RemoveMeasures`

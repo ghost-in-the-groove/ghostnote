@@ -34,6 +34,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -109,24 +110,76 @@ int roundedIn(pugi::xml_node node, int low, int high) {
     return static_cast<int>(std::lround(numberIn(node, low, high)));
 }
 
-/// Per-note <note dynamics="..."> percentage of forte (MIDI 90 -> 100%).
-std::optional<std::int8_t> noteDynamicsVelocity(const char* text) {
+std::optional<double> parseFiniteDouble(const char* text) {
     if (text == nullptr || *text == '\0') {
         return std::nullopt;
     }
     char* end = nullptr;
-    const double pct = std::strtod(text, &end);
+    const double value = std::strtod(text, &end);
     if (end == text) {
         return std::nullopt;
     }
     while (*end == ' ' || *end == '\t' || *end == '\n' || *end == '\r') {
         ++end;
     }
-    if (*end != '\0' || !std::isfinite(pct) || pct <= 0.0) {
+    if (*end != '\0' || !std::isfinite(value)) {
         return std::nullopt;
     }
-    const double clamped = std::clamp(pct, 0.0, 200.0) * 90.0 / 100.0;
+    return value;
+}
+
+/// Per-note <note dynamics="..."> percentage of forte (MIDI 90 -> 100%).
+std::optional<std::int8_t> noteDynamicsVelocity(const char* text) {
+    const std::optional<double> pct = parseFiniteDouble(text);
+    if (!pct || *pct <= 0.0) {
+        return std::nullopt;
+    }
+    const double clamped = std::clamp(*pct, 0.0, 200.0) * 90.0 / 100.0;
     return static_cast<std::int8_t>(core::clampVelocity(static_cast<int>(std::lround(clamped))));
+}
+
+/// Per-note <note attack="..."> / <note release="..."> delta in score divisions.
+std::optional<double> noteTimingDivisions(const char* text) {
+    return parseFiniteDouble(text);
+}
+
+std::int64_t ticksOf(const Fraction& wholes) noexcept {
+    const double ticks =
+        (static_cast<double>(wholes.numerator()) * core::NoteTiming::kTicksPerWhole) /
+        static_cast<double>(wholes.denominator());
+    constexpr double kMaxTicks = 1e9;
+    if (!std::isfinite(ticks)) {
+        return ticks < 0.0 ? -static_cast<std::int64_t>(kMaxTicks)
+                           : static_cast<std::int64_t>(kMaxTicks);
+    }
+    return static_cast<std::int64_t>(std::llround(std::clamp(ticks, -kMaxTicks, kMaxTicks)));
+}
+
+std::int64_t musicXmlTimingDeltaTicks(double divisionsValue, std::int64_t divisions) noexcept {
+    const double safeDivisions = static_cast<double>(std::max<std::int64_t>(1, divisions));
+    const double scaled =
+        (std::abs(divisionsValue) <= 1e12)
+            ? (divisionsValue * static_cast<double>(core::NoteTiming::kTicksPerQuarter)) /
+                  safeDivisions
+            : divisionsValue *
+                  (static_cast<double>(core::NoteTiming::kTicksPerQuarter) / safeDivisions);
+    constexpr double kMaxDeltaTicks = 1e9;
+    if (!std::isfinite(scaled)) {
+        return divisionsValue < 0.0 ? -static_cast<std::int64_t>(kMaxDeltaTicks)
+                                    : static_cast<std::int64_t>(kMaxDeltaTicks);
+    }
+    return static_cast<std::int64_t>(
+        std::llround(std::clamp(scaled, -kMaxDeltaTicks, kMaxDeltaTicks)));
+}
+
+std::uint16_t playedLengthTicks(std::int64_t writtenTicks, std::int64_t startOffset,
+                                std::int64_t releaseTicks) noexcept {
+    const std::int64_t playedTicks = writtenTicks + releaseTicks - startOffset;
+    if (playedTicks == writtenTicks) {
+        return 0;
+    }
+    return static_cast<std::uint16_t>(
+        std::clamp<std::int64_t>(playedTicks, 1, core::NoteTiming::kMaxLength));
 }
 
 bool isType(pugi::xml_node node, std::string_view type) {
@@ -296,6 +349,9 @@ void mergeEffects(NoteEffects& into, const NoteEffects& from) {
     }
     if (!into.velocity.isCustom() && from.velocity.isCustom()) {
         into.velocity = from.velocity;
+    }
+    if (!into.timing.isCustom() && from.timing.isCustom()) {
+        into.timing = from.timing;
     }
 }
 
@@ -669,6 +725,8 @@ struct Event {
     bool tab = false;
     bool chord = false;
     bool measureRest = false;
+    bool hasRelease = false;
+    std::int32_t releaseTicks = 0;
     std::string voice{};
     std::optional<Note> note{}; // nullopt: a rest
     BeatEffects beatEffects{};
@@ -1078,12 +1136,21 @@ struct NoteParts {
     bool palmMute = false;
     pugi::xml_node lyric{}; // the first; more may follow as siblings
     std::optional<std::int8_t> velocity{};
+    std::optional<double> attack{};
+    std::optional<double> release{};
 };
 
 NoteParts scanNote(pugi::xml_node note) {
     NoteParts parts;
-    if (const pugi::xml_attribute dynamics = note.attribute("dynamics")) {
-        parts.velocity = noteDynamicsVelocity(dynamics.value());
+    for (const pugi::xml_attribute attr : note.attributes()) {
+        const std::string_view name = attr.name();
+        if (name == "dynamics") {
+            parts.velocity = noteDynamicsVelocity(attr.value());
+        } else if (name == "attack") {
+            parts.attack = noteTimingDivisions(attr.value());
+        } else if (name == "release") {
+            parts.release = noteTimingDivisions(attr.value());
+        }
     }
     for (pugi::xml_node child : note.children()) {
         const std::string_view name = child.name();
@@ -1182,6 +1249,9 @@ public:
             endOpenJumps();
         }
         endSlurs();
+        if (hasCustomTiming_) {
+            resolveTiedPlayedTiming();
+        }
         budget_.flush();
     }
 
@@ -1579,10 +1649,23 @@ private:
                                      .beat = split->first,
                                      .grace = false},
                              split->added);
+                if (hasCustomTiming_) {
+                    movePendingReleases(index, staff, v, split->first, split->added);
+                }
                 return &measure.voices[v].beats[split->at];
             }
         }
         return nullptr;
+    }
+
+    void movePendingReleases(std::size_t measure, std::size_t staff, std::size_t voice,
+                             std::size_t splitBeat, std::size_t added) {
+        for (auto it = pendingTieReleases_.rbegin();
+             it != pendingTieReleases_.rend() && it->measure == measure; ++it) {
+            if (it->staff == staff && it->voice == voice && it->beat >= splitBeat) {
+                it->beat += added;
+            }
+        }
     }
 
     /// Slur ends on beats after `split` in its voice and measure move on by
@@ -2476,6 +2559,33 @@ private:
         if (!bends.empty()) {
             fx.bend = bendCurveOf(bends);
         }
+        if ((parts.attack || parts.release) && !parts.grace && event.length > Fraction(0)) {
+            const std::int64_t releaseTicks =
+                parts.release ? musicXmlTimingDeltaTicks(*parts.release, divisions_) : 0;
+            if (releaseTicks != 0) {
+                event.hasRelease = true;
+                event.releaseTicks = static_cast<std::int32_t>(
+                    std::clamp<std::int64_t>(releaseTicks, -1'000'000'000, 1'000'000'000));
+                hasCustomTiming_ = true;
+            }
+            if (!fx.tiedFromPrevious) {
+                const std::int64_t rawStart =
+                    parts.attack ? musicXmlTimingDeltaTicks(*parts.attack, divisions_) : 0;
+                const std::int64_t startOffset =
+                    std::clamp<std::int64_t>(rawStart, -core::NoteTiming::kMaxStartOffset,
+                                             core::NoteTiming::kMaxStartOffset);
+                const Fraction writtenLength =
+                    event.written ? event.written->length() : event.length;
+                const std::int64_t writtenTicks = ticksOf(writtenLength);
+                fx.timing = core::NoteTiming{
+                    .startOffset = static_cast<std::int16_t>(startOffset),
+                    .playedLength = playedLengthTicks(writtenTicks, startOffset, releaseTicks),
+                };
+                if (fx.timing.isCustom()) {
+                    hasCustomTiming_ = true;
+                }
+            }
+        }
     }
 
     /// The level a <dynamics> sets, if any. Its accents (sf, sfz, fp...) and
@@ -2659,10 +2769,21 @@ private:
         std::size_t staff = 0;
         std::size_t voice = 0;
         std::size_t beat = 0;
+        std::size_t tailBeat = 0;
         std::size_t note = 0;
         Fraction onset{};
         int midi = 0;
         bool merged = false;
+        bool hasRelease = false;
+    };
+
+    struct PendingRelease {
+        std::size_t measure = 0;
+        std::size_t staff = 0;
+        std::size_t voice = 0;
+        std::size_t beat = 0;
+        std::size_t note = 0;
+        std::int64_t releaseTicks = 0;
     };
 
     /// A grace note: a new grace of its voice, or a note of the one before it
@@ -2879,9 +3000,21 @@ private:
                     placed.push_back(Placed{.staff = event.staff,
                                             .voice = *slot,
                                             .beat = voice.beats.size() - 1,
+                                            .tailBeat = voice.beats.size() - 1,
                                             .note = beat.notes.size(),
                                             .onset = event.onset,
-                                            .midi = event.note->pitch.midiNumber()});
+                                            .midi = event.note->pitch.midiNumber(),
+                                            .hasRelease = event.hasRelease});
+                    if (event.hasRelease) {
+                        pendingTieReleases_.push_back(PendingRelease{
+                            .measure = index,
+                            .staff = event.staff,
+                            .voice = *slot,
+                            .beat = voice.beats.size() - 1,
+                            .note = beat.notes.size(),
+                            .releaseTicks = event.releaseTicks,
+                        });
+                    }
                     beat.notes.push_back(std::move(*event.note));
                 }
                 continue;
@@ -2950,13 +3083,25 @@ private:
                         placed.push_back(Placed{.staff = event.staff,
                                                 .voice = *slot,
                                                 .beat = voice.beats.size(),
+                                                .tailBeat = voice.beats.size() + pieces.size() - 1,
                                                 .note = 0,
                                                 .onset = event.onset,
-                                                .midi = note.pitch.midiNumber()});
+                                                .midi = note.pitch.midiNumber(),
+                                                .hasRelease = event.hasRelease});
                     } else { // a length written as tied notes
                         note.effects = NoteEffects{.velocity = note.effects.velocity,
                                                    .tiedFromPrevious = true,
                                                    .dynamic = note.effects.dynamic};
+                    }
+                    if (event.hasRelease && p + 1 == pieces.size()) {
+                        pendingTieReleases_.push_back(PendingRelease{
+                            .measure = index,
+                            .staff = event.staff,
+                            .voice = *slot,
+                            .beat = voice.beats.size(),
+                            .note = 0,
+                            .releaseTicks = event.releaseTicks,
+                        });
                     }
                     beat.notes.push_back(std::move(note));
                 }
@@ -3122,7 +3267,153 @@ private:
             if (!target.position) {
                 target.position = event.note->position;
             }
+            const bool allowTabRelease =
+                target.effects.tiedFromPrevious || !target.effects.timing.isCustom();
             mergeEffects(target.effects, event.note->effects);
+            if (allowTabRelease && event.hasRelease && !match->hasRelease) {
+                pendingTieReleases_.push_back(PendingRelease{
+                    .measure = index,
+                    .staff = match->staff,
+                    .voice = match->voice,
+                    .beat = match->tailBeat,
+                    .note = match->note,
+                    .releaseTicks = event.releaseTicks,
+                });
+                match->hasRelease = true;
+                hasCustomTiming_ = true;
+            }
+        }
+    }
+
+    struct ActiveTieChain {
+        std::size_t startMeasure = 0;
+        std::size_t startBeat = 0;
+        std::size_t startNote = 0;
+        int key = 0;
+        int string = 0;
+        Fraction writtenTotal{};
+        std::int64_t endReleaseTicks = 0;
+        bool hasRelease = false;
+    };
+
+    static auto releaseKey(const PendingRelease& rel) noexcept {
+        return std::tie(rel.staff, rel.voice, rel.measure, rel.beat, rel.note);
+    }
+
+    void finalizeTieChains(std::size_t staff, std::size_t voice,
+                           const std::vector<ActiveTieChain>& chains) {
+        for (const ActiveTieChain& chain : chains) {
+            Note& attack = measures_[staff][chain.startMeasure]
+                               .voices[voice]
+                               .beats[chain.startBeat]
+                               .notes[chain.startNote];
+            if (attack.effects.tiedFromPrevious) {
+                continue;
+            }
+            if (!attack.effects.timing.isCustom() && !chain.hasRelease) {
+                continue;
+            }
+            attack.effects.timing.playedLength =
+                playedLengthTicks(ticksOf(chain.writtenTotal), attack.effects.timing.startOffset,
+                                  chain.endReleaseTicks);
+        }
+    }
+
+    std::pair<bool, std::int64_t> takePendingRelease(std::size_t staff, std::size_t voice,
+                                                     std::size_t measure, std::size_t beat,
+                                                     std::size_t note,
+                                                     std::size_t& releaseIdx) const noexcept {
+        const auto target = std::tie(staff, voice, measure, beat, note);
+        while (releaseIdx < pendingTieReleases_.size() &&
+               releaseKey(pendingTieReleases_[releaseIdx]) < target) {
+            ++releaseIdx;
+        }
+        if (releaseIdx < pendingTieReleases_.size() &&
+            releaseKey(pendingTieReleases_[releaseIdx]) == target) {
+            return {true, pendingTieReleases_[releaseIdx].releaseTicks};
+        }
+        return {false, 0};
+    }
+
+    void resolveVoiceTiedTiming(std::size_t staff, std::size_t voiceIndex, std::size_t& releaseIdx,
+                                std::vector<ActiveTieChain>& open,
+                                std::vector<ActiveTieChain>& next) {
+        open.clear();
+        Fraction position;
+        Fraction expectedStart;
+        for (std::size_t m = 0; m < measures_[staff].size(); ++m) {
+            const Fraction measureLength = score_.headers[m].timeSignature.measureLength();
+            const Voice& voice = measures_[staff][m].voices[voiceIndex];
+            if (voice.isEmpty()) {
+                finalizeTieChains(staff, voiceIndex, open);
+                open.clear();
+                expectedStart += measureLength;
+                continue;
+            }
+            if (!open.empty() && position != expectedStart) {
+                finalizeTieChains(staff, voiceIndex, open);
+                open.clear();
+            }
+            position = expectedStart;
+            expectedStart += measureLength;
+            for (std::size_t b = 0; b < voice.beats.size(); ++b) {
+                const Beat& beat = voice.beats[b];
+                const Fraction beatLen = beat.duration.length();
+                next.clear();
+                for (std::size_t n = 0; n < beat.notes.size(); ++n) {
+                    const Note& note = beat.notes[n];
+                    const int key = note.pitch.midiNumber();
+                    const int string = note.position ? note.position->string : 0;
+                    const auto [hasRel, relTicks] =
+                        takePendingRelease(staff, voiceIndex, m, b, n, releaseIdx);
+                    const auto joined =
+                        std::ranges::find_if(open, [&](const ActiveTieChain& candidate) {
+                            return candidate.key == key && (string == 0 || candidate.string == 0 ||
+                                                            candidate.string == string);
+                        });
+                    if (note.effects.tiedFromPrevious && joined != open.end()) {
+                        ActiveTieChain chain = *joined;
+                        open.erase(joined);
+                        chain.writtenTotal += beatLen;
+                        chain.endReleaseTicks = relTicks;
+                        chain.hasRelease = hasRel;
+                        if (string != 0) {
+                            chain.string = string;
+                        }
+                        next.push_back(chain);
+                    } else {
+                        next.push_back(ActiveTieChain{
+                            .startMeasure = m,
+                            .startBeat = b,
+                            .startNote = n,
+                            .key = key,
+                            .string = string,
+                            .writtenTotal = beatLen,
+                            .endReleaseTicks = relTicks,
+                            .hasRelease = hasRel,
+                        });
+                    }
+                }
+                finalizeTieChains(staff, voiceIndex, open);
+                std::swap(open, next);
+                position += beatLen;
+            }
+        }
+        finalizeTieChains(staff, voiceIndex, open);
+    }
+
+    void resolveTiedPlayedTiming() {
+        std::ranges::stable_sort(pendingTieReleases_,
+                                 [](const PendingRelease& a, const PendingRelease& b) {
+                                     return releaseKey(a) < releaseKey(b);
+                                 });
+        std::size_t releaseIdx = 0;
+        std::vector<ActiveTieChain> open;
+        std::vector<ActiveTieChain> next;
+        for (std::size_t s = 0; s < measures_.size(); ++s) {
+            for (std::size_t v = 0; v < Measure::kMaxVoices; ++v) {
+                resolveVoiceTiedTiming(s, v, releaseIdx, open, next);
+            }
         }
     }
 
@@ -3226,6 +3517,8 @@ private:
     std::vector<std::array<bool, Measure::kMaxVoices>> dropped_{};
     std::vector<std::size_t> slots_{};
     std::vector<std::size_t> chordSizes_{};
+    std::vector<PendingRelease> pendingTieReleases_{};
+    bool hasCustomTiming_ = false;
 };
 
 // ---- Score ------------------------------------------------------------------------

@@ -74,7 +74,7 @@ add_executable(ghostnote_make_test_sfz audio/make_test_sfz.cpp)
 target_link_libraries(ghostnote_make_test_sfz PRIVATE ghostnote::audio SndFile::sndfile)
 ghostnote_target_warnings(ghostnote_make_test_sfz)
 
-ghostnote_add_unit_tests(io LIBRARIES ghostnote::io miniz::miniz pugixml::pugixml)
+ghostnote_add_unit_tests(io LIBRARIES ghostnote::io ghostnote::audio miniz::miniz pugixml::pugixml)
 target_compile_definitions(ghostnote_io_tests PRIVATE GHOSTNOTE_CORPUS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/corpus")
 # The MusicXML marks test walks the tables both directions share (musicxml_shared.hpp).
 target_include_directories(ghostnote_io_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/io/src")

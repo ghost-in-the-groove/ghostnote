@@ -1693,7 +1693,7 @@ once. It is not candidate 22, which is about where sequences are built.
 ## 27. One export request, one report
 
 **Strength:** Worth exploring · **Dependencies:** local-substitutable ·
-**Status:** waits; its fault first
+**Status:** waits; its fault fixed (2026-12-08)
 
 **Files:** `src/audio/include/ghostnote/audio/audio_export.hpp`,
 `src/audio/src/audio_export.cpp`, `src/cli/src/audio_commands.cpp`,
@@ -1712,6 +1712,12 @@ and the mix's measure stays in a variable of `exportAudio`. The app and the
 CLI report `files.front().rendered`, so they show the loudness and the peak
 of the first stem as the export's; the gain is the mix's. No test exports
 stems normalised and checks the report.
+
+*Fixed 2026-12-08:* `exportAudio()` returns an `ExportReport`, whether every
+file was written and the mix as written, the measured one beside stems
+normalised. The CLI and the app report it; a CLI case and an app test export
+stems normalised and check the line. The request and the report as one
+module still wait.
 
 **Proposed.** A test that shows the fault, and its fix, first. Then one module
 takes the request and returns the report, the CLI's and the app's

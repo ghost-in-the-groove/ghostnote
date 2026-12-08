@@ -66,6 +66,17 @@ public:
     /// sound it gets wakes it from a reset state.
     void sleep() noexcept;
 
+    /// Audio thread, or any thread while it does not run: the frames by
+    /// which its output lags its input, summed over the effects that run as
+    /// their values stand (a compressor's lookahead or oversampling,
+    /// ADR-0343). Nothing makes up for it yet.
+    [[nodiscard]] std::int64_t latency() const noexcept;
+
+    /// Any thread: the most effect `effect` took off the sound in the last
+    /// block it ran, in dB, for the meters (ADR-0343): 0 for an effect that
+    /// takes nothing off, or for none. Never waits for the audio thread.
+    [[nodiscard]] float gainReduction(std::size_t effect) const noexcept;
+
     /// Whether it has a tail still to run, so that its output may not be
     /// silent though its input is.
     [[nodiscard]] bool awake() const noexcept { return !asleep_; }

@@ -153,6 +153,43 @@ bool voiceFillsToBarline(const core::Song& song, const core::Staff& staffObj,
 
 } // namespace
 
+int scaledVelocity(int current, double factor) noexcept {
+    if (!std::isfinite(factor)) {
+        return core::clampVelocity(current);
+    }
+    const double product = std::clamp(static_cast<double>(current) * factor, 0.0,
+                                      static_cast<double>(core::kMidiMax + 1));
+    return core::clampVelocity(static_cast<int>(std::lround(product)));
+}
+
+int offsetVelocity(int current, int delta) noexcept {
+    const long long sum = static_cast<long long>(current) + static_cast<long long>(delta);
+    return static_cast<int>(std::clamp(sum, 1LL, static_cast<long long>(core::kMidiMax)));
+}
+
+int lineVelocityAt(double x, double x0, int v0, double x1, int v1) noexcept {
+    const int sv0 = core::clampVelocity(v0);
+    const int sv1 = core::clampVelocity(v1);
+    const double dx = x1 - x0;
+    if (!std::isfinite(x) || !std::isfinite(x0) || !std::isfinite(x1) || std::abs(dx) < 1e-6) {
+        return sv1;
+    }
+    const double t = std::clamp((x - x0) / dx, 0.0, 1.0);
+    const double interp = static_cast<double>(sv0) + t * static_cast<double>(sv1 - sv0);
+    return core::clampVelocity(static_cast<int>(std::lround(interp)));
+}
+
+bool lineAffectsStalk(const VelocityStalk& stalk, const VelocityLineDraft& draft,
+                      bool selectedOnly) noexcept {
+    if (stalk.grace != 0 || (selectedOnly && !stalk.selected)) {
+        return false;
+    }
+    const double sx = static_cast<double>(stalk.x);
+    const double minX = std::min(draft.x0, draft.x1);
+    const double maxX = std::max(draft.x0, draft.x1);
+    return sx >= minX && sx <= maxX;
+}
+
 core::Dynamic nearestDynamic(int velocity) noexcept {
     const int clamped = core::clampVelocity(velocity);
     core::Dynamic best = core::Dynamic::PPP;
@@ -190,7 +227,7 @@ DynamicsLaneGeometry
 dynamicsLaneGeometry(const audio::Sequence& sequence, const core::Song& song,
                      std::size_t caretTrack, const core::Caret& caret,
                      std::optional<std::pair<std::size_t, std::size_t>> selection,
-                     const TimeWindow& window) {
+                     const TimeWindow& window, std::span<const core::RollNoteRef> selectedNotes) {
     DynamicsLaneGeometry geometry;
     if (caretTrack >= song.trackCount() || !(window.width > 0.0) ||
         !(window.pixelsPerSecond > 0.0)) {
@@ -222,11 +259,23 @@ dynamicsLaneGeometry(const audio::Sequence& sequence, const core::Song& song,
             const std::size_t writtenMeasure = resolved.effects != nullptr
                                                    ? resolved.measure
                                                    : static_cast<std::size_t>(note.measure);
+            const core::RollNoteRef stalkRef{
+                .track = note.track,
+                .staff = note.staff,
+                .measure = writtenMeasure,
+                .voice = note.voice,
+                .beat = note.beat,
+                .note = note.note,
+            };
             const bool isCaret = note.track == caret.track && note.staff == caret.staff &&
                                  writtenMeasure == caret.measure && note.voice == caret.voice &&
                                  note.beat == caret.beat;
-            const bool isSelected = selection && writtenMeasure >= selection->first &&
-                                    writtenMeasure <= selection->second;
+            const bool inRollSelection =
+                note.grace == 0 && !selectedNotes.empty() &&
+                std::ranges::find(selectedNotes, stalkRef) != selectedNotes.end();
+            const bool isSelected = (selection && writtenMeasure >= selection->first &&
+                                     writtenMeasure <= selection->second) ||
+                                    inRollSelection;
             geometry.stalks.push_back({
                 .x = static_cast<float>(window.x(note.start * speed)),
                 .velocity = note.velocity,
@@ -235,11 +284,14 @@ dynamicsLaneGeometry(const audio::Sequence& sequence, const core::Song& song,
                 .voice = note.voice,
                 .measure = static_cast<std::uint32_t>(writtenMeasure),
                 .beat = note.beat,
+                .noteIndex = note.note,
+                .grace = note.grace,
                 .string = note.string,
                 .dynamic =
                     resolved.effects != nullptr ? resolved.effects->dynamic : core::Dynamic::MF,
                 .accent =
                     resolved.effects != nullptr ? resolved.effects->accent : core::Accent::None,
+                .velocityOverride = note.velocityOverride,
                 .ghostNote = resolved.effects != nullptr ? resolved.effects->ghost : false,
                 .atCaret = isCaret,
                 .selected = isSelected,

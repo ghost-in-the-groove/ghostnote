@@ -1147,3 +1147,77 @@ TEST_CASE("Guitar Pro: a note's fingerings are both hands' fingers", "[io][guita
     CHECK(fingers(1, 1, 6) == std::pair(Finger::Thumb, Finger::None));
     CHECK(fingers(1, 2, 1) == std::pair(Finger::None, Finger::None));
 }
+
+TEST_CASE("Guitar Pro: per-note Velocity element and property are read beside dynamic",
+          "[io][guitarpro][velocity]") {
+    using core::Dynamic;
+    using core::NoteVelocity;
+    using core::VelocityMode;
+
+    const std::string score =
+        R"(<GPIF><Score /><MasterTrack><Tracks>0</Tracks></MasterTrack><Tracks>)"
+        R"(<Track id="0"><Name><![CDATA[Gtr]]></Name><Sounds><Sound><MIDI><Program>27</Program>)"
+        R"(</MIDI></Sound></Sounds><Staves><Staff><Properties>)"
+        R"(<Property name="Tuning"><Pitches>40 45 50 55 59 64</Pitches></Property>)"
+        R"(</Properties></Staff></Staves></Track></Tracks><MasterBars><MasterBar>)"
+        R"(<Time>4/4</Time><Bars>0</Bars></MasterBar></MasterBars><Bars><Bar id="0">)"
+        R"(<Clef>G2</Clef><Voices>0 -1 -1 -1</Voices></Bar></Bars><Voices><Voice id="0">)"
+        R"(<Beats>0 1 2 3 4 5 6 7 8</Beats></Voice></Voices><Beats>)"
+        R"(<Beat id="0"><Rhythm ref="0"/><GraceNotes>BeforeBeat</GraceNotes><Dynamic>PP</Dynamic><Notes>0</Notes></Beat>)"
+        R"(<Beat id="1"><Rhythm ref="0"/><Dynamic>PP</Dynamic><Notes>1</Notes></Beat>)"
+        R"(<Beat id="2"><Rhythm ref="0"/><Dynamic>F</Dynamic><Notes>2</Notes></Beat>)"
+        R"(<Beat id="3"><Rhythm ref="0"/><Notes>3</Notes></Beat>)"
+        R"(<Beat id="4"><Rhythm ref="0"/><Notes>4</Notes></Beat>)"
+        R"(<Beat id="5"><Rhythm ref="0"/><Notes>5</Notes></Beat>)"
+        R"(<Beat id="6"><Rhythm ref="0"/><Notes>6</Notes></Beat>)"
+        R"(<Beat id="7"><Rhythm ref="0"/><Notes>7</Notes></Beat>)"
+        R"(<Beat id="8"><Rhythm ref="0"/><Notes>8</Notes></Beat></Beats><Notes>)"
+        // 0: grace note direct <Velocity>110</Velocity>
+        R"(<Note id="0"><Velocity>110</Velocity><Properties><Property name="Fret"><Fret>2</Fret></Property><Property name="String"><String>0</String></Property></Properties></Note>)"
+        // 1: direct <Velocity>95</Velocity> beside beat Dynamic PP
+        R"(<Note id="1"><Velocity>95</Velocity><Properties><Property name="Fret"><Fret>0</Fret></Property><Property name="String"><String>0</String></Property></Properties></Note>)"
+        // 2: <Property name="Velocity"><Int>55</Int></Property>
+        R"(<Note id="2"><Properties><Property name="Fret"><Fret>0</Fret></Property><Property name="String"><String>0</String></Property><Property name="Velocity"><Int>55</Int></Property></Properties></Note>)"
+        // 3: <Property name="Velocity"><Float>105.6</Float></Property> -> 106
+        R"(<Note id="3"><Properties><Property name="Fret"><Fret>0</Fret></Property><Property name="String"><String>0</String></Property><Property name="Velocity"><Float>105.6</Float></Property></Properties></Note>)"
+        // 4: clamped above 127
+        R"(<Note id="4"><Velocity>200</Velocity><Properties><Property name="Fret"><Fret>0</Fret></Property><Property name="String"><String>0</String></Property></Properties></Note>)"
+        // 5: -1 sentinel ignored
+        R"(<Note id="5"><Velocity>-1</Velocity><Properties><Property name="Fret"><Fret>0</Fret></Property><Property name="String"><String>0</String></Property></Properties></Note>)"
+        // 6: 0 ignored
+        R"(<Note id="6"><Properties><Property name="Fret"><Fret>0</Fret></Property><Property name="String"><String>0</String></Property><Property name="Velocity"><Int>0</Int></Property></Properties></Note>)"
+        // 7: empty ignored
+        R"(<Note id="7"><Velocity>   </Velocity><Properties><Property name="Fret"><Fret>0</Fret></Property><Property name="String"><String>0</String></Property></Properties></Note>)"
+        // 8: non-numeric ignored
+        R"(<Note id="8"><Velocity>abc</Velocity><Properties><Property name="Fret"><Fret>0</Fret></Property><Property name="String"><String>0</String></Property></Properties></Note>)"
+        R"(</Notes><Rhythms><Rhythm id="0"><NoteValue>Eighth</NoteValue></Rhythm></Rhythms></GPIF>)";
+
+    const auto imported = importGpif(score);
+    REQUIRE(imported.has_value());
+    CHECK(imported->warnings.empty());
+    CHECK(core::validate(imported->song).empty());
+
+    const auto& beats = imported->song.track(0).staff(0).measure(0).voices[0].beats;
+    REQUIRE(beats.size() == 8);
+    REQUIRE(beats[0].graces.size() == 1);
+    CHECK(beats[0].graces[0].notes[0].effects.dynamic == Dynamic::PP);
+    CHECK(beats[0].graces[0].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 110});
+
+    CHECK(beats[0].notes[0].effects.dynamic == Dynamic::PP);
+    CHECK(beats[0].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 95});
+
+    CHECK(beats[1].notes[0].effects.dynamic == Dynamic::F);
+    CHECK(beats[1].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 55});
+
+    CHECK(beats[2].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 106});
+    CHECK(beats[3].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 127});
+    CHECK(beats[4].notes[0].effects.velocity == NoteVelocity{});
+    CHECK(beats[5].notes[0].effects.velocity == NoteVelocity{});
+    CHECK(beats[6].notes[0].effects.velocity == NoteVelocity{});
+    CHECK(beats[7].notes[0].effects.velocity == NoteVelocity{});
+}

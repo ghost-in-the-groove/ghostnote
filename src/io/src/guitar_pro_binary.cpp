@@ -16,7 +16,6 @@
 #include "key_index.hpp"
 #include "midi_shared.hpp"
 #include "mix_settling.hpp"
-#include "song_invariants.hpp"
 #include "warnings.hpp"
 
 #include <algorithm>
@@ -1789,16 +1788,7 @@ private:
 ImportResult readGuitarProBinary(std::span<const std::uint8_t> bytes, const ImportBudget& budget) {
     Warnings warnings;
     ImportResult result;
-    try {
-        result.song = BinaryReader(bytes, warnings, budget).read();
-        validateImportedSong(result.song, "Guitar Pro");
-    } catch (const std::invalid_argument& error) {
-        throw FormatError{std::format("Guitar Pro: {}", error.what())};
-    } catch (const std::out_of_range& error) {
-        throw FormatError{std::format("Guitar Pro: {}", error.what())};
-    } catch (const std::overflow_error& error) {
-        throw FormatError{std::format("Guitar Pro: {}", error.what())};
-    }
+    result.song = BinaryReader(bytes, warnings, budget).read();
     result.warnings = warnings.lines();
     return result;
 }

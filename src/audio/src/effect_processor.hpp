@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// One mixing effect as the audio thread runs it (ADR-0340): its values handed
+// over through atomics, its bypass crossfaded, and what each kind computes.
+#pragma once
+
+#include <ghostnote/core/mix_effects.hpp>
+
+#include <array>
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <span>
+#include <vector>
+
+namespace ghostnote::audio::detail {
+
+/// One effect of a chain. The control thread writes its values with set();
+/// the audio thread takes them in prepare() and runs it with run().
+class EffectProcessor {
+public:
+    /// Frames over which a bypass that flips while playing crossfades.
+    static constexpr std::size_t kCrossfadeFrames = 64;
+
+    /// An effect `effect` describes; its values and bypass taken at once.
+    explicit EffectProcessor(const core::Effect& effect);
+    virtual ~EffectProcessor() = default;
+    EffectProcessor(const EffectProcessor&) = delete;
+    EffectProcessor& operator=(const EffectProcessor&) = delete;
+    EffectProcessor(EffectProcessor&&) = delete;
+    EffectProcessor& operator=(EffectProcessor&&) = delete;
+
+    [[nodiscard]] core::EffectKind kind() const noexcept { return kind_; }
+
+    /// Control thread: hands `effect`'s values and bypass flag over, to be
+    /// taken by the next prepare(). `effect` is of this kind.
+    void set(const core::Effect& effect) noexcept;
+
+    /// Audio thread, at the start of a block: takes the values set since the
+    /// last block, if any.
+    void prepare() noexcept;
+
+    /// Audio thread: whether running it changes the sound: not bypassed (or
+    /// crossfading to or from bypassed) and not at settings that leave the
+    /// sound as it is.
+    [[nodiscard]] bool active() const noexcept;
+
+    /// Audio thread: the frames it may still sound for once its input is
+    /// silent, as its values stand; none while bypassed.
+    [[nodiscard]] std::int64_t tail() const noexcept;
+
+    /// Audio thread: runs it over `left` and `right` (empty for mono) in place.
+    void run(std::span<float> left, std::span<float> right) noexcept;
+
+    /// Audio thread: forgets the sound it holds (a filter's memory, a
+    /// reverb's tail), as after silence. Its values stay where they stand
+    /// and glide on, and a bypass that flipped crossfades.
+    void reset() noexcept;
+
+protected:
+    /// Audio thread: the values of its parameters, in order.
+    virtual void take(std::span<const double> values) noexcept = 0;
+    /// Audio thread: whether, as its values stand and glide, it changes the
+    /// sound.
+    [[nodiscard]] virtual bool changes() const noexcept = 0;
+    /// Audio thread: its tail in frames, as its values stand.
+    [[nodiscard]] virtual std::int64_t tailFrames() const noexcept = 0;
+    /// Audio thread: runs it over the frames, in place.
+    virtual void process(std::span<float> left, std::span<float> right) noexcept = 0;
+    /// Audio thread: forgets the sound it holds, not its values.
+    virtual void clear() noexcept = 0;
+
+    /// For a kind's constructor: takes the values it was made with.
+    void takeFirst() noexcept { take(taken_); }
+
+private:
+    // Runs it over `left` and `right` while its bypass flips, crossfading
+    // from what it was to what it is over the first kCrossfadeFrames frames.
+    void crossfade(std::span<float> left, std::span<float> right) noexcept;
+
+    core::EffectKind kind_;
+    // Written by the control thread, read by the audio thread when `version_`
+    // has moved since it last looked.
+    std::unique_ptr<std::atomic<double>[]> values_;
+    std::atomic<bool> bypassed_;
+    std::atomic<std::uint32_t> version_{0};
+    // Audio thread only.
+    std::vector<double> taken_;
+    std::uint32_t seen_ = 0;
+    bool off_;            // bypassed, as last taken
+    bool fading_ = false; // its bypass flipped: the next run crossfades
+    std::array<float, kCrossfadeFrames> dryLeft_{};
+    std::array<float, kCrossfadeFrames> dryRight_{};
+};
+
+static_assert(std::atomic<double>::is_always_lock_free);
+static_assert(std::atomic<std::uint32_t>::is_always_lock_free);
+
+/// A processor of `effect`'s kind at `sampleRate`, with its values.
+[[nodiscard]] std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect,
+                                                             double sampleRate);
+
+/// The index of the last frame of `left` or `right` that is not silent (not
+/// exactly 0), or none.
+[[nodiscard]] std::optional<std::size_t> lastSound(std::span<const float> left,
+                                                   std::span<const float> right) noexcept;
+
+/// The index of the first frame of `left` or `right` that is not silent, or
+/// none.
+[[nodiscard]] std::optional<std::size_t> firstSound(std::span<const float> left,
+                                                    std::span<const float> right) noexcept;
+
+} // namespace ghostnote::audio::detail

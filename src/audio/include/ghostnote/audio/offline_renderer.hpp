@@ -22,6 +22,10 @@ class Song;
 
 namespace ghostnote::audio {
 
+namespace detail {
+class Buses;
+}
+
 struct RenderOptions {
     double sampleRate = kDefaultSampleRate;
     double tail = 2.0;      ///< seconds after the last measure, for releases to ring out
@@ -39,9 +43,10 @@ struct RenderOptions {
     /// metronome's is Sequence::metronomeTrack(). Every track when empty.
     /// The other tracks' sounds and events are not made (ADR-0253).
     std::optional<std::size_t> track{};
-    /// Through the master's chain, as playback is: today the soft limiter
-    /// every mix goes through. Off, the tracks summed and nothing else, a
-    /// sample above full scale kept (ADR-0252).
+    /// Through the master, as playback is: the song's master chain
+    /// (ADR-0340), then the soft limiter every mix goes through. Off, the
+    /// tracks and the buses summed and nothing else, a sample above full
+    /// scale kept (ADR-0252).
     bool master = true;
 };
 
@@ -129,6 +134,7 @@ private:
     std::vector<Timbre> timbres_;
     std::vector<std::string> sounds_;
     std::vector<TrackPlayer> players_;
+    std::unique_ptr<detail::Buses> buses_; // the buses and the master's chain
     std::vector<float> mix_;
     std::vector<LoggedEvent> log_;
 };

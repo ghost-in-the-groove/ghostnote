@@ -1824,6 +1824,22 @@ private:
         }
     }
 
+    static int effectiveVelocity(const NoteEffects& fx) noexcept {
+        if (fx.velocity.mode == VelocityMode::Value) {
+            return clampVelocity(fx.velocity.value);
+        }
+        int velocity = dynamicVelocity(fx.dynamic);
+        if (fx.accent == Accent::Accent) {
+            velocity += 16;
+        } else if (fx.accent == Accent::Marcato) {
+            velocity += 32;
+        }
+        if (fx.ghost) {
+            velocity -= 32;
+        }
+        return clampVelocity(clampVelocity(velocity) + fx.velocity.value);
+    }
+
     void writeNote(XmlWriter& xml, const BeatPlace& place, std::size_t n) {
         const Beat& beat = *place.beat;
         const Note& note = beat.notes[n];
@@ -1868,7 +1884,14 @@ private:
             warn("shift slides written as legato slides", place.measure);
         }
 
-        xml.open("note");
+        if (fx.velocity.isCustom()) {
+            xml.start("note");
+            xml.attribute("dynamics", static_cast<std::int64_t>(
+                                          std::lround(effectiveVelocity(fx) * 100.0 / 90.0)));
+            xml.endOpen();
+        } else {
+            xml.open("note");
+        }
         if (place.grace == kGraceBefore) {
             xml.start("grace");
             xml.attribute("slash", "yes");

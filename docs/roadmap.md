@@ -831,13 +831,13 @@ limits.
         effects) act on the piano roll's selection
   - [x] Each gesture a `ghostnote-cli edit` step, so the piano roll's edits are
         tested headlessly
-- [ ] A velocity of its own per note, beyond dynamics and accents: an offset
+- [x] A velocity of its own per note, beyond dynamics and accents: an offset
       from what they give or a value of its own, as MuseScore 3 kept them
   - [x] In the model and kept by the native format (ADR-0139), heard in
         playback, shown by `ghostnote-cli sequence --notes`, set by `ghostnote-cli edit`
-  - [ ] Dragged on the note's stalk in the dynamics lane and marked there, with
+  - [x] Dragged on the note's stalk in the dynamics lane and marked there, with
         a command that gives the selected notes back to their dynamics
-  - [ ] Read from and written to MIDI (each note's velocity kept beside the
+  - [x] Read from and written to MIDI (each note's velocity kept beside the
         measure's dynamic, ADR-0045) and MusicXML (a note's `dynamics`), and
         read from Guitar Pro 7-8 (a note's `Velocity`, ADR-0277)
 - [ ] A played start and length apart from the written ones, as Dorico keeps
@@ -862,7 +862,7 @@ limits.
   - [ ] The selection's played starts and velocities made more human, by an
         amount, as one undo step; given back to their notation by the command
         that already does it
-  - [ ] The selection's velocities scaled, offset or drawn as a line in the
+  - [x] The selection's velocities scaled, offset or drawn as a line in the
         dynamics lane
 
 ## Milestone 6 - Practice tools
@@ -1154,6 +1154,25 @@ limits.
             `validation.cpp` and `performance.cpp` (resolving the current
             `MeasureRepeat` tie divergence) and share tuning-aware repeat
             expansion between `entry` and MusicXML export (candidate 35)
+    - [ ] The sixth pass of the architecture review, on the readers' finish,
+          the formats, publishing files, workers' failures, edit names and
+          sound banks (2026-12-08, candidates 38 to 45 of
+          `docs/architecture-review.md`): 38 done; 39 to 45 tied to the work
+          that touches their code
+      - [x] Every reader ends in one finish: the song held to the invariants
+            once, what parsing throws named after its format by one rule, no
+            reader naming the path (candidate 38, ADR-0360)
+      - [ ] The formats' extensions, names and readers declared once, with one
+            rule for text that is not UTF-8 in the readers' finish (candidates
+            39 and 44)
+      - [ ] One recipe to publish whole files for io, the recovery copy and the
+            PDF, with the saving and recovery work (candidate 40)
+      - [ ] A worker job's failure told one way for each kind of job, after
+            #504 and the dynamics lane (candidate 41)
+      - [ ] Edit names declared in core, each with a translation a test
+            requires, after the translations in progress (candidate 42)
+      - [ ] The chain of sound banks stacked by one rule for the CLI and the
+            app, when their loading is next changed (candidate 43)
     - [x] Guitar Pro files opened with nothing lost: every symbol and datum a
           `.gp3` to `.gp` file holds compared with what Ghostnote holds after
           import (`ghostnote-cli import --json`), over the self-made corpus and a
@@ -1396,8 +1415,8 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         player's; FabFilter's names, style names and look not used
   - [ ] Every parameter can change during the song as volume and pan do
         (ADR-0191), as a lane in the lower panel, with no step to enable it
-  - [ ] `ghostnote-cli` lists, sets and renders them (`render-audio`), so each
-        effect is tested headlessly
+  - [x] `ghostnote-cli` lists, sets and renders them (`render-audio`), so each
+        effect is tested headlessly (ADR-0340)
 - [ ] Simple first, deep on demand (`docs/depth-study.md`): each effect opens
       on its face and keeps its full control one named door away
   - [ ] The face: a preset from a short list, heard before it is chosen, and up
@@ -1412,9 +1431,9 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         it is not at its defaults
   - [ ] Presets opened into every setting, saved back or saved as the player's
         own with tags; a chain of effects saved and opened whole too
-- [ ] The chain: effects after a track's sound and before its fader and pan,
+- [x] The chain: effects after a track's sound and before its fader and pan,
       where the drive is (ADR-0203); a reverb bus and a delay bus every track
-      sends to; a master chain before the output
+      sends to; a master chain before the output (ADR-0340)
   - [ ] MIDI's reverb and chorus sends (controllers 91 and 93) read as the
         track's sends, and written; Guitar Pro's reverb and chorus, in its
         tracks and mix tables, read the same way (ADR-0277)

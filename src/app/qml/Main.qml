@@ -1785,6 +1785,37 @@ ApplicationWindow {
                             enabled: window.hasScore
                             onTriggered: window.edit(() => score.removeRollSelection())
                         }
+                        AppMenuSeparator {}
+                        AppMenuItem {
+                            command: "roll.velocityUp"
+                            text: qsTr("Raise velocities (+10)")
+                            enabled: window.hasScore
+                            onTriggered: score.offsetSelectedVelocities(10)
+                        }
+                        AppMenuItem {
+                            command: "roll.velocityDown"
+                            text: qsTr("Lower velocities (-10)")
+                            enabled: window.hasScore
+                            onTriggered: score.offsetSelectedVelocities(-10)
+                        }
+                        AppMenuItem {
+                            command: "roll.scaleVelocitiesUp"
+                            text: qsTr("Scale velocities up (110%)")
+                            enabled: window.hasScore
+                            onTriggered: score.scaleSelectedVelocities(110)
+                        }
+                        AppMenuItem {
+                            command: "roll.scaleVelocitiesDown"
+                            text: qsTr("Scale velocities down (90%)")
+                            enabled: window.hasScore
+                            onTriggered: score.scaleSelectedVelocities(90)
+                        }
+                        AppMenuItem {
+                            command: "roll.resetVelocity"
+                            text: qsTr("Reset velocities to dynamics")
+                            enabled: window.hasScore && score.hasCustomSelectedVelocity
+                            onTriggered: score.resetSelectedVelocities()
+                        }
                     }
                     AppMenuSeparator {}
                     AppMenuItem {

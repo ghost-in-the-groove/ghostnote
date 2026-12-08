@@ -13,7 +13,8 @@ namespace ghostnote::io::detail {
 
 /// Reads a Guitar Pro 3, 4 or 5 file: bytes that start with the version string
 /// ("FICHIER GUITAR PRO v5.10"). Throws FormatError for other versions and
-/// damaged files.
+/// damaged files, and lets what the model throws go: importGuitarPro() ends
+/// the import, its errors and the song's invariants (import_finish.hpp).
 [[nodiscard]] ImportResult readGuitarProBinary(std::span<const std::uint8_t> bytes,
                                                const ImportBudget& budget = kDefaultImportBudget);
 

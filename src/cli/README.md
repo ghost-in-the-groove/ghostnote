@@ -22,6 +22,7 @@ ghostnote-cli [--json] positions <PITCH> [--tuning guitar] [--capo 0] [--max-fre
 ghostnote-cli [--json] tunings
 ghostnote-cli [--json] instruments                     # presets a track starts from, the drum kit's pieces
 ghostnote-cli [--json] keys                            # every key, as --key and the key step take them
+ghostnote-cli [--json] effects [FILE]                  # the kinds of mixing effects, or a song's chains and sends
 ghostnote-cli [--json] key <KEY>                       # e.g. "D major", "Bb minor"
 ghostnote-cli [--json] spell <MIDI> [--key "C major"]
 ghostnote-cli [--json] meter <N/D> [--bpm 120] [--beat-unit quarter|dotted-quarter|eighth|...]
@@ -81,9 +82,19 @@ tuning presets, `instruments` the instrument presets of `new --track` and
 "tuning"}]}`, the drum kit with its `"drums"`, `{"key", "name"}`, the keys
 the `drum` step takes), `keys` every key (`{"keys": [{"name", "fifths"}]}`),
 `font --glyphs` the SMuFL names `--glyph` takes, `devices` and `midi-inputs`
-what `--device` and `--input` take; `edit --help` spells the words each step
-takes (`strum <down|up|none>`), and a step whose names are listed elsewhere
-says where when it fails.
+what `--device` and `--input` take, `effects` the kinds of mixing effects and
+each parameter's unit, range and default (`{"kinds": [{"kind", "parameters":
+[{"name", "unit", "min", "max", "default"}]}]}`, ADR-0340); `edit --help`
+spells the words each step takes (`strum <down|up|none>`), and a step whose
+names are listed elsewhere says where when it fails.
+
+`effects FILE` lists a song's mixing effects (ADR-0340): each track that has
+a chain or sends, its effects numbered in the order the sound goes through
+them with the values not at their defaults, then the reverb bus's, the delay
+bus's and the master's chains. With `--json`: `{"tracks": [{"track", "name",
+"effects": [{"kind", "bypassed", "values": {name: value}}], "sends":
+{"reverb", "delay"}}], "buses": {"reverb", "delay", "master"}}`, every value
+by name.
 
 `tune` reads a WAV file (PCM or float) or a FLAC file (channels mixed to mono), detects the
 pitch in windows half a window apart (ADR-0028) and reports the median of the
@@ -159,8 +170,8 @@ A note's marks follow it after `/`, a beat's in brackets:
 | `tr=2:16` | trill | `pedal=down` | sustain pedal |
 | `hm=natural:12` | harmonic | `breath=comma` | breath |
 | `fi=1`..`fi=5`, `pl=p` | fingering | `chord="Am7":x02010@5` | chord and diagram |
-| `ff` | its dynamic | `text="let ring"`, `lyrics="Hel"-;"Oh"_` | text, a syllable a verse |
-| | | `room=0.5` | room before it |
+| `vel=95`, `vel=+15`, `vel=-20` | per-note velocity | `text="let ring"`, `lyrics="Hel"-;"Oh"_` | text, a syllable a verse |
+| `ff` | its dynamic | `room=0.5` | room before it |
 
 `find` prints the beats that hold `--notes` (a pitch `E4`, a pitch in any
 octave `E`, a string and fret `6:3`, a drum's key `d38`) or `--technique` (a
@@ -299,7 +310,7 @@ ghostnote-cli --json edit "add-track electric-guitar" "append-measures 4" \n    
 ```
 
 `edit --help` names the sections of the steps (ADR-0232), each with what its
-steps do and their verbs: `song`, `measures`, `layout`, `notes`, `caret`,
+steps do and their verbs: `song`, `effects`, `measures`, `layout`, `notes`, `caret`,
 `techniques`, `history`, and `notation`, the measure `write` takes;
 `edit --help SECTION` prints a section's forms, one a line, and how its steps
 count, and a step's verb shows its section (`edit --help tempo-from`). With
@@ -347,7 +358,17 @@ ADR-0206),
 `insert-measures <at> [n]`,
 `append-measures <n>`, `remove-measures <at> [n]`, `time <m> <N/D>`,
 `key <m> <key>`, `mix <track> <volume 0..1> <pan -1..1> [mute] [solo]` (pan -1 left to 1
-right, ADR-0020), `mix-change <track> <m> <volume|pan|program>
+right, ADR-0020),
+`effect-add <track|reverb|delay|master> <kind> [at <n>]` (an effect at its
+defaults at the end of a track's chain, a bus's or the master's, or before its
+effect `<n>`; ADR-0340), `effect-remove <track|reverb|delay|master> <n>`,
+`effect-move <track|reverb|delay|master> <n> <to>`,
+`effect-bypass <track|reverb|delay|master> <n> on|off` (on: the effect leaves
+the sound as it comes), `effect-set <track|reverb|delay|master> <n> <parameter> <value|on|off>`
+(a parameter by its name, as `effects` lists it; a switch on or off), `send
+<track> reverb|delay <0..1>` (how much of the track, after its fader and pan,
+goes to the bus; the gain is the level squared): each one undo step, refused
+when a value is out of its range; `mix-change <track> <m> <volume|pan|program>
 <value|none> [at <n/d>] [gradual]` (sets or removes a change of the volume or
 pan at that place, `at` whole notes into the measure, ADR-0191, or of the
 General MIDI program 0 to 127 the track plays from there, never gradual and
@@ -641,8 +662,10 @@ plays, as playback plays it from its start, paused at its end, with the tail
 after it. `--stems` writes one file per track heard (mute and solo), and the
 metronome's when it clicks, beside `--out`: `song.wav` gives
 `song-2-Bass.wav`; while the mix stays under the limiter's knee they sum to
-it. `--no-master` leaves out the master's chain, the soft limiter every mix
-goes through: the tracks summed and nothing else, so stems always sum to the
+it. The tracks' effects, the sends and the buses (ADR-0340) are heard, in the
+mix and in each stem, as playback plays them. `--no-master` leaves out the
+master: its chain of effects and the soft limiter every mix goes through: the
+tracks and the buses summed and nothing else, so stems always sum to the
 mix. `--normalize peak` brings the largest sample to `--target` dBFS (-1 by
 default); `--normalize loudness` brings the integrated loudness (ITU-R
 BS.1770-4, gated as EBU R 128) to `--target` LUFS (-14 by default), the gain

@@ -818,12 +818,14 @@ Rectangle {
                                 Accessible.role: Accessible.Pane
                                 Accessible.name: laneRow.name
                                 onContextMenuRequested: (x, y, hasTarget, currentDynamic,
-                                                         currentHairpin, onWedge) => {
+                                                         currentHairpin, onWedge,
+                                                         hasCustomVelocity) => {
                                     dynamicsContextMenu.targetLane = dynamicsView;
                                     dynamicsContextMenu.hasTarget = hasTarget;
                                     dynamicsContextMenu.currentDynamic = currentDynamic;
                                     dynamicsContextMenu.currentHairpin = currentHairpin;
                                     dynamicsContextMenu.onWedge = onWedge;
+                                    dynamicsContextMenu.hasCustomVelocity = hasCustomVelocity;
                                     dynamicsContextMenu.popup(dynamicsView, x, y);
                                 }
                             }
@@ -1080,6 +1082,13 @@ Rectangle {
         property int currentDynamic: 4
         property int currentHairpin: 0
         property bool onWedge: false
+        property bool hasCustomVelocity: false
+        readonly property bool canTransformVelocity: root.document
+            ? (hasTarget
+               || root.document.hasRollSelection
+               || root.document.hasSelection
+               || root.document.caretPage >= 0)
+            : false
 
         AppMenu {
             id: dynamicSubmenu
@@ -1133,6 +1142,62 @@ Rectangle {
             onTriggered: {
                 if (dynamicsContextMenu.targetLane)
                     dynamicsContextMenu.targetLane.applyContextHairpin(0);
+            }
+        }
+        AppMenuSeparator {}
+        AppMenu {
+            id: scaleVelocitiesSubmenu
+
+            title: qsTr("Scale velocities")
+            enabled: dynamicsContextMenu.canTransformVelocity
+
+            Instantiator {
+                model: [75, 90, 110, 125]
+
+                delegate: AppMenuItem {
+                    required property int modelData
+
+                    text: qsTr("%1%").arg(modelData)
+                    enabled: dynamicsContextMenu.canTransformVelocity
+                    onTriggered: {
+                        if (root.document)
+                            root.document.scaleSelectedVelocities(modelData);
+                    }
+                }
+                onObjectAdded: (index, object) => scaleVelocitiesSubmenu.insertItem(index, object)
+                onObjectRemoved: (index, object) => scaleVelocitiesSubmenu.removeItem(object)
+            }
+        }
+        AppMenu {
+            id: offsetVelocitiesSubmenu
+
+            title: qsTr("Offset velocities")
+            enabled: dynamicsContextMenu.canTransformVelocity
+
+            Instantiator {
+                model: [-15, -5, 5, 15]
+
+                delegate: AppMenuItem {
+                    required property int modelData
+
+                    text: modelData > 0 ? "+" + modelData : String(modelData)
+                    enabled: dynamicsContextMenu.canTransformVelocity
+                    onTriggered: {
+                        if (root.document)
+                            root.document.offsetSelectedVelocities(modelData);
+                    }
+                }
+                onObjectAdded: (index, object) => offsetVelocitiesSubmenu.insertItem(index, object)
+                onObjectRemoved: (index, object) => offsetVelocitiesSubmenu.removeItem(object)
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Reset velocity to dynamics")
+            enabled: dynamicsContextMenu.hasCustomVelocity
+                     || (root.document ? root.document.hasCustomSelectedVelocity : false)
+            onTriggered: {
+                if (dynamicsContextMenu.targetLane)
+                    dynamicsContextMenu.targetLane.applyContextResetVelocity();
             }
         }
     }

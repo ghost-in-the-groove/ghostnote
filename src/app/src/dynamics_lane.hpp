@@ -6,6 +6,7 @@
 
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/entry.hpp>
+#include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include "lower_panel.hpp"
@@ -36,12 +37,27 @@ struct VelocityStalk {
     std::uint32_t voice = 0;
     std::uint32_t measure = 0;
     std::uint32_t beat = 0;
+    std::uint32_t noteIndex = 0;
+    std::uint32_t grace = 0;
     std::int8_t string = 0;
     core::Dynamic dynamic = core::Dynamic::MF;
     core::Accent accent = core::Accent::None;
+    core::NoteVelocity velocityOverride{};
     bool ghostNote = false;
     bool atCaret = false;
     bool selected = false;
+
+    [[nodiscard]] bool hasCustomVelocity() const noexcept { return velocityOverride.isCustom(); }
+
+    [[nodiscard]] core::RollNoteRef ref() const noexcept {
+        return {.track = track,
+                .staff = staff,
+                .measure = measure,
+                .voice = voice,
+                .beat = beat,
+                .note = noteIndex};
+    }
+
     friend bool operator==(const VelocityStalk&, const VelocityStalk&) = default;
 };
 
@@ -78,6 +94,30 @@ struct DynamicsLaneGeometry {
     friend bool operator==(const DynamicsLaneGeometry&, const DynamicsLaneGeometry&) = default;
 };
 
+/// Live velocity-line drag endpoints across `(x0, v0) -> (x1, v1)`.
+struct VelocityLineDraft {
+    double x0 = 0.0;
+    int v0 = 80;
+    double x1 = 0.0;
+    int v1 = 80;
+    friend bool operator==(const VelocityLineDraft&, const VelocityLineDraft&) = default;
+};
+
+/// Scales `current` velocity by `factor`, rounded and clamped to MIDI `1..127`.
+[[nodiscard]] int scaledVelocity(int current, double factor) noexcept;
+
+/// Offsets `current` velocity by `delta`, clamped to MIDI `1..127`.
+[[nodiscard]] int offsetVelocity(int current, int delta) noexcept;
+
+/// Linearly interpolates MIDI velocity at `x` along `(x0, v0) -> (x1, v1)`,
+/// clamped to `1..127` (returns clamped `v1` when `std::abs(x1 - x0) < 1e-6`).
+[[nodiscard]] int lineVelocityAt(double x, double x0, int v0, double x1, int v1) noexcept;
+
+/// Whether `stalk` is affected by `draft` (regular note inside the horizontal
+/// span `[min(x0, x1), max(x0, x1)]` matching `selectedOnly` when active).
+[[nodiscard]] bool lineAffectsStalk(const VelocityStalk& stalk, const VelocityLineDraft& draft,
+                                    bool selectedOnly) noexcept;
+
 /// Snaps `velocity` (clamped 1..127) to the nearest `core::Dynamic` using the
 /// exact midpoints of {16, 32, 48, 64, 80, 96, 112, 127}.
 [[nodiscard]] core::Dynamic nearestDynamic(int velocity) noexcept;
@@ -93,11 +133,10 @@ struct DynamicsLaneGeometry {
 /// Computes the visible velocity stalks, written dynamic marks, and hairpin
 /// wedges for `caretTrack` in `window` of `sequence` (built from `song`) in
 /// O(log N + visible), resolving measure repeats via core::repeatSource().
-[[nodiscard]] DynamicsLaneGeometry
-dynamicsLaneGeometry(const audio::Sequence& sequence, const core::Song& song,
-                     std::size_t caretTrack, const core::Caret& caret,
-                     std::optional<std::pair<std::size_t, std::size_t>> selection,
-                     const TimeWindow& window);
+[[nodiscard]] DynamicsLaneGeometry dynamicsLaneGeometry(
+    const audio::Sequence& sequence, const core::Song& song, std::size_t caretTrack,
+    const core::Caret& caret, std::optional<std::pair<std::size_t, std::size_t>> selection,
+    const TimeWindow& window, std::span<const core::RollNoteRef> selectedNotes = {});
 
 /// Index in `stalks` of the closest velocity stalk hit near `(x, y)` (head dot
 /// within `radius`, or vertical stem between head and `bottom` within `radius`),

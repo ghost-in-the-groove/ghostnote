@@ -5,9 +5,11 @@
   "--json find --notes (all pages)": 18767,
   "find --issues (all pages)": 22371,
   "--json find --issues (all pages)": 37082,
-  "edit --help": 2693,
+  "edit --help": 2860,
   "edit --help song": 722,
   "--json edit --help song": 765,
+  "edit --help effects": 725,
+  "--json edit --help effects": 768,
   "edit --help measures": 991,
   "--json edit --help measures": 1036,
   "edit --help layout": 714,
@@ -20,7 +22,7 @@
   "--json edit --help techniques": 1459,
   "edit --help history": 172,
   "--json edit --help history": 215,
-  "edit --help notation": 1051,
-  "--json edit --help notation": 1103,
-  "--help": 3323
+  "edit --help notation": 1068,
+  "--json edit --help notation": 1120,
+  "--help": 3440
 }

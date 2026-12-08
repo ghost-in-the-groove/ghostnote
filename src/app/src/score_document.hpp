@@ -215,6 +215,8 @@ class ScoreDocument : public QObject {
     // Piano roll note selection (ADR-0302).
     Q_PROPERTY(bool hasRollSelection READ hasRollSelection NOTIFY selectionChanged)
     Q_PROPERTY(int rollSelectionCount READ rollSelectionCount NOTIFY selectionChanged)
+    Q_PROPERTY(
+        bool hasCustomSelectedVelocity READ hasCustomSelectedVelocity NOTIFY customVelocityChanged)
     Q_PROPERTY(bool canPaste READ canPaste NOTIFY clipboardChanged)
     // Practice (ADR-0024): how playback plays the song, whatever song it is.
     Q_PROPERTY(int speed READ speed WRITE setSpeed NOTIFY practiceChanged)
@@ -967,6 +969,7 @@ public:
     [[nodiscard]] int rollSelectionCount() const noexcept {
         return static_cast<int>(rollSelection_.size());
     }
+    [[nodiscard]] bool hasCustomSelectedVelocity() const;
     [[nodiscard]] const std::vector<core::RollNoteRef>& rollSelection() const noexcept {
         return rollSelection_;
     }
@@ -986,6 +989,15 @@ public:
     Q_INVOKABLE void removeRollNote(int track, int staff, int measure, int voice, int beat,
                                     int noteIndex);
     Q_INVOKABLE void removeRollSelection();
+    Q_INVOKABLE void setRollNoteVelocity(int track, int staff, int measure, int voice, int beat,
+                                         int noteIndex, int velocity);
+    Q_INVOKABLE void resetSelectedVelocities();
+    Q_INVOKABLE void resetNoteVelocityAt(int track, int staff, int measure, int voice, int beat,
+                                         int noteIndex);
+    Q_INVOKABLE void scaleSelectedVelocities(double percent);
+    Q_INVOKABLE void offsetSelectedVelocities(int delta);
+    void applyRollVelocities(std::span<const std::pair<core::RollNoteRef, int>> updates,
+                             const QString& editName);
     Q_INVOKABLE void shiftRollString(bool up);
     Q_INVOKABLE void moveRollSelectionTime(int steps, int stepNum = 0, int stepDen = 0);
     Q_INVOKABLE void resizeRollSelectionBy(int steps, int stepNum = 0, int stepDen = 0);
@@ -1123,6 +1135,7 @@ signals:
     void caretHeld(double spaces, int pages);
     void inputChanged();
     void selectionChanged();
+    void customVelocityChanged();
     void clipboardChanged();
     /// Something done that the window shows for a moment ("Copied measure 3.").
     void notice(const QString& message);
@@ -1194,6 +1207,13 @@ private:
     void moveRollNoteTo(const core::RollNoteRef& anchor, std::size_t toMeasure,
                         const core::Fraction& toOffset, int toMidiKey);
     void resizeRollNoteLength(const core::RollNoteRef& anchor, const core::Fraction& targetLen);
+    void resetRollNoteVelocities(std::span<const core::RollNoteRef> refs);
+    [[nodiscard]] std::vector<core::RollNoteRef> resolveVelocityTargets(bool& fromCaret) const;
+    template <typename Transform>
+    void transformSelectedVelocities(const std::string& commandName, Transform&& transform);
+    bool applyRollVelocityTargets(
+        std::span<const std::pair<core::RollNoteRef, core::NoteVelocity>> updates,
+        const std::string& commandName, bool emitRefusal = true);
     void focusRollNote(const core::RollNoteRef& ref);
     void inputMaybeChanged(core::Duration before);
     /// Shows what an edit of the session did, the edited song or only the

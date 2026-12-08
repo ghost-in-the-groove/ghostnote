@@ -98,6 +98,7 @@ int usageError(std::string_view message);
 // the exit code in the context.
 void addAudioCommands(CLI::App& app, Context& context);
 void addEditCommands(CLI::App& app, Context& context);
+void addEffectCommands(CLI::App& app, Context& context);
 void addFileCommands(CLI::App& app, Context& context);
 void addFontCommands(CLI::App& app, Context& context);
 void addRenderCommands(CLI::App& app, Context& context);

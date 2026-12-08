@@ -73,11 +73,15 @@ public:
     [[nodiscard]] static int paints();
 
     [[nodiscard]] const DynamicsLaneGeometry& geometry() const noexcept { return geometry_; }
+    [[nodiscard]] const std::optional<VelocityLineDraft>& lineDraft() const noexcept {
+        return lineDraft_;
+    }
 
     void paint(QPainter* painter) override;
 
     Q_INVOKABLE void applyContextDynamic(int dynamic);
     Q_INVOKABLE void applyContextHairpin(int hairpin);
+    Q_INVOKABLE void applyContextResetVelocity();
 
 signals:
     void axisChanged();
@@ -86,7 +90,7 @@ signals:
     void painted();
     void draggingChanged();
     void contextMenuRequested(qreal x, qreal y, bool hasTarget, int currentDynamic,
-                              int currentHairpin, bool onWedge);
+                              int currentHairpin, bool onWedge, bool hasCustomVelocity);
 
 protected:
     void geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) override;
@@ -109,6 +113,9 @@ private:
         std::uint32_t voice = 0;
         std::uint32_t measure = 0;
         std::uint32_t beat = 0;
+        std::optional<std::uint32_t> noteIndex{};
+        std::uint32_t grace = 0;
+        bool hasCustomVelocity = false;
         std::optional<HairpinWedge> wedge{};
         bool onWedge = false;
     };
@@ -118,6 +125,7 @@ private:
     [[nodiscard]] int currentTrack() const noexcept;
     [[nodiscard]] double stalkTop() const noexcept;
     [[nodiscard]] double stalkBottom() const noexcept;
+    [[nodiscard]] bool hasSelectionFilter() const noexcept;
     [[nodiscard]] bool dragTargetMatches(const VelocityStalk& stalk) const noexcept;
 
     void invalidateGeometry();
@@ -153,10 +161,13 @@ private:
     std::optional<std::size_t> hoveredWedge_{};
 
     std::optional<VelocityStalk> pressedStalk_{};
+    std::optional<VelocityLineDraft> lineDraft_{};
     QPointF dragStartPos_{};
     bool dragMoved_ = false;
+    bool dragSelectionUpdatedOnPress_ = false;
+    bool shiftPressedOnPress_ = false;
     bool dragging_ = false;
-    std::optional<core::Dynamic> dragDynamic_{};
+    std::optional<int> dragVelocity_{};
 
     std::optional<ContextTarget> contextTarget_{};
 };

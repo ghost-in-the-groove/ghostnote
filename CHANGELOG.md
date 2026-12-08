@@ -32,9 +32,14 @@ writes songs.
 - Saves `.ghost` files and exports MusicXML, MIDI and PDF, saying what a format
   leaves out. A save never leaves half a file, even when two windows or two
   command lines save the same file at once: they take turns.
+- Reads and writes per-note velocities in MIDI (`ADR-0045`), MusicXML
+  (`<note dynamics="...">`), and the CLI compact notation (`/vel=`, `ADR-0231`),
+  and reads per-note `Velocity` from Guitar Pro 7-8 files (`ADR-0277`).
 - Keeps a copy of unsaved changes and offers it back after a crash.
 - A save, an export, a sound or an audio device that fails unexpectedly says
   so and leaves the app ready to try again, instead of waiting for ever.
+- A file that cannot be read says why in the same words whatever its format,
+  and a name in any alphabet no longer breaks the message on Windows.
 
 ### Notation
 
@@ -70,6 +75,11 @@ writes songs.
   changes are read by one rule: one on the first beat is the track's own, one
   that changes nothing is dropped, and a drum kit says only the sound changes
   it cannot play.
+- Mixing effects, so far from `ghostnote-cli` and in saved songs: a chain of
+  effects on each track before its fader, a reverb bus and a delay bus that
+  every track sends to, and a chain on the master; the first effect is a
+  utility (gain, polarity, mono, stereo width). Playback and exports play
+  them alike, and an effect that changes nothing costs nothing.
 - A metronome with count-in, an A-B loop, speeds from 25 to 200 %, and a tuner
   that listens to the microphone.
 - `ghostnote-cli render-audio` exports a song as audio: WAV of 16 or 24 bits,
@@ -85,9 +95,16 @@ writes songs.
 
 - Interactive dynamics lane in the lower panel showing velocity stalks,
   written dynamic marks, and hairpin wedges from the score: click a stalk to
-  place the caret, drag vertically or press `Up`/`Down` to step dynamics, and
-  set dynamics or hairpins from the context menu directly into the score as
-  one undo step each (`ADR-0301`).
+  place the caret and update piano roll selection, drag stalks vertically for
+  continuous per-note velocities (`1..127`) with a live numeric readout and
+  diamond markers for custom velocities (shifting multi-note selections together
+  as one undo step), draw a velocity line by dragging empty space or with
+  `Shift`-drag (`Escape` cancels), scale or offset velocities from the context
+  menu or customizable `Edit ▸ Piano roll` commands (`Edit ▸ Keys…`), press
+  `Up`/`Down` to step dynamics, set dynamics or hairpins from the context menu
+  directly into the score, or reset per-note velocities back to written dynamics
+  from the context menu or `Edit ▸ Piano roll ▸ Reset velocities to dynamics`
+  (`ADR-0301`, `ADR-0303`).
 - Interactive volume and pan automation lanes in the lower panel: click to add
   points, drag to move them, press `G` or use the context menu for gradual
   ramps, remove points with `Delete`/`Backspace`, and jump straight from the

@@ -1079,6 +1079,22 @@
         <source>No hairpin</source>
         <translation>Sin regulador</translation>
     </message>
+    <message>
+        <source>Scale velocities</source>
+        <translation>Escalar velocidades</translation>
+    </message>
+    <message>
+        <source>%1%</source>
+        <translation>%1%</translation>
+    </message>
+    <message>
+        <source>Offset velocities</source>
+        <translation>Desplazar velocidades</translation>
+    </message>
+    <message>
+        <source>Reset velocity to dynamics</source>
+        <translation>Restablecer velocidad a las dinámicas</translation>
+    </message>
 </context>
 <context>
     <name>LyricsPopup</name>
@@ -1664,6 +1680,26 @@
     <message>
         <source>Delete note</source>
         <translation>Eliminar nota</translation>
+    </message>
+    <message>
+        <source>Raise velocities (+10)</source>
+        <translation>Subir velocidades (+10)</translation>
+    </message>
+    <message>
+        <source>Lower velocities (-10)</source>
+        <translation>Bajar velocidades (-10)</translation>
+    </message>
+    <message>
+        <source>Scale velocities up (110%)</source>
+        <translation>Escalar velocidades arriba (110%)</translation>
+    </message>
+    <message>
+        <source>Scale velocities down (90%)</source>
+        <translation>Escalar velocidades abajo (90%)</translation>
+    </message>
+    <message>
+        <source>Reset velocities to dynamics</source>
+        <translation>Restablecer velocidades a las dinámicas</translation>
     </message>
     <message>
         <source>Keys…</source>
@@ -4678,8 +4714,12 @@
         <translation>Eliminar las notas seleccionadas</translation>
     </message>
     <message>
-        <source>Cancel drag or clear note selection</source>
-        <translation>Cancelar arrastre o limpiar selección de notas</translation>
+        <source>Reset velocities of selected notes to dynamics (raise, lower, and scale commands in Edit ▸ Piano roll and Edit ▸ Keys…)</source>
+        <translation>Restablecer velocidades de las notas seleccionadas a las dinámicas (órdenes de subir, bajar y escalar en Edición ▸ Piano roll y Edición ▸ Teclas…)</translation>
+    </message>
+    <message>
+        <source>Cancel note or velocity-line drag (drag empty space or Shift+drag in the dynamics lane), or clear note selection</source>
+        <translation>Cancelar el arrastre de nota o línea de velocidad (arrastrar en espacio vacío o Mayús+arrastre en el carril de dinámicas), o limpiar selección de notas</translation>
     </message>
     <message>
         <source>Moving through the score</source>
@@ -5103,6 +5143,22 @@
     <message>
         <source>Choose strings and frets</source>
         <translation>Elegir cuerdas y trastes</translation>
+    </message>
+    <message>
+        <source>Change note velocity</source>
+        <translation>Cambiar velocidad de nota</translation>
+    </message>
+    <message>
+        <source>Scale velocities</source>
+        <translation>Escalar velocidades</translation>
+    </message>
+    <message>
+        <source>Offset velocities</source>
+        <translation>Desplazar velocidades</translation>
+    </message>
+    <message>
+        <source>Draw velocity line</source>
+        <translation>Dibujar línea de velocidad</translation>
     </message>
     <message numerus="yes">
         <source>%n strings</source>

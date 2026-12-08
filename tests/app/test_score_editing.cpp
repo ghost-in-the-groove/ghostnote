@@ -37,8 +37,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <limits>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -1322,4 +1324,290 @@ TEST_CASE("editing: piano roll selection, edits, multi-note batches, and command
     score.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
     score.transposeSelection(100);
     CHECK(failedCount >= 1);
+}
+
+TEST_CASE("editing: per-note velocity set, multi-note shift, custom check, and reset") {
+    using ghostnote::core::Dynamic;
+    using ghostnote::core::NoteVelocity;
+    using ghostnote::core::RollNoteRef;
+    using ghostnote::core::VelocityMode;
+
+    Editing editing;
+    ScoreDocument& score = editing.score;
+    CaretEditor& editor = editing.editor;
+
+    int customVelocitySignals = 0;
+    QObject::connect(&score, &ScoreDocument::customVelocityChanged,
+                     [&] { ++customVelocitySignals; });
+
+    // Enter notes on beats 0..2 of measure 0 and beat 0 of measure 1.
+    score.addRollNoteAt(0, 0, 0, 0, 0, 1, 52); // E3 (dynamic mf = 80)
+    score.addRollNoteAt(0, 0, 0, 0, 1, 4, 55); // G3 (dynamic mf = 80)
+    score.addRollNoteAt(0, 0, 0, 0, 1, 2, 57); // A3 (dynamic mf = 80)
+    score.addRollNoteAt(0, 0, 1, 0, 0, 1, 59); // B3 (dynamic mf = 80)
+    score.clearRollSelection();
+    CHECK_FALSE(score.hasCustomSelectedVelocity());
+    CHECK(customVelocitySignals > 0);
+
+    // 1. Single-note setRollNoteVelocity clamps 1..127 and treats repeats/no-ops as zero undo
+    // steps.
+    score.setRollNoteVelocity(0, 0, 0, 0, 0, 0, 200);
+    CHECK(score.undoName() == ScoreDocument::tr("Change note velocity"));
+    CHECK(editing.beats(0)[0].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 127});
+    CHECK_FALSE(score.hasCustomSelectedVelocity()); // caret is still on measure 1 beat 0
+    REQUIRE(editing.beats(0)[0].notes[0].position.has_value());
+    score.caretToNote(0, 0, 0, 0, 0, editing.beats(0)[0].notes[0].position->string);
+    CHECK(score.hasCustomSelectedVelocity()); // caret moved to beat 0
+
+    const auto songAt127 = *score.song();
+    score.setRollNoteVelocity(0, 0, 0, 0, 0, 0, 127); // no-op
+    CHECK(*score.song() == songAt127);
+
+    score.setRollNoteVelocity(0, 0, 0, 0, 1, 0, -5); // clamps to 1
+    CHECK(editing.beats(0)[1].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 1});
+
+    // Invalid note index emits editFailed.
+    const auto failuresBefore = editing.failures.size();
+    score.setRollNoteVelocity(0, 0, 0, 0, 0, 99, 70);
+    CHECK(editing.failures.size() == failuresBefore + 1);
+
+    // 2. Multi-note roll selection shifts all selected notes together in ONE undo step.
+    score.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    score.selectRollNote(0, 0, 0, 0, 1, 0, false, true);
+    score.selectRollNote(0, 0, 0, 0, 2, 0, false, true);
+    REQUIRE(score.rollSelectionCount() == 3);
+
+    // Beat 2 has 80; drag Beat 2 -> 95 (delta = +15): Beat 0 stays 127, Beat 1 -> 16, Beat 2 -> 95.
+    score.setRollNoteVelocity(0, 0, 0, 0, 2, 0, 95);
+    CHECK(editing.beats(0)[0].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 127});
+    CHECK(editing.beats(0)[1].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 16});
+    CHECK(editing.beats(0)[2].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 95});
+
+    // Single undo reverts all three together.
+    score.undo();
+    CHECK(editing.beats(0)[1].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 1});
+    CHECK_FALSE(editing.beats(0)[2].notes[0].effects.velocity.isCustom());
+    score.redo();
+
+    // 3. Reset via resetNoteVelocityAt on multi-note roll selection resets all selected notes in 1
+    // step.
+    score.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    score.selectRollNote(0, 0, 0, 0, 1, 0, false, true);
+    score.selectRollNote(0, 0, 0, 0, 2, 0, false, true);
+    REQUIRE(score.rollSelectionCount() == 3);
+    CHECK(score.hasCustomSelectedVelocity());
+
+    score.resetNoteVelocityAt(0, 0, 0, 0, 1, 0);
+    CHECK_FALSE(editing.beats(0)[0].notes[0].effects.velocity.isCustom());
+    CHECK_FALSE(editing.beats(0)[1].notes[0].effects.velocity.isCustom());
+    CHECK_FALSE(editing.beats(0)[2].notes[0].effects.velocity.isCustom());
+    CHECK_FALSE(score.hasCustomSelectedVelocity());
+    score.undo();
+    CHECK(editing.beats(0)[2].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 95});
+
+    // 4. Reset via resetSelectedVelocities() on roll selection.
+    score.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    score.selectRollNote(0, 0, 0, 0, 2, 0, false, true);
+    score.resetSelectedVelocities();
+    CHECK_FALSE(editing.beats(0)[0].notes[0].effects.velocity.isCustom());
+    CHECK_FALSE(editing.beats(0)[2].notes[0].effects.velocity.isCustom());
+    // Beat 1 was not in rollSelection_, so its custom velocity stays.
+    CHECK(editing.beats(0)[1].notes[0].effects.velocity.isCustom());
+
+    // 5. Measure selection checks and resets both beat notes and grace notes in ONE undo step.
+    score.clearRollSelection();
+    score.setRollNoteVelocity(0, 0, 1, 0, 0, 0, 105);
+    REQUIRE(editing.beats(0)[0].notes[0].position.has_value());
+    score.caretToNote(0, 0, 0, 0, 0, editing.beats(0)[0].notes[0].position->string);
+    editor.toggleGraceNote();
+    REQUIRE(!editing.beats(0)[0].graces.empty());
+    // Give the grace note a custom velocity directly via Song batch, while measure 1 keeps custom
+    // beat note velocity 105.
+    {
+        ghostnote::core::Song working = *score.song();
+        working.track(0)
+            .staff(0)
+            .measure(0)
+            .voices[0]
+            .beats[0]
+            .graces[0]
+            .notes[0]
+            .effects.velocity = NoteVelocity{.mode = VelocityMode::Offset, .value = -12};
+        REQUIRE(score.executeSongBatch(working, "Change note velocity"));
+    }
+    score.caretToNote(0, 0, 0, 0, 2, editing.beats(0)[2].notes[0].position->string);
+    CHECK_FALSE(score.hasCustomSelectedVelocity()); // beat 2 is plain dynamic
+    score.caretToMeasure(0);
+    score.extendSelection(1);
+    REQUIRE(score.hasSelection());
+    CHECK(score.hasCustomSelectedVelocity());
+
+    score.resetSelectedVelocities();
+    CHECK_FALSE(score.hasCustomSelectedVelocity());
+    CHECK_FALSE(editing.beats(0)[0].graces[0].notes[0].effects.velocity.isCustom());
+    CHECK_FALSE(editing.beats(0)[1].notes[0].effects.velocity.isCustom());
+    CHECK_FALSE(editing.beats(1)[0].notes[0].effects.velocity.isCustom());
+
+    // Single undo restores all custom velocities in [0..1] (including grace note).
+    score.undo();
+    CHECK(editing.beats(0)[0].graces[0].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Offset, .value = -12});
+    CHECK(editing.beats(0)[1].notes[0].effects.velocity.isCustom());
+    CHECK(editing.beats(1)[0].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 105});
+
+    // 6. Caret reset (no roll selection, no measure selection).
+    score.clearSelection();
+    score.caretToNote(0, 0, 1, 0, 0, editing.beats(1)[0].notes[0].position->string);
+    CHECK(score.hasCustomSelectedVelocity());
+    score.resetSelectedVelocities();
+    CHECK_FALSE(editing.beats(1)[0].notes[0].effects.velocity.isCustom());
+    CHECK_FALSE(score.hasCustomSelectedVelocity());
+    // No-op reset at caret leaves zero undo step.
+    const auto beforeNoop = *score.song();
+    score.resetSelectedVelocities();
+    CHECK(*score.song() == beforeNoop);
+}
+
+TEST_CASE("editing: scaleSelectedVelocities, offsetSelectedVelocities, and applyRollVelocities",
+          "[app]") {
+    using ghostnote::core::NoteVelocity;
+    using ghostnote::core::RollNoteRef;
+    using ghostnote::core::VelocityMode;
+
+    Editing editing;
+    ScoreDocument& score = editing.score;
+
+    // Populate measure 0 (beats 0, 1, 2) and measure 1 (beat 0). Default dynamic mf = 80.
+    score.addRollNoteAt(0, 0, 0, 0, 0, 1, 52);
+    score.addRollNoteAt(0, 0, 0, 0, 1, 4, 55);
+    score.addRollNoteAt(0, 0, 0, 0, 1, 2, 57);
+    score.addRollNoteAt(0, 0, 1, 0, 0, 1, 59);
+    score.clearRollSelection();
+
+    // 1. No-op parameter validation (zero undo steps).
+    const auto baseline = *score.song();
+    score.scaleSelectedVelocities(100.0);
+    score.scaleSelectedVelocities(0.0);
+    score.scaleSelectedVelocities(-50.0);
+    score.scaleSelectedVelocities(std::numeric_limits<double>::quiet_NaN());
+    score.scaleSelectedVelocities(std::numeric_limits<double>::infinity());
+    score.offsetSelectedVelocities(0);
+    CHECK(*score.song() == baseline);
+
+    // 2. Caret target (no roll selection, no measure selection).
+    REQUIRE(editing.beats(0)[0].notes[0].position.has_value());
+    score.caretToNote(0, 0, 0, 0, 0, editing.beats(0)[0].notes[0].position->string);
+    score.offsetSelectedVelocities(10); // 80 + 10 = 90
+    CHECK(score.undoName() == ScoreDocument::tr("Offset velocities"));
+    CHECK(editing.beats(0)[0].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 90});
+    CHECK_FALSE(editing.beats(0)[1].notes[0].effects.velocity.isCustom());
+
+    score.scaleSelectedVelocities(110.0); // round(90 * 1.1) = 99
+    CHECK(score.undoName() == ScoreDocument::tr("Scale velocities"));
+    CHECK(editing.beats(0)[0].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 99});
+    score.undo();
+    CHECK(editing.beats(0)[0].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 90});
+    score.undo();
+    CHECK(*score.song() == baseline);
+
+    // Caret on empty beat / free slot refuses without adding an undo step.
+    score.caretToMeasure(2);
+    const auto failuresBefore = editing.failures.size();
+    score.offsetSelectedVelocities(5);
+    CHECK(editing.failures.size() == failuresBefore + 1);
+    score.scaleSelectedVelocities(90.0);
+    CHECK(editing.failures.size() == failuresBefore + 2);
+    CHECK(*score.song() == baseline);
+
+    // 3. Roll selection target: transforms only selected notes in ONE undo step.
+    score.setRollNoteVelocity(0, 0, 0, 0, 0, 0, 127);
+    score.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    score.selectRollNote(0, 0, 0, 0, 2, 0, false, true);
+    score.setRollNoteVelocity(0, 0, 0, 0, 2, 0, 95); // b0 stays 127, b2 -> 95 (delta +15)
+    CHECK(editing.beats(0)[0].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 127});
+    CHECK(editing.beats(0)[2].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 95});
+
+    score.scaleSelectedVelocities(90.0); // 127->114, 95->86; b1 untouched
+    CHECK(score.undoName() == ScoreDocument::tr("Scale velocities"));
+    CHECK(editing.beats(0)[0].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 114});
+    CHECK_FALSE(editing.beats(0)[1].notes[0].effects.velocity.isCustom());
+    CHECK(editing.beats(0)[2].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 86});
+    score.undo();
+    CHECK(editing.beats(0)[0].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 127});
+    CHECK(editing.beats(0)[2].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 95});
+
+    // 4. Measure selection target + clamping 1..127 + saturated no-op zero-undo check.
+    score.clearRollSelection();
+    score.caretToMeasure(0);
+    score.extendSelection(1); // measures 0..1
+    REQUIRE(score.hasSelection());
+    score.offsetSelectedVelocities(200); // all clamp to 127 in ONE undo step
+    CHECK(score.undoName() == ScoreDocument::tr("Offset velocities"));
+    CHECK(editing.beats(0)[0].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 127});
+    CHECK(editing.beats(0)[1].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 127});
+    CHECK(editing.beats(0)[2].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 127});
+    CHECK(editing.beats(1)[0].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 127});
+
+    // Saturated ceiling: offsetting +15 when every target is already 127 is a zero-undo no-op.
+    const auto allAt127 = *score.song();
+    score.offsetSelectedVelocities(15);
+    CHECK(*score.song() == allAt127);
+
+    // Saturated floor: offset -200 clamps all to 1, then scaling 50% is a zero-undo no-op.
+    score.offsetSelectedVelocities(-200);
+    CHECK(editing.beats(0)[1].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 1});
+    const auto allAt1 = *score.song();
+    score.scaleSelectedVelocities(50.0);
+    CHECK(*score.song() == allAt1);
+
+    score.undo(); // back to 127
+    CHECK(*score.song() == allAt127);
+    score.undo(); // back before measure-selection offset
+
+    // 5. applyRollVelocities deduplicates refs, clamps 1..127, ignores invalid refs, and uses ONE
+    //    undo step ("Draw velocity line").
+    score.clearSelection();
+    const std::array<std::pair<RollNoteRef, int>, 4> updates{{
+        {RollNoteRef{.track = 0, .staff = 0, .measure = 0, .voice = 0, .beat = 0, .note = 0}, 50},
+        {RollNoteRef{.track = 0, .staff = 0, .measure = 0, .voice = 0, .beat = 0, .note = 0}, 64},
+        {RollNoteRef{.track = 0, .staff = 0, .measure = 1, .voice = 0, .beat = 0, .note = 0}, 200},
+        {RollNoteRef{.track = 0, .staff = 0, .measure = 0, .voice = 0, .beat = 9, .note = 0}, 90},
+    }};
+    const auto beforeApply = *score.song();
+    score.applyRollVelocities(updates, QStringLiteral("Draw velocity line"));
+    CHECK(score.undoName() == ScoreDocument::tr("Draw velocity line"));
+    CHECK(editing.beats(0)[0].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 64});
+    CHECK(editing.beats(1)[0].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 127});
+
+    // Re-applying identical values creates zero undo step.
+    const auto afterApply = *score.song();
+    score.applyRollVelocities(updates, QStringLiteral("Draw velocity line"));
+    CHECK(*score.song() == afterApply);
+
+    score.undo();
+    CHECK(*score.song() == beforeApply);
 }

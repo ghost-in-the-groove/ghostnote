@@ -92,7 +92,9 @@ writes songs.
   loop; the mix or one file per track (stems). It writes the file as it
   renders, so a long song takes no more memory than a short one. Two
   exports to the same file at once never mix: each writes its own temporary
-  file, and stopping one leaves the other whole.
+  file, and stopping one leaves the other whole. Stems normalised tell the
+  mix's peak and loudness, the level they were scaled to, not the first
+  track's.
 
 ### Editing
 

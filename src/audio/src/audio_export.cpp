@@ -597,20 +597,27 @@ double ExportProgress::fraction() const noexcept {
                       0.0, 1.0);
 }
 
-std::expected<bool, std::string> exportAudio(const core::Song& song, const Sequence& sequence,
-                                             const RenderOptions& options,
-                                             const Normalisation& normalisation,
-                                             std::span<ExportFile> files, const SinkMaker& makeSink,
-                                             ExportProgress& progress) {
+namespace {
+
+// Stems normalised take the mix's gain: the mix renders too, measured only.
+bool measuresMix(const Normalisation& normalisation, std::span<const ExportFile> files) {
+    return normalisation.kind != Normalisation::Kind::Off &&
+           std::ranges::any_of(files, [](const ExportFile& f) { return f.track.has_value(); });
+}
+
+// exportAudio() but its report: true when written, false when stopped. The
+// mix measured beside stems normalised goes to `mix`, scaled as they are.
+std::expected<bool, std::string> writeFiles(const core::Song& song, const Sequence& sequence,
+                                            const RenderOptions& options,
+                                            const Normalisation& normalisation,
+                                            std::span<ExportFile> files, const SinkMaker& makeSink,
+                                            ExportProgress& progress, RenderedAudio& mix) {
     if (progress.stopRequested()) {
         return false;
     }
     const bool normalised = normalisation.kind != Normalisation::Kind::Off;
     const bool loudness = normalisation.kind == Normalisation::Kind::Loudness;
-    // Stems normalised take the mix's gain: the mix renders too, measured only.
-    const bool measureMix = normalised && std::ranges::any_of(files, [](const ExportFile& f) {
-                                return f.track.has_value();
-                            });
+    const bool measureMix = measuresMix(normalisation, files);
     const auto blockFrames = static_cast<std::size_t>(std::max(1.0, options.sampleRate));
     const std::int64_t length = renderedLength(sequence, options);
     const std::size_t passes =
@@ -753,7 +760,6 @@ std::expected<bool, std::string> exportAudio(const core::Song& song, const Seque
                                    [](const std::expected<bool, std::string>& r) { return *r; });
     };
     try {
-        RenderedAudio mix;
         if (measureMix) {
             // Its tracks on every core, before the stems take the cores.
             auto rendered = render(nullptr, nullptr, mix, std::nullopt, options.threads);
@@ -782,14 +788,19 @@ std::expected<bool, std::string> exportAudio(const core::Song& song, const Seque
                 !scaled || !*scaled) {
                 return scaled;
             }
-            for (ExportFile& file : files) {
-                RenderedAudio& rendered = file.rendered;
+            const auto measuredAfter = [gain](RenderedAudio& rendered) {
                 rendered.peak = static_cast<float>(static_cast<double>(rendered.peak) * gain);
                 rendered.rms *= gain;
                 if (rendered.loudness) {
                     rendered.loudness = *rendered.loudness + (20.0 * std::log10(gain));
                 }
                 rendered.gain = gain;
+            };
+            for (ExportFile& file : files) {
+                measuredAfter(file.rendered);
+            }
+            if (measureMix) {
+                measuredAfter(mix);
             }
         }
         return publishFiles(files, temporaries, progress);
@@ -798,6 +809,31 @@ std::expected<bool, std::string> exportAudio(const core::Song& song, const Seque
     } catch (...) {
         return std::unexpected("audio export failed with an unknown exception");
     }
+}
+
+} // namespace
+
+std::expected<ExportReport, std::string>
+exportAudio(const core::Song& song, const Sequence& sequence, const RenderOptions& options,
+            const Normalisation& normalisation, std::span<ExportFile> files,
+            const SinkMaker& makeSink, ExportProgress& progress) {
+    RenderedAudio measured;
+    const auto written =
+        writeFiles(song, sequence, options, normalisation, files, makeSink, progress, measured);
+    if (!written) {
+        return std::unexpected(written.error());
+    }
+    ExportReport report{.whole = *written};
+    if (report.whole) {
+        if (measuresMix(normalisation, files)) {
+            report.mix = measured;
+        } else if (const auto mix = std::ranges::find_if(
+                       files, [](const ExportFile& f) { return !f.track.has_value(); });
+                   mix != files.end()) {
+            report.mix = mix->rendered;
+        }
+    }
+    return report;
 }
 
 } // namespace ghostnote::audio

@@ -183,7 +183,7 @@ std::vector<std::vector<float>> exported(const Song& s, const Sequence& sequence
     const auto written = exportAudio(s, sequence, options, Normalisation{}, files,
                                      floatsAt(options.sampleRate), progress);
     REQUIRE(written.has_value());
-    REQUIRE(*written);
+    REQUIRE(written->whole);
     std::vector<std::vector<float>> samples;
     for (const ExportFile& file : files) {
         auto audio = readWav(file.path);

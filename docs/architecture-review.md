@@ -1693,7 +1693,7 @@ once. It is not candidate 22, which is about where sequences are built.
 ## 27. One export request, one report
 
 **Strength:** Worth exploring · **Dependencies:** local-substitutable ·
-**Status:** waits; its fault first
+**Status:** waits; its fault fixed (2026-12-08)
 
 **Files:** `src/audio/include/ghostnote/audio/audio_export.hpp`,
 `src/audio/src/audio_export.cpp`, `src/cli/src/audio_commands.cpp`,
@@ -1712,6 +1712,12 @@ and the mix's measure stays in a variable of `exportAudio`. The app and the
 CLI report `files.front().rendered`, so they show the loudness and the peak
 of the first stem as the export's; the gain is the mix's. No test exports
 stems normalised and checks the report.
+
+*Fixed 2026-12-08:* `exportAudio()` returns an `ExportReport`, whether every
+file was written and the mix as written, the measured one beside stems
+normalised. The CLI and the app report it; a CLI case and an app test export
+stems normalised and check the line. The request and the report as one
+module still wait.
 
 **Proposed.** A test that shows the fault, and its fix, first. Then one module
 takes the request and returns the report, the CLI's and the app's
@@ -1940,11 +1946,11 @@ reaches it by editing.
 
 ### Waiting candidates, counted again
 
-- **27.** Its fault is still there at 7fe8f7d: with stems normalised, the app
-  (`audio_file_export.cpp`) and the CLI report the first stem's `rendered` as
-  the export's. The format names appear 26 times in 8 files, where it counted
-  6 places in 5. The default targets are in 3 places, where it counted 2. The
-  test it waits for does not exist yet.
+- **27.** Its fault was still there at 7fe8f7d (with stems normalised, the
+  app and the CLI reported the first stem's `rendered` as the export's) and
+  is fixed since: `exportAudio()` reports the mix, tested from the CLI and the
+  app. The format names appear 26 times in 8 files, where it counted 6
+  places in 5. The default targets are in 3 places, where it counted 2.
 - **34.** Also: `kMaxSfzSampleBytes` bounds WAV and FLAC reading in general,
   and `readSamples` checks `maxBytes` after decoding. The peak of memory is
   then about the threads times 256 MiB (deduced).

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/placed_changes.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include "held_bytes.hpp"
@@ -224,7 +225,7 @@ std::size_t approximateBytes(const Track& track) noexcept {
         }
     }
     for (const Effect& effect : track.effects()) {
-        bytes += detail::heapBytes(effect.values);
+        bytes += detail::heapBytes(effect.values) + detail::heapBytes(effect.changes);
     }
     return bytes + detail::heapBytes(track.mixChanges()) + detail::heapBytes(track.effects()) +
            detail::sharedBytes(track.measureLayouts());
@@ -295,6 +296,11 @@ std::size_t Song::insertTrack(std::size_t at, Track track) {
     if (!track.mixChanges_.empty() && track.mixChanges_.back().measure >= headers_.size()) {
         throw std::invalid_argument("Song: track has mix changes past the last measure");
     }
+    for (const Effect& effect : track.effects_) {
+        if (!effect.changes.empty() && effect.changes.back().measure >= headers_.size()) {
+            throw std::invalid_argument("Song: track has effect changes past the last measure");
+        }
+    }
     tracks_.insert(tracks_.begin() + static_cast<std::ptrdiff_t>(at), std::move(track));
     return at;
 }
@@ -361,6 +367,20 @@ void Song::setEffects(ChainPlace place, std::vector<Effect> effects) {
 void Song::swapEffects(ChainPlace place, std::vector<Effect>& effects) {
     std::vector<Effect>& chain = chainAt(place);
     checkEffects(effects);
+    // Their changes in measures the song has (ADR-0342), as mix changes.
+    for (const Effect& effect : effects) {
+        for (const EffectChange& change : effect.changes) {
+            if (change.measure >= headers_.size()) {
+                throw std::invalid_argument(
+                    std::format("Song: no measure {} for an effect's change", change.measure + 1));
+            }
+            if (change.offset < Fraction(0) ||
+                change.offset >= headers_[change.measure].timeSignature.measureLength()) {
+                throw std::invalid_argument(
+                    std::format("Song: an effect's change outside measure {}", change.measure + 1));
+            }
+        }
+    }
     chain.swap(effects);
 }
 
@@ -481,11 +501,16 @@ void Song::insertMeasures(std::size_t at, std::size_t count) {
         throw;
     }
     for (auto& track : tracks_) {
-        // Mix changes move with their measures (ADR-0191).
-        for (MixChange& change : track.mixChanges_) {
-            if (change.measure >= at) {
-                change.measure += count;
-            }
+        // Mix changes move with their measures (ADR-0191), as do its
+        // effects' changes (ADR-0342).
+        moveForInsertedMeasures(track.mixChanges_, at, count);
+        for (Effect& effect : track.effects_) {
+            moveForInsertedMeasures(effect.changes, at, count);
+        }
+    }
+    for (std::vector<Effect>& chain : busEffects_) {
+        for (Effect& effect : chain) {
+            moveForInsertedMeasures(effect.changes, at, count);
         }
     }
     for (auto& [target, layout] : trackLayouts) {
@@ -507,6 +532,9 @@ std::size_t RemovedMeasures::heldBytes() const noexcept {
         bytes += detail::sharedBytes(layouts);
     }
     for (const std::vector<MixChange>& changes : mixChanges_) {
+        bytes += detail::heapBytes(changes);
+    }
+    for (const std::vector<EffectChange>& changes : effectChanges_) {
         bytes += detail::heapBytes(changes);
     }
     bytes += detail::heapBytes(loops_);
@@ -616,6 +644,34 @@ void Song::removeMeasuresImpl(std::size_t at, std::size_t count, RemovedMeasures
             snapshot.layouts_.push_back(track.layouts_);
             snapshot.mixChanges_.push_back(track.mixChanges_);
         }
+        // The effects' changes only when one has any: most songs have none.
+        std::size_t effects = 0;
+        bool changing = false;
+        for (const Track& track : tracks_) {
+            for (const Effect& effect : track.effects_) {
+                ++effects;
+                changing = changing || !effect.changes.empty();
+            }
+        }
+        for (const std::vector<Effect>& chain : busEffects_) {
+            for (const Effect& effect : chain) {
+                ++effects;
+                changing = changing || !effect.changes.empty();
+            }
+        }
+        if (changing) {
+            snapshot.effectChanges_.reserve(effects);
+            for (const Track& track : tracks_) {
+                for (const Effect& effect : track.effects_) {
+                    snapshot.effectChanges_.push_back(effect.changes);
+                }
+            }
+            for (const std::vector<Effect>& chain : busEffects_) {
+                for (const Effect& effect : chain) {
+                    snapshot.effectChanges_.push_back(effect.changes);
+                }
+            }
+        }
         snapshot.loops_ = loops_;
         for (const Track& track : tracks_) {
             for (const Staff& staff : track.staves_) {
@@ -651,14 +707,15 @@ void Song::removeMeasuresImpl(std::size_t at, std::size_t count, RemovedMeasures
         for (auto& staff : track.staves_) {
             staff.measures_.erase(staff.measures_.begin() + first, staff.measures_.begin() + last);
         }
-        // Those in the measures removed go with them (ADR-0191).
-        std::erase_if(track.mixChanges_, [&](const MixChange& change) {
-            return change.measure >= at && change.measure < end;
-        });
-        for (MixChange& change : track.mixChanges_) {
-            if (change.measure >= end) {
-                change.measure -= count;
-            }
+        // Those in the measures removed go with them (ADR-0191, ADR-0342).
+        moveForRemovedMeasures(track.mixChanges_, at, end);
+        for (Effect& effect : track.effects_) {
+            moveForRemovedMeasures(effect.changes, at, end);
+        }
+    }
+    for (std::vector<Effect>& chain : busEffects_) {
+        for (Effect& effect : chain) {
+            moveForRemovedMeasures(effect.changes, at, end);
         }
     }
     for (auto& [target, layout] : trackLayouts) {
@@ -699,9 +756,17 @@ void Song::restoreMeasures(std::size_t at, RemovedMeasures&& removed) {
     for (const Track& track : tracks_) {
         staves += track.staves_.size();
     }
+    std::size_t effects = 0;
+    for (const Track& track : tracks_) {
+        effects += track.effects_.size();
+    }
+    for (const std::vector<Effect>& chain : busEffects_) {
+        effects += chain.size();
+    }
     if (removed.layouts_.size() != tracks_.size() + 1 ||
         removed.mixChanges_.size() != tracks_.size() ||
-        removed.measures_.size() != staves * count) {
+        removed.measures_.size() != staves * count ||
+        (!removed.effectChanges_.empty() && removed.effectChanges_.size() != effects)) {
         throw std::invalid_argument("Song: removed measures do not match the song");
     }
     for (const RemovedMeasures::Carried& kept : removed.carried_) {
@@ -753,6 +818,19 @@ void Song::restoreMeasures(std::size_t at, RemovedMeasures&& removed) {
     for (std::size_t t = 0; t < tracks_.size(); ++t) {
         tracks_[t].layouts_ = std::move(removed.layouts_[t + 1]);
         tracks_[t].mixChanges_ = std::move(removed.mixChanges_[t]);
+    }
+    if (!removed.effectChanges_.empty()) {
+        auto kept = removed.effectChanges_.begin();
+        for (Track& track : tracks_) {
+            for (Effect& effect : track.effects_) {
+                effect.changes = std::move(*kept++);
+            }
+        }
+        for (std::vector<Effect>& chain : busEffects_) {
+            for (Effect& effect : chain) {
+                effect.changes = std::move(*kept++);
+            }
+        }
     }
     loops_ = std::move(removed.loops_);
     for (RemovedMeasures::Carried& kept : removed.carried_) {

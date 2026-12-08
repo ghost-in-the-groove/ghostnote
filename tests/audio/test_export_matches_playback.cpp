@@ -148,6 +148,37 @@ Song bandWithEffects() {
         ChainPlace::ofBus(Bus::Master),
         {utility(1.5, 120.0), eq({{.shape = EqShape::Notch, .frequency = 1000.0, .q = 2.0},
                                   {.shape = EqShape::HighCut, .frequency = 12000.0, .q = 1.5}})});
+    // And they change during the song (ADR-0342): at once and gradually, on
+    // a track, a bus and the master, a switch among them.
+    using ghostnote::core::EffectChange;
+    using ghostnote::core::Fraction;
+    using EqP = ghostnote::core::EqParameter;
+    const auto changed = [&s](ChainPlace place, std::size_t index,
+                              std::vector<EffectChange> changes) {
+        std::vector<Effect> chain = s.effects(place);
+        chain[index].changes = std::move(changes);
+        s.setEffects(place, chain);
+    };
+    changed(ChainPlace::ofTrack(0), 0,
+            {{.measure = 1, .parameter = P::kGain, .value = -12.0},
+             {.measure = 2,
+              .offset = Fraction(1, 4),
+              .parameter = P::kGain,
+              .value = 2.0,
+              .gradual = true},
+             {.measure = 2, .offset = Fraction(1, 2), .parameter = P::kWidth, .value = 40.0}});
+    changed(ChainPlace::ofTrack(1), 1,
+            {{.measure = 1, .parameter = EqP::of(1, EqP::kGain), .value = -9.0, .gradual = true},
+             {.measure = 2,
+              .offset = Fraction(3, 8),
+              .parameter = EqP::of(1, EqP::kFrequency),
+              .value = 2500.0,
+              .gradual = true},
+             {.measure = 3, .parameter = EqP::of(2, EqP::kBypass), .value = 1.0}});
+    changed(ChainPlace::ofBus(Bus::Reverb), 0,
+            {{.measure = 2, .parameter = P::kGain, .value = 0.0, .gradual = true}});
+    changed(ChainPlace::ofBus(Bus::Master), 0,
+            {{.measure = 3, .offset = Fraction(1, 8), .parameter = P::kMono, .value = 1.0}});
     return s;
 }
 
@@ -324,6 +355,8 @@ TEST_CASE("export matches playback: through tracks', buses' and the master's eff
     play(player, renderedLength(sequence, options), block, played);
     REQUIRE(file.size() == played.size());
     CHECK(differing(file, played) == 0);
+    // A song without them sounds otherwise; given this song's sequence, its
+    // own chains, which have no changes, leave this song's lanes out.
     CHECK(differing(file, exported(band(), sequence, options, false, "dry").at(0)) > 0);
 
     if (block != 441) {

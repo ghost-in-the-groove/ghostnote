@@ -196,7 +196,8 @@ bool groupUsed(const Effect& effect, std::span<const EffectParameter> parameters
 
 // A chain as text, an effect a line, from `indent`: its number, its kind and
 // the values it does not leave at their defaults; those it repeats by group
-// ("band0 shape bell, frequency 250 Hz").
+// ("band0 shape bell, frequency 250 Hz"); then its changes during the song,
+// one a line (ADR-0342).
 void printChain(std::span<const Effect> chain, std::string_view indent) {
     for (std::size_t e = 0; e < chain.size(); ++e) {
         const Effect& effect = chain[e];
@@ -233,6 +234,14 @@ void printChain(std::span<const Effect> chain, std::string_view indent) {
             line += first ? " bypassed" : ", bypassed";
         }
         std::cout << line << '\n';
+        for (const core::EffectChange& change : effect.changes) {
+            const EffectParameter& parameter = parameters[change.parameter];
+            std::cout << std::format(
+                "{}  measure {}{}: {} {}{}\n", indent, change.measure,
+                change.offset.isZero() ? "" : std::format(" at {}", change.offset.toString()),
+                parameter.name, valueText(parameter, change.value),
+                change.gradual ? ", gradual" : "");
+        }
     }
 }
 
@@ -248,7 +257,8 @@ void writeValue(JsonWriter& out, const EffectParameter& parameter, std::string_v
 
 // A chain as JSON: each effect's kind, bypass and every value by name; for
 // a kind that repeats parameters, each group with a value off its default
-// under its prefix ("bands": [{"band": 0, "shape": "bell", ...}]).
+// under its prefix ("bands": [{"band": 0, "shape": "bell", ...}]); its
+// changes during the song under "changes", when it has some (ADR-0342).
 void writeChain(JsonWriter& out, std::span<const Effect> chain) {
     out.beginArray();
     for (const Effect& effect : chain) {
@@ -279,6 +289,20 @@ void writeChain(JsonWriter& out, std::span<const Effect> chain) {
                                effect.values[p]);
                 }
                 out.endObject();
+            }
+            out.endArray();
+        }
+        if (!effect.changes.empty()) {
+            out.key("changes").beginArray();
+            for (const core::EffectChange& change : effect.changes) {
+                const EffectParameter& parameter = parameters[change.parameter];
+                out.beginObject().field("measure", change.measure);
+                if (!change.offset.isZero()) {
+                    out.field("offset", change.offset.toString());
+                }
+                out.field("parameter", parameter.name);
+                writeValue(out, parameter, "value", change.value);
+                out.field("gradual", change.gradual).endObject();
             }
             out.endArray();
         }

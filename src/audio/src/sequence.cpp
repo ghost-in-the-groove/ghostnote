@@ -689,6 +689,45 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
             });
     }
 
+    // Each effect's changes every time their measure is played (ADR-0342),
+    // timed as mix changes are, a lane for each parameter.
+    const auto lanesOf = [&](const std::vector<core::Effect>& chain) {
+        std::vector<EffectLane> lanes;
+        for (std::size_t e = 0; e < chain.size(); ++e) {
+            const std::size_t first = lanes.size();
+            core::forEachPlayedChange(
+                std::span<const core::EffectChange>(chain[e].changes), order,
+                [&](std::size_t k, const core::EffectChange& change) {
+                    const auto own =
+                        std::ranges::find(lanes.begin() + static_cast<std::ptrdiff_t>(first),
+                                          lanes.end(), change.parameter, &EffectLane::parameter);
+                    EffectLane& lane = own != lanes.end()
+                                           ? *own
+                                           : lanes.emplace_back(EffectLane{
+                                                 .effect = e, .parameter = change.parameter});
+                    const PlayedMeasure& played = measures_[k];
+                    lane.points.push_back(
+                        {.time = played.start + secondsInto(played.measure, change.offset),
+                         .value = change.value,
+                         .gradual = change.gradual});
+                });
+            std::sort(
+                lanes.begin() + static_cast<std::ptrdiff_t>(first), lanes.end(),
+                [](const EffectLane& a, const EffectLane& b) { return a.parameter < b.parameter; });
+        }
+        return lanes;
+    };
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        std::vector<EffectLane> lanes = lanesOf(song.track(t).effects());
+        if (!lanes.empty()) {
+            trackLanes_.resize(song.trackCount());
+            trackLanes_[t] = std::move(lanes);
+        }
+    }
+    for (std::size_t b = 0; b < busLanes_.size(); ++b) {
+        busLanes_[b] = lanesOf(song.effects(core::ChainPlace::ofBus(static_cast<core::Bus>(b))));
+    }
+
     // Where every played measure's tempi start and how it is counted, for
     // count-ins.
     pulses_.reserve(measures_.size());
@@ -1101,6 +1140,17 @@ std::span<const MixPoint> Sequence::mixPoints(std::size_t track,
     return track < mixPoints_.size()
                ? std::span<const MixPoint>(mixPoints_[track][std::to_underlying(parameter)])
                : std::span<const MixPoint>();
+}
+
+std::span<const EffectLane> Sequence::effectLanes(core::ChainPlace place) const noexcept {
+    if (place.track) {
+        return *place.track < trackLanes_.size()
+                   ? std::span<const EffectLane>(trackLanes_[*place.track])
+                   : std::span<const EffectLane>();
+    }
+    const auto bus = static_cast<std::size_t>(place.bus);
+    return bus < busLanes_.size() ? std::span<const EffectLane>(busLanes_[bus])
+                                  : std::span<const EffectLane>();
 }
 
 double mixValueAt(std::span<const MixPoint> points, double seconds, double start) noexcept {

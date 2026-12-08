@@ -372,7 +372,10 @@ effect `<n>`; ADR-0340), `effect-remove <track|reverb|delay|master> <n>`,
 `effect-bypass <track|reverb|delay|master> <n> on|off` (on: the effect leaves
 the sound as it comes), `effect-set <track|reverb|delay|master> <n> <parameter> <value|on|off>`
 (a parameter by its name, as `effects` lists it; a switch on or off, a choice
-by its name), `eq-band-add <track|reverb|delay|master> <n> <shape> <frequency> [gain <dB>] [q <q>] [slope <12|24|36|48>]`
+by its name), `effect-change <track|reverb|delay|master> <n> <parameter> <m> <value|none> [at <n/d>] [gradual]`
+(sets or removes a change of effect `<n>`'s parameter in measure `<m>`, `at`
+whole notes into it, ADR-0342; gradual glides from the value before, which a
+switch or a choice never does), `eq-band-add <track|reverb|delay|master> <n> <shape> <frequency> [gain <dB>] [q <q>] [slope <12|24|36|48>]`
 (a band of eq `<n>` in its first free place, of 24, ADR-0341: `bell`,
 `low-shelf`, `high-shelf`, `low-cut`, `high-cut` or `notch`; the slope is a
 cut's, in dB per octave),

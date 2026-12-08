@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The saturation core (ADR-0344): the aliasing a sine sweep leaves through the
+// shaper at 2x and 4x against an 8x reference, what the antialiasing saves,
+// DC taken off, the latency as reported, the emphasis undone, silence kept
+// silent and the output the same however the frames are split.
+#include "saturation_core.hpp"
+#include "spectrum.hpp"
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <complex>
+#include <cstddef>
+#include <format>
+#include <numbers>
+#include <numeric>
+#include <span>
+#include <string>
+#include <vector>
+
+using ghostnote::audio::detail::Curve;
+using ghostnote::audio::detail::SaturationCore;
+using ghostnote::audio::detail::SaturationSettings;
+
+namespace {
+
+constexpr double kRate = 44100.0;
+constexpr std::size_t kN = 8192; // the spectrum's size
+
+// The bins of a sweep from 1 to 15 kHz, each odd so that no folded harmonic
+// lands on another's bin.
+std::vector<std::size_t> sweepBins() {
+    std::vector<std::size_t> bins;
+    for (double f = 1000.0; f < 16000.0; f *= 1.57) {
+        auto bin = static_cast<std::size_t>(f * kN / kRate);
+        bins.push_back(bin | 1U);
+    }
+    return bins;
+}
+
+// Runs `core` over `frames` in blocks of 512.
+void run(SaturationCore& core, std::span<float> frames) {
+    for (std::size_t at = 0; at < frames.size(); at += 512) {
+        const std::size_t n = std::min<std::size_t>(512, frames.size() - at);
+        core.process(frames.subspan(at, n), {});
+    }
+}
+
+// What a sine of `bin` and `amplitude` leaves through a core of `settings`:
+// its harmonics and what folded back, in its steady state.
+ghostnote::test::SineSpectrum through(const SaturationSettings& settings, std::size_t bin,
+                                      double amplitude) {
+    SaturationCore core(kRate, 8);
+    core.set(settings, 0);
+    // The first kN frames let the DC blocker settle.
+    std::vector<float> frames = ghostnote::test::binSine(bin, kN, 2 * kN, amplitude);
+    run(core, frames);
+    const std::vector<double> power =
+        ghostnote::test::powers(std::span<const float>(frames).subspan(kN));
+    // What folds into the band heard, up to 20 kHz; between 20 and 22 kHz
+    // is the filters' transition band, where anything left folds back
+    // above 20 kHz whatever the factor.
+    const auto heard = static_cast<std::size_t>(20000.0 * kN / kRate);
+    return ghostnote::test::sineSpectrum(power, bin, heard);
+}
+
+// What folded back below 20 kHz against the harmonics, in dB.
+double aliasing(const SaturationSettings& settings, std::size_t bin, double amplitude) {
+    const ghostnote::test::SineSpectrum spectrum = through(settings, bin, amplitude);
+    const double harmonics =
+        std::accumulate(spectrum.harmonics.begin(), spectrum.harmonics.end(), 0.0);
+    return ghostnote::test::powerDb(spectrum.rest / harmonics);
+}
+
+SaturationSettings driven(Curve curve, double driveDb, std::size_t factor, bool antialiased) {
+    SaturationSettings settings;
+    settings.curve = curve;
+    settings.drive = std::pow(10.0, driveDb / 20.0);
+    settings.factor = factor;
+    settings.antialiased = antialiased;
+    return settings;
+}
+
+} // namespace
+
+TEST_CASE("saturation core: the aliasing a sweep leaves at 2x and 4x against an 8x reference",
+          "[audio][saturation]") {
+    // A sine at -6 dBFS driven 24 dB into each curve, swept from 1 to 15 kHz:
+    // what folds back below 20 kHz, against the harmonics. The limits are
+    // ADR-0344's figures with a few dB to spare, antialiased 8x the
+    // reference. For the hard curve, whose aliasing matters most, antialiased
+    // 2x folds back no more than a plain one at 4x, give or take 6 dB.
+    struct Limit {
+        double upTo5k;  // the most, for a sine up to 5 kHz
+        double upTo15k; // the most, for any
+    };
+    constexpr Limit k2x{.upTo5k = -45.0, .upTo15k = -25.0};
+    constexpr Limit k4x{.upTo5k = -58.0, .upTo15k = -40.0};
+    constexpr Limit k8x{.upTo5k = -80.0, .upTo15k = -65.0};
+    for (const Curve curve : {Curve::Soft, Curve::Hard}) {
+        for (const std::size_t bin : sweepBins()) {
+            const double f = static_cast<double>(bin) * kRate / kN;
+            const double a2 = aliasing(driven(curve, 24.0, 2, true), bin, 0.5);
+            const double a4 = aliasing(driven(curve, 24.0, 4, true), bin, 0.5);
+            const double a8 = aliasing(driven(curve, 24.0, 8, true), bin, 0.5);
+            const double p4 = aliasing(driven(curve, 24.0, 4, false), bin, 0.5);
+            INFO(std::format("{} at {:.0f} Hz: antialiased 2x {:.1f}, 4x {:.1f}, 8x {:.1f}, "
+                             "plain 4x {:.1f} dB",
+                             curve == Curve::Soft ? "soft" : "hard", f, a2, a4, a8, p4));
+            const bool low = f <= 5000.0;
+            CHECK(a2 < (low ? k2x.upTo5k : k2x.upTo15k));
+            CHECK(a4 < (low ? k4x.upTo5k : k4x.upTo15k));
+            CHECK(a8 < (low ? k8x.upTo5k : k8x.upTo15k));
+            CHECK(a4 < a2);
+            if (curve == Curve::Hard) {
+                CHECK(a2 < p4 + 6.0);
+            }
+        }
+    }
+}
+
+TEST_CASE("saturation core: the DC a bias leaves is taken off", "[audio][saturation]") {
+    SaturationSettings settings = driven(Curve::Soft, 12.0, 2, true);
+    settings.bias = 0.6;
+    SaturationCore core(kRate, 4);
+    core.set(settings, 0);
+    std::vector<float> frames = ghostnote::test::binSine(37, 4096, 44100, 0.5); // 398 Hz
+    run(core, frames);
+    // Over the last whole periods, after the blocker has settled.
+    const std::span<const float> tail = std::span<const float>(frames).subspan(44100 - 4096);
+    const double mean = std::accumulate(tail.begin(), tail.end(), 0.0) / 4096.0;
+    CHECK(std::abs(mean) < 1e-4);
+}
+
+TEST_CASE("saturation core: a clean setting is late by the latency it reports",
+          "[audio][saturation]") {
+    const std::size_t factor = GENERATE(std::size_t{2}, std::size_t{4});
+    // Driven by almost nothing, the curve is a straight line.
+    SaturationSettings settings = driven(Curve::Soft, 0.0, factor, true);
+    settings.drive = 1e-3;
+    settings.makeup = 1e3;
+    settings.dcCut = 0.0;
+    SaturationCore core(kRate, 4);
+    core.set(settings, 0);
+    const double latency = core.latency();
+    CHECK(latency > 3.0);
+    CHECK(latency < 7.0);
+    constexpr std::size_t bin = 13;
+    std::vector<float> frames = ghostnote::test::binSine(bin, 8192, 2 * 8192, 0.1);
+    const std::vector<float> in = frames;
+    run(core, frames);
+    std::complex<double> out = 0.0;
+    std::complex<double> was = 0.0;
+    const double w = 2.0 * std::numbers::pi * bin / 8192.0;
+    for (std::size_t i = 8192; i < frames.size(); ++i) {
+        out += static_cast<double>(frames[i]) * std::polar(1.0, -w * static_cast<double>(i));
+        was += static_cast<double>(in[i]) * std::polar(1.0, -w * static_cast<double>(i));
+    }
+    CHECK(std::abs(out) == Catch::Approx(std::abs(was)).epsilon(1e-3));
+    CHECK(-std::arg(out / was) / w == Catch::Approx(latency).margin(0.02));
+}
+
+TEST_CASE("saturation core: the emphasis is undone on the dry sound", "[audio][saturation]") {
+    SaturationSettings settings = driven(Curve::Soft, 24.0, 2, true);
+    settings.lowShelf = 4.0;   // +12 dB
+    settings.highShelf = 0.25; // -12 dB
+    settings.mix = 0.0;        // all dry
+    SaturationCore core(kRate, 4);
+    core.set(settings, 0);
+    SaturationSettings plain = settings;
+    plain.lowShelf = plain.highShelf = 1.0;
+    SaturationCore reference(kRate, 4);
+    reference.set(plain, 0);
+    std::vector<float> a = ghostnote::test::binSine(17, 1024, 8192, 0.3);
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        a[i] += static_cast<float>(0.2 * std::sin(0.9 * static_cast<double>(i)));
+    }
+    std::vector<float> b = a;
+    run(core, a);
+    run(reference, b);
+    double most = 0.0;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        most = std::max(most, static_cast<double>(std::abs(a[i] - b[i])));
+    }
+    CHECK(most < 1e-5);
+}
+
+TEST_CASE("saturation core: silence stays silent and the split does not matter",
+          "[audio][saturation]") {
+    SaturationSettings settings = driven(Curve::Soft, 18.0, 2, true);
+    settings.bias = 0.6;
+    settings.lowCut = 100.0;
+    settings.lowShelf = 2.0;
+    settings.highLoss = 6000.0;
+    settings.highLossPoles = 2;
+    settings.bumpGain = 1.4;
+    settings.tone = 0.5;
+    settings.mix = 0.7;
+    settings.output = 0.8;
+    const Curve curve = GENERATE(Curve::Soft, Curve::Hard);
+    settings.curve = curve;
+    SaturationCore whole(kRate, 4);
+    whole.set(settings, 0);
+    std::vector<float> silence(3000, 0.0f);
+    whole.process(silence, silence);
+    CHECK(std::ranges::all_of(silence, [](float s) { return s == 0.0f; }));
+
+    whole.reset();
+    std::vector<float> a = ghostnote::test::binSine(71, 1024, 5000, 0.8);
+    std::vector<float> b = a;
+    whole.process(a, {});
+    SaturationCore split(kRate, 4);
+    split.set(settings, 0);
+    std::size_t at = 0;
+    for (const std::size_t size : {1U, 63U, 64U, 65U, 300U, 7U, 1024U, 2000U, 3000U}) {
+        const std::size_t n = std::min<std::size_t>(size, b.size() - at);
+        split.process(std::span<float>(b).subspan(at, n), {});
+        at += n;
+    }
+    REQUIRE(at == b.size());
+    CHECK(a == b);
+}
+
+TEST_CASE("saturation core: a glide moves the drive without a jump", "[audio][saturation]") {
+    SaturationCore core(kRate, 4);
+    SaturationSettings settings = driven(Curve::Soft, 0.0, 2, true);
+    core.set(settings, 0);
+    std::vector<float> frames(2048, 0.25f);
+    core.process(std::span<float>(frames).first(1024), {});
+    settings.drive = 8.0;
+    core.set(settings, 256);
+    core.process(std::span<float>(frames).subspan(1024), {});
+    double most = 0.0;
+    for (std::size_t i = 1025; i < frames.size(); ++i) {
+        most = std::max(most, static_cast<double>(std::abs(frames[i] - frames[i - 1])));
+    }
+    // A step of the whole change (0.24 to 0.89 at once) would be 0.5 or more.
+    CHECK(most < 0.02);
+}
+
+TEST_CASE("saturation core: the level is matched at -12 dBFS", "[audio][saturation]") {
+    for (const Curve curve : {Curve::Soft, Curve::Hard}) {
+        for (const double db : {0.0, 12.0, 24.0, 40.0}) {
+            SaturationSettings settings = driven(curve, db, 2, true);
+            settings.makeup =
+                ghostnote::audio::detail::matchedMakeup(curve, settings.drive, settings.bias);
+            SaturationCore core(kRate, 4);
+            core.set(settings, 0);
+            std::vector<float> frames = ghostnote::test::binSine(23, 1024, 16384, 0.25);
+            run(core, frames);
+            const std::span<const float> steady = std::span<const float>(frames).subspan(8192);
+            double squares = 0.0;
+            for (const float s : steady) {
+                squares += static_cast<double>(s) * static_cast<double>(s);
+            }
+            const double rms = std::sqrt(squares / static_cast<double>(steady.size()));
+            CHECK(20.0 * std::log10(rms / (0.25 / std::numbers::sqrt2)) ==
+                  Catch::Approx(0.0).margin(0.25));
+        }
+    }
+}
+
+TEST_CASE("saturation core: aliasing table", "[.][audio][saturation][table]") {
+    for (const Curve curve : {Curve::Soft, Curve::Hard}) {
+        for (const std::size_t bin : sweepBins()) {
+            std::string row = std::format("{} {:6.0f} Hz:", curve == Curve::Soft ? "soft" : "hard",
+                                          static_cast<double>(bin) * kRate / kN);
+            for (const auto& [factor, smooth] :
+                 {std::pair{1, false}, std::pair{2, false}, std::pair{4, false},
+                  std::pair{8, false}, std::pair{1, true}, std::pair{2, true}, std::pair{4, true},
+                  std::pair{8, true}}) {
+                const ghostnote::test::SineSpectrum s = through(
+                    driven(curve, 24.0, static_cast<std::size_t>(factor), smooth), bin, 0.5);
+                const double h = std::accumulate(s.harmonics.begin(), s.harmonics.end(), 0.0);
+                row += std::format(" {}{}x {:6.1f}", smooth ? "a" : "p", factor,
+                                   ghostnote::test::powerDb(s.rest / h));
+            }
+            WARN(row);
+        }
+    }
+}

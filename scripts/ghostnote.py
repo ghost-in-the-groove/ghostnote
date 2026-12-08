@@ -729,6 +729,15 @@ def cmd_bench(args: argparse.Namespace) -> int:
                           env=build_env(), check=False).returncode
     if code != 0:
         return code
+    # The oversampling against JUCE's (ADR-0344): the one benchmark that sees
+    # JUCE, in a program of its own.
+    if (code := cmake_build(preset, "ghostnote_juce_benchmarks")) != 0:
+        return code
+    juce_exe = build_dir(preset) / "bin" / f"ghostnote_juce_benchmarks{EXE}"
+    code = subprocess.run([str(juce_exe), *filters, "--allow-running-no-tests"], cwd=ROOT,
+                          env=build_env(), check=False).returncode
+    if code != 0:
+        return code
     # The painting benchmarks live with the app tests (they need Qt).
     cache = (build_dir(preset) / "CMakeCache.txt").read_text(encoding="utf-8", errors="replace")
     if "GHOSTNOTE_BUILD_APP:BOOL=ON" not in cache:

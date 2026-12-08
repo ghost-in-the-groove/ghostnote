@@ -1,0 +1,101 @@
+# End-to-end cases of ghostnote-cli: the saturation (ADR-0344): its parameters
+# listed, set by name, each edit one undo step, kept by the native format, and
+# render-audio hearing it.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'saturation_kinds'
+run = 'effects'
+stdout = ['\nsaturation\n  drive        0 to 48 dB, 12\n  style        tube, tape, warm, clip; tube\n',
+          '\n  clean        none, lows, highs; none\n',
+          '\n  match        on or off, on\n  oversampling 2x, 4x; 2x\n']
+
+[[case]]
+name = 'saturation_kinds_json'
+run = '--json effects'
+json_has = [
+  '{"name":"drive","unit":"dB","min":0,"max":48,"default":12}',
+  '{"name":"style","unit":"choice","default":"tube","choices":["tube","tape","warm","clip"]}',
+  '{"name":"oversampling","unit":"choice","default":"2x","choices":["2x","4x"]}',
+]
+
+# A saturation on a track and one on the master; each edit one undo step.
+[[case]]
+name = 'saturation_edit'
+run = '--json edit --out {out}/cli-saturation.ghost "add-track electric-guitar" "append-measures 1" "note 0 0 3 2 1" "effect-add 0 saturation" "effect-set 0 0 drive 24" "effect-set 0 0 style clip" "effect-set 0 0 clean lows" "effect-set 0 0 mix 60" "effect-set 0 0 match off" "effect-set 0 0 oversampling 4x" "effect-add master saturation" "effect-set master 0 style tape" "effect-set master 0 tone -30"'
+json_has = '{"undo":{"count":13,"next":"Change effect"}}'
+makes = 'cli-saturation.ghost'
+
+# The native format keeps every value; the listing shows those set.
+[[case]]
+name = 'saturation_of_a_song'
+run = 'effects {out}/cli-saturation.ghost'
+stdout = ['^track 0 [^\n]*\n  0 saturation drive 24 dB, style clip, clean lows, mix 60 %, match off, oversampling 4x\n',
+          '\nmaster\n  0 saturation style tape, tone -30 %\n$']
+
+[[case]]
+name = 'saturation_of_a_song_json'
+run = '--json effects {out}/cli-saturation.ghost'
+json_has = [
+  '{"kind":"saturation","bypassed":false,"values":{"drive":24,"style":"clip","clean":"lows","tone":0,"mix":60,"output":0,"match":0,"oversampling":"4x"}}',
+  '{"master":[{"kind":"saturation","values":{"drive":12,"style":"tape","tone":-30,"oversampling":"2x"}}]}',
+]
+
+[[case]]
+name = 'saturation_undo'
+run = '--json edit --in {out}/cli-saturation.ghost "effect-set 0 0 style warm" undo "effect-set 0 0 drive 6" undo'
+json_has = '{"undo":{"count":0,"next":null},"redo":{"count":1,"next":"Change effect"}}'
+
+[[case]]
+name = 'saturation_step_bad_style'
+run = 'edit --in {out}/cli-saturation.ghost "effect-set 0 0 style fuzz"'
+exit = 2
+stderr = ['effect-set: not a style: fuzz', 'valid: tube, tape, warm, clip']
+
+[[case]]
+name = 'saturation_step_bad_oversampling'
+run = 'edit --in {out}/cli-saturation.ghost "effect-set 0 0 oversampling 8x"'
+exit = 2
+stderr = ['effect-set: not an oversampling: 8x', 'valid: 2x, 4x']
+
+[[case]]
+name = 'saturation_step_out_of_range'
+run = 'edit --in {out}/cli-saturation.ghost "effect-set 0 0 drive 60"'
+exit = 1
+stderr = "saturation's drive must be from 0 to 48"
+
+# render-audio hears it. The guitar note as it sounds dry (tests/cli/cases/
+# effects.toml: peak 0.2, RMS 0.0118). With no mix it is that note to the bit;
+# clipped 48 dB hot with the level left alone it is many times louder.
+[[case]]
+name = 'saturation_render_unmixed'
+run = '--json edit --out {out}/cli-saturation-unmixed.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 saturation" "effect-set 0 0 drive 48" "effect-set 0 0 mix 0"'
+makes = 'cli-saturation-unmixed.ghost'
+
+[[case]]
+name = 'saturation_render_unmixed_heard'
+run = '--json render-audio {out}/cli-saturation-unmixed.ghost --tail 0 --no-master'
+stdout = '"peak":0\.2,"rms":0\.0118,'
+
+[[case]]
+name = 'saturation_render_clipped'
+run = '--json edit --out {out}/cli-saturation-clipped.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 saturation" "effect-set 0 0 drive 48" "effect-set 0 0 style clip" "effect-set 0 0 match off"'
+makes = 'cli-saturation-clipped.ghost'
+
+[[case]]
+name = 'saturation_render_clipped_heard'
+run = '--json render-audio {out}/cli-saturation-clipped.ghost --tail 0 --no-master'
+stdout = '"rms":0\.[3-7][0-9]*,'
+
+# Its parameters change during the song (ADR-0342): the drive gradually, the
+# style at once, by name.
+[[case]]
+name = 'saturation_changes'
+run = '--json edit --out {out}/cli-saturation-changes.ghost "add-track electric-guitar" "append-measures 2" "effect-add 0 saturation" "effect-change 0 0 drive 1 30 gradual" "effect-change 0 0 style 1 clip at 1/2"'
+json_has = '{"undo":{"count":5,"next":"Change effect changes"}}'
+makes = 'cli-saturation-changes.ghost'
+
+[[case]]
+name = 'saturation_changes_listed'
+run = 'effects {out}/cli-saturation-changes.ghost'
+stdout = '\n  0 saturation\n    measure 1: drive 30 dB, gradual\n    measure 1 at 1/2: style clip\n'

@@ -99,6 +99,12 @@ writes songs.
   characters of its own (clean, glue, punch, opto); hold, a lookahead and 2x
   oversampling when asked, their latency reported. It reports how much it
   takes off for the meters to come.
+- A saturation, so far from `ghostnote-cli` and in saved songs: tube, tape,
+  warm and clip, a drive up to 48 dB, the lows or the highs kept clean, tone,
+  mix and output, the level matched by default. It runs at twice the rate
+  (four times when asked, and in exports) with filters that keep the folded
+  harmonics far down, and a mix of 0 leaves the sound untouched. Overdriven
+  and distortion guitars play through the same core, with less aliasing.
 - A metronome with count-in, an A-B loop, speeds from 25 to 200 %, and a tuner
   that listens to the microphone.
 - `ghostnote-cli render-audio` exports a song as audio: WAV of 16 or 24 bits,

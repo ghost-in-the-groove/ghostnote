@@ -181,6 +181,7 @@ Windows 11, MSVC 19.44, `release` preset (RelWithDebInfo).
 | 2026-12-02 | read the large song in the compact notation (`bench -- "[read]"`, release build): 4 measures of its 20 tracks; 4 measures of one track; the whole song; the 80 `write` lines of the 4 measures run back on it, unchanged | 0.65 ms; 30 us; 78 ms; 0.37 ms | first version (ADR-0231): what the chat's `read` tool will run on the open song, whose limit is 5 ms; the 4 measures are 6.0 KB of text, the whole song 724 KB against 8.7 MB from `dump --json`. The debug build takes 10.9 ms, 0.32 ms, 561 ms and 6.8 ms. Through `ghostnote-cli`, a call is mostly opening the file: about 1 s in the debug build whatever is read |
 | 2026-12-02 | the READMEs held to what the code declares (ADR-0264), dev build: the steps of the `app-commands` table fitted to the steps' forms; `cli.readme_names_what_is_declared`, median of 5; the app's options against its README; the bytes of `app-commands` and `--json app-commands` | the table's steps checked by their verbs only; no check of either README; 10,264 B and 9,624 B | its 111 steps fitted to the 98 forms in 13 ms; 3.0 s (2.0 to 7.2), 46 runs of `ghostnote-cli` for 36 subcommands, 132 options and 98 forms; 0.14 s with the process's start; 10,306 B and 9,666 B | tests only. The 42 bytes more are four steps of `edit.measure` written as their forms instead of `...`; nothing the app or the CLI does changes, and nothing more is kept |
 | 2026-12-02 | one second of a song of 20 guitar tracks playing in the player, 512-frame blocks, built-in synthesizer, release build: no mix changes; a gradual volume change and a pan change every two measures on every track | 14.98 ms; 15.78 ms before. Now 14.95 ms; 15.89 ms | playback moves a track's mix changes along the offline renderer's grid of 256 frames, through the same function, so that an export is what playback plays, sample by sample (ADR-0191): two levels looked up every 256 frames instead of one a block, for tracks with mix changes alone, 0.7 % more for twenty of them; nothing allocated. A track without mix changes mixes as before. The render's own mixing is the same arithmetic. Before and after run alternately, three rounds of seven, lowest of each; a benchmark not kept |
+| 2026-12-08 | one second at 48 kHz of a chord of six SFZ voices through the distortion, less the same chord clean; a sampler with no voice sounding, through the distortion (`bench -- "sampler benchmarks"`, release build, under load, three rounds: median and lowest) | 1.78 ms (lowest 1.14); 40 µs, was 1.1 to 1.75 ms | the drive on the saturation core (ADR-0344): the same cost while it sounds as the first version (1.2 ms), the curve antialiased and the half-band filters doing what `tanh` and linear interpolation did; and asleep on silence, as an effect chain is, so a resting distortion track costs 40 µs a second instead of 0.78 ms. Where it sleeps and wakes is counted sample by sample, so its output still depends on the samples alone |
 
 The painting and export benchmarks (`-- "[app]"`) live with the app tests, which need Qt;
 `bench` builds and runs them after the others when the app is built.
@@ -1388,3 +1389,50 @@ effects" above.
   the 576-byte crossfade of every effect) and two delay lines for the longest
   lookahead at twice the rate, 7.7 KiB at 48 kHz, allocated when the chain is
   built, never on the audio thread.
+
+### The saturation
+
+**2026-12-08, the saturation (ADR-0344).** Reference machine, `release`
+preset, under load from other work: the "saturation benchmarks" and the
+player's and the render's plain rows, four rounds of 100 samples; the median
+and the lowest of the rounds' means. Each saturation is driven by 18 dB over
+a stereo sine of 220 Hz at -6 dBFS, worked out beforehand, in 512-frame
+blocks at 48 kHz; the large song's tracks take the four styles in turn. The
+comparison with JUCE's oversampling is in ADR-0344.
+
+| Benchmark | Median | Lowest |
+|---|---|---|
+| 1 s of a tube saturation at 2x | 1.48 ms | 1.23 ms |
+| 1 s of a clip saturation at 2x | 1.68 ms | 1.36 ms |
+| 1 s of a tape saturation at 2x | 2.97 ms | 2.37 ms |
+| 1 s of a tube saturation at 4x | 3.01 ms | 2.90 ms |
+| 1 s of a tape saturation at 4x | 5.85 ms | 4.22 ms |
+| 1 s of a tube saturation at 2x, mixed at 50 % | 1.49 ms | 1.30 ms |
+| 1 s of a tube saturation mixed at 0 % (the direct path) | 4.4 µs | 3.5 µs |
+| 1 s of a tube saturation at 2x over silence (asleep) | 53 µs | 43 µs |
+| 1 s of the large song playing, all 20 tracks heard (no effects) | 14.56 ms | 11.26 ms |
+| the same with a saturation at 2x on each of its 20 tracks | 34.95 ms | 34.27 ms |
+| render 10 s of the large song on every core (no effects) | 19.54 ms | |
+| the same with a saturation at 2x on each track | 46.2 ms | 41.6 ms |
+
+- **A saturation at 2x takes about 0.15 % of a core** per second of stereo
+  frames, half of it the oversampling (0.73 ms a second up and down at
+  44.1 kHz) and half the shaper and the filters around it at 96 kHz: about
+  3.5 ns a frame on each side, one square root and one division a frame. The
+  tape style costs twice the tube's: its emphasis and its inverse at the
+  rate, two high-loss poles and the head bump's bell at twice the rate, in
+  double precision. 4x costs twice 2x. The mix costs nothing more; a mix of
+  0 skips the core, and silence puts it to sleep.
+- **On the large song**, a saturation on each of the 20 tracks adds about
+  20 ms a second of playing (2 % of a core), as the usual equaliser does;
+  the render pays about 25 ms per 10 s on every core. Exports run every
+  saturation at 4x (ADR-0344), so an export with saturations takes about
+  twice what the same render at 2x does for them.
+- **Not done yet**: the two sides run one after the other in the shaper's
+  loop, each waiting on its own chain of filters; run in two lanes of one
+  vector register, as the oversampler's four allpass chains are, they would
+  take about half. It is left for when saturations are many.
+- **Memory.** A saturation holds its 8 values in the song. In the player it
+  adds about 6 KiB, 4 KiB of them the buffers its frames are raised into
+  (sized for 4x, so that moving it to 4x while playing allocates nothing),
+  allocated when the chain is built, never on the audio thread.

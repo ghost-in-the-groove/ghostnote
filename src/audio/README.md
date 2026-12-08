@@ -123,7 +123,8 @@ Four targets with different rules:
   notes are never legato. Overdriven and distortion guitars (programs 29
   and 30) play through a `Drive` after the sampler, an amplifier's high-pass,
   clipper and cabinet (`driveFor()`, `drivenSound()`, `SfzBank::drives()`,
-  ADR-0203), unless the library's name says it is driven already;
+  ADR-0203) run on the saturation core (ADR-0344), unless the library's name
+  says it is driven already;
 - `SpeedTrainer`, `trainerSpeed()` and `trainerLength()`: the speed of each
   pass of a loop, stepping from one speed towards another every few passes
   (ADR-0195);
@@ -184,7 +185,15 @@ Four targets with different rules:
   hold, a lookahead delay line and 2x oversampling through a half-band filter
   of 63 taps; `EffectChain::latency()` sums the frames effects delay the sound
   by, and `EffectChain::gainReduction()` reads, from any thread, the most a
-  compressor took off in its last block (an atomic the audio thread stores).
+  compressor took off in its last block (an atomic the audio thread stores);
+  and the saturation (ADR-0344, `src/saturation.cpp`): four styles voiced on
+  `detail::SaturationCore` (`src/saturation_core.hpp`: an emphasis and its
+  inverse, gain and bias into a smooth or hard shaper with antiderivative
+  antialiasing, a DC blocker, high loss, head bump and tone, dry and wet
+  mixed in phase at the high rate), run inside `detail::Oversampler`
+  (`src/oversampler.hpp`: polyphase half-band allpasses in SIMD lanes, 2x,
+  4x or 8x in stages of two, its latency reported); a mix of 0 leaves the
+  sound bit for bit, and the offline render runs every saturation at 4x (`EffectChain::forExport()`).
   Parameters that change during the song (ADR-0342) come from the
   sequence's lanes (`Sequence::effectLanes()`, points in seconds every time
   their measure is played), which a chain copies when it is made: it then
@@ -193,7 +202,7 @@ Four targets with different rules:
   counted from the start of the song, gliding to it over the block; it
   stands at once where nothing could hear a step (asleep, after a jump,
   held). The offline render and the player give it the same frames, so
-  they give the same samples;
+  they give the same samples, but for a saturation left at 2x;
 - the tracks both play (`src/track_engine.hpp`, ADR-0287):
   `detail::makeTracks()` makes a song's tracks once for `OfflineRenderer` and
   `Player`: each track with something to play, then the metronome's, with its

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <numbers>
 #include <span>
 #include <vector>
@@ -156,4 +157,31 @@ TEST_CASE("drive: the output does not depend on how it is split, and reset forge
     std::vector<float> again = input;
     drive.process(again);
     CHECK(again == whole);
+}
+
+TEST_CASE("drive: asleep on silence, woken by the samples alone", "[audio][drive]") {
+    // A note, a rest far longer than the drive's tail, a note: however the
+    // frames are split, the same samples, and the rest silent once the tail
+    // has rung out.
+    std::vector<float> input = sine(110.0, 0.4, 0.05);
+    const std::size_t rest = input.size();
+    input.resize(rest + 9000, 0.0f);
+    const std::vector<float> again = sine(220.0, 0.3, 0.05);
+    input.insert(input.end(), again.begin(), again.end());
+    const auto driven = [&](std::size_t block) {
+        Drive drive(DriveKind::Overdrive, kRate);
+        std::vector<float> x = input;
+        for (std::size_t at = 0; at < x.size(); at += block) {
+            drive.process(std::span(x).subspan(at, std::min(block, x.size() - at)));
+        }
+        return x;
+    };
+    const std::vector<float> whole = driven(input.size());
+    CHECK(driven(1) == whole);
+    CHECK(driven(64) == whole);
+    CHECK(driven(441) == whole);
+    CHECK(std::all_of(whole.begin() + static_cast<std::ptrdiff_t>(rest) + 8000,
+                      whole.begin() + static_cast<std::ptrdiff_t>(rest) + 9000,
+                      [](float x) { return x == 0.0f; }));
+    CHECK(std::any_of(whole.end() - 1000, whole.end(), [](float x) { return x != 0.0f; }));
 }

@@ -26,12 +26,15 @@ enum class EffectKind : std::uint8_t {
     Equalizer,
     /// A compressor, down to a limiter (ADR-0343).
     Compressor,
+    /// A saturation: a curve driven, oversampled and antialiased (ADR-0344).
+    Saturation,
 };
 template <>
 struct EnumNames<EffectKind> {
-    static constexpr auto kNames = std::to_array<std::string_view>({"utility", "eq", "compressor"});
+    static constexpr auto kNames =
+        std::to_array<std::string_view>({"utility", "eq", "compressor", "saturation"});
 };
-static_assert(namesEnd(EffectKind::Compressor));
+static_assert(namesEnd(EffectKind::Saturation));
 
 /// How a parameter's value reads.
 enum class ParameterUnit : std::uint8_t {
@@ -172,6 +175,55 @@ struct CompressorParameter {
     static constexpr std::size_t kOversample = 15;  ///< at twice the rate; adds latency
 };
 
+/// How a saturation bends the sound (ADR-0344).
+enum class SaturationStyle : std::uint8_t {
+    Tube, ///< soft and biased: the second harmonic first
+    Tape, ///< soft, the highs emphasised, a high loss and a head bump
+    Warm, ///< soft, the lows driven most
+    Clip, ///< hard and symmetric: odd harmonics
+};
+template <>
+struct EnumNames<SaturationStyle> {
+    static constexpr auto kNames =
+        std::to_array<std::string_view>({"tube", "tape", "warm", "clip"});
+};
+static_assert(namesEnd(SaturationStyle::Clip));
+
+/// Which band a saturation keeps clean, driving the rest more.
+enum class SaturationClean : std::uint8_t {
+    None,  ///< every band driven alike
+    Lows,  ///< the lows kept clean
+    Highs, ///< the highs kept clean
+};
+template <>
+struct EnumNames<SaturationClean> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"none", "lows", "highs"});
+};
+static_assert(namesEnd(SaturationClean::Highs));
+
+/// How many times a saturation raises the rate while it bends the sound.
+enum class Oversampling : std::uint8_t {
+    Twice,     ///< 2x
+    FourTimes, ///< 4x
+};
+template <>
+struct EnumNames<Oversampling> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"2x", "4x"});
+};
+static_assert(namesEnd(Oversampling::FourTimes));
+
+/// The saturation's parameters, by their place in its list.
+struct SaturationParameter {
+    static constexpr std::size_t kDrive = 0;        ///< dB, 0 to +48, into the curve
+    static constexpr std::size_t kStyle = 1;        ///< a SaturationStyle
+    static constexpr std::size_t kClean = 2;        ///< a SaturationClean
+    static constexpr std::size_t kTone = 3;         ///< %, -100 (dark) to 100 (bright)
+    static constexpr std::size_t kMix = 4;          ///< %, 0 (dry) to 100
+    static constexpr std::size_t kOutput = 5;       ///< dB, -24 to +24
+    static constexpr std::size_t kMatch = 6;        ///< the level matched (an estimate)
+    static constexpr std::size_t kOversampling = 7; ///< an Oversampling; 4x when exporting
+};
+
 /// The parameters of `kind`, in order.
 [[nodiscard]] std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept;
 
@@ -266,8 +318,9 @@ inline constexpr std::size_t kMaxEffects = 16;
 void checkEffects(std::span<const Effect> chain);
 
 /// Whether `effect` changes the sound: not bypassed, and not at settings that
-/// leave it as it is (a utility at 0 dB, not inverted, not mono, 100 % wide)
-/// or with changes during the song (ADR-0342).
+/// leave it as it is (a utility at 0 dB, not inverted, not mono, 100 % wide;
+/// an equaliser with no band that changes it, at 0 dB; a saturation all dry,
+/// at 0 dB) or with changes during the song (ADR-0342).
 [[nodiscard]] bool changesSound(const Effect& effect) noexcept;
 
 /// How much of a track goes to the song's reverb and delay buses (ADR-0340),

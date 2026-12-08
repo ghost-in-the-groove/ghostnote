@@ -542,8 +542,11 @@ std::size_t choiceOf(const Step& step, std::size_t i, const EffectParameter& par
     for (const std::string_view choice : parameter.choices) {
         names.emplace_back(choice);
     }
-    throw StepSyntaxError(std::format("{}: not a {}: {}", step.verb(), parameter.name, word),
-                          std::move(names), std::string(kEffectsListed));
+    // "an oversampling", "a style".
+    const bool vowel = parameter.name.find_first_of("aeiou") == 0;
+    throw StepSyntaxError(
+        std::format("{}: not {} {}: {}", step.verb(), vowel ? "an" : "a", parameter.name, word),
+        std::move(names), std::string(kEffectsListed));
 }
 
 // The kind of effect word `i` names.

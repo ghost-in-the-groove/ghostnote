@@ -725,3 +725,35 @@ TEST_CASE("songs: opening the source while its recovered copy loads shows the sa
     CHECK(songs.current()->songTitle() == QStringLiteral("Crash copy"));
     CHECK(songs.current()->savesInPlace());
 }
+
+TEST_CASE("songs: Save As reserves its destination while the write is pending") {
+    const QTemporaryDir folder;
+    REQUIRE(folder.isValid());
+    const QUrl destination = QUrl::fromLocalFile(folder.filePath(QStringLiteral("project.ghost")));
+
+    DocumentSet songs;
+    songs.newSong(QStringLiteral("electric-guitar"));
+    songs.newSong(QStringLiteral("electric-guitar"));
+    REQUIRE(settle([&] { return allReady(songs); }));
+    REQUIRE(songs.count() == 2);
+    ScoreDocument* const first = songs.at(0);
+    ScoreDocument* const second = songs.at(1);
+    first->setSongTitle(QStringLiteral("First tab"));
+    second->setSongTitle(QStringLiteral("Second tab"));
+
+    QString refusal;
+    QObject::connect(&songs, &DocumentSet::failed,
+                     [&refusal](const QString& error) { refusal = error; });
+    songs.saveTo(first, destination);
+    REQUIRE(first->saving());
+    songs.saveTo(second, destination);
+    CHECK_FALSE(refusal.isEmpty());
+    CHECK_FALSE(second->saving());
+    CHECK(second->modified());
+
+    REQUIRE(settle([&] { return !first->saving() && !second->saving(); }));
+    const auto written = ghostnote::io::loadNative(
+        std::filesystem::path(destination.toLocalFile().toStdU16String()));
+    REQUIRE(written.has_value());
+    CHECK(written->info().title == "First tab");
+}

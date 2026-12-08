@@ -77,3 +77,6 @@ When another tab already holds the original path, the recovered song opens
 as an unsaved copy that needs its own path. Loading a recovered song reserves
 its source path until the load settles, and Save As protects paths held by
 other tabs, including saves still in progress.
+
+A failed replacement can leave an older recovery copy on disk. A successful
+save or undo back to the saved revision still removes every generation.

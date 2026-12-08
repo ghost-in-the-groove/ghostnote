@@ -75,11 +75,9 @@ bool SongStates::copyEnded(const State& state, bool written) noexcept {
     if (!copy_ || copy_->step != state.step) {
         return false; // removed since
     }
-    if (!written) {
-        copy_.reset();
-        return false;
-    }
-    return true;
+    // A failed replacement can leave files from either generation on disk.
+    copy_->failed = !written;
+    return written;
 }
 
 void SongStates::copyRemoved() noexcept {
@@ -88,7 +86,7 @@ void SongStates::copyRemoved() noexcept {
 
 bool SongStates::copyHoldsNow() const noexcept {
     // A revision names one state of one song's document.
-    return copy_ && copy_->step >= songStep_ && copy_->revision == now_.revision;
+    return copy_ && !copy_->failed && copy_->step >= songStep_ && copy_->revision == now_.revision;
 }
 
 SongStates::Made& SongStates::of(Follower follower) noexcept {

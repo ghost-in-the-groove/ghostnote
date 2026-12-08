@@ -272,15 +272,12 @@ void DocumentSet::saveClosing() {
     if (doc == nullptr || index < 0) {
         return;
     }
-    Entry& entry = entries_[static_cast<std::size_t>(index)];
-    if (doc->savesInPlace()) {
-        entry.closeAfterSave = true;
-        entry.quitAfterClose = entry.quitAfterClose || quitAfter;
-        doc->save(doc->source());
-        return;
-    }
     awaitingPath_ = doc;
     awaitingPathQuit_ = quitAfter;
+    if (doc->savesInPlace()) {
+        saveTo(doc, doc->source());
+        return;
+    }
     emit savePathRequested(doc);
 }
 

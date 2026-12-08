@@ -1464,7 +1464,7 @@ void ScoreDocument::keepRecovery() {
     if (!modified()) {
         recoveryTimer_.stop();
         // A write still running is dropped by the removal.
-        if (states_.hasCopy()) {
+        if (states_.copyMayExist()) {
             states_.copyRemoved();
             recovery_->remove();
         }

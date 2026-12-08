@@ -382,7 +382,7 @@ ApplicationWindow {
     /// Saves to the song's own file, or asks where when it has none.
     function save() {
         if (score.savesInPlace)
-            score.save(score.source);
+            documents.saveTo(score, score.source);
         else
             saveAs(score);
     }

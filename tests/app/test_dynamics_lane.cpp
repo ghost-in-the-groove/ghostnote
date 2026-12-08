@@ -33,7 +33,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
+#include <limits>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -51,10 +53,15 @@ using ghostnote::app::HairpinWedge;
 using ghostnote::app::hitHairpinWedge;
 using ghostnote::app::hitVelocityStalk;
 using ghostnote::app::kDynamicsMarkBand;
+using ghostnote::app::lineAffectsStalk;
+using ghostnote::app::lineVelocityAt;
 using ghostnote::app::nearestDynamic;
+using ghostnote::app::offsetVelocity;
+using ghostnote::app::scaledVelocity;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::TimeAxis;
 using ghostnote::app::TimeWindow;
+using ghostnote::app::VelocityLineDraft;
 using ghostnote::app::VelocityStalk;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::audio::Sequence;
@@ -200,6 +207,39 @@ TEST_CASE("Dynamics lane math: nearestDynamic midpoints and velocity/Y round-tri
     const int collapsed = dynamicsVelocityAtY(30.0, 30.0, 30.0);
     CHECK(collapsed >= 1);
     CHECK(collapsed <= 127);
+
+    // Velocity transform helpers: scale, offset, line interpolation, and stalk matching.
+    CHECK(scaledVelocity(80, 1.25) == 100);
+    CHECK(scaledVelocity(81, 0.75) == 61);
+    CHECK(scaledVelocity(127, 1.1) == 127);
+    CHECK(scaledVelocity(1, 0.5) == 1);
+    CHECK(scaledVelocity(80, 0.0) == 1);
+    CHECK(scaledVelocity(80, std::numeric_limits<double>::quiet_NaN()) == 80);
+
+    CHECK(offsetVelocity(80, 15) == 95);
+    CHECK(offsetVelocity(80, -15) == 65);
+    CHECK(offsetVelocity(120, 20) == 127);
+    CHECK(offsetVelocity(10, -20) == 1);
+
+    CHECK(lineVelocityAt(100.0, 100.0, 40, 200.0, 100) == 40);
+    CHECK(lineVelocityAt(150.0, 100.0, 40, 200.0, 100) == 70);
+    CHECK(lineVelocityAt(200.0, 100.0, 40, 200.0, 100) == 100);
+    // Right-to-left line interpolates cleanly from (x0, v0) to (x1, v1).
+    CHECK(lineVelocityAt(150.0, 200.0, 40, 100.0, 100) == 70);
+    // Near-vertical line falls back to clamped v1 without dividing by zero.
+    CHECK(lineVelocityAt(100.0, 100.0, 40, 100.0, 140) == 127);
+    CHECK(lineVelocityAt(100.0, 100.0, 40, 100.0 + 1e-9, -5) == 1);
+
+    const VelocityLineDraft draft{.x0 = 50.0, .v0 = 40, .x1 = 150.0, .v1 = 100};
+    VelocityStalk regularStalk{.x = 100.0f, .grace = 0, .selected = false};
+    VelocityStalk selectedStalk{.x = 100.0f, .grace = 0, .selected = true};
+    VelocityStalk graceStalk{.x = 100.0f, .grace = 1, .selected = true};
+    VelocityStalk outsideStalk{.x = 200.0f, .grace = 0, .selected = true};
+    CHECK(lineAffectsStalk(regularStalk, draft, false));
+    CHECK_FALSE(lineAffectsStalk(regularStalk, draft, true));
+    CHECK(lineAffectsStalk(selectedStalk, draft, true));
+    CHECK_FALSE(lineAffectsStalk(graceStalk, draft, false));
+    CHECK_FALSE(lineAffectsStalk(outsideStalk, draft, false));
 }
 
 TEST_CASE("Dynamics lane geometry: stalks, dynamic marks, hairpins, repeats, and hit-testing",
@@ -917,4 +957,274 @@ TEST_CASE("DynamicsLaneView: paints, zero cursor repaints, drag, Escape, click, 
           Hairpin::Diminuendo);
     CHECK(doc.song()->track(0).staff(0).measure(1).voices[0].beats[1].effects.hairpin ==
           Hairpin::Diminuendo);
+}
+
+TEST_CASE("DynamicsLaneView: empty-space and Shift-drag velocity line drawing", "[app][lower]") {
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+
+    // 4 notes in measure 0 and 2 notes in measure 1, plus a grace note on m0 beat 1.
+    doc.typeDigit(5);
+    doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
+    doc.typeDigit(7);
+    loaded.editor.toggleGraceNote();
+    doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
+    doc.typeDigit(9);
+    doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
+    doc.typeDigit(2);
+    doc.moveCaret(ScoreDocument::CaretMove::NextBeat); // m1 b0
+    doc.typeDigit(5);
+    doc.moveCaret(ScoreDocument::CaretMove::NextBeat); // m1 b1
+    doc.typeDigit(7);
+    REQUIRE(loaded.laidOut());
+
+    doc.clearSelection();
+    doc.clearRollSelection();
+    doc.caretToMeasure(0);
+
+    QQuickWindow window;
+    window.resize(600, 120);
+
+    TimeAxis axis;
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    QObject::connect(&doc, &ScoreDocument::sequenceChanged, &axis,
+                     [&] { axis.setSequence(doc.sequence(), doc.sequenceSong()); });
+    axis.setWidth(600.0);
+    axis.showWholeSong();
+    axis.zoomAround(3.0, 0.0);
+
+    DynamicsLaneView view(window.contentItem());
+    view.setSize(QSizeF(600.0, 100.0));
+    view.setAxis(&axis);
+    view.setDocument(&doc);
+    view.setHue(QColor(0x17, 0x8f, 0x86));
+    view.setSurface(QColor(Qt::white));
+    view.setLineColour(QColor(Qt::gray));
+    view.setInk(QColor(Qt::black));
+    view.setInkSoft(QColor(Qt::darkGray));
+    view.setAccent(QColor(0x6c, 0x4c, 0xf5));
+
+    QImage baselineFrame(600, 100, QImage::Format_ARGB32_Premultiplied);
+    baselineFrame.fill(Qt::white);
+    {
+        QPainter painter(&baselineFrame);
+        view.paint(&painter);
+    }
+
+    const double body = std::max(0.0, view.height() - kDynamicsMarkBand);
+    const double top = kDynamicsMarkBand + std::min(6.0, std::max(1.5, body * 0.14));
+    const double bottom =
+        std::max(top + 1.0, view.height() - std::min(5.0, std::max(1.5, body * 0.12)));
+
+    // Geometry has 7 stalks: 4 regular + 1 grace in measure 0, 2 regular in measure 1.
+    REQUIRE(view.geometry().stalks.size() == 7);
+    std::vector<VelocityStalk> m0Regular;
+    std::optional<VelocityStalk> graceStalk;
+    for (const VelocityStalk& s : view.geometry().stalks) {
+        if (s.grace > 0) {
+            graceStalk = s;
+        } else if (s.measure == 0) {
+            m0Regular.push_back(s);
+        }
+    }
+    REQUIRE(m0Regular.size() == 4);
+    REQUIRE(graceStalk.has_value());
+
+    // 1. Click without drag on empty space is harmless (keeps focus, leaves song untouched).
+    const double emptyX = 0.5 * static_cast<double>(m0Regular[2].x + m0Regular[3].x);
+    const double emptyY = dynamicsVelocityY(64, top, bottom);
+    const auto baselineSong = *doc.song();
+    REQUIRE(sendMousePress(view, QPointF(emptyX, emptyY), Qt::LeftButton));
+    CHECK_FALSE(view.dragging());
+    REQUIRE(sendMouseRelease(view, QPointF(emptyX, emptyY), Qt::LeftButton));
+    CHECK_FALSE(view.dragging());
+    CHECK(*doc.song() == baselineSong);
+    CHECK(view.hasFocus());
+
+    // 2. Empty-space drag previews live without mutating Song, and Escape cancels cleanly.
+    const double startX = static_cast<double>(m0Regular[3].x) + 20.0;
+    const double endX = static_cast<double>(m0Regular[0].x);
+    const double y40 = dynamicsVelocityY(40, top, bottom);
+    const double y110 = dynamicsVelocityY(110, top, bottom);
+    REQUIRE(sendMousePress(view, QPointF(startX, y40), Qt::LeftButton));
+    REQUIRE(sendMouseMove(view, QPointF(endX, y110), Qt::LeftButton));
+    CHECK(view.dragging());
+    REQUIRE(view.lineDraft().has_value());
+    CHECK(view.lineDraft()->x0 == Approx(startX));
+    CHECK(view.lineDraft()->v0 == dynamicsVelocityAtY(y40, top, bottom));
+    CHECK(view.lineDraft()->x1 == Approx(endX));
+    CHECK(view.lineDraft()->v1 == dynamicsVelocityAtY(y110, top, bottom));
+    CHECK(*doc.song() == baselineSong);
+
+    QImage linePreviewFrame(600, 100, QImage::Format_ARGB32_Premultiplied);
+    linePreviewFrame.fill(Qt::white);
+    {
+        QPainter painter(&linePreviewFrame);
+        view.paint(&painter);
+    }
+    CHECK(linePreviewFrame != baselineFrame);
+
+    REQUIRE(sendKeyPress(view, Qt::Key_Escape));
+    CHECK_FALSE(view.dragging());
+    CHECK_FALSE(view.lineDraft().has_value());
+    CHECK(*doc.song() == baselineSong);
+
+    // 3. Empty-space drag across measure 0 commits all regular stalks in span in ONE undo step
+    //    ("Draw velocity line"), ignoring the grace note and stalks outside span.
+    REQUIRE(sendMousePress(view, QPointF(startX, y40), Qt::LeftButton));
+    REQUIRE(sendMouseMove(view, QPointF(endX, y110), Qt::LeftButton));
+    REQUIRE(view.lineDraft().has_value());
+    const VelocityLineDraft committedDraft = *view.lineDraft();
+    REQUIRE(sendMouseRelease(view, QPointF(endX, y110), Qt::LeftButton));
+    CHECK_FALSE(view.dragging());
+    CHECK_FALSE(view.lineDraft().has_value());
+    REQUIRE(loaded.laidOut());
+    CHECK(doc.undoName() == ScoreDocument::tr("Draw velocity line"));
+
+    for (std::size_t b = 0; b < m0Regular.size(); ++b) {
+        const int expected =
+            lineVelocityAt(static_cast<double>(m0Regular[b].x), committedDraft.x0,
+                           committedDraft.v0, committedDraft.x1, committedDraft.v1);
+        CHECK(
+            doc.song()->track(0).staff(0).measure(0).voices[0].beats[b].notes[0].effects.velocity ==
+            NoteVelocity{.mode = VelocityMode::Value, .value = static_cast<std::int8_t>(expected)});
+    }
+    // Grace note and measure 1 notes were left untouched.
+    CHECK_FALSE(doc.song()
+                    ->track(0)
+                    .staff(0)
+                    .measure(0)
+                    .voices[0]
+                    .beats[1]
+                    .graces[0]
+                    .notes[0]
+                    .effects.velocity.isCustom());
+    CHECK_FALSE(doc.song()
+                    ->track(0)
+                    .staff(0)
+                    .measure(1)
+                    .voices[0]
+                    .beats[0]
+                    .notes[0]
+                    .effects.velocity.isCustom());
+
+    // Single undo reverts all 4 beats; redo restores them together.
+    doc.undo();
+    REQUIRE(loaded.laidOut());
+    CHECK(*doc.song() == baselineSong);
+    doc.redo();
+    REQUIRE(loaded.laidOut());
+    CHECK(doc.song()
+              ->track(0)
+              .staff(0)
+              .measure(0)
+              .voices[0]
+              .beats[3]
+              .notes[0]
+              .effects.velocity.isCustom());
+    doc.undo();
+    REQUIRE(loaded.laidOut());
+    CHECK(*doc.song() == baselineSong);
+
+    // 4. With an active roll selection, Shift+left-drag starting directly on a stalk updates ONLY
+    //    the selected stalks inside the line's horizontal span in ONE undo step.
+    doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    doc.selectRollNote(0, 0, 0, 0, 2, 0, false, true);
+    REQUIRE(doc.rollSelectionCount() == 2);
+    REQUIRE(settle([&] {
+        QImage tmp(600, 100, QImage::Format_ARGB32_Premultiplied);
+        QPainter p(&tmp);
+        view.paint(&p);
+        return view.geometry().stalks.size() == 7 && view.geometry().stalks[0].selected;
+    }));
+
+    const double shiftStartX = static_cast<double>(m0Regular[0].x);
+    const double shiftStartY = dynamicsVelocityY(50, top, bottom);
+    const double shiftEndX = static_cast<double>(m0Regular[3].x) + 10.0;
+    const double shiftEndY = dynamicsVelocityY(120, top, bottom);
+    REQUIRE(
+        sendMousePress(view, QPointF(shiftStartX, shiftStartY), Qt::LeftButton, Qt::ShiftModifier));
+    REQUIRE(sendMouseMove(view, QPointF(shiftEndX, shiftEndY), Qt::LeftButton, Qt::ShiftModifier));
+    CHECK(view.dragging());
+    REQUIRE(view.lineDraft().has_value());
+    const VelocityLineDraft shiftDraft = *view.lineDraft();
+    REQUIRE(
+        sendMouseRelease(view, QPointF(shiftEndX, shiftEndY), Qt::LeftButton, Qt::ShiftModifier));
+    CHECK_FALSE(view.dragging());
+    REQUIRE(loaded.laidOut());
+    CHECK(doc.undoName() == ScoreDocument::tr("Draw velocity line"));
+
+    const int expectedBeat0 = lineVelocityAt(static_cast<double>(m0Regular[0].x), shiftDraft.x0,
+                                             shiftDraft.v0, shiftDraft.x1, shiftDraft.v1);
+    const int expectedBeat2 = lineVelocityAt(static_cast<double>(m0Regular[2].x), shiftDraft.x0,
+                                             shiftDraft.v0, shiftDraft.x1, shiftDraft.v1);
+    CHECK(doc.song()->track(0).staff(0).measure(0).voices[0].beats[0].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value,
+                       .value = static_cast<std::int8_t>(expectedBeat0)});
+    CHECK_FALSE(doc.song()
+                    ->track(0)
+                    .staff(0)
+                    .measure(0)
+                    .voices[0]
+                    .beats[1]
+                    .notes[0]
+                    .effects.velocity.isCustom());
+    CHECK(doc.song()->track(0).staff(0).measure(0).voices[0].beats[2].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value,
+                       .value = static_cast<std::int8_t>(expectedBeat2)});
+    CHECK_FALSE(doc.song()
+                    ->track(0)
+                    .staff(0)
+                    .measure(0)
+                    .voices[0]
+                    .beats[3]
+                    .notes[0]
+                    .effects.velocity.isCustom());
+    doc.undo();
+    REQUIRE(loaded.laidOut());
+    CHECK(*doc.song() == baselineSong);
+
+    // 5. Measure selection filters line drawing to stalks in the selected measures.
+    doc.clearRollSelection();
+    doc.caretToMeasure(1);
+    doc.extendSelection(1); // measures 1..2 selected; measure 0 unselected
+    REQUIRE(doc.hasSelection());
+    REQUIRE(settle([&] {
+        QImage tmp(600, 100, QImage::Format_ARGB32_Premultiplied);
+        QPainter p(&tmp);
+        view.paint(&p);
+        return !view.geometry().stalks.empty() && !view.geometry().stalks[0].selected &&
+               view.geometry().stalks.back().selected;
+    }));
+    const double m1EndX = static_cast<double>(view.geometry().stalks.back().x) + 10.0;
+    REQUIRE(
+        sendMousePress(view, QPointF(shiftStartX, shiftStartY), Qt::LeftButton, Qt::ShiftModifier));
+    REQUIRE(sendMouseMove(view, QPointF(m1EndX, shiftEndY), Qt::LeftButton, Qt::ShiftModifier));
+    REQUIRE(sendMouseRelease(view, QPointF(m1EndX, shiftEndY), Qt::LeftButton, Qt::ShiftModifier));
+    REQUIRE(loaded.laidOut());
+    // Measure 0 stays untouched; measure 1 notes were updated.
+    CHECK_FALSE(doc.song()
+                    ->track(0)
+                    .staff(0)
+                    .measure(0)
+                    .voices[0]
+                    .beats[0]
+                    .notes[0]
+                    .effects.velocity.isCustom());
+    CHECK(doc.song()
+              ->track(0)
+              .staff(0)
+              .measure(1)
+              .voices[0]
+              .beats[0]
+              .notes[0]
+              .effects.velocity.isCustom());
+    CHECK(doc.song()
+              ->track(0)
+              .staff(0)
+              .measure(1)
+              .voices[0]
+              .beats[1]
+              .notes[0]
+              .effects.velocity.isCustom());
 }

@@ -94,6 +94,30 @@ struct DynamicsLaneGeometry {
     friend bool operator==(const DynamicsLaneGeometry&, const DynamicsLaneGeometry&) = default;
 };
 
+/// Live velocity-line drag endpoints across `(x0, v0) -> (x1, v1)`.
+struct VelocityLineDraft {
+    double x0 = 0.0;
+    int v0 = 80;
+    double x1 = 0.0;
+    int v1 = 80;
+    friend bool operator==(const VelocityLineDraft&, const VelocityLineDraft&) = default;
+};
+
+/// Scales `current` velocity by `factor`, rounded and clamped to MIDI `1..127`.
+[[nodiscard]] int scaledVelocity(int current, double factor) noexcept;
+
+/// Offsets `current` velocity by `delta`, clamped to MIDI `1..127`.
+[[nodiscard]] int offsetVelocity(int current, int delta) noexcept;
+
+/// Linearly interpolates MIDI velocity at `x` along `(x0, v0) -> (x1, v1)`,
+/// clamped to `1..127` (returns clamped `v1` when `std::abs(x1 - x0) < 1e-6`).
+[[nodiscard]] int lineVelocityAt(double x, double x0, int v0, double x1, int v1) noexcept;
+
+/// Whether `stalk` is affected by `draft` (regular note inside the horizontal
+/// span `[min(x0, x1), max(x0, x1)]` matching `selectedOnly` when active).
+[[nodiscard]] bool lineAffectsStalk(const VelocityStalk& stalk, const VelocityLineDraft& draft,
+                                    bool selectedOnly) noexcept;
+
 /// Snaps `velocity` (clamped 1..127) to the nearest `core::Dynamic` using the
 /// exact midpoints of {16, 32, 48, 64, 80, 96, 112, 127}.
 [[nodiscard]] core::Dynamic nearestDynamic(int velocity) noexcept;

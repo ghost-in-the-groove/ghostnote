@@ -99,6 +99,14 @@ def _registry_path_entries() -> list[str]:
     return entries
 
 
+def _add_registry_path(env: dict[str, str]) -> None:
+    """Appends to env's PATH the registry's entries it lacks."""
+    current = env.get("PATH", "").split(os.pathsep)
+    known = {p.lower().rstrip("\\") for p in current}
+    extra = [p for p in _registry_path_entries() if p.lower().rstrip("\\") not in known]
+    env["PATH"] = os.pathsep.join(current + extra)
+
+
 def find_vcvars() -> Path | None:
     vswhere = (
         Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"))
@@ -153,14 +161,16 @@ def build_env() -> dict[str, str]:
         if value:
             env[name] = value
     if IS_WINDOWS:
-        current = env.get("PATH", "").split(os.pathsep)
-        known = {p.lower().rstrip("\\") for p in current}
-        extra = [p for p in _registry_path_entries() if p.lower().rstrip("\\") not in known]
-        env["PATH"] = os.pathsep.join(current + extra)
+        _add_registry_path(env)
     if IS_WINDOWS and not shutil.which("cl", path=env.get("PATH")):
         msvc = _msvc_env()
         if msvc:
             env.update(msvc)
+            # vcvarsall builds its PATH from this process's, without what the
+            # registry added: tools installed since the shell started.
+            _add_registry_path(env)
+    if IS_WINDOWS:
+        english_compiler_messages(env)
     if IS_WINDOWS:
         llvm = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "LLVM" / "bin"
         if llvm.is_dir() and str(llvm).lower() not in env.get("PATH", "").lower():
@@ -190,6 +200,12 @@ def which(tool: str) -> str | None:
 # full build loses a few objects that way, at random. So before every build
 # the runner deletes the objects of the project's own sources that Ninja holds
 # no header for (each of them includes one), and they are compiled again.
+#
+# None of that is needed when MSVC's English UI is installed (the Visual Studio
+# Installer's English language pack): the runner then asks cl for English
+# messages, whose prefix is ASCII, and regenerates a tree that holds a
+# localized one. Compiler caches such as sccache also need it, since they pass
+# cl's output on as UTF-8.
 
 
 def _console_code_pages() -> tuple[int, int]:
@@ -223,14 +239,32 @@ def _written_deps_prefix(build: Path) -> bytes | None:
     return written.group(1) if written else None
 
 
+def english_compiler_messages(env: dict[str, str]) -> None:
+    """Asks MSVC for English messages (VSLANG=1033) when its English UI is
+    installed and nothing chose a language: its /showIncludes prefix is then
+    ASCII, the same bytes in every code page, and no header dependency is lost
+    to a console code page. Without the English UI the prefix stays localized,
+    and the repairs below cover it."""
+    if "VSLANG" in env:
+        return
+    cl = shutil.which("cl", path=env.get("PATH"))
+    if cl and (Path(cl).parent / "1033" / "clui.dll").exists():
+        env["VSLANG"] = "1033"
+
+
 def _deps_prefix_is_stale(preset: str) -> bool:
-    """True when rules.ninja holds the localized prefix encoded for a code page
-    other than the OEM one, so Ninja would not recognise what cl prints."""
-    if not IS_WINDOWS or _console_code_pages()[0] == 0:
+    """True when rules.ninja holds a localized prefix that cl no longer prints:
+    cl now answers in English, or the prefix was encoded for a code page other
+    than the OEM one. Ninja would not recognise what cl prints."""
+    if not IS_WINDOWS:
         return False
     build = build_dir(preset)
     written = _written_deps_prefix(build)
-    if written is None or written.isascii():
+    if written is None:
+        return False
+    if build_env().get("VSLANG") == "1033":
+        return not written.isascii()  # generated for a localized cl
+    if written.isascii() or _console_code_pages()[0] == 0:
         return False  # an English prefix reads the same in every code page
     for compiler in build.glob("CMakeFiles/*/CMakeCXXCompiler.cmake"):
         found = re.search(r'set\(CMAKE_CXX_CL_SHOWINCLUDES_PREFIX "([^"]*)"\)',
@@ -383,6 +417,10 @@ def cmd_doctor(_: argparse.Namespace) -> int:
                f"MSVC {'(' + str(vcvars.parent.parent.parent.parent) + ')' if vcvars else 'not found'}",
                "install Visual Studio 2022 Build Tools with the C++ workload "
                "(Microsoft.VisualStudio.Workload.VCTools)")
+        report(env.get("VSLANG") == "1033", "MSVC English messages (an ASCII /showIncludes prefix)",
+               "add the English language pack in the Visual Studio Installer: without it header "
+               "dependencies can be lost and the compiler cache stays off (docs/development.md)",
+               required=False)
     else:
         compiler = which("c++") or which("clang++") or which("g++")
         report(bool(compiler), f"C++ compiler {compiler or 'not found'}", "install GCC 13+ or Clang 17+")
@@ -396,6 +434,12 @@ def cmd_doctor(_: argparse.Namespace) -> int:
     vcpkg_ok = bool(vcpkg) and (Path(vcpkg) / f"vcpkg{EXE}").exists()
     report(vcpkg_ok, f"vcpkg {vcpkg or 'VCPKG_ROOT not set'}",
            "git clone https://github.com/microsoft/vcpkg, run bootstrap-vcpkg, set VCPKG_ROOT")
+
+    cache = compiler_cache_launcher(env)
+    report(bool(cache) or bool(env.get("CMAKE_CXX_COMPILER_LAUNCHER")),
+           f"compiler cache for new build trees: {cache[0] if cache else env.get('CMAKE_CXX_COMPILER_LAUNCHER', 'none')}",
+           "install sccache (winget install Mozilla.sccache) so worktrees share what they compile",
+           required=False)
 
     clang_format = which("clang-format")
     cf_version = ""
@@ -415,10 +459,50 @@ def cmd_doctor(_: argparse.Namespace) -> int:
     return 0 if failures == 0 else 1
 
 
+def compiler_cache_launcher(env: Mapping[str, str]) -> list[str] | None:
+    """The compiler launcher a new build tree gets: sccache when it is found,
+    no launcher is chosen already (CI chooses ccache) and
+    GHOSTNOTE_COMPILER_CACHE is not 0. Worktrees then share what they compile:
+    a new one builds in about a minute instead of three to five, and a change
+    to code costs some 13 % more to compile. On Windows only with MSVC's
+    English messages (VSLANG=1033, which the runner sets): sccache passes
+    cl's output on as UTF-8, which breaks a localized /showIncludes prefix.
+    The launcher is sccache alone, since JUCE hands it to a nested configure
+    that splits a list."""
+    if env.get("GHOSTNOTE_COMPILER_CACHE") == "0" or env.get("CMAKE_CXX_COMPILER_LAUNCHER"):
+        return None
+    sccache = shutil.which("sccache", path=env.get("PATH"))
+    if not sccache or (IS_WINDOWS and env.get("VSLANG") != "1033"):
+        return None
+    return [sccache]
+
+
+def _tree_launcher(build: Path) -> str | None:
+    """The compiler launcher a configured tree holds, as CMake caches it."""
+    cache = build / "CMakeCache.txt"
+    found = re.search(r"^CMAKE_CXX_COMPILER_LAUNCHER:\w+=(.+)$",
+                      cache.read_text(encoding="utf-8", errors="replace"), re.MULTILINE) if cache.exists() else None
+    return found.group(1).strip() if found else None
+
+
 def configure(preset: str, fresh: bool = False) -> int:
+    """Configures a build tree. A new one gets the compiler cache when there
+    is one; a fresh configure keeps the launcher the tree had."""
     cmd = ["cmake", "--preset", preset]
+    build = build_dir(preset)
+    launcher = None
+    if not (build / "CMakeCache.txt").exists():
+        chosen = compiler_cache_launcher(build_env())
+        # Forward slashes: CMake's compiler checks break on backslashes in a launcher.
+        launcher = ";".join(arg.replace("\\", "/") for arg in chosen) if chosen else None
+        if launcher:
+            log(f"compiler cache: {chosen[-1]} (GHOSTNOTE_COMPILER_CACHE=0 for none)")
+    elif fresh:
+        launcher = _tree_launcher(build)
     if fresh:
         cmd.append("--fresh")
+    if launcher:
+        cmd += [f"-DCMAKE_C_COMPILER_LAUNCHER={launcher}", f"-DCMAKE_CXX_COMPILER_LAUNCHER={launcher}"]
     return run(cmd)
 
 
@@ -428,8 +512,12 @@ def ensure_configured(preset: str) -> int:
     if not (build_dir(preset) / "CMakeCache.txt").exists():
         return configure(preset)
     if _deps_prefix_is_stale(preset):
-        log("regenerating: the MSVC dependency prefix was written for another console code page")
-        if (code := configure(preset)) != 0:
+        # A localized prefix cl no longer prints in English is cached with the
+        # compiler's details: only a fresh configure detects the new one.
+        english = build_env().get("VSLANG") == "1033"
+        log("regenerating: the MSVC dependency prefix was written for "
+            + ("a localized compiler" if english else "another console code page"))
+        if (code := configure(preset, fresh=english)) != 0:
             return code
         _forget_objects_without_dependencies(preset)
     return 0

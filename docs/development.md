@@ -27,6 +27,23 @@ py scripts\install_qt.py --version 6.12.1 --outdir C:\Qt
 You do not need a "Developer PowerShell": `scripts/ghostnote.py` finds Visual Studio
 with `vswhere` and loads `vcvarsall.bat x64` itself.
 
+Two optional extras make builds faster and safer:
+
+- **MSVC's English messages**: in the Visual Studio Installer, *Modify* the
+  Build Tools, *Language packs*, English (or
+  `setup.exe modify --installPath <Build Tools folder> --addProductLang en-US --passive`
+  from an elevated prompt). The runner then sets `VSLANG=1033`, cl's
+  `/showIncludes` prefix is ASCII, and no header dependency can be lost to a
+  console code page (see Troubleshooting).
+- **sccache** (`winget install Mozilla.sccache`), with the English messages:
+  every new build tree then compiles through it, and worktrees share what they
+  compile. A new worktree's first build took 57 s instead of 3 to 5 minutes; a
+  change that every dependent misses compiles some 13 % slower (84 s became
+  94 to 97 s for a core header). `GHOSTNOTE_COMPILER_CACHE=0` turns it off;
+  `ghostnote.py doctor` says whether both are in place. Build through the
+  runner: a `cmake --build` without `VSLANG=1033` would store localized
+  messages in the shared cache.
+
 ## macOS
 
 ```sh
@@ -88,7 +105,8 @@ directory, freed when its holder exits however it exits. Runs narrowed with
   running (often a driver installer). Let it finish or reboot, then retry.
 - **`Qt6Config.cmake` not found**: `QT_ROOT_DIR` must point at the kit folder
   (`.../6.12.1/msvc2022_64`), not at `C:\Qt`.
-- **A test crashes after a header changed (Windows)**: under a non-English
+- **A test crashes after a header changed (Windows)**: with MSVC's English
+  messages installed (above) this cannot happen. Under a non-English
   MSVC, Ninja records header dependencies only when cl prints its
   `/showIncludes` lines in the code page the build tree was generated under. It
   prints them in the console's code page at the moment it starts, and that

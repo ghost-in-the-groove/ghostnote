@@ -763,6 +763,13 @@ Rectangle {
                                         if (root.notesLaneItem === notesView)
                                             root.notesLaneItem = null;
                                     }
+                                    onContextMenuRequested: (x, y, onNote, fretted, canAddHere) => {
+                                        notesContextMenu.targetLane = notesView;
+                                        notesContextMenu.onNote = onNote;
+                                        notesContextMenu.fretted = fretted;
+                                        notesContextMenu.canAddHere = canAddHere;
+                                        notesContextMenu.popup(notesView, x, y);
+                                    }
                                 }
 
                                 Scroll {
@@ -942,6 +949,93 @@ Rectangle {
         width: 2
         height: laneArea.y + laneArea.height - y
         color: Theme.accent
+    }
+
+    AppMenu {
+        id: notesContextMenu
+
+        property var targetLane: null
+        property bool onNote: false
+        property bool fretted: false
+        property bool canAddHere: false
+
+        AppMenuItem {
+            text: qsTr("Delete note")
+            shown: notesContextMenu.onNote
+            onTriggered: {
+                if (root.document)
+                    root.document.removeRollSelection();
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Move to string above")
+            shown: notesContextMenu.onNote && notesContextMenu.fretted
+            enabled: notesContextMenu.fretted
+            onTriggered: {
+                if (root.document)
+                    root.document.shiftRollString(true);
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Move to string below")
+            shown: notesContextMenu.onNote && notesContextMenu.fretted
+            enabled: notesContextMenu.fretted
+            onTriggered: {
+                if (root.document)
+                    root.document.shiftRollString(false);
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Copy")
+            shown: notesContextMenu.onNote
+            onTriggered: {
+                if (root.document)
+                    root.document.copy();
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Transpose up")
+            shown: notesContextMenu.onNote
+            onTriggered: {
+                if (root.document)
+                    root.document.transposeSelection(1);
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Transpose down")
+            shown: notesContextMenu.onNote
+            onTriggered: {
+                if (root.document)
+                    root.document.transposeSelection(-1);
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Choose strings and frets")
+            shown: notesContextMenu.onNote
+            enabled: notesContextMenu.fretted
+            onTriggered: {
+                if (root.document)
+                    root.document.chooseFrets();
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Add note here")
+            shown: !notesContextMenu.onNote
+            enabled: notesContextMenu.canAddHere
+            onTriggered: {
+                if (notesContextMenu.targetLane)
+                    notesContextMenu.targetLane.addContextNote();
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Paste")
+            shown: !notesContextMenu.onNote
+            enabled: root.document ? root.document.canPaste : false
+            onTriggered: {
+                if (notesContextMenu.targetLane)
+                    notesContextMenu.targetLane.pasteAtContext();
+            }
+        }
     }
 
     AppMenu {

@@ -7,6 +7,7 @@
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/measure.hpp>
+#include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/pitch.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tuning.hpp>
@@ -1212,4 +1213,113 @@ TEST_CASE("editing: multitrack visibility and active track focus") {
     score.showAllTracks();
     CHECK(score.multiTrack());
     CHECK(score.visibleTrackCount() == 3);
+}
+
+TEST_CASE("editing: piano roll selection, edits, multi-note batches, and command bridges") {
+    using ghostnote::core::NoteEffect;
+    using ghostnote::core::RollNoteRef;
+
+    Editing editing;
+    ScoreDocument& score = editing.score;
+    CaretEditor& editor = editing.editor;
+
+    // 1. Add note via addRollNoteAt -> focuses & selects new note; rollLastDuration_ tracks input.
+    score.setInputValue(8); // eighth note
+    CHECK(score.rollLastDuration() == ghostnote::core::Duration(NoteValue::Eighth));
+    score.addRollNoteAt(0, 0, 0, 0, 0, 1, 52); // E3
+    CHECK(score.hasRollSelection());
+    CHECK(score.rollSelectionCount() == 1);
+    CHECK(score.undoName() == ScoreDocument::tr("Add note"));
+    REQUIRE(score.song()->track(0).staff(0).measure(0).voices[0].beats.size() >= 1);
+    CHECK(score.song()->track(0).staff(0).measure(0).voices[0].beats[0].duration ==
+          ghostnote::core::Duration(NoteValue::Eighth));
+
+    // Add second note at offset 1/4 in measure 0, third note at offset 0 in measure 1.
+    score.addRollNoteAt(0, 0, 0, 0, 1, 4, 55); // G3
+    score.addRollNoteAt(0, 0, 1, 0, 0, 1, 57); // A3
+    REQUIRE(score.rollSelectionCount() == 1);
+
+    // 2. Extend selection via navigateRollNote(Left, true) & multi-note move in 1 undo step.
+    score.navigateRollNote(static_cast<int>(ScoreDocument::RollDirection::Left), true);
+    CHECK(score.rollSelectionCount() == 2);
+    const std::vector<RollNoteRef> selected = score.rollSelection();
+    REQUIRE(selected.size() == 2);
+
+    const RollNoteRef anchor = selected.front(); // measure 0 offset 1/4 G3
+    score.moveRollNote(static_cast<int>(anchor.track), static_cast<int>(anchor.staff),
+                       static_cast<int>(anchor.measure), static_cast<int>(anchor.voice),
+                       static_cast<int>(anchor.beat), static_cast<int>(anchor.note), 0, 1, 2, 57);
+    // Both G3->A3 (+2) and A3->B3 (+2) moved together by +1/4 in one undo step!
+    CHECK(score.rollSelectionCount() == 2);
+    CHECK(score.undoName() == ScoreDocument::tr("Move note"));
+    score.undo();
+    CHECK_FALSE(score.hasRollSelection()); // undo clears roll selection
+    score.redo();
+
+    // Re-select both notes at the later offset and verify multi-note resize updates
+    // rollLastDuration_.
+    const auto m0bLast = score.song()->track(0).staff(0).measure(0).voices[0].beats.size() - 1;
+    score.selectRollNote(0, 0, 0, 0, static_cast<int>(m0bLast), 0, false, false);
+    score.navigateRollNote(static_cast<int>(ScoreDocument::RollDirection::Right), true);
+    REQUIRE(score.rollSelectionCount() == 2);
+    const RollNoteRef resizeAnchor = score.rollSelection().front();
+    score.resizeRollNote(static_cast<int>(resizeAnchor.track), static_cast<int>(resizeAnchor.staff),
+                         static_cast<int>(resizeAnchor.measure),
+                         static_cast<int>(resizeAnchor.voice), static_cast<int>(resizeAnchor.beat),
+                         static_cast<int>(resizeAnchor.note), 1, 4);
+    CHECK(score.rollLastDuration() == ghostnote::core::Duration(NoteValue::Quarter));
+    CHECK(score.undoName() == ScoreDocument::tr("Resize note"));
+
+    // 3. Bridge transposeSelection & copy/paste & CaretEditor::toggleEffect over rollSelection_.
+    score.transposeSelection(1);
+    CHECK(score.rollSelectionCount() == 2);
+    CHECK(score.undoName() == ScoreDocument::tr("Transpose"));
+
+    score.copy();
+    CHECK(score.canPaste());
+
+    editor.toggleEffect(static_cast<int>(NoteEffect::PalmMute));
+    CHECK(score.rollSelectionCount() == 2);
+    for (const RollNoteRef& ref : score.rollSelection()) {
+        CHECK(score.song()
+                  ->track(ref.track)
+                  .staff(ref.staff)
+                  .measure(ref.measure)
+                  .voices[ref.voice]
+                  .beats[ref.beat]
+                  .notes[ref.note]
+                  .effects.palmMute);
+    }
+
+    // Multi-note string shift as 1 undo step, and chooseFrets bridge.
+    int failedCount = 0;
+    QObject::connect(&score, &ScoreDocument::editFailed, [&](const QString&) { ++failedCount; });
+    score.shiftRollString(true);
+    CHECK(score.rollSelectionCount() == 2);
+    score.chooseFrets();
+
+    // Multi-note delete in 1 undo step, plus undo restoration.
+    score.removeRollSelection();
+    CHECK_FALSE(score.hasRollSelection());
+    CHECK(score.undoName() == ScoreDocument::tr("Delete note"));
+    score.undo();
+    // Measure 1 had a leading quarter rest at offset 0 (beat 0) before the moved note (beat 1).
+    REQUIRE(score.song()->track(0).staff(0).measure(1).voices[0].beats.size() >= 2);
+    CHECK(score.song()->track(0).staff(0).measure(1).voices[0].beats[1].notes.size() == 1);
+
+    // Selection clearing on non-roll moves & clearSelection.
+    score.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    CHECK(score.hasRollSelection());
+    score.moveCaret(Move::NextBeat);
+    CHECK_FALSE(score.hasRollSelection());
+
+    score.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    CHECK(score.hasRollSelection());
+    score.clearSelection();
+    CHECK_FALSE(score.hasRollSelection());
+
+    // Refusal emits editFailed.
+    score.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    score.transposeSelection(100);
+    CHECK(failedCount >= 1);
 }

@@ -22,7 +22,9 @@
 #include <optional>
 #include <vector>
 
+class QFocusEvent;
 class QHoverEvent;
+class QKeyEvent;
 class QMouseEvent;
 class QPainter;
 
@@ -99,6 +101,10 @@ public:
 
     Q_INVOKABLE void centreOnCaret();
     Q_INVOKABLE void scrollVerticalBy(double deltaY);
+    Q_INVOKABLE void addContextNote();
+    Q_INVOKABLE void pasteAtContext();
+    Q_INVOKABLE void moveSelectionByGrid(int steps);
+    Q_INVOKABLE void resizeSelectionByGrid(int steps);
 
 signals:
     void axisChanged();
@@ -110,16 +116,38 @@ signals:
     void rowsChanged();
     void coloursChanged();
     void painted();
+    void contextMenuRequested(qreal x, qreal y, bool onNote, bool fretted, bool canAddHere);
 
 protected:
     void geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) override;
     void itemChange(ItemChange change, const ItemChangeData& value) override;
+    void focusOutEvent(QFocusEvent* event) override;
     void hoverEnterEvent(QHoverEvent* event) override;
     void hoverMoveEvent(QHoverEvent* event) override;
     void hoverLeaveEvent(QHoverEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    void mouseUngrabEvent() override;
+    void keyPressEvent(QKeyEvent* event) override;
 
 private:
+    struct DragState {
+        bool pressed = false;
+        bool moved = false;
+        bool selectionUpdatedOnPress = false;
+        NoteBarHitZone zone = NoteBarHitZone::Body;
+        core::RollNoteRef anchorRef{};
+        double anchorOrigX = 0.0;
+        double anchorOrigWidth = 0.0;
+        int anchorOrigRow = 0;
+        double grabOffsetX = 0.0;
+        QPointF pressPos{};
+        NoteBar anchorBar{};
+        std::optional<NotesLanePlace> targetPlace{};
+        core::Fraction targetLength{};
+        NotesLaneDrag preview{};
+    };
     [[nodiscard]] bool hasSongAndSequence() const noexcept;
     [[nodiscard]] TimeWindow timeWindow() const noexcept;
     [[nodiscard]] int currentTrack() const noexcept;
@@ -132,6 +160,11 @@ private:
     void ensureRows();
     void ensureGeometry();
     void updateHover();
+    void cancelDrag();
+    void updateDragPreview(const QPointF& pos);
+    void openContextAt(const QPointF& pos);
+    void ensureFocusedRowVisible();
+    [[nodiscard]] core::Fraction currentGridStep() const noexcept;
     void clampScrollY();
     void drawRowBackgrounds(QPainter* painter) const;
     void drawSelectionBand(QPainter* painter) const;
@@ -167,6 +200,8 @@ private:
     bool hovering_ = false;
     QPointF hoverPos_{};
     std::optional<std::size_t> hoveredIndex_;
+    std::optional<NotesLanePlace> contextPlace_{};
+    DragState drag_{};
 };
 
 /// Left keyboard / drum piece header aligned 1:1 with `NotesLaneView`.

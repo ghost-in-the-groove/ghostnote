@@ -4261,6 +4261,10 @@
         <translation>El portapapeles no tiene texto.</translation>
     </message>
     <message>
+        <source>This file is already in use by another tab.</source>
+        <translation>Otra pestaña ya está usando este archivo.</translation>
+    </message>
+    <message>
         <source>Pasted text: %1</source>
         <translation>Texto pegado: %1</translation>
     </message>

@@ -3429,11 +3429,16 @@ void ScoreDocument::failLater(void (ScoreDocument::*finished)(const QUrl&, bool)
         Qt::QueuedConnection);
 }
 
-void ScoreDocument::save(const QUrl& file) {
+QString ScoreDocument::nativeSavePath(const QUrl& file) {
     QString local = file.isLocalFile() ? file.toLocalFile() : file.toString();
     if (!local.endsWith(QStringLiteral(".ghost"), Qt::CaseInsensitive)) {
         local += QStringLiteral(".ghost");
     }
+    return local;
+}
+
+void ScoreDocument::save(const QUrl& file) {
+    const QString local = nativeSavePath(file);
     if (!document_ || !states_.song()) {
         failLater(&ScoreDocument::saveFinished, local,
                   tr("Could not save %1: %2").arg(local, tr("There is no song to save.")));

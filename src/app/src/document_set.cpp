@@ -100,7 +100,10 @@ int DocumentSet::indexOf(const QObject* document) const {
 
 int DocumentSet::indexOfFile(const QUrl& file) const {
     const auto found = std::ranges::find_if(entries_, [&file](const Entry& entry) {
-        return sameFile(entry.opening, file) || sameFile(entry.document->source(), file);
+        return sameFile(entry.opening, file) || sameFile(entry.recoveringSource, file) ||
+               sameFile(entry.document->source(), file) ||
+               std::ranges::any_of(entry.saveDestinations,
+                                   [&file](const QUrl& target) { return sameFile(target, file); });
     });
     return found == entries_.end() ? -1 : static_cast<int>(found - entries_.begin());
 }
@@ -173,19 +176,28 @@ bool DocumentSet::recover(const QString& file) {
     if (!recoveryListing_) {
         return false;
     }
+    const auto copies = recoveryListing_->left();
+    const auto copy = std::ranges::find(copies, file, &RecoveryStore::Copy::file);
+    if (copy == copies.end()) {
+        return false;
+    }
     ScoreDocument* const shown = current();
     ScoreDocument* const document = emptyOrNew();
     const int row = indexOf(document);
-    if (!document->recovery_ || !recoveryListing_->transfer(file, *document->recovery_) ||
-        !document->recover(file)) {
-        if (document->recovery_) {
-            document->recovery_->transfer(file, *recoveryListing_);
-        }
+    if (!document->recovery_ || !recoveryListing_->transfer(file, *document->recovery_)) {
         if (document != shown) {
             close(row);
         }
         return false;
     }
+
+    auto recovered = *copy;
+    if (indexOfFile(recovered.source) >= 0) {
+        // Keep both versions editable, but give just one tab the original save path.
+        recovered.source.clear();
+    }
+    entries_[static_cast<std::size_t>(row)].recoveringSource = recovered.source;
+    document->load(QUrl::fromLocalFile(file), std::move(recovered));
     setCurrentIndex(row);
     return true;
 }
@@ -301,14 +313,22 @@ void DocumentSet::saveTo(ScoreDocument* document, const QUrl& file) {
         }
         return;
     }
+    const QUrl destination = QUrl::fromLocalFile(ScoreDocument::nativeSavePath(file));
+    const int other = indexOfFile(destination);
+    if (other >= 0 && other != index) {
+        cancelSavePath(document);
+        emit failed(tr("This file is already in use by another tab."));
+        return;
+    }
+    Entry& entry = entries_[static_cast<std::size_t>(index)];
     if (document == awaitingPath_) {
-        Entry& entry = entries_[static_cast<std::size_t>(index)];
         entry.closeAfterSave = true;
         entry.quitAfterClose = entry.quitAfterClose || awaitingPathQuit_;
         awaitingPath_.clear();
         awaitingPathQuit_ = false;
     }
-    document->save(file);
+    entry.saveDestinations.push_back(destination);
+    document->save(destination);
 }
 
 void DocumentSet::cancelSavePath(ScoreDocument* document) {
@@ -354,6 +374,10 @@ ScoreDocument* DocumentSet::add() {
             [this, document] { statusChanged(document); });
     connect(document, &ScoreDocument::recoveryFinished, this,
             [this, document](const QString& file, bool recovered) {
+                const int row = indexOf(document);
+                if (row >= 0) {
+                    entries_[static_cast<std::size_t>(row)].recoveringSource.clear();
+                }
                 if (!recovered && recoveryListing_ && document->recovery_) {
                     document->recovery_->transfer(file, *recoveryListing_);
                 }
@@ -365,8 +389,9 @@ ScoreDocument* DocumentSet::add() {
     };
     connect(document, &ScoreDocument::historyChanged, this, savedChanged);
     connect(document, &ScoreDocument::savingChanged, this, savedChanged);
-    connect(document, &ScoreDocument::saveFinished, this,
-            [this, document](const QUrl&, bool saved) { onSaveFinished(document, saved); });
+    connect(
+        document, &ScoreDocument::saveFinished, this,
+        [this, document](const QUrl& file, bool saved) { onSaveFinished(document, file, saved); });
     // What one song copies, the others can paste.
     connect(document, &ScoreDocument::clipboardChanged, this, [this, document] {
         if (relaying_) {
@@ -382,7 +407,7 @@ ScoreDocument* DocumentSet::add() {
     });
     const int row = count();
     beginInsertRows({}, row, row);
-    entries_.push_back(Entry{.document = document, .opening = {}, .pasting = false});
+    entries_.push_back(Entry{.document = document});
     endInsertRows();
     emit countChanged();
     return document;
@@ -452,12 +477,16 @@ void DocumentSet::proceedClose(Entry& entry, bool quitAfter) {
     emit promptUnsaved(document);
 }
 
-void DocumentSet::onSaveFinished(ScoreDocument* document, bool saved) {
+void DocumentSet::onSaveFinished(ScoreDocument* document, const QUrl& file, bool saved) {
     const int index = indexOf(document);
     if (index < 0) {
         return;
     }
     Entry& entry = entries_[static_cast<std::size_t>(index)];
+    const auto destination = std::ranges::find(entry.saveDestinations, file);
+    if (destination != entry.saveDestinations.end()) {
+        entry.saveDestinations.erase(destination);
+    }
     if (!saved) {
         entry.closeAfterSave = false;
         entry.quitAfterClose = false;

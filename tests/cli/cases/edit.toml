@@ -1666,3 +1666,37 @@ name = 'edit_shift_string_refuses_needs_strings'
 run = 'edit "add-track piano" "append-measures 1" "caret 0 0 0" "pitch C4" "shift-string up"'
 exit = 1
 stderr = 'refused: needs-strings'
+
+# Per-note velocity overrides and offsets (ADR-0303): edit velocity step,
+# no-op zero-undo, and sequence --notes reporting.
+[[case]]
+name = 'edit_velocity_steps'
+run = '--json edit --out {out}/cli-per-note-velocity.ghost "add-track piano" "append-measures 1" "caret 0 0 0" "pitch C4" "velocity 110" "caret 0 0 1" "pitch D4" "velocity +15" "caret 0 0 2" "pitch E4" "velocity -10" "caret 0 0 3" "pitch F4" "velocity 90" "velocity dynamic"'
+json_has = [
+  '{"undo":{"count":11,"next":"Change note velocity"}}',
+]
+makes = 'cli-per-note-velocity.ghost'
+
+[[case]]
+name = 'edit_velocity_noop_zero_undo'
+run = '--json edit --in {out}/cli-per-note-velocity.ghost "caret 0 0 0" "velocity 110" "caret 0 0 1" "velocity +15" "caret 0 0 3" "velocity dynamic"'
+json_has = [
+  '{"undo":{"count":0,"next":null}}',
+  '{"modified":false}',
+]
+
+[[case]]
+name = 'sequence_velocity_notes_json'
+run = '--json sequence {out}/cli-per-note-velocity.ghost --notes'
+stdout = '"key":60,"velocity":110,"velocityMode":"value","velocityValue":110.*"key":62,"velocity":95,"velocityMode":"offset","velocityValue":15.*"key":64,"velocity":70,"velocityMode":"offset","velocityValue":-10.*"key":65,"velocity":80\}'
+
+[[case]]
+name = 'sequence_velocity_notes_text'
+run = 'sequence {out}/cli-per-note-velocity.ghost --notes'
+stdout = 'key  60 velocity 110 \(value 110\).*key  62 velocity  95 \(offset \+15\).*key  64 velocity  70 \(offset -10\).*key  65 velocity  80[\r\n]'
+
+[[case]]
+name = 'edit_velocity_rejects_out_of_range'
+run = 'edit "add-track piano" "append-measures 1" "caret 0 0 0" "pitch C4" "velocity 128"'
+exit = 2
+stderr = 'velocity: value must be 1 to 127, not 128'

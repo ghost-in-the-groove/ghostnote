@@ -12,6 +12,7 @@
 #include <ghostnote/core/fretting.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/lyrics.hpp>
+#include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/refusal.hpp>
@@ -1726,6 +1727,54 @@ Entry dynamicStep(const Song& song, const EditSession& session, const Step& step
     return setDynamic(song, session.caret(), *dynamic);
 }
 
+// velocity <1..127|+n|-n|dynamic>: per-note velocity override or offset (ADR-0303)
+Entry velocityStep(const Song& song, const EditSession& session, const Step& step) {
+    const std::string_view word = step.word(1);
+    if (step.has(2)) {
+        throw StepSyntaxError(std::format("velocity: expected 1..{}, +n/-n or dynamic", kMidiMax));
+    }
+    if (word == "dynamic") {
+        return setNoteVelocity(song, session.caret(),
+                               NoteVelocity{.mode = VelocityMode::Dynamic, .value = 0});
+    }
+    if (word.starts_with('+') || word.starts_with('-')) {
+        const bool negative = word.front() == '-';
+        const std::string_view digits = word.substr(1);
+        int mag = 0;
+        const auto* end = digits.data() + digits.size();
+        const auto [ptr, error] =
+            !digits.empty() && digits.front() >= '0' && digits.front() <= '9'
+                ? std::from_chars(digits.data(), end, mag)
+                : std::from_chars_result{digits.data(), std::errc::invalid_argument};
+        if (error != std::errc{} || ptr != end || mag > kMidiMax) {
+            throw StepSyntaxError(std::format("velocity: offset must be -{} to +{}, not {}",
+                                              kMidiMax, kMidiMax, word));
+        }
+        const int offset = negative ? -mag : mag;
+        return setNoteVelocity(
+            song, session.caret(),
+            NoteVelocity{.mode = VelocityMode::Offset, .value = static_cast<std::int8_t>(offset)});
+    }
+    int value = 0;
+    const auto* end = word.data() + word.size();
+    const auto [ptr, error] =
+        !word.empty() && word.front() >= '0' && word.front() <= '9'
+            ? std::from_chars(word.data(), end, value)
+            : std::from_chars_result{word.data(), std::errc::invalid_argument};
+    if (error != std::errc{} || ptr != end) {
+        throw StepSyntaxError(
+            std::format("velocity: 1..{}, +n/-n or dynamic, not {}", kMidiMax, word),
+            wordsOf({"dynamic"}));
+    }
+    if (value < 1 || value > kMidiMax) {
+        throw StepSyntaxError(
+            std::format("velocity: value must be 1 to {}, not {}", kMidiMax, word));
+    }
+    return setNoteVelocity(
+        song, session.caret(),
+        NoteVelocity{.mode = VelocityMode::Value, .value = static_cast<std::int8_t>(value)});
+}
+
 // ---- Steps that move through the undo history ---------------------------------
 
 void undoStep(Document& doc) {
@@ -2127,6 +2176,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Techniques,
      .forms = {"dynamic <ppp|pp|p|mp|mf|f|ff|fff>"},
      .run = &dynamicStep},
+    {.verb = "velocity",
+     .section = Section::Techniques,
+     .forms = {"velocity <1..127|+n|-n|dynamic>"},
+     .run = &velocityStep},
     {.verb = "hairpin",
      .section = Section::Techniques,
      .forms = {"hairpin <crescendo|diminuendo|none>"},

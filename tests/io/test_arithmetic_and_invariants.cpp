@@ -352,6 +352,30 @@ TEST_CASE("SEC-12: MusicXML negative duration, MIDI retuning string mismatch, an
     invalid.measureHeader(0).tempoChanges.push_back(
         core::TempoChange{.offset = core::Fraction(-1, 4), .tempo = core::Tempo(120)});
     CHECK_THROWS_AS(ghostnote::io::detail::validateImportedSong(invalid, "Test"), FormatError);
+
+    const auto checkInvalidNoteVel = [](core::NoteVelocity vel, bool onGrace) {
+        core::Song s;
+        s.appendMeasures(1);
+        s.addTrack(core::Track::fromPreset(*core::findInstrumentPreset("piano")));
+        core::Note n{.pitch = core::Pitch(core::Step::C, 0, 4)};
+        core::Beat b{.duration = core::Duration(core::NoteValue::Whole)};
+        if (onGrace) {
+            core::Note g{.pitch = core::Pitch(core::Step::D, 0, 4)};
+            g.effects.velocity = vel;
+            b.notes = {n};
+            b.graces = {
+                core::Grace{.duration = core::Duration(core::NoteValue::Eighth), .notes = {g}}};
+        } else {
+            n.effects.velocity = vel;
+            b.notes = {n};
+        }
+        s.track(0).staff(0).measure(0).voices[0].beats = {std::move(b)};
+        CHECK_THROWS_AS(ghostnote::io::detail::validateImportedSong(s, "Test"), FormatError);
+    };
+    checkInvalidNoteVel({.mode = core::VelocityMode::Dynamic, .value = 1}, false);
+    checkInvalidNoteVel({.mode = core::VelocityMode::Offset, .value = -128}, false);
+    checkInvalidNoteVel({.mode = core::VelocityMode::Value, .value = 0}, false);
+    checkInvalidNoteVel({.mode = core::VelocityMode::Value, .value = 0}, true);
 }
 
 TEST_CASE("SEC-12: every corpus file opens and round-trips through .ghost",

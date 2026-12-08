@@ -101,6 +101,10 @@ writes songs.
   steps (`roll-add`, `roll-move`, `roll-length`, `roll-remove`, `shift-string`)
   for written-grid add/move/resize/remove with rest splitting, cross-barline
   ties, tuplet preservation, and fretted hand/string placement (`ADR-0196`).
+- Per-note velocity overrides (`1..127`) and offsets (`-127..127`) in the score
+  model (`NoteVelocity`), core editing (`setNoteVelocity()`,
+  `setRollNoteVelocity()`), audio sequencing, the `.ghost` native format, and
+  `ghostnote-cli edit` (`velocity`) / `sequence --notes` (`ADR-0303`).
 
 ### The app
 

@@ -460,6 +460,7 @@ NoteEffects continuationNoteEffects(const NoteEffects& from) {
     tied.ghost = from.ghost;
     tied.letRing = from.letRing;
     tied.dynamic = from.dynamic;
+    tied.velocity = from.velocity;
     return tied;
 }
 
@@ -1915,6 +1916,110 @@ Entry shiftNoteString(const Song& song, const Caret& at, int deltaString) {
     Caret movedCaret = caret;
     movedCaret.string = targetString;
     return makeResultEntry(ws, movedCaret, "Move note to another string");
+}
+
+Entry setRollNoteVelocity(const Song& song, const RollNoteRef& ref, NoteVelocity velocity) {
+    checkTrackStaffMeasureVoice(song, ref.track, ref.staff, ref.measure, ref.voice);
+    if (!velocity.isValid()) {
+        throw std::invalid_argument("setRollNoteVelocity: velocity out of range");
+    }
+
+    const Track& track = song.track(ref.track);
+    const Staff& staff = track.staff(ref.staff);
+    const Voice& startVoice = staff.measure(ref.measure).voices[ref.voice];
+    Caret baseCaret{.track = ref.track,
+                    .staff = ref.staff,
+                    .measure = ref.measure,
+                    .voice = ref.voice,
+                    .beat = ref.beat,
+                    .string = 1};
+    if (ref.beat >= startVoice.beats.size() ||
+        ref.note >= startVoice.beats[ref.beat].notes.size()) {
+        return refuseEntry(baseCaret, Refusal::NothingAtCaret);
+    }
+
+    const Note& targetNote = startVoice.beats[ref.beat].notes[ref.note];
+    baseCaret.string = noteCaretString(track, staff, targetNote);
+
+    const int midi = targetNote.pitch.midiNumber();
+    StringChoice string;
+    if (targetNote.position) {
+        string = {.present = true, .value = targetNote.position->string};
+    }
+
+    // Walk backward if `ref` points into a tied continuation so the whole tied
+    // chain (including the attack that controls playback) updates consistently.
+    RollNoteRef headRef = ref;
+    for (;;) {
+        const Note& cur = staff.measure(headRef.measure)
+                              .voices[ref.voice]
+                              .beats[headRef.beat]
+                              .notes[headRef.note];
+        if (!cur.effects.tiedFromPrevious) {
+            break;
+        }
+        std::size_t pm = headRef.measure;
+        std::size_t pb = 0;
+        if (headRef.beat > 0) {
+            pb = headRef.beat - 1;
+        } else if (pm > 0) {
+            const Voice& prevVoice = staff.measure(pm - 1).voices[ref.voice];
+            if (prevVoice.isEmpty() ||
+                prevVoice.length() != song.measureHeader(pm - 1).timeSignature.measureLength()) {
+                break;
+            }
+            --pm;
+            pb = prevVoice.beats.size() - 1;
+        } else {
+            break;
+        }
+        const Beat& prevBeat = staff.measure(pm).voices[ref.voice].beats[pb];
+        std::optional<std::size_t> matched;
+        for (std::size_t ni = 0; ni < prevBeat.notes.size(); ++ni) {
+            if (matchesNoteIdentity(prevBeat.notes[ni], midi, string)) {
+                matched = ni;
+                break;
+            }
+        }
+        if (!matched) {
+            break;
+        }
+        headRef.measure = pm;
+        headRef.beat = pb;
+        headRef.note = *matched;
+    }
+
+    const std::vector<ChainNote> chain = collectForwardChain(song, headRef);
+    if (chain.empty()) {
+        return refuseEntry(baseCaret, Refusal::NothingAtCaret);
+    }
+
+    bool anyChanged = false;
+    for (const ChainNote& item : chain) {
+        const Note& note =
+            staff.measure(item.measure).voices[ref.voice].beats[item.beat].notes[item.note];
+        if (note.effects.velocity != velocity) {
+            anyChanged = true;
+            break;
+        }
+    }
+    if (!anyChanged) {
+        return unchangedEntry(baseCaret);
+    }
+
+    MeasureWorkspace ws(song, ref.track, ref.staff);
+    for (const ChainNote& item : chain) {
+        const Note& orig =
+            staff.measure(item.measure).voices[ref.voice].beats[item.beat].notes[item.note];
+        if (orig.effects.velocity != velocity) {
+            ws.edit(item.measure)
+                .voices[ref.voice]
+                .beats[item.beat]
+                .notes[item.note]
+                .effects.velocity = velocity;
+        }
+    }
+    return makeResultEntry(ws, baseCaret, "Change note velocity");
 }
 
 } // namespace ghostnote::core

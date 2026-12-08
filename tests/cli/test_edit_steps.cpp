@@ -410,7 +410,7 @@ TEST_CASE("Edit steps: each verb with no words after it fails or runs as it alwa
     for (const std::string_view form : stepForms()) {
         verbs.insert(form.substr(0, form.find(' ')));
     }
-    CHECK(verbs.size() == 97);
+    CHECK(verbs.size() == 98);
     for (const std::string_view verb : verbs) {
         CAPTURE(verb);
         Run song = runSteps({"add-track electric-guitar", "append-measures 2", "caret 0 0 0"});
@@ -782,4 +782,61 @@ TEST_CASE("Edit steps: piano roll steps edit notes, shift strings, and leave no-
     CHECK(failureOf(run, "shift-string sideways") == Failure::Syntax);
     CHECK(failureOf(run, "roll-add 0 0 0 C4 4 voice 5") == Failure::Syntax);
     CHECK(failureOf(run, "roll-add 0 0 0 H4 4") == Failure::Syntax);
+}
+
+TEST_CASE("Edit steps: velocity sets explicit values, relative offsets, and dynamic resets",
+          "[cli][edit][velocity]") {
+    using ghostnote::core::NoteVelocity;
+    using ghostnote::core::VelocityMode;
+
+    Run run =
+        runSteps({"add-track electric-guitar", "append-measures 1", "caret 0 0 0 6", "fret 3"});
+    const auto noteVel = [&]() {
+        return run.doc.song()
+            .track(0)
+            .staff(0)
+            .measure(0)
+            .voices[0]
+            .beats[0]
+            .notes[0]
+            .effects.velocity;
+    };
+
+    runStep(run.doc, "velocity 110", run.state);
+    CHECK(run.doc.undoName() == "Change note velocity");
+    CHECK(noteVel() == NoteVelocity{.mode = VelocityMode::Value, .value = 110});
+
+    // No-op leaves undo count unchanged.
+    const std::size_t after110 = run.doc.undoCount();
+    runStep(run.doc, "velocity 110", run.state);
+    CHECK(run.doc.undoCount() == after110);
+
+    runStep(run.doc, "velocity +15", run.state);
+    CHECK(noteVel() == NoteVelocity{.mode = VelocityMode::Offset, .value = 15});
+
+    runStep(run.doc, "velocity -10", run.state);
+    CHECK(noteVel() == NoteVelocity{.mode = VelocityMode::Offset, .value = -10});
+
+    runStep(run.doc, "velocity +0", run.state);
+    CHECK(noteVel() == NoteVelocity{.mode = VelocityMode::Offset, .value = 0});
+
+    runStep(run.doc, "velocity dynamic", run.state);
+    CHECK(noteVel() == NoteVelocity{});
+
+    const std::size_t afterDyn = run.doc.undoCount();
+    runStep(run.doc, "velocity dynamic", run.state);
+    CHECK(run.doc.undoCount() == afterDyn);
+
+    // Syntax failures and invalid ranges.
+    for (const std::string_view bad :
+         {"velocity 0", "velocity 128", "velocity +128", "velocity -128", "velocity +",
+          "velocity -", "velocity +-5", "velocity loud", "velocity 110 extra"}) {
+        CAPTURE(bad);
+        CHECK(failureOf(run, bad) == Failure::Syntax);
+    }
+
+    // Nothing at caret warns and leaves song/undo unchanged (ADR-0123).
+    runStep(run.doc, "caret 0 0 0 1", run.state);
+    runStep(run.doc, "velocity 90", run.state);
+    CHECK(run.doc.undoCount() == afterDyn);
 }

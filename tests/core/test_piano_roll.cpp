@@ -279,7 +279,7 @@ TEST_CASE("Piano roll: moveRollNote avoids open string for bent notes and preser
 TEST_CASE(
     "Piano roll: resizeRollNote shortens with rests, lengthens with ties, and stops at collisions",
     "[core][piano-roll]") {
-    Document doc(makeSong("piano", 2));
+    Document doc(makeSong("piano", 3));
     applyEntry(doc, addRollNote(doc.song(), RollPlace{.offset = Fraction(0)}, 60, kHalf));
     applyEntry(doc, addRollNote(doc.song(), RollPlace{.offset = Fraction(3, 4)}, 67, kQuarter));
 
@@ -337,7 +337,7 @@ TEST_CASE(
 
 TEST_CASE("Piano roll: removeRollNote turns last note to rest and clears tied chains",
           "[core][piano-roll]") {
-    Document doc(makeSong("piano", 2));
+    Document doc(makeSong("piano", 3));
     applyEntry(doc, addRollNote(doc.song(), RollPlace{.measure = 0, .offset = Fraction(1, 2)}, 60,
                                 kWhole));
     applyEntry(
@@ -415,4 +415,71 @@ TEST_CASE("Piano roll: shiftNoteString moves note and ties across strings and ha
     // On a non-fretted staff -> NeedsStrings.
     Song piano = makeSong("piano", 1);
     CHECK(shiftNoteString(piano, Caret{}, -1).refused == Refusal::NeedsStrings);
+}
+
+TEST_CASE("Piano roll: setRollNoteVelocity addresses single notes, tied chains, and preserves "
+          "velocity on moves",
+          "[core][piano-roll][velocity]") {
+    Document doc(makeSong("piano", 3));
+    // Chord of C4 (60) and E4 (64) at measure 0 offset 3/4, tied across barline (Half duration).
+    applyEntry(
+        doc, addRollNote(doc.song(), RollPlace{.measure = 0, .offset = Fraction(3, 4)}, 60, kHalf));
+    applyEntry(
+        doc, addRollNote(doc.song(), RollPlace{.measure = 0, .offset = Fraction(3, 4)}, 64, kHalf));
+
+    // Chord order on piano is highest first: note 0 = E4 (64), note 1 = C4 (60).
+    const RollNoteRef e4Ref{.measure = 0, .beat = 1, .note = 0};
+    const RollNoteRef c4ContRef{.measure = 1, .beat = 0, .note = 1};
+
+    CHECK_THROWS_AS(setRollNoteVelocity(doc.song(), e4Ref,
+                                        NoteVelocity{.mode = VelocityMode::Value, .value = 0}),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(setRollNoteVelocity(doc.song(), e4Ref,
+                                        NoteVelocity{.mode = VelocityMode::Offset, .value = -128}),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(setRollNoteVelocity(doc.song(), RollNoteRef{.measure = 9},
+                                        NoteVelocity{.mode = VelocityMode::Value, .value = 90}),
+                    std::out_of_range);
+    CHECK(setRollNoteVelocity(doc.song(), RollNoteRef{.beat = 0, .note = 0},
+                              NoteVelocity{.mode = VelocityMode::Value, .value = 90})
+              .refused == Refusal::NothingAtCaret);
+
+    const NoteVelocity velVal{.mode = VelocityMode::Value, .value = 115};
+    applyEntry(doc, setRollNoteVelocity(doc.song(), e4Ref, velVal), "Change note velocity");
+    {
+        const Staff& staff = doc.song().track(0).staff(0);
+        CHECK(staff.measure(0).voices[0].beats[1].notes[0].effects.velocity == velVal);
+        CHECK(staff.measure(1).voices[0].beats[0].notes[0].effects.velocity == velVal);
+        // Sibling C4 in chord stayed Dynamic.
+        CHECK(staff.measure(0).voices[0].beats[1].notes[1].effects.velocity == NoteVelocity{});
+        CHECK(staff.measure(1).voices[0].beats[0].notes[1].effects.velocity == NoteVelocity{});
+    }
+
+    // No-op leaves undo count unchanged.
+    const std::size_t beforeNoop = doc.undoCount();
+    CHECK(setRollNoteVelocity(doc.song(), e4Ref, velVal).command == nullptr);
+    CHECK(doc.undoCount() == beforeNoop);
+
+    // Addressing continuation of C4 updates both attack and continuation.
+    const NoteVelocity velOff{.mode = VelocityMode::Offset, .value = -20};
+    applyEntry(doc, setRollNoteVelocity(doc.song(), c4ContRef, velOff), "Change note velocity");
+    {
+        const Staff& staff = doc.song().track(0).staff(0);
+        CHECK(staff.measure(0).voices[0].beats[1].notes[1].effects.velocity == velOff);
+        CHECK(staff.measure(1).voices[0].beats[0].notes[1].effects.velocity == velOff);
+    }
+
+    // moveRollNote preserves NoteEffects::velocity, including across barlines.
+    applyEntry(doc, moveRollNote(doc.song(), e4Ref, 0, Fraction(0), 67), "Move note");
+    {
+        const Staff& staff = doc.song().track(0).staff(0);
+        CHECK(staff.measure(0).voices[0].beats[0].notes[0].effects.velocity == velVal);
+    }
+    const RollNoteRef movedG4{.measure = 0, .beat = 0, .note = 0};
+    applyEntry(doc, moveRollNote(doc.song(), movedG4, 1, Fraction(3, 4), 69), "Move note");
+    {
+        const Staff& staff = doc.song().track(0).staff(0);
+        CHECK(staff.measure(1).voices[0].beats[2].notes[0].effects.velocity == velVal);
+        CHECK(staff.measure(2).voices[0].beats[0].notes[0].effects.velocity == velVal);
+    }
 }

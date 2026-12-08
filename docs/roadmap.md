@@ -833,7 +833,7 @@ limits.
         tested headlessly
 - [ ] A velocity of its own per note, beyond dynamics and accents: an offset
       from what they give or a value of its own, as MuseScore 3 kept them
-  - [ ] In the model and kept by the native format (ADR-0139), heard in
+  - [x] In the model and kept by the native format (ADR-0139), heard in
         playback, shown by `ghostnote-cli sequence --notes`, set by `ghostnote-cli edit`
   - [ ] Dragged on the note's stalk in the dynamics lane and marked there, with
         a command that gives the selected notes back to their dynamics

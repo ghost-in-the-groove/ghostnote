@@ -15,6 +15,10 @@ struct Instrument;
 
 namespace ghostnote::audio {
 
+namespace detail {
+class SaturationCore;
+}
+
 /// How hard the amplifier is driven: General MIDI's overdriven guitar
 /// (program 29, counting from 0) or distortion guitar (program 30).
 enum class DriveKind { Overdrive, Distortion };
@@ -32,16 +36,24 @@ enum class DriveKind { Overdrive, Distortion };
 
 /// An amplifier driven hard, for a sound that has no drive of its own: a
 /// high-pass that keeps the low strings from muddying the clipping, gain into
-/// a soft clipper (asymmetric for overdrive, which adds the even harmonics of
-/// a valve; symmetric for distortion), then the low-pass of a guitar cabinet,
-/// which takes the fizz off. The clipper runs at twice the rate, the cabinet
-/// filtering what it folds back. Its output never goes past ±1.
+/// a soft curve (biased for overdrive, which adds the even harmonics of a
+/// valve; almost symmetric for distortion), then the low-pass of a guitar
+/// cabinet, which takes the fizz off. It is two settings of the saturation
+/// core (ADR-0344): the curve antialiased, at twice the rate. Its output
+/// never goes past ±1.
 ///
-/// Real-time safe: process() and reset() never allocate, lock, log, throw or
-/// do I/O; the output depends only on the samples, not on how they are split.
+/// Real-time safe once made: process() and reset() never allocate, lock,
+/// log, throw or do I/O; the output depends only on the samples, not on how
+/// they are split.
 class Drive {
 public:
-    Drive(DriveKind kind, double sampleRate) noexcept;
+    /// Not real-time safe: it allocates.
+    Drive(DriveKind kind, double sampleRate);
+    ~Drive();
+    Drive(Drive&&) noexcept;
+    Drive& operator=(Drive&&) noexcept;
+    Drive(const Drive&) = delete;
+    Drive& operator=(const Drive&) = delete;
 
     /// Drives `samples` in place.
     void process(std::span<float> samples) noexcept;
@@ -52,23 +64,8 @@ public:
     [[nodiscard]] DriveKind kind() const noexcept { return kind_; }
 
 private:
-    [[nodiscard]] float shape(float x) noexcept;
-
     DriveKind kind_;
-    float gain_;        // into the clipper
-    float bias_;        // the clipper's asymmetry
-    float offset_;      // its output for silence, taken off
-    float level_;       // out of the cabinet
-    float inputPass_;   // one-pole high-pass before the clipper
-    float blockPass_;   // one-pole high-pass after it, at twice the rate (DC)
-    float cabinetPass_; // two one-pole low-passes at twice the rate
-    float inputBefore_ = 0.0f;
-    float inputOut_ = 0.0f;
-    float clippedBefore_ = 0.0f;
-    float blockOut_ = 0.0f;
-    float cabinet1_ = 0.0f;
-    float cabinet2_ = 0.0f;
-    float previous_ = 0.0f; // the last high-passed sample, to interpolate from
+    std::unique_ptr<detail::SaturationCore> core_;
 };
 
 /// `sound` played through a Drive of `kind`: every call goes to `sound`, and

@@ -165,11 +165,13 @@ std::size_t stagesFor(std::size_t factor) noexcept {
 }
 
 // One pair of allpasses (one of each path) in four lanes, over a sample.
+// Plain arrays: GCC drops __m128's alignment attribute as a template
+// argument of std::array (-Wignored-attributes).
 template <std::size_t Pairs>
 struct Allpasses {
-    std::array<V, Pairs> c;
-    std::array<V, Pairs> in;
-    std::array<V, Pairs> out;
+    V c[Pairs];   // NOLINT(*-avoid-c-arrays)
+    V in[Pairs];  // NOLINT(*-avoid-c-arrays)
+    V out[Pairs]; // NOLINT(*-avoid-c-arrays)
 
     Allpasses(const std::array<Lanes, 5>& coefficients, const std::array<Lanes, 5>& memoryIn,
               const std::array<Lanes, 5>& memoryOut) noexcept {

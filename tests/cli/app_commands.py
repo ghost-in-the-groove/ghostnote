@@ -78,6 +78,7 @@ PIANO_ROLL_WINDOW_COMMANDS = {
     "roll.stringUp",
     "roll.stringDown",
     "roll.delete",
+    "roll.resetVelocity",
 }
 
 

@@ -39,6 +39,11 @@ class EffectProcessor;
 /// grid gliding to the value at its end; asleep, after a jump in the song's
 /// frames or held at one, it stands at them at once. That too depends on the
 /// frames alone.
+///
+/// An effect that times something in note values (a reverb's pre-delay,
+/// ADR-0345) follows the song's tempo the same way: on the same grid, the
+/// tempo at the end of each grid block; 120 quarter notes a minute when the
+/// chain was given no tempo.
 class EffectChain {
 public:
     /// A chain with no effect: process() leaves the frames as they are.
@@ -46,10 +51,11 @@ public:
     /// The effects of `effects`, in order, at `sampleRate`, their parameters
     /// changing during the song along `lanes` (Sequence::effectLanes()); a
     /// lane of a parameter none of `effects` changes, or to a value it does
-    /// not allow, is left out. `effects` must be a chain core::checkEffects()
-    /// accepts. Not real-time safe.
+    /// not allow, is left out. What they time in note values follows `tempi`
+    /// (Sequence::tempi()), kept only when one of them does. `effects` must
+    /// be a chain core::checkEffects() accepts. Not real-time safe.
     EffectChain(std::span<const core::Effect> effects, double sampleRate,
-                std::span<const EffectLane> lanes = {});
+                std::span<const EffectLane> lanes = {}, std::span<const TempoPoint> tempi = {});
     ~EffectChain();
     EffectChain(EffectChain&&) noexcept;
     EffectChain& operator=(EffectChain&&) noexcept;
@@ -60,9 +66,10 @@ public:
     [[nodiscard]] bool empty() const noexcept { return effects_.empty(); }
     [[nodiscard]] std::size_t size() const noexcept { return effects_.size(); }
 
-    /// Whether its effects' parameters change during the song, so that it
-    /// runs on the song's frames (process() with a frame).
-    [[nodiscard]] bool moves() const noexcept { return !lanes_.empty(); }
+    /// Whether its effects' parameters change during the song, or one
+    /// follows the tempo, so that it runs on the song's frames (process()
+    /// with a frame).
+    [[nodiscard]] bool moves() const noexcept { return !lanes_.empty() || !tempi_.empty(); }
 
     /// Whether it holds `effects`' kinds in the same order, with the same
     /// changes during the song, so that update() takes their values.
@@ -114,12 +121,17 @@ private:
     // Gives each effect that changes during the song its values at the
     // song's `frame`, gliding to them or, with `snap`, at once.
     void takeLanes(std::int64_t frame, bool snap) noexcept;
+    // Gives each effect that follows the tempo the tempo at the song's
+    // `frame`, gliding to it or, with `snap`, at once.
+    void takeTempo(std::int64_t frame, bool snap) noexcept;
 
     std::vector<std::unique_ptr<detail::EffectProcessor>> effects_;
     // How its effects change during the song, by effect then parameter, and
     // the changes they come from (fits()); empty when none changes.
     std::vector<EffectLane> lanes_;
     std::vector<std::vector<core::EffectChange>> changes_;
+    // The song's tempo, when an effect follows it; empty otherwise.
+    std::vector<TempoPoint> tempi_;
     double rate_ = 0.0;
     std::int64_t next_ = -1; // the song's frame after the last it ran, or -1
     std::int64_t quiet_ = 0; // silent frames at the end of the input so far

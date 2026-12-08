@@ -1189,9 +1189,16 @@ CountIn Sequence::countInAt(double seconds) const noexcept {
     const std::size_t k = measure == measures_.begin()
                               ? 0
                               : static_cast<std::size_t>(measure - measures_.begin()) - 1;
-    const auto tempo = std::ranges::upper_bound(tempi_, seconds, {}, &TempoPoint::time);
-    const TempoPoint& point = tempo == tempi_.begin() ? tempi_.front() : *(tempo - 1);
-    return {.clicks = pulses_[k].count, .interval = pulses_[k].length * point.perWhole};
+    return {.clicks = pulses_[k].count,
+            .interval = pulses_[k].length * perWholeAt(tempi_, seconds, 0.0)};
+}
+
+double perWholeAt(std::span<const TempoPoint> tempi, double seconds, double none) noexcept {
+    if (tempi.empty()) {
+        return none;
+    }
+    const auto tempo = std::ranges::upper_bound(tempi, seconds, {}, &TempoPoint::time);
+    return (tempo == tempi.begin() ? tempi.front() : *(tempo - 1)).perWhole;
 }
 
 std::optional<double> Sequence::secondsAt(std::size_t measure, double fraction) const noexcept {

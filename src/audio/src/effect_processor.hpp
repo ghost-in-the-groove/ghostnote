@@ -68,6 +68,19 @@ public:
     /// to sound its best (a saturation raises its rate four times, ADR-0344).
     virtual void forExport() noexcept {}
 
+    /// Whether its kind times something in note values from the tempo where
+    /// the song is (a reverb's pre-delay, ADR-0345), so that its chain hands
+    /// it the tempo (tempo()).
+    [[nodiscard]] virtual bool followsTempo() const noexcept { return false; }
+
+    /// Audio thread: the song is at `secondsPerWhole` seconds a whole note
+    /// from now on; what it times in note values glides there or, with
+    /// `snap`, stands there at once.
+    virtual void tempo(double secondsPerWhole, bool snap) noexcept {
+        static_cast<void>(secondsPerWhole);
+        static_cast<void>(snap);
+    }
+
     /// Audio thread: runs it over `left` and `right` (empty for mono) in place.
     void run(std::span<float> left, std::span<float> right) noexcept;
 
@@ -156,6 +169,10 @@ static_assert(std::atomic<std::uint32_t>::is_always_lock_free);
 /// rate four times while `exporting`.
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeSaturation(const core::Effect& effect,
                                                               double sampleRate, bool exporting);
+
+/// A reverb (ADR-0345) of `effect`'s values at `sampleRate`.
+[[nodiscard]] std::unique_ptr<EffectProcessor> makeReverb(const core::Effect& effect,
+                                                          double sampleRate);
 
 /// The index of the last frame of `left` or `right` that is not silent (not
 /// exactly 0), or none.

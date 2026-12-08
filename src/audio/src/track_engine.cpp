@@ -98,7 +98,8 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
              .programs = ProgramChanges(instrument.midiProgram, changes, rate),
              .curve = MixCurve::of(sequence, t),
              .chain = EffectChain(song.track(t).effects(), rate,
-                                  sequence.effectLanes(core::ChainPlace::ofTrack(t)))});
+                                  sequence.effectLanes(core::ChainPlace::ofTrack(t)),
+                                  sequence.tempi())});
     }
     if (!events[tracks].empty()) {
         add({.index = tracks,
@@ -170,14 +171,15 @@ constexpr std::array kSendBuses{core::Bus::Reverb, core::Bus::Delay};
 
 Buses::Buses(const core::Song& song, const Sequence& sequence, double rate, std::size_t frames)
     : master_(song.effects(core::ChainPlace::ofBus(core::Bus::Master)), rate,
-              sequence.effectLanes(core::ChainPlace::ofBus(core::Bus::Master))) {
+              sequence.effectLanes(core::ChainPlace::ofBus(core::Bus::Master)), sequence.tempi()) {
     for (const core::Bus bus : kSendBuses) {
         Bus& made = buses_[static_cast<std::size_t>(bus)];
         const std::vector<core::Effect>& effects = song.effects(core::ChainPlace::ofBus(bus));
         made.used = !effects.empty() || sentTo(song, bus);
         if (made.used) {
             made.chain =
-                EffectChain(effects, rate, sequence.effectLanes(core::ChainPlace::ofBus(bus)));
+                EffectChain(effects, rate, sequence.effectLanes(core::ChainPlace::ofBus(bus)),
+                            sequence.tempi());
             made.left.assign(frames, 0.0f);
             made.right.assign(frames, 0.0f);
         }

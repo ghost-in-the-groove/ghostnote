@@ -215,6 +215,85 @@ static_assert(kSaturation[SatP::kOutput].name == "output");
 static_assert(kSaturation[SatP::kMatch].name == "match");
 static_assert(kSaturation[SatP::kOversampling].name == "oversampling");
 
+// The reverb (ADR-0345).
+using RevP = ReverbParameter;
+constexpr auto kReverb = std::to_array<EffectParameter>({
+    {.name = "type",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<ReverbType> - 1),
+     .initial = static_cast<double>(ReverbType::Hall),
+     .choices = EnumNames<ReverbType>::kNames},
+    {.name = "space", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 50.0},
+    {.name = "decay", .unit = ParameterUnit::Seconds, .min = 0.1, .max = 20.0, .initial = 1.8},
+    {.name = "pre-delay",
+     .unit = ParameterUnit::Milliseconds,
+     .min = 0.0,
+     .max = 500.0,
+     .initial = 10.0},
+    {.name = "pre-delay-note",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<TempoSync> - 1),
+     .choices = EnumNames<TempoSync>::kNames},
+    {.name = "brightness",
+     .unit = ParameterUnit::Percent,
+     .min = 0.0,
+     .max = 100.0,
+     .initial = 70.0},
+    {.name = "distance", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 30.0},
+    {.name = "width", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 100.0},
+    {.name = "low-cut", .unit = ParameterUnit::Hertz, .min = 0.0, .max = 1000.0, .initial = 100.0},
+    {.name = "high-cut",
+     .unit = ParameterUnit::Hertz,
+     .min = 1000.0,
+     .max = 20000.0,
+     .initial = 20000.0},
+    {.name = "low-decay",
+     .unit = ParameterUnit::Percent,
+     .min = 25.0,
+     .max = 200.0,
+     .initial = 120.0},
+    {.name = "high-decay",
+     .unit = ParameterUnit::Percent,
+     .min = 10.0,
+     .max = 150.0,
+     .initial = 60.0},
+    {.name = "low-crossover",
+     .unit = ParameterUnit::Hertz,
+     .min = 50.0,
+     .max = 1000.0,
+     .initial = 250.0},
+    {.name = "high-crossover",
+     .unit = ParameterUnit::Hertz,
+     .min = 1000.0,
+     .max = 16000.0,
+     .initial = 4000.0},
+    {.name = "modulation",
+     .unit = ParameterUnit::Percent,
+     .min = 0.0,
+     .max = 100.0,
+     .initial = 50.0},
+    {.name = "mix", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 100.0},
+});
+static_assert(kReverb[RevP::kType].name == "type");
+static_assert(kReverb[RevP::kSpace].name == "space");
+static_assert(kReverb[RevP::kDecay].name == "decay");
+static_assert(kReverb[RevP::kPreDelay].name == "pre-delay");
+static_assert(kReverb[RevP::kPreDelayNote].name == "pre-delay-note");
+static_assert(kReverb[RevP::kBrightness].name == "brightness");
+static_assert(kReverb[RevP::kDistance].name == "distance");
+static_assert(kReverb[RevP::kWidth].name == "width");
+static_assert(kReverb[RevP::kLowCut].name == "low-cut");
+static_assert(kReverb[RevP::kHighCut].name == "high-cut");
+static_assert(kReverb[RevP::kLowDecay].name == "low-decay");
+static_assert(kReverb[RevP::kHighDecay].name == "high-decay");
+static_assert(kReverb[RevP::kLowCrossover].name == "low-crossover");
+static_assert(kReverb[RevP::kHighCrossover].name == "high-crossover");
+static_assert(kReverb[RevP::kModulation].name == "modulation");
+static_assert(kReverb[RevP::kMix].name == "mix");
+static_assert(kReverb.size() == RevP::kMix + 1);
+
 // The equaliser `index` of `chain`, which must be one.
 void checkEqualizer(std::span<const Effect> chain, std::size_t index);
 
@@ -295,6 +374,8 @@ std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept {
         return kCompressor;
     case EffectKind::Saturation:
         return kSaturation;
+    case EffectKind::Reverb:
+        return kReverb;
     }
     return {};
 }
@@ -445,8 +526,56 @@ bool changesSound(const Effect& effect) noexcept {
     case EffectKind::Saturation:
         // All dry at 0 dB, it is as if it were not there.
         return effect.values[SatP::kMix] != 0.0 || effect.values[SatP::kOutput] != 0.0;
+    case EffectKind::Reverb:
+        // All dry, it is not heard.
+        return effect.values[RevP::kMix] != 0.0;
     }
     return true;
+}
+
+std::optional<Fraction> tempoSyncLength(TempoSync sync) noexcept {
+    // Each note value, then its triplet (two thirds) and dotted (three
+    // halves) forms.
+    const auto note = [](std::int64_t over) {
+        return Fraction(1, over);
+    };
+    switch (sync) {
+    case TempoSync::Off:
+        return std::nullopt;
+    case TempoSync::SixtyFourth:
+        return note(64);
+    case TempoSync::ThirtySecondTriplet:
+        return note(48);
+    case TempoSync::ThirtySecond:
+        return note(32);
+    case TempoSync::SixteenthTriplet:
+        return note(24);
+    case TempoSync::Sixteenth:
+        return note(16);
+    case TempoSync::DottedSixteenth:
+        return Fraction(3, 32);
+    case TempoSync::EighthTriplet:
+        return note(12);
+    case TempoSync::Eighth:
+        return note(8);
+    case TempoSync::DottedEighth:
+        return Fraction(3, 16);
+    case TempoSync::QuarterTriplet:
+        return note(6);
+    case TempoSync::Quarter:
+        return note(4);
+    case TempoSync::DottedQuarter:
+        return Fraction(3, 8);
+    case TempoSync::HalfTriplet:
+        return note(3);
+    case TempoSync::Half:
+        return note(2);
+    case TempoSync::DottedHalf:
+        return Fraction(3, 4);
+    case TempoSync::Whole:
+        return Fraction(1);
+    }
+    return std::nullopt;
 }
 
 void checkSends(const TrackSends& sends) {

@@ -256,6 +256,8 @@ std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, doubl
         return makeCompressor(effect, sampleRate);
     case core::EffectKind::Saturation:
         return makeSaturation(effect, sampleRate, false);
+    case core::EffectKind::Reverb:
+        return makeReverb(effect, sampleRate);
     }
     return std::make_unique<Utility>(core::Effect::of(core::EffectKind::Utility));
 }
@@ -285,11 +287,15 @@ std::optional<std::size_t> firstSound(std::span<const float> left,
 EffectChain::EffectChain() noexcept = default;
 
 EffectChain::EffectChain(std::span<const core::Effect> effects, double sampleRate,
-                         std::span<const EffectLane> lanes)
+                         std::span<const EffectLane> lanes, std::span<const TempoPoint> tempi)
     : rate_(sampleRate) {
     effects_.reserve(effects.size());
     for (const core::Effect& effect : effects) {
         effects_.push_back(detail::makeProcessor(effect, sampleRate));
+    }
+    if (std::ranges::any_of(effects_, &detail::EffectProcessor::followsTempo)) {
+        tempi_.assign(tempi.begin(), tempi.end());
+        takeTempo(0, true);
     }
     // Only the lanes of parameters these effects change, to values they
     // allow: a sequence made from another song brings others.
@@ -389,15 +395,26 @@ void EffectChain::process(std::span<float> left, std::span<float> right) noexcep
     run(left, right);
 }
 
+void EffectChain::takeTempo(std::int64_t frame, bool snap) noexcept {
+    constexpr double kNoTempo = 2.0; // 120 quarter notes a minute
+    const double perWhole = perWholeAt(tempi_, static_cast<double>(frame) / rate_, kNoTempo);
+    for (const std::unique_ptr<detail::EffectProcessor>& effect : effects_) {
+        if (effect->followsTempo()) {
+            effect->tempo(perWhole, snap);
+        }
+    }
+}
+
 void EffectChain::process(std::span<float> left, std::span<float> right, std::int64_t frame,
                           bool held) noexcept {
-    if (lanes_.empty()) {
+    if (!moves()) {
         run(left, right);
         return;
     }
     if (held) {
         // Standing at the values there, the next frames a jump.
         takeLanes(frame, true);
+        takeTempo(frame, true);
         run(left, right);
         next_ = -1;
         return;
@@ -413,7 +430,11 @@ void EffectChain::process(std::span<float> left, std::span<float> right, std::in
         const std::int64_t into = ((now % kGrid) + kGrid) % kGrid;
         const std::size_t count = std::min(n - at, static_cast<std::size_t>(kGrid - into));
         if (now != next_ || into == 0) {
-            takeLanes(now - into + kGrid, now != next_ || asleep_);
+            const bool snap = now != next_ || asleep_;
+            takeLanes(now - into + kGrid, snap);
+            if (!tempi_.empty()) {
+                takeTempo(now - into + kGrid, snap);
+            }
         }
         run(left.subspan(at, count), right.empty() ? right : right.subspan(at, count));
         at += count;

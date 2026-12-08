@@ -21,7 +21,7 @@ inline std::vector<double> powers(std::span<const float> samples) {
     std::vector<double> re(n);
     std::vector<double> im(n, 0.0);
     for (std::size_t i = 0, j = 0; i < n; ++i) {
-        re[j] = samples[i];
+        re[j] = static_cast<double>(samples[i]);
         // The bit-reversed order.
         std::size_t bit = n >> 1;
         for (; (j & bit) != 0; bit >>= 1) {
@@ -32,7 +32,8 @@ inline std::vector<double> powers(std::span<const float> samples) {
     std::vector<double> cosines(n / 2);
     std::vector<double> sines(n / 2);
     for (std::size_t k = 0; k < n / 2; ++k) {
-        const double angle = -2.0 * std::numbers::pi * static_cast<double>(k) / static_cast<double>(n);
+        const double angle =
+            -2.0 * std::numbers::pi * static_cast<double>(k) / static_cast<double>(n);
         cosines[k] = std::cos(angle);
         sines[k] = std::sin(angle);
     }

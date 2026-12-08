@@ -214,7 +214,7 @@ TEST_CASE("saturation core: silence stays silent and the split does not matter",
     SaturationCore split(kRate, 4);
     split.set(settings, 0);
     std::size_t at = 0;
-    for (const std::size_t size : {1, 63, 64, 65, 300, 7, 1024, 2000, 3000}) {
+    for (const std::size_t size : {1U, 63U, 64U, 65U, 300U, 7U, 1024U, 2000U, 3000U}) {
         const std::size_t n = std::min<std::size_t>(size, b.size() - at);
         split.process(std::span<float>(b).subspan(at, n), {});
         at += n;

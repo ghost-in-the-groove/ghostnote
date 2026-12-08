@@ -108,8 +108,8 @@ private:
         if (std::fabs(x1) <= 1.0f && std::fabs(x0) <= 1.0f) {
             return 0.5f * (x1 + x0);
         }
-        const double a = x1;
-        const double b = x0;
+        const auto a = static_cast<double>(x1);
+        const auto b = static_cast<double>(x0);
         const double d = a - b;
         if (std::fabs(d) < 1e-9) {
             return curveAt(Curve::Hard, static_cast<float>(0.5 * (a + b)));
@@ -140,11 +140,11 @@ struct SaturationSettings {
     int highLossPoles = 1;  ///< 1 or 2 of them
     double bumpGain = 1.0;  ///< a bell on the shaped sound (a tape head's bump)
     double bumpFrequency = 80.0;
-    double tone = 0.0;      ///< -1 (dark) to 1 (bright): a tilt on the shaped sound
-    double makeup = 1.0;    ///< on the shaped sound (the level matched)
-    double mix = 1.0;       ///< the shaped sound's share, the rest dry
-    double output = 1.0;    ///< on all of it
-    std::size_t factor = 2; ///< the oversampling: 2 or 4 (8 for a reference)
+    double tone = 0.0;       ///< -1 (dark) to 1 (bright): a tilt on the shaped sound
+    double makeup = 1.0;     ///< on the shaped sound (the level matched)
+    double mix = 1.0;        ///< the shaped sound's share, the rest dry
+    double output = 1.0;     ///< on all of it
+    std::size_t factor = 2;  ///< the oversampling: 2 or 4 (8 for a reference)
     bool antialiased = true; ///< off only to measure what antialiasing saves
 };
 
@@ -270,7 +270,7 @@ private:
         std::array<FirstOrder, 2> emphasis;   // low and high shelf, before
         std::array<FirstOrder, 2> deemphasis; // their inverses, after
         Shaper shaper;
-        float dryBefore = 0.0f; // the input before, for the dry's half sample
+        float dryBefore = 0.0f;       // the input before, for the dry's half sample
         std::array<float, 2> mixed{}; // the two mixed samples before, for the lift
         float dcIn = 0.0f;
         float dcOut = 0.0f;

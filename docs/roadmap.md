@@ -1478,30 +1478,33 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         move trades compression for saturation
 - [ ] The saturation, on one core shared with the compressor's and the EQ's
       characters, the drive and the amp
-  - [ ] The core: an emphasis filter before the shaper and its inverse after,
+  - [x] The core: an emphasis filter before the shaper and its inverse after,
         gain and bias, a smooth shaper with antiderivative antialiasing (Parker,
         Zavalishin and Le Bivic; Vicanek's x/√(1+x²)), a DC blocker, inside 2x
         oversampling, 4x when asked and when exporting; the drive (ADR-0203)
-        moved onto it as its overdrive and distortion
-  - [ ] An oversampling of Ghostnote's own, compared with `juce_dsp`'s before it is
+        moved onto it as its overdrive and distortion (ADR-0344)
+  - [x] An oversampling of Ghostnote's own, compared with `juce_dsp`'s before it is
         written: 2x by polyphase half-band filters made of allpasses (as
         Laurent de Soras's HIIR, WTFPL, in `THIRD_PARTY_NOTICES.md` if used), in
         SIMD, a few samples of latency; 4x as two 2x stages; the antiderivative
         antialiasing is what lets 2x be enough where others need 4x or 8x
-  - [ ] Checked: the aliasing a sine sweep leaves through the shaper measured
+        (ADR-0344)
+  - [x] Checked: the aliasing a sine sweep leaves through the shaper measured
         against an 8x reference; the speed measured with `ghostnote.py bench` beside
         `juce::dsp::Oversampling`; if ours does not clearly win, JUCE's used
         behind an interface of Ghostnote's own, as only `ghostnote_audio_juce` sees
-        JUCE (ADR-0002)
-  - [ ] Drive, output and mix, dry and wet mixed inside the oversampled stage
+        JUCE (ADR-0002); ours kept, faster and cleaner (ADR-0344)
+  - [x] Drive, output and mix, dry and wet mixed inside the oversampled stage
         so they stay in phase; the level matched by default, called an estimate
-  - [ ] Four styles that differ and draw different curves: tube (soft, biased,
+        (ADR-0344; from `ghostnote-cli` until the chain's interface)
+  - [x] Four styles that differ and draw different curves: tube (soft, biased,
         the second harmonic), tape (emphasis, high loss, a head bump), warm (the
-        lows driven most), clip (hard, odd harmonics); fuzz, fold and bit
-        crushing after them
-  - [ ] Tone after the shaper; before it, which band saturates (keep the lows,
-        neutral, keep the highs), low and high cuts; a dynamics control for a
-        drive that follows the level
+        lows driven most), clip (hard, odd harmonics) (ADR-0344)
+  - [ ] Fuzz, fold and bit crushing after them
+  - [x] Tone after the shaper; before it, which band saturates (keep the lows,
+        neutral, keep the highs) (ADR-0344)
+  - [ ] Low and high cuts; a dynamics control for a drive that follows the
+        level
   - [ ] The curve with the live input on it and the harmonics it adds; the curve
         dragged to change the amount
   - [ ] Then: up to three bands, their crossovers dragged on the spectrum, each

@@ -194,8 +194,8 @@ TEST_CASE("native effects: a saturation survives a round trip, choices by name",
     core::Song song = oneTrack();
     Effect saturation = Effect::of(EffectKind::Saturation);
     saturation.values[SaturationParameter::kDrive] = 24.0;
-    saturation.values[SaturationParameter::kStyle] = 3.0;        // clip
-    saturation.values[SaturationParameter::kClean] = 1.0;        // lows
+    saturation.values[SaturationParameter::kStyle] = 3.0; // clip
+    saturation.values[SaturationParameter::kClean] = 1.0; // lows
     saturation.values[SaturationParameter::kMix] = 60.0;
     saturation.values[SaturationParameter::kMatch] = 0.0;
     saturation.values[SaturationParameter::kOversampling] = 1.0; // 4x

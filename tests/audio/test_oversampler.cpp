@@ -169,7 +169,7 @@ TEST_CASE("Oversampler: silence stays silent and the split does not matter",
     whole.process(a, {}, shape);
     Oversampler split(kRate, factor, 4);
     std::size_t at = 0;
-    for (const std::size_t size : {1, 7, 64, 100, 333, 1, 512, 999, 2000}) {
+    for (const std::size_t size : {1U, 7U, 64U, 100U, 333U, 1U, 512U, 999U, 2000U}) {
         const std::size_t n = std::min<std::size_t>(size, b.size() - at);
         split.process(std::span<float>(b).subspan(at, n), {}, shape);
         at += n;

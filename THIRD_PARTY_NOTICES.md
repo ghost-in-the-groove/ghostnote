@@ -27,6 +27,11 @@ and be listed here before it is merged.
 | [FreePats FSBS Electric Guitar Clean](https://freepats.zenvoid.org/ElectricGuitar/clean-electric-guitar.html) | 2026-08-07, small bridge set | CC0 1.0 (FreePats) | The guitar SFZ instrument the packages come with (ADR-0072) | Downloaded by `ghostnote.py package` from the library's repository at a pinned commit, pinned SHA-256 for every file, and installed with its licence (`LICENSE.txt`) next to it, the instrument renamed `FreePats Clean Guitar.sfz`; not in the repository |
 | [MuseScore General](https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/) | 0.2 | MIT (FluidR3 by Frank Wen, FluidR3Mono by Michael Cowgill, adapted by S. Christian Collins) | The SoundFont the packages come with and the app plays through by default (ADR-0069) | Downloaded by `ghostnote.py package` from MuseScore's mirror, pinned SHA-256, and installed with its licence (`MuseScore_General_License.md`) next to it; not in the repository |
 
+The half-band filters of the saturation's oversampling (ADR-0344) take their
+coefficients from the elliptic design of Laurent de Soras's
+[HIIR](http://ldesoras.free.fr/prod.html) (WTFPL), written anew in Ghostnote
+from its formulas; no HIIR code is copied or linked.
+
 FluidSynth, libsndfile, LAME and mpg123 are LGPL: Windows builds load them as DLLs, other
 builds link them statically, and Ghostnote's complete source (AGPL) lets anyone
 relink it with a modified version, as section 6 of LGPL-2.0 and LGPL-2.1 asks.

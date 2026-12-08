@@ -4,6 +4,7 @@
 
 #include <ghostnote/audio/sound_bank.hpp>
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <span>
@@ -66,6 +67,8 @@ public:
 private:
     DriveKind kind_;
     std::unique_ptr<detail::SaturationCore> core_;
+    std::int64_t quiet_ = 0; // silent samples at the end of the input so far
+    bool asleep_ = true;     // silent for longer than its tail: nothing to run
 };
 
 /// `sound` played through a Drive of `kind`: every call goes to `sound`, and

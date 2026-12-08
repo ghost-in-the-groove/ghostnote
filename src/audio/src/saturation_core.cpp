@@ -227,9 +227,9 @@ void SaturationCore::design() noexcept {
         tail += decay(low.before.a1, rate_, rate_) + decay(low.after.a1, rate_, rate_);
         tail += decay(highShelf.before.a1, rate_, rate_) + decay(highShelf.after.a1, rate_, rate_);
     }
-    tail += decay(dcPass_, high, rate_);
+    tail += decay(static_cast<double>(dcPass_), high, rate_);
     if (lossPass_ > 0.0f) {
-        tail += settings_.highLossPoles * decay(1.0 - lossPass_, high, rate_);
+        tail += settings_.highLossPoles * decay(1.0 - static_cast<double>(lossPass_), high, rate_);
     }
     if (bump_) {
         tail += decay(std::sqrt(std::abs(channels_[0].bump.a2)), high, rate_);
@@ -320,12 +320,12 @@ void SaturationCore::shape(Channel& channel, std::span<float> frames) noexcept {
             }
         }
         if (bump_) {
-            y = static_cast<float>(channel.bump.run(y));
+            y = static_cast<float>(channel.bump.run(static_cast<double>(y)));
         }
         if (tone) {
-            const double t =
-                (tone_[0].at(i) * y) + (tone_[1].at(i) * toneIn) - (tone_[2].at(i) * toneOut);
-            toneIn = y;
+            const double t = (tone_[0].at(i) * static_cast<double>(y)) + (tone_[1].at(i) * toneIn) -
+                             (tone_[2].at(i) * toneOut);
+            toneIn = static_cast<double>(y);
             toneOut = t;
             y = static_cast<float>(t);
         }
@@ -354,7 +354,7 @@ void SaturationCore::process(std::span<float> left, std::span<float> right) noex
         for (std::size_t c = 0; c < channels; ++c) {
             Channel& channel = channels_[c];
             for (float& sample : c == 0 ? left : right) {
-                double x = sample;
+                auto x = static_cast<double>(sample);
                 if (lowCut_) {
                     x = channel.lowCut.run(x);
                 }
@@ -389,8 +389,8 @@ void SaturationCore::process(std::span<float> left, std::span<float> right) noex
         const std::span<float> frames = c == 0 ? left : right;
         if (emphasis_) {
             for (float& sample : frames) {
-                sample = static_cast<float>(
-                    channel.deemphasis[1].run(channel.deemphasis[0].run(sample)));
+                sample = static_cast<float>(channel.deemphasis[1].run(
+                    channel.deemphasis[0].run(static_cast<double>(sample))));
             }
         }
         if (output_.moving()) {

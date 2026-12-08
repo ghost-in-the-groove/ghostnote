@@ -8,6 +8,7 @@
 #include <array>
 #include <cctype>
 #include <cstddef>
+#include <cstdint>
 #include <utility>
 
 namespace ghostnote::audio {
@@ -131,10 +132,39 @@ Drive& Drive::operator=(Drive&&) noexcept = default;
 
 void Drive::reset() noexcept {
     core_->reset();
+    quiet_ = 0;
+    asleep_ = true;
 }
 
 void Drive::process(std::span<float> samples) noexcept {
-    core_->process(samples, {});
+    // Asleep on silence: once its input has been silent for its tail, it
+    // stops and gives silence, and the next sound wakes it from a reset
+    // state. Where it sleeps and wakes is counted sample by sample, so the
+    // output depends on the samples alone, not on how they are split.
+    const std::int64_t tail = core_->tailFrames();
+    const std::size_t n = samples.size();
+    std::size_t at = 0;
+    while (at < n) {
+        if (asleep_) {
+            while (at < n && samples[at] == 0.0f) {
+                ++at;
+            }
+            if (at == n) {
+                return;
+            }
+            core_->reset();
+            asleep_ = false;
+            quiet_ = 0;
+        }
+        std::size_t end = at;
+        while (end < n && quiet_ < tail) {
+            quiet_ = samples[end] == 0.0f ? quiet_ + 1 : 0;
+            ++end;
+        }
+        core_->process(samples.subspan(at, end - at), {});
+        at = end;
+        asleep_ = quiet_ >= tail;
+    }
 }
 
 std::unique_ptr<TrackSound> drivenSound(std::unique_ptr<TrackSound> sound, DriveKind kind,

@@ -135,7 +135,8 @@ enum class SaturationStyle : std::uint8_t {
 };
 template <>
 struct EnumNames<SaturationStyle> {
-    static constexpr auto kNames = std::to_array<std::string_view>({"tube", "tape", "warm", "clip"});
+    static constexpr auto kNames =
+        std::to_array<std::string_view>({"tube", "tape", "warm", "clip"});
 };
 static_assert(namesEnd(SaturationStyle::Clip));
 

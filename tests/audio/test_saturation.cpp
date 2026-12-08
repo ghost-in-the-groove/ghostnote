@@ -209,7 +209,8 @@ TEST_CASE("saturation: dry and wet blend in phase, with no comb", "[audio][satur
         const std::complex<double> out = atBin(std::span<const float>(frames).subspan(n), bin);
         const std::complex<double> was = atBin(std::span<const float>(in).subspan(n), bin);
         INFO(std::format("bin {}", bin));
-        CHECK(20.0 * std::log10(std::abs(out) / std::abs(was)) == Catch::Approx(0.0).margin(bin > 3000 ? 0.6 : 0.1));
+        CHECK(20.0 * std::log10(std::abs(out) / std::abs(was)) ==
+              Catch::Approx(0.0).margin(bin > 3000 ? 0.6 : 0.1));
     }
 }
 

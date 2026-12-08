@@ -123,7 +123,8 @@ Four targets with different rules:
   notes are never legato. Overdriven and distortion guitars (programs 29
   and 30) play through a `Drive` after the sampler, an amplifier's high-pass,
   clipper and cabinet (`driveFor()`, `drivenSound()`, `SfzBank::drives()`,
-  ADR-0203), unless the library's name says it is driven already;
+  ADR-0203) run on the saturation core (ADR-0344), unless the library's name
+  says it is driven already;
 - `SpeedTrainer`, `trainerSpeed()` and `trainerLength()`: the speed of each
   pass of a loop, stepping from one speed towards another every few passes
   (ADR-0195);
@@ -177,6 +178,14 @@ Four targets with different rules:
   moves; only the bands whose values moved are designed again, a band that
   changes nothing runs nothing, and the state is flushed on a grid of 64
   frames counted from its reset, the same however blocks split the frames;
+  and the saturation (ADR-0344, `src/saturation.cpp`): four styles voiced on
+  `detail::SaturationCore` (`src/saturation_core.hpp`: an emphasis and its
+  inverse, gain and bias into a smooth or hard shaper with antiderivative
+  antialiasing, a DC blocker, high loss, head bump and tone, dry and wet
+  mixed in phase at the high rate), run inside `detail::Oversampler`
+  (`src/oversampler.hpp`: polyphase half-band allpasses in SIMD lanes, 2x,
+  4x or 8x in stages of two, its latency reported); a mix of 0 leaves the
+  sound bit for bit, and `EffectChain::latency()` adds up its effects';
 - the tracks both play (`src/track_engine.hpp`, ADR-0287):
   `detail::makeTracks()` makes a song's tracks once for `OfflineRenderer` and
   `Player`: each track with something to play, then the metronome's, with its

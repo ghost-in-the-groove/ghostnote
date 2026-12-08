@@ -49,11 +49,7 @@ constexpr std::array<Voicing, 4> kVoicings{{
     {.curve = Curve::Soft, .bias = 0.6},
     // Tape: gentler, the highs emphasised into the curve, then a tape's high
     // loss and the head's bump in the lows.
-    {.curve = Curve::Soft,
-     .drive = 0.5,
-     .highShelf = 2.0,
-     .highLoss = 16000.0,
-     .bumpGain = 1.41},
+    {.curve = Curve::Soft, .drive = 0.5, .highShelf = 2.0, .highLoss = 16000.0, .bumpGain = 1.41},
     // Warm: the lows driven most, a little bias, the top softened.
     {.curve = Curve::Soft, .bias = 0.2, .lowShelf = 2.0, .highLoss = 12000.0},
     // Clip: hard and symmetric, odd harmonics.

@@ -549,13 +549,15 @@ child = subprocess.Popen(
 pathlib.Path({str(pid_file)!r}).write_text(str(child.pid))
 time.sleep(15)
 """)
-            # Wait briefly until grandchild.pid exists inside a longer run? No:
-            # 0.8s timeout is plenty for Python to spawn the grandchild (~0.1s) and write pid_file.
+            # The deadline must leave two Python interpreters time to start
+            # (the scenario's and the grandchild's), which takes well over a
+            # second on a loaded Windows machine, and still end long before
+            # their 15 s sleeps.
             t0 = time.perf_counter()
             results = usage.run_scenarios(
-                [usage.Scenario("hang", prog, timeout=0.8)], runs=1, env={})
+                [usage.Scenario("hang", prog, timeout=4.0)], runs=1, env={})
             elapsed = time.perf_counter() - t0
-            self.assertLess(elapsed, 5.0)
+            self.assertLess(elapsed, 10.0)
             row = results[0]
             self.assertTrue(row["failed"])
             self.assertTrue(row["timed_out"])

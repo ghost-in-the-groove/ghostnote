@@ -410,7 +410,7 @@ TEST_CASE("Edit steps: each verb with no words after it fails or runs as it alwa
     for (const std::string_view form : stepForms()) {
         verbs.insert(form.substr(0, form.find(' ')));
     }
-    CHECK(verbs.size() == 92);
+    CHECK(verbs.size() == 97);
     for (const std::string_view verb : verbs) {
         CAPTURE(verb);
         Run song = runSteps({"add-track electric-guitar", "append-measures 2", "caret 0 0 0"});
@@ -733,4 +733,53 @@ TEST_CASE("Edit steps: no-op steps leave undo count at zero and the document unm
     }
     CHECK(clean.doc.undoCount() == 0);
     CHECK_FALSE(clean.doc.isModified());
+}
+
+TEST_CASE("Edit steps: piano roll steps edit notes, shift strings, and leave no-ops undo-free",
+          "[cli][edit][piano-roll]") {
+    Run run = runSteps({"add-track electric-guitar", "add-track piano", "append-measures 2"});
+
+    // Add note by pitch name on guitar with string option, then MIDI integer on piano staff 1.
+    runStep(run.doc, "roll-add 0 0 0 E3 4 string 5", run.state);
+    CHECK(run.doc.undoName() == "Add note");
+    runStep(run.doc, "roll-add 1 0 1/2 48 4 voice 2 staff 1", run.state);
+    CHECK(run.doc.song()
+              .track(1)
+              .staff(1)
+              .measure(0)
+              .voices[1]
+              .beats[1]
+              .notes[0]
+              .pitch.midiNumber() == 48);
+
+    // Move and resize on guitar, then no-ops leave undo count unchanged.
+    runStep(run.doc, "roll-move 0 0 0 0 0 1/4 G3", run.state);
+    CHECK(run.doc.undoName() == "Move note");
+    runStep(run.doc, "roll-length 0 0 1 0 2", run.state);
+    CHECK(run.doc.undoName() == "Resize note");
+
+    const std::size_t undoBeforeNoop = run.doc.undoCount();
+    runStep(run.doc, "roll-move 0 0 1 0 0 1/4 G3", run.state);
+    runStep(run.doc, "roll-length 0 0 1 0 2", run.state);
+    CHECK(run.doc.undoCount() == undoBeforeNoop);
+
+    // shift-string operates at session caret and updates caret.string.
+    runStep(run.doc, "caret 0 0 1 5", run.state);
+    runStep(run.doc, "shift-string up", run.state);
+    CHECK(run.doc.undoName() == "Move note to another string");
+    CHECK(run.state.session.caret().string == 4);
+    runStep(run.doc, "shift-string down", run.state);
+    CHECK(run.state.session.caret().string == 5);
+
+    // Remove leaves rests in place.
+    runStep(run.doc, "roll-remove 0 0 1 0", run.state);
+    CHECK(run.doc.undoName() == "Delete note");
+    CHECK(run.doc.song().track(0).staff(0).measure(0).voices[0].beats[1].isRest());
+
+    // Refusals and syntax errors.
+    CHECK(failureOf(run, "roll-add 0 0 0 128 4") == Failure::Rejected);
+    CHECK(failureOf(run, "roll-remove 0 0 1 0") == Failure::Rejected);
+    CHECK(failureOf(run, "shift-string sideways") == Failure::Syntax);
+    CHECK(failureOf(run, "roll-add 0 0 0 C4 4 voice 5") == Failure::Syntax);
+    CHECK(failureOf(run, "roll-add 0 0 0 H4 4") == Failure::Syntax);
 }

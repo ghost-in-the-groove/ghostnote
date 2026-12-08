@@ -17,6 +17,7 @@ add_library(ghostnote_core STATIC
   src/mix_changes.cpp
   src/parallel.cpp
   src/performance.cpp
+  src/piano_roll.cpp
   src/pitch.cpp
   src/pitch_line.cpp
   src/retune.cpp

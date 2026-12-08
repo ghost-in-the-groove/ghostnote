@@ -1612,3 +1612,57 @@ name = 'edit_rejects_wide_room'
 run = 'edit "add-track electric-guitar" "append-measures 1" "caret 0 0 0 5" "fret 2" "room 10.25"'
 exit = 2
 stderr = 'room: a multiple of 0.25 from -2 to 10, or none, not 10.25'
+
+# Piano roll editing on the written grid (roll-add, roll-move, roll-length,
+# roll-remove, shift-string): each step is one undoable edit, no-ops leave no
+# undo step, and invalid edits reject cleanly.
+[[case]]
+name = 'edit_piano_roll_steps'
+run = '--json edit --out {out}/cli-piano-roll.ghost "add-track electric-guitar" "append-measures 2" "roll-add 0 0 1/2 E3 4 string 5" "roll-move 0 0 1 0 0 1/4 55" "roll-length 0 0 1 0 2" "caret 0 0 1 5" "shift-string up" "roll-move 0 0 1 0 0 1/4 G3" "roll-length 0 0 1 0 2"'
+json_has = [
+  '{"caret":{"track":0,"staff":0,"measure":0,"voice":0,"beat":1,"string":4,"freeSlot":false}}',
+  '{"undo":{"count":6,"next":"Move note to another string"}}',
+]
+makes = 'cli-piano-roll.ghost'
+
+[[case]]
+name = 'dump_piano_roll_steps'
+run = '--json dump {out}/cli-piano-roll.ghost'
+json_has = '{"duration":"2","notes":[{"pitch":"G3","string":4,"fret":5}]}'
+
+[[case]]
+name = 'edit_piano_roll_remove'
+run = '--json edit --in {out}/cli-piano-roll.ghost "roll-remove 0 0 1 0"'
+json_has = '{"undo":{"count":1,"next":"Delete note"}}'
+
+[[case]]
+name = 'edit_piano_roll_noop_zero_undo'
+run = '--json edit --in {out}/cli-piano-roll.ghost "roll-move 0 0 1 0 0 1/4 G3" "roll-length 0 0 1 0 2"'
+json_has = [
+  '{"undo":{"count":0,"next":null}}',
+  '{"modified":false}',
+]
+
+[[case]]
+name = 'edit_piano_roll_rejects_out_of_range'
+run = 'edit "add-track piano" "append-measures 1" "roll-add 0 0 0 128 4"'
+exit = 1
+stderr = 'refused: out-of-range'
+
+[[case]]
+name = 'edit_piano_roll_rejects_missing_note'
+run = 'edit "add-track piano" "append-measures 1" "roll-remove 0 0 0 0"'
+exit = 1
+stderr = 'refused: nothing-at-caret'
+
+[[case]]
+name = 'edit_shift_string_refuses_no_string'
+run = 'edit "add-track electric-guitar" "append-measures 1" "caret 0 0 0 1" "fret 0" "shift-string up"'
+exit = 1
+stderr = 'refused: no-string'
+
+[[case]]
+name = 'edit_shift_string_refuses_needs_strings'
+run = 'edit "add-track piano" "append-measures 1" "caret 0 0 0" "pitch C4" "shift-string up"'
+exit = 1
+stderr = 'refused: needs-strings'

@@ -97,6 +97,10 @@ writes songs.
   copy, paste and transposition of measures; undo and redo.
 - `ghostnote-cli edit` steps that change nothing leave no undo step, and
   `tempo <bpm> beat <d>` updates a tempo change starting the first measure.
+- Core piano roll note editing (`piano_roll.hpp`) and headless `ghostnote-cli edit`
+  steps (`roll-add`, `roll-move`, `roll-length`, `roll-remove`, `shift-string`)
+  for written-grid add/move/resize/remove with rest splitting, cross-barline
+  ties, tuplet preservation, and fretted hand/string placement (`ADR-0196`).
 
 ### The app
 

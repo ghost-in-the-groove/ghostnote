@@ -366,6 +366,10 @@ short voice of the track's staves in measures first to last, as one undo step
 `paste <m> [track <t>] [insert]`,
 `transpose <semitones> [measures <m> <n>] [tracks <t>...]`,
 `fretting [measures <m> <n>] [tracks <t>...]`,
+`roll-add <track> <m> <at> <pitch|midi> <duration> [voice <1-4>] [staff <n>] [string <s>]`,
+`roll-move <track> <m> <beat> <note> <to-m> <to-at> <pitch|midi> [voice <1-4>] [staff <n>]`,
+`roll-length <track> <m> <beat> <note> <duration> [voice <1-4>] [staff <n>]`,
+`roll-remove <track> <m> <beat> <note> [voice <1-4>] [staff <n>]`,
 `tuning <track> [<preset>|<notes>|none] [capo <n>] [staff <s>] [from <m>] [frets]`,
 `sign <m> <segno|segno-segno|coda|double-coda|fine|to-coda|to-double-coda>...`
 or `sign <m> none`, `jump <m> <da-capo|dal-segno|dal-segno-segno|none>
@@ -466,6 +470,13 @@ it went over and its `stretches` over more than four frets. The `fretting`
 subcommand reports the same for a song file, with every note it would move
 (`moves`: where it is, `from` and `to`), and changes nothing.
 
+Piano roll note editing (`roll-add`, `roll-move`, `roll-length`, `roll-remove`)
+places and edits notes on the written grid by measure, whole-note offset (e.g.
+`1/4`), voice `1..4`, staff, and pitch (`C#4`) or MIDI key (`60`), filling
+leading gaps and freed tails with rests, splitting rests around notes, joining
+matching chords, writing cross-barline ties, and placing fretted notes near the
+hand (ADR-0196) or keeping finger-locked strings.
+
 `tuning` gives a fretted staff (the track's first unless `staff`) another
 tuning, a preset such as `guitar-drop-d` or open strings from the lowest
 (`D2 A2 D3 G3 B3 E4`), and capo (ADR-0046); either left out stays as it is.
@@ -493,7 +504,9 @@ octave (`pitch E5 [add]`) puts the note where the staff writes it, as a
 click does, joining a chord in its place among the notes (ADR-0200), `shift
 <semitones>` moves the caret's note, `string <up|down>` moves it to the
 nearest free string above or below that plays its pitch, with the notes tied
-to it, the caret following, `duration <d>` sets the input duration and
+to it, the caret following, `shift-string <up|down>` moves the caret's note
+and its tied continuation chain to the next reachable free string above or below
+("Move note to another string"), `duration <d>` sets the input duration and
 the caret beat's (moving the caret to a beat gives the input duration that
 beat's, as in the app; the free slot leaves it as it was, ADR-0127), `delete` removes the note on the caret's string (on a staff
 without strings, the beat's notes; on a rest, the rest), `delete-beat` the

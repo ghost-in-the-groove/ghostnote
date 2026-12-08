@@ -1,0 +1,64 @@
+name: Windows memory retention probe
+
+on:
+  push:
+    branches: [codex/memory-retention-probe]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: memory-retention-probe
+  cancel-in-progress: true
+
+env:
+  CMAKE_C_COMPILER_LAUNCHER: ccache
+  CMAKE_CXX_COMPILER_LAUNCHER: ccache
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_MAXSIZE: 500M
+
+jobs:
+  sample:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - revision: historical
+            ref: b7d1a855d58723f052fa73f16cb390cac2b9250b
+          - revision: main
+            ref: 2ef9b147663b8a81198a0bc2f0cfc9dadc020826
+    runs-on: windows-2022
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          path: probe
+          persist-credentials: false
+      - uses: ./probe/.github/actions/toolchain
+        with:
+          tools: build
+          qt: "6.12.1"
+          ccache: "true"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-Windows-release-${{ matrix.ref }}
+          restore-keys: ccache-Windows-release-
+      - name: Install cycle instrumentation
+        run: python probe/.github/diagnostics/memory_probe.py instrument
+      - name: Build release
+        run: python probe/.github/diagnostics/memory_probe.py build
+      - name: Reproduce generated-song cycles
+        run: python -u probe/.github/diagnostics/memory_probe.py measure
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: memory-retention-${{ matrix.revision }}
+          path: memory-evidence/
+          if-no-files-found: warn
+          retention-days: 14

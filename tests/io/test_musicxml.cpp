@@ -1964,3 +1964,99 @@ TEST_CASE("MusicXML: a file reads as its text does, parsed part by part or whole
         std::filesystem::remove(path);
     }
 }
+
+TEST_CASE("MusicXML: per-note dynamics attribute sets velocity on notes and grace notes",
+          "[musicxml][velocity]") {
+    using core::NoteVelocity;
+    using core::VelocityMode;
+
+    // 88.89 -> 80, 111.11 -> 100, 141.11 -> 127, 100 -> 90, 200 -> clamped 127,
+    // 0.5 -> clamped 1; 0, negative, non-finite, and invalid text are ignored cleanly.
+    const ImportResult result = parse(onePart(
+        R"(<note dynamics="111.11"><grace slash="yes"/><pitch><step>D</step><octave>5</octave>)"
+        R"(</pitch><voice>1</voice><type>eighth</type></note>)"
+        R"(<note dynamics="88.89"><pitch><step>C</step><octave>4</octave></pitch>)"
+        R"(<duration>4</duration><voice>1</voice><type>quarter</type></note>)"
+        R"(<note dynamics="141.11"><chord/><pitch><step>E</step><octave>4</octave></pitch>)"
+        R"(<duration>4</duration><voice>1</voice><type>quarter</type></note>)"
+        R"(<note dynamics="200"><pitch><step>F</step><octave>4</octave></pitch>)"
+        R"(<duration>2</duration><voice>1</voice><type>eighth</type></note>)"
+        R"(<note dynamics="0.5"><pitch><step>G</step><octave>4</octave></pitch>)"
+        R"(<duration>2</duration><voice>1</voice><type>eighth</type></note>)"
+        R"(<note dynamics="0"><pitch><step>A</step><octave>4</octave></pitch>)"
+        R"(<duration>2</duration><voice>1</voice><type>eighth</type></note>)"
+        R"(<note dynamics="-5"><pitch><step>B</step><octave>4</octave></pitch>)"
+        R"(<duration>2</duration><voice>1</voice><type>eighth</type></note>)"
+        R"(<note dynamics="NaN"><pitch><step>C</step><octave>5</octave></pitch>)"
+        R"(<duration>2</duration><voice>1</voice><type>eighth</type></note>)"
+        R"(<note dynamics="1e308"><pitch><step>D</step><octave>5</octave></pitch>)"
+        R"(<duration>2</duration><voice>1</voice><type>eighth</type></note>)"
+        R"(</measure><measure number="2">)"
+        R"(<note dynamics="bad"><pitch><step>E</step><octave>5</octave></pitch>)"
+        R"(<duration>2</duration><voice>1</voice><type>eighth</type></note>)"
+        R"(<note dynamics="88.89px"><pitch><step>F</step><octave>5</octave></pitch>)"
+        R"(<duration>2</duration><voice>1</voice><type>eighth</type></note>)"
+        R"(<note dynamics=""><pitch><step>G</step><octave>5</octave></pitch>)"
+        R"(<duration>2</duration><voice>1</voice><type>eighth</type></note>)"
+        // A note split into tied pieces without <type> keeps its velocity on every piece.
+        R"(<note dynamics="100"><pitch><step>A</step><octave>5</octave></pitch>)"
+        R"(<duration>5</duration><voice>1</voice></note>)"));
+
+    CHECK(result.warnings.empty());
+    const auto& bar1 = voiceOf(result.song, 0, 0, 0).beats;
+    REQUIRE(bar1.size() == 7);
+    REQUIRE(bar1[0].graces.size() == 1);
+    CHECK(bar1[0].graces[0].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 100});
+    REQUIRE(bar1[0].notes.size() == 2);
+    CHECK(bar1[0].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 80});
+    CHECK(bar1[0].notes[1].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 127});
+    CHECK(bar1[1].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 127});
+    CHECK(bar1[2].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 1});
+    CHECK(bar1[3].notes[0].effects.velocity == NoteVelocity{});
+    CHECK(bar1[4].notes[0].effects.velocity == NoteVelocity{});
+    CHECK(bar1[5].notes[0].effects.velocity == NoteVelocity{});
+    CHECK(bar1[6].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 127});
+
+    const auto& bar2 = voiceOf(result.song, 0, 0, 1).beats;
+    REQUIRE(bar2.size() == 7);
+    CHECK(bar2[0].notes[0].effects.velocity == NoteVelocity{});
+    CHECK(bar2[1].notes[0].effects.velocity == NoteVelocity{});
+    CHECK(bar2[2].notes[0].effects.velocity == NoteVelocity{});
+    const NoteVelocity v90{.mode = VelocityMode::Value, .value = 90};
+    CHECK(bar2[3].notes[0].effects.velocity == v90);
+    CHECK(bar2[4].notes[0].effects.tiedFromPrevious);
+    CHECK(bar2[4].notes[0].effects.velocity == v90);
+
+    // A TAB copy's per-note dynamics merges onto the standard note when standard lacks one.
+    const ImportResult tabMerged = parse(
+        R"(<score-partwise version="4.0"><part-list>)"
+        R"(<score-part id="P1"><part-name>Guitar</part-name></score-part>)"
+        R"(</part-list><part id="P1"><measure number="1"><attributes>)"
+        R"(<divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time>)"
+        R"(<staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef>)"
+        R"(<clef number="2"><sign>TAB</sign><line>5</line></clef>)"
+        R"(<staff-details number="2"><staff-lines>6</staff-lines>)"
+        R"(<staff-tuning line="1"><tuning-step>E</tuning-step><tuning-octave>2</tuning-octave></staff-tuning>)"
+        R"(<staff-tuning line="2"><tuning-step>A</tuning-step><tuning-octave>2</tuning-octave></staff-tuning>)"
+        R"(<staff-tuning line="3"><tuning-step>D</tuning-step><tuning-octave>3</tuning-octave></staff-tuning>)"
+        R"(<staff-tuning line="4"><tuning-step>G</tuning-step><tuning-octave>3</tuning-octave></staff-tuning>)"
+        R"(<staff-tuning line="5"><tuning-step>B</tuning-step><tuning-octave>3</tuning-octave></staff-tuning>)"
+        R"(<staff-tuning line="6"><tuning-step>E</tuning-step><tuning-octave>4</tuning-octave></staff-tuning>)"
+        R"(</staff-details></attributes>)"
+        R"(<note><pitch><step>E</step><octave>4</octave></pitch><duration>16</duration>)"
+        R"(<voice>1</voice><type>whole</type><staff>1</staff></note>)"
+        R"(<backup><duration>16</duration></backup>)"
+        R"(<note dynamics="111.11"><pitch><step>E</step><octave>4</octave></pitch><duration>16</duration>)"
+        R"(<voice>2</voice><type>whole</type><staff>2</staff><notations><technical>)"
+        R"(<string>1</string><fret>0</fret></technical></notations></note>)"
+        R"(</measure></part></score-partwise>)");
+    CHECK(tabMerged.warnings.empty());
+    CHECK(noteOf(tabMerged.song, 0, 0).effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 100});
+}

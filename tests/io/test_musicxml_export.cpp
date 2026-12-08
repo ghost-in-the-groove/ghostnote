@@ -1871,3 +1871,89 @@ TEST_CASE("MusicXML export: stored system and page breaks are named as left out"
         CHECK(warning.find("breaks") == std::string::npos);
     }
 }
+
+TEST_CASE("MusicXML export: per-note velocity writes dynamics only when custom and round-trips",
+          "[musicxml][export][velocity]") {
+    using namespace ghostnote::core;
+
+    // Default Dynamic mode emits no <note dynamics="..."> attribute.
+    Song plain;
+    plain.addTrack(Track::fromPreset(*findInstrumentPreset("piano")));
+    plain.appendMeasures(1);
+    plain.track(0).staff(0).measure(0).voices[0].beats = {
+        beatOf(Duration(NoteValue::Whole), {pitched(Pitch(Step::C, 0, 4), Dynamic::F)})};
+    const ExportResult plainXml = exportMusicXml(plain);
+    CHECK(plainXml.warnings.empty());
+    CHECK(plainXml.data.find("<note dynamics=") == std::string::npos);
+
+    // Value (including grace notes) and Offset (including accent/ghost and zero offset) write
+    // <note dynamics="..."> and import back with exact MIDI velocity 1..127.
+    Song song;
+    song.addTrack(Track::fromPreset(*findInstrumentPreset("flute")));
+    song.appendMeasures(1);
+    auto& voice0 = song.track(0).staff(0).measure(0).voices[0];
+    Note n0 = pitched(Pitch(Step::C, 0, 5), Dynamic::MF);
+    n0.effects.velocity = {.mode = VelocityMode::Value, .value = 127};
+    Note g0 = pitched(Pitch(Step::D, 0, 5), Dynamic::MF);
+    g0.effects.velocity = {.mode = VelocityMode::Value, .value = 1};
+    Beat b0 = beatOf(Duration(NoteValue::Quarter), {n0});
+    b0.graces = {Grace{.duration = Duration(NoteValue::Eighth), .notes = {g0}}};
+
+    Note n1 = pitched(Pitch(Step::E, 0, 5), Dynamic::MF);
+    n1.effects.accent = Accent::Accent;                                 // 80 + 16 = 96
+    n1.effects.velocity = {.mode = VelocityMode::Offset, .value = -10}; // -> 86
+
+    Note n2 = pitched(Pitch(Step::F, 0, 5), Dynamic::PPP);
+    n2.effects.ghost = true;                                          // clamp(16 - 32) = 1
+    n2.effects.velocity = {.mode = VelocityMode::Offset, .value = 5}; // -> 6
+
+    Note n3 = pitched(Pitch(Step::G, 0, 5), Dynamic::MF);
+    n3.effects.velocity = {.mode = VelocityMode::Offset, .value = 0}; // -> 80
+
+    voice0.beats = {b0, beatOf(Duration(NoteValue::Quarter), {n1}),
+                    beatOf(Duration(NoteValue::Quarter), {n2}),
+                    beatOf(Duration(NoteValue::Quarter), {n3})};
+
+    // Every MIDI velocity 1..127 round-trips without loss through integer percent dynamics.
+    Song allVels;
+    allVels.addTrack(Track::fromPreset(*findInstrumentPreset("flute")));
+    allVels.appendMeasures(16);
+    for (int v = 1; v <= 127; ++v) {
+        Note note = pitched(Pitch(Step::C, 0, 5), Dynamic::MF);
+        note.effects.velocity = {.mode = VelocityMode::Value, .value = static_cast<std::int8_t>(v)};
+        allVels.track(0)
+            .staff(0)
+            .measure(static_cast<std::size_t>((v - 1) / 8))
+            .voices[0]
+            .beats.push_back(beatOf(Duration(NoteValue::Eighth), {note}));
+    }
+    fillVoices(allVels);
+    const Song allVelsBack = roundTrip(allVels);
+    for (int v = 1; v <= 127; ++v) {
+        const std::size_t m = static_cast<std::size_t>((v - 1) / 8);
+        const std::size_t b = static_cast<std::size_t>((v - 1) % 8);
+        CHECK(
+            allVelsBack.track(0).staff(0).measure(m).voices[0].beats[b].notes[0].effects.velocity ==
+            NoteVelocity{.mode = VelocityMode::Value, .value = static_cast<std::int8_t>(v)});
+    }
+
+    const ExportResult exported = exportMusicXml(song);
+    CHECK(exported.warnings.empty());
+    CHECK(exported.data.find("<note dynamics=") != std::string::npos);
+
+    const ImportResult back = reimport(exported);
+    CHECK(back.warnings.empty());
+    const auto& back0 = back.song.track(0).staff(0).measure(0).voices[0].beats;
+    REQUIRE(back0.size() == 4);
+    REQUIRE(back0[0].graces.size() == 1);
+    CHECK(back0[0].graces[0].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 1});
+    CHECK(back0[0].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 127});
+    CHECK(back0[1].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 86});
+    CHECK(back0[2].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 6});
+    CHECK(back0[3].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 80});
+}

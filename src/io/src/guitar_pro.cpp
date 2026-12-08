@@ -625,6 +625,29 @@ std::optional<Dynamic> dynamicFor(std::string_view name) {
     return std::nullopt;
 }
 
+std::optional<std::int8_t> noteVelocityValue(std::string_view text) {
+    if (const auto whole = intOf(text)) {
+        if (*whole <= 0) {
+            return std::nullopt;
+        }
+        return static_cast<std::int8_t>(core::clampVelocity(*whole));
+    }
+    const std::string clean = trimmed(text);
+    if (clean.empty()) {
+        return std::nullopt;
+    }
+    char* end = nullptr;
+    const double value = std::strtod(clean.c_str(), &end);
+    if (end != clean.c_str() + clean.size() || !std::isfinite(value) || value <= 0.0) {
+        return std::nullopt;
+    }
+    const long rounded = std::lround(std::clamp(value, 0.0, 128.0));
+    if (rounded <= 0) {
+        return std::nullopt;
+    }
+    return static_cast<std::int8_t>(core::clampVelocity(static_cast<int>(rounded)));
+}
+
 /// GPIF pitches: a step, an accidental ("#", "b", "##", "bb" or nothing) and an
 /// octave counted from MIDI 0 (C0 is MIDI 0, so middle C is C5).
 std::optional<Pitch> pitchOf(pugi::xml_node pitch) {
@@ -935,6 +958,8 @@ struct NoteFields {
     pugi::xml_node string, fret, midi, concertPitch, slide, harmonicType, harmonicFret;
     pugi::xml_node trill, ornament, element, variation, leftFingering, rightFingering;
     pugi::xml_node tone, octave, accidental;
+    pugi::xml_node velocity{};
+    pugi::xml_node velocityProperty{};
     CurveNumbers bend;
     bool letRing = false, ghost = false;
     bool palmMuted = false, muted = false, hopoDestination = false, bended = false, tapped = false;
@@ -962,6 +987,8 @@ struct NoteFields {
                 rightFingering = child;
             } else if (name == "Accidental") {
                 accidental = child;
+            } else if (name == "Velocity") {
+                velocity = child;
             } else {
                 letRing = letRing || name == "LetRing";
                 ghost = ghost || name == "AntiAccent";
@@ -995,6 +1022,8 @@ private:
                 tone = node;
             } else if (name == "Octave") {
                 octave = node;
+            } else if (name == "Velocity") {
+                velocityProperty = node;
             } else if (!bend.read("Bend", name, node)) {
                 palmMuted = palmMuted || name == "PalmMuted";
                 muted = muted || name == "Muted";
@@ -1464,6 +1493,25 @@ private:
         effects.palmMute = fields.palmMuted;
         effects.deadNote = fields.muted;
         effects.legatoFromPrevious = fields.hopoDestination;
+        if (fields.velocity || fields.velocityProperty) {
+            std::optional<std::int8_t> velocity;
+            if (fields.velocity) {
+                velocity = noteVelocityValue(textOf(fields.velocity));
+            }
+            if (!velocity && fields.velocityProperty) {
+                for (const char* tag : {"Int", "Float"}) {
+                    if (const pugi::xml_node child = fields.velocityProperty.child(tag)) {
+                        velocity = noteVelocityValue(textOf(child));
+                        if (velocity) {
+                            break;
+                        }
+                    }
+                }
+            }
+            if (velocity) {
+                effects.velocity = {.mode = core::VelocityMode::Value, .value = *velocity};
+            }
+        }
         if (const pugi::xml_node slide = fields.slide) {
             const int flags = intOf(slide.child("Flags"), 0);
             if ((flags & 1) != 0) {

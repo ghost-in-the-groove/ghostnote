@@ -57,7 +57,11 @@
            {
             "pitch": "Bb2",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -68,7 +72,11 @@
            {
             "pitch": "F3",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -83,7 +91,11 @@
            {
             "pitch": "Eb3",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -98,7 +110,11 @@
            {
             "pitch": "Bb2",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -113,7 +129,11 @@
            {
             "pitch": "F2",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -407,7 +427,13 @@
           ],
           "notes": [
            {
-            "pitch": "Bb4"
+            "pitch": "Bb4",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 76
+             }
+            }
            }
           ]
          },
@@ -415,7 +441,13 @@
           "duration": "8*3:2",
           "notes": [
            {
-            "pitch": "C5"
+            "pitch": "C5",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 76
+             }
+            }
            }
           ]
          },
@@ -423,7 +455,13 @@
           "duration": "8*3:2",
           "notes": [
            {
-            "pitch": "D5"
+            "pitch": "D5",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 76
+             }
+            }
            }
           ]
          },
@@ -431,7 +469,13 @@
           "duration": "8*3:2",
           "notes": [
            {
-            "pitch": "Eb5"
+            "pitch": "Eb5",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 76
+             }
+            }
            }
           ]
          },
@@ -439,7 +483,13 @@
           "duration": "4",
           "notes": [
            {
-            "pitch": "F5"
+            "pitch": "F5",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 76
+             }
+            }
            }
           ]
          }
@@ -451,7 +501,13 @@
           "duration": "2.",
           "notes": [
            {
-            "pitch": "D5"
+            "pitch": "D5",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 76
+             }
+            }
            }
           ]
          }
@@ -463,7 +519,13 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "C5"
+            "pitch": "C5",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 76
+             }
+            }
            }
           ]
          },
@@ -471,7 +533,13 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "D5"
+            "pitch": "D5",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 76
+             }
+            }
            }
           ]
          },
@@ -479,7 +547,13 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "E5"
+            "pitch": "E5",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 76
+             }
+            }
            }
           ]
          },
@@ -487,7 +561,13 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "C5"
+            "pitch": "C5",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 76
+             }
+            }
            }
           ]
          },
@@ -495,7 +575,13 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "D5"
+            "pitch": "D5",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 76
+             }
+            }
            }
           ]
          },
@@ -503,7 +589,13 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "E5"
+            "pitch": "E5",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 76
+             }
+            }
            }
           ]
          }
@@ -515,7 +607,13 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "F5"
+            "pitch": "F5",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 76
+             }
+            }
            }
           ]
          },
@@ -523,7 +621,13 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "E5"
+            "pitch": "E5",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 76
+             }
+            }
            }
           ]
          },
@@ -531,7 +635,13 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "Eb5"
+            "pitch": "Eb5",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 76
+             }
+            }
            }
           ]
          },
@@ -539,7 +649,13 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "D5"
+            "pitch": "D5",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 76
+             }
+            }
            }
           ]
          },
@@ -547,7 +663,13 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "Db5"
+            "pitch": "Db5",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 76
+             }
+            }
            }
           ]
          },
@@ -555,7 +677,13 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "C5"
+            "pitch": "C5",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 76
+             }
+            }
            }
           ]
          }

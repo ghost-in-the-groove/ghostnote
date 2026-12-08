@@ -70,7 +70,11 @@
            {
             "pitch": "E4",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -81,7 +85,11 @@
            {
             "pitch": "G4",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -92,7 +100,11 @@
            {
             "pitch": "B4",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -103,7 +115,11 @@
            {
             "pitch": "G4",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -118,7 +134,11 @@
            {
             "pitch": "E4",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -129,7 +149,11 @@
            {
             "pitch": "G4",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -140,7 +164,11 @@
            {
             "pitch": "B4",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -151,7 +179,11 @@
            {
             "pitch": "G4",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -166,7 +198,11 @@
            {
             "pitch": "E4",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -177,7 +213,11 @@
            {
             "pitch": "G4",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -188,7 +228,11 @@
            {
             "pitch": "B4",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -199,7 +243,11 @@
            {
             "pitch": "G4",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -214,7 +262,11 @@
            {
             "pitch": "E4",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -225,7 +277,11 @@
            {
             "pitch": "G4",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -236,7 +292,11 @@
            {
             "pitch": "B4",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -247,7 +307,11 @@
            {
             "pitch": "G4",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -262,7 +326,11 @@
            {
             "pitch": "E4",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -273,7 +341,11 @@
            {
             "pitch": "G4",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -284,7 +356,11 @@
            {
             "pitch": "B4",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -295,7 +371,11 @@
            {
             "pitch": "G4",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             }
             }
            }
           ]
@@ -325,7 +405,11 @@
            {
             "pitch": "C2",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 100
+             }
             }
            }
           ]
@@ -339,40 +423,11 @@
            {
             "pitch": "C2",
             "effects": {
-             "dynamic": "f"
-            }
-           }
-          ]
-         },
-         {
-          "duration": "4"
-         }
-        ]
-       ],
-       [
-        [],
-        [
-         {
-          "duration": "4",
-          "notes": [
-           {
-            "pitch": "C2",
-            "effects": {
-             "dynamic": "f"
-            }
-           }
-          ]
-         },
-         {
-          "duration": "4"
-         },
-         {
-          "duration": "4",
-          "notes": [
-           {
-            "pitch": "C2",
-            "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 100
+             }
             }
            }
           ]
@@ -391,7 +446,11 @@
            {
             "pitch": "C2",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 100
+             }
             }
            }
           ]
@@ -405,40 +464,11 @@
            {
             "pitch": "C2",
             "effects": {
-             "dynamic": "f"
-            }
-           }
-          ]
-         },
-         {
-          "duration": "4"
-         }
-        ]
-       ],
-       [
-        [],
-        [
-         {
-          "duration": "4",
-          "notes": [
-           {
-            "pitch": "C2",
-            "effects": {
-             "dynamic": "f"
-            }
-           }
-          ]
-         },
-         {
-          "duration": "4"
-         },
-         {
-          "duration": "4",
-          "notes": [
-           {
-            "pitch": "C2",
-            "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 100
+             }
             }
            }
           ]
@@ -457,7 +487,11 @@
            {
             "pitch": "C2",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 100
+             }
             }
            }
           ]
@@ -471,7 +505,93 @@
            {
             "pitch": "C2",
             "effects": {
-             "dynamic": "f"
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 100
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "4"
+         }
+        ]
+       ],
+       [
+        [],
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C2",
+            "effects": {
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 100
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "4"
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C2",
+            "effects": {
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 100
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "4"
+         }
+        ]
+       ],
+       [
+        [],
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C2",
+            "effects": {
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 100
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "4"
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C2",
+            "effects": {
+             "dynamic": "f",
+             "velocity": {
+              "mode": "value",
+              "value": 100
+             }
             }
            }
           ]

@@ -5,6 +5,7 @@
 #include <ghostnote/core/layout_settings.hpp>
 #include <ghostnote/core/measure.hpp>
 #include <ghostnote/core/measure_layout.hpp>
+#include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/pitch.hpp>
 #include <ghostnote/core/shared_value.hpp>
@@ -187,6 +188,16 @@ public:
     /// Song::setMixChanges() sets them; they move with their measures.
     [[nodiscard]] const std::vector<MixChange>& mixChanges() const noexcept { return mixChanges_; }
 
+    /// The effects its sound goes through before its fader and pan (ADR-0340),
+    /// in order. Song::setEffects() sets them.
+    [[nodiscard]] const std::vector<Effect>& effects() const noexcept { return effects_; }
+
+    /// How much of it goes to the song's reverb and delay buses (ADR-0340).
+    [[nodiscard]] const TrackSends& sends() const noexcept { return sends_; }
+    /// Throws std::invalid_argument as checkSends() does; the track keeps its
+    /// sends then.
+    void setSends(const TrackSends& sends);
+
     [[nodiscard]] std::size_t staffCount() const noexcept { return staves_.size(); }
 
     /// Throws std::out_of_range for a missing staff.
@@ -209,6 +220,8 @@ private:
     TrackMix mix_;
     std::vector<MixChange> mixChanges_;
     MeasureLayouts layouts_;
+    std::vector<Effect> effects_;
+    TrackSends sends_;
 };
 
 /// Where a jump sends the music back to (ADR-0049).
@@ -521,6 +534,15 @@ public:
     /// its changes then.
     void setMixChanges(std::size_t index, std::vector<MixChange> changes);
 
+    /// The chain of effects at `place` (ADR-0340): a track's, or a bus's.
+    /// Throws std::out_of_range for a missing track.
+    [[nodiscard]] const std::vector<Effect>& effects(ChainPlace place) const;
+
+    /// Replaces the chain at `place`. Throws std::out_of_range for a missing
+    /// track and std::invalid_argument as checkEffects() does; the chain stays
+    /// as it was then.
+    void setEffects(ChainPlace place, std::vector<Effect> effects);
+
     /// Inserts `count` empty measures before measure `at` (at == measureCount()
     /// appends) in every staff. Their headers continue the measure before them
     /// (or the first measure when inserting at 0). Throws std::out_of_range when
@@ -630,9 +652,12 @@ public:
 private:
     friend class RemoveMeasures;
     friend class SetMixChanges;
+    friend class SetEffects;
 
     // Share validation with the setter; the edit gets the old list by swap.
     void swapMixChanges(std::size_t index, std::vector<MixChange>& changes);
+    void swapEffects(ChainPlace place, std::vector<Effect>& effects);
+    [[nodiscard]] std::vector<Effect>& chainAt(ChainPlace place);
 
     // The command supplies one slot per removed header, so those values can
     // move into history once there is nothing left to allocate.
@@ -648,6 +673,8 @@ private:
     MeasureLayouts layouts_; // used when staves of several tracks are shown
     LayoutSettings settings_;
     std::vector<NamedLoop> loops_;
+    // The reverb, delay and master chains, by Bus (ADR-0340).
+    std::array<std::vector<Effect>, 3> busEffects_;
 };
 
 /// The measure whose music measure `measure` of `staff`, a staff of `song`,

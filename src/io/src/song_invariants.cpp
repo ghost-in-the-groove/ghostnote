@@ -2,6 +2,7 @@
 #include "song_invariants.hpp"
 
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/io/open.hpp>
 
@@ -12,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -588,6 +590,15 @@ void checkLoops(Context& ctx, const Song& song) {
     ctx.scope = {};
 }
 
+// A chain of effects as a song may hold it (ADR-0340).
+void checkChain(const Context& ctx, std::span<const Effect> chain) {
+    try {
+        checkEffects(chain);
+    } catch (const std::invalid_argument& error) {
+        failMsg(ctx, error.what());
+    }
+}
+
 void checkTracks(Context& ctx, const Song& song) {
     std::array<const Measure*, 8> recentMeasures{};
     std::size_t recentCount = 0;
@@ -619,6 +630,12 @@ void checkTracks(Context& ctx, const Song& song) {
             failTrackHeader(ctx, track);
         }
         checkMixChanges(ctx, track, song);
+        checkChain(ctx, track.effects());
+        try {
+            checkSends(track.sends());
+        } catch (const std::invalid_argument& error) {
+            failMsg(ctx, error.what());
+        }
         checkLayouts(ctx, track.measureLayouts(), song.measureCount());
         if (track.staffCount() == 0) {
             failMsg(ctx, "has no staves");
@@ -720,6 +737,11 @@ void validateImportedSong(const core::Song& song, std::string_view format) {
     checkLayouts(ctx, song.measureLayouts(LayoutScope::song()), song.measureCount());
     ctx.scope = {};
     checkLoops(ctx, song);
+    for (const Bus bus : enumValues<Bus>()) {
+        ctx.scope = nameOf(bus);
+        checkChain(ctx, song.effects(ChainPlace::ofBus(bus)));
+    }
+    ctx.scope = {};
     checkHeaders(ctx, song);
     checkTracks(ctx, song);
 }

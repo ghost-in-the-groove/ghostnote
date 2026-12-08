@@ -141,3 +141,10 @@ base speaks one vocabulary. American terms follow MusicXML.
 | mezclador | mixer | `Mixer` | |
 | mezcla de pista | track mix | `TrackMix` | Volume (fader position 0..1), pan (-1..1), mute, solo; `Song::audible()` (ADR-0020) |
 | cambio de mezcla (automatización) | mix change | `MixChange`, `Track::mixChanges()` | The volume or pan of a track changing at a place in the song, at once or gradually to the next change; `TrackMix` holds before the first one (ADR-0191). Also its General MIDI program, at once: a sound change (ADR-0208) |
+| efecto (de mezcla) | mixing effect | `Effect`, `EffectKind` | What changes a track's or the mix's sound after it is played: a kind, its values by parameter and a bypass flag (ADR-0340). Not a note's technique (`NoteEffects`) |
+| utilidad | utility | `EffectKind::Utility` | The simplest effect: gain, polarity, mono and stereo width (ADR-0340) |
+| cadena de efectos | chain | `Song::effects(ChainPlace)`, `EffectChain` | The effects a track's sound goes through before its fader, or a bus's or the master's, in order; at most 16 (ADR-0340) |
+| bus (de envío) | bus | `Bus::Reverb`, `Bus::Delay` | Where every track sends part of itself, after its fader and pan, to go through one chain and come back into the mix at unity (ADR-0340) |
+| envío | send | `TrackSends` | How much of a track goes to the reverb or delay bus, 0 to 1; the gain is the level squared (ADR-0340) |
+| máster | master | `Bus::Master` | The chain on the whole mix, before the soft limiter; the metronome's clicks go past it (ADR-0340) |
+| anulado (efecto) | bypassed | `Effect::bypassed` | An effect kept in its chain that leaves the sound as it comes; flipped while playing, it crossfades over 64 frames (ADR-0340) |

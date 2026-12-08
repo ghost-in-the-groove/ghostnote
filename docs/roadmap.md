@@ -998,6 +998,11 @@ limits.
             working set recorded apart with the time to load, and the render
             the same before and after (the figures recorded so far are from a
             debug build and a made library)
+        - [ ] When SFZ loading, budgets or opcodes are next touched, unify
+              `SfzRegion` bounds, `SfzTarget` limits and
+              `SfzParseBudget`/`SfzBankBudget` (fixing `loadSfzBankBounded`
+              ignoring `budget.maxRegions`), and open `SfzRoot` once in
+              `SfzBank::open` (`docs/architecture-review.md`, candidate 34)
       - [ ] Playback on a real output device: the time from the first Play to
             the first sample out, the longest audio callback against its
             block's time, and the dropouts, idle and while editing, with the
@@ -1122,6 +1127,33 @@ limits.
       - [x] One track engine behind the player and the offline renderer, so
             that what is exported is what plays by construction (candidate 26,
             ADR-0287)
+    - [ ] The fifth pass of the architecture review, on device lifecycle,
+          structural commands, tab closing, SFZ bounds and cross-measure rules
+          (2026-12-07, candidates 31 to 37 of `docs/architecture-review.md`):
+          31, 32 and 33 done (PRs #504, #505, #507); 34 to 37 explored and
+          tied to the tasks that touch their areas
+      - [x] Output device lifecycle, worker serialization, disconnect detection
+            and queued test-tone intent held in `OutputDeviceSession` behind
+            `AudioController`, tested directly against a fake `OutputDevice`
+            (candidate 31, ADR-0304)
+      - [x] Reversible measure slice capture and restoration moved into
+            `Song::takeMeasures` / `Song::restoreMeasures` via opaque
+            `RemovedMeasures`, removing both `friend class RemoveMeasures`
+            declarations while preserving `std::bad_alloc` atomicity
+            (candidate 32, ADR-0299)
+      - [x] Deferred tab-close and quit coordination moved out of `Main.qml`
+            JavaScript into `DocumentSet`, with Catch2 tests for concurrent
+            saves and edit-during-save re-prompting (candidate 33, ADR-0298)
+      - [ ] Cache `MicrophoneInput::deviceDescription()` in `InputCallback`
+            (as `SystemAudio` does, ADR-0122) and add
+            `backend_juce/src/microphone_input.cpp` to
+            `ghostnote_source_warnings()`; extract a shared JUCE device helper
+            only when a third JUCE audio adapter arrives (candidate 36)
+      - [ ] When measure repeats or cross-barline ties are next touched, unify
+            barline-adjacent previous-beat lookup across `entry.cpp`,
+            `validation.cpp` and `performance.cpp` (resolving the current
+            `MeasureRepeat` tie divergence) and share tuning-aware repeat
+            expansion between `entry` and MusicXML export (candidate 35)
     - [x] Guitar Pro files opened with nothing lost: every symbol and datum a
           `.gp3` to `.gp` file holds compared with what Ghostnote holds after
           import (`ghostnote-cli import --json`), over the self-made corpus and a
@@ -1313,6 +1345,11 @@ section 6).
   - [ ] Each new reader (the play-along's decoders, Neural Amp Modeler
         captures, plugins' presets) with its limits in the budget and a fuzz
         target; a plugin scanned in a process of its own
+  - [ ] If a third bounded regular-file reader is added (such as
+        `SoundFont::open` non-blocking checks, play-along decoders or `.nam`
+        captures), deduplicate the Win32/POSIX bounded regular-file reader
+        currently copied in `archive.cpp` and `sfz_path.cpp`
+        (`docs/architecture-review.md`, candidate 37)
   - [ ] The chat: a song's text sent as the file's content, never as
         instructions; no permission widened by what a tool returns; an API
         key sent only over HTTPS or to the loopback

@@ -251,6 +251,7 @@ one that replaces them.
 | [0306](0306-reversible-measure-slice-in-song.md) | Reversible measure slice inside Song | Accepted |
 | [0340](0340-mixing-effects-chains-buses-and-the-master.md) | Mixing effects: chains, buses and the master | Accepted |
 | [0360](0360-every-reader-ends-in-one-finish.md) | Every reader ends in one finish | Accepted |
+| [0367](0367-optional-checks-run-for-what-they-check.md) | Optional checks run only for the files they check | Accepted |
 
 ## Template
 

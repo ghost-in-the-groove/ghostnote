@@ -42,7 +42,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
 
-      # A pull request that changes only documentation builds nothing (ADR-0282).
+      # The counts are ghostnote-cli's, so a pull request that changes nothing
+      # the CLI is built from or runs on builds nothing: documentation
+      # (ADR-0282), the app and its tests leave them as they were (ADR-0367).
       - name: What the pull request changes
         id: changes
         shell: bash
@@ -51,10 +53,10 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             changed=$(git diff --name-only HEAD^1 HEAD)
             echo "$changed"
-            docs='^(docs/|README\.md$|CONTRIBUTING\.md$|SECURITY\.md$|\.github/ISSUE_TEMPLATE/|\.github/pull_request_template\.md$)'
-            if [ -n "$changed" ] && ! grep -qvE "$docs" <<< "$changed"; then
+            cli='^(src/(core|audio|io|notation|update|cli)/|tests/((.*/)?CMakeLists\.txt$|audio/make_test_soundfont\.cpp$|audio/test_soundfont\.hpp$|cli/instruction_counts\.json$|corpus/)|cmake/|CMakeLists\.txt$|CMakePresets\.json$|vcpkg\.json$|scripts/(test_)?callgrind_costs\.py$|\.github/workflows/callgrind\.yml$|\.github/actions/)'
+            if [ -n "$changed" ] && ! grep -qE "$cli" <<< "$changed"; then
               build=false
-              echo "Only documentation changes: nothing to build." | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "Nothing the CLI is built from or runs on changes: nothing to count." | tee -a "$GITHUB_STEP_SUMMARY"
             fi
           fi
           echo "build=$build" >> "$GITHUB_OUTPUT"

@@ -176,7 +176,8 @@ A note's marks follow it after `/`, a beat's in brackets:
 | `hm=natural:12` | harmonic | `breath=comma` | breath |
 | `fi=1`..`fi=5`, `pl=p` | fingering | `chord="Am7":x02010@5` | chord and diagram |
 | `vel=95`, `vel=+15`, `vel=-20` | per-note velocity | `text="let ring"`, `lyrics="Hel"-;"Oh"_` | text, a syllable a verse |
-| `ff` | its dynamic | `room=0.5` | room before it |
+| `off=+120`, `plen=480` | played timing | `room=0.5` | room before it |
+| `ff` | its dynamic | | |
 
 `find` prints the beats that hold `--notes` (a pitch `E4`, a pitch in any
 octave `E`, a string and fret `6:3`, a drum's key `d38`) or `--technique` (a
@@ -628,6 +629,10 @@ dynamic in force at the caret.
 `velocity <1..127|+n|-n|dynamic>` sets a per-note velocity override (`1` to `127`) or
 offset (`+n` or `-n`, `-127` to `+127`) on the caret's notes and any notes tied to
 them, or `dynamic` to inherit written dynamics and accents again (ADR-0303).
+`timing start <+n|-n|0>`, `timing length <1..61440|written>`, and `timing written`
+set or reset per-note played start offsets (`-7680..+7680` ticks) and hand-set
+played lengths (`1..61440` ticks, or `written` to follow notation and
+articulations again) on the attack note of the caret's tied chain (ADR-0306).
 The output includes `"caret"` and `"input"`.
 
 `sequence`, `render-audio` and `play` play a song for practice (ADR-0024):
@@ -721,6 +726,9 @@ imitates the touch (ADR-0068, ADR-0070); it fails when no sample can be read.
 and final velocity; when a note carries a per-note velocity override or offset,
 `--json` adds `"velocityMode"` (`"offset"` or `"value"`) and `"velocityValue"`,
 and the text appends `(offset +15)` or `(value 110)` after the velocity.
+When a note carries a played timing override, `--json` adds `"startOffset"`
+and/or `"playedLength"`, and the text appends `(start +120)`, `(len 480)`, or
+`(start -120 len 480)`.
 `sequence --events` prints each event's `time`, `kind` (`on`, `off`,
 `legato`, `pitch`), `track` and `key`, then the `velocity` of an attack or
 release, the `cents` and `velocity` of a note joined to the key (a hammer-on

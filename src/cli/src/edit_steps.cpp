@@ -2069,6 +2069,72 @@ Entry velocityStep(const Song& song, const EditSession& session, const Step& ste
         NoteVelocity{.mode = VelocityMode::Value, .value = static_cast<std::int8_t>(value)});
 }
 
+// timing start <+n|-n|0> | timing length <1..61440|written> | timing written (ADR-0306)
+Entry timingStep(const Song& song, const EditSession& session, const Step& step) {
+    const std::string_view sub = step.word(1);
+    if (sub == "written") {
+        if (step.has(2)) {
+            throw StepSyntaxError("timing written takes no arguments");
+        }
+        return setNoteTiming(song, session.caret(), NoteTiming{});
+    }
+    if (sub == "start") {
+        const std::string_view word = step.word(2);
+        if (step.has(3)) {
+            throw StepSyntaxError(std::format("timing start: expected -{}..+{}, not {}",
+                                              NoteTiming::kMaxStartOffset,
+                                              NoteTiming::kMaxStartOffset, step.word(3)));
+        }
+        const bool hasSign = word.starts_with('+') || word.starts_with('-');
+        const std::string_view digits = hasSign ? word.substr(1) : word;
+        int mag = 0;
+        const auto* end = digits.data() + digits.size();
+        const auto [ptr, error] =
+            !digits.empty() && digits.front() >= '0' && digits.front() <= '9'
+                ? std::from_chars(digits.data(), end, mag)
+                : std::from_chars_result{digits.data(), std::errc::invalid_argument};
+        if (error != std::errc{} || ptr != end || mag > NoteTiming::kMaxStartOffset) {
+            throw StepSyntaxError(std::format("timing start: must be -{} to +{}, not {}",
+                                              NoteTiming::kMaxStartOffset,
+                                              NoteTiming::kMaxStartOffset, word));
+        }
+        NoteTiming timing = noteTimingAt(song, session.caret());
+        timing.startOffset = static_cast<std::int16_t>(word.starts_with('-') ? -mag : mag);
+        return setNoteTiming(song, session.caret(), timing);
+    }
+    if (sub == "length") {
+        const std::string_view word = step.word(2);
+        if (step.has(3)) {
+            throw StepSyntaxError(std::format("timing length: expected 1..{} or written, not {}",
+                                              NoteTiming::kMaxLength, step.word(3)));
+        }
+        NoteTiming timing = noteTimingAt(song, session.caret());
+        if (word == "written") {
+            timing.playedLength = 0;
+            return setNoteTiming(song, session.caret(), timing);
+        }
+        int value = 0;
+        const auto* end = word.data() + word.size();
+        const auto [ptr, error] =
+            !word.empty() && word.front() >= '0' && word.front() <= '9'
+                ? std::from_chars(word.data(), end, value)
+                : std::from_chars_result{word.data(), std::errc::invalid_argument};
+        if (error != std::errc{} || ptr != end) {
+            throw StepSyntaxError(std::format("timing length: 1..{} or written, not {}",
+                                              NoteTiming::kMaxLength, word),
+                                  wordsOf({"written"}));
+        }
+        if (value < 1 || value > NoteTiming::kMaxLength) {
+            throw StepSyntaxError(std::format("timing length: must be 1 to {}, not {}",
+                                              NoteTiming::kMaxLength, word));
+        }
+        timing.playedLength = static_cast<std::uint16_t>(value);
+        return setNoteTiming(song, session.caret(), timing);
+    }
+    throw StepSyntaxError(std::format("timing: expected start, length or written, not {}", sub),
+                          wordsOf({"start", "length", "written"}));
+}
+
 // ---- Steps that move through the undo history ---------------------------------
 
 void undoStep(Document& doc) {
@@ -2185,8 +2251,8 @@ constexpr std::array<SectionText, 9> kSectionTexts{{
               "elsewhere (C#4, Bb3), a drum's key on drums (d38); its grace notes before it "
               "({8,5:2}, {8,5:2,on} on the beat). A note's marks follow it after /: t h b=bend:200 "
               "b=0:0;60:200 sib sia ss sl sod sou v vw pm x g lr st sti ten ac mc, an ornament's "
-              "name, tr=2[:16] hm=natural[:12] fi=1..5 pl=p|i|m|a|c vel=1..127|+n|-n, a dynamic. A "
-              "beat's follow it "
+              "name, tr=2[:16] hm=natural[:12] fi=1..5 pl=p|i|m|a|c vel=1..127|+n|-n "
+              "off=+n|-n plen=1..61440, a dynamic. A beat's follow it "
               "in brackets, by commas: pick= strum= tremolo= whammy= bass= cresc dim fermata= slur "
               "ottava= pedal= breath= chord=\"Am7\"[:x02010[@5]] text=\"...\" "
               "lyrics=\"Hel\"-;\"Oh\"_ room=, their values as the steps take them. Example: "
@@ -2199,7 +2265,7 @@ constexpr std::array<SectionText, 9> kSectionTexts{{
 struct StepDeclaration {
     std::string_view verb;
     Section section = Section::None;
-    std::array<std::string_view, 2> forms{};
+    std::array<std::string_view, 3> forms{};
     std::variant<ReadsSong, ReadsRun, ReadsCaret, ChangesSession, ChangesHistory> run;
 };
 
@@ -2527,6 +2593,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Techniques,
      .forms = {"velocity <1..127|+n|-n|dynamic>"},
      .run = &velocityStep},
+    {.verb = "timing",
+     .section = Section::Techniques,
+     .forms = {"timing start <+n|-n|0>", "timing length <1..61440|written>", "timing written"},
+     .run = &timingStep},
     {.verb = "hairpin",
      .section = Section::Techniques,
      .forms = {"hairpin <crescendo|diminuendo|none>"},
@@ -2681,9 +2751,14 @@ constexpr auto kStepVerbs = allVerbs();
 
 // A step's forms as a hint says them: "sign <m> <...>... or sign <m> none".
 std::string formsOf(const StepDeclaration& step) {
-    std::string forms(step.forms[0]);
-    if (!step.forms[1].empty()) {
-        (forms += " or ") += step.forms[1];
+    std::string forms;
+    for (const std::string_view form : step.forms) {
+        if (!form.empty()) {
+            if (!forms.empty()) {
+                forms += " or ";
+            }
+            forms += form;
+        }
     }
     return forms;
 }

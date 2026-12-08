@@ -140,6 +140,12 @@ writes songs.
   model (`NoteVelocity`), core editing (`setNoteVelocity()`,
   `setRollNoteVelocity()`), audio sequencing, the `.ghost` native format, and
   `ghostnote-cli edit` (`velocity`) / `sequence --notes` (`ADR-0303`).
+- Per-note played start offsets (`-7680..+7680` ticks) and hand-set played
+  lengths (`1..61440` ticks, overriding `staccato`, `staccatissimo`, `tenuto`,
+  `breath`, and `letRing`) in the score model (`NoteTiming`), core editing
+  (`setNoteTiming()`, `setRollNoteTiming()`), audio sequencing, the `.ghost`
+  native format, compact notation (`off=`, `plen=`), and `ghostnote-cli edit`
+  (`timing`) / `sequence --notes` (`ADR-0306`).
 
 ### The app
 

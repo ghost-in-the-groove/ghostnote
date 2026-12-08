@@ -312,6 +312,7 @@ struct Articulation {
     const core::BeatEffects* beat = nullptr;
     std::size_t measure = 0; // where the note is written: a measure repeat's source (ADR-0211)
     core::NoteVelocity velocityOverride{};
+    core::NoteTiming timingOverride{};
 };
 
 // How long a note of written length `length` sounds: a quarter of it
@@ -338,6 +339,13 @@ Fraction heldLength(const Fraction& length, const Articulation& articulation) {
     const Fraction cut =
         articulation.beat->breath == core::Breath::Caesura ? Fraction(1, 8) : Fraction(1, 16);
     return std::max(held - cut, held / Fraction(2));
+}
+
+// Hand-set played length overrides staccato/staccatissimo/tenuto/breath/letRing.
+Fraction effectiveLength(const Fraction& length, const Articulation& articulation) {
+    return articulation.timingOverride.hasPlayedLength()
+               ? articulation.timingOverride.playedLengthWholes()
+               : heldLength(length, articulation);
 }
 
 // The place of `note` in the order a strum strikes its beat: a downstroke
@@ -501,13 +509,14 @@ Articulation articulationOf(const core::Song& song, const core::SoundingNote& so
                         .staccato = effects.staccato,
                         .staccatissimo = effects.staccatissimo,
                         .tenuto = effects.tenuto,
-                        .letRing = effects.letRing,
+                        .letRing = effects.letRing && !effects.timing.hasPlayedLength(),
                         .string = note.position ? note.position->string : 0,
                         .effects = &effects,
                         .beat = &beatEffects,
                         .measure =
                             core::repeatSource(song, track.staff(sounding.staff), sounding.measure),
-                        .velocityOverride = effects.velocity};
+                        .velocityOverride = effects.velocity,
+                        .timingOverride = effects.timing};
     if (effects.accent == core::Accent::Accent) {
         result.velocity += kDynamicStep;
     } else if (effects.accent == core::Accent::Marcato) {
@@ -747,17 +756,19 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                                std::min(sounding.size(), (block + 1) * kNotesPerBlock);
                            for (std::size_t i = block * kNotesPerBlock; i < last; ++i) {
                                const core::SoundingNote& note = sounding[i];
-                               articulations[i] = articulationOf(song, note);
-                               const Fraction offset = note.start - written[note.measure];
-                               const Fraction end =
-                                   offset + heldLength(note.length, articulations[i]);
-                               Timing& timing = timings[i];
-                               timing.start = secondsInto(note.measure, offset);
-                               timing.crosses = end > lengths[note.measure];
-                               if (timing.crosses) {
-                                   timing.endOffset = end;
-                               } else {
-                                   timing.end = secondsInto(note.measure, end);
+                               const Articulation& art = articulations[i] =
+                                   articulationOf(song, note);
+                               if (!art.timingOverride.isCustom()) [[likely]] {
+                                   const Fraction offset = note.start - written[note.measure];
+                                   const Fraction end = offset + heldLength(note.length, art);
+                                   Timing& timing = timings[i];
+                                   timing.start = secondsInto(note.measure, offset);
+                                   timing.crosses = end > lengths[note.measure];
+                                   if (timing.crosses) {
+                                       timing.endOffset = end;
+                                   } else {
+                                       timing.end = secondsInto(note.measure, end);
+                                   }
                                }
                            }
                        });
@@ -808,14 +819,46 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                               .beat = note.beat,
                               .grace = note.grace,
                               .note = note.note,
-                              .start = base + timing.start,
-                              .end = timing.crosses ? endAfter(k, timing.endOffset)
-                                                    : base + timing.end,
+                              .timingOverride = articulation.timingOverride,
                               .key = articulation.key,
                               .velocity = articulation.velocity,
                               .touch = articulation.touch,
                               .string = static_cast<std::int8_t>(articulation.string),
                               .velocityOverride = articulation.velocityOverride};
+            if (!articulation.timingOverride.isCustom()) [[likely]] {
+                attack.start = base + timing.start;
+                attack.end = timing.crosses ? endAfter(k, timing.endOffset) : base + timing.end;
+            } else {
+                const Fraction writtenOffset = note.start - written[m];
+                Fraction startInto =
+                    writtenOffset + articulation.timingOverride.startOffsetWholes();
+                std::size_t startMeasure = k;
+                while (startMeasure > 0 && startInto < Fraction(0)) {
+                    --startMeasure;
+                    startInto += lengths[measures_[startMeasure].measure];
+                }
+                while (startMeasure + 1 < measures_.size() &&
+                       startInto > lengths[measures_[startMeasure].measure]) {
+                    startInto -= lengths[measures_[startMeasure].measure];
+                    ++startMeasure;
+                }
+                if (startMeasure == 0 && startInto < Fraction(0)) {
+                    startInto = Fraction(0);
+                    attack.start = 0.0;
+                } else {
+                    attack.start = measures_[startMeasure].start +
+                                   secondsInto(measures_[startMeasure].measure, startInto);
+                }
+                const Fraction dur = effectiveLength(note.length, articulation);
+                attack.end = endAfter(startMeasure, startInto + dur);
+                if (attack.end < attack.start) {
+                    attack.end = attack.start;
+                }
+                if (articulation.timingOverride.hasStartOffset()) {
+                    reorder = true;
+                }
+                duration_ = std::max(duration_, attack.end);
+            }
             letRing = letRing || articulation.letRing;
             moves = moves || articulation.moves;
             // A strum delays each string, by at most half the note (ADR-0025).
@@ -829,7 +872,8 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
             // does the same, every other attack on its other note.
             std::int64_t repeats = 1;
             if (articulation.tremolo > Fraction(0)) {
-                const Fraction fits = heldLength(note.length, articulation) / articulation.tremolo;
+                const Fraction fits =
+                    effectiveLength(note.length, articulation) / articulation.tremolo;
                 repeats = std::max<std::int64_t>(1, (2 * fits.numerator() + fits.denominator()) /
                                                         (2 * fits.denominator()));
                 reorder = reorder || repeats > 1;
@@ -841,7 +885,7 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                 const auto quickNotes = static_cast<std::int64_t>(articulation.ornamentNotes);
                 repeats = quickNotes + 1;
                 const Fraction share =
-                    std::min(Fraction(1, 32) / heldLength(note.length, articulation),
+                    std::min(Fraction(1, 32) / effectiveLength(note.length, articulation),
                              Fraction(1, quickNotes + 1));
                 quick = (attack.end - attack.start) * share.toDouble();
                 reorder = true;

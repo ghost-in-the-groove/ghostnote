@@ -43,30 +43,7 @@ public:
 private:
     std::size_t at_;
     std::size_t count_;
-    std::vector<MeasureHeader> headers_;
-    // Track by track, staff by staff, shared as the song held them (ADR-0051).
-    std::vector<SharedValue<Measure>> measures_;
-    // The song's measure layouts, then each track's, as they were (ADR-0152).
-    std::vector<MeasureLayouts> layouts_;
-    // Each track's mix changes as they were (ADR-0191).
-    std::vector<std::vector<MixChange>> mixChanges_;
-    // Every effect's changes as they were (ADR-0342), the tracks' chains' in
-    // order then the buses': none when no effect had any.
-    std::vector<std::vector<EffectChange>> effectChanges_;
-    // Calls `visit(effect)` for every effect of `song`, in that order.
-    template <class Visit>
-    static void forEachEffect(Song& song, Visit&& visit);
-    // The named loops as they were (ADR-0197).
-    std::vector<NamedLoop> loops_;
-    // The measures after the gap that a tuning change moved onto, as they
-    // were (ADR-0201).
-    struct Carried {
-        std::size_t track = 0;
-        std::size_t staff = 0;
-        SharedValue<Measure> measure;
-        std::optional<Tuning> initial;
-    };
-    std::vector<Carried> carried_;
+    RemovedMeasures removed_;
 };
 
 /// Inserts a track before track `at` (see Song::insertTrack).

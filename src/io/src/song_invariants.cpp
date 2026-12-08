@@ -9,6 +9,7 @@
 #include "utf8.hpp"
 
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -44,6 +45,7 @@ static_assert(std::to_underlying(Ottava::None) == 0);
 static_assert(std::to_underlying(Pedal::None) == 0);
 static_assert(std::to_underlying(Breath::None) == 0);
 static_assert(std::to_underlying(VelocityMode::Dynamic) == 0);
+static_assert(sizeof(NoteTiming) == sizeof(std::uint32_t));
 
 struct Context {
     std::string_view format{};
@@ -161,6 +163,10 @@ template <typename Enum>
     if (!fx.velocity.isValid()) {
         failMsg(ctx, std::format("note velocity ({}, {}) out of range", nameOf(fx.velocity.mode),
                                  fx.velocity.value));
+    }
+    if (!fx.timing.isValid()) {
+        failMsg(ctx, std::format("note timing ({}, {}) out of range", fx.timing.startOffset,
+                                 fx.timing.playedLength));
     }
     failMsg(ctx, "has an unknown enum value");
 }
@@ -321,7 +327,7 @@ void checkNonDefaultNoteEffects(const Context& ctx, const NoteEffects& fx) {
         static_cast<unsigned>(!validEnum(fx.fingering, Finger::Little)) |
         static_cast<unsigned>(!validEnum(fx.pluck, Finger::Little)) |
         static_cast<unsigned>(!validEnum(fx.dynamic, Dynamic::FFF)) |
-        static_cast<unsigned>(!fx.velocity.isValid());
+        static_cast<unsigned>(!fx.velocity.isValid()) | static_cast<unsigned>(!fx.timing.isValid());
     if (bad != 0U) {
         failNoteEffects(ctx, fx);
     }
@@ -378,7 +384,7 @@ inline void checkNote(const Context& ctx, const Note& note, int strings) {
                               std::to_underlying(NoteValue::ThirtySecond)) |
         static_cast<unsigned>(std::to_underlying(fx.dynamic) ^ std::to_underlying(Dynamic::MF)) |
         static_cast<unsigned>(std::to_underlying(fx.velocity.mode)) |
-        static_cast<unsigned>(fx.velocity.value);
+        static_cast<unsigned>(fx.velocity.value) | std::bit_cast<std::uint32_t>(fx.timing);
     if (nonDefault != 0U) {
         checkNonDefaultNoteEffects(ctx, fx);
     }

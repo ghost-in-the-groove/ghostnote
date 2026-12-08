@@ -315,6 +315,13 @@ std::vector<Edit> edits() {
              }
              return setNoteVelocity(song, c, velocity);
          }},
+        {"setNoteTiming", Kind::Keeps,
+         [](const Song& song, const Caret& c, R& rng) {
+             NoteTiming timing;
+             timing.startOffset = static_cast<std::int16_t>(static_cast<int>(pick(rng, 481)) - 240);
+             timing.playedLength = static_cast<std::uint16_t>(pick(rng, 960));
+             return setNoteTiming(song, c, timing);
+         }},
         {"setChordSymbol", Kind::Keeps,
          [](const Song& song, const Caret& c, R& rng) {
              constexpr std::array<std::string_view, 3> kNames{"Am7", "G", ""};

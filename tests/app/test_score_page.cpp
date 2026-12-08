@@ -73,3 +73,47 @@ TEST_CASE("Score page: a size changing during its first paint waits for it to se
     CHECK(ScorePage::keptCount() == kept + 1);
     CHECK(ScorePage::paintingCount() == 0);
 }
+
+TEST_CASE(
+    "Score page: activeVoice skips repaint on single-voice pages and repaints polyphonic ones",
+    "[app][voices]") {
+    ScoreDocument document;
+    document.newSong(QStringLiteral("electric-guitar"));
+    REQUIRE(settle([&] { return !document.busy() && document.pageCount() > 0; }));
+    document.typeDigit(5);
+    REQUIRE(settle([&] { return !document.busy(); }));
+
+    QQuickWindow window;
+    ScorePage page(window.contentItem());
+    page.setDocument(&document);
+    page.setIndex(0);
+    page.setActiveVoice(1);
+    page.setSize(QSizeF(500.0, 707.5));
+    REQUIRE(settle([&] { return page.painted() && ScorePage::paintingCount() == 0; }));
+
+    // Single-voice page: toggling between full ink (0) and its sole voice (1)
+    // keeps the cached texture without repainting.
+    const int keptBefore = ScorePage::keptCount();
+    const int paintsBefore = ScorePage::paintCount();
+    page.setActiveVoice(0);
+    CHECK(ScorePage::paintingCount() == 0);
+    CHECK(ScorePage::keptCount() == keptBefore + 1);
+    CHECK(ScorePage::paintCount() == paintsBefore);
+    page.setActiveVoice(1);
+    CHECK(ScorePage::paintingCount() == 0);
+    CHECK(ScorePage::keptCount() == keptBefore + 2);
+    CHECK(ScorePage::paintCount() == paintsBefore);
+
+    // Switching to another voice dims voice 1 -> repaints; in a polyphonic
+    // measure, switching between voices repaints too.
+    document.setCaretVoice(2);
+    document.moveCaret(ghostnote::app::ScoreDocument::CaretMove::StringDown);
+    document.typeDigit(3);
+    REQUIRE(settle([&] { return !document.busy() && ScorePage::paintingCount() == 0; }));
+    page.setActiveVoice(1);
+    REQUIRE(settle([&] { return ScorePage::paintingCount() == 0; }));
+    const int paintsMulti = ScorePage::paintCount();
+    page.setActiveVoice(2);
+    REQUIRE(settle([&] { return ScorePage::paintingCount() == 0; }));
+    CHECK(ScorePage::paintCount() > paintsMulti);
+}

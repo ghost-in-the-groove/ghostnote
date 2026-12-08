@@ -102,6 +102,15 @@ void ScorePage::setStaff(const QColor& staff) {
     repaint();
 }
 
+void ScorePage::setActiveVoice(int voice) {
+    if (voice == colours_.activeVoice) {
+        return;
+    }
+    colours_.activeVoice = voice;
+    emit coloursChanged();
+    repaint();
+}
+
 void ScorePage::setIndex(int index) {
     if (index == index_) {
         return;
@@ -193,11 +202,18 @@ void ScorePage::repaint() {
     const double side = std::max(page->width, page->bottom - page->top) * scale * ratio;
     const double pixels = page->width * (page->bottom - page->top) * scale * scale * ratio * ratio;
     scale *= std::min({1.0, kMaxSide / side, std::sqrt(kMaxPixels / pixels)});
+    ScoreColours effective = colours_;
+    if (effective.activeVoice >= 1 && effective.activeVoice <= 4) {
+        const std::uint8_t activeBit = static_cast<std::uint8_t>(1U << (effective.activeVoice - 1));
+        if ((page->voiceMask & ~activeBit) == 0) {
+            effective.activeVoice = 0;
+        }
+    }
     // The texture already shows this page or band at this size: an edit
     // elsewhere in the song hands back the same page (ADR-0244) and its bands,
     // or one laid out again the same, which costs a comparison here, not a
     // paint; so does a band that only moved down the page.
-    if (shown_ && scale == shownScale_ && ratio == shownRatio_ && colours_ == shownColours_ &&
+    if (shown_ && scale == shownScale_ && ratio == shownRatio_ && effective == shownColours_ &&
         (page == shown_ || *page == *shown_)) {
         shown_ = std::move(page); // lets the previous layout go
         ++kept;
@@ -206,11 +222,11 @@ void ScorePage::repaint() {
     shown_ = page;
     shownScale_ = scale;
     shownRatio_ = ratio;
-    shownColours_ = colours_;
+    shownColours_ = effective;
     ++painting_;
     ++painting;
     whenDone(
-        QtConcurrent::run([page = std::move(page), scale, ratio, colours = colours_] {
+        QtConcurrent::run([page = std::move(page), scale, ratio, colours = effective] {
             return ScoreDocument::painter().render(*page, scale, ratio, colours);
         }),
         this,

@@ -517,8 +517,19 @@ void copyItems(DisplayList& to, const DisplayList& from, const ItemRange& range)
     forEachItemList([&](auto member) {
         const auto& items = from.*member;
         auto& into = to.*member;
-        into.insert(into.end(), items.begin() + static_cast<std::ptrdiff_t>(range.first.at(i)),
-                    items.begin() + static_cast<std::ptrdiff_t>(range.last.at(i)));
+        const auto first = items.begin() + static_cast<std::ptrdiff_t>(range.first.at(i));
+        const auto last = items.begin() + static_cast<std::ptrdiff_t>(range.last.at(i));
+        into.insert(into.end(), first, last);
+        if (from.voiceMask != 0) {
+            if constexpr (requires { items.front().voice; }) {
+                for (auto it = first; it != last; ++it) {
+                    if (it->voice >= 1 && it->voice <= 4) {
+                        to.voiceMask =
+                            static_cast<std::uint8_t>(to.voiceMask | (1U << (it->voice - 1)));
+                    }
+                }
+            }
+        }
         ++i;
     });
 }

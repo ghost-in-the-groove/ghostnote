@@ -58,6 +58,8 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     byStep("edit.fillWithRests", "fill-rests <track> <first> [last]"),
     byStep("edit.chooseFrets", "fretting [measures <m> <n>] [tracks <t>...]", "fretting"),
     inWindow("edit.measureIssues", "view", "find --issues"),
+    byStep("edit.swapVoices12", "swap-voices 1 2"),
+    byStep("edit.clearVoice", "clear-voice"),
     byStep("edit.measure",
            "time <m> <N/D>, key <m> <key>, tempo-from <m> <bpm|none>, "
            "tempo-gradual <m> <on|off>, feel <m> <feel>, repeat <m> [start] [end <times>], "
@@ -89,6 +91,7 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     inWindow("view.noteEffects", "view"),
     inWindow("view.songAndTracks", "view"),
     inWindow("view.allTracks", "view"),
+    inWindow("view.dimInactiveVoices", "view"),
     inWindow("view.tuner", "view", "listen"),
     inWindow("view.tracks", "view"),
     inWindow("view.pianoRoll", "view", "sequence --notes"),

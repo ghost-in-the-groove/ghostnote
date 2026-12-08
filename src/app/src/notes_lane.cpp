@@ -829,6 +829,7 @@ NotesLaneGeometry notesLaneGeometry(const audio::Sequence& sequence, const core:
                             .toX = bar.x,
                             .toY = static_cast<float>(rowCenterY),
                             .track = note.track,
+                            .voice = note.voice,
                             .atCaret = bar.atCaret,
                             .selected = bar.selected,
                         });

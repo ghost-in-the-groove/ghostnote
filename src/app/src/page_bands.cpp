@@ -177,6 +177,10 @@ void deal(const std::vector<Item>& items, std::vector<Item> DisplayList::* membe
         auto region = std::ranges::upper_bound(regions, extent.top, {}, &Region::bottom);
         for (; region != regions.end() && region->top < extent.bottom; ++region) {
             (region->list.*member).push_back(item);
+            if (item.voice >= 1 && item.voice <= 4) {
+                region->list.voiceMask =
+                    static_cast<std::uint8_t>(region->list.voiceMask | (1U << (item.voice - 1)));
+            }
             region->ink.top = std::min(region->ink.top, extent.top);
             region->ink.bottom = std::max(region->ink.bottom, extent.bottom);
         }

@@ -34,6 +34,9 @@ struct ScoreColours {
     /// set. On a dark page they are dimmer than the notes and the fret
     /// numbers they carry (ADR-0174).
     QColor staff{};
+    /// When 1..4, items owned by another voice (1..4) are painted in a softer
+    /// opaque ink; 0 paints every voice in full ink.
+    int activeVoice = 0;
     friend bool operator==(const ScoreColours&, const ScoreColours&) = default;
 };
 

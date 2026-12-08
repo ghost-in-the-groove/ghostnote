@@ -23,6 +23,7 @@ Rectangle {
     /// The speed of the sequence `cursorSeconds` counts in.
     property real cursorSpeed: 1
     property bool playing: false
+    property bool dimInactiveVoices: true
     /// The time the panel shows (ADR-0265): its view, its marks, its cursor
     /// and every move of them.
     readonly property TimeAxis axis: timeAxis
@@ -1246,6 +1247,7 @@ Rectangle {
                                     axis: timeAxis
                                     document: root.document
                                     folded: root.notesFolded
+                                    dimInactiveVoices: root.dimInactiveVoices
                                     playedMode: root.lanes ? root.lanes.playedMode : false
                                     trackHues: Theme.trackHues
                                     surface: Theme.surface

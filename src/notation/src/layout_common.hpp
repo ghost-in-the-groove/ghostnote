@@ -735,14 +735,52 @@ public:
     void clearItems();
 
 protected:
+    /// Tags emitted notation items with `voice` (1..4) for the lifetime of the scope.
+    class ScopedVoice {
+    public:
+        ScopedVoice(StaffWriter& writer, std::uint8_t voice) noexcept
+            : writer_(writer), previous_(writer.voice_) {
+            writer_.voice_ = voice;
+        }
+        ~ScopedVoice() { writer_.voice_ = previous_; }
+        ScopedVoice(const ScopedVoice&) = delete;
+        ScopedVoice& operator=(const ScopedVoice&) = delete;
+
+    private:
+        StaffWriter& writer_;
+        std::uint8_t previous_;
+    };
+
+    void markVoice(std::uint8_t voice) noexcept {
+        if (voice >= 1 && voice <= 4) {
+            list_.voiceMask = static_cast<std::uint8_t>(list_.voiceMask | (1U << (voice - 1)));
+        }
+    }
+
+    [[nodiscard]] std::uint8_t currentVoice() const noexcept { return voice_; }
+
     /// Draws what waits for the end of the line ending at `width` (technique
     /// lanes, ties into the next line).
     virtual void close(double /*width*/) {}
 
     // Inline: layout draws tens of thousands of glyphs and lines.
     void glyph(Glyph which, double x, double y, Role role, double scale = 1.0) {
-        list_.glyphs.push_back(GlyphItem{
-            .glyph = which, .origin = {x, y}, .role = role, .measure = measure_, .scale = scale});
+        list_.glyphs.push_back(GlyphItem{.glyph = which,
+                                         .origin = {x, y},
+                                         .role = role,
+                                         .voice = voice_,
+                                         .measure = measure_,
+                                         .scale = scale});
+        markVoice(voice_);
+    }
+
+    void beam(Point left, Point right, double thickness) {
+        list_.beams.push_back(BeamItem{.left = left,
+                                       .right = right,
+                                       .thickness = thickness,
+                                       .voice = voice_,
+                                       .measure = measure_});
+        markVoice(voice_);
     }
 
     /// Draws `which` with the left of its box at `x`; returns the right of the box.
@@ -775,8 +813,10 @@ protected:
                                        .to = to,
                                        .thickness = thickness,
                                        .role = role,
+                                       .voice = voice_,
                                        .measure = measure_,
                                        .dash = dash});
+        markVoice(voice_);
     }
 
     void text(std::string content, Point origin, double size, Role role,
@@ -849,6 +889,7 @@ private:
 
     double height_;
     std::size_t lines_;
+    std::uint8_t voice_ = 0;
     std::optional<HalfRepeat> halfRepeat_;
 };
 

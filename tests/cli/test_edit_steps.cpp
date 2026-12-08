@@ -399,10 +399,20 @@ TEST_CASE("Edit steps: each verb with no words after it fails or runs as it alwa
         {"rest", "rest: missing argument 3"},
         {"fill", "fill: missing argument 2"},
     };
-    const std::set<std::string_view> run{
-        "unlock-breaks", "fretting",         "right",  "left",        "up",          "down",
-        "next-measure",  "previous-measure", "delete", "delete-beat", "insert-rest", "undo",
-        "save"};
+    const std::set<std::string_view> run{"unlock-breaks",
+                                         "fretting",
+                                         "right",
+                                         "left",
+                                         "up",
+                                         "down",
+                                         "next-measure",
+                                         "previous-measure",
+                                         "clear-voice",
+                                         "delete",
+                                         "delete-beat",
+                                         "insert-rest",
+                                         "undo",
+                                         "save"};
     const std::map<std::string_view, std::string_view> rejected{
         {"drum", "refused: needs-drums"},
         {"redo", "Document: nothing to redo"},
@@ -411,7 +421,7 @@ TEST_CASE("Edit steps: each verb with no words after it fails or runs as it alwa
     for (const std::string_view form : stepForms()) {
         verbs.insert(form.substr(0, form.find(' ')));
     }
-    CHECK(verbs.size() == 109);
+    CHECK(verbs.size() == 112);
     for (const std::string_view verb : verbs) {
         CAPTURE(verb);
         Run song = runSteps({"add-track electric-guitar", "append-measures 2", "caret 0 0 0"});

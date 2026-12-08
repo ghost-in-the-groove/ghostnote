@@ -86,6 +86,7 @@ struct GlyphItem {
     Glyph glyph{};
     Point origin;
     Role role{};
+    std::uint8_t voice = 0; ///< 1..4 for voice-owned notation, 0 when shared
     SymbolNumber symbol = 0;
     std::size_t measure = 0; ///< index of the measure it belongs to in the song
     double scale = 1.0;      ///< of the glyph's size: 1 at the staff's size
@@ -99,6 +100,7 @@ struct LineItem {
     Point to;
     double thickness = 0.0;
     Role role{};
+    std::uint8_t voice = 0; ///< 1..4 for voice-owned notation, 0 when shared
     SymbolNumber symbol = 0;
     std::size_t measure = 0;
     double dash = 0.0;
@@ -111,6 +113,7 @@ struct BeamItem {
     Point left;
     Point right;
     double thickness = 0.0;
+    std::uint8_t voice = 0; ///< 1..4 for voice-owned notation, 0 when shared
     std::size_t measure = 0;
     friend bool operator==(const BeamItem&, const BeamItem&) = default;
 };
@@ -133,6 +136,7 @@ struct TextItem {
     TextFace face = TextFace::Regular;
     bool knockout = false;
     Role role{};
+    std::uint8_t voice = 0; ///< 1..4 for voice-owned notation, 0 when shared
     SymbolNumber symbol = 0;
     std::size_t measure = 0;
     friend bool operator==(const TextItem&, const TextItem&) = default;
@@ -149,6 +153,7 @@ struct CurveItem {
     double thickness = 0.0;
     double endThickness = 0.0;
     Role role{};
+    std::uint8_t voice = 0; ///< 1..4 for voice-owned notation, 0 when shared
     std::size_t measure = 0;
     friend bool operator==(const CurveItem&, const CurveItem&) = default;
 };
@@ -157,6 +162,7 @@ struct CurveItem {
 struct PolygonItem {
     std::vector<Point> points;
     Role role{};
+    std::uint8_t voice = 0; ///< 1..4 for voice-owned notation, 0 when shared
     std::size_t measure = 0;
     friend bool operator==(const PolygonItem&, const PolygonItem&) = default;
 };
@@ -230,9 +236,10 @@ struct SystemBox {
 /// spaces and y grows downwards. In a single system the top line of the first
 /// staff is at y = 0; on a page (0, 0) is the page's top-left corner.
 struct DisplayList {
-    double width = 0.0;  ///< from x = 0 to the end of the last barline, or of the page
-    double top = 0.0;    ///< highest ink, negative above the first staff; 0 on a page
-    double bottom = 4.0; ///< lowest ink, or the bottom of the page
+    double width = 0.0;         ///< from x = 0 to the end of the last barline, or of the page
+    double top = 0.0;           ///< highest ink, negative above the first staff; 0 on a page
+    double bottom = 4.0;        ///< lowest ink, or the bottom of the page
+    std::uint8_t voiceMask = 0; ///< 4-bit mask of voices 1..4 present in this list
     std::vector<SystemBox> systems;
     std::vector<StaffBox> staves;
     std::vector<MeasureBox> measures;

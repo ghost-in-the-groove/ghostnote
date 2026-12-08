@@ -533,7 +533,10 @@ without strings), `capo` and `tuningChanges`, each `measure` and its
 
 Keyboard entry steps work at a caret, as the editor's keys do (ADR-0021):
 `caret <track> <m> <beat> [string]` places it in the first voice, `voice <1-4>`
-takes it to that voice of its measure (typing then goes there), `right`, `left`, `up`, `down`,
+takes it to that voice of its measure (typing then goes there),
+`swap-voices <1-4> <1-4>` exchanges two voices in the caret's measure,
+`move-voice <1-4> <1-4>` moves one voice's beats into another and clears the source,
+`clear-voice` empties the caret's current voice in its measure, `right`, `left`, `up`, `down`,
 `next-measure` and `previous-measure` move it, `fret <n>` types a fret on its
 string (adding a beat of the input duration on the free slot after the last
 beat of a short measure), `pitch <C|D|E|F|G|A|B>[octave] [add]` types a note name, without an

@@ -389,3 +389,43 @@ TEST_CASE("Score painter: a laid-out page keeps its ink inside the margins", "[a
         }
     }
 }
+
+TEST_CASE("Score painter: activeVoice dims other voices opaquely while keeping staff lines intact",
+          "[app][voices]") {
+    DisplayList list = blank(20.0, 0.0, 6.0);
+    list.voiceMask = 0b0011U;
+    list.lines.push_back(
+        LineItem{.from = {1.0, 3.0}, .to = {19.0, 3.0}, .thickness = 0.2, .role = Role::StaffLine});
+    list.beams.push_back(
+        BeamItem{.left = {2.0, 1.0}, .right = {6.0, 1.0}, .thickness = 0.6, .voice = 1});
+    list.beams.push_back(
+        BeamItem{.left = {10.0, 5.0}, .right = {14.0, 5.0}, .thickness = 0.6, .voice = 2});
+
+    ScoreColours colours;
+    colours.paper = Qt::white;
+    colours.ink = Qt::black;
+    colours.staff = QColor(120, 120, 120);
+    colours.activeVoice = 1;
+
+    constexpr double kScale = 10.0;
+    const QImage image = painter().render(list, kScale, 1.0, colours);
+    const auto pixelAt = [&](double x, double y) {
+        return image.pixel(static_cast<int>(x * kScale), static_cast<int>(y * kScale));
+    };
+
+    // Active voice (1) uses full ink.
+    const QRgb activePx = pixelAt(4.0, 1.0);
+    CHECK(qAlpha(activePx) == 255);
+    CHECK(qGray(activePx) == 0);
+
+    // Inactive voice (2) is dimmed softly toward paper and stays opaque.
+    const QRgb dimPx = pixelAt(12.0, 5.0);
+    CHECK(qAlpha(dimPx) == 255);
+    CHECK(qGray(dimPx) > 100);
+    CHECK(qGray(dimPx) < 220);
+
+    // Shared staff line (voice == 0) keeps colours.staff.
+    const QRgb staffPx = pixelAt(16.0, 3.0);
+    CHECK(qAlpha(staffPx) == 255);
+    CHECK(qGray(staffPx) == 120);
+}

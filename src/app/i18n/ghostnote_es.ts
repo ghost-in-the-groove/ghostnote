@@ -652,8 +652,36 @@
         <translation>Tresillo (%1); clic derecho para otros grupos irregulares (%2 a %3)</translation>
     </message>
     <message>
-        <source>Voice %1 (%2 to %3); a right click picks one</source>
-        <translation>Voz %1 (%2 a %3); clic derecho para elegir otra</translation>
+        <source>Swap voices 1 and 2</source>
+        <translation>Intercambiar voces 1 y 2</translation>
+    </message>
+    <message>
+        <source>Move voice %1 to</source>
+        <translation>Mover voz %1 a</translation>
+    </message>
+    <message>
+        <source>Voice 1</source>
+        <translation>Voz 1</translation>
+    </message>
+    <message>
+        <source>Voice 2</source>
+        <translation>Voz 2</translation>
+    </message>
+    <message>
+        <source>Voice 3</source>
+        <translation>Voz 3</translation>
+    </message>
+    <message>
+        <source>Voice 4</source>
+        <translation>Voz 4</translation>
+    </message>
+    <message>
+        <source>Clear voice %1</source>
+        <translation>Vaciar voz %1</translation>
+    </message>
+    <message>
+        <source>Dim inactive voices</source>
+        <translation>Atenuar voces inactivas</translation>
     </message>
     <message>
         <source>Notes by click: a click on a staff of notation puts a note there, with Shift it joins the chord</source>
@@ -714,6 +742,18 @@
     <message>
         <source>No tuplet</source>
         <translation>Sin grupo irregular</translation>
+    </message>
+    <message>
+        <source>Voice %1 (%2)</source>
+        <translation>Voz %1 (%2)</translation>
+    </message>
+    <message>
+        <source>Voice actions</source>
+        <translation>Acciones de voz</translation>
+    </message>
+    <message>
+        <source>Voice %1 (%2 to %3)</source>
+        <translation>Voz %1 (%2 a %3)</translation>
     </message>
     <message>
         <source>V%1</source>
@@ -1694,6 +1734,18 @@
         <translation>Compases que no cuadran…</translation>
     </message>
     <message>
+        <source>Voices</source>
+        <translation>Voces</translation>
+    </message>
+    <message>
+        <source>Swap voices 1 and 2</source>
+        <translation>Intercambiar voces 1 y 2</translation>
+    </message>
+    <message>
+        <source>Clear current voice</source>
+        <translation>Vaciar la voz actual</translation>
+    </message>
+    <message>
         <source>Measure…</source>
         <translation>Compás…</translation>
     </message>
@@ -1852,6 +1904,10 @@
     <message>
         <source>Tuner</source>
         <translation>Afinador</translation>
+    </message>
+    <message>
+        <source>Dim inactive voices</source>
+        <translation>Atenuar voces inactivas</translation>
     </message>
     <message>
         <source>Tracks</source>
@@ -2804,6 +2860,10 @@
     <message>
         <source>Score</source>
         <translation>Partitura</translation>
+    </message>
+    <message>
+        <source>V%1</source>
+        <translation>V%1</translation>
     </message>
     <message>
         <source>Chord symbol</source>

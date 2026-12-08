@@ -16,9 +16,15 @@ Item {
     /// Whether a click on a staff of notation puts a note (ADR-0200): the
     /// window's, lit on its tool.
     property bool notesByClick: false
+    /// When the window is narrow, collapse the 4-voice strip into one compact button.
+    property bool compactVoices: false
+    /// Whether inactive voices are dimmed on the score and piano roll.
+    property bool dimInactiveVoices: true
 
     /// The notes-by-click tool: on or off.
     signal notesByClickRequested
+    /// Toggle dimming of inactive voices from the voice menu.
+    signal dimInactiveVoicesToggled
     /// The measure button: the caret's measure, its signatures and length.
     signal measureRequested
     /// The chord button: the chord symbol of the caret's beat (ADR-0080).
@@ -308,46 +314,194 @@ Item {
                     }
                 }
 
-                // The voice typing goes into (Alt+1 to Alt+4): a click goes on to the
-                // next one, a right click picks one. Lit outside the first voice.
-                Tool {
-                    id: voiceTool
+                // Voices 1 to 4 (Alt+1 to Alt+4): direct strip in normal widths with
+                // occupied-voice dots, or a compact V<n> button in narrow windows, plus
+                // swap / move / clear / dim actions in `voiceMenu`.
+                Item {
+                    id: voiceControl
 
                     readonly property int voice: root.document.caretVoice
+                    readonly property int occupied: root.document.caretOccupiedVoices
+                    readonly property bool hasOccupiedInCurrent: (occupied & (1 << (voice - 1))) !== 0
 
-                    tip: qsTr("Voice %1 (%2 to %3); a right click picks one").arg(voice)
-                         .arg(KeyNames.native("Alt+1")).arg(KeyNames.native("Alt+4"))
-                    lit: voice > 1
-                    onClicked: root.document.setCaretVoice(voice % 4 + 1)
-                    onPressAndHold: voiceMenu.popup(voiceTool, 0, voiceTool.height + 6)
+                    anchors.verticalCenter: parent.verticalCenter
+                    implicitWidth: root.compactVoices ? voiceCompactBtn.implicitWidth : voiceStrip.width
+                    implicitHeight: Theme.toolSmall
 
-                    contentItem: Item {
-                        Label {
+                    Item {
+                        id: voiceStrip
+
+                        objectName: "voiceStrip"
+                        visible: !root.compactVoices
+                        height: Theme.toolSmall
+                        width: voiceStripRow.implicitWidth
+
+                        Row {
+                            id: voiceStripRow
+
                             anchors.centerIn: parent
-                            text: qsTr("V%1").arg(voiceTool.voice)
-                            textFormat: Text.PlainText
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            font.pixelSize: Theme.fontSmall
-                            font.weight: Font.DemiBold
-                            color: voiceTool.voice > 1 ? Theme.accentInk : root.ink
-                        }
-                        Icon {
-                            anchors.right: parent.right
-                            anchors.bottom: parent.bottom
-                            anchors.rightMargin: 2
-                            anchors.bottomMargin: 2
-                            width: 8
-                            height: 8
-                            lineWidth: 1.8
-                            path: Icons.chevronDown
-                            color: voiceTool.voice > 1 ? Theme.accentInk : Theme.inkSoft
+                            spacing: 1
+
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 1
+                                height: 16
+                                color: Theme.line
+                            }
+
+                            Item {
+                                width: 2
+                                height: 1
+                            }
+
+                            Repeater {
+                                model: 4
+
+                                delegate: AbstractButton {
+                                    required property int index
+
+                                    readonly property int voiceNum: index + 1
+                                    readonly property bool active: voiceControl.voice === voiceNum
+                                    readonly property bool occupied: (voiceControl.occupied & (1 << index)) !== 0
+                                    readonly property color hue: Theme.voiceHue(voiceNum, false)
+
+                                    objectName: "voiceBtn" + voiceNum
+                                    implicitWidth: 22
+                                    implicitHeight: Theme.toolSmall
+                                    padding: 0
+                                    focusPolicy: Qt.TabFocus
+                                    hoverEnabled: true
+                                    onClicked: root.document.setCaretVoice(voiceNum)
+
+                                    background: Rectangle {
+                                        radius: Theme.radiusSmall
+                                        color: parent.pressed ? Theme.pressed
+                                               : active ? Qt.alpha(hue, 0.22)
+                                               : parent.hovered ? Theme.hover : "transparent"
+                                        border.width: parent.visualFocus ? 2 : active ? 1 : 0
+                                        border.color: parent.visualFocus ? Theme.accentInk : Qt.alpha(hue, 0.65)
+                                    }
+
+                                    contentItem: Item {
+                                        Label {
+                                            anchors.centerIn: parent
+                                            anchors.verticalCenterOffset: occupied ? -2 : 0
+                                            text: voiceNum.toString()
+                                            textFormat: Text.PlainText
+                                            font.pixelSize: Theme.fontSmall
+                                            font.weight: active ? Font.Bold : Font.Medium
+                                            color: active ? hue : occupied ? root.ink : Theme.inkSoft
+                                        }
+
+                                        Rectangle {
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            anchors.bottom: parent.bottom
+                                            anchors.bottomMargin: 2
+                                            width: 4
+                                            height: 4
+                                            radius: 2
+                                            color: hue
+                                            visible: occupied
+                                        }
+                                    }
+
+                                    ToolTip.visible: hovered
+                                    ToolTip.delay: 500
+                                    ToolTip.text: qsTr("Voice %1 (%2)").arg(voiceNum)
+                                                  .arg(KeyNames.native("Alt+" + voiceNum))
+                                    Accessible.name: qsTr("Voice %1").arg(voiceNum)
+
+                                    TapHandler {
+                                        acceptedButtons: Qt.RightButton
+                                        onTapped: voiceMenu.popup(voiceStrip, 0,
+                                                                  voiceStrip.height + 6)
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 1
+                                height: 14
+                                color: Theme.line
+                            }
+
+                            AbstractButton {
+                                id: voiceActionsBtn
+
+                                objectName: "voiceActionsBtn"
+                                implicitWidth: 18
+                                implicitHeight: Theme.toolSmall
+                                padding: 0
+                                focusPolicy: Qt.TabFocus
+                                hoverEnabled: true
+                                onClicked: voiceMenu.popup(voiceStrip, 0, voiceStrip.height + 6)
+
+                                background: Rectangle {
+                                    radius: Theme.radiusSmall
+                                    color: parent.pressed ? Theme.pressed
+                                           : parent.hovered ? Theme.hover : "transparent"
+                                    border.width: parent.visualFocus ? 2 : 0
+                                    border.color: Theme.accentInk
+                                }
+
+                                contentItem: Icon {
+                                    anchors.centerIn: parent
+                                    width: 10
+                                    height: 10
+                                    lineWidth: 1.8
+                                    path: Icons.chevronDown
+                                    color: Theme.inkSoft
+                                }
+
+                                ToolTip.visible: hovered
+                                ToolTip.delay: 500
+                                ToolTip.text: qsTr("Voice actions")
+                                Accessible.name: qsTr("Voice actions")
+                            }
                         }
                     }
 
-                    TapHandler {
-                        acceptedButtons: Qt.RightButton
-                        onTapped: voiceMenu.popup(voiceTool, 0, voiceTool.height + 6)
+                    Tool {
+                        id: voiceCompactBtn
+
+                        readonly property color hue: Theme.voiceHue(voiceControl.voice, false)
+
+                        objectName: "voiceCompactBtn"
+                        visible: root.compactVoices
+                        implicitWidth: 34
+                        tip: qsTr("Voice %1 (%2 to %3)").arg(voiceControl.voice)
+                             .arg(KeyNames.native("Alt+1")).arg(KeyNames.native("Alt+4"))
+                        lit: voiceControl.voice > 1
+                        onClicked: voiceMenu.popup(voiceCompactBtn, 0, voiceCompactBtn.height + 6)
+
+                        contentItem: Item {
+                            Label {
+                                anchors.centerIn: parent
+                                anchors.horizontalCenterOffset: -3
+                                text: qsTr("V%1").arg(voiceControl.voice)
+                                textFormat: Text.PlainText
+                                font.pixelSize: Theme.fontSmall
+                                font.weight: Font.DemiBold
+                                color: voiceControl.voice > 1 ? voiceCompactBtn.hue : root.ink
+                            }
+                            Icon {
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                anchors.rightMargin: 2
+                                anchors.bottomMargin: 2
+                                width: 8
+                                height: 8
+                                lineWidth: 1.8
+                                path: Icons.chevronDown
+                                color: voiceControl.voice > 1 ? voiceCompactBtn.hue : Theme.inkSoft
+                            }
+                        }
+
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            onTapped: voiceMenu.popup(voiceCompactBtn, 0, voiceCompactBtn.height + 6)
+                        }
                     }
 
                     AppMenu {
@@ -364,6 +518,48 @@ Item {
                         }
                         VoiceItem {
                             voice: 4
+                        }
+                        AppMenuSeparator {}
+                        AppMenuItem {
+                            text: qsTr("Swap voices 1 and 2")
+                            enabled: (voiceControl.occupied & 3) !== 0
+                            onTriggered: root.document.swapVoices(1, 2)
+                        }
+                        AppMenu {
+                            title: qsTr("Move voice %1 to").arg(voiceControl.voice)
+                            enabled: voiceControl.hasOccupiedInCurrent
+
+                            AppMenuItem {
+                                text: qsTr("Voice 1")
+                                enabled: voiceControl.voice !== 1
+                                onTriggered: root.document.moveCaretVoiceTo(1)
+                            }
+                            AppMenuItem {
+                                text: qsTr("Voice 2")
+                                enabled: voiceControl.voice !== 2
+                                onTriggered: root.document.moveCaretVoiceTo(2)
+                            }
+                            AppMenuItem {
+                                text: qsTr("Voice 3")
+                                enabled: voiceControl.voice !== 3
+                                onTriggered: root.document.moveCaretVoiceTo(3)
+                            }
+                            AppMenuItem {
+                                text: qsTr("Voice 4")
+                                enabled: voiceControl.voice !== 4
+                                onTriggered: root.document.moveCaretVoiceTo(4)
+                            }
+                        }
+                        AppMenuItem {
+                            text: qsTr("Clear voice %1").arg(voiceControl.voice)
+                            enabled: voiceControl.hasOccupiedInCurrent
+                            onTriggered: root.document.clearCaretVoice()
+                        }
+                        AppMenuSeparator {}
+                        AppMenuItem {
+                            text: qsTr("Dim inactive voices")
+                            chosen: root.dimInactiveVoices
+                            onTriggered: root.dimInactiveVoicesToggled()
                         }
                     }
                 }

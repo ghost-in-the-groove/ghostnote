@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import os
 import tempfile
 import unittest
@@ -117,6 +119,59 @@ class LostHeaderDependencies(unittest.TestCase):
             self.assertEqual(ghostnote.cmake_build("release"), 0)
         self.assertEqual(calls, ["repair", "cmake --build --preset dev --target ghostnote ghostnote-cli",
                                  "repair", "cmake --build --preset release"])
+
+
+class ChangedTests(unittest.TestCase):
+    RUNS = {"usage.py": {"cli"}, "top.py": None}
+
+    def reached(self, *paths: str) -> set[str] | None:
+        return ghostnote.tests_for_changes(paths, self.RUNS)
+
+    def test_a_module_reaches_its_tests_and_those_of_the_modules_that_use_it(self) -> None:
+        self.assertEqual(self.reached("src/app/qml/Main.qml"), {"app"})
+        self.assertEqual(self.reached("src/cli/README.md"), {"cli"})
+        self.assertEqual(self.reached("src/notation/src/layout.cpp"), {"notation", "cli", "app"})
+        self.assertEqual(self.reached("src/io/src/gp.cpp", "src/update/src/check.cpp"),
+                         {"io", "notation", "update", "cli", "app", "fuzz"})
+
+    def test_core_and_anything_unknown_reach_every_test(self) -> None:
+        for path in ("src/core/src/song.cpp", "CMakeLists.txt", "vcpkg.json", "cmake/x.cmake",
+                     "tests/CMakeLists.txt", "tests/corpus/a.gp", "tools/nam-bench/main.cpp", "scripts/top.py"):
+            self.assertIsNone(self.reached("src/app/main.cpp", path), path)
+
+    def test_tests_folders_reach_their_own_tests(self) -> None:
+        self.assertEqual(self.reached("tests/core/test_song.cpp", "tests/fuzz/x.cpp"), {"core", "fuzz"})
+        self.assertEqual(self.reached("tests/snapshots/import/a.json", "scripts/usage.py"), {"cli"})
+
+    def test_docs_ci_and_the_runner_reach_no_test(self) -> None:
+        self.assertEqual(self.reached("docs/adr/README.md", "CHANGELOG.md", "LICENSE", ".github/workflows/ci.yml",
+                                      "scripts/ghostnote.py", "tests/bench/bench_core.cpp"), set())
+
+    def test_scripts_are_found_where_tests_run_them_outside_comments(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            tests = Path(temp)
+            (tests / "cli").mkdir()
+            (tests / "cli" / "CMakeLists.txt").write_text(
+                '# python scripts/ghostnote.py test\nCOMMAND "${PROJECT_SOURCE_DIR}/scripts/usage.py"\n'
+                '# "${PROJECT_SOURCE_DIR}/scripts/commented.py"\n', encoding="utf-8")
+            (tests / "CMakeLists.txt").write_text('COMMAND "${PROJECT_SOURCE_DIR}/scripts/top.py"\n', encoding="utf-8")
+            self.assertEqual(ghostnote.scripts_tests_run(tests), {"usage.py": {"cli"}, "top.py": None})
+
+    def check(self, regex: str | None) -> mock.MagicMock:
+        steps = ("cmd_format", "cmd_guard", "cmd_overlays", "cmd_scripts", "cmd_build", "build_benchmarks")
+        with contextlib.ExitStack() as stack:
+            for step in steps:
+                stack.enter_context(mock.patch(f"ghostnote.{step}", return_value=0))
+            stack.enter_context(mock.patch("ghostnote.changed_tests_regex", return_value=regex))
+            test = stack.enter_context(mock.patch("ghostnote.cmd_test", return_value=0))
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(ghostnote.cmd_check(argparse.Namespace(preset="dev", changed=True)), 0)
+        return test
+
+    def test_check_changed_runs_the_reached_tests_or_none(self) -> None:
+        self.assertEqual(self.check(r"^(app)\.").call_args.args[0].regex, r"^(app)\.")
+        self.assertIsNone(self.check(None).call_args.args[0].regex)
+        self.check("").assert_not_called()
 
 
 class SharedPackageLookup(unittest.TestCase):

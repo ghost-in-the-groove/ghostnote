@@ -39,7 +39,7 @@ import subprocess
 import sys
 import urllib.parse
 import urllib.request
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 
 import package_identity
@@ -1026,8 +1026,114 @@ def build_benchmarks(preset: str) -> int:
     return cmake_build(preset, "ghostnote_benchmarks")
 
 
+# `check --changed` runs only the tests a change can reach; CI runs them all on
+# three systems, and nothing merges into main without that. A module's tests
+# link the module and those it uses (tests/CMakeLists.txt), ghostnote-cli links
+# every module but the app, the app's tests the app's modules, and the fuzz
+# corpus tests io and audio. Every module uses core, so core reaches them all.
+_TESTS_REACHED = {
+    "audio": {"audio", "cli", "app", "fuzz"},
+    "io": {"io", "notation", "cli", "app", "fuzz"},
+    "notation": {"notation", "cli", "app"},
+    "update": {"update", "cli", "app"},
+    "cli": {"cli"},
+    "app": {"app"},
+}
+_TEST_FOLDERS = {"core", "audio", "io", "notation", "update", "cli", "app", "fuzz"}
+# A script a test runs, in a test's CMake or case file outside a comment.
+_SCRIPT_A_TEST_RUNS = re.compile(r"/scripts/([\w.-]+\.py)")
+
+
+def scripts_tests_run(tests: Path) -> dict[str, set[str] | None]:
+    """The scripts under scripts/ that tests run, each with the tests that run
+    it: the prefixes of the test folder whose files name it, or None when the
+    top tests/CMakeLists.txt does."""
+    runs: dict[str, set[str] | None] = {}
+    for path in sorted(tests.rglob("*")):
+        if path.name != "CMakeLists.txt" and path.suffix not in (".cmake", ".toml"):
+            continue
+        folder = path.relative_to(tests).parts[0] if len(path.relative_to(tests).parts) > 1 else None
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.lstrip().startswith("#"):
+                continue
+            for name in _SCRIPT_A_TEST_RUNS.findall(line):
+                if folder not in _TEST_FOLDERS:
+                    runs[name] = None
+                elif name not in runs or runs[name] is not None:
+                    runs[name] = runs.get(name, set()) | {folder}
+    return runs
+
+
+def tests_for_changes(paths: Iterable[str], scripts_run: Mapping[str, set[str] | None]) -> set[str] | None:
+    """The test prefixes (`core`, `app`...) a change to `paths` can reach, or
+    None for every test. A path not known to be out of the tests' reach runs
+    them all."""
+    reached: set[str] = set()
+    for path in paths:
+        parts = path.replace("\\", "/").split("/")
+        top = parts[0]
+        if top in ("docs", ".github") or (len(parts) == 1 and (path.endswith(".md") or path == "LICENSE")):
+            continue
+        if top == "src" and len(parts) > 2 and parts[1] in _TESTS_REACHED:
+            reached |= _TESTS_REACHED[parts[1]]
+        elif top == "tests" and len(parts) > 2 and parts[1] in _TEST_FOLDERS:
+            reached.add(parts[1])
+        elif top == "tests" and len(parts) > 2 and parts[1] == "snapshots":
+            reached.add("cli")
+        elif top == "tests" and len(parts) > 2 and parts[1] == "bench":
+            continue  # the gate builds the benchmarks; CTest never runs them
+        elif top == "scripts" and len(parts) == 2:
+            if parts[1] in scripts_run:
+                if scripts_run[parts[1]] is None:
+                    return None
+                reached |= scripts_run[parts[1]]
+            # Any other script is tested by the gate's scripts step.
+        else:
+            return None
+    return reached
+
+
+def changed_paths(base: str = "origin/main") -> list[str] | None:
+    """The files that differ from where the branch left `base`, committed or
+    not, untracked ones included; None when git cannot tell."""
+    def git(*cmd: str) -> list[str] | None:
+        out = subprocess.run(["git", *cmd], cwd=ROOT, capture_output=True, text=True, check=False)
+        return out.stdout.splitlines() if out.returncode == 0 else None
+
+    fork = git("merge-base", "HEAD", base)
+    committed = git("diff", "--name-only", fork[0], "HEAD") if fork else None
+    uncommitted = git("status", "--porcelain", "--untracked-files=all")
+    if committed is None or uncommitted is None:
+        return None
+    # Porcelain lines are "XY path", or "XY old -> new" for a rename.
+    pending = [p for line in uncommitted for p in line[3:].split(" -> ")]
+    return sorted({p.strip('"') for p in committed + pending if p})
+
+
+def changed_tests_regex() -> str | None:
+    """The CTest regex `check --changed` runs: None for every test, "" for
+    none."""
+    paths = changed_paths()
+    if paths is None:
+        log("tests: all (git cannot tell what changed from origin/main)")
+        return None
+    reached = tests_for_changes(paths, scripts_tests_run(ROOT / "tests"))
+    if reached is None:
+        log("tests: all (the change can reach every test)")
+        return None
+    if not reached:
+        log("tests: none (no test reads what changed)")
+        return ""
+    log(f"tests: {', '.join(sorted(reached))} (CI runs them all)")
+    return r"^(" + "|".join(sorted(reached)) + r")\."
+
+
 def cmd_check(args: argparse.Namespace) -> int:
     ns = argparse.Namespace(check=True, preset=args.preset, regex=None, no_build=True)
+    run_tests = True
+    if getattr(args, "changed", False):
+        ns.regex = changed_tests_regex()
+        run_tests = ns.regex != ""
     return _gate([
         ("format", lambda: cmd_format(ns)),
         ("guard", lambda: cmd_guard(ns)),
@@ -1035,7 +1141,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         ("scripts", lambda: cmd_scripts(ns)),
         ("build", lambda: cmd_build(ns)),
         ("benchmarks", lambda: build_benchmarks(args.preset)),
-        ("test", lambda: cmd_test(ns)),
+        ("test", lambda: cmd_test(ns) if run_tests else 0),
     ])
 
 
@@ -1071,7 +1177,9 @@ def main() -> int:
     test = add("test", cmd_test, "build, then run CTest")
     test.add_argument("-R", dest="regex", help="test name regex")
     test.add_argument("--no-build", action="store_true", help="run the existing binaries")
-    add("check", cmd_check, "fast gate: format check, guard, build, benchmarks built, tests")
+    check = add("check", cmd_check, "fast gate: format check, guard, build, benchmarks built, tests")
+    check.add_argument("--changed", action="store_true",
+                       help="run only the tests the branch's changes can reach (CI runs them all)")
     add("format", cmd_format, "clang-format C++ sources", preset=False).add_argument(
         "--check", action="store_true", help="only report differences")
     add("guard", cmd_guard, "verify module boundaries", preset=False)

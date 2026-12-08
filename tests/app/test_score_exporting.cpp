@@ -28,6 +28,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QIODevice>
+#include <QLocale>
 #include <QObject>
 #include <QStandardPaths>
 #include <QString>
@@ -479,10 +480,13 @@ TEST_CASE("exporting: audio in depth: measures, a file a track, without the mast
     QStringList sorted = stems;
     sorted.sort();
     CHECK(filesIn(folder) == sorted);
-    // The report names each file, then the gain.
+    // The report names each file, then the gain and the peak of the mix the
+    // stems add up to: the target, not the first stem's.
     CHECK(reports.count == 1);
     CHECK(reports.last.mid(0, stems.size()) == stems);
-    CHECK(reports.last.size() == stems.size() + 1);
+    REQUIRE(reports.last.size() == stems.size() + 1);
+    CHECK(reports.last.back().endsWith(
+        QStringLiteral("the peak at %1 dBFS.").arg(QLocale().toString(-3.0, 'f', 1))));
 
     audio::OfflineRenderer renderer(asked, sequence, {.sampleRate = 48000.0, .range = passage});
     std::vector<double> sum;

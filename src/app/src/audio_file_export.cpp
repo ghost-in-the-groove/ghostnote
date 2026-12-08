@@ -93,12 +93,14 @@ writeSongAudio(const core::Song& song, std::shared_ptr<const audio::SoundBank> b
         if (!exported) {
             return std::unexpected(exported.error());
         }
-        written.whole = *exported;
+        written.whole = exported->whole;
         if (written.whole) {
             for (const audio::ExportFile& file : files) {
                 written.files.push_back(file.path);
             }
-            written.rendered = files.front().rendered;
+            if (exported->mix) {
+                written.rendered = *exported->mix;
+            }
         }
     } catch (const std::exception& error) {
         return std::unexpected(std::string(error.what()));

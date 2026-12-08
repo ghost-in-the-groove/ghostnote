@@ -1661,6 +1661,19 @@ Loudness loudnessOf(int velocity, const StaffLoudness& staff, std::size_t m) {
     return result;
 }
 
+constexpr int notationVelocity(const Loudness& heard) noexcept {
+    int velocity = core::dynamicVelocity(heard.dynamic);
+    if (heard.accent == core::Accent::Accent) {
+        velocity += 16;
+    } else if (heard.accent == core::Accent::Marcato) {
+        velocity += 32;
+    }
+    if (heard.ghost) {
+        velocity -= 32;
+    }
+    return core::clampVelocity(velocity);
+}
+
 // Writes one voice's chords into the staff's measures, with rests between them
 // and ties where a chord is cut by a barline or a beat.
 // Writes a voice's chords into `staff`, each note on its string where it has
@@ -1738,6 +1751,11 @@ void writeVoice(const std::vector<Chord>& chords, std::size_t voiceIndex, bool p
                     if (!tied) { // a tied note only sustains
                         note.effects.accent = heard.accent;
                         note.effects.ghost = heard.ghost;
+                    }
+                    const int playedVelocity = core::clampVelocity(velocity);
+                    if (playedVelocity != notationVelocity(heard)) {
+                        note.effects.velocity = {.mode = core::VelocityMode::Value,
+                                                 .value = static_cast<std::int8_t>(playedVelocity)};
                     }
                     beat.notes.push_back(note);
                 }

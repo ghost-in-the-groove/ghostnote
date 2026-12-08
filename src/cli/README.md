@@ -170,8 +170,8 @@ A note's marks follow it after `/`, a beat's in brackets:
 | `tr=2:16` | trill | `pedal=down` | sustain pedal |
 | `hm=natural:12` | harmonic | `breath=comma` | breath |
 | `fi=1`..`fi=5`, `pl=p` | fingering | `chord="Am7":x02010@5` | chord and diagram |
-| `ff` | its dynamic | `text="let ring"`, `lyrics="Hel"-;"Oh"_` | text, a syllable a verse |
-| | | `room=0.5` | room before it |
+| `vel=95`, `vel=+15`, `vel=-20` | per-note velocity | `text="let ring"`, `lyrics="Hel"-;"Oh"_` | text, a syllable a verse |
+| `ff` | its dynamic | `room=0.5` | room before it |
 
 `find` prints the beats that hold `--notes` (a pitch `E4`, a pitch in any
 octave `E`, a string and fret `6:3`, a drum's key `d38`) or `--technique` (a

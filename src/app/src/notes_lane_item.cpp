@@ -3,12 +3,15 @@
 
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include "score_document.hpp"
 #include <QCursor>
+#include <QFocusEvent>
 #include <QFontMetricsF>
 #include <QHoverEvent>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -35,6 +38,76 @@ std::atomic<int> pitchHeaderPaints{0};
 
 constexpr double kMinRowHeight = 6.0;
 constexpr double kDefaultFontHeightPad = 2.0;
+constexpr double kDragThresholdPx = 3.0;
+
+core::Fraction writtenOffsetOfBar(const core::Song& song, const NoteBar& bar) noexcept {
+    if (bar.track >= song.trackCount() || bar.voice >= core::Measure::kMaxVoices) {
+        return {};
+    }
+    const core::Track& tr = song.track(bar.track);
+    if (bar.staff >= tr.staffCount()) {
+        return {};
+    }
+    const core::Staff& st = tr.staff(bar.staff);
+    if (bar.sourceMeasure >= st.measureCount()) {
+        return {};
+    }
+    const core::Voice& vo = st.measure(bar.sourceMeasure).voices[bar.voice];
+    return bar.beat < vo.beats.size() ? vo.startOf(bar.beat) : core::Fraction{};
+}
+
+core::Fraction songWrittenPos(const core::Song& song, std::size_t measure,
+                              const core::Fraction& offset) noexcept {
+    core::Fraction total;
+    const std::size_t limit = std::min(measure, song.measureCount());
+    for (std::size_t m = 0; m < limit; ++m) {
+        total += song.measureHeader(m).timeSignature.measureLength();
+    }
+    return total + offset;
+}
+
+double xForSourceMeasureOffset(const audio::Sequence& sequence, const core::Song& song,
+                               const TimeWindow& window, std::size_t sourceMeasure,
+                               const core::Fraction& offset,
+                               std::size_t preferredPlayedMeasure) noexcept {
+    const std::span<const audio::PlayedMeasure> played = sequence.measures();
+    const double speed = sequence.speed();
+    if (played.empty() || !(speed > 0.0) || sourceMeasure >= song.measureCount()) {
+        return 0.0;
+    }
+    const core::Fraction measLen = song.measureHeader(sourceMeasure).timeSignature.measureLength();
+    const double share =
+        measLen > core::Fraction{} ? std::clamp((offset / measLen).toDouble(), 0.0, 1.0) : 0.0;
+    for (const audio::PlayedMeasure& pm : played) {
+        if (pm.measure == preferredPlayedMeasure) {
+            const double sec = pm.start + share * (pm.end - pm.start);
+            return window.x(sec * speed);
+        }
+    }
+    for (const audio::PlayedMeasure& pm : played) {
+        if (pm.measure == sourceMeasure) {
+            const double sec = pm.start + share * (pm.end - pm.start);
+            return window.x(sec * speed);
+        }
+    }
+    return 0.0;
+}
+
+int resolvedCaretString(const core::Song& song, const NoteBar& bar) noexcept {
+    int stringArg = static_cast<int>(bar.string);
+    if (stringArg <= 0) {
+        stringArg = 1;
+        if (bar.track < song.trackCount() &&
+            song.track(bar.track).instrument().kind == core::InstrumentKind::Percussion) {
+            const auto pieces = core::drumPieces();
+            const auto found = std::ranges::find(pieces, bar.key, &core::DrumPiece::key);
+            if (found != pieces.end()) {
+                stringArg = static_cast<int>(found - pieces.begin()) + 1;
+            }
+        }
+    }
+    return stringArg;
+}
 
 QFont fittedFont(QFont base, double rowHeight) {
     const int maxPx = std::max(8, static_cast<int>(std::floor(rowHeight - kDefaultFontHeightPad)));
@@ -111,7 +184,7 @@ void drawLegatoBarBorder(QPainter* painter, const QRectF& rect, qreal radius, co
 NotesLaneView::NotesLaneView(QQuickItem* parent) : QQuickPaintedItem(parent) {
     setAntialiasing(true);
     setClip(true);
-    setAcceptedMouseButtons(Qt::LeftButton);
+    setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton);
     setAcceptHoverEvents(true);
 }
 
@@ -468,9 +541,11 @@ void NotesLaneView::ensureGeometry() {
     }
     // Keep all rows in un-scrolled content coordinates so vertical scrolling
     // only translates by `-scrollY_` at paint time without recomputing `pitchLine()`.
-    geometry_ = notesLaneGeometry(
-        *seq, *document_->song(), static_cast<std::size_t>(currentTrack()), document_->caret(),
-        selection, rows_, timeWindow(), rowHeight_, 0.0, contentHeight(), maxNoteDur_);
+    const NotesLaneDrag* activeDrag = (drag_.pressed && drag_.moved) ? &drag_.preview : nullptr;
+    geometry_ =
+        notesLaneGeometry(*seq, *document_->song(), static_cast<std::size_t>(currentTrack()),
+                          document_->caret(), selection, rows_, timeWindow(), rowHeight_, 0.0,
+                          contentHeight(), maxNoteDur_, document_->rollSelection(), activeDrag);
 }
 
 void NotesLaneView::clampScrollY() {
@@ -511,21 +586,309 @@ void NotesLaneView::scrollVerticalBy(double deltaY) {
 }
 
 void NotesLaneView::updateHover() {
+    if (drag_.pressed && drag_.moved) {
+        setCursor(drag_.zone == NoteBarHitZone::RightEdge ? Qt::SizeHorCursor
+                                                          : Qt::ClosedHandCursor);
+        return;
+    }
     if (!hovering_) {
         return;
     }
     ensureGeometry();
-    const std::optional<std::size_t> hit =
-        hitNoteBar(geometry_.bars, hoverPos_.x(), hoverPos_.y(), rowHeight_, scrollY_);
-    if (hit != hoveredIndex_) {
-        hoveredIndex_ = hit;
+    const std::optional<std::pair<std::size_t, NoteBarHitZone>> hit =
+        hitNoteBarZone(geometry_.bars, hoverPos_.x(), hoverPos_.y(), rowHeight_, scrollY_);
+    const std::optional<std::size_t> idx = hit ? std::optional{hit->first} : std::nullopt;
+    if (idx != hoveredIndex_) {
+        hoveredIndex_ = idx;
         update();
     }
-    if (hit) {
-        setCursor(Qt::PointingHandCursor);
-    } else {
+    if (!hit) {
         unsetCursor();
+    } else if (geometry_.bars[hit->first].ghost) {
+        setCursor(Qt::PointingHandCursor);
+    } else if (hit->second == NoteBarHitZone::RightEdge) {
+        setCursor(Qt::SizeHorCursor);
+    } else {
+        setCursor(Qt::OpenHandCursor);
     }
+}
+
+void NotesLaneView::cancelDrag() {
+    const bool hadDrag = drag_.pressed || drag_.moved;
+    if (drag_.pressed) {
+        setKeepMouseGrab(false);
+    }
+    drag_ = DragState{};
+    if (hadDrag) {
+        invalidateGeometry();
+        if (isVisible()) {
+            update();
+        }
+        updateHover();
+    }
+}
+
+core::Fraction NotesLaneView::currentGridStep() const noexcept {
+    if (!hasSongAndSequence()) {
+        return core::Fraction(1, 4);
+    }
+    const core::Song& song = *document_->song();
+    std::size_t m = document_->caret().measure;
+    if (!document_->rollSelection().empty()) {
+        m = document_->rollSelection().front().measure;
+    }
+    if (m >= song.measureCount()) {
+        m = 0;
+    }
+    if (document_->caretTrack() >= 0 &&
+        static_cast<std::size_t>(document_->caretTrack()) < song.trackCount()) {
+        const auto ct = static_cast<std::size_t>(document_->caretTrack());
+        const std::size_t st = document_->caret().staff;
+        if (st < song.track(ct).staffCount() && m < song.track(ct).staff(st).measureCount()) {
+            m = core::repeatSource(song, song.track(ct).staff(st), m);
+        }
+    }
+    const core::Fraction step = notesLaneSnapStep(*axis_->sequence(), song, m, timeWindow());
+    return step > core::Fraction{} ? step : core::Fraction(1, 4);
+}
+
+void NotesLaneView::ensureFocusedRowVisible() {
+    if (!hasSongAndSequence() || rows_.empty() || !(rowHeight_ > 0.0) || !(height() > 0.0)) {
+        return;
+    }
+    const std::optional<int> key = caretFocusKey();
+    if (!key) {
+        return;
+    }
+    for (std::size_t r = 0; r < rows_.size(); ++r) {
+        if (rows_[r].key == *key) {
+            const double top = static_cast<double>(r) * rowHeight_;
+            const double bottom = top + rowHeight_;
+            if (top < scrollY_) {
+                setScrollY(top);
+            } else if (bottom > scrollY_ + height()) {
+                setScrollY(bottom - height());
+            }
+            break;
+        }
+    }
+}
+
+void NotesLaneView::updateDragPreview(const QPointF& pos) {
+    if (!hasSongAndSequence() || rows_.empty()) {
+        return;
+    }
+    const audio::Sequence& seq = *axis_->sequence();
+    const core::Song& song = *document_->song();
+    const TimeWindow win = timeWindow();
+    const auto track = static_cast<std::size_t>(currentTrack());
+    const std::size_t staff = document_->caret().staff;
+
+    drag_.preview.kind = drag_.zone == NoteBarHitZone::RightEdge ? NotesLaneDragKind::Resize
+                                                                 : NotesLaneDragKind::Move;
+    drag_.preview.anchor = drag_.anchorRef;
+    std::vector<core::RollNoteRef> targets = document_->rollSelection();
+    if (targets.empty() || std::ranges::find(targets, drag_.anchorRef) == targets.end()) {
+        targets = {drag_.anchorRef};
+    }
+    drag_.preview.targets = std::move(targets);
+
+    if (drag_.zone == NoteBarHitZone::Body) {
+        const double desiredLeftX = pos.x() - drag_.grabOffsetX;
+        const double probeX = std::clamp(desiredLeftX, 0.0, std::max(0.0, win.width - 1.0));
+        const double worldY =
+            std::clamp(pos.y() + scrollY_, 0.0, std::max(0.0, contentHeight() - 1.0));
+        const double viewProbeY = std::clamp(worldY - scrollY_, 0.0, std::max(0.0, height() - 1.0));
+        std::optional<NotesLanePlace> place = notesLaneCellAt(
+            seq, song, rows_, win, rowHeight_, scrollY_, probeX, viewProbeY, track, staff);
+        if (place) {
+            const core::Fraction measLen =
+                song.measureHeader(place->measure).timeSignature.measureLength();
+            const std::span<const audio::PlayedMeasure> played = seq.measures();
+            double measPixels = 0.0;
+            for (const audio::PlayedMeasure& pm : played) {
+                if (pm.measure == place->measure) {
+                    measPixels = (pm.end - pm.start) * seq.speed() * win.pixelsPerSecond;
+                    break;
+                }
+            }
+            const double stepPx =
+                measLen > core::Fraction{} ? measPixels * (place->step / measLen).toDouble() : 0.0;
+            const double snappedX =
+                std::clamp(desiredLeftX + stepPx * 0.5, 0.0, std::max(0.0, win.width - 1.0));
+            if (const auto refined = notesLaneCellAt(seq, song, rows_, win, rowHeight_, scrollY_,
+                                                     snappedX, viewProbeY, track, staff)) {
+                place = refined;
+            }
+        }
+        const int targetRow = std::clamp(static_cast<int>(std::floor(worldY / rowHeight_)), 0,
+                                         static_cast<int>(rows_.size()) - 1);
+        drag_.targetPlace = place;
+        if (place) {
+            drag_.targetPlace->key = rows_[static_cast<std::size_t>(targetRow)].key;
+            const double snappedBarX = xForSourceMeasureOffset(
+                seq, song, win, place->measure, place->offset, drag_.anchorBar.measure);
+            drag_.preview.x = snappedBarX;
+            drag_.preview.deltaX = snappedBarX - drag_.anchorOrigX;
+        } else {
+            drag_.preview.x = desiredLeftX;
+            drag_.preview.deltaX = desiredLeftX - drag_.anchorOrigX;
+        }
+        drag_.preview.row = targetRow;
+        drag_.preview.deltaRow = targetRow - drag_.anchorOrigRow;
+    } else {
+        const double desiredRightX =
+            std::max(drag_.anchorOrigX + static_cast<double>(kMinNoteBarWidth), pos.x());
+        const double probeY =
+            std::clamp((static_cast<double>(drag_.anchorOrigRow) + 0.5) * rowHeight_ - scrollY_,
+                       0.0, std::max(0.0, height() - 1.0));
+        const double probeX = std::clamp(desiredRightX, 0.0, std::max(0.0, win.width - 1.0));
+        const core::Fraction anchorOffset = writtenOffsetOfBar(song, drag_.anchorBar);
+        const core::Fraction anchorAbs =
+            songWrittenPos(song, drag_.anchorRef.measure, anchorOffset);
+
+        std::optional<NotesLanePlace> endPlace = notesLaneCellAt(
+            seq, song, rows_, win, rowHeight_, scrollY_, probeX, probeY, track, staff);
+        core::Fraction snapStep = currentGridStep();
+        if (endPlace) {
+            snapStep = endPlace->step;
+            const core::Fraction measLen =
+                song.measureHeader(endPlace->measure).timeSignature.measureLength();
+            const std::span<const audio::PlayedMeasure> played = seq.measures();
+            double measPixels = 0.0;
+            for (const audio::PlayedMeasure& pm : played) {
+                if (pm.measure == endPlace->measure) {
+                    measPixels = (pm.end - pm.start) * seq.speed() * win.pixelsPerSecond;
+                    break;
+                }
+            }
+            const double stepPx =
+                measLen > core::Fraction{} ? measPixels * (snapStep / measLen).toDouble() : 0.0;
+            const double snappedEndX =
+                std::clamp(desiredRightX + stepPx * 0.5, 0.0, std::max(0.0, win.width - 1.0));
+            if (const auto refined = notesLaneCellAt(seq, song, rows_, win, rowHeight_, scrollY_,
+                                                     snappedEndX, probeY, track, staff)) {
+                endPlace = refined;
+            }
+        }
+        core::Fraction endAbs = anchorAbs + snapStep;
+        if (endPlace) {
+            const core::Fraction cellStart =
+                songWrittenPos(song, endPlace->measure, endPlace->offset);
+            endAbs = std::max(anchorAbs + snapStep, cellStart);
+        } else if (!seq.measures().empty() &&
+                   win.seconds(desiredRightX) / seq.speed() >= seq.measures().back().end) {
+            endAbs = std::max(anchorAbs + snapStep,
+                              songWrittenPos(song, song.measureCount(), core::Fraction{}));
+        }
+        drag_.targetLength = std::max(core::Fraction(1, 64), endAbs - anchorAbs);
+        const std::size_t endMeasuresCount = song.measureCount();
+        double endPixel = desiredRightX;
+        if (endAbs < songWrittenPos(song, endMeasuresCount, core::Fraction{})) {
+            core::Fraction cursor{};
+            for (std::size_t m = 0; m < endMeasuresCount; ++m) {
+                const core::Fraction len = song.measureHeader(m).timeSignature.measureLength();
+                if (endAbs < cursor + len) {
+                    endPixel = xForSourceMeasureOffset(seq, song, win, m, endAbs - cursor, m);
+                    break;
+                }
+                cursor += len;
+            }
+        } else if (!seq.measures().empty()) {
+            endPixel = win.x(seq.measures().back().end * seq.speed());
+        }
+        drag_.preview.width =
+            std::max(static_cast<double>(kMinNoteBarWidth), endPixel - drag_.anchorOrigX);
+        drag_.preview.deltaWidth = drag_.preview.width - drag_.anchorOrigWidth;
+    }
+
+    invalidateGeometry();
+}
+
+void NotesLaneView::openContextAt(const QPointF& pos) {
+    if (!hasSongAndSequence()) {
+        return;
+    }
+    ensureGeometry();
+    const std::optional<std::pair<std::size_t, NoteBarHitZone>> hit =
+        hitNoteBarZone(geometry_.bars, pos.x(), pos.y(), rowHeight_, scrollY_);
+    if (hit && !geometry_.bars[hit->first].ghost && !geometry_.bars[hit->first].grace) {
+        const NoteBar& bar = geometry_.bars[hit->first];
+        const core::RollNoteRef ref = bar.ref();
+        const auto& sel = document_->rollSelection();
+        if (std::ranges::find(sel, ref) == sel.end()) {
+            document_->selectRollNote(static_cast<int>(bar.track), static_cast<int>(bar.staff),
+                                      static_cast<int>(bar.sourceMeasure),
+                                      static_cast<int>(bar.voice), static_cast<int>(bar.beat),
+                                      static_cast<int>(bar.noteIndex), false, false);
+        } else {
+            const core::Song& song = *document_->song();
+            auto guard = document_->preserveRollSelection();
+            document_->caretToNote(static_cast<int>(bar.track), static_cast<int>(bar.staff),
+                                   static_cast<int>(bar.sourceMeasure), static_cast<int>(bar.voice),
+                                   static_cast<int>(bar.beat), resolvedCaretString(song, bar));
+        }
+        contextPlace_.reset();
+        const core::Song& song = *document_->song();
+        const bool fretted = bar.track < song.trackCount() &&
+                             bar.staff < song.track(bar.track).staffCount() &&
+                             song.track(bar.track).staff(bar.staff).isFretted();
+        emit contextMenuRequested(pos.x(), pos.y(), true, fretted, false);
+        return;
+    }
+    contextPlace_ = notesLaneCellAt(
+        *axis_->sequence(), *document_->song(), rows_, timeWindow(), rowHeight_, scrollY_, pos.x(),
+        pos.y(), static_cast<std::size_t>(currentTrack()), document_->caret().staff);
+    emit contextMenuRequested(pos.x(), pos.y(), false, false, contextPlace_.has_value());
+}
+
+void NotesLaneView::addContextNote() {
+    if (!hasSongAndSequence() || !contextPlace_) {
+        return;
+    }
+    const NotesLanePlace place = *contextPlace_;
+    contextPlace_.reset();
+    document_->addRollNoteAt(
+        currentTrack(), static_cast<int>(document_->caret().staff), static_cast<int>(place.measure),
+        static_cast<int>(document_->caret().voice), static_cast<int>(place.offset.numerator()),
+        static_cast<int>(place.offset.denominator()), place.key);
+}
+
+void NotesLaneView::pasteAtContext() {
+    if (!hasSongAndSequence()) {
+        return;
+    }
+    if (contextPlace_) {
+        const NotesLanePlace place = *contextPlace_;
+        contextPlace_.reset();
+        document_->caretToNote(currentTrack(), static_cast<int>(document_->caret().staff),
+                               static_cast<int>(place.measure),
+                               static_cast<int>(document_->caret().voice), 0, 1);
+    }
+    document_->paste(false);
+}
+
+void NotesLaneView::moveSelectionByGrid(int steps) {
+    if (!hasSongAndSequence() || steps == 0) {
+        return;
+    }
+    const core::Fraction step = currentGridStep();
+    document_->moveRollSelectionTime(steps, static_cast<int>(step.numerator()),
+                                     static_cast<int>(step.denominator()));
+}
+
+void NotesLaneView::resizeSelectionByGrid(int steps) {
+    if (!hasSongAndSequence() || steps == 0) {
+        return;
+    }
+    const core::Fraction step = currentGridStep();
+    document_->resizeRollSelectionBy(steps, static_cast<int>(step.numerator()),
+                                     static_cast<int>(step.denominator()));
+}
+
+void NotesLaneView::focusOutEvent(QFocusEvent* event) {
+    cancelDrag();
+    QQuickPaintedItem::focusOutEvent(event);
 }
 
 void NotesLaneView::geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) {
@@ -552,6 +915,7 @@ void NotesLaneView::itemChange(ItemChange change, const ItemChangeData& value) {
             invalidateGeometry();
         } else {
             hovering_ = false;
+            cancelDrag();
             if (hoveredIndex_) {
                 hoveredIndex_.reset();
             }
@@ -583,34 +947,250 @@ void NotesLaneView::hoverLeaveEvent(QHoverEvent* /*event*/) {
 }
 
 void NotesLaneView::mousePressEvent(QMouseEvent* event) {
-    if (event->button() != Qt::LeftButton) {
+    if (!hasSongAndSequence()) {
         QQuickPaintedItem::mousePressEvent(event);
         return;
     }
     forceActiveFocus(Qt::MouseFocusReason);
+    if (event->button() == Qt::RightButton) {
+        cancelDrag();
+        openContextAt(event->position());
+        event->accept();
+        return;
+    }
+    if (event->button() != Qt::LeftButton) {
+        QQuickPaintedItem::mousePressEvent(event);
+        return;
+    }
     ensureGeometry();
-    if (const std::optional<std::size_t> hit = hitNoteBar(
-            geometry_.bars, event->position().x(), event->position().y(), rowHeight_, scrollY_);
-        hit && document_ != nullptr && document_->song()) {
-        const NoteBar& bar = geometry_.bars[*hit];
-        int stringArg = static_cast<int>(bar.string);
-        if (stringArg <= 0) {
-            stringArg = 1;
-            const core::Song& song = *document_->song();
-            if (bar.track < song.trackCount() &&
-                song.track(bar.track).instrument().kind == core::InstrumentKind::Percussion) {
-                const auto pieces = core::drumPieces();
-                const auto found = std::ranges::find(pieces, bar.key, &core::DrumPiece::key);
-                if (found != pieces.end()) {
-                    stringArg = static_cast<int>(found - pieces.begin()) + 1;
-                }
-            }
+    const std::optional<std::pair<std::size_t, NoteBarHitZone>> hit = hitNoteBarZone(
+        geometry_.bars, event->position().x(), event->position().y(), rowHeight_, scrollY_);
+    if (!hit) {
+        if (const std::optional<NotesLanePlace> place = notesLaneCellAt(
+                *axis_->sequence(), *document_->song(), rows_, timeWindow(), rowHeight_, scrollY_,
+                event->position().x(), event->position().y(),
+                static_cast<std::size_t>(currentTrack()), document_->caret().staff)) {
+            document_->addRollNoteAt(currentTrack(), static_cast<int>(document_->caret().staff),
+                                     static_cast<int>(place->measure),
+                                     static_cast<int>(document_->caret().voice),
+                                     static_cast<int>(place->offset.numerator()),
+                                     static_cast<int>(place->offset.denominator()), place->key);
+        } else {
+            document_->clearRollSelection();
         }
+        event->accept();
+        return;
+    }
+
+    const NoteBar bar = geometry_.bars[hit->first];
+    const core::Song& song = *document_->song();
+    if (bar.ghost || bar.grace) {
         document_->caretToNote(static_cast<int>(bar.track), static_cast<int>(bar.staff),
-                               static_cast<int>(bar.measure), static_cast<int>(bar.voice),
-                               static_cast<int>(bar.beat), stringArg);
+                               static_cast<int>(bar.sourceMeasure), static_cast<int>(bar.voice),
+                               static_cast<int>(bar.beat), resolvedCaretString(song, bar));
+        event->accept();
+        return;
+    }
+
+    const bool shift = (event->modifiers() & Qt::ShiftModifier) != 0;
+    const bool ctrl = (event->modifiers() & Qt::ControlModifier) != 0;
+    const core::RollNoteRef ref = bar.ref();
+    const auto& existing = document_->rollSelection();
+    const bool alreadySelected = std::ranges::find(existing, ref) != existing.end();
+    bool selectionUpdated = false;
+    if (shift || ctrl) {
+        document_->selectRollNote(static_cast<int>(bar.track), static_cast<int>(bar.staff),
+                                  static_cast<int>(bar.sourceMeasure), static_cast<int>(bar.voice),
+                                  static_cast<int>(bar.beat), static_cast<int>(bar.noteIndex),
+                                  shift, ctrl);
+        selectionUpdated = true;
+    } else if (!alreadySelected || existing.size() <= 1) {
+        document_->selectRollNote(static_cast<int>(bar.track), static_cast<int>(bar.staff),
+                                  static_cast<int>(bar.sourceMeasure), static_cast<int>(bar.voice),
+                                  static_cast<int>(bar.beat), static_cast<int>(bar.noteIndex),
+                                  false, false);
+        selectionUpdated = true;
+    }
+
+    drag_ = DragState{
+        .pressed = true,
+        .moved = false,
+        .selectionUpdatedOnPress = selectionUpdated,
+        .zone = hit->second,
+        .anchorRef = ref,
+        .anchorOrigX = static_cast<double>(bar.x),
+        .anchorOrigWidth = static_cast<double>(bar.width),
+        .anchorOrigRow = bar.row,
+        .grabOffsetX = event->position().x() - static_cast<double>(bar.x),
+        .pressPos = event->position(),
+        .anchorBar = bar,
+    };
+    setKeepMouseGrab(true);
+    event->accept();
+}
+
+void NotesLaneView::mouseMoveEvent(QMouseEvent* event) {
+    if (!drag_.pressed || !hasSongAndSequence()) {
+        QQuickPaintedItem::mouseMoveEvent(event);
+        return;
+    }
+    const double dx = event->position().x() - drag_.pressPos.x();
+    const double dy = event->position().y() - drag_.pressPos.y();
+    if (!drag_.moved && std::hypot(dx, dy) >= kDragThresholdPx) {
+        drag_.moved = true;
+        setCursor(drag_.zone == NoteBarHitZone::RightEdge ? Qt::SizeHorCursor
+                                                          : Qt::ClosedHandCursor);
+    }
+    if (drag_.moved) {
+        hoverPos_ = event->position();
+        updateDragPreview(event->position());
     }
     event->accept();
+}
+
+void NotesLaneView::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() != Qt::LeftButton || !drag_.pressed) {
+        QQuickPaintedItem::mouseReleaseEvent(event);
+        return;
+    }
+    setKeepMouseGrab(false);
+    const bool didDrag = drag_.moved;
+    const bool selectionUpdated = drag_.selectionUpdatedOnPress;
+    const NoteBarHitZone zone = drag_.zone;
+    const core::RollNoteRef anchorRef = drag_.anchorRef;
+    const NoteBar anchorBar = drag_.anchorBar;
+    const std::optional<NotesLanePlace> targetPlace = drag_.targetPlace;
+    const core::Fraction targetLength = drag_.targetLength;
+    drag_ = DragState{};
+    invalidateGeometry();
+
+    if (document_ != nullptr) {
+        if (!didDrag) {
+            if (!selectionUpdated) {
+                document_->selectRollNote(
+                    static_cast<int>(anchorBar.track), static_cast<int>(anchorBar.staff),
+                    static_cast<int>(anchorBar.sourceMeasure), static_cast<int>(anchorBar.voice),
+                    static_cast<int>(anchorBar.beat), static_cast<int>(anchorBar.noteIndex), false,
+                    false);
+            }
+        } else if (zone == NoteBarHitZone::Body && targetPlace) {
+            document_->moveRollNote(
+                static_cast<int>(anchorRef.track), static_cast<int>(anchorRef.staff),
+                static_cast<int>(anchorRef.measure), static_cast<int>(anchorRef.voice),
+                static_cast<int>(anchorRef.beat), static_cast<int>(anchorRef.note),
+                static_cast<int>(targetPlace->measure),
+                static_cast<int>(targetPlace->offset.numerator()),
+                static_cast<int>(targetPlace->offset.denominator()), targetPlace->key);
+        } else if (zone == NoteBarHitZone::RightEdge && targetLength > core::Fraction{}) {
+            document_->resizeRollNote(
+                static_cast<int>(anchorRef.track), static_cast<int>(anchorRef.staff),
+                static_cast<int>(anchorRef.measure), static_cast<int>(anchorRef.voice),
+                static_cast<int>(anchorRef.beat), static_cast<int>(anchorRef.note),
+                static_cast<int>(targetLength.numerator()),
+                static_cast<int>(targetLength.denominator()));
+        }
+    }
+
+    hoverPos_ = event->position();
+    updateHover();
+    if (isVisible()) {
+        update();
+    }
+    event->accept();
+}
+
+void NotesLaneView::mouseUngrabEvent() {
+    if (drag_.pressed || drag_.moved) {
+        cancelDrag();
+    }
+    QQuickPaintedItem::mouseUngrabEvent();
+}
+
+void NotesLaneView::keyPressEvent(QKeyEvent* event) {
+    if (event->key() == Qt::Key_Escape) {
+        if (drag_.pressed || drag_.moved) {
+            cancelDrag();
+            event->accept();
+            return;
+        }
+        if (document_ != nullptr && document_->hasRollSelection()) {
+            document_->clearRollSelection();
+            event->accept();
+            return;
+        }
+    }
+    if (drag_.moved || !hasSongAndSequence()) {
+        QQuickPaintedItem::keyPressEvent(event);
+        return;
+    }
+
+    const Qt::KeyboardModifiers mods = event->modifiers();
+    const bool shift = (mods & Qt::ShiftModifier) != 0;
+    const bool ctrl = (mods & Qt::ControlModifier) != 0;
+    const bool alt = (mods & Qt::AltModifier) != 0;
+    const int key = event->key();
+
+    if (key == Qt::Key_Left || key == Qt::Key_Right) {
+        const int dir = (key == Qt::Key_Right) ? 1 : -1;
+        if (ctrl && shift && !alt) {
+            resizeSelectionByGrid(dir);
+            event->accept();
+            return;
+        }
+        if (ctrl && !shift && !alt) {
+            moveSelectionByGrid(dir);
+            event->accept();
+            return;
+        }
+        if (!ctrl && !alt) {
+            document_->navigateRollNote(static_cast<int>(dir < 0
+                                                             ? ScoreDocument::RollDirection::Left
+                                                             : ScoreDocument::RollDirection::Right),
+                                        shift);
+            ensureFocusedRowVisible();
+            event->accept();
+            return;
+        }
+    } else if (key == Qt::Key_Up || key == Qt::Key_Down) {
+        const bool up = key == Qt::Key_Up;
+        if (alt && !shift) {
+            document_->transposeSelection((ctrl ? 12 : 1) * (up ? 1 : -1));
+            ensureFocusedRowVisible();
+            event->accept();
+            return;
+        }
+        if (ctrl && !alt && !shift) {
+            document_->shiftRollString(up);
+            event->accept();
+            return;
+        }
+        if (!ctrl && !alt) {
+            document_->navigateRollNote(static_cast<int>(up ? ScoreDocument::RollDirection::Up
+                                                            : ScoreDocument::RollDirection::Down),
+                                        shift);
+            ensureFocusedRowVisible();
+            event->accept();
+            return;
+        }
+    } else if (key == Qt::Key_Plus || key == Qt::Key_Equal) {
+        document_->resizeRollSelectionBy(1);
+        event->accept();
+        return;
+    } else if (key == Qt::Key_Minus || key == Qt::Key_Underscore) {
+        document_->resizeRollSelectionBy(-1);
+        event->accept();
+        return;
+    } else if (key == Qt::Key_Delete || key == Qt::Key_Backspace) {
+        document_->removeRollSelection();
+        event->accept();
+        return;
+    } else if (key == Qt::Key_Menu || (key == Qt::Key_F10 && shift)) {
+        openContextAt(QPointF(width() * 0.5, height() * 0.5));
+        event->accept();
+        return;
+    }
+
+    QQuickPaintedItem::keyPressEvent(event);
 }
 
 void NotesLaneView::paint(QPainter* painter) {

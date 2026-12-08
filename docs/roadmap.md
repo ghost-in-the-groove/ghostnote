@@ -813,9 +813,9 @@ limits.
       lane, under the dynamics, accents and hairpins that make it (ADR-0045,
       ADR-0078, ADR-0301); a dynamic or a hairpin changed there is written into
       the score, not kept in the lane
-- [ ] The notes, to edit: the written notes; every gesture one undo step and
+- [x] The notes, to edit: the written notes; every gesture one undo step and
       heard as it is made
-  - [ ] No tools to switch: a click on an empty cell adds a note of the last
+  - [x] No tools to switch: a click on an empty cell adds a note of the last
         length used, a drag moves a bar in time and pitch, a drag of its end
         changes its length, a key or the context menu removes it
   - [x] Starts and lengths on a grid of written values, tuplets among them; the
@@ -825,7 +825,7 @@ limits.
         when it can, otherwise it goes where the hand is (ADR-0196); a written
         finger keeps it where it is; commands move it to the string above or
         below
-  - [ ] Every command with keys the player can change (Edit ▸ Keys…,
+  - [x] Every command with keys the player can change (Edit ▸ Keys…,
         ADR-0202): the arrows go from note to note and move or lengthen the
         selection; the score's commands (copy, paste, transpose, fretting,
         effects) act on the piano roll's selection

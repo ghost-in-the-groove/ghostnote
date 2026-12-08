@@ -101,6 +101,13 @@ writes songs.
   steps (`roll-add`, `roll-move`, `roll-length`, `roll-remove`, `shift-string`)
   for written-grid add/move/resize/remove with rest splitting, cross-barline
   ties, tuplet preservation, and fretted hand/string placement (`ADR-0196`).
+- Interactive toolless piano roll editing in the lower panel (`NotesLaneView`):
+  click an empty cell to add a note, drag bars to move in time/pitch or drag
+  right edges to resize with zero-copy live previews, select multiple notes
+  (`Shift` / `Ctrl`), navigate notes and nudge/transpose/shift strings/delete
+  with keyboard shortcuts or `Edit ▸ Piano roll` (`ADR-0202`, `ADR-0302`), use
+  the context menu, and bridge copy, paste, transpose, fretting, and note
+  effects over the piano roll selection, each committed as one undo step.
 - Per-note velocity overrides (`1..127`) and offsets (`-127..127`) in the score
   model (`NoteVelocity`), core editing (`setNoteVelocity()`,
   `setRollNoteVelocity()`), audio sequencing, the `.ghost` native format, and

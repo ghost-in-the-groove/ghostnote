@@ -11,6 +11,7 @@
 #include <ghostnote/core/edit_session.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/measure_layout.hpp>
+#include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/validation.hpp>
 #include <ghostnote/io/text_tab.hpp>
@@ -21,6 +22,7 @@
 #include "audio_file_export.hpp"
 #include "job_lane.hpp"
 #include "layout_memories.hpp"
+#include "notes_lane.hpp"
 #include "page_bands.hpp"
 #include "recovery_store.hpp"
 #include "score_painter.hpp"
@@ -210,6 +212,9 @@ class ScoreDocument : public QObject {
     Q_PROPERTY(int selectionFirst READ selectionFirst NOTIFY selectionChanged)
     Q_PROPERTY(int selectionLast READ selectionLast NOTIFY selectionChanged)
     Q_PROPERTY(int selectionRevision READ selectionRevision NOTIFY selectionChanged)
+    // Piano roll note selection (ADR-0302).
+    Q_PROPERTY(bool hasRollSelection READ hasRollSelection NOTIFY selectionChanged)
+    Q_PROPERTY(int rollSelectionCount READ rollSelectionCount NOTIFY selectionChanged)
     Q_PROPERTY(bool canPaste READ canPaste NOTIFY clipboardChanged)
     // Practice (ADR-0024): how playback plays the song, whatever song it is.
     Q_PROPERTY(int speed READ speed WRITE setSpeed NOTIFY practiceChanged)
@@ -238,6 +243,9 @@ public:
     /// The break before a measure (core::Break).
     enum class Break : quint8 { Auto, System, Page, Keep };
     Q_ENUM(Break)
+    /// Navigation direction for navigateRollNote().
+    enum class RollDirection : quint8 { Left, Right, Up, Down };
+    Q_ENUM(RollDirection)
 
     /// How long after a digit a second one makes a two-digit fret.
     static constexpr int kTwoDigitMilliseconds =
@@ -954,6 +962,34 @@ public:
     /// Selects every measure, with the caret on the first.
     Q_INVOKABLE void selectAll();
     Q_INVOKABLE void clearSelection();
+    /// Piano roll note selection (ADR-0302).
+    [[nodiscard]] bool hasRollSelection() const noexcept { return !rollSelection_.empty(); }
+    [[nodiscard]] int rollSelectionCount() const noexcept {
+        return static_cast<int>(rollSelection_.size());
+    }
+    [[nodiscard]] const std::vector<core::RollNoteRef>& rollSelection() const noexcept {
+        return rollSelection_;
+    }
+    void setRollSelection(std::vector<core::RollNoteRef> notes);
+    Q_INVOKABLE void clearRollSelection();
+    Q_INVOKABLE void selectRollNote(int track, int staff, int measure, int voice, int beat,
+                                    int noteIndex, bool extendSelection = false,
+                                    bool toggleSelection = false);
+    [[nodiscard]] core::Duration rollLastDuration() const noexcept { return rollLastDuration_; }
+    Q_INVOKABLE void addRollNoteAt(int track, int staff, int measure, int voice, int offsetNum,
+                                   int offsetDen, int midiKey);
+    Q_INVOKABLE void moveRollNote(int track, int staff, int measure, int voice, int beat,
+                                  int noteIndex, int toMeasure, int toOffsetNum, int toOffsetDen,
+                                  int toMidiKey);
+    Q_INVOKABLE void resizeRollNote(int track, int staff, int measure, int voice, int beat,
+                                    int noteIndex, int lengthNum, int lengthDen);
+    Q_INVOKABLE void removeRollNote(int track, int staff, int measure, int voice, int beat,
+                                    int noteIndex);
+    Q_INVOKABLE void removeRollSelection();
+    Q_INVOKABLE void shiftRollString(bool up);
+    Q_INVOKABLE void moveRollSelectionTime(int steps, int stepNum = 0, int stepDen = 0);
+    Q_INVOKABLE void resizeRollSelectionBy(int steps, int stepNum = 0, int stepDen = 0);
+    Q_INVOKABLE void navigateRollNote(int direction, bool extendSelection = false);
     /// Copies the selected measures, or the caret's, of the shown track (of
     /// every track when all are shown).
     Q_INVOKABLE void copy();
@@ -1020,6 +1056,35 @@ public:
     void refuse(const QString& message) { emit editFailed(message); }
     /// What the window says for an edit refused for `why` (ADR-0180).
     [[nodiscard]] static QString refusalText(core::Refusal why);
+
+    /// Commits all measures modified between `document_->song()` and `after` as
+    /// one undoable command named `commandName`.
+    bool executeSongBatch(const core::Song& after, const std::string& commandName);
+
+    class RollSelectionScope {
+    public:
+        explicit RollSelectionScope(ScoreDocument* doc) noexcept
+            : doc_(doc), was_(doc != nullptr ? doc->preservingRollSelection_ : false) {
+            if (doc_ != nullptr) {
+                doc_->preservingRollSelection_ = true;
+            }
+        }
+        ~RollSelectionScope() {
+            if (doc_ != nullptr) {
+                doc_->preservingRollSelection_ = was_;
+            }
+        }
+        RollSelectionScope(const RollSelectionScope&) = delete;
+        RollSelectionScope& operator=(const RollSelectionScope&) = delete;
+
+    private:
+        ScoreDocument* doc_ = nullptr;
+        bool was_ = false;
+    };
+
+    [[nodiscard]] RollSelectionScope preserveRollSelection() noexcept {
+        return RollSelectionScope(this);
+    }
 
 signals:
     void sourceChanged();
@@ -1124,6 +1189,12 @@ private:
     /// Another song: the session starts on its track `track`.
     void startSession(std::size_t track);
     /// Tells inputChanged() when the input duration is no longer `before`.
+    std::optional<core::RollNoteRef> resolveRollFocusRef() const;
+    bool clearRollSelectionInternal();
+    void moveRollNoteTo(const core::RollNoteRef& anchor, std::size_t toMeasure,
+                        const core::Fraction& toOffset, int toMidiKey);
+    void resizeRollNoteLength(const core::RollNoteRef& anchor, const core::Fraction& targetLen);
+    void focusRollNote(const core::RollNoteRef& ref);
     void inputMaybeChanged(core::Duration before);
     /// Shows what an edit of the session did, the edited song or only the
     /// caret, and returns `changed`.
@@ -1231,6 +1302,11 @@ private:
     /// view or page change): the next layout holds nothing still.
     bool reshaped_ = false;
     int selectionRevision_ = 0;
+    std::vector<core::RollNoteRef> rollSelection_{};
+    std::optional<core::RollNoteRef> rollAnchor_{};
+    std::optional<core::RollNoteRef> rollFocus_{};
+    core::Duration rollLastDuration_{};
+    bool preservingRollSelection_ = false;
     int track_ = 0;
     int lastSingleTrack_ = 0;
     std::vector<std::size_t> hiddenTracks_;

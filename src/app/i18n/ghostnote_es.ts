@@ -1016,6 +1016,42 @@
         <translation>No se muestra ningún carril: elige alguno en Carriles.</translation>
     </message>
     <message>
+        <source>Delete note</source>
+        <translation>Eliminar nota</translation>
+    </message>
+    <message>
+        <source>Move to string above</source>
+        <translation>Mover a la cuerda superior</translation>
+    </message>
+    <message>
+        <source>Move to string below</source>
+        <translation>Mover a la cuerda inferior</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Copiar</translation>
+    </message>
+    <message>
+        <source>Transpose up</source>
+        <translation>Transponer hacia arriba</translation>
+    </message>
+    <message>
+        <source>Transpose down</source>
+        <translation>Transponer hacia abajo</translation>
+    </message>
+    <message>
+        <source>Choose strings and frets</source>
+        <translation>Elegir cuerdas y trastes</translation>
+    </message>
+    <message>
+        <source>Add note here</source>
+        <translation>Añadir nota aquí</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>Pegar</translation>
+    </message>
+    <message>
         <source>Gradual</source>
         <translation>Gradual</translation>
     </message>
@@ -1568,6 +1604,66 @@
     <message>
         <source>Volume and pan here…</source>
         <translation>Volumen y panorama aquí…</translation>
+    </message>
+    <message>
+        <source>Previous note</source>
+        <translation>Nota anterior</translation>
+    </message>
+    <message>
+        <source>Next note</source>
+        <translation>Nota siguiente</translation>
+    </message>
+    <message>
+        <source>Higher note</source>
+        <translation>Nota más aguda</translation>
+    </message>
+    <message>
+        <source>Lower note</source>
+        <translation>Nota más grave</translation>
+    </message>
+    <message>
+        <source>Extend selection to previous note</source>
+        <translation>Extender selección a la nota anterior</translation>
+    </message>
+    <message>
+        <source>Extend selection to next note</source>
+        <translation>Extender selección a la nota siguiente</translation>
+    </message>
+    <message>
+        <source>Move earlier</source>
+        <translation>Mover antes</translation>
+    </message>
+    <message>
+        <source>Move later</source>
+        <translation>Mover después</translation>
+    </message>
+    <message>
+        <source>Shorten note</source>
+        <translation>Acortar nota</translation>
+    </message>
+    <message>
+        <source>Lengthen note</source>
+        <translation>Alargar nota</translation>
+    </message>
+    <message>
+        <source>Transpose up</source>
+        <translation>Transponer hacia arriba</translation>
+    </message>
+    <message>
+        <source>Transpose down</source>
+        <translation>Transponer hacia abajo</translation>
+    </message>
+    <message>
+        <source>Move to string above</source>
+        <translation>Mover a la cuerda superior</translation>
+    </message>
+    <message>
+        <source>Move to string below</source>
+        <translation>Mover a la cuerda inferior</translation>
+    </message>
+    <message>
+        <source>Delete note</source>
+        <translation>Eliminar nota</translation>
     </message>
     <message>
         <source>Keys…</source>
@@ -4542,6 +4638,50 @@
         <translation>Buscar cualquier comando por su nombre</translation>
     </message>
     <message>
+        <source>Previous or next note</source>
+        <translation>Nota anterior o siguiente</translation>
+    </message>
+    <message>
+        <source>Higher or lower note</source>
+        <translation>Nota más aguda o más grave</translation>
+    </message>
+    <message>
+        <source>Extend selection to the previous or next note</source>
+        <translation>Extender la selección a la nota anterior o siguiente</translation>
+    </message>
+    <message>
+        <source>Move selected notes earlier or later</source>
+        <translation>Mover las notas seleccionadas antes o después</translation>
+    </message>
+    <message>
+        <source>Shorten or lengthen selected notes</source>
+        <translation>Acortar o alargar las notas seleccionadas</translation>
+    </message>
+    <message>
+        <source>Lengthen or shorten selected notes by one written step</source>
+        <translation>Alargar o acortar las notas seleccionadas un valor escrito</translation>
+    </message>
+    <message>
+        <source>Transpose selected notes a semitone higher or lower</source>
+        <translation>Transponer las notas seleccionadas un semitono arriba o abajo</translation>
+    </message>
+    <message>
+        <source>Transpose selected notes an octave higher or lower</source>
+        <translation>Transponer las notas seleccionadas una octava arriba o abajo</translation>
+    </message>
+    <message>
+        <source>Move selected notes to the string above or below</source>
+        <translation>Mover las notas seleccionadas a la cuerda superior o inferior</translation>
+    </message>
+    <message>
+        <source>Delete selected notes</source>
+        <translation>Eliminar las notas seleccionadas</translation>
+    </message>
+    <message>
+        <source>Cancel drag or clear note selection</source>
+        <translation>Cancelar arrastre o limpiar selección de notas</translation>
+    </message>
+    <message>
         <source>Moving through the score</source>
         <translation>Moverse por la partitura</translation>
     </message>
@@ -4556,6 +4696,10 @@
     <message>
         <source>Note effects</source>
         <translation>Efectos de nota</translation>
+    </message>
+    <message>
+        <source>Piano roll</source>
+        <translation>Piano roll</translation>
     </message>
     <message>
         <source>Playing and the window</source>
@@ -4935,6 +5079,30 @@
     <message>
         <source>Write out measure repeat</source>
         <translation>Desplegar repetición de compás</translation>
+    </message>
+    <message>
+        <source>Add note</source>
+        <translation>Añadir nota</translation>
+    </message>
+    <message>
+        <source>Delete note</source>
+        <translation>Eliminar nota</translation>
+    </message>
+    <message>
+        <source>Move note</source>
+        <translation>Mover nota</translation>
+    </message>
+    <message>
+        <source>Resize note</source>
+        <translation>Cambiar duración de la nota</translation>
+    </message>
+    <message>
+        <source>Move note to another string</source>
+        <translation>Mover nota a otra cuerda</translation>
+    </message>
+    <message>
+        <source>Choose strings and frets</source>
+        <translation>Elegir cuerdas y trastes</translation>
     </message>
     <message numerus="yes">
         <source>%n strings</source>

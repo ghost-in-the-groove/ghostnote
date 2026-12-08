@@ -1738,6 +1738,136 @@ ApplicationWindow {
                         enabled: score.caretPage >= 0
                         onTriggered: scoreView.openMixPopupAtCaret()
                     }
+                    AppMenu {
+                        objectName: "pianoRollMenu"
+                        title: qsTr("Piano roll")
+
+                        AppMenuItem {
+                            command: "roll.previousNote"
+                            text: qsTr("Previous note")
+                            enabled: window.hasScore
+                            onTriggered: score.navigateRollNote(ScoreDocument.RollDirection.Left,
+                                                                false)
+                        }
+                        AppMenuItem {
+                            command: "roll.nextNote"
+                            text: qsTr("Next note")
+                            enabled: window.hasScore
+                            onTriggered: score.navigateRollNote(ScoreDocument.RollDirection.Right,
+                                                                false)
+                        }
+                        AppMenuItem {
+                            command: "roll.higherNote"
+                            text: qsTr("Higher note")
+                            enabled: window.hasScore
+                            onTriggered: score.navigateRollNote(ScoreDocument.RollDirection.Up,
+                                                                false)
+                        }
+                        AppMenuItem {
+                            command: "roll.lowerNote"
+                            text: qsTr("Lower note")
+                            enabled: window.hasScore
+                            onTriggered: score.navigateRollNote(ScoreDocument.RollDirection.Down,
+                                                                false)
+                        }
+                        AppMenuItem {
+                            command: "roll.extendPrevious"
+                            text: qsTr("Extend selection to previous note")
+                            enabled: window.hasScore
+                            onTriggered: score.navigateRollNote(ScoreDocument.RollDirection.Left,
+                                                                true)
+                        }
+                        AppMenuItem {
+                            command: "roll.extendNext"
+                            text: qsTr("Extend selection to next note")
+                            enabled: window.hasScore
+                            onTriggered: score.navigateRollNote(ScoreDocument.RollDirection.Right,
+                                                                true)
+                        }
+                        AppMenuSeparator {}
+                        AppMenuItem {
+                            command: "roll.moveEarlier"
+                            text: qsTr("Move earlier")
+                            enabled: window.hasScore
+                            onTriggered: window.edit(() => {
+                                const lane = lowerPanelLoader.item
+                                    ? lowerPanelLoader.item.notesLaneItem : null;
+                                if (lane)
+                                    lane.moveSelectionByGrid(-1);
+                                else
+                                    score.moveRollSelectionTime(-1);
+                            })
+                        }
+                        AppMenuItem {
+                            command: "roll.moveLater"
+                            text: qsTr("Move later")
+                            enabled: window.hasScore
+                            onTriggered: window.edit(() => {
+                                const lane = lowerPanelLoader.item
+                                    ? lowerPanelLoader.item.notesLaneItem : null;
+                                if (lane)
+                                    lane.moveSelectionByGrid(1);
+                                else
+                                    score.moveRollSelectionTime(1);
+                            })
+                        }
+                        AppMenuItem {
+                            command: "roll.shorten"
+                            text: qsTr("Shorten note")
+                            enabled: window.hasScore
+                            onTriggered: window.edit(() => {
+                                const lane = lowerPanelLoader.item
+                                    ? lowerPanelLoader.item.notesLaneItem : null;
+                                if (lane)
+                                    lane.resizeSelectionByGrid(-1);
+                                else
+                                    score.resizeRollSelectionBy(-1);
+                            })
+                        }
+                        AppMenuItem {
+                            command: "roll.lengthen"
+                            text: qsTr("Lengthen note")
+                            enabled: window.hasScore
+                            onTriggered: window.edit(() => {
+                                const lane = lowerPanelLoader.item
+                                    ? lowerPanelLoader.item.notesLaneItem : null;
+                                if (lane)
+                                    lane.resizeSelectionByGrid(1);
+                                else
+                                    score.resizeRollSelectionBy(1);
+                            })
+                        }
+                        AppMenuItem {
+                            command: "roll.transposeUp"
+                            text: qsTr("Transpose up")
+                            enabled: window.hasScore
+                            onTriggered: window.edit(() => score.transposeSelection(1))
+                        }
+                        AppMenuItem {
+                            command: "roll.transposeDown"
+                            text: qsTr("Transpose down")
+                            enabled: window.hasScore
+                            onTriggered: window.edit(() => score.transposeSelection(-1))
+                        }
+                        AppMenuItem {
+                            command: "roll.stringUp"
+                            text: qsTr("Move to string above")
+                            enabled: window.hasScore
+                            onTriggered: window.edit(() => score.shiftRollString(true))
+                        }
+                        AppMenuItem {
+                            command: "roll.stringDown"
+                            text: qsTr("Move to string below")
+                            enabled: window.hasScore
+                            onTriggered: window.edit(() => score.shiftRollString(false))
+                        }
+                        AppMenuItem {
+                            command: "roll.delete"
+                            text: qsTr("Delete note")
+                            enabled: window.hasScore
+                            onTriggered: window.edit(() => score.removeRollSelection())
+                        }
+                    }
                     AppMenuSeparator {}
                     AppMenuItem {
                         objectName: "keysItem"

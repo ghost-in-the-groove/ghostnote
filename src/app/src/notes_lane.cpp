@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <ranges>
 #include <span>
@@ -37,6 +38,8 @@ constexpr int kFoldedEmptyHigh = 72;  // C5
 constexpr int kMiddleC = 60;
 constexpr double kWrittenDiffThresholdSeconds = 0.01;
 constexpr double kWindowMarginSeconds = 1e-6;
+constexpr double kSnapStepMinPixels = 24.0;
+constexpr int kMinSnapDenominator = 16;
 
 bool isBlackKey(int midiKey) noexcept {
     switch (midiKey % core::kSemitonesPerOctave) {
@@ -355,6 +358,111 @@ bool hitsBar(const NoteBar& bar, double x, int targetRow) noexcept {
     return x >= left && x <= right;
 }
 
+bool dragTargetsBar(const NotesLaneDrag& drag, const core::RollNoteRef& ref) noexcept {
+    if (ref == drag.anchor) {
+        return true;
+    }
+    return std::ranges::find(drag.targets, ref) != drag.targets.end();
+}
+
+void applyDragPreview(NoteBar& bar, const NotesLaneDrag& drag, std::size_t rowCount,
+                      double rowHeight, std::vector<QPointF>& pitchPoints) noexcept {
+    if (bar.ghost || bar.grace || rowCount == 0) {
+        return;
+    }
+    const core::RollNoteRef barRef = bar.ref();
+    if (!dragTargetsBar(drag, barRef)) {
+        return;
+    }
+    const int origRow = bar.row;
+    const float origX = bar.x;
+    if (drag.kind == NotesLaneDragKind::Move) {
+        if (drag.deltaX != 0.0 || !drag.targets.empty() || drag.row < 0) {
+            bar.x += static_cast<float>(drag.deltaX);
+        } else {
+            bar.x = static_cast<float>(drag.x);
+        }
+        int targetRow = origRow;
+        if (drag.deltaRow != 0 || !drag.targets.empty() || drag.row < 0) {
+            targetRow = origRow + drag.deltaRow;
+        } else {
+            targetRow = drag.row;
+        }
+        bar.row = std::clamp(targetRow, 0, static_cast<int>(rowCount) - 1);
+    } else {
+        if (drag.deltaWidth != 0.0) {
+            bar.width = std::max(kMinNoteBarWidth, bar.width + static_cast<float>(drag.deltaWidth));
+        } else if (barRef == drag.anchor && drag.width > 0.0) {
+            bar.width = std::max(kMinNoteBarWidth, static_cast<float>(drag.width));
+        } else if (drag.deltaX != 0.0) {
+            bar.width = std::max(kMinNoteBarWidth, bar.width + static_cast<float>(drag.deltaX));
+        }
+        bar.writtenWidth = 0.0f;
+    }
+    if (bar.pitchCount > 0) {
+        const double dx = static_cast<double>(bar.x - origX);
+        const double dy = static_cast<double>(bar.row - origRow) * rowHeight;
+        if (dx != 0.0 || dy != 0.0) {
+            const std::size_t start = bar.pitchStart;
+            const std::size_t end =
+                std::min<std::size_t>(pitchPoints.size(), start + bar.pitchCount);
+            for (std::size_t i = start; i < end; ++i) {
+                pitchPoints[i].rx() += dx;
+                pitchPoints[i].ry() += dy;
+            }
+        }
+    }
+}
+
+struct OrderedBeatNote {
+    core::RollNoteRef ref{};
+    int key = 60;
+};
+
+[[nodiscard]] std::optional<int> rollNoteMidiKey(const core::Song& song,
+                                                 const core::RollNoteRef& ref) noexcept {
+    if (ref.track >= song.trackCount()) {
+        return std::nullopt;
+    }
+    const core::Track& track = song.track(ref.track);
+    if (ref.staff >= track.staffCount() || ref.voice >= core::Measure::kMaxVoices) {
+        return std::nullopt;
+    }
+    const core::Staff& staff = track.staff(ref.staff);
+    if (ref.measure >= staff.measureCount()) {
+        return std::nullopt;
+    }
+    const core::Voice& voice = staff.measure(ref.measure).voices[ref.voice];
+    if (ref.beat >= voice.beats.size()) {
+        return std::nullopt;
+    }
+    const core::Beat& beat = voice.beats[ref.beat];
+    if (ref.note >= beat.notes.size()) {
+        return std::nullopt;
+    }
+    return beat.notes[ref.note].pitch.midiNumber();
+}
+
+core::Fraction snapStepForPlayedMeasure(double measureSeconds, double speed, double pixelsPerSecond,
+                                        const core::TimeSignature& sig) noexcept {
+    const core::Fraction measureLength = sig.measureLength();
+    if (!(measureLength > core::Fraction{})) {
+        return {};
+    }
+    core::Fraction step = sig.pulseLength();
+    const core::Fraction minStep(1, kMinSnapDenominator);
+    if (!(speed > 0.0) || !(pixelsPerSecond > 0.0) || !(measureSeconds > 0.0)) {
+        return step;
+    }
+    const double measurePixels = measureSeconds * speed * pixelsPerSecond;
+    double stepPixels = measurePixels * (step / measureLength).toDouble();
+    while (step / core::Fraction(2) >= minStep && stepPixels * 0.5 >= kSnapStepMinPixels) {
+        step /= core::Fraction(2);
+        stepPixels *= 0.5;
+    }
+    return step;
+}
+
 } // namespace
 
 std::vector<PitchRow> notesLaneRows(const audio::Sequence& sequence, const core::Song& song,
@@ -524,7 +632,9 @@ NotesLaneGeometry notesLaneGeometry(const audio::Sequence& sequence, const core:
                                     std::optional<std::pair<std::size_t, std::size_t>> selection,
                                     std::span<const PitchRow> rows, const TimeWindow& window,
                                     double rowHeight, double scrollY, double viewHeight,
-                                    double maxNoteDur) {
+                                    double maxNoteDur,
+                                    std::span<const core::RollNoteRef> selectedNotes,
+                                    const NotesLaneDrag* drag) {
     NotesLaneGeometry geometry;
     const std::vector<audio::PlayedNote>& notes = sequence.notes();
     if (notes.empty() || caretTrack >= song.trackCount() || rows.empty() || !(window.width > 0.0) ||
@@ -594,7 +704,10 @@ NotesLaneGeometry notesLaneGeometry(const audio::Sequence& sequence, const core:
         bar.staff = note.staff;
         bar.voice = note.voice;
         bar.measure = note.measure;
+        bar.sourceMeasure = note.measure;
         bar.beat = note.beat;
+        bar.grace = note.grace > 0;
+        bar.noteIndex = note.grace == 0 ? note.note : 0U;
         bar.string = note.string;
         bar.key = note.key;
         bar.ghost = isGhost;
@@ -605,14 +718,24 @@ NotesLaneGeometry notesLaneGeometry(const audio::Sequence& sequence, const core:
         }
 
         const auto noteIdx = static_cast<std::size_t>(std::distance(notes.begin(), it));
+        const WrittenNoteContext written = resolveWrittenNote(song, note);
+        if (written.staff != nullptr) {
+            bar.sourceMeasure =
+                static_cast<std::uint32_t>(core::repeatSource(song, *written.staff, note.measure));
+        }
+        if (note.grace == 0 && written.beat != nullptr && written.note != nullptr) {
+            bar.noteIndex = static_cast<std::uint32_t>(written.note - written.beat->notes.data());
+        }
         bar.atCaret = note.track == caret.track && note.staff == caret.staff &&
                       note.measure == caret.measure && note.voice == caret.voice &&
                       note.beat == caret.beat;
-        bar.selected =
+        const bool measureSelected =
             selection && note.measure >= selection->first && note.measure <= selection->second;
+        const bool rollSelected =
+            !bar.grace && !selectedNotes.empty() &&
+            std::ranges::find(selectedNotes, bar.ref()) != selectedNotes.end();
+        bar.selected = measureSelected || rollSelected;
         bar.legato = !note.struck;
-
-        const WrittenNoteContext written = resolveWrittenNote(song, note);
         std::optional<double> tiedWrittenEndSeq;
         if (written.note != nullptr) {
             if (note.string > 0 && written.note->position) {
@@ -721,11 +844,294 @@ NotesLaneGeometry notesLaneGeometry(const audio::Sequence& sequence, const core:
             }
         }
 
+        if (drag != nullptr) {
+            applyDragPreview(bar, *drag, rows.size(), rowHeight, geometry.pitchPoints);
+        }
+
         primary.push_back(bar);
     }
 
     geometry.bars.insert(geometry.bars.end(), primary.begin(), primary.end());
     return geometry;
+}
+
+std::optional<std::pair<std::size_t, NoteBarHitZone>>
+hitNoteBarZone(std::span<const NoteBar> bars, double x, double y, double rowHeight, double scrollY,
+               double edgeWidth) noexcept {
+    const std::optional<std::size_t> hit = hitNoteBar(bars, x, y, rowHeight, scrollY);
+    if (!hit) {
+        return std::nullopt;
+    }
+    const NoteBar& bar = bars[*hit];
+    if (!bar.ghost && !bar.grace && edgeWidth > 0.0) {
+        const double visualWidth = static_cast<double>(std::max(bar.width, kMinNoteBarWidth));
+        const double right = static_cast<double>(bar.x) + visualWidth;
+        const double zone = std::min(edgeWidth, visualWidth * 0.35);
+        if (x >= right - zone) {
+            return std::pair{*hit, NoteBarHitZone::RightEdge};
+        }
+    }
+    return std::pair{*hit, NoteBarHitZone::Body};
+}
+
+core::Fraction notesLaneSnapStep(const audio::Sequence& sequence, const core::Song& song,
+                                 std::size_t sourceMeasure, const TimeWindow& window) noexcept {
+    if (sourceMeasure >= song.measureCount()) {
+        return {};
+    }
+    const core::TimeSignature& sig = song.measureHeader(sourceMeasure).timeSignature;
+    const std::span<const audio::PlayedMeasure> played = sequence.measures();
+    for (const audio::PlayedMeasure& pm : played) {
+        if (pm.measure == sourceMeasure) {
+            return snapStepForPlayedMeasure(pm.end - pm.start, sequence.speed(),
+                                            window.pixelsPerSecond, sig);
+        }
+    }
+    if (!played.empty()) {
+        return snapStepForPlayedMeasure(played.front().end - played.front().start, sequence.speed(),
+                                        window.pixelsPerSecond, sig);
+    }
+    return sig.pulseLength();
+}
+
+std::optional<NotesLanePlace>
+notesLaneCellAt(const audio::Sequence& sequence, const core::Song& song,
+                std::span<const PitchRow> rows, const TimeWindow& window, double rowHeight,
+                double scrollY, double x, double y, std::size_t track, std::size_t staff) {
+    const std::span<const audio::PlayedMeasure> played = sequence.measures();
+    if (played.empty() || song.measureCount() == 0 || rows.empty() || !(window.width > 0.0) ||
+        !(window.pixelsPerSecond > 0.0) || !(rowHeight > 0.0) || !std::isfinite(x) ||
+        !std::isfinite(y) || !std::isfinite(scrollY) || x < 0.0 || x >= window.width || y < 0.0) {
+        return std::nullopt;
+    }
+    const double worldY = y + scrollY;
+    if (worldY < 0.0) {
+        return std::nullopt;
+    }
+    const int row = static_cast<int>(std::floor(worldY / rowHeight));
+    if (row < 0 || static_cast<std::size_t>(row) >= rows.size()) {
+        return std::nullopt;
+    }
+    const double speed = sequence.speed();
+    if (!(speed > 0.0)) {
+        return std::nullopt;
+    }
+    const double seqSeconds = window.seconds(x) / speed;
+    if (!std::isfinite(seqSeconds) || seqSeconds < played.front().start ||
+        seqSeconds >= played.back().end) {
+        return std::nullopt;
+    }
+    const std::size_t idx = sequence.playedMeasureAt(seqSeconds);
+    if (idx >= played.size()) {
+        return std::nullopt;
+    }
+    const audio::PlayedMeasure& playedMeasure = played[idx];
+    if (playedMeasure.measure >= song.measureCount()) {
+        return std::nullopt;
+    }
+    std::size_t sourceMeasure = playedMeasure.measure;
+    if (track < song.trackCount()) {
+        const core::Track& trackObj = song.track(track);
+        if (staff < trackObj.staffCount() && sourceMeasure < trackObj.staff(staff).measureCount()) {
+            sourceMeasure = core::repeatSource(song, trackObj.staff(staff), sourceMeasure);
+        }
+    }
+    if (sourceMeasure >= song.measureCount()) {
+        return std::nullopt;
+    }
+    const core::TimeSignature& sig = song.measureHeader(sourceMeasure).timeSignature;
+    const core::Fraction measureLength = sig.measureLength();
+    if (!(measureLength > core::Fraction{})) {
+        return std::nullopt;
+    }
+    const core::Fraction step = snapStepForPlayedMeasure(playedMeasure.end - playedMeasure.start,
+                                                         speed, window.pixelsPerSecond, sig);
+    const double length = playedMeasure.end - playedMeasure.start;
+    const double share =
+        length > 0.0 ? std::clamp((seqSeconds - playedMeasure.start) / length, 0.0, 1.0) : 0.0;
+    const core::Fraction ratio = measureLength / step;
+    std::int64_t maxIndex = ratio.numerator() / ratio.denominator();
+    if (core::Fraction(maxIndex) * step >= measureLength && maxIndex > 0) {
+        --maxIndex;
+    }
+    const auto snapped = std::clamp<std::int64_t>(
+        static_cast<std::int64_t>(std::floor(share * ratio.toDouble() + 1e-9)), 0, maxIndex);
+    return NotesLanePlace{.measure = sourceMeasure,
+                          .offset = core::Fraction(snapped) * step,
+                          .step = step,
+                          .key = rows[static_cast<std::size_t>(row)].key};
+}
+
+std::vector<core::RollNoteRef> notesLaneOrderedNotes(const core::Song& song, std::size_t track,
+                                                     std::size_t staff, std::size_t voice) {
+    std::vector<core::RollNoteRef> ordered;
+    if (track >= song.trackCount() || voice >= core::Measure::kMaxVoices) {
+        return ordered;
+    }
+    const core::Track& trackObj = song.track(track);
+    if (staff >= trackObj.staffCount()) {
+        return ordered;
+    }
+    const core::Staff& staffObj = trackObj.staff(staff);
+    std::vector<OrderedBeatNote> beatNotes;
+    for (std::size_t m = 0; m < staffObj.measureCount(); ++m) {
+        const core::Measure& measureObj = staffObj.measure(m);
+        if (measureObj.repeat != core::MeasureRepeat::None) {
+            continue;
+        }
+        const core::Voice& voiceObj = measureObj.voices[voice];
+        for (std::size_t b = 0; b < voiceObj.beats.size(); ++b) {
+            const core::Beat& beatObj = voiceObj.beats[b];
+            if (beatObj.isRest() || beatObj.notes.empty()) {
+                continue;
+            }
+            beatNotes.clear();
+            for (std::size_t n = 0; n < beatObj.notes.size(); ++n) {
+                const core::Note& noteObj = beatObj.notes[n];
+                if (noteObj.effects.tiedFromPrevious) {
+                    continue;
+                }
+                beatNotes.push_back({.ref = {.track = track,
+                                             .staff = staff,
+                                             .measure = m,
+                                             .voice = voice,
+                                             .beat = b,
+                                             .note = n},
+                                     .key = noteObj.pitch.midiNumber()});
+            }
+            std::ranges::stable_sort(beatNotes,
+                                     [](const OrderedBeatNote& lhs, const OrderedBeatNote& rhs) {
+                                         return lhs.key < rhs.key;
+                                     });
+            for (const OrderedBeatNote& entry : beatNotes) {
+                ordered.push_back(entry.ref);
+            }
+        }
+    }
+    return ordered;
+}
+
+std::optional<core::RollNoteRef> notesLaneNavigate(const core::Song& song,
+                                                   const core::RollNoteRef& current, int deltaTime,
+                                                   int deltaPitch) {
+    if (deltaTime == 0 && deltaPitch == 0) {
+        return std::nullopt;
+    }
+    const std::vector<core::RollNoteRef> ordered =
+        notesLaneOrderedNotes(song, current.track, current.staff, current.voice);
+    if (ordered.empty()) {
+        return std::nullopt;
+    }
+
+    const auto curIt = std::ranges::find(ordered, current);
+    const std::optional<std::size_t> curIdx =
+        curIt != ordered.end() ? std::optional<std::size_t>(curIt - ordered.begin()) : std::nullopt;
+
+    if (deltaPitch != 0) {
+        const std::optional<int> curKeyOpt = rollNoteMidiKey(song, current);
+        if (!curKeyOpt) {
+            return deltaPitch > 0 ? ordered.front() : ordered.back();
+        }
+        const int curKey = *curKeyOpt;
+
+        // First look within the same chord/beat, sorted ascending by pitch.
+        std::vector<std::size_t> sameBeat;
+        for (std::size_t i = 0; i < ordered.size(); ++i) {
+            if (ordered[i].measure == current.measure && ordered[i].beat == current.beat) {
+                sameBeat.push_back(i);
+            }
+        }
+        if (sameBeat.size() > 1) {
+            if (curIdx) {
+                const auto pos = std::ranges::find(sameBeat, *curIdx);
+                if (pos != sameBeat.end()) {
+                    if (deltaPitch > 0 && pos + 1 != sameBeat.end()) {
+                        return ordered[*(pos + 1)];
+                    }
+                    if (deltaPitch < 0 && pos != sameBeat.begin()) {
+                        return ordered[*(pos - 1)];
+                    }
+                }
+            } else {
+                if (deltaPitch > 0) {
+                    for (const std::size_t idx : sameBeat) {
+                        const auto key = rollNoteMidiKey(song, ordered[idx]);
+                        if (key && *key > curKey) {
+                            return ordered[idx];
+                        }
+                    }
+                } else {
+                    for (auto it = sameBeat.rbegin(); it != sameBeat.rend(); ++it) {
+                        const auto key = rollNoteMidiKey(song, ordered[*it]);
+                        if (key && *key < curKey) {
+                            return ordered[*it];
+                        }
+                    }
+                }
+            }
+        }
+
+        // Otherwise pick the nearest attack note strictly higher or lower in pitch.
+        std::optional<std::size_t> bestIdx;
+        int bestPitchDiff = std::numeric_limits<int>::max();
+        std::size_t bestChronDist = std::numeric_limits<std::size_t>::max();
+        for (std::size_t i = 0; i < ordered.size(); ++i) {
+            const auto key = rollNoteMidiKey(song, ordered[i]);
+            if (!key) {
+                continue;
+            }
+            if ((deltaPitch > 0 && *key <= curKey) || (deltaPitch < 0 && *key >= curKey)) {
+                continue;
+            }
+            const int pitchDiff = std::abs(*key - curKey);
+            const std::size_t chronDist = curIdx ? (i > *curIdx ? i - *curIdx : *curIdx - i) : i;
+            if (pitchDiff < bestPitchDiff ||
+                (pitchDiff == bestPitchDiff && chronDist < bestChronDist)) {
+                bestPitchDiff = pitchDiff;
+                bestChronDist = chronDist;
+                bestIdx = i;
+            }
+        }
+        return bestIdx ? std::optional<core::RollNoteRef>(ordered[*bestIdx]) : std::nullopt;
+    }
+
+    // Chronological navigation (deltaTime != 0).
+    if (curIdx) {
+        if (deltaTime > 0) {
+            if (*curIdx + 1 >= ordered.size()) {
+                return std::nullopt;
+            }
+            const std::size_t target =
+                std::min(ordered.size() - 1, *curIdx + static_cast<std::size_t>(deltaTime));
+            return ordered[target];
+        }
+        if (*curIdx == 0) {
+            return std::nullopt;
+        }
+        const std::size_t stepBack = static_cast<std::size_t>(-deltaTime);
+        const std::size_t target = *curIdx > stepBack ? *curIdx - stepBack : 0;
+        return ordered[target];
+    }
+
+    // Current ref not in ordered (e.g. rest or continuation): jump relative to (measure, beat).
+    const auto keyOf = [](const core::RollNoteRef& r) {
+        return std::pair{r.measure, r.beat};
+    };
+    const auto curPos = keyOf(current);
+    if (deltaTime > 0) {
+        for (const core::RollNoteRef& ref : ordered) {
+            if (keyOf(ref) >= curPos) {
+                return ref;
+            }
+        }
+        return std::nullopt;
+    }
+    for (auto it = ordered.rbegin(); it != ordered.rend(); ++it) {
+        if (keyOf(*it) < curPos) {
+            return *it;
+        }
+    }
+    return std::nullopt;
 }
 
 std::optional<std::size_t> hitNoteBar(std::span<const NoteBar> bars, double x, double y,

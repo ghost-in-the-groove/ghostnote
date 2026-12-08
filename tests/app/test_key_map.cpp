@@ -246,7 +246,7 @@ TEST_CASE("key map: the keyboard guide names keys the score keeps and the window
     const KeyMap keys;
     const QString notAKey = keys.refusal(QString());
     const auto sections = keyboardGuide();
-    REQUIRE(sections.size() == 5);
+    REQUIRE(sections.size() == 6);
     int effects = 0;
     QSet<QString> commands;
     for (const auto& section : sections) {

@@ -172,8 +172,8 @@ std::expected<core::Song, Failure> openSong(const std::string& file) {
                     .hint = "a song file is a .ghost file or one import reads",
                     .valid = std::vector<std::string>(read.begin(), read.end())});
     }
-    // Said here, the same for every format: some readers name the path
-    // themselves, others do not.
+    // Said here, the same for every format: a reader says only that it
+    // cannot open a file, never why or which (ADR-0360).
     std::error_code error;
     if (!std::filesystem::exists(path, error)) {
         return std::unexpected(Failure{.message = std::format("{}: no such file", file)});

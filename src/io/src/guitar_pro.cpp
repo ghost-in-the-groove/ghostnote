@@ -14,11 +14,11 @@
 #include "gpx_container.hpp"
 #include "guitar_pro_binary.hpp"
 #include "import_budget.hpp"
+#include "import_finish.hpp"
 #include "key_index.hpp"
 #include "midi_shared.hpp"
 #include "mix_settling.hpp"
 #include "parallel.hpp"
-#include "song_invariants.hpp"
 #include "warnings.hpp"
 #include <pugixml.hpp>
 
@@ -47,6 +47,9 @@
 namespace ghostnote::io {
 
 namespace {
+
+// What an error of this reader is named after (import_finish.hpp).
+constexpr std::string_view kFormat = "Guitar Pro";
 
 using core::Accent;
 using core::Beat;
@@ -2305,14 +2308,8 @@ private:
                     reader.readBar(bar, m, header.keySignature, header.timeSignature);
                 }
                 reader.finish();
-            } catch (const FormatError& error) {
-                fail(error.message);
-            } catch (const std::invalid_argument& error) {
-                fail(std::format("Guitar Pro: {}", error.what()));
-            } catch (const std::out_of_range& error) {
-                fail(std::format("Guitar Pro: {}", error.what()));
-            } catch (const std::overflow_error& error) {
-                fail(std::format("Guitar Pro: {}", error.what()));
+            } catch (...) {
+                fail(detail::caughtFormatError(kFormat).message);
             }
             parts[flat + 1] = reader.takeWarnings();
             if (ref.staff == 0 && reader.hasDispatchedLyrics()) {
@@ -2408,7 +2405,8 @@ bool startsWith(std::span<const std::uint8_t> bytes, std::string_view prefix, st
 std::expected<ImportResult, FormatError> importGpif(std::string_view xml,
                                                     const GuitarProOptions& options) {
     std::string text(xml);
-    return importScore(std::span(text.data(), text.size()), {}, options);
+    return detail::finishImport(
+        kFormat, [&] { return importScore(std::span(text.data(), text.size()), {}, options); });
 }
 
 namespace {
@@ -2429,21 +2427,10 @@ std::expected<ImportResult, FormatError> importScore(std::span<char> xml, std::s
         return std::unexpected(FormatError{"Guitar Pro: the score has no <GPIF> element"});
     }
     Warnings warnings;
-    try {
-        ImportResult result;
-        result.song = GpifReader(root, fullScoreParts(parts), warnings).read(options.threads);
-        detail::validateImportedSong(result.song, "Guitar Pro");
-        result.warnings = warnings.lines();
-        return result;
-    } catch (const FormatError& error) {
-        return std::unexpected(error);
-    } catch (const std::invalid_argument& error) {
-        return std::unexpected(FormatError{std::format("Guitar Pro: {}", error.what())});
-    } catch (const std::out_of_range& error) {
-        return std::unexpected(FormatError{std::format("Guitar Pro: {}", error.what())});
-    } catch (const std::overflow_error& error) {
-        return std::unexpected(FormatError{std::format("Guitar Pro: {}", error.what())});
-    }
+    ImportResult result;
+    result.song = GpifReader(root, fullScoreParts(parts), warnings).read(options.threads);
+    result.warnings = warnings.lines();
+    return result;
 }
 
 // The PartConfiguration file of an archive or container, or nothing: it only
@@ -2459,20 +2446,18 @@ std::string partsOf(Read read) {
 
 } // namespace
 
-std::expected<ImportResult, FormatError> importGuitarPro(std::span<const std::uint8_t> bytes,
-                                                         const GuitarProOptions& options) {
+namespace {
+
+// A Guitar Pro file of any version, by what its bytes start with.
+std::expected<ImportResult, FormatError> readAnyVersion(std::span<const std::uint8_t> bytes,
+                                                        const GuitarProOptions& options) {
     const detail::ImportBudget& budget = detail::kDefaultImportBudget;
     if (detail::looksLikeZip(bytes)) {
         detail::ZipReader zip(bytes, budget.maxArchiveBytes);
         if (!zip.ok()) {
             return std::unexpected(FormatError{"Guitar Pro: damaged zip archive"});
         }
-        std::optional<std::string> score;
-        try {
-            score = zip.entry("Content/score.gpif", budget.maxEntryBytes);
-        } catch (const FormatError& error) {
-            return std::unexpected(error);
-        }
+        std::optional<std::string> score = zip.entry("Content/score.gpif", budget.maxEntryBytes);
         if (!score) {
             return std::unexpected(
                 FormatError{"Guitar Pro: no Content/score.gpif in the archive (not a Guitar Pro 7 "
@@ -2487,44 +2472,36 @@ std::expected<ImportResult, FormatError> importGuitarPro(std::span<const std::ui
     if (startsWith(bytes, "BCFZ") || startsWith(bytes, "BCFS")) {
         // Unpacked once for both files: unpacking is most of what opening a
         // compressed container costs.
-        std::optional<detail::GpxContainer> container;
-        std::optional<std::string> score;
-        try {
-            container.emplace(bytes, budget);
-            score = container->entry("score.gpif", budget.maxEntryBytes);
-        } catch (const FormatError& error) {
-            return std::unexpected(error);
-        }
+        detail::GpxContainer container(bytes, budget);
+        std::optional<std::string> score = container.entry("score.gpif", budget.maxEntryBytes);
         if (!score) {
             return std::unexpected(FormatError{
                 "Guitar Pro: no score.gpif in the container (not a Guitar Pro 6 file)"});
         }
         const std::string parts = partsOf([&container] {
-            return container->entry("PartConfiguration",
-                                    detail::kDefaultImportBudget.maxEntryBytes);
+            return container.entry("PartConfiguration", detail::kDefaultImportBudget.maxEntryBytes);
         });
         return importScore(std::span(score->data(), score->size()), parts, options);
     }
     if (startsWith(bytes, "FICHIER GUITAR PRO", 1) || startsWith(bytes, "FICHIER GUITARE PRO", 1)) {
-        try {
-            return detail::readGuitarProBinary(bytes, budget);
-        } catch (const FormatError& error) {
-            return std::unexpected(error);
-        }
+        return detail::readGuitarProBinary(bytes, budget);
     }
     return std::unexpected(FormatError{"Guitar Pro: not a Guitar Pro file"});
 }
 
+} // namespace
+
+std::expected<ImportResult, FormatError> importGuitarPro(std::span<const std::uint8_t> bytes,
+                                                         const GuitarProOptions& options) {
+    return detail::finishImport(kFormat, [&] { return readAnyVersion(bytes, options); });
+}
+
 std::expected<ImportResult, FormatError> importGuitarProFile(const std::filesystem::path& path,
                                                              const GuitarProOptions& options) {
-    const auto bytes = detail::readFile(path, detail::kDefaultImportBudget.maxFileBytes);
-    if (!bytes) {
-        if (bytes.error().message == "cannot open the file") {
-            return std::unexpected(FormatError{std::format("cannot open {}", path.string())});
-        }
-        return std::unexpected(bytes.error());
-    }
-    return importGuitarPro(*bytes, options);
+    return detail::readFile(path, detail::kDefaultImportBudget.maxFileBytes)
+        .and_then([&options](const std::vector<std::uint8_t>& bytes) {
+            return importGuitarPro(bytes, options);
+        });
 }
 
 } // namespace ghostnote::io

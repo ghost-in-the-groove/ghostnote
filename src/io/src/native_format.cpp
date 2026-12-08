@@ -7,6 +7,7 @@
 #include "archive.hpp"
 #include "chord_pool.hpp"
 #include "import_budget.hpp"
+#include "import_finish.hpp"
 #include "song_invariants.hpp"
 #include "utf8.hpp"
 #include <yyjson.h>
@@ -753,10 +754,6 @@ private:
 // Reading
 // ============================================================================
 
-struct ReadError {
-    std::string message;
-};
-
 // Where the reader is, kept as segments and only turned into text on error.
 class JsonPath {
 public:
@@ -869,8 +866,8 @@ private:
 
     [[noreturn]] void fail(std::string_view message) const {
         const std::string where = path_.toString();
-        throw ReadError{where.empty() ? std::string(message)
-                                      : std::format("{}: {}", where, message)};
+        throw FormatError{where.empty() ? std::string(message)
+                                        : std::format("{}: {}", where, message)};
     }
 
     // Runs `body` and turns the model's own validation errors into located ones.
@@ -1961,21 +1958,14 @@ std::expected<ImportResult, FormatError> readJson(char* text, std::size_t length
             std::format("invalid JSON at byte {}: {}", error.pos, error.msg ? error.msg : "")});
     }
     const std::unique_ptr<yyjson_doc, decltype(&yyjson_doc_free)> owner(doc, yyjson_doc_free);
-    try {
+    return detail::finishImport("Ghostnote", [doc] {
         Reader reader;
         ImportResult result{.song = reader.read(yyjson_doc_get_root(doc)), .warnings = {}};
-        detail::validateImportedSong(result.song, "Ghostnote");
         if (auto warning = newerWarning(reader.generator())) {
             result.warnings.push_back(std::move(*warning));
         }
         return result;
-    } catch (const FormatError& failure) {
-        return std::unexpected(failure);
-    } catch (const ReadError& failure) {
-        return std::unexpected(FormatError{failure.message});
-    } catch (const std::overflow_error& overflow) {
-        return std::unexpected(FormatError{overflow.what()});
-    }
+    });
 }
 
 // The song.json of a native file's bytes, followed by the zero bytes that

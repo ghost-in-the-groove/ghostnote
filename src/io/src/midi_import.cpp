@@ -6,12 +6,12 @@
 
 #include "archive.hpp"
 #include "import_budget.hpp"
+#include "import_finish.hpp"
 #include "key_index.hpp"
 #include "midi_shared.hpp"
 #include "mix_settling.hpp"
 #include "parallel.hpp"
 #include "smf.hpp"
-#include "song_invariants.hpp"
 #include "utf8.hpp"
 #include "warnings.hpp"
 
@@ -2183,7 +2183,6 @@ std::expected<ImportResult, FormatError> importParsed(const MidiFile& file, Warn
                               warnings);
         }
     }
-    detail::validateImportedSong(song, "MIDI");
     result.warnings = warnings.lines();
     return result;
 }
@@ -2192,34 +2191,22 @@ std::expected<ImportResult, FormatError> importParsed(const MidiFile& file, Warn
 
 std::expected<ImportResult, FormatError> importMidi(std::span<const std::uint8_t> bytes,
                                                     const MidiOptions& options) {
-    try {
+    return detail::finishImport("MIDI", [&]() -> std::expected<ImportResult, FormatError> {
         Warnings warnings;
         const auto file = detail::readSmf(bytes, warnings, detail::kDefaultImportBudget);
         if (!file) {
             return std::unexpected(file.error());
         }
         return importParsed(*file, warnings, options, detail::kDefaultImportBudget);
-    } catch (const FormatError& error) {
-        return std::unexpected(error);
-    } catch (const std::invalid_argument& error) {
-        return std::unexpected(FormatError{std::format("MIDI: {}", error.what())});
-    } catch (const std::out_of_range& error) {
-        return std::unexpected(FormatError{std::format("MIDI: {}", error.what())});
-    } catch (const std::overflow_error& error) {
-        return std::unexpected(FormatError{std::format("MIDI: {}", error.what())});
-    }
+    });
 }
 
 std::expected<ImportResult, FormatError> importMidiFile(const std::filesystem::path& path,
                                                         const MidiOptions& options) {
-    const auto bytes = detail::readFile(path, detail::kDefaultImportBudget.maxFileBytes);
-    if (!bytes) {
-        if (bytes.error().message == "cannot open the file") {
-            return std::unexpected(FormatError{std::format("cannot open {}", path.string())});
-        }
-        return std::unexpected(bytes.error());
-    }
-    return importMidi(*bytes, options);
+    return detail::readFile(path, detail::kDefaultImportBudget.maxFileBytes)
+        .and_then([&options](const std::vector<std::uint8_t>& bytes) {
+            return importMidi(bytes, options);
+        });
 }
 
 } // namespace ghostnote::io

@@ -8,11 +8,11 @@
 #include "archive.hpp"
 #include "chord_pool.hpp"
 #include "import_budget.hpp"
+#include "import_finish.hpp"
 #include "mix_settling.hpp"
 #include "musicxml_parts.hpp"
 #include "musicxml_shared.hpp"
 #include "parallel.hpp"
-#include "song_invariants.hpp"
 #include "warnings.hpp"
 #include <pugixml.hpp>
 
@@ -55,6 +55,9 @@ using detail::Warnings;
 // note holds one value, so the document needs about half the nodes. Texts are
 // read through child_value() and text(), which find them either way.
 constexpr unsigned kParseOptions = pugi::parse_default | pugi::parse_embed_pcdata;
+
+// What an error of this reader is named after (import_finish.hpp).
+constexpr std::string_view kFormat = "MusicXML";
 
 std::string_view trim(std::string_view text) {
     const auto first = text.find_first_not_of(" \t\r\n");
@@ -3376,7 +3379,6 @@ std::optional<Imported> importScore(pugi::xml_node score, const PartSource& part
         }
         detail::settleMix(song, track, reader->mixChanges(), merged);
     }
-    detail::validateImportedSong(song, "MusicXML");
     return Imported(ImportResult{.song = std::move(song), .warnings = merged.lines()});
 }
 
@@ -3435,11 +3437,6 @@ std::expected<ImportResult, FormatError> importDocument(const pugi::xml_document
                                                         std::size_t bytes,
                                                         const MusicXmlOptions& options);
 
-// The score `root` holds, its parts from `parts`; what the reading throws
-// becomes the import's error. Nullopt as for importScore.
-std::optional<Imported> readScore(pugi::xml_node root, const PartSource& parts, std::size_t bytes,
-                                  const MusicXmlOptions& options);
-
 // Why a text was not read part by part.
 enum class Unread {
     untouched, // nothing was parsed in place: the text can be parsed whole as it is
@@ -3467,7 +3464,8 @@ std::variant<Imported, Unread> importByParts(std::span<char> xml, const MusicXml
         return Unread::untouched;
     }
     const PartSource parts{.text = xml.data(), .spans = std::move(spans->parts)};
-    if (std::optional<Imported> imported = readScore(root, parts, xml.size(), options)) {
+    if (std::optional<Imported> imported =
+            importScore(root, parts, xml.size(), options, detail::kDefaultImportBudget)) {
         return std::move(*imported);
     }
     return Unread::changed;
@@ -3508,28 +3506,20 @@ Imported importOwnedText(std::span<char> xml, const Again& again, const MusicXml
 
 // The score inside an .mxl archive: once unpacked, a text the import owns.
 Imported importArchive(std::span<const std::uint8_t> bytes, const MusicXmlOptions& options) {
-    try {
-        return mxlScore(bytes, detail::kDefaultImportBudget).and_then([&](std::string xml) {
-            return importOwnedText(
-                chars(xml), [&bytes] { return mxlScore(bytes, detail::kDefaultImportBudget); },
-                options);
-        });
-    } catch (const FormatError& error) {
-        return std::unexpected(error);
-    }
+    return mxlScore(bytes, detail::kDefaultImportBudget).and_then([&](std::string xml) {
+        return importOwnedText(
+            chars(xml), [&bytes] { return mxlScore(bytes, detail::kDefaultImportBudget); },
+            options);
+    });
 }
 
-} // namespace
-
-std::expected<ImportResult, FormatError> importMusicXml(std::string_view xml,
-                                                        const MusicXmlOptions& options) {
+// The score in `xml`, a text the caller owns: parsed whole into a copy.
+Imported importText(std::string_view xml, const MusicXmlOptions& options) {
     pugi::xml_document document;
     const pugi::xml_parse_result parsed =
         document.load_buffer(xml.data(), xml.size(), kParseOptions);
     return importDocument(document, parsed, xml.size(), options);
 }
-
-namespace {
 
 std::expected<ImportResult, FormatError> importDocument(const pugi::xml_document& document,
                                                         const pugi::xml_parse_result& parsed,
@@ -3551,46 +3541,44 @@ std::expected<ImportResult, FormatError> importDocument(const pugi::xml_document
     }
     // Parts that are nodes of the document always parse.
     const auto partRange = root.children("part");
-    return *readScore(root, PartSource{.nodes = {partRange.begin(), partRange.end()}}, bytes,
-                      options);
-}
-
-std::optional<Imported> readScore(pugi::xml_node root, const PartSource& parts, std::size_t bytes,
-                                  const MusicXmlOptions& options) {
-    try {
-        return importScore(root, parts, bytes, options, detail::kDefaultImportBudget);
-    } catch (const FormatError& error) {
-        return Imported(std::unexpected(error));
-    } catch (const std::exception& error) {
-        return Imported(
-            std::unexpected(FormatError{std::format("unsupported content: {}", error.what())}));
-    }
+    return *importScore(root, PartSource{.nodes = {partRange.begin(), partRange.end()}}, bytes,
+                        options, detail::kDefaultImportBudget);
 }
 
 } // namespace
 
+std::expected<ImportResult, FormatError> importMusicXml(std::string_view xml,
+                                                        const MusicXmlOptions& options) {
+    return detail::finishImport(kFormat, [&] { return importText(xml, options); });
+}
+
 std::expected<ImportResult, FormatError> importMusicXmlBytes(std::span<const std::uint8_t> bytes,
                                                              const MusicXmlOptions& options) {
-    if (!detail::looksLikeZip(bytes)) {
-        return importMusicXml(
-            std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()), options);
-    }
-    return importArchive(bytes, options);
+    return detail::finishImport(kFormat, [&] {
+        if (!detail::looksLikeZip(bytes)) {
+            return importText(
+                std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()),
+                options);
+        }
+        return importArchive(bytes, options);
+    });
 }
 
 std::expected<ImportResult, FormatError> importMusicXmlFile(const std::filesystem::path& path,
                                                             const MusicXmlOptions& options) {
     return detail::readFile(path, detail::kDefaultImportBudget.maxFileBytes)
         .and_then([&](std::vector<std::uint8_t> bytes) {
-            if (detail::looksLikeZip(bytes)) {
-                return importArchive(bytes, options);
-            }
-            return importOwnedText(
-                chars(bytes),
-                [&path] {
-                    return detail::readFile(path, detail::kDefaultImportBudget.maxFileBytes);
-                },
-                options);
+            return detail::finishImport(kFormat, [&] {
+                if (detail::looksLikeZip(bytes)) {
+                    return importArchive(bytes, options);
+                }
+                return importOwnedText(
+                    chars(bytes),
+                    [&path] {
+                        return detail::readFile(path, detail::kDefaultImportBudget.maxFileBytes);
+                    },
+                    options);
+            });
         });
 }
 

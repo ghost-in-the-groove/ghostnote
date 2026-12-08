@@ -398,6 +398,50 @@ TEST_CASE("Dynamics lane geometry: stalks, dynamic marks, hairpins, repeats, and
                 .has_value());
         CHECK_FALSE(hitHairpinWedge(geom.hairpins, 20.0, 9.0, kDynamicsMarkBand).has_value());
     }
+
+    SECTION("hairpin wedges on repeated section passes and empty/invalid guards") {
+        Song song = guitarSong(2); // 4/4 at 120 BPM -> 2.0 s/measure
+        song.measureHeader(0).repeatStart = true;
+        song.measureHeader(1).repeatTimes = 2;
+        song.track(0).staff(0).measure(0).voices[0].beats = {
+            makeBeat(NoteValue::Whole, {makeNote(60, Dynamic::P)}, Hairpin::Crescendo),
+        };
+        song.track(0).staff(0).measure(1).voices[0].beats = {
+            makeBeat(NoteValue::Whole, {makeNote(62, Dynamic::F)}, Hairpin::Crescendo),
+        };
+        const Sequence seq(song);
+
+        const TimeWindow full{.start = 0.0, .pixelsPerSecond = 50.0, .width = 500.0};
+        const DynamicsLaneGeometry geom =
+            dynamicsLaneGeometry(seq, song, 0, {}, std::nullopt, full);
+        // Pass 1 ([0s, 4s)) and pass 2 ([4s, 8s)) produce two distinct wedges rather than merging
+        // backwards across the repeat jump.
+        REQUIRE(geom.hairpins.size() == 2);
+        CHECK(geom.hairpins[0].x0 == Approx(0.0));
+        CHECK(geom.hairpins[0].x1 == Approx(200.0));
+        CHECK(geom.hairpins[1].x0 == Approx(200.0));
+        CHECK(geom.hairpins[1].x1 == Approx(400.0));
+
+        const TimeWindow emptyWidth{.start = 0.0, .pixelsPerSecond = 50.0, .width = 0.0};
+        const DynamicsLaneGeometry emptyGeom =
+            dynamicsLaneGeometry(seq, song, 0, {}, std::nullopt, emptyWidth);
+        CHECK(emptyGeom.stalks.empty());
+        CHECK(emptyGeom.marks.empty());
+        CHECK(emptyGeom.hairpins.empty());
+
+        const TimeWindow pastEnd{.start = 20.0, .pixelsPerSecond = 50.0, .width = 200.0};
+        const DynamicsLaneGeometry pastGeom =
+            dynamicsLaneGeometry(seq, song, 0, {}, std::nullopt, pastEnd);
+        CHECK(pastGeom.stalks.empty());
+        CHECK(pastGeom.marks.empty());
+        CHECK(pastGeom.hairpins.empty());
+
+        const DynamicsLaneGeometry badTrackGeom =
+            dynamicsLaneGeometry(seq, song, 9, {}, std::nullopt, full);
+        CHECK(badTrackGeom.stalks.empty());
+        CHECK(badTrackGeom.marks.empty());
+        CHECK(badTrackGeom.hairpins.empty());
+    }
 }
 
 TEST_CASE("ScoreDocument: setDynamicAt and setHairpinRange write to score as single undo steps",

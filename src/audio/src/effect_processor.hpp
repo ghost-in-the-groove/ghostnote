@@ -55,10 +55,14 @@ public:
     /// silent, as its values stand; none while bypassed.
     [[nodiscard]] std::int64_t tail() const noexcept;
 
-    /// Audio thread: how late it gives the sound, in frames at 0 Hz, as its
-    /// values stand (a saturation's oversampling, ADR-0344); none while
-    /// bypassed.
-    [[nodiscard]] double latency() const noexcept { return off_ ? 0.0 : latencyFrames(); }
+    /// Audio thread: the frames by which it delays the sound (a lookahead,
+    /// an oversampling filter), as its values stand; none when it does not
+    /// run.
+    [[nodiscard]] std::int64_t latency() const noexcept { return active() ? latencyFrames() : 0; }
+
+    /// Any thread: the most it took off the sound in the last block it ran,
+    /// in dB (ADR-0343); 0 for a kind that takes nothing off.
+    [[nodiscard]] virtual float gainReduction() const noexcept { return 0.0f; }
 
     /// Control thread, before it runs: it is to be exported, taking the time
     /// to sound its best (a saturation raises its rate four times, ADR-0344).
@@ -98,13 +102,13 @@ protected:
     [[nodiscard]] virtual bool changes() const noexcept = 0;
     /// Audio thread: its tail in frames, as its values stand.
     [[nodiscard]] virtual std::int64_t tailFrames() const noexcept = 0;
-    /// Audio thread: how late it gives the sound, in frames, as its values
-    /// stand; none for most kinds.
-    [[nodiscard]] virtual double latencyFrames() const noexcept { return 0.0; }
     /// Audio thread: runs it over the frames, in place.
     virtual void process(std::span<float> left, std::span<float> right) noexcept = 0;
     /// Audio thread: forgets the sound it holds, not its values.
     virtual void clear() noexcept = 0;
+    /// Audio thread: the frames by which it delays the sound, as its values
+    /// stand; none for most kinds.
+    [[nodiscard]] virtual std::int64_t latencyFrames() const noexcept { return 0; }
 
     /// For a kind's constructor: takes the values it was made with.
     void takeFirst() noexcept { take(taken_, true); }
@@ -143,6 +147,10 @@ static_assert(std::atomic<std::uint32_t>::is_always_lock_free);
 /// An equaliser (ADR-0341) of `effect`'s values at `sampleRate`.
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeEqualizer(const core::Effect& effect,
                                                              double sampleRate);
+
+/// A compressor (ADR-0343) of `effect`'s values at `sampleRate`.
+[[nodiscard]] std::unique_ptr<EffectProcessor> makeCompressor(const core::Effect& effect,
+                                                              double sampleRate);
 
 /// A saturation (ADR-0344) of `effect`'s values at `sampleRate`, raising the
 /// rate four times while `exporting`.

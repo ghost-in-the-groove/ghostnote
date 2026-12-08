@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -112,7 +113,8 @@ Song band() {
 
 // band() through mixing effects (ADR-0340): a chain on each track, sends to
 // both buses, a chain on each bus and on the master; equalisers among them
-// (ADR-0341), whose filters ring on past the sound.
+// (ADR-0341), whose filters ring on past the sound, and compressors
+// (ADR-0343), oversampled, looking ahead, in each character.
 Song bandWithEffects() {
     using ghostnote::core::EqBand;
     using ghostnote::core::EqShape;
@@ -132,29 +134,49 @@ Song bandWithEffects() {
         effect.values[P::kPhase] = phase ? 1.0 : 0.0;
         return effect;
     };
+    using CompP = ghostnote::core::CompressorParameter;
+    const auto compressor = [](double character, double lookahead, bool oversample) {
+        Effect effect = Effect::of(EffectKind::Compressor);
+        effect.values[CompP::kThreshold] = -30.0;
+        effect.values[CompP::kRatio] = 6.0;
+        effect.values[CompP::kAttack] = 2.0;
+        effect.values[CompP::kRelease] = 80.0;
+        effect.values[CompP::kAutoRelease] = 40.0;
+        effect.values[CompP::kHold] = 4.0;
+        effect.values[CompP::kSidechainHp] = 100.0;
+        effect.values[CompP::kAutoMakeup] = 1.0;
+        effect.values[CompP::kMix] = 80.0;
+        effect.values[CompP::kCharacter] = character;
+        effect.values[CompP::kLookahead] = lookahead;
+        effect.values[CompP::kOversample] = oversample ? 1.0 : 0.0;
+        return effect;
+    };
     Song s = band();
-    s.setEffects(ChainPlace::ofTrack(0), {utility(-2.5, 140.0), utility(1.0, 60.0, true)});
+    s.setEffects(ChainPlace::ofTrack(0),
+                 {utility(-2.5, 140.0), utility(1.0, 60.0, true), compressor(1.0, 1.5, true)});
     s.setEffects(ChainPlace::ofTrack(1),
                  {utility(3.0, 100.0),
                   eq({{.shape = EqShape::LowCut, .frequency = 60.0, .slope = EqSlope::TwentyFour},
                       {.shape = EqShape::Bell, .frequency = 400.0, .gain = 6.0, .q = 4.0},
                       {.shape = EqShape::HighShelf, .frequency = 6000.0, .gain = -4.0}})});
-    // A saturation at 4x, as playback and export both run it (ADR-0344).
+    // And a saturation at 4x, as playback and export both run it (ADR-0344).
     Effect saturation = Effect::of(EffectKind::Saturation);
     using S = ghostnote::core::SaturationParameter;
     saturation.values[S::kStyle] = 2.0; // warm
     saturation.values[S::kDrive] = 18.0;
     saturation.values[S::kMix] = 70.0;
     saturation.values[S::kOversampling] = 1.0;
-    s.setEffects(ChainPlace::ofTrack(2), {utility(-1.0, 180.0), saturation});
+    s.setEffects(ChainPlace::ofTrack(2),
+                 {utility(-1.0, 180.0), compressor(2.0, 0.0, false), saturation});
     s.track(0).setSends({.reverb = 0.6, .delay = 0.3});
     s.track(2).setSends({.reverb = 0.4});
-    s.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-4.0, 0.0)});
+    s.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-4.0, 0.0), compressor(3.0, 0.0, false)});
     s.setEffects(ChainPlace::ofBus(Bus::Delay), {utility(-6.0, 200.0, true)});
-    s.setEffects(
-        ChainPlace::ofBus(Bus::Master),
-        {utility(1.5, 120.0), eq({{.shape = EqShape::Notch, .frequency = 1000.0, .q = 2.0},
-                                  {.shape = EqShape::HighCut, .frequency = 12000.0, .q = 1.5}})});
+    s.setEffects(ChainPlace::ofBus(Bus::Master),
+                 {utility(1.5, 120.0),
+                  eq({{.shape = EqShape::Notch, .frequency = 1000.0, .q = 2.0},
+                      {.shape = EqShape::HighCut, .frequency = 12000.0, .q = 1.5}}),
+                  compressor(0.0, 3.0, false)});
     // And they change during the song (ADR-0342): at once and gradually, on
     // a track, a bus and the master, a switch among them.
     using ghostnote::core::EffectChange;
@@ -186,8 +208,16 @@ Song bandWithEffects() {
             {{.measure = 2, .parameter = P::kGain, .value = 0.0, .gradual = true}});
     changed(ChainPlace::ofBus(Bus::Master), 0,
             {{.measure = 3, .offset = Fraction(1, 8), .parameter = P::kMono, .value = 1.0}});
+    // The master's compressor: a threshold falling gradually, then a limiter.
+    changed(ChainPlace::ofBus(Bus::Master), 2,
+            {{.measure = 1, .parameter = CompP::kThreshold, .value = -40.0, .gradual = true},
+             {.measure = 2,
+              .offset = Fraction(1, 4),
+              .parameter = CompP::kRatio,
+              .value = std::numeric_limits<double>::infinity()},
+             {.measure = 3, .parameter = CompP::kMix, .value = 40.0, .gradual = true}});
     // The saturation's drive and mix gradually, its style and mix 0 at once.
-    changed(ChainPlace::ofTrack(2), 1,
+    changed(ChainPlace::ofTrack(2), 2,
             {{.measure = 1, .parameter = S::kDrive, .value = 30.0, .gradual = true},
              {.measure = 1, .offset = Fraction(1, 2), .parameter = S::kStyle, .value = 3.0},
              {.measure = 2, .parameter = S::kMix, .value = 0.0},

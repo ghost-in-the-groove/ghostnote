@@ -130,9 +130,12 @@ section 2):
   clean band, match and oversampling change at once.
 - A saturation set to `oversampling 4x` runs at 4x; one at 2x runs at 2x in
   playback. Exports run every saturation at 4x (section 5).
-- `EffectChain::latency()` adds up its effects' latencies; the chain does not
-  yet move the dry tracks to match (a saturation's 4 to 5 frames are under
-  0.12 ms at 44.1 kHz). Delay compensation comes with the chain's interface.
+- `EffectChain::latency()` (ADR-0343) adds up its effects' latencies in whole
+  frames, a saturation's the core's to the nearest frame (4 at 2x, 5 at 4x
+  at 44.1 and 48 kHz); the chain does not yet move the dry tracks to match
+  (under 0.12 ms). Delay compensation comes with the chain's interface. The
+  compressor's own oversampling (a 63-tap FIR, 31 frames late) could move
+  onto this one later.
 - `changesSound()`: a saturation changes the sound unless its mix is 0 and
   its output 0 dB.
 

@@ -228,15 +228,16 @@ TEST_CASE("saturation: the chain reports its latency, which the sound shows",
     for (std::size_t at = 0; at < frames.size(); at += 512) {
         chain.process(std::span<float>(frames).subspan(at, 512), {});
     }
-    const double latency = chain.latency();
-    CHECK(latency > 3.0);
-    CHECK(latency < (four ? 7.0 : 5.0));
+    // Whole frames, as the compressor's (ADR-0343): the core's to the nearest.
+    const auto latency = static_cast<double>(chain.latency());
+    CHECK(latency >= 4.0);
+    CHECK(latency <= (four ? 6.0 : 5.0));
     const std::complex<double> out = atBin(std::span<const float>(frames).subspan(n), bin);
     const std::complex<double> was = atBin(std::span<const float>(in).subspan(n), bin);
     const double w = 2.0 * std::numbers::pi * static_cast<double>(bin) / static_cast<double>(n);
     // The DC blocker at 10 Hz leads a 102 Hz sine by a little.
     const double lead = std::atan(10.0 / 102.0) / w;
-    CHECK(-std::arg(out / was) / w + lead == Catch::Approx(latency).margin(0.05));
+    CHECK(-std::arg(out / was) / w + lead == Catch::Approx(latency).margin(0.5));
 }
 
 TEST_CASE("saturation: silent in, silent out, and the split does not matter",

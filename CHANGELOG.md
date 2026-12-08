@@ -35,6 +35,9 @@ writes songs.
 - Reads and writes per-note velocities in MIDI (`ADR-0045`), MusicXML
   (`<note dynamics="...">`), and the CLI compact notation (`/vel=`, `ADR-0231`),
   and reads per-note `Velocity` from Guitar Pro 7-8 files (`ADR-0277`).
+- Reads and writes per-note played start offsets and sounding lengths in MIDI
+  (`ADR-0374`), keeping written notation on the snapped grid while preserving
+  micro-timing and lengths on both single-channel and per-string tracks.
 - Keeps a copy of unsaved changes and offers it back after a crash.
 - A save, an export, a sound or an audio device that fails unexpectedly says
   so and leaves the app ready to try again, instead of waiting for ever.
@@ -89,6 +92,13 @@ writes songs.
   gradually, as a track's volume and pan do: so far from `ghostnote-cli`
   and in saved songs. Playback and exports hear the changes alike, sample
   for sample.
+- A compressor, so far from `ghostnote-cli` and in saved songs: threshold,
+  ratio up to infinity (a limiter), attack, release, knee, range, a parallel
+  mix and makeup with an estimate of the level it takes off; stereo link, a
+  side-chain high-pass, a release that follows the music, and four
+  characters of its own (clean, glue, punch, opto); hold, a lookahead and 2x
+  oversampling when asked, their latency reported. It reports how much it
+  takes off for the meters to come.
 - A saturation, so far from `ghostnote-cli` and in saved songs: tube, tape,
   warm and clip, a drive up to 48 dB, the lows or the highs kept clean, tone,
   mix and output, the level matched by default. It runs at twice the rate
@@ -108,6 +118,12 @@ writes songs.
 
 ### Editing
 
+- Quantize and Humanize controls in the piano roll tool row (`Quantize` and
+  `Humanize` split buttons with `Grid`, `Strength`, `Swing`, and `Amount`
+  popups persisted across runs), `Edit ▸ Piano roll` menu items, context menu
+  entries, and customizable shortcuts (`Ctrl+Shift+G` and `Ctrl+Shift+H`),
+  quantizing played starts or adding bounded timing/velocity variation in one
+  undo step without disturbing written notation (`ADR-0373`).
 - Interactive played-timing display and editing in the piano roll notes lane:
   written notes shown as a thin line with end-ticks beside the played note bar,
   an always-visible `Written` / `Played` mode toggle remembered across runs,

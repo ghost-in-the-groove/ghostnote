@@ -178,6 +178,14 @@ Four targets with different rules:
   moves; only the bands whose values moved are designed again, a band that
   changes nothing runs nothing, and the state is flushed on a grid of 64
   frames counted from its reset, the same however blocks split the frames;
+  and the compressor (ADR-0343, `src/compressor.cpp`): feedforward, the
+  static curve with its knee worked out in dB and smoothed by a branching
+  peak detector (or decoupled, or on the power, by its character), a slow
+  stage for a release that follows the music, link, a side-chain high-pass,
+  hold, a lookahead delay line and 2x oversampling through a half-band filter
+  of 63 taps; `EffectChain::latency()` sums the frames effects delay the sound
+  by, and `EffectChain::gainReduction()` reads, from any thread, the most a
+  compressor took off in its last block (an atomic the audio thread stores);
   and the saturation (ADR-0344, `src/saturation.cpp`): four styles voiced on
   `detail::SaturationCore` (`src/saturation_core.hpp`: an emphasis and its
   inverse, gain and bias into a smooth or hard shaper with antiderivative
@@ -185,8 +193,7 @@ Four targets with different rules:
   mixed in phase at the high rate), run inside `detail::Oversampler`
   (`src/oversampler.hpp`: polyphase half-band allpasses in SIMD lanes, 2x,
   4x or 8x in stages of two, its latency reported); a mix of 0 leaves the
-  sound bit for bit, `EffectChain::latency()` adds up its effects', and the
-  offline render runs every saturation at 4x (`EffectChain::forExport()`).
+  sound bit for bit, and the offline render runs every saturation at 4x (`EffectChain::forExport()`).
   Parameters that change during the song (ADR-0342) come from the
   sequence's lanes (`Sequence::effectLanes()`, points in seconds every time
   their measure is played), which a chain copies when it is made: it then

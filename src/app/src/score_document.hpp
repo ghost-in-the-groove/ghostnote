@@ -1010,6 +1010,8 @@ public:
     Q_INVOKABLE void resetSelectedTiming();
     Q_INVOKABLE void resetNoteTimingAt(int track, int staff, int measure, int voice, int beat,
                                        int noteIndex);
+    Q_INVOKABLE void quantizePlayedStarts(int gridNum, int gridDen, double strength, double swing);
+    Q_INVOKABLE void humanizeSelectedNotes(double amount, quint64 seed = 0);
     Q_INVOKABLE void shiftRollString(bool up);
     Q_INVOKABLE void moveRollSelectionTime(int steps, int stepNum = 0, int stepDen = 0);
     Q_INVOKABLE void resizeRollSelectionBy(int steps, int stepNum = 0, int stepDen = 0);
@@ -1220,7 +1222,10 @@ private:
                         const core::Fraction& toOffset, int toMidiKey);
     void resizeRollNoteLength(const core::RollNoteRef& anchor, const core::Fraction& targetLen);
     void resetRollNoteVelocities(std::span<const core::RollNoteRef> refs);
-    [[nodiscard]] std::vector<core::RollNoteRef> resolveVelocityTargets(bool& fromCaret) const;
+    [[nodiscard]] std::vector<core::RollNoteRef>
+    resolveRollTargets(bool* fromCaret = nullptr) const;
+    template <typename BuildEntry>
+    void applyRollEntry(BuildEntry&& buildEntry);
     template <typename Transform>
     void transformSelectedVelocities(const std::string& commandName, Transform&& transform);
     bool applyRollVelocityTargets(
@@ -1342,6 +1347,7 @@ private:
     std::optional<core::RollNoteRef> rollFocus_{};
     core::Duration rollLastDuration_{};
     bool preservingRollSelection_ = false;
+    std::uint64_t humanizeSeed_ = 1;
     int track_ = 0;
     int lastSingleTrack_ = 0;
     std::vector<std::size_t> hiddenTracks_;

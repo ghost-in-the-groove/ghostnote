@@ -72,6 +72,38 @@ QString toQString(std::string_view text) {
     return QString::fromLatin1(text.data(), static_cast<qsizetype>(text.size()));
 }
 
+constexpr bool isValidQuantizeGridDen(int denominator) noexcept {
+    return denominator == 4 || denominator == 8 || denominator == 12 || denominator == 16 ||
+           denominator == 24 || denominator == 32;
+}
+
+int roundedPercent(double ratio) noexcept {
+    return static_cast<int>(std::lround(std::clamp(ratio, 0.0, 1.0) * 100.0));
+}
+
+bool updateUnitRatio(double& target, double value) noexcept {
+    if (!std::isfinite(value)) {
+        return false;
+    }
+    const double clamped = std::clamp(value, 0.0, 1.0);
+    if (clamped == target) {
+        return false;
+    }
+    target = clamped;
+    return true;
+}
+
+void parsePercentOption(QStringView option, QStringView prefix, double& target) {
+    if (!option.startsWith(prefix)) {
+        return;
+    }
+    bool ok = false;
+    const int pct = option.sliced(prefix.size()).trimmed().toInt(&ok, 10);
+    if (ok) {
+        target = static_cast<double>(std::clamp(pct, 0, 100)) / 100.0;
+    }
+}
+
 } // namespace
 
 std::vector<TimeMark> timeMarks(const audio::Sequence& sequence, const core::Song& song,
@@ -439,6 +471,18 @@ QString LowerLanes::state() const {
     if (playedMode_) {
         encoded += QStringLiteral(";mode=played");
     }
+    if (const int pct = roundedPercent(quantizeStrength_); pct != 100) {
+        encoded += QStringLiteral(";qstrength=%1").arg(pct);
+    }
+    if (const int pct = roundedPercent(quantizeSwing_); pct != 0) {
+        encoded += QStringLiteral(";qswing=%1").arg(pct);
+    }
+    if (quantizeGridDen_ != kDefaultQuantizeGridDen) {
+        encoded += QStringLiteral(";qgrid=%1").arg(quantizeGridDen_);
+    }
+    if (const int pct = roundedPercent(humanizeAmount_); pct != 35) {
+        encoded += QStringLiteral(";hamount=%1").arg(pct);
+    }
     return encoded;
 }
 
@@ -448,6 +492,10 @@ void LowerLanes::setState(const QString& state) {
         read[index] = first(index);
     }
     bool nextPlayedMode = false;
+    double nextQuantizeStrength = kDefaultQuantizeStrength;
+    double nextQuantizeSwing = kDefaultQuantizeSwing;
+    int nextQuantizeGridDen = kDefaultQuantizeGridDen;
+    double nextHumanizeAmount = kDefaultHumanizeAmount;
     const auto segments = QStringView(state).split(QLatin1Char(';'));
     const QStringView lanesPart = segments.isEmpty() ? QStringView{} : segments.first();
     for (const QStringView part : lanesPart.split(QLatin1Char(','))) {
@@ -472,6 +520,18 @@ void LowerLanes::setState(const QString& state) {
             nextPlayedMode = true;
         } else if (option == u"mode=written") {
             nextPlayedMode = false;
+        } else if (option.startsWith(u"qstrength=")) {
+            parsePercentOption(option, u"qstrength=", nextQuantizeStrength);
+        } else if (option.startsWith(u"qswing=")) {
+            parsePercentOption(option, u"qswing=", nextQuantizeSwing);
+        } else if (option.startsWith(u"qgrid=")) {
+            bool ok = false;
+            const int den = option.sliced(6).trimmed().toInt(&ok, 10);
+            if (ok && isValidQuantizeGridDen(den)) {
+                nextQuantizeGridDen = den;
+            }
+        } else if (option.startsWith(u"hamount=")) {
+            parsePercentOption(option, u"hamount=", nextHumanizeAmount);
         }
     }
     bool anyChanged = false;
@@ -484,8 +544,29 @@ void LowerLanes::setState(const QString& state) {
     if (modeChanged) {
         playedMode_ = nextPlayedMode;
         emit playedModeChanged();
+        anyChanged = true;
     }
-    if (anyChanged || modeChanged) {
+    if (nextQuantizeStrength != quantizeStrength_) {
+        quantizeStrength_ = nextQuantizeStrength;
+        emit quantizeStrengthChanged();
+        anyChanged = true;
+    }
+    if (nextQuantizeSwing != quantizeSwing_) {
+        quantizeSwing_ = nextQuantizeSwing;
+        emit quantizeSwingChanged();
+        anyChanged = true;
+    }
+    if (nextQuantizeGridDen != quantizeGridDen_) {
+        quantizeGridDen_ = nextQuantizeGridDen;
+        emit quantizeGridDenChanged();
+        anyChanged = true;
+    }
+    if (nextHumanizeAmount != humanizeAmount_) {
+        humanizeAmount_ = nextHumanizeAmount;
+        emit humanizeAmountChanged();
+        anyChanged = true;
+    }
+    if (anyChanged) {
         emit changed();
     }
 }
@@ -497,6 +578,36 @@ void LowerLanes::setPlayedMode(bool played) {
     playedMode_ = played;
     emit playedModeChanged();
     emit changed();
+}
+
+void LowerLanes::setQuantizeStrength(double strength) {
+    if (updateUnitRatio(quantizeStrength_, strength)) {
+        emit quantizeStrengthChanged();
+        emit changed();
+    }
+}
+
+void LowerLanes::setQuantizeSwing(double swing) {
+    if (updateUnitRatio(quantizeSwing_, swing)) {
+        emit quantizeSwingChanged();
+        emit changed();
+    }
+}
+
+void LowerLanes::setQuantizeGridDen(int denominator) {
+    if (!isValidQuantizeGridDen(denominator) || denominator == quantizeGridDen_) {
+        return;
+    }
+    quantizeGridDen_ = denominator;
+    emit quantizeGridDenChanged();
+    emit changed();
+}
+
+void LowerLanes::setHumanizeAmount(double amount) {
+    if (updateUnitRatio(humanizeAmount_, amount)) {
+        emit humanizeAmountChanged();
+        emit changed();
+    }
 }
 
 int LowerLanes::shownHeight() const {

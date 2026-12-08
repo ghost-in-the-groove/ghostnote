@@ -122,8 +122,10 @@ protected:
         return direct_ && wantDirect_ ? 0 : core_.tailFrames();
     }
 
-    [[nodiscard]] double latencyFrames() const noexcept override {
-        return direct_ ? 0.0 : core_.latency();
+    // The core's latency at 0 Hz to the nearest frame (4 at 2x, 5 at 4x at
+    // 44.1 and 48 kHz).
+    [[nodiscard]] std::int64_t latencyFrames() const noexcept override {
+        return direct_ ? 0 : std::llround(core_.latency());
     }
 
     void process(std::span<float> left, std::span<float> right) noexcept override {

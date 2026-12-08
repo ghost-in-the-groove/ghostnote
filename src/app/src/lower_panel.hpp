@@ -230,6 +230,17 @@ class LowerLanes : public QAbstractListModel {
     /// Whether the piano roll notes lane edits played start/length (`true`)
     /// rather than written notation (`false`).
     Q_PROPERTY(bool playedMode READ playedMode WRITE setPlayedMode NOTIFY playedModeChanged)
+    /// Quantize blending strength (`0..1`), swing (`0..1`), and grid
+    /// denominator (`4`, `8`, `12`, `16`, `24`, `32`), plus humanize amount
+    /// (`0..1`), persisted in `state()` when non-default.
+    Q_PROPERTY(double quantizeStrength READ quantizeStrength WRITE setQuantizeStrength NOTIFY
+                   quantizeStrengthChanged)
+    Q_PROPERTY(
+        double quantizeSwing READ quantizeSwing WRITE setQuantizeSwing NOTIFY quantizeSwingChanged)
+    Q_PROPERTY(int quantizeGridDen READ quantizeGridDen WRITE setQuantizeGridDen NOTIFY
+                   quantizeGridDenChanged)
+    Q_PROPERTY(double humanizeAmount READ humanizeAmount WRITE setHumanizeAmount NOTIFY
+                   humanizeAmountChanged)
 
 public:
     enum Role : int {
@@ -250,6 +261,10 @@ public:
     static constexpr int kSmallest = 32;
     static constexpr int kTallest = 1200;
     static constexpr std::size_t kLaneCount = 4;
+    static constexpr double kDefaultQuantizeStrength = 1.0;
+    static constexpr double kDefaultQuantizeSwing = 0.0;
+    static constexpr int kDefaultQuantizeGridDen = 16;
+    static constexpr double kDefaultHumanizeAmount = 0.35;
 
     explicit LowerLanes(QObject* parent = nullptr);
 
@@ -265,6 +280,14 @@ public:
     [[nodiscard]] QStringList shownLanes() const;
     [[nodiscard]] bool playedMode() const noexcept { return playedMode_; }
     void setPlayedMode(bool played);
+    [[nodiscard]] double quantizeStrength() const noexcept { return quantizeStrength_; }
+    void setQuantizeStrength(double strength);
+    [[nodiscard]] double quantizeSwing() const noexcept { return quantizeSwing_; }
+    void setQuantizeSwing(double swing);
+    [[nodiscard]] int quantizeGridDen() const noexcept { return quantizeGridDen_; }
+    void setQuantizeGridDen(int denominator);
+    [[nodiscard]] double humanizeAmount() const noexcept { return humanizeAmount_; }
+    void setHumanizeAmount(double amount);
 
     Q_INVOKABLE [[nodiscard]] bool isShown(const QString& lane) const;
     Q_INVOKABLE [[nodiscard]] int height(const QString& lane) const;
@@ -276,6 +299,10 @@ public:
 signals:
     void changed();
     void playedModeChanged();
+    void quantizeStrengthChanged();
+    void quantizeSwingChanged();
+    void quantizeGridDenChanged();
+    void humanizeAmountChanged();
 
 private:
     struct Lane {
@@ -291,6 +318,10 @@ private:
 
     std::array<Lane, kLaneCount> lanes_;
     bool playedMode_ = false;
+    double quantizeStrength_ = kDefaultQuantizeStrength;
+    double quantizeSwing_ = kDefaultQuantizeSwing;
+    int quantizeGridDen_ = kDefaultQuantizeGridDen;
+    double humanizeAmount_ = kDefaultHumanizeAmount;
 };
 
 } // namespace ghostnote::app

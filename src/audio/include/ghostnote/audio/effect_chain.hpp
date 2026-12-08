@@ -84,15 +84,21 @@ public:
     void process(std::span<float> left, std::span<float> right, std::int64_t frame,
                  bool held) noexcept;
 
-    /// How late its effects give the sound, in frames at 0 Hz, as their
-    /// values last taken stand: a saturation's few frames of oversampling
-    /// (ADR-0344). Nothing makes up for it yet: a chain's track plays that
-    /// much later than the others.
-    [[nodiscard]] double latency() const noexcept;
-
     /// Audio thread: forgets what it was running, as after a seek: the next
     /// sound it gets wakes it from a reset state.
     void sleep() noexcept;
+
+    /// Audio thread, or any thread while it does not run: the frames by
+    /// which its output lags its input, summed over the effects that run as
+    /// their values stand (a compressor's lookahead or oversampling,
+    /// ADR-0343; a saturation's oversampling, to the nearest frame,
+    /// ADR-0344). Nothing makes up for it yet.
+    [[nodiscard]] std::int64_t latency() const noexcept;
+
+    /// Any thread: the most effect `effect` took off the sound in the last
+    /// block it ran, in dB, for the meters (ADR-0343): 0 for an effect that
+    /// takes nothing off, or for none. Never waits for the audio thread.
+    [[nodiscard]] float gainReduction(std::size_t effect) const noexcept;
 
     /// Control thread, before it runs: its effects are to be exported, each
     /// taking the time to sound its best (a saturation at 4x, ADR-0344).

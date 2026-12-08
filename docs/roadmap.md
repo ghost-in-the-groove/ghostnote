@@ -818,10 +818,10 @@ limits.
   - [ ] No tools to switch: a click on an empty cell adds a note of the last
         length used, a drag moves a bar in time and pitch, a drag of its end
         changes its length, a key or the context menu removes it
-  - [ ] Starts and lengths on a grid of written values, tuplets among them; the
+  - [x] Starts and lengths on a grid of written values, tuplets among them; the
         score writes the ties, rests and beams, and nothing is reinterpreted
         behind the player's back
-  - [ ] Pitch on fretted staves: a note keeps its string and changes its fret
+  - [x] Pitch on fretted staves: a note keeps its string and changes its fret
         when it can, otherwise it goes where the hand is (ADR-0196); a written
         finger keeps it where it is; commands move it to the string above or
         below
@@ -829,7 +829,7 @@ limits.
         ADR-0202): the arrows go from note to note and move or lengthen the
         selection; the score's commands (copy, paste, transpose, fretting,
         effects) act on the piano roll's selection
-  - [ ] Each gesture a `ghostnote-cli edit` step, so the piano roll's edits are
+  - [x] Each gesture a `ghostnote-cli edit` step, so the piano roll's edits are
         tested headlessly
 - [ ] A velocity of its own per note, beyond dynamics and accents: an offset
       from what they give or a value of its own, as MuseScore 3 kept them

@@ -139,7 +139,14 @@ Song bandWithEffects() {
                   eq({{.shape = EqShape::LowCut, .frequency = 60.0, .slope = EqSlope::TwentyFour},
                       {.shape = EqShape::Bell, .frequency = 400.0, .gain = 6.0, .q = 4.0},
                       {.shape = EqShape::HighShelf, .frequency = 6000.0, .gain = -4.0}})});
-    s.setEffects(ChainPlace::ofTrack(2), {utility(-1.0, 180.0)});
+    // A saturation at 4x, as playback and export both run it (ADR-0344).
+    Effect saturation = Effect::of(EffectKind::Saturation);
+    using S = ghostnote::core::SaturationParameter;
+    saturation.values[S::kStyle] = 2.0; // warm
+    saturation.values[S::kDrive] = 18.0;
+    saturation.values[S::kMix] = 70.0;
+    saturation.values[S::kOversampling] = 1.0;
+    s.setEffects(ChainPlace::ofTrack(2), {utility(-1.0, 180.0), saturation});
     s.track(0).setSends({.reverb = 0.6, .delay = 0.3});
     s.track(2).setSends({.reverb = 0.4});
     s.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-4.0, 0.0)});

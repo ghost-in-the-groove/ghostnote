@@ -187,3 +187,40 @@ TEST_CASE("native effects: an eq's choice this Ghostnote does not know is left a
     REQUIRE_FALSE(high.has_value());
     CHECK(high.error().message == "tracks[0].effects[0].band3-frequency: 5 is outside 10..22000");
 }
+
+TEST_CASE("native effects: a saturation survives a round trip, choices by name",
+          "[io][native][effects][saturation]") {
+    using core::SaturationParameter;
+    core::Song song = oneTrack();
+    Effect saturation = Effect::of(EffectKind::Saturation);
+    saturation.values[SaturationParameter::kDrive] = 24.0;
+    saturation.values[SaturationParameter::kStyle] = 3.0;        // clip
+    saturation.values[SaturationParameter::kClean] = 1.0;        // lows
+    saturation.values[SaturationParameter::kMix] = 60.0;
+    saturation.values[SaturationParameter::kMatch] = 0.0;
+    saturation.values[SaturationParameter::kOversampling] = 1.0; // 4x
+    song.setEffects(ChainPlace::ofTrack(0), {saturation});
+    song.setEffects(ChainPlace::ofBus(Bus::Master), {Effect::of(EffectKind::Saturation)});
+
+    const std::string json = songToJson(song);
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == song);
+    CHECK(
+        json.find(
+            R"("effects":[{"kind":"saturation","drive":24,"style":"clip","clean":"lows","mix":60,"match":0,"oversampling":"4x"}])") !=
+        std::string::npos);
+    CHECK(json.find(R"("master":[{"kind":"saturation"}])") != std::string::npos);
+
+    // An oversampling this Ghostnote does not know is left at 2x, and said.
+    const auto read = readSongJson(
+        withEffects(R"("effects":[{"kind":"saturation","oversampling":"16x","drive":6}],)"));
+    REQUIRE(read.has_value());
+    const std::vector<Effect>& chain = read->song.track(0).effects();
+    REQUIRE(chain.size() == 1);
+    CHECK(chain[0].values[SaturationParameter::kOversampling] == 0.0);
+    CHECK(chain[0].values[SaturationParameter::kDrive] == 6.0);
+    REQUIRE(read->warnings.size() == 1);
+    CHECK(read->warnings[0] ==
+          "a choice this Ghostnote does not know left at its default: saturation oversampling 16x");
+}

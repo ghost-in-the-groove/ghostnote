@@ -24,6 +24,7 @@ const QString kSongPane = QStringLiteral("songPane");
 const QString kLowerPanel = QStringLiteral("lowerPanel");
 const QString kLowerPanelHeightKey = QStringLiteral("lowerPanelHeight");
 const QString kLowerLanes = QStringLiteral("lowerLanes");
+const QString kLowerTab = QStringLiteral("lowerTab");
 const QString kZoomFit = QStringLiteral("zoomFit");
 const QString kZoom = QStringLiteral("zoom");
 const QString kAppearance = QStringLiteral("appearance");
@@ -40,6 +41,10 @@ const QString kSecondDigit = QStringLiteral("secondDigit");
 // What the zoom may follow; anything else read back is the default.
 bool knownFit(const QString& fit) {
     return fit.isEmpty() || fit == QStringLiteral("page") || fit == QStringLiteral("width");
+}
+
+bool knownLowerTab(const QString& tab) {
+    return tab == QStringLiteral("piano-roll") || tab == QStringLiteral("tracks");
 }
 
 // What the window's light or dark may be; anything else read back is the default.
@@ -111,6 +116,13 @@ void WindowState::setZoomFit(const QString& fit) {
     }
 }
 
+void WindowState::setLowerTab(const QString& tab) {
+    if (tab != lowerTab_ && knownLowerTab(tab)) {
+        lowerTab_ = tab;
+        emit stateChanged();
+    }
+}
+
 void WindowState::setAppearance(const QString& appearance) {
     if (appearance != appearance_ && knownAppearance(appearance)) {
         appearance_ = appearance;
@@ -130,6 +142,8 @@ void WindowState::read() {
     lowerPanelHeight_ = std::clamp(settings->value(kLowerPanelHeightKey, lowerPanelHeight_).toInt(),
                                    kLowestPanel, kHighestPanel);
     lowerLanes_ = settings->value(kLowerLanes, lowerLanes_).toString();
+    const QString tab = settings->value(kLowerTab, lowerTab_).toString();
+    lowerTab_ = knownLowerTab(tab) ? tab : QStringLiteral("piano-roll");
     const QString fit = settings->value(kZoomFit, zoomFit_).toString();
     zoomFit_ = knownFit(fit) ? fit : QStringLiteral("page");
     zoom_ = settings->value(kZoom, zoom_).toDouble();
@@ -168,6 +182,7 @@ void WindowState::save() const {
     settings->setValue(kLowerPanel, lowerPanel_);
     settings->setValue(kLowerPanelHeightKey, lowerPanelHeight_);
     settings->setValue(kLowerLanes, lowerLanes_);
+    settings->setValue(kLowerTab, lowerTab_);
     settings->setValue(kZoomFit, zoomFit_);
     settings->setValue(kZoom, zoom_);
     settings->setValue(kAppearance, appearance_);

@@ -2,6 +2,7 @@
 // MIDI export (ADR-0009): the song's sounding notes as a format 1 Standard MIDI File.
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/pitch_line.hpp>
 #include <ghostnote/io/midi.hpp>
@@ -721,7 +722,6 @@ int controllerOf(core::MixParameter parameter, double value) {
 // parameter sets the value it moves to.
 void addMixChanges(MidiTrack& track, int channelNumber, const Song& song, std::size_t t,
                    const PlayedMeasures& played, const Timing& timing) {
-    const std::vector<core::MixChange>& changes = song.track(t).mixChanges();
     struct Point {
         Fraction at;
         double value = 0.0;
@@ -731,17 +731,14 @@ void addMixChanges(MidiTrack& track, int channelNumber, const Song& song, std::s
          {core::MixParameter::Volume, core::MixParameter::Pan}) {
         const int number = parameter == core::MixParameter::Volume ? 7 : 10;
         std::vector<Point> points;
-        for (std::size_t k = 0; k < played.order.size(); ++k) {
-            const auto [first, last] =
-                std::ranges::equal_range(changes, played.order[k], {}, &core::MixChange::measure);
-            for (auto change = first; change != last; ++change) {
-                if (change->parameter == parameter) {
-                    points.push_back({.at = played.at(song, k, change->offset),
-                                      .value = change->value,
-                                      .gradual = change->gradual});
-                }
-            }
-        }
+        core::forEachPlayed(song.track(t), played.order,
+                            [&](std::size_t k, const core::MixChange& change) {
+                                if (change.parameter == parameter) {
+                                    points.push_back({.at = played.at(song, k, change.offset),
+                                                      .value = change.value,
+                                                      .gradual = change.gradual});
+                                }
+                            });
         for (std::size_t i = 0; i < points.size(); ++i) {
             const Point& point = points[i];
             const int from = controllerOf(parameter, point.value);
@@ -766,23 +763,17 @@ void addMixChanges(MidiTrack& track, int channelNumber, const Song& song, std::s
 // played (ADR-0208), in order of time.
 void addProgramChanges(MidiTrack& track, int channelNumber, const Song& song, std::size_t t,
                        const PlayedMeasures& played, const Timing& timing) {
-    const std::vector<core::MixChange>& changes = song.track(t).mixChanges();
-    if (std::ranges::none_of(changes, [](const core::MixChange& change) {
-            return change.parameter == core::MixParameter::Program;
-        })) {
+    if (!core::hasChanges(song.track(t), core::MixParameter::Program)) {
         return;
     }
-    for (std::size_t k = 0; k < played.order.size(); ++k) {
-        const auto [first, last] =
-            std::ranges::equal_range(changes, played.order[k], {}, &core::MixChange::measure);
-        for (auto change = first; change != last; ++change) {
-            if (change->parameter == core::MixParameter::Program) {
-                track.events.push_back(channel(timing.ticks(played.at(song, k, change->offset)),
+    core::forEachPlayed(
+        song.track(t), played.order, [&](std::size_t k, const core::MixChange& change) {
+            if (change.parameter == core::MixParameter::Program) {
+                track.events.push_back(channel(timing.ticks(played.at(song, k, change.offset)),
                                                detail::kProgramChange, channelNumber,
-                                               static_cast<int>(change->value)));
+                                               static_cast<int>(change.value)));
             }
-        }
-    }
+        });
 }
 
 // ---- A channel a string (ADR-0258) --------------------------------------------
@@ -1184,10 +1175,9 @@ ExportResult exportMidi(const Song& song, const MidiOptions& options) {
             trackWarnings[t].add(track.name(), "mute and solo dropped");
         }
         // A program change at the very start reads back as the instrument's.
-        if (std::ranges::any_of(track.mixChanges(), [](const core::MixChange& change) {
-                return change.parameter == core::MixParameter::Program && change.measure == 0 &&
-                       change.offset.isZero();
-            })) {
+        if (std::ranges::any_of(
+                core::changesOf(core::changesIn(track, 0), core::MixParameter::Program),
+                [](const core::MixChange& change) { return change.offset.isZero(); })) {
             trackWarnings[t].add(track.name(),
                                  "a sound change at the start replaces the track's sound", 0);
         }

@@ -1,4 +1,4 @@
-# 0297. Output device session behind AudioController
+# 0304. Output device session behind AudioController
 
 - Status: Accepted
 - Date: 2026-12-07

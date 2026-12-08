@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// OutputDeviceSession (ADR-0297): serialized open/list worker jobs, choice
+// OutputDeviceSession (ADR-0304): serialized open/list worker jobs, choice
 // superseding, disconnect recovery, queued tone playback, and exception
 // settling through a fake OutputDevice seam without ScoreDocument or QTimer.
 #include <ghostnote/audio/output_device.hpp>

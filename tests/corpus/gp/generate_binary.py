@@ -747,6 +747,40 @@ def swell_gp5() -> dict:
     }
 
 
+def start_mix_gp5() -> dict:
+    # Mix tables on the very first beat (ADR-0297): the guitar's turns it to
+    # the overdriven guitar, 12 of 16 and a little left, which are its own
+    # from the start; a later one goes back to its clean guitar. The kit's
+    # tables name a program at the start, its own later, and another one,
+    # which a kit cannot play.
+    guitar = {
+        "name": "Guitar", "channel": 1, "program": 27, "strings": STANDARD,
+        "content": [
+            [[beat(0, [note(3, 2)], mix={"instrument": 29, "volume": 12, "balance": 6}),
+              beat(0, [note(3, 4)]), beat(0, [note(2, 3)]), beat(0, [note(2, 5)])]],
+            [[beat(-2, [note(1, 3)], mix={"instrument": 27})]],
+            [[beat(-2, [note(1, 0)], mix={"volume": 12})]],
+        ],
+    }
+    drums = {
+        "name": "Drums", "channel": 10, "drums": True, "strings": [0, 0, 0, 0, 0, 0],
+        "content": [
+            [[beat(-1, [note(5, 36)], mix={"instrument": 5}), beat(-1, [note(3, 38)])]],
+            [[beat(-1, [note(5, 36)], mix={"instrument": 0}), beat(-1, [note(3, 38)])]],
+            [[beat(-1, [note(5, 36)], mix={"instrument": 24}), beat(-1, [note(3, 38)])]],
+        ],
+    }
+    return {
+        "version": 510,
+        "info": {"title": "Corpus Start Mix", "subtitle": "Guitar Pro 5",
+                 "artist": "Ghost in the Groove", "copyright": "CC0 1.0",
+                 "tab": "Ghostnote contributors"},
+        "tempo": 100, "key": 0,
+        "measures": [{"time": (4, 4)}, {}, {}],
+        "tracks": [guitar, drums],
+    }
+
+
 def wah_gp5() -> dict:
     # Guitar Pro 5.10 mix tables that move the wah, which the model has no
     # place for (ADR-0277): closed, then open, then off; a table without a wah.
@@ -856,6 +890,7 @@ FILES = {
     "dal-segno.gp5": dal_segno_gp5,
     "fade.gp5": fade_gp5,
     "swell.gp5": swell_gp5,
+    "start-mix.gp5": start_mix_gp5,
     "wah.gp5": wah_gp5,
     "quartet.gp4": quartet_gp4,
     "melody.gp3": melody_gp3,

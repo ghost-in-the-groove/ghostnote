@@ -775,24 +775,20 @@ Popup {
                     anchors.fill: parent
                     anchors.leftMargin: 6
                     anchors.rightMargin: 6
-                    visible: !!row.command
+                    visible: !!row.command && (row.isCurrent || rowArea.containsMouse)
                     radius: Theme.radiusSmall
-                    color: row.isCurrent ? Theme.hover : rowArea.containsMouse ? Qt.alpha(Theme.ink, 0.04)
-                                                                               : "transparent"
+                    color: row.isCurrent ? Theme.hover : Qt.alpha(Theme.ink, 0.04)
                 }
 
-                Loader {
+                Icon {
                     x: 16
                     anchors.verticalCenter: parent.verticalCenter
                     width: 16
                     height: 16
-                    active: !!row.command && row.command.chosen
-
-                    sourceComponent: Icon {
-                        path: Icons.check
-                        lineWidth: 2.2
-                        color: Theme.accentInk
-                    }
+                    visible: !!row.command && row.command.chosen
+                    path: Icons.check
+                    lineWidth: 2.2
+                    color: Theme.accentInk
                 }
 
                 Label {

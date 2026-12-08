@@ -11,6 +11,8 @@ import Ghostnote.App
 Rectangle {
     id: root
 
+    /// Which tab shows: "tracks" or "piano-roll".
+    property string activeTab: "piano-roll"
     property ScoreDocument document: null
     /// The lanes and how they are shown, which the window keeps.
     property LowerLanes lanes: null
@@ -28,15 +30,26 @@ Rectangle {
     signal closeRequested
     /// The top edge was dragged: the height the player gives the panel.
     signal heightChosen(int height)
+    signal tabRequested(string tab)
+    signal tuningRequested(int track)
 
     readonly property real timeWidth: Math.max(1, width - Theme.laneHeader)
     /// The least height it shows at: its tool row, its ruler and a small lane.
     readonly property int smallest: Theme.panelRow + Theme.ruler + 56
 
+    property bool notesFolded: false
+    property var notesLaneItem: null
+
     /// Shows the caret's measure, as the panel opens.
     function showCaret() {
         if (document)
             timeAxis.showMeasure(document.caretMeasure);
+    }
+    /// Centres horizontally on the caret's measure and vertically on its notes.
+    function focusCaret() {
+        showCaret();
+        if (notesLaneItem)
+            notesLaneItem.centreOnCaret();
     }
     function wheel(event) {
         if (event.modifiers & Qt.ControlModifier) {
@@ -52,10 +65,9 @@ Rectangle {
         if (visible)
             showCaret();
     }
-    Component.onCompleted: showCaret()
+    Component.onCompleted: focusCaret()
 
     color: Theme.bar
-    clip: true
 
     TimeAxis {
         id: timeAxis
@@ -65,7 +77,48 @@ Rectangle {
         width: root.timeWidth
         position: root.cursorSeconds
         positionSpeed: root.cursorSpeed
-        following: root.playing && root.visible
+        following: root.playing && root.visible && root.activeTab === "piano-roll"
+    }
+
+    component TabPill: AbstractButton {
+        id: tabButton
+
+        property bool active: false
+
+        implicitWidth: tabLabel.implicitWidth + 18
+        implicitHeight: Theme.panelRow - 2
+        hoverEnabled: true
+        focusPolicy: Qt.TabFocus
+        Accessible.role: Accessible.PageTab
+        Accessible.name: text
+        Accessible.selected: active
+
+        background: Rectangle {
+            color: tabButton.hovered && !tabButton.active ? Theme.hover : "transparent"
+            border.width: tabButton.visualFocus ? 2 : 0
+            border.color: Theme.accentInk
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 2
+                radius: 1
+                visible: tabButton.active
+                color: Theme.accentInk
+            }
+        }
+
+        contentItem: Label {
+            id: tabLabel
+
+            text: tabButton.text
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            font.pixelSize: Theme.fontBody
+            font.weight: tabButton.active ? Font.DemiBold : Font.Normal
+            color: tabButton.active ? Theme.ink : Theme.inkSoft
+        }
     }
 
     // The top edge, dragged to give the panel its height; with the keyboard
@@ -89,9 +142,14 @@ Rectangle {
         Keys.onDownPressed: root.heightChosen(root.height - 16)
 
         Rectangle {
-            anchors.fill: parent
-            color: Theme.accent
-            visible: edge.activeFocus
+            anchors.centerIn: parent
+            width: 28
+            height: 2
+            radius: 1
+            color: edge.activeFocus ? Theme.accent : edgeHover.hovered ? Theme.inkSoft : Theme.faint
+        }
+        HoverHandler {
+            id: edgeHover
         }
         MouseArea {
             property real pressedAt: 0
@@ -123,33 +181,75 @@ Rectangle {
 
         Row {
             anchors.left: parent.left
-            anchors.leftMargin: 14
+            anchors.leftMargin: 8
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 8
+            spacing: 4
 
-            Label {
-                anchors.verticalCenter: parent.verticalCenter
-                text: qsTr("Piano roll")
-                font.pixelSize: Theme.fontBody
-                font.weight: Font.DemiBold
-                color: Theme.ink
+            TabPill {
+                objectName: "lowerTabTracks"
+                text: qsTr("Tracks")
+                active: root.activeTab === "tracks"
+                onClicked: root.tabRequested("tracks")
             }
-            // The caret's track, in its hue.
+            TabPill {
+                objectName: "lowerTabPianoRoll"
+                text: qsTr("Piano roll")
+                active: root.activeTab === "piano-roll"
+                onClicked: root.tabRequested("piano-roll")
+            }
+
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
-                visible: trackName.text.length > 0
-                width: 8
-                height: 8
-                radius: 4
+                width: 1
+                height: 14
+                color: Theme.line
+                visible: trackName.text.length > 0 && root.activeTab === "piano-roll"
+            }
+
+            // The caret's track, in its icon and hue.
+            Icon {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.activeTab === "piano-roll" && trackName.text.length > 0
+                width: 16
+                height: 16
+                solid: true
+                path: {
+                    const tracks = root.document ? root.document.tracks : [];
+                    const caret = root.document ? root.document.caretTrack : -1;
+                    return caret >= 0 && caret < tracks.length
+                           ? Icons.instrument(tracks[caret].icon ?? "") : "";
+                }
                 color: Theme.trackHue(root.document ? root.document.caretTrack : 0)
             }
             PlainLabel {
                 id: trackName
 
                 anchors.verticalCenter: parent.verticalCenter
-                text: root.document && root.document.caretTrack >= 0
-                      && root.document.caretTrack < root.document.trackNames.length
-                      ? root.document.trackNames[root.document.caretTrack] : ""
+                visible: root.activeTab === "piano-roll" && text.length > 0
+                text: {
+                    const names = root.document ? root.document.trackNames : [];
+                    return root.document && root.document.caretTrack >= 0
+                           && root.document.caretTrack < names.length
+                           ? names[root.document.caretTrack] : "";
+                }
+                font.pixelSize: Theme.fontSmall
+                color: Theme.inkSoft
+            }
+
+            PlainLabel {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.activeTab === "tracks" && root.document !== null
+                leftPadding: 6
+                text: {
+                    if (!root.document)
+                        return "";
+                    const total = root.document.trackNames.length;
+                    if (!root.document.multiTrack)
+                        return qsTr("%n tracks", "", total);
+                    const shown = root.document.visibleTrackCount;
+                    return shown < total ? qsTr("%1 of %2 shown").arg(shown).arg(total)
+                                         : qsTr("All %1 shown").arg(total);
+                }
                 font.pixelSize: Theme.fontSmall
                 color: Theme.inkSoft
             }
@@ -161,41 +261,151 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
 
-            IconButton {
-                objectName: "lowerZoomOut"
-                iconPath: Icons.zoomOut
-                tip: qsTr("Zoom out")
-                keys: KeyMap.labels["panel.zoomOut"] ?? ""
-                enabled: timeAxis.canZoomOut
-                onClicked: timeAxis.zoomOut()
-            }
-            IconButton {
-                objectName: "lowerZoomIn"
-                iconPath: Icons.zoomIn
-                tip: qsTr("Zoom in")
-                keys: KeyMap.labels["panel.zoomIn"] ?? ""
-                enabled: timeAxis.canZoomIn
-                onClicked: timeAxis.zoomIn()
-            }
-            IconButton {
-                iconPath: Icons.wholeSong
-                tip: qsTr("The whole song")
-                keys: KeyMap.labels["panel.wholeSong"] ?? ""
-                onClicked: timeAxis.showWholeSong()
-            }
-            IconButton {
-                id: lanesButton
+            Row {
+                visible: root.activeTab === "piano-roll"
+                spacing: 2
 
-                iconPath: Icons.lanes
-                tip: qsTr("Lanes")
-                onClicked: lanesMenu.popup(lanesButton, 0, lanesButton.height + 4)
+                IconButton {
+                    objectName: "lowerZoomOut"
+                    iconPath: Icons.zoomOut
+                    tip: qsTr("Zoom out")
+                    keys: KeyMap.labels["panel.zoomOut"] ?? ""
+                    enabled: timeAxis.canZoomOut
+                    onClicked: timeAxis.zoomOut()
+                }
+                IconButton {
+                    objectName: "lowerZoomIn"
+                    iconPath: Icons.zoomIn
+                    tip: qsTr("Zoom in")
+                    keys: KeyMap.labels["panel.zoomIn"] ?? ""
+                    enabled: timeAxis.canZoomIn
+                    onClicked: timeAxis.zoomIn()
+                }
+                IconButton {
+                    iconPath: Icons.wholeSong
+                    tip: qsTr("The whole song")
+                    keys: KeyMap.labels["panel.wholeSong"] ?? ""
+                    onClicked: timeAxis.showWholeSong()
+                }
+                IconButton {
+                    id: lanesButton
+
+                    readonly property bool hasHidden: root.lanes
+                                                      && root.lanes.shownLanes.length < 4
+
+                    iconPath: Icons.lanes
+                    tip: qsTr("Lanes")
+                    onClicked: lanesMenu.popup(lanesButton, 0, lanesButton.height + 4)
+
+                    Rectangle {
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 4
+                        width: 6
+                        height: 6
+                        radius: 3
+                        color: Theme.accent
+                        visible: lanesButton.hasHidden
+                    }
+                }
             }
+
+            Row {
+                visible: root.activeTab === "tracks"
+                spacing: 4
+
+                AbstractButton {
+                    id: lowerShowAll
+
+                    visible: root.document !== null && root.document.multiTrack
+                             && root.document.visibleTrackCount < root.document.trackNames.length
+                    anchors.verticalCenter: parent.verticalCenter
+                    implicitWidth: showAllLabel.implicitWidth + 16
+                    implicitHeight: Theme.toolSmall
+                    focusPolicy: Qt.TabFocus
+                    hoverEnabled: true
+                    Accessible.role: Accessible.Button
+                    Accessible.name: qsTr("Show all")
+                    onClicked: root.document.showAllTracks()
+
+                    background: Rectangle {
+                        radius: Theme.radiusSmall
+                        color: lowerShowAll.hovered ? Theme.hover : "transparent"
+                        border.width: lowerShowAll.visualFocus ? 2 : 1
+                        border.color: lowerShowAll.visualFocus ? Theme.accentInk : Theme.line
+                    }
+
+                    contentItem: PlainLabel {
+                        id: showAllLabel
+
+                        text: qsTr("Show all")
+                        font.pixelSize: Theme.fontSmall
+                        color: Theme.ink
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+
+                IconButton {
+                    id: lowerAllTracksBtn
+
+                    objectName: "lowerAllTracksButton"
+                    visible: root.document !== null && root.document.trackNames.length > 1
+                    iconPath: Icons.allTracks
+                    checked: root.document ? root.document.multiTrack : false
+                    tip: root.document && root.document.multiTrack
+                         ? qsTr("Showing multiple tracks — switch to active track only")
+                         : qsTr("Show multiple tracks in the score")
+                    onClicked: {
+                        if (root.document)
+                            root.document.multiTrack = !root.document.multiTrack;
+                    }
+
+                    Rectangle {
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 4
+                        width: 6
+                        height: 6
+                        radius: 3
+                        color: Theme.accent
+                        visible: root.document !== null && root.document.multiTrack
+                                 && root.document.visibleTrackCount < root.document.trackNames.length
+                    }
+                }
+
+                IconButton {
+                    id: lowerAddTrackBtn
+
+                    objectName: "lowerAddTrackButton"
+                    visible: root.document !== null
+                    iconPath: Icons.plus
+                    tip: qsTr("Add track…")
+                    onClicked: addTrackMenu.popup(lowerAddTrackBtn, 0, lowerAddTrackBtn.height + 4)
+                }
+
+                AddTrackMenu {
+                    id: addTrackMenu
+
+                    document: root.document
+                }
+            }
+
             IconButton {
+                objectName: "lowerClose"
                 iconPath: Icons.close
                 tip: qsTr("Close")
                 keys: KeyMap.labels["view.pianoRoll"] ?? ""
                 onClicked: root.closeRequested()
             }
+        }
+
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 1
+            color: Theme.line
+            visible: root.activeTab === "tracks"
         }
 
         AppMenu {
@@ -217,6 +427,30 @@ Rectangle {
         }
     }
 
+    // The tracks visibility and mix list, shown under the Tracks tab.
+    Loader {
+        id: tracksPaneLoader
+
+        objectName: "tracksPaneLoader"
+        y: Theme.panelRow
+        width: parent.width
+        height: Math.max(0, parent.height - y)
+        active: root.activeTab === "tracks"
+        visible: active
+        sourceComponent: TracksPane {
+            objectName: "tracksPane"
+            document: root.document
+            onMixLaneRequested: (track, parameter) => {
+                if (root.document)
+                    root.document.setCaretTrack(track);
+                if (root.lanes)
+                    root.lanes.show(parameter, true);
+                root.tabRequested("piano-roll");
+            }
+            onTuningRequested: track => root.tuningRequested(track)
+        }
+    }
+
     // The ruler, over the lanes' time.
     Rectangle {
         id: rulerRow
@@ -225,6 +459,7 @@ Rectangle {
         width: parent.width
         height: Theme.ruler
         color: Theme.surface
+        visible: root.activeTab === "piano-roll"
 
         TimeRuler {
             id: ruler
@@ -269,6 +504,7 @@ Rectangle {
         y: Theme.panelRow + Theme.ruler
         width: parent.width
         height: parent.height - y - timeScroll.height
+        visible: root.activeTab === "piano-roll"
 
         TimeGrid {
             objectName: "lowerGrid"
@@ -331,6 +567,7 @@ Rectangle {
 
                         required property string lane
                         required property string name
+                        required property string kind
                         required property bool shown
                         required property int size
 
@@ -342,14 +579,14 @@ Rectangle {
                         // The lane's name at the left, and Hide.
                         Rectangle {
                             width: Theme.laneHeader
-                            height: parent.height
+                            height: laneRow.kind === "notes" ? 26 : parent.height
                             color: Theme.bar
 
                             Label {
                                 anchors.left: parent.left
                                 anchors.leftMargin: 14
                                 anchors.right: hideButton.left
-                                y: 8
+                                y: laneRow.kind === "notes" ? 5 : 8
                                 text: laneRow.name
                                 elide: Text.ElideRight
                                 font.pixelSize: Theme.fontSmall
@@ -360,7 +597,7 @@ Rectangle {
 
                                 anchors.right: parent.right
                                 anchors.rightMargin: 4
-                                y: 4
+                                y: laneRow.kind === "notes" ? 1 : 4
                                 implicitWidth: 24
                                 implicitHeight: 24
                                 padding: 5
@@ -368,11 +605,256 @@ Rectangle {
                                 tip: qsTr("Hide the %1 lane").arg(laneRow.name)
                                 onClicked: root.lanes.show(laneRow.lane, false)
                             }
+                            Item {
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.rightMargin: 8
+                                anchors.top: hideButton.bottom
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: 3
+                                visible: laneRow.kind === "dynamics" && parent.height >= 48
+
+                                Label {
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    text: "fff"
+                                    font.pixelSize: 9
+                                    font.italic: true
+                                    color: Theme.inkSoft
+                                    opacity: 0.72
+                                }
+                                Label {
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "mf"
+                                    font.pixelSize: 9
+                                    font.italic: true
+                                    color: Theme.inkSoft
+                                    opacity: 0.72
+                                }
+                                Label {
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    text: "ppp"
+                                    font.pixelSize: 9
+                                    font.italic: true
+                                    color: Theme.inkSoft
+                                    opacity: 0.72
+                                }
+                            }
                             Rectangle {
                                 anchors.right: parent.right
                                 width: 1
                                 height: parent.height
                                 color: Theme.line
+                            }
+                            Rectangle {
+                                anchors.bottom: parent.bottom
+                                width: parent.width
+                                height: 1
+                                visible: laneRow.kind === "notes"
+                                color: Theme.line
+                            }
+                        }
+                        // Top strip for the notes lane: key signature and Fold toggle.
+                        Rectangle {
+                            x: Theme.laneHeader
+                            width: parent.width - x
+                            height: 26
+                            visible: laneRow.kind === "notes"
+                            color: Theme.bar
+
+                            PlainLabel {
+                                anchors.left: parent.left
+                                anchors.leftMargin: 10
+                                anchors.right: foldNotesButton.visible ? foldNotesButton.left
+                                                                       : parent.right
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: root.document ? root.document.caretKeyName : ""
+                                elide: Text.ElideRight
+                                font.pixelSize: Theme.fontCaption
+                                color: Theme.inkSoft
+                                visible: text.length > 0
+                            }
+                            Chip {
+                                id: foldNotesButton
+
+                                objectName: "lowerFoldNotes"
+                                anchors.right: parent.right
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                implicitHeight: 20
+                                text: qsTr("Fold")
+                                tip: qsTr("Show only pitches in use")
+                                on: root.notesFolded
+                                visible: !(notesLoader.item?.percussion ?? false)
+                                onClicked: root.notesFolded = !root.notesFolded
+                            }
+                            Rectangle {
+                                anchors.bottom: parent.bottom
+                                width: parent.width
+                                height: 1
+                                color: Theme.line
+                            }
+                        }
+                        Loader {
+                            id: notesLoader
+
+                            y: 26
+                            width: parent.width
+                            height: Math.max(0, parent.height - 26)
+                            active: laneRow.shown && laneRow.kind === "notes"
+
+                            sourceComponent: Item {
+                                readonly property bool percussion: notesView.percussion
+
+                                WheelHandler {
+                                    orientation: Qt.Vertical
+                                    acceptedModifiers: Qt.NoModifier
+                                    onWheel: event => {
+                                        if (notesView.maxScrollY > 0) {
+                                            notesView.scrollVerticalBy(-event.angleDelta.y / 120
+                                                                       * notesView.rowHeight * 3);
+                                            event.accepted = true;
+                                        } else {
+                                            event.accepted = false;
+                                        }
+                                    }
+                                }
+
+                                PitchHeaderView {
+                                    objectName: "pitchHeader"
+                                    x: 0
+                                    width: Theme.laneHeader
+                                    height: parent.height
+                                    notesLane: notesView
+                                    surface: Theme.surface
+                                    lineColour: Theme.line
+                                    ink: Theme.ink
+                                    inkSoft: Theme.inkSoft
+                                    keyShade: Theme.accentWash
+                                    accent: Theme.accentInk
+                                    font.pixelSize: Theme.fontCaption
+                                }
+
+                                NotesLaneView {
+                                    id: notesView
+
+                                    objectName: "notesLane"
+                                    x: Theme.laneHeader
+                                    width: root.timeWidth
+                                    height: parent.height
+                                    axis: timeAxis
+                                    document: root.document
+                                    folded: root.notesFolded
+                                    trackHues: Theme.trackHues
+                                    surface: Theme.surface
+                                    lineColour: Theme.line
+                                    ink: Theme.ink
+                                    accent: Theme.accentInk
+                                    keyShade: Theme.accentWash
+                                    font.pixelSize: Theme.fontCaption
+                                    activeFocusOnTab: true
+                                    Accessible.role: Accessible.Pane
+                                    Accessible.name: laneRow.name
+                                    Component.onCompleted: root.notesLaneItem = notesView
+                                    Component.onDestruction: {
+                                        if (root.notesLaneItem === notesView)
+                                            root.notesLaneItem = null;
+                                    }
+                                    onContextMenuRequested: (x, y, onNote, fretted, canAddHere) => {
+                                        notesContextMenu.targetLane = notesView;
+                                        notesContextMenu.onNote = onNote;
+                                        notesContextMenu.fretted = fretted;
+                                        notesContextMenu.canAddHere = canAddHere;
+                                        notesContextMenu.popup(notesView, x, y);
+                                    }
+                                }
+
+                                Scroll {
+                                    id: notesScroll
+
+                                    anchors.top: parent.top
+                                    anchors.bottom: parent.bottom
+                                    anchors.right: parent.right
+                                    orientation: Qt.Vertical
+                                    visible: notesView.maxScrollY > 0
+                                    size: notesView.contentHeight > 0
+                                          ? Math.min(1, notesView.height / notesView.contentHeight)
+                                          : 1
+                                    Binding on position {
+                                        when: !notesScroll.pressed
+                                        value: notesView.contentHeight > 0
+                                               ? notesView.scrollY / notesView.contentHeight : 0
+                                    }
+                                    onPositionChanged: {
+                                        if (pressed)
+                                            notesView.scrollY = position * notesView.contentHeight;
+                                    }
+                                }
+                            }
+                        }
+                        Loader {
+                            x: Theme.laneHeader
+                            width: parent.width - x
+                            height: parent.height
+                            active: laneRow.shown && laneRow.kind === "dynamics"
+
+                            sourceComponent: DynamicsLaneView {
+                                id: dynamicsView
+
+                                objectName: "dynamicsLane"
+                                axis: timeAxis
+                                document: root.document
+                                hue: Theme.trackHue(root.document ? root.document.caretTrack : 0)
+                                surface: Theme.surface
+                                lineColour: Theme.line
+                                ink: Theme.ink
+                                inkSoft: Theme.inkSoft
+                                accent: Theme.accentInk
+                                font.pixelSize: Theme.fontCaption
+                                activeFocusOnTab: true
+                                Accessible.role: Accessible.Pane
+                                Accessible.name: laneRow.name
+                                onContextMenuRequested: (x, y, hasTarget, currentDynamic,
+                                                         currentHairpin, onWedge) => {
+                                    dynamicsContextMenu.targetLane = dynamicsView;
+                                    dynamicsContextMenu.hasTarget = hasTarget;
+                                    dynamicsContextMenu.currentDynamic = currentDynamic;
+                                    dynamicsContextMenu.currentHairpin = currentHairpin;
+                                    dynamicsContextMenu.onWedge = onWedge;
+                                    dynamicsContextMenu.popup(dynamicsView, x, y);
+                                }
+                            }
+                        }
+                        Loader {
+                            x: Theme.laneHeader
+                            width: parent.width - x
+                            height: parent.height
+                            active: laneRow.shown && laneRow.kind === "mix"
+
+                            sourceComponent: MixLaneView {
+                                id: mixView
+
+                                objectName: "mixLane_" + laneRow.lane
+                                axis: timeAxis
+                                document: root.document
+                                parameter: laneRow.lane
+                                hue: Theme.trackHue(root.document ? root.document.caretTrack : 0)
+                                surface: Theme.surface
+                                lineColour: Theme.line
+                                ink: Theme.ink
+                                font.pixelSize: Theme.fontCaption
+                                activeFocusOnTab: true
+                                Accessible.role: Accessible.Pane
+                                Accessible.name: laneRow.name
+                                onContextMenuRequested: (x, y, onPoint, gradual) => {
+                                    mixContextMenu.targetLane = mixView;
+                                    mixContextMenu.onPoint = onPoint;
+                                    mixContextMenu.gradual = gradual;
+                                    mixContextMenu.popup(mixView, x, y);
+                                }
                             }
                         }
                         // The lower edge, dragged to make the lane taller;
@@ -444,6 +926,7 @@ Rectangle {
         x: Theme.laneHeader
         anchors.bottom: parent.bottom
         width: root.timeWidth
+        visible: root.activeTab === "piano-roll"
         orientation: Qt.Horizontal
         size: Math.min(1, timeAxis.span / Math.max(0.001, total))
         // Dragged, the bar sets where the view starts; otherwise it shows it.
@@ -460,11 +943,197 @@ Rectangle {
     // Where playback stands, over the ruler and the lanes.
     Rectangle {
         objectName: "lowerCursor"
-        visible: timeAxis.cursorShown
+        visible: root.activeTab === "piano-roll" && timeAxis.cursorShown
         x: Theme.laneHeader + timeAxis.cursorX - 1
         y: Theme.panelRow
         width: 2
         height: laneArea.y + laneArea.height - y
         color: Theme.accent
+    }
+
+    AppMenu {
+        id: notesContextMenu
+
+        property var targetLane: null
+        property bool onNote: false
+        property bool fretted: false
+        property bool canAddHere: false
+
+        AppMenuItem {
+            text: qsTr("Delete note")
+            shown: notesContextMenu.onNote
+            onTriggered: {
+                if (root.document)
+                    root.document.removeRollSelection();
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Move to string above")
+            shown: notesContextMenu.onNote && notesContextMenu.fretted
+            enabled: notesContextMenu.fretted
+            onTriggered: {
+                if (root.document)
+                    root.document.shiftRollString(true);
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Move to string below")
+            shown: notesContextMenu.onNote && notesContextMenu.fretted
+            enabled: notesContextMenu.fretted
+            onTriggered: {
+                if (root.document)
+                    root.document.shiftRollString(false);
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Copy")
+            shown: notesContextMenu.onNote
+            onTriggered: {
+                if (root.document)
+                    root.document.copy();
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Transpose up")
+            shown: notesContextMenu.onNote
+            onTriggered: {
+                if (root.document)
+                    root.document.transposeSelection(1);
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Transpose down")
+            shown: notesContextMenu.onNote
+            onTriggered: {
+                if (root.document)
+                    root.document.transposeSelection(-1);
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Choose strings and frets")
+            shown: notesContextMenu.onNote
+            enabled: notesContextMenu.fretted
+            onTriggered: {
+                if (root.document)
+                    root.document.chooseFrets();
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Add note here")
+            shown: !notesContextMenu.onNote
+            enabled: notesContextMenu.canAddHere
+            onTriggered: {
+                if (notesContextMenu.targetLane)
+                    notesContextMenu.targetLane.addContextNote();
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Paste")
+            shown: !notesContextMenu.onNote
+            enabled: root.document ? root.document.canPaste : false
+            onTriggered: {
+                if (notesContextMenu.targetLane)
+                    notesContextMenu.targetLane.pasteAtContext();
+            }
+        }
+    }
+
+    AppMenu {
+        id: mixContextMenu
+
+        property var targetLane: null
+        property bool onPoint: false
+        property bool gradual: false
+
+        AppMenuItem {
+            text: qsTr("Gradual")
+            shown: mixContextMenu.onPoint
+            chosen: mixContextMenu.gradual
+            onTriggered: {
+                if (mixContextMenu.targetLane)
+                    mixContextMenu.targetLane.toggleContextGradual();
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Remove point")
+            shown: mixContextMenu.onPoint
+            onTriggered: {
+                if (mixContextMenu.targetLane)
+                    mixContextMenu.targetLane.removeContextPoint();
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Add point here")
+            shown: !mixContextMenu.onPoint
+            onTriggered: {
+                if (mixContextMenu.targetLane)
+                    mixContextMenu.targetLane.addContextPoint();
+            }
+        }
+    }
+
+    AppMenu {
+        id: dynamicsContextMenu
+
+        property var targetLane: null
+        property bool hasTarget: false
+        property int currentDynamic: 4
+        property int currentHairpin: 0
+        property bool onWedge: false
+
+        AppMenu {
+            id: dynamicSubmenu
+
+            title: qsTr("Dynamic")
+            enabled: dynamicsContextMenu.hasTarget
+
+            Instantiator {
+                model: ["ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"]
+
+                delegate: AppMenuItem {
+                    required property int index
+                    required property string modelData
+
+                    text: modelData
+                    chosen: dynamicsContextMenu.hasTarget
+                            && dynamicsContextMenu.currentDynamic === index
+                    enabled: dynamicsContextMenu.hasTarget
+                    onTriggered: {
+                        if (dynamicsContextMenu.targetLane)
+                            dynamicsContextMenu.targetLane.applyContextDynamic(index);
+                    }
+                }
+                onObjectAdded: (index, object) => dynamicSubmenu.insertItem(index, object)
+                onObjectRemoved: (index, object) => dynamicSubmenu.removeItem(object)
+            }
+        }
+        AppMenuSeparator {}
+        AppMenuItem {
+            text: qsTr("Crescendo")
+            chosen: dynamicsContextMenu.hasTarget && dynamicsContextMenu.currentHairpin === 1
+            enabled: dynamicsContextMenu.hasTarget
+            onTriggered: {
+                if (dynamicsContextMenu.targetLane)
+                    dynamicsContextMenu.targetLane.applyContextHairpin(1);
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Diminuendo")
+            chosen: dynamicsContextMenu.hasTarget && dynamicsContextMenu.currentHairpin === 2
+            enabled: dynamicsContextMenu.hasTarget
+            onTriggered: {
+                if (dynamicsContextMenu.targetLane)
+                    dynamicsContextMenu.targetLane.applyContextHairpin(2);
+            }
+        }
+        AppMenuItem {
+            text: qsTr("No hairpin")
+            chosen: dynamicsContextMenu.hasTarget && dynamicsContextMenu.currentHairpin === 0
+            enabled: dynamicsContextMenu.hasTarget
+            onTriggered: {
+                if (dynamicsContextMenu.targetLane)
+                    dynamicsContextMenu.targetLane.applyContextHairpin(0);
+            }
+        }
     }
 }

@@ -10,10 +10,15 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string_view>
 
 namespace ghostnote::io::detail {
+
+/// Largest MusicXML <divisions> per quarter note accepted on import and used
+/// when exporting MusicXML (2^20 = 1,048,576).
+inline constexpr std::int64_t kMaxDivisions = std::int64_t{1} << 20;
 
 /// MusicXML <type> values the model has, index = core::NoteValue.
 inline constexpr std::array<std::string_view, 9> kTypeNames{

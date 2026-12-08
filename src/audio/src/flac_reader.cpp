@@ -212,12 +212,21 @@ std::expected<void, std::string> readResidual(BitReader& reader, std::span<std::
             for (; at < end; ++at) {
                 samples[at] = reader.signedBits(width);
             }
-            continue;
-        }
-        for (; at < end; ++at) {
-            const std::uint64_t folded = (reader.unary() << parameter) | reader.bits(parameter);
-            samples[at] =
-                static_cast<std::int64_t>(folded >> 1U) ^ -static_cast<std::int64_t>(folded & 1U);
+        } else {
+            // Keep decoded residuals within int32_t so fixed/LPC sums stay well within int64_t.
+            const std::uint64_t maxMsbs = (std::uint64_t{1} << (32U - parameter)) - 1U;
+            for (; at < end; ++at) {
+                const std::uint64_t msbs = reader.unary();
+                if (reader.overrun()) {
+                    return Unexpected("the file ends inside a frame");
+                }
+                if (msbs > maxMsbs) {
+                    return Unexpected("a residual is outside the 32-bit signed range");
+                }
+                const std::uint64_t folded = (msbs << parameter) | reader.bits(parameter);
+                samples[at] = static_cast<std::int64_t>(folded >> 1U) ^
+                              -static_cast<std::int64_t>(folded & 1U);
+            }
         }
         if (reader.overrun()) {
             return Unexpected("the file ends inside a frame");
@@ -242,6 +251,12 @@ std::expected<void, std::string> readSubframe(BitReader& reader, std::span<std::
         wasted = static_cast<unsigned>(zeros) + 1;
     }
     const unsigned depth = bitDepth - wasted;
+    const std::int64_t halfRange = std::int64_t{1} << (depth - 1);
+    const std::int64_t minSample = -halfRange;
+    const std::int64_t maxSample = halfRange - 1;
+    const auto inRange = [minSample, maxSample](std::int64_t sample) noexcept {
+        return sample >= minSample && sample <= maxSample;
+    };
     const std::size_t blockSize = samples.size();
 
     if (type == 0) {
@@ -264,28 +279,47 @@ std::expected<void, std::string> readSubframe(BitReader& reader, std::span<std::
         }
         std::int64_t* s = samples.data();
         switch (order) {
+        case 0:
+            for (std::size_t i = 0; i < blockSize; ++i) {
+                if (!inRange(s[i])) {
+                    return Unexpected("a sample is outside its subframe bit depth");
+                }
+            }
+            break;
         case 1:
             for (std::size_t i = 1; i < blockSize; ++i) {
                 s[i] += s[i - 1];
+                if (!inRange(s[i])) {
+                    return Unexpected("a sample is outside its subframe bit depth");
+                }
             }
             break;
         case 2:
             for (std::size_t i = 2; i < blockSize; ++i) {
                 s[i] += 2 * s[i - 1] - s[i - 2];
+                if (!inRange(s[i])) {
+                    return Unexpected("a sample is outside its subframe bit depth");
+                }
             }
             break;
         case 3:
             for (std::size_t i = 3; i < blockSize; ++i) {
                 s[i] += 3 * s[i - 1] - 3 * s[i - 2] + s[i - 3];
+                if (!inRange(s[i])) {
+                    return Unexpected("a sample is outside its subframe bit depth");
+                }
             }
             break;
         case 4:
             for (std::size_t i = 4; i < blockSize; ++i) {
                 s[i] += 4 * s[i - 1] - 6 * s[i - 2] + 4 * s[i - 3] - s[i - 4];
+                if (!inRange(s[i])) {
+                    return Unexpected("a sample is outside its subframe bit depth");
+                }
             }
             break;
         default:
-            break; // order 0: the residual is the signal
+            break;
         }
     } else if (type >= 32) {
         const unsigned order = type - 31;
@@ -317,6 +351,9 @@ std::expected<void, std::string> readSubframe(BitReader& reader, std::span<std::
                 prediction += coefficients[j] * s[i - 1 - j];
             }
             s[i] += prediction >> shift;
+            if (!inRange(s[i])) {
+                return Unexpected("a sample is outside its subframe bit depth");
+            }
         }
     } else {
         return Unexpected("a subframe is of a reserved kind");

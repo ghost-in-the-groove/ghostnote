@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
+<!-- Self-made test file, CC0 1.0. A transposition change (ADR-0278): a
+     clarinettist takes the E-flat clarinet, then the B-flat one, then the
+     E-flat one again, all in concert B-flat major. Every note sounds by the
+     transposition it is written for, and every key is concert B-flat. -->
+<score-partwise version="4.0">
+  <work><work-title>Corpus Transposition Change</work-title></work>
+  <part-list>
+    <score-part id="P1">
+      <part-name>Clarinet</part-name>
+      <score-instrument id="P1-I1"><instrument-name>Clarinet</instrument-name></score-instrument>
+      <midi-instrument id="P1-I1"><midi-program>72</midi-program></midi-instrument>
+    </score-part>
+  </part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>1</divisions>
+        <key><fifths>1</fifths><mode>major</mode></key>
+        <time><beats>4</beats><beat-type>4</beat-type></time>
+        <clef><sign>G</sign><line>2</line></clef>
+        <!-- E-flat clarinet: sounds a minor third above the written note. -->
+        <transpose><diatonic>2</diatonic><chromatic>3</chromatic></transpose>
+      </attributes>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+      <note><pitch><step>F</step><alter>1</alter><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+    <measure number="2">
+      <attributes>
+        <key><fifths>0</fifths><mode>major</mode></key>
+        <!-- B-flat clarinet: sounds a major second below the written note. -->
+        <transpose><diatonic>-1</diatonic><chromatic>-2</chromatic></transpose>
+      </attributes>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+      <note><pitch><step>F</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+      <note><pitch><step>G</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+    <measure number="3">
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><type>whole</type></note>
+    </measure>
+    <measure number="4">
+      <attributes>
+        <key><fifths>1</fifths><mode>major</mode></key>
+        <transpose><diatonic>2</diatonic><chromatic>3</chromatic></transpose>
+      </attributes>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note>
+      <barline location="right"><bar-style>light-heavy</bar-style></barline>
+    </measure>
+  </part>
+</score-partwise>

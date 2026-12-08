@@ -15,12 +15,12 @@ MenuBar {
     delegate: MenuBarItem {
         id: barItem
 
-        implicitHeight: 28
+        implicitHeight: 26
         // Tab reaches each menu, and Space opens it (ADR-0235).
         focusPolicy: Qt.TabFocus
         Accessible.name: text.replace("&", "")
-        leftPadding: 9
-        rightPadding: 9
+        leftPadding: 8
+        rightPadding: 8
         topPadding: 0
         bottomPadding: 0
 

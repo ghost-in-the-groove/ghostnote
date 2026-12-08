@@ -92,6 +92,76 @@ jobs:
         if: steps.changes.outputs.build == 'true'
         run: python scripts/ghostnote.py ci --preset ${{ matrix.preset }}
 
+      # Keep the CTest suite on QT_QPA_PLATFORM=offscreen, and run one smoke test
+      # per OS on its real display platform so Qt Quick's real graphics backend
+      # (Direct3D on Windows, Mesa OpenGL under Xvfb on Linux, Cocoa/Metal on
+      # macOS) is exercised too (LAB-11).
+      - name: Smoke test on real graphics backend
+        if: steps.changes.outputs.build == 'true'
+        shell: bash
+        env:
+          PRESET: ${{ matrix.preset }}
+        run: |
+          python - <<'EOF'
+          import os
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          sys.path.insert(0, "scripts")
+          import usage
+
+          runner_os = os.environ["RUNNER_OS"]
+          preset = os.environ["PRESET"]
+          app_exe = usage.find_programs(Path("build") / preset / "bin").app
+          if not app_exe.exists():
+              sys.exit(f"{app_exe} not built")
+
+          env = dict(os.environ)
+          env["QT_FORCE_STDERR_LOGGING"] = "1"
+          qt_root = env.get("QT_ROOT_DIR")
+          if runner_os == "Windows":
+              if qt_root:
+                  env["PATH"] = str(Path(qt_root) / "bin") + os.pathsep + env.get("PATH", "")
+              env["QT_QPA_PLATFORM"] = "windows"
+              cmd = [str(app_exe), "--smoke-test"]
+          elif runner_os == "Linux":
+              cmd = [
+                  "xvfb-run",
+                  "-a",
+                  "env",
+                  "QT_QPA_PLATFORM=xcb",
+                  "LIBGL_ALWAYS_SOFTWARE=1",
+                  str(app_exe),
+                  "--smoke-test",
+              ]
+          else:
+              env["QT_QPA_PLATFORM"] = "cocoa"
+              cmd = [str(app_exe), "--smoke-test"]
+
+          result = subprocess.run(
+              cmd,
+              env=env,
+              capture_output=True,
+              text=True,
+              encoding="utf-8",
+              errors="replace",
+              check=False,
+          )
+          stdout = result.stdout.replace("\r\n", "\n")
+          stderr = result.stderr.replace("\r\n", "\n")
+          print(f"exit code: {result.returncode}", flush=True)
+          print(f"--- stdout ---\n{stdout}", flush=True)
+          print(f"--- stderr ---\n{stderr}", flush=True)
+          if result.returncode != 0:
+              sys.exit(result.returncode)
+          if not re.search(r"^smoke-test: ok", stdout, re.M):
+              sys.exit("smoke test stdout missing 'smoke-test: ok'")
+          if not re.search(r"^graphics-backend: .+ \((windows|xcb|wayland|cocoa)\)$", stdout, re.M):
+              sys.exit("smoke test stdout missing expected graphics-backend line")
+          EOF
+
       - name: ccache statistics
         if: always() && steps.ci.outcome != 'skipped'
         run: ccache --show-stats

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <stdexcept>
 
 using ghostnote::core::Fraction;
@@ -111,4 +112,52 @@ TEST_CASE("Fraction converts to text and to double", "[core][fraction]") {
     CHECK(Fraction(-1, 4).toString() == "-1/4");
     CHECK(Fraction(4, 2).toString() == "2");
     CHECK(Fraction(3, 8).toDouble() == 0.375);
+}
+
+TEST_CASE("Fraction throws on overflow and handles INT64_MIN/INT64_MAX safely",
+          "[core][fraction]") {
+    constexpr std::int64_t kMax = std::numeric_limits<std::int64_t>::max();
+    constexpr std::int64_t kMin = std::numeric_limits<std::int64_t>::min();
+
+    // Construction: overflows vs cancellable INT64_MIN forms.
+    CHECK_THROWS_AS(Fraction(kMin, -1), std::overflow_error);
+    CHECK_THROWS_AS(Fraction(1, kMin), std::overflow_error);
+    CHECK(Fraction(0, kMin) == Fraction(0));
+    CHECK(Fraction(kMin, -2) == Fraction(std::int64_t{1} << 62, 1));
+    CHECK(Fraction(2, kMin) == Fraction(-1, std::int64_t{1} << 62));
+
+    // Unary negation.
+    CHECK_THROWS_AS(-Fraction(kMin, 1), std::overflow_error);
+    CHECK(-Fraction(kMin, 2) == Fraction(std::int64_t{1} << 62, 1));
+
+    // Addition and subtraction: overflow vs large reducible sums.
+    const Fraction p(1, 3'000'000'019LL);
+    const Fraction q(1, 3'100'000'009LL);
+    CHECK_THROWS_AS(p + q, std::overflow_error);
+    CHECK_THROWS_AS(p - q, std::overflow_error);
+    CHECK_THROWS_AS(Fraction(kMax, 1) + Fraction(1), std::overflow_error);
+    CHECK_THROWS_AS(Fraction(kMin, 1) - Fraction(1), std::overflow_error);
+    CHECK_THROWS_AS(Fraction(std::int64_t{1} << 62, 1) + Fraction(std::int64_t{1} << 62, 1),
+                    std::overflow_error);
+
+    CHECK(Fraction(kMin, 1) - Fraction(kMin, 1) == Fraction(0));
+    CHECK(Fraction(kMax, 1) - Fraction(kMax, 1) == Fraction(0));
+    // ((2^62 + 1) + (2^63 - 1)) / 6 = 3 * 2^62 / 6 = 2^61 (intermediate sum exceeds 2^63).
+    CHECK(Fraction((std::int64_t{1} << 62) + 1, 6) + Fraction(kMax, 6) ==
+          Fraction(std::int64_t{1} << 61, 1));
+
+    // Multiplication and division: overflow vs cross-reduction.
+    CHECK_THROWS_AS(Fraction(std::int64_t{1} << 40, 1) * Fraction(std::int64_t{1} << 40, 1),
+                    std::overflow_error);
+    CHECK_THROWS_AS(Fraction(1, std::int64_t{1} << 40) * Fraction(1, std::int64_t{1} << 40),
+                    std::overflow_error);
+    CHECK_THROWS_AS(Fraction(1, 1) / Fraction(kMin, 1), std::overflow_error);
+    CHECK(Fraction(2, 1) / Fraction(kMin, 1) == Fraction(-1, std::int64_t{1} << 62));
+    CHECK(Fraction(3'000'000'000LL, 1) * Fraction(2, 3'000'000'000LL) == Fraction(2));
+
+    // Ordering at INT64_MIN / INT64_MAX without overflow.
+    CHECK(Fraction(kMin, 1) < Fraction(kMin + 1, 1));
+    CHECK(Fraction(kMin, kMax) < Fraction(-1, 1));
+    CHECK(Fraction(kMax, kMax - 1) < Fraction(kMax - 1, kMax - 2));
+    CHECK(Fraction(kMax - 1, kMax - 2) > Fraction(kMax, kMax - 1));
 }

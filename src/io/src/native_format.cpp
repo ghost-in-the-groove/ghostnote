@@ -7,6 +7,8 @@
 #include "archive.hpp"
 #include "chord_pool.hpp"
 #include "import_budget.hpp"
+#include "song_invariants.hpp"
+#include "utf8.hpp"
 #include <yyjson.h>
 
 #include <algorithm>
@@ -43,34 +45,6 @@ constexpr std::string_view kGeneratorName = "Ghostnote ";
 // ============================================================================
 // Writing
 // ============================================================================
-
-// The length of the UTF-8 sequence that starts at `at`; 0 when it is not
-// valid UTF-8 (RFC 3629: no overlong forms, surrogates or code points past
-// U+10FFFF).
-std::size_t sequenceLength(std::string_view text, std::size_t at) noexcept {
-    const auto byte = [&](std::size_t i) -> unsigned {
-        return at + i < text.size() ? static_cast<unsigned char>(text[at + i]) : 0U;
-    };
-    const auto follows = [&](std::size_t i) {
-        return (byte(i) & 0xC0U) == 0x80U;
-    };
-    const unsigned lead = byte(0);
-    const unsigned second = byte(1);
-    if (lead >= 0xC2U && lead <= 0xDFU) {
-        return follows(1) ? 2 : 0;
-    }
-    if (lead >= 0xE0U && lead <= 0xEFU) {
-        const bool overlong = lead == 0xE0U && second < 0xA0U;
-        const bool surrogate = lead == 0xEDU && second >= 0xA0U;
-        return follows(1) && follows(2) && !overlong && !surrogate ? 3 : 0;
-    }
-    if (lead >= 0xF0U && lead <= 0xF4U) {
-        const bool overlong = lead == 0xF0U && second < 0x90U;
-        const bool beyond = lead == 0xF4U && second >= 0x90U;
-        return follows(1) && follows(2) && follows(3) && !overlong && !beyond ? 4 : 0;
-    }
-    return 0;
-}
 
 // song.json in yyjson's compact form, written while the song is walked: the
 // text grows a value at a time, with no tree of values before it (on a large
@@ -155,7 +129,7 @@ private:
         for (std::size_t i = 0; i < value.size();) {
             const auto byte = static_cast<unsigned char>(value[i]);
             if (byte >= 0x80U) {
-                const std::size_t length = sequenceLength(value, i);
+                const std::size_t length = detail::utf8SequenceLength(value, i);
                 if (length == 0) {
                     throw std::runtime_error("cannot write song.json: text that is not UTF-8");
                 }
@@ -741,6 +715,13 @@ private:
         enumIfNot("fingering", fx.fingering, Finger::None);
         enumIfNot("pluck", fx.pluck, Finger::None);
         enumIfNot("dynamic", fx.dynamic, Dynamic::MF);
+        if (fx.velocity.isCustom()) {
+            out_.key("velocity");
+            out_.beginObject();
+            text("mode", nameOf(fx.velocity.mode));
+            integer("value", fx.velocity.value);
+            out_.endObject();
+        }
         out_.endObject();
     }
 
@@ -1005,35 +986,71 @@ private:
         return *number;
     }
 
+    [[nodiscard]] static std::string_view keyOf(yyjson_val* keyVal) noexcept {
+        return {yyjson_get_str(keyVal), yyjson_get_len(keyVal)};
+    }
+
+    bool boolValue(yyjson_val* value, const char* key) {
+        if (!yyjson_is_bool(value)) {
+            Scope scope(*this, key);
+            fail("expected true or false");
+        }
+        return yyjson_get_bool(value);
+    }
+
     bool flag(yyjson_val* object, const char* key) {
-        yyjson_val* value = optionalOf(object, key, yyjson_is_bool, "true or false");
-        return value != nullptr && yyjson_get_bool(value);
+        yyjson_val* value = yyjson_obj_get(object, key);
+        return value != nullptr && boolValue(value, key);
+    }
+
+    template <NamedEnum Enum>
+    Enum enumValueOf(yyjson_val* value, const char* key) {
+        if (!yyjson_is_str(value)) {
+            Scope scope(*this, key);
+            fail("expected a string");
+        }
+        const std::string_view text(yyjson_get_str(value), yyjson_get_len(value));
+        const auto valueParsed = parseName<Enum>(text);
+        if (!valueParsed) {
+            Scope scope(*this, key);
+            fail(std::format("unknown value: {}", text));
+        }
+        return *valueParsed;
     }
 
     template <NamedEnum Enum>
     Enum enumValue(yyjson_val* object, const char* key, Enum fallback) {
-        const auto text = optionalText(object, key);
-        if (!text) {
-            return fallback;
-        }
-        const auto value = parseName<Enum>(*text);
-        if (!value) {
-            Scope scope(*this, key);
-            fail(std::format("unknown value: {}", *text));
-        }
-        return *value;
+        yyjson_val* value = yyjson_obj_get(object, key);
+        return value == nullptr ? fallback : enumValueOf<Enum>(value, key);
     }
 
     // Parses a text field with one of the model's parse() functions.
     template <typename T, typename Parse>
-    T parsed(yyjson_val* object, const char* key, Parse parse, const char* what) {
-        const std::string_view text = requiredText(object, key);
-        const std::optional<T> value = parse(text);
-        if (!value) {
+    T parsedValue(yyjson_val* value, const char* key, Parse parse, const char* what) {
+        if (!yyjson_is_str(value)) {
+            Scope scope(*this, key);
+            fail("expected a string");
+        }
+        const std::string_view text(yyjson_get_str(value), yyjson_get_len(value));
+        const std::optional<T> result = parse(text);
+        if (!result) {
             Scope scope(*this, key);
             fail(std::format("not {}: {}", what, text));
         }
-        return *value;
+        return *result;
+    }
+
+    template <typename T, typename Parse>
+    T parsed(yyjson_val* object, const char* key, Parse parse, const char* what) {
+        yyjson_val* value = yyjson_obj_get(object, key);
+        if (value == nullptr) {
+            fail(std::format("missing \"{}\"", key));
+        }
+        return parsedValue<T>(value, key, parse, what);
+    }
+
+    Duration durationValue(yyjson_val* value, const char* key) {
+        return parsedValue<Duration>(value, key, Duration::parse, "a duration");
     }
 
     Duration duration(yyjson_val* object, const char* key) {
@@ -1088,11 +1105,11 @@ private:
         const auto num = number(text->substr(0, slash));
         const auto den = slash == std::string_view::npos ? std::optional<std::int64_t>(1)
                                                          : number(text->substr(slash + 1));
-        if (!num || !den || *den <= 0 || *num < 0) {
+        if (!num || !den || *den <= 0 || *den > detail::kMaxOffsetDenominator || *num < 0) {
             Scope scope(*this, "offset");
             fail(std::format("not a position: {}", *text));
         }
-        return Fraction(*num, *den);
+        return *num == 0 ? Fraction() : Fraction(*num, *den);
     }
 
     MeasureHeader readHeader(yyjson_val* object) {
@@ -1479,50 +1496,86 @@ private:
         if (!yyjson_is_obj(object)) {
             fail("expected an object");
         }
-        Beat beat{.duration = duration(object, "duration"), .notes = {}};
-        if (const auto room =
-                optionalNumberIn(object, "room", Beat::kMinRoom / 4.0, Beat::kMaxRoom / 4.0)) {
-            const double quarters = *room * 4.0;
-            if (std::trunc(quarters) != quarters) {
-                Scope scope(*this, "room");
-                fail(std::format("{} is not a multiple of 0.25", *room));
+        Beat beat{};
+        bool hasDuration = false;
+        yyjson_obj_iter iter = yyjson_obj_iter_with(object);
+        while (yyjson_val* keyVal = yyjson_obj_iter_next(&iter)) {
+            const std::string_view key = keyOf(keyVal);
+            yyjson_val* val = yyjson_obj_iter_get_val(keyVal);
+            if (key == "duration") {
+                beat.duration = durationValue(val, "duration");
+                hasDuration = true;
+            } else if (key == "notes") {
+                Scope scope(*this, "notes");
+                if (!yyjson_is_arr(val)) {
+                    fail("expected an array");
+                }
+                const std::size_t noteCount = yyjson_arr_size(val);
+                budget_.checkNotesPerBeat(noteCount);
+                budget_.addNotes(noteCount);
+                beat.notes.reserve(noteCount);
+                forEach(val, [&](std::size_t, yyjson_val* note) {
+                    beat.notes.push_back(readNote(note, strings));
+                });
+            } else if (key == "effects") {
+                Scope scope(*this, "effects");
+                if (!yyjson_is_obj(val)) {
+                    fail("expected an object");
+                }
+                beat.effects = readBeatEffects(val);
+            } else if (key == "chord") {
+                Scope scope(*this, "chord");
+                if (!yyjson_is_obj(val)) {
+                    fail("expected an object");
+                }
+                beat.chord = readChord(val);
+            } else if (key == "room") {
+                if (!yyjson_is_num(val)) {
+                    Scope scope(*this, "room");
+                    fail("expected a number");
+                }
+                const double room = yyjson_get_num(val);
+                constexpr double kMinRoom = Beat::kMinRoom / 4.0;
+                constexpr double kMaxRoom = Beat::kMaxRoom / 4.0;
+                if (!(room >= kMinRoom && room <= kMaxRoom)) {
+                    Scope scope(*this, "room");
+                    fail(std::format("{} is outside {}..{}", room, kMinRoom, kMaxRoom));
+                }
+                const double quarters = room * 4.0;
+                if (std::trunc(quarters) != quarters) {
+                    Scope scope(*this, "room");
+                    fail(std::format("{} is not a multiple of 0.25", room));
+                }
+                beat.room = static_cast<std::int8_t>(quarters); // ADR-0152
+            } else if (key == "text") {
+                if (!yyjson_is_str(val)) {
+                    Scope scope(*this, "text");
+                    fail("expected a string");
+                }
+                beat.text = SharedOptional(
+                    std::string(yyjson_get_str(val), yyjson_get_len(val))); // ADR-0081
+            } else if (key == "lyrics") {
+                Scope scope(*this, "lyrics");
+                if (!yyjson_is_arr(val)) {
+                    fail("expected an array");
+                }
+                beat.lyrics = readLyrics(val);
+            } else if (key == "graces") {
+                Scope scope(*this, "graces");
+                if (!yyjson_is_arr(val)) {
+                    fail("expected an array");
+                }
+                const std::size_t graceCount = yyjson_arr_size(val);
+                budget_.checkGracesPerBeat(graceCount);
+                budget_.addBeats(graceCount);
+                beat.graces.reserve(graceCount);
+                forEach(val, [&](std::size_t, yyjson_val* grace) {
+                    beat.graces.push_back(readGrace(grace, strings));
+                });
             }
-            beat.room = static_cast<std::int8_t>(quarters); // ADR-0152
         }
-        if (yyjson_val* chord = optionalObject(object, "chord")) {
-            Scope scope(*this, "chord");
-            beat.chord = readChord(chord);
-        }
-        if (const auto text = optionalText(object, "text")) {
-            beat.text = SharedOptional(std::string(*text)); // ADR-0081
-        }
-        if (yyjson_val* lyrics = optionalArray(object, "lyrics")) {
-            Scope scope(*this, "lyrics");
-            beat.lyrics = readLyrics(lyrics);
-        }
-        if (yyjson_val* graces = optionalArray(object, "graces")) {
-            Scope scope(*this, "graces");
-            const std::size_t graceCount = yyjson_arr_size(graces);
-            budget_.checkGracesPerBeat(graceCount);
-            budget_.addBeats(graceCount);
-            beat.graces.reserve(graceCount);
-            forEach(graces, [&](std::size_t, yyjson_val* grace) {
-                beat.graces.push_back(readGrace(grace, strings));
-            });
-        }
-        if (yyjson_val* notes = optionalArray(object, "notes")) {
-            Scope scope(*this, "notes");
-            const std::size_t noteCount = yyjson_arr_size(notes);
-            budget_.checkNotesPerBeat(noteCount);
-            budget_.addNotes(noteCount);
-            beat.notes.reserve(noteCount);
-            forEach(notes, [&](std::size_t, yyjson_val* note) {
-                beat.notes.push_back(readNote(note, strings));
-            });
-        }
-        if (yyjson_val* effects = optionalObject(object, "effects")) {
-            Scope scope(*this, "effects");
-            beat.effects = readBeatEffects(effects);
+        if (!hasDuration) {
+            fail("missing \"duration\"");
         }
         return beat;
     }
@@ -1575,10 +1628,34 @@ private:
         if (!yyjson_is_obj(object)) {
             fail("expected an object");
         }
-        Note note{.pitch = parsed<Pitch>(object, "pitch", Pitch::parse, "a pitch"),
-                  .position = std::nullopt};
-        const auto string = optionalInteger(object, "string", 1, strings);
-        const auto fret = optionalInteger(object, "fret", 0, Tuning::kMaxFret);
+        Note note{};
+        bool hasPitch = false;
+        std::optional<int> string;
+        std::optional<int> fret;
+        yyjson_obj_iter iter = yyjson_obj_iter_with(object);
+        while (yyjson_val* keyVal = yyjson_obj_iter_next(&iter)) {
+            const std::string_view key = keyOf(keyVal);
+            yyjson_val* val = yyjson_obj_iter_get_val(keyVal);
+            if (key == "pitch") {
+                note.pitch = parsedValue<Pitch>(val, "pitch", Pitch::parse, "a pitch");
+                hasPitch = true;
+            } else if (key == "string") {
+                Scope scope(*this, "string");
+                string = static_cast<int>(integerValue(val, 1, strings));
+            } else if (key == "fret") {
+                Scope scope(*this, "fret");
+                fret = static_cast<int>(integerValue(val, 0, Tuning::kMaxFret));
+            } else if (key == "effects") {
+                Scope scope(*this, "effects");
+                if (!yyjson_is_obj(val)) {
+                    fail("expected an object");
+                }
+                note.effects = readNoteEffects(val);
+            }
+        }
+        if (!hasPitch) {
+            fail("missing \"pitch\"");
+        }
         if (string.has_value() != fret.has_value()) {
             fail("\"string\" and \"fret\" go together");
         }
@@ -1586,19 +1663,14 @@ private:
             note.position = FretPosition{.string = static_cast<std::int8_t>(*string),
                                          .fret = static_cast<std::int8_t>(*fret)};
         }
-        if (yyjson_val* effects = optionalObject(object, "effects")) {
-            Scope scope(*this, "effects");
-            note.effects = readNoteEffects(effects);
-        }
         return note;
     }
 
-    BendCurve readCurve(yyjson_val* object, const char* key) {
-        yyjson_val* points = optionalArray(object, key);
-        if (points == nullptr) {
-            return {};
-        }
+    BendCurve readCurvePoints(yyjson_val* points, const char* key) {
         Scope scope(*this, key);
+        if (!yyjson_is_arr(points)) {
+            fail("expected an array");
+        }
         const std::size_t pointCount = yyjson_arr_size(points);
         budget_.checkBendPoints(pointCount);
         std::vector<BendPoint> result;
@@ -1616,77 +1688,162 @@ private:
         return guarded([&] { return BendCurve(std::move(result)); });
     }
 
+    Harmonic readHarmonic(yyjson_val* harmonic) {
+        Scope scope(*this, "harmonic");
+        if (!yyjson_is_obj(harmonic)) {
+            fail("expected an object");
+        }
+        Harmonic result{};
+        result.kind = enumValue(harmonic, "kind", HarmonicKind::None);
+        if (const auto fret = optionalNumber(harmonic, "fret")) {
+            const double tenths = std::round(*fret * 10.0);
+            if (!(tenths >= 0.0 && tenths <= Tuning::kMaxFret * 10.0)) {
+                fail(std::format("harmonic fret outside 0..{}", Tuning::kMaxFret));
+            }
+            result.fretTenths = static_cast<std::int16_t>(tenths);
+        }
+        return result;
+    }
+
+    Trill readTrill(yyjson_val* trill) {
+        Scope scope(*this, "trill");
+        if (!yyjson_is_obj(trill)) {
+            fail("expected an object");
+        }
+        Trill result{};
+        const auto semitones =
+            integer(trill, "semitones", -Trill::kMaxSemitones, Trill::kMaxSemitones);
+        if (semitones == 0) {
+            fail("a trill needs semitones other than 0");
+        }
+        result.semitones = static_cast<std::int8_t>(semitones);
+        if (yyjson_obj_get(trill, "speed") != nullptr) {
+            const Duration speed = duration(trill, "speed");
+            if (speed.dots() != 0 || !speed.tuplet().isNone()) {
+                Scope inner(*this, "speed");
+                fail("expected a plain note value such as 32");
+            }
+            result.speed = speed.value();
+        }
+        return result;
+    }
+
+    NoteVelocity readNoteVelocity(yyjson_val* velocity) {
+        Scope scope(*this, "velocity");
+        if (!yyjson_is_obj(velocity)) {
+            fail("expected an object");
+        }
+        const std::string_view modeText = requiredText(velocity, "mode");
+        const std::optional<VelocityMode> mode = parseName<VelocityMode>(modeText);
+        if (!mode) {
+            Scope inner(*this, "mode");
+            fail(std::format("unknown value: {}", modeText));
+        }
+        NoteVelocity result{.mode = *mode};
+        switch (*mode) {
+        case VelocityMode::Dynamic:
+            result.value =
+                static_cast<std::int8_t>(optionalInteger(velocity, "value", 0, 0).value_or(0));
+            break;
+        case VelocityMode::Offset:
+            result.value =
+                static_cast<std::int8_t>(integer(velocity, "value", -kMidiMax, kMidiMax));
+            break;
+        case VelocityMode::Value:
+            result.value = static_cast<std::int8_t>(integer(velocity, "value", 1, kMidiMax));
+            break;
+        }
+        return result;
+    }
+
     NoteEffects readNoteEffects(yyjson_val* object) {
         NoteEffects fx;
-        fx.bend = readCurve(object, "bend");
-        if (yyjson_val* harmonic = optionalObject(object, "harmonic")) {
-            Scope scope(*this, "harmonic");
-            fx.harmonic.kind = enumValue(harmonic, "kind", HarmonicKind::None);
-            if (const auto fret = optionalNumber(harmonic, "fret")) {
-                const double tenths = std::round(*fret * 10.0);
-                if (!(tenths >= 0.0 && tenths <= Tuning::kMaxFret * 10.0)) {
-                    fail(std::format("harmonic fret outside 0..{}", Tuning::kMaxFret));
-                }
-                fx.harmonic.fretTenths = static_cast<std::int16_t>(tenths);
+        yyjson_obj_iter iter = yyjson_obj_iter_with(object);
+        while (yyjson_val* keyVal = yyjson_obj_iter_next(&iter)) {
+            const std::string_view key = keyOf(keyVal);
+            yyjson_val* val = yyjson_obj_iter_get_val(keyVal);
+            if (key == "palmMute") {
+                fx.palmMute = boolValue(val, "palmMute");
+            } else if (key == "legatoFromPrevious") {
+                fx.legatoFromPrevious = boolValue(val, "legatoFromPrevious");
+            } else if (key == "tiedFromPrevious") {
+                fx.tiedFromPrevious = boolValue(val, "tiedFromPrevious");
+            } else if (key == "bend") {
+                fx.bend = readCurvePoints(val, "bend");
+            } else if (key == "deadNote") {
+                fx.deadNote = boolValue(val, "deadNote");
+            } else if (key == "ghost") {
+                fx.ghost = boolValue(val, "ghost");
+            } else if (key == "letRing") {
+                fx.letRing = boolValue(val, "letRing");
+            } else if (key == "staccato") {
+                fx.staccato = boolValue(val, "staccato");
+            } else if (key == "staccatissimo") {
+                fx.staccatissimo = boolValue(val, "staccatissimo");
+            } else if (key == "tenuto") {
+                fx.tenuto = boolValue(val, "tenuto");
+            } else if (key == "slideIn") {
+                fx.slideIn = enumValueOf<SlideIn>(val, "slideIn");
+            } else if (key == "slideOut") {
+                fx.slideOut = enumValueOf<SlideOut>(val, "slideOut");
+            } else if (key == "vibrato") {
+                fx.vibrato = enumValueOf<Vibrato>(val, "vibrato");
+            } else if (key == "accent") {
+                fx.accent = enumValueOf<Accent>(val, "accent");
+            } else if (key == "ornament") {
+                fx.ornament = enumValueOf<Ornament>(val, "ornament");
+            } else if (key == "fingering") {
+                fx.fingering = enumValueOf<Finger>(val, "fingering");
+            } else if (key == "pluck") {
+                fx.pluck = enumValueOf<Finger>(val, "pluck");
+            } else if (key == "dynamic") {
+                fx.dynamic = enumValueOf<Dynamic>(val, "dynamic");
+            } else if (key == "harmonic") {
+                fx.harmonic = readHarmonic(val);
+            } else if (key == "trill") {
+                fx.trill = readTrill(val);
+            } else if (key == "velocity") {
+                fx.velocity = readNoteVelocity(val);
             }
         }
-        if (yyjson_val* trill = optionalObject(object, "trill")) {
-            Scope scope(*this, "trill");
-            const auto semitones =
-                integer(trill, "semitones", -Trill::kMaxSemitones, Trill::kMaxSemitones);
-            if (semitones == 0) {
-                fail("a trill needs semitones other than 0");
-            }
-            fx.trill.semitones = static_cast<std::int8_t>(semitones);
-            if (yyjson_obj_get(trill, "speed") != nullptr) {
-                const Duration speed = duration(trill, "speed");
-                if (speed.dots() != 0 || !speed.tuplet().isNone()) {
-                    Scope inner(*this, "speed");
-                    fail("expected a plain note value such as 32");
-                }
-                fx.trill.speed = speed.value();
-            }
-        }
-        fx.tiedFromPrevious = flag(object, "tiedFromPrevious");
-        fx.legatoFromPrevious = flag(object, "legatoFromPrevious");
-        fx.slideIn = enumValue(object, "slideIn", SlideIn::None);
-        fx.slideOut = enumValue(object, "slideOut", SlideOut::None);
-        fx.vibrato = enumValue(object, "vibrato", Vibrato::None);
-        fx.palmMute = flag(object, "palmMute");
-        fx.deadNote = flag(object, "deadNote");
-        fx.ghost = flag(object, "ghost");
-        fx.letRing = flag(object, "letRing");
-        fx.staccato = flag(object, "staccato");
-        fx.staccatissimo = flag(object, "staccatissimo");
-        fx.tenuto = flag(object, "tenuto");
-        fx.accent = enumValue(object, "accent", Accent::None);
-        fx.ornament = enumValue(object, "ornament", Ornament::None);
-        fx.fingering = enumValue(object, "fingering", Finger::None);
-        fx.pluck = enumValue(object, "pluck", Finger::None);
-        fx.dynamic = enumValue(object, "dynamic", Dynamic::MF);
         return fx;
     }
 
     BeatEffects readBeatEffects(yyjson_val* object) {
         BeatEffects fx;
-        fx.whammyBar = readCurve(object, "whammyBar");
-        fx.pickStroke = enumValue(object, "pickStroke", PickStroke::None);
-        fx.strum = enumValue(object, "strum", Strum::None);
-        if (yyjson_obj_get(object, "tremoloPicking") != nullptr) {
-            const Duration speed = duration(object, "tremoloPicking");
-            if (speed.dots() != 0 || !speed.tuplet().isNone()) {
-                Scope scope(*this, "tremoloPicking");
-                fail("expected a plain note value such as 16");
+        yyjson_obj_iter iter = yyjson_obj_iter_with(object);
+        while (yyjson_val* keyVal = yyjson_obj_iter_next(&iter)) {
+            const std::string_view key = keyOf(keyVal);
+            yyjson_val* val = yyjson_obj_iter_get_val(keyVal);
+            if (key == "whammyBar") {
+                fx.whammyBar = readCurvePoints(val, "whammyBar");
+            } else if (key == "pickStroke") {
+                fx.pickStroke = enumValueOf<PickStroke>(val, "pickStroke");
+            } else if (key == "strum") {
+                fx.strum = enumValueOf<Strum>(val, "strum");
+            } else if (key == "tremoloPicking") {
+                const Duration speed = durationValue(val, "tremoloPicking");
+                if (speed.dots() != 0 || !speed.tuplet().isNone()) {
+                    Scope scope(*this, "tremoloPicking");
+                    fail("expected a plain note value such as 16");
+                }
+                fx.tremoloPicking = speed.value();
+            } else if (key == "bassTechnique") {
+                fx.bassTechnique = enumValueOf<BassTechnique>(val, "bassTechnique");
+            } else if (key == "hairpin") {
+                fx.hairpin = enumValueOf<Hairpin>(val, "hairpin");
+            } else if (key == "fermata") {
+                fx.fermata = enumValueOf<Fermata>(val, "fermata");
+            } else if (key == "slur") {
+                fx.slur = boolValue(val, "slur");
+            } else if (key == "ottava") {
+                fx.ottava = enumValueOf<Ottava>(val, "ottava");
+            } else if (key == "pedal") {
+                fx.pedal = enumValueOf<Pedal>(val, "pedal");
+            } else if (key == "breath") {
+                fx.breath = enumValueOf<Breath>(val, "breath");
             }
-            fx.tremoloPicking = speed.value();
         }
-        fx.bassTechnique = enumValue(object, "bassTechnique", BassTechnique::None);
-        fx.hairpin = enumValue(object, "hairpin", Hairpin::None);
-        fx.fermata = enumValue(object, "fermata", Fermata::None);
-        fx.slur = flag(object, "slur");
-        fx.ottava = enumValue(object, "ottava", Ottava::None);
-        fx.pedal = enumValue(object, "pedal", Pedal::None);
-        fx.breath = enumValue(object, "breath", Breath::None);
         return fx;
     }
 
@@ -1807,6 +1964,7 @@ std::expected<ImportResult, FormatError> readJson(char* text, std::size_t length
     try {
         Reader reader;
         ImportResult result{.song = reader.read(yyjson_doc_get_root(doc)), .warnings = {}};
+        detail::validateImportedSong(result.song, "Ghostnote");
         if (auto warning = newerWarning(reader.generator())) {
             result.warnings.push_back(std::move(*warning));
         }
@@ -1815,6 +1973,8 @@ std::expected<ImportResult, FormatError> readJson(char* text, std::size_t length
         return std::unexpected(failure);
     } catch (const ReadError& failure) {
         return std::unexpected(FormatError{failure.message});
+    } catch (const std::overflow_error& overflow) {
+        return std::unexpected(FormatError{overflow.what()});
     }
 }
 

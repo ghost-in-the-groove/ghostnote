@@ -12,6 +12,8 @@
 #include "archive.hpp"
 #include "chord_pool.hpp"
 #include "import_budget.hpp"
+#include "song_invariants.hpp"
+#include "utf8.hpp"
 #include "warnings.hpp"
 
 #include <algorithm>
@@ -337,7 +339,7 @@ bool readCredit(std::string_view line, core::SongInfo& info) {
     if (field == nullptr || !field->empty()) {
         return false;
     }
-    *field = value;
+    *field = detail::sanitizeUtf8(value);
     return true;
 }
 
@@ -1844,7 +1846,7 @@ void Reader::readBlock(std::size_t first, std::size_t count, const Annotations& 
                 continue;
             }
             voice.beats[chordBeat].chord =
-                chords_.share(core::ChordSymbol{std::string(chord.text)});
+                chords_.share(core::ChordSymbol{detail::sanitizeUtf8(chord.text)});
         }
         track.measures.push_back(std::move(measure));
     }
@@ -1917,7 +1919,7 @@ void Reader::sing(TrackData& track, std::span<const std::string_view> words,
                 }
                 if (!part.empty()) {
                     sung.push_back(Sung{token.column + at,
-                                        core::Syllable{.text = std::string(part),
+                                        core::Syllable{.text = detail::sanitizeUtf8(part),
                                                        .hyphen = dash != std::string_view::npos,
                                                        .extend = extend}});
                 } else if (!sung.empty()) {
@@ -2125,6 +2127,7 @@ std::expected<ImportResult, FormatError> Reader::read() {
             staff.measure(m) = std::move(data.measures[m]);
         }
     }
+    detail::validateImportedSong(song, "Text tablature");
     result.warnings = warnings_.lines();
     return result;
 }

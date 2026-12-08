@@ -55,6 +55,10 @@ public:
     /// shown was read with are asked again.
     void failed() noexcept { asked_ = read_; }
 
+    /// A successful edit of `parent` discarded redo and moved the oldest
+    /// reachable revision to `oldest`. Drop the readings it left unreachable.
+    void discardHistory(std::uint64_t oldest, std::uint64_t parent) noexcept;
+
     /// The song read with `options`, giving `warnings`, replaced the state at
     /// `before`, which kept `warningsBefore`, as the state at `after`: the
     /// options are now those read with and asked.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Owns the audio OutputDevice seam for the app: serializes worker open and
 // list jobs, tracks desired choice and pending test-tone intent, and detects
-// disconnect or sample-rate changes (ADR-0122, ADR-0297).
+// disconnect or sample-rate changes (ADR-0122, ADR-0304).
 #pragma once
 
 #include <ghostnote/audio/output_device.hpp>
@@ -23,7 +23,7 @@ class AudioSource;
 namespace ghostnote::app {
 
 /// Owns the application's audio OutputDevice and its worker serialization
-/// (ADR-0122, ADR-0297).
+/// (ADR-0122, ADR-0304).
 ///
 /// The device is created lazily on the owning thread and opened or listed one
 /// job at a time on a worker thread. Callers interact with one small interface

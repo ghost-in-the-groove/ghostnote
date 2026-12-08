@@ -41,10 +41,10 @@ newer revision saved. The file lacked the change, and nothing said so.
   (`drop()`). The lanes stay in `ScoreDocument`.
 - A save writes `now()`, the song and its revision taken as one, and marks
   that revision saved.
-- The recovery copy is known by the revision it holds, not by a pointer.
-  Undo or redo back to that revision writes nothing again. Another song's
-  revisions start over, so a copy of the song before never holds the song
-  now.
+- Recovery keeps the step and revision of its copy. The write job and its
+  completion hold the snapshot until the write settles. Undo or redo back
+  to that revision writes nothing again. Another song's revisions start
+  over, so a copy of the song before never holds the song now.
 - A preview's pages (ADR-0152) are made from a song that is no state of the
   song edited, step 0, and follow nothing.
 

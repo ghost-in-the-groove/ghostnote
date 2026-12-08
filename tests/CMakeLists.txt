@@ -24,10 +24,15 @@ endfunction()
 ghostnote_add_unit_tests(core LIBRARIES ghostnote::core)
 target_compile_definitions(ghostnote_core_tests PRIVATE GHOSTNOTE_EXPECTED_VERSION="${PROJECT_VERSION}")
 
-add_executable(ghostnote_check_measure_faults core/check_measure_faults.cpp)
-target_link_libraries(ghostnote_check_measure_faults PRIVATE ghostnote::core)
-ghostnote_target_warnings(ghostnote_check_measure_faults)
-add_test(NAME core.measure_edits_are_atomic COMMAND ghostnote_check_measure_faults)
+# Skip global operator new/delete fault injection under ThreadSanitizer and
+# RealtimeSanitizer: check_measure_faults overrides global allocator symbols that
+# conflict with Clang's TSan runtime (kept enabled for dev, release, sanitize).
+if(NOT GHOSTNOTE_SANITIZE MATCHES "(^|,)(thread|realtime)(,|$)")
+  add_executable(ghostnote_check_measure_faults core/check_measure_faults.cpp)
+  target_link_libraries(ghostnote_check_measure_faults PRIVATE ghostnote::core)
+  ghostnote_target_warnings(ghostnote_check_measure_faults)
+  add_test(NAME core.measure_edits_are_atomic COMMAND ghostnote_check_measure_faults)
+endif()
 
 ghostnote_add_unit_tests(audio
   SOURCES audio/test_audio_export.cpp audio/test_block_timer.cpp audio/test_offline_renderer.cpp
@@ -39,7 +44,8 @@ ghostnote_add_unit_tests(audio
           audio/test_flac_reader.cpp audio/test_speed_trainer.cpp audio/test_pedal.cpp
           audio/test_program_changes.cpp audio/test_audio_files.cpp
           audio/test_loudness.cpp audio/test_export_choices.cpp
-          audio/test_export_matches_playback.cpp audio/test_track_engine.cpp
+          audio/test_export_matches_playback.cpp audio/test_realtime_audio.cpp
+          audio/test_track_engine.cpp
   LIBRARIES ghostnote::audio ghostnote::audio_fluid ghostnote::audio_sndfile)
 # The track engine is tested through its own interface (track_engine.hpp).
 target_include_directories(ghostnote_audio_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/audio/src"
@@ -90,6 +96,7 @@ ghostnote_add_unit_tests(update LIBRARIES ghostnote::update)
 target_compile_definitions(ghostnote_update_tests PRIVATE GHOSTNOTE_EXPECTED_VERSION="${PROJECT_VERSION}")
 
 add_subdirectory(cli)
+add_subdirectory(fuzz)
 
 # Benchmarks: built on demand (`python scripts/ghostnote.py bench`, release preset),
 # never part of CTest or the gate.
@@ -138,6 +145,12 @@ if(TARGET ghostnote)
     app/test_accessible_controls.cpp
     "${PROJECT_SOURCE_DIR}/src/app/src/accessible_controls.cpp"
     app/test_score_page.cpp
+    app/test_dynamics_lane.cpp
+    "${PROJECT_SOURCE_DIR}/src/app/src/dynamics_lane_item.cpp"
+    app/test_mix_lane.cpp
+    "${PROJECT_SOURCE_DIR}/src/app/src/mix_lane_item.cpp"
+    app/test_notes_lane.cpp
+    "${PROJECT_SOURCE_DIR}/src/app/src/notes_lane_item.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/src/score_document.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/src/score_page.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/src/document_set.cpp"
@@ -146,7 +159,9 @@ if(TARGET ghostnote)
     "${PROJECT_SOURCE_DIR}/src/app/src/audio_file_export.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/src/pedal_controller.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/src/tuner_controller.cpp"
-    "${PROJECT_SOURCE_DIR}/src/app/src/start_times.cpp")
+    "${PROJECT_SOURCE_DIR}/src/app/src/start_times.cpp"
+    app/test_graphics_backend.cpp
+    "${PROJECT_SOURCE_DIR}/src/app/src/graphics_backend.cpp")
   set_target_properties(ghostnote_app_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(ghostnote_app_tests PRIVATE Qt6::Qml Qt6::Quick ghostnote::notation ghostnote::core
     ghostnote::audio_juce ghostnote::audio_fluid ghostnote::audio_sndfile)
@@ -294,7 +309,7 @@ if(TARGET ghostnote)
   # ended by Escape and the undo of the first, one each however many steps,
   # and two the hour the audio export is stopped in and its undo.
   set_tests_properties(app.smoke PROPERTIES
-    PASS_REGULAR_EXPRESSION "layout issues: 1 \\(measureTooWide in measure 2\\)[\r\n]+.*smoke-test: ok \\(1 pages, [0-9]+ painted, 36 layouts\\)")
+    PASS_REGULAR_EXPRESSION "layout issues: 1 \\(measureTooWide in measure 2\\)[\r\n]+.*smoke-test: ok \\(1 pages, [0-9]+ painted, 36 layouts\\)[\r\n]+graphics-backend: .+ \\(offscreen\\)")
   # A file's smoke test lays out once more for the note a click puts on a
   # staff of notation, which it undoes (ADR-0200).
   # Two more than quartet.gp4 lays out alone: the tuning fields follow a capo

@@ -9,6 +9,7 @@ qt_standard_project_setup(REQUIRES 6.12
 add_library(ghostnote_app_view STATIC
   src/command_line.cpp
   src/command_search.cpp
+  src/dynamics_lane.cpp
   src/general_midi.cpp
   src/included_sound.cpp
   src/key_map.cpp
@@ -16,6 +17,8 @@ add_library(ghostnote_app_view STATIC
   src/layout_memories.cpp
   src/lower_panel.cpp
   src/mix_changes.cpp
+  src/mix_lane.cpp
+  src/notes_lane.cpp
   src/output_device_session.cpp
   src/page_bands.cpp
   src/recent_scores.cpp
@@ -84,6 +87,7 @@ qt_add_qml_module(ghostnote
     qml/Theme.qml
     qml/Icons.qml
     qml/CommandBar.qml
+    qml/PanelRail.qml
     qml/SongString.qml
     qml/Readout.qml
     qml/StatusBar.qml
@@ -129,6 +133,8 @@ qt_add_qml_module(ghostnote
     qml/PedalDialog.qml
     qml/ReadingOptionsDialog.qml
     qml/LowerPanel.qml
+    qml/TracksPane.qml
+    qml/AddTrackMenu.qml
     qml/KeysDialog.qml
     qml/AudioExportDialog.qml
     qml/KeyboardGuide.qml
@@ -150,6 +156,8 @@ qt_add_qml_module(ghostnote
     src/quit_as_crash.cpp
     src/caret_editor.hpp
     src/caret_editor.cpp
+    src/graphics_backend.hpp
+    src/graphics_backend.cpp
     src/score_common.hpp
     src/score_document.hpp
     src/score_document.cpp
@@ -159,6 +167,12 @@ qt_add_qml_module(ghostnote
     src/measuring.cpp
     src/score_page.hpp
     src/score_page.cpp
+    src/dynamics_lane_item.hpp
+    src/dynamics_lane_item.cpp
+    src/mix_lane_item.hpp
+    src/mix_lane_item.cpp
+    src/notes_lane_item.hpp
+    src/notes_lane_item.cpp
     src/time_ruler.hpp
     src/time_ruler.cpp
     src/start_times.hpp

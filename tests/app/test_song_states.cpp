@@ -169,6 +169,25 @@ TEST_CASE("song states: the recovery copy holds the state written, which undo ca
     CHECK_FALSE(states.hasCopy());
 }
 
+TEST_CASE("song states: a written recovery copy releases its song snapshot") {
+    SongStates states;
+    states.replace(state(), 0);
+    states.edit(state(), 1, kBoth);
+    const std::weak_ptr<const ghostnote::core::Song> snapshot = states.song();
+    {
+        const SongStates::State writing = states.startCopy();
+        states.edit(state(), 2, kBoth);
+        REQUIRE_FALSE(snapshot.expired());
+        REQUIRE(states.copyEnded(writing, true));
+    }
+
+    CHECK(snapshot.expired());
+    CHECK(states.hasCopy());
+    CHECK_FALSE(states.copyHoldsNow());
+    states.edit(state(), 1, kBoth); // undo to the saved revision
+    CHECK(states.copyHoldsNow());
+}
+
 TEST_CASE("song states: a copy that failed holds nothing, nor one removed while written") {
     SongStates states;
     states.replace(state(), 0);

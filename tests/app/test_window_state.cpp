@@ -49,6 +49,7 @@ TEST_CASE("Window state: nothing is read or written until it remembers", "[app][
     CHECK_FALSE(state.lowerPanel());
     CHECK(state.lowerPanelHeight() == WindowState::kLowerPanelHeight);
     CHECK(state.lowerLanes().isEmpty());
+    CHECK(state.lowerTab() == QStringLiteral("piano-roll"));
     CHECK_FALSE(state.geometry().isValid());
 
     state.setProperty("songPane", true);
@@ -85,6 +86,7 @@ TEST_CASE("Window state: the panels, the zoom, the page and the view come back",
         state.setProperty("lowerPanel", true);
         state.setProperty("lowerPanelHeight", 420);
         state.setProperty("lowerLanes", QStringLiteral("notes 1 150,pan 1 80"));
+        state.setProperty("lowerTab", QStringLiteral("tracks"));
         state.save();
     }
     WindowState next;
@@ -106,6 +108,7 @@ TEST_CASE("Window state: the panels, the zoom, the page and the view come back",
     CHECK(next.lowerPanel());
     CHECK(next.lowerPanelHeight() == 420);
     CHECK(next.lowerLanes() == QStringLiteral("notes 1 150,pan 1 80"));
+    CHECK(next.lowerTab() == QStringLiteral("tracks"));
 }
 
 TEST_CASE("Window state: the zoom follows only what it knows", "[app][window]") {
@@ -126,6 +129,7 @@ TEST_CASE("Window state: the zoom follows only what it knows", "[app][window]") 
         settings.setValue(QStringLiteral("window/zoomFit"), QStringLiteral("sideways"));
         settings.setValue(QStringLiteral("window/secondDigit"), 900);
         settings.setValue(QStringLiteral("window/lowerPanelHeight"), 20);
+        settings.setValue(QStringLiteral("window/lowerTab"), QStringLiteral("unknown-tab"));
     }
     WindowState read;
     read.setSettingsFile(file);
@@ -134,6 +138,7 @@ TEST_CASE("Window state: the zoom follows only what it knows", "[app][window]") 
     CHECK(read.appearance() == QStringLiteral("system"));
     CHECK(read.secondDigit() == 700);                            // a time the menu does not offer
     CHECK(read.lowerPanelHeight() == WindowState::kLowestPanel); // no lower than it can be
+    CHECK(read.lowerTab() == QStringLiteral("piano-roll"));
 }
 
 TEST_CASE("Window state: the dark page turned off is the white page in the dark themes",

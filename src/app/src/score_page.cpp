@@ -170,15 +170,22 @@ void ScorePage::schedule() {
 
 void ScorePage::repaint() {
     settle_.stop();
+    const std::uint64_t ticket = ++ticket_;
     // A page out of any window shows nothing: when the page count changes the
     // old pages leave the scene before they are deleted, and they still hear
     // the relayout. One that comes into a window paints then (itemChange()).
     if (!isComponentComplete() || document_ == nullptr || window() == nullptr || width() <= 0.0 ||
         height() <= 0.0) {
+        if (document_ == nullptr) {
+            shown_.reset();
+            cut_.reset();
+        }
         return;
     }
     auto page = shownList();
     if (!page || page->width <= 0.0) {
+        shown_.reset();
+        cut_.reset();
         return;
     }
     const double ratio = window()->effectiveDevicePixelRatio();
@@ -200,7 +207,6 @@ void ScorePage::repaint() {
     shownScale_ = scale;
     shownRatio_ = ratio;
     shownColours_ = colours_;
-    const std::uint64_t ticket = ++ticket_;
     ++painting_;
     ++painting;
     whenDone(
@@ -253,7 +259,7 @@ QSGNode* ScorePage::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/)
         node->setTexture(window()->createTextureFromImage(image_, options));
         image_ = QImage();
     }
-    if (node != nullptr) {
+    if (node != nullptr && node->texture() != nullptr) {
         // The texture keeps the shape it was painted in: while a band that
         // grew or shrank waits for its new paint, the old one is not
         // stretched. Zooming changes both sides alike, so it fills the item.

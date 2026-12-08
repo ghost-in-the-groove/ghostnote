@@ -468,11 +468,25 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         effect.values[CompP::kMix] = 70.0;
         return effect;
     };
+    // A saturation of every style (ADR-0344), its drive, mix, style and
+    // oversampling changed while playing.
+    using SatP = ghostnote::core::SaturationParameter;
+    const auto saturation = [](double style, double drive, double mix, double factor) {
+        Effect effect = Effect::of(EffectKind::Saturation);
+        effect.values[SatP::kStyle] = style;
+        effect.values[SatP::kDrive] = drive;
+        effect.values[SatP::kMix] = mix;
+        effect.values[SatP::kClean] = static_cast<double>(static_cast<int>(style) % 3);
+        effect.values[SatP::kTone] = 40.0;
+        effect.values[SatP::kOversampling] = factor;
+        return effect;
+    };
     Song song = builtinSong();
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         song.setEffects(ChainPlace::ofTrack(t),
                         {utility(-1.0 - static_cast<double>(t), 120.0), utility(0.5, 80.0), eq(0.0),
-                         compressor(static_cast<double>(t % 4), -30.0)});
+                         compressor(static_cast<double>(t % 4), -30.0),
+                         saturation(static_cast<double>(t % 4), 18.0, 80.0, 0.0)});
         song.track(t).setSends({.reverb = 0.5, .delay = 0.25});
     }
     song.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-6.0, 0.0)});
@@ -491,7 +505,8 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         }
     }
     master.changes.push_back({.measure = 2, .parameter = P::kMono, .value = 1.0});
-    song.setEffects(ChainPlace::ofBus(Bus::Master), {master, compressor(1.0, -20.0)});
+    song.setEffects(ChainPlace::ofBus(Bus::Master),
+                    {master, compressor(1.0, -20.0), saturation(1.0, 6.0, 100.0, 1.0)});
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         std::vector<Effect> chain = song.effects(ChainPlace::ofTrack(t));
         chain[1].changes = {
@@ -515,7 +530,11 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
     chain[3] = compressor(3.0, -40.0);
     chain[3].values[CompP::kOversample] = 0.0;
     chain[3].values[CompP::kRatio] = std::numeric_limits<double>::infinity();
+    chain[4] = saturation(3.0, 36.0, 50.0, 1.0);
     changed.setEffects(ChainPlace::ofTrack(0), chain);
+    std::vector<Effect> second = song.effects(ChainPlace::ofTrack(1));
+    second[4].values[SatP::kMix] = 0.0;
+    changed.setEffects(ChainPlace::ofTrack(1), second);
     changed.track(1).setSends({.reverb = 1.0});
     REQUIRE(player.updateEffects(changed));
     peak = std::max(peak, renderBlocksRealtime(player, left, right, 24000, 512));

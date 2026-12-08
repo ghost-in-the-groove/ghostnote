@@ -52,6 +52,13 @@ instrument through a drive stage of Ghostnote's own, after the sampler.**
   sound when a track's program changes (ADR-0120), so changing a guitar from
   clean to distortion changes its drive.
 
+Since ADR-0344 the drive runs on the saturation core: the same voicings
+(the low cut, gain and bias, the cabinet, the level) on the algebraic curve
+with antiderivative antialiasing and the polyphase half-band oversampling,
+instead of `tanh` at twice the rate with linear interpolation, and it sleeps
+on silence. Its tests pass unchanged; the figures below are the first
+version's.
+
 ## Consequences
 
 - Rock and metal songs sound driven on any guitar library, the included one

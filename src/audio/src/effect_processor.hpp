@@ -64,6 +64,10 @@ public:
     /// in dB (ADR-0343); 0 for a kind that takes nothing off.
     [[nodiscard]] virtual float gainReduction() const noexcept { return 0.0f; }
 
+    /// Control thread, before it runs: it is to be exported, taking the time
+    /// to sound its best (a saturation raises its rate four times, ADR-0344).
+    virtual void forExport() noexcept {}
+
     /// Audio thread: runs it over `left` and `right` (empty for mono) in place.
     void run(std::span<float> left, std::span<float> right) noexcept;
 
@@ -147,6 +151,11 @@ static_assert(std::atomic<std::uint32_t>::is_always_lock_free);
 /// A compressor (ADR-0343) of `effect`'s values at `sampleRate`.
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeCompressor(const core::Effect& effect,
                                                               double sampleRate);
+
+/// A saturation (ADR-0344) of `effect`'s values at `sampleRate`, raising the
+/// rate four times while `exporting`.
+[[nodiscard]] std::unique_ptr<EffectProcessor> makeSaturation(const core::Effect& effect,
+                                                              double sampleRate, bool exporting);
 
 /// The index of the last frame of `left` or `right` that is not silent (not
 /// exactly 0), or none.

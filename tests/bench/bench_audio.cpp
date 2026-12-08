@@ -468,6 +468,101 @@ TEST_CASE("equaliser benchmarks", "[benchmark][audio][player][effects][eq]") {
     };
 }
 
+namespace {
+
+ghostnote::core::Effect benchSaturation(double style, double factor, double mix = 100.0) {
+    using P = ghostnote::core::SaturationParameter;
+    ghostnote::core::Effect effect =
+        ghostnote::core::Effect::of(ghostnote::core::EffectKind::Saturation);
+    effect.values[P::kStyle] = style;
+    effect.values[P::kDrive] = 18.0;
+    effect.values[P::kMix] = mix;
+    effect.values[P::kOversampling] = factor;
+    return effect;
+}
+
+// One second at 48 kHz of a 220 Hz sine at -6 dBFS, worked out once.
+const std::vector<float>& benchSine() {
+    static const std::vector<float> sine = [] {
+        constexpr double kStep = 2.0 * std::numbers::pi * 220.0 / 48000.0;
+        std::vector<float> frames(94 * 512);
+        for (std::size_t i = 0; i < frames.size(); ++i) {
+            frames[i] = static_cast<float>(0.5 * std::sin(kStep * static_cast<double>(i)));
+        }
+        return frames;
+    }();
+    return sine;
+}
+
+// That second through `chain`, in 512-frame blocks: a block that sounds
+// throughout, as a played note does.
+float saturatedSecond(ghostnote::audio::EffectChain& chain, std::vector<float>& left,
+                      std::vector<float>& right) {
+    const std::vector<float>& sine = benchSine();
+    for (std::size_t at = 0; at < sine.size(); at += left.size()) {
+        std::copy_n(sine.begin() + static_cast<std::ptrdiff_t>(at), left.size(), left.begin());
+        std::ranges::copy(left, right.begin());
+        chain.process(left, right);
+    }
+    return left[0];
+}
+
+} // namespace
+
+TEST_CASE("saturation benchmarks", "[benchmark][audio][player][effects][saturation]") {
+    std::vector<float> left(512);
+    std::vector<float> right(512);
+    // The style decides the filters around the shaper: tube has the fewest,
+    // tape the most (emphasis, two high-loss poles, the head bump).
+    const auto second = [&](const char* name, double style, double factor, double mix = 100.0) {
+        const std::vector<ghostnote::core::Effect> one{benchSaturation(style, factor, mix)};
+        ghostnote::audio::EffectChain chain(one, 48000.0);
+        BENCHMARK(name) {
+            return saturatedSecond(chain, left, right);
+        };
+    };
+    second("1 s of a tube saturation at 2x over a sounding stereo sine (512-frame blocks)", 0.0,
+           0.0);
+    second("1 s of a tape saturation at 2x over a sounding stereo sine", 1.0, 0.0);
+    second("1 s of a clip saturation at 2x over a sounding stereo sine", 3.0, 0.0);
+    second("1 s of a tube saturation at 4x over a sounding stereo sine", 0.0, 1.0);
+    second("1 s of a tape saturation at 4x over a sounding stereo sine", 1.0, 1.0);
+    second("1 s of a tube saturation at 2x, mixed at 50 %", 0.0, 0.0, 50.0);
+    second("1 s of a tube saturation mixed at 0 % (the direct path)", 0.0, 0.0, 0.0);
+    const std::vector<ghostnote::core::Effect> one{benchSaturation(0.0, 0.0)};
+    ghostnote::audio::EffectChain asleep(one, 48000.0);
+    BENCHMARK("1 s of a tube saturation at 2x over silence (asleep)") {
+        for (int b = 0; b < 94; ++b) {
+            std::ranges::fill(left, 0.0f);
+            std::ranges::fill(right, 0.0f);
+            asleep.process(left, right);
+        }
+        return left[0];
+    };
+
+    // The large song with a saturation on each of its 20 tracks, its styles
+    // in turn: against "1 s of the large song playing, all 20 tracks heard".
+    const ghostnote::core::Song plain = ghostnote::bench::largeSong();
+    ghostnote::core::Song song = plain;
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        song.setEffects(ghostnote::core::ChainPlace::ofTrack(t),
+                        {benchSaturation(static_cast<double>(t % 4), 0.0)});
+    }
+    const ghostnote::audio::Sequence sequence(song);
+    const auto heard = playingPlayer(song, sequence, ghostnote::audio::builtinBank(), false);
+    BENCHMARK("1 s of the large song playing, a saturation at 2x on each of its 20 tracks") {
+        return playSecond(*heard, left, right);
+    };
+    BENCHMARK("render 10 s of the large song, a saturation at 2x on each track, on every core") {
+        ghostnote::audio::OfflineRenderer renderer(song, sequence, {.sampleRate = 48000.0});
+        std::vector<float> block(2 * 48000);
+        for (int s = 0; s < 10; ++s) {
+            static_cast<void>(renderer.render(block));
+        }
+        return block[0];
+    };
+}
+
 TEST_CASE("effect changes benchmarks", "[benchmark][audio][player][effects][changes]") {
     using ghostnote::core::EqParameter;
     std::vector<float> left(512);

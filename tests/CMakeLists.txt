@@ -46,7 +46,8 @@ ghostnote_add_unit_tests(audio
           audio/test_loudness.cpp audio/test_export_choices.cpp
           audio/test_export_matches_playback.cpp audio/test_realtime_audio.cpp
           audio/test_track_engine.cpp audio/test_effect_chain.cpp audio/test_effect_changes.cpp
-          audio/test_equalizer.cpp audio/test_compressor.cpp
+          audio/test_equalizer.cpp audio/test_compressor.cpp audio/test_oversampler.cpp
+          audio/test_saturation_core.cpp audio/test_saturation.cpp
   LIBRARIES ghostnote::audio ghostnote::audio_fluid ghostnote::audio_sndfile)
 # The track engine is tested through its own interface (track_engine.hpp).
 target_include_directories(ghostnote_audio_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/audio/src"
@@ -109,6 +110,25 @@ target_link_libraries(ghostnote_benchmarks PRIVATE ghostnote::audio ghostnote::a
   ghostnote::notation ghostnote_cli_steps SndFile::sndfile Catch2::Catch2WithMain)
 target_compile_definitions(ghostnote_benchmarks PRIVATE GHOSTNOTE_FONT_DIR="${GHOSTNOTE_FONT_DIR}")
 ghostnote_target_warnings(ghostnote_benchmarks)
+
+# Ghostnote's oversampling against JUCE's (ADR-0344), built on demand by
+# `ghostnote.py bench`: the one benchmark that sees JUCE, its source kept in
+# src/audio/backend_juce (ADR-0002), JUCE's modules compiled into it.
+add_executable(ghostnote_juce_benchmarks EXCLUDE_FROM_ALL
+  "${PROJECT_SOURCE_DIR}/src/audio/backend_juce/bench/bench_oversampling.cpp")
+target_include_directories(ghostnote_juce_benchmarks PRIVATE "${PROJECT_SOURCE_DIR}/src/audio/src"
+  "${CMAKE_CURRENT_SOURCE_DIR}/audio")
+target_link_libraries(ghostnote_juce_benchmarks PRIVATE ghostnote::audio juce::juce_dsp
+  juce::juce_recommended_config_flags Catch2::Catch2WithMain)
+target_compile_definitions(ghostnote_juce_benchmarks PRIVATE
+  JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1
+  JUCE_STANDALONE_APPLICATION=1
+  JUCE_USE_CURL=0
+  JUCE_WEB_BROWSER=0
+  JUCE_MODAL_LOOPS_PERMITTED=0
+  JUCE_DISABLE_JUCE_VERSION_PRINTING=1)
+target_compile_options(ghostnote_juce_benchmarks PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/bigobj>)
+ghostnote_source_warnings("${PROJECT_SOURCE_DIR}/src/audio/backend_juce/bench/bench_oversampling.cpp")
 
 if(TARGET ghostnote)
   # The app's painting, on the offscreen platform (main.cpp sets it).

@@ -2,63 +2,43 @@
 #include <ghostnote/audio/drive.hpp>
 #include <ghostnote/core/instrument.hpp>
 
+#include "saturation_core.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cctype>
-#include <cmath>
 #include <cstddef>
-#include <numbers>
+#include <cstdint>
 #include <utility>
 
 namespace ghostnote::audio {
 
 namespace {
 
-// How each drive sounds: where its input high-pass cuts, its gain into the
-// clipper and the clipper's asymmetry, where the cabinet rolls off, and its
-// level. Two times the clipper's peak (the DC blocker can double a step) times
-// the level stays under 1.
-struct Voicing {
-    double inputCutoff; // Hz
-    float gain;
-    float bias;
-    double cabinetCutoff; // Hz
-    float level;
-};
-
-constexpr Voicing kOverdrive{
-    .inputCutoff = 120.0, .gain = 8.0f, .bias = 0.25f, .cabinetCutoff = 5000.0, .level = 0.4f};
-constexpr Voicing kDistortion{
-    .inputCutoff = 160.0, .gain = 40.0f, .bias = 0.05f, .cabinetCutoff = 4000.0, .level = 0.4f};
-
-constexpr double kBlockCutoff = 20.0; // Hz: the DC the asymmetric clipper leaves
-constexpr float kTiny = 1e-20f;       // below this a filter's state is silence
-
-const Voicing& voicing(DriveKind kind) noexcept {
-    return kind == DriveKind::Overdrive ? kOverdrive : kDistortion;
-}
-
-// A one-pole high-pass's coefficient: y = a (y' + x - x').
-float highpassCoefficient(double cutoff, double rate) noexcept {
-    return static_cast<float>(1.0 / (1.0 + (2.0 * std::numbers::pi * cutoff / rate)));
-}
-
-// A one-pole low-pass's coefficient: y += p (x - y).
-float lowpassCoefficient(double cutoff, double rate) noexcept {
-    return static_cast<float>(1.0 - std::exp(-2.0 * std::numbers::pi * cutoff / rate));
-}
-
-// Zero for a state too small to hear, so that a long silence never leaves
-// denormal numbers behind (slow on most processors).
-float flushed(float value) noexcept {
-    return std::abs(value) < kTiny ? 0.0f : value;
+// How each drive sounds, as settings of the saturation core: where its input
+// high-pass cuts, its gain into the curve and the curve's bias, where the
+// cabinet rolls off, and its level. Two times the curve's peak (the DC
+// blocker can double a step) times the level stays under 1.
+detail::SaturationSettings voicing(DriveKind kind) noexcept {
+    const bool overdrive = kind == DriveKind::Overdrive;
+    detail::SaturationSettings settings;
+    settings.curve = detail::Curve::Soft;
+    settings.lowCut = overdrive ? 120.0 : 160.0;
+    settings.drive = overdrive ? 8.0 : 40.0;
+    settings.bias = overdrive ? 0.25 : 0.05;
+    settings.dcCut = 20.0; // the DC the biased curve leaves
+    settings.highLoss = overdrive ? 5000.0 : 4000.0;
+    settings.highLossPoles = 2;
+    settings.output = 0.4;
+    settings.factor = 2;
+    return settings;
 }
 
 // The sound of a track through a drive: the sound renders into a block of
 // its own, which is driven and added.
 class DrivenSound final : public TrackSound {
 public:
-    DrivenSound(std::unique_ptr<TrackSound> sound, DriveKind kind, double sampleRate) noexcept
+    DrivenSound(std::unique_ptr<TrackSound> sound, DriveKind kind, double sampleRate)
         : sound_(std::move(sound)), drive_(kind, sampleRate) {}
 
     void noteOn(int key, int velocity, Touch touch) noexcept override {
@@ -141,45 +121,49 @@ bool namesADrive(std::string_view name) noexcept {
     });
 }
 
-Drive::Drive(DriveKind kind, double sampleRate) noexcept
-    : kind_(kind), gain_(voicing(kind).gain), bias_(voicing(kind).bias),
-      offset_(std::tanh(voicing(kind).bias)), level_(voicing(kind).level),
-      inputPass_(highpassCoefficient(voicing(kind).inputCutoff, sampleRate)),
-      blockPass_(highpassCoefficient(kBlockCutoff, 2.0 * sampleRate)),
-      cabinetPass_(lowpassCoefficient(voicing(kind).cabinetCutoff, 2.0 * sampleRate)) {}
-
-void Drive::reset() noexcept {
-    inputBefore_ = 0.0f;
-    inputOut_ = 0.0f;
-    clippedBefore_ = 0.0f;
-    blockOut_ = 0.0f;
-    cabinet1_ = 0.0f;
-    cabinet2_ = 0.0f;
-    previous_ = 0.0f;
+Drive::Drive(DriveKind kind, double sampleRate)
+    : kind_(kind), core_(std::make_unique<detail::SaturationCore>(sampleRate, 2)) {
+    core_->set(voicing(kind), 0);
 }
 
-// One sample at twice the rate through the clipper, the DC blocker and the
-// cabinet: what the cabinet lets out.
-float Drive::shape(float x) noexcept {
-    const float clipped = std::tanh((gain_ * x) + bias_) - offset_;
-    blockOut_ = flushed(blockPass_ * (blockOut_ + clipped - clippedBefore_));
-    clippedBefore_ = clipped;
-    cabinet1_ = flushed(cabinet1_ + (cabinetPass_ * (blockOut_ - cabinet1_)));
-    cabinet2_ = flushed(cabinet2_ + (cabinetPass_ * (cabinet1_ - cabinet2_)));
-    return cabinet2_;
+Drive::~Drive() = default;
+Drive::Drive(Drive&&) noexcept = default;
+Drive& Drive::operator=(Drive&&) noexcept = default;
+
+void Drive::reset() noexcept {
+    core_->reset();
+    quiet_ = 0;
+    asleep_ = true;
 }
 
 void Drive::process(std::span<float> samples) noexcept {
-    for (float& sample : samples) {
-        inputOut_ = flushed(inputPass_ * (inputOut_ + sample - inputBefore_));
-        inputBefore_ = sample;
-        // Twice the rate: the sample halfway from the last one, then this one;
-        // the two out of the cabinet averaged back to one.
-        const float halfway = 0.5f * (previous_ + inputOut_);
-        previous_ = inputOut_;
-        const float first = shape(halfway);
-        const float second = shape(inputOut_);
-        sample = level_ * 0.5f * (first + second);
+    // Asleep on silence: once its input has been silent for its tail, it
+    // stops and gives silence, and the next sound wakes it from a reset
+    // state. Where it sleeps and wakes is counted sample by sample, so the
+    // output depends on the samples alone, not on how they are split.
+    const std::int64_t tail = core_->tailFrames();
+    const std::size_t n = samples.size();
+    std::size_t at = 0;
+    while (at < n) {
+        if (asleep_) {
+            while (at < n && samples[at] == 0.0f) {
+                ++at;
+            }
+            if (at == n) {
+                return;
+            }
+            core_->reset();
+            asleep_ = false;
+            quiet_ = 0;
+        }
+        std::size_t end = at;
+        while (end < n && quiet_ < tail) {
+            quiet_ = samples[end] == 0.0f ? quiet_ + 1 : 0;
+            ++end;
+        }
+        core_->process(samples.subspan(at, end - at), {});
+        at = end;
+        asleep_ = quiet_ >= tail;
     }
 }
 

@@ -262,6 +262,10 @@ public:
     /// Forgets what their chains were running, as after a seek.
     void sleep() noexcept;
 
+    /// Control thread, before they run: their chains are to be exported
+    /// (EffectChain::forExport()).
+    void forExport() noexcept;
+
     /// Whether update() takes the effects and sends of `song`: its chains hold
     /// the same kinds in the same order, and no track sends to a bus that
     /// holds no frames.

@@ -254,6 +254,8 @@ std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, doubl
         return makeEqualizer(effect, sampleRate);
     case core::EffectKind::Compressor:
         return makeCompressor(effect, sampleRate);
+    case core::EffectKind::Saturation:
+        return makeSaturation(effect, sampleRate, false);
     }
     return std::make_unique<Utility>(core::Effect::of(core::EffectKind::Utility));
 }
@@ -362,6 +364,12 @@ float EffectChain::gainReduction(std::size_t effect) const noexcept {
 
 void EffectChain::sleep() noexcept {
     asleep_ = true;
+}
+
+void EffectChain::forExport() noexcept {
+    for (const std::unique_ptr<detail::EffectProcessor>& effect : effects_) {
+        effect->forExport();
+    }
 }
 
 void EffectChain::takeLanes(std::int64_t frame, bool snap) noexcept {

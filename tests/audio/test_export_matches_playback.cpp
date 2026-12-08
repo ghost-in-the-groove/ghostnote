@@ -159,7 +159,15 @@ Song bandWithEffects() {
                   eq({{.shape = EqShape::LowCut, .frequency = 60.0, .slope = EqSlope::TwentyFour},
                       {.shape = EqShape::Bell, .frequency = 400.0, .gain = 6.0, .q = 4.0},
                       {.shape = EqShape::HighShelf, .frequency = 6000.0, .gain = -4.0}})});
-    s.setEffects(ChainPlace::ofTrack(2), {utility(-1.0, 180.0), compressor(2.0, 0.0, false)});
+    // And a saturation at 4x, as playback and export both run it (ADR-0344).
+    Effect saturation = Effect::of(EffectKind::Saturation);
+    using S = ghostnote::core::SaturationParameter;
+    saturation.values[S::kStyle] = 2.0; // warm
+    saturation.values[S::kDrive] = 18.0;
+    saturation.values[S::kMix] = 70.0;
+    saturation.values[S::kOversampling] = 1.0;
+    s.setEffects(ChainPlace::ofTrack(2),
+                 {utility(-1.0, 180.0), compressor(2.0, 0.0, false), saturation});
     s.track(0).setSends({.reverb = 0.6, .delay = 0.3});
     s.track(2).setSends({.reverb = 0.4});
     s.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-4.0, 0.0), compressor(3.0, 0.0, false)});
@@ -208,6 +216,12 @@ Song bandWithEffects() {
               .parameter = CompP::kRatio,
               .value = std::numeric_limits<double>::infinity()},
              {.measure = 3, .parameter = CompP::kMix, .value = 40.0, .gradual = true}});
+    // The saturation's drive and mix gradually, its style and mix 0 at once.
+    changed(ChainPlace::ofTrack(2), 2,
+            {{.measure = 1, .parameter = S::kDrive, .value = 30.0, .gradual = true},
+             {.measure = 1, .offset = Fraction(1, 2), .parameter = S::kStyle, .value = 3.0},
+             {.measure = 2, .parameter = S::kMix, .value = 0.0},
+             {.measure = 3, .parameter = S::kMix, .value = 90.0, .gradual = true}});
     return s;
 }
 
@@ -410,4 +424,32 @@ TEST_CASE("export matches playback: through tracks', buses' and the master's eff
         REQUIRE(stems[t].size() == stem.size());
         CHECK(differing(stems[t], stem) == 0);
     }
+}
+
+TEST_CASE("export matches playback: a saturation left at 2x is exported at 4x",
+          "[audio][export][player][effects][saturation]") {
+    // The one place where the file is not what was heard (ADR-0344): an
+    // export runs every saturation at 4x, as one set to 4x plays.
+    using S = ghostnote::core::SaturationParameter;
+    const auto at = [](double factor) {
+        Song s = bandWithEffects();
+        std::vector<Effect> chain = s.effects(ChainPlace::ofTrack(2));
+        chain.back().values[S::kOversampling] = factor;
+        s.setEffects(ChainPlace::ofTrack(2), chain);
+        return s;
+    };
+    const Song twice = at(0.0);
+    const Song four = at(1.0);
+    const Sequence sequence(twice, {.metronome = true});
+    constexpr double kRate = 48000.0;
+    const RenderOptions options{.sampleRate = kRate, .tail = 1.0};
+    const std::vector<float> file = exported(twice, sequence, options, false, "sat-2x").at(0);
+    CHECK(differing(file, exported(four, sequence, options, false, "sat-4x").at(0)) == 0);
+    Player player(kRate);
+    player.load(twice, sequence);
+    player.play();
+    std::vector<float> played;
+    play(player, renderedLength(sequence, options), 512, played);
+    REQUIRE(file.size() == played.size());
+    CHECK(differing(file, played) > 0);
 }

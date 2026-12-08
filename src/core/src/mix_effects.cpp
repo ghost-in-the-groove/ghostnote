@@ -119,6 +119,39 @@ static_assert(kEqualizer[EqP::of(23, EqP::kFrequency)].name == "band23-frequency
 static_assert(kEqualizer[EqP::of(0, EqP::kShape)].name == "band0-shape");
 static_assert(kEqualizer[EqP::kOutput].name == "output");
 
+// The saturation (ADR-0344).
+using SatP = SaturationParameter;
+constexpr auto kSaturation = std::to_array<EffectParameter>({
+    {.name = "drive", .unit = ParameterUnit::Decibels, .min = 0.0, .max = 48.0, .initial = 12.0},
+    {.name = "style",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<SaturationStyle> - 1),
+     .choices = EnumNames<SaturationStyle>::kNames},
+    {.name = "clean",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<SaturationClean> - 1),
+     .choices = EnumNames<SaturationClean>::kNames},
+    {.name = "tone", .unit = ParameterUnit::Percent, .min = -100.0, .max = 100.0, .initial = 0.0},
+    {.name = "mix", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 100.0},
+    {.name = "output", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0, .initial = 0.0},
+    {.name = "match", .unit = ParameterUnit::Switch, .min = 0.0, .max = 1.0, .initial = 1.0},
+    {.name = "oversampling",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<Oversampling> - 1),
+     .choices = EnumNames<Oversampling>::kNames},
+});
+static_assert(kSaturation[SatP::kDrive].name == "drive");
+static_assert(kSaturation[SatP::kStyle].name == "style");
+static_assert(kSaturation[SatP::kClean].name == "clean");
+static_assert(kSaturation[SatP::kTone].name == "tone");
+static_assert(kSaturation[SatP::kMix].name == "mix");
+static_assert(kSaturation[SatP::kOutput].name == "output");
+static_assert(kSaturation[SatP::kMatch].name == "match");
+static_assert(kSaturation[SatP::kOversampling].name == "oversampling");
+
 // The equaliser `index` of `chain`, which must be one.
 void checkEqualizer(std::span<const Effect> chain, std::size_t index);
 
@@ -168,6 +201,8 @@ std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept {
         return kUtility;
     case EffectKind::Equalizer:
         return kEqualizer;
+    case EffectKind::Saturation:
+        return kSaturation;
     }
     return {};
 }
@@ -292,6 +327,9 @@ bool changesSound(const Effect& effect) noexcept {
         }
         return false;
     }
+    case EffectKind::Saturation:
+        // All dry at 0 dB, it is as if it were not there.
+        return effect.values[SatP::kMix] != 0.0 || effect.values[SatP::kOutput] != 0.0;
     }
     return true;
 }

@@ -17,6 +17,9 @@ constexpr double kTiny = 1e-20; // below this a filter's memory is silence
 constexpr double kQuiet = 1e-5; // -100 dB: a tail's end
 constexpr double kBumpQ = 0.9;  // the head bump's width
 constexpr std::size_t kGrid = Oversampler::kPiece;
+// The correction of the shaper's roll-off: the taps -a, 1 + 2a, -a.
+constexpr float kLiftSide = 0.125f;
+constexpr float kLift = 1.0f + (2.0f * kLiftSide);
 
 // The first-order section of the analog (n1 s + n0) / (d1 s + d0), by the
 // bilinear transform with `k` (2 times the rate, or prewarped).
@@ -248,6 +251,7 @@ void SaturationCore::reset() noexcept {
         }
         channel.shaper.reset(rest);
         channel.dryBefore = 0.0f;
+        channel.mixed.fill(0.0f);
         channel.dcIn = channel.dcOut = 0.0f;
         channel.loss.fill(0.0f);
         channel.bump.clear();
@@ -258,7 +262,9 @@ void SaturationCore::reset() noexcept {
 
 double SaturationCore::latency() const noexcept {
     // The shaper's mean of two samples lags half a sample at the top rate.
-    return oversampler_.latency() + (0.5 / static_cast<double>(settings_.factor));
+    // The shaper's mean of two samples lags half a sample at the top rate,
+    // and the roll-off's correction one more.
+    return oversampler_.latency() + (1.5 / static_cast<double>(settings_.factor));
 }
 
 double SaturationCore::curve(const SaturationSettings& settings, double x) noexcept {
@@ -282,6 +288,8 @@ void SaturationCore::shape(Channel& channel, std::span<float> frames) noexcept {
     // The channel's memory in locals, so that the compiler keeps it in
     // registers.
     float dryBefore = channel.dryBefore;
+    float mixed0 = channel.mixed[0];
+    float mixed1 = channel.mixed[1];
     float dcIn = channel.dcIn;
     float dcOut = channel.dcOut;
     float loss0 = channel.loss[0];
@@ -321,9 +329,16 @@ void SaturationCore::shape(Channel& channel, std::span<float> frames) noexcept {
             toneOut = t;
             y = static_cast<float>(t);
         }
-        frames[i] = (wet * y) + (dry * late);
+        // The mean of two samples rolls the highs off as cos(w / 2): a short
+        // symmetric filter, 1 + 2a - 2a cos w with a = 1/8, gives most of it
+        // back below 20 kHz, a sample later.
+        const float mixed = (wet * y) + (dry * late);
+        frames[i] = (kLift * mixed1) - (kLiftSide * (mixed0 + mixed));
+        mixed0 = mixed1;
+        mixed1 = mixed;
     }
     channel.dryBefore = dryBefore;
+    channel.mixed = {mixed0, mixed1};
     channel.dcIn = dcIn;
     channel.dcOut = dcOut;
     channel.loss = {loss0, loss1};
@@ -405,6 +420,8 @@ void SaturationCore::flush() noexcept {
             flushed(section.y1);
         }
         flushed(channel.dryBefore);
+        flushed(channel.mixed[0]);
+        flushed(channel.mixed[1]);
         flushed(channel.dcIn);
         flushed(channel.dcOut);
         flushed(channel.loss[0]);

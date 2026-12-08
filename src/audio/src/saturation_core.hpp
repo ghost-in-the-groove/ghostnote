@@ -164,6 +164,12 @@ inline constexpr double kMatchedLevel = 0.25;
 /// that keeps its level.
 [[nodiscard]] double matchedMakeup(Curve curve, double drive, double bias) noexcept;
 
+/// The core's settings for a saturation effect's `values` (ADR-0344): its
+/// style's curve, bias and filters, the band kept clean, its drive, tone,
+/// mix, output and level match; 4x when its values ask or `exporting`.
+[[nodiscard]] SaturationSettings saturationSettings(std::span<const double> values,
+                                                    bool exporting) noexcept;
+
 /// A first-order section y = b0 x + b1 x' - a1 y' in double precision.
 struct FirstOrder {
     double b0 = 1.0;
@@ -218,6 +224,12 @@ public:
 
     [[nodiscard]] const SaturationSettings& settings() const noexcept { return settings_; }
 
+    /// Whether every value stands where set() put it, none gliding.
+    [[nodiscard]] bool settled() const noexcept {
+        return !drive_.moving() && !wet_.moving() && !dry_.moving() && !output_.moving() &&
+               !tone_[0].moving();
+    }
+
     /// Audio thread: runs `left` and `right` (empty for mono) in place.
     void process(std::span<float> left, std::span<float> right) noexcept;
 
@@ -259,6 +271,7 @@ private:
         std::array<FirstOrder, 2> deemphasis; // their inverses, after
         Shaper shaper;
         float dryBefore = 0.0f; // the input before, for the dry's half sample
+        std::array<float, 2> mixed{}; // the two mixed samples before, for the lift
         float dcIn = 0.0f;
         float dcOut = 0.0f;
         std::array<float, 2> loss{};

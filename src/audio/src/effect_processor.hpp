@@ -50,6 +50,11 @@ public:
     /// silent, as its values stand; none while bypassed.
     [[nodiscard]] std::int64_t tail() const noexcept;
 
+    /// Audio thread: how late it gives the sound, in frames at 0 Hz, as its
+    /// values stand (a saturation's oversampling, ADR-0344); none while
+    /// bypassed.
+    [[nodiscard]] double latency() const noexcept { return off_ ? 0.0 : latencyFrames(); }
+
     /// Audio thread: runs it over `left` and `right` (empty for mono) in place.
     void run(std::span<float> left, std::span<float> right) noexcept;
 
@@ -66,6 +71,9 @@ protected:
     [[nodiscard]] virtual bool changes() const noexcept = 0;
     /// Audio thread: its tail in frames, as its values stand.
     [[nodiscard]] virtual std::int64_t tailFrames() const noexcept = 0;
+    /// Audio thread: how late it gives the sound, in frames, as its values
+    /// stand; none for most kinds.
+    [[nodiscard]] virtual double latencyFrames() const noexcept { return 0.0; }
     /// Audio thread: runs it over the frames, in place.
     virtual void process(std::span<float> left, std::span<float> right) noexcept = 0;
     /// Audio thread: forgets the sound it holds, not its values.
@@ -104,6 +112,11 @@ static_assert(std::atomic<std::uint32_t>::is_always_lock_free);
 /// An equaliser (ADR-0341) of `effect`'s values at `sampleRate`.
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeEqualizer(const core::Effect& effect,
                                                              double sampleRate);
+
+/// A saturation (ADR-0344) of `effect`'s values at `sampleRate`, raising the
+/// rate four times while `exporting`.
+[[nodiscard]] std::unique_ptr<EffectProcessor> makeSaturation(const core::Effect& effect,
+                                                              double sampleRate, bool exporting);
 
 /// The index of the last frame of `left` or `right` that is not silent (not
 /// exactly 0), or none.

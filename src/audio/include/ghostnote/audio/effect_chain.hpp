@@ -62,6 +62,12 @@ public:
     /// `right` (empty for mono frames, of the same size otherwise), in place.
     void process(std::span<float> left, std::span<float> right) noexcept;
 
+    /// How late its effects give the sound, in frames at 0 Hz, as their
+    /// values last taken stand: a saturation's few frames of oversampling
+    /// (ADR-0344). Nothing makes up for it yet: a chain's track plays that
+    /// much later than the others.
+    [[nodiscard]] double latency() const noexcept;
+
     /// Audio thread: forgets what it was running, as after a seek: the next
     /// sound it gets wakes it from a reset state.
     void sleep() noexcept;

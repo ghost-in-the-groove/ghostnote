@@ -79,10 +79,17 @@ builds the vcpkg packages; later builds are incremental.
 - **`Qt6Config.cmake` not found**: `QT_ROOT_DIR` must point at the kit folder
   (`.../6.12.1/msvc2022_64`), not at `C:\Qt`.
 - **A test crashes after a header changed (Windows)**: under a non-English
-  MSVC, Ninja records header dependencies only when the build tree was generated
-  and built from consoles with the same code page (for example not generated
-  from `cmd` and built from a UTF-8 terminal). The task runner always uses the
-  OEM code page and regenerates a tree written for another one, so go through
-  it. After calling `cmake --build` directly, list the objects without
-  dependencies with `ninja -C build/dev -t deps | findstr "#deps 0"` and delete
-  them to rebuild them.
+  MSVC, Ninja records header dependencies only when cl prints its
+  `/showIncludes` lines in the code page the build tree was generated under. It
+  prints them in the console's code page at the moment it starts, and that
+  changes under it: a tree generated from `cmd` and built from a UTF-8
+  terminal loses them all. Within one build, vcpkg's applocal step switches the
+  console to UTF-8 for a few milliseconds after each link, and a cl started
+  then loses them too (a few objects per full build, at random). An object
+  with no dependencies is not compiled again when its headers change, and a
+  class that grew a member then corrupts the heap. The task runner uses the
+  OEM code page, regenerates a tree written for another one, and before every
+  build deletes the project's objects that have no dependencies, so that they
+  are compiled again: go through it. After calling `cmake --build` directly,
+  list those objects with `ninja -C build/dev -t deps | findstr "#deps 0"` and
+  delete the ones of `src/` and `tests/` sources.

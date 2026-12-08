@@ -279,6 +279,12 @@ void EffectChain::sleep() noexcept {
     asleep_ = true;
 }
 
+void EffectChain::forExport() noexcept {
+    for (const std::unique_ptr<detail::EffectProcessor>& effect : effects_) {
+        effect->forExport();
+    }
+}
+
 void EffectChain::process(std::span<float> left, std::span<float> right) noexcept {
     if (effects_.empty()) {
         return;

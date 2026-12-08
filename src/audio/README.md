@@ -185,7 +185,8 @@ Four targets with different rules:
   mixed in phase at the high rate), run inside `detail::Oversampler`
   (`src/oversampler.hpp`: polyphase half-band allpasses in SIMD lanes, 2x,
   4x or 8x in stages of two, its latency reported); a mix of 0 leaves the
-  sound bit for bit, and `EffectChain::latency()` adds up its effects';
+  sound bit for bit, `EffectChain::latency()` adds up its effects', and the
+  offline render runs every saturation at 4x (`EffectChain::forExport()`);
 - the tracks both play (`src/track_engine.hpp`, ADR-0287):
   `detail::makeTracks()` makes a song's tracks once for `OfflineRenderer` and
   `Player`: each track with something to play, then the metronome's, with its

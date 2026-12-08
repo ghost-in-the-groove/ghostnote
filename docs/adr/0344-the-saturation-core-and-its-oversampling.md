@@ -44,22 +44,24 @@ that measurement.
 Measured in the release build (`ghostnote.py bench -- "[oversampling]"`,
 `src/audio/backend_juce/bench/bench_oversampling.cpp`, a target that alone
 sees JUCE besides `ghostnote_audio_juce`), per second of stereo at 44.1 kHz,
-against JUCE 9.0.6 at its highest quality:
+against JUCE 9.0.6 at its highest quality, the means of 200 samples (a first
+run of 100 gave the same order: 1.07 against 1.56 ms at 2x, 2.18 against
+5.86 at 4x):
 
 | | Ghostnote | JUCE, IIR | JUCE, FIR |
 |---|---|---|---|
-| 2x, up and down | 1.07 ms | 1.56 ms | 11.2 ms |
-| 2x, a soft curve with antialiasing between | 1.71 ms | 4.02 ms | |
-| 4x, up and down | 2.18 ms | 5.86 ms | 22.8 ms |
-| 4x, the same curve between | 4.96 ms | 5.38 ms | |
+| 2x, up and down | 0.73 ms | 1.67 ms | 10.3 ms |
+| 2x, a soft curve with antialiasing between | 1.62 ms | 2.48 ms | |
+| 4x, up and down | 1.96 ms | 4.37 ms | 22.1 ms |
+| 4x, the same curve between | 3.21 ms | 5.28 ms | |
 | Images left by 2x up and down | -106.8 dB | -97.7 dB | -101.7 dB |
 | Images left by 4x | -106.7 dB | -89.1 dB | -87.0 dB |
 | Latency at 2x, frames | 3.44 | 3.14 | 49 |
 | Latency at 4x, frames | 4.94 | 4.43 | 59.5 |
 
-Ours is faster at every factor, leaves lower images, and is as late as
-JUCE's IIR within half a frame. The aliasing a hard clip leaves is the same
-through all three to a tenth of a decibel (at 2x -68.4, -55.6, -43.9 and
+Ours takes half to two thirds of JUCE's IIR time at every factor, leaves
+lower images, and is as late as JUCE's IIR within half a frame. The aliasing
+a hard clip leaves is the same through all three to a tenth of a decibel (at 2x -68.4, -55.6, -43.9 and
 -34.7 dB at 1, 2.4, 6 and 11.2 kHz; at 4x -84.2, -72.5, -68.2 and -52.3 dB):
 the factor and the shaper's antialiasing decide it, not the filter. Ours is
 kept; JUCE's is not wrapped.
@@ -142,7 +144,10 @@ Its tests pass unchanged. A distortion riff on the test guitar library
 renders at an RMS of 0.189 (peak 0.602) against 0.200 (0.631) before: the
 algebraic curve is a little softer than `tanh` at the same gain, and the
 antialiasing and half-band filters take off what the linear interpolation
-let through. A clean guitar renders to the same bytes.
+let through. A clean guitar renders to the same bytes. The drive now sleeps
+on silence as an effect chain does, counting where it sleeps and wakes
+sample by sample so that its output still depends on the samples alone: a
+resting distortion track costs 40 µs a second instead of 0.78 ms.
 
 ### 5. `ghostnote-cli`
 

@@ -356,3 +356,31 @@ TEST_CASE("export matches playback: through tracks', buses' and the master's eff
         CHECK(differing(stems[t], stem) == 0);
     }
 }
+
+TEST_CASE("export matches playback: a saturation left at 2x is exported at 4x",
+          "[audio][export][player][effects][saturation]") {
+    // The one place where the file is not what was heard (ADR-0344): an
+    // export runs every saturation at 4x, as one set to 4x plays.
+    using S = ghostnote::core::SaturationParameter;
+    const auto at = [](double factor) {
+        Song s = bandWithEffects();
+        std::vector<Effect> chain = s.effects(ChainPlace::ofTrack(2));
+        chain.back().values[S::kOversampling] = factor;
+        s.setEffects(ChainPlace::ofTrack(2), chain);
+        return s;
+    };
+    const Song twice = at(0.0);
+    const Song four = at(1.0);
+    const Sequence sequence(twice, {.metronome = true});
+    constexpr double kRate = 48000.0;
+    const RenderOptions options{.sampleRate = kRate, .tail = 1.0};
+    const std::vector<float> file = exported(twice, sequence, options, false, "sat-2x").at(0);
+    CHECK(differing(file, exported(four, sequence, options, false, "sat-4x").at(0)) == 0);
+    Player player(kRate);
+    player.load(twice, sequence);
+    player.play();
+    std::vector<float> played;
+    play(player, renderedLength(sequence, options), 512, played);
+    REQUIRE(file.size() == played.size());
+    CHECK(differing(file, played) > 0);
+}

@@ -55,6 +55,10 @@ public:
     /// bypassed.
     [[nodiscard]] double latency() const noexcept { return off_ ? 0.0 : latencyFrames(); }
 
+    /// Control thread, before it runs: it is to be exported, taking the time
+    /// to sound its best (a saturation raises its rate four times, ADR-0344).
+    virtual void forExport() noexcept {}
+
     /// Audio thread: runs it over `left` and `right` (empty for mono) in place.
     void run(std::span<float> left, std::span<float> right) noexcept;
 

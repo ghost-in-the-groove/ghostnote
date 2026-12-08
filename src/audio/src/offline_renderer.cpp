@@ -130,8 +130,11 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
                                return detail::soundFor(*bank, instrument, programs, rate);
                            });
     buses_ = std::make_unique<detail::Buses>(song, rate, 0);
+    // An export takes the time to sound its best (ADR-0344).
+    buses_->forExport();
     players_.reserve(made.tracks.size());
     for (detail::EngineTrack& engine : made.tracks) {
+        engine.chain.forExport();
         TrackPlayer& player = players_.emplace_back();
         if (!engine.metronome) {
             player.mix = song.track(engine.index).mix();

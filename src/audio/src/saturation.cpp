@@ -98,10 +98,12 @@ class Saturation final : public EffectProcessor {
 public:
     Saturation(const core::Effect& effect, double sampleRate, bool exporting)
         : EffectProcessor(effect), core_(sampleRate, 4), exporting_(exporting) {
-        takeFirst();
-        direct_ = wantDirect_;
-        gain_ = gainTo_;
-        first_ = false;
+        start();
+    }
+
+    void forExport() noexcept override {
+        exporting_ = true;
+        start();
     }
 
 protected:
@@ -176,6 +178,15 @@ protected:
     }
 
 private:
+    // Stands at the values it was given, at once.
+    void start() noexcept {
+        first_ = true;
+        takeFirst();
+        direct_ = wantDirect_;
+        gain_ = gainTo_;
+        first_ = false;
+    }
+
     // The output gain alone, gliding over the block when it moved.
     void directGain(std::span<float> left, std::span<float> right) noexcept {
         const float from = gain_;

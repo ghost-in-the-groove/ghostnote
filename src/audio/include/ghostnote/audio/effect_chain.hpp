@@ -72,6 +72,10 @@ public:
     /// sound it gets wakes it from a reset state.
     void sleep() noexcept;
 
+    /// Control thread, before it runs: its effects are to be exported, each
+    /// taking the time to sound its best (a saturation at 4x, ADR-0344).
+    void forExport() noexcept;
+
     /// Whether it has a tail still to run, so that its output may not be
     /// silent though its input is.
     [[nodiscard]] bool awake() const noexcept { return !asleep_; }

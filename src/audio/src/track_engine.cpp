@@ -205,6 +205,13 @@ void Buses::sleep() noexcept {
     }
 }
 
+void Buses::forExport() noexcept {
+    master_.forExport();
+    for (Bus& bus : buses_) {
+        bus.chain.forExport();
+    }
+}
+
 bool Buses::fits(const core::Song& song) const noexcept {
     if (!master_.fits(song.effects(core::ChainPlace::ofBus(core::Bus::Master)))) {
         return false;

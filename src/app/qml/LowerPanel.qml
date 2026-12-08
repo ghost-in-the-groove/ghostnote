@@ -818,12 +818,14 @@ Rectangle {
                                 Accessible.role: Accessible.Pane
                                 Accessible.name: laneRow.name
                                 onContextMenuRequested: (x, y, hasTarget, currentDynamic,
-                                                         currentHairpin, onWedge) => {
+                                                         currentHairpin, onWedge,
+                                                         hasCustomVelocity) => {
                                     dynamicsContextMenu.targetLane = dynamicsView;
                                     dynamicsContextMenu.hasTarget = hasTarget;
                                     dynamicsContextMenu.currentDynamic = currentDynamic;
                                     dynamicsContextMenu.currentHairpin = currentHairpin;
                                     dynamicsContextMenu.onWedge = onWedge;
+                                    dynamicsContextMenu.hasCustomVelocity = hasCustomVelocity;
                                     dynamicsContextMenu.popup(dynamicsView, x, y);
                                 }
                             }
@@ -1080,6 +1082,7 @@ Rectangle {
         property int currentDynamic: 4
         property int currentHairpin: 0
         property bool onWedge: false
+        property bool hasCustomVelocity: false
 
         AppMenu {
             id: dynamicSubmenu
@@ -1133,6 +1136,16 @@ Rectangle {
             onTriggered: {
                 if (dynamicsContextMenu.targetLane)
                     dynamicsContextMenu.targetLane.applyContextHairpin(0);
+            }
+        }
+        AppMenuSeparator {}
+        AppMenuItem {
+            text: qsTr("Reset velocity to dynamics")
+            enabled: dynamicsContextMenu.hasCustomVelocity
+                     || (root.document ? root.document.hasCustomSelectedVelocity : false)
+            onTriggered: {
+                if (dynamicsContextMenu.targetLane)
+                    dynamicsContextMenu.targetLane.applyContextResetVelocity();
             }
         }
     }

@@ -1079,6 +1079,10 @@
         <source>No hairpin</source>
         <translation>Sin regulador</translation>
     </message>
+    <message>
+        <source>Reset velocity to dynamics</source>
+        <translation>Restablecer velocidad a las dinámicas</translation>
+    </message>
 </context>
 <context>
     <name>LyricsPopup</name>
@@ -1664,6 +1668,10 @@
     <message>
         <source>Delete note</source>
         <translation>Eliminar nota</translation>
+    </message>
+    <message>
+        <source>Reset velocities to dynamics</source>
+        <translation>Restablecer velocidades a las dinámicas</translation>
     </message>
     <message>
         <source>Keys…</source>
@@ -4678,6 +4686,10 @@
         <translation>Eliminar las notas seleccionadas</translation>
     </message>
     <message>
+        <source>Reset velocities of selected notes to dynamics</source>
+        <translation>Restablecer velocidades de las notas seleccionadas a las dinámicas</translation>
+    </message>
+    <message>
         <source>Cancel drag or clear note selection</source>
         <translation>Cancelar arrastre o limpiar selección de notas</translation>
     </message>
@@ -5103,6 +5115,10 @@
     <message>
         <source>Choose strings and frets</source>
         <translation>Elegir cuerdas y trastes</translation>
+    </message>
+    <message>
+        <source>Change note velocity</source>
+        <translation>Cambiar velocidad de nota</translation>
     </message>
     <message numerus="yes">
         <source>%n strings</source>

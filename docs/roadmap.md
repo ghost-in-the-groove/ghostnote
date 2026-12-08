@@ -835,7 +835,7 @@ limits.
       from what they give or a value of its own, as MuseScore 3 kept them
   - [x] In the model and kept by the native format (ADR-0139), heard in
         playback, shown by `ghostnote-cli sequence --notes`, set by `ghostnote-cli edit`
-  - [ ] Dragged on the note's stalk in the dynamics lane and marked there, with
+  - [x] Dragged on the note's stalk in the dynamics lane and marked there, with
         a command that gives the selected notes back to their dynamics
   - [ ] Read from and written to MIDI (each note's velocity kept beside the
         measure's dynamic, ADR-0045) and MusicXML (a note's `dynamics`), and

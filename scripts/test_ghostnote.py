@@ -237,5 +237,28 @@ class RecordPackageIdentityTest(unittest.TestCase):
             self.assertIn("Ghostnote-0.1.0-windows-x64.zip", written.read_text(encoding="utf-8"))
 
 
+class AdrList(unittest.TestCase):
+    def test_each_adr_is_read_from_its_heading_and_status(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            (folder / "0002-later.md").write_text(
+                "# 0002. Later\n\n- Status: Accepted; narrowed by 0005\n- Date: 2026-12-08\n", encoding="utf-8")
+            (folder / "0001-first.md").write_text("# 0001. First\n\n- Status: Superseded by 0002\n",
+                                                  encoding="utf-8")
+            (folder / "0003-bare.md").write_text("# 0004. Wrong number\n\nDate: 2026-12-08\n", encoding="utf-8")
+            (folder / "README.md").write_text("# Architecture Decision Records\n", encoding="utf-8")
+            self.assertEqual(ghostnote.adr_records(folder), [
+                ("0001", "Superseded by 0002", "First", "0001-first.md"),
+                ("0002", "Accepted", "Later", "0002-later.md"),
+                ("", "", "Wrong number", "0003-bare.md"),
+            ])
+
+    def test_every_adr_in_the_repository_has_its_number_a_title_and_a_status(self) -> None:
+        records = ghostnote.adr_records(ghostnote.ROOT / "docs" / "adr")
+        self.assertGreater(len(records), 0)
+        for number, status, title, name in records:
+            self.assertTrue(number and status and title, f"{name}: needs '# NNNN. Title' and '- Status:'")
+
+
 if __name__ == "__main__":
     unittest.main()

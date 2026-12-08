@@ -302,12 +302,13 @@ QString titleCaseFallback(std::string_view raw) {
     QString out;
     out.reserve(static_cast<qsizetype>(raw.size()));
     bool wordStart = true;
-    for (const unsigned char ch : raw) {
+    for (const char rawCh : raw) {
+        const auto ch = static_cast<unsigned char>(rawCh);
         if (ch == '-' || ch == '_') {
             out.append(QLatin1Char(' '));
             wordStart = true;
         } else if (wordStart) {
-            out.append(QLatin1Char(static_cast<char>(std::toupper(ch))));
+            out.append(QLatin1Char(static_cast<char>(std::toupper(static_cast<int>(ch)))));
             wordStart = false;
         } else {
             out.append(QLatin1Char(static_cast<char>(ch)));

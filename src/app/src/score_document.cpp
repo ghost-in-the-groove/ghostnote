@@ -4183,8 +4183,8 @@ void ScoreDocument::setEffectPoint(int track, int effectIndex, const QString& pa
         return;
     }
     const QByteArray utf8 = paramName.toUtf8();
-    const std::optional<std::size_t> paramIndex =
-        core::parameterIndex(effects[e].kind, std::string_view(utf8.constData(), utf8.size()));
+    const std::optional<std::size_t> paramIndex = core::parameterIndex(
+        effects[e].kind, std::string_view(utf8.constData(), static_cast<std::size_t>(utf8.size())));
     if (!paramIndex) {
         return;
     }
@@ -4221,7 +4221,8 @@ void ScoreDocument::moveEffectPoint(int track, int effectIndex, const QString& p
     }
     const QByteArray utf8 = paramName.toUtf8();
     const std::optional<std::size_t> paramIndex = core::parameterIndex(
-        currentEffects[e].kind, std::string_view(utf8.constData(), utf8.size()));
+        currentEffects[e].kind,
+        std::string_view(utf8.constData(), static_cast<std::size_t>(utf8.size())));
     if (!paramIndex) {
         return;
     }
@@ -4280,8 +4281,8 @@ void ScoreDocument::removeEffectPoint(int track, int effectIndex, const QString&
         return;
     }
     const QByteArray utf8 = paramName.toUtf8();
-    const std::optional<std::size_t> paramIndex =
-        core::parameterIndex(effects[e].kind, std::string_view(utf8.constData(), utf8.size()));
+    const std::optional<std::size_t> paramIndex = core::parameterIndex(
+        effects[e].kind, std::string_view(utf8.constData(), static_cast<std::size_t>(utf8.size())));
     if (!paramIndex) {
         return;
     }

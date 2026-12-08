@@ -231,8 +231,9 @@ std::optional<MixLaneView::Target> MixLaneView::resolvedTarget() const {
             return std::nullopt;
         }
         const QByteArray utf8 = parameter_.toUtf8();
-        const std::optional<std::size_t> p =
-            core::parameterIndex(effects[e].kind, std::string_view(utf8.constData(), utf8.size()));
+        const std::optional<std::size_t> p = core::parameterIndex(
+            effects[e].kind,
+            std::string_view(utf8.constData(), static_cast<std::size_t>(utf8.size())));
         if (!p) {
             return std::nullopt;
         }
@@ -503,9 +504,9 @@ void MixLaneView::toggleContextGradual() {
     if (!target->mix && !target->spec.glides()) {
         return;
     }
-    if (const auto state = pointStateAt(*target, contextPoint_->measure, contextPoint_->offset)) {
-        commitSetPoint(*target, track, contextPoint_->measure, contextPoint_->offset, state->first,
-                       !state->second);
+    if (const auto ptState = pointStateAt(*target, contextPoint_->measure, contextPoint_->offset)) {
+        commitSetPoint(*target, track, contextPoint_->measure, contextPoint_->offset,
+                       ptState->first, !ptState->second);
     }
 }
 
@@ -779,31 +780,31 @@ void MixLaneView::keyPressEvent(QKeyEvent* event) {
         }
     } else if (event->key() == Qt::Key_G) {
         if (selected_ && (target->mix || target->spec.glides())) {
-            if (const auto state = pointStateAt(*target, selected_->measure, selected_->offset)) {
-                commitSetPoint(*target, track, selected_->measure, selected_->offset, state->first,
-                               !state->second);
+            if (const auto ptState = pointStateAt(*target, selected_->measure, selected_->offset)) {
+                commitSetPoint(*target, track, selected_->measure, selected_->offset,
+                               ptState->first, !ptState->second);
                 event->accept();
                 return;
             }
         }
     } else if (event->key() == Qt::Key_Up || event->key() == Qt::Key_Down) {
         if (selected_) {
-            if (const auto state = pointStateAt(*target, selected_->measure, selected_->offset)) {
+            if (const auto ptState = pointStateAt(*target, selected_->measure, selected_->offset)) {
                 const bool up = event->key() == Qt::Key_Up;
-                double nextValue = state->first;
+                double nextValue = ptState->first;
                 if (!target->mix && (target->spec.unit == core::ParameterUnit::Switch ||
                                      target->spec.unit == core::ParameterUnit::Choice)) {
-                    nextValue = std::clamp(std::round(state->first) + (up ? 1.0 : -1.0),
+                    nextValue = std::clamp(std::round(ptState->first) + (up ? 1.0 : -1.0),
                                            target->spec.min, target->spec.max);
                 } else {
                     const double stepPx = (event->modifiers() & Qt::ShiftModifier) ? 1.0 : 5.0;
-                    const double curY = yForValue(*target, state->first);
+                    const double curY = yForValue(*target, ptState->first);
                     const double nextY = std::clamp(curY + (up ? -stepPx : stepPx), kMixLanePad,
                                                     std::max(kMixLanePad, height() - kMixLanePad));
                     nextValue = valueAtY(*target, nextY);
                 }
                 commitSetPoint(*target, track, selected_->measure, selected_->offset, nextValue,
-                               state->second);
+                               ptState->second);
                 event->accept();
                 return;
             }

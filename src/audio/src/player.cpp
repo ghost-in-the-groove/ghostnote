@@ -816,13 +816,14 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
         const bool moved = heard != track.heard || !pieced || track.engine.curve.empty();
         // Into the mix (`from` and `to` 1) or a bus, at the track's level
         // times a send's gain before the block and now.
-        const auto into = [&](float from, float to, std::span<float> left, std::span<float> right) {
+        const auto into = [&](float from, float to, std::span<float> toLeft,
+                              std::span<float> toRight) {
             if (moved) {
                 // A fader or a send moved: over the block, so that nothing
                 // clicks. A level that holds still mixes the same either way.
                 detail::mixInto(track.engine.frames(0, n), track.engine.rightFrames(0, n),
                                 detail::scaled(track.applied, from), detail::scaled(target, to),
-                                left, right);
+                                toLeft, toRight);
                 return;
             }
             // Along its mix changes as the offline render mixes them.
@@ -834,7 +835,7 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
                     levelAt, track.engine.frames(piece.at, piece.count),
                     track.engine.rightFrames(piece.at, piece.count), piece.frame,
                     piece.held ? piece.frame : std::numeric_limits<std::int64_t>::max(),
-                    left.subspan(piece.at, piece.count), right.subspan(piece.at, piece.count));
+                    toLeft.subspan(piece.at, piece.count), toRight.subspan(piece.at, piece.count));
             }
         };
         into(1.0f, 1.0f, mixLeft, mixRight);

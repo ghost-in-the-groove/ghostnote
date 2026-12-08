@@ -243,6 +243,7 @@ one that replaces them.
 | [0297](0297-a-tracks-mix-changes-asked-and-settled-in-core.md) | A track's mix changes asked and settled in core | Accepted |
 | [0298](0298-volume-and-pan-lanes-in-the-lower-panel.md) | Volume and pan lanes in the lower panel | Accepted |
 | [0300](0300-the-piano-roll-notes-lane.md) | The piano roll notes lane | Accepted |
+| [0301](0301-velocity-from-the-score-in-the-dynamics-lane.md) | Velocity from the score in the dynamics lane | Accepted |
 
 ## Template
 

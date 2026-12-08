@@ -605,6 +605,43 @@ Rectangle {
                                 tip: qsTr("Hide the %1 lane").arg(laneRow.name)
                                 onClicked: root.lanes.show(laneRow.lane, false)
                             }
+                            Item {
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.rightMargin: 8
+                                anchors.top: hideButton.bottom
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: 3
+                                visible: laneRow.kind === "dynamics" && parent.height >= 48
+
+                                Label {
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    text: "fff"
+                                    font.pixelSize: 9
+                                    font.italic: true
+                                    color: Theme.inkSoft
+                                    opacity: 0.72
+                                }
+                                Label {
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "mf"
+                                    font.pixelSize: 9
+                                    font.italic: true
+                                    color: Theme.inkSoft
+                                    opacity: 0.72
+                                }
+                                Label {
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    text: "ppp"
+                                    font.pixelSize: 9
+                                    font.italic: true
+                                    color: Theme.inkSoft
+                                    opacity: 0.72
+                                }
+                            }
                             Rectangle {
                                 anchors.right: parent.right
                                 width: 1
@@ -748,6 +785,39 @@ Rectangle {
                                         if (pressed)
                                             notesView.scrollY = position * notesView.contentHeight;
                                     }
+                                }
+                            }
+                        }
+                        Loader {
+                            x: Theme.laneHeader
+                            width: parent.width - x
+                            height: parent.height
+                            active: laneRow.shown && laneRow.kind === "dynamics"
+
+                            sourceComponent: DynamicsLaneView {
+                                id: dynamicsView
+
+                                objectName: "dynamicsLane"
+                                axis: timeAxis
+                                document: root.document
+                                hue: Theme.trackHue(root.document ? root.document.caretTrack : 0)
+                                surface: Theme.surface
+                                lineColour: Theme.line
+                                ink: Theme.ink
+                                inkSoft: Theme.inkSoft
+                                accent: Theme.accentInk
+                                font.pixelSize: Theme.fontCaption
+                                activeFocusOnTab: true
+                                Accessible.role: Accessible.Pane
+                                Accessible.name: laneRow.name
+                                onContextMenuRequested: (x, y, hasTarget, currentDynamic,
+                                                         currentHairpin, onWedge) => {
+                                    dynamicsContextMenu.targetLane = dynamicsView;
+                                    dynamicsContextMenu.hasTarget = hasTarget;
+                                    dynamicsContextMenu.currentDynamic = currentDynamic;
+                                    dynamicsContextMenu.currentHairpin = currentHairpin;
+                                    dynamicsContextMenu.onWedge = onWedge;
+                                    dynamicsContextMenu.popup(dynamicsView, x, y);
                                 }
                             }
                         }
@@ -904,6 +974,71 @@ Rectangle {
             onTriggered: {
                 if (mixContextMenu.targetLane)
                     mixContextMenu.targetLane.addContextPoint();
+            }
+        }
+    }
+
+    AppMenu {
+        id: dynamicsContextMenu
+
+        property var targetLane: null
+        property bool hasTarget: false
+        property int currentDynamic: 4
+        property int currentHairpin: 0
+        property bool onWedge: false
+
+        AppMenu {
+            id: dynamicSubmenu
+
+            title: qsTr("Dynamic")
+            enabled: dynamicsContextMenu.hasTarget
+
+            Instantiator {
+                model: ["ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"]
+
+                delegate: AppMenuItem {
+                    required property int index
+                    required property string modelData
+
+                    text: modelData
+                    chosen: dynamicsContextMenu.hasTarget
+                            && dynamicsContextMenu.currentDynamic === index
+                    enabled: dynamicsContextMenu.hasTarget
+                    onTriggered: {
+                        if (dynamicsContextMenu.targetLane)
+                            dynamicsContextMenu.targetLane.applyContextDynamic(index);
+                    }
+                }
+                onObjectAdded: (index, object) => dynamicSubmenu.insertItem(index, object)
+                onObjectRemoved: (index, object) => dynamicSubmenu.removeItem(object)
+            }
+        }
+        AppMenuSeparator {}
+        AppMenuItem {
+            text: qsTr("Crescendo")
+            chosen: dynamicsContextMenu.hasTarget && dynamicsContextMenu.currentHairpin === 1
+            enabled: dynamicsContextMenu.hasTarget
+            onTriggered: {
+                if (dynamicsContextMenu.targetLane)
+                    dynamicsContextMenu.targetLane.applyContextHairpin(1);
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Diminuendo")
+            chosen: dynamicsContextMenu.hasTarget && dynamicsContextMenu.currentHairpin === 2
+            enabled: dynamicsContextMenu.hasTarget
+            onTriggered: {
+                if (dynamicsContextMenu.targetLane)
+                    dynamicsContextMenu.targetLane.applyContextHairpin(2);
+            }
+        }
+        AppMenuItem {
+            text: qsTr("No hairpin")
+            chosen: dynamicsContextMenu.hasTarget && dynamicsContextMenu.currentHairpin === 0
+            enabled: dynamicsContextMenu.hasTarget
+            onTriggered: {
+                if (dynamicsContextMenu.targetLane)
+                    dynamicsContextMenu.targetLane.applyContextHairpin(0);
             }
         }
     }

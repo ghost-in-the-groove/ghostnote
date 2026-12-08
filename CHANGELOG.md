@@ -81,6 +81,11 @@ writes songs.
 
 ### Editing
 
+- Interactive dynamics lane in the lower panel showing velocity stalks,
+  written dynamic marks, and hairpin wedges from the score: click a stalk to
+  place the caret, drag vertically or press `Up`/`Down` to step dynamics, and
+  set dynamics or hairpins from the context menu directly into the score as
+  one undo step each (`ADR-0301`).
 - Interactive volume and pan automation lanes in the lower panel: click to add
   points, drag to move them, press `G` or use the context menu for gradual
   ramps, remove points with `Delete`/`Backspace`, and jump straight from the

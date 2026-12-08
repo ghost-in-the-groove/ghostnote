@@ -3796,6 +3796,114 @@ void ScoreDocument::caretToNote(int track, int staff, int measure, int voice, in
     placeCaretAt(target);
 }
 
+void ScoreDocument::setDynamicAt(int track, int staff, int measure, int voice, int beat,
+                                 int dynamic) {
+    if (!document_ || track < 0 || staff < 0 || measure < 0 || voice < 0 || beat < 0) {
+        return;
+    }
+    const std::optional<core::Dynamic> wanted = core::enumFromIndex<core::Dynamic>(dynamic);
+    if (!wanted) {
+        return;
+    }
+    const core::Song& song = document_->song();
+    const auto t = static_cast<std::size_t>(track);
+    const auto s = static_cast<std::size_t>(staff);
+    const auto m = static_cast<std::size_t>(measure);
+    const auto v = static_cast<std::size_t>(voice);
+    const auto b = static_cast<std::size_t>(beat);
+    if (t >= song.trackCount() || m >= song.measureCount() || v >= core::Measure::kMaxVoices) {
+        return;
+    }
+    const core::Track& trackObj = song.track(t);
+    if (s >= trackObj.staffCount()) {
+        return;
+    }
+    const core::Staff& staffObj = trackObj.staff(s);
+    if (m >= staffObj.measureCount()) {
+        return;
+    }
+    const core::Voice& voiceObj = staffObj.measure(m).voices[v];
+    if (b >= voiceObj.beats.size()) {
+        return;
+    }
+    session_.endTyping();
+    const core::Caret target{
+        .track = t, .staff = s, .measure = m, .voice = v, .beat = b, .string = 1};
+    core::Entry entry = core::setDynamic(song, target, *wanted);
+    if (entry.command) {
+        execute(std::move(entry.command));
+    }
+}
+
+void ScoreDocument::setHairpinRange(int track, int staff, int voice, int firstMeasure,
+                                    int firstBeat, int lastMeasure, int lastBeat, int hairpin) {
+    if (!document_ || track < 0 || staff < 0 || voice < 0 || firstMeasure < 0 || firstBeat < 0 ||
+        lastMeasure < 0 || lastBeat < 0) {
+        return;
+    }
+    if (firstMeasure > lastMeasure || (firstMeasure == lastMeasure && firstBeat > lastBeat)) {
+        return;
+    }
+    const std::optional<core::Hairpin> wanted = core::enumFromIndex<core::Hairpin>(hairpin);
+    if (!wanted) {
+        return;
+    }
+    const core::Song& song = document_->song();
+    const auto t = static_cast<std::size_t>(track);
+    const auto s = static_cast<std::size_t>(staff);
+    const auto v = static_cast<std::size_t>(voice);
+    const auto m0 = static_cast<std::size_t>(firstMeasure);
+    const auto b0 = static_cast<std::size_t>(firstBeat);
+    const auto m1 = static_cast<std::size_t>(lastMeasure);
+    const auto b1 = static_cast<std::size_t>(lastBeat);
+    if (t >= song.trackCount() || m1 >= song.measureCount() || v >= core::Measure::kMaxVoices) {
+        return;
+    }
+    const core::Track& trackObj = song.track(t);
+    if (s >= trackObj.staffCount()) {
+        return;
+    }
+    const core::Staff& staffObj = trackObj.staff(s);
+    if (m1 >= staffObj.measureCount()) {
+        return;
+    }
+    if (b0 >= staffObj.measure(m0).voices[v].beats.size() ||
+        b1 >= staffObj.measure(m1).voices[v].beats.size()) {
+        return;
+    }
+    session_.endTyping();
+    std::vector<std::unique_ptr<core::Command>> commands;
+    for (std::size_t m = m0; m <= m1; ++m) {
+        const core::Measure& original = staffObj.measure(m);
+        const std::vector<core::Beat>& originalBeats = original.voices[v].beats;
+        if (originalBeats.empty()) {
+            continue;
+        }
+        const std::size_t startBeat = (m == m0) ? b0 : 0;
+        const std::size_t endBeat = (m == m1) ? b1 : (originalBeats.size() - 1);
+        if (startBeat > endBeat || endBeat >= originalBeats.size()) {
+            continue;
+        }
+        core::Measure content = original;
+        std::vector<core::Beat>& beats = content.voices[v].beats;
+        for (std::size_t b = startBeat; b <= endBeat; ++b) {
+            beats[b].effects.hairpin = *wanted;
+        }
+        if (content != original) {
+            commands.push_back(std::make_unique<core::ReplaceMeasure>(t, s, m, std::move(content),
+                                                                      "Change beat effects"));
+        }
+    }
+    if (commands.empty()) {
+        return;
+    }
+    if (commands.size() == 1) {
+        execute(std::move(commands.front()));
+    } else {
+        execute(std::make_unique<core::CommandGroup>("Change beat effects", std::move(commands)));
+    }
+}
+
 void ScoreDocument::fail(const QString& message) {
     status_ = Status::Error;
     errorMessage_ = message;

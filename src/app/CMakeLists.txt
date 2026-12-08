@@ -9,6 +9,7 @@ qt_standard_project_setup(REQUIRES 6.12
 add_library(ghostnote_app_view STATIC
   src/command_line.cpp
   src/command_search.cpp
+  src/dynamics_lane.cpp
   src/general_midi.cpp
   src/included_sound.cpp
   src/key_map.cpp
@@ -165,6 +166,8 @@ qt_add_qml_module(ghostnote
     src/measuring.cpp
     src/score_page.hpp
     src/score_page.cpp
+    src/dynamics_lane_item.hpp
+    src/dynamics_lane_item.cpp
     src/mix_lane_item.hpp
     src/mix_lane_item.cpp
     src/notes_lane_item.hpp

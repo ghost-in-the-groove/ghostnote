@@ -108,6 +108,9 @@ public:
         return done_.empty() ? base_ : done_.back().revision;
     }
 
+    /// The revision reached after undoing every retained step.
+    [[nodiscard]] std::uint64_t oldestRevision() const noexcept { return base_; }
+
     /// Marks the current state as saved: isModified() stays false until the song
     /// leaves this state, and is false again whenever undo or redo returns to it.
     void markSaved() noexcept { saved_ = revision(); }

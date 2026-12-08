@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstddef>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <random>
@@ -815,8 +816,23 @@ TEST_CASE("The first measure's tempo is the song's, in the beat it counts in", "
     other.execute(ghostnote::core::changeTempo(other.song(), 0, 100));
     CHECK(other.song().tempoAt(0) == Tempo(100));
     CHECK(other.song().startTempo() == imported.startTempo());
+    // Naming a beat unit updates that offset-0 change rather than startTempo(),
+    // even when the new tempo equals startTempo(), and returns null on a no-op.
+    other.execute(ghostnote::core::changeTempo(other.song(), 0, 120, dottedQuarter));
+    CHECK(other.song().tempoAt(0) == Tempo(120, dottedQuarter));
+    CHECK(other.song().startTempo() == imported.startTempo());
+    CHECK(ghostnote::core::changeTempo(other.song(), 0, 120, dottedQuarter) == nullptr);
+    other.execute(ghostnote::core::changeTempo(other.song(), 0, 60, dottedQuarter));
+    CHECK(other.song().tempoAt(0) == Tempo(60, dottedQuarter));
+    other.undo();
+    CHECK(other.song().tempoAt(0) == Tempo(120, dottedQuarter));
     other.execute(ghostnote::core::changeTempo(other.song(), 0, std::nullopt));
     CHECK(other.song().tempoAt(0) == imported.startTempo());
+
+    // Naming a beat unit when measure 0 has no offset-0 change updates startTempo().
+    doc.execute(ghostnote::core::changeTempo(doc.song(), 0, 95, Duration(NoteValue::Quarter)));
+    CHECK(doc.song().startTempo() == Tempo(95, Duration(NoteValue::Quarter)));
+    CHECK(ghostnote::core::changeTempo(doc.song(), 0, 95, Duration(NoteValue::Quarter)) == nullptr);
 
     // Before the song has a measure, the first measure's tempo is the song's.
     Document empty{Song{}};
@@ -1041,4 +1057,154 @@ TEST_CASE("A mix change is set, changed or taken away at its place", "[core][doc
         doc.undo();
     }
     CHECK(doc.song() == original);
+}
+
+TEST_CASE("Checked track name, program and mix edits validate before comparing and skip no-ops",
+          "[core][document]") {
+    using ghostnote::core::Changes;
+    using ghostnote::core::changeTrackMix;
+    using ghostnote::core::changeTrackName;
+    using ghostnote::core::changeTrackProgram;
+    Song song = smallSong();
+    song.addTrack(Track::fromPreset(*findInstrumentPreset("drum-kit")));
+    const Song original = song;
+    Document doc(song);
+
+    // Track name: no-op returns null; empty clears; missing track throws.
+    CHECK(changeTrackName(doc.song(), 1, doc.song().track(1).name()) == nullptr);
+    doc.execute(changeTrackName(doc.song(), 1, "Lead guitar"));
+    CHECK(doc.song().track(1).name() == "Lead guitar");
+    CHECK(doc.undoName() == "Rename track");
+    CHECK(doc.lastChanges() == Changes{.notation = true, .sound = false});
+    doc.execute(changeTrackName(doc.song(), 1, ""));
+    CHECK(doc.song().track(1).name().empty());
+    CHECK_THROWS_AS((void)changeTrackName(doc.song(), 9, "Nobody"), std::out_of_range);
+
+    // Track program: bounds and percussion are checked before equality.
+    const int clean = doc.song().track(1).instrument().midiProgram;
+    CHECK(changeTrackProgram(doc.song(), 1, clean) == nullptr);
+    doc.execute(changeTrackProgram(doc.song(), 1, 29));
+    CHECK(doc.song().track(1).instrument().midiProgram == 29);
+    CHECK(doc.undoName() == "Change sound");
+    CHECK(doc.lastChanges() == Changes{.notation = false, .sound = true});
+    CHECK(changeTrackProgram(doc.song(), 1, 29) == nullptr);
+    CHECK_THROWS_AS((void)changeTrackProgram(doc.song(), 9, 0), std::out_of_range);
+    CHECK_THROWS_AS((void)changeTrackProgram(doc.song(), 1, -1), std::invalid_argument);
+    CHECK_THROWS_AS((void)changeTrackProgram(doc.song(), 1, 128), std::invalid_argument);
+    const int drumProgram = doc.song().track(2).instrument().midiProgram;
+    CHECK_THROWS_AS((void)changeTrackProgram(doc.song(), 2, drumProgram), std::invalid_argument);
+    CHECK_THROWS_AS((void)changeTrackProgram(doc.song(), 2, 128), std::invalid_argument);
+
+    // Track mix: volume and pan (including NaN) are checked before equality.
+    const TrackMix initialMix = doc.song().track(0).mix();
+    CHECK(changeTrackMix(doc.song(), 0, initialMix) == nullptr);
+    const TrackMix quiet{.volume = 0.5, .pan = -0.25, .mute = false, .solo = true};
+    doc.execute(changeTrackMix(doc.song(), 0, quiet));
+    CHECK(doc.song().track(0).mix() == quiet);
+    CHECK(doc.undoName() == "Change mix");
+    CHECK(doc.lastChanges() == Changes{.notation = false, .sound = false});
+    CHECK(changeTrackMix(doc.song(), 0, quiet) == nullptr);
+    CHECK_THROWS_AS((void)changeTrackMix(doc.song(), 9, initialMix), std::out_of_range);
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    for (const TrackMix& bad :
+         {TrackMix{.volume = -0.1}, TrackMix{.volume = 1.1}, TrackMix{.volume = nan},
+          TrackMix{.pan = -1.1}, TrackMix{.pan = 1.1}, TrackMix{.pan = nan}}) {
+        CHECK_THROWS_AS((void)changeTrackMix(doc.song(), 0, bad), std::invalid_argument);
+    }
+
+    while (doc.canUndo()) {
+        doc.undo();
+    }
+    CHECK(doc.song() == original);
+    while (doc.canRedo()) {
+        doc.redo();
+    }
+    CHECK(doc.song().track(1).name().empty());
+    CHECK(doc.song().track(1).instrument().midiProgram == 29);
+    CHECK(doc.song().track(0).mix() == quiet);
+}
+
+TEST_CASE("Checked measure and track structure edits check bounds and skip zero counts",
+          "[core][document]") {
+    using ghostnote::core::Break;
+    using ghostnote::core::changeBreaks;
+    using ghostnote::core::changeMix;
+    using ghostnote::core::insertMeasures;
+    using ghostnote::core::insertTrack;
+    using ghostnote::core::LayoutScope;
+    using ghostnote::core::MixParameter;
+    using ghostnote::core::removeMeasures;
+    using ghostnote::core::removeTrack;
+    const Song original = smallSong();
+    Document doc(original);
+
+    // Zero-count measure edits check the range first and return null when valid.
+    CHECK(insertMeasures(doc.song(), 0, 0) == nullptr);
+    CHECK(insertMeasures(doc.song(), doc.song().measureCount(), 0) == nullptr);
+    CHECK_THROWS_AS((void)insertMeasures(doc.song(), doc.song().measureCount() + 1, 0),
+                    std::out_of_range);
+    CHECK_THROWS_AS((void)insertMeasures(doc.song(), 0, std::numeric_limits<std::size_t>::max()),
+                    std::length_error);
+
+    CHECK(removeMeasures(doc.song(), 0, 0) == nullptr);
+    CHECK(removeMeasures(doc.song(), doc.song().measureCount(), 0) == nullptr);
+    CHECK_THROWS_AS((void)removeMeasures(doc.song(), doc.song().measureCount() + 1, 0),
+                    std::out_of_range);
+    CHECK_THROWS_AS((void)removeMeasures(doc.song(), doc.song().measureCount(), 1),
+                    std::out_of_range);
+    CHECK_THROWS_AS((void)removeMeasures(doc.song(), 1, std::numeric_limits<std::size_t>::max()),
+                    std::out_of_range);
+
+    // Apply, undo and redo insert/remove measures and insert/remove tracks.
+    doc.execute(insertMeasures(doc.song(), 2));
+    CHECK(doc.song().measureCount() == 5);
+    CHECK(doc.undoName() == "Insert measures");
+    doc.execute(removeMeasures(doc.song(), 1, 2));
+    CHECK(doc.song().measureCount() == 3);
+    CHECK(doc.undoName() == "Remove measures");
+
+    Track empty = guitar();
+    doc.execute(insertTrack(doc.song(), 1, std::move(empty)));
+    CHECK(doc.song().trackCount() == 3);
+    CHECK(doc.song().track(1).staff(0).measureCount() == 3);
+    CHECK(doc.undoName() == "Add track");
+    doc.execute(removeTrack(doc.song(), 1));
+    CHECK(doc.song().trackCount() == 2);
+    CHECK(doc.undoName() == "Remove track");
+
+    // Invariants rejected before constructing commands.
+    CHECK_THROWS_AS((void)insertTrack(doc.song(), doc.song().trackCount() + 1, guitar()),
+                    std::out_of_range);
+    CHECK_THROWS_AS((void)removeTrack(doc.song(), doc.song().trackCount()), std::out_of_range);
+
+    // Wrong measure count on a staff.
+    CHECK_THROWS_AS((void)insertTrack(doc.song(), 0, original.track(0)), std::invalid_argument);
+
+    // Wrong measure layout count on a track.
+    Song withLayout = smallSong();
+    const std::pair<std::size_t, Break> oneBreak{0, Break::System};
+    Document layoutDoc(withLayout);
+    layoutDoc.execute(
+        changeBreaks(layoutDoc.song(), LayoutScope::ofTrack(0), std::span(&oneBreak, 1)));
+    CHECK_THROWS_AS((void)insertTrack(doc.song(), 0, layoutDoc.song().track(0)),
+                    std::invalid_argument);
+
+    // Mix change past the target song's measures.
+    Song withMix = smallSong();
+    withMix.removeMeasures(3, 1); // 3 measures, matching `doc.song()`
+    Document mixDoc(withMix);
+    mixDoc.execute(changeMix(mixDoc.song(), 0, 2, Fraction{}, MixParameter::Volume, 0.5));
+    doc.execute(removeMeasures(doc.song(), 2, 1)); // now 2 measures
+    CHECK_THROWS_AS((void)insertTrack(doc.song(), 0, mixDoc.song().track(0)),
+                    std::invalid_argument);
+
+    while (doc.canUndo()) {
+        doc.undo();
+    }
+    CHECK(doc.song() == original);
+    while (doc.canRedo()) {
+        doc.redo();
+    }
+    CHECK(doc.song().measureCount() == 2);
+    CHECK(doc.song().trackCount() == 2);
 }

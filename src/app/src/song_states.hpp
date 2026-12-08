@@ -111,10 +111,15 @@ private:
     [[nodiscard]] Made& of(Follower follower) noexcept;
     [[nodiscard]] const Made& of(Follower follower) const noexcept;
 
+    struct CopyRevision {
+        std::uint64_t step;
+        std::uint64_t revision;
+    };
+
     State now_;
     std::uint64_t songStep_ = 0; ///< the step that put the song in place
     std::array<Made, 2> followers_{};
-    std::optional<State> copy_; ///< what the recovery copy holds or will
+    std::optional<CopyRevision> copy_; ///< what the recovery copy holds or will
 };
 
 } // namespace ghostnote::app

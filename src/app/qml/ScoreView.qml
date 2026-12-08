@@ -79,11 +79,13 @@ Item {
     /// the score are made the first time they open (START-1).
     function made(loader: Loader) {
         loader.active = true;
-        return loader.item;
+        return loader.status === Loader.Ready ? loader.item : null;
     }
     /// Opens the card of `grip` (ScoreDocument::caretGrips()) at x, y.
     function openGripCard(grip, x: real, y: real) {
         const card = made(gripCardLoader);
+        if (!card)
+            return;
         card.grip = grip;
         card.x = Math.max(8, Math.min(width - card.width - 8, x));
         card.y = Math.max(8, Math.min(height - card.implicitHeight - 8, y));
@@ -385,6 +387,8 @@ Item {
     /// Opens the measure popup near (x, y), inside the view.
     function openMeasurePopup(x: real, y: real) {
         const popup = made(measurePopupLoader);
+        if (!popup)
+            return;
         popup.x = Math.max(8, Math.min(width - popup.width - 8, x));
         popup.y = Math.max(8, Math.min(height - popup.implicitHeight - 8, y));
         popup.open();
@@ -416,6 +420,8 @@ Item {
     /// page shows the caret yet (a track just asked for).
     function openMixPopupAtCaret() {
         const popup = made(mixPopupLoader);
+        if (!popup)
+            return;
         if (document.caretPage < 0) {
             popup.x = Math.max(8, width - popup.width - 16);
             popup.y = 8;
@@ -432,6 +438,8 @@ Item {
             return;
         const at = caretPoint();
         const popup = made(lyricsPopupLoader);
+        if (!popup)
+            return;
         popup.x = Math.max(8, Math.min(width - popup.width - 8, at.x - popup.width / 2));
         popup.y = at.y < height / 2
                 ? Math.max(8, height - popup.implicitHeight - 16)
@@ -463,14 +471,18 @@ Item {
         const top = list.y + list.originY + pageY(page) + box.y * scale - list.contentY;
         const below = top + box.height * scale + 10;
         const card = made(symbolCardLoader);
+        if (!card)
+            return;
         card.show(symbol);
         card.x = Math.max(8, Math.min(width - card.width - 8, left - 14));
         card.y = below + card.implicitHeight <= height - 8
                 ? below : Math.max(8, top - card.implicitHeight - 10);
     }
     function openWordsPopupAtCaret(popup) {
-        if (document.caretPage < 0)
+        if (!popup || document.caretPage < 0)
             return;
+        if (typeof popup.opening === "function")
+            popup.opening();
         const at = caretPoint();
         const top = at.y - document.caretRect.height * unit * shownZoom;
         const below = at.y + 12;
@@ -770,7 +782,7 @@ Item {
                 followY.start();
             }
         }
-        const x = playhead.x;
+        const x = (list.contentWidth - pageWidth) / 2 + cursor.x * scale;
         const left = followX.running ? followX.to : list.contentX;
         if (list.contentWidth > list.width && (x < left + 40 || x > left + list.width - 40)) {
             const to = Math.max(0, Math.min(list.contentWidth - list.width, x - list.width / 3));
@@ -920,18 +932,23 @@ Item {
                             color: Theme.pageShadow
                         }
 
-                        Rectangle {
+                        Item {
                             id: paper
 
                             width: root.pageWidth
                             height: sheet.height
                             anchors.horizontalCenter: parent.horizontalCenter
-                            radius: root.document.showsStrips ? 0 : 2
-                            color: root.paper
                             // Its clicks put the caret, open what is under it
                             // or put a note: what the score's keys and the
                             // commands do from the keyboard (ADR-0235).
                             Accessible.ignored: true
+
+                            Rectangle {
+                                anchors.fill: parent
+                                visible: !root.document.showsStrips
+                                radius: 2
+                                color: root.paper
+                            }
 
                             // The page in bands, one a system (ADR-0248): only
                             // the bands near the view are loaded and hold a
@@ -1010,8 +1027,8 @@ Item {
                             // does not glare on the dark desk.
                             Rectangle {
                                 anchors.fill: parent
-                                radius: parent.radius
-                                visible: Theme.pageVeiled
+                                radius: root.document.showsStrips ? 0 : 2
+                                visible: Theme.pageVeiled && !root.document.showsStrips
                                 color: Theme.pageVeil
                             }
 
@@ -1019,7 +1036,7 @@ Item {
                             // the bands, which are painted to its edges.
                             Rectangle {
                                 anchors.fill: parent
-                                radius: parent.radius
+                                radius: 2
                                 visible: root.outlined && !root.document.showsStrips
                                 color: "transparent"
                                 border.width: 1
@@ -1370,11 +1387,12 @@ Item {
                                 y: shown ? place.y * scale : 0
 
                                 Repeater {
-                                    model: noteGhost.above
+                                    model: 8
 
                                     Rectangle {
                                         required property int index
 
+                                        visible: index < noteGhost.above
                                         x: -noteGhost.space
                                         y: (noteGhost.place.top - noteGhost.place.y) * noteGhost.scale
                                            - (index + 1) * noteGhost.space - height / 2
@@ -1384,11 +1402,12 @@ Item {
                                     }
                                 }
                                 Repeater {
-                                    model: noteGhost.below
+                                    model: 8
 
                                     Rectangle {
                                         required property int index
 
+                                        visible: index < noteGhost.below
                                         x: -noteGhost.space
                                         y: (noteGhost.place.bottom - noteGhost.place.y) * noteGhost.scale
                                            + (index + 1) * noteGhost.space - height / 2
@@ -1616,6 +1635,11 @@ Item {
             document: root.document
             editor: root.editor
             onClosed: root.forceActiveFocus()
+            onOpened: root.keepInside(symbolCard)
+            onHeightChanged: {
+                if (visible)
+                    root.keepInside(symbolCard);
+            }
         }
     }
 
@@ -1638,6 +1662,11 @@ Item {
             onOpening: offered = root.editor.songChords()
             onApplied: words => root.editor.setChordSymbol(words)
             onClosed: root.forceActiveFocus()
+            onOpened: root.keepInside(chordPopup)
+            onHeightChanged: {
+                if (visible)
+                    root.keepInside(chordPopup);
+            }
         }
     }
 
@@ -1659,6 +1688,11 @@ Item {
             onOpening: offered = root.editor.songTexts()
             onApplied: words => root.editor.setBeatText(words)
             onClosed: root.forceActiveFocus()
+            onOpened: root.keepInside(textPopup)
+            onHeightChanged: {
+                if (visible)
+                    root.keepInside(textPopup);
+            }
         }
     }
 
@@ -1689,6 +1723,11 @@ Item {
 
             document: root.document
             onClosed: root.forceActiveFocus()
+            onOpened: root.keepInside(mixPopup)
+            onHeightChanged: {
+                if (visible)
+                    root.keepInside(mixPopup);
+            }
         }
     }
 
@@ -1705,6 +1744,11 @@ Item {
             document: root.document
             editor: root.editor
             onClosed: root.forceActiveFocus()
+            onOpened: root.keepInside(lyricsPopup)
+            onHeightChanged: {
+                if (visible)
+                    root.keepInside(lyricsPopup);
+            }
         }
     }
 

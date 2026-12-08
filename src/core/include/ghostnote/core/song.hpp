@@ -481,7 +481,7 @@ struct PedalSpan {
 class Song;
 
 /// An opaque reversible slice removed by Song::takeMeasures() and put back by
-/// Song::restoreMeasures() (ADR-0005, ADR-0299). Holds removed measures as
+/// Song::restoreMeasures() (ADR-0005, ADR-0306). Holds removed measures as
 /// shared handles along with headers, layout adjustments, mix changes, named
 /// loops, and any ADR-0201 tuning carryover.
 class RemovedMeasures {

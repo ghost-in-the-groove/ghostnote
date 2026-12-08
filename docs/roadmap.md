@@ -776,64 +776,64 @@ limits.
       as the score does and never moving by itself otherwise; lanes stacked
       under it, each named, shown or hidden and resized, kept as they were; in a
       short window it gives way to the score (ADR-0265)
-- [ ] Volume and pan in the lower panel: the caret's track's changes (ADR-0191)
+- [x] Volume and pan in the lower panel: the caret's track's changes (ADR-0191)
       as lines over the measures; a click adds a point, a drag moves it, a key
       or the context menu removes it, a gradual change is drawn as a ramp; each
       edit one undo step, heard at once; the song panel keeps its faders, and
       its small lanes open these
-  - [ ] First, a track's mix changes asked of core by parameter, place and play
+  - [x] First, a track's mix changes asked of core by parameter, place and play
         order, and settled by one module that the importers and the app share;
         the three differences between importers that look accidental decided
-        in an ADR (`docs/architecture-review.md`, candidates 3 and 4)
-  - [ ] With it, the edits that have no checked function of core get one (a
+        in an ADR (`docs/architecture-review.md`, candidates 3 and 4; ADR-0297)
+  - [x] With it, the edits that have no checked function of core get one (a
         track's name, sound and mix; inserting and removing measures and
         tracks), and a `ghostnote-cli edit` step that changes nothing leaves no
         undo step, as the app does (candidate 6)
-- [ ] The notes, to read: the caret's track as bars on pitch rows, as they
-      play
+- [x] The notes, to read: the caret's track as bars on pitch rows, as they
+      play (ADR-0300)
   - [x] Each played note knows where it is written (measure, beat, note,
         string), and `ghostnote-cli sequence --notes` prints it (ADR-0211)
-  - [ ] Bars as they play, ties joined; where let ring or staccato make a note
+  - [x] Bars as they play, ties joined; where let ring or staccato make a note
         differ from its written length, the written length marked too
-  - [ ] Each bar shows its note's techniques: a bend, a slide, vibrato and the
+  - [x] Each bar shows its note's techniques: a bend, a slide, vibrato and the
         whammy bar as a pitch line through it, tremolo picking and trills as
         their strokes, a hammer-on or pull-off joined to the note before without
         a new attack, palm mutes, dead notes and harmonics as marks on it
-  - [ ] A keyboard at the left with names spelled as the key spells them; the
+  - [x] A keyboard at the left with names spelled as the key spells them; the
         key's notes shaded, the others never hidden; rows folded to the pitches
         in use on demand
-  - [ ] String and fret on each bar of a fretted track; drums as rows named
+  - [x] String and fret on each bar of a fretted track; drums as rows named
         after the kit's pieces, the empty ones folded away
-  - [ ] The other tracks as faint bars in their hues, a track chosen from them
+  - [x] The other tracks as faint bars in their hues, a track chosen from them
         becoming the caret's
-  - [ ] Linked to the score both ways: a click on a bar puts the caret on its
+  - [x] Linked to the score both ways: a click on a bar puts the caret on its
         note, the caret's notes and the selection lit in both; the panel opens
         on the caret's notes
-- [ ] Velocity from the score: each note's velocity as a stalk in a dynamics
+- [x] Velocity from the score: each note's velocity as a stalk in a dynamics
       lane, under the dynamics, accents and hairpins that make it (ADR-0045,
-      ADR-0078); a dynamic or a hairpin changed there is written into the score,
-      not kept in the lane
-- [ ] The notes, to edit: the written notes; every gesture one undo step and
+      ADR-0078, ADR-0301); a dynamic or a hairpin changed there is written into
+      the score, not kept in the lane
+- [x] The notes, to edit: the written notes; every gesture one undo step and
       heard as it is made
-  - [ ] No tools to switch: a click on an empty cell adds a note of the last
+  - [x] No tools to switch: a click on an empty cell adds a note of the last
         length used, a drag moves a bar in time and pitch, a drag of its end
         changes its length, a key or the context menu removes it
-  - [ ] Starts and lengths on a grid of written values, tuplets among them; the
+  - [x] Starts and lengths on a grid of written values, tuplets among them; the
         score writes the ties, rests and beams, and nothing is reinterpreted
         behind the player's back
-  - [ ] Pitch on fretted staves: a note keeps its string and changes its fret
+  - [x] Pitch on fretted staves: a note keeps its string and changes its fret
         when it can, otherwise it goes where the hand is (ADR-0196); a written
         finger keeps it where it is; commands move it to the string above or
         below
-  - [ ] Every command with keys the player can change (Edit ▸ Keys…,
+  - [x] Every command with keys the player can change (Edit ▸ Keys…,
         ADR-0202): the arrows go from note to note and move or lengthen the
         selection; the score's commands (copy, paste, transpose, fretting,
         effects) act on the piano roll's selection
-  - [ ] Each gesture a `ghostnote-cli edit` step, so the piano roll's edits are
+  - [x] Each gesture a `ghostnote-cli edit` step, so the piano roll's edits are
         tested headlessly
 - [ ] A velocity of its own per note, beyond dynamics and accents: an offset
       from what they give or a value of its own, as MuseScore 3 kept them
-  - [ ] In the model and kept by the native format (ADR-0139), heard in
+  - [x] In the model and kept by the native format (ADR-0139), heard in
         playback, shown by `ghostnote-cli sequence --notes`, set by `ghostnote-cli edit`
   - [ ] Dragged on the note's stalk in the dynamics lane and marked there, with
         a command that gives the selected notes back to their dynamics
@@ -998,6 +998,11 @@ limits.
             working set recorded apart with the time to load, and the render
             the same before and after (the figures recorded so far are from a
             debug build and a made library)
+        - [ ] When SFZ loading, budgets or opcodes are next touched, unify
+              `SfzRegion` bounds, `SfzTarget` limits and
+              `SfzParseBudget`/`SfzBankBudget` (fixing `loadSfzBankBounded`
+              ignoring `budget.maxRegions`), and open `SfzRoot` once in
+              `SfzBank::open` (`docs/architecture-review.md`, candidate 34)
       - [ ] Playback on a real output device: the time from the first Play to
             the first sample out, the longest audio callback against its
             block's time, and the dropouts, idle and while editing, with the
@@ -1122,6 +1127,33 @@ limits.
       - [x] One track engine behind the player and the offline renderer, so
             that what is exported is what plays by construction (candidate 26,
             ADR-0287)
+    - [ ] The fifth pass of the architecture review, on device lifecycle,
+          structural commands, tab closing, SFZ bounds and cross-measure rules
+          (2026-12-07, candidates 31 to 37 of `docs/architecture-review.md`):
+          31, 32 and 33 done (PRs #504, #505, #507); 34 to 37 explored and
+          tied to the tasks that touch their areas
+      - [x] Output device lifecycle, worker serialization, disconnect detection
+            and queued test-tone intent held in `OutputDeviceSession` behind
+            `AudioController`, tested directly against a fake `OutputDevice`
+            (candidate 31, ADR-0297)
+      - [x] Reversible measure slice capture and restoration moved into
+            `Song::takeMeasures` / `Song::restoreMeasures` via opaque
+            `RemovedMeasures`, removing both `friend class RemoveMeasures`
+            declarations while preserving `std::bad_alloc` atomicity
+            (candidate 32, ADR-0306)
+      - [x] Deferred tab-close and quit coordination moved out of `Main.qml`
+            JavaScript into `DocumentSet`, with Catch2 tests for concurrent
+            saves and edit-during-save re-prompting (candidate 33, ADR-0298)
+      - [ ] Cache `MicrophoneInput::deviceDescription()` in `InputCallback`
+            (as `SystemAudio` does, ADR-0122) and add
+            `backend_juce/src/microphone_input.cpp` to
+            `ghostnote_source_warnings()`; extract a shared JUCE device helper
+            only when a third JUCE audio adapter arrives (candidate 36)
+      - [ ] When measure repeats or cross-barline ties are next touched, unify
+            barline-adjacent previous-beat lookup across `entry.cpp`,
+            `validation.cpp` and `performance.cpp` (resolving the current
+            `MeasureRepeat` tie divergence) and share tuning-aware repeat
+            expansion between `entry` and MusicXML export (candidate 35)
     - [x] Guitar Pro files opened with nothing lost: every symbol and datum a
           `.gp3` to `.gp` file holds compared with what Ghostnote holds after
           import (`ghostnote-cli import --json`), over the self-made corpus and a
@@ -1188,10 +1220,10 @@ packages never need the lab, and the lab never needs an agent.
         (ADR-0234): a rise beyond a margin fails with the functions that
         rose, the file is raised with `--record`, and the commit that raises
         it says why
-- [ ] The audio thread checked, not only promised (`CONTRIBUTING.md`, rule
+- [x] The audio thread checked, not only promised (`CONTRIBUTING.md`, rule
       3), and the threads checked for data races, before the first effect of
       Milestone 8 (LAB-12, LAB-15)
-  - [ ] `Player::render`, which the device's callback calls, run by a test
+  - [x] `Player::render`, which the device's callback calls, run by a test
         with no device under RealtimeSanitizer (Clang 20 or later), with all
         it calls, FluidSynth and the sampler included: an allocation, a lock
         or a system call there fails the test
@@ -1200,7 +1232,7 @@ packages never need the lab, and the lab never needs an agent.
         rate and block size the device gave; counted in slots kept
         beforehand and read off the audio thread, printed by `ghostnote-cli
         play` and the app, read by `usage.py`
-  - [ ] The tests without a window under ThreadSanitizer, in the same job,
+  - [x] The tests without a window under ThreadSanitizer, in the same job,
         which needs Clang as RealtimeSanitizer does: the worker pool, the
         layouts and renders it runs, the sample ring and a new player handed
         to the audio thread. The app's tests stay out while Qt is not
@@ -1219,7 +1251,7 @@ packages never need the lab, and the lab never needs an agent.
   - [ ] macOS built, tested, packaged and smoke-tested on an arm64 runner in
         CI and in the packages, once the weekly run of `apple-silicon.yml`
         passes several weeks in a row (LAB-10, ADR-0285)
-  - [ ] The graphics backend Qt Quick chose written by the smoke test and in
+  - [x] The graphics backend Qt Quick chose written by the smoke test and in
         `usage`'s report, and the smoke test run once on a real backend where
         the runner gives one, besides `offscreen` (LAB-11)
   - [x] Each package's identity kept with its results: version, system,
@@ -1278,14 +1310,14 @@ section 6).
       key, their line in their location, their number capped; text
       tablature's annotations read with a cursor; each held by a test with a
       time limit (SEC-6)
-- [ ] Arithmetic a file cannot overflow (SEC-10 to SEC-12)
-  - [ ] `Fraction` checked, throwing on overflow; MusicXML's `<divisions>`
+- [x] Arithmetic a file cannot overflow (SEC-10 to SEC-12)
+  - [x] `Fraction` checked, throwing on overflow; MusicXML's `<divisions>`
         and `.ghost`'s denominators bounded (SEC-10)
-  - [ ] Values bounded before arithmetic, FLAC residuals past 32 bits
+  - [x] Values bounded before arithmetic, FLAC residuals past 32 bits
         refused, numbers that are not finite refused (SEC-11)
-  - [ ] Every import checked against the model's rules at its end, so that
+  - [x] Every import checked against the model's rules at its end, so that
         what it gives saves and opens again (SEC-12)
-- [ ] Every reader fuzzed, guided by coverage, after the budget (SEC-14,
+- [x] Every reader fuzzed, guided by coverage, after the budget (SEC-14,
       formerly LAB-14): a libFuzzer target each for Guitar Pro 3-5, GPX,
       Guitar Pro 6 to 8, MusicXML and `.mxl`, MIDI, text tablature, `.ghost`,
       SFZ, WAV and FLAC, built with the `sanitize` preset's sanitizers, each
@@ -1313,6 +1345,11 @@ section 6).
   - [ ] Each new reader (the play-along's decoders, Neural Amp Modeler
         captures, plugins' presets) with its limits in the budget and a fuzz
         target; a plugin scanned in a process of its own
+  - [ ] If a third bounded regular-file reader is added (such as
+        `SoundFont::open` non-blocking checks, play-along decoders or `.nam`
+        captures), deduplicate the Win32/POSIX bounded regular-file reader
+        currently copied in `archive.cpp` and `sfz_path.cpp`
+        (`docs/architecture-review.md`, candidate 37)
   - [ ] The chat: a song's text sent as the file's content, never as
         instructions; no permission widened by what a tool returns; an API
         key sent only over HTTPS or to the loopback

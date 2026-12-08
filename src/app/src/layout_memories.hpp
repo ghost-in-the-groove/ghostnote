@@ -77,6 +77,8 @@ public:
         int track = 0; ///< from 0, or kAllTracks
         notation::TrackView view = notation::TrackView::Both;
         bool continuous = false;
+        /// Hidden track indices (sorted) when `track == kAllTracks`.
+        std::vector<std::size_t> hiddenTracks{};
         friend bool operator==(const View&, const View&) = default;
     };
 
@@ -134,8 +136,9 @@ private:
     std::size_t budget_;
 };
 
-/// The tracks of `song` that `track` shows: that one, or every track for
-/// LayoutMemories::kAllTracks.
-[[nodiscard]] std::vector<std::size_t> shownTracks(const core::Song& song, int track);
+/// The tracks of `song` that `track` shows: that one, or every track not in
+/// `hidden` for LayoutMemories::kAllTracks.
+[[nodiscard]] std::vector<std::size_t> shownTracks(const core::Song& song, int track,
+                                                   std::span<const std::size_t> hidden = {});
 
 } // namespace ghostnote::app

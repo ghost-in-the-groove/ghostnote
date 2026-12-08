@@ -5,6 +5,7 @@
 
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/signature.hpp>
 #include <ghostnote/core/tempo.hpp>
@@ -1205,10 +1206,7 @@ void headerLines(std::vector<std::string>& lines, const Song& song, std::size_t 
         lines.push_back(std::format("barline {} double", m));
     }
     for (const std::size_t t : tracks) {
-        for (const core::MixChange& change : song.track(t).mixChanges()) {
-            if (change.measure != m) {
-                continue;
-            }
+        for (const core::MixChange& change : core::changesIn(song.track(t), m)) {
             std::string line =
                 std::format("mix-change {} {} {} {}", t, m, nameOf(change.parameter), change.value);
             if (change.offset != Fraction{}) {

@@ -148,12 +148,23 @@ Rectangle {
 
         property string symbol
         property real size: 24
+        property string badge: ""
 
         contentItem: Item {
             MusicSymbol {
                 anchors.centerIn: parent
                 symbol: symbolTile.symbol
                 size: symbolTile.size
+                color: symbolTile.ink
+            }
+            Label {
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.rightMargin: 3
+                visible: symbolTile.badge.length > 0
+                text: symbolTile.badge
+                font.pixelSize: 10
+                font.weight: Font.Bold
                 color: symbolTile.ink
             }
         }
@@ -184,10 +195,19 @@ Rectangle {
 
         property string title
         property bool open: true
+        property bool divided: true
+        property bool marked: false
         default property alias rows: body.data
 
         width: parent ? parent.width : 0
         spacing: 2
+
+        Rectangle {
+            width: parent.width
+            height: 1
+            visible: group.divided
+            color: Theme.line
+        }
 
         AbstractButton {
             id: heading
@@ -196,6 +216,7 @@ Rectangle {
             height: 24
             focusPolicy: Qt.TabFocus
             hoverEnabled: true
+            Accessible.role: Accessible.Button
             Accessible.name: group.title
             onClicked: group.open = !group.open
 
@@ -209,14 +230,28 @@ Rectangle {
             contentItem: Item {
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - 18
+                    width: parent.width - (dot.visible ? 30 : 18)
                     text: group.title
                     font.pixelSize: Theme.fontSmall
                     font.weight: Font.DemiBold
                     color: heading.hovered ? Theme.ink : Theme.inkSoft
                     elide: Text.ElideRight
                 }
+                Rectangle {
+                    id: dot
+
+                    anchors.right: chevron.left
+                    anchors.rightMargin: 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 6
+                    height: 6
+                    radius: 3
+                    color: Theme.accent
+                    visible: !group.open && group.marked
+                }
                 Icon {
+                    id: chevron
+
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     width: 14
@@ -330,24 +365,40 @@ Rectangle {
             id: flick
 
             contentWidth: width
-            contentHeight: groups.implicitHeight + 24
+            contentHeight: groupsFrame.implicitHeight + 24
             boundsBehavior: Flickable.StopAtBounds
             clip: true
 
             ScrollBar.vertical: Scroll {}
 
             Column {
-                id: groups
+                id: groupsFrame
 
                 x: 12
                 y: 8
                 width: root.fullWidth - 24
-                spacing: 6
-                // Tools for the caret: dimmed while there is none.
-                enabled: root.document.caretPage >= 0
-                opacity: enabled ? 1.0 : 0.38
+                spacing: 8
+
+                Label {
+                    width: parent.width
+                    visible: root.document.caretPage < 0
+                    text: qsTr("Click a measure in the score to place the caret.")
+                    font.pixelSize: Theme.fontSmall
+                    color: Theme.inkSoft
+                    wrapMode: Text.Wrap
+                }
+
+                Column {
+                    id: groups
+
+                    width: parent.width
+                    spacing: 8
+                    // Tools for the caret: dimmed while there is none.
+                    enabled: root.document.caretPage >= 0
+                    opacity: enabled ? 1.0 : 0.38
 
                 Group {
+                    divided: false
                     title: qsTr("Note effects")
 
                     Tiles {
@@ -496,7 +547,9 @@ Rectangle {
 
                 Group {
                     title: qsTr("Harmonic")
+                    open: false
                     visible: root.editor.caretFretted
+                    marked: root.editor.caretHarmonic !== 0
 
                     // The harmonic's kind, lettered as the score letters it.
                     Tiles {
@@ -642,6 +695,10 @@ Rectangle {
 
                 Group {
                     title: qsTr("Phrasing and lines")
+                    open: false
+                    marked: root.editor.caretSlur || root.editor.caretGraceNotes > 0
+                            || root.editor.caretFermata !== 0 || root.editor.caretOttava !== 0
+                            || root.editor.caretPedal !== 0 || root.editor.caretBreath !== 0
 
                     Tiles {
                         // The caret's beat slurred to the next (ADR-0086).
@@ -691,6 +748,8 @@ Rectangle {
                             tip: qsTr("Octave line up: 8va, again for 15ma")
                             symbol: "\uE511"
                             size: 22
+                            badge: root.editor.caretOttava === 1 ? "8"
+                                   : root.editor.caretOttava === 3 ? "15" : ""
                             active: root.editor.caretOttava === 1 || root.editor.caretOttava === 3
                             onClicked: root.editor.setOttava(root.editor.caretOttava === 1
                                                                ? 3 : (active ? 0 : 1))
@@ -699,6 +758,8 @@ Rectangle {
                             tip: qsTr("Octave line down: 8vb, again for 15mb")
                             symbol: "\uE51C"
                             size: 22
+                            badge: root.editor.caretOttava === 2 ? "8"
+                                   : root.editor.caretOttava === 4 ? "15" : ""
                             active: root.editor.caretOttava === 2 || root.editor.caretOttava === 4
                             onClicked: root.editor.setOttava(root.editor.caretOttava === 2
                                                                ? 4 : (active ? 0 : 2))
@@ -710,6 +771,8 @@ Rectangle {
                             tip: qsTr("Sustain pedal: again to change it")
                             symbol: "\uE650"
                             size: 18
+                            badge: root.editor.caretPedal === 1 ? "↓"
+                                   : root.editor.caretPedal === 2 ? "↕" : ""
                             active: root.editor.caretPedal !== 0
                             onClicked: root.editor.setPedal((root.editor.caretPedal + 1) % 3)
                         }
@@ -802,8 +865,10 @@ Rectangle {
 
                 Group {
                     title: qsTr("Whammy bar")
+                    open: false
                     // A guitar's, so only on a fretted staff.
                     visible: root.editor.caretFretted
+                    marked: root.editor.caretWhammyCents < 0 && root.editor.caretWhammyForm > 0
 
                     // The whammy bar's form, then how deep it dives.
                     Tiles {
@@ -835,6 +900,7 @@ Rectangle {
                             }
                         }
                     }
+                }
                 }
             }
         }

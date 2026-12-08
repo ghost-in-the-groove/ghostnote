@@ -186,6 +186,153 @@ bool isProgram(int program) {
     return program >= 0 && program < static_cast<int>(kSounds.size());
 }
 
+constexpr std::array<const char*, 128> kProgramIcons{
+    // Piano (0..7)
+    "piano",
+    "piano",
+    "piano",
+    "piano",
+    "electric-piano",
+    "electric-piano",
+    "piano",
+    "piano",
+    // Chromatic Percussion (8..15)
+    "chromatic-percussion",
+    "chimes",
+    "chimes",
+    "vibraphone",
+    "chromatic-percussion",
+    "chromatic-percussion",
+    "chimes",
+    "chromatic-percussion",
+    // Organ (16..23)
+    "organ",
+    "organ",
+    "organ",
+    "organ",
+    "organ",
+    "accordion",
+    "harmonica",
+    "accordion",
+    // Guitar (24..31)
+    "classical-guitar",
+    "acoustic-guitar",
+    "jazz-guitar",
+    "electric-guitar",
+    "electric-guitar",
+    "distortion-guitar",
+    "distortion-guitar",
+    "electric-guitar",
+    // Bass (32..39)
+    "contrabass",
+    "bass",
+    "bass",
+    "fretless-bass",
+    "fretless-bass",
+    "fretless-bass",
+    "synth",
+    "synth",
+    // Strings (40..47)
+    "violin",
+    "viola",
+    "cello",
+    "contrabass",
+    "string-ensemble",
+    "string-ensemble",
+    "harp",
+    "timpani",
+    // Ensemble (48..55)
+    "string-ensemble",
+    "string-ensemble",
+    "string-ensemble",
+    "string-ensemble",
+    "choir",
+    "voice",
+    "voice",
+    "string-ensemble",
+    // Brass (56..63)
+    "trumpet",
+    "trombone",
+    "tuba",
+    "trumpet",
+    "french-horn",
+    "brass-section",
+    "brass-section",
+    "brass-section",
+    // Reed (64..71)
+    "soprano-sax",
+    "saxophone",
+    "tenor-sax",
+    "baritone-sax",
+    "oboe",
+    "oboe",
+    "bassoon",
+    "clarinet",
+    // Pipe (72..79)
+    "flute",
+    "flute",
+    "recorder",
+    "pan-flute",
+    "flute",
+    "flute",
+    "recorder",
+    "ocarina",
+    // Synth Lead (80..87)
+    "synth",
+    "synth",
+    "synth",
+    "synth",
+    "synth",
+    "synth",
+    "synth",
+    "synth",
+    // Synth Pad (88..95)
+    "synth",
+    "synth",
+    "synth",
+    "synth",
+    "synth",
+    "synth",
+    "synth",
+    "synth",
+    // Synth Effects (96..103)
+    "synth",
+    "synth",
+    "synth",
+    "synth",
+    "synth",
+    "synth",
+    "synth",
+    "synth",
+    // Ethnic (104..111)
+    "lute",
+    "banjo",
+    "shamisen",
+    "lyre",
+    "kalimba",
+    "flute",
+    "violin",
+    "oboe",
+    // Percussive (112..119)
+    "bell",
+    "cowbell",
+    "drums",
+    "claves",
+    "taiko",
+    "tom",
+    "drum-machine",
+    "cymbal",
+    // Sound Effects (120..127)
+    "synth",
+    "synth",
+    "synth",
+    "synth",
+    "synth",
+    "synth",
+    "synth",
+    "synth",
+};
+
 } // namespace
 
 QString soundName(int program) {
@@ -212,6 +359,91 @@ QVariantList generalMidiSounds() {
                                     {QStringLiteral("programs"), programs}});
     }
     return families;
+}
+
+QString instrumentIcon(core::InstrumentKind kind, int program, core::Clef clef, int stringCount) {
+    const bool bassClef = clef == core::Clef::Bass || clef == core::Clef::Bass8vb;
+    switch (kind) {
+    case core::InstrumentKind::Percussion:
+        return QStringLiteral("drums");
+    case core::InstrumentKind::Keyboard:
+        if (program == 4 || program == 5) {
+            return QStringLiteral("electric-piano");
+        }
+        if (program == 21 || program == 23) {
+            return QStringLiteral("accordion");
+        }
+        if (program == 22) {
+            return QStringLiteral("harmonica");
+        }
+        if (program >= 16 && program <= 20) {
+            return QStringLiteral("organ");
+        }
+        if (program >= 80 && program <= 103) {
+            return QStringLiteral("synth");
+        }
+        return QStringLiteral("piano");
+    case core::InstrumentKind::Fretted:
+        if (program == 104) {
+            return QStringLiteral("lute");
+        }
+        if (program == 105) {
+            return QStringLiteral("banjo");
+        }
+        if (program == 106) {
+            return QStringLiteral("shamisen");
+        }
+        if (program == 107) {
+            return QStringLiteral("lyre");
+        }
+        if (bassClef || (program >= 32 && program <= 39)) {
+            if (program == 32) {
+                return QStringLiteral("contrabass");
+            }
+            if (program == 38 || program == 39) {
+                return QStringLiteral("synth");
+            }
+            if (stringCount >= 6) {
+                return QStringLiteral("six-string-bass");
+            }
+            if (stringCount == 5) {
+                return QStringLiteral("five-string-bass");
+            }
+            if (program >= 35 && program <= 37) {
+                return QStringLiteral("fretless-bass");
+            }
+            return QStringLiteral("bass");
+        }
+        if (stringCount == 4) {
+            return program == 25 ? QStringLiteral("mandolin") : QStringLiteral("ukulele");
+        }
+        if (stringCount >= 8) {
+            return QStringLiteral("eight-string-guitar");
+        }
+        if (stringCount == 7) {
+            return QStringLiteral("seven-string-guitar");
+        }
+        if (program == 24) {
+            return QStringLiteral("classical-guitar");
+        }
+        if (program == 25) {
+            return QStringLiteral("acoustic-guitar");
+        }
+        if (program == 26) {
+            return QStringLiteral("jazz-guitar");
+        }
+        if (program == 29 || program == 30) {
+            return QStringLiteral("distortion-guitar");
+        }
+        return QStringLiteral("electric-guitar");
+    case core::InstrumentKind::Pitched:
+        break;
+    }
+
+    if (isProgram(program)) {
+        return QString::fromLatin1(kProgramIcons[static_cast<std::size_t>(program)]);
+    }
+    return bassClef ? QStringLiteral("bass") : QStringLiteral("violin");
 }
 
 } // namespace ghostnote::app

@@ -12,7 +12,9 @@
 #include <ghostnote/core/fretting.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/lyrics.hpp>
+#include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/refusal.hpp>
 #include <ghostnote/core/retune.hpp>
 #include <ghostnote/core/transpose.hpp>
@@ -201,8 +203,12 @@ private:
 template <typename Change>
 std::unique_ptr<Command> editMeasure(const Song& song, std::size_t track, std::size_t measure,
                                      Change change) {
-    Measure content = song.track(track).staff(0).measure(measure);
+    const Measure& prior = song.track(track).staff(0).measure(measure);
+    Measure content = prior;
     change(content);
+    if (content == prior) {
+        return nullptr;
+    }
     return std::make_unique<ReplaceMeasure>(track, 0, measure, std::move(content));
 }
 
@@ -390,21 +396,17 @@ std::unique_ptr<Command> addTrackStep(const Song& song, const Step& step) {
                               instrumentPresetIds(), "ghostnote-cli instruments lists them");
     }
     const std::size_t at = step.has(2) ? step.index(2) : song.trackCount();
-    return std::make_unique<InsertTrack>(at, Track::fromPreset(*preset));
+    return insertTrack(song, at, Track::fromPreset(*preset));
 }
 
-std::unique_ptr<Command> removeTrackStep(const Song& /*song*/, const Step& step) {
-    return std::make_unique<RemoveTrack>(step.index(1));
+std::unique_ptr<Command> removeTrackStep(const Song& song, const Step& step) {
+    return removeTrack(song, step.index(1));
 }
 
 // rename-track <track> [name]
 std::unique_ptr<Command> renameTrackStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
-    std::string name = step.has(2) ? step.rest(2) : std::string();
-    if (name == song.track(track).name()) {
-        return nullptr;
-    }
-    return std::make_unique<SetTrackName>(track, std::move(name));
+    return changeTrackName(song, track, step.has(2) ? step.rest(2) : std::string());
 }
 
 // program <track> <0..127>: its sound (ADR-0206)
@@ -414,24 +416,23 @@ std::unique_ptr<Command> programStep(const Song& song, const Step& step) {
     if (step.has(3)) {
         throw StepSyntaxError("program: a track and a program from 0 to 127");
     }
-    if (program == song.track(track).instrument().midiProgram) {
-        return nullptr;
-    }
-    return std::make_unique<SetTrackProgram>(track, program);
+    return changeTrackProgram(song, track, program);
 }
 
-std::unique_ptr<Command> insertMeasuresStep(const Song& /*song*/, const Step& step) {
+std::unique_ptr<Command> insertMeasuresStep(const Song& song, const Step& step) {
+    const std::size_t at = step.index(1);
     const std::size_t count = step.has(2) ? step.index(2) : 1;
-    return std::make_unique<InsertMeasures>(step.index(1), count);
+    return insertMeasures(song, at, count);
 }
 
 std::unique_ptr<Command> appendMeasuresStep(const Song& song, const Step& step) {
-    return std::make_unique<InsertMeasures>(song.measureCount(), step.index(1));
+    return insertMeasures(song, song.measureCount(), step.index(1));
 }
 
-std::unique_ptr<Command> removeMeasuresStep(const Song& /*song*/, const Step& step) {
+std::unique_ptr<Command> removeMeasuresStep(const Song& song, const Step& step) {
+    const std::size_t at = step.index(1);
     const std::size_t count = step.has(2) ? step.index(2) : 1;
-    return std::make_unique<RemoveMeasures>(step.index(1), count);
+    return removeMeasures(song, at, count);
 }
 
 // time <m> <N/D>: from the measure until the next change of the time signature.
@@ -455,7 +456,7 @@ std::unique_ptr<Command> keyStep(const Song& song, const Step& step) {
 }
 
 // mix <track> <volume> <pan> [mute] [solo]
-std::unique_ptr<Command> mixStep(const Song& /*song*/, const Step& step) {
+std::unique_ptr<Command> mixStep(const Song& song, const Step& step) {
     TrackMix mix{.volume = step.decimal(2), .pan = step.decimal(3)};
     for (std::size_t i = 4; step.has(i); ++i) {
         if (step.word(i) == "mute") {
@@ -467,7 +468,7 @@ std::unique_ptr<Command> mixStep(const Song& /*song*/, const Step& step) {
                                   wordsOf({"mute", "solo"}));
         }
     }
-    return std::make_unique<SetTrackMix>(step.index(1), mix);
+    return changeTrackMix(song, step.index(1), mix);
 }
 
 // mix-change <track> <m> <volume|pan|program> <value|none> [at <n/d>] [gradual]
@@ -500,27 +501,19 @@ std::unique_ptr<Command> mixChangeStep(const Song& song, const Step& step) {
                      none ? std::nullopt : std::optional<double>(value), gradual);
 }
 
-// The song's own tempo, counted in `unit`: what tempo and tempo-from 0 set
-// when they name the beat.
-std::unique_ptr<Command> startTempo(const Song& song, int bpm, Duration unit) {
-    const Tempo tempo = checked("tempo", [bpm, unit] { return Tempo(bpm, unit); });
-    if (tempo == song.startTempo()) {
-        return nullptr;
-    }
-    return std::make_unique<SetStartTempo>(tempo);
-}
-
 // tempo <bpm> [beat <d>]: what the first measure plays, as tempo-from 0
 // (ADR-0042), counted in the beat it counts in or the one named (ADR-0231)
 std::unique_ptr<Command> tempoStep(const Song& song, const Step& step) {
+    const int bpm = step.number<int>(1);
+    std::optional<Duration> unit;
     if (step.has(2)) {
         if (step.word(2) != "beat" || !step.has(3) || step.has(4)) {
             throw StepSyntaxError(std::format("tempo: not beat <d>: {}", step.rest(2)),
                                   wordsOf({"beat"}));
         }
-        return startTempo(song, step.number<int>(1), step.duration(3));
+        unit = step.duration(3);
     }
-    return changeTempo(song, 0, step.number<int>(1));
+    return changeTempo(song, 0, bpm, unit);
 }
 
 // tempo-from <m> <bpm|none> [at <n/d>] [beat <d>] [gradual]: a change at the
@@ -554,15 +547,12 @@ std::unique_ptr<Command> tempoFromStep(const Song& song, const Step& step) {
                 wordsOf({"at", "beat", "gradual"}));
         }
     }
-    if (offset == Fraction{} && !gradual && !unit) {
-        return changeTempo(song, measure, bpm);
+    if (offset == Fraction{} && !gradual && (measure == 0 || !unit)) {
+        return changeTempo(song, measure, bpm, unit);
     }
     if (offset == Fraction{} && measure == 0) {
-        if (gradual) {
-            throw StepSyntaxError("tempo-from: the first measure starts at the song's tempo, "
-                                  "which is not gradual");
-        }
-        return bpm ? startTempo(song, static_cast<int>(*bpm), *unit) : nullptr;
+        throw StepSyntaxError("tempo-from: the first measure starts at the song's tempo, "
+                              "which is not gradual");
     }
     MeasureHeader header = song.measureHeader(measure);
     if (offset >= header.timeSignature.measureLength()) {
@@ -892,9 +882,7 @@ std::unique_ptr<Command> layoutSettingsStep(const Song& song, const Step& step) 
 }
 
 std::unique_ptr<Command> titleStep(const Song& song, const Step& step) {
-    SongInfo info = song.info();
-    info.title = step.rest(1);
-    return std::make_unique<SetSongInfo>(std::move(info));
+    return changeCredit(song, Credit::Title, step.rest(1));
 }
 
 // credit <line> [text]: no text clears the line
@@ -1043,6 +1031,136 @@ std::unique_ptr<Command> transposeStep(const Song& song, const Step& step) {
         }
     }
     return makeTranspose(song, what);
+}
+
+struct RollOptions {
+    std::size_t voice = 0;
+    std::size_t staff = 0;
+    std::optional<int> string{};
+};
+
+int midiOrPitch(const Step& step, std::size_t i) {
+    const std::string_view text = step.word(i);
+    if (!text.empty() && ((text.front() >= '0' && text.front() <= '9') || text.front() == '-' ||
+                          text.front() == '+')) {
+        return step.number<int>(i);
+    }
+    const std::optional<Pitch> pitch = Pitch::parse(text);
+    if (!pitch) {
+        throw StepSyntaxError(
+            std::format("{}: not a pitch (e.g. C#4) or MIDI key (0..127): {}", step.verb(), text));
+    }
+    return pitch->midiNumber();
+}
+
+RollOptions readRollOptions(const Step& step, std::size_t from, bool allowString) {
+    RollOptions opts;
+    for (std::size_t i = from; step.has(i); ++i) {
+        const std::string_view word = step.word(i);
+        if (word == "voice") {
+            const int v = step.number<int>(++i);
+            if (v < 1 || v > static_cast<int>(Measure::kMaxVoices)) {
+                throw StepSyntaxError(
+                    std::format("{}: voice 1 to {}, not {}", step.verb(), Measure::kMaxVoices, v));
+            }
+            opts.voice = static_cast<std::size_t>(v - 1);
+        } else if (word == "staff") {
+            opts.staff = step.index(++i);
+        } else if (allowString && word == "string") {
+            const int s = step.number<int>(++i);
+            if (s < 1 || s > Tuning::kMaxStrings) {
+                throw StepSyntaxError(
+                    std::format("{}: string 1 to {}, not {}", step.verb(), Tuning::kMaxStrings, s));
+            }
+            opts.string = s;
+        } else {
+            if (allowString) {
+                throw StepSyntaxError(
+                    std::format("{}: expected voice, staff or string: {}", step.verb(), word),
+                    wordsOf({"voice", "staff", "string"}));
+            }
+            throw StepSyntaxError(std::format("{}: expected voice or staff: {}", step.verb(), word),
+                                  wordsOf({"voice", "staff"}));
+        }
+    }
+    return opts;
+}
+
+std::unique_ptr<Command> takeRollCommand(Entry entry) {
+    if (entry.refused) {
+        throw std::runtime_error(std::format("refused: {}", nameOf(*entry.refused)));
+    }
+    return std::move(entry.command);
+}
+
+// roll-add <track> <m> <at> <pitch|midi> <duration> [voice <1-4>] [staff <n>] [string <s>]
+std::unique_ptr<Command> rollAddStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const std::size_t measure = step.index(2);
+    const Fraction offset = wholeNotes(step.word(3));
+    const int midi = midiOrPitch(step, 4);
+    const Duration duration = step.duration(5);
+    const RollOptions opts = readRollOptions(step, 6, true);
+    return takeRollCommand(addRollNote(song,
+                                       RollPlace{.track = track,
+                                                 .staff = opts.staff,
+                                                 .measure = measure,
+                                                 .voice = opts.voice,
+                                                 .offset = offset},
+                                       midi, duration, opts.string));
+}
+
+// roll-move <track> <m> <beat> <note> <to-m> <to-at> <pitch|midi> [voice <1-4>] [staff <n>]
+std::unique_ptr<Command> rollMoveStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const std::size_t measure = step.index(2);
+    const std::size_t beat = step.index(3);
+    const std::size_t note = step.index(4);
+    const std::size_t toMeasure = step.index(5);
+    const Fraction toOffset = wholeNotes(step.word(6));
+    const int toMidi = midiOrPitch(step, 7);
+    const RollOptions opts = readRollOptions(step, 8, false);
+    return takeRollCommand(moveRollNote(song,
+                                        RollNoteRef{.track = track,
+                                                    .staff = opts.staff,
+                                                    .measure = measure,
+                                                    .voice = opts.voice,
+                                                    .beat = beat,
+                                                    .note = note},
+                                        toMeasure, toOffset, toMidi));
+}
+
+// roll-length <track> <m> <beat> <note> <duration> [voice <1-4>] [staff <n>]
+std::unique_ptr<Command> rollLengthStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const std::size_t measure = step.index(2);
+    const std::size_t beat = step.index(3);
+    const std::size_t note = step.index(4);
+    const Duration duration = step.duration(5);
+    const RollOptions opts = readRollOptions(step, 6, false);
+    return takeRollCommand(resizeRollNote(song,
+                                          RollNoteRef{.track = track,
+                                                      .staff = opts.staff,
+                                                      .measure = measure,
+                                                      .voice = opts.voice,
+                                                      .beat = beat,
+                                                      .note = note},
+                                          duration));
+}
+
+// roll-remove <track> <m> <beat> <note> [voice <1-4>] [staff <n>]
+std::unique_ptr<Command> rollRemoveStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const std::size_t measure = step.index(2);
+    const std::size_t beat = step.index(3);
+    const std::size_t note = step.index(4);
+    const RollOptions opts = readRollOptions(step, 5, false);
+    return takeRollCommand(removeRollNote(song, RollNoteRef{.track = track,
+                                                            .staff = opts.staff,
+                                                            .measure = measure,
+                                                            .voice = opts.voice,
+                                                            .beat = beat,
+                                                            .note = note}));
 }
 
 // ---- Steps that read what the run carries -------------------------------------
@@ -1318,6 +1436,17 @@ Entry stringStep(const Song& song, const EditSession& session, const Step& step)
     }
     return moveToString(song, session.caret(),
                         side == "up" ? CaretMove::StringUp : CaretMove::StringDown);
+}
+
+// shift-string <up|down>
+Entry shiftStringStep(const Song& song, const EditSession& session, const Step& step) {
+    const std::string_view side = step.word(1);
+    if ((side != "up" && side != "down") || step.has(2)) {
+        throw StepSyntaxError(std::format("shift-string: expected up or down, got {}",
+                                          step.has(2) ? step.rest(1) : side),
+                              wordsOf({"up", "down"}));
+    }
+    return shiftNoteString(song, session.caret(), side == "up" ? -1 : 1);
 }
 
 Entry deleteStep(const Song& song, const EditSession& session, const Step& /*step*/) {
@@ -1598,6 +1727,54 @@ Entry dynamicStep(const Song& song, const EditSession& session, const Step& step
     return setDynamic(song, session.caret(), *dynamic);
 }
 
+// velocity <1..127|+n|-n|dynamic>: per-note velocity override or offset (ADR-0303)
+Entry velocityStep(const Song& song, const EditSession& session, const Step& step) {
+    const std::string_view word = step.word(1);
+    if (step.has(2)) {
+        throw StepSyntaxError(std::format("velocity: expected 1..{}, +n/-n or dynamic", kMidiMax));
+    }
+    if (word == "dynamic") {
+        return setNoteVelocity(song, session.caret(),
+                               NoteVelocity{.mode = VelocityMode::Dynamic, .value = 0});
+    }
+    if (word.starts_with('+') || word.starts_with('-')) {
+        const bool negative = word.front() == '-';
+        const std::string_view digits = word.substr(1);
+        int mag = 0;
+        const auto* end = digits.data() + digits.size();
+        const auto [ptr, error] =
+            !digits.empty() && digits.front() >= '0' && digits.front() <= '9'
+                ? std::from_chars(digits.data(), end, mag)
+                : std::from_chars_result{digits.data(), std::errc::invalid_argument};
+        if (error != std::errc{} || ptr != end || mag > kMidiMax) {
+            throw StepSyntaxError(std::format("velocity: offset must be -{} to +{}, not {}",
+                                              kMidiMax, kMidiMax, word));
+        }
+        const int offset = negative ? -mag : mag;
+        return setNoteVelocity(
+            song, session.caret(),
+            NoteVelocity{.mode = VelocityMode::Offset, .value = static_cast<std::int8_t>(offset)});
+    }
+    int value = 0;
+    const auto* end = word.data() + word.size();
+    const auto [ptr, error] =
+        !word.empty() && word.front() >= '0' && word.front() <= '9'
+            ? std::from_chars(word.data(), end, value)
+            : std::from_chars_result{word.data(), std::errc::invalid_argument};
+    if (error != std::errc{} || ptr != end) {
+        throw StepSyntaxError(
+            std::format("velocity: 1..{}, +n/-n or dynamic, not {}", kMidiMax, word),
+            wordsOf({"dynamic"}));
+    }
+    if (value < 1 || value > kMidiMax) {
+        throw StepSyntaxError(
+            std::format("velocity: value must be 1 to {}, not {}", kMidiMax, word));
+    }
+    return setNoteVelocity(
+        song, session.caret(),
+        NoteVelocity{.mode = VelocityMode::Value, .value = static_cast<std::int8_t>(value)});
+}
+
 // ---- Steps that move through the undo history ---------------------------------
 
 void undoStep(Document& doc) {
@@ -1677,7 +1854,9 @@ constexpr std::array<SectionText, 8> kSectionTexts{{
      .notes = "Tracks and measures count from 0, strings from 1 (the highest); durations as "
               "ghostnote-cli rests takes them (4, 8., 8*3:2, breve). write takes a measure as "
               "ghostnote-cli read prints it (edit --help notation). copy keeps the measures "
-              "for the paste steps after it in the same call."},
+              "for the paste steps after it in the same call. roll-add, roll-move, roll-length "
+              "and roll-remove edit notes on the written grid by measure, whole-note offset (e.g. "
+              "1/4), voice 1 to 4, and pitch name (C#4) or MIDI key (60)."},
     {.name = "caret",
      .about = "the caret and what typing at it enters",
      .notes = "The caret is a track, measure and beat (from 0) and a string (from 1), in "
@@ -1881,6 +2060,24 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Notes,
      .forms = {"fretting [measures <m> <n>] [tracks <t>...]"},
      .run = &frettingStep},
+    {.verb = "roll-add",
+     .section = Section::Notes,
+     .forms = {"roll-add <track> <m> <at> <pitch|midi> <duration> [voice <1-4>] [staff <n>] "
+               "[string <s>]"},
+     .run = &rollAddStep},
+    {.verb = "roll-move",
+     .section = Section::Notes,
+     .forms = {"roll-move <track> <m> <beat> <note> <to-m> <to-at> <pitch|midi> [voice <1-4>] "
+               "[staff <n>]"},
+     .run = &rollMoveStep},
+    {.verb = "roll-length",
+     .section = Section::Notes,
+     .forms = {"roll-length <track> <m> <beat> <note> <duration> [voice <1-4>] [staff <n>]"},
+     .run = &rollLengthStep},
+    {.verb = "roll-remove",
+     .section = Section::Notes,
+     .forms = {"roll-remove <track> <m> <beat> <note> [voice <1-4>] [staff <n>]"},
+     .run = &rollRemoveStep},
     {.verb = "caret",
      .section = Section::Caret,
      .forms = {"caret <track> <m> <beat> [string]"},
@@ -1924,6 +2121,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Caret,
      .forms = {"string <up|down>"},
      .run = &stringStep},
+    {.verb = "shift-string",
+     .section = Section::Caret,
+     .forms = {"shift-string <up|down>"},
+     .run = &shiftStringStep},
     {.verb = "duration",
      .section = Section::Caret,
      .forms = {"duration <d>"},
@@ -1975,6 +2176,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Techniques,
      .forms = {"dynamic <ppp|pp|p|mp|mf|f|ff|fff>"},
      .run = &dynamicStep},
+    {.verb = "velocity",
+     .section = Section::Techniques,
+     .forms = {"velocity <1..127|+n|-n|dynamic>"},
+     .run = &velocityStep},
     {.verb = "hairpin",
      .section = Section::Techniques,
      .forms = {"hairpin <crescendo|diminuendo|none>"},

@@ -1,4 +1,4 @@
-# 0299. Reversible measure slice inside Song
+# 0306. Reversible measure slice inside Song
 
 - Status: Accepted
 - Date: 2026-12-07

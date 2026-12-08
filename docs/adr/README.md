@@ -240,7 +240,13 @@ one that replaces them.
 | [0294](0294-audio-commands-survive-an-older-callback.md) | Audio commands survive an older callback | Accepted |
 | [0295](0295-every-worker-job-settles-its-caller.md) | Every worker job settles its caller | Accepted |
 | [0296](0296-supported-systems.md) | Supported systems for Ghostnote 1.0 | Accepted |
-| [0299](0299-reversible-measure-slice-in-song.md) | Reversible measure slice inside Song | Accepted |
+| [0297](0297-a-tracks-mix-changes-asked-and-settled-in-core.md) | A track's mix changes asked and settled in core | Accepted |
+| [0298](0298-volume-and-pan-lanes-in-the-lower-panel.md) | Volume and pan lanes in the lower panel | Accepted |
+| [0300](0300-the-piano-roll-notes-lane.md) | The piano roll notes lane | Accepted |
+| [0301](0301-velocity-from-the-score-in-the-dynamics-lane.md) | Velocity from the score in the dynamics lane | Accepted |
+| [0302](0302-piano-roll-note-editing.md) | Interactive piano roll note editing | Accepted |
+| [0303](0303-per-note-velocity.md) | Per-note velocity offset and override | Accepted |
+| [0306](0306-reversible-measure-slice-in-song.md) | Reversible measure slice inside Song | Accepted |
 
 ## Template
 

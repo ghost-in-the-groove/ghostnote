@@ -354,14 +354,36 @@ TEST_CASE("Guitar Pro 5: a mix table that takes some beats is a gradual change",
              .value = 1.0}});
 }
 
+TEST_CASE("Guitar Pro 5: a mix table on the first beat is the track's own, as in every format",
+          "[io][guitarpro]") {
+    using core::Fraction;
+    using core::MixChange;
+    using core::MixParameter;
+    const ImportResult result = load("start-mix.gp5");
+    const core::Track& guitar = result.song.track(0);
+    // The table sets the overdriven guitar, 12 of 16 and a balance of 6 from
+    // the start (ADR-0297, ADR-0208).
+    CHECK(guitar.instrument().midiProgram == 29);
+    CHECK(guitar.mix().volume == 0.75);
+    CHECK(guitar.mix().pan == -0.25);
+    CHECK(guitar.mixChanges() ==
+          std::vector<MixChange>{{.measure = 1, .parameter = MixParameter::Program, .value = 27},
+                                 // A volume repeating the one in force stays, as Guitar Pro's do.
+                                 {.measure = 2, .parameter = MixParameter::Volume, .value = 0.75}});
+    // The kit plays its kit: only a program other than its own is said.
+    CHECK(result.song.track(1).mixChanges().empty());
+    CHECK(result.warnings ==
+          std::vector<std::string>{"Drums: instrument changes dropped (measure 3)"});
+}
+
 TEST_CASE("Guitar Pro 4: a band keeps its instruments, drums and tempo changes",
           "[io][guitarpro]") {
     const ImportResult result = load("quartet.gp4");
     const core::Song& song = result.song;
     CHECK(result.warnings ==
           std::vector<std::string>{
-              "Drums: instrument changes dropped (measure 2)",
               "Drums: gradual volume and pan changes written as sudden ones (measure 2)",
+              "Drums: instrument changes dropped (measure 2)",
               "Melody: lyrics after the last note dropped"});
     CHECK(core::validate(song).empty());
     // Guitar Pro 4's triplet feel is the whole song's (ADR-0104).

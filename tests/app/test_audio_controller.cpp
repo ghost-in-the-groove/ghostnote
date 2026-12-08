@@ -1112,3 +1112,44 @@ TEST_CASE("transport: block timings measure active playback blocks against their
     rig.device.play(0.5);
     CHECK(rig.audio.blockTiming().count == afterRingOut);
 }
+
+TEST_CASE("A mix point edited during playback updates audio without stopping", "[app]") {
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    rig.score.caretToMeasure(1);
+    REQUIRE(rig.typeANote());
+
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    REQUIRE(rig.score.sequence()->measures().size() >= 2);
+    const double measure1Start = rig.score.sequence()->measures()[1].start;
+    const float firstMeasurePeak = rig.device.play(0.15);
+    CHECK(firstMeasurePeak > 0.0f);
+
+    // Silence track 0 from measure 1 onward while playback stays running.
+    const auto beforeSeq = rig.score.sequence();
+    const std::uint64_t layouts = rig.score.layoutWork().asked;
+    rig.score.setMixPoint(0, QStringLiteral("volume"), 1, 0, 1, 0.0, false);
+    REQUIRE(settle(
+        [&rig, &beforeSeq] { return !rig.score.busy() && rig.score.sequence() != beforeSeq; }));
+    CHECK(rig.score.layoutWork().asked == layouts);
+    CHECK(rig.audio.playingSong());
+
+    // Advance into measure 1 without stopping playback: the published mix point silences it.
+    rig.audio.seek(measure1Start);
+    pump(15);
+    const float mutedPeak = rig.device.play(0.2);
+    CHECK(mutedPeak < 1e-4f);
+    CHECK(rig.audio.playingSong());
+
+    // Undo in one step restores measure 1 volume while still playing.
+    const auto seqMuted = rig.score.sequence();
+    rig.score.undo();
+    REQUIRE(settle(
+        [&rig, &seqMuted] { return !rig.score.busy() && rig.score.sequence() != seqMuted; }));
+    rig.audio.seek(measure1Start);
+    pump(15);
+    const float restoredPeak = rig.device.play(0.2);
+    CHECK(restoredPeak > 0.01f);
+    CHECK(rig.audio.playingSong());
+}

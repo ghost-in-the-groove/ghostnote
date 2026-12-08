@@ -410,7 +410,7 @@ TEST_CASE("Edit steps: each verb with no words after it fails or runs as it alwa
     for (const std::string_view form : stepForms()) {
         verbs.insert(form.substr(0, form.find(' ')));
     }
-    CHECK(verbs.size() == 92);
+    CHECK(verbs.size() == 98);
     for (const std::string_view verb : verbs) {
         CAPTURE(verb);
         Run song = runSteps({"add-track electric-guitar", "append-measures 2", "caret 0 0 0"});
@@ -658,4 +658,185 @@ TEST_CASE("Edit steps: lock-breaks locks the systems the view of its tracks show
         }
     }
     CHECK(starts == shown);
+}
+
+TEST_CASE("Edit steps: tempo with a beat updates an offset-0 change at measure 0", "[cli][edit]") {
+    using ghostnote::core::Duration;
+    using ghostnote::core::NoteValue;
+    const Duration dottedQuarter(NoteValue::Quarter, 1);
+    const Duration dottedEighth(NoteValue::Eighth, 1);
+
+    Run run = runSteps(
+        {"add-track electric-guitar", "append-measures 3", "tempo-from 1 90", "remove-measures 0"});
+    REQUIRE(run.doc.song().tempoAt(0) == Tempo(90));
+    const Tempo initialStart = run.doc.song().startTempo();
+
+    runStep(run.doc, "tempo 120 beat 4.", run.state);
+    CHECK(run.doc.song().tempoAt(0) == Tempo(120, dottedQuarter));
+    CHECK(run.doc.song().startTempo() == initialStart);
+    CHECK(run.doc.undoName() == "Change tempo");
+
+    const std::size_t afterDotted = run.doc.undoCount();
+    runStep(run.doc, "tempo 120 beat 4.", run.state);
+    CHECK(run.doc.undoCount() == afterDotted);
+
+    // Matches song.startTempo() (120 quarter), but measure 0 has an offset-0 change
+    // that must be replaced rather than treated as a no-op.
+    runStep(run.doc, "tempo 120 beat 4", run.state);
+    CHECK(run.doc.song().tempoAt(0) == Tempo(120));
+    CHECK(run.doc.undoCount() == afterDotted + 1);
+
+    runStep(run.doc, "tempo-from 0 100 beat 8.", run.state);
+    CHECK(run.doc.song().tempoAt(0) == Tempo(100, dottedEighth));
+    const std::size_t afterEighth = run.doc.undoCount();
+    runStep(run.doc, "tempo-from 0 100 beat 8.", run.state);
+    CHECK(run.doc.undoCount() == afterEighth);
+}
+
+TEST_CASE("Edit steps: no-op steps leave undo count at zero and the document unmodified",
+          "[cli][edit]") {
+    Run run = runSteps({"add-track electric-guitar", "add-track drum-kit", "append-measures 2",
+                        "title Etude", "rename-track 0 Guitar", "note 0 1 6 3 1"});
+    run.doc.markSaved();
+
+    // Reconstruct a clean saved document at undo count 0 to verify undo.count == 0.
+    Run clean{.doc = Document(run.doc.song()), .state = {}};
+    clean.doc.markSaved();
+    REQUIRE(clean.doc.undoCount() == 0);
+    REQUIRE_FALSE(clean.doc.isModified());
+
+    for (const std::string_view step :
+         {"title Etude", "credit title Etude", "rename-track 0 Guitar", "program 0 27",
+          "mix 0 0.8 0", "tempo 120", "tempo 120 beat 4", "tempo-from 0 120", "tempo-from 0 none",
+          "insert-measures 0 0", "insert-measures 2 0", "append-measures 0", "remove-measures 0 0",
+          "remove-measures 2 0", "fill 0 0", "fill 0 1"}) {
+        CAPTURE(step);
+        runStep(clean.doc, step, clean.state);
+        CHECK(clean.doc.undoCount() == 0);
+        CHECK_FALSE(clean.doc.isModified());
+    }
+
+    // Invalid bounds and drum programs still reject cleanly, even with count 0 or equal program.
+    const std::string drumSame =
+        std::format("program 1 {}", clean.doc.song().track(1).instrument().midiProgram);
+    const std::array<std::string_view, 6> rejected{
+        drumSame,
+        "program 0 128",
+        "insert-measures 9 0",
+        "remove-measures 9 0",
+        "remove-measures 1 5",
+        "mix 0 1.5 0",
+    };
+    for (const std::string_view bad : rejected) {
+        CAPTURE(bad);
+        CHECK(failureOf(clean, bad) == Failure::Rejected);
+    }
+    CHECK(clean.doc.undoCount() == 0);
+    CHECK_FALSE(clean.doc.isModified());
+}
+
+TEST_CASE("Edit steps: piano roll steps edit notes, shift strings, and leave no-ops undo-free",
+          "[cli][edit][piano-roll]") {
+    Run run = runSteps({"add-track electric-guitar", "add-track piano", "append-measures 2"});
+
+    // Add note by pitch name on guitar with string option, then MIDI integer on piano staff 1.
+    runStep(run.doc, "roll-add 0 0 0 E3 4 string 5", run.state);
+    CHECK(run.doc.undoName() == "Add note");
+    runStep(run.doc, "roll-add 1 0 1/2 48 4 voice 2 staff 1", run.state);
+    CHECK(run.doc.song()
+              .track(1)
+              .staff(1)
+              .measure(0)
+              .voices[1]
+              .beats[1]
+              .notes[0]
+              .pitch.midiNumber() == 48);
+
+    // Move and resize on guitar, then no-ops leave undo count unchanged.
+    runStep(run.doc, "roll-move 0 0 0 0 0 1/4 G3", run.state);
+    CHECK(run.doc.undoName() == "Move note");
+    runStep(run.doc, "roll-length 0 0 1 0 2", run.state);
+    CHECK(run.doc.undoName() == "Resize note");
+
+    const std::size_t undoBeforeNoop = run.doc.undoCount();
+    runStep(run.doc, "roll-move 0 0 1 0 0 1/4 G3", run.state);
+    runStep(run.doc, "roll-length 0 0 1 0 2", run.state);
+    CHECK(run.doc.undoCount() == undoBeforeNoop);
+
+    // shift-string operates at session caret and updates caret.string.
+    runStep(run.doc, "caret 0 0 1 5", run.state);
+    runStep(run.doc, "shift-string up", run.state);
+    CHECK(run.doc.undoName() == "Move note to another string");
+    CHECK(run.state.session.caret().string == 4);
+    runStep(run.doc, "shift-string down", run.state);
+    CHECK(run.state.session.caret().string == 5);
+
+    // Remove leaves rests in place.
+    runStep(run.doc, "roll-remove 0 0 1 0", run.state);
+    CHECK(run.doc.undoName() == "Delete note");
+    CHECK(run.doc.song().track(0).staff(0).measure(0).voices[0].beats[1].isRest());
+
+    // Refusals and syntax errors.
+    CHECK(failureOf(run, "roll-add 0 0 0 128 4") == Failure::Rejected);
+    CHECK(failureOf(run, "roll-remove 0 0 1 0") == Failure::Rejected);
+    CHECK(failureOf(run, "shift-string sideways") == Failure::Syntax);
+    CHECK(failureOf(run, "roll-add 0 0 0 C4 4 voice 5") == Failure::Syntax);
+    CHECK(failureOf(run, "roll-add 0 0 0 H4 4") == Failure::Syntax);
+}
+
+TEST_CASE("Edit steps: velocity sets explicit values, relative offsets, and dynamic resets",
+          "[cli][edit][velocity]") {
+    using ghostnote::core::NoteVelocity;
+    using ghostnote::core::VelocityMode;
+
+    Run run =
+        runSteps({"add-track electric-guitar", "append-measures 1", "caret 0 0 0 6", "fret 3"});
+    const auto noteVel = [&]() {
+        return run.doc.song()
+            .track(0)
+            .staff(0)
+            .measure(0)
+            .voices[0]
+            .beats[0]
+            .notes[0]
+            .effects.velocity;
+    };
+
+    runStep(run.doc, "velocity 110", run.state);
+    CHECK(run.doc.undoName() == "Change note velocity");
+    CHECK(noteVel() == NoteVelocity{.mode = VelocityMode::Value, .value = 110});
+
+    // No-op leaves undo count unchanged.
+    const std::size_t after110 = run.doc.undoCount();
+    runStep(run.doc, "velocity 110", run.state);
+    CHECK(run.doc.undoCount() == after110);
+
+    runStep(run.doc, "velocity +15", run.state);
+    CHECK(noteVel() == NoteVelocity{.mode = VelocityMode::Offset, .value = 15});
+
+    runStep(run.doc, "velocity -10", run.state);
+    CHECK(noteVel() == NoteVelocity{.mode = VelocityMode::Offset, .value = -10});
+
+    runStep(run.doc, "velocity +0", run.state);
+    CHECK(noteVel() == NoteVelocity{.mode = VelocityMode::Offset, .value = 0});
+
+    runStep(run.doc, "velocity dynamic", run.state);
+    CHECK(noteVel() == NoteVelocity{});
+
+    const std::size_t afterDyn = run.doc.undoCount();
+    runStep(run.doc, "velocity dynamic", run.state);
+    CHECK(run.doc.undoCount() == afterDyn);
+
+    // Syntax failures and invalid ranges.
+    for (const std::string_view bad :
+         {"velocity 0", "velocity 128", "velocity +128", "velocity -128", "velocity +",
+          "velocity -", "velocity +-5", "velocity loud", "velocity 110 extra"}) {
+        CAPTURE(bad);
+        CHECK(failureOf(run, bad) == Failure::Syntax);
+    }
+
+    // Nothing at caret warns and leaves song/undo unchanged (ADR-0123).
+    runStep(run.doc, "caret 0 0 0 1", run.state);
+    runStep(run.doc, "velocity 90", run.state);
+    CHECK(run.doc.undoCount() == afterDyn);
 }

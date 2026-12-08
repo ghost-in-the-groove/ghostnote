@@ -113,6 +113,7 @@ Beat continuationOf(const Beat& beat) {
         tied.ghost = from.ghost;
         tied.letRing = from.letRing;
         tied.dynamic = from.dynamic;
+        tied.velocity = from.velocity;
         part.notes.push_back(Note{.pitch = note.pitch, .position = note.position, .effects = tied});
     }
     return part;

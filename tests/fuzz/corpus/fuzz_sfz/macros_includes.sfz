@@ -1,0 +1,6 @@
+#define $VEL_HI 100
+#include "defs.sfzh"
+<curve> curve_index=1 v000=0 v127=1
+<effect> type=reverb
+<group> hivel=$VEL_HI lfo01_pitch_oncc1=50
+#include "region.sfzh"

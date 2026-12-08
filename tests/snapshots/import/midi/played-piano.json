@@ -49,6 +49,9 @@
              "velocity": {
               "mode": "value",
               "value": 64
+             },
+             "timing": {
+              "playedLength": 253
              }
             }
            }
@@ -63,6 +66,10 @@
              "velocity": {
               "mode": "value",
               "value": 88
+             },
+             "timing": {
+              "startOffset": -17,
+              "playedLength": 198
              }
             }
            }
@@ -77,6 +84,10 @@
              "velocity": {
               "mode": "value",
               "value": 88
+             },
+             "timing": {
+              "startOffset": 14,
+              "playedLength": 201
              }
             }
            }
@@ -91,6 +102,10 @@
              "velocity": {
               "mode": "value",
               "value": 68
+             },
+             "timing": {
+              "startOffset": -15,
+              "playedLength": 260
              }
             }
            }
@@ -105,6 +120,10 @@
              "velocity": {
               "mode": "value",
               "value": 59
+             },
+             "timing": {
+              "startOffset": -1,
+              "playedLength": 252
              }
             }
            }
@@ -119,6 +138,10 @@
              "velocity": {
               "mode": "value",
               "value": 74
+             },
+             "timing": {
+              "startOffset": -18,
+              "playedLength": 247
              }
             }
            }
@@ -133,6 +156,10 @@
              "velocity": {
               "mode": "value",
               "value": 92
+             },
+             "timing": {
+              "startOffset": -6,
+              "playedLength": 423
              }
             }
            }
@@ -151,6 +178,10 @@
              "velocity": {
               "mode": "value",
               "value": 87
+             },
+             "timing": {
+              "startOffset": -1,
+              "playedLength": 251
              }
             }
            }
@@ -165,6 +196,10 @@
              "velocity": {
               "mode": "value",
               "value": 66
+             },
+             "timing": {
+              "startOffset": 19,
+              "playedLength": 199
              }
             }
            }
@@ -179,6 +214,10 @@
              "velocity": {
               "mode": "value",
               "value": 68
+             },
+             "timing": {
+              "startOffset": 12,
+              "playedLength": 210
              }
             }
            }
@@ -193,6 +232,10 @@
              "velocity": {
               "mode": "value",
               "value": 70
+             },
+             "timing": {
+              "startOffset": -11,
+              "playedLength": 226
              }
             }
            }
@@ -207,6 +250,9 @@
              "velocity": {
               "mode": "value",
               "value": 58
+             },
+             "timing": {
+              "playedLength": 684
              }
             }
            }
@@ -221,6 +267,10 @@
              "velocity": {
               "mode": "value",
               "value": 88
+             },
+             "timing": {
+              "startOffset": 16,
+              "playedLength": 217
              }
             }
            }
@@ -239,6 +289,10 @@
              "velocity": {
               "mode": "value",
               "value": 60
+             },
+             "timing": {
+              "startOffset": 14,
+              "playedLength": 194
              }
             }
            }
@@ -253,6 +307,10 @@
              "velocity": {
               "mode": "value",
               "value": 79
+             },
+             "timing": {
+              "startOffset": -11,
+              "playedLength": 191
              }
             }
            }
@@ -267,6 +325,10 @@
              "velocity": {
               "mode": "value",
               "value": 90
+             },
+             "timing": {
+              "startOffset": 24,
+              "playedLength": 188
              }
             }
            }
@@ -281,6 +343,10 @@
              "velocity": {
               "mode": "value",
               "value": 59
+             },
+             "timing": {
+              "startOffset": -21,
+              "playedLength": 198
              }
             }
            }
@@ -295,6 +361,10 @@
              "velocity": {
               "mode": "value",
               "value": 93
+             },
+             "timing": {
+              "startOffset": -7,
+              "playedLength": 462
              }
             }
            }
@@ -309,6 +379,10 @@
              "velocity": {
               "mode": "value",
               "value": 88
+             },
+             "timing": {
+              "startOffset": -10,
+              "playedLength": 492
              }
             }
            }
@@ -328,6 +402,10 @@
              "velocity": {
               "mode": "value",
               "value": 63
+             },
+             "timing": {
+              "startOffset": 7,
+              "playedLength": 1934
              }
             }
            }
@@ -352,6 +430,10 @@
              "velocity": {
               "mode": "value",
               "value": 57
+             },
+             "timing": {
+              "startOffset": 10,
+              "playedLength": 943
              }
             }
            },
@@ -362,6 +444,10 @@
              "velocity": {
               "mode": "value",
               "value": 67
+             },
+             "timing": {
+              "startOffset": 3,
+              "playedLength": 943
              }
             }
            }
@@ -380,6 +466,10 @@
              "velocity": {
               "mode": "value",
               "value": 53
+             },
+             "timing": {
+              "startOffset": 16,
+              "playedLength": 872
              }
             }
            },
@@ -390,6 +480,10 @@
              "velocity": {
               "mode": "value",
               "value": 65
+             },
+             "timing": {
+              "startOffset": 16,
+              "playedLength": 872
              }
             }
            }
@@ -412,6 +506,10 @@
              "velocity": {
               "mode": "value",
               "value": 63
+             },
+             "timing": {
+              "startOffset": 29,
+              "playedLength": 874
              }
             }
            },
@@ -422,6 +520,10 @@
              "velocity": {
               "mode": "value",
               "value": 62
+             },
+             "timing": {
+              "startOffset": 24,
+              "playedLength": 874
              }
             }
            }
@@ -440,6 +542,10 @@
              "velocity": {
               "mode": "value",
               "value": 69
+             },
+             "timing": {
+              "startOffset": 27,
+              "playedLength": 930
              }
             }
            },
@@ -450,6 +556,10 @@
              "velocity": {
               "mode": "value",
               "value": 70
+             },
+             "timing": {
+              "startOffset": 19,
+              "playedLength": 930
              }
             }
            }
@@ -472,6 +582,10 @@
              "velocity": {
               "mode": "value",
               "value": 51
+             },
+             "timing": {
+              "startOffset": 22,
+              "playedLength": 911
              }
             }
            },
@@ -482,6 +596,10 @@
              "velocity": {
               "mode": "value",
               "value": 61
+             },
+             "timing": {
+              "startOffset": 16,
+              "playedLength": 911
              }
             }
            }
@@ -497,6 +615,10 @@
              "velocity": {
               "mode": "value",
               "value": 54
+             },
+             "timing": {
+              "startOffset": 26,
+              "playedLength": 917
              }
             }
            },
@@ -507,6 +629,10 @@
              "velocity": {
               "mode": "value",
               "value": 55
+             },
+             "timing": {
+              "startOffset": 26,
+              "playedLength": 917
              }
             }
            }
@@ -526,6 +652,10 @@
              "velocity": {
               "mode": "value",
               "value": 57
+             },
+             "timing": {
+              "startOffset": 24,
+              "playedLength": 891
              }
             }
            },
@@ -536,6 +666,10 @@
              "velocity": {
               "mode": "value",
               "value": 57
+             },
+             "timing": {
+              "startOffset": 20,
+              "playedLength": 891
              }
             }
            }
@@ -551,6 +685,10 @@
              "velocity": {
               "mode": "value",
               "value": 54
+             },
+             "timing": {
+              "startOffset": 11,
+              "playedLength": 888
              }
             }
            },
@@ -561,6 +699,10 @@
              "velocity": {
               "mode": "value",
               "value": 57
+             },
+             "timing": {
+              "startOffset": 5,
+              "playedLength": 888
              }
             }
            }

@@ -265,7 +265,7 @@ TEST_CASE("Sequence: every played note knows where it is written", "[audio][sequ
         return result;
     };
     // The link costs a played note no room: it stays 64 bytes.
-    STATIC_REQUIRE(sizeof(PlayedNote) <= 64);
+    STATIC_REQUIRE(sizeof(PlayedNote) == 64);
 
     // Plain notes: a chord's notes by their place in the beat, not their pitch.
     Song song = pianoSong(2);
@@ -1497,4 +1497,150 @@ TEST_CASE("Sequence: per-note velocity offset and override apply after dynamics,
     const auto legatoIt = std::ranges::find(gtrEvents, EventKind::Legato, &NoteEvent::kind);
     REQUIRE(legatoIt != gtrEvents.end());
     CHECK(legatoIt->velocity == 108);
+}
+
+TEST_CASE("Sequence: played timing offsets and hand-set lengths across measures and articulations",
+          "[audio][sequence][timing]") {
+    using ghostnote::core::Breath;
+    using ghostnote::core::Grace;
+    using ghostnote::core::NoteTiming;
+
+    // 1. Cross-measure offsets, song-start clamp with full playedLength, reordering, and duration
+    // extension past the written song end (120 bpm: 1 whole = 2.0 s, 480 ticks = 0.5 s).
+    Song song = pianoSong(2);
+    song.measureHeader(1).tempoChanges = {{.tempo = Tempo(60.0)}}; // m0 = 2.0 s, m1 = 4.0 s
+
+    // m0 beat 0 (written 0.0 s): startOffset -480 clamps to 0.0 s, playedLength 960 adds full 1/2
+    // whole = 1.0 s.
+    Note clamped = note(60);
+    clamped.effects.timing = NoteTiming{.startOffset = -480, .playedLength = 960};
+    // m0 beat 1 (written 0.5 s): shifted late past m0 beat 2 (+720 -> +0.75 s = 1.25 s), no
+    // playedLength -> keeps staccato (1/2 of 1/4 = 1/8 = 0.25 s -> 1.50 s).
+    Note lateStaccato = note(62);
+    lateStaccato.effects.staccato = true;
+    lateStaccato.effects.timing = NoteTiming{.startOffset = 720};
+    // m0 beat 2 (written 1.0 s): unchanged -> 1.0..1.5 s (now precedes lateStaccato in notes()).
+    Note midPlain = note(64);
+    voice(song, 0) = {beat(NoteValue::Quarter, {clamped}), beat(NoteValue::Quarter, {lateStaccato}),
+                      beat(NoteValue::Half, {midPlain})};
+
+    // m1 beat 0 (written 2.0 s): startOffset -480 walks back into m0 (at 3/4 in 120 bpm -> 1.50 s),
+    // playedLength 960 spans m0 3/4..1 (0.5 s) + m1 0..1/4 (1.0 s at 60 bpm) -> ends at 3.00 s.
+    Note backCross = note(65);
+    backCross.effects.timing = NoteTiming{.startOffset = -480, .playedLength = 960};
+    // m1 beat 1 (written 3.0 s): startOffset +3840 (+2 wholes = +8.0 s at 60 bpm -> 11.0 s),
+    // playedLength 960 (+2.0 s -> 13.0 s), extending Sequence::duration() past 6.0 s.
+    Note tailCross = note(67);
+    tailCross.effects.timing = NoteTiming{.startOffset = 3840, .playedLength = 960};
+    // Grace note before m1 beat 1 (written 1/4 - 1/8 = 1/8 -> 2.5 s) shifted +240 (+1/8 -> 3.0 s)
+    // with playedLength 240 (+0.5 s -> 3.5 s).
+    Note grace = note(66);
+    grace.effects.timing = NoteTiming{.startOffset = 240, .playedLength = 240};
+    Beat m1b1{.duration = Duration(NoteValue::Half, 1), .notes = {tailCross}};
+    m1b1.graces = {Grace{.duration = Duration(NoteValue::Eighth), .notes = {grace}}};
+    voice(song, 1) = {beat(NoteValue::Quarter, {backCross}), m1b1};
+
+    const Sequence seq(song);
+    CHECK_THAT(seq.duration(), WithinAbs(13.0, kEpsilon));
+    REQUIRE(seq.notes().size() == 6);
+    // Ordered by shifted start: 0.0 (60), 1.0 (64), 1.25 (62), 1.5 (65), 3.0 (grace 66), 11.0 (67).
+    CHECK(keys(seq) == std::vector<int>{60, 64, 62, 65, 66, 67});
+    CHECK_THAT(seq.notes()[0].start, WithinAbs(0.0, kEpsilon));
+    CHECK_THAT(seq.notes()[0].end, WithinAbs(1.0, kEpsilon));
+    CHECK(seq.notes()[0].timingOverride == clamped.effects.timing);
+    CHECK_THAT(seq.notes()[1].start, WithinAbs(1.0, kEpsilon));
+    CHECK_THAT(seq.notes()[1].end, WithinAbs(2.0, kEpsilon));
+    CHECK_THAT(seq.notes()[2].start, WithinAbs(1.25, kEpsilon));
+    CHECK_THAT(seq.notes()[2].end, WithinAbs(1.5, kEpsilon));
+    CHECK_THAT(seq.notes()[3].start, WithinAbs(1.5, kEpsilon));
+    CHECK_THAT(seq.notes()[3].end, WithinAbs(3.0, kEpsilon));
+    CHECK(seq.notes()[4].grace == 1);
+    CHECK(seq.notes()[4].timingOverride == grace.effects.timing);
+    CHECK_THAT(seq.notes()[4].start, WithinAbs(3.0, kEpsilon));
+    CHECK_THAT(seq.notes()[4].end, WithinAbs(3.5, kEpsilon));
+    CHECK_THAT(seq.notes()[5].start, WithinAbs(11.0, kEpsilon));
+    CHECK_THAT(seq.notes()[5].end, WithinAbs(13.0, kEpsilon));
+
+    // Events reflect shifted starts and ends.
+    const auto evs = seq.events();
+    const auto onOf = [&](int key) {
+        return std::ranges::find_if(
+            evs, [key](const NoteEvent& e) { return e.kind == EventKind::NoteOn && e.key == key; });
+    };
+    const auto offOf = [&](int key) {
+        return std::ranges::find_if(evs, [key](const NoteEvent& e) {
+            return e.kind == EventKind::NoteOff && e.key == key;
+        });
+    };
+    REQUIRE(onOf(65) != evs.end());
+    REQUIRE(offOf(65) != evs.end());
+    CHECK_THAT(onOf(65)->time, WithinAbs(1.5, kEpsilon));
+    CHECK_THAT(offOf(65)->time, WithinAbs(3.0, kEpsilon));
+
+    // 2. Hand-set playedLength wins over staccato, staccatissimo, tenuto, breath, AND letRing,
+    // while cutting off earlier letRing notes on the same string/key.
+    Song gtr = guitarSong(1);
+    Note ringNote = fretted(gtr, 6, 0);
+    ringNote.effects.letRing = true;
+    Note overrideNote = fretted(gtr, 6, 3);
+    overrideNote.effects.letRing = true;
+    overrideNote.effects.staccatissimo = true;
+    overrideNote.effects.timing = NoteTiming{.playedLength = 480}; // 1/4 = 0.5 s
+    Beat bOverride = beat(NoteValue::Half, {overrideNote});
+    bOverride.effects.breath = Breath::Caesura;
+    // Another note with letRing + startOffset ONLY (playedLength == 0): letRing still extends it
+    // from its shifted end (1.875 s) to song end (2.0 s).
+    Note shiftOnly = fretted(gtr, 5, 2);
+    shiftOnly.effects.letRing = true;
+    shiftOnly.effects.timing = NoteTiming{.startOffset = -120}; // -1/16 = -0.125 s
+    voice(gtr, 0) = {beat(NoteValue::Quarter, {ringNote}), bOverride,
+                     beat(NoteValue::Quarter, {shiftOnly})};
+    const Sequence gtrSeq(gtr);
+    REQUIRE(gtrSeq.notes().size() == 3);
+    // ringNote (string 6) stops when overrideNote strikes on string 6 at 0.5 s.
+    CHECK_THAT(gtrSeq.notes()[0].start, WithinAbs(0.0, kEpsilon));
+    CHECK_THAT(gtrSeq.notes()[0].end, WithinAbs(0.5, kEpsilon));
+    // overrideNote does NOT ring to song end (2.0 s); hand-set 480 ticks (0.5 s) wins over
+    // staccatissimo, breath, and letRing.
+    CHECK_THAT(gtrSeq.notes()[1].start, WithinAbs(0.5, kEpsilon));
+    CHECK_THAT(gtrSeq.notes()[1].end, WithinAbs(1.0, kEpsilon));
+    // shiftOnly has playedLength == 0 so letRing still rings it to song end (2.0 s).
+    CHECK_THAT(gtrSeq.notes()[2].start, WithinAbs(1.375, kEpsilon));
+    CHECK_THAT(gtrSeq.notes()[2].end, WithinAbs(2.0, kEpsilon));
+
+    // 3. Pitch line follows shifted start and hand-set length.
+    Song bent = pianoSong(1);
+    Note bendNote = note(60);
+    bendNote.effects.bend = BendCurve::bend(200);
+    bendNote.effects.timing = NoteTiming{.startOffset = 480, .playedLength = 960}; // 0.5..1.5 s
+    voice(bent, 0) = {beat(NoteValue::Quarter, {bendNote}),
+                      Beat{.duration = Duration(NoteValue::Half, 1)}};
+    const Sequence bentSeq(bent);
+    const auto bentEvs = bentSeq.events();
+    const auto lastPitch =
+        std::ranges::find_if(bentEvs.rbegin(), bentEvs.rend(),
+                             [](const NoteEvent& e) { return e.kind == EventKind::Pitch; });
+    REQUIRE(lastPitch != bentEvs.rend());
+    // Bend reaches top at 50% of played duration (0.5 + 0.5 = 1.0 s).
+    CHECK_THAT(lastPitch->time + static_cast<double>(lastPitch->glide), WithinAbs(1.0, kEpsilon));
+
+    // 4. Repeat passes resolve preceding played measure independently per pass.
+    Song rep = pianoSong(2);
+    rep.measureHeader(0).repeatStart = true;
+    rep.measureHeader(1).repeatTimes = 2;
+    rep.measureHeader(1).tempoChanges = {{.tempo = Tempo(60.0)}};
+    // m0: 2.0 s (120 bpm); m1: 4.0 s (60 bpm). Played order: m0(0..2), m1(2..6), m0(6..8),
+    // m1(8..12).
+    Note m0First = note(60);
+    m0First.effects.timing = NoteTiming{.startOffset = -480, .playedLength = 480};
+    voice(rep, 0) = {beat(NoteValue::Whole, {m0First})};
+    voice(rep, 1) = {beat(NoteValue::Whole, {note(62)})};
+    const Sequence repSeq(rep);
+    REQUIRE(repSeq.notes().size() == 4);
+    // Pass 0 (m0): clamped to 0.0..0.5 s. Pass 2 (m0 again): walks back into pass 1 (m1 at 60 bpm),
+    // 3/4 into m1 = 2.0 + 3.0 = 5.0 s, length 480 in m1 = 1.0 s -> 5.0..6.0 s.
+    CHECK_THAT(repSeq.notes()[0].start, WithinAbs(0.0, kEpsilon));
+    CHECK_THAT(repSeq.notes()[0].end, WithinAbs(0.5, kEpsilon));
+    CHECK_THAT(repSeq.notes()[2].start, WithinAbs(5.0, kEpsilon));
+    CHECK_THAT(repSeq.notes()[2].end, WithinAbs(6.0, kEpsilon));
 }

@@ -910,3 +910,73 @@ TEST_CASE("Per-note velocity is omitted in dynamic mode and checked on read", "[
     CHECK(error(R"({"mode":"value","value":0})").starts_with(path + ".value:"));
     CHECK(error(R"({"mode":"value","value":128})").starts_with(path + ".value:"));
 }
+
+TEST_CASE("Played note timing is omitted when default and checked on read", "[io][native]") {
+    using namespace core;
+    Song plain;
+    plain.addTrack(preset("piano"));
+    plain.appendMeasures(1);
+    plain.track(0).staff(0).measure(0).voices[0].beats = {
+        beat("1", {Note{.pitch = Pitch(Step::C, 0, 4)}})};
+    const std::string plainJson = songToJson(plain);
+    CHECK(plainJson.find("timing") == std::string::npos);
+
+    Song custom = plain;
+    Note& mainNote = custom.track(0).staff(0).measure(0).voices[0].beats[0].notes[0];
+    mainNote.effects.timing = NoteTiming{.startOffset = -120, .playedLength = 480};
+    Note graceNote{.pitch = Pitch(Step::D, 0, 4)};
+    graceNote.effects.timing = NoteTiming{.startOffset = 60, .playedLength = 120};
+    custom.track(0).staff(0).measure(0).voices[0].beats[0].graces = {
+        Grace{.duration = Duration(NoteValue::Eighth), .notes = {graceNote}}};
+
+    const std::string customJson = songToJson(custom);
+    CHECK(customJson.find(R"("timing":{"startOffset":-120,"playedLength":480})") !=
+          std::string::npos);
+    CHECK(customJson.find(R"("timing":{"startOffset":60,"playedLength":120})") !=
+          std::string::npos);
+    const auto loaded = songFromJson(customJson);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == custom);
+
+    // Start offset only and played length only omit the default zero field.
+    mainNote.effects.timing = NoteTiming{.startOffset = 240, .playedLength = 0};
+    const std::string startOnly = songToJson(custom);
+    CHECK(startOnly.find(R"("timing":{"startOffset":240})") != std::string::npos);
+    CHECK(songFromJson(startOnly) == custom);
+
+    mainNote.effects.timing = NoteTiming{.startOffset = 0, .playedLength = 960};
+    const std::string lengthOnly = songToJson(custom);
+    CHECK(lengthOnly.find(R"("timing":{"playedLength":960})") != std::string::npos);
+    CHECK(songFromJson(lengthOnly) == custom);
+
+    // Explicit zeros read back cleanly as default NoteTiming{}.
+    const auto explicitZero = songFromJson(
+        R"({"format":"ghostnote","formatVersion":1,"measures":[{}],"tracks":[{"name":"P",
+        "instrument":{"kind":"pitched"},"staves":[{"clef":"treble","measures":[[[{"duration":"1",
+        "notes":[{"pitch":"C4","effects":{"timing":{"startOffset":0,"playedLength":0}}}]}]]]}]}]})");
+    REQUIRE(explicitZero.has_value());
+    CHECK(explicitZero->track(0).staff(0).measure(0).voices[0].beats[0].notes[0].effects.timing ==
+          NoteTiming{});
+
+    const auto error = [](std::string_view timingJson) {
+        const auto result = songFromJson(std::format(
+            R"({{"format":"ghostnote","formatVersion":1,"measures":[{{}}],"tracks":[{{"name":"P",
+            "instrument":{{"kind":"pitched"}},"staves":[{{"clef":"treble",
+            "measures":[[[{{"duration":"1","notes":[{{"pitch":"C4",
+            "effects":{{"timing":{}}}}}]}}]]]}}]}}]}})",
+            timingJson));
+        REQUIRE_FALSE(result.has_value());
+        return result.error().message;
+    };
+    const std::string path = "tracks[0].staves[0].measures[0][0][0].notes[0].effects.timing";
+    CHECK(error("123").starts_with(path + ":"));
+    CHECK(error(R"({"unknown":1})").starts_with(path + ":"));
+    CHECK(error(R"({"startOffset":"10"})").starts_with(path + ".startOffset:"));
+    CHECK(error(R"({"startOffset":10.5})").starts_with(path + ".startOffset:"));
+    CHECK(error(R"({"startOffset":7681})").starts_with(path + ".startOffset:"));
+    CHECK(error(R"({"startOffset":-7681})").starts_with(path + ".startOffset:"));
+    CHECK(error(R"({"playedLength":"480"})").starts_with(path + ".playedLength:"));
+    CHECK(error(R"({"playedLength":-1})").starts_with(path + ".playedLength:"));
+    CHECK(error(R"({"playedLength":61441})").starts_with(path + ".playedLength:"));
+    CHECK(error(R"({"startOffset":1,"startOffset":2})").starts_with(path + ".startOffset:"));
+}

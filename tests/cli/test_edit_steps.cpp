@@ -411,7 +411,7 @@ TEST_CASE("Edit steps: each verb with no words after it fails or runs as it alwa
     for (const std::string_view form : stepForms()) {
         verbs.insert(form.substr(0, form.find(' ')));
     }
-    CHECK(verbs.size() == 107);
+    CHECK(verbs.size() == 108);
     for (const std::string_view verb : verbs) {
         CAPTURE(verb);
         Run song = runSteps({"add-track electric-guitar", "append-measures 2", "caret 0 0 0"});
@@ -840,4 +840,83 @@ TEST_CASE("Edit steps: velocity sets explicit values, relative offsets, and dyna
     runStep(run.doc, "caret 0 0 0 1", run.state);
     runStep(run.doc, "velocity 90", run.state);
     CHECK(run.doc.undoCount() == afterDyn);
+}
+
+TEST_CASE("Edit steps: timing sets start offsets, played lengths, and resets to written",
+          "[cli][edit][timing]") {
+    using ghostnote::core::NoteTiming;
+
+    Run run =
+        runSteps({"add-track electric-guitar", "append-measures 1", "caret 0 0 0 6", "fret 3"});
+    const auto noteTiming = [&]() {
+        return run.doc.song()
+            .track(0)
+            .staff(0)
+            .measure(0)
+            .voices[0]
+            .beats[0]
+            .notes[0]
+            .effects.timing;
+    };
+
+    runStep(run.doc, "timing start +120", run.state);
+    CHECK(run.doc.undoName() == "Change note timing");
+    CHECK(noteTiming() == NoteTiming{.startOffset = 120, .playedLength = 0});
+
+    // No-op leaves undo count unchanged.
+    const std::size_t afterStart = run.doc.undoCount();
+    runStep(run.doc, "timing start +120", run.state);
+    CHECK(run.doc.undoCount() == afterStart);
+
+    // timing length preserves startOffset.
+    runStep(run.doc, "timing length 480", run.state);
+    CHECK(noteTiming() == NoteTiming{.startOffset = 120, .playedLength = 480});
+
+    // timing start preserves playedLength.
+    runStep(run.doc, "timing start -60", run.state);
+    CHECK(noteTiming() == NoteTiming{.startOffset = -60, .playedLength = 480});
+
+    // timing length written resets playedLength while preserving startOffset.
+    runStep(run.doc, "timing length written", run.state);
+    CHECK(noteTiming() == NoteTiming{.startOffset = -60, .playedLength = 0});
+
+    // timing start 0 resets startOffset while preserving playedLength.
+    runStep(run.doc, "timing length 960", run.state);
+    runStep(run.doc, "timing start 0", run.state);
+    CHECK(noteTiming() == NoteTiming{.startOffset = 0, .playedLength = 960});
+
+    // timing written resets both.
+    runStep(run.doc, "timing start +30", run.state);
+    runStep(run.doc, "timing written", run.state);
+    CHECK(noteTiming() == NoteTiming{});
+
+    const std::size_t afterReset = run.doc.undoCount();
+    runStep(run.doc, "timing written", run.state);
+    CHECK(run.doc.undoCount() == afterReset);
+
+    // Tied continuation preserves attack's other field when updating one component.
+    runStep(run.doc, "timing start +90", run.state);
+    runStep(run.doc, "caret 0 0 1 6", run.state);
+    runStep(run.doc, "fret 3", run.state);
+    runStep(run.doc, "effect tie", run.state);
+    runStep(run.doc, "timing length 720", run.state);
+    CHECK(noteTiming() == NoteTiming{.startOffset = 90, .playedLength = 720});
+    CHECK(run.doc.song().track(0).staff(0).measure(0).voices[0].beats[1].notes[0].effects.timing ==
+          NoteTiming{});
+
+    // Syntax failures and invalid ranges.
+    for (const std::string_view bad :
+         {"timing", "timing foo", "timing written extra", "timing start", "timing start +7681",
+          "timing start -7681", "timing start +", "timing start +-5", "timing start fast",
+          "timing start 10 extra", "timing length", "timing length 0", "timing length 61441",
+          "timing length -10", "timing length fast", "timing length 480 extra"}) {
+        CAPTURE(bad);
+        CHECK(failureOf(run, bad) == Failure::Syntax);
+    }
+
+    // Nothing at caret warns and leaves undo unchanged.
+    const std::size_t beforeMiss = run.doc.undoCount();
+    runStep(run.doc, "caret 0 0 0 1", run.state);
+    runStep(run.doc, "timing start +40", run.state);
+    CHECK(run.doc.undoCount() == beforeMiss);
 }

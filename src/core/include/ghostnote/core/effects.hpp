@@ -271,6 +271,37 @@ struct NoteVelocity {
     friend constexpr bool operator==(const NoteVelocity&, const NoteVelocity&) noexcept = default;
 };
 
+/// Played timing apart from written notation (ADR-0306): shift of attack and
+/// hand-set length in 480-ppqn ticks (1920 per whole note). `playedLength == 0`
+/// follows written length and written articulations (`staccato`, `letRing`, ...).
+struct NoteTiming {
+    static constexpr int kTicksPerQuarter = 480;
+    static constexpr int kTicksPerWhole = 1920;
+    static constexpr int kMaxStartOffset = 4 * kTicksPerWhole; // +-7680 (+-4 whole notes)
+    static constexpr int kMaxLength = 32 * kTicksPerWhole;     // 61440 (32 whole notes)
+
+    std::int16_t startOffset = 0; // <0 early, >0 late, in 1/480-quarter ticks
+    std::uint16_t playedLength =
+        0; // 0 = follow written+articulations; >0 = hand-set length in ticks
+
+    [[nodiscard]] constexpr bool hasStartOffset() const noexcept { return startOffset != 0; }
+    [[nodiscard]] constexpr bool hasPlayedLength() const noexcept { return playedLength > 0; }
+    [[nodiscard]] constexpr bool isCustom() const noexcept {
+        return hasStartOffset() || hasPlayedLength();
+    }
+    [[nodiscard]] constexpr bool isValid() const noexcept {
+        return startOffset >= -kMaxStartOffset && startOffset <= kMaxStartOffset &&
+               playedLength <= kMaxLength;
+    }
+    [[nodiscard]] constexpr Fraction startOffsetWholes() const noexcept {
+        return Fraction(startOffset, kTicksPerWhole);
+    }
+    [[nodiscard]] constexpr Fraction playedLengthWholes() const noexcept {
+        return Fraction(playedLength, kTicksPerWhole);
+    }
+    friend constexpr bool operator==(const NoteTiming&, const NoteTiming&) noexcept = default;
+};
+
 /// Semitones above the open string that a natural harmonic touched at `fret`
 /// sounds (12 -> 12, 7 -> 19, 5 -> 24, 4 -> 28...). std::nullopt when the fret
 /// is not near a node of the first 16 partials.
@@ -282,6 +313,7 @@ struct NoteEffects {
     // Largest members first to keep padding small, the flags as bits.
     BendCurve bend{};
     Harmonic harmonic{};
+    NoteTiming timing{};                 // ADR-0306
     Trill trill{};                       // ADR-0090
     NoteVelocity velocity{};             // ADR-0303
     bool tiedFromPrevious : 1 = false;   // tie: same pitch, sustained

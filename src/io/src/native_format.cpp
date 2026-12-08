@@ -794,6 +794,17 @@ private:
             integer("value", fx.velocity.value);
             out_.endObject();
         }
+        if (fx.timing.isCustom()) {
+            out_.key("timing");
+            out_.beginObject();
+            if (fx.timing.hasStartOffset()) {
+                integer("startOffset", fx.timing.startOffset);
+            }
+            if (fx.timing.hasPlayedLength()) {
+                integer("playedLength", fx.timing.playedLength);
+            }
+            out_.endObject();
+        }
         out_.endObject();
     }
 
@@ -1921,6 +1932,41 @@ private:
         return result;
     }
 
+    NoteTiming readNoteTiming(yyjson_val* timing) {
+        Scope scope(*this, "timing");
+        if (!yyjson_is_obj(timing)) {
+            fail("expected an object");
+        }
+        NoteTiming result{};
+        bool seenStart = false;
+        bool seenLength = false;
+        yyjson_obj_iter iter = yyjson_obj_iter_with(timing);
+        while (yyjson_val* keyVal = yyjson_obj_iter_next(&iter)) {
+            const std::string_view key = keyOf(keyVal);
+            yyjson_val* val = yyjson_obj_iter_get_val(keyVal);
+            if (key == "startOffset") {
+                Scope inner(*this, "startOffset");
+                if (seenStart) {
+                    fail("duplicate \"startOffset\"");
+                }
+                seenStart = true;
+                result.startOffset = static_cast<std::int16_t>(
+                    integerValue(val, -NoteTiming::kMaxStartOffset, NoteTiming::kMaxStartOffset));
+            } else if (key == "playedLength") {
+                Scope inner(*this, "playedLength");
+                if (seenLength) {
+                    fail("duplicate \"playedLength\"");
+                }
+                seenLength = true;
+                result.playedLength =
+                    static_cast<std::uint16_t>(integerValue(val, 0, NoteTiming::kMaxLength));
+            } else {
+                fail(std::format("unknown field: {}", key));
+            }
+        }
+        return result;
+    }
+
     NoteEffects readNoteEffects(yyjson_val* object) {
         NoteEffects fx;
         yyjson_obj_iter iter = yyjson_obj_iter_with(object);
@@ -1969,6 +2015,8 @@ private:
                 fx.trill = readTrill(val);
             } else if (key == "velocity") {
                 fx.velocity = readNoteVelocity(val);
+            } else if (key == "timing") {
+                fx.timing = readNoteTiming(val);
             }
         }
         return fx;

@@ -4,11 +4,22 @@
 // playback and puts the cursor on those marks; and its lanes, kept as they
 // were.
 #include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/io/native_format.hpp>
 
+#include "score_document.hpp"
+#include "songs_to_edit.hpp"
+#include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QObject>
 #include <QString>
+#include <QTemporaryDir>
+#include <QUrl>
+#include <QVariantList>
+#include <QVariantMap>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <lower_panel.hpp>
@@ -16,6 +27,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -541,4 +553,115 @@ TEST_CASE("Lower panel: quantize and humanize settings persist and reject malfor
     CHECK(malformed.quantizeSwing() == Approx(0.0));
     CHECK(malformed.quantizeGridDen() == 16);
     CHECK(malformed.humanizeAmount() == Approx(0.35));
+}
+
+TEST_CASE("Lower panel: dynamic effect lanes sync, persist, and mark folded lanes with points",
+          "[app][lower]") {
+    using ghostnote::core::ChainPlace;
+    using ghostnote::core::Effect;
+    using ghostnote::core::EffectKind;
+    using ghostnote::core::EqParameter;
+    using ghostnote::core::Fraction;
+    using ghostnote::core::MixChange;
+    using ghostnote::core::MixParameter;
+
+    ghostnote::app::testing::SongToEdit base("new");
+    Song song = *base.score.song();
+    song.addTrack(
+        Track("Bass", Instrument{.name = "Bass", .kind = InstrumentKind::Fretted}, {Staff{}}));
+
+    // Folded volume with points triggers folded indicator.
+    song.setMixChanges(0, {{.measure = 0,
+                            .offset = Fraction{0, 1},
+                            .parameter = MixParameter::Volume,
+                            .value = 0.7,
+                            .gradual = false}});
+
+    Effect eq = Effect::of(EffectKind::Equalizer);
+    eq.changes = {{.measure = 1,
+                   .offset = Fraction{0, 1},
+                   .parameter = EqParameter::of(0, EqParameter::kFrequency),
+                   .value = 440.0,
+                   .gradual = false}};
+    song.setEffects(ChainPlace::ofTrack(0), {Effect::of(EffectKind::Utility), eq});
+
+    LowerLanes lanes;
+    CHECK_FALSE(lanes.hasHiddenWithPoints());
+    CHECK(lanes.hasHiddenLanes());
+    CHECK(lanes.foldedLanesWithPoints().isEmpty());
+
+    lanes.syncWithSong(&song, 0);
+    REQUIRE(lanes.rowCount() == 5);
+    CHECK(lanes.hasHiddenWithPoints());
+    const QVariantList folded = lanes.foldedLanesWithPoints();
+    REQUIRE(folded.size() == 2);
+    CHECK(folded[0].toMap().value(QStringLiteral("lane")).toString() == QStringLiteral("volume"));
+    CHECK(folded[1].toMap().value(QStringLiteral("lane")).toString() ==
+          QStringLiteral("fx:1:band0-frequency"));
+    CHECK(lanes.data(lanes.index(4), LowerLanes::EffectIndexRole).toInt() == 1);
+    CHECK(lanes.data(lanes.index(4), LowerLanes::EffectParamRole).toString() ==
+          QStringLiteral("band0-frequency"));
+    CHECK(lanes.data(lanes.index(4), LowerLanes::RemovableRole).toBool());
+    CHECK(lanes.data(lanes.index(4), LowerLanes::HasPointsRole).toBool());
+
+    // Opening volume clears its folded point entry; EQ band remains.
+    lanes.show(QStringLiteral("volume"), true);
+    CHECK(lanes.foldedLanesWithPoints().size() == 1);
+    lanes.show(QStringLiteral("fx:1:band0-frequency"), true);
+    CHECK_FALSE(lanes.hasHiddenWithPoints());
+
+    // Toggling and resizing a track effect lane persists through state().
+    lanes.toggleEffectLane(0, QStringLiteral("gain"));
+    REQUIRE(lanes.rowCount() == 6);
+    CHECK(lanes.isShown(QStringLiteral("fx:0:gain")));
+    lanes.resize(QStringLiteral("fx:0:gain"), 96);
+    CHECK(lanes.height(QStringLiteral("fx:0:gain")) == 96);
+    lanes.toggleEffectLane(0, QStringLiteral("gain"));
+    CHECK_FALSE(lanes.isShown(QStringLiteral("fx:0:gain")));
+
+    const QString saved = lanes.state();
+    CHECK(saved.contains(QStringLiteral("fx:0:gain 0 96")));
+
+    // Invalid tokens are still ignored when restoring.
+    LowerLanes restored;
+    restored.setState(saved + QStringLiteral(",ghost 1 50,fx:-1:bad 1 64"));
+    restored.syncWithSong(&song, 0);
+    CHECK(restored.rowCount() == 6);
+    CHECK(restored.height(QStringLiteral("fx:0:gain")) == 96);
+    CHECK_FALSE(restored.isShown(QStringLiteral("fx:0:gain")));
+    CHECK(restored.isShown(QStringLiteral("fx:1:band0-frequency")));
+    CHECK_FALSE(restored.state().contains(QStringLiteral("ghost")));
+
+    // Switching to track 1 hides track 0's effect lanes while keeping saved state intact.
+    restored.syncWithSong(&song, 1);
+    CHECK(restored.rowCount() == 4);
+    CHECK_FALSE(restored.hasHiddenWithPoints());
+    CHECK(restored.state().contains(QStringLiteral("fx:0:gain 0 96")));
+
+    // Switching back to track 0 restores them; removeEffectLane clears fx:0:gain.
+    restored.syncWithSong(&song, 0);
+    CHECK(restored.rowCount() == 6);
+    restored.removeEffectLane(QStringLiteral("fx:0:gain"));
+    CHECK(restored.rowCount() == 5);
+    CHECK_FALSE(restored.state().contains(QStringLiteral("fx:0:gain")));
+
+    // syncWithDocument bridges cleanly via ScoreDocument*.
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("doc_lanes.ghost"));
+    ghostnote::io::saveNative(song, std::filesystem::path(path.toStdWString()));
+    ghostnote::app::ScoreDocument doc;
+    doc.open(QUrl::fromLocalFile(path));
+    QElapsedTimer clock;
+    clock.start();
+    while ((doc.status() != ghostnote::app::ScoreDocument::Status::Ready || doc.busy() ||
+            doc.pageCount() == 0) &&
+           clock.elapsed() < 30000) {
+        QCoreApplication::processEvents();
+    }
+    REQUIRE(doc.song() != nullptr);
+    LowerLanes docLanes;
+    docLanes.syncWithDocument(&doc);
+    CHECK(docLanes.rowCount() == 5);
+    CHECK(docLanes.hasHiddenWithPoints());
 }

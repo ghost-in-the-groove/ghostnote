@@ -480,4 +480,21 @@ struct VerseEntry {
 /// free slot or a string without a note.
 [[nodiscard]] bool hasEffectAtCaret(const Song& song, const Caret& caret, NoteEffect effect);
 
+/// Swaps voices `voiceA` and `voiceB` (0-based, 0 to Measure::kMaxVoices - 1) in
+/// the caret's measure, keeping the caret on its voice. No-op when both voices
+/// are equal or equal indexes are given. Throws std::out_of_range on invalid voice.
+[[nodiscard]] Entry swapVoices(const Song& song, const Caret& at, std::size_t voiceA,
+                               std::size_t voiceB);
+
+/// Moves all beats from `fromVoice` into `toVoice` (0-based) in the caret's
+/// measure and clears `fromVoice`, moving the caret to `toVoice` if it was on
+/// `fromVoice`. No-op when `fromVoice` is empty or equal to `toVoice`. Throws
+/// std::out_of_range on invalid voice.
+[[nodiscard]] Entry moveVoice(const Song& song, const Caret& at, std::size_t fromVoice,
+                              std::size_t toVoice);
+
+/// Clears every beat from the caret's voice in its measure, moving the caret to
+/// beat 0. No-op when that voice is already empty.
+[[nodiscard]] Entry clearVoice(const Song& song, const Caret& at);
+
 } // namespace ghostnote::core

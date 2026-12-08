@@ -6,12 +6,14 @@
 // panel's lanes, and the caret taken to a change.
 #include <ghostnote/core/fraction.hpp>
 #include <ghostnote/core/mix_changes.hpp>
+#include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/io/native_format.hpp>
 
 #include "mix_changes.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
+#include <QElapsedTimer>
 #include <QObject>
 #include <QPointF>
 #include <QString>
@@ -23,9 +25,11 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <limits>
 #include <vector>
 
 namespace {
@@ -571,4 +575,111 @@ TEST_CASE("Mix points: withMovedMix and ScoreDocument point edits are one undo s
     REQUIRE(song.laidOut());
     CHECK(score.caretTrack() == 0);
     CHECK(score.track() == ScoreDocument::kAllTracks);
+}
+
+TEST_CASE("mix changes: ScoreDocument effect points and trackEffectParameters", "[app]") {
+    using ghostnote::core::ChainPlace;
+    using ghostnote::core::Effect;
+    using ghostnote::core::EffectKind;
+    using ghostnote::core::EqBand;
+    using ghostnote::core::EqShape;
+    using ghostnote::core::Song;
+
+    SongToEdit base("new");
+    Song plain = *base.score.song();
+
+    Effect eq = Effect::of(EffectKind::Equalizer);
+    ghostnote::core::setEqBand(
+        eq.values, 2, EqBand{.shape = EqShape::Bell, .frequency = 1200.0, .gain = 3.0, .q = 1.2});
+    plain.setEffects(ChainPlace::ofTrack(0),
+                     {Effect::of(EffectKind::Utility), eq, Effect::of(EffectKind::Compressor)});
+
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("effect_points.ghost"));
+    ghostnote::io::saveNative(plain, std::filesystem::path(path.toStdWString()));
+
+    ScoreDocument score;
+    score.open(QUrl::fromLocalFile(path));
+    const auto waitReady = [&score] {
+        QElapsedTimer clock;
+        clock.start();
+        while ((score.status() != ScoreDocument::Status::Ready || score.busy() ||
+                score.pageCount() == 0 || score.sequence() == nullptr) &&
+               clock.elapsed() < 30000) {
+            QCoreApplication::processEvents();
+        }
+        return score.status() == ScoreDocument::Status::Ready && !score.busy() &&
+               score.song() != nullptr && score.sequence() != nullptr;
+    };
+    REQUIRE(waitReady());
+
+    // Set an effect automation point in 1 undo step; identical call is a no-op.
+    score.setEffectPoint(0, 0, QStringLiteral("gain"), 0, 1, 4, -6.5, true);
+    REQUIRE(waitReady());
+    REQUIRE(score.song()->track(0).effects()[0].changes.size() == 1);
+    score.setEffectPoint(0, 0, QStringLiteral("gain"), 0, 1, 4, -6.5, true);
+    REQUIRE(waitReady());
+
+    // Move across measure/offset in ONE undo step.
+    score.moveEffectPoint(0, 0, QStringLiteral("gain"), 0, 1, 4, 1, 1, 2, 4.0, false);
+    REQUIRE(waitReady());
+    REQUIRE(score.song()->track(0).effects()[0].changes.size() == 1);
+    CHECK(score.song()->track(0).effects()[0].changes[0].measure == 1);
+    CHECK(score.song()->track(0).effects()[0].changes[0].offset == Fraction{1, 2});
+    CHECK_THAT(score.song()->track(0).effects()[0].changes[0].value, WithinAbs(4.0, 1e-6));
+    CHECK_FALSE(score.song()->track(0).effects()[0].changes[0].gradual);
+
+    // One undo jumps straight back to (0, 1/4, -6.5, gradual).
+    score.undo();
+    REQUIRE(waitReady());
+    REQUIRE(score.song()->track(0).effects()[0].changes.size() == 1);
+    CHECK(score.song()->track(0).effects()[0].changes[0].measure == 0);
+    CHECK(score.song()->track(0).effects()[0].changes[0].offset == Fraction{1, 4});
+    CHECK_THAT(score.song()->track(0).effects()[0].changes[0].value, WithinAbs(-6.5, 1e-6));
+    CHECK(score.song()->track(0).effects()[0].changes[0].gradual);
+
+    score.redo();
+    REQUIRE(waitReady());
+    score.removeEffectPoint(0, 0, QStringLiteral("gain"), 1, 1, 2);
+    REQUIRE(waitReady());
+    CHECK(score.song()->track(0).effects()[0].changes.empty());
+    score.undo();
+    REQUIRE(waitReady());
+    CHECK(score.song()->track(0).effects()[0].changes.size() == 1);
+
+    // Compressor ratio supports +inf and clamps gradual to false.
+    score.setEffectPoint(0, 2, QStringLiteral("ratio"), 0, 0, 1,
+                         std::numeric_limits<double>::infinity(), true);
+    REQUIRE(waitReady());
+    REQUIRE(score.song()->track(0).effects()[2].changes.size() == 1);
+    CHECK(std::isinf(score.song()->track(0).effects()[2].changes[0].value));
+    CHECK_FALSE(score.song()->track(0).effects()[2].changes[0].gradual);
+
+    // Automate band 5 gain on EQ so both band 2 (shape != None) and band 5 (automated) are active.
+    score.setEffectPoint(0, 1, QStringLiteral("band5-gain"), 0, 0, 1, 2.5, false);
+    REQUIRE(waitReady());
+
+    const QVariantList effectsMeta = score.trackEffectParameters(0);
+    REQUIRE(effectsMeta.size() == 3);
+    const QVariantMap eqMap = effectsMeta[1].toMap();
+    const QVariantList eqParams = eqMap.value(QStringLiteral("parameters")).toList();
+    bool sawBand2Active = false;
+    bool sawBand5ActiveWithPoints = false;
+    bool sawBand0Inactive = false;
+    for (const QVariant& item : eqParams) {
+        const QVariantMap p = item.toMap();
+        const QString name = p.value(QStringLiteral("name")).toString();
+        if (name == QStringLiteral("band2-frequency")) {
+            sawBand2Active = p.value(QStringLiteral("active")).toBool();
+        } else if (name == QStringLiteral("band5-gain")) {
+            sawBand5ActiveWithPoints = p.value(QStringLiteral("active")).toBool() &&
+                                       p.value(QStringLiteral("hasPoints")).toBool();
+        } else if (name == QStringLiteral("band0-frequency")) {
+            sawBand0Inactive = !p.value(QStringLiteral("active")).toBool();
+        }
+    }
+    CHECK(sawBand2Active);
+    CHECK(sawBand5ActiveWithPoints);
+    CHECK(sawBand0Inactive);
 }

@@ -313,6 +313,7 @@ void append(DisplayList& to, DisplayList&& from) {
     move(to.texts, from.texts);
     move(to.curves, from.curves);
     move(to.polygons, from.polygons);
+    to.voiceMask |= from.voiceMask;
 }
 
 void appendShifted(DisplayList& to, const DisplayList& from, double dx, double dy) {
@@ -370,6 +371,7 @@ void appendShifted(DisplayList& to, const DisplayList& from, double dx, double d
             point(at);
         }
     });
+    to.voiceMask |= from.voiceMask;
 }
 
 void reserveFor(DisplayList& to, std::span<const DisplayList* const> from) {
@@ -1790,6 +1792,7 @@ DisplayList StaffWriter::finish(double width) {
 
 void StaffWriter::clearItems() {
     halfRepeat_.reset();
+    list_.voiceMask = 0;
     list_.glyphs.clear();
     list_.lines.clear();
     list_.beams.clear();
@@ -1813,7 +1816,9 @@ void StaffWriter::text(std::string content, Point origin, double size, Role role
     item.align = align;
     item.knockout = knockout;
     item.role = role;
+    item.voice = voice_;
     item.measure = measure_;
+    markVoice(voice_);
     list_.texts.push_back(std::move(item));
 }
 
@@ -1832,7 +1837,9 @@ void StaffWriter::curve(Point from, Point to, double height, double thickness, d
     item.thickness = thickness;
     item.endThickness = endThickness;
     item.role = role;
+    item.voice = voice_;
     item.measure = measure_;
+    markVoice(voice_);
     list_.curves.push_back(item);
 }
 
@@ -1840,7 +1847,9 @@ void StaffWriter::polygon(std::vector<Point> points, Role role) {
     PolygonItem item;
     item.points = std::move(points);
     item.role = role;
+    item.voice = voice_;
     item.measure = measure_;
+    markVoice(voice_);
     list_.polygons.push_back(std::move(item));
 }
 

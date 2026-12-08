@@ -193,6 +193,8 @@ class ScoreDocument : public QObject {
     Q_PROPERTY(int caretTrack READ caretTrack NOTIFY caretChanged)
     Q_PROPERTY(int caretMeasure READ caretMeasure NOTIFY caretChanged)
     Q_PROPERTY(int caretVoice READ caretVoice NOTIFY caretChanged)
+    Q_PROPERTY(int caretOccupiedVoices READ caretOccupiedVoices NOTIFY caretChanged)
+    Q_PROPERTY(int caretMeasureVoiceCount READ caretMeasureVoiceCount NOTIFY caretChanged)
     Q_PROPERTY(int caretTimeNumerator READ caretTimeNumerator NOTIFY caretChanged)
     Q_PROPERTY(int caretTimeDenominator READ caretTimeDenominator NOTIFY caretChanged)
     Q_PROPERTY(int caretKeyFifths READ caretKeyFifths NOTIFY caretChanged)
@@ -764,6 +766,25 @@ public:
     /// one undo step; nothing when no such change exists.
     Q_INVOKABLE void removeMixPoint(int track, const QString& parameter, int measure, int offsetNum,
                                     int offsetDen);
+    /// Sets an effect parameter automation change at (`measure`,
+    /// `offsetNum`/`offsetDen`) on `track`'s effect `effectIndex` as one undo
+    /// step ("Change effect changes"); nothing when unchanged.
+    Q_INVOKABLE void setEffectPoint(int track, int effectIndex, const QString& paramName,
+                                    int measure, int offsetNum, int offsetDen, double value,
+                                    bool gradual);
+    /// Atomically moves an effect parameter automation change from
+    /// (`fromMeasure`, `fromNum`/`fromDen`) to (`toMeasure`, `toNum`/`toDen`)
+    /// with `value` and `gradual` as one undo step; nothing when unchanged.
+    Q_INVOKABLE void moveEffectPoint(int track, int effectIndex, const QString& paramName,
+                                     int fromMeasure, int fromNum, int fromDen, int toMeasure,
+                                     int toNum, int toDen, double value, bool gradual);
+    /// Removes the effect parameter automation change at (`measure`,
+    /// `offsetNum`/`offsetDen`) as one undo step; nothing when absent.
+    Q_INVOKABLE void removeEffectPoint(int track, int effectIndex, const QString& paramName,
+                                       int measure, int offsetNum, int offsetDen);
+    /// Effect chains and automatable parameter descriptors for `track`,
+    /// marking active vs inactive repeated groups and existing automation.
+    Q_INVOKABLE [[nodiscard]] QVariantList trackEffectParameters(int track) const;
     /// Moves the caret to `track`, switching the shown track when viewing a single
     /// other track and keeping all tracks shown otherwise.
     Q_INVOKABLE void setCaretTrack(int track);
@@ -868,6 +889,12 @@ public:
     /// Moves the caret to voice `voice` (1 to 4) of its measure, at its beat or
     /// the nearest one that voice has; typing then goes there.
     Q_INVOKABLE void setCaretVoice(int voice);
+    /// Swaps voices `voiceA` and `voiceB` (1 to 4) in the caret's measure.
+    Q_INVOKABLE void swapVoices(int voiceA, int voiceB);
+    /// Moves the caret's voice into `voice` (1 to 4) in the caret's measure and clears the source.
+    Q_INVOKABLE void moveCaretVoiceTo(int voice);
+    /// Clears all beats of the caret's current voice in its measure.
+    Q_INVOKABLE void clearCaretVoice();
     /// Puts the caret where a click at (x, y) on page `index` points, in staff
     /// spaces from the page's top-left corner. Returns whether it moved there.
     Q_INVOKABLE bool placeCaret(int index, double x, double y);
@@ -903,6 +930,11 @@ public:
     /// The caret's measure, 0-based, and its signatures.
     [[nodiscard]] int caretMeasure() const { return static_cast<int>(session_.caret().measure); }
     [[nodiscard]] int caretTrack() const;
+    /// Four-bit mask of non-empty voices (bit v set when voice v+1 has beats) in the caret's
+    /// measure.
+    [[nodiscard]] int caretOccupiedVoices() const;
+    /// How many voices have beats in the caret's measure (0 to 4).
+    [[nodiscard]] int caretMeasureVoiceCount() const;
     [[nodiscard]] int caretTimeNumerator() const;
     [[nodiscard]] int caretTimeDenominator() const;
     [[nodiscard]] int caretKeyFifths() const;

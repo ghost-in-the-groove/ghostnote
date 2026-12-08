@@ -39,6 +39,9 @@ class ScorePage : public QQuickItem {
     Q_PROPERTY(QColor ink READ ink WRITE setInk NOTIFY coloursChanged)
     /// The staves' lines (ADR-0174): the ink unless set.
     Q_PROPERTY(QColor staff READ staff WRITE setStaff NOTIFY coloursChanged)
+    /// When 1..4, dims inactive voices (1..4) in painting; 0 paints all voices
+    /// in full ink.
+    Q_PROPERTY(int activeVoice READ activeVoice WRITE setActiveVoice NOTIFY coloursChanged)
 
 public:
     explicit ScorePage(QQuickItem* parent = nullptr);
@@ -62,6 +65,8 @@ public:
     void setInk(const QColor& ink);
     [[nodiscard]] QColor staff() const { return colours_.staff; }
     void setStaff(const QColor& staff);
+    [[nodiscard]] int activeVoice() const { return colours_.activeVoice; }
+    void setActiveVoice(int voice);
 
     /// Pages and bands of pages painted since the program started (for
     /// `ghostnote --smoke-test`).

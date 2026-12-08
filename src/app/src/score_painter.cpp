@@ -35,6 +35,28 @@ QPointF at(const notation::Point& p, double scale) {
     return {p.x * scale, p.y * scale};
 }
 
+QColor dimmedInk(const QColor& paper, const QColor& ink) {
+    if (!paper.isValid() || !ink.isValid()) {
+        return ink;
+    }
+    const bool darkPaper = paper.lightnessF() < 0.5F;
+    const float t = darkPaper ? 0.42F : 0.36F;
+    return QColor::fromRgbF(paper.redF() + (ink.redF() - paper.redF()) * t,
+                            paper.greenF() + (ink.greenF() - paper.greenF()) * t,
+                            paper.blueF() + (ink.blueF() - paper.blueF()) * t, ink.alphaF());
+}
+
+struct PaintInk {
+    QColor full;
+    QColor faded;
+    int activeVoice = 0;
+
+    [[nodiscard]] const QColor& of(std::uint8_t voice) const noexcept {
+        return activeVoice > 0 && voice > 0 && static_cast<int>(voice) != activeVoice ? faded
+                                                                                      : full;
+    }
+};
+
 // A face of the text font from its bytes or, without them, the system's
 // sans-serif in that face.
 QRawFont textFont(const ScoreFonts& fonts, notation::TextFace face) {
@@ -98,12 +120,12 @@ private:
 };
 
 void paintLines(QPainter& painter, const DisplayList& list, double scale,
-                const ScoreColours& colours) {
+                const ScoreColours& colours, const PaintInk& ink) {
     const QColor& staff = colours.staff.isValid() ? colours.staff : colours.ink;
-    QPen pen(colours.ink);
+    QPen pen(ink.full);
     pen.setCapStyle(Qt::FlatCap);
     for (const notation::LineItem& line : list.lines) {
-        pen.setColor(line.role == notation::Role::StaffLine ? staff : colours.ink);
+        pen.setColor(line.role == notation::Role::StaffLine ? staff : ink.of(line.voice));
         pen.setWidthF(line.thickness * scale);
         if (line.dash > 0.0 && line.thickness > 0.0) {
             // Dash patterns are in pen widths.
@@ -118,8 +140,15 @@ void paintLines(QPainter& painter, const DisplayList& list, double scale,
     painter.setPen(Qt::NoPen);
 }
 
-void paintBeams(QPainter& painter, const DisplayList& list, double scale) {
+void paintBeams(QPainter& painter, const DisplayList& list, double scale, const PaintInk& ink) {
+    const QColor* current = &ink.full;
+    painter.setBrush(*current);
     for (const notation::BeamItem& beam : list.beams) {
+        const QColor& target = ink.of(beam.voice);
+        if (&target != current) {
+            current = &target;
+            painter.setBrush(*current);
+        }
         const double half = beam.thickness / 2 * scale;
         const QPointF left = at(beam.left, scale);
         const QPointF right = at(beam.right, scale);
@@ -131,7 +160,7 @@ void paintBeams(QPainter& painter, const DisplayList& list, double scale) {
 }
 
 void paintGlyphs(QPainter& painter, const DisplayList& list, double scale,
-                 const QByteArray& musicFont, const QColor& ink) {
+                 const QByteArray& musicFont, const PaintInk& ink) {
     if (list.glyphs.empty()) {
         return;
     }
@@ -150,8 +179,9 @@ void paintGlyphs(QPainter& painter, const DisplayList& list, double scale,
         return;
     }
     for (std::size_t i = 0; i < list.glyphs.size(); ++i) {
-        outlines.fill(painter, indexes[static_cast<qsizetype>(i)], at(list.glyphs[i].origin, scale),
-                      ink, list.glyphs[i].scale);
+        const notation::GlyphItem& item = list.glyphs[i];
+        outlines.fill(painter, indexes[static_cast<qsizetype>(i)], at(item.origin, scale),
+                      ink.of(item.voice), item.scale);
     }
 }
 
@@ -159,7 +189,7 @@ void paintGlyphs(QPainter& painter, const DisplayList& list, double scale,
 // neighbouring text. Fonts are made once per size and outlines once per glyph
 // and size.
 void paintTexts(QPainter& painter, const DisplayList& list, double scale, const ScoreFonts& fonts,
-                const ScoreColours& colours) {
+                const ScoreColours& colours, const PaintInk& ink) {
     if (list.texts.empty()) {
         return;
     }
@@ -184,6 +214,7 @@ void paintTexts(QPainter& painter, const DisplayList& list, double scale, const 
         Outlines* outlines;
         quint32 index;
         QPointF origin;
+        QColor color;
     };
     std::vector<Letter> letters;
     letters.reserve(list.texts.size() * 2);
@@ -211,23 +242,31 @@ void paintTexts(QPainter& painter, const DisplayList& list, double scale, const 
                 QRectF(left - pad, origin.y() - cap - pad, width + 2 * pad, cap + 2 * pad),
                 colours.paper);
         }
+        const QColor& color = ink.of(item.voice);
         double x = left;
         for (qsizetype i = 0; i < indexes.size() && i < advances.size(); ++i) {
-            letters.push_back({&outlines, indexes[i], QPointF(x, origin.y())});
+            letters.push_back({&outlines, indexes[i], QPointF(x, origin.y()), color});
             x += advances[i].x();
         }
     }
     for (const Letter& letter : letters) {
-        letter.outlines->fill(painter, letter.index, letter.origin, colours.ink);
+        letter.outlines->fill(painter, letter.index, letter.origin, letter.color);
     }
 }
 
-void paintCurves(QPainter& painter, const DisplayList& list, double scale, const QColor& ink) {
+void paintCurves(QPainter& painter, const DisplayList& list, double scale, const PaintInk& ink) {
+    const QColor* current = &ink.full;
+    painter.setBrush(*current);
     for (const notation::CurveItem& curve : list.curves) {
+        const QColor& target = ink.of(curve.voice);
+        if (&target != current) {
+            current = &target;
+            painter.setBrush(*current);
+        }
         QPainterPath path(at(curve.from, scale));
         if (curve.thickness <= curve.endThickness) {
             path.cubicTo(at(curve.control1, scale), at(curve.control2, scale), at(curve.to, scale));
-            QPen pen(ink, curve.thickness * scale);
+            QPen pen(*current, curve.thickness * scale);
             pen.setCapStyle(Qt::FlatCap);
             painter.strokePath(path, pen);
             continue;
@@ -243,7 +282,7 @@ void paintCurves(QPainter& painter, const DisplayList& list, double scale, const
         path.cubicTo(moved(curve.control2, offset / 2), moved(curve.control1, offset / 2),
                      at(curve.from, scale));
         path.closeSubpath();
-        QPen pen(ink, curve.endThickness * scale);
+        QPen pen(*current, curve.endThickness * scale);
         pen.setJoinStyle(Qt::RoundJoin);
         painter.setPen(pen);
         painter.drawPath(path);
@@ -251,8 +290,15 @@ void paintCurves(QPainter& painter, const DisplayList& list, double scale, const
     }
 }
 
-void paintPolygons(QPainter& painter, const DisplayList& list, double scale) {
+void paintPolygons(QPainter& painter, const DisplayList& list, double scale, const PaintInk& ink) {
+    const QColor* current = &ink.full;
+    painter.setBrush(*current);
     for (const notation::PolygonItem& polygon : list.polygons) {
+        const QColor& target = ink.of(polygon.voice);
+        if (&target != current) {
+            current = &target;
+            painter.setBrush(*current);
+        }
         QPolygonF points;
         points.reserve(static_cast<qsizetype>(polygon.points.size()));
         for (const notation::Point& p : polygon.points) {
@@ -283,14 +329,19 @@ void ScorePainter::paint(QPainter& painter, const DisplayList& list, double scal
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(Qt::NoPen);
     painter.setBrush(colours.ink);
+    const PaintInk ink{
+        .full = colours.ink,
+        .faded = colours.activeVoice > 0 ? dimmedInk(colours.paper, colours.ink) : colours.ink,
+        .activeVoice = colours.activeVoice,
+    };
     // The order of the SVG writer: knockouts clear lines and glyphs, curves
     // and polygons go on top.
-    paintLines(painter, list, scale, colours);
-    paintBeams(painter, list, scale);
-    paintGlyphs(painter, list, scale, fonts_.music, colours.ink);
-    paintTexts(painter, list, scale, fonts_, colours);
-    paintCurves(painter, list, scale, colours.ink);
-    paintPolygons(painter, list, scale);
+    paintLines(painter, list, scale, colours, ink);
+    paintBeams(painter, list, scale, ink);
+    paintGlyphs(painter, list, scale, fonts_.music, ink);
+    paintTexts(painter, list, scale, fonts_, colours, ink);
+    paintCurves(painter, list, scale, ink);
+    paintPolygons(painter, list, scale, ink);
     painter.restore();
 }
 

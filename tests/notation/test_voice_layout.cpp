@@ -11,6 +11,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <filesystem>
@@ -222,4 +223,40 @@ TEST_CASE("Voices: notes a third apart, or a rest, stay in their column", "[nota
     REQUIRE(lower.size() == 1);
     CHECK_THAT(lower[0].origin.x, WithinAbs(upper[0].origin.x, kEpsilon));
     CHECK(clean(song));
+}
+
+TEST_CASE("Voices: DisplayList tags note and beam items with voice ownership and sets voiceMask",
+          "[notation][voices]") {
+    const Song song = twoVoices({beat({"E5"})}, {beat({"C5"})});
+    const DisplayList list = laid(song);
+    CHECK(list.voiceMask == 0b0011U);
+    CHECK(std::ranges::any_of(list.glyphs, [](const GlyphItem& g) { return g.voice == 1; }));
+    CHECK(std::ranges::any_of(list.glyphs, [](const GlyphItem& g) { return g.voice == 2; }));
+    // Shared staff lines and barlines keep voice == 0.
+    const auto staffLine = std::ranges::find(list.lines, Role::StaffLine, &LineItem::role);
+    REQUIRE(staffLine != list.lines.end());
+    CHECK(staffLine->voice == 0);
+
+    // Tablature also tags both voices in its display list.
+    const auto* guitar = ghostnote::core::findInstrumentPreset("electric-guitar");
+    REQUIRE(guitar != nullptr);
+    Song fretted;
+    fretted.appendMeasures(1);
+    fretted.addTrack(Track::fromPreset(*guitar));
+    fretted.track(0).staff(0).measure(0).voices[0].beats.push_back(
+        Beat{.duration = Duration(NoteValue::Quarter),
+             .notes = {fretted.track(0).staff(0).frettedNote(1, 5)}});
+    fretted.track(0).staff(0).measure(0).voices[1].beats.push_back(
+        Beat{.duration = Duration(NoteValue::Quarter),
+             .notes = {fretted.track(0).staff(0).frettedNote(6, 3)}});
+    const auto tabStaves = ghostnote::notation::selectTracks(
+        fretted, std::array<std::size_t, 1>{0}, ghostnote::notation::TrackView::Tablature);
+    const auto pages = layoutPages(fretted, tabStaves, bravura(),
+                                   ghostnote::notation::pageOptions(ghostnote::notation::kA4));
+    REQUIRE_FALSE(pages.empty());
+    CHECK(pages.front().voiceMask == 0b0011U);
+    CHECK(std::ranges::any_of(pages.front().texts,
+                              [](const ghostnote::notation::TextItem& t) { return t.voice == 1; }));
+    CHECK(std::ranges::any_of(pages.front().texts,
+                              [](const ghostnote::notation::TextItem& t) { return t.voice == 2; }));
 }

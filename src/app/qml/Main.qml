@@ -105,6 +105,7 @@ ApplicationWindow {
         commandItems = commandsOf(menuBar);
         windowState.remember = rememberSettings || windowStateFile.length > 0;
         restoreWindowState();
+        lowerLanes.syncWithDocument(score);
         if (initialTheme.length > 0)
             Themes.choose(initialTheme);
         recent.remember = rememberSettings;
@@ -212,6 +213,7 @@ ApplicationWindow {
             continuous = windowState.continuous;
             layoutMarks = windowState.layoutMarks;
             secondDigit = windowState.secondDigit;
+            viewPrefs.dimInactiveVoices = windowState.dimInactiveVoices;
             scoreView.fit = windowState.zoomFit;
             if (windowState.zoomFit.length === 0)
                 scoreView.putZoom(windowState.zoom);
@@ -230,6 +232,7 @@ ApplicationWindow {
         windowState.continuous = Qt.binding(() => window.continuous);
         windowState.layoutMarks = Qt.binding(() => window.layoutMarks);
         windowState.secondDigit = Qt.binding(() => window.secondDigit);
+        windowState.dimInactiveVoices = Qt.binding(() => viewPrefs.dimInactiveVoices);
         windowState.zoomFit = Qt.binding(() => scoreView.fit);
         windowState.zoom = Qt.binding(() => scoreView.zoom);
     }
@@ -574,6 +577,12 @@ ApplicationWindow {
     // window can share a bit with one the render thread emits each frame, which
     // would then wake the interface thread every frame (the smoke test checks).
     QtObject {
+        id: viewPrefs
+
+        property bool dimInactiveVoices: true
+    }
+
+    QtObject {
         id: lowerPanelState
 
         objectName: "lowerPanelState"
@@ -614,6 +623,19 @@ ApplicationWindow {
         id: lowerLanes
 
         objectName: "laneSet"
+    }
+
+    onScoreChanged: lowerLanes.syncWithDocument(score)
+
+    Connections {
+        target: score
+
+        function onSongChanged() {
+            lowerLanes.syncWithDocument(score);
+        }
+        function onCaretChanged() {
+            lowerLanes.syncWithDocument(score);
+        }
     }
 
     CaretEditor {
@@ -1625,6 +1647,26 @@ ApplicationWindow {
                         enabled: window.hasScore && score.measureIssueCount > 0
                         onTriggered: window.showMeasureIssues()
                     }
+                    AppMenu {
+                        objectName: "voicesMenu"
+                        title: qsTr("Voices")
+
+                        AppMenuItem {
+                            objectName: "swapVoices12Item"
+                            command: "edit.swapVoices12"
+                            text: qsTr("Swap voices 1 and 2")
+                            enabled: score.caretPage >= 0 && ((score.caretOccupiedVoices & 3) !== 0)
+                            onTriggered: window.edit(() => score.swapVoices(1, 2))
+                        }
+                        AppMenuItem {
+                            objectName: "clearVoiceItem"
+                            command: "edit.clearVoice"
+                            text: qsTr("Clear current voice")
+                            enabled: score.caretPage >= 0
+                                     && ((score.caretOccupiedVoices & (1 << (score.caretVoice - 1))) !== 0)
+                            onTriggered: window.edit(() => score.clearCaretVoice())
+                        }
+                    }
                     AppMenuSeparator {}
                     AppMenuItem {
                         command: "edit.measure"
@@ -2078,6 +2120,13 @@ ApplicationWindow {
                         onTriggered: score.multiTrack = !score.multiTrack
                     }
                     AppMenuItem {
+                        objectName: "dimInactiveVoicesItem"
+                        command: "view.dimInactiveVoices"
+                        text: qsTr("Dim inactive voices")
+                        chosen: viewPrefs.dimInactiveVoices
+                        onTriggered: viewPrefs.dimInactiveVoices = !viewPrefs.dimInactiveVoices
+                    }
+                    AppMenuItem {
                         objectName: "tracksTabMenuItem"
                         command: "view.tracks"
                         text: qsTr("Tracks")
@@ -2126,11 +2175,13 @@ ApplicationWindow {
                                 required property string name
                                 required property string commandSuffix
                                 required property bool shown
+                                required property bool hasPoints
 
-                                command: "panel.lane" + commandSuffix
+                                command: commandSuffix.length > 0 ? ("panel.lane" + commandSuffix) : ""
                                 text: name
                                 enabled: window.hasScore
                                 chosen: shown
+                                marked: !shown && hasPoints
                                 onTriggered: window.toggleLane(lane)
                             }
                             onObjectAdded: (index, object) => lowerPanelMenu.insertItem(index + 4,
@@ -2646,6 +2697,9 @@ ApplicationWindow {
                 document: score
                 editor: caretEditor
                 notesByClick: window.notesByClick
+                compactVoices: toolRow.width < 920
+                dimInactiveVoices: viewPrefs.dimInactiveVoices
+                onDimInactiveVoicesToggled: viewPrefs.dimInactiveVoices = !viewPrefs.dimInactiveVoices
                 onNotesByClickRequested: window.notesByClick = !window.notesByClick
                 // Tools for the caret: there is none before a staff is shown.
                 enabled: score.caretPage >= 0
@@ -2871,6 +2925,7 @@ ApplicationWindow {
             document: score
             editor: caretEditor
             notesByClick: window.notesByClick
+            dimInactiveVoices: viewPrefs.dimInactiveVoices
             // The cursor shows while playing and where playback stopped, until
             // the score is touched: then the caret marks the place (ADR-0173).
             cursorSeconds: audio.playingSong || audio.position > 0 ? audio.position : -1
@@ -2911,6 +2966,7 @@ ApplicationWindow {
                 document: score
                 lanes: lowerLanes
                 activeTab: lowerPanelState.tab
+                dimInactiveVoices: viewPrefs.dimInactiveVoices
                 cursorSeconds: audio.playingSong || audio.position > 0 ? audio.position : -1
                 cursorSpeed: audio.positionSpeed
                 playing: audio.playingSong

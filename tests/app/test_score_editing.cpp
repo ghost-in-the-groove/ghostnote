@@ -1217,6 +1217,54 @@ TEST_CASE("editing: multitrack visibility and active track focus") {
     CHECK(score.visibleTrackCount() == 3);
 }
 
+TEST_CASE("editing: voice occupancy, swap, move, clear and status bar") {
+    Editing editing;
+    ScoreDocument& score = editing.score;
+    CaretEditor& editor = editing.editor;
+    REQUIRE(settle([&] { return score.caretPage() >= 0; }));
+
+    // Enter one note in voice 1: single voice, no "Voice 1" clutter in status.
+    score.typeDigit(5);
+    REQUIRE(settle([&] { return !score.busy(); }));
+    CHECK(score.caretVoice() == 1);
+    CHECK(score.caretOccupiedVoices() == 0b0001);
+    CHECK(score.caretMeasureVoiceCount() == 1);
+    const QString voice1 = CaretEditor::tr("Voice %1").arg(1);
+    CHECK_FALSE(editor.caretStatus().contains(voice1));
+
+    // Add a note in voice 2: measure now has 2 voices, status identifies Voice 1/2.
+    score.setCaretVoice(2);
+    score.moveCaret(Move::StringDown);
+    score.moveCaret(Move::StringDown);
+    score.typeDigit(3);
+    REQUIRE(settle([&] { return !score.busy(); }));
+    CHECK(score.caretOccupiedVoices() == 0b0011);
+    CHECK(score.caretMeasureVoiceCount() == 2);
+
+    score.setCaretVoice(1);
+    CHECK(editor.caretStatus().contains(voice1));
+
+    // Swap voices 1 and 2, verify undo/redo.
+    score.swapVoices(1, 2);
+    REQUIRE(settle([&] { return !score.busy(); }));
+    CHECK(score.caretOccupiedVoices() == 0b0011);
+    score.undo();
+    REQUIRE(settle([&] { return !score.busy(); }));
+
+    // Move voice 1 into voice 3 and clear voice 3.
+    score.moveCaretVoiceTo(3);
+    REQUIRE(settle([&] { return !score.busy(); }));
+    CHECK(score.caretVoice() == 3);
+    CHECK(score.caretOccupiedVoices() == 0b0110);
+    score.clearCaretVoice();
+    REQUIRE(settle([&] { return !score.busy(); }));
+    CHECK(score.caretOccupiedVoices() == 0b0010);
+    CHECK(score.caretMeasureVoiceCount() == 1);
+    score.undo();
+    REQUIRE(settle([&] { return !score.busy(); }));
+    CHECK(score.caretOccupiedVoices() == 0b0110);
+}
+
 TEST_CASE("editing: piano roll selection, edits, multi-note batches, and command bridges") {
     using ghostnote::core::NoteEffect;
     using ghostnote::core::RollNoteRef;

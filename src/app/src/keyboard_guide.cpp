@@ -179,10 +179,12 @@ constexpr std::array kPianoRoll{
          .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Delete selected notes")},
     Line{.command = "roll.resetVelocity",
          .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
-                                   "Reset velocities of selected notes to dynamics")},
+                                   "Reset velocities of selected notes to dynamics (raise, lower, "
+                                   "and scale commands in Edit ▸ Piano roll and Edit ▸ Keys…)")},
     Line{.keys = {"Esc"},
          .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
-                                   "Cancel drag or clear note selection")},
+                                   "Cancel note or velocity-line drag (drag empty space or "
+                                   "Shift+drag in the dynamics lane), or clear note selection")},
 };
 
 constexpr std::array kSections{

@@ -128,6 +128,27 @@ core::NoteVelocity noteVelocityOf(std::string_view value) {
     return {.mode = core::VelocityMode::Value, .value = static_cast<std::int8_t>(*parsed)};
 }
 
+// Parses `off=<value>`: signed tick offset in `-7680..7680` (ADR-0231, ADR-0306).
+int noteStartOffsetOf(std::string_view value) {
+    const bool hasSign = value.starts_with('+') || value.starts_with('-');
+    const std::optional<int> mag = unsignedNumber(hasSign ? value.substr(1) : value);
+    if (!mag || *mag > core::NoteTiming::kMaxStartOffset) {
+        wrong(std::format("a start offset is -{} to +{}, not {}", core::NoteTiming::kMaxStartOffset,
+                          core::NoteTiming::kMaxStartOffset, value));
+    }
+    return value.starts_with('-') ? -*mag : *mag;
+}
+
+// Parses `plen=<value>`: explicit played length in `1..61440` ticks (ADR-0231, ADR-0306).
+std::uint16_t notePlayedLengthOf(std::string_view value) {
+    const std::optional<int> parsed = unsignedNumber(value);
+    if (!parsed || *parsed < 1 || *parsed > core::NoteTiming::kMaxLength) {
+        wrong(
+            std::format("a played length is 1 to {}, not {}", core::NoteTiming::kMaxLength, value));
+    }
+    return static_cast<std::uint16_t>(*parsed);
+}
+
 // ---- Marks ------------------------------------------------------------------
 
 // The forms of a bend and of the whammy bar, as the bend and whammy steps name
@@ -253,7 +274,8 @@ constexpr auto kNoteMarkNames = std::to_array<std::string_view>({"t",       "h",
                                                                  "turn",    "inverted-turn",
                                                                  "tr",      "hm",
                                                                  "fi",      "pl",
-                                                                 "vel"});
+                                                                 "vel",     "off",
+                                                                 "plen"});
 constexpr auto kBeatMarkNames = std::to_array<std::string_view>(
     {"pick", "strum", "tremolo", "whammy", "bass", "cresc", "dim", "fermata", "slur", "ottava",
      "pedal", "breath", "chord", "text", "lyrics", "room"});
@@ -447,6 +469,12 @@ void writeNoteMarks(std::string& out, const NoteEffects& e, Dynamic dynamic) {
         } else {
             mark(std::format("vel={}", static_cast<int>(e.velocity.value)));
         }
+    }
+    if (e.timing.hasStartOffset()) {
+        mark(std::format("off={:+}", static_cast<int>(e.timing.startOffset)));
+    }
+    if (e.timing.hasPlayedLength()) {
+        mark(std::format("plen={}", static_cast<int>(e.timing.playedLength)));
     }
     if (e.dynamic != dynamic) {
         mark(nameOf(e.dynamic));
@@ -749,8 +777,8 @@ private:
         }
         while (take('/')) {
             std::string_view mark = until("/+[,}");
-            // `vel=+n` carries a leading '+' sign that does not start a chord note.
-            if (mark == "vel=" && take('+')) {
+            // `vel=+n` and `off=+n` carry a leading '+' sign that does not start a chord note.
+            if ((mark == "vel=" || mark == "off=") && take('+')) {
                 const std::string_view rest = until("/+[,}");
                 mark = std::string_view(mark.data(), mark.size() + 1 + rest.size());
             }
@@ -848,6 +876,10 @@ private:
             e.pluck = *finger;
         } else if (name == "vel" && !value.empty()) {
             e.velocity = noteVelocityOf(value);
+        } else if (name == "off" && !value.empty()) {
+            e.timing.startOffset = static_cast<std::int16_t>(noteStartOffsetOf(value));
+        } else if (name == "plen" && !value.empty()) {
+            e.timing.playedLength = notePlayedLengthOf(value);
         } else {
             std::vector<std::string> names(kNoteMarkNames.begin(), kNoteMarkNames.end());
             for (const std::string_view loudness : core::EnumNames<Dynamic>::kNames) {

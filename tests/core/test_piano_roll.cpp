@@ -483,3 +483,74 @@ TEST_CASE("Piano roll: setRollNoteVelocity addresses single notes, tied chains, 
         CHECK(staff.measure(2).voices[0].beats[0].notes[0].effects.velocity == velVal);
     }
 }
+
+TEST_CASE("Piano roll: setRollNoteTiming updates tied chain attack only and preserves timing on "
+          "moves and resizes",
+          "[core][piano-roll][timing]") {
+    Document doc(makeSong("piano", 3));
+    applyEntry(
+        doc, addRollNote(doc.song(), RollPlace{.measure = 0, .offset = Fraction(3, 4)}, 60, kHalf));
+    applyEntry(
+        doc, addRollNote(doc.song(), RollPlace{.measure = 0, .offset = Fraction(3, 4)}, 64, kHalf));
+
+    const RollNoteRef e4Ref{.measure = 0, .beat = 1, .note = 0};
+    const RollNoteRef c4ContRef{.measure = 1, .beat = 0, .note = 1};
+
+    CHECK_THROWS_AS(setRollNoteTiming(doc.song(), e4Ref, NoteTiming{.startOffset = -7681}),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(setRollNoteTiming(doc.song(), e4Ref, NoteTiming{.startOffset = 7681}),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(setRollNoteTiming(doc.song(), e4Ref, NoteTiming{.playedLength = 61441}),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(
+        setRollNoteTiming(doc.song(), RollNoteRef{.measure = 9}, NoteTiming{.startOffset = 60}),
+        std::out_of_range);
+    CHECK(setRollNoteTiming(doc.song(), RollNoteRef{.beat = 0, .note = 0},
+                            NoteTiming{.startOffset = 60})
+              .refused == Refusal::NothingAtCaret);
+
+    const NoteTiming e4Timing{.startOffset = 120, .playedLength = 720};
+    applyEntry(doc, setRollNoteTiming(doc.song(), e4Ref, e4Timing), "Change note timing");
+    {
+        const Staff& staff = doc.song().track(0).staff(0);
+        CHECK(staff.measure(0).voices[0].beats[1].notes[0].effects.timing == e4Timing);
+        CHECK(staff.measure(1).voices[0].beats[0].notes[0].effects.timing == NoteTiming{});
+        CHECK(staff.measure(0).voices[0].beats[1].notes[1].effects.timing == NoteTiming{});
+        CHECK(staff.measure(1).voices[0].beats[0].notes[1].effects.timing == NoteTiming{});
+    }
+
+    const std::size_t beforeNoop = doc.undoCount();
+    CHECK(setRollNoteTiming(doc.song(), e4Ref, e4Timing).command == nullptr);
+    CHECK(doc.undoCount() == beforeNoop);
+
+    // Addressing continuation updates attack only, leaving continuation default {}.
+    const NoteTiming c4Timing{.startOffset = -90, .playedLength = 240};
+    applyEntry(doc, setRollNoteTiming(doc.song(), c4ContRef, c4Timing), "Change note timing");
+    {
+        const Staff& staff = doc.song().track(0).staff(0);
+        CHECK(staff.measure(0).voices[0].beats[1].notes[1].effects.timing == c4Timing);
+        CHECK(staff.measure(1).voices[0].beats[0].notes[1].effects.timing == NoteTiming{});
+    }
+
+    // moveRollNote preserves timing on attack and leaves cross-barline continuation default {}.
+    applyEntry(doc, moveRollNote(doc.song(), e4Ref, 0, Fraction(0), 67), "Move note");
+    {
+        const Staff& staff = doc.song().track(0).staff(0);
+        CHECK(staff.measure(0).voices[0].beats[0].notes[0].effects.timing == e4Timing);
+    }
+    const RollNoteRef movedG4{.measure = 0, .beat = 0, .note = 0};
+    applyEntry(doc, moveRollNote(doc.song(), movedG4, 1, Fraction(3, 4), 69), "Move note");
+    {
+        const Staff& staff = doc.song().track(0).staff(0);
+        CHECK(staff.measure(1).voices[0].beats[2].notes[0].effects.timing == e4Timing);
+        CHECK(staff.measure(2).voices[0].beats[0].notes[0].effects.timing == NoteTiming{});
+    }
+
+    // resizeRollNote keeps timing on attack and keeps continuation default {}.
+    const RollNoteRef a4Ref{.measure = 1, .beat = 2, .note = 0};
+    applyEntry(doc, resizeRollNote(doc.song(), a4Ref, kQuarter), "Resize note");
+    {
+        const Staff& staff = doc.song().track(0).staff(0);
+        CHECK(staff.measure(1).voices[0].beats[2].notes[0].effects.timing == e4Timing);
+    }
+}

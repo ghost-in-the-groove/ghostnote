@@ -328,6 +328,12 @@ std::string sequenceJson(const audio::Sequence& sequence, const SequenceOptions&
                 json.field("velocityMode", core::nameOf(note.velocityOverride.mode))
                     .field("velocityValue", static_cast<int>(note.velocityOverride.value));
             }
+            if (note.timingOverride.hasStartOffset()) {
+                json.field("startOffset", static_cast<int>(note.timingOverride.startOffset));
+            }
+            if (note.timingOverride.hasPlayedLength()) {
+                json.field("playedLength", static_cast<int>(note.timingOverride.playedLength));
+            }
             writeTouch(json, note.touch);
             if (!note.struck) {
                 json.field("struck", false);
@@ -415,10 +421,27 @@ int runSequence(bool json, const SequenceOptions& options) {
                                       static_cast<int>(note.velocityOverride.value))
                         : std::format(" (value {})", static_cast<int>(note.velocityOverride.value));
             }
+            std::string timingText;
+            if (note.timingOverride.isCustom()) {
+                timingText = " (";
+                if (note.timingOverride.hasStartOffset()) {
+                    timingText += std::format("start {:+}",
+                                              static_cast<int>(note.timingOverride.startOffset));
+                    if (note.timingOverride.hasPlayedLength()) {
+                        timingText += ' ';
+                    }
+                }
+                if (note.timingOverride.hasPlayedLength()) {
+                    timingText +=
+                        std::format("len {}", static_cast<int>(note.timingOverride.playedLength));
+                }
+                timingText += ')';
+            }
             std::cout << std::format(
-                "{:9.3f} {:9.3f}  track {} staff {} voice {}  {}  key {:3} velocity {:3}{}{}{}\n",
+                "{:9.3f} {:9.3f}  track {} staff {} voice {}  {}  key {:3} velocity "
+                "{:3}{}{}{}{}\n",
                 note.start, note.end, note.track, note.staff, note.voice, writtenText(note),
-                note.key, note.velocity, overrideText, touchText(note.touch),
+                note.key, note.velocity, overrideText, timingText, touchText(note.touch),
                 note.struck ? "" : "  legato");
         }
     }

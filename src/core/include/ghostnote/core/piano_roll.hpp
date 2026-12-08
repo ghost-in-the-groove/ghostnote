@@ -102,4 +102,11 @@ splitIntoDurations(const Fraction& length, std::optional<Duration> preferred = s
 [[nodiscard]] Entry setRollNoteVelocity(const Song& song, const RollNoteRef& ref,
                                         NoteVelocity velocity);
 
+/// Sets the played timing override of the attack note of `ref`'s tied chain,
+/// keeping any tied continuations default `{}` (ADR-0306), in one undo step
+/// ("Change note timing"). Returns no-op (`command == nullptr`) when unchanged;
+/// refuses `Refusal::NothingAtCaret` when `ref` points to no note. Throws
+/// `std::invalid_argument` if `timing` is out of range.
+[[nodiscard]] Entry setRollNoteTiming(const Song& song, const RollNoteRef& ref, NoteTiming timing);
+
 } // namespace ghostnote::core

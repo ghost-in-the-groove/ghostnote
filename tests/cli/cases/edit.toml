@@ -1700,3 +1700,37 @@ name = 'edit_velocity_rejects_out_of_range'
 run = 'edit "add-track piano" "append-measures 1" "caret 0 0 0" "pitch C4" "velocity 128"'
 exit = 2
 stderr = 'velocity: value must be 1 to 127, not 128'
+
+# Per-note played start and length (ADR-0306): edit timing step, no-op
+# zero-undo, and sequence --notes reporting.
+[[case]]
+name = 'edit_timing_steps'
+run = '--json edit --out {out}/cli-played-timing.ghost "add-track piano" "append-measures 1" "caret 0 0 0" "pitch C4" "timing start +120" "caret 0 0 1" "pitch D4" "timing length 480" "caret 0 0 2" "pitch E4" "timing start -60" "timing length 240" "caret 0 0 3" "pitch F4" "timing start +30" "timing written"'
+json_has = [
+  '{"undo":{"count":12,"next":"Change note timing"}}',
+]
+makes = 'cli-played-timing.ghost'
+
+[[case]]
+name = 'edit_timing_noop_zero_undo'
+run = '--json edit --in {out}/cli-played-timing.ghost "caret 0 0 0" "timing start +120" "caret 0 0 1" "timing length 480" "caret 0 0 3" "timing written"'
+json_has = [
+  '{"undo":{"count":0,"next":null}}',
+  '{"modified":false}',
+]
+
+[[case]]
+name = 'sequence_timing_notes_json'
+run = '--json sequence {out}/cli-played-timing.ghost --notes'
+stdout = '"key":60,"velocity":80,"startOffset":120\}.*"key":62,"velocity":80,"playedLength":480\}.*"key":64,"velocity":80,"startOffset":-60,"playedLength":240\}.*"key":65,"velocity":80\}'
+
+[[case]]
+name = 'sequence_timing_notes_text'
+run = 'sequence {out}/cli-played-timing.ghost --notes'
+stdout = 'key  60 velocity  80 \(start \+120\).*key  62 velocity  80 \(len 480\).*key  64 velocity  80 \(start -60 len 240\).*key  65 velocity  80[\r\n]'
+
+[[case]]
+name = 'edit_timing_rejects_out_of_range'
+run = 'edit "add-track piano" "append-measures 1" "caret 0 0 0" "pitch C4" "timing length 61441"'
+exit = 2
+stderr = 'timing length: must be 1 to 61440, not 61441'

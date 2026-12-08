@@ -1918,29 +1918,12 @@ Entry shiftNoteString(const Song& song, const Caret& at, int deltaString) {
     return makeResultEntry(ws, movedCaret, "Move note to another string");
 }
 
-Entry setRollNoteVelocity(const Song& song, const RollNoteRef& ref, NoteVelocity velocity) {
-    checkTrackStaffMeasureVoice(song, ref.track, ref.staff, ref.measure, ref.voice);
-    if (!velocity.isValid()) {
-        throw std::invalid_argument("setRollNoteVelocity: velocity out of range");
-    }
+namespace {
 
-    const Track& track = song.track(ref.track);
-    const Staff& staff = track.staff(ref.staff);
+RollNoteRef findRollChainHead(const Song& song, const RollNoteRef& ref) {
+    const Staff& staff = song.track(ref.track).staff(ref.staff);
     const Voice& startVoice = staff.measure(ref.measure).voices[ref.voice];
-    Caret baseCaret{.track = ref.track,
-                    .staff = ref.staff,
-                    .measure = ref.measure,
-                    .voice = ref.voice,
-                    .beat = ref.beat,
-                    .string = 1};
-    if (ref.beat >= startVoice.beats.size() ||
-        ref.note >= startVoice.beats[ref.beat].notes.size()) {
-        return refuseEntry(baseCaret, Refusal::NothingAtCaret);
-    }
-
     const Note& targetNote = startVoice.beats[ref.beat].notes[ref.note];
-    baseCaret.string = noteCaretString(track, staff, targetNote);
-
     const int midi = targetNote.pitch.midiNumber();
     StringChoice string;
     if (targetNote.position) {
@@ -1988,17 +1971,41 @@ Entry setRollNoteVelocity(const Song& song, const RollNoteRef& ref, NoteVelocity
         headRef.beat = pb;
         headRef.note = *matched;
     }
+    return headRef;
+}
 
+template <typename Differs, typename Apply>
+Entry editRollChain(const Song& song, const RollNoteRef& ref, std::string_view commandName,
+                    Differs differs, Apply apply) {
+    const Track& track = song.track(ref.track);
+    const Staff& staff = track.staff(ref.staff);
+    const Voice& startVoice = staff.measure(ref.measure).voices[ref.voice];
+    Caret baseCaret{.track = ref.track,
+                    .staff = ref.staff,
+                    .measure = ref.measure,
+                    .voice = ref.voice,
+                    .beat = ref.beat,
+                    .string = 1};
+    if (ref.beat >= startVoice.beats.size() ||
+        ref.note >= startVoice.beats[ref.beat].notes.size()) {
+        return refuseEntry(baseCaret, Refusal::NothingAtCaret);
+    }
+
+    const Note& targetNote = startVoice.beats[ref.beat].notes[ref.note];
+    baseCaret.string = noteCaretString(track, staff, targetNote);
+
+    const RollNoteRef headRef = findRollChainHead(song, ref);
     const std::vector<ChainNote> chain = collectForwardChain(song, headRef);
     if (chain.empty()) {
         return refuseEntry(baseCaret, Refusal::NothingAtCaret);
     }
 
     bool anyChanged = false;
-    for (const ChainNote& item : chain) {
+    for (std::size_t idx = 0; idx < chain.size(); ++idx) {
+        const ChainNote& item = chain[idx];
         const Note& note =
             staff.measure(item.measure).voices[ref.voice].beats[item.beat].notes[item.note];
-        if (note.effects.velocity != velocity) {
+        if (differs(note, idx == 0)) {
             anyChanged = true;
             break;
         }
@@ -2008,18 +2015,44 @@ Entry setRollNoteVelocity(const Song& song, const RollNoteRef& ref, NoteVelocity
     }
 
     MeasureWorkspace ws(song, ref.track, ref.staff);
-    for (const ChainNote& item : chain) {
+    for (std::size_t idx = 0; idx < chain.size(); ++idx) {
+        const ChainNote& item = chain[idx];
         const Note& orig =
             staff.measure(item.measure).voices[ref.voice].beats[item.beat].notes[item.note];
-        if (orig.effects.velocity != velocity) {
-            ws.edit(item.measure)
-                .voices[ref.voice]
-                .beats[item.beat]
-                .notes[item.note]
-                .effects.velocity = velocity;
+        if (differs(orig, idx == 0)) {
+            apply(ws.edit(item.measure).voices[ref.voice].beats[item.beat].notes[item.note],
+                  idx == 0);
         }
     }
-    return makeResultEntry(ws, baseCaret, "Change note velocity");
+    return makeResultEntry(ws, baseCaret, commandName);
+}
+
+} // namespace
+
+Entry setRollNoteVelocity(const Song& song, const RollNoteRef& ref, NoteVelocity velocity) {
+    checkTrackStaffMeasureVoice(song, ref.track, ref.staff, ref.measure, ref.voice);
+    if (!velocity.isValid()) {
+        throw std::invalid_argument("setRollNoteVelocity: velocity out of range");
+    }
+    return editRollChain(
+        song, ref, "Change note velocity",
+        [velocity](const Note& note, bool) { return note.effects.velocity != velocity; },
+        [velocity](Note& note, bool) { note.effects.velocity = velocity; });
+}
+
+Entry setRollNoteTiming(const Song& song, const RollNoteRef& ref, NoteTiming timing) {
+    checkTrackStaffMeasureVoice(song, ref.track, ref.staff, ref.measure, ref.voice);
+    if (!timing.isValid()) {
+        throw std::invalid_argument("setRollNoteTiming: timing out of range");
+    }
+    return editRollChain(
+        song, ref, "Change note timing",
+        [timing](const Note& note, bool isAttack) {
+            return note.effects.timing != (isAttack ? timing : NoteTiming{});
+        },
+        [timing](Note& note, bool isAttack) {
+            note.effects.timing = isAttack ? timing : NoteTiming{};
+        });
 }
 
 } // namespace ghostnote::core

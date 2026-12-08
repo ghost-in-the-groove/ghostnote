@@ -22,6 +22,10 @@ FetchContent_Declare(juce
   DOWNLOAD_NAME juce-9.0.6.tar.gz
   SYSTEM
   EXCLUDE_FROM_ALL)
+# JUCE asks for CMake 3.22, which leaves MSVC's debug information to it: it adds
+# /Zi to its targets, against the format the project chooses (/Z7 for a compiler
+# cache, which a shared .pdb defeats). The newer policy lets the project choose.
+set(CMAKE_POLICY_DEFAULT_CMP0141 NEW)
 FetchContent_MakeAvailable(juce)
 
 # Bravura (SMuFL music font, SIL OFL 1.1, ADR-0011): three files of a tagged

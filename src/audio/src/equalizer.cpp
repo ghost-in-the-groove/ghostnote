@@ -69,7 +69,7 @@ struct Svf {
 
     // One frame through the trapezoidal state-variable filter.
     float tick(float in, const Taps& t) noexcept {
-        const double v0 = in;
+        const auto v0 = static_cast<double>(in);
         const double v3 = v0 - low;
         const double out = (t.o0 * v0) + (t.o1 * band) + (t.o2 * low);
         const double nextBand = (t.s1 * band) + (t.s2 * v3);

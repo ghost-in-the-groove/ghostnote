@@ -188,15 +188,6 @@ std::string describe(const EqBand& band, double rate) {
                        rate);
 }
 
-// Every band below at `rate`: each within `tolerance` dB of its prototype.
-void checkFits(std::span<const EqBand> bands, double rate, double tolerance) {
-    for (const EqBand& band : bands) {
-        const Fit found = fit(band, rate);
-        INFO(describe(band, rate) << ": " << found.worst << " dB off at " << found.at << " Hz");
-        CHECK(found.worst <= tolerance);
-    }
-}
-
 std::vector<EqBand> bells() {
     std::vector<EqBand> out;
     for (const double f : {30.0, 200.0, 1000.0, 5000.0, 10000.0, 16000.0, 20000.0}) {

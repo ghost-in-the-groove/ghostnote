@@ -5,6 +5,8 @@ execute_process(
   COMMAND_ERROR_IS_FATAL ANY)
 file(READ "${manifest}" contents)
 file(REMOVE "${manifest}")
-if(NOT contents MATCHES "<([A-Za-z0-9_]+:)?heapType>SegmentHeap</([A-Za-z0-9_]+:)?heapType>")
-  message(FATAL_ERROR "The desktop executable does not request the Windows segment heap.")
+# mt may put the Windows Settings namespace on the heapType element itself.
+set(heap_element "<([A-Za-z0-9_.-]+:)?heapType([ \t\r\n]+[^>]*)?>[ \t\r\n]*SegmentHeap[ \t\r\n]*</([A-Za-z0-9_.-]+:)?heapType>")
+if(NOT contents MATCHES "${heap_element}")
+  message(FATAL_ERROR "The desktop executable does not request the Windows segment heap.\n${contents}")
 endif()

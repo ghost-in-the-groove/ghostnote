@@ -862,7 +862,7 @@ limits.
   - [ ] The selection's played starts and velocities made more human, by an
         amount, as one undo step; given back to their notation by the command
         that already does it
-  - [ ] The selection's velocities scaled, offset or drawn as a line in the
+  - [x] The selection's velocities scaled, offset or drawn as a line in the
         dynamics lane
 
 ## Milestone 6 - Practice tools
@@ -1154,6 +1154,25 @@ limits.
             `validation.cpp` and `performance.cpp` (resolving the current
             `MeasureRepeat` tie divergence) and share tuning-aware repeat
             expansion between `entry` and MusicXML export (candidate 35)
+    - [ ] The sixth pass of the architecture review, on the readers' finish,
+          the formats, publishing files, workers' failures, edit names and
+          sound banks (2026-12-08, candidates 38 to 45 of
+          `docs/architecture-review.md`): 38 done; 39 to 45 tied to the work
+          that touches their code
+      - [x] Every reader ends in one finish: the song held to the invariants
+            once, what parsing throws named after its format by one rule, no
+            reader naming the path (candidate 38, ADR-0360)
+      - [ ] The formats' extensions, names and readers declared once, with one
+            rule for text that is not UTF-8 in the readers' finish (candidates
+            39 and 44)
+      - [ ] One recipe to publish whole files for io, the recovery copy and the
+            PDF, with the saving and recovery work (candidate 40)
+      - [ ] A worker job's failure told one way for each kind of job, after
+            #504 and the dynamics lane (candidate 41)
+      - [ ] Edit names declared in core, each with a translation a test
+            requires, after the translations in progress (candidate 42)
+      - [ ] The chain of sound banks stacked by one rule for the CLI and the
+            app, when their loading is next changed (candidate 43)
     - [x] Guitar Pro files opened with nothing lost: every symbol and datum a
           `.gp3` to `.gp` file holds compared with what Ghostnote holds after
           import (`ghostnote-cli import --json`), over the self-made corpus and a

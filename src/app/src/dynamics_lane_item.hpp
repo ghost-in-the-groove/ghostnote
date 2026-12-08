@@ -73,6 +73,9 @@ public:
     [[nodiscard]] static int paints();
 
     [[nodiscard]] const DynamicsLaneGeometry& geometry() const noexcept { return geometry_; }
+    [[nodiscard]] const std::optional<VelocityLineDraft>& lineDraft() const noexcept {
+        return lineDraft_;
+    }
 
     void paint(QPainter* painter) override;
 
@@ -122,6 +125,7 @@ private:
     [[nodiscard]] int currentTrack() const noexcept;
     [[nodiscard]] double stalkTop() const noexcept;
     [[nodiscard]] double stalkBottom() const noexcept;
+    [[nodiscard]] bool hasSelectionFilter() const noexcept;
     [[nodiscard]] bool dragTargetMatches(const VelocityStalk& stalk) const noexcept;
 
     void invalidateGeometry();
@@ -157,9 +161,11 @@ private:
     std::optional<std::size_t> hoveredWedge_{};
 
     std::optional<VelocityStalk> pressedStalk_{};
+    std::optional<VelocityLineDraft> lineDraft_{};
     QPointF dragStartPos_{};
     bool dragMoved_ = false;
     bool dragSelectionUpdatedOnPress_ = false;
+    bool shiftPressedOnPress_ = false;
     bool dragging_ = false;
     std::optional<int> dragVelocity_{};
 

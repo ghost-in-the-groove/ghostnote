@@ -124,6 +124,15 @@ private:
 using SinkMaker = std::function<std::expected<std::unique_ptr<AudioSink>, std::string>(
     const std::filesystem::path& path, std::uint64_t frames)>;
 
+/// What exportAudio() did.
+struct ExportReport {
+    bool whole = false; ///< every file written; false when it was stopped
+    /// The mix as written, after any gain: the one file's when the mix is
+    /// written, or, beside stems normalised, the mix rendered only to be
+    /// measured. None for stems not normalised, which no mix is rendered for.
+    std::optional<RenderedAudio> mix{};
+};
+
 /// Renders `song` as `sequence` plays it into each of `files`, as `options`
 /// say (each stem its track alone), normalised as `normalisation` says, a
 /// block at a time, through sinks `makeSink` opens. Each file is written
@@ -134,9 +143,10 @@ using SinkMaker = std::function<std::expected<std::unique_ptr<AudioSink>, std::s
 /// measured alongside them, so that they keep their balance. Several files
 /// render side by side, each its own track on one thread, as many at once as
 /// there are cores (RenderOptions::threads, ADR-0253): `makeSink` is called
-/// for one file at a time, from any of those threads. True when written,
-/// false when stopped, an error when a file could not be.
-[[nodiscard]] std::expected<bool, std::string>
+/// for one file at a time, from any of those threads. The report, whole
+/// when every file was written, not when stopped; an error when a file could
+/// not be.
+[[nodiscard]] std::expected<ExportReport, std::string>
 exportAudio(const core::Song& song, const Sequence& sequence, const RenderOptions& options,
             const Normalisation& normalisation, std::span<ExportFile> files,
             const SinkMaker& makeSink, ExportProgress& progress);

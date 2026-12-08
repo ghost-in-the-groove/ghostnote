@@ -13,11 +13,10 @@
 
 #include <expected>
 #include <filesystem>
-#include <functional>
 #include <new>
 #include <stdexcept>
 #include <string>
-#include <utility>
+#include <string_view>
 #include <vector>
 
 namespace core = ghostnote::core;
@@ -35,24 +34,55 @@ ImportResult aSong() {
     return result;
 }
 
+// Throws the standard exception `name` names, saying "a bad value".
+[[noreturn]] void raise(std::string_view name) {
+    if (name == "invalid_argument") {
+        throw std::invalid_argument("a bad value");
+    }
+    if (name == "out_of_range") {
+        throw std::out_of_range("a bad value");
+    }
+    if (name == "overflow_error") {
+        throw std::overflow_error("a bad value");
+    }
+    if (name == "length_error") {
+        throw std::length_error("a bad value");
+    }
+    if (name == "domain_error") {
+        throw std::domain_error("a bad value");
+    }
+    throw std::runtime_error("a bad value");
+}
+
+// Opens `file` through the reader `reader` names.
+std::expected<ImportResult, FormatError> openWith(std::string_view reader,
+                                                  const std::filesystem::path& file) {
+    if (reader == "native") {
+        return io::openNative(file);
+    }
+    if (reader == "MusicXML") {
+        return io::importMusicXmlFile(file);
+    }
+    if (reader == "MIDI") {
+        return io::importMidiFile(file);
+    }
+    if (reader == "Guitar Pro") {
+        return io::importGuitarProFile(file);
+    }
+    if (reader == "text tablature") {
+        return io::importTextTabFile(file);
+    }
+    return io::openFile(file);
+}
+
 } // namespace
 
 TEST_CASE("Import finish: what a reader throws is an error named after its format",
           "[io][finish]") {
-    const std::vector<std::pair<std::string, std::function<void()>>> throws{
-        {"invalid_argument", [] { throw std::invalid_argument("a bad value"); }},
-        {"out_of_range", [] { throw std::out_of_range("a bad value"); }},
-        {"overflow_error", [] { throw std::overflow_error("a bad value"); }},
-        {"length_error", [] { throw std::length_error("a bad value"); }},
-        {"domain_error", [] { throw std::domain_error("a bad value"); }},
-        {"runtime_error", [] { throw std::runtime_error("a bad value"); }},
-    };
-    for (const auto& [name, raise] : throws) {
+    for (const std::string_view name : {"invalid_argument", "out_of_range", "overflow_error",
+                                        "length_error", "domain_error", "runtime_error"}) {
         INFO(name);
-        const auto read = finishImport("Some format", [&]() -> ImportResult {
-            raise();
-            return aSong();
-        });
+        const auto read = finishImport("Some format", [name]() -> ImportResult { raise(name); });
         REQUIRE_FALSE(read.has_value());
         CHECK(read.error().message == "Some format: a bad value");
     }
@@ -101,21 +131,21 @@ TEST_CASE("Import finish: every reader says the same of a file it cannot open", 
     // A folder that is not there, and a name with letters outside any code
     // page: the reader must neither mangle it nor name it.
     const std::filesystem::path folder = ghostnote::testing::temporaryPath("no-such-folder");
-    const auto missing = [&folder](const char8_t* name) {
-        return folder / std::u8string(name);
+    struct Missing {
+        std::string_view reader;
+        std::u8string_view name;
     };
-    using Read = std::function<std::expected<ImportResult, FormatError>()>;
-    const std::vector<std::pair<std::string, Read>> readers{
-        {"native", [&] { return io::openNative(missing(u8"canción-ギター.ghost")); }},
-        {"MusicXML", [&] { return io::importMusicXmlFile(missing(u8"canción-ギター.musicxml")); }},
-        {"MIDI", [&] { return io::importMidiFile(missing(u8"canción-ギター.mid")); }},
-        {"Guitar Pro", [&] { return io::importGuitarProFile(missing(u8"canción-ギター.gp5")); }},
-        {"text tablature", [&] { return io::importTextTabFile(missing(u8"canción-ギター.txt")); }},
-        {"any by its extension", [&] { return io::openFile(missing(u8"canción-ギター.gp")); }},
+    const std::vector<Missing> files{
+        {.reader = "native", .name = u8"canción-ギター.ghost"},
+        {.reader = "MusicXML", .name = u8"canción-ギター.musicxml"},
+        {.reader = "MIDI", .name = u8"canción-ギター.mid"},
+        {.reader = "Guitar Pro", .name = u8"canción-ギター.gp5"},
+        {.reader = "text tablature", .name = u8"canción-ギター.txt"},
+        {.reader = "any by its extension", .name = u8"canción-ギター.gp"},
     };
-    for (const auto& [name, read] : readers) {
-        INFO(name);
-        const auto opened = read();
+    for (const auto& [reader, name] : files) {
+        INFO(reader);
+        const auto opened = openWith(reader, folder / name);
         REQUIRE_FALSE(opened.has_value());
         CHECK(opened.error().message == "cannot open the file");
     }

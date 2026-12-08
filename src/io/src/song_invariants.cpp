@@ -590,12 +590,26 @@ void checkLoops(Context& ctx, const Song& song) {
     ctx.scope = {};
 }
 
-// A chain of effects as a song may hold it (ADR-0340).
-void checkChain(const Context& ctx, std::span<const Effect> chain) {
+// A chain of effects as a song may hold it (ADR-0340), its effects' changes
+// in the song's measures (ADR-0342).
+void checkChain(const Context& ctx, std::span<const Effect> chain, const Song& song) {
     try {
         checkEffects(chain);
     } catch (const std::invalid_argument& error) {
         failMsg(ctx, error.what());
+    }
+    for (const Effect& effect : chain) {
+        for (const EffectChange& change : effect.changes) {
+            if (change.measure >= song.measureCount()) {
+                failMsg(ctx, "has an effect change past the last measure");
+            }
+            const Fraction length =
+                song.measureHeader(change.measure).timeSignature.measureLength();
+            if (change.offset < Fraction(0) || change.offset >= length ||
+                change.offset.denominator() > kMaxOffsetDenominator) {
+                failOffset(ctx, change.offset, length);
+            }
+        }
     }
 }
 
@@ -630,7 +644,7 @@ void checkTracks(Context& ctx, const Song& song) {
             failTrackHeader(ctx, track);
         }
         checkMixChanges(ctx, track, song);
-        checkChain(ctx, track.effects());
+        checkChain(ctx, track.effects(), song);
         try {
             checkSends(track.sends());
         } catch (const std::invalid_argument& error) {
@@ -739,7 +753,7 @@ void validateImportedSong(const core::Song& song, std::string_view format) {
     checkLoops(ctx, song);
     for (const Bus bus : enumValues<Bus>()) {
         ctx.scope = nameOf(bus);
-        checkChain(ctx, song.effects(ChainPlace::ofBus(bus)));
+        checkChain(ctx, song.effects(ChainPlace::ofBus(bus)), song);
     }
     ctx.scope = {};
     checkHeaders(ctx, song);

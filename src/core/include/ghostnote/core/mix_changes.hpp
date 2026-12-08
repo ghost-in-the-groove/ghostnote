@@ -6,12 +6,14 @@
 #pragma once
 
 #include <ghostnote/core/fraction.hpp>
+#include <ghostnote/core/placed_changes.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include <algorithm>
 #include <cstddef>
 #include <ranges>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace ghostnote::core {
@@ -38,8 +40,7 @@ namespace ghostnote::core {
 /// order: a part of the list, nothing copied.
 [[nodiscard]] inline std::span<const MixChange> changesIn(std::span<const MixChange> changes,
                                                           std::size_t measure) noexcept {
-    const auto [first, last] = std::ranges::equal_range(changes, measure, {}, &MixChange::measure);
-    return {first, last};
+    return placedIn(changes, measure);
 }
 [[nodiscard]] inline std::span<const MixChange> changesIn(const Track& track,
                                                           std::size_t measure) noexcept {
@@ -75,14 +76,8 @@ namespace ghostnote::core {
 /// play, then of place (ADR-0191).
 template <class Visit>
 void forEachPlayed(const Track& track, std::span<const std::size_t> order, Visit&& visit) {
-    if (track.mixChanges().empty()) {
-        return;
-    }
-    for (std::size_t k = 0; k < order.size(); ++k) {
-        for (const MixChange& change : changesIn(track, order[k])) {
-            visit(k, change);
-        }
-    }
+    forEachPlayedChange(std::span<const MixChange>(track.mixChanges()), order,
+                        std::forward<Visit>(visit));
 }
 
 /// Whether two versions of a track's changes hold the same sound changes

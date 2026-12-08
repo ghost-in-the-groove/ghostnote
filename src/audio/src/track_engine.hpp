@@ -50,6 +50,28 @@ private:
     int first_ = 0;
 };
 
+/// Where frames of a block are in the song: `count` frames from `at` in the
+/// block, the song's from `frame` on, or all `held` at `frame` (counting in,
+/// paused, past the end).
+struct SongPiece {
+    std::size_t at = 0;
+    std::size_t count = 0;
+    std::int64_t frame = 0;
+    bool held = false;
+};
+
+/// The pieces of a block of `count` frames from the song's `frame`, those at
+/// or after `holdAt` held there: one or two, written to `pieces`. Returns how
+/// many.
+[[nodiscard]] std::size_t piecesOf(std::int64_t frame, std::size_t count, std::int64_t holdAt,
+                                   std::span<SongPiece, 2> pieces) noexcept;
+
+/// Runs `chain` over `left` and `right` (empty for mono): as the song's
+/// frames `pieces` say when its effects change during the song (ADR-0342),
+/// at once otherwise.
+void runChain(EffectChain& chain, std::span<float> left, std::span<float> right,
+              std::span<const SongPiece> pieces) noexcept;
+
 /// One track as playback and the offline render play it.
 struct EngineTrack {
     /// Its place in the song, which its mix and its stem have, also after
@@ -128,9 +150,10 @@ struct EngineTrack {
     void run(std::size_t at, std::size_t count) noexcept;
 
     /// Runs its effects over the first `count` frames of its buffers, as
-    /// they go to its fader (ADR-0340).
-    void runEffects(std::size_t count) noexcept {
-        chain.process(slice(buffer, 0, count), slice(right, 0, count));
+    /// they go to its fader (ADR-0340), where `pieces` say they are in the
+    /// song (ADR-0342).
+    void runEffects(std::size_t count, std::span<const SongPiece> pieces) noexcept {
+        runChain(chain, slice(buffer, 0, count), slice(right, 0, count), pieces);
     }
 
     /// Whether its sound or its effects still sound.
@@ -204,10 +227,10 @@ void master(std::span<float> left, std::span<float> right) noexcept;
 class Buses {
 public:
     Buses() = default;
-    /// The buses and master chain of `song` at `rate`, each bus used with
-    /// frames for blocks of `frames` (none: fit() makes them). Not real-time
-    /// safe.
-    Buses(const core::Song& song, double rate, std::size_t frames);
+    /// The buses and master chain of `song` at `rate`, their effects changing
+    /// as `sequence` plays them (ADR-0342), each bus used with frames for
+    /// blocks of `frames` (none: fit() makes them). Not real-time safe.
+    Buses(const core::Song& song, const Sequence& sequence, double rate, std::size_t frames);
 
     /// Whether `bus` (the reverb's or the delay's) holds frames.
     [[nodiscard]] bool used(core::Bus bus) const noexcept;
@@ -226,10 +249,12 @@ public:
     /// tracks send to it: silenced at the first call of a block.
     [[nodiscard]] Frames feed(core::Bus bus, std::size_t n) noexcept;
 
-    /// Ends the mix of a block of `left` and `right`: runs each bus's chain
-    /// over what was sent to it and adds what comes back, at unity; then,
-    /// with `masterChain`, runs the master's chain over the whole.
-    void finish(std::span<float> left, std::span<float> right, bool masterChain = true) noexcept;
+    /// Ends the mix of a block of `left` and `right`, where `pieces` say it is
+    /// in the song: runs each bus's chain over what was sent to it and adds
+    /// what comes back, at unity; then, with `masterChain`, runs the master's
+    /// chain over the whole.
+    void finish(std::span<float> left, std::span<float> right, std::span<const SongPiece> pieces,
+                bool masterChain = true) noexcept;
 
     /// Whether a chain of theirs still sounds.
     [[nodiscard]] bool ringing() const noexcept;

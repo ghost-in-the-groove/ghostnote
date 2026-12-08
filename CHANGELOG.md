@@ -85,6 +85,10 @@ writes songs.
   octave and notches, whose curves keep to their analog shapes up to the top
   of the spectrum instead of narrowing there, moved while playing without
   clicks or zipper noise, with no latency.
+- Every parameter of an effect can change during the song, at once or
+  gradually, as a track's volume and pan do: so far from `ghostnote-cli`
+  and in saved songs. Playback and exports hear the changes alike, sample
+  for sample.
 - A metronome with count-in, an A-B loop, speeds from 25 to 200 %, and a tuner
   that listens to the microphone.
 - `ghostnote-cli render-audio` exports a song as audio: WAV of 16 or 24 bits,

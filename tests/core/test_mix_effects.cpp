@@ -4,6 +4,7 @@
 // chain, each one undo step.
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/document.hpp>
+#include <ghostnote/core/fraction.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/song.hpp>
@@ -14,6 +15,7 @@
 #include <cstddef>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
@@ -24,6 +26,7 @@ using ghostnote::core::approximateBytes;
 using ghostnote::core::Bus;
 using ghostnote::core::bypassEffect;
 using ghostnote::core::ChainPlace;
+using ghostnote::core::changeEffect;
 using ghostnote::core::changesSound;
 using ghostnote::core::changeTrackSends;
 using ghostnote::core::checkEffects;
@@ -360,4 +363,195 @@ TEST_CASE("mix effects: a track's chain and sends go with it", "[core][effects]"
     song.removeMeasures(1, 2);
     CHECK(song.effects(ChainPlace::ofBus(Bus::Delay)).size() == 1);
     CHECK(song.track(0).effects().size() == 1);
+}
+
+namespace {
+
+using ghostnote::core::EffectChange;
+using ghostnote::core::EqParameter;
+using ghostnote::core::Fraction;
+
+EffectChange gainAt(std::size_t measure, Fraction offset, double value, bool gradual = false) {
+    return {.measure = measure,
+            .offset = offset,
+            .parameter = UtilityParameter::kGain,
+            .value = value,
+            .gradual = gradual};
+}
+
+} // namespace
+
+TEST_CASE("mix effects: an effect's changes are checked like its values", "[core][effects]") {
+    Effect effect = utility(-6.0);
+    effect.changes = {gainAt(0, Fraction{}, -3.0), gainAt(1, Fraction(1, 2), 6.0, true)};
+    CHECK_NOTHROW(checkEffects(std::vector<Effect>{effect}));
+    // An effect with changes changes the sound even at its defaults...
+    Effect atDefaults = Effect::of(EffectKind::Utility);
+    CHECK_FALSE(changesSound(atDefaults));
+    atDefaults.changes = {gainAt(1, Fraction{}, 0.0)};
+    CHECK(changesSound(atDefaults));
+    // ...but not bypassed.
+    atDefaults.bypassed = true;
+    CHECK_FALSE(changesSound(atDefaults));
+
+    const auto with = [&effect](std::vector<EffectChange> changes) {
+        Effect changed = effect;
+        changed.changes = std::move(changes);
+        return std::vector<Effect>{changed};
+    };
+    // A parameter the kind lacks.
+    CHECK_THROWS_AS(checkEffects(with({{.measure = 0, .parameter = 4, .value = 0.0}})),
+                    std::invalid_argument);
+    // A value out of the parameter's range.
+    CHECK_THROWS_AS(checkEffects(with({gainAt(0, Fraction{}, 30.0)})), std::invalid_argument);
+    // A switch moving gradually.
+    CHECK_THROWS_AS(
+        checkEffects(with(
+            {{.measure = 0, .parameter = UtilityParameter::kMono, .value = 1.0, .gradual = true}})),
+        std::invalid_argument);
+    // Two at one place, or out of order.
+    CHECK_THROWS_AS(checkEffects(with({gainAt(0, Fraction{}, 1.0), gainAt(0, Fraction{}, 2.0)})),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(checkEffects(with({gainAt(1, Fraction{}, 1.0), gainAt(0, Fraction{}, 2.0)})),
+                    std::invalid_argument);
+    // Two parameters at one place are fine.
+    CHECK_NOTHROW(
+        checkEffects(with({gainAt(0, Fraction{}, 1.0),
+                           {.measure = 0, .parameter = UtilityParameter::kPhase, .value = 1.0}})));
+
+    // A song refuses a change outside its measures, and counts the bytes.
+    Song song = twoTracks();
+    const ChainPlace guitar = ChainPlace::ofTrack(0);
+    const std::size_t before = approximateBytes(song.track(0));
+    song.setEffects(guitar, {effect});
+    CHECK(approximateBytes(song.track(0)) >= before + (2 * sizeof(EffectChange)));
+    const Song kept = song;
+    CHECK_THROWS(song.setEffects(guitar, with({gainAt(2, Fraction{}, 1.0)})));
+    CHECK_THROWS(song.setEffects(guitar, with({gainAt(1, Fraction(1, 1), 1.0)})));
+    CHECK(song == kept);
+}
+
+TEST_CASE("mix effects: a change set, replaced and taken away, each one undo step",
+          "[core][effects]") {
+    Song start = twoTracks();
+    start.setEffects(ChainPlace::ofTrack(0), {utility(-6.0), Effect::of(EffectKind::Equalizer)});
+    Document doc(start);
+    const ChainPlace guitar = ChainPlace::ofTrack(0);
+    const std::size_t bandGain = EqParameter::of(0, EqParameter::kGain);
+
+    auto set = changeEffect(doc.song(), guitar, 1, bandGain, 1, Fraction(1, 4), 6.0, true);
+    REQUIRE(set != nullptr);
+    CHECK(set->name() == "Change effect changes");
+    CHECK(set->changes().sound);
+    CHECK_FALSE(set->changes().notation);
+    doc.execute(std::move(set));
+    doc.execute(changeEffect(doc.song(), guitar, 1, bandGain, 0, Fraction{}, -3.0));
+    doc.execute(changeEffect(doc.song(), guitar, 0, UtilityParameter::kPhase, 1, Fraction{}, 1.0));
+    {
+        const auto& eq = doc.song().track(0).effects()[1];
+        REQUIRE(eq.changes.size() == 2);
+        // In order of place, whatever the order they were made in.
+        CHECK(eq.changes[0] == EffectChange{.measure = 0, .parameter = bandGain, .value = -3.0});
+        CHECK(eq.changes[1] == EffectChange{.measure = 1,
+                                            .offset = Fraction(1, 4),
+                                            .parameter = bandGain,
+                                            .value = 6.0,
+                                            .gradual = true});
+    }
+    // The same change again is none; another value replaces it.
+    CHECK(changeEffect(doc.song(), guitar, 1, bandGain, 0, Fraction{}, -3.0) == nullptr);
+    doc.execute(changeEffect(doc.song(), guitar, 1, bandGain, 0, Fraction{}, 3.0));
+    CHECK(doc.song().track(0).effects()[1].changes[0].value == 3.0);
+    // No value takes it away; taking away one that is not there is none.
+    doc.execute(changeEffect(doc.song(), guitar, 1, bandGain, 0, Fraction{}, std::nullopt));
+    CHECK(doc.song().track(0).effects()[1].changes.size() == 1);
+    CHECK(changeEffect(doc.song(), guitar, 1, bandGain, 0, Fraction{}, std::nullopt) == nullptr);
+
+    // The changes go with their effect when it moves, and when it goes.
+    doc.execute(moveEffect(doc.song(), guitar, 1, 0));
+    CHECK(doc.song().track(0).effects()[0].changes.size() == 1);
+    CHECK(doc.song().track(0).effects()[1].changes.size() == 1);
+    doc.execute(removeEffect(doc.song(), guitar, 0));
+    REQUIRE(doc.song().track(0).effects().size() == 1);
+    CHECK(doc.song().track(0).effects()[0].changes.front().parameter == UtilityParameter::kPhase);
+
+    CHECK(doc.undoCount() == 7);
+    while (doc.canUndo()) {
+        doc.undo();
+    }
+    CHECK(doc.song() == start);
+    while (doc.canRedo()) {
+        doc.redo();
+    }
+    CHECK(doc.song().track(0).effects().size() == 1);
+
+    // What is refused.
+    const Song& song = doc.song();
+    CHECK_THROWS_AS(changeEffect(song, guitar, 1, 0, 0, Fraction{}, 0.0), std::out_of_range);
+    CHECK_THROWS_AS(changeEffect(song, guitar, 0, 4, 0, Fraction{}, 0.0), std::out_of_range);
+    CHECK_THROWS_AS(changeEffect(song, guitar, 0, UtilityParameter::kGain, 2, Fraction{}, 0.0),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(changeEffect(song, guitar, 0, UtilityParameter::kGain, 1, Fraction(1, 1), 0.0),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(changeEffect(song, guitar, 0, UtilityParameter::kGain, 1, Fraction(-1, 4), 0.0),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(changeEffect(song, guitar, 0, UtilityParameter::kGain, 0, Fraction{}, 99.0),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(
+        changeEffect(song, guitar, 0, UtilityParameter::kPhase, 0, Fraction{}, 0.0, true),
+        std::invalid_argument);
+}
+
+TEST_CASE("mix effects: changes move with their measures, and come back on undo",
+          "[core][effects]") {
+    Song start = twoTracks();
+    start.appendMeasures(2);
+    Effect onTrack = utility(0.0);
+    onTrack.changes = {gainAt(0, Fraction{}, -1.0), gainAt(2, Fraction(1, 2), -2.0),
+                       gainAt(3, Fraction{}, -3.0)};
+    Effect onBus = utility(0.0);
+    onBus.changes = {gainAt(1, Fraction{}, 4.0)};
+    start.setEffects(ChainPlace::ofTrack(1), {onTrack});
+    start.setEffects(ChainPlace::ofBus(Bus::Reverb), {onBus});
+    Document doc(start);
+    const auto measuresOf = [&doc](ChainPlace place) {
+        std::vector<std::size_t> measures;
+        for (const EffectChange& change : doc.song().effects(place).front().changes) {
+            measures.push_back(change.measure);
+        }
+        return measures;
+    };
+
+    doc.execute(ghostnote::core::insertMeasures(doc.song(), 1, 2));
+    CHECK(measuresOf(ChainPlace::ofTrack(1)) == std::vector<std::size_t>{0, 4, 5});
+    CHECK(measuresOf(ChainPlace::ofBus(Bus::Reverb)) == std::vector<std::size_t>{3});
+    // Those in removed measures go with them; later ones move up.
+    doc.execute(ghostnote::core::removeMeasures(doc.song(), 3, 2));
+    CHECK(measuresOf(ChainPlace::ofTrack(1)) == std::vector<std::size_t>{0, 3});
+    CHECK(doc.song().effects(ChainPlace::ofBus(Bus::Reverb)).front().changes.empty());
+    CHECK(doc.song().effects(ChainPlace::ofTrack(1)).front().changes[1].value == -3.0);
+    doc.undo();
+    CHECK(measuresOf(ChainPlace::ofTrack(1)) == std::vector<std::size_t>{0, 4, 5});
+    CHECK(measuresOf(ChainPlace::ofBus(Bus::Reverb)) == std::vector<std::size_t>{3});
+    doc.undo();
+    CHECK(doc.song() == start);
+}
+
+TEST_CASE("mix effects: a shorter measure keeps its last change inside the song",
+          "[core][effects]") {
+    Song start = twoTracks();
+    Effect effect = utility(0.0);
+    // At 1/4 and 3/4 of measure 0, and 3/4 of the last measure.
+    effect.changes = {gainAt(0, Fraction(1, 4), -1.0), gainAt(0, Fraction(3, 4), -2.0),
+                      gainAt(1, Fraction(3, 4), -3.0)};
+    start.setEffects(ChainPlace::ofBus(Bus::Master), {effect});
+    Document doc(start);
+    doc.execute(ghostnote::core::changeTimeSignature(doc.song(), 0, {2, 4}));
+    // The one past measure 0's end starts measure 1; the last measure's goes.
+    const auto& changes = doc.song().effects(ChainPlace::ofBus(Bus::Master)).front().changes;
+    REQUIRE(changes.size() == 2);
+    CHECK(changes[0] == gainAt(0, Fraction(1, 4), -1.0));
+    CHECK(changes[1] == gainAt(1, Fraction{}, -2.0));
+    doc.undo();
+    CHECK(doc.song() == start);
 }

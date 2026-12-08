@@ -60,6 +60,7 @@ struct OfflineRenderer::TrackPlayer {
     float headroom = 1.0f;
     std::array<float, 2> sends{}; // its gains to the reverb and the delay (ADR-0340)
     std::int64_t releaseAt = -1;  // where every note is let go: the range's end, if any
+    std::int64_t heldAt = 0;      // where its effects' changes hold: where playback stops
     std::vector<LoggedEvent> dispatched{};
     std::size_t played = 0; // events dispatched
 
@@ -97,7 +98,11 @@ struct OfflineRenderer::TrackPlayer {
         engine.clear(count);
         // Paused at the range's end: what still sounds rings out from there.
         engine.play(from, 0, count, recorded, releaseAt);
-        engine.runEffects(count); // on its thread, with its sound
+        // On its thread, with its sound; held where playback pauses (the
+        // range's end) or stops (the song's), as its level is.
+        std::array<detail::SongPiece, 2> pieces{};
+        const std::size_t made = detail::piecesOf(from, count, heldAt, pieces);
+        engine.runEffects(count, std::span(pieces).first(made));
     }
 };
 
@@ -129,7 +134,7 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
                                const std::vector<int>& programs) -> std::shared_ptr<TrackSound> {
                                return detail::soundFor(*bank, instrument, programs, rate);
                            });
-    buses_ = std::make_unique<detail::Buses>(song, rate, 0);
+    buses_ = std::make_unique<detail::Buses>(song, sequence, rate, 0);
     players_.reserve(made.tracks.size());
     for (detail::EngineTrack& engine : made.tracks) {
         TrackPlayer& player = players_.emplace_back();
@@ -141,6 +146,7 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
         }
         player.headroom = made.headroom;
         player.releaseAt = stopAt;
+        player.heldAt = held_;
         engine.stop = stopAt < 0 ? engine.events.size() : detail::firstAt(engine.events, stopAt);
         // Started at the range's start as a player seeking there is: on the
         // program in force, with the events from there on (ADR-0210).
@@ -238,7 +244,9 @@ std::size_t OfflineRenderer::render(std::span<float> out) {
             }
         }
     });
-    buses_->finish(left, right, options_.master);
+    std::array<detail::SongPiece, 2> songPieces{};
+    const std::size_t songPieceCount = detail::piecesOf(position_, count, held_, songPieces);
+    buses_->finish(left, right, std::span(songPieces).first(songPieceCount), options_.master);
     if (!players_.empty() && players_.back().engine.metronome) {
         mixTrack(players_.back(), 0, count);
     }

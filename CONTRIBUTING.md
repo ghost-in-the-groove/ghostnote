@@ -17,6 +17,7 @@ Always go through the task runner (use `py` instead of `python` on Windows):
 |---|---|
 | `python scripts/ghostnote.py doctor` | Check the toolchain; run first if anything fails to configure |
 | `python scripts/ghostnote.py check` | **The gate.** Format check, architecture guard, the scripts' tests and version, build, the benchmarks built (not run), all tests |
+| `python scripts/ghostnote.py check --changed` | The gate with only the tests the branch's changes can reach, from where it left `origin/main` (all of them when it touches `src/core`, the build files or anything unknown). Enough before a push: CI runs the whole gate on three systems, and nothing merges without it |
 | `python scripts/ghostnote.py build` | Configure (first time) and build the `dev` preset |
 | `python scripts/ghostnote.py test -R audio` | Build, then run tests whose name matches a regex |
 | `python scripts/ghostnote.py test --preset sanitize` | Build and run every test but the app's with AddressSanitizer and UndefinedBehaviorSanitizer (GCC or Clang; CI's `sanitize` job, ADR-0105) |
@@ -101,5 +102,6 @@ Build output: `build/dev/` (executables in `build/dev/bin/`). Toolchain setup:
 
 ## Definition of done
 
-`python scripts/ghostnote.py check` passes, new behaviour has tests, docs touched by the
-change are updated (module README, `docs/architecture.md`, roadmap checkbox).
+`python scripts/ghostnote.py check` passes (in CI; `check --changed` before you
+push), new behaviour has tests, docs touched by the change are updated (module
+README, `docs/architecture.md`, roadmap checkbox).

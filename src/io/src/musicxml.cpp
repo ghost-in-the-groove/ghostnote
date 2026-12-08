@@ -23,6 +23,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <exception>
 #include <format>
 #include <functional>
@@ -725,8 +726,6 @@ struct Event {
     bool tab = false;
     bool chord = false;
     bool measureRest = false;
-    bool hasRelease = false;
-    std::int32_t releaseTicks = 0;
     std::string voice{};
     std::optional<Note> note{}; // nullopt: a rest
     BeatEffects beatEffects{};
@@ -1136,64 +1135,101 @@ struct NoteParts {
     bool palmMute = false;
     pugi::xml_node lyric{}; // the first; more may follow as siblings
     std::optional<std::int8_t> velocity{};
-    std::optional<double> attack{};
-    std::optional<double> release{};
+    const char* attack = nullptr;
+    const char* release = nullptr;
 };
 
 NoteParts scanNote(pugi::xml_node note) {
     NoteParts parts;
     for (const pugi::xml_attribute attr : note.attributes()) {
-        const std::string_view name = attr.name();
-        if (name == "dynamics") {
+        const char* n = attr.name();
+        if (n[0] == 'd' && n[1] == 'y' && std::strcmp(n, "dynamics") == 0) {
             parts.velocity = noteDynamicsVelocity(attr.value());
-        } else if (name == "attack") {
-            parts.attack = noteTimingDivisions(attr.value());
-        } else if (name == "release") {
-            parts.release = noteTimingDivisions(attr.value());
+        } else if (n[0] == 'a' && n[1] == 't' && std::strcmp(n, "attack") == 0) {
+            parts.attack = attr.value();
+        } else if (n[0] == 'r' && n[1] == 'e' && std::strcmp(n, "release") == 0) {
+            parts.release = attr.value();
         }
     }
     for (pugi::xml_node child : note.children()) {
-        const std::string_view name = child.name();
-        if (name == "pitch") {
-            parts.pitch = child;
-        } else if (name == "duration") {
-            parts.duration = child;
-        } else if (name == "voice") {
-            parts.voice = child;
-        } else if (name == "type") {
-            parts.type = child;
-        } else if (name == "staff") {
-            parts.staff = child;
-        } else if (name == "notations") {
-            if (!parts.notations) {
-                parts.notations = child;
+        const char* n = child.name();
+        switch (n[0]) {
+        case 'p':
+            if (std::strcmp(n, "pitch") == 0) {
+                parts.pitch = child;
+            } else if (std::strcmp(n, "play") == 0) {
+                parts.palmMute = parts.palmMute || textView(child.child("mute")) == "palm";
             }
-        } else if (name == "chord") {
-            parts.chord = true;
-        } else if (name == "rest") {
-            parts.rest = child;
-        } else if (name == "dot") {
-            ++parts.dots;
-        } else if (name == "time-modification") {
-            parts.timeModification = child;
-        } else if (name == "tie") {
-            parts.tieStop = parts.tieStop || isType(child, "stop");
-        } else if (name == "unpitched") {
-            parts.unpitched = child;
-        } else if (name == "notehead") {
-            parts.notehead = child;
-        } else if (name == "instrument") {
-            parts.instrument = child;
-        } else if (name == "grace") {
-            parts.grace = child;
-        } else if (name == "cue") {
-            parts.cue = true;
-        } else if (name == "lyric") {
-            if (!parts.lyric) {
+            break;
+        case 'd':
+            if (std::strcmp(n, "duration") == 0) {
+                parts.duration = child;
+            } else if (std::strcmp(n, "dot") == 0) {
+                ++parts.dots;
+            }
+            break;
+        case 'v':
+            if (std::strcmp(n, "voice") == 0) {
+                parts.voice = child;
+            }
+            break;
+        case 't':
+            if (std::strcmp(n, "type") == 0) {
+                parts.type = child;
+            } else if (std::strcmp(n, "time-modification") == 0) {
+                parts.timeModification = child;
+            } else if (std::strcmp(n, "tie") == 0) {
+                parts.tieStop = parts.tieStop || isType(child, "stop");
+            }
+            break;
+        case 's':
+            if (std::strcmp(n, "staff") == 0) {
+                parts.staff = child;
+            }
+            break;
+        case 'n':
+            if (std::strcmp(n, "notations") == 0) {
+                if (!parts.notations) {
+                    parts.notations = child;
+                }
+            } else if (std::strcmp(n, "notehead") == 0) {
+                parts.notehead = child;
+            }
+            break;
+        case 'c':
+            if (std::strcmp(n, "chord") == 0) {
+                parts.chord = true;
+            } else if (std::strcmp(n, "cue") == 0) {
+                parts.cue = true;
+            }
+            break;
+        case 'r':
+            if (std::strcmp(n, "rest") == 0) {
+                parts.rest = child;
+            }
+            break;
+        case 'u':
+            if (std::strcmp(n, "unpitched") == 0) {
+                parts.unpitched = child;
+            }
+            break;
+        case 'i':
+            if (std::strcmp(n, "instrument") == 0) {
+                parts.instrument = child;
+            }
+            break;
+        case 'g':
+            if (std::strcmp(n, "grace") == 0) {
+                parts.grace = child;
+            }
+            break;
+        case 'l':
+            if (std::strcmp(n, "lyric") == 0 && !parts.lyric) {
                 parts.lyric = child;
             }
-        } else if (name == "play") {
-            parts.palmMute = parts.palmMute || textView(child.child("mute")) == "palm";
+            break;
+        default:
+            break;
         }
     }
     return parts;
@@ -1333,6 +1369,9 @@ private:
         texts.clear();
         tempos.clear();
         mixMarks_.clear();
+        if (!eventReleases_.empty()) {
+            eventReleases_.clear();
+        }
         Fraction cursor;
         Fraction lastOnset;
         Fraction end;
@@ -2559,18 +2598,22 @@ private:
         if (!bends.empty()) {
             fx.bend = bendCurveOf(bends);
         }
-        if ((parts.attack || parts.release) && !parts.grace && event.length > Fraction(0)) {
+        if ((parts.attack != nullptr || parts.release != nullptr) && !parts.grace &&
+            event.length > Fraction(0)) {
+            const std::optional<double> releaseDivs =
+                parts.release != nullptr ? noteTimingDivisions(parts.release) : std::nullopt;
             const std::int64_t releaseTicks =
-                parts.release ? musicXmlTimingDeltaTicks(*parts.release, divisions_) : 0;
+                releaseDivs ? musicXmlTimingDeltaTicks(*releaseDivs, divisions_) : 0;
             if (releaseTicks != 0) {
-                event.hasRelease = true;
-                event.releaseTicks = static_cast<std::int32_t>(
-                    std::clamp<std::int64_t>(releaseTicks, -1'000'000'000, 1'000'000'000));
+                eventReleases_.push_back(
+                    EventRelease{.eventIndex = events_.size(), .releaseTicks = releaseTicks});
                 hasCustomTiming_ = true;
             }
             if (!fx.tiedFromPrevious) {
+                const std::optional<double> attackDivs =
+                    parts.attack != nullptr ? noteTimingDivisions(parts.attack) : std::nullopt;
                 const std::int64_t rawStart =
-                    parts.attack ? musicXmlTimingDeltaTicks(*parts.attack, divisions_) : 0;
+                    attackDivs ? musicXmlTimingDeltaTicks(*attackDivs, divisions_) : 0;
                 const std::int64_t startOffset =
                     std::clamp<std::int64_t>(rawStart, -core::NoteTiming::kMaxStartOffset,
                                              core::NoteTiming::kMaxStartOffset);
@@ -2769,12 +2812,15 @@ private:
         std::size_t staff = 0;
         std::size_t voice = 0;
         std::size_t beat = 0;
-        std::size_t tailBeat = 0;
         std::size_t note = 0;
         Fraction onset{};
         int midi = 0;
         bool merged = false;
-        bool hasRelease = false;
+    };
+
+    struct EventRelease {
+        std::size_t eventIndex = 0;
+        std::int64_t releaseTicks = 0;
     };
 
     struct PendingRelease {
@@ -2976,7 +3022,20 @@ private:
             return dynamic;
         };
 
+        std::size_t relCursor = 0;
+        std::size_t nextReleaseEvent =
+            eventReleases_.empty() ? kNoSlot : eventReleases_[0].eventIndex;
+        std::vector<std::pair<std::size_t, std::size_t>> splitTails;
         for (std::size_t e = 0; e < events.size(); ++e) {
+            if (e > nextReleaseEvent) [[unlikely]] {
+                while (relCursor < eventReleases_.size() &&
+                       eventReleases_[relCursor].eventIndex < e) {
+                    ++relCursor;
+                }
+                nextReleaseEvent = relCursor < eventReleases_.size()
+                                       ? eventReleases_[relCursor].eventIndex
+                                       : kNoSlot;
+            }
             Event& event = events[e];
             const std::optional<std::size_t> slot =
                 slots[e] == kNoSlot ? std::nullopt : std::optional<std::size_t>(slots[e]);
@@ -3000,20 +3059,22 @@ private:
                     placed.push_back(Placed{.staff = event.staff,
                                             .voice = *slot,
                                             .beat = voice.beats.size() - 1,
-                                            .tailBeat = voice.beats.size() - 1,
                                             .note = beat.notes.size(),
                                             .onset = event.onset,
-                                            .midi = event.note->pitch.midiNumber(),
-                                            .hasRelease = event.hasRelease});
-                    if (event.hasRelease) {
+                                            .midi = event.note->pitch.midiNumber()});
+                    if (e == nextReleaseEvent) [[unlikely]] {
                         pendingTieReleases_.push_back(PendingRelease{
                             .measure = index,
                             .staff = event.staff,
                             .voice = *slot,
                             .beat = voice.beats.size() - 1,
                             .note = beat.notes.size(),
-                            .releaseTicks = event.releaseTicks,
+                            .releaseTicks = eventReleases_[relCursor].releaseTicks,
                         });
+                        ++relCursor;
+                        nextReleaseEvent = relCursor < eventReleases_.size()
+                                               ? eventReleases_[relCursor].eventIndex
+                                               : kNoSlot;
                     }
                     beat.notes.push_back(std::move(*event.note));
                 }
@@ -3083,25 +3144,31 @@ private:
                         placed.push_back(Placed{.staff = event.staff,
                                                 .voice = *slot,
                                                 .beat = voice.beats.size(),
-                                                .tailBeat = voice.beats.size() + pieces.size() - 1,
                                                 .note = 0,
                                                 .onset = event.onset,
-                                                .midi = note.pitch.midiNumber(),
-                                                .hasRelease = event.hasRelease});
+                                                .midi = note.pitch.midiNumber()});
+                        if (!eventReleases_.empty() && pieces.size() > 1) [[unlikely]] {
+                            splitTails.emplace_back(placed.size() - 1,
+                                                    voice.beats.size() + pieces.size() - 1);
+                        }
                     } else { // a length written as tied notes
                         note.effects = NoteEffects{.velocity = note.effects.velocity,
                                                    .tiedFromPrevious = true,
                                                    .dynamic = note.effects.dynamic};
                     }
-                    if (event.hasRelease && p + 1 == pieces.size()) {
+                    if (e == nextReleaseEvent && p + 1 == pieces.size()) [[unlikely]] {
                         pendingTieReleases_.push_back(PendingRelease{
                             .measure = index,
                             .staff = event.staff,
                             .voice = *slot,
                             .beat = voice.beats.size(),
                             .note = 0,
-                            .releaseTicks = event.releaseTicks,
+                            .releaseTicks = eventReleases_[relCursor].releaseTicks,
                         });
+                        ++relCursor;
+                        nextReleaseEvent = relCursor < eventReleases_.size()
+                                               ? eventReleases_[relCursor].eventIndex
+                                               : kNoSlot;
                     }
                     beat.notes.push_back(std::move(note));
                 }
@@ -3110,7 +3177,7 @@ private:
             }
         }
 
-        mergeTab(index, events, built, placed);
+        mergeTab(index, events, built, placed, splitTails);
         std::ranges::stable_sort(hairpins, std::less<>{}, &SpanMark::onset);
         for (std::size_t staff = 0; staff < staffCount; ++staff) {
             if (startTunings_[staff]) { // ADR-0201
@@ -3247,8 +3314,12 @@ private:
     /// A TAB staff repeats the notes of its standard staff: its string, fret and
     /// techniques go to the note with the same onset and pitch.
     void mergeTab(std::size_t index, const std::vector<Event>& events, std::vector<Measure>& built,
-                  std::vector<Placed>& placed) {
-        for (const Event& event : events) {
+                  std::vector<Placed>& placed,
+                  const std::vector<std::pair<std::size_t, std::size_t>>& splitTails) {
+        const bool checkReleases = !eventReleases_.empty();
+        std::size_t relCursor = 0;
+        for (std::size_t e = 0; e < events.size(); ++e) {
+            const Event& event = events[e];
             if (!event.tab || !event.note) {
                 continue;
             }
@@ -3267,20 +3338,45 @@ private:
             if (!target.position) {
                 target.position = event.note->position;
             }
-            const bool allowTabRelease =
-                target.effects.tiedFromPrevious || !target.effects.timing.isCustom();
+            const bool allowTabRelease = checkReleases && (target.effects.tiedFromPrevious ||
+                                                           !target.effects.timing.isCustom());
             mergeEffects(target.effects, event.note->effects);
-            if (allowTabRelease && event.hasRelease && !match->hasRelease) {
-                pendingTieReleases_.push_back(PendingRelease{
-                    .measure = index,
-                    .staff = match->staff,
-                    .voice = match->voice,
-                    .beat = match->tailBeat,
-                    .note = match->note,
-                    .releaseTicks = event.releaseTicks,
-                });
-                match->hasRelease = true;
-                hasCustomTiming_ = true;
+            if (allowTabRelease) [[unlikely]] {
+                while (relCursor < eventReleases_.size() &&
+                       eventReleases_[relCursor].eventIndex < e) {
+                    ++relCursor;
+                }
+                if (relCursor < eventReleases_.size() &&
+                    eventReleases_[relCursor].eventIndex == e) {
+                    const std::size_t placedIdx = static_cast<std::size_t>(match - placed.begin());
+                    std::size_t tailBeat = match->beat;
+                    for (const auto& [idx, tail] : splitTails) {
+                        if (idx == placedIdx) {
+                            tailBeat = tail;
+                            break;
+                        }
+                    }
+                    bool alreadyRecorded = false;
+                    for (auto it = pendingTieReleases_.rbegin();
+                         it != pendingTieReleases_.rend() && it->measure == index; ++it) {
+                        if (it->staff == match->staff && it->voice == match->voice &&
+                            it->beat == tailBeat && it->note == match->note) {
+                            alreadyRecorded = true;
+                            break;
+                        }
+                    }
+                    if (!alreadyRecorded) {
+                        pendingTieReleases_.push_back(PendingRelease{
+                            .measure = index,
+                            .staff = match->staff,
+                            .voice = match->voice,
+                            .beat = tailBeat,
+                            .note = match->note,
+                            .releaseTicks = eventReleases_[relCursor].releaseTicks,
+                        });
+                        hasCustomTiming_ = true;
+                    }
+                }
             }
         }
     }
@@ -3517,6 +3613,7 @@ private:
     std::vector<std::array<bool, Measure::kMaxVoices>> dropped_{};
     std::vector<std::size_t> slots_{};
     std::vector<std::size_t> chordSizes_{};
+    std::vector<EventRelease> eventReleases_{};
     std::vector<PendingRelease> pendingTieReleases_{};
     bool hasCustomTiming_ = false;
 };

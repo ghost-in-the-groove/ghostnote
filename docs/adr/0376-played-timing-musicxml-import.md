@@ -18,13 +18,16 @@ MusicXML reader (`musicxml.cpp`) previously ignored both attributes.
 ## Decision
 
 1. **Single-pass attribute scanning and unit conversion (`musicxml.cpp`)**:
-   - Extend `NoteParts` with `std::optional<double> attack` and
-     `std::optional<double> release`.
+   - Extend `NoteParts` with raw `const char* attack = nullptr` and
+     `const char* release = nullptr` pointers so notes without timing attributes
+     pay no optional initialization or parsing cost.
    - Replace the dedicated `note.attribute("dynamics")` lookup in `scanNote()`
-     with one pass over `note.attributes()` handling `dynamics`, `attack`, and
-     `release`. Notes without attributes hit only a null-pointer check.
-   - Parse `attack` and `release` as finite doubles, rejecting empty strings,
-     `NaN`/`Inf`, and trailing non-whitespace characters.
+     with one pass over `note.attributes()` guarded by a two-byte prefix check
+     (`dynamics`, `attack`, `release`), and dispatch `<note>` child elements via
+     `switch (n[0])` to avoid per-element string-length scans.
+   - Defer parsing `attack` and `release` to `readMarks()` only when non-null,
+     accepting finite doubles and rejecting empty strings, `NaN`/`Inf`, and
+     trailing non-whitespace characters.
    - Convert from MusicXML score `<divisions>` to 480-ppqn ticks via
      `musicXmlTimingDeltaTicks()`, clamping finite scaled values before
      `std::llround` so extreme inputs never overflow `long long`.

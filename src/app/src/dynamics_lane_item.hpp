@@ -78,6 +78,7 @@ public:
 
     Q_INVOKABLE void applyContextDynamic(int dynamic);
     Q_INVOKABLE void applyContextHairpin(int hairpin);
+    Q_INVOKABLE void applyContextResetVelocity();
 
 signals:
     void axisChanged();
@@ -86,7 +87,7 @@ signals:
     void painted();
     void draggingChanged();
     void contextMenuRequested(qreal x, qreal y, bool hasTarget, int currentDynamic,
-                              int currentHairpin, bool onWedge);
+                              int currentHairpin, bool onWedge, bool hasCustomVelocity);
 
 protected:
     void geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) override;
@@ -109,6 +110,9 @@ private:
         std::uint32_t voice = 0;
         std::uint32_t measure = 0;
         std::uint32_t beat = 0;
+        std::optional<std::uint32_t> noteIndex{};
+        std::uint32_t grace = 0;
+        bool hasCustomVelocity = false;
         std::optional<HairpinWedge> wedge{};
         bool onWedge = false;
     };
@@ -155,8 +159,9 @@ private:
     std::optional<VelocityStalk> pressedStalk_{};
     QPointF dragStartPos_{};
     bool dragMoved_ = false;
+    bool dragSelectionUpdatedOnPress_ = false;
     bool dragging_ = false;
-    std::optional<core::Dynamic> dragDynamic_{};
+    std::optional<int> dragVelocity_{};
 
     std::optional<ContextTarget> contextTarget_{};
 };

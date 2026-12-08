@@ -6,6 +6,7 @@
 
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/entry.hpp>
+#include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include "lower_panel.hpp"
@@ -36,12 +37,27 @@ struct VelocityStalk {
     std::uint32_t voice = 0;
     std::uint32_t measure = 0;
     std::uint32_t beat = 0;
+    std::uint32_t noteIndex = 0;
+    std::uint32_t grace = 0;
     std::int8_t string = 0;
     core::Dynamic dynamic = core::Dynamic::MF;
     core::Accent accent = core::Accent::None;
+    core::NoteVelocity velocityOverride{};
     bool ghostNote = false;
     bool atCaret = false;
     bool selected = false;
+
+    [[nodiscard]] bool hasCustomVelocity() const noexcept { return velocityOverride.isCustom(); }
+
+    [[nodiscard]] core::RollNoteRef ref() const noexcept {
+        return {.track = track,
+                .staff = staff,
+                .measure = measure,
+                .voice = voice,
+                .beat = beat,
+                .note = noteIndex};
+    }
+
     friend bool operator==(const VelocityStalk&, const VelocityStalk&) = default;
 };
 
@@ -93,11 +109,10 @@ struct DynamicsLaneGeometry {
 /// Computes the visible velocity stalks, written dynamic marks, and hairpin
 /// wedges for `caretTrack` in `window` of `sequence` (built from `song`) in
 /// O(log N + visible), resolving measure repeats via core::repeatSource().
-[[nodiscard]] DynamicsLaneGeometry
-dynamicsLaneGeometry(const audio::Sequence& sequence, const core::Song& song,
-                     std::size_t caretTrack, const core::Caret& caret,
-                     std::optional<std::pair<std::size_t, std::size_t>> selection,
-                     const TimeWindow& window);
+[[nodiscard]] DynamicsLaneGeometry dynamicsLaneGeometry(
+    const audio::Sequence& sequence, const core::Song& song, std::size_t caretTrack,
+    const core::Caret& caret, std::optional<std::pair<std::size_t, std::size_t>> selection,
+    const TimeWindow& window, std::span<const core::RollNoteRef> selectedNotes = {});
 
 /// Index in `stalks` of the closest velocity stalk hit near `(x, y)` (head dot
 /// within `radius`, or vertical stem between head and `bottom` within `radius`),

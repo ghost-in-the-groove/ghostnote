@@ -71,11 +71,14 @@ using ghostnote::core::InstrumentKind;
 using ghostnote::core::MeasureRepeat;
 using ghostnote::core::Note;
 using ghostnote::core::NoteValue;
+using ghostnote::core::NoteVelocity;
 using ghostnote::core::Pitch;
+using ghostnote::core::RollNoteRef;
 using ghostnote::core::Song;
 using ghostnote::core::Staff;
 using ghostnote::core::Track;
 using ghostnote::core::Tuning;
+using ghostnote::core::VelocityMode;
 
 Note makeNote(int key, Dynamic dyn = Dynamic::MF, Accent accent = Accent::None, bool ghost = false,
               bool tied = false) {
@@ -101,18 +104,26 @@ Song guitarSong(std::size_t measures) {
     return song;
 }
 
-bool sendMousePress(QQuickItem& item, const QPointF& pos, Qt::MouseButton button) {
-    QMouseEvent event(QEvent::MouseButtonPress, pos, pos, button, button, Qt::NoModifier);
+bool sendMousePress(QQuickItem& item, const QPointF& pos, Qt::MouseButton button,
+                    Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+    QMouseEvent event(QEvent::MouseButtonPress, pos, pos, button, button, modifiers);
     return QCoreApplication::sendEvent(&item, &event);
 }
 
-bool sendMouseMove(QQuickItem& item, const QPointF& pos, Qt::MouseButton button) {
-    QMouseEvent event(QEvent::MouseMove, pos, pos, Qt::NoButton, button, Qt::NoModifier);
+bool sendMouseMove(QQuickItem& item, const QPointF& pos, Qt::MouseButton button,
+                   Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+    QMouseEvent event(QEvent::MouseMove, pos, pos, Qt::NoButton, button, modifiers);
     return QCoreApplication::sendEvent(&item, &event);
 }
 
-bool sendMouseRelease(QQuickItem& item, const QPointF& pos, Qt::MouseButton button) {
-    QMouseEvent event(QEvent::MouseButtonRelease, pos, pos, button, Qt::NoButton, Qt::NoModifier);
+bool sendMouseRelease(QQuickItem& item, const QPointF& pos, Qt::MouseButton button,
+                      Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+    QMouseEvent event(QEvent::MouseButtonRelease, pos, pos, button, Qt::NoButton, modifiers);
+    return QCoreApplication::sendEvent(&item, &event);
+}
+
+bool sendHoverMove(QQuickItem& item, const QPointF& pos) {
+    QHoverEvent event(QEvent::HoverMove, pos, pos, pos);
     return QCoreApplication::sendEvent(&item, &event);
 }
 
@@ -442,6 +453,82 @@ TEST_CASE("Dynamics lane geometry: stalks, dynamic marks, hairpins, repeats, and
         CHECK(badTrackGeom.marks.empty());
         CHECK(badTrackGeom.hairpins.empty());
     }
+
+    SECTION("stalks expose noteIndex, grace, custom velocityOverride, and rollSelection") {
+        Song song = guitarSong(2);
+        const Staff& staff = song.track(0).staff(0);
+
+        Note chordLow = staff.frettedNote(4, 5);
+        chordLow.effects.dynamic = Dynamic::MF;
+
+        Note chordHigh = staff.frettedNote(3, 7);
+        chordHigh.effects.dynamic = Dynamic::MF;
+        chordHigh.effects.velocity = NoteVelocity{.mode = VelocityMode::Value, .value = 93};
+
+        Note offsetNote = staff.frettedNote(2, 5);
+        offsetNote.effects.dynamic = Dynamic::P;
+        offsetNote.effects.velocity = NoteVelocity{.mode = VelocityMode::Offset, .value = 15};
+
+        Note graceParent = staff.frettedNote(1, 5);
+        graceParent.effects.dynamic = Dynamic::MF;
+        Note graceNote = staff.frettedNote(1, 3);
+        graceNote.effects.dynamic = Dynamic::PP;
+        graceNote.effects.velocity = NoteVelocity{.mode = VelocityMode::Value, .value = 41};
+
+        Beat withGrace = makeBeat(NoteValue::Half, {graceParent});
+        withGrace.graces.push_back(
+            Grace{.duration = Duration(NoteValue::Eighth), .notes = {graceNote}, .onBeat = false});
+
+        song.track(0).staff(0).measure(0).voices[0].beats = {
+            makeBeat(NoteValue::Quarter, {chordLow, chordHigh}),
+            makeBeat(NoteValue::Quarter, {offsetNote}),
+            withGrace,
+        };
+        song.track(0).staff(0).measure(1).repeat = MeasureRepeat::One;
+
+        const Sequence seq(song);
+        const TimeWindow full{.start = 0.0, .pixelsPerSecond = 50.0, .width = 500.0};
+        const std::array<RollNoteRef, 1> selected{
+            RollNoteRef{.track = 0, .staff = 0, .measure = 0, .voice = 0, .beat = 0, .note = 1},
+        };
+
+        const DynamicsLaneGeometry geom =
+            dynamicsLaneGeometry(seq, song, 0, {}, std::nullopt, full, selected);
+        // m0: 2 chord notes + 1 offset note + 1 grace note + 1 grace parent = 5; m1 repeat = 5.
+        REQUIRE(geom.stalks.size() == 10);
+
+        CHECK(geom.stalks[0].noteIndex == 0);
+        CHECK(geom.stalks[0].grace == 0);
+        CHECK_FALSE(geom.stalks[0].hasCustomVelocity());
+        CHECK_FALSE(geom.stalks[0].selected);
+
+        CHECK(geom.stalks[1].noteIndex == 1);
+        CHECK(geom.stalks[1].grace == 0);
+        CHECK(geom.stalks[1].velocity == 93);
+        CHECK(geom.stalks[1].hasCustomVelocity());
+        CHECK(geom.stalks[1].velocityOverride ==
+              NoteVelocity{.mode = VelocityMode::Value, .value = 93});
+        CHECK(geom.stalks[1].ref() == selected[0]);
+        CHECK(geom.stalks[1].selected);
+
+        CHECK(geom.stalks[2].noteIndex == 0);
+        CHECK(geom.stalks[2].hasCustomVelocity());
+        CHECK(geom.stalks[2].velocity == 63); // 48 + 15
+        CHECK(geom.stalks[2].velocityOverride ==
+              NoteVelocity{.mode = VelocityMode::Offset, .value = 15});
+        CHECK_FALSE(geom.stalks[2].selected);
+
+        // Grace note keeps grace > 0 and is NOT selected via RollNoteRef (regular notes only).
+        CHECK(geom.stalks[3].grace == 1);
+        CHECK(geom.stalks[3].hasCustomVelocity());
+        CHECK_FALSE(geom.stalks[3].selected);
+
+        // Repeated measure resolves written measure 0, so chordHigh repeat also reflects selection.
+        CHECK(geom.stalks[6].measure == 0);
+        CHECK(geom.stalks[6].noteIndex == 1);
+        CHECK(geom.stalks[6].ref() == selected[0]);
+        CHECK(geom.stalks[6].selected);
+    }
 }
 
 TEST_CASE("ScoreDocument: setDynamicAt and setHairpinRange write to score as single undo steps",
@@ -659,10 +746,41 @@ TEST_CASE("DynamicsLaneView: paints, zero cursor repaints, drag, Escape, click, 
     CHECK_FALSE(view.dragging());
     REQUIRE(loaded.laidOut());
     CHECK(doc.song()->track(0).staff(0).measure(0).voices[0].beats[2].notes[0].effects.dynamic ==
-          Dynamic::FFF);
+          Dynamic::MF);
+    CHECK(doc.song()->track(0).staff(0).measure(0).voices[0].beats[2].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 127});
+    CHECK(doc.hasCustomSelectedVelocity());
     doc.undo();
     REQUIRE(loaded.laidOut());
     CHECK(*doc.song() == beforeDragSong);
+
+    // Continuous vertical drag sets exact intermediate velocity (never snapping to 8 dynamic
+    // bands), marks the stalk custom, paints distinct diamond markers, and resets via context menu.
+    const double target93Y = dynamicsVelocityY(93, top, bottom);
+    REQUIRE(sendMousePress(view, stalk2Pos, Qt::LeftButton));
+    REQUIRE(sendMouseMove(view, QPointF(stalk2Pos.x(), target93Y), Qt::LeftButton));
+    CHECK(view.dragging());
+    REQUIRE(sendMouseRelease(view, QPointF(stalk2Pos.x(), target93Y), Qt::LeftButton));
+    CHECK_FALSE(view.dragging());
+    REQUIRE(loaded.laidOut());
+    CHECK(doc.undoName() == ScoreDocument::tr("Change note velocity"));
+    CHECK(doc.song()->track(0).staff(0).measure(0).voices[0].beats[2].notes[0].effects.dynamic ==
+          Dynamic::MF);
+    CHECK(doc.song()->track(0).staff(0).measure(0).voices[0].beats[2].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 93});
+    REQUIRE(settle([&] {
+        return view.geometry().stalks.size() == 6 && view.geometry().stalks[2].hasCustomVelocity();
+    }));
+    CHECK(view.geometry().stalks[2].velocity == 93);
+
+    // Custom velocity diamond marker paints differently from the baseline frame.
+    QImage customFrame(600, 100, QImage::Format_ARGB32_Premultiplied);
+    customFrame.fill(Qt::white);
+    {
+        QPainter painter(&customFrame);
+        view.paint(&painter);
+    }
+    CHECK(customFrame != frame);
 
     // Right-click on stalk and on wedge emits contextMenuRequested & context slots write to score.
     struct MenuCall {
@@ -672,15 +790,88 @@ TEST_CASE("DynamicsLaneView: paints, zero cursor repaints, drag, Escape, click, 
         int currentDynamic = 0;
         int currentHairpin = 0;
         bool onWedge = false;
+        bool hasCustomVelocity = false;
     };
     std::vector<MenuCall> menuCalls;
     QObject::connect(&view, &DynamicsLaneView::contextMenuRequested, &view,
                      [&](qreal x, qreal y, bool hasTarget, int currentDynamic, int currentHairpin,
-                         bool onWedge) {
-                         menuCalls.push_back(
-                             {x, y, hasTarget, currentDynamic, currentHairpin, onWedge});
+                         bool onWedge, bool hasCustomVelocity) {
+                         menuCalls.push_back({x, y, hasTarget, currentDynamic, currentHairpin,
+                                              onWedge, hasCustomVelocity});
                      });
 
+    const QPointF stalk2CustomPos(static_cast<qreal>(view.geometry().stalks[2].x), target93Y);
+    REQUIRE(sendMousePress(view, stalk2CustomPos, Qt::RightButton));
+    REQUIRE(menuCalls.size() == 1);
+    CHECK(menuCalls.back().hasTarget);
+    CHECK(menuCalls.back().hasCustomVelocity);
+    view.applyContextResetVelocity();
+    REQUIRE(loaded.laidOut());
+    CHECK_FALSE(doc.song()
+                    ->track(0)
+                    .staff(0)
+                    .measure(0)
+                    .voices[0]
+                    .beats[2]
+                    .notes[0]
+                    .effects.velocity.isCustom());
+    CHECK_FALSE(doc.hasCustomSelectedVelocity());
+
+    menuCalls.clear();
+    REQUIRE(sendMousePress(view, stalk2Pos, Qt::RightButton));
+    REQUIRE(menuCalls.size() == 1);
+    CHECK(menuCalls.back().hasTarget);
+    CHECK(menuCalls.back().currentDynamic == static_cast<int>(Dynamic::MF));
+    CHECK(menuCalls.back().currentHairpin == static_cast<int>(Hairpin::Crescendo));
+    CHECK_FALSE(menuCalls.back().onWedge);
+    CHECK_FALSE(menuCalls.back().hasCustomVelocity);
+
+    // Undo reset + continuous drag back to clean baseline before remaining tests.
+    doc.undo();
+    doc.undo();
+    REQUIRE(loaded.laidOut());
+    CHECK(*doc.song() == beforeDragSong);
+
+    // Hover cursor: SizeVerCursor over regular stalk, PointingHandCursor over hairpin wedge.
+    REQUIRE(sendHoverMove(view, stalk2Pos));
+    CHECK(view.cursor().shape() == Qt::SizeVerCursor);
+    const HairpinWedge hoverWedge = view.geometry().hairpins.front();
+    REQUIRE(sendHoverMove(view, QPointF(0.5 * static_cast<double>(hoverWedge.x0 + hoverWedge.x1),
+                                        kDynamicsMarkBand * 0.5)));
+    CHECK(view.cursor().shape() == Qt::PointingHandCursor);
+
+    // Multi-note roll selection (Ctrl+click) and vertical multi-note drag shifts all selected notes
+    // in ONE undo step.
+    const VelocityStalk s0Base = view.geometry().stalks[0]; // beat 0 accented: 96
+    const QPointF s0Pos(static_cast<qreal>(s0Base.x),
+                        dynamicsVelocityY(s0Base.velocity, top, bottom));
+    REQUIRE(sendMousePress(view, s0Pos, Qt::LeftButton));
+    REQUIRE(sendMouseRelease(view, s0Pos, Qt::LeftButton));
+    CHECK(doc.rollSelectionCount() == 1);
+    REQUIRE(sendMousePress(view, stalk2Pos, Qt::LeftButton, Qt::ControlModifier));
+    REQUIRE(sendMouseRelease(view, stalk2Pos, Qt::LeftButton, Qt::ControlModifier));
+    REQUIRE(doc.rollSelectionCount() == 2);
+
+    // Drag stalk 2 (80) up to 95 (+15) -> stalk 0 shifts from 96 to 111 in ONE undo step!
+    const double target95Y = dynamicsVelocityY(95, top, bottom);
+    const auto beforeMultiDrag = *doc.song();
+    REQUIRE(sendMousePress(view, stalk2Pos, Qt::LeftButton));
+    REQUIRE(sendMouseMove(view, QPointF(stalk2Pos.x(), target95Y), Qt::LeftButton));
+    CHECK(view.dragging());
+    CHECK(*doc.song() == beforeMultiDrag);
+    REQUIRE(sendMouseRelease(view, QPointF(stalk2Pos.x(), target95Y), Qt::LeftButton));
+    CHECK_FALSE(view.dragging());
+    REQUIRE(loaded.laidOut());
+    CHECK(doc.song()->track(0).staff(0).measure(0).voices[0].beats[2].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 95});
+    CHECK(doc.song()->track(0).staff(0).measure(0).voices[0].beats[0].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 111});
+    doc.undo();
+    REQUIRE(loaded.laidOut());
+    CHECK(*doc.song() == beforeMultiDrag);
+
+    // Click stalk 2 again so right-click below starts from expected baseline.
+    menuCalls.clear();
     REQUIRE(sendMousePress(view, stalk2Pos, Qt::RightButton));
     REQUIRE(menuCalls.size() == 1);
     CHECK(menuCalls.back().hasTarget);

@@ -634,11 +634,23 @@ std::vector<MidiEvent> lyricEvents(const Song& song, const Track& track,
     return events;
 }
 
+int effectiveVelocity(int soundingVelocity, const core::NoteVelocity& velocity) noexcept {
+    switch (velocity.mode) {
+    case core::VelocityMode::Value:
+        return core::clampVelocity(velocity.value);
+    case core::VelocityMode::Offset:
+        return core::clampVelocity(soundingVelocity + velocity.value);
+    case core::VelocityMode::Dynamic:
+        break;
+    }
+    return core::clampVelocity(soundingVelocity);
+}
+
 // Note events of one track. A note struck again while the same key still
 // sounds on the channel is retriggered; the key is released when the last of
 // its notes ends.
-void addNotes(MidiTrack& track, int channelNumber, const std::vector<const SoundingNote*>& notes,
-              const Timing& timing) {
+void addNotes(MidiTrack& track, int channelNumber, const Song& song,
+              const std::vector<const SoundingNote*>& notes, const Timing& timing) {
     struct Edge {
         std::int64_t tick;
         bool on;
@@ -650,7 +662,9 @@ void addNotes(MidiTrack& track, int channelNumber, const std::vector<const Sound
     for (const SoundingNote* note : notes) {
         const std::int64_t start = timing.ticks(note->start);
         const std::int64_t end = std::max(timing.ticks(note->start + note->length), start + 1);
-        edges.push_back({start, true, note->key, note->velocity});
+        const int velocity =
+            effectiveVelocity(note->velocity, core::noteOf(song, *note).effects.velocity);
+        edges.push_back({start, true, note->key, velocity});
         edges.push_back({end, false, note->key, 0});
     }
     std::ranges::stable_sort(edges, [](const Edge& a, const Edge& b) {
@@ -997,7 +1011,8 @@ void addStringNotes(MidiTrack& out, std::span<const int> channels, const Song& s
                 edges.push_back({start, opening, 0, kBend, string});
                 bend = opening;
             }
-            edges.push_back({start, note.velocity, key, kOn, string});
+            edges.push_back(
+                {start, effectiveVelocity(note.velocity, effects.velocity), key, kOn, string});
             edges.push_back({end, 0, key, kOff, string});
             // The line, straight between its points, a step at a time while
             // the note sounds.
@@ -1223,7 +1238,7 @@ ExportResult exportMidi(const Song& song, const MidiOptions& options) {
         if (strung[t]) {
             addStringNotes(out, mine, song, t, byTrack[t], timing, tempos, trackWarnings[t]);
         } else {
-            addNotes(out, channelNumber, byTrack[t], timing);
+            addNotes(out, channelNumber, song, byTrack[t], timing);
         }
         merge(notesFrom, true);
         // The pedal after the notes struck with it.

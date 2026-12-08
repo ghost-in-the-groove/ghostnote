@@ -32,6 +32,9 @@ writes songs.
 - Saves `.ghost` files and exports MusicXML, MIDI and PDF, saying what a format
   leaves out. A save never leaves half a file, even when two windows or two
   command lines save the same file at once: they take turns.
+- Reads and writes per-note velocities in MIDI (`ADR-0045`), MusicXML
+  (`<note dynamics="...">`), and the CLI compact notation (`/vel=`, `ADR-0231`),
+  and reads per-note `Velocity` from Guitar Pro 7-8 files (`ADR-0277`).
 - Keeps a copy of unsaved changes and offers it back after a crash.
 - A save, an export, a sound or an audio device that fails unexpectedly says
   so and leaves the app ready to try again, instead of waiting for ever.
@@ -85,9 +88,13 @@ writes songs.
 
 - Interactive dynamics lane in the lower panel showing velocity stalks,
   written dynamic marks, and hairpin wedges from the score: click a stalk to
-  place the caret, drag vertically or press `Up`/`Down` to step dynamics, and
-  set dynamics or hairpins from the context menu directly into the score as
-  one undo step each (`ADR-0301`).
+  place the caret and update piano roll selection, drag stalks vertically for
+  continuous per-note velocities (`1..127`) with a live numeric readout and
+  diamond markers for custom velocities (shifting multi-note selections together
+  as one undo step), press `Up`/`Down` to step dynamics, set dynamics or
+  hairpins from the context menu directly into the score, or reset per-note
+  velocities back to written dynamics from the context menu or `Edit ▸ Piano
+  roll ▸ Reset velocities to dynamics` (`ADR-0301`, `ADR-0303`).
 - Interactive volume and pan automation lanes in the lower panel: click to add
   points, drag to move them, press `G` or use the context menu for gradual
   ramps, remove points with `Delete`/`Backspace`, and jump straight from the

@@ -2158,3 +2158,169 @@ TEST_CASE("MIDI export names stored system and page breaks as left out", "[io][m
         CHECK(warning.find("breaks") == std::string::npos);
     }
 }
+
+TEST_CASE("MIDI import keeps per-note velocity beside dynamics, accents, and ties",
+          "[io][midi][velocity]") {
+    using ghostnote::core::NoteVelocity;
+    using ghostnote::core::VelocityMode;
+
+    // Measure 1 (played, mf=80, median 79): 75 -> Value(75), 78 -> Value(78), 80 -> Dynamic,
+    // 100 -> Accent (80+16=96 != 100 -> Value(100)).
+    // Measure 2 (played, mf=80, median 81): 48 -> ghost (80-32 == 48 -> Dynamic),
+    // 80 -> Dynamic, 82 -> Value(82), 120 -> Marcato (80+32=112 != 120 -> Value(120)).
+    // Measure 3 (played, mf=80, median 80): 50 -> ghost (80-32=48 != 50 -> Value(50)).
+    // Measure 4 (played, pp=32, median 31): 1 -> ghost (clamp(32-32)=1 -> Dynamic).
+    const auto imported = importMidi(bytesOf(smf(
+        0, 96, {quartersAt({75, 78, 80, 100, 48, 80, 82, 120, 80, 80, 50, 80, 30, 32, 34, 1})})));
+    REQUIRE(imported.has_value());
+    const auto& staff = imported->song.track(0).staff(0);
+    const auto& m1 = staff.measure(0).voices[0].beats;
+    REQUIRE(m1.size() == 4);
+    CHECK(m1[0].notes[0].effects.dynamic == Dynamic::MF);
+    CHECK(m1[0].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 75});
+    CHECK(m1[1].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 78});
+    CHECK(m1[2].notes[0].effects.velocity == NoteVelocity{});
+    CHECK(m1[3].notes[0].effects.accent == Accent::Accent);
+    CHECK(m1[3].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 100});
+
+    const auto& m2 = staff.measure(1).voices[0].beats;
+    REQUIRE(m2.size() == 4);
+    CHECK(m2[0].notes[0].effects.dynamic == Dynamic::MF);
+    CHECK(m2[0].notes[0].effects.ghost);
+    CHECK(m2[0].notes[0].effects.velocity == NoteVelocity{});
+    CHECK(m2[1].notes[0].effects.velocity == NoteVelocity{});
+    CHECK(m2[2].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 82});
+    CHECK(m2[3].notes[0].effects.accent == Accent::Marcato);
+    CHECK(m2[3].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 120});
+
+    const auto& m3 = staff.measure(2).voices[0].beats;
+    REQUIRE(m3.size() == 4);
+    CHECK(m3[2].notes[0].effects.ghost);
+    CHECK(m3[2].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 50});
+
+    const auto& m4 = staff.measure(3).voices[0].beats;
+    REQUIRE(m4.size() == 4);
+    CHECK(m4[3].notes[0].effects.dynamic == Dynamic::PP);
+    CHECK(m4[3].notes[0].effects.ghost);
+    CHECK(m4[3].notes[0].effects.velocity == NoteVelocity{});
+
+    // A note held over a barline carries the struck velocity on both struck and tied notes.
+    const std::vector<Event> tiedEvents{
+        program(0, 0, 73), on(0, 0, 71, 60),   off(96, 0, 71),  on(96, 0, 71, 62),
+        off(192, 0, 71),   on(192, 0, 71, 58), off(288, 0, 71), on(288, 0, 71, 100),
+        off(480, 0, 71),   on(480, 0, 71, 98), off(576, 0, 71), on(576, 0, 71, 102),
+        off(672, 0, 71),   on(672, 0, 71, 99), off(768, 0, 71)};
+    const auto held = importMidi(bytesOf(smf(0, 96, {tiedEvents})));
+    REQUIRE(held.has_value());
+    const auto& heldStaff = held->song.track(0).staff(0);
+    const NoteVelocity expectedHeld{.mode = VelocityMode::Value, .value = 100};
+    CHECK(heldStaff.measure(0).voices[0].beats[3].notes[0].effects.velocity == expectedHeld);
+    CHECK(heldStaff.measure(1).voices[0].beats[0].notes[0].effects.tiedFromPrevious);
+    CHECK(heldStaff.measure(1).voices[0].beats[0].notes[0].effects.velocity == expectedHeld);
+}
+
+TEST_CASE("MIDI export and re-import preserve per-note velocity values and offsets",
+          "[io][midi][velocity]") {
+    using ghostnote::core::NoteVelocity;
+    using ghostnote::core::VelocityMode;
+
+    Song song = pianoSong(2);
+    auto& staff = song.track(0).staff(0);
+    // Measure 1: default Dynamic (80), Value(81) (subtle within-2 override), Offset(+15 -> 95),
+    // Offset(-100 -> clamped 1).
+    Beat b0 = noteBeat(Duration(NoteValue::Quarter), 60);
+    Beat b1 = noteBeat(Duration(NoteValue::Quarter), 62);
+    b1.notes[0].effects.velocity = {.mode = VelocityMode::Value, .value = 81};
+    Beat b2 = noteBeat(Duration(NoteValue::Quarter), 64);
+    b2.notes[0].effects.velocity = {.mode = VelocityMode::Offset, .value = 15};
+    Beat b3 = noteBeat(Duration(NoteValue::Quarter), 65);
+    b3.notes[0].effects.velocity = {.mode = VelocityMode::Offset, .value = -100};
+    // Measure 2: grace note with Value(111) leading into a beat with Value(45), plus a fretted
+    // string-channel track with Offset and Value.
+    Beat m2b0 = noteBeat(Duration(NoteValue::Whole), 67);
+    m2b0.notes[0].effects.velocity = {.mode = VelocityMode::Value, .value = 45};
+    Note grace{.pitch = Pitch::fromMidi(66)};
+    grace.effects.velocity = {.mode = VelocityMode::Value, .value = 111};
+    m2b0.graces = {
+        ghostnote::core::Grace{.duration = Duration(NoteValue::Eighth), .notes = {grace}}};
+
+    staff.measure(0).voices[0].beats = {b0, b1, b2, b3};
+    staff.measure(1).voices[0].beats = {m2b0};
+
+    const std::size_t g = song.addTrack(presetTrack("electric-guitar"));
+    auto& guitar = song.track(g).staff(0);
+    Note g0 = guitar.frettedNote(1, 5);
+    g0.effects.dynamic = Dynamic::P;                                   // 48
+    g0.effects.velocity = {.mode = VelocityMode::Offset, .value = 20}; // -> 68
+    Note g1 = guitar.frettedNote(2, 3);
+    g1.effects.velocity = {.mode = VelocityMode::Value, .value = 123};
+    g1.effects.bend = ghostnote::core::BendCurve::bend(100);
+    guitar.measure(0).voices[0].beats = {
+        Beat{.duration = Duration(NoteValue::Half), .notes = {g0}},
+        Beat{.duration = Duration(NoteValue::Half), .notes = {g1}},
+    };
+
+    // Single-channel export and per-string channel export both emit exact NoteOn velocities.
+    const ExportResult plain = exportMidi(song);
+    CHECK(std::ranges::find(plain.warnings, "Electric Guitar: bends dropped (measure 1)") !=
+          plain.warnings.end());
+    const std::vector<Message> plainMessages = messagesOf(plain.data);
+    std::vector<std::pair<int, int>> pianoVels;
+    for (const Message& m : plainMessages) {
+        if (m.track == 1 && m.isNoteOn()) {
+            pianoVels.emplace_back(m.a, m.b);
+        }
+    }
+    CHECK(pianoVels == std::vector<std::pair<int, int>>{
+                           {60, 80}, {62, 81}, {64, 95}, {65, 1}, {66, 111}, {67, 45}});
+
+    const ExportResult strung = exportMidi(song, kStringChannels);
+    CHECK(strung.warnings.empty());
+    const std::vector<Message> strungMessages = messagesOf(strung.data);
+    std::vector<std::pair<int, int>> guitarVels;
+    for (const Message& m : strungMessages) {
+        if (m.track == 2 && m.isNoteOn()) {
+            guitarVels.emplace_back(m.a, m.b);
+        }
+    }
+    CHECK(guitarVels == std::vector<std::pair<int, int>>{{69, 68}, {62, 123}});
+
+    // Re-importing preserves every subtle and custom velocity including Value(81).
+    const auto back = importMidi(bytesOf(strung.data));
+    REQUIRE(back.has_value());
+    const auto& backPiano0 = back->song.track(0).staff(0).measure(0).voices[0].beats;
+    REQUIRE(backPiano0.size() == 4);
+    CHECK(backPiano0[0].notes[0].effects.velocity == NoteVelocity{});
+    CHECK(backPiano0[1].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 81});
+    CHECK(backPiano0[2].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 95});
+    CHECK(backPiano0[3].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 1});
+
+    const auto& backGuitar0 = back->song.track(1).staff(0).measure(0).voices[0].beats;
+    REQUIRE(backGuitar0.size() == 2);
+    CHECK(backGuitar0[0].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 68});
+    CHECK(backGuitar0[1].notes[0].effects.velocity ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 123});
+
+    // Repeated measures (MeasureRepeat and repeatTimes) preserve custom velocities on export.
+    guitar.measure(1).repeat = ghostnote::core::MeasureRepeat::One;
+    song.measureHeader(1).repeatTimes = 2;
+    song.measureHeader(0).repeatStart = true;
+    const ExportResult repeated = exportMidi(song);
+    std::vector<int> repeatedGuitarVels;
+    for (const Message& m : messagesOf(repeated.data)) {
+        if (m.track == 2 && m.isNoteOn()) {
+            repeatedGuitarVels.push_back(m.b);
+        }
+    }
+    CHECK(repeatedGuitarVels == std::vector<int>{68, 123, 68, 123, 68, 123, 68, 123});
+}

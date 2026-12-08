@@ -109,6 +109,26 @@ int roundedIn(pugi::xml_node node, int low, int high) {
     return static_cast<int>(std::lround(numberIn(node, low, high)));
 }
 
+/// Per-note <note dynamics="..."> percentage of forte (MIDI 90 -> 100%).
+std::optional<std::int8_t> noteDynamicsVelocity(const char* text) {
+    if (text == nullptr || *text == '\0') {
+        return std::nullopt;
+    }
+    char* end = nullptr;
+    const double pct = std::strtod(text, &end);
+    if (end == text) {
+        return std::nullopt;
+    }
+    while (*end == ' ' || *end == '\t' || *end == '\n' || *end == '\r') {
+        ++end;
+    }
+    if (*end != '\0' || !std::isfinite(pct) || pct <= 0.0) {
+        return std::nullopt;
+    }
+    const double clamped = std::clamp(pct, 0.0, 200.0) * 90.0 / 100.0;
+    return static_cast<std::int8_t>(core::clampVelocity(static_cast<int>(std::lround(clamped))));
+}
+
 bool isType(pugi::xml_node node, std::string_view type) {
     return node.attribute("type").value() == type;
 }
@@ -273,6 +293,9 @@ void mergeEffects(NoteEffects& into, const NoteEffects& from) {
     into.tenuto = into.tenuto || from.tenuto;
     if (into.accent == Accent::None) {
         into.accent = from.accent;
+    }
+    if (!into.velocity.isCustom() && from.velocity.isCustom()) {
+        into.velocity = from.velocity;
     }
 }
 
@@ -1054,10 +1077,14 @@ struct NoteParts {
     bool tieStop = false;
     bool palmMute = false;
     pugi::xml_node lyric{}; // the first; more may follow as siblings
+    std::optional<std::int8_t> velocity{};
 };
 
 NoteParts scanNote(pugi::xml_node note) {
     NoteParts parts;
+    if (const pugi::xml_attribute dynamics = note.attribute("dynamics")) {
+        parts.velocity = noteDynamicsVelocity(dynamics.value());
+    }
     for (pugi::xml_node child : note.children()) {
         const std::string_view name = child.name();
         if (name == "pitch") {
@@ -2390,6 +2417,9 @@ private:
         }
         fx.tiedFromPrevious = parts.tieStop;
         fx.palmMute = parts.palmMute;
+        if (parts.velocity) {
+            fx.velocity = {.mode = VelocityMode::Value, .value = *parts.velocity};
+        }
 
         std::optional<int> string;
         std::optional<int> fret;
@@ -2924,8 +2954,9 @@ private:
                                                 .onset = event.onset,
                                                 .midi = note.pitch.midiNumber()});
                     } else { // a length written as tied notes
-                        note.effects =
-                            NoteEffects{.tiedFromPrevious = true, .dynamic = note.effects.dynamic};
+                        note.effects = NoteEffects{.velocity = note.effects.velocity,
+                                                   .tiedFromPrevious = true,
+                                                   .dynamic = note.effects.dynamic};
                     }
                     beat.notes.push_back(std::move(note));
                 }

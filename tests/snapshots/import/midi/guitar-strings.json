@@ -47,32 +47,68 @@
            {
             "pitch": "E4",
             "string": 1,
-            "fret": 0
+            "fret": 0,
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 84
+             }
+            }
            },
            {
             "pitch": "B3",
             "string": 2,
-            "fret": 0
+            "fret": 0,
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 84
+             }
+            }
            },
            {
             "pitch": "G3",
             "string": 3,
-            "fret": 0
+            "fret": 0,
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 84
+             }
+            }
            },
            {
             "pitch": "E3",
             "string": 4,
-            "fret": 2
+            "fret": 2,
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 84
+             }
+            }
            },
            {
             "pitch": "B2",
             "string": 5,
-            "fret": 2
+            "fret": 2,
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 84
+             }
+            }
            },
            {
             "pitch": "E2",
             "string": 6,
-            "fret": 0
+            "fret": 0,
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 84
+             }
+            }
            }
           ]
          },
@@ -82,7 +118,13 @@
            {
             "pitch": "D4",
             "string": 2,
-            "fret": 3
+            "fret": 3,
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 84
+             }
+            }
            }
           ]
          },
@@ -92,7 +134,13 @@
            {
             "pitch": "E4",
             "string": 2,
-            "fret": 5
+            "fret": 5,
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 84
+             }
+            }
            }
           ]
          },
@@ -102,7 +150,13 @@
            {
             "pitch": "A3",
             "string": 3,
-            "fret": 2
+            "fret": 2,
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 84
+             }
+            }
            }
           ]
          }
@@ -116,7 +170,13 @@
            {
             "pitch": "E4",
             "string": 1,
-            "fret": 0
+            "fret": 0,
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 84
+             }
+            }
            }
           ]
          },
@@ -126,7 +186,13 @@
            {
             "pitch": "G4",
             "string": 2,
-            "fret": 8
+            "fret": 8,
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 84
+             }
+            }
            }
           ]
          },
@@ -136,7 +202,13 @@
            {
             "pitch": "G4",
             "string": 1,
-            "fret": 3
+            "fret": 3,
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 84
+             }
+            }
            }
           ]
          },
@@ -146,7 +218,13 @@
            {
             "pitch": "A3",
             "string": 4,
-            "fret": 7
+            "fret": 7,
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 84
+             }
+            }
            }
           ]
          },
@@ -156,7 +234,13 @@
            {
             "pitch": "E3",
             "string": 5,
-            "fret": 7
+            "fret": 7,
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 84
+             }
+            }
            }
           ]
          }
@@ -170,7 +254,13 @@
            {
             "pitch": "A2",
             "string": 6,
-            "fret": 5
+            "fret": 5,
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 84
+             }
+            }
            }
           ]
          },
@@ -180,7 +270,13 @@
            {
             "pitch": "E5",
             "string": 1,
-            "fret": 12
+            "fret": 12,
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 84
+             }
+            }
            }
           ]
          },
@@ -190,7 +286,13 @@
            {
             "pitch": "D5",
             "string": 1,
-            "fret": 10
+            "fret": 10,
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 84
+             }
+            }
            }
           ]
          },
@@ -202,7 +304,11 @@
             "string": 1,
             "fret": 10,
             "effects": {
-             "tiedFromPrevious": true
+             "tiedFromPrevious": true,
+             "velocity": {
+              "mode": "value",
+              "value": 84
+             }
             }
            }
           ]

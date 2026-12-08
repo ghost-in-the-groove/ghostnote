@@ -220,6 +220,12 @@ if(WIN32)
   set(_ghostnote_icon_ico "${GHOSTNOTE_ICON_DIR}/ghostnote.ico")
   configure_file(ghostnote.rc.in "${CMAKE_CURRENT_BINARY_DIR}/ghostnote.rc" @ONLY)
   target_sources(ghostnote PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/ghostnote.rc")
+  if(MSVC)
+    # The custom manifest requests the segment heap and preserves Qt's Windows settings.
+    configure_file(ghostnote.manifest.in "${CMAKE_CURRENT_BINARY_DIR}/ghostnote.manifest" @ONLY)
+    target_sources(ghostnote PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/ghostnote.manifest")
+    target_link_options(ghostnote PRIVATE "/MANIFESTUAC:NO")
+  endif()
   set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/ghostnote.rc" PROPERTIES
     OBJECT_DEPENDS "${_ghostnote_icon_ico}")
 elseif(APPLE)

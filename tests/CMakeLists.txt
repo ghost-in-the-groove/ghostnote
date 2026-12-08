@@ -13,7 +13,7 @@ function(ghostnote_add_unit_tests module)
     file(GLOB ARG_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${module}/test_*.cpp")
   endif()
   set(target ghostnote_${module}_tests)
-  add_executable(${target} ${ARG_SOURCES})
+  add_executable(${target} ${ARG_SOURCES} "${PROJECT_SOURCE_DIR}/tests/no_error_dialogs.cpp")
   target_link_libraries(${target} PRIVATE ${ARG_LIBRARIES} Catch2::Catch2WithMain)
   ghostnote_target_warnings(${target})
   catch_discover_tests(${target}
@@ -111,7 +111,7 @@ ghostnote_target_warnings(ghostnote_benchmarks)
 
 if(TARGET ghostnote)
   # The app's painting, on the offscreen platform (main.cpp sets it).
-  add_executable(ghostnote_app_tests app/main.cpp app/test_command_search.cpp app/test_score_painter.cpp
+  add_executable(ghostnote_app_tests no_error_dialogs.cpp app/main.cpp app/test_command_search.cpp app/test_score_painter.cpp
     app/test_track_list.cpp
     app/test_when_done.cpp app/test_app_icon.cpp app/test_included_sound.cpp
     app/test_recent_scores.cpp app/test_recovery_store.cpp app/test_job_lane.cpp
@@ -186,6 +186,12 @@ if(TARGET ghostnote)
     TEST_PREFIX "app."
     DISCOVERY_MODE PRE_TEST
     DL_PATHS "$<TARGET_FILE_DIR:Qt6::Core>")
+
+  if(WIN32 AND MSVC)
+    add_test(NAME app.windows_heap_manifest
+      COMMAND "${CMAKE_COMMAND}" "-DMT=${CMAKE_MT}" "-DAPP=$<TARGET_FILE:ghostnote>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/app/windows_heap_manifest.cmake")
+  endif()
 
   # The window without a screen: it loads cleanly and, given a file, lays it
   # out, paints its first page and shows it in every view and with all tracks.

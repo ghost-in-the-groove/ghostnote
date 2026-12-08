@@ -781,7 +781,8 @@ What the numbers point at next:
 - **Memory after large songs close, and its growth.** After the huge song
   closes the app holds 357 MiB at cycle 2 and 773 MiB at cycle 20. On the
   corpus' small songs it holds about 160 MiB over start, levelling off late.
-  Where it is held has not been traced.
+  See [Windows heap retention after closing songs](#windows-heap-retention-after-closing-songs)
+  for a follow-up on a Windows runner.
 - **The wake-ups with a large song open on screen**: 4.8 and 5.6 a second in
   two passes, with no frame drawn.
 - **165 context switches a second while idle**, likely one per refresh of the
@@ -893,6 +894,42 @@ What it shows:
 - **A song opened at a fit** ("page" or "width") still zooms from the zoom
   before, and fits again as the view settles its width. Its bands show their
   first paint meanwhile and are painted again once it stops.
+
+## Windows heap retention after closing songs
+
+**2026-12-08, Windows Server 2022 CI, Qt 6.12.1.** Twenty cycles with the
+same generated 20-track songs of 500 and 1,500 measures. The Hyper-V display
+gave the app a 1028 × 749 window. Both release builds used Direct3D 11 by
+default. The historic magnitude of 357.4 to 773.0 MiB on the reference
+machine did not reproduce. The runner did reproduce larger private commit
+after repeated closes. The numbers below are MiB.
+
+| Build and heap | Private commit after close 2 | After close 20 | Highest after any close | Process peak |
+|---|---:|---:|---:|---:|
+| Historical `b7d1a85`, default | 192.0 | 256.1 | 481.9 | 867.0 |
+| Historical, segment heap | 151.9 | 166.0 | 171.1 | 847.5 |
+| Main `2ef9b14`, default | 148.7 | 206.1 | 347.5 | 604.7 |
+| Main, segment heap | 120.5 | 139.6 | 140.6 | 536.5 |
+
+The tracked closed document, its current song and its first displayed page
+were released after every close in all runs. The default-heap busy blocks
+measured by `HeapWalk` went from 71.3 to 70.4 MiB on the historical build
+and from 60.0 to 63.7 MiB on main between closes 2 and 20. Growth persisted
+with score painting bypassed and with Qt Quick's software backend. Forcing
+QML garbage collection left the high-commit samples in place.
+
+On the historical build in the heap-trim run, asking Windows to optimize
+its heap resources immediately after close 20 dropped private commit from
+501.0 to 195.3 MiB while busy blocks stayed at 71.7 MiB. On main the same
+intervention dropped it from 203.8 to 162.9 MiB with busy blocks at 63.3 MiB.
+Those interventions establish that Windows was keeping decommittable heap
+pages after the score workload. The segment-heap runs changed the heap via
+the executable manifest with rendering enabled. Their total cycle time
+went from about 113 to 117 s on the historical build and from 110 to 119 s
+on main, including heap inspection and fixed waits. The exact split of the
+historical reference machine's 415.6 MiB remains unmeasured.
+
+[CI logs and samples](https://github.com/ghost-in-the-groove/ghostnote/actions/runs/48070785785)
 
 ## The start, moment by moment
 

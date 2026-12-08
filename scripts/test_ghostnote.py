@@ -46,6 +46,79 @@ class TestParallelLevel(unittest.TestCase):
             run_mock.assert_called_once_with(expected)
 
 
+class LostHeaderDependencies(unittest.TestCase):
+    DEPS = (
+        "src/core/CMakeFiles/ghostnote_core.dir/src/song.cpp.obj: #deps 2, deps mtime 1 (VALID)\n"
+        "    ../../src/core/include/ghostnote/core/song.hpp\n"
+        "    ../../src/core/include/ghostnote/core/measure.hpp\n"
+        "\n"
+        "src/app/CMakeFiles/ghostnote.dir/src/main.cpp.obj: #deps 0, deps mtime 2 (VALID)\n"
+        "\n"
+        "tests/CMakeFiles/ghostnote_notation_tests.dir/notation/test_caret.cpp.obj: #deps 0, deps mtime 3 (VALID)\n"
+        "\n"
+        "src/app/CMakeFiles/ghostnote.dir/.qt/rcc/qrc_fonts.cpp.obj: #deps 0, deps mtime 4 (VALID)\n"
+        "src/app/CMakeFiles/ghostnote_icon_files.dir/ghostnote_icon_files_autogen/mocs_compilation.cpp.obj:"
+        " #deps 0, deps mtime 5 (VALID)\n"
+        "src/audio/CMakeFiles/ghostnote_audio_juce.dir/__/__/_deps/juce-src/modules/juce_core/"
+        "juce_core_CompilationTime.cpp.obj: #deps 0, deps mtime 6 (VALID)\n"
+        "src/app/CMakeFiles/ghostnote.dir/ghostnote.rc.res: #deps 0, deps mtime 7 (VALID)\n"
+        "tests/fuzz/CMakeFiles/ghostnote_fuzz_corpus_tests.dir/__/no_error_dialogs.cpp.obj:"
+        " #deps 0, deps mtime 8 (VALID)\n"
+    )
+    LOST = ["src/app/CMakeFiles/ghostnote.dir/src/main.cpp.obj",
+            "tests/CMakeFiles/ghostnote_notation_tests.dir/notation/test_caret.cpp.obj"]
+
+    def test_only_the_projects_own_sources_count_as_lost(self) -> None:
+        # Generated sources, resources, fetched code and sources that include
+        # only system headers may have no header dependency.
+        self.assertEqual(ghostnote.objects_without_dependencies(self.DEPS), self.LOST)
+        self.assertEqual(len(ghostnote.objects_without_dependencies(self.DEPS, generated=True)), 7)
+
+    def _tree(self, root: Path, prefix: bytes) -> None:
+        (root / "CMakeFiles").mkdir()
+        (root / "CMakeFiles" / "rules.ninja").write_bytes(b"msvc_deps_prefix = " + prefix + b"\n")
+        for line in self.DEPS.splitlines():
+            if ": #deps" in line:
+                path = root / line.split(": #deps", 1)[0]
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"")
+
+    def test_a_localized_tree_compiles_lost_objects_again(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self._tree(root, b"Nota: inclusi\xa2n del archivo: ")
+            with mock.patch("ghostnote.IS_WINDOWS", True), \
+                    mock.patch("ghostnote.build_dir", return_value=root), \
+                    mock.patch("ghostnote._ninja_deps", return_value=self.DEPS):
+                self.assertEqual(ghostnote.recompile_objects_without_dependencies("dev"), 2)
+            left = {str(p.relative_to(root)).replace(os.sep, "/") for p in root.rglob("*.obj")}
+            self.assertFalse(left & set(self.LOST))
+            self.assertIn("src/core/CMakeFiles/ghostnote_core.dir/src/song.cpp.obj", left)
+            self.assertIn("src/app/CMakeFiles/ghostnote.dir/.qt/rcc/qrc_fonts.cpp.obj", left)
+
+    def test_an_english_tree_is_left_alone(self) -> None:
+        # An ASCII prefix reads the same in every code page: nothing is lost.
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self._tree(root, b"Note: including file: ")
+            with mock.patch("ghostnote.IS_WINDOWS", True), \
+                    mock.patch("ghostnote.build_dir", return_value=root), \
+                    mock.patch("ghostnote._ninja_deps") as deps_mock:
+                self.assertEqual(ghostnote.recompile_objects_without_dependencies("dev"), 0)
+            deps_mock.assert_not_called()
+            self.assertTrue((root / self.LOST[0]).exists())
+
+    def test_every_build_repairs_first(self) -> None:
+        calls: list[str] = []
+        with mock.patch("ghostnote.recompile_objects_without_dependencies",
+                        side_effect=lambda preset: calls.append("repair") or 0), \
+                mock.patch("ghostnote.run", side_effect=lambda cmd: calls.append(" ".join(cmd)) or 0):
+            self.assertEqual(ghostnote.cmake_build("dev", "ghostnote", "ghostnote-cli"), 0)
+            self.assertEqual(ghostnote.cmake_build("release"), 0)
+        self.assertEqual(calls, ["repair", "cmake --build --preset dev --target ghostnote ghostnote-cli",
+                                 "repair", "cmake --build --preset release"])
+
+
 class SharedPackageLookup(unittest.TestCase):
     def test_cmd_usage_finds_macos_bundle_stage_without_bin_dir(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

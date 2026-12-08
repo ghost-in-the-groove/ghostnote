@@ -43,23 +43,21 @@ export.
      invariant: attach `NoteEffects::timing` only to the first (attack) note
      where `!tied`, leaving default `NoteTiming{}` on all `tiedFromPrevious`
      continuations.
+   - If an attack just before the song ends snaps to the final barline, put
+     its written beat on the last grid point and keep the raw onset through
+     the timing offset.
 
 2. **MIDI export (`midi_export.cpp`)**:
-   - Update both single-channel (`addNotes()`) and string-per-channel
-     (`addStringNotes()`, [ADR-0258](0258-a-channel-a-string-on-midi-export.md))
-     paths using a shared helper `noteTicksOf()`.
-   - When `!noteTiming.isCustom()`, keep the existing `timing.ticks(note.start)`
-     and `timing.ticks(note.start + note.length)` calculations untouched so
-     exports without custom timing stay byte-for-byte identical.
-   - When `noteTiming.isCustom()`, shift `playedStart` by
-     `noteTiming.startOffsetWholes()` clamped to `>= 0`, override length with
-     `noteTiming.playedLengthWholes()` when `hasPlayedLength()` (overriding
-     `staccato`, `letRing`, and written length), compute
-     `start = timing.ticks(playedStart)` and
-     `end = std::max(timing.ticks(playedStart + playedLength), start + 1)`,
-     and extend `track.end = std::max(track.end, maxEndTick)` (preserved past
-     per-track `out.end`) so End-of-Track never precedes a shifted or
-     lengthened `NoteOff`.
+   - Use the same timing projection for single-channel and string-channel
+     export. Notes without a played timing override keep the existing swung
+     written positions.
+   - For an override, shift the written attack and choose its duration before
+     applying swing on each endpoint. Resolve crossings in playback order,
+     including when an early attack lands before a repeat jump. Clamp at the
+     start of the song and extend End-of-Track to include moved note-offs.
+   - On a string channel, process pitch bends and slide targets in played
+     onset order when timing edits move the notes. When notes overlap, the
+     newest attack takes over the channel's pitch bend.
 
 ## Consequences
 

@@ -35,6 +35,9 @@ writes songs.
 - Reads and writes per-note velocities in MIDI (`ADR-0045`), MusicXML
   (`<note dynamics="...">`), and the CLI compact notation (`/vel=`, `ADR-0231`),
   and reads per-note `Velocity` from Guitar Pro 7-8 files (`ADR-0277`).
+- Reads and writes per-note played start offsets and sounding lengths in MIDI
+  (`ADR-0374`), keeping written notation on the snapped grid while preserving
+  micro-timing and lengths on both single-channel and per-string tracks.
 - Keeps a copy of unsaved changes and offers it back after a crash.
 - A save, an export, a sound or an audio device that fails unexpectedly says
   so and leaves the app ready to try again, instead of waiting for ever.

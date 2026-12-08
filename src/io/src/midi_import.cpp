@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // MIDI import (ADR-0009): Standard MIDI Files into the notation model.
+#include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/io/midi.hpp>
@@ -1480,13 +1481,18 @@ struct PlacedNote {
     int key = 0;
     std::int16_t velocity = 0;
     std::int8_t string = 0; // 0 for none
+    std::int64_t rawStart = 0;
+    std::int64_t rawEnd = 0;
 };
 
-// A note of a chord: its key, how hard it is struck and its string (0 for none).
+// A note of a chord: its key, how hard it is struck, its string (0 for none),
+// and the raw MIDI start and end ticks from which played timing is derived.
 struct Struck {
     int key = 0;
     std::int16_t velocity = 0;
     std::int8_t string = 0;
+    std::int64_t rawStart = 0;
+    std::int64_t rawEnd = 0;
 };
 
 struct Chord {
@@ -1510,17 +1516,23 @@ Voices assignVoices(std::vector<PlacedNote> notes, bool& shortened) {
         bool joined = false;
         for (auto c = chords.rbegin(); c != chords.rend() && c->start == note.start; ++c) {
             if (c->end == note.end) {
-                c->notes.push_back(
-                    {.key = note.key, .velocity = note.velocity, .string = note.string});
+                c->notes.push_back({.key = note.key,
+                                    .velocity = note.velocity,
+                                    .string = note.string,
+                                    .rawStart = note.rawStart,
+                                    .rawEnd = note.rawEnd});
                 joined = true;
                 break;
             }
         }
         if (!joined) {
-            chords.push_back(Chord{
-                .start = note.start,
-                .end = note.end,
-                .notes = {{.key = note.key, .velocity = note.velocity, .string = note.string}}});
+            chords.push_back(Chord{.start = note.start,
+                                   .end = note.end,
+                                   .notes = {{.key = note.key,
+                                              .velocity = note.velocity,
+                                              .string = note.string,
+                                              .rawStart = note.rawStart,
+                                              .rawEnd = note.rawEnd}}});
         }
     }
     Voices voices;
@@ -1674,6 +1686,59 @@ constexpr int notationVelocity(const Loudness& heard) noexcept {
     return core::clampVelocity(velocity);
 }
 
+bool exactTickMatch(std::int64_t tick, std::int64_t ticksPerWhole, const Fraction& whole) noexcept {
+    constexpr std::int64_t kSafeTick = std::int64_t{1} << 40;
+    if (tick >= 0 && tick <= kSafeTick && whole.numerator() >= 0 &&
+        whole.numerator() <= kSafeTick && whole.denominator() <= (1LL << 16)) {
+        return tick * whole.denominator() == whole.numerator() * ticksPerWhole;
+    }
+    return Fraction(tick, ticksPerWhole) == whole;
+}
+
+core::NoteTiming noteTimingOf(std::int64_t rawStartTick, std::int64_t rawEndTick,
+                              const Fraction& writtenStartWhole, const Fraction& writtenLenWholes,
+                              int division, bool percussion) {
+    core::NoteTiming timing;
+    const std::int64_t ticksPerWhole = 4 * std::int64_t{division};
+    if (!exactTickMatch(rawStartTick, ticksPerWhole, writtenStartWhole)) {
+        const Fraction deltaWhole = Fraction(rawStartTick, ticksPerWhole) - writtenStartWhole;
+        constexpr std::int64_t kMaxWholeOffset =
+            core::NoteTiming::kMaxStartOffset / core::NoteTiming::kTicksPerWhole;
+        if (deltaWhole <= Fraction(-kMaxWholeOffset)) {
+            timing.startOffset = -core::NoteTiming::kMaxStartOffset;
+        } else if (deltaWhole >= Fraction(kMaxWholeOffset)) {
+            timing.startOffset = core::NoteTiming::kMaxStartOffset;
+        } else {
+            const long long deltaTicks = std::llround(
+                deltaWhole.toDouble() * static_cast<double>(core::NoteTiming::kTicksPerWhole));
+            timing.startOffset = static_cast<std::int16_t>(std::clamp<long long>(
+                deltaTicks, -core::NoteTiming::kMaxStartOffset, core::NoteTiming::kMaxStartOffset));
+        }
+    }
+    if (!percussion && rawEndTick > rawStartTick) {
+        const std::int64_t rawLen = rawEndTick - rawStartTick;
+        if (!exactTickMatch(rawLen, ticksPerWhole, writtenLenWholes)) {
+            constexpr double kMaxSafeTicks = 1e12;
+            const double rawTicksD = static_cast<double>(rawLen) *
+                                     static_cast<double>(core::NoteTiming::kTicksPerQuarter) /
+                                     static_cast<double>(division);
+            const double writtenTicksD =
+                writtenLenWholes.toDouble() * static_cast<double>(core::NoteTiming::kTicksPerWhole);
+            const long long rawLenTicks = rawTicksD >= kMaxSafeTicks
+                                              ? core::NoteTiming::kMaxLength + 1LL
+                                              : std::llround(rawTicksD);
+            const long long writtenLenTicks = writtenTicksD >= kMaxSafeTicks
+                                                  ? core::NoteTiming::kMaxLength + 1LL
+                                                  : std::llround(writtenTicksD);
+            if (rawLenTicks > 0 && rawLenTicks != writtenLenTicks) {
+                timing.playedLength = static_cast<std::uint16_t>(
+                    std::clamp<long long>(rawLenTicks, 1, core::NoteTiming::kMaxLength));
+            }
+        }
+    }
+    return timing;
+}
+
 // Writes one voice's chords into the staff's measures, with rests between them
 // and ties where a chord is cut by a barline or a beat.
 // Writes a voice's chords into `staff`, each note on its string where it has
@@ -1681,7 +1746,7 @@ constexpr int notationVelocity(const Loudness& heard) noexcept {
 // does not).
 void writeVoice(const std::vector<Chord>& chords, std::size_t voiceIndex, bool percussion,
                 const std::vector<MeasureInfo>& measures, const Grids& grids,
-                const StaffLoudness& loudness, core::Staff& staff, bool& offStrings,
+                const StaffLoudness& loudness, int division, core::Staff& staff, bool& offStrings,
                 detail::SharedBudget::Local& budget) {
     std::size_t next = 0;
     // The tuning in force, followed measure by measure (staff.tuningAt() would
@@ -1731,7 +1796,7 @@ void writeVoice(const std::vector<Chord>& chords, std::size_t voiceIndex, bool p
                 budget.shared().checkNotesPerBeat(chord.notes.size());
                 budget.addNotes(chord.notes.size());
                 Beat beat{.duration = d};
-                for (const auto& [key, velocity, string] : chord.notes) {
+                for (const auto& [key, velocity, string, rawStart, rawEnd] : chord.notes) {
                     Note note{.pitch = percussion ? Pitch::fromMidi(key) : measure.key.spell(key)};
                     if (string > 0 && tuning != nullptr) {
                         const int fret =
@@ -1748,9 +1813,12 @@ void writeVoice(const std::vector<Chord>& chords, std::size_t voiceIndex, bool p
                     note.effects.tiedFromPrevious = tied;
                     const Loudness heard = loudnessOf(velocity, loudness, struck);
                     note.effects.dynamic = heard.dynamic;
-                    if (!tied) { // a tied note only sustains
+                    if (!tied) { // a tied note only sustains (ADR-0306)
                         note.effects.accent = heard.accent;
                         note.effects.ghost = heard.ghost;
+                        note.effects.timing =
+                            noteTimingOf(rawStart, rawEnd, chord.start, chord.end - chord.start,
+                                         division, percussion);
                     }
                     const int playedVelocity = core::clampVelocity(velocity);
                     if (playedVelocity != notationVelocity(heard)) {
@@ -2060,8 +2128,11 @@ void writeNotes(core::Track& result, const Source& source, const std::vector<Mea
             for (const RawNote& raw : raws[s]) {
                 const Fraction start = grids.snap(raw.start);
                 if (start < songEnd) {
-                    hands[isPedal(raw.key) ? 1 : 0].push_back(
-                        {.start = start, .key = raw.key, .velocity = raw.velocity});
+                    hands[isPedal(raw.key) ? 1 : 0].push_back({.start = start,
+                                                               .key = raw.key,
+                                                               .velocity = raw.velocity,
+                                                               .rawStart = raw.start,
+                                                               .rawEnd = raw.end});
                 }
             }
             std::vector<Strike> strikes;
@@ -2074,7 +2145,7 @@ void writeNotes(core::Track& result, const Source& source, const std::vector<Mea
             for (std::size_t v = 0; v < hands.size(); ++v) {
                 const Voices placed =
                     assignVoices(drumHits(std::move(hands[v]), measures), shortened);
-                writeVoice(placed[0], v, true, measures, grids, loudness, result.staff(s),
+                writeVoice(placed[0], v, true, measures, grids, loudness, division, result.staff(s),
                            offStrings, localBudget);
             }
             continue;
@@ -2085,7 +2156,9 @@ void writeNotes(core::Track& result, const Source& source, const std::vector<Mea
             PlacedNote note{.start = grids.snap(raw.start),
                             .key = raw.key,
                             .velocity = raw.velocity,
-                            .string = raw.string};
+                            .string = raw.string,
+                            .rawStart = raw.start,
+                            .rawEnd = raw.end};
             if (note.start >= songEnd) {
                 continue;
             }
@@ -2103,8 +2176,8 @@ void writeNotes(core::Track& result, const Source& source, const std::vector<Mea
         const StaffLoudness loudness = staffLoudness(strikes, measures);
         const Voices placed = assignVoices(std::move(notes), shortened);
         for (std::size_t v = 0; v < placed.size(); ++v) {
-            writeVoice(placed[v], v, false, measures, grids, loudness, result.staff(s), offStrings,
-                       localBudget);
+            writeVoice(placed[v], v, false, measures, grids, loudness, division, result.staff(s),
+                       offStrings, localBudget);
         }
         placeLyrics(result.staff(s), lyrics[s], grids, measures, name, warnings);
         pedals[s].reserve(source.pedals.size());

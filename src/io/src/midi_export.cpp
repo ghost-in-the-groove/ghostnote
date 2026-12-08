@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // MIDI export (ADR-0009): the song's sounding notes as a format 1 Standard MIDI File.
+#include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_changes.hpp>
@@ -646,26 +647,45 @@ int effectiveVelocity(int soundingVelocity, const core::NoteVelocity& velocity) 
     return core::clampVelocity(soundingVelocity);
 }
 
+struct NoteTicks {
+    std::int64_t start = 0;
+    std::int64_t end = 0;
+};
+
+NoteTicks noteTicksOf(const SoundingNote& note, const core::NoteTiming& noteTiming,
+                      const Timing& timing) {
+    if (!noteTiming.isCustom()) [[likely]] {
+        const std::int64_t start = timing.ticks(note.start);
+        return {.start = start, .end = std::max(timing.ticks(note.start + note.length), start + 1)};
+    }
+    const Fraction playedStart = std::max(Fraction(0), note.start + noteTiming.startOffsetWholes());
+    const Fraction playedLength =
+        noteTiming.hasPlayedLength() ? noteTiming.playedLengthWholes() : note.length;
+    const std::int64_t start = timing.ticks(playedStart);
+    return {.start = start, .end = std::max(timing.ticks(playedStart + playedLength), start + 1)};
+}
+
 // Note events of one track. A note struck again while the same key still
 // sounds on the channel is retriggered; the key is released when the last of
 // its notes ends.
 void addNotes(MidiTrack& track, int channelNumber, const Song& song,
               const std::vector<const SoundingNote*>& notes, const Timing& timing) {
     struct Edge {
-        std::int64_t tick;
-        bool on;
-        int key;
-        int velocity;
+        std::int64_t tick = 0;
+        bool on = false;
+        int key = 0;
+        int velocity = 0;
     };
     std::vector<Edge> edges;
     edges.reserve(notes.size() * 2);
+    std::int64_t maxEndTick = 0;
     for (const SoundingNote* note : notes) {
-        const std::int64_t start = timing.ticks(note->start);
-        const std::int64_t end = std::max(timing.ticks(note->start + note->length), start + 1);
-        const int velocity =
-            effectiveVelocity(note->velocity, core::noteOf(song, *note).effects.velocity);
-        edges.push_back({start, true, note->key, velocity});
-        edges.push_back({end, false, note->key, 0});
+        const core::Note& modelNote = core::noteOf(song, *note);
+        const NoteTicks span = noteTicksOf(*note, modelNote.effects.timing, timing);
+        maxEndTick = std::max(maxEndTick, span.end);
+        const int velocity = effectiveVelocity(note->velocity, modelNote.effects.velocity);
+        edges.push_back({span.start, true, note->key, velocity});
+        edges.push_back({span.end, false, note->key, 0});
     }
     std::ranges::stable_sort(edges, [](const Edge& a, const Edge& b) {
         return std::tie(a.tick, a.on, a.key) < std::tie(b.tick, b.on, b.key);
@@ -686,6 +706,7 @@ void addNotes(MidiTrack& track, int channelNumber, const Song& song,
                 channel(edge.tick, detail::kNoteOff, channelNumber, edge.key, 64));
         }
     }
+    track.end = std::max(track.end, maxEndTick);
 }
 
 // The sustain pedal of track t as controller 64 (ADR-0092): 127 where it goes
@@ -991,15 +1012,16 @@ void addStringNotes(MidiTrack& out, std::span<const int> channels, const Song& s
     std::vector<core::PitchPoint> line;
     std::vector<Edge> edges;
     edges.reserve(2 * notes.size());
+    std::int64_t maxEndTick = 0;
     for (std::size_t s = 0; s < channels.size(); ++s) {
         const auto string = static_cast<std::uint8_t>(s);
         int bend = 0; // the channel's pitch bend now
         const std::vector<std::size_t>& mine = onString[s];
         for (std::size_t j = 0; j < mine.size(); ++j) {
             const SoundingNote& note = *notes[mine[j]];
-            const std::int64_t start = timing.ticks(note.start);
-            const std::int64_t end = std::max(timing.ticks(note.start + note.length), start + 1);
             const core::NoteEffects& effects = core::noteOf(song, note).effects;
+            const auto [start, end] = noteTicksOf(note, effects.timing, timing);
+            maxEndTick = std::max(maxEndTick, end);
             const int next = j + 1 < mine.size() ? notes[mine[j + 1]]->key : -1;
             const double perTick = tempos.secondsPerTick(start);
             core::pitchLine(effects, core::beatOf(song, note).effects.whammyBar,
@@ -1069,6 +1091,7 @@ void addStringNotes(MidiTrack& out, std::span<const int> channels, const Song& s
             out.events.push_back(channel(edge.tick, detail::kNoteOff, c, edge.key, 64));
         }
     }
+    out.end = std::max(out.end, maxEndTick);
     if (beyond) {
         warnings.add(song.track(t).name(),
                      std::format("pitch bends beyond {} semitones cut there", kBendRange));
@@ -1254,7 +1277,7 @@ ExportResult exportMidi(const Song& song, const MidiOptions& options) {
         }
         merge(mixFrom, false);
         reportDropped(track, trackWarnings[t], strung[t]);
-        out.end = end;
+        out.end = std::max(out.end, end);
         bodies[t + 1] = detail::encodeTrack(out);
     };
     constexpr std::size_t kParallelNotes = 20'000; // measured on the benchmark song

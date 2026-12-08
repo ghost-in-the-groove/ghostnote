@@ -346,6 +346,15 @@ findLatestChordInTrack(const core::Song& song, const core::Track& track, std::si
     return text.substr(pos).starts_with(token);
 }
 
+[[nodiscard]] bool consumePrefix(std::string_view text, std::size_t& pos,
+                                 std::string_view token) noexcept {
+    if (!matchPrefix(text, pos, token)) {
+        return false;
+    }
+    pos += token.size();
+    return true;
+}
+
 [[nodiscard]] bool rectContainsInclusive(const QRectF& rect, double x, double y) noexcept {
     return x >= rect.left() && x <= rect.right() && y >= rect.top() && y <= rect.bottom();
 }
@@ -545,137 +554,104 @@ std::array<bool, 12> instrumentChordPitchClasses(std::string_view chordName) noe
     std::size_t pos = 0;
     if (s == "5") {
         hasThird = false;
-        pos = 1;
-    } else if (matchPrefix(s, 0, "dim")) {
+        pos = std::size_t{1};
+    } else if (consumePrefix(s, pos, "dim")) {
         third = 3;
         fifth = 6;
         dim = true;
-        pos = 3;
-    } else if (matchPrefix(s, 0, "\xC2\xB0")) { // U+00B0 degree sign
+    } else if (consumePrefix(s, pos, "\xC2\xB0")) { // U+00B0 degree sign
         third = 3;
         fifth = 6;
         dim = true;
-        pos = 2;
     } else if (s == "o" || matchPrefix(s, 0, "o7")) {
         third = 3;
         fifth = 6;
         dim = true;
-        pos = 1;
-    } else if (matchPrefix(s, 0, "\xC3\xB8")) { // U+00F8 half-diminished
+        pos = std::size_t{1};
+    } else if (consumePrefix(s, pos, "\xC3\xB8")) { // U+00F8 half-diminished
         third = 3;
         fifth = 6;
         seventh = 10;
-        pos = 2;
-    } else if (matchPrefix(s, 0, "min")) {
+    } else if (consumePrefix(s, pos, "min")) {
         third = 3;
-        pos = 3;
-    } else if (matchPrefix(s, 0, "m") && !matchPrefix(s, 0, "maj")) {
+    } else if (!matchPrefix(s, 0, "maj") && consumePrefix(s, pos, "m")) {
         third = 3;
-        pos = 1;
-    } else if (matchPrefix(s, 0, "-")) {
+    } else if (consumePrefix(s, pos, "-")) {
         third = 3;
-        pos = 1;
-    } else if (matchPrefix(s, 0, "aug")) {
+    } else if (consumePrefix(s, pos, "aug")) {
         fifth = 8;
-        pos = 3;
-    } else if (matchPrefix(s, 0, "+")) {
+    } else if (consumePrefix(s, pos, "+")) {
         fifth = 8;
-        pos = 1;
     }
 
     while (pos < s.size()) {
-        if (matchPrefix(s, pos, "maj13") || matchPrefix(s, pos, "M13")) {
+        if (consumePrefix(s, pos, "maj13") || consumePrefix(s, pos, "M13")) {
             seventh = 11;
             addExtra(2);
             addExtra(9);
-            pos += matchPrefix(s, pos, "maj13") ? 5 : 3;
-        } else if (matchPrefix(s, pos, "maj11") || matchPrefix(s, pos, "M11")) {
+        } else if (consumePrefix(s, pos, "maj11") || consumePrefix(s, pos, "M11")) {
             seventh = 11;
             addExtra(2);
             addExtra(5);
-            pos += matchPrefix(s, pos, "maj11") ? 5 : 3;
-        } else if (matchPrefix(s, pos, "maj9") || matchPrefix(s, pos, "M9")) {
+        } else if (consumePrefix(s, pos, "maj9") || consumePrefix(s, pos, "M9")) {
             seventh = 11;
             addExtra(2);
-            pos += matchPrefix(s, pos, "maj9") ? 4 : 2;
-        } else if (matchPrefix(s, pos, "maj7") || matchPrefix(s, pos, "M7") ||
-                   matchPrefix(s, pos,
-                               "\xCE\x94"
-                               "7")) {
+        } else if (consumePrefix(s, pos, "maj7") || consumePrefix(s, pos, "M7") ||
+                   consumePrefix(s, pos,
+                                 "\xCE\x94"
+                                 "7")) {
             seventh = 11;
-            pos += matchPrefix(s, pos, "maj7") ? 4 : (matchPrefix(s, pos, "M7") ? 2 : 3);
-        } else if (matchPrefix(s, pos, "maj")) {
-            pos += 3;
-        } else if (matchPrefix(s, pos, "\xCE\x94")) {
+        } else if (consumePrefix(s, pos, "maj")) {
+            // Standalone "maj" qualifier without an extension keeps the major triad.
+        } else if (consumePrefix(s, pos, "\xCE\x94")) {
             seventh = 11;
-            pos += 2;
-        } else if (matchPrefix(s, pos, "6/9")) {
+        } else if (consumePrefix(s, pos, "6/9")) {
             addExtra(9);
             addExtra(2);
-            pos += 3;
-        } else if (matchPrefix(s, pos, "add13")) {
+        } else if (consumePrefix(s, pos, "add13")) {
             addExtra(9);
-            pos += 5;
-        } else if (matchPrefix(s, pos, "add11")) {
+        } else if (consumePrefix(s, pos, "add11")) {
             addExtra(5);
-            pos += 5;
-        } else if (matchPrefix(s, pos, "add9")) {
+        } else if (consumePrefix(s, pos, "add9")) {
             addExtra(2);
-            pos += 4;
-        } else if (matchPrefix(s, pos, "add6")) {
+        } else if (consumePrefix(s, pos, "add6")) {
             addExtra(9);
-            pos += 4;
-        } else if (matchPrefix(s, pos, "add4")) {
+        } else if (consumePrefix(s, pos, "add4")) {
             addExtra(5);
-            pos += 4;
-        } else if (matchPrefix(s, pos, "add2")) {
+        } else if (consumePrefix(s, pos, "add2")) {
             addExtra(2);
-            pos += 4;
-        } else if (matchPrefix(s, pos, "sus4")) {
+        } else if (consumePrefix(s, pos, "sus4")) {
             hasThird = true;
             third = 5;
-            pos += 4;
-        } else if (matchPrefix(s, pos, "sus2")) {
+        } else if (consumePrefix(s, pos, "sus2")) {
             hasThird = true;
             third = 2;
-            pos += 4;
-        } else if (matchPrefix(s, pos, "sus")) {
+        } else if (consumePrefix(s, pos, "sus")) {
             hasThird = true;
             third = 5;
-            pos += 3;
-        } else if (matchPrefix(s, pos, "omit5") || matchPrefix(s, pos, "no5")) {
+        } else if (consumePrefix(s, pos, "omit5") || consumePrefix(s, pos, "no5")) {
             hasFifth = false;
-            pos += matchPrefix(s, pos, "omit5") ? 5 : 3;
-        } else if (matchPrefix(s, pos, "omit3") || matchPrefix(s, pos, "no3")) {
+        } else if (consumePrefix(s, pos, "omit3") || consumePrefix(s, pos, "no3")) {
             hasThird = false;
-            pos += matchPrefix(s, pos, "omit3") ? 5 : 3;
-        } else if (matchPrefix(s, pos, "b5") || matchPrefix(s, pos, "-5")) {
+        } else if (consumePrefix(s, pos, "b5") || consumePrefix(s, pos, "-5")) {
             hasFifth = true;
             fifth = 6;
-            pos += 2;
-        } else if (matchPrefix(s, pos, "#5") || matchPrefix(s, pos, "+5")) {
+        } else if (consumePrefix(s, pos, "#5") || consumePrefix(s, pos, "+5")) {
             hasFifth = true;
             fifth = 8;
-            pos += 2;
-        } else if (matchPrefix(s, pos, "b9") || matchPrefix(s, pos, "-9")) {
+        } else if (consumePrefix(s, pos, "b9") || consumePrefix(s, pos, "-9")) {
             addExtra(1);
-            pos += 2;
-        } else if (matchPrefix(s, pos, "#9") || matchPrefix(s, pos, "+9")) {
+        } else if (consumePrefix(s, pos, "#9") || consumePrefix(s, pos, "+9")) {
             addExtra(3);
-            pos += 2;
-        } else if (matchPrefix(s, pos, "#11") || matchPrefix(s, pos, "+11")) {
+        } else if (consumePrefix(s, pos, "#11") || consumePrefix(s, pos, "+11")) {
             addExtra(6);
-            pos += 3;
-        } else if (matchPrefix(s, pos, "b11") || matchPrefix(s, pos, "-11")) {
+        } else if (consumePrefix(s, pos, "b11") || consumePrefix(s, pos, "-11")) {
             addExtra(4);
-            pos += 3;
-        } else if (matchPrefix(s, pos, "b13") || matchPrefix(s, pos, "-13")) {
+        } else if (consumePrefix(s, pos, "b13") || consumePrefix(s, pos, "-13")) {
             addExtra(8);
-            pos += 3;
-        } else if (matchPrefix(s, pos, "#13")) {
+        } else if (consumePrefix(s, pos, "#13")) {
             addExtra(10);
-            pos += 3;
-        } else if (matchPrefix(s, pos, "alt")) {
+        } else if (consumePrefix(s, pos, "alt")) {
             hasFifth = false;
             if (!seventh) {
                 seventh = 10;
@@ -684,39 +660,32 @@ std::array<bool, 12> instrumentChordPitchClasses(std::string_view chordName) noe
             addExtra(3);
             addExtra(6);
             addExtra(8);
-            pos += 3;
-        } else if (matchPrefix(s, pos, "13")) {
+        } else if (consumePrefix(s, pos, "13")) {
             if (!seventh) {
                 seventh = 10;
             }
             addExtra(2);
             addExtra(9);
-            pos += 2;
-        } else if (matchPrefix(s, pos, "11")) {
+        } else if (consumePrefix(s, pos, "11")) {
             if (!seventh) {
                 seventh = 10;
             }
             addExtra(2);
             addExtra(5);
-            pos += 2;
-        } else if (matchPrefix(s, pos, "9")) {
+        } else if (consumePrefix(s, pos, "9")) {
             if (!seventh) {
                 seventh = 10;
             }
             addExtra(2);
-            pos += 1;
-        } else if (matchPrefix(s, pos, "7")) {
+        } else if (consumePrefix(s, pos, "7")) {
             if (!seventh) {
                 seventh = dim ? 9 : 10;
             }
-            pos += 1;
-        } else if (matchPrefix(s, pos, "6")) {
+        } else if (consumePrefix(s, pos, "6")) {
             addExtra(9);
-            pos += 1;
-        } else if (matchPrefix(s, pos, "+")) {
+        } else if (consumePrefix(s, pos, "+")) {
             hasFifth = true;
             fifth = 8;
-            pos += 1;
         } else {
             ++pos;
         }
@@ -1208,7 +1177,7 @@ KeyboardGeometry keyboardGeometry(double width, double height, int minMidi, int 
     const double blackHeight = height * 0.62;
 
     geom.whiteKeys.reserve(static_cast<std::size_t>(whiteCount));
-    geom.blackKeys.reserve(static_cast<std::size_t>(hi - lo + 1 - whiteCount));
+    geom.blackKeys.reserve(static_cast<std::size_t>(std::max(0, hi - lo + 1 - whiteCount)));
 
     int whiteIndex = 0;
     for (int m = lo; m <= hi; ++m) {

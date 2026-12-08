@@ -1341,7 +1341,7 @@ effects" above.
   does (ADR-0340).
 - **Memory.** A compressor holds 16 values in the song (128 bytes, writing
   only those off their defaults to song.json). In the player its processor
-  is about 1.7 KiB (the oversampling's histories, its detectors and filters,
+  is about 2.2 KiB (the oversampling's histories, its detectors and filters,
   the 576-byte crossfade of every effect) and two delay lines for the longest
   lookahead at twice the rate, 7.7 KiB at 48 kHz, allocated when the chain is
   built, never on the audio thread.

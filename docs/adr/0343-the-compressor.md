@@ -207,7 +207,7 @@ hears them (a limiter at -40 dB keeps a note's peak of 0.2 at 0.01).
   song's 20 tracks, its buses and its master add 24 ms a second of playing
   (2.4 % of a core).
 - A compressor holds a 16-value effect (128 bytes) in the model; its
-  processor in the player, with its delay lines, about 9.5 KB at 48 kHz.
+  processor in the player, with its delay lines, about 10 KB at 48 kHz.
 - The `effects` listing grew by the compressor's 16 lines
   (`tests/cli/reply_bytes.json`).
 - Left for later: the character from the saturation's core and its drive

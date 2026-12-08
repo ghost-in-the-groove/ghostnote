@@ -634,3 +634,57 @@ TEST_CASE("mix effects: a compressor's ratio changes during the song at once, to
     squeeze.changes[0].gradual = true;
     CHECK_THROWS_AS(checkEffects(std::vector<Effect>{squeeze}), std::invalid_argument);
 }
+
+TEST_CASE("mix effects: the reverb's parameters, its types and its pre-delay in note values",
+          "[core][effects][reverb]") {
+    using RevP = ghostnote::core::ReverbParameter;
+    using ghostnote::core::Fraction;
+    using ghostnote::core::TempoSync;
+    using ghostnote::core::tempoSyncLength;
+    const auto parameters = effectParameters(EffectKind::Reverb);
+    REQUIRE(parameters.size() == 16);
+    CHECK(ghostnote::core::nameOf(EffectKind::Reverb) == "reverb");
+    CHECK(parameters[RevP::kType].choices.size() == 3);
+    CHECK(parameters[RevP::kType].choices[2] == "plate");
+    CHECK(parameters[RevP::kType].initial == 1.0); // hall
+    CHECK(parameters[RevP::kDecay].unit == ParameterUnit::Seconds);
+    CHECK(parameters[RevP::kDecay].initial == 1.8);
+    CHECK(parameters[RevP::kPreDelay].unit == ParameterUnit::Milliseconds);
+    CHECK(parameters[RevP::kPreDelayNote].choices.size() == 17);
+    CHECK(parameters[RevP::kPreDelayNote].choices[0] == "off");
+    CHECK(parameterIndex(EffectKind::Reverb, "high-crossover") == RevP::kHighCrossover);
+    CHECK(parameterIndex(EffectKind::Reverb, "pre-delay-note") == RevP::kPreDelayNote);
+    CHECK(ghostnote::core::repeatedParameters(EffectKind::Reverb).count == 0);
+
+    // Note values: off is none; a triplet two thirds, a dotted one and a half.
+    CHECK_FALSE(tempoSyncLength(TempoSync::Off).has_value());
+    CHECK(tempoSyncLength(TempoSync::Quarter) == Fraction(1, 4));
+    CHECK(tempoSyncLength(TempoSync::EighthTriplet) == Fraction(1, 12));
+    CHECK(tempoSyncLength(TempoSync::DottedSixteenth) == Fraction(3, 32));
+    CHECK(tempoSyncLength(TempoSync::SixtyFourth) == Fraction(1, 64));
+    CHECK(tempoSyncLength(TempoSync::Whole) == Fraction(1, 1));
+
+    // It changes the sound unless it is all dry.
+    CHECK(changesSound(Effect::of(EffectKind::Reverb)));
+    Effect dry = Effect::of(EffectKind::Reverb);
+    dry.values[RevP::kMix] = 0.0;
+    CHECK_FALSE(changesSound(dry));
+}
+
+TEST_CASE("mix effects: a reverb's edits are one undo step each", "[core][effects][reverb]") {
+    using RevP = ghostnote::core::ReverbParameter;
+    Document doc(twoTracks());
+    const ChainPlace bus = ChainPlace::ofBus(Bus::Reverb);
+    doc.execute(addEffect(doc.song(), bus, EffectKind::Reverb));
+    doc.execute(setEffectParameter(doc.song(), bus, 0, RevP::kType, 2.0));
+    doc.execute(setEffectParameter(doc.song(), bus, 0, RevP::kDecay, 4.5));
+    CHECK(doc.song().effects(bus)[0].values[RevP::kDecay] == 4.5);
+    CHECK(doc.undoName() == "Change effect");
+    doc.undo();
+    CHECK(doc.song().effects(bus)[0].values[RevP::kDecay] == 1.8);
+    CHECK(doc.song().effects(bus)[0].values[RevP::kType] == 2.0);
+    CHECK_THROWS_AS(setEffectParameter(doc.song(), bus, 0, RevP::kDecay, 0.05),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(setEffectParameter(doc.song(), bus, 0, RevP::kPreDelayNote, 17.0),
+                    std::invalid_argument);
+}

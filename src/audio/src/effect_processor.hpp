@@ -68,6 +68,19 @@ public:
     /// to sound its best (a saturation raises its rate four times, ADR-0344).
     virtual void forExport() noexcept {}
 
+    /// Whether its kind times something in note values from the tempo where
+    /// the song is (a reverb's pre-delay, ADR-0345), so that its chain hands
+    /// it the tempo (tempo()).
+    [[nodiscard]] virtual bool followsTempo() const noexcept { return false; }
+
+    /// Audio thread: the song is at `secondsPerWhole` seconds a whole note
+    /// from now on; what it times in note values glides there or, with
+    /// `snap`, stands there at once.
+    virtual void tempo(double secondsPerWhole, bool snap) noexcept {
+        static_cast<void>(secondsPerWhole);
+        static_cast<void>(snap);
+    }
+
     /// Audio thread: runs it over `left` and `right` (empty for mono) in place.
     void run(std::span<float> left, std::span<float> right) noexcept;
 
@@ -157,6 +170,10 @@ static_assert(std::atomic<std::uint32_t>::is_always_lock_free);
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeSaturation(const core::Effect& effect,
                                                               double sampleRate, bool exporting);
 
+/// A reverb (ADR-0345) of `effect`'s values at `sampleRate`.
+[[nodiscard]] std::unique_ptr<EffectProcessor> makeReverb(const core::Effect& effect,
+                                                          double sampleRate);
+
 /// The index of the last frame of `left` or `right` that is not silent (not
 /// exactly 0), or none.
 [[nodiscard]] std::optional<std::size_t> lastSound(std::span<const float> left,
@@ -166,5 +183,11 @@ static_assert(std::atomic<std::uint32_t>::is_always_lock_free);
 /// none.
 [[nodiscard]] std::optional<std::size_t> firstSound(std::span<const float> left,
                                                     std::span<const float> right) noexcept;
+
+/// The index of the first frame from `from` on that is silent on both sides
+/// (`right` empty: on `left`), or `left.size()`; looked for four frames at a
+/// time.
+[[nodiscard]] std::size_t nextSilent(std::span<const float> left, std::span<const float> right,
+                                     std::size_t from) noexcept;
 
 } // namespace ghostnote::audio::detail

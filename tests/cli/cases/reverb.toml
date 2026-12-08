@@ -1,0 +1,90 @@
+# End-to-end cases of ghostnote-cli: the reverb (ADR-0345): its parameters
+# listed, set by name on the reverb bus, its pre-delay in note values, each
+# edit one undo step, kept by the native format, and render-audio hearing it.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'reverb_kinds'
+run = 'effects'
+stdout = ['\nreverb\n  type           room, hall, plate; hall\n  space          0 to 100 %, 50\n  decay          0\.1 to 20 s, 1\.8\n  pre-delay      0 to 500 ms, 10\n',
+          '\n  pre-delay-note off, 1/64, 1/32t, 1/32, 1/16t, 1/16, 1/16\., 1/8t, 1/8, 1/8\., 1/4t, 1/4, 1/4\., 1/2t, 1/2, 1/2\., 1/1; off\n',
+          '\n  low-decay      25 to 200 %, 120\n  high-decay     10 to 150 %, 60\n']
+
+[[case]]
+name = 'reverb_kinds_json'
+run = '--json effects'
+json_has = [
+  '{"name":"type","unit":"choice","default":"hall","choices":["room","hall","plate"]}',
+  '{"name":"decay","unit":"s","min":0.1,"max":20,"default":1.8}',
+  '{"name":"high-cut","unit":"Hz","min":1000,"max":20000,"default":20000}',
+]
+
+# A plate on the reverb bus, its pre-delay a dotted eighth, its decay and type
+# changed during the song; each edit one undo step.
+[[case]]
+name = 'reverb_edit'
+run = '--json edit --out {out}/cli-reverb.ghost "add-track electric-guitar" "append-measures 2" "note 0 0 3 2 1" "send 0 reverb 1" "effect-add reverb reverb" "effect-set reverb 0 type plate" "effect-set reverb 0 decay 3.5" "effect-set reverb 0 pre-delay-note 1/8." "effect-set reverb 0 width 60" "effect-set reverb 0 low-cut 200" "effect-change reverb 0 decay 1 1.2 gradual" "effect-change reverb 0 type 1 room at 1/2"'
+json_has = '{"undo":{"count":12,"next":"Change effect changes"}}'
+makes = 'cli-reverb.ghost'
+
+# The native format keeps every value; the listing shows those set.
+[[case]]
+name = 'reverb_of_a_song'
+run = 'effects {out}/cli-reverb.ghost'
+stdout = ['\nreverb\n  0 reverb type plate, decay 3\.5 s, pre-delay-note 1/8\., width 60 %, low-cut 200 Hz\n',
+          '\n    measure 1: decay 1\.2 s, gradual\n    measure 1 at 1/2: type room\n']
+
+[[case]]
+name = 'reverb_of_a_song_json'
+run = '--json effects {out}/cli-reverb.ghost'
+json_has = [
+  '{"kind":"reverb","bypassed":false,"values":{"type":"plate","decay":3.5,"pre-delay":10,"pre-delay-note":"1/8.","width":60,"low-cut":200}}',
+  '{"measure":1,"offset":"1/2","parameter":"type","value":"room","gradual":false}',
+]
+
+[[case]]
+name = 'reverb_undo'
+run = '--json edit --in {out}/cli-reverb.ghost "effect-set reverb 0 type room" undo "effect-set reverb 0 decay 6" undo'
+json_has = '{"undo":{"count":0,"next":null},"redo":{"count":1,"next":"Change effect"}}'
+
+[[case]]
+name = 'reverb_step_bad_type'
+run = 'edit --in {out}/cli-reverb.ghost "effect-set reverb 0 type spring"'
+exit = 2
+stderr = ['effect-set: not a type: spring', 'valid: room, hall, plate']
+
+[[case]]
+name = 'reverb_step_bad_note'
+run = 'edit --in {out}/cli-reverb.ghost "effect-set reverb 0 pre-delay-note 1/3"'
+exit = 2
+stderr = ['effect-set: not a pre-delay-note: 1/3', 'valid: off, 1/64, ']
+
+[[case]]
+name = 'reverb_step_out_of_range'
+run = 'edit --in {out}/cli-reverb.ghost "effect-set reverb 0 decay 30"'
+exit = 1
+stderr = "reverb's decay must be from 0.1 to 20"
+
+# render-audio hears it. The guitar note as it sounds dry (tests/cli/cases/
+# effects.toml: peak 0.2, RMS 0.0118). Sent whole to a reverb bus whose reverb
+# has no mix, it is that note twice, to the bit; all wet on the track, only
+# its reverb, far quieter at its peak.
+[[case]]
+name = 'reverb_render_unmixed'
+run = '--json edit --out {out}/cli-reverb-unmixed.ghost --in {out}/cli-mix-dry.ghost "send 0 reverb 1" "effect-add reverb reverb" "effect-set reverb 0 mix 0"'
+makes = 'cli-reverb-unmixed.ghost'
+
+[[case]]
+name = 'reverb_render_unmixed_heard'
+run = '--json render-audio {out}/cli-reverb-unmixed.ghost --tail 0 --no-master'
+stdout = '"peak":0\.4,"rms":0\.0236,'
+
+[[case]]
+name = 'reverb_render_wet'
+run = '--json edit --out {out}/cli-reverb-wet.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 reverb" "effect-set 0 0 decay 2"'
+makes = 'cli-reverb-wet.ghost'
+
+[[case]]
+name = 'reverb_render_wet_heard'
+run = '--json render-audio {out}/cli-reverb-wet.ghost --tail 0 --no-master'
+stdout = '"peak":0\.0[2-7][0-9]*,"rms":0\.00[2-5][0-9]*,'

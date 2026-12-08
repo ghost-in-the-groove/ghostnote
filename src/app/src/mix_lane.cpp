@@ -281,7 +281,8 @@ double ratioScale(const core::EffectParameter& spec) noexcept {
 
 bool usesLogScale(const core::EffectParameter& spec) noexcept {
     return (spec.unit == core::ParameterUnit::Hertz || spec.unit == core::ParameterUnit::Quality ||
-            spec.unit == core::ParameterUnit::Milliseconds) &&
+            spec.unit == core::ParameterUnit::Milliseconds ||
+            spec.unit == core::ParameterUnit::Seconds) &&
            spec.min > 0.0 && std::isfinite(spec.max) && spec.max > spec.min;
 }
 
@@ -626,6 +627,8 @@ QString formatEffectValue(const core::EffectParameter& spec, double value) {
     case core::ParameterUnit::Milliseconds:
         return (v < 10.0 ? trimNumber(v, 1) : QString::number(std::llround(v))) +
                QStringLiteral(" ms");
+    case core::ParameterUnit::Seconds:
+        return trimNumber(v, v < 10.0 ? 2 : 1) + QStringLiteral(" s");
     case core::ParameterUnit::Ratio:
         if (std::isinf(v) && v > 0.0) {
             return QStringLiteral("\u221E:1");

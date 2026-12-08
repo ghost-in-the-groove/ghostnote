@@ -538,6 +538,13 @@ TEST_CASE("Mix lane math: effect parameter scaling, clamping, and formatting", "
     const auto compParams = effectParameters(EffectKind::Compressor);
     const EffectParameter& hp = compParams[CompressorParameter::kSidechainHp];
     CHECK(effectLaneY(hp, 500.0, h) == Approx(h * 0.5).margin(0.5));
+
+    // The reverb's decay, in seconds on a log scale (ADR-0345).
+    const auto reverbParams = effectParameters(EffectKind::Reverb);
+    const EffectParameter& decay = reverbParams[ghostnote::core::ReverbParameter::kDecay];
+    CHECK(effectLaneY(decay, std::sqrt(decay.min * decay.max), h) == Approx(h * 0.5).margin(0.5));
+    CHECK(formatEffectValue(decay, 1.8) == QStringLiteral("1.8 s"));
+    CHECK(formatEffectValue(decay, 12.0) == QStringLiteral("12 s"));
     const EffectParameter& release = compParams[CompressorParameter::kRelease];
     const double relMid = std::sqrt(release.min * release.max);
     CHECK(effectLaneY(release, relMid, h) == Approx(h * 0.5).margin(0.5));

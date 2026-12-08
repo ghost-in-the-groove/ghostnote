@@ -28,13 +28,15 @@ enum class EffectKind : std::uint8_t {
     Compressor,
     /// A saturation: a curve driven, oversampled and antialiased (ADR-0344).
     Saturation,
+    /// A reverb: a room, a hall or a plate, on the reverb bus (ADR-0345).
+    Reverb,
 };
 template <>
 struct EnumNames<EffectKind> {
     static constexpr auto kNames =
-        std::to_array<std::string_view>({"utility", "eq", "compressor", "saturation"});
+        std::to_array<std::string_view>({"utility", "eq", "compressor", "saturation", "reverb"});
 };
-static_assert(namesEnd(EffectKind::Saturation));
+static_assert(namesEnd(EffectKind::Reverb));
 
 /// How a parameter's value reads.
 enum class ParameterUnit : std::uint8_t {
@@ -46,13 +48,14 @@ enum class ParameterUnit : std::uint8_t {
     Choice,       ///< one of its choices, by its place in their list
     Milliseconds, ///< a time in ms
     Ratio,        ///< a compressor's ratio, n to 1, up to infinity ("inf")
+    Seconds,      ///< a time in s
 };
 template <>
 struct EnumNames<ParameterUnit> {
-    static constexpr auto kNames =
-        std::to_array<std::string_view>({"dB", "%", "switch", "Hz", "Q", "choice", "ms", "ratio"});
+    static constexpr auto kNames = std::to_array<std::string_view>(
+        {"dB", "%", "switch", "Hz", "Q", "choice", "ms", "ratio", "s"});
 };
-static_assert(namesEnd(ParameterUnit::Ratio));
+static_assert(namesEnd(ParameterUnit::Seconds));
 
 /// One parameter of a kind of effect: its name (as `ghostnote-cli` and the
 /// native format write it), its unit, its range and its default. A parameter's
@@ -222,6 +225,70 @@ struct SaturationParameter {
     static constexpr std::size_t kOutput = 5;       ///< dB, -24 to +24
     static constexpr std::size_t kMatch = 6;        ///< the level matched (an estimate)
     static constexpr std::size_t kOversampling = 7; ///< an Oversampling; 4x when exporting
+};
+
+/// What a reverb's tail is shaped like (ADR-0345).
+enum class ReverbType : std::uint8_t {
+    Room,  ///< a small room: short lines, close reflections
+    Hall,  ///< a hall: long lines, reflections spread wide
+    Plate, ///< a plate (Dattorro's tank): dense at once, bright, no room
+};
+template <>
+struct EnumNames<ReverbType> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"room", "hall", "plate"});
+};
+static_assert(namesEnd(ReverbType::Plate));
+
+/// A time in note values, at the tempo where the song is (ADR-0345): none,
+/// or a note value, triplet ("t") or dotted (".").
+enum class TempoSync : std::uint8_t {
+    Off,
+    SixtyFourth,
+    ThirtySecondTriplet,
+    ThirtySecond,
+    SixteenthTriplet,
+    Sixteenth,
+    DottedSixteenth,
+    EighthTriplet,
+    Eighth,
+    DottedEighth,
+    QuarterTriplet,
+    Quarter,
+    DottedQuarter,
+    HalfTriplet,
+    Half,
+    DottedHalf,
+    Whole,
+};
+template <>
+struct EnumNames<TempoSync> {
+    static constexpr auto kNames = std::to_array<std::string_view>(
+        {"off", "1/64", "1/32t", "1/32", "1/16t", "1/16", "1/16.", "1/8t", "1/8", "1/8.", "1/4t",
+         "1/4", "1/4.", "1/2t", "1/2", "1/2.", "1/1"});
+};
+static_assert(namesEnd(TempoSync::Whole));
+
+/// The length of `sync` in whole notes; nothing for TempoSync::Off.
+[[nodiscard]] std::optional<Fraction> tempoSyncLength(TempoSync sync) noexcept;
+
+/// The reverb's parameters, by their place in its list (ADR-0345).
+struct ReverbParameter {
+    static constexpr std::size_t kType = 0;           ///< a ReverbType
+    static constexpr std::size_t kSpace = 1;          ///< %, 0 to 100: the size of the lines
+    static constexpr std::size_t kDecay = 2;          ///< s, 0.1 to 20: 60 dB down, middle
+    static constexpr std::size_t kPreDelay = 3;       ///< ms, 0 to 500
+    static constexpr std::size_t kPreDelayNote = 4;   ///< a TempoSync: off, or the pre-delay
+    static constexpr std::size_t kBrightness = 5;     ///< %, 0 (dark) to 100 (open)
+    static constexpr std::size_t kDistance = 6;       ///< %, 0 (near) to 100 (far)
+    static constexpr std::size_t kWidth = 7;          ///< %, 0 (mono) to 100
+    static constexpr std::size_t kLowCut = 8;         ///< Hz, 0 (none) to 1000
+    static constexpr std::size_t kHighCut = 9;        ///< Hz, 1000 to 20000 (none)
+    static constexpr std::size_t kLowDecay = 10;      ///< %, 25 to 200 of the decay, low
+    static constexpr std::size_t kHighDecay = 11;     ///< %, 10 to 150 of the decay, high
+    static constexpr std::size_t kLowCrossover = 12;  ///< Hz, 50 to 1000: low below
+    static constexpr std::size_t kHighCrossover = 13; ///< Hz, 1000 to 16000: high above
+    static constexpr std::size_t kModulation = 14;    ///< %, 0 to 100: the lines' slow motion
+    static constexpr std::size_t kMix = 15;           ///< %, 0 (dry) to 100 (all reverb)
 };
 
 /// The parameters of `kind`, in order.

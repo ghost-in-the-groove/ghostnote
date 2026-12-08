@@ -116,6 +116,19 @@ struct EffectLane {
     friend bool operator==(const EffectLane&, const EffectLane&) = default;
 };
 
+/// A tempo as the song is played: from `time` seconds on, `perWhole` seconds
+/// a whole note.
+struct TempoPoint {
+    double time = 0.0;
+    double perWhole = 0.0;
+    friend bool operator==(const TempoPoint&, const TempoPoint&) = default;
+};
+
+/// The seconds a whole note lasts at `seconds` along `tempi` (ordered by
+/// time): the first point's before it, `none` when there is no point.
+[[nodiscard]] double perWholeAt(std::span<const TempoPoint> tempi, double seconds,
+                                double none) noexcept;
+
 /// The value at `seconds` of a volume or pan that changes at `points`
 /// (ordered by time) and is `start` before the first of them.
 [[nodiscard]] double mixValueAt(std::span<const MixPoint> points, double seconds,
@@ -195,6 +208,10 @@ public:
     /// by effect then parameter; none for a chain without any.
     [[nodiscard]] std::span<const EffectLane> effectLanes(core::ChainPlace place) const noexcept;
 
+    /// The tempo as the song is played, by time: what an effect times in
+    /// note values follows (ADR-0345).
+    [[nodiscard]] std::span<const TempoPoint> tempi() const noexcept { return tempi_; }
+
     /// A count-in for playback from `seconds`: the beats of one measure of the
     /// measure played there (its time signature's pulse), at the tempo there.
     /// Before the start, the first measure's; after the end, the last one's.
@@ -231,12 +248,6 @@ public:
     friend bool operator==(const Sequence&, const Sequence&) = default;
 
 private:
-    // A tempo in played time: from `time` on, seconds per whole note.
-    struct TempoPoint {
-        double time = 0.0;
-        double perWhole = 0.0;
-        friend bool operator==(const TempoPoint&, const TempoPoint&) = default;
-    };
     // The beats of a played measure: `count` of `length` whole notes.
     struct Pulse {
         double length = 0.0;

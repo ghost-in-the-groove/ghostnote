@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Four floats worked at once (ADR-0345): SSE2 on x86-64, NEON on ARM64, plain
+// arrays elsewhere or when GHOSTNOTE_LANES_SCALAR is defined (to measure the
+// lanes against plain code). The same arithmetic in each, lane by lane, so a
+// result does not depend on which is built.
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
+#if !defined(GHOSTNOTE_LANES_SCALAR) &&                                                            \
+    (defined(__SSE2__) || defined(_M_X64) || defined(_M_AMD64) ||                                  \
+     (defined(_M_IX86_FP) && _M_IX86_FP >= 2))
+#include <emmintrin.h>
+#define GHOSTNOTE_F4_SSE2 1
+#elif !defined(GHOSTNOTE_LANES_SCALAR) &&                                                          \
+    (defined(__ARM_NEON) || defined(__aarch64__) || defined(_M_ARM64))
+#include <arm_neon.h>
+#define GHOSTNOTE_F4_NEON 1
+#endif
+
+namespace ghostnote::audio::detail::f4 {
+
+#if defined(GHOSTNOTE_F4_SSE2)
+
+/// Four floats in one register.
+struct F4 {
+    __m128 v;
+};
+
+/// The name of the lanes built, for the benchmarks' reports.
+inline constexpr const char* kLanes = "sse2";
+
+/// Four floats from `p`, 16-byte aligned.
+[[nodiscard]] inline F4 load(const float* p) noexcept {
+    return {_mm_load_ps(p)};
+}
+/// Stores `a` at `p`, 16-byte aligned.
+inline void store(float* p, F4 a) noexcept {
+    _mm_store_ps(p, a.v);
+}
+/// Four floats from `p`, aligned or not.
+[[nodiscard]] inline F4 loadu(const float* p) noexcept {
+    return {_mm_loadu_ps(p)};
+}
+/// Stores `a` at `p`, aligned or not.
+inline void storeu(float* p, F4 a) noexcept {
+    _mm_storeu_ps(p, a.v);
+}
+/// `x` in every lane.
+[[nodiscard]] inline F4 all(float x) noexcept {
+    return {_mm_set1_ps(x)};
+}
+[[nodiscard]] inline F4 operator+(F4 a, F4 b) noexcept {
+    return {_mm_add_ps(a.v, b.v)};
+}
+[[nodiscard]] inline F4 operator-(F4 a, F4 b) noexcept {
+    return {_mm_sub_ps(a.v, b.v)};
+}
+[[nodiscard]] inline F4 operator*(F4 a, F4 b) noexcept {
+    return {_mm_mul_ps(a.v, b.v)};
+}
+[[nodiscard]] inline F4 operator/(F4 a, F4 b) noexcept {
+    return {_mm_div_ps(a.v, b.v)};
+}
+/// Each lane of `a`, or 0 where its magnitude is below `tiny` (ADR-0340: a
+/// state that would turn denormal is silence).
+[[nodiscard]] inline F4 flushed(F4 a, F4 tiny) noexcept {
+    const __m128 magnitude = _mm_andnot_ps(_mm_set1_ps(-0.0f), a.v);
+    return {_mm_and_ps(a.v, _mm_cmpge_ps(magnitude, tiny.v))};
+}
+/// (a1, a0, a3, a2): neighbours swapped.
+[[nodiscard]] inline F4 swapPairs(F4 a) noexcept {
+    return {_mm_shuffle_ps(a.v, a.v, _MM_SHUFFLE(2, 3, 0, 1))};
+}
+/// (a2, a3, a0, a1): halves swapped.
+[[nodiscard]] inline F4 swapHalves(F4 a) noexcept {
+    return {_mm_shuffle_ps(a.v, a.v, _MM_SHUFFLE(1, 0, 3, 2))};
+}
+/// a0 + a1 + a2 + a3, summed as (a0 + a2) + (a1 + a3).
+[[nodiscard]] inline float sum(F4 a) noexcept {
+    const __m128 halves = _mm_add_ps(a.v, _mm_movehl_ps(a.v, a.v));
+    return _mm_cvtss_f32(_mm_add_ss(halves, _mm_shuffle_ps(halves, halves, 1)));
+}
+/// Bit i set where lane i is zero (either sign).
+[[nodiscard]] inline unsigned zeros(F4 a) noexcept {
+    return static_cast<unsigned>(_mm_movemask_ps(_mm_cmpeq_ps(a.v, _mm_setzero_ps())));
+}
+
+#elif defined(GHOSTNOTE_F4_NEON)
+
+struct F4 {
+    float32x4_t v;
+};
+
+inline constexpr const char* kLanes = "neon";
+
+[[nodiscard]] inline F4 load(const float* p) noexcept {
+    return {vld1q_f32(p)};
+}
+inline void store(float* p, F4 a) noexcept {
+    vst1q_f32(p, a.v);
+}
+[[nodiscard]] inline F4 loadu(const float* p) noexcept {
+    return {vld1q_f32(p)};
+}
+inline void storeu(float* p, F4 a) noexcept {
+    vst1q_f32(p, a.v);
+}
+[[nodiscard]] inline F4 all(float x) noexcept {
+    return {vdupq_n_f32(x)};
+}
+[[nodiscard]] inline F4 operator+(F4 a, F4 b) noexcept {
+    return {vaddq_f32(a.v, b.v)};
+}
+[[nodiscard]] inline F4 operator-(F4 a, F4 b) noexcept {
+    return {vsubq_f32(a.v, b.v)};
+}
+[[nodiscard]] inline F4 operator*(F4 a, F4 b) noexcept {
+    return {vmulq_f32(a.v, b.v)};
+}
+[[nodiscard]] inline F4 operator/(F4 a, F4 b) noexcept {
+    return {vdivq_f32(a.v, b.v)};
+}
+[[nodiscard]] inline F4 flushed(F4 a, F4 tiny) noexcept {
+    const uint32x4_t keep = vcgeq_f32(vabsq_f32(a.v), tiny.v);
+    return {vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(a.v), keep))};
+}
+[[nodiscard]] inline F4 swapPairs(F4 a) noexcept {
+    return {vrev64q_f32(a.v)};
+}
+[[nodiscard]] inline F4 swapHalves(F4 a) noexcept {
+    return {vextq_f32(a.v, a.v, 2)};
+}
+[[nodiscard]] inline float sum(F4 a) noexcept {
+    const float32x2_t halves = vadd_f32(vget_low_f32(a.v), vget_high_f32(a.v));
+    return vget_lane_f32(halves, 0) + vget_lane_f32(halves, 1);
+}
+[[nodiscard]] inline unsigned zeros(F4 a) noexcept {
+    const uint32x4_t zero = vceqq_f32(a.v, vdupq_n_f32(0.0f));
+    return (vgetq_lane_u32(zero, 0) & 1U) | (vgetq_lane_u32(zero, 1) & 2U) |
+           (vgetq_lane_u32(zero, 2) & 4U) | (vgetq_lane_u32(zero, 3) & 8U);
+}
+
+#else
+
+struct F4 {
+    std::array<float, 4> v;
+};
+
+inline constexpr const char* kLanes = "scalar";
+
+[[nodiscard]] inline F4 load(const float* p) noexcept {
+    return {{p[0], p[1], p[2], p[3]}};
+}
+inline void store(float* p, F4 a) noexcept {
+    for (std::size_t i = 0; i < 4; ++i) {
+        p[i] = a.v[i];
+    }
+}
+[[nodiscard]] inline F4 loadu(const float* p) noexcept {
+    return load(p);
+}
+inline void storeu(float* p, F4 a) noexcept {
+    store(p, a);
+}
+[[nodiscard]] inline F4 all(float x) noexcept {
+    return {{x, x, x, x}};
+}
+[[nodiscard]] inline F4 operator+(F4 a, F4 b) noexcept {
+    return {{a.v[0] + b.v[0], a.v[1] + b.v[1], a.v[2] + b.v[2], a.v[3] + b.v[3]}};
+}
+[[nodiscard]] inline F4 operator-(F4 a, F4 b) noexcept {
+    return {{a.v[0] - b.v[0], a.v[1] - b.v[1], a.v[2] - b.v[2], a.v[3] - b.v[3]}};
+}
+[[nodiscard]] inline F4 operator*(F4 a, F4 b) noexcept {
+    return {{a.v[0] * b.v[0], a.v[1] * b.v[1], a.v[2] * b.v[2], a.v[3] * b.v[3]}};
+}
+[[nodiscard]] inline F4 operator/(F4 a, F4 b) noexcept {
+    return {{a.v[0] / b.v[0], a.v[1] / b.v[1], a.v[2] / b.v[2], a.v[3] / b.v[3]}};
+}
+[[nodiscard]] inline F4 flushed(F4 a, F4 tiny) noexcept {
+    F4 out = a;
+    for (std::size_t i = 0; i < 4; ++i) {
+        const float magnitude = a.v[i] < 0.0f ? -a.v[i] : a.v[i];
+        out.v[i] = magnitude >= tiny.v[i] ? a.v[i] : 0.0f;
+    }
+    return out;
+}
+[[nodiscard]] inline F4 swapPairs(F4 a) noexcept {
+    return {{a.v[1], a.v[0], a.v[3], a.v[2]}};
+}
+[[nodiscard]] inline F4 swapHalves(F4 a) noexcept {
+    return {{a.v[2], a.v[3], a.v[0], a.v[1]}};
+}
+[[nodiscard]] inline float sum(F4 a) noexcept {
+    return (a.v[0] + a.v[2]) + (a.v[1] + a.v[3]);
+}
+[[nodiscard]] inline unsigned zeros(F4 a) noexcept {
+    unsigned bits = 0;
+    for (std::size_t i = 0; i < 4; ++i) {
+        bits |= a.v[i] == 0.0f ? (1U << i) : 0U;
+    }
+    return bits;
+}
+
+#endif
+
+/// The four-point Hadamard transform of `a`'s lanes, unscaled: (a0 + a1 +
+/// a2 + a3, a0 - a1 + a2 - a3, a0 + a1 - a2 - a3, a0 - a1 - a2 + a3).
+[[nodiscard]] inline F4 hadamard(F4 a) noexcept {
+    alignas(16) static constexpr std::array<float, 4> kOdd{1.0f, -1.0f, 1.0f, -1.0f};
+    alignas(16) static constexpr std::array<float, 4> kHigh{1.0f, 1.0f, -1.0f, -1.0f};
+    const F4 pairs = swapPairs(a) + (a * load(kOdd.data()));
+    return swapHalves(pairs) + (pairs * load(kHigh.data()));
+}
+
+} // namespace ghostnote::audio::detail::f4

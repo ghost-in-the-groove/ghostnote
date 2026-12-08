@@ -1142,7 +1142,7 @@ limits.
             `Song::takeMeasures` / `Song::restoreMeasures` via opaque
             `RemovedMeasures`, removing both `friend class RemoveMeasures`
             declarations while preserving `std::bad_alloc` atomicity
-            (candidate 32, ADR-0299)
+            (candidate 32, ADR-0306)
       - [x] Deferred tab-close and quit coordination moved out of `Main.qml`
             JavaScript into `DocumentSet`, with Catch2 tests for concurrent
             saves and edit-during-save re-prompting (candidate 33, ADR-0305)

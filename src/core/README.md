@@ -80,8 +80,7 @@ sixth string of a guitar sounds F#2.
 | `shared_value.hpp` | `SharedValue<T>`: a value its copies share until one of them changes it (`edit()` copies it first when shared), safe to copy and read on other threads (ADR-0051); `SharedOptional<T>`: an optional value its copies share and nobody changes, compared by value, so a beat without one costs a null pointer (ADR-0080) |
 | `parallel.hpp` | `forEachIndex()`: independent jobs on the calling thread and the threads of `WorkerPool::shared()`, kept waiting so a parallel call starts no threads (ADR-0053); the first exception is rethrown and nested calls are allowed. `threadsFor()`: how many threads a job count and amount of work deserve. Used by import, export, sequencing and notation layout. |
 
-`Song` owns the number of measures: `insertMeasures`/`removeMeasures` change all
-staves at once, and `addTrack` gives a new track as many measures as the song.
+`Song` owns the number of measures: `insertMeasures`/`removeMeasures` and `takeMeasures`/`restoreMeasures` (which return and restore an opaque `RemovedMeasures` slice atomically, ADR-0306) change all staves at once, and `addTrack` gives a new track as many measures as the song.
 Each `MeasureHeader` holds the time signature, the concert key and the tempo
 changes of its measure, whether a double barline closes it (`doubleBar`,
 ADR-0103) and its triplet feel (`tripletFeel`, ADR-0104), so they move with

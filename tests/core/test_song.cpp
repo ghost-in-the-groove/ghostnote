@@ -484,3 +484,68 @@ TEST_CASE("Mix changes move with their measures", "[core][song]") {
     song.insertTrack(0, song.takeTrack(0));
     CHECK(song.track(0).mixChanges() == kept);
 }
+
+TEST_CASE("Song::takeMeasures and restoreMeasures round-trip all slice state", "[core][song]") {
+    using ghostnote::core::Break;
+    using ghostnote::core::LayoutScope;
+    using ghostnote::core::MeasureLayout;
+    using ghostnote::core::MeasureLayouts;
+    using ghostnote::core::MixChange;
+    using ghostnote::core::MixParameter;
+    using ghostnote::core::NamedLoop;
+    using ghostnote::core::RemovedMeasures;
+    using ghostnote::core::SharedOptional;
+    using ghostnote::core::Tuning;
+
+    Song song;
+    song.addTrack(presetTrack("electric-guitar"));
+    song.appendMeasures(6);
+    song.measureHeader(1).section = "Verse";
+    song.track(0).staff(0).measure(1).tuning =
+        SharedOptional<Tuning>(*Tuning::preset("guitar-drop-d"));
+    song.setMixChanges(0, {{.measure = 1, .value = 0.25},
+                           {.measure = 4, .parameter = MixParameter::Pan, .value = -0.5}});
+    song.setLoops({{.name = "Chorus", .first = 1, .last = 4}});
+
+    std::vector<MeasureLayout> songLayouts(6);
+    songLayouts[1].breakBefore = Break::System;
+    songLayouts[4].spacing = 140;
+    song.setMeasureLayouts(LayoutScope::song(), MeasureLayouts(songLayouts));
+
+    std::vector<MeasureLayout> trackLayouts(6);
+    trackLayouts[2].spacing = 80;
+    song.setMeasureLayouts(LayoutScope::ofTrack(0), MeasureLayouts(trackLayouts));
+
+    const Song original = song;
+
+    // Slice from the middle (at > 0): carries tuning change forward, then restores.
+    RemovedMeasures middle = song.takeMeasures(1, 2);
+    CHECK(middle.count() == 2);
+    CHECK_FALSE(middle.empty());
+    CHECK(middle.heldBytes() > 0);
+    CHECK(song.measureCount() == 4);
+    CHECK(*song.track(0).staff(0).tuningAt(1) == *Tuning::preset("guitar-drop-d"));
+    song.restoreMeasures(1, std::move(middle));
+    CHECK(middle.empty());
+    CHECK(middle.heldBytes() == 0);
+    CHECK(song == original);
+
+    // Slice from the start (at == 0): shifts base tuning, then restores.
+    RemovedMeasures head = song.takeMeasures(0, 2);
+    CHECK(song.measureCount() == 4);
+    CHECK(*song.track(0).staff(0).tuning() == *Tuning::preset("guitar-drop-d"));
+    CHECK_FALSE(static_cast<bool>(song.track(0).staff(0).measure(0).tuning));
+    song.restoreMeasures(0, std::move(head));
+    CHECK(song == original);
+
+    // Structural mismatch rejects restoreMeasures without mutating either side.
+    RemovedMeasures mismatched = song.takeMeasures(2, 2);
+    const Song sliced = song;
+    song.addTrack(presetTrack("piano"));
+    CHECK_THROWS_AS(song.restoreMeasures(2, std::move(mismatched)), std::invalid_argument);
+    CHECK_FALSE(mismatched.empty());
+    song.removeTrack(1);
+    CHECK(song == sliced);
+    song.restoreMeasures(2, std::move(mismatched));
+    CHECK(song == original);
+}

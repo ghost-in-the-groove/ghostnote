@@ -23,28 +23,6 @@ namespace ghostnote::core {
 
 // ---- Measures ----------------------------------------------------------------
 
-namespace {
-
-// Whether deletion can carry a tuning to the first measure after the gap.
-// When deleting the start, that measure's own marker becomes the base tuning.
-bool removesTuningChange(const Song& song, std::size_t at, std::size_t end) {
-    const std::size_t stop = end + (at == 0 ? 1 : 0);
-    for (std::size_t t = 0; t < song.trackCount(); ++t) {
-        const Track& track = song.track(t);
-        for (std::size_t s = 0; s < track.staffCount(); ++s) {
-            const Staff& staff = track.staff(s);
-            for (std::size_t m = at; staff.tuning() && m < stop; ++m) {
-                if (staff.measure(m).tuning) {
-                    return true;
-                }
-            }
-        }
-    }
-    return false;
-}
-
-} // namespace
-
 void InsertMeasures::apply(Song& song) {
     song.insertMeasures(at_, count_);
 }
@@ -54,105 +32,11 @@ void InsertMeasures::revert(Song& song) {
 }
 
 void RemoveMeasures::apply(Song& song) {
-    const std::size_t total = song.measureCount();
-    if (at_ > total || count_ > total - at_) {
-        throw std::out_of_range("RemoveMeasures: range outside the song");
-    }
-    std::size_t staves = 0;
-    for (std::size_t t = 0; t < song.trackCount(); ++t) {
-        staves += song.track(t).staffCount();
-    }
-    // Keep the command's saved state local until the removal succeeds. A redo
-    // that fails while preparing it can then be attempted again.
-    std::vector<MeasureHeader> headers(count_);
-    std::vector<SharedValue<Measure>> measures;
-    std::vector<MeasureLayouts> layouts;
-    std::vector<std::vector<MixChange>> mixChanges;
-    measures.reserve(staves * count_);
-    layouts.reserve(song.trackCount() + 1);
-    mixChanges.reserve(song.trackCount());
-    layouts.push_back(song.measureLayouts(LayoutScope::song()));
-    for (std::size_t t = 0; t < song.trackCount(); ++t) {
-        layouts.push_back(song.measureLayouts(LayoutScope::ofTrack(t)));
-        mixChanges.push_back(song.track(t).mixChanges());
-    }
-    std::vector<NamedLoop> loops = song.loops();
-    // A tuning change removed may move onto the measure after the gap
-    // (ADR-0201): that measure as it was, for undo, where one can.
-    std::vector<Carried> after;
-    if (count_ > 0 && at_ + count_ < total && removesTuningChange(song, at_, at_ + count_)) {
-        after.reserve(staves);
-        for (std::size_t t = 0; t < song.trackCount(); ++t) {
-            const Track& track = std::as_const(song).track(t);
-            for (std::size_t s = 0; s < track.staffCount(); ++s) {
-                const Staff& staff = track.staff(s);
-                if (staff.isFretted()) {
-                    after.push_back(Carried{.track = t,
-                                            .staff = s,
-                                            .measure = staff.sharedMeasure(at_ + count_),
-                                            .initial = staff.tuning()});
-                }
-            }
-        }
-    }
-
-    // The measures are kept as the song shares them: no copy, even while a
-    // copy of the song holds them too.
-    for (std::size_t t = 0; t < song.trackCount(); ++t) {
-        const Track& track = std::as_const(song).track(t);
-        for (std::size_t s = 0; s < track.staffCount(); ++s) {
-            for (std::size_t m = at_; m < at_ + count_; ++m) {
-                measures.push_back(track.staff(s).sharedMeasure(m));
-            }
-        }
-    }
-    song.removeMeasures(at_, count_, headers);
-    std::erase_if(after, [&](const Carried& kept) {
-        const Staff& staff = std::as_const(song).track(kept.track).staff(kept.staff);
-        return staff.sharedMeasure(at_).shares(kept.measure) && staff.tuning() == kept.initial;
-    });
-    headers_ = std::move(headers);
-    measures_ = std::move(measures);
-    layouts_ = std::move(layouts);
-    mixChanges_ = std::move(mixChanges);
-    loops_ = std::move(loops);
-    carried_ = std::move(after);
+    removed_ = song.takeMeasures(at_, count_);
 }
 
 void RemoveMeasures::revert(Song& song) {
-    song.insertMeasures(at_, count_);
-    for (std::size_t i = 0; i < count_; ++i) {
-        song.measureHeader(at_ + i) = std::move(headers_[i]);
-    }
-    auto next = measures_.begin();
-    for (std::size_t t = 0; t < song.trackCount(); ++t) {
-        Track& track = song.track(t);
-        for (std::size_t s = 0; s < track.staffCount(); ++s) {
-            for (std::size_t m = at_; m < at_ + count_; ++m) {
-                track.staff(s).swapMeasure(m, *next++);
-            }
-        }
-    }
-    // Restore the exact values captured at removal. All allocation is in
-    // insertMeasures(), before the song or this command changes.
-    song.layouts_ = std::move(layouts_[0]);
-    for (std::size_t t = 0; t < song.trackCount(); ++t) {
-        Track& track = song.track(t);
-        track.layouts_ = std::move(layouts_[t + 1]);
-        track.mixChanges_ = std::move(mixChanges_[t]);
-    }
-    song.loops_ = std::move(loops_);
-    for (Carried& kept : carried_) {
-        Staff& staff = song.track(kept.track).staff(kept.staff);
-        staff.setTuning(kept.initial, staff.capo());
-        staff.swapMeasure(at_ + count_, kept.measure);
-    }
-    carried_.clear();
-    headers_.clear();
-    measures_.clear();
-    layouts_.clear();
-    mixChanges_.clear();
-    loops_.clear();
+    song.restoreMeasures(at_, std::move(removed_));
 }
 
 // ---- Tracks ------------------------------------------------------------------
@@ -350,21 +234,7 @@ CommandGroup::CommandGroup(std::string name, std::vector<std::unique_ptr<Command
 // ---- What the history holds (ADR-0121) -------------------------------------------
 
 std::size_t RemoveMeasures::heldBytes() const noexcept {
-    std::size_t bytes = headers_.size() * sizeof(MeasureHeader);
-    for (const SharedValue<Measure>& measure : measures_) {
-        bytes += approximateBytes(measure.get());
-    }
-    for (const MeasureLayouts& layouts : layouts_) {
-        bytes += detail::sharedBytes(layouts);
-    }
-    for (const std::vector<MixChange>& changes : mixChanges_) {
-        bytes += detail::heapBytes(changes);
-    }
-    bytes += detail::heapBytes(loops_);
-    for (const Carried& kept : carried_) {
-        bytes += approximateBytes(kept.measure.get());
-    }
-    return bytes;
+    return removed_.heldBytes();
 }
 
 std::size_t SetMixChanges::heldBytes() const noexcept {

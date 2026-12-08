@@ -67,6 +67,10 @@ public:
     /// stage's filter up and down.
     [[nodiscard]] double latency() const noexcept;
 
+    /// The frames, of the base rate, its filters take to fall 100 dB once
+    /// their input is silent.
+    [[nodiscard]] double tail() const noexcept;
+
     /// Audio thread: forgets the frames before, as after silence.
     void reset() noexcept;
 
@@ -112,7 +116,8 @@ private:
     struct Stage {
         std::array<Lanes, kMostPairs> coefficients{}; // a(2p) a(2p+1) a(2p) a(2p+1)
         std::size_t pairs = 0;
-        double delay = 0.0; // its filter's at 0 Hz, in samples of its rate
+        double delay = 0.0;   // its filter's at 0 Hz, in samples of its rate
+        double slowest = 0.0; // its largest coefficient: its slowest pole
         Memory up{};
         Memory down{};
     };

@@ -308,6 +308,7 @@ Oversampler::Oversampler(double sampleRate, std::size_t factor, std::size_t most
         Stage& stage = made_.emplace_back();
         stage.pairs = c.size() / 2;
         stage.delay = halfBandDelay(c);
+        stage.slowest = c.back();
         for (std::size_t p = 0; p < stage.pairs; ++p) {
             const auto even = static_cast<float>(c[2 * p]);
             const auto odd = static_cast<float>(c[(2 * p) + 1]);
@@ -332,6 +333,17 @@ double Oversampler::latency() const noexcept {
         // Up and down at 2^(s + 1) times the rate; lowering keeps the later
         // sample of each pair, one sooner.
         frames += ((2.0 * made_[s].delay) - 1.0) / static_cast<double>(std::size_t{2} << s);
+    }
+    return frames;
+}
+
+double Oversampler::tail() const noexcept {
+    double frames = 0.0;
+    for (std::size_t s = 0; s < stages_; ++s) {
+        // An allpass (a + z^-2) / (1 + a z^-2) at 2^(s + 1) times the rate
+        // falls by a every two of its samples; up and down.
+        const double samples = std::log(1e-5) / std::log(made_[s].slowest);
+        frames += 2.0 * samples / static_cast<double>(std::size_t{1} << s);
     }
     return frames;
 }

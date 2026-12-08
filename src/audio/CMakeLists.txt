@@ -8,6 +8,7 @@ add_library(ghostnote_audio STATIC
   src/eq_design.cpp
   src/equalizer.cpp
   src/oversampler.cpp
+  src/saturation_core.cpp
   src/offline_renderer.cpp
   src/output_device.cpp
   src/pitch_detector.cpp

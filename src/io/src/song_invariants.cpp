@@ -41,6 +41,7 @@ static_assert(std::to_underlying(Fermata::None) == 0);
 static_assert(std::to_underlying(Ottava::None) == 0);
 static_assert(std::to_underlying(Pedal::None) == 0);
 static_assert(std::to_underlying(Breath::None) == 0);
+static_assert(std::to_underlying(VelocityMode::Dynamic) == 0);
 
 struct Context {
     std::string_view format{};
@@ -151,6 +152,13 @@ template <typename Enum>
     }
     if (!inClosedRange(fx.trill.semitones, -Trill::kMaxSemitones, Trill::kMaxSemitones)) {
         failMsg(ctx, std::format("trill semitones {} out of range", fx.trill.semitones));
+    }
+    if (!validEnum(fx.velocity.mode, VelocityMode::Value)) {
+        failMsg(ctx, "has an unknown enum value");
+    }
+    if (!fx.velocity.isValid()) {
+        failMsg(ctx, std::format("note velocity ({}, {}) out of range", nameOf(fx.velocity.mode),
+                                 fx.velocity.value));
     }
     failMsg(ctx, "has an unknown enum value");
 }
@@ -310,7 +318,8 @@ void checkNonDefaultNoteEffects(const Context& ctx, const NoteEffects& fx) {
         static_cast<unsigned>(!validEnum(fx.ornament, Ornament::InvertedTurn)) |
         static_cast<unsigned>(!validEnum(fx.fingering, Finger::Little)) |
         static_cast<unsigned>(!validEnum(fx.pluck, Finger::Little)) |
-        static_cast<unsigned>(!validEnum(fx.dynamic, Dynamic::FFF));
+        static_cast<unsigned>(!validEnum(fx.dynamic, Dynamic::FFF)) |
+        static_cast<unsigned>(!fx.velocity.isValid());
     if (bad != 0U) {
         failNoteEffects(ctx, fx);
     }
@@ -365,7 +374,9 @@ inline void checkNote(const Context& ctx, const Note& note, int strings) {
         static_cast<unsigned>(std::to_underlying(fx.pluck)) |
         static_cast<unsigned>(std::to_underlying(fx.trill.speed) ^
                               std::to_underlying(NoteValue::ThirtySecond)) |
-        static_cast<unsigned>(std::to_underlying(fx.dynamic) ^ std::to_underlying(Dynamic::MF));
+        static_cast<unsigned>(std::to_underlying(fx.dynamic) ^ std::to_underlying(Dynamic::MF)) |
+        static_cast<unsigned>(std::to_underlying(fx.velocity.mode)) |
+        static_cast<unsigned>(fx.velocity.value);
     if (nonDefault != 0U) {
         checkNonDefaultNoteEffects(ctx, fx);
     }

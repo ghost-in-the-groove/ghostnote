@@ -588,7 +588,11 @@ verse held before is replaced, syllables after the last note are dropped with a
 warning, and `lyrics <verse> none` takes the verse away (ADR-0084).
 `dynamic <ppp|pp|p|mp|mf|f|ff|fff>` sets a dynamic from the caret's beat until the next change
 of dynamic, over every voice of the staff (ADR-0047); notes typed later take the
-dynamic in force at the caret. The output includes `"caret"` and `"input"`.
+dynamic in force at the caret.
+`velocity <1..127|+n|-n|dynamic>` sets a per-note velocity override (`1` to `127`) or
+offset (`+n` or `-n`, `-127` to `+127`) on the caret's notes and any notes tied to
+them, or `dynamic` to inherit written dynamics and accents again (ADR-0303).
+The output includes `"caret"` and `"input"`.
 
 `sequence`, `render-audio` and `play` play a song for practice (ADR-0024):
 `--speed` from 25 to 200 percent of the written tempo, and `--metronome` clicks
@@ -675,6 +679,10 @@ samples: `{"file", "name", "regions", "samples", "sampleBytes", "lowestKey",
 for `"palm-mute"`, `"dead"` and `"harmonic"` notes and its `"legato"`
 keyswitch, `{"keyswitch"` or `"cc": N, "label"}` or null when the sampler
 imitates the touch (ADR-0068, ADR-0070); it fails when no sample can be read.
+`sequence --notes` prints each played note's time, location, sounding MIDI key
+and final velocity; when a note carries a per-note velocity override or offset,
+`--json` adds `"velocityMode"` (`"offset"` or `"value"`) and `"velocityValue"`,
+and the text appends `(offset +15)` or `(value 110)` after the velocity.
 `sequence --events` prints each event's `time`, `kind` (`on`, `off`,
 `legato`, `pitch`), `track` and `key`, then the `velocity` of an attack or
 release, the `cents` and `velocity` of a note joined to the key (a hammer-on

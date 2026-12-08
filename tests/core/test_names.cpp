@@ -40,7 +40,7 @@ TEMPLATE_TEST_CASE("every enumerator goes through its name and back", "[names]",
                    core::Hairpin, core::Fermata, core::Ottava, core::Pedal, core::Breath,
                    core::TripletFeel, core::MeasureRepeat, core::InstrumentKind, core::Clef,
                    core::JumpTo, core::JumpThen, core::NavigationSign, core::Credit,
-                   core::NoteEffect) {
+                   core::NoteEffect, core::VelocityMode) {
     const auto values = core::enumValues<TestType>();
     REQUIRE(values.size() == core::kEnumCount<TestType>);
     std::set<std::string_view> seen;
@@ -106,6 +106,7 @@ TEST_CASE("names keep the spellings files and the command line use", "[names]") 
     CHECK(namesOf<core::NoteEffect>() ==
           List{"tie", "legato", "slide", "bend", "vibrato", "palm-mute", "dead-note", "let-ring",
                "harmonic", "ghost", "accent", "staccato", "tenuto", "staccatissimo"});
+    CHECK(namesOf<core::VelocityMode>() == List{"dynamic", "offset", "value"});
 }
 
 TEST_CASE("each navigation sign is a flag of its own in the measure header", "[names]") {

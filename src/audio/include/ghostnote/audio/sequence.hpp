@@ -3,6 +3,7 @@
 #pragma once
 
 #include <ghostnote/audio/synth.hpp>
+#include <ghostnote/core/effects.hpp>
 
 #include <array>
 #include <cstddef>
@@ -61,6 +62,7 @@ struct PlayedNote {
     /// attack: a hammer-on, a pull-off or the end of a legato slide (ADR-0023).
     bool struck = true;
     std::int8_t string = 0;
+    core::NoteVelocity velocityOverride{};
     friend bool operator==(const PlayedNote&, const PlayedNote&) = default;
 };
 

@@ -94,4 +94,12 @@ splitIntoDurations(const Fraction& length, std::optional<Duration> preferred = s
 /// Updates `caret.string` to the new string.
 [[nodiscard]] Entry shiftNoteString(const Song& song, const Caret& caret, int deltaString);
 
+/// Sets the per-note velocity of the note at `ref` (and any tied chain it
+/// belongs to) to `velocity` in one undo step ("Change note velocity",
+/// ADR-0303). Returns no-op (`command == nullptr`) when unchanged; refuses
+/// `Refusal::NothingAtCaret` when `ref` points to no note. Throws
+/// `std::invalid_argument` if `velocity` is out of range for its mode.
+[[nodiscard]] Entry setRollNoteVelocity(const Song& song, const RollNoteRef& ref,
+                                        NoteVelocity velocity);
+
 } // namespace ghostnote::core

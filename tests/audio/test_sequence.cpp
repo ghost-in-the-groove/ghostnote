@@ -35,6 +35,7 @@ using ghostnote::core::Instrument;
 using ghostnote::core::InstrumentKind;
 using ghostnote::core::Note;
 using ghostnote::core::NoteValue;
+using ghostnote::core::NoteVelocity;
 using ghostnote::core::Ornament;
 using ghostnote::core::Pedal;
 using ghostnote::core::Pitch;
@@ -50,6 +51,7 @@ using ghostnote::core::TrackMix;
 using ghostnote::core::Trill;
 using ghostnote::core::TripletFeel;
 using ghostnote::core::Tuning;
+using ghostnote::core::VelocityMode;
 using ghostnote::core::Vibrato;
 
 namespace {
@@ -1410,4 +1412,89 @@ TEST_CASE("Sequence: mix changes become points in time, every time their measure
           std::vector<MixPoint>{{.time = 4.5, .value = 19.0}, {.time = 8.5, .value = 19.0}});
     CHECK(programs.mixPoints(0, MixParameter::Volume).empty());
     CHECK(programs.mixPoints(1, MixParameter::Program).empty());
+}
+
+TEST_CASE("Sequence: per-note velocity offset and override apply after dynamics, hairpins, and "
+          "articulations",
+          "[audio][sequence][velocity]") {
+    using ghostnote::core::Grace;
+    using ghostnote::core::Hairpin;
+    // Measure 0: mf (80) under crescendo to f (96) on measure 1 beat 0.
+    // Beat 0: C4, Accent (+16 -> 96), Offset +15 -> 111
+    // Beat 1 (at 1/4, hairpin 1/4 through +16 = +4 -> 84): D4, Value 50 -> 50 (overrides all)
+    // Beat 2 (at 1/2, hairpin +8 -> 88): E4, Ghost (-32 -> 56), Offset -10 -> 46
+    // Beat 3 (at 3/4, hairpin +12 -> 92): F4, Marcato (+32 -> 124), Offset +20 -> clamped 127
+    Song song = pianoSong(2);
+    Note n0 = note(60);
+    n0.effects.accent = Accent::Accent;
+    n0.effects.velocity = NoteVelocity{.mode = VelocityMode::Offset, .value = 15};
+    Note n1 = note(62);
+    n1.effects.accent = Accent::Marcato;
+    n1.effects.velocity = NoteVelocity{.mode = VelocityMode::Value, .value = 50};
+    Note n2 = note(64);
+    n2.effects.ghost = true;
+    n2.effects.velocity = NoteVelocity{.mode = VelocityMode::Offset, .value = -10};
+    Note n3 = note(65);
+    n3.effects.accent = Accent::Marcato;
+    n3.effects.velocity = NoteVelocity{.mode = VelocityMode::Offset, .value = 20};
+
+    Beat b0 = beat(NoteValue::Quarter, {n0});
+    b0.effects.hairpin = Hairpin::Crescendo;
+    Beat b1 = beat(NoteValue::Quarter, {n1});
+    b1.effects.hairpin = Hairpin::Crescendo;
+    Beat b2 = beat(NoteValue::Quarter, {n2});
+    b2.effects.hairpin = Hairpin::Crescendo;
+    Beat b3 = beat(NoteValue::Quarter, {n3});
+    b3.effects.hairpin = Hairpin::Crescendo;
+
+    // Grace note before b3 (at 5/8, hairpin +10 -> 90) with Offset +12 -> 102, and b3 itself
+    // checked.
+    Note g = note(63);
+    g.effects.velocity = NoteVelocity{.mode = VelocityMode::Offset, .value = 12};
+    b3.graces = {Grace{.duration = Duration(NoteValue::Eighth), .notes = {g}}};
+    voice(song, 0) = {b0, b1, b2, b3};
+
+    // Measure 1: f (96) default, plus FFF (127) + Marcato clamped before Offset -10 -> 117,
+    // and PPP (16) + Ghost clamped to 1 before Offset +10 -> 11, and Dynamic default -> 96.
+    Note m1n0 = note(67);
+    m1n0.effects.dynamic = Dynamic::F;
+    Note m1n1 = note(69);
+    m1n1.effects.dynamic = Dynamic::FFF;
+    m1n1.effects.accent = Accent::Marcato;
+    m1n1.effects.velocity = NoteVelocity{.mode = VelocityMode::Offset, .value = -10};
+    Note m1n2 = note(71);
+    m1n2.effects.dynamic = Dynamic::PPP;
+    m1n2.effects.ghost = true;
+    m1n2.effects.velocity = NoteVelocity{.mode = VelocityMode::Offset, .value = 10};
+    Note m1n3 = note(72);
+    m1n3.effects.dynamic = Dynamic::P;
+    m1n3.effects.velocity = NoteVelocity{.mode = VelocityMode::Offset, .value = -100};
+    voice(song, 1) = {beat(NoteValue::Quarter, {m1n0}), beat(NoteValue::Quarter, {m1n1}),
+                      beat(NoteValue::Quarter, {m1n2}), beat(NoteValue::Quarter, {m1n3})};
+
+    const Sequence seq(song);
+    REQUIRE(seq.notes().size() == 9);
+    CHECK(velocities(seq) == std::vector<int>{111, 50, 46, 102, 127, 96, 117, 11, 1});
+    CHECK(seq.notes()[0].velocityOverride ==
+          NoteVelocity{.mode = VelocityMode::Offset, .value = 15});
+    CHECK(seq.notes()[1].velocityOverride ==
+          NoteVelocity{.mode = VelocityMode::Value, .value = 50});
+    CHECK(seq.notes()[3].grace == 1);
+    CHECK(seq.notes()[3].velocityOverride ==
+          NoteVelocity{.mode = VelocityMode::Offset, .value = 12});
+    CHECK(seq.notes()[5].velocityOverride == NoteVelocity{});
+
+    // Legato continuation on guitar carries the note's adjusted velocity onto EventKind::Legato.
+    Song gtr = guitarSong(1);
+    Note g0 = fretted(gtr, 6, 0);
+    Note g1 = fretted(gtr, 6, 2);
+    g1.effects.legatoFromPrevious = true;
+    g1.effects.velocity = NoteVelocity{.mode = VelocityMode::Value, .value = 108};
+    voice(gtr, 0) = {beat(NoteValue::Quarter, {g0}), beat(NoteValue::Quarter, {g1}),
+                     beat(NoteValue::Half)};
+    const Sequence gtrSeq(gtr);
+    const auto gtrEvents = gtrSeq.events();
+    const auto legatoIt = std::ranges::find(gtrEvents, EventKind::Legato, &NoteEvent::kind);
+    REQUIRE(legatoIt != gtrEvents.end());
+    CHECK(legatoIt->velocity == 108);
 }

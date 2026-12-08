@@ -20,6 +20,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -1800,6 +1801,159 @@ Entry setDynamic(const Song& song, const Caret& at, Dynamic dynamic) {
         return Entry{.command = std::move(commands.front()), .caret = caret};
     }
     return Entry{.command = std::make_unique<CommandGroup>("Change dynamic", std::move(commands)),
+                 .caret = caret};
+}
+
+Entry setNoteVelocity(const Song& song, const Caret& at, NoteVelocity velocity) {
+    if (!velocity.isValid()) {
+        throw std::invalid_argument("setNoteVelocity: velocity out of range");
+    }
+    const Caret caret = clampCaret(song, at);
+    if (onFreeSlot(song, caret)) {
+        return missed(caret);
+    }
+    const Staff& staff = song.track(caret.track).staff(caret.staff);
+    const std::vector<Note>& notes = voiceAt(song, caret).beats[caret.beat].notes;
+
+    struct NoteAt {
+        std::size_t measure = 0;
+        std::size_t beat = 0;
+        std::size_t note = 0;
+    };
+    std::vector<NoteAt> targets;
+    for (std::size_t n = 0; n < notes.size(); ++n) {
+        if (isEffectTarget(notes[n], staff, caret.string)) {
+            targets.push_back({.measure = caret.measure, .beat = caret.beat, .note = n});
+        }
+    }
+    if (targets.empty()) {
+        return missed(caret);
+    }
+
+    const bool fretted = staff.isFretted();
+    const auto matches = [fretted](const Note& cand, const Note& ref) {
+        if (cand.pitch.midiNumber() != ref.pitch.midiNumber()) {
+            return false;
+        }
+        if (fretted) {
+            return cand.position && ref.position && cand.position->string == ref.position->string;
+        }
+        return !cand.position && !ref.position;
+    };
+    const auto meetsBarline = [&](std::size_t m) {
+        const Voice& v = staff.measure(m).voices.at(caret.voice);
+        return !v.isEmpty() && v.length() == song.measureHeader(m).timeSignature.measureLength();
+    };
+    const auto findMatch = [&](std::size_t m, std::size_t b, const Note& ref,
+                               bool requireTied) -> std::optional<NoteAt> {
+        const auto& candNotes = staff.measure(m).voices.at(caret.voice).beats[b].notes;
+        for (std::size_t ni = 0; ni < candNotes.size(); ++ni) {
+            const Note& cand = candNotes[ni];
+            if ((!requireTied || cand.effects.tiedFromPrevious) && matches(cand, ref)) {
+                return NoteAt{.measure = m, .beat = b, .note = ni};
+            }
+        }
+        return std::nullopt;
+    };
+
+    std::vector<NoteAt> allNotes;
+    for (const NoteAt& origin : targets) {
+        NoteAt head = origin;
+        for (;;) {
+            const Note& cur = staff.measure(head.measure)
+                                  .voices.at(caret.voice)
+                                  .beats[head.beat]
+                                  .notes[head.note];
+            if (!cur.effects.tiedFromPrevious) {
+                break;
+            }
+            std::size_t pm = head.measure;
+            std::size_t pb = 0;
+            if (head.beat > 0) {
+                pb = head.beat - 1;
+            } else if (pm > 0 && meetsBarline(pm - 1)) {
+                --pm;
+                pb = staff.measure(pm).voices.at(caret.voice).beats.size() - 1;
+            } else {
+                break;
+            }
+            const auto prev = findMatch(pm, pb, cur, false);
+            if (!prev) {
+                break;
+            }
+            head = *prev;
+        }
+
+        allNotes.push_back(head);
+        for (NoteAt curAt = head;;) {
+            const Note& cur = staff.measure(curAt.measure)
+                                  .voices.at(caret.voice)
+                                  .beats[curAt.beat]
+                                  .notes[curAt.note];
+            const auto& curBeats = staff.measure(curAt.measure).voices.at(caret.voice).beats;
+            std::size_t nm = curAt.measure;
+            std::size_t nb = 0;
+            if (curAt.beat + 1 < curBeats.size()) {
+                nb = curAt.beat + 1;
+            } else if (nm + 1 < staff.measureCount() && meetsBarline(nm) &&
+                       !staff.measure(nm + 1).voices.at(caret.voice).beats.empty()) {
+                ++nm;
+                nb = 0;
+            } else {
+                break;
+            }
+            const auto next = findMatch(nm, nb, cur, true);
+            if (!next) {
+                break;
+            }
+            curAt = *next;
+            allNotes.push_back(curAt);
+        }
+    }
+
+    std::ranges::sort(allNotes, [](const NoteAt& a, const NoteAt& b) {
+        return std::tie(a.measure, a.beat, a.note) < std::tie(b.measure, b.beat, b.note);
+    });
+    const auto dup = std::ranges::unique(allNotes, [](const NoteAt& a, const NoteAt& b) {
+        return std::tie(a.measure, a.beat, a.note) == std::tie(b.measure, b.beat, b.note);
+    });
+    allNotes.erase(dup.begin(), dup.end());
+
+    std::vector<std::unique_ptr<Command>> commands;
+    for (std::size_t i = 0; i < allNotes.size();) {
+        const std::size_t m = allNotes[i].measure;
+        std::size_t end = i;
+        bool measureChanged = false;
+        while (end < allNotes.size() && allNotes[end].measure == m) {
+            const NoteAt& item = allNotes[end];
+            const Note& orig =
+                staff.measure(m).voices.at(caret.voice).beats[item.beat].notes[item.note];
+            if (orig.effects.velocity != velocity) {
+                measureChanged = true;
+            }
+            ++end;
+        }
+        if (measureChanged) {
+            Measure content = staff.measure(m);
+            for (std::size_t j = i; j < end; ++j) {
+                const NoteAt& item = allNotes[j];
+                content.voices[caret.voice].beats[item.beat].notes[item.note].effects.velocity =
+                    velocity;
+            }
+            commands.push_back(std::make_unique<ReplaceMeasure>(
+                caret.track, caret.staff, m, std::move(content), "Change note velocity"));
+        }
+        i = end;
+    }
+
+    if (commands.empty()) {
+        return unchanged(caret);
+    }
+    if (commands.size() == 1) {
+        return Entry{.command = std::move(commands.front()), .caret = caret};
+    }
+    return Entry{.command =
+                     std::make_unique<CommandGroup>("Change note velocity", std::move(commands)),
                  .caret = caret};
 }
 

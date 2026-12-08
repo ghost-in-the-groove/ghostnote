@@ -85,6 +85,8 @@ PIANO_ROLL_WINDOW_COMMANDS = {
     "roll.resetVelocity",
     "roll.togglePlayedMode",
     "roll.resetTiming",
+    "roll.quantize",
+    "roll.humanize",
 }
 
 

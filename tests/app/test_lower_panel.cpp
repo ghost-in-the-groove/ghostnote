@@ -13,8 +13,10 @@
 #include <catch2/catch_test_macros.hpp>
 #include <lower_panel.hpp>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -421,4 +423,122 @@ TEST_CASE("Lower panel: the lanes, named, shown or hidden and resized, come back
     CHECK(restoredMode.playedMode());
     restoredMode.setState(QStringLiteral("notes 1 200")); // omitting mode resets to Written
     CHECK_FALSE(restoredMode.playedMode());
+}
+
+TEST_CASE("Lower panel: quantize and humanize settings persist and reject malformed input",
+          "[app][lower]") {
+    LowerLanes lanes;
+    const QString defaultState = lanes.state();
+    CHECK(lanes.quantizeStrength() == Approx(1.0));
+    CHECK(lanes.quantizeSwing() == Approx(0.0));
+    CHECK(lanes.quantizeGridDen() == 16);
+    CHECK(lanes.humanizeAmount() == Approx(0.35));
+
+    int strengthSignals = 0;
+    int swingSignals = 0;
+    int gridSignals = 0;
+    int humanizeSignals = 0;
+    int stateSignals = 0;
+    QObject::connect(&lanes, &LowerLanes::quantizeStrengthChanged,
+                     [&strengthSignals] { ++strengthSignals; });
+    QObject::connect(&lanes, &LowerLanes::quantizeSwingChanged,
+                     [&swingSignals] { ++swingSignals; });
+    QObject::connect(&lanes, &LowerLanes::quantizeGridDenChanged,
+                     [&gridSignals] { ++gridSignals; });
+    QObject::connect(&lanes, &LowerLanes::humanizeAmountChanged,
+                     [&humanizeSignals] { ++humanizeSignals; });
+    QObject::connect(&lanes, &LowerLanes::changed, [&stateSignals] { ++stateSignals; });
+
+    // Non-finite, unchanged, and invalid grid denominators are ignored.
+    lanes.setQuantizeStrength(1.0);
+    lanes.setQuantizeStrength(std::numeric_limits<double>::quiet_NaN());
+    lanes.setQuantizeSwing(0.0);
+    lanes.setQuantizeSwing(std::numeric_limits<double>::infinity());
+    lanes.setQuantizeGridDen(16);
+    lanes.setQuantizeGridDen(7);
+    lanes.setQuantizeGridDen(0);
+    lanes.setQuantizeGridDen(-4);
+    lanes.setHumanizeAmount(0.35);
+    lanes.setHumanizeAmount(std::numeric_limits<double>::quiet_NaN());
+    CHECK(strengthSignals == 0);
+    CHECK(swingSignals == 0);
+    CHECK(gridSignals == 0);
+    CHECK(humanizeSignals == 0);
+    CHECK(stateSignals == 0);
+    CHECK(lanes.state() == defaultState);
+
+    // Clamping and valid updates emit both specific and changed() signals.
+    lanes.setQuantizeStrength(-0.5);
+    CHECK(lanes.quantizeStrength() == Approx(0.0));
+    lanes.setQuantizeStrength(1.5);
+    CHECK(lanes.quantizeStrength() == Approx(1.0));
+    lanes.setQuantizeStrength(0.75);
+    CHECK(lanes.quantizeStrength() == Approx(0.75));
+    CHECK(strengthSignals == 3);
+
+    lanes.setQuantizeSwing(1.2);
+    CHECK(lanes.quantizeSwing() == Approx(1.0));
+    lanes.setQuantizeSwing(0.4);
+    CHECK(lanes.quantizeSwing() == Approx(0.4));
+    CHECK(swingSignals == 2);
+
+    for (const int den : {4, 8, 12, 24, 32}) {
+        lanes.setQuantizeGridDen(den);
+        CHECK(lanes.quantizeGridDen() == den);
+    }
+    CHECK(gridSignals == 5);
+
+    lanes.setHumanizeAmount(-0.2);
+    CHECK(lanes.humanizeAmount() == Approx(0.0));
+    lanes.setHumanizeAmount(2.0);
+    CHECK(lanes.humanizeAmount() == Approx(1.0));
+    lanes.setHumanizeAmount(0.6);
+    CHECK(lanes.humanizeAmount() == Approx(0.6));
+    CHECK(humanizeSignals == 3);
+    CHECK(stateSignals == 13);
+
+    // Non-default serialization and full round-trip.
+    lanes.setPlayedMode(true);
+    lanes.setQuantizeGridDen(24);
+    const QString saved = lanes.state();
+    CHECK(saved ==
+          defaultState + QStringLiteral(";mode=played;qstrength=75;qswing=40;qgrid=24;hamount=60"));
+
+    LowerLanes restored;
+    restored.setState(saved);
+    CHECK(restored.playedMode());
+    CHECK(restored.quantizeStrength() == Approx(0.75));
+    CHECK(restored.quantizeSwing() == Approx(0.4));
+    CHECK(restored.quantizeGridDen() == 24);
+    CHECK(restored.humanizeAmount() == Approx(0.6));
+    CHECK(restored.state() == saved);
+
+    // Values rounding to their defaults are omitted from state().
+    restored.setPlayedMode(false);
+    restored.setQuantizeStrength(0.996);
+    restored.setQuantizeSwing(0.004);
+    restored.setQuantizeGridDen(16);
+    restored.setHumanizeAmount(0.354);
+    CHECK(restored.state() == defaultState);
+
+    // Malformed values are ignored gracefully; omitted keys reset to defaults.
+    LowerLanes malformed;
+    malformed.setState(
+        QStringLiteral("notes 1 200;qstrength=abc;qswing=nope;qgrid=13;hamount=bad"));
+    CHECK(malformed.quantizeStrength() == Approx(1.0));
+    CHECK(malformed.quantizeSwing() == Approx(0.0));
+    CHECK(malformed.quantizeGridDen() == 16);
+    CHECK(malformed.humanizeAmount() == Approx(0.35));
+
+    malformed.setState(QStringLiteral("notes 1 200;qstrength=250;qswing=-15;qgrid=12;hamount=180"));
+    CHECK(malformed.quantizeStrength() == Approx(1.0));
+    CHECK(malformed.quantizeSwing() == Approx(0.0));
+    CHECK(malformed.quantizeGridDen() == 12);
+    CHECK(malformed.humanizeAmount() == Approx(1.0));
+
+    malformed.setState(QStringLiteral("notes 1 200"));
+    CHECK(malformed.quantizeStrength() == Approx(1.0));
+    CHECK(malformed.quantizeSwing() == Approx(0.0));
+    CHECK(malformed.quantizeGridDen() == 16);
+    CHECK(malformed.humanizeAmount() == Approx(0.35));
 }

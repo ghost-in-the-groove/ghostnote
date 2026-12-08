@@ -439,6 +439,10 @@ constexpr std::array kEditNames{
     Translation{
         "Reset played timing to notation",
         QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Reset played timing to notation")},
+    Translation{"Quantize played starts",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Quantize played starts")},
+    Translation{"Humanize notes",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Humanize notes")},
 };
 
 // The names of Tuning::presetNames().
@@ -5702,8 +5706,10 @@ bool ScoreDocument::hasCustomSelectedVelocity() const {
         notes, [](const core::Note& note) { return note.effects.velocity.isCustom(); });
 }
 
-std::vector<core::RollNoteRef> ScoreDocument::resolveVelocityTargets(bool& fromCaret) const {
-    fromCaret = false;
+std::vector<core::RollNoteRef> ScoreDocument::resolveRollTargets(bool* fromCaret) const {
+    if (fromCaret != nullptr) {
+        *fromCaret = false;
+    }
     if (!document_ || !hasCaret(document_->song())) {
         return {};
     }
@@ -5759,14 +5765,20 @@ std::vector<core::RollNoteRef> ScoreDocument::resolveVelocityTargets(bool& fromC
         return refs;
     }
 
-    fromCaret = true;
+    if (fromCaret != nullptr) {
+        *fromCaret = true;
+    }
     const core::Caret c = core::clampCaret(song, session_.caret());
     if (core::onFreeSlot(song, c)) {
         return {};
     }
     const core::Staff& staff = song.track(c.track).staff(c.staff);
-    const std::vector<core::Note>& notes =
-        staff.measure(c.measure).voices[c.voice].beats[c.beat].notes;
+    const std::size_t srcM = core::repeatSource(song, staff, c.measure);
+    if (srcM >= staff.measureCount() ||
+        c.beat >= staff.measure(srcM).voices[c.voice].beats.size()) {
+        return {};
+    }
+    const std::vector<core::Note>& notes = staff.measure(srcM).voices[c.voice].beats[c.beat].notes;
     std::optional<int> drumKey;
     if (staff.clef() == core::Clef::Percussion) {
         const auto pieces = core::drumPieces();
@@ -5787,13 +5799,39 @@ std::vector<core::RollNoteRef> ScoreDocument::resolveVelocityTargets(bool& fromC
         if (match) {
             refs.push_back({.track = c.track,
                             .staff = c.staff,
-                            .measure = c.measure,
+                            .measure = srcM,
                             .voice = c.voice,
                             .beat = c.beat,
                             .note = n});
         }
     }
     return refs;
+}
+
+template <typename BuildEntry>
+void ScoreDocument::applyRollEntry(BuildEntry&& buildEntry) {
+    const std::vector<core::RollNoteRef> targets = resolveRollTargets();
+    if (targets.empty()) {
+        emit editFailed(refusalText(core::Refusal::NothingAtCaret));
+        return;
+    }
+    core::Entry entry;
+    try {
+        entry = buildEntry(document_->song(), targets);
+    } catch (const std::exception& error) {
+        emit editFailed(qstring(error.what()));
+        return;
+    }
+    if (entry.refused) {
+        emit editFailed(refusalText(*entry.refused));
+        return;
+    }
+    if (!entry.command) {
+        return;
+    }
+    session_.endTyping();
+    RollSelectionScope preserve(this);
+    execute(std::move(entry.command));
 }
 
 bool ScoreDocument::applyRollVelocityTargets(
@@ -5973,7 +6011,7 @@ template <typename Transform>
 void ScoreDocument::transformSelectedVelocities(const std::string& commandName,
                                                 Transform&& transform) {
     bool fromCaret = false;
-    const std::vector<core::RollNoteRef> targets = resolveVelocityTargets(fromCaret);
+    const std::vector<core::RollNoteRef> targets = resolveRollTargets(&fromCaret);
     if (targets.empty()) {
         if (fromCaret) {
             emit editFailed(refusalText(core::Refusal::NothingAtCaret));
@@ -6618,6 +6656,38 @@ void ScoreDocument::resetNoteTimingAt(int track, int staff, int measure, int voi
     const std::array<std::pair<core::RollNoteRef, core::NoteTiming>, 1> single{
         std::pair{targetRef, core::NoteTiming{}}};
     applyRollTimingTargets(single, "Reset played timing to notation", true);
+}
+
+void ScoreDocument::quantizePlayedStarts(int gridNum, int gridDen, double strength, double swing) {
+    if (!document_ || !hasCaret(document_->song()) || gridNum <= 0 || gridDen <= 0 ||
+        !std::isfinite(strength) || !std::isfinite(swing)) {
+        return;
+    }
+    const core::QuantizeOptions options{
+        .grid = core::Fraction(gridNum, gridDen),
+        .strength = std::clamp(strength, 0.0, 1.0),
+        .swing = std::clamp(swing, 0.0, 1.0),
+    };
+    applyRollEntry([&options](const core::Song& song, std::span<const core::RollNoteRef> targets) {
+        return core::quantizePlayedStarts(song, targets, options);
+    });
+}
+
+void ScoreDocument::humanizeSelectedNotes(double amount, quint64 seed) {
+    if (!document_ || !hasCaret(document_->song()) || !std::isfinite(amount)) {
+        return;
+    }
+    const double clampedAmount = std::clamp(amount, 0.0, 1.0);
+    applyRollEntry([this, clampedAmount, seed](const core::Song& song,
+                                               std::span<const core::RollNoteRef> targets) {
+        if (clampedAmount == 0.0) {
+            return core::Entry{};
+        }
+        const std::uint64_t effectiveSeed =
+            seed != 0 ? static_cast<std::uint64_t>(seed) : humanizeSeed_++;
+        return core::humanizeRollNotes(
+            song, targets, core::HumanizeOptions{.amount = clampedAmount, .seed = effectiveSeed});
+    });
 }
 
 void ScoreDocument::shiftRollString(bool up) {

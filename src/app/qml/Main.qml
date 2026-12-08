@@ -1830,6 +1830,21 @@ ApplicationWindow {
                             enabled: window.hasScore && score.hasCustomSelectedTiming
                             onTriggered: score.resetSelectedTiming()
                         }
+                        AppMenuSeparator {}
+                        AppMenuItem {
+                            command: "roll.quantize"
+                            text: qsTr("Quantize played starts")
+                            enabled: window.hasScore
+                            onTriggered: score.quantizePlayedStarts(1, lowerLanes.quantizeGridDen,
+                                                                    lowerLanes.quantizeStrength,
+                                                                    lowerLanes.quantizeSwing)
+                        }
+                        AppMenuItem {
+                            command: "roll.humanize"
+                            text: qsTr("Humanize notes")
+                            enabled: window.hasScore
+                            onTriggered: score.humanizeSelectedNotes(lowerLanes.humanizeAmount)
+                        }
                     }
                     AppMenuSeparator {}
                     AppMenuItem {

@@ -105,6 +105,12 @@ writes songs.
 
 ### Editing
 
+- Quantize and Humanize controls in the piano roll tool row (`Quantize` and
+  `Humanize` split buttons with `Grid`, `Strength`, `Swing`, and `Amount`
+  popups persisted across runs), `Edit ▸ Piano roll` menu items, context menu
+  entries, and customizable shortcuts (`Ctrl+Shift+G` and `Ctrl+Shift+H`),
+  quantizing played starts or adding bounded timing/velocity variation in one
+  undo step without disturbing written notation (`ADR-0373`).
 - Interactive played-timing display and editing in the piano roll notes lane:
   written notes shown as a thin line with end-ticks beside the played note bar,
   an always-visible `Written` / `Played` mode toggle remembered across runs,

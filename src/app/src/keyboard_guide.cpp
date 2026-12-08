@@ -190,6 +190,12 @@ constexpr std::array kPianoRoll{
     Line{.command = "roll.resetTiming",
          .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
                                    "Reset played start and length of selected notes to notation")},
+    Line{.command = "roll.quantize",
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
+                                   "Quantize played starts of selected notes to the grid")},
+    Line{.command = "roll.humanize",
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
+                                   "Humanize played starts and velocities of selected notes")},
     Line{.keys = {"Esc"},
          .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
                                    "Cancel note or velocity-line drag (drag empty space or "

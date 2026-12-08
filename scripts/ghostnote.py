@@ -498,6 +498,34 @@ def cmd_guard(_: argparse.Namespace) -> int:
     return run([sys.executable, str(ROOT / "scripts" / "verify_architecture.py")])
 
 
+_ADR_HEADING = re.compile(r"^# (\d{4})\. (.+)$", re.MULTILINE)
+_ADR_STATUS = re.compile(r"^- Status: ([^;\n]+)", re.MULTILINE)
+
+
+def adr_records(folder: Path) -> list[tuple[str, str, str, str]]:
+    """Each ADR in `folder` as (number, status, title, file name), by number:
+    the title from its `# NNNN. Title` heading, the status from its
+    `- Status:` line up to the first `;`. A part it lacks is empty."""
+    records = []
+    for path in sorted(folder.glob("[0-9][0-9][0-9][0-9]-*.md")):
+        text = path.read_text(encoding="utf-8")
+        heading = _ADR_HEADING.search(text)
+        status = _ADR_STATUS.search(text)
+        number = heading.group(1) if heading and heading.group(1) == path.name[:4] else ""
+        records.append((number, status.group(1).strip() if status else "",
+                        heading.group(2).strip() if heading else "", path.name))
+    return records
+
+
+def cmd_adr(_: argparse.Namespace) -> int:
+    """Lists the ADRs (docs/adr), which keep no index of their own."""
+    records = adr_records(ROOT / "docs" / "adr")
+    width = max((len(status) for _, status, _, _ in records), default=0)
+    for number, status, title, name in records:
+        print(f"{number or name:4}  {status:{width}}  {title}")
+    return 0
+
+
 def cmd_overlays(_: argparse.Namespace) -> int:
     return run([sys.executable, str(ROOT / "scripts" / "verify_vcpkg_overlays.py")])
 
@@ -1075,6 +1103,7 @@ def main() -> int:
     add("format", cmd_format, "clang-format C++ sources", preset=False).add_argument(
         "--check", action="store_true", help="only report differences")
     add("guard", cmd_guard, "verify module boundaries", preset=False)
+    add("adr", cmd_adr, "list the ADRs: number, status, title", preset=False)
     add("overlays", cmd_overlays, "verify overlay ports have not fallen behind vcpkg", preset=False)
     add("tidy", cmd_tidy, "clang-tidy changed or given files").add_argument("files", nargs="*")
     add("cli", cmd_cli, "run ghostnote-cli").add_argument("args", nargs=argparse.REMAINDER)

@@ -12,7 +12,7 @@
 #include "archive.hpp"
 #include "chord_pool.hpp"
 #include "import_budget.hpp"
-#include "song_invariants.hpp"
+#include "import_finish.hpp"
 #include "utf8.hpp"
 #include "warnings.hpp"
 
@@ -2127,7 +2127,6 @@ std::expected<ImportResult, FormatError> Reader::read() {
             staff.measure(m) = std::move(data.measures[m]);
         }
     }
-    detail::validateImportedSong(song, "Text tablature");
     result.warnings = warnings_.lines();
     return result;
 }
@@ -2148,13 +2147,9 @@ std::expected<ImportResult, FormatError> importTextTab(std::string_view text,
         return std::unexpected(
             FormatError{"text tablature: a beat takes 1, 2, 3, 4, 6, 8, 12 or 16 columns"});
     }
-    try {
+    return detail::finishImport("Text tablature", [&] {
         return Reader(text, options, detail::kDefaultImportBudget).read();
-    } catch (const FormatError& error) {
-        return std::unexpected(error);
-    } catch (const std::exception& error) {
-        return std::unexpected(FormatError{std::format("text tablature: {}", error.what())});
-    }
+    });
 }
 
 std::expected<ImportResult, FormatError> importTextTabFile(const std::filesystem::path& path,

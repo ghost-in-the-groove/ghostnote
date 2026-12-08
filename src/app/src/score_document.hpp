@@ -764,6 +764,25 @@ public:
     /// one undo step; nothing when no such change exists.
     Q_INVOKABLE void removeMixPoint(int track, const QString& parameter, int measure, int offsetNum,
                                     int offsetDen);
+    /// Sets an effect parameter automation change at (`measure`,
+    /// `offsetNum`/`offsetDen`) on `track`'s effect `effectIndex` as one undo
+    /// step ("Change effect changes"); nothing when unchanged.
+    Q_INVOKABLE void setEffectPoint(int track, int effectIndex, const QString& paramName,
+                                    int measure, int offsetNum, int offsetDen, double value,
+                                    bool gradual);
+    /// Atomically moves an effect parameter automation change from
+    /// (`fromMeasure`, `fromNum`/`fromDen`) to (`toMeasure`, `toNum`/`toDen`)
+    /// with `value` and `gradual` as one undo step; nothing when unchanged.
+    Q_INVOKABLE void moveEffectPoint(int track, int effectIndex, const QString& paramName,
+                                     int fromMeasure, int fromNum, int fromDen, int toMeasure,
+                                     int toNum, int toDen, double value, bool gradual);
+    /// Removes the effect parameter automation change at (`measure`,
+    /// `offsetNum`/`offsetDen`) as one undo step; nothing when absent.
+    Q_INVOKABLE void removeEffectPoint(int track, int effectIndex, const QString& paramName,
+                                       int measure, int offsetNum, int offsetDen);
+    /// Effect chains and automatable parameter descriptors for `track`,
+    /// marking active vs inactive repeated groups and existing automation.
+    Q_INVOKABLE [[nodiscard]] QVariantList trackEffectParameters(int track) const;
     /// Moves the caret to `track`, switching the shown track when viewing a single
     /// other track and keeping all tracks shown otherwise.
     Q_INVOKABLE void setCaretTrack(int track);

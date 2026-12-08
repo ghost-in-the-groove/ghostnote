@@ -39,6 +39,10 @@ class MixLaneView : public QQuickPaintedItem {
     Q_PROPERTY(ghostnote::app::ScoreDocument* document READ document WRITE setDocument NOTIFY
                    documentChanged)
     Q_PROPERTY(QString parameter READ parameter WRITE setParameter NOTIFY parameterChanged)
+    Q_PROPERTY(int effectIndex READ effectIndex WRITE setEffectIndex NOTIFY effectIndexChanged)
+    Q_PROPERTY(bool canGlide READ canGlide NOTIFY parameterChanged)
+    Q_PROPERTY(QString minLabel READ minLabel NOTIFY parameterChanged)
+    Q_PROPERTY(QString maxLabel READ maxLabel NOTIFY parameterChanged)
     Q_PROPERTY(QColor hue READ hue WRITE setHue NOTIFY coloursChanged)
     Q_PROPERTY(QColor surface READ surface WRITE setSurface NOTIFY coloursChanged)
     Q_PROPERTY(QColor lineColour READ lineColour WRITE setLineColour NOTIFY coloursChanged)
@@ -56,6 +60,11 @@ public:
     void setDocument(ScoreDocument* document);
     [[nodiscard]] QString parameter() const { return parameter_; }
     void setParameter(const QString& parameter);
+    [[nodiscard]] int effectIndex() const noexcept { return effectIndex_; }
+    void setEffectIndex(int effectIndex);
+    [[nodiscard]] bool canGlide() const;
+    [[nodiscard]] QString minLabel() const;
+    [[nodiscard]] QString maxLabel() const;
     [[nodiscard]] QColor hue() const { return hue_; }
     void setHue(const QColor& colour);
     [[nodiscard]] QColor surface() const { return surface_; }
@@ -79,6 +88,7 @@ signals:
     void axisChanged();
     void documentChanged();
     void parameterChanged();
+    void effectIndexChanged();
     void coloursChanged();
     void painted();
     void draggingChanged();
@@ -103,14 +113,32 @@ private:
         std::optional<std::size_t> pass = std::nullopt;
         friend bool operator==(const PointRef&, const PointRef&) = default;
     };
+    struct Target {
+        std::optional<core::MixParameter> mix{};
+        std::optional<std::size_t> effectParam{};
+        core::EffectParameter spec{};
+    };
 
     [[nodiscard]] TimeWindow timeWindow() const noexcept;
     [[nodiscard]] int currentTrack() const noexcept;
-    [[nodiscard]] std::optional<core::MixParameter> resolvedParameter() const;
+    [[nodiscard]] std::optional<Target> resolvedTarget() const;
     [[nodiscard]] bool hasSongAndSequence() const noexcept;
     [[nodiscard]] bool isPointSelected(const MixLanePoint& point) const noexcept;
     [[nodiscard]] std::optional<std::size_t> selectedPointIndex() const noexcept;
-    [[nodiscard]] QString formatValue(core::MixParameter parameter, double value) const;
+    [[nodiscard]] double yForValue(const Target& target, double value) const noexcept;
+    [[nodiscard]] double valueAtY(const Target& target, double y) const noexcept;
+    [[nodiscard]] double baselineValue(const Target& target) const noexcept;
+    [[nodiscard]] bool hasZeroGuide(const Target& target) const noexcept;
+    [[nodiscard]] QString formatMixValue(core::MixParameter parameter, double value) const;
+    [[nodiscard]] QString formatTargetValue(const Target& target, double value) const;
+    [[nodiscard]] std::optional<std::pair<double, bool>>
+    pointStateAt(const Target& target, std::size_t measure, const core::Fraction& offset) const;
+
+    void commitSetPoint(const Target& target, int track, std::size_t measure,
+                        const core::Fraction& offset, double value, bool gradual);
+    void commitMovePoint(const Target& target, int track, const MixLaneDrag& commit);
+    void commitRemovePoint(const Target& target, int track, std::size_t measure,
+                           const core::Fraction& offset);
 
     void invalidateGeometry();
     void ensureGeometry() const;
@@ -120,15 +148,16 @@ private:
     void cancelDrag();
     void openContextAt(double x, double y);
 
-    void drawPanCentre(QPainter* painter) const;
-    void drawAreaFill(QPainter* painter, core::MixParameter parameter) const;
+    void drawZeroGuide(QPainter* painter, const Target& target) const;
+    void drawAreaFill(QPainter* painter, const Target& target) const;
     void drawCurve(QPainter* painter) const;
     void drawPoints(QPainter* painter) const;
-    void drawValuePill(QPainter* painter, core::MixParameter parameter) const;
+    void drawValuePill(QPainter* painter, const Target& target) const;
 
     QPointer<TimeAxis> axis_;
     QPointer<ScoreDocument> document_;
     QString parameter_;
+    int effectIndex_ = -1;
     QColor hue_{Qt::cyan};
     QColor surface_{Qt::white};
     QColor lineColour_{Qt::gray};

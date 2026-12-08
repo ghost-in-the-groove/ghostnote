@@ -5,12 +5,18 @@
 #include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/signature.hpp>
 
+#include "score_common.hpp"
+#include <QCoreApplication>
+
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <limits>
 #include <ranges>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace ghostnote::app {
@@ -32,14 +38,15 @@ struct BoundaryChange {
     bool gradual = false;
 };
 
-// Collects the effective changes of `parameter` in written measure `measure`
-// in offset order into `out`, applying `drag` if present without copying the song.
-void changesInMeasure(std::span<const core::MixChange> trackChanges, std::size_t measure,
-                      core::MixParameter parameter, const MixLaneDrag* drag,
-                      std::vector<ResolvedChange>& out) {
+// Appends resolved changes for `measure` from pre-filtered `measureChanges`,
+// applying `drag` without copying the song.
+template <typename Range, typename Pred>
+void collectResolvedChanges(Range&& measureChanges, std::size_t measure, Pred&& matches,
+                            bool canGlide, const MixLaneDrag* drag,
+                            std::vector<ResolvedChange>& out) {
     out.clear();
-    for (const core::MixChange& change : core::changesIn(trackChanges, measure)) {
-        if (change.parameter != parameter) {
+    for (const auto& change : measureChanges) {
+        if (!matches(change)) {
             continue;
         }
         if (drag != nullptr) {
@@ -50,12 +57,40 @@ void changesInMeasure(std::span<const core::MixChange> trackChanges, std::size_t
                 continue;
             }
         }
-        out.push_back({.offset = change.offset, .value = change.value, .gradual = change.gradual});
+        out.push_back({.offset = change.offset,
+                       .value = change.value,
+                       .gradual = canGlide && change.gradual});
     }
     if (drag != nullptr && measure == drag->toMeasure) {
         const auto pos = std::ranges::lower_bound(out, drag->toOffset, {}, &ResolvedChange::offset);
-        out.insert(pos, {.offset = drag->toOffset, .value = drag->value, .gradual = drag->gradual});
+        out.insert(
+            pos,
+            {.offset = drag->toOffset, .value = drag->value, .gradual = canGlide && drag->gradual});
     }
+}
+
+void changesInMeasure(std::span<const core::MixChange> trackChanges, std::size_t measure,
+                      core::MixParameter parameter, const MixLaneDrag* drag,
+                      std::vector<ResolvedChange>& out) {
+    collectResolvedChanges(
+        core::changesIn(trackChanges, measure), measure,
+        [parameter](const core::MixChange& change) { return change.parameter == parameter; }, true,
+        drag, out);
+}
+
+void effectChangesInMeasure(std::span<const core::EffectChange> effectChanges, std::size_t measure,
+                            std::size_t paramIndex, bool canGlide, const MixLaneDrag* drag,
+                            std::vector<ResolvedChange>& out) {
+    const auto begin =
+        std::ranges::lower_bound(effectChanges, measure, {}, &core::EffectChange::measure);
+    auto end = begin;
+    while (end != effectChanges.end() && end->measure == measure) {
+        ++end;
+    }
+    collectResolvedChanges(
+        std::ranges::subrange(begin, end), measure,
+        [paramIndex](const core::EffectChange& change) { return change.parameter == paramIndex; },
+        canGlide, drag, out);
 }
 
 double changeX(const TimeWindow& window, double speed, const audio::PlayedMeasure& played,
@@ -71,6 +106,281 @@ double interpolate(double x0, double v0, double x1, double v1, double x) noexcep
         return v1;
     }
     return v0 + (v1 - v0) * ((x - x0) / (x1 - x0));
+}
+
+template <typename CollectFn, typename YFn>
+MixLaneGeometry buildAutomationGeometry(const audio::Sequence& sequence, const core::Song& song,
+                                        const TimeWindow& window, double height,
+                                        double initialValue, bool hasAnyChanges,
+                                        const MixLaneDrag* drag, CollectFn&& collectInMeasure,
+                                        YFn&& yOf) {
+    MixLaneGeometry geometry;
+    const std::span<const audio::PlayedMeasure> played = sequence.measures();
+    if (played.empty() || !(window.width > 0.0) || !(window.pixelsPerSecond > 0.0) ||
+        !(height > 0.0)) {
+        return geometry;
+    }
+    const double speed = sequence.speed();
+    const double leftX = std::max(0.0, window.x(played.front().start * speed));
+    const double rightX = std::min(window.width, window.x(played.back().end * speed));
+    if (!(rightX > leftX)) {
+        return geometry;
+    }
+
+    if (!hasAnyChanges && drag == nullptr) {
+        const double y = yOf(initialValue);
+        geometry.line.emplace_back(leftX, y);
+        geometry.line.emplace_back(rightX, y);
+        return geometry;
+    }
+
+    const double from = window.start / speed;
+    const double to = window.end() / speed;
+    const auto firstIt = std::ranges::partition_point(
+        played, [from](const audio::PlayedMeasure& m) { return m.end <= from; });
+    const auto lastIt =
+        std::ranges::partition_point(std::ranges::subrange(firstIt, played.end()),
+                                     [to](const audio::PlayedMeasure& m) { return m.start < to; });
+    const auto firstIdx = static_cast<std::size_t>(firstIt - played.begin());
+    const auto lastIdx = static_cast<std::size_t>(lastIt - played.begin());
+
+    std::vector<ResolvedChange> scratch;
+    // Scan backwards for the single incoming change before `leftX`.
+    BoundaryChange incoming{.x = leftX, .value = initialValue, .gradual = false};
+    if (firstIdx < played.size()) {
+        for (std::size_t pass = firstIdx + 1; pass > 0; --pass) {
+            const std::size_t idx = pass - 1;
+            const audio::PlayedMeasure& pm = played[idx];
+            const core::Fraction measureLength =
+                song.measureHeader(pm.measure).timeSignature.measureLength();
+            collectInMeasure(pm.measure, drag, scratch);
+            bool found = false;
+            for (auto it = scratch.rbegin(); it != scratch.rend(); ++it) {
+                const double x = changeX(window, speed, pm, it->offset, measureLength);
+                if (idx == firstIdx && x >= leftX) {
+                    continue;
+                }
+                incoming = {.x = x, .value = it->value, .gradual = it->gradual};
+                found = true;
+                break;
+            }
+            if (found) {
+                break;
+            }
+        }
+    }
+
+    // Collect visible points across [firstIdx, lastIdx), plus the first point past `rightX` if
+    // encountered in the last visible measure.
+    std::optional<BoundaryChange> outgoing;
+    for (std::size_t pass = firstIdx; pass < lastIdx; ++pass) {
+        const audio::PlayedMeasure& pm = played[pass];
+        const core::Fraction measureLength =
+            song.measureHeader(pm.measure).timeSignature.measureLength();
+        collectInMeasure(pm.measure, drag, scratch);
+        for (const ResolvedChange& change : scratch) {
+            const double x = changeX(window, speed, pm, change.offset, measureLength);
+            if (x < leftX) {
+                continue;
+            }
+            if (x > rightX) {
+                if (!outgoing) {
+                    outgoing = {.x = x, .value = change.value, .gradual = change.gradual};
+                }
+                break;
+            }
+            geometry.points.push_back({.measure = pm.measure,
+                                       .offset = change.offset,
+                                       .pass = pass,
+                                       .value = change.value,
+                                       .gradual = change.gradual,
+                                       .pos = QPointF(x, yOf(change.value))});
+        }
+        if (outgoing) {
+            break;
+        }
+    }
+
+    // If the last active state is gradual and no outgoing point was found yet, scan forwards for
+    // the single outgoing target.
+    const bool tailGradual =
+        geometry.points.empty() ? incoming.gradual : geometry.points.back().gradual;
+    if (tailGradual && !outgoing) {
+        for (std::size_t pass = lastIdx; pass < played.size(); ++pass) {
+            const audio::PlayedMeasure& pm = played[pass];
+            collectInMeasure(pm.measure, drag, scratch);
+            if (!scratch.empty()) {
+                const core::Fraction measureLength =
+                    song.measureHeader(pm.measure).timeSignature.measureLength();
+                const ResolvedChange& change = scratch.front();
+                outgoing = {.x = changeX(window, speed, pm, change.offset, measureLength),
+                            .value = change.value,
+                            .gradual = change.gradual};
+                break;
+            }
+        }
+    }
+
+    // Start of the clipped line at `leftX`.
+    if (incoming.gradual) {
+        if (!geometry.points.empty()) {
+            const MixLanePoint& first = geometry.points.front();
+            const double startVal =
+                interpolate(incoming.x, incoming.value, first.pos.x(), first.value, leftX);
+            geometry.line.emplace_back(leftX, yOf(startVal));
+        } else if (outgoing) {
+            const double startVal =
+                interpolate(incoming.x, incoming.value, outgoing->x, outgoing->value, leftX);
+            geometry.line.emplace_back(leftX, yOf(startVal));
+        } else {
+            geometry.line.emplace_back(leftX, yOf(incoming.value));
+        }
+    } else {
+        geometry.line.emplace_back(leftX, yOf(incoming.value));
+    }
+
+    double prevX = incoming.x;
+    double prevValue = incoming.value;
+    bool prevGradual = incoming.gradual;
+    for (const MixLanePoint& point : geometry.points) {
+        if (!prevGradual) {
+            const QPointF held(point.pos.x(), yOf(prevValue));
+            if (held != geometry.line.back()) {
+                geometry.line.push_back(held);
+            }
+        }
+        if (point.pos != geometry.line.back()) {
+            geometry.line.push_back(point.pos);
+        }
+        prevX = point.pos.x();
+        prevValue = point.value;
+        prevGradual = point.gradual;
+    }
+
+    // End of the clipped line at `rightX`.
+    if (prevGradual && outgoing && outgoing->x > prevX) {
+        const double endVal = interpolate(prevX, prevValue, outgoing->x, outgoing->value, rightX);
+        const QPointF endPoint(rightX, yOf(endVal));
+        if (endPoint != geometry.line.back()) {
+            geometry.line.push_back(endPoint);
+        }
+    } else {
+        const QPointF endPoint(rightX, yOf(prevValue));
+        if (endPoint != geometry.line.back()) {
+            geometry.line.push_back(endPoint);
+        }
+    }
+
+    return geometry;
+}
+
+double ratioScale(const core::EffectParameter& spec) noexcept {
+    return (std::isfinite(spec.initial) && spec.initial > spec.min) ? (spec.initial - spec.min)
+                                                                    : 3.0;
+}
+
+bool usesLogScale(const core::EffectParameter& spec) noexcept {
+    return (spec.unit == core::ParameterUnit::Hertz || spec.unit == core::ParameterUnit::Quality ||
+            spec.unit == core::ParameterUnit::Milliseconds) &&
+           spec.min > 0.0 && std::isfinite(spec.max) && spec.max > spec.min;
+}
+
+QString trimNumber(double value, int decimals) {
+    QString text = QString::number(value, 'f', decimals);
+    if (decimals > 0 && text.contains(QLatin1Char('.'))) {
+        while (text.endsWith(QLatin1Char('0'))) {
+            text.chop(1);
+        }
+        if (text.endsWith(QLatin1Char('.'))) {
+            text.chop(1);
+        }
+    }
+    return text;
+}
+
+QString titleCaseFallback(std::string_view raw) {
+    QString out;
+    out.reserve(static_cast<qsizetype>(raw.size()));
+    bool wordStart = true;
+    for (const unsigned char ch : raw) {
+        if (ch == '-' || ch == '_') {
+            out.append(QLatin1Char(' '));
+            wordStart = true;
+        } else if (wordStart) {
+            out.append(QLatin1Char(static_cast<char>(std::toupper(ch))));
+            wordStart = false;
+        } else {
+            out.append(QLatin1Char(static_cast<char>(ch)));
+        }
+    }
+    return out;
+}
+
+constexpr std::array kEffectKindNames = {
+    Translation{"utility", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Utility")},
+    Translation{"eq", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Equalizer")},
+    Translation{"compressor", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Compressor")},
+};
+
+constexpr std::array kEffectParamNames = {
+    Translation{"gain", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Gain")},
+    Translation{"phase", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Phase")},
+    Translation{"mono", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Mono")},
+    Translation{"width", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Width")},
+    Translation{"output", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Output")},
+    Translation{"shape", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Shape")},
+    Translation{"frequency", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Frequency")},
+    Translation{"q", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Q")},
+    Translation{"slope", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Slope")},
+    Translation{"bypass", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Bypass")},
+    Translation{"threshold", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Threshold")},
+    Translation{"ratio", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Ratio")},
+    Translation{"attack", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Attack")},
+    Translation{"release", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Release")},
+    Translation{"knee", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Knee")},
+    Translation{"range", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Range")},
+    Translation{"mix", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Mix")},
+    Translation{"makeup", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Makeup")},
+    Translation{"auto-makeup", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Auto makeup")},
+    Translation{"link", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Link")},
+    Translation{"sidechain-hp", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Sidechain HP")},
+    Translation{"auto-release", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Auto release")},
+    Translation{"character", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Character")},
+    Translation{"hold", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Hold")},
+    Translation{"lookahead", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Lookahead")},
+    Translation{"oversample", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Oversample")},
+};
+
+constexpr std::array kChoiceNames = {
+    Translation{"none", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Off")},
+    Translation{"bell", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Bell")},
+    Translation{"low-shelf", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low shelf")},
+    Translation{"high-shelf", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High shelf")},
+    Translation{"low-cut", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low cut")},
+    Translation{"high-cut", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High cut")},
+    Translation{"notch", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Notch")},
+    Translation{"12", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "12 dB/oct")},
+    Translation{"24", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "24 dB/oct")},
+    Translation{"36", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "36 dB/oct")},
+    Translation{"48", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "48 dB/oct")},
+    Translation{"clean", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Clean")},
+    Translation{"glue", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Glue")},
+    Translation{"punch", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Punch")},
+    Translation{"opto", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Opto")},
+};
+
+QString translateChoice(std::string_view key) {
+    const auto found = std::ranges::find(kChoiceNames, key, &Translation::key);
+    return found == kChoiceNames.end()
+               ? titleCaseFallback(key)
+               : QCoreApplication::translate("ghostnote::app::MixLane", found->text);
+}
+
+QString translateParamField(std::string_view key) {
+    const auto found = std::ranges::find(kEffectParamNames, key, &Translation::key);
+    return found == kEffectParamNames.end()
+               ? titleCaseFallback(key)
+               : QCoreApplication::translate("ghostnote::app::MixLane", found->text);
 }
 
 } // namespace
@@ -155,172 +465,205 @@ std::optional<MixLanePlace> mixLanePlaceAt(const audio::Sequence& sequence, cons
 MixLaneGeometry mixLaneGeometry(const audio::Sequence& sequence, const core::Song& song,
                                 std::size_t track, core::MixParameter parameter,
                                 const TimeWindow& window, double height, const MixLaneDrag* drag) {
-    MixLaneGeometry geometry;
-    const std::span<const audio::PlayedMeasure> played = sequence.measures();
-    if (played.empty() || track >= song.trackCount() || parameter == core::MixParameter::Program ||
-        !(window.width > 0.0) || !(window.pixelsPerSecond > 0.0) || !(height > 0.0)) {
-        return geometry;
+    if (track >= song.trackCount() || parameter == core::MixParameter::Program) {
+        return {};
     }
-    const double speed = sequence.speed();
-    const double leftX = std::max(0.0, window.x(played.front().start * speed));
-    const double rightX = std::min(window.width, window.x(played.back().end * speed));
-    if (!(rightX > leftX)) {
-        return geometry;
-    }
-
     const core::Track& of = song.track(track);
     const std::span<const core::MixChange> trackChanges = of.mixChanges();
     const double initialValue = core::startValue(of, parameter);
-    if (trackChanges.empty() && drag == nullptr) {
-        const double y = mixLaneY(parameter, initialValue, height);
-        geometry.line.emplace_back(leftX, y);
-        geometry.line.emplace_back(rightX, y);
-        return geometry;
+    return buildAutomationGeometry(
+        sequence, song, window, height, initialValue, !trackChanges.empty(), drag,
+        [trackChanges, parameter](std::size_t measure, const MixLaneDrag* activeDrag,
+                                  std::vector<ResolvedChange>& out) {
+            changesInMeasure(trackChanges, measure, parameter, activeDrag, out);
+        },
+        [parameter, height](double value) { return mixLaneY(parameter, value, height); });
+}
+
+double effectLaneY(const core::EffectParameter& spec, double value, double height) noexcept {
+    if (!(height > 2.0 * kMixLanePad)) {
+        return height * 0.5;
     }
-
-    const double from = window.start / speed;
-    const double to = window.end() / speed;
-    const auto firstIt = std::ranges::partition_point(
-        played, [from](const audio::PlayedMeasure& m) { return m.end <= from; });
-    const auto lastIt =
-        std::ranges::partition_point(std::ranges::subrange(firstIt, played.end()),
-                                     [to](const audio::PlayedMeasure& m) { return m.start < to; });
-    const auto firstIdx = static_cast<std::size_t>(firstIt - played.begin());
-    const auto lastIdx = static_cast<std::size_t>(lastIt - played.begin());
-
-    std::vector<ResolvedChange> scratch;
-    // Scan backwards for the single incoming change before `leftX`.
-    BoundaryChange incoming{.x = leftX, .value = initialValue, .gradual = false};
-    if (firstIdx < played.size()) {
-        for (std::size_t pass = firstIdx + 1; pass > 0; --pass) {
-            const std::size_t idx = pass - 1;
-            const audio::PlayedMeasure& pm = played[idx];
-            const core::Fraction measureLength =
-                song.measureHeader(pm.measure).timeSignature.measureLength();
-            changesInMeasure(trackChanges, pm.measure, parameter, drag, scratch);
-            bool found = false;
-            for (auto it = scratch.rbegin(); it != scratch.rend(); ++it) {
-                const double x = changeX(window, speed, pm, it->offset, measureLength);
-                if (idx == firstIdx && x >= leftX) {
-                    continue;
-                }
-                incoming = {.x = x, .value = it->value, .gradual = it->gradual};
-                found = true;
-                break;
-            }
-            if (found) {
-                break;
-            }
-        }
-    }
-
-    // Collect visible points across [firstIdx, lastIdx), plus the first point past `rightX` if
-    // encountered in the last visible measure.
-    std::optional<BoundaryChange> outgoing;
-    for (std::size_t pass = firstIdx; pass < lastIdx; ++pass) {
-        const audio::PlayedMeasure& pm = played[pass];
-        const core::Fraction measureLength =
-            song.measureHeader(pm.measure).timeSignature.measureLength();
-        changesInMeasure(trackChanges, pm.measure, parameter, drag, scratch);
-        for (const ResolvedChange& change : scratch) {
-            const double x = changeX(window, speed, pm, change.offset, measureLength);
-            if (x < leftX) {
-                continue;
-            }
-            if (x > rightX) {
-                if (!outgoing) {
-                    outgoing = {.x = x, .value = change.value, .gradual = change.gradual};
-                }
-                break;
-            }
-            geometry.points.push_back(
-                {.measure = pm.measure,
-                 .offset = change.offset,
-                 .pass = pass,
-                 .value = change.value,
-                 .gradual = change.gradual,
-                 .pos = QPointF(x, mixLaneY(parameter, change.value, height))});
-        }
-        if (outgoing) {
-            break;
-        }
-    }
-
-    // If the last active state is gradual and no outgoing point was found yet, scan forwards for
-    // the single outgoing target.
-    const bool tailGradual =
-        geometry.points.empty() ? incoming.gradual : geometry.points.back().gradual;
-    if (tailGradual && !outgoing) {
-        for (std::size_t pass = lastIdx; pass < played.size(); ++pass) {
-            const audio::PlayedMeasure& pm = played[pass];
-            changesInMeasure(trackChanges, pm.measure, parameter, drag, scratch);
-            if (!scratch.empty()) {
-                const core::Fraction measureLength =
-                    song.measureHeader(pm.measure).timeSignature.measureLength();
-                const ResolvedChange& change = scratch.front();
-                outgoing = {.x = changeX(window, speed, pm, change.offset, measureLength),
-                            .value = change.value,
-                            .gradual = change.gradual};
-                break;
-            }
-        }
-    }
-
-    const auto yOf = [parameter, height](double value) {
-        return mixLaneY(parameter, value, height);
-    };
-
-    // Start of the clipped line at `leftX`.
-    if (incoming.gradual) {
-        if (!geometry.points.empty()) {
-            const MixLanePoint& first = geometry.points.front();
-            const double startVal =
-                interpolate(incoming.x, incoming.value, first.pos.x(), first.value, leftX);
-            geometry.line.emplace_back(leftX, yOf(startVal));
-        } else if (outgoing) {
-            const double startVal =
-                interpolate(incoming.x, incoming.value, outgoing->x, outgoing->value, leftX);
-            geometry.line.emplace_back(leftX, yOf(startVal));
+    const double usable = height - 2.0 * kMixLanePad;
+    const double clean = std::isnan(value) ? spec.initial : value;
+    double share = 0.0;
+    if (std::isinf(spec.max) && spec.max > 0.0) {
+        if (std::isinf(clean) && clean > 0.0) {
+            share = 1.0;
         } else {
-            geometry.line.emplace_back(leftX, yOf(incoming.value));
+            const double v = std::max(clean, spec.min);
+            const double d = v - spec.min;
+            const double scale = ratioScale(spec);
+            share = d / (d + scale);
         }
+    } else if (spec.max > spec.min) {
+        const double clamped = std::clamp(clean, spec.min, spec.max);
+        if (usesLogScale(spec)) {
+            share = std::log(clamped / spec.min) / std::log(spec.max / spec.min);
+        } else {
+            share = (clamped - spec.min) / (spec.max - spec.min);
+        }
+    }
+    share = std::clamp(share, 0.0, 1.0);
+    return kMixLanePad + (1.0 - share) * usable;
+}
+
+double effectLaneValue(const core::EffectParameter& spec, double y, double height) noexcept {
+    if (!(height > 2.0 * kMixLanePad)) {
+        return effectLaneClampValue(spec, spec.initial);
+    }
+    const double usable = height - 2.0 * kMixLanePad;
+    const double upShare = 1.0 - std::clamp((y - kMixLanePad) / usable, 0.0, 1.0);
+    if (std::isinf(spec.max) && spec.max > 0.0) {
+        if (upShare >= 1.0 - 1e-4) {
+            return spec.max;
+        }
+        return spec.min + (upShare * ratioScale(spec)) / (1.0 - upShare);
+    }
+    if (!(spec.max > spec.min)) {
+        return spec.min;
+    }
+    double value = spec.min;
+    if (usesLogScale(spec)) {
+        value = spec.min * std::exp(upShare * std::log(spec.max / spec.min));
     } else {
-        geometry.line.emplace_back(leftX, yOf(incoming.value));
+        value = spec.min + upShare * (spec.max - spec.min);
     }
+    return effectLaneClampValue(spec, value);
+}
 
-    double prevX = incoming.x;
-    double prevValue = incoming.value;
-    bool prevGradual = incoming.gradual;
-    for (const MixLanePoint& point : geometry.points) {
-        if (!prevGradual) {
-            const QPointF held(point.pos.x(), yOf(prevValue));
-            if (held != geometry.line.back()) {
-                geometry.line.push_back(held);
-            }
-        }
-        if (point.pos != geometry.line.back()) {
-            geometry.line.push_back(point.pos);
-        }
-        prevX = point.pos.x();
-        prevValue = point.value;
-        prevGradual = point.gradual;
+double effectLaneClampValue(const core::EffectParameter& spec, double value) noexcept {
+    if (std::isnan(value)) {
+        return spec.initial;
     }
-
-    // End of the clipped line at `rightX`.
-    if (prevGradual && outgoing && outgoing->x > prevX) {
-        const double endVal = interpolate(prevX, prevValue, outgoing->x, outgoing->value, rightX);
-        const QPointF endPoint(rightX, yOf(endVal));
-        if (endPoint != geometry.line.back()) {
-            geometry.line.push_back(endPoint);
+    if (std::isinf(spec.max) && spec.max > 0.0) {
+        if (std::isinf(value) && value > 0.0) {
+            return spec.max;
         }
-    } else {
-        const QPointF endPoint(rightX, yOf(prevValue));
-        if (endPoint != geometry.line.back()) {
-            geometry.line.push_back(endPoint);
-        }
+        return std::max(value, spec.min);
     }
+    double clamped = std::clamp(value, spec.min, spec.max);
+    if (spec.unit == core::ParameterUnit::Switch || spec.unit == core::ParameterUnit::Choice) {
+        clamped = std::clamp(std::round(clamped), spec.min, spec.max);
+    }
+    if (clamped == 0.0) {
+        clamped = 0.0;
+    }
+    return clamped;
+}
 
-    return geometry;
+MixLaneGeometry effectLaneGeometry(const audio::Sequence& sequence, const core::Song& song,
+                                   std::size_t track, std::size_t effectIndex,
+                                   std::size_t paramIndex, const TimeWindow& window, double height,
+                                   const MixLaneDrag* drag) {
+    if (track >= song.trackCount()) {
+        return {};
+    }
+    const std::span<const core::Effect> effects = song.track(track).effects();
+    if (effectIndex >= effects.size()) {
+        return {};
+    }
+    const core::Effect& effect = effects[effectIndex];
+    const std::span<const core::EffectParameter> params = core::effectParameters(effect.kind);
+    if (paramIndex >= params.size()) {
+        return {};
+    }
+    const core::EffectParameter& spec = params[paramIndex];
+    const double initialValue =
+        paramIndex < effect.values.size() ? effect.values[paramIndex] : spec.initial;
+    const bool hasAnyChanges =
+        std::ranges::any_of(effect.changes, [paramIndex](const core::EffectChange& change) {
+            return change.parameter == paramIndex;
+        });
+    const bool canGlide = spec.glides();
+    const std::span<const core::EffectChange> effectChanges = effect.changes;
+    return buildAutomationGeometry(
+        sequence, song, window, height, initialValue, hasAnyChanges, drag,
+        [effectChanges, paramIndex, canGlide](std::size_t measure, const MixLaneDrag* activeDrag,
+                                              std::vector<ResolvedChange>& out) {
+            effectChangesInMeasure(effectChanges, measure, paramIndex, canGlide, activeDrag, out);
+        },
+        [&spec, height](double value) { return effectLaneY(spec, value, height); });
+}
+
+QString formatEffectValue(const core::EffectParameter& spec, double value) {
+    const double v = effectLaneClampValue(spec, value);
+    switch (spec.unit) {
+    case core::ParameterUnit::Decibels: {
+        double rounded = std::round(v * 10.0) / 10.0;
+        if (std::abs(rounded) < 0.05) {
+            rounded = 0.0;
+        }
+        return (rounded > 0.0 ? QStringLiteral("+") : QString()) +
+               QString::number(rounded, 'f', 1) + QStringLiteral(" dB");
+    }
+    case core::ParameterUnit::Percent: {
+        const double rounded = std::round(v * 10.0) / 10.0;
+        if (std::abs(rounded - std::round(rounded)) < 0.05) {
+            return QString::number(std::llround(rounded)) + QLatin1Char('%');
+        }
+        return QString::number(rounded, 'f', 1) + QLatin1Char('%');
+    }
+    case core::ParameterUnit::Switch:
+        return std::llround(v) != 0 ? QCoreApplication::translate("ghostnote::app::MixLane", "On")
+                                    : QCoreApplication::translate("ghostnote::app::MixLane", "Off");
+    case core::ParameterUnit::Hertz:
+        if (v >= 1000.0) {
+            return trimNumber(v / 1000.0, v >= 10000.0 ? 1 : 2) + QStringLiteral(" kHz");
+        }
+        return trimNumber(v, v < 100.0 ? 1 : 0) + QStringLiteral(" Hz");
+    case core::ParameterUnit::Quality:
+        return QStringLiteral("Q ") + trimNumber(v, v >= 10.0 ? 1 : 2);
+    case core::ParameterUnit::Choice: {
+        if (spec.choices.empty()) {
+            return QString::number(std::llround(v));
+        }
+        const auto idx = std::clamp<long long>(std::llround(v), 0,
+                                               static_cast<long long>(spec.choices.size()) - 1);
+        return translateChoice(spec.choices[static_cast<std::size_t>(idx)]);
+    }
+    case core::ParameterUnit::Milliseconds:
+        return (v < 10.0 ? trimNumber(v, 1) : QString::number(std::llround(v))) +
+               QStringLiteral(" ms");
+    case core::ParameterUnit::Ratio:
+        if (std::isinf(v) && v > 0.0) {
+            return QStringLiteral("\u221E:1");
+        }
+        return QString::number(v, 'f', 1) + QStringLiteral(":1");
+    }
+    return trimNumber(v, 2);
+}
+
+QString formatEffectName(core::EffectKind kind) {
+    const std::string_view key = core::nameOf(kind);
+    const auto found = std::ranges::find(kEffectKindNames, key, &Translation::key);
+    return found == kEffectKindNames.end()
+               ? titleCaseFallback(key)
+               : QCoreApplication::translate("ghostnote::app::MixLane", found->text);
+}
+
+QString formatEffectParamName(core::EffectKind kind, std::size_t paramIndex) {
+    const std::span<const core::EffectParameter> params = core::effectParameters(kind);
+    if (paramIndex >= params.size()) {
+        return {};
+    }
+    const std::string_view raw = params[paramIndex].name;
+    const core::RepeatedParameters repeated = core::repeatedParameters(kind);
+    if (repeated.count > 0 && paramIndex >= repeated.first &&
+        paramIndex < repeated.first + (repeated.size * repeated.count)) {
+        const std::size_t band = (paramIndex - repeated.first) / repeated.size;
+        const std::size_t dash = raw.find('-');
+        const std::string_view field = dash != std::string_view::npos ? raw.substr(dash + 1) : raw;
+        const QString groupPrefix =
+            repeated.prefix == "band"
+                ? QCoreApplication::translate("ghostnote::app::MixLane", "Band %1")
+                      .arg(static_cast<int>(band + 1))
+                : QStringLiteral("%1 %2")
+                      .arg(titleCaseFallback(repeated.prefix))
+                      .arg(static_cast<int>(band + 1));
+        return QStringLiteral("%1 %2").arg(groupPrefix, translateParamField(field));
+    }
+    return translateParamField(raw);
 }
 
 std::optional<std::size_t> hitMixLanePoint(const MixLaneGeometry& geometry, double x, double y,

@@ -10,6 +10,7 @@
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_changes.hpp>
+#include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/retune.hpp>
@@ -33,7 +34,9 @@
 
 #include "dynamics_lane.hpp"
 #include "general_midi.hpp"
+#include "lower_panel.hpp"
 #include "mix_changes.hpp"
+#include "mix_lane.hpp"
 #include "score_common.hpp"
 #include "when_done.hpp"
 #include <QByteArray>
@@ -377,6 +380,8 @@ constexpr std::array kEditNames{
     Translation{"Transpose", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Transpose")},
     Translation{"Change effect",
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change effect")},
+    Translation{"Change effect changes",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change effect changes")},
     Translation{"Change bend", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change bend")},
     Translation{"Change beat effects",
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change beat effects")},
@@ -4161,6 +4166,222 @@ void ScoreDocument::removeMixPoint(int track, const QString& parameter, int meas
                             static_cast<std::size_t>(measure), *offset, *which, std::nullopt));
 }
 
+void ScoreDocument::setEffectPoint(int track, int effectIndex, const QString& paramName,
+                                   int measure, int offsetNum, int offsetDen, double value,
+                                   bool gradual) {
+    if (!document_ || track < 0 || effectIndex < 0 || std::isnan(value)) {
+        return;
+    }
+    const core::Song& song = document_->song();
+    const auto t = static_cast<std::size_t>(track);
+    if (t >= song.trackCount()) {
+        return;
+    }
+    const std::span<const core::Effect> effects = song.track(t).effects();
+    const auto e = static_cast<std::size_t>(effectIndex);
+    if (e >= effects.size()) {
+        return;
+    }
+    const QByteArray utf8 = paramName.toUtf8();
+    const std::optional<std::size_t> paramIndex =
+        core::parameterIndex(effects[e].kind, std::string_view(utf8.constData(), utf8.size()));
+    if (!paramIndex) {
+        return;
+    }
+    const core::EffectParameter& spec = core::effectParameters(effects[e].kind)[*paramIndex];
+    const double clamped = effectLaneClampValue(spec, value);
+    if (!spec.allows(clamped)) {
+        return;
+    }
+    const std::optional<core::Fraction> offset = mixOffset(song, measure, offsetNum, offsetDen);
+    if (!offset) {
+        return;
+    }
+    execute(core::changeEffect(song, core::ChainPlace::ofTrack(t), e, *paramIndex,
+                               static_cast<std::size_t>(measure), *offset, clamped,
+                               spec.glides() && gradual));
+}
+
+void ScoreDocument::moveEffectPoint(int track, int effectIndex, const QString& paramName,
+                                    int fromMeasure, int fromNum, int fromDen, int toMeasure,
+                                    int toNum, int toDen, double value, bool gradual) {
+    if (!document_ || track < 0 || effectIndex < 0 || std::isnan(value)) {
+        return;
+    }
+    const core::Song& song = document_->song();
+    const auto t = static_cast<std::size_t>(track);
+    if (t >= song.trackCount()) {
+        return;
+    }
+    const core::ChainPlace place = core::ChainPlace::ofTrack(t);
+    const std::span<const core::Effect> currentEffects = song.effects(place);
+    const auto e = static_cast<std::size_t>(effectIndex);
+    if (e >= currentEffects.size()) {
+        return;
+    }
+    const QByteArray utf8 = paramName.toUtf8();
+    const std::optional<std::size_t> paramIndex = core::parameterIndex(
+        currentEffects[e].kind, std::string_view(utf8.constData(), utf8.size()));
+    if (!paramIndex) {
+        return;
+    }
+    const core::EffectParameter& spec = core::effectParameters(currentEffects[e].kind)[*paramIndex];
+    const double clamped = effectLaneClampValue(spec, value);
+    if (!spec.allows(clamped)) {
+        return;
+    }
+    const std::optional<core::Fraction> fromOffset = mixOffset(song, fromMeasure, fromNum, fromDen);
+    const std::optional<core::Fraction> toOffset = mixOffset(song, toMeasure, toNum, toDen);
+    if (!fromOffset || !toOffset) {
+        return;
+    }
+    const bool appliedGradual = spec.glides() && gradual;
+    if (fromMeasure == toMeasure && *fromOffset == *toOffset) {
+        execute(core::changeEffect(song, place, e, *paramIndex, static_cast<std::size_t>(toMeasure),
+                                   *toOffset, clamped, appliedGradual));
+        return;
+    }
+
+    std::vector<core::Effect> updated(currentEffects.begin(), currentEffects.end());
+    std::vector<core::EffectChange>& changes = updated[e].changes;
+    const auto fromM = static_cast<std::size_t>(fromMeasure);
+    const auto toM = static_cast<std::size_t>(toMeasure);
+    std::erase_if(changes, [&](const core::EffectChange& change) {
+        return change.parameter == *paramIndex &&
+               ((change.measure == fromM && change.offset == *fromOffset) ||
+                (change.measure == toM && change.offset == *toOffset));
+    });
+    const core::EffectChange moved{.measure = toM,
+                                   .offset = *toOffset,
+                                   .parameter = *paramIndex,
+                                   .value = clamped,
+                                   .gradual = appliedGradual};
+    const auto pos = std::ranges::lower_bound(changes, moved, core::effectChangeBefore);
+    changes.insert(pos, moved);
+    if (updated[e].changes == currentEffects[e].changes) {
+        return;
+    }
+    execute(std::make_unique<core::SetEffects>(place, std::move(updated), "Change effect changes"));
+}
+
+void ScoreDocument::removeEffectPoint(int track, int effectIndex, const QString& paramName,
+                                      int measure, int offsetNum, int offsetDen) {
+    if (!document_ || track < 0 || effectIndex < 0) {
+        return;
+    }
+    const core::Song& song = document_->song();
+    const auto t = static_cast<std::size_t>(track);
+    if (t >= song.trackCount()) {
+        return;
+    }
+    const std::span<const core::Effect> effects = song.track(t).effects();
+    const auto e = static_cast<std::size_t>(effectIndex);
+    if (e >= effects.size()) {
+        return;
+    }
+    const QByteArray utf8 = paramName.toUtf8();
+    const std::optional<std::size_t> paramIndex =
+        core::parameterIndex(effects[e].kind, std::string_view(utf8.constData(), utf8.size()));
+    if (!paramIndex) {
+        return;
+    }
+    const std::optional<core::Fraction> offset = mixOffset(song, measure, offsetNum, offsetDen);
+    if (!offset) {
+        return;
+    }
+    execute(core::changeEffect(song, core::ChainPlace::ofTrack(t), e, *paramIndex,
+                               static_cast<std::size_t>(measure), *offset, std::nullopt));
+}
+
+QVariantList ScoreDocument::trackEffectParameters(int track) const {
+    QVariantList out;
+    if (!document_ || track < 0) {
+        return out;
+    }
+    const core::Song& song = document_->song();
+    const auto t = static_cast<std::size_t>(track);
+    if (t >= song.trackCount()) {
+        return out;
+    }
+    const std::span<const core::Effect> effects = song.track(t).effects();
+    out.reserve(static_cast<qsizetype>(effects.size()));
+    for (std::size_t e = 0; e < effects.size(); ++e) {
+        const core::Effect& effect = effects[e];
+        const auto sameKindTotal = std::ranges::count(effects, effect.kind, &core::Effect::kind);
+        int occurrence = 1;
+        if (sameKindTotal > 1) {
+            for (std::size_t prev = 0; prev < e; ++prev) {
+                if (effects[prev].kind == effect.kind) {
+                    ++occurrence;
+                }
+            }
+        }
+        const QString baseTitle = formatEffectName(effect.kind);
+        const QString title =
+            sameKindTotal > 1 ? QStringLiteral("%1 %2").arg(baseTitle).arg(occurrence) : baseTitle;
+
+        const std::span<const core::EffectParameter> specs = core::effectParameters(effect.kind);
+        const core::RepeatedParameters repeated = core::repeatedParameters(effect.kind);
+        std::vector<std::uint8_t> paramHasPoints(specs.size(), 0);
+        for (const core::EffectChange& change : effect.changes) {
+            if (change.parameter < paramHasPoints.size()) {
+                paramHasPoints[change.parameter] = 1;
+            }
+        }
+
+        std::vector<std::uint8_t> groupActive(repeated.count, 0);
+        for (std::size_t g = 0; g < repeated.count; ++g) {
+            const std::size_t base = repeated.first + (g * repeated.size);
+            bool anyPoints = false;
+            bool anyNonDefault = false;
+            for (std::size_t f = 0; f < repeated.size; ++f) {
+                const std::size_t p = base + f;
+                if (p < paramHasPoints.size() && paramHasPoints[p] != 0) {
+                    anyPoints = true;
+                }
+                if (effect.kind != core::EffectKind::Equalizer && p < effect.values.size() &&
+                    p < specs.size() && std::abs(effect.values[p] - specs[p].initial) > 1e-6) {
+                    anyNonDefault = true;
+                }
+            }
+            if (effect.kind == core::EffectKind::Equalizer) {
+                const bool shapeActive =
+                    core::eqBand(effect.values, g).shape != core::EqShape::None;
+                groupActive[g] = (shapeActive || anyPoints) ? 1 : 0;
+            } else {
+                groupActive[g] = (anyNonDefault || anyPoints) ? 1 : 0;
+            }
+        }
+
+        QVariantList params;
+        params.reserve(static_cast<qsizetype>(specs.size()));
+        for (std::size_t p = 0; p < specs.size(); ++p) {
+            const bool isRepeated = repeated.count > 0 && p >= repeated.first &&
+                                    p < repeated.first + (repeated.size * repeated.count);
+            const int band =
+                isRepeated ? static_cast<int>((p - repeated.first) / repeated.size) : -1;
+            const bool active =
+                isRepeated ? (groupActive[static_cast<std::size_t>(band)] != 0) : true;
+
+            QVariantMap pMap;
+            pMap.insert(QStringLiteral("name"), qstring(specs[p].name));
+            pMap.insert(QStringLiteral("label"), formatEffectParamName(effect.kind, p));
+            pMap.insert(QStringLiteral("hasPoints"), paramHasPoints[p] != 0);
+            pMap.insert(QStringLiteral("active"), active);
+            pMap.insert(QStringLiteral("band"), band);
+            params.append(pMap);
+        }
+
+        QVariantMap fxMap;
+        fxMap.insert(QStringLiteral("effectIndex"), static_cast<int>(e));
+        fxMap.insert(QStringLiteral("title"), title);
+        fxMap.insert(QStringLiteral("bypassed"), effect.bypassed);
+        fxMap.insert(QStringLiteral("parameters"), params);
+        out.append(fxMap);
+    }
+    return out;
+}
+
 void ScoreDocument::setCaretTrack(int track) {
     if (!document_ || !hasCaret(document_->song()) || track < 0 ||
         static_cast<std::size_t>(track) >= document_->song().trackCount()) {
@@ -7184,6 +7405,15 @@ void ScoreDocument::transposeSelection(int semitones) {
                             ? tr("A note would leave the range or the neck.")
                             : tr("A note would leave the range."));
     }
+}
+
+void LowerLanes::syncWithDocument(QObject* document) {
+    auto* score = qobject_cast<ScoreDocument*>(document);
+    if (score == nullptr) {
+        syncWithSong(nullptr, -1);
+        return;
+    }
+    syncWithSong(score->editedSong(), score->caretTrack());
 }
 
 } // namespace ghostnote::app

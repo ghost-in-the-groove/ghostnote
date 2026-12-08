@@ -241,16 +241,23 @@ class LowerLanes : public QAbstractListModel {
                    quantizeGridDenChanged)
     Q_PROPERTY(double humanizeAmount READ humanizeAmount WRITE setHumanizeAmount NOTIFY
                    humanizeAmountChanged)
+    Q_PROPERTY(bool hasHiddenLanes READ hasHiddenLanes NOTIFY changed)
+    Q_PROPERTY(bool hasHiddenWithPoints READ hasHiddenWithPoints NOTIFY changed)
+    Q_PROPERTY(QVariantList foldedLanesWithPoints READ foldedLanesWithPoints NOTIFY changed)
 
 public:
     enum Role : int {
         LaneRole = Qt::UserRole + 1, ///< the lane's id
         NameRole,                    ///< its name, in the interface's language
         CommandSuffixRole,           ///< command id suffix ("Notes", "Dynamics", ...)
-        KindRole,                    ///< what draws the lane ("notes", "dynamics", "mix")
+        KindRole,                    ///< what draws the lane ("notes", "dynamics", "mix", "effect")
         ShownRole,
         SizeRole, ///< its height in pixels
         SmallestRole,
+        HasPointsRole,   ///< whether the lane has automation points on the caret's track
+        EffectIndexRole, ///< -1 for built-ins, >= 0 for track effect lanes
+        EffectParamRole, ///< parameter name for effect lanes, empty for built-ins
+        RemovableRole,   ///< true for removable effect lanes
     };
     Q_ENUM(Role)
 
@@ -278,6 +285,9 @@ public:
     void setState(const QString& state);
     [[nodiscard]] int shownHeight() const;
     [[nodiscard]] QStringList shownLanes() const;
+    [[nodiscard]] bool hasHiddenLanes() const;
+    [[nodiscard]] bool hasHiddenWithPoints() const;
+    [[nodiscard]] QVariantList foldedLanesWithPoints() const;
     [[nodiscard]] bool playedMode() const noexcept { return playedMode_; }
     void setPlayedMode(bool played);
     [[nodiscard]] double quantizeStrength() const noexcept { return quantizeStrength_; }
@@ -288,6 +298,18 @@ public:
     void setQuantizeGridDen(int denominator);
     [[nodiscard]] double humanizeAmount() const noexcept { return humanizeAmount_; }
     void setHumanizeAmount(double amount);
+
+    /// Synchronizes track effect lanes and `hasPoints` indicators with `song`
+    /// and `caretTrack` without resetting unchanged rows.
+    void syncWithSong(const core::Song* song, int caretTrack);
+    /// Synchronizes with a ScoreDocument* (defined in score_document.cpp so
+    /// ghostnote_app_view stays independent of ScoreDocument).
+    Q_INVOKABLE void syncWithDocument(QObject* document);
+    /// Opens an effect parameter lane if absent, or toggles its `shown` flag
+    /// if already present on the caret track.
+    Q_INVOKABLE void toggleEffectLane(int effectIndex, const QString& paramName);
+    /// Removes an effect lane (`fx:<index>:<param>`) from active and saved state.
+    Q_INVOKABLE void removeEffectLane(const QString& laneId);
 
     Q_INVOKABLE [[nodiscard]] bool isShown(const QString& lane) const;
     Q_INVOKABLE [[nodiscard]] int height(const QString& lane) const;
@@ -309,14 +331,46 @@ private:
         bool shown = false;
         int height = 0;
     };
+    struct EffectLane {
+        QString id;
+        QString name;
+        int effectIndex = -1;
+        QString paramName;
+        bool shown = false;
+        int height = kLaneHeight;
+        bool hasPoints = false;
+    };
+    struct SavedEffect {
+        QString id;
+        bool shown = false;
+        int height = kLaneHeight;
+    };
+    struct TrackParamCache {
+        QString name;
+        QString label;
+        bool hasPoints = false;
+    };
+    struct TrackEffectCache {
+        QString title;
+        std::vector<TrackParamCache> params;
+    };
+
     [[nodiscard]] static Lane first(std::size_t index);
     [[nodiscard]] static int smallest(std::size_t index);
-    [[nodiscard]] static int indexOf(const QString& lane);
-    // Sets lane `index`, telling the views when it changed.
+    [[nodiscard]] static int builtinIndexOf(const QString& lane);
+    [[nodiscard]] int effectRowIndexOf(const QString& lane) const;
+    // Sets built-in lane `index`, telling the views when it changed.
     bool applyLane(std::size_t index, Lane lane);
     void set(std::size_t index, Lane lane);
+    bool reconcileEffectLanes();
+    void upsertSavedEffect(const QString& id, bool shown, int height);
 
     std::array<Lane, kLaneCount> lanes_;
+    std::array<bool, kLaneCount> builtinHasPoints_{};
+    std::vector<EffectLane> effectLanes_;
+    std::vector<SavedEffect> persistedEffects_;
+    std::vector<TrackEffectCache> cachedTrackEffects_;
+    bool hasSynced_ = false;
     bool playedMode_ = false;
     double quantizeStrength_ = kDefaultQuantizeStrength;
     double quantizeSwing_ = kDefaultQuantizeSwing;

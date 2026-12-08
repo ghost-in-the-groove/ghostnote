@@ -36,10 +36,23 @@ Rectangle {
 
     readonly property real timeWidth: Math.max(1, width - Theme.laneHeader)
     /// The least height it shows at: its tool row, its ruler and a small lane.
-    readonly property int smallest: Theme.panelRow + Theme.ruler + 56
+    readonly property int smallest: Theme.panelRow + Theme.ruler + foldedStrip.height + 56
 
     property bool notesFolded: false
     property var notesLaneItem: null
+    property int syncTick: 0
+    readonly property var trackEffects: {
+        const _ = root.syncTick;
+        return root.document && root.document.caretTrack >= 0
+               ? root.document.trackEffectParameters(root.document.caretTrack)
+               : [];
+    }
+
+    function syncLanes() {
+        if (root.lanes)
+            root.lanes.syncWithDocument(root.document);
+        root.syncTick += 1;
+    }
 
     /// Shows the caret's measure, as the panel opens.
     function showCaret() {
@@ -76,7 +89,23 @@ Rectangle {
             humanizePopup.close();
         }
     }
-    Component.onCompleted: focusCaret()
+    onDocumentChanged: syncLanes()
+    onLanesChanged: syncLanes()
+    Component.onCompleted: {
+        focusCaret();
+        syncLanes();
+    }
+
+    Connections {
+        target: root.document
+
+        function onSongChanged() {
+            root.syncLanes();
+        }
+        function onCaretChanged() {
+            root.syncLanes();
+        }
+    }
 
     color: Theme.bar
 
@@ -662,22 +691,28 @@ Rectangle {
                 IconButton {
                     id: lanesButton
 
-                    readonly property bool hasHidden: root.lanes
-                                                      && root.lanes.shownLanes.length < 4
+                    readonly property bool hasHidden: root.lanes !== null
+                                                      && root.lanes.hasHiddenLanes
+                    readonly property bool hasHiddenWithPoints: root.lanes !== null
+                                                                && root.lanes.hasHiddenWithPoints
 
                     iconPath: Icons.lanes
-                    tip: qsTr("Lanes")
+                    tip: hasHiddenWithPoints
+                         ? qsTr("Lanes (folded lanes contain automation points)")
+                         : qsTr("Lanes")
                     onClicked: lanesMenu.popup(lanesButton, 0, lanesButton.height + 4)
 
                     Rectangle {
                         anchors.right: parent.right
                         anchors.top: parent.top
                         anchors.margins: 4
-                        width: 6
-                        height: 6
-                        radius: 3
+                        width: lanesButton.hasHiddenWithPoints ? 7 : 6
+                        height: width
+                        radius: width / 2
                         color: Theme.accent
-                        visible: lanesButton.hasHidden
+                        border.width: lanesButton.hasHiddenWithPoints ? 1 : 0
+                        border.color: Theme.surface
+                        visible: lanesButton.hasHidden || lanesButton.hasHiddenWithPoints
                     }
                 }
             }
@@ -783,6 +818,15 @@ Rectangle {
         AppMenu {
             id: lanesMenu
 
+            property bool wanted: false
+
+            onAboutToShow: {
+                if (!wanted)
+                    wanted = true;
+                root.syncLanes();
+                fitWidth();
+            }
+
             Repeater {
                 model: root.lanes
 
@@ -790,10 +834,100 @@ Rectangle {
                     required property string lane
                     required property string name
                     required property bool shown
+                    required property bool hasPoints
 
                     text: name
                     chosen: shown
+                    marked: !shown && hasPoints
                     onTriggered: root.lanes.show(lane, !shown)
+                }
+            }
+            AppMenuSeparator {}
+            AppMenu {
+                id: effectParametersMenu
+
+                title: qsTr("Effect parameters")
+                enabled: root.trackEffects.length > 0
+
+                Instantiator {
+                    model: lanesMenu.wanted ? root.trackEffects : []
+
+                    delegate: AppMenu {
+                        id: fxMenu
+
+                        required property var modelData
+                        readonly property var effectData: modelData
+                        readonly property var activeParams: effectData.parameters.filter(
+                            p => p.active)
+                        readonly property var moreParams: effectData.parameters.filter(
+                            p => !p.active)
+
+                        title: effectData.bypassed
+                               ? qsTr("%1 (bypassed)").arg(effectData.title)
+                               : effectData.title
+
+                        Instantiator {
+                            model: fxMenu.activeParams
+
+                            delegate: AppMenuItem {
+                                required property var modelData
+                                readonly property string fxId: "fx:"
+                                                             + fxMenu.effectData.effectIndex + ":"
+                                                             + modelData.name
+                                readonly property bool laneShown: root.lanes !== null
+                                                                  && root.lanes.isShown(fxId)
+
+                                text: modelData.label
+                                chosen: laneShown
+                                marked: !laneShown && modelData.hasPoints
+                                onTriggered: root.lanes.toggleEffectLane(
+                                                 fxMenu.effectData.effectIndex, modelData.name)
+                            }
+                            onObjectAdded: (index, object) => fxMenu.insertItem(index, object)
+                            onObjectRemoved: (index, object) => fxMenu.removeItem(object)
+                        }
+                        Instantiator {
+                            model: fxMenu.moreParams.length > 0 ? [fxMenu.moreParams] : []
+
+                            delegate: AppMenu {
+                                id: moreBandsSubmenu
+
+                                required property var modelData
+                                readonly property var bandList: modelData
+
+                                title: qsTr("More bands")
+
+                                Instantiator {
+                                    model: moreBandsSubmenu.bandList
+
+                                    delegate: AppMenuItem {
+                                        required property var modelData
+                                        readonly property string fxId: "fx:"
+                                                                     + fxMenu.effectData.effectIndex
+                                                                     + ":" + modelData.name
+                                        readonly property bool laneShown: root.lanes !== null
+                                                                          && root.lanes.isShown(fxId)
+
+                                        text: modelData.label
+                                        chosen: laneShown
+                                        marked: !laneShown && modelData.hasPoints
+                                        onTriggered: root.lanes.toggleEffectLane(
+                                                         fxMenu.effectData.effectIndex,
+                                                         modelData.name)
+                                    }
+                                    onObjectAdded: (index, object) => moreBandsSubmenu.insertItem(
+                                                                          index, object)
+                                    onObjectRemoved: (index, object) => moreBandsSubmenu.removeItem(
+                                                                            object)
+                                }
+                            }
+                            onObjectAdded: (index, object) => fxMenu.insertMenu(fxMenu.count,
+                                                                                object)
+                            onObjectRemoved: (index, object) => fxMenu.removeMenu(object)
+                        }
+                    }
+                    onObjectAdded: (index, object) => effectParametersMenu.insertMenu(index, object)
+                    onObjectRemoved: (index, object) => effectParametersMenu.removeMenu(object)
                 }
             }
         }
@@ -995,11 +1129,82 @@ Rectangle {
         }
     }
 
+    // Strip of folded lanes that hold automation points, shown on demand.
+    Rectangle {
+        id: foldedStrip
+
+        objectName: "foldedAutomationStrip"
+        readonly property bool shown: root.activeTab === "piano-roll"
+                                      && root.lanes !== null
+                                      && root.lanes.hasHiddenWithPoints
+
+        y: Theme.panelRow + Theme.ruler
+        width: parent.width
+        height: shown ? 28 : 0
+        visible: shown
+        clip: true
+        color: Theme.bar
+
+        Item {
+            anchors.fill: parent
+            anchors.leftMargin: Theme.laneHeader
+            anchors.rightMargin: 8
+
+            PlainLabel {
+                id: foldedHeading
+
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("Folded automation:")
+                font.pixelSize: Theme.fontCaption
+                color: Theme.inkSoft
+            }
+            Flickable {
+                anchors.left: foldedHeading.right
+                anchors.leftMargin: 6
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                height: 22
+                contentWidth: foldedChipRow.width
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
+
+                Row {
+                    id: foldedChipRow
+
+                    spacing: 6
+
+                    Repeater {
+                        model: foldedStrip.shown ? root.lanes.foldedLanesWithPoints : []
+
+                        delegate: Chip {
+                            required property var modelData
+
+                            objectName: "foldedLaneChip_" + modelData.lane
+                            implicitHeight: 22
+                            on: true
+                            text: modelData.name
+                            tip: qsTr("Open %1 lane").arg(modelData.name)
+                            Accessible.role: Accessible.Button
+                            onClicked: root.lanes.show(modelData.lane, true)
+                        }
+                    }
+                }
+            }
+        }
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 1
+            color: Theme.line
+        }
+    }
+
     // The lanes, under one grid of the measures and beats.
     Item {
         id: laneArea
 
-        y: Theme.panelRow + Theme.ruler
+        y: Theme.panelRow + Theme.ruler + foldedStrip.height
         width: parent.width
         height: parent.height - y - timeScroll.height
         visible: root.activeTab === "piano-roll"
@@ -1068,6 +1273,10 @@ Rectangle {
                         required property string kind
                         required property bool shown
                         required property int size
+                        required property bool hasPoints
+                        required property int effectIndex
+                        required property string effectParam
+                        required property bool removable
 
                         objectName: "lane_" + lane
                         width: laneColumn.width
@@ -1099,9 +1308,44 @@ Rectangle {
                                 implicitWidth: 24
                                 implicitHeight: 24
                                 padding: 5
-                                iconPath: Icons.close
-                                tip: qsTr("Hide the %1 lane").arg(laneRow.name)
-                                onClicked: root.lanes.show(laneRow.lane, false)
+                                iconPath: laneRow.removable && laneRow.hasPoints
+                                          ? Icons.minus : Icons.close
+                                tip: laneRow.removable && !laneRow.hasPoints
+                                     ? qsTr("Remove the %1 lane").arg(laneRow.name)
+                                     : qsTr("Hide the %1 lane").arg(laneRow.name)
+                                onClicked: {
+                                    if (laneRow.removable && !laneRow.hasPoints)
+                                        root.lanes.removeEffectLane(laneRow.lane);
+                                    else
+                                        root.lanes.show(laneRow.lane, false);
+                                }
+                            }
+                            Item {
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.rightMargin: 8
+                                anchors.top: hideButton.bottom
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: 3
+                                visible: (laneRow.kind === "mix" || laneRow.kind === "effect")
+                                         && parent.height >= 48 && mixLoader.item !== null
+
+                                Label {
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    text: mixLoader.item ? mixLoader.item.maxLabel : ""
+                                    font.pixelSize: 9
+                                    color: Theme.inkSoft
+                                    opacity: 0.72
+                                }
+                                Label {
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    text: mixLoader.item ? mixLoader.item.minLabel : ""
+                                    font.pixelSize: 9
+                                    color: Theme.inkSoft
+                                    opacity: 0.72
+                                }
                             }
                             Item {
                                 anchors.left: parent.left
@@ -1330,10 +1574,13 @@ Rectangle {
                             }
                         }
                         Loader {
+                            id: mixLoader
+
                             x: Theme.laneHeader
                             width: parent.width - x
                             height: parent.height
-                            active: laneRow.shown && laneRow.kind === "mix"
+                            active: laneRow.shown
+                                    && (laneRow.kind === "mix" || laneRow.kind === "effect")
 
                             sourceComponent: MixLaneView {
                                 id: mixView
@@ -1341,7 +1588,9 @@ Rectangle {
                                 objectName: "mixLane_" + laneRow.lane
                                 axis: timeAxis
                                 document: root.document
-                                parameter: laneRow.lane
+                                parameter: laneRow.kind === "effect" ? laneRow.effectParam
+                                                                     : laneRow.lane
+                                effectIndex: laneRow.effectIndex
                                 hue: Theme.trackHue(root.document ? root.document.caretTrack : 0)
                                 surface: Theme.surface
                                 lineColour: Theme.line
@@ -1590,7 +1839,7 @@ Rectangle {
 
         AppMenuItem {
             text: qsTr("Gradual")
-            shown: mixContextMenu.onPoint
+            shown: mixContextMenu.onPoint && (mixContextMenu.targetLane?.canGlide ?? true)
             chosen: mixContextMenu.gradual
             onTriggered: {
                 if (mixContextMenu.targetLane)

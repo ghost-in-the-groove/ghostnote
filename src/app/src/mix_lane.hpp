@@ -4,10 +4,12 @@
 #pragma once
 
 #include <ghostnote/core/fraction.hpp>
+#include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include "lower_panel.hpp"
 #include <QPointF>
+#include <QString>
 
 #include <cstddef>
 #include <optional>
@@ -95,5 +97,41 @@ struct MixLaneGeometry {
 /// (`x`, `y`), or std::nullopt when none is close enough.
 [[nodiscard]] std::optional<std::size_t> hitMixLanePoint(const MixLaneGeometry& geometry, double x,
                                                          double y, double radius = 9.0) noexcept;
+
+/// Y coordinate in pixels inside a `height`-tall lane for `value` of `spec`:
+/// maximum at the top to minimum at the bottom, logarithmically scaled for
+/// Hertz, Quality, and Milliseconds when `min > 0`, asymptotically scaled for
+/// Ratio when `max` is infinite, and linearly scaled otherwise.
+[[nodiscard]] double effectLaneY(const core::EffectParameter& spec, double value,
+                                 double height) noexcept;
+
+/// Value of `spec` at Y coordinate `y` inside a `height`-tall lane, clamped to
+/// the parameter's range and rounded for switches and choices; the inverse of
+/// effectLaneY().
+[[nodiscard]] double effectLaneValue(const core::EffectParameter& spec, double y,
+                                     double height) noexcept;
+
+/// Clamps (and rounds for discrete switches/choices) `value` into `spec`'s
+/// allowed range.
+[[nodiscard]] double effectLaneClampValue(const core::EffectParameter& spec, double value) noexcept;
+
+/// Works out the clipped polyline and visible points for parameter `paramIndex`
+/// of effect `effectIndex` on `track` in `window` of `sequence` (built from
+/// `song`), `height` pixels tall, optionally applying `drag` without copying
+/// the song.
+[[nodiscard]] MixLaneGeometry effectLaneGeometry(const audio::Sequence& sequence,
+                                                 const core::Song& song, std::size_t track,
+                                                 std::size_t effectIndex, std::size_t paramIndex,
+                                                 const TimeWindow& window, double height,
+                                                 const MixLaneDrag* drag = nullptr);
+
+/// Human-readable text for `value` according to `spec`'s unit and choices.
+[[nodiscard]] QString formatEffectValue(const core::EffectParameter& spec, double value);
+
+/// Display name of an effect kind.
+[[nodiscard]] QString formatEffectName(core::EffectKind kind);
+
+/// Display name of parameter `paramIndex` of `kind`.
+[[nodiscard]] QString formatEffectParamName(core::EffectKind kind, std::size_t paramIndex);
 
 } // namespace ghostnote::app

@@ -71,6 +71,16 @@ about half its size; CI does that for the runner's (ADR-0134).
 The first configure downloads JUCE (~25 MB), builds JUCE's helper tool and
 builds the vcpkg packages; later builds are incremental.
 
+## Several checkouts on one machine
+
+Whole test suites run one at a time on a machine: `ghostnote.py test` without
+`-R`, and the `check` and `ci` gates, wait for a suite another worktree is
+running ("waiting for the test suite running on this machine"). Side by side,
+each would run two to four times slower and time out tests that pass alone.
+The slot is a lock on `ghostnote-test-suite.lock` in the repository's git
+directory, freed when its holder exits however it exits. Runs narrowed with
+`-R` never wait; `GHOSTNOTE_SUITE_SLOT=0` turns the slot off.
+
 ## Troubleshooting
 
 - **`MSVC not found`**: install the Build Tools workload above.

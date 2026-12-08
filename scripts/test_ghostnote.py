@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import os
 import tempfile
 import unittest
@@ -27,7 +29,7 @@ class TestParallelLevel(unittest.TestCase):
 
     def test_cmd_test_passes_ctest_parallel_level_to_ctest(self) -> None:
         args = argparse.Namespace(preset="sanitize", regex=None, no_build=True)
-        with mock.patch.dict(os.environ, {"CTEST_PARALLEL_LEVEL": "4"}, clear=False), \
+        with mock.patch.dict(os.environ, {"CTEST_PARALLEL_LEVEL": "4", "GHOSTNOTE_SUITE_SLOT": "0"}, clear=False), \
                 mock.patch("ghostnote.run", return_value=0) as run_mock:
             code = ghostnote.cmd_test(args)
         self.assertEqual(code, 0)
@@ -36,7 +38,7 @@ class TestParallelLevel(unittest.TestCase):
     def test_cmd_test_passes_rtsan_and_tsan_presets_with_regex(self) -> None:
         for preset, regex in (("rtsan", "realtime"), ("tsan", None)):
             args = argparse.Namespace(preset=preset, regex=regex, no_build=True)
-            with mock.patch.dict(os.environ, {"CTEST_PARALLEL_LEVEL": "4"}, clear=False), \
+            with mock.patch.dict(os.environ, {"CTEST_PARALLEL_LEVEL": "4", "GHOSTNOTE_SUITE_SLOT": "0"}, clear=False), \
                     mock.patch("ghostnote.run", return_value=0) as run_mock:
                 code = ghostnote.cmd_test(args)
             self.assertEqual(code, 0)
@@ -44,6 +46,27 @@ class TestParallelLevel(unittest.TestCase):
             if regex:
                 expected += ["-R", regex]
             run_mock.assert_called_once_with(expected)
+
+
+class SuiteSlot(unittest.TestCase):
+    def test_a_second_suite_waits_until_the_first_is_done(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "suite.lock"
+            with mock.patch.dict(os.environ, {"GHOSTNOTE_SUITE_SLOT": ""}), ghostnote.suite_slot(path):
+                self.assertIn("pid", path.with_suffix(".holder").read_text(encoding="utf-8"))
+                with open(path, "a+b") as other:
+                    self.assertFalse(ghostnote._try_lock(other))
+            with open(path, "a+b") as other:
+                self.assertTrue(ghostnote._try_lock(other))
+                ghostnote._unlock(other)
+
+    def test_whole_suites_and_gates_take_the_slot_narrowed_runs_do_not(self) -> None:
+        for regex, suite, takes in ((None, False, True), ("app", False, False), (r"^(app)\.", True, True)):
+            args = argparse.Namespace(preset="dev", regex=regex, no_build=True, suite=suite)
+            with mock.patch("ghostnote.run", return_value=0), \
+                    mock.patch("ghostnote.suite_slot") as slot:
+                self.assertEqual(ghostnote.cmd_test(args), 0)
+            self.assertEqual(slot.called, takes, (regex, suite))
 
 
 class LostHeaderDependencies(unittest.TestCase):
@@ -119,6 +142,59 @@ class LostHeaderDependencies(unittest.TestCase):
                                  "repair", "cmake --build --preset release"])
 
 
+class ChangedTests(unittest.TestCase):
+    RUNS = {"usage.py": {"cli"}, "top.py": None}
+
+    def reached(self, *paths: str) -> set[str] | None:
+        return ghostnote.tests_for_changes(paths, self.RUNS)
+
+    def test_a_module_reaches_its_tests_and_those_of_the_modules_that_use_it(self) -> None:
+        self.assertEqual(self.reached("src/app/qml/Main.qml"), {"app"})
+        self.assertEqual(self.reached("src/cli/README.md"), {"cli"})
+        self.assertEqual(self.reached("src/notation/src/layout.cpp"), {"notation", "cli", "app"})
+        self.assertEqual(self.reached("src/io/src/gp.cpp", "src/update/src/check.cpp"),
+                         {"io", "notation", "update", "cli", "app", "fuzz"})
+
+    def test_core_and_anything_unknown_reach_every_test(self) -> None:
+        for path in ("src/core/src/song.cpp", "CMakeLists.txt", "vcpkg.json", "cmake/x.cmake",
+                     "tests/CMakeLists.txt", "tests/corpus/a.gp", "tools/nam-bench/main.cpp", "scripts/top.py"):
+            self.assertIsNone(self.reached("src/app/main.cpp", path), path)
+
+    def test_tests_folders_reach_their_own_tests(self) -> None:
+        self.assertEqual(self.reached("tests/core/test_song.cpp", "tests/fuzz/x.cpp"), {"core", "fuzz"})
+        self.assertEqual(self.reached("tests/snapshots/import/a.json", "scripts/usage.py"), {"cli"})
+
+    def test_docs_ci_and_the_runner_reach_no_test(self) -> None:
+        self.assertEqual(self.reached("docs/adr/README.md", "CHANGELOG.md", "LICENSE", ".github/workflows/ci.yml",
+                                      "scripts/ghostnote.py", "tests/bench/bench_core.cpp"), set())
+
+    def test_scripts_are_found_where_tests_run_them_outside_comments(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            tests = Path(temp)
+            (tests / "cli").mkdir()
+            (tests / "cli" / "CMakeLists.txt").write_text(
+                '# python scripts/ghostnote.py test\nCOMMAND "${PROJECT_SOURCE_DIR}/scripts/usage.py"\n'
+                '# "${PROJECT_SOURCE_DIR}/scripts/commented.py"\n', encoding="utf-8")
+            (tests / "CMakeLists.txt").write_text('COMMAND "${PROJECT_SOURCE_DIR}/scripts/top.py"\n', encoding="utf-8")
+            self.assertEqual(ghostnote.scripts_tests_run(tests), {"usage.py": {"cli"}, "top.py": None})
+
+    def check(self, regex: str | None) -> mock.MagicMock:
+        steps = ("cmd_format", "cmd_guard", "cmd_overlays", "cmd_scripts", "cmd_build", "build_benchmarks")
+        with contextlib.ExitStack() as stack:
+            for step in steps:
+                stack.enter_context(mock.patch(f"ghostnote.{step}", return_value=0))
+            stack.enter_context(mock.patch("ghostnote.changed_tests_regex", return_value=regex))
+            test = stack.enter_context(mock.patch("ghostnote.cmd_test", return_value=0))
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(ghostnote.cmd_check(argparse.Namespace(preset="dev", changed=True)), 0)
+        return test
+
+    def test_check_changed_runs_the_reached_tests_or_none(self) -> None:
+        self.assertEqual(self.check(r"^(app)\.").call_args.args[0].regex, r"^(app)\.")
+        self.assertIsNone(self.check(None).call_args.args[0].regex)
+        self.check("").assert_not_called()
+
+
 class SharedPackageLookup(unittest.TestCase):
     def test_cmd_usage_finds_macos_bundle_stage_without_bin_dir(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
@@ -180,6 +256,29 @@ class RecordPackageIdentityTest(unittest.TestCase):
                 )
             self.assertTrue(written.is_file())
             self.assertIn("Ghostnote-0.1.0-windows-x64.zip", written.read_text(encoding="utf-8"))
+
+
+class AdrList(unittest.TestCase):
+    def test_each_adr_is_read_from_its_heading_and_status(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            (folder / "0002-later.md").write_text(
+                "# 0002. Later\n\n- Status: Accepted; narrowed by 0005\n- Date: 2026-12-08\n", encoding="utf-8")
+            (folder / "0001-first.md").write_text("# 0001. First\n\n- Status: Superseded by 0002\n",
+                                                  encoding="utf-8")
+            (folder / "0003-bare.md").write_text("# 0004. Wrong number\n\nDate: 2026-12-08\n", encoding="utf-8")
+            (folder / "README.md").write_text("# Architecture Decision Records\n", encoding="utf-8")
+            self.assertEqual(ghostnote.adr_records(folder), [
+                ("0001", "Superseded by 0002", "First", "0001-first.md"),
+                ("0002", "Accepted", "Later", "0002-later.md"),
+                ("", "", "Wrong number", "0003-bare.md"),
+            ])
+
+    def test_every_adr_in_the_repository_has_its_number_a_title_and_a_status(self) -> None:
+        records = ghostnote.adr_records(ghostnote.ROOT / "docs" / "adr")
+        self.assertGreater(len(records), 0)
+        for number, status, title, name in records:
+            self.assertTrue(number and status and title, f"{name}: needs '# NNNN. Title' and '- Status:'")
 
 
 if __name__ == "__main__":

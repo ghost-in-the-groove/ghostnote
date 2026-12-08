@@ -37,9 +37,11 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
 import urllib.parse
 import urllib.request
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 
 import package_identity
@@ -464,7 +466,74 @@ def cmd_test(args: argparse.Namespace) -> int:
     cmd = ["ctest", "--preset", args.preset, "--parallel", str(test_parallel_level())]
     if getattr(args, "regex", None):
         cmd += ["-R", args.regex]
-    return run(cmd)
+    # A whole suite, or a gate's, waits for the machine's one slot; a run the
+    # caller narrowed with -R does not.
+    whole = not getattr(args, "regex", None) or getattr(args, "suite", False)
+    with suite_slot() if whole else contextlib.nullcontext():
+        return run(cmd)
+
+
+# One test suite at a time on a machine. Checkouts that run whole suites side
+# by side (worktrees, several contributors) share the cores: each suite runs
+# two to four times slower, and tests that pass alone time out. A suite waits
+# for the one already running instead. The slot is a lock on a file in the
+# repository's shared git directory, which every worktree sees; the system
+# frees it when its holder exits, however it exits.
+def suite_slot_path() -> Path:
+    out = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=ROOT, capture_output=True, text=True,
+                         check=False)
+    folder = Path(out.stdout.strip()) if out.returncode == 0 and out.stdout.strip() else Path(tempfile.gettempdir())
+    return (folder if folder.is_absolute() else ROOT / folder) / "ghostnote-test-suite.lock"
+
+
+def _try_lock(handle) -> bool:
+    try:
+        if IS_WINDOWS:
+            import msvcrt
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+def _unlock(handle) -> None:
+    if IS_WINDOWS:
+        import msvcrt
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+@contextlib.contextmanager
+def suite_slot(path: Path | None = None, poll: float = 2.0) -> Iterator[None]:
+    """Holds the machine's slot for a test suite, waiting for it if another
+    suite holds it. GHOSTNOTE_SUITE_SLOT=0 runs without it."""
+    if os.environ.get("GHOSTNOTE_SUITE_SLOT") == "0":
+        yield
+        return
+    path = path or suite_slot_path()
+    holder = path.with_suffix(".holder")
+    with open(path, "a+b") as handle:
+        waited = 0.0
+        while not _try_lock(handle):
+            if waited % 60 < poll:
+                held_by = holder.read_text(encoding="utf-8") if holder.exists() else "another checkout"
+                log(f"waiting for the test suite running on this machine ({held_by})")
+            time.sleep(poll)
+            waited += poll
+        if waited:
+            log(f"waited {waited:.0f} s for another test suite")
+        holder.write_text(f"pid {os.getpid()} in {ROOT.name}, since {time.strftime('%H:%M')}", encoding="utf-8")
+        try:
+            yield
+        finally:
+            _unlock(handle)
 
 
 def cmd_format(args: argparse.Namespace) -> int:
@@ -496,6 +565,34 @@ def cmd_format(args: argparse.Namespace) -> int:
 
 def cmd_guard(_: argparse.Namespace) -> int:
     return run([sys.executable, str(ROOT / "scripts" / "verify_architecture.py")])
+
+
+_ADR_HEADING = re.compile(r"^# (\d{4})\. (.+)$", re.MULTILINE)
+_ADR_STATUS = re.compile(r"^- Status: ([^;\n]+)", re.MULTILINE)
+
+
+def adr_records(folder: Path) -> list[tuple[str, str, str, str]]:
+    """Each ADR in `folder` as (number, status, title, file name), by number:
+    the title from its `# NNNN. Title` heading, the status from its
+    `- Status:` line up to the first `;`. A part it lacks is empty."""
+    records = []
+    for path in sorted(folder.glob("[0-9][0-9][0-9][0-9]-*.md")):
+        text = path.read_text(encoding="utf-8")
+        heading = _ADR_HEADING.search(text)
+        status = _ADR_STATUS.search(text)
+        number = heading.group(1) if heading and heading.group(1) == path.name[:4] else ""
+        records.append((number, status.group(1).strip() if status else "",
+                        heading.group(2).strip() if heading else "", path.name))
+    return records
+
+
+def cmd_adr(_: argparse.Namespace) -> int:
+    """Lists the ADRs (docs/adr), which keep no index of their own."""
+    records = adr_records(ROOT / "docs" / "adr")
+    width = max((len(status) for _, status, _, _ in records), default=0)
+    for number, status, title, name in records:
+        print(f"{number or name:4}  {status:{width}}  {title}")
+    return 0
 
 
 def cmd_overlays(_: argparse.Namespace) -> int:
@@ -1026,8 +1123,114 @@ def build_benchmarks(preset: str) -> int:
     return cmake_build(preset, "ghostnote_benchmarks")
 
 
+# `check --changed` runs only the tests a change can reach; CI runs them all on
+# three systems, and nothing merges into main without that. A module's tests
+# link the module and those it uses (tests/CMakeLists.txt), ghostnote-cli links
+# every module but the app, the app's tests the app's modules, and the fuzz
+# corpus tests io and audio. Every module uses core, so core reaches them all.
+_TESTS_REACHED = {
+    "audio": {"audio", "cli", "app", "fuzz"},
+    "io": {"io", "notation", "cli", "app", "fuzz"},
+    "notation": {"notation", "cli", "app"},
+    "update": {"update", "cli", "app"},
+    "cli": {"cli"},
+    "app": {"app"},
+}
+_TEST_FOLDERS = {"core", "audio", "io", "notation", "update", "cli", "app", "fuzz"}
+# A script a test runs, in a test's CMake or case file outside a comment.
+_SCRIPT_A_TEST_RUNS = re.compile(r"/scripts/([\w.-]+\.py)")
+
+
+def scripts_tests_run(tests: Path) -> dict[str, set[str] | None]:
+    """The scripts under scripts/ that tests run, each with the tests that run
+    it: the prefixes of the test folder whose files name it, or None when the
+    top tests/CMakeLists.txt does."""
+    runs: dict[str, set[str] | None] = {}
+    for path in sorted(tests.rglob("*")):
+        if path.name != "CMakeLists.txt" and path.suffix not in (".cmake", ".toml"):
+            continue
+        folder = path.relative_to(tests).parts[0] if len(path.relative_to(tests).parts) > 1 else None
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.lstrip().startswith("#"):
+                continue
+            for name in _SCRIPT_A_TEST_RUNS.findall(line):
+                if folder not in _TEST_FOLDERS:
+                    runs[name] = None
+                elif name not in runs or runs[name] is not None:
+                    runs[name] = runs.get(name, set()) | {folder}
+    return runs
+
+
+def tests_for_changes(paths: Iterable[str], scripts_run: Mapping[str, set[str] | None]) -> set[str] | None:
+    """The test prefixes (`core`, `app`...) a change to `paths` can reach, or
+    None for every test. A path not known to be out of the tests' reach runs
+    them all."""
+    reached: set[str] = set()
+    for path in paths:
+        parts = path.replace("\\", "/").split("/")
+        top = parts[0]
+        if top in ("docs", ".github") or (len(parts) == 1 and (path.endswith(".md") or path == "LICENSE")):
+            continue
+        if top == "src" and len(parts) > 2 and parts[1] in _TESTS_REACHED:
+            reached |= _TESTS_REACHED[parts[1]]
+        elif top == "tests" and len(parts) > 2 and parts[1] in _TEST_FOLDERS:
+            reached.add(parts[1])
+        elif top == "tests" and len(parts) > 2 and parts[1] == "snapshots":
+            reached.add("cli")
+        elif top == "tests" and len(parts) > 2 and parts[1] == "bench":
+            continue  # the gate builds the benchmarks; CTest never runs them
+        elif top == "scripts" and len(parts) == 2:
+            if parts[1] in scripts_run:
+                if scripts_run[parts[1]] is None:
+                    return None
+                reached |= scripts_run[parts[1]]
+            # Any other script is tested by the gate's scripts step.
+        else:
+            return None
+    return reached
+
+
+def changed_paths(base: str = "origin/main") -> list[str] | None:
+    """The files that differ from where the branch left `base`, committed or
+    not, untracked ones included; None when git cannot tell."""
+    def git(*cmd: str) -> list[str] | None:
+        out = subprocess.run(["git", *cmd], cwd=ROOT, capture_output=True, text=True, check=False)
+        return out.stdout.splitlines() if out.returncode == 0 else None
+
+    fork = git("merge-base", "HEAD", base)
+    committed = git("diff", "--name-only", fork[0], "HEAD") if fork else None
+    uncommitted = git("status", "--porcelain", "--untracked-files=all")
+    if committed is None or uncommitted is None:
+        return None
+    # Porcelain lines are "XY path", or "XY old -> new" for a rename.
+    pending = [p for line in uncommitted for p in line[3:].split(" -> ")]
+    return sorted({p.strip('"') for p in committed + pending if p})
+
+
+def changed_tests_regex() -> str | None:
+    """The CTest regex `check --changed` runs: None for every test, "" for
+    none."""
+    paths = changed_paths()
+    if paths is None:
+        log("tests: all (git cannot tell what changed from origin/main)")
+        return None
+    reached = tests_for_changes(paths, scripts_tests_run(ROOT / "tests"))
+    if reached is None:
+        log("tests: all (the change can reach every test)")
+        return None
+    if not reached:
+        log("tests: none (no test reads what changed)")
+        return ""
+    log(f"tests: {', '.join(sorted(reached))} (CI runs them all)")
+    return r"^(" + "|".join(sorted(reached)) + r")\."
+
+
 def cmd_check(args: argparse.Namespace) -> int:
-    ns = argparse.Namespace(check=True, preset=args.preset, regex=None, no_build=True)
+    ns = argparse.Namespace(check=True, preset=args.preset, regex=None, no_build=True, suite=True)
+    run_tests = True
+    if getattr(args, "changed", False):
+        ns.regex = changed_tests_regex()
+        run_tests = ns.regex != ""
     return _gate([
         ("format", lambda: cmd_format(ns)),
         ("guard", lambda: cmd_guard(ns)),
@@ -1035,12 +1238,12 @@ def cmd_check(args: argparse.Namespace) -> int:
         ("scripts", lambda: cmd_scripts(ns)),
         ("build", lambda: cmd_build(ns)),
         ("benchmarks", lambda: build_benchmarks(args.preset)),
-        ("test", lambda: cmd_test(ns)),
+        ("test", lambda: cmd_test(ns) if run_tests else 0),
     ])
 
 
 def cmd_ci(args: argparse.Namespace) -> int:
-    ns = argparse.Namespace(check=True, preset=args.preset, regex=None, no_build=True)
+    ns = argparse.Namespace(check=True, preset=args.preset, regex=None, no_build=True, suite=True)
     return _gate([
         ("format", lambda: cmd_format(ns)),
         ("guard", lambda: cmd_guard(ns)),
@@ -1071,10 +1274,13 @@ def main() -> int:
     test = add("test", cmd_test, "build, then run CTest")
     test.add_argument("-R", dest="regex", help="test name regex")
     test.add_argument("--no-build", action="store_true", help="run the existing binaries")
-    add("check", cmd_check, "fast gate: format check, guard, build, benchmarks built, tests")
+    check = add("check", cmd_check, "fast gate: format check, guard, build, benchmarks built, tests")
+    check.add_argument("--changed", action="store_true",
+                       help="run only the tests the branch's changes can reach (CI runs them all)")
     add("format", cmd_format, "clang-format C++ sources", preset=False).add_argument(
         "--check", action="store_true", help="only report differences")
     add("guard", cmd_guard, "verify module boundaries", preset=False)
+    add("adr", cmd_adr, "list the ADRs: number, status, title", preset=False)
     add("overlays", cmd_overlays, "verify overlay ports have not fallen behind vcpkg", preset=False)
     add("tidy", cmd_tidy, "clang-tidy changed or given files").add_argument("files", nargs="*")
     add("cli", cmd_cli, "run ghostnote-cli").add_argument("args", nargs=argparse.REMAINDER)

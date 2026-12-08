@@ -4,8 +4,8 @@
 #include <ghostnote/audio/output_device.hpp>
 #include <ghostnote/audio/speed_trainer.hpp>
 
+#include "output_device_session.hpp"
 #include "score_document.hpp"
-#include <QFuture>
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -114,7 +114,7 @@ public:
 
     /// True while the test tone sounds.
     [[nodiscard]] bool playing() const { return playing_; }
-    [[nodiscard]] QString deviceDescription() const { return deviceDescription_; }
+    [[nodiscard]] QString deviceDescription() const { return device_.description(); }
     [[nodiscard]] QString errorMessage() const { return errorMessage_; }
     /// Block timings recorded by the output device since playback started, or
     /// empty (`count == 0`) while no device has rendered active blocks.
@@ -126,12 +126,12 @@ public:
     [[nodiscard]] QString outputDeviceName() const;
     /// The output devices found by the last listOutputDevices(), each a map of
     /// "type", "name" and "isDefault" (the system's default of its type).
-    [[nodiscard]] QVariantList outputDevices() const { return outputDevices_; }
+    [[nodiscard]] QVariantList outputDevices() const { return device_.outputs(); }
     /// True while they are being looked for.
-    [[nodiscard]] bool listingOutputDevices() const { return listWanted_ || listing_; }
+    [[nodiscard]] bool listingOutputDevices() const { return device_.isListing(); }
     /// True while the device opens, which happens on a worker: playback and the
     /// test tone asked for meanwhile start once it has.
-    [[nodiscard]] bool openingDevice() const { return opening_; }
+    [[nodiscard]] bool openingDevice() const { return device_.isOpening(); }
     /// Looks for the output devices on a worker; outputDevices changes once
     /// they are found.
     Q_INVOKABLE void listOutputDevices();
@@ -294,11 +294,8 @@ signals:
     void audioFormatChanged();
 
 private:
-    [[nodiscard]] bool deviceReady() const;
-    void checkDevice();
-    void openDevice();
-    void nextDeviceJob();
     void deviceOpened(const QString& error);
+    void deviceDisconnected();
     void makePlayer();
     void loadSong();
     void loadSequence();
@@ -340,28 +337,8 @@ private:
     void useSoundBank();
 
     QPointer<ghostnote::app::ScoreDocument> document_;
-    /// Made here, opened and listed on a worker (ADR-0122). While a device job
-    /// runs, only the worker uses it.
-    DeviceFactory makeDevice_;
-    std::unique_ptr<ghostnote::audio::OutputDevice> audio_;
-    // What a device job finds: an error or the device opened, or the outputs.
-    struct DeviceJobResult {
-        QString error;
-        QString description;
-        QVariantList outputs;
-    };
-    QFuture<DeviceJobResult> deviceJob_; // the job running, waited for on destruction
-    bool deviceBusy_ = false;            // a device job runs
-    bool deviceOpen_ = false;            // audio_ has a device open
-    bool opening_ = false;               // the job running opens a device
-    bool listing_ = false;               // the job running lists the outputs
-    bool openWanted_ = false;            // open outputDevice_ once the job running ends
-    bool listWanted_ = false;            // list the outputs once the job running ends
-    bool playWhenOpen_ = false;          // start playback once the device opens
-    std::optional<std::pair<double, double>> toneWhenOpen_; // Hz, seconds
-    ghostnote::audio::OutputDeviceChoice outputDevice_;     // empty: the default
-    ghostnote::audio::OutputDeviceChoice openingDevice_;    // what the job opens
-    QVariantList outputDevices_;
+    ghostnote::app::OutputDeviceSession device_;
+    bool playWhenOpen_ = false; // start playback once the device opens
     std::unique_ptr<ghostnote::audio::Player> player_;
     /// Songs prepared for player_ on a worker: only the newest is published
     /// (ADR-0112).
@@ -412,6 +389,5 @@ private:
     int loading_ = 0; // SoundFonts and SFZ instruments opening
     bool rememberSound_ = false;
     QString audioFormat_ = QStringLiteral("wav16");
-    QString deviceDescription_;
     QString errorMessage_;
 };

@@ -9,9 +9,11 @@
   `docs/roadmap.md`, Milestone 7, under "Checks before 1.0".
 - **Date of the review:** 2026-12-01; a second pass on 2026-12-02 added
   candidates 8 to 19 (see "Second pass"), a third, on `ScoreDocument`
-  alone, candidates 20 to 24 (see "Third pass"), and a fourth on 2026-12-03,
+  alone, candidates 20 to 24 (see "Third pass"), a fourth on 2026-12-03,
   on audio export, the lower panel and mix changes, candidates 25 to 30 (see
-  "Fourth pass").
+  "Fourth pass"), and a fifth on 2026-12-07, on device lifecycle, structural
+  commands, tab closing, SFZ bounds and cross-measure rules, candidates 31 to
+  37 (see "Fifth pass").
 - **Scope:** the hot spots of the last 150 commits (the files changed most
   often), read at `main`, commit c4a5b88.
 - **How far to trust it:** the figures were counted once, area by area. The
@@ -61,6 +63,13 @@
 | 28 | A track's mix changes in core: candidates 3 and 4, counted again | Strong | in-process |
 | 29 | The kinds of lane declared once | Worth exploring | in-process |
 | 30 | The warnings and curves both Guitar Pro readers share | Speculative | in-process |
+| 31 | Output device session behind `AudioController` | Strong | ports & adapters |
+| 32 | Reversible measure slicing inside `Song` | Strong | in-process |
+| 33 | Deferred tab-close orchestration inside `DocumentSet` | Strong | in-process |
+| 34 | Unified SFZ region bounds and loading budget | Worth exploring | in-process |
+| 35 | Barline tie adjacency and measure-repeat fretting in `core` | Worth exploring | in-process |
+| 36 | Shared JUCE device helpers and warnings across output and `Tuner` input | Worth exploring | ports & adapters |
+| 37 | Shared bounded regular-file reader across `io` and `audio` | Speculative | local-substitutable |
 
 ## Main recommendation
 
@@ -195,6 +204,138 @@ together.
   caller of `timeMarks()`, whose rules differ on purpose; the shape of the
   GPIF reader and `generate.py`; the app's sources compiled again in its
   tests, the pattern for QML types that a test cannot link.
+
+## Fifth pass (2026-12-07)
+
+- **Scope:** the 36 commits from dd1455e to `main` at 4fb02e5 (#463–#501),
+  excluding candidates 1–30.
+- **Decided (2026-12-07):** 31 done (ADR-0304); 32 and 33 planned next in
+  changes of their own; 34–37 explored and deferred as recorded below.
+
+### 31. Output device session behind `AudioController`
+
+**Strength:** Strong · **Dependencies:** ports & adapters · **Status:** done
+(2026-12-07, ADR-0304)
+
+**Files:** `src/app/src/output_device_session.hpp`,
+`src/app/src/output_device_session.cpp`, `src/app/src/audio_controller.hpp`,
+`src/app/src/audio_controller.cpp`, `tests/app/test_output_device_session.cpp`
+
+**Done.** `OutputDeviceSession` owns the `audio::OutputDevice` seam,
+serializes open and enumeration worker jobs with `whenDone()` settling,
+tracks device choice and queued test-tone playback, detects disconnect and
+sample-rate changes, and shuts down cleanly before `Player` destruction. Four
+tests exercise serialization, superseding choices, exception settling, and
+disconnect recovery directly against a fake `OutputDevice` without
+`ScoreDocument` or `QTimer`.
+
+### 32. Reversible measure slicing inside `Song`
+
+**Strength:** Strong · **Dependencies:** in-process · **Status:** planned
+
+**Files:** `src/core/include/ghostnote/core/song.hpp`,
+`src/core/src/song.cpp`, `src/core/include/ghostnote/core/commands.hpp`,
+`src/core/src/commands.cpp`
+
+**Problem.** `RemoveMeasures` (127 lines, 6 snapshot vectors) is a `friend`
+of both `Song` and `Track`, repeating ADR-0201 `TuningChange` carryover
+scans (`removesTuningChange`) and restoring `layouts_`, `mixChanges_` and
+`loops_` via private field access after #481. Move atomic slice capture and
+restore into `Song::takeMeasures` / `Song::restoreMeasures` (symmetric with
+`takeTrack` / `insertTrack`).
+
+### 33. Deferred tab-close orchestration inside `DocumentSet`
+
+**Strength:** Strong · **Dependencies:** in-process · **Status:** planned
+
+**Files:** `src/app/qml/Main.qml`, `src/app/src/document_set.hpp`,
+`src/app/src/document_set.cpp`, `tests/app/test_document_set.cpp`
+
+**Problem.** Multi-tab close and quit orchestration after #493 spans ~95
+lines of untyped QML JavaScript (`savedActions` `WeakMap`, `pendingAction`,
+`closeUnsaved`, `closeSongAt`, `whenSaved`, `saveThen`, `saveDialog.afterSave`)
+with zero Catch2 coverage in `test_document_set.cpp`. Consolidate close,
+quit, and save-before-close state transitions in `DocumentSet`.
+
+### 34. Unified SFZ region bounds and loading budget
+
+**Strength:** Worth exploring · **Dependencies:** in-process · **Status:**
+explored: wait
+
+**Files:** `src/audio/include/ghostnote/audio/sfz.hpp`,
+`src/audio/src/sfz.cpp`, `src/audio/src/sfz_bank.cpp`,
+`src/audio/src/audio_budgets.hpp`
+
+**Explored (2026-12-07).** `SfzRegion` (`sfz.hpp:72`) has 40 public fields
+with no invariant enforcement, so ~25 numeric bounds and the 9-arm
+`SfzTarget` switch are written twice (`sfz.cpp:556-733` and
+`sanitizeRegion()` in `sfz_bank.cpp:104-163`), and envelope/gain bounds are
+clamped a third time in `SfzSound::start` (`sfz_bank.cpp:670-678`).
+`loadSfzBankBounded(..., const SfzBankBudget& budget)` (`sfz_bank.cpp:1105`)
+ignores `budget` and reads `SfzParseBudget{}.maxRegions`, and
+`SfzBank::open` (`sfz_bank.cpp:1084`) opens/canonicalizes `SfzRoot` twice
+(`sfz.cpp:867` and `sfz_bank.cpp:1136`). Zero production callers outside
+`sfz_bank.cpp` call `parseSfz`, `readSfz`, or `SfzBank::load`. Take up
+when SFZ parsing/loading budgets or new opcodes are touched next.
+
+### 35. Barline tie adjacency and measure-repeat fretting in `core`
+
+**Strength:** Worth exploring · **Dependencies:** in-process · **Status:**
+explored: wait for repeat/tie work
+
+**Files:** `src/core/src/entry.cpp`, `src/core/src/validation.cpp`,
+`src/core/src/performance.cpp`, `src/io/src/musicxml_export.cpp`
+
+**Explored (2026-12-07).** After #482, cross-barline tie adjacency is
+computed in three places that already diverge on measure repeats:
+`performance.cpp:116` resolves `repeatSource()`, whereas
+`validation.cpp:336` and `entry.cpp:288` inspect the raw (empty) repeated
+measure. `writtenOut()` (`entry.cpp:1558-1568`) and `writtenOut()`
+(`musicxml_export.cpp:2365-2414`) also both expand `repeatSource()` and run
+`placeWrittenFrets()` across `TuningChange` boundaries, with
+`musicxml_export.cpp` adding a 50-line `TuningMark` binary-search loop and
+`dropInconsistentFrets()`. Take up when measure-repeat or tie semantics are
+next modified.
+
+### 36. Shared JUCE device helpers and warnings across output and `Tuner` input
+
+**Strength:** Worth exploring · **Dependencies:** ports & adapters · **Status:**
+explored: small fix first, wait on shared helper
+
+**Files:** `src/audio/backend_juce/src/system_audio.cpp`,
+`src/audio/backend_juce/src/microphone_input.cpp`,
+`src/audio/CMakeLists.txt`
+
+**Explored (2026-12-07).** `SystemAudio` caches device metadata in
+`ToneCallback` (`system_audio.cpp:64-67`, ADR-0122) and compiles under
+`ghostnote_source_warnings()` (`src/audio/CMakeLists.txt:65`), while
+`MicrophoneInput::deviceDescription()` (`microphone_input.cpp:165-173`) still
+queries `AudioDeviceManager::getCurrentAudioDevice()` uncached on the control
+thread and `microphone_input.cpp` is omitted from `ghostnote_source_warnings()`.
+Both also repeat ~15 lines of JUCE device enumeration. Apply the cached
+description and warning inclusion to `microphone_input.cpp`; extract a shared
+JUCE helper only when a third JUCE audio adapter or shared hotplug policy
+arrives.
+
+### 37. Shared bounded regular-file reader across `io` and `audio`
+
+**Strength:** Speculative · **Dependencies:** local-substitutable ·
+**Status:** explored: wait / speculative
+
+**Files:** `src/io/src/archive.cpp`, `src/audio/src/sfz_path.cpp`,
+`src/audio/backend_fluid/src/sound_font.cpp`,
+`scripts/verify_architecture.py`
+
+**Explored (2026-12-07).** Commits #487 and #490 wrote two ~130-line copies
+of Win32 (`CreateFileW`, `FILE_TYPE_DISK`, 1 MiB chunked `ReadFile`) and
+POSIX (`O_RDONLY | O_NONBLOCK | O_CLOEXEC`, `fstat`/`S_ISREG`) bounded
+regular-file readers (`archive.cpp:574-712`, `sfz_path.cpp:72-199`), while
+`SoundFont::open()` (`sound_font.cpp:391`) checks only
+`std::filesystem::is_regular_file()`. Per `scripts/verify_architecture.py`,
+`io` and `audio` depend only on `core`, and `src/core/README.md` scopes
+`core` to the musical model; keep separate unless the project introduces a
+shared OS-utility target or places low-level file helpers beside `parallel.hpp`
+in `core`.
 
 ## 1. A deep module for the `ghostnote-cli` cases, out of CMake
 

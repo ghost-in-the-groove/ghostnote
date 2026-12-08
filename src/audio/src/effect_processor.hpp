@@ -101,6 +101,10 @@ static_assert(std::atomic<std::uint32_t>::is_always_lock_free);
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect,
                                                              double sampleRate);
 
+/// An equaliser (ADR-0341) of `effect`'s values at `sampleRate`.
+[[nodiscard]] std::unique_ptr<EffectProcessor> makeEqualizer(const core::Effect& effect,
+                                                             double sampleRate);
+
 /// The index of the last frame of `left` or `right` that is not silent (not
 /// exactly 0), or none.
 [[nodiscard]] std::optional<std::size_t> lastSound(std::span<const float> left,

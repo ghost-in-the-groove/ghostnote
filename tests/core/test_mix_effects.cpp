@@ -229,6 +229,121 @@ TEST_CASE("mix effects: an edit that changes nothing is none, one out of range t
     CHECK_THROWS_AS(addEffect(song, guitar, EffectKind::Utility), std::invalid_argument);
 }
 
+TEST_CASE("mix effects: the eq's output and 24 bands of six parameters each",
+          "[core][effects][eq]") {
+    using EqP = ghostnote::core::EqParameter;
+    using ghostnote::core::EqShape;
+    const auto parameters = effectParameters(EffectKind::Equalizer);
+    REQUIRE(parameters.size() == 1 + (24 * 6));
+    CHECK(parameters[EqP::kOutput].name == "output");
+    CHECK(parameters[EqP::of(0, EqP::kShape)].name == "band0-shape");
+    CHECK(parameters[EqP::of(0, EqP::kShape)].unit == ParameterUnit::Choice);
+    CHECK(parameters[EqP::of(0, EqP::kShape)].choices.size() == 7);
+    CHECK(parameters[EqP::of(7, EqP::kFrequency)].name == "band7-frequency");
+    CHECK(parameters[EqP::of(7, EqP::kFrequency)].unit == ParameterUnit::Hertz);
+    CHECK(parameters[EqP::of(23, EqP::kBypass)].name == "band23-bypass");
+    CHECK(parameters[EqP::of(12, EqP::kQ)].initial == 0.707);
+    CHECK(parameterIndex(EffectKind::Equalizer, "band11-slope") == EqP::of(11, EqP::kSlope));
+    CHECK_FALSE(parameterIndex(EffectKind::Equalizer, "band24-gain").has_value());
+    const auto repeated = ghostnote::core::repeatedParameters(EffectKind::Equalizer);
+    CHECK(repeated.prefix == "band");
+    CHECK(repeated.first == EqP::kFirstBand);
+    CHECK(repeated.size == EqP::kPerBand);
+    CHECK(repeated.count == EqP::kBands);
+    CHECK(ghostnote::core::repeatedParameters(EffectKind::Utility).count == 0);
+
+    // A choice is a whole number within its list.
+    const auto& shape = parameters[EqP::of(0, EqP::kShape)];
+    CHECK(shape.allows(6.0));
+    CHECK_FALSE(shape.allows(7.0));
+    CHECK_FALSE(shape.allows(1.5));
+
+    // Fresh, it changes nothing; a band of no shape, a bell at 0 dB and a
+    // bypassed band neither; a cut, a notch and an output gain do.
+    Effect eq = Effect::of(EffectKind::Equalizer);
+    CHECK_FALSE(changesSound(eq));
+    ghostnote::core::setEqBand(eq.values, 3, {.shape = EqShape::Bell});
+    CHECK_FALSE(changesSound(eq));
+    ghostnote::core::setEqBand(eq.values, 4, {.shape = EqShape::LowCut, .bypassed = true});
+    CHECK_FALSE(changesSound(eq));
+    ghostnote::core::setEqBand(eq.values, 5, {.shape = EqShape::Notch});
+    CHECK(changesSound(eq));
+    CHECK(ghostnote::core::eqBand(eq.values, 5).shape == EqShape::Notch);
+    Effect louder = Effect::of(EffectKind::Equalizer);
+    louder.values[EqP::kOutput] = 3.0;
+    CHECK(changesSound(louder));
+}
+
+TEST_CASE("mix effects: bands added, changed and removed, each one undo step",
+          "[core][effects][eq]") {
+    using ghostnote::core::EqBand;
+    using ghostnote::core::EqShape;
+    using ghostnote::core::EqSlope;
+    Document doc(twoTracks());
+    const ChainPlace guitar = ChainPlace::ofTrack(0);
+    doc.execute(addEffect(doc.song(), guitar, EffectKind::Utility));
+    doc.execute(addEffect(doc.song(), guitar, EffectKind::Equalizer));
+    const auto band = [&](std::size_t b) {
+        return ghostnote::core::eqBand(doc.song().track(0).effects()[1].values, b);
+    };
+
+    const EqBand bell{.shape = EqShape::Bell, .frequency = 250.0, .gain = -4.0, .q = 2.0};
+    auto added = ghostnote::core::addEqBand(doc.song(), guitar, 1, bell);
+    REQUIRE(added != nullptr);
+    CHECK(added->name() == "Add band");
+    CHECK(added->changes().sound);
+    CHECK_FALSE(added->changes().notation);
+    doc.execute(std::move(added));
+    const EqBand cut{.shape = EqShape::LowCut, .frequency = 80.0, .slope = EqSlope::TwentyFour};
+    doc.execute(ghostnote::core::addEqBand(doc.song(), guitar, 1, cut));
+    CHECK(band(0) == bell);
+    CHECK(band(1) == cut);
+
+    // Removed, a band frees its place, which the next band takes.
+    auto removed = ghostnote::core::removeEqBand(doc.song(), guitar, 1, 0);
+    REQUIRE(removed != nullptr);
+    CHECK(removed->name() == "Remove band");
+    doc.execute(std::move(removed));
+    CHECK(band(0) == EqBand{});
+    CHECK(band(1) == cut);
+    const EqBand shelf{.shape = EqShape::HighShelf, .frequency = 8000.0, .gain = 3.0};
+    doc.execute(ghostnote::core::addEqBand(doc.song(), guitar, 1, shelf));
+    CHECK(band(0) == shelf);
+
+    EqBand moved = cut;
+    moved.frequency = 100.0;
+    auto changed = ghostnote::core::changeEqBand(doc.song(), guitar, 1, 1, moved);
+    REQUIRE(changed != nullptr);
+    CHECK(changed->name() == "Change band");
+    doc.execute(std::move(changed));
+    CHECK(band(1).frequency == 100.0);
+    CHECK(ghostnote::core::changeEqBand(doc.song(), guitar, 1, 1, moved) == nullptr);
+
+    CHECK(doc.undoCount() == 7);
+    doc.undo();
+    CHECK(band(1).frequency == 80.0);
+
+    // What is refused.
+    const Song& song = doc.song();
+    CHECK_THROWS_AS(ghostnote::core::addEqBand(song, guitar, 0, bell), std::invalid_argument);
+    CHECK_THROWS_AS(ghostnote::core::addEqBand(song, guitar, 1, EqBand{}), std::invalid_argument);
+    EqBand loud = bell;
+    loud.gain = 31.0;
+    CHECK_THROWS_AS(ghostnote::core::addEqBand(song, guitar, 1, loud), std::invalid_argument);
+    CHECK_THROWS_AS(ghostnote::core::removeEqBand(song, guitar, 1, 5), std::invalid_argument);
+    CHECK_THROWS_AS(ghostnote::core::removeEqBand(song, guitar, 1, 24), std::out_of_range);
+    CHECK_THROWS_AS(ghostnote::core::changeEqBand(song, guitar, 1, 30, bell), std::out_of_range);
+    CHECK_THROWS_AS(ghostnote::core::addEqBand(song, guitar, 2, bell), std::out_of_range);
+
+    // Full at 24.
+    Song full = doc.song();
+    for (std::size_t b = 2; b < 24; ++b) {
+        auto command = ghostnote::core::addEqBand(full, guitar, 1, bell);
+        command->apply(full);
+    }
+    CHECK_THROWS_AS(ghostnote::core::addEqBand(full, guitar, 1, bell), std::invalid_argument);
+}
+
 TEST_CASE("mix effects: a track's chain and sends go with it", "[core][effects]") {
     Song song = twoTracks();
     song.setEffects(ChainPlace::ofTrack(1), {utility(-9.0)});

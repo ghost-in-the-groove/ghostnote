@@ -12,7 +12,7 @@ stdout = ['^utility\n', '\n  gain     -48 to 24 dB, 0\n', '\n  phase    on or of
 [[case]]
 name = 'effects_kinds_json'
 run = '--json effects'
-json = '{"kinds":[{"kind":"utility","parameters":[{"name":"gain","unit":"dB","min":-48,"max":24,"default":0},{"name":"phase","unit":"switch","min":0,"max":1,"default":0},{"name":"mono","unit":"switch","min":0,"max":1,"default":0},{"name":"width","unit":"%","min":0,"max":200,"default":100}]}]}'
+json_has = '{"kind":"utility","parameters":[{"name":"gain","unit":"dB","min":-48,"max":24,"default":0},{"name":"phase","unit":"switch","min":0,"max":1,"default":0},{"name":"mono","unit":"switch","min":0,"max":1,"default":0},{"name":"width","unit":"%","min":0,"max":200,"default":100}]}'
 
 # A chain on a track, one on each bus and the master's; the sends; each edit
 # one undo step, named.

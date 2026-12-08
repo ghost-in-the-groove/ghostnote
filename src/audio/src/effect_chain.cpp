@@ -205,10 +205,11 @@ private:
 } // namespace
 
 std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, double sampleRate) {
-    static_cast<void>(sampleRate); // the utility needs none; later kinds do
     switch (effect.kind) {
     case core::EffectKind::Utility:
         return std::make_unique<Utility>(effect);
+    case core::EffectKind::Equalizer:
+        return makeEqualizer(effect, sampleRate);
     }
     return std::make_unique<Utility>(core::Effect::of(core::EffectKind::Utility));
 }

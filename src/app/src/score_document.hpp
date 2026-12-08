@@ -217,6 +217,7 @@ class ScoreDocument : public QObject {
     Q_PROPERTY(int rollSelectionCount READ rollSelectionCount NOTIFY selectionChanged)
     Q_PROPERTY(
         bool hasCustomSelectedVelocity READ hasCustomSelectedVelocity NOTIFY customVelocityChanged)
+    Q_PROPERTY(bool hasCustomSelectedTiming READ hasCustomSelectedTiming NOTIFY customTimingChanged)
     Q_PROPERTY(bool canPaste READ canPaste NOTIFY clipboardChanged)
     // Practice (ADR-0024): how playback plays the song, whatever song it is.
     Q_PROPERTY(int speed READ speed WRITE setSpeed NOTIFY practiceChanged)
@@ -970,9 +971,13 @@ public:
         return static_cast<int>(rollSelection_.size());
     }
     [[nodiscard]] bool hasCustomSelectedVelocity() const;
+    [[nodiscard]] bool hasCustomSelectedTiming() const;
     [[nodiscard]] const std::vector<core::RollNoteRef>& rollSelection() const noexcept {
         return rollSelection_;
     }
+    [[nodiscard]] std::optional<core::RollNoteRef> resolveRollFocusRef() const;
+    [[nodiscard]] std::vector<int>
+    effectivePlayedLengthTicks(std::span<const core::RollNoteRef> refs) const;
     void setRollSelection(std::vector<core::RollNoteRef> notes);
     Q_INVOKABLE void clearRollSelection();
     Q_INVOKABLE void selectRollNote(int track, int staff, int measure, int voice, int beat,
@@ -998,6 +1003,13 @@ public:
     Q_INVOKABLE void offsetSelectedVelocities(int delta);
     void applyRollVelocities(std::span<const std::pair<core::RollNoteRef, int>> updates,
                              const QString& editName);
+    Q_INVOKABLE void setRollNoteTiming(int track, int staff, int measure, int voice, int beat,
+                                       int noteIndex, int startOffset, int playedLength);
+    void applyRollTimings(std::span<const std::pair<core::RollNoteRef, core::NoteTiming>> updates,
+                          const QString& editName);
+    Q_INVOKABLE void resetSelectedTiming();
+    Q_INVOKABLE void resetNoteTimingAt(int track, int staff, int measure, int voice, int beat,
+                                       int noteIndex);
     Q_INVOKABLE void shiftRollString(bool up);
     Q_INVOKABLE void moveRollSelectionTime(int steps, int stepNum = 0, int stepDen = 0);
     Q_INVOKABLE void resizeRollSelectionBy(int steps, int stepNum = 0, int stepDen = 0);
@@ -1136,6 +1148,7 @@ signals:
     void inputChanged();
     void selectionChanged();
     void customVelocityChanged();
+    void customTimingChanged();
     void clipboardChanged();
     /// Something done that the window shows for a moment ("Copied measure 3.").
     void notice(const QString& message);
@@ -1202,7 +1215,6 @@ private:
     /// Another song: the session starts on its track `track`.
     void startSession(std::size_t track);
     /// Tells inputChanged() when the input duration is no longer `before`.
-    std::optional<core::RollNoteRef> resolveRollFocusRef() const;
     bool clearRollSelectionInternal();
     void moveRollNoteTo(const core::RollNoteRef& anchor, std::size_t toMeasure,
                         const core::Fraction& toOffset, int toMidiKey);
@@ -1214,6 +1226,9 @@ private:
     bool applyRollVelocityTargets(
         std::span<const std::pair<core::RollNoteRef, core::NoteVelocity>> updates,
         const std::string& commandName, bool emitRefusal = true);
+    bool
+    applyRollTimingTargets(std::span<const std::pair<core::RollNoteRef, core::NoteTiming>> updates,
+                           const std::string& commandName, bool emitRefusal = true);
     void focusRollNote(const core::RollNoteRef& ref);
     void inputMaybeChanged(core::Duration before);
     /// Shows what an edit of the session did, the edited song or only the

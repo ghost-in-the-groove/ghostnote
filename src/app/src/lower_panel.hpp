@@ -227,6 +227,9 @@ class LowerLanes : public QAbstractListModel {
     Q_PROPERTY(int shownHeight READ shownHeight NOTIFY changed)
     /// The ids of the lanes shown, in their order.
     Q_PROPERTY(QStringList shownLanes READ shownLanes NOTIFY changed)
+    /// Whether the piano roll notes lane edits played start/length (`true`)
+    /// rather than written notation (`false`).
+    Q_PROPERTY(bool playedMode READ playedMode WRITE setPlayedMode NOTIFY playedModeChanged)
 
 public:
     enum Role : int {
@@ -260,6 +263,8 @@ public:
     void setState(const QString& state);
     [[nodiscard]] int shownHeight() const;
     [[nodiscard]] QStringList shownLanes() const;
+    [[nodiscard]] bool playedMode() const noexcept { return playedMode_; }
+    void setPlayedMode(bool played);
 
     Q_INVOKABLE [[nodiscard]] bool isShown(const QString& lane) const;
     Q_INVOKABLE [[nodiscard]] int height(const QString& lane) const;
@@ -270,6 +275,7 @@ public:
 
 signals:
     void changed();
+    void playedModeChanged();
 
 private:
     struct Lane {
@@ -284,6 +290,7 @@ private:
     void set(std::size_t index, Lane lane);
 
     std::array<Lane, kLaneCount> lanes_;
+    bool playedMode_ = false;
 };
 
 } // namespace ghostnote::app

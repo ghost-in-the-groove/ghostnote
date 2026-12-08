@@ -83,6 +83,8 @@ PIANO_ROLL_WINDOW_COMMANDS = {
     "roll.scaleVelocitiesUp",
     "roll.scaleVelocitiesDown",
     "roll.resetVelocity",
+    "roll.togglePlayedMode",
+    "roll.resetTiming",
 }
 
 

@@ -623,6 +623,19 @@ struct RestFill {
                                                           std::size_t index, std::size_t parameter,
                                                           double value);
 
+/// Sets the change of parameter `parameter` of effect `index` of the chain at
+/// `place` at `offset` whole notes into `measure` to `value`, sudden or
+/// `gradual`, or with no `value` takes it away (ADR-0342): "Change effect
+/// changes"; null when nothing would change. Throws std::out_of_range for a
+/// missing effect or a parameter its kind lacks, std::invalid_argument for a
+/// value the parameter does not allow, a switch or a choice that would move
+/// gradually, or a place outside the song.
+[[nodiscard]] std::unique_ptr<Command> changeEffect(const Song& song, ChainPlace place,
+                                                    std::size_t index, std::size_t parameter,
+                                                    std::size_t measure, const Fraction& offset,
+                                                    std::optional<double> value,
+                                                    bool gradual = false);
+
 /// Puts `band` into the first free band of the equaliser `index` of the chain
 /// at `place` (ADR-0341): "Add band". Throws std::invalid_argument when the
 /// effect is not an equaliser, every band is taken, `band` has no shape or

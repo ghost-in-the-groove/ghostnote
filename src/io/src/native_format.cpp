@@ -312,7 +312,8 @@ private:
     // A chain of effects (ADR-0340) as `key`; nothing when it is empty. Each
     // effect names its kind, says when it is bypassed and gives only the
     // parameters away from their default, by name; a choice by the name of
-    // what it chooses (ADR-0341).
+    // what it chooses (ADR-0341); and how they change during the song as
+    // "changes" (ADR-0342), only when they do.
     void effects(std::string_view key, const std::vector<Effect>& chain) {
         if (chain.empty()) {
             return;
@@ -328,16 +329,47 @@ private:
                 if (effect.values[p] == parameters[p].initial) {
                     continue;
                 }
-                if (parameters[p].unit == ParameterUnit::Choice) {
-                    text(parameters[p].name,
-                         parameters[p].choices[static_cast<std::size_t>(effect.values[p])]);
-                } else if (std::isinf(effect.values[p])) {
-                    // A ratio of infinity (ADR-0343): JSON has no number for it.
-                    text(parameters[p].name, "inf");
-                } else {
-                    number(parameters[p].name, effect.values[p]);
-                }
+                parameterValue(parameters[p].name, parameters[p], effect.values[p]);
             }
+            effectChanges(effect.changes, parameters);
+            out_.endObject();
+        }
+        out_.endArray();
+    }
+
+    // `value` of `parameter` as `key`: a choice by the name of what it
+    // chooses, any other value as a number.
+    void parameterValue(std::string_view key, const EffectParameter& parameter, double value) {
+        if (parameter.unit == ParameterUnit::Choice) {
+            text(key, parameter.choices[static_cast<std::size_t>(value)]);
+        } else if (std::isinf(value)) {
+            // A ratio of infinity (ADR-0343): JSON has no number for it.
+            text(key, "inf");
+        } else {
+            number(key, value);
+        }
+    }
+
+    // An effect's changes during the song (ADR-0342) as "changes"; nothing
+    // when it has none. Each names its parameter, as a mix change names its
+    // place and says when it is gradual.
+    void effectChanges(const std::vector<EffectChange>& changes,
+                       std::span<const EffectParameter> parameters) {
+        if (changes.empty()) {
+            return;
+        }
+        out_.key("changes");
+        out_.beginArray();
+        for (const EffectChange& change : changes) {
+            const EffectParameter& parameter = parameters[change.parameter];
+            out_.beginObject();
+            integer("measure", static_cast<std::int64_t>(change.measure));
+            if (!change.offset.isZero()) {
+                text("offset", change.offset.toString());
+            }
+            text("parameter", parameter.name);
+            parameterValue("value", parameter, change.value);
+            flag("gradual", change.gradual);
             out_.endObject();
         }
         out_.endArray();
@@ -795,6 +827,17 @@ private:
             out_.beginObject();
             text("mode", nameOf(fx.velocity.mode));
             integer("value", fx.velocity.value);
+            out_.endObject();
+        }
+        if (fx.timing.isCustom()) {
+            out_.key("timing");
+            out_.beginObject();
+            if (fx.timing.hasStartOffset()) {
+                integer("startOffset", fx.timing.startOffset);
+            }
+            if (fx.timing.hasPlayedLength()) {
+                integer("playedLength", fx.timing.playedLength);
+            }
             out_.endObject();
         }
         out_.endObject();
@@ -1356,7 +1399,7 @@ private:
             yyjson_obj_iter keys = yyjson_obj_iter_with(entry);
             while (yyjson_val* keyJson = yyjson_obj_iter_next(&keys)) {
                 const std::string_view field = keyOf(keyJson);
-                if (field == "kind" || field == "bypassed") {
+                if (field == "kind" || field == "bypassed" || field == "changes") {
                     continue;
                 }
                 const std::optional<std::size_t> p = parameterIndex(*kind, field);
@@ -1405,9 +1448,75 @@ private:
                 }
                 effect.values[*p] = number;
             }
+            readEffectChanges(entry, kindName, song, effect);
             chain.push_back(std::move(effect));
         });
         guarded([&] { song.setEffects(place, std::move(chain)); });
+    }
+
+    // How `effect`'s parameters change during the song (ADR-0342), from
+    // `entry`'s "changes". A change of a parameter or to a choice this
+    // Ghostnote does not know is left out with a warning (ADR-0139).
+    void readEffectChanges(yyjson_val* entry, std::string_view kindName, const Song& song,
+                           Effect& effect) {
+        yyjson_val* entries = optionalArray(entry, "changes");
+        if (entries == nullptr) {
+            return;
+        }
+        Scope where(*this, "changes");
+        const auto last = static_cast<std::int64_t>(song.measureCount()) - 1;
+        const std::span<const EffectParameter> parameters = effectParameters(effect.kind);
+        effect.changes.reserve(yyjson_arr_size(entries));
+        forEach(entries, [&](std::size_t, yyjson_val* change) {
+            if (!yyjson_is_obj(change)) {
+                fail("expected an object");
+            }
+            const auto m = static_cast<std::size_t>(integer(change, "measure", 0, last));
+            const std::string_view name = requiredText(change, "parameter");
+            const std::optional<std::size_t> p = parameterIndex(effect.kind, name);
+            if (!p) {
+                warnings_.push_back(std::format(
+                    "a change of a {} parameter this Ghostnote does not know left out: {}",
+                    kindName, name));
+                return;
+            }
+            const EffectParameter& parameter = parameters[*p];
+            yyjson_val* value = yyjson_obj_get(change, "value");
+            double changed = 0.0;
+            if (parameter.unit == ParameterUnit::Choice) {
+                if (!yyjson_is_str(value)) {
+                    fail("expected a name as \"value\"");
+                }
+                const std::string_view chosen = keyOf(value);
+                const auto found = std::ranges::find(parameter.choices, chosen);
+                if (found == parameter.choices.end()) {
+                    warnings_.push_back(std::format(
+                        "a change to a choice this Ghostnote does not know left out: {} {} {}",
+                        kindName, name, chosen));
+                    return;
+                }
+                changed = static_cast<double>(found - parameter.choices.begin());
+            } else if (yyjson_is_str(value) && keyOf(value) == "inf" && std::isinf(parameter.max)) {
+                changed = parameter.max; // a ratio of infinity (ADR-0343)
+            } else {
+                if (!yyjson_is_num(value)) {
+                    fail("expected a number as \"value\"");
+                }
+                changed = yyjson_get_num(value);
+                if (!parameter.allows(changed)) {
+                    fail(std::format("{} {} is outside {}..{}", name, changed, parameter.min,
+                                     parameter.max));
+                }
+            }
+            effect.changes.push_back(EffectChange{.measure = m,
+                                                  .offset = offset(change),
+                                                  .parameter = *p,
+                                                  .value = changed,
+                                                  .gradual = flag(change, "gradual")});
+        });
+        // In order, as the song keeps them; two at one place fail with the
+        // chain.
+        std::ranges::stable_sort(effect.changes, effectChangeBefore);
     }
 
     // The passages saved to practise (ADR-0197), each a name and the first and
@@ -1930,6 +2039,41 @@ private:
         return result;
     }
 
+    NoteTiming readNoteTiming(yyjson_val* timing) {
+        Scope scope(*this, "timing");
+        if (!yyjson_is_obj(timing)) {
+            fail("expected an object");
+        }
+        NoteTiming result{};
+        bool seenStart = false;
+        bool seenLength = false;
+        yyjson_obj_iter iter = yyjson_obj_iter_with(timing);
+        while (yyjson_val* keyVal = yyjson_obj_iter_next(&iter)) {
+            const std::string_view key = keyOf(keyVal);
+            yyjson_val* val = yyjson_obj_iter_get_val(keyVal);
+            if (key == "startOffset") {
+                Scope inner(*this, "startOffset");
+                if (seenStart) {
+                    fail("duplicate \"startOffset\"");
+                }
+                seenStart = true;
+                result.startOffset = static_cast<std::int16_t>(
+                    integerValue(val, -NoteTiming::kMaxStartOffset, NoteTiming::kMaxStartOffset));
+            } else if (key == "playedLength") {
+                Scope inner(*this, "playedLength");
+                if (seenLength) {
+                    fail("duplicate \"playedLength\"");
+                }
+                seenLength = true;
+                result.playedLength =
+                    static_cast<std::uint16_t>(integerValue(val, 0, NoteTiming::kMaxLength));
+            } else {
+                fail(std::format("unknown field: {}", key));
+            }
+        }
+        return result;
+    }
+
     NoteEffects readNoteEffects(yyjson_val* object) {
         NoteEffects fx;
         yyjson_obj_iter iter = yyjson_obj_iter_with(object);
@@ -1978,6 +2122,8 @@ private:
                 fx.trill = readTrill(val);
             } else if (key == "velocity") {
                 fx.velocity = readNoteVelocity(val);
+            } else if (key == "timing") {
+                fx.timing = readNoteTiming(val);
             }
         }
         return fx;

@@ -26,9 +26,6 @@ namespace {
 using CompP = core::CompressorParameter;
 using core::CompressorCharacter;
 
-// Frames over which the mix and the makeup glide to new values: about 5 ms,
-// the grid on which mix changes move (ADR-0191).
-constexpr int kMoveFrames = 256;
 // dB per unit of log2 of a level, and its inverse.
 constexpr double kDbPerLog2 = 6.020599913279624;
 constexpr double kLog2PerDb = 1.0 / kDbPerLog2;
@@ -326,7 +323,7 @@ private:
     std::size_t oddAt_ = 0;
 };
 
-// A value that glides to new values over kMoveFrames base frames.
+// A value that glides to new values over kGlideFrames base frames.
 struct Moving {
     double now = 0.0;
     double to = 0.0;
@@ -374,8 +371,8 @@ public:
     }
 
 protected:
-    void take(std::span<const double> values) noexcept override {
-        const bool snap = !primed_;
+    void take(std::span<const double> values, bool snapping) noexcept override {
+        const bool snap = snapping || !primed_;
         const bool was = changes();
         const auto which = static_cast<std::size_t>(values[CompP::kCharacter]);
         const Character& c = kCharacters[std::min(which, kCharacters.size() - 1)];
@@ -421,7 +418,7 @@ protected:
         if (values[CompP::kAutoMakeup] != 0.0) {
             makeup += curve_.reduction(0.0) / 2.0;
         }
-        const int samples = kMoveFrames * (oversample ? 2 : 1);
+        const int samples = kGlideFrames * (oversample ? 2 : 1);
         makeup_.retune(makeup, samples, snap);
         mix_.retune(values[CompP::kMix] / 100.0, samples, snap);
         // Its tail: the hold, then the slowest stage letting go from the

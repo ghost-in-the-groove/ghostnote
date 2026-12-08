@@ -18,9 +18,6 @@ namespace {
 
 using EqP = core::EqParameter;
 
-// Frames over which a section's coefficients and the output gain glide to
-// new values: about 5 ms, the grid on which mix changes move (ADR-0191).
-constexpr int kGlideFrames = 256;
 // Below this a section's state is silence (ADR-0340).
 constexpr double kTiny = 1e-20;
 
@@ -128,6 +125,14 @@ struct Section {
                 .m1 = (to.m1 - now.m1) / frames,
                 .m2 = (to.m2 - now.m2) / frames};
         gliding = kGlideFrames;
+    }
+
+    // Where it glides to, at once.
+    void settle() noexcept {
+        if (gliding > 0) {
+            now = to;
+            gliding = 0;
+        }
     }
 
     // The next frame's coefficients while gliding.
@@ -259,12 +264,18 @@ public:
     }
 
 protected:
-    void take(std::span<const double> values) noexcept override {
-        const bool snap = !primed_;
+    void take(std::span<const double> values, bool snapping) noexcept override {
+        const bool snap = snapping || !primed_;
         output_.retune(std::pow(10.0, values[EqP::kOutput] / 20.0), snap);
         for (std::size_t b = 0; b < EqP::kBands; ++b) {
             const core::EqBand band = core::eqBand(values, b);
             if (primed_ && band == bands_[b]) {
+                if (snap) {
+                    // Where it glides to, at once: nothing to design again.
+                    for (Section& section : sections_[b]) {
+                        section.settle();
+                    }
+                }
                 continue;
             }
             bands_[b] = band;

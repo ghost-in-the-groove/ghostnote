@@ -842,10 +842,10 @@ limits.
         read from Guitar Pro 7-8 (a note's `Velocity`, ADR-0277)
 - [ ] A played start and length apart from the written ones, as Dorico keeps
       them: the score stays as written, playback follows what is played
-  - [ ] In the model and kept by the native format (ADR-0139), heard in
+  - [x] In the model and kept by the native format (ADR-0139), heard in
         playback, shown by `ghostnote-cli sequence --notes`, set by `ghostnote-cli edit`;
         a length set by hand wins over the one let ring or staccato give
-  - [ ] In the piano roll: the written note as a thin line, the played one as
+  - [x] In the piano roll: the written note as a thin line, the played one as
         the bar; which of them is edited always in view; the notes played other
         than written marked; a command that puts the selected notes back to
         their notation
@@ -1415,8 +1415,10 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [ ] The song keeps them: settings in the model and the native format
         (ADR-0139), each gesture one undo step, presets of Ghostnote's and the
         player's; FabFilter's names, style names and look not used
-  - [ ] Every parameter can change during the song as volume and pan do
-        (ADR-0191), as a lane in the lower panel, with no step to enable it
+  - [x] Every parameter can change during the song as volume and pan do
+        (ADR-0191, ADR-0342; from `ghostnote-cli` until the chain's
+        interface)
+  - [ ] Each of them as a lane in the lower panel, with no step to enable it
   - [x] `ghostnote-cli` lists, sets and renders them (`render-audio`), so each
         effect is tested headlessly (ADR-0340)
 - [ ] Simple first, deep on demand (`docs/depth-study.md`): each effect opens

@@ -247,7 +247,8 @@ TEST_CASE("EffectChain: it sleeps on silence and wakes on sound", "[audio][effec
     CHECK_THAT(left[3], WithinAbs(0.501187, 1e-6));
 }
 
-TEST_CASE("EffectChain: a value handed over glides over the next block", "[audio][effects]") {
+TEST_CASE("EffectChain: a value handed over glides over 256 frames, across blocks",
+          "[audio][effects]") {
     std::vector<Effect> effects{utility()};
     EffectChain chain(effects, kRate);
     std::vector<float> left(100, 1.0f);
@@ -255,18 +256,22 @@ TEST_CASE("EffectChain: a value handed over glides over the next block", "[audio
     chain.process(left, right);
     CHECK(left.back() == 1.0f);
 
+    // Blocks of 100: the glide goes on through the next three, a step a
+    // frame, wherever the blocks end (ADR-0342).
     effects[0].values[P::kGain] = kHalf;
     REQUIRE(chain.update(effects));
-    std::ranges::fill(left, 1.0f);
-    std::ranges::fill(right, 1.0f);
-    chain.process(left, right);
-    CHECK(left.front() < 1.0f);
-    CHECK(left.front() > 0.99f);
-    CHECK(std::ranges::is_sorted(left, std::greater<>()));
-    CHECK(left.back() == 0.5f);
-    std::ranges::fill(left, 1.0f);
-    chain.process(left, right);
-    CHECK(std::ranges::all_of(left, [](float x) { return x == 0.5f; }));
+    std::vector<float> glided;
+    for (int block = 0; block < 4; ++block) {
+        std::ranges::fill(left, 1.0f);
+        std::ranges::fill(right, 1.0f);
+        chain.process(left, right);
+        glided.insert(glided.end(), left.begin(), left.end());
+    }
+    CHECK(glided.front() < 1.0f);
+    CHECK(glided.front() > 0.99f);
+    CHECK(std::ranges::is_sorted(std::span(glided).first(256), std::greater<>()));
+    CHECK(glided[254] > 0.5f);
+    CHECK(std::ranges::all_of(std::span(glided).subspan(255), [](float x) { return x == 0.5f; }));
 }
 
 TEST_CASE("EffectChain: a bypass that flips crossfades over 64 frames", "[audio][effects]") {

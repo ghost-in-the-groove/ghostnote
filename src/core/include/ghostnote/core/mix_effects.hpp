@@ -4,6 +4,7 @@
 // the buses. Values only: playback turns them into processors.
 #pragma once
 
+#include <ghostnote/core/fraction.hpp>
 #include <ghostnote/core/names.hpp>
 
 #include <array>
@@ -66,6 +67,14 @@ struct EffectParameter {
     /// Whether `value` may be this parameter's: a number in its range, and a
     /// whole number for a switch or a choice.
     [[nodiscard]] bool allows(double value) const noexcept;
+
+    /// Whether it may move gradually from one value to another during the
+    /// song (ADR-0342): any but a switch, a choice or a ratio, which change
+    /// at once (a ratio may be infinity, which nothing glides to or from).
+    [[nodiscard]] constexpr bool glides() const noexcept {
+        return unit != ParameterUnit::Switch && unit != ParameterUnit::Choice &&
+               unit != ParameterUnit::Ratio;
+    }
 };
 
 /// The utility's parameters, by their place in its list.
@@ -183,12 +192,38 @@ struct RepeatedParameters {
 [[nodiscard]] std::optional<std::size_t> parameterIndex(EffectKind kind,
                                                         std::string_view name) noexcept;
 
+/// An effect's parameter changing during the song (ADR-0342), as a track's
+/// volume does (ADR-0191): from `offset` whole notes into `measure` on, the
+/// parameter at `parameter` (its place in effectParameters()) is `value`. A
+/// gradual change moves in a straight line to the next change of the same
+/// parameter, reached at that change; with none after it, it holds. Before a
+/// parameter's first change, the effect's own value holds. A switch or a
+/// choice changes at once, never gradually.
+struct EffectChange {
+    std::size_t measure = 0;
+    Fraction offset{};
+    std::size_t parameter = 0;
+    double value = 0.0;
+    bool gradual = false;
+
+    friend bool operator==(const EffectChange&, const EffectChange&) = default;
+};
+
+/// True when `a` comes before `b` in an effect's list of changes: by
+/// measure, offset, then parameter.
+[[nodiscard]] bool effectChangeBefore(const EffectChange& a, const EffectChange& b) noexcept;
+
 /// One effect of a chain: its kind, whether it is bypassed (heard as if it
-/// were not there) and one value per parameter of its kind, in order.
+/// were not there), one value per parameter of its kind, in order, and how
+/// those values change during the song (ADR-0342), in order
+/// (effectChangeBefore()), at most one per place and parameter. The changes
+/// go with the effect when its chain is reordered or it is removed, and move
+/// with their measures.
 struct Effect {
     EffectKind kind = EffectKind::Utility;
     bool bypassed = false;
     std::vector<double> values{};
+    std::vector<EffectChange> changes{};
 
     /// An effect of `kind` with every parameter at its default.
     [[nodiscard]] static Effect of(EffectKind kind);
@@ -224,11 +259,15 @@ inline constexpr std::size_t kMaxEffects = 16;
 
 /// Throws std::invalid_argument unless `chain` is one a song may hold: at most
 /// kMaxEffects effects, each of a known kind with a value for each of its
-/// parameters, each allowed (EffectParameter::allows()).
+/// parameters, each allowed (EffectParameter::allows()), and changes of its
+/// parameters (ADR-0342) in order, at most one per place and parameter, each
+/// value allowed, a switch's or a choice's never gradual. Where the changes
+/// are is the song's to check (Song::setEffects()).
 void checkEffects(std::span<const Effect> chain);
 
 /// Whether `effect` changes the sound: not bypassed, and not at settings that
-/// leave it as it is (a utility at 0 dB, not inverted, not mono, 100 % wide).
+/// leave it as it is (a utility at 0 dB, not inverted, not mono, 100 % wide)
+/// or with changes during the song (ADR-0342).
 [[nodiscard]] bool changesSound(const Effect& effect) noexcept;
 
 /// How much of a track goes to the song's reverb and delay buses (ADR-0340),

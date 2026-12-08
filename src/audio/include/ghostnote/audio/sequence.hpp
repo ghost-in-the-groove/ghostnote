@@ -4,6 +4,7 @@
 
 #include <ghostnote/audio/synth.hpp>
 #include <ghostnote/core/effects.hpp>
+#include <ghostnote/core/mix_effects.hpp>
 
 #include <array>
 #include <cstddef>
@@ -53,6 +54,7 @@ struct PlayedNote {
     std::uint32_t beat = 0;
     std::uint16_t grace = 0;
     std::uint16_t note = 0;
+    core::NoteTiming timingOverride{};
     double start = 0.0;
     double end = 0.0;
     int key = 60; ///< sounding MIDI key; percussion: the General MIDI percussion key
@@ -102,6 +104,16 @@ struct MixPoint {
     double value = 0.0;
     bool gradual = false;
     friend bool operator==(const MixPoint&, const MixPoint&) = default;
+};
+
+/// How one parameter of one effect of a chain changes as the song is played
+/// (ADR-0342): the effect's changes of that parameter every time their
+/// measure is played, ordered by time, as a volume's are (MixPoint).
+struct EffectLane {
+    std::size_t effect = 0;    ///< the effect's place in its chain
+    std::size_t parameter = 0; ///< the parameter's place in effectParameters()
+    std::vector<MixPoint> points{};
+    friend bool operator==(const EffectLane&, const EffectLane&) = default;
 };
 
 /// The value at `seconds` of a volume or pan that changes at `points`
@@ -178,6 +190,11 @@ public:
     [[nodiscard]] std::span<const MixPoint> mixPoints(std::size_t track,
                                                       core::MixParameter parameter) const noexcept;
 
+    /// How the effects of the chain at `place` change as the song is played
+    /// (ADR-0342): a lane for each parameter of an effect that has changes,
+    /// by effect then parameter; none for a chain without any.
+    [[nodiscard]] std::span<const EffectLane> effectLanes(core::ChainPlace place) const noexcept;
+
     /// A count-in for playback from `seconds`: the beats of one measure of the
     /// measure played there (its time signature's pulse), at the tempo there.
     /// Before the start, the first measure's; after the end, the last one's.
@@ -233,6 +250,10 @@ private:
     // By track, then volume, pan and program; empty when no track has mix
     // changes.
     std::vector<std::array<std::vector<MixPoint>, 3>> mixPoints_;
+    // By track, then by bus (reverb, delay, master); empty when no effect has
+    // changes.
+    std::vector<std::vector<EffectLane>> trackLanes_;
+    std::array<std::vector<EffectLane>, 3> busLanes_;
     std::size_t eventCount_ = 0;
     double duration_ = 0.0;
     double speed_ = 1.0;

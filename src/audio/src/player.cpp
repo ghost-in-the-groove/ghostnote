@@ -328,7 +328,7 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
     loaded->endFrame = made.endFrame;
     loaded->left.assign(maxBlockFrames, 0.0f);
     loaded->right.assign(maxBlockFrames, 0.0f);
-    loaded->buses = detail::Buses(song, sampleRate, maxBlockFrames);
+    loaded->buses = detail::Buses(song, sequence, sampleRate, maxBlockFrames);
     for (std::size_t t = 0; t < tracks; ++t) {
         loaded->setFader(t, song.track(t).mix(), song.audible(t));
         loaded->setSends(t, song.track(t).sends());
@@ -710,15 +710,12 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
         }
     };
 
-    // Where each piece of the block is in the song, for the mix: the song's
-    // frames from `frame` on, or frames held at `frame` (counting in, paused,
-    // past the end). A block of more pieces than kept mixes as a fader's move.
-    struct Piece {
-        std::size_t at = 0;
-        std::size_t count = 0;
-        std::int64_t frame = 0;
-        bool held = false;
-    };
+    // Where each piece of the block is in the song, for the mix and the
+    // effects' changes (ADR-0342): the song's frames from `frame` on, or
+    // frames held at `frame` (counting in, paused, past the end). A block of
+    // more pieces than kept mixes as a fader's move, its effects held where
+    // it ends.
+    using Piece = detail::SongPiece;
     std::array<Piece, 8> pieces{};
     std::size_t pieceCount = 0;
     bool pieced = true;
@@ -801,6 +798,10 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
         }
     }
 
+    const Piece whole{.at = 0, .count = n, .frame = frame_, .held = true};
+    const std::span<const Piece> songPieces = pieced
+                                                  ? std::span<const Piece>(pieces).first(pieceCount)
+                                                  : std::span<const Piece>(&whole, 1);
     const std::span<float> mixLeft(current_->left.data(), n);
     const std::span<float> mixRight(current_->right.data(), n);
     std::ranges::fill(mixLeft, 0.0f);
@@ -810,7 +811,7 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             track.engine.chain.sleep(); // what it held was mixed at silence
             return;                     // mixed at silence, and staying there
         }
-        track.engine.runEffects(n);
+        track.engine.runEffects(n, songPieces);
         const Loaded::Heard heard = current_->heard(track);
         const detail::TrackLevel target = current_->level(track, heard, frame_);
         const bool moved = heard != track.heard || !pieced || track.engine.curve.empty();
@@ -857,7 +858,7 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             mixTrack(track);
         }
     }
-    current_->buses.finish(mixLeft, mixRight);
+    current_->buses.finish(mixLeft, mixRight, songPieces);
     if (!current_->tracks.empty() && current_->tracks.back().engine.metronome) {
         mixTrack(current_->tracks.back());
     }

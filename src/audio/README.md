@@ -17,7 +17,7 @@ Four targets with different rules:
   playback leaves the order of the page, ADR-0198; gradual tempo changes speed up or slow
   down along the score, ADR-0082, fermatas hold every voice, ADR-0085, and a
   triplet feel plays pairs long and short, ADR-0104), with accents, ghost notes,
-  per-note velocity overrides and offsets (ADR-0303), staccato, let
+  per-note velocity overrides and offsets (ADR-0303), per-note played start offsets and hand-set lengths overriding articulations and let ring (ADR-0306), staccato, let
   ring and harmonics applied (ADR-0022), portato notes three quarters long (ADR-0088), staccatissimo ones a quarter (ADR-0094), a sixteenth or an eighth taken off the notes before a breath mark or a caesura (ADR-0095), bends, slides and vibrato sent as
   pitch events (ADR-0023), hammer-ons, pull-offs and legato slides as legato
   events (ADR-0070), and strums and tremolo picking
@@ -162,7 +162,7 @@ Four targets with different rules:
 - mixing effects (ADR-0340): `EffectChain` runs a chain of a song's effects
   (`core::Effect`) over blocks of frames in place, mono or stereo: made on
   the control thread or a worker, its values handed over through atomics
-  (`update()`, a value gliding over the next block, a bypass crossfading over
+  (`update()`, a value gliding over 256 frames, a bypass crossfading over
   64 frames), never allocating, locking or waiting on the audio thread. An
   effect that changes nothing (bypassed, or a utility at unity) is skipped,
   and the chain sleeps once its input has been silent for longer than its
@@ -184,7 +184,16 @@ Four targets with different rules:
   hold, a lookahead delay line and 2x oversampling through a half-band filter
   of 63 taps; `EffectChain::latency()` sums the frames effects delay the sound
   by, and `EffectChain::gainReduction()` reads, from any thread, the most a
-  compressor took off in its last block (an atomic the audio thread stores);
+  compressor took off in its last block (an atomic the audio thread stores).
+  Parameters that change during the song (ADR-0342) come from the
+  sequence's lanes (`Sequence::effectLanes()`, points in seconds every time
+  their measure is played), which a chain copies when it is made: it then
+  runs on the song's frames (`process()` with a frame, or held at one) and
+  takes each lane's value at the end of each grid block of 256 frames
+  counted from the start of the song, gliding to it over the block; it
+  stands at once where nothing could hear a step (asleep, after a jump,
+  held). The offline render and the player give it the same frames, so
+  they give the same samples;
 - the tracks both play (`src/track_engine.hpp`, ADR-0287):
   `detail::makeTracks()` makes a song's tracks once for `OfflineRenderer` and
   `Player`: each track with something to play, then the metronome's, with its

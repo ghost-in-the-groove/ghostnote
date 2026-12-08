@@ -140,6 +140,12 @@ shaper is built here.
   the makeup glide over 256 frames (the makeup in dB), and a threshold, ratio
   or knee that moves goes through the detector's own smoothing. Turning the
   oversampling on or off clears its state.
+- **During the song** (ADR-0342) its values change like any effect's, taken
+  on the grid of 256 frames: a threshold, attack, release, knee, range, mix,
+  makeup, link, side-chain high-pass, auto-release, hold or lookahead
+  gradually or at once; the character and the switches at once, and the
+  ratio at once too, since it may be infinity, which nothing glides to or
+  from (`EffectParameter::glides()` is false for a ratio).
 - **The gain reduction for the meters**: each block stores the most it took
   off in that block, in dB, in an `std::atomic<float>` with a relaxed store,
   which any thread reads through `EffectChain::gainReduction(effect)`: no

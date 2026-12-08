@@ -495,8 +495,9 @@ class Song;
 
 /// An opaque reversible slice removed by Song::takeMeasures() and put back by
 /// Song::restoreMeasures() (ADR-0005, ADR-0306). Holds removed measures as
-/// shared handles along with headers, layout adjustments, mix changes, named
-/// loops, and any ADR-0201 tuning carryover.
+/// shared handles along with headers, layout adjustments, mix changes, the
+/// effects' changes (ADR-0342), named loops, and any ADR-0201 tuning
+/// carryover.
 class RemovedMeasures {
 public:
     [[nodiscard]] std::size_t count() const noexcept { return headers_.size(); }
@@ -520,6 +521,9 @@ private:
     std::vector<MeasureLayouts> layouts_;
     // Each track's mix changes as they were (ADR-0191).
     std::vector<std::vector<MixChange>> mixChanges_;
+    // Every effect's changes as they were (ADR-0342), the tracks' chains'
+    // in order then the buses': none when no effect had any.
+    std::vector<std::vector<EffectChange>> effectChanges_;
     // The named loops as they were (ADR-0197).
     std::vector<NamedLoop> loops_;
     // The measures after the gap that a tuning change moved onto (ADR-0201).

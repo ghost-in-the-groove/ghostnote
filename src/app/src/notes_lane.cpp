@@ -36,7 +36,6 @@ constexpr int kUnfoldedMaxMidi = 108; // C8
 constexpr int kFoldedEmptyLow = 60;   // C4
 constexpr int kFoldedEmptyHigh = 72;  // C5
 constexpr int kMiddleC = 60;
-constexpr double kWrittenDiffThresholdSeconds = 0.01;
 constexpr double kWindowMarginSeconds = 1e-6;
 constexpr double kSnapStepMinPixels = 24.0;
 constexpr int kMinSnapDenominator = 16;
@@ -376,12 +375,14 @@ void applyDragPreview(NoteBar& bar, const NotesLaneDrag& drag, std::size_t rowCo
     }
     const int origRow = bar.row;
     const float origX = bar.x;
-    if (drag.kind == NotesLaneDragKind::Move) {
+    switch (drag.kind) {
+    case NotesLaneDragKind::Move: {
         if (drag.deltaX != 0.0 || !drag.targets.empty() || drag.row < 0) {
             bar.x += static_cast<float>(drag.deltaX);
         } else {
             bar.x = static_cast<float>(drag.x);
         }
+        bar.writtenX += bar.x - origX;
         int targetRow = origRow;
         if (drag.deltaRow != 0 || !drag.targets.empty() || drag.row < 0) {
             targetRow = origRow + drag.deltaRow;
@@ -389,7 +390,9 @@ void applyDragPreview(NoteBar& bar, const NotesLaneDrag& drag, std::size_t rowCo
             targetRow = drag.row;
         }
         bar.row = std::clamp(targetRow, 0, static_cast<int>(rowCount) - 1);
-    } else {
+        break;
+    }
+    case NotesLaneDragKind::Resize: {
         if (drag.deltaWidth != 0.0) {
             bar.width = std::max(kMinNoteBarWidth, bar.width + static_cast<float>(drag.deltaWidth));
         } else if (barRef == drag.anchor && drag.width > 0.0) {
@@ -397,7 +400,25 @@ void applyDragPreview(NoteBar& bar, const NotesLaneDrag& drag, std::size_t rowCo
         } else if (drag.deltaX != 0.0) {
             bar.width = std::max(kMinNoteBarWidth, bar.width + static_cast<float>(drag.deltaX));
         }
-        bar.writtenWidth = 0.0f;
+        bar.writtenWidth = bar.width;
+        break;
+    }
+    case NotesLaneDragKind::PlayedStart: {
+        if (drag.deltaX != 0.0 || !drag.targets.empty() || drag.row < 0) {
+            bar.x += static_cast<float>(drag.deltaX);
+        } else {
+            bar.x = static_cast<float>(drag.x);
+        }
+        break;
+    }
+    case NotesLaneDragKind::PlayedLength: {
+        if (drag.deltaWidth != 0.0) {
+            bar.width = std::max(kMinNoteBarWidth, bar.width + static_cast<float>(drag.deltaWidth));
+        } else if (barRef == drag.anchor && drag.width > 0.0) {
+            bar.width = std::max(kMinNoteBarWidth, static_cast<float>(drag.width));
+        }
+        break;
+    }
     }
     if (bar.pitchCount > 0) {
         const double dx = static_cast<double>(bar.x - origX);
@@ -736,26 +757,39 @@ NotesLaneGeometry notesLaneGeometry(const audio::Sequence& sequence, const core:
             std::ranges::find(selectedNotes, bar.ref()) != selectedNotes.end();
         bar.selected = measureSelected || rollSelected;
         bar.legato = !note.struck;
+        bar.timingOverride = note.timingOverride;
+        bar.writtenX = bar.x;
+        bar.writtenWidth = bar.width;
         std::optional<double> tiedWrittenEndSeq;
         if (written.note != nullptr) {
             if (note.string > 0 && written.note->position) {
                 bar.fret = written.note->position->fret;
             }
             if (note.grace == 0) {
+                double writtenStartSeq = note.start;
+                if (note.pass < measures.size() && written.voice != nullptr) {
+                    const audio::PlayedMeasure& startPm = measures[note.pass];
+                    if (startPm.measure < song.measureCount()) {
+                        const core::Fraction startLen =
+                            song.measureHeader(startPm.measure).timeSignature.measureLength();
+                        const core::Fraction beatOffset = written.voice->startOf(note.beat);
+                        const core::Fraction swungStart =
+                            beatOffset >= core::Fraction{} && beatOffset <= startLen
+                                ? core::playedOffset(song, startPm.measure, beatOffset)
+                                : beatOffset;
+                        const double startShare =
+                            startLen > core::Fraction{} ? (swungStart / startLen).toDouble() : 0.0;
+                        writtenStartSeq =
+                            startPm.start + startShare * (startPm.end - startPm.start);
+                        bar.writtenX = static_cast<float>(window.x(writtenStartSeq * speed));
+                    }
+                }
                 tiedWrittenEndSeq =
                     computeTiedWrittenEndSeconds(sequence, song, *written.staff, note,
                                                  *written.voice, *written.beat, *written.note);
-                if (tiedWrittenEndSeq && !written.beat->effects.tremoloPicking &&
-                    !written.note->effects.trill.isTrill() &&
-                    written.note->effects.ornament == core::Ornament::None) {
-                    const double writtenEndWritten = *tiedWrittenEndSeq * speed;
-                    const double playedEndWritten = note.end * speed;
-                    if (std::abs(writtenEndWritten - playedEndWritten) >
-                            kWrittenDiffThresholdSeconds &&
-                        *tiedWrittenEndSeq > note.start) {
-                        bar.writtenWidth =
-                            static_cast<float>((*tiedWrittenEndSeq - note.start) * scale);
-                    }
+                if (tiedWrittenEndSeq && *tiedWrittenEndSeq > writtenStartSeq) {
+                    bar.writtenWidth =
+                        static_cast<float>((*tiedWrittenEndSeq - writtenStartSeq) * scale);
                 }
             }
             bar.tremolo = written.beatEffects->tremoloPicking.has_value();

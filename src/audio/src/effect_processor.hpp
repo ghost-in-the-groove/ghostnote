@@ -16,6 +16,11 @@
 
 namespace ghostnote::audio::detail {
 
+/// Frames over which a value that moves glides to where it goes, a step each
+/// frame: about 5 ms, the grid on which mix changes move (ADR-0191) and on
+/// which an effect's changes during the song take their values (ADR-0342).
+inline constexpr int kGlideFrames = 256;
+
 /// One effect of a chain. The control thread writes its values with set();
 /// the audio thread takes them in prepare() and runs it with run().
 class EffectProcessor {
@@ -67,9 +72,27 @@ public:
     /// and glide on, and a bypass that flipped crossfades.
     void reset() noexcept;
 
+    /// Control thread, before the chain runs: parameter `parameter` changes
+    /// during the song (ADR-0342). Its value then comes from move(); what
+    /// set() hands over for it is its value before its first change (base()).
+    void moves(std::size_t parameter);
+
+    /// Audio thread: the value of `parameter` before its first change during
+    /// the song, as last taken.
+    [[nodiscard]] double base(std::size_t parameter) const noexcept;
+
+    /// Audio thread: parameter `parameter` (one that moves()) is to be
+    /// `value`; taken by the next retake().
+    void move(std::size_t parameter, double value) noexcept { taken_[parameter] = value; }
+
+    /// Audio thread: takes the values move() gave, gliding to them over
+    /// kGlideFrames frames, or at once with `snap`.
+    void retake(bool snap) noexcept { take(taken_, snap); }
+
 protected:
-    /// Audio thread: the values of its parameters, in order.
-    virtual void take(std::span<const double> values) noexcept = 0;
+    /// Audio thread: the values of its parameters, in order, to glide to
+    /// over kGlideFrames frames; with `snap`, to stand at at once.
+    virtual void take(std::span<const double> values, bool snap) noexcept = 0;
     /// Audio thread: whether, as its values stand and glide, it changes the
     /// sound.
     [[nodiscard]] virtual bool changes() const noexcept = 0;
@@ -84,7 +107,7 @@ protected:
     [[nodiscard]] virtual std::int64_t latencyFrames() const noexcept { return 0; }
 
     /// For a kind's constructor: takes the values it was made with.
-    void takeFirst() noexcept { take(taken_); }
+    void takeFirst() noexcept { take(taken_, true); }
 
 private:
     // Runs it over `left` and `right` while its bypass flips, crossfading
@@ -99,6 +122,10 @@ private:
     std::atomic<std::uint32_t> version_{0};
     // Audio thread only.
     std::vector<double> taken_;
+    // The values set() handed over, for the parameters that move during the
+    // song, which take theirs from move(); both empty when none moves.
+    std::vector<double> base_;
+    std::vector<std::uint8_t> moving_;
     std::uint32_t seen_ = 0;
     bool off_;            // bypassed, as last taken
     bool fading_ = false; // its bypass flipped: the next run crossfades

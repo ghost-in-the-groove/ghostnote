@@ -468,6 +468,81 @@ TEST_CASE("equaliser benchmarks", "[benchmark][audio][player][effects][eq]") {
     };
 }
 
+TEST_CASE("effect changes benchmarks", "[benchmark][audio][player][effects][changes]") {
+    using ghostnote::core::EqParameter;
+    std::vector<float> left(512);
+    std::vector<float> right(512);
+    // The 24 bells' gains always gliding (ADR-0342): each changes gradually
+    // every half second for ten minutes, so that every grid block of 256
+    // frames designs the 24 bands again and glides to them. Against "1 s of an
+    // eq of 24 bells over sounding stereo frames" and "every band retuned
+    // each 512-frame block".
+    std::vector<ghostnote::core::Effect> full{fullEq()};
+    std::vector<ghostnote::audio::EffectLane> lanes;
+    for (std::size_t b = 0; b < EqParameter::kBands; ++b) {
+        const std::size_t gain = EqParameter::of(b, EqParameter::kGain);
+        full[0].changes.push_back({.parameter = gain, .value = 0.0, .gradual = true});
+        ghostnote::audio::EffectLane lane{.effect = 0, .parameter = gain};
+        for (int point = 0; point < 1200; ++point) {
+            lane.points.push_back({.time = 0.5 * point,
+                                   .value = (point + static_cast<int>(b)) % 2 == 0 ? 6.0 : -6.0,
+                                   .gradual = true});
+        }
+        lanes.push_back(std::move(lane));
+    }
+    ghostnote::audio::EffectChain gliding(full, 48000.0, lanes);
+    std::int64_t frame = 0;
+    BENCHMARK("1 s of an eq of 24 bells, every band's gain changing during the song") {
+        for (int b = 0; b < 94; ++b) {
+            for (std::size_t i = 0; i < left.size(); ++i) {
+                left[i] = 0.25f;
+                right[i] = -0.25f;
+            }
+            gliding.process(left, right, frame, false);
+            frame = frame > 590 * 48000 ? 0 : frame + 512;
+        }
+        return left[0];
+    };
+
+    // The large song with the usual eq on each of its 20 tracks, two of its
+    // bells' gains changing gradually twice a measure all through: against
+    // "1 s of the large song playing, an eq of 6 bands on each of its 20
+    // tracks" in the equaliser benchmarks.
+    ghostnote::core::Song song = ghostnote::bench::largeSong();
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        ghostnote::core::Effect eq = typicalEq(static_cast<double>(t));
+        for (std::size_t m = 0; m < song.measureCount(); ++m) {
+            for (const std::size_t band : {std::size_t{2}, std::size_t{3}}) {
+                for (const std::int64_t half : {0, 1}) {
+                    eq.changes.push_back({.measure = m,
+                                          .offset = ghostnote::core::Fraction(half, 2),
+                                          .parameter = EqParameter::of(band, EqParameter::kGain),
+                                          .value = half == 0 ? -4.0 : 4.0,
+                                          .gradual = true});
+                }
+            }
+        }
+        std::ranges::sort(eq.changes, ghostnote::core::effectChangeBefore);
+        song.setEffects(ghostnote::core::ChainPlace::ofTrack(t), {eq});
+    }
+    BENCHMARK("sequence the large song, an eq on each track changing twice a measure") {
+        return ghostnote::audio::Sequence(song).eventCount();
+    };
+    const ghostnote::audio::Sequence sequence(song);
+    const auto heard = playingPlayer(song, sequence, ghostnote::audio::builtinBank(), false);
+    BENCHMARK("1 s of the large song playing, an eq on each track changing twice a measure") {
+        return playSecond(*heard, left, right);
+    };
+    BENCHMARK("render 10 s of the large song, an eq on each track changing, on every core") {
+        ghostnote::audio::OfflineRenderer renderer(song, sequence, {.sampleRate = 48000.0});
+        std::vector<float> block(2 * 48000);
+        for (int s = 0; s < 10; ++s) {
+            static_cast<void>(renderer.render(block));
+        }
+        return block[0];
+    };
+}
+
 namespace {
 
 // A compressor (ADR-0343) at its defaults but for `values`.

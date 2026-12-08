@@ -353,32 +353,41 @@ TEST_CASE("Notes lane geometry: ties, staccato/let-ring, frets, ghosts, culling,
         const std::vector<NoteBar>& bars = geom.bars;
 
         REQUIRE(bars.size() == 4);
-        // Bar 0: tied beat 0+1 (0..1s -> x=0, w=100, writtenWidth=0, string 3 fret 5, selected)
+        // Bar 0: tied beat 0+1 (0..1s -> x=0, w=100, writtenX=0, writtenWidth=100, string 3 fret
+        // 5, selected)
         CHECK(static_cast<double>(bars[0].x) == Approx(0.0));
         CHECK(static_cast<double>(bars[0].width) == Approx(100.0));
-        CHECK(bars[0].writtenWidth == 0.0f);
+        CHECK(static_cast<double>(bars[0].writtenX) == Approx(0.0));
+        CHECK(static_cast<double>(bars[0].writtenWidth) == Approx(100.0));
+        CHECK_FALSE(bars[0].hasCustomTiming());
         CHECK(bars[0].string == 3);
         CHECK(bars[0].fret == 5);
         CHECK(bars[0].selected);
         CHECK_FALSE(bars[0].atCaret);
 
-        // Bar 1: staccato beat 2 (1.0..1.25s -> x=100, w=25, writtenWidth=50 > w, atCaret)
+        // Bar 1: staccato beat 2 (1.0..1.25s -> x=100, w=25, writtenX=100, writtenWidth=50 > w,
+        // atCaret)
         CHECK(static_cast<double>(bars[1].x) == Approx(100.0));
         CHECK(static_cast<double>(bars[1].width) == Approx(25.0));
+        CHECK(static_cast<double>(bars[1].writtenX) == Approx(100.0));
         CHECK(static_cast<double>(bars[1].writtenWidth) == Approx(50.0));
         CHECK(bars[1].atCaret);
         CHECK(bars[1].selected);
 
-        // Bar 2: cross-measure tie m0b3 -> m1b0 (1.5..2.5s -> x=150, w=100, writtenWidth=0)
+        // Bar 2: cross-measure tie m0b3 -> m1b0 (1.5..2.5s -> x=150, w=100, writtenX=150,
+        // writtenWidth=100)
         CHECK(static_cast<double>(bars[2].x) == Approx(150.0));
         CHECK(static_cast<double>(bars[2].width) == Approx(100.0));
-        CHECK(bars[2].writtenWidth == 0.0f);
+        CHECK(static_cast<double>(bars[2].writtenX) == Approx(150.0));
+        CHECK(static_cast<double>(bars[2].writtenWidth) == Approx(100.0));
         CHECK(bars[2].measure == 0);
         CHECK(bars[2].beat == 3);
 
-        // Bar 3: letRing m1b1 (2.5..4.0s -> x=250, w=150, writtenWidth=50 < w, unselected)
+        // Bar 3: letRing m1b1 (2.5..4.0s -> x=250, w=150, writtenX=250, writtenWidth=50 < w,
+        // unselected)
         CHECK(static_cast<double>(bars[3].x) == Approx(250.0));
         CHECK(static_cast<double>(bars[3].width) == Approx(150.0));
+        CHECK(static_cast<double>(bars[3].writtenX) == Approx(250.0));
         CHECK(static_cast<double>(bars[3].writtenWidth) == Approx(50.0));
         CHECK_FALSE(bars[3].selected);
 
@@ -1398,4 +1407,328 @@ TEST_CASE("NotesLaneView interactive mouse gestures, Escape cancel, context menu
     CHECK_FALSE(doc.hasRollSelection());
     CHECK(doc.undoName() == ScoreDocument::tr("Delete note"));
     CHECK(countBeforeDel >= 1);
+}
+
+TEST_CASE("Notes lane played timing: writtenX/width, PlayedStart/Length preview, snap, and nudging",
+          "[app][lower]") {
+    using ghostnote::core::NoteTiming;
+    using ghostnote::core::RollNoteRef;
+
+    // Part 1: pure geometry writtenX / writtenWidth / timingOverride and PlayedStart/PlayedLength
+    // preview.
+    {
+        Song song;
+        song.addTrack(Track("Guitar", Instrument{.name = "Guitar", .kind = InstrumentKind::Fretted},
+                            {Staff(Clef::Treble8vb, Tuning::preset("guitar"))}));
+        song.appendMeasures(2);
+        const Staff& staff = song.track(0).staff(0);
+
+        // Measure 0 at 120 BPM (2.0s per whole, 1920 ticks = 240 px at 120 px/s -> 8 ticks/px).
+        // beat 0 (0.0s, quarter = 480 ticks): +240 startOffset (0.25s = +30 px), playedLength=240
+        // (0.25s = 30 px)
+        Note shifted = staff.frettedNote(3, 5);
+        shifted.effects.timing = NoteTiming{.startOffset = 240, .playedLength = 240};
+
+        // beat 1 (0.5s, quarter = 480 ticks): -120 startOffset (-0.125s = -15 px), playedLength=0
+        Note early = staff.frettedNote(2, 3);
+        early.effects.timing = NoteTiming{.startOffset = -120, .playedLength = 0};
+
+        song.track(0).staff(0).measure(0).voices[0].beats = {
+            makeBeat(NoteValue::Quarter, {shifted}),
+            makeBeat(NoteValue::Quarter, {early}),
+            makeBeat(NoteValue::Half),
+        };
+
+        const Sequence seq(song);
+        const std::vector<PitchRow> rows = notesLaneRows(seq, song, 0, KeySignature{}, false);
+        const TimeWindow win{.start = 0.0, .pixelsPerSecond = 120.0, .width = 600.0};
+        const double rowH = 12.0;
+        const NotesLaneGeometry geom =
+            notesLaneGeometry(seq, song, 0, Caret{}, std::nullopt, rows, win, rowH, 0.0,
+                              static_cast<double>(rows.size()) * rowH, maxNoteDuration(seq));
+
+        REQUIRE(geom.bars.size() == 2);
+        // Sorted by played start: beat 1 (0.375s = 45px) comes before beat 0 (0.25s = 30px)!
+        const NoteBar& firstBar = geom.bars[0];
+        const NoteBar& secondBar = geom.bars[1];
+
+        CHECK(firstBar.beat == 0); // 0.25s = 30px
+        CHECK(static_cast<double>(firstBar.x) == Approx(30.0));
+        CHECK(static_cast<double>(firstBar.width) == Approx(30.0));
+        CHECK(static_cast<double>(firstBar.writtenX) == Approx(0.0));
+        CHECK(static_cast<double>(firstBar.writtenWidth) == Approx(60.0));
+        CHECK(firstBar.hasCustomTiming());
+        CHECK(firstBar.timingOverride.hasStartOffset());
+        CHECK(firstBar.timingOverride.hasPlayedLength());
+
+        CHECK(secondBar.beat == 1); // written 0.5s = 60px, played 0.375s = 45px
+        CHECK(static_cast<double>(secondBar.x) == Approx(45.0));
+        CHECK(static_cast<double>(secondBar.width) == Approx(60.0));
+        CHECK(static_cast<double>(secondBar.writtenX) == Approx(60.0));
+        CHECK(static_cast<double>(secondBar.writtenWidth) == Approx(60.0));
+        CHECK(secondBar.hasCustomTiming());
+        CHECK(secondBar.timingOverride.hasStartOffset());
+        CHECK_FALSE(secondBar.timingOverride.hasPlayedLength());
+
+        // PlayedStart preview shifts only x, leaving writtenX, writtenWidth, and row anchored.
+        const NotesLaneDrag playedStartDrag{
+            .kind = NotesLaneDragKind::PlayedStart,
+            .anchor = firstBar.ref(),
+            .deltaX = 18.0,
+            .deltaRow = -3, // ignored by PlayedStart
+            .targets = {firstBar.ref(), secondBar.ref()},
+        };
+        const NotesLaneGeometry startPreview = notesLaneGeometry(
+            seq, song, 0, Caret{}, std::nullopt, rows, win, rowH, 0.0,
+            static_cast<double>(rows.size()) * rowH, maxNoteDuration(seq), {}, &playedStartDrag);
+        REQUIRE(startPreview.bars.size() == 2);
+        CHECK(static_cast<double>(startPreview.bars[0].x) == Approx(48.0));
+        CHECK(static_cast<double>(startPreview.bars[0].writtenX) == Approx(0.0));
+        CHECK(static_cast<double>(startPreview.bars[0].writtenWidth) == Approx(60.0));
+        CHECK(startPreview.bars[0].row == firstBar.row);
+        CHECK(static_cast<double>(startPreview.bars[1].x) == Approx(63.0));
+        CHECK(static_cast<double>(startPreview.bars[1].writtenX) == Approx(60.0));
+        CHECK(startPreview.bars[1].row == secondBar.row);
+
+        // PlayedLength preview changes only width, leaving writtenWidth and writtenX anchored.
+        const NotesLaneDrag playedLenDrag{
+            .kind = NotesLaneDragKind::PlayedLength,
+            .anchor = firstBar.ref(),
+            .deltaWidth = 24.0,
+            .targets = {firstBar.ref()},
+        };
+        const NotesLaneGeometry lenPreview = notesLaneGeometry(
+            seq, song, 0, Caret{}, std::nullopt, rows, win, rowH, 0.0,
+            static_cast<double>(rows.size()) * rowH, maxNoteDuration(seq), {}, &playedLenDrag);
+        REQUIRE(lenPreview.bars.size() == 2);
+        CHECK(static_cast<double>(lenPreview.bars[0].width) == Approx(54.0));
+        CHECK(static_cast<double>(lenPreview.bars[0].writtenX) == Approx(0.0));
+        CHECK(static_cast<double>(lenPreview.bars[0].writtenWidth) == Approx(60.0));
+    }
+
+    // Part 2: interactive NotesLaneView in Played mode (drag startOffset with 4px written snap,
+    // right-edge playedLength drag, multi-selection compound undo, 30-tick nudges, Escape cancel,
+    // and painted written lines / custom markers).
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 52); // beat 0 E3
+    doc.addRollNoteAt(0, 0, 0, 0, 1, 4, 55); // beat 1 G3
+    REQUIRE(loaded.laidOut());
+
+    QQuickWindow window;
+    TimeAxis axis;
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    axis.setWidth(960.0); // 4 measures at 120 BPM = 8s -> 120 px/s -> 8 ticks/px
+    axis.showWholeSong();
+
+    NotesLaneView lane(window.contentItem());
+    lane.setSize(QSizeF(960.0, 220.0));
+    lane.setTrackHues({QVariant::fromValue(QColor(0x17, 0x8f, 0x86))});
+    lane.setSurface(QColor(Qt::white));
+    lane.setLineColour(QColor(Qt::gray));
+    lane.setInk(QColor(Qt::black));
+    lane.setAccent(QColor(0x6c, 0x4c, 0xf5));
+    lane.setKeyShade(QColor(0x6c, 0x4c, 0xf5, 32));
+    lane.setAxis(&axis);
+    lane.setDocument(&doc);
+    lane.centreOnCaret();
+    lane.setVisible(true);
+
+    int playedModeSignals = 0;
+    QObject::connect(&lane, &NotesLaneView::playedModeChanged, [&] { ++playedModeSignals; });
+    CHECK_FALSE(lane.playedMode());
+    lane.setPlayedMode(true);
+    CHECK(lane.playedMode());
+    CHECK(playedModeSignals == 1);
+
+    QImage img(960, 220, QImage::Format_ARGB32_Premultiplied);
+    auto repaintLane = [&] {
+        img.fill(Qt::white);
+        QPainter painter(&img);
+        lane.paint(&painter);
+    };
+    auto sendMouse = [&](QEvent::Type type, const QPointF& pos, Qt::MouseButton btn,
+                         Qt::MouseButtons btns, Qt::KeyboardModifiers mods = Qt::NoModifier) {
+        QMouseEvent ev(type, pos, pos, btn, btns, mods);
+        QCoreApplication::sendEvent(&lane, &ev);
+    };
+
+    repaintLane();
+    REQUIRE(lane.bars().size() == 2);
+    const NoteBar bar0 = lane.bars()[0];
+    const NoteBar bar1 = lane.bars()[1];
+    const double bar0Y = (static_cast<double>(bar0.row) + 0.5) * lane.rowHeight() - lane.scrollY();
+    const double bar1Y = (static_cast<double>(bar1.row) + 0.5) * lane.rowHeight() - lane.scrollY();
+
+    // Drag body in Played mode vertically + horizontally: pitch stays locked, startOffset shifts.
+    const QPointF press0(static_cast<double>(bar0.x) + static_cast<double>(bar0.width) * 0.4,
+                         bar0Y);
+    sendMouse(QEvent::MouseButtonPress, press0, Qt::LeftButton, Qt::LeftButton);
+    sendMouse(QEvent::MouseMove, press0 + QPointF(24.0, -2.0 * lane.rowHeight()), Qt::NoButton,
+              Qt::LeftButton);
+    repaintLane();
+    CHECK(lane.bars()[0].row == bar0.row); // pitch row locked in Played mode
+    CHECK(static_cast<double>(lane.bars()[0].writtenX) == Approx(static_cast<double>(bar0.x)));
+
+    // Escape cancels without mutating song.
+    const Song songBeforeEsc = *doc.song();
+    QKeyEvent escKey(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QCoreApplication::sendEvent(&lane, &escKey);
+    CHECK(*doc.song() == songBeforeEsc);
+
+    // mouseUngrabEvent also cancels active drag without mutating song.
+    sendMouse(QEvent::MouseButtonPress, press0, Qt::LeftButton, Qt::LeftButton);
+    sendMouse(QEvent::MouseMove, press0 + QPointF(24.0, 0.0), Qt::NoButton, Qt::LeftButton);
+    QEvent ungrab(QEvent::UngrabMouse);
+    QCoreApplication::sendEvent(&lane, &ungrab);
+    CHECK(*doc.song() == songBeforeEsc);
+
+    // Commit PlayedStart body drag (+30 px -> +120 ticks at 4 ticks/px? Compute exact from bar0).
+    sendMouse(QEvent::MouseButtonPress, press0, Qt::LeftButton, Qt::LeftButton);
+    sendMouse(QEvent::MouseMove, press0 + QPointF(20.0, -lane.rowHeight()), Qt::NoButton,
+              Qt::LeftButton);
+    sendMouse(QEvent::MouseButtonRelease, press0 + QPointF(20.0, -lane.rowHeight()), Qt::LeftButton,
+              Qt::NoButton);
+    REQUIRE(loaded.laidOut());
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    CHECK(doc.undoName() == ScoreDocument::tr("Change note timing"));
+    const NoteTiming tAfterBody =
+        doc.song()->track(0).staff(0).measure(0).voices[0].beats[0].notes[0].effects.timing;
+    CHECK(tAfterBody.startOffset > 0);
+    CHECK(tAfterBody.playedLength == 0);
+    CHECK(doc.song()->track(0).staff(0).measure(0).voices[0].beats[0].notes[0].pitch.midiNumber() ==
+          52);
+
+    // Paint after custom startOffset shows custom marker and written line cleanly.
+    repaintLane();
+    CHECK(hasInk(img, QColor(Qt::white).rgb()));
+    REQUIRE(lane.bars().size() == 2);
+    const NoteBar shiftedBar0 = lane.bars()[0];
+    CHECK(shiftedBar0.hasCustomTiming());
+    CHECK(shiftedBar0.timingOverride.hasStartOffset());
+
+    // Drag bar0 back to within 3 px of writtenX -> soft-snaps to startOffset == 0!
+    const double shiftedY =
+        (static_cast<double>(shiftedBar0.row) + 0.5) * lane.rowHeight() - lane.scrollY();
+    const QPointF shiftedPress(static_cast<double>(shiftedBar0.x) + 6.0, shiftedY);
+    const double deltaBackToNearWritten =
+        (static_cast<double>(shiftedBar0.writtenX) + 2.5) - static_cast<double>(shiftedBar0.x);
+    sendMouse(QEvent::MouseButtonPress, shiftedPress, Qt::LeftButton, Qt::LeftButton);
+    sendMouse(QEvent::MouseMove, shiftedPress + QPointF(deltaBackToNearWritten, 0.0), Qt::NoButton,
+              Qt::LeftButton);
+    sendMouse(QEvent::MouseButtonRelease, shiftedPress + QPointF(deltaBackToNearWritten, 0.0),
+              Qt::LeftButton, Qt::NoButton);
+    REQUIRE(loaded.laidOut());
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    CHECK(doc.song()
+              ->track(0)
+              .staff(0)
+              .measure(0)
+              .voices[0]
+              .beats[0]
+              .notes[0]
+              .effects.timing.startOffset == 0);
+
+    // Multi-select both bars, then drag RightEdge in Played mode -> ONE compound undo step.
+    repaintLane();
+    REQUIRE(lane.bars().size() == 2);
+    doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    doc.selectRollNote(0, 0, 0, 0, 1, 0, false, true);
+    REQUIRE(doc.rollSelectionCount() == 2);
+
+    const NoteBar selBar1 = lane.bars()[1];
+    const QPointF rightEdge1(
+        static_cast<double>(selBar1.x) + static_cast<double>(selBar1.width) - 1.5, bar1Y);
+    sendMouse(QEvent::MouseButtonPress, rightEdge1, Qt::LeftButton, Qt::LeftButton);
+    sendMouse(QEvent::MouseMove, rightEdge1 + QPointF(-20.0, 0.0), Qt::NoButton, Qt::LeftButton);
+    sendMouse(QEvent::MouseButtonRelease, rightEdge1 + QPointF(-20.0, 0.0), Qt::LeftButton,
+              Qt::NoButton);
+    REQUIRE(loaded.laidOut());
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    const NoteTiming len0 =
+        doc.song()->track(0).staff(0).measure(0).voices[0].beats[0].notes[0].effects.timing;
+    const NoteTiming len1 =
+        doc.song()->track(0).staff(0).measure(0).voices[0].beats[1].notes[0].effects.timing;
+    CHECK(len0.hasPlayedLength());
+    CHECK(len1.hasPlayedLength());
+    CHECK(len0.playedLength < 480);
+    CHECK(len1.playedLength < 480);
+
+    // Single undo reverts both bars' playedLength together.
+    doc.undo();
+    REQUIRE(loaded.laidOut());
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    CHECK_FALSE(doc.song()
+                    ->track(0)
+                    .staff(0)
+                    .measure(0)
+                    .voices[0]
+                    .beats[0]
+                    .notes[0]
+                    .effects.timing.hasPlayedLength());
+    CHECK_FALSE(doc.song()
+                    ->track(0)
+                    .staff(0)
+                    .measure(0)
+                    .voices[0]
+                    .beats[1]
+                    .notes[0]
+                    .effects.timing.hasPlayedLength());
+
+    // Keyboard nudging in Played mode: moveSelectionByGrid(+1) -> +30 ticks,
+    // resizeSelectionByGrid(-1) -> -30 ticks from written 480 -> 450 ticks.
+    doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    doc.selectRollNote(0, 0, 0, 0, 1, 0, false, true);
+    REQUIRE(doc.rollSelectionCount() == 2);
+    lane.moveSelectionByGrid(1);
+    REQUIRE(loaded.laidOut());
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    CHECK(doc.song()
+              ->track(0)
+              .staff(0)
+              .measure(0)
+              .voices[0]
+              .beats[0]
+              .notes[0]
+              .effects.timing.startOffset == 30);
+    CHECK(doc.song()
+              ->track(0)
+              .staff(0)
+              .measure(0)
+              .voices[0]
+              .beats[1]
+              .notes[0]
+              .effects.timing.startOffset == 30);
+
+    lane.resizeSelectionByGrid(-1);
+    REQUIRE(loaded.laidOut());
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    CHECK(doc.song()
+              ->track(0)
+              .staff(0)
+              .measure(0)
+              .voices[0]
+              .beats[0]
+              .notes[0]
+              .effects.timing.playedLength == 450);
+    CHECK(doc.song()
+              ->track(0)
+              .staff(0)
+              .measure(0)
+              .voices[0]
+              .beats[1]
+              .notes[0]
+              .effects.timing.playedLength == 450);
+
+    // Switching back to Written mode restores Written-mode moveSelectionByGrid behavior.
+    lane.setPlayedMode(false);
+    CHECK_FALSE(lane.playedMode());
+    const int beat1KeyBefore =
+        doc.song()->track(0).staff(0).measure(0).voices[0].beats[1].notes[0].pitch.midiNumber();
+    doc.selectRollNote(0, 0, 0, 0, 1, 0, false, false);
+    lane.moveSelectionByGrid(1);
+    REQUIRE(loaded.laidOut());
+    CHECK(doc.song()->track(0).staff(0).measure(0).voices[0].beats[1].isRest());
+    CHECK(doc.song()->track(0).staff(0).measure(0).voices[0].beats[2].notes[0].pitch.midiNumber() ==
+          beat1KeyBefore);
 }

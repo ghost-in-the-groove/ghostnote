@@ -477,7 +477,27 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
     }
     song.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-6.0, 0.0)});
     song.setEffects(ChainPlace::ofBus(Bus::Delay), {utility(-9.0, 200.0)});
-    song.setEffects(ChainPlace::ofBus(Bus::Master), {utility(-2.0, 110.0), compressor(1.0, -20.0)});
+    Effect master = utility(-2.0, 110.0);
+    // Their values change during the song too (ADR-0342), on every grid block
+    // of the first two measures.
+    for (std::size_t m = 0; m < 2; ++m) {
+        for (std::size_t i = 0; i < 16; ++i) {
+            master.changes.push_back(
+                {.measure = m,
+                 .offset = ghostnote::core::Fraction(static_cast<std::int64_t>(i), 16),
+                 .parameter = P::kGain,
+                 .value = i % 2 == 0 ? -6.0 : 0.0,
+                 .gradual = i % 3 != 0});
+        }
+    }
+    master.changes.push_back({.measure = 2, .parameter = P::kMono, .value = 1.0});
+    song.setEffects(ChainPlace::ofBus(Bus::Master), {master, compressor(1.0, -20.0)});
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        std::vector<Effect> chain = song.effects(ChainPlace::ofTrack(t));
+        chain[1].changes = {
+            {.measure = 1, .parameter = P::kWidth, .value = 150.0, .gradual = true}};
+        song.setEffects(ChainPlace::ofTrack(t), chain);
+    }
     const Sequence sequence(song, {.metronome = true});
     const Sequence trainerSequence(song, {.speed = 0.75, .metronome = true});
     Player player(kRate, kMaxBlockFrames);

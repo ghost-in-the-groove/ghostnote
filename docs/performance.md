@@ -1294,6 +1294,49 @@ sections); the full one 24 bells a third of an octave apart.
   about 17 KiB, allocated when the chain is built, never on the audio
   thread.
 
+### Effect parameters during the song
+
+**2026-12-08, effect changes (ADR-0342).** Reference machine, `release`
+preset, under heavy load from other work: this branch's build and `main`'s
+in turns, three rounds, 60 samples each; the median and the lowest of the
+rounds' means. The rows without changes stay within the noise of `main`'s
+(the lowest means: 24 bells 3.45 against 3.32 ms, the usual eq on the large
+song 30.3 against 30.1 ms, 16 utilities 0.156 against 0.151 ms). The song
+with changes is the large song with the usual eq on each of its 20 tracks,
+two of its bells' gains changing gradually twice a measure all through
+(40,000 changes); the eq whose gains glide has 24 bells, each changing
+gradually every half second, so every grid block designs and glides all 24.
+
+| Benchmark | Median | Lowest |
+|---|---|---|
+| 1 s of an eq of 24 bells, every band's gain changing during the song | 10.08 ms | 9.81 ms |
+| (the same eq standing still) | 3.54 ms | 3.45 ms |
+| sequence the large song, an eq on each track changing twice a measure | 31.35 ms | 30.84 ms |
+| (the large song without them) | 29.16 ms | 28.94 ms |
+| 1 s of the large song playing, an eq on each track changing twice a measure | 40.82 ms | 38.76 ms |
+| (the same eqs standing still) | 37.24 ms | 30.29 ms |
+| render 10 s of the large song, an eq on each track changing, on every core | 47.14 ms | 44.04 ms |
+| (the same eqs standing still) | 37.26 ms | 36.51 ms |
+
+- **A change costs a design once every 256 frames**: an eq whose 24 bands
+  all glide all the time costs 10 ms a second of audio (1 % of a core),
+  three times one standing still and half again one retuned every 512-frame
+  block, since the grid is 256 frames. On the large song, two bands gliding
+  on every track all the time add 4 to 8 ms to a second of playing and 10 ms
+  to 10 s of the render.
+- **Sequencing** 40,000 changes adds 2 ms to the large song's 29.
+- **Nothing for a chain without changes**: it takes no lane and runs as it
+  did. The utility's new glide (over 256 frames, across blocks) first cost
+  the 16-utility chain 0.55 ms instead of 0.15: its matrix read from its
+  members after every store to the frames, which MSVC must assume alias
+  them (both floats). Read into locals, the loop is vectorised again and
+  the chain costs what it did.
+- **Memory.** A change is 48 bytes in the song (40,000 of them: 1.9 MB). The
+  sequence holds a point of 24 bytes each time a change is played, by lane
+  (0.96 MB for that song), and each chain copies its lanes when it is made,
+  so the player and the render hold them once more, never allocating on the
+  audio thread.
+
 ### The compressor
 
 **2026-12-08, the compressor (ADR-0343).** Reference machine, `release`

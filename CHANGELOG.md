@@ -85,6 +85,13 @@ writes songs.
   octave and notches, whose curves keep to their analog shapes up to the top
   of the spectrum instead of narrowing there, moved while playing without
   clicks or zipper noise, with no latency.
+- A compressor, so far from `ghostnote-cli` and in saved songs: threshold,
+  ratio up to infinity (a limiter), attack, release, knee, range, a parallel
+  mix and makeup with an estimate of the level it takes off; stereo link, a
+  side-chain high-pass, a release that follows the music, and four
+  characters of its own (clean, glue, punch, opto); hold, a lookahead and 2x
+  oversampling when asked, their latency reported. It reports how much it
+  takes off for the meters to come.
 - A metronome with count-in, an A-B loop, speeds from 25 to 200 %, and a tuner
   that listens to the microphone.
 - `ghostnote-cli render-audio` exports a song as audio: WAV of 16 or 24 bits,

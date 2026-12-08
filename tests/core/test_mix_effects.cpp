@@ -361,3 +361,65 @@ TEST_CASE("mix effects: a track's chain and sends go with it", "[core][effects]"
     CHECK(song.effects(ChainPlace::ofBus(Bus::Delay)).size() == 1);
     CHECK(song.track(0).effects().size() == 1);
 }
+
+TEST_CASE("mix effects: the compressor's parameters, a ratio up to infinity and its characters",
+          "[core][effects][compressor]") {
+    using CompP = ghostnote::core::CompressorParameter;
+    const auto parameters = effectParameters(EffectKind::Compressor);
+    REQUIRE(parameters.size() == 16);
+    CHECK(ghostnote::core::nameOf(EffectKind::Compressor) == "compressor");
+    CHECK(parameters[CompP::kThreshold].name == "threshold");
+    CHECK(parameters[CompP::kThreshold].initial == -18.0);
+    CHECK(parameters[CompP::kRatio].unit == ParameterUnit::Ratio);
+    CHECK(parameters[CompP::kAttack].unit == ParameterUnit::Milliseconds);
+    CHECK(parameters[CompP::kCharacter].choices.size() == 4);
+    CHECK(parameters[CompP::kCharacter].choices[3] == "opto");
+    CHECK(parameterIndex(EffectKind::Compressor, "sidechain-hp") == CompP::kSidechainHp);
+    CHECK(parameterIndex(EffectKind::Compressor, "oversample") == CompP::kOversample);
+    CHECK(ghostnote::core::repeatedParameters(EffectKind::Compressor).count == 0);
+
+    // A ratio of infinity is a limiter's, allowed; nothing beyond a number.
+    const auto& ratio = parameters[CompP::kRatio];
+    CHECK(ratio.allows(std::numeric_limits<double>::infinity()));
+    CHECK(ratio.allows(1.0));
+    CHECK_FALSE(ratio.allows(0.5));
+    CHECK_FALSE(ratio.allows(std::numeric_limits<double>::quiet_NaN()));
+    Effect limiter = Effect::of(EffectKind::Compressor);
+    limiter.values[CompP::kRatio] = std::numeric_limits<double>::infinity();
+    CHECK_NOTHROW(checkEffects(std::vector<Effect>{limiter}));
+
+    // Fresh, it compresses; dry, at a ratio of 1 or a range of 0 it changes
+    // nothing, unless a makeup lifts it.
+    CHECK(changesSound(Effect::of(EffectKind::Compressor)));
+    const auto with = [](std::size_t p, double value) {
+        Effect effect = Effect::of(EffectKind::Compressor);
+        effect.values[p] = value;
+        return effect;
+    };
+    CHECK_FALSE(changesSound(with(CompP::kMix, 0.0)));
+    CHECK_FALSE(changesSound(with(CompP::kRatio, 1.0)));
+    CHECK_FALSE(changesSound(with(CompP::kRange, 0.0)));
+    Effect lifted = with(CompP::kRatio, 1.0);
+    lifted.values[CompP::kMakeup] = 2.0;
+    CHECK(changesSound(lifted));
+    lifted.values[CompP::kMix] = 0.0;
+    CHECK_FALSE(changesSound(lifted));
+}
+
+TEST_CASE("mix effects: a compressor's edits are one undo step each",
+          "[core][effects][compressor]") {
+    using CompP = ghostnote::core::CompressorParameter;
+    Document doc(twoTracks());
+    const ChainPlace bass = ChainPlace::ofTrack(1);
+    doc.execute(addEffect(doc.song(), bass, EffectKind::Compressor));
+    doc.execute(setEffectParameter(doc.song(), bass, 0, CompP::kRatio,
+                                   std::numeric_limits<double>::infinity()));
+    doc.execute(setEffectParameter(doc.song(), bass, 0, CompP::kCharacter, 2.0));
+    CHECK(std::isinf(doc.song().track(1).effects()[0].values[CompP::kRatio]));
+    CHECK(doc.undoName() == "Change effect");
+    doc.undo();
+    doc.undo();
+    CHECK(doc.song().track(1).effects()[0].values[CompP::kRatio] == 4.0);
+    CHECK_THROWS_AS(setEffectParameter(doc.song(), bass, 0, CompP::kLookahead, 11.0),
+                    std::invalid_argument);
+}

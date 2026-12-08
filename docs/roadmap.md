@@ -1462,17 +1462,19 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [ ] Then: proportional Q, a band on the left, right, mid or side, dynamic
         bands, the other tracks' spectra to see where they clash
 - [ ] The compressor, working as Pro-C does
-  - [ ] Threshold, ratio up to infinity, attack, release, knee, range, mix and
+  - [x] Threshold, ratio up to infinity, attack, release, knee, range, mix and
         makeup with auto gain; feedforward, the gain worked out in decibels from
-        a smooth detector (Giannoulis, Massberg and Reiss)
+        a smooth detector (Giannoulis, Massberg and Reiss) (ADR-0343; from
+        `ghostnote-cli` until the chain's interface)
   - [ ] The input, output and gain reduction scrolling under the controls; the
         transfer curve with the live level on it; one scale for both and the
         meters
   - [ ] A release that follows the music; a side-chain high-pass, heard on
-        demand; stereo link
-  - [ ] Three or four characters of Ghostnote's own (clean, glue, punch, opto),
-        each changing the curve it draws, none sounding like another
-  - [ ] Hold, a short lookahead and 2x oversampling, off until asked
+        demand; stereo link (all but the side chain heard on demand: ADR-0343)
+  - [x] Three or four characters of Ghostnote's own (clean, glue, punch, opto),
+        each changing the curve it draws, none sounding like another (ADR-0343)
+  - [x] Hold, a short lookahead and 2x oversampling, off until asked, their
+        latency reported (ADR-0343)
   - [ ] A character from the saturation's core, before or after the
         compression, its drive linked in reverse to the threshold so that one
         move trades compression for saturation

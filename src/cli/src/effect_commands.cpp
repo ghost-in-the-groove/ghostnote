@@ -10,6 +10,7 @@
 #include <CLI/CLI.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <format>
 #include <iostream>
@@ -36,10 +37,12 @@ std::string valueText(const EffectParameter& parameter, double value) {
     case ParameterUnit::Choice:
         return std::string(parameter.choices[static_cast<std::size_t>(value)]);
     case ParameterUnit::Quality:
+    case ParameterUnit::Ratio:
         return std::format("{}", value);
     case ParameterUnit::Decibels:
     case ParameterUnit::Percent:
     case ParameterUnit::Hertz:
+    case ParameterUnit::Milliseconds:
         break;
     }
     return std::format("{} {}", value, core::nameOf(parameter.unit));
@@ -57,7 +60,7 @@ std::string rangeText(const EffectParameter& parameter) {
         }
         return text;
     }
-    if (parameter.unit == ParameterUnit::Quality) {
+    if (parameter.unit == ParameterUnit::Quality || parameter.unit == ParameterUnit::Ratio) {
         return std::format("{} to {}", parameter.min, parameter.max);
     }
     return std::format("{} to {} {}", parameter.min, parameter.max, core::nameOf(parameter.unit));
@@ -75,6 +78,8 @@ std::string rangeAndDefault(const EffectParameter& parameter) {
     case ParameterUnit::Percent:
     case ParameterUnit::Hertz:
     case ParameterUnit::Quality:
+    case ParameterUnit::Milliseconds:
+    case ParameterUnit::Ratio:
         break;
     }
     return std::format("{}, {}", rangeText(parameter), parameter.initial);
@@ -98,12 +103,21 @@ bool repeatedAt(const core::RepeatedParameters& repeated, std::size_t p) {
            p < repeated.first + (repeated.size * repeated.count);
 }
 
+// A number as JSON, a ratio of infinity as "inf" (ADR-0343).
+void writeNumber(JsonWriter& out, std::string_view name, double value) {
+    if (std::isinf(value)) {
+        out.field(name, "inf");
+    } else {
+        out.field(name, value);
+    }
+}
+
 void writeParameter(JsonWriter& out, const EffectParameter& parameter, std::string_view name) {
     out.beginObject()
         .field("name", name)
         .field("unit", core::nameOf(parameter.unit))
-        .field("min", parameter.min)
-        .field("max", parameter.max);
+        .field("min", parameter.min);
+    writeNumber(out, "max", parameter.max);
     if (parameter.unit == ParameterUnit::Choice) {
         out.field("default", parameter.choices[static_cast<std::size_t>(parameter.initial)])
             .key("choices")
@@ -242,7 +256,7 @@ void writeValue(JsonWriter& out, const EffectParameter& parameter, std::string_v
     if (parameter.unit == ParameterUnit::Choice) {
         out.field(name, parameter.choices[static_cast<std::size_t>(value)]);
     } else {
-        out.field(name, value);
+        writeNumber(out, name, value);
     }
 }
 

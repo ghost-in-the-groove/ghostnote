@@ -112,7 +112,8 @@ Song band() {
 
 // band() through mixing effects (ADR-0340): a chain on each track, sends to
 // both buses, a chain on each bus and on the master; equalisers among them
-// (ADR-0341), whose filters ring on past the sound.
+// (ADR-0341), whose filters ring on past the sound, and compressors
+// (ADR-0343), oversampled, looking ahead, in each character.
 Song bandWithEffects() {
     using ghostnote::core::EqBand;
     using ghostnote::core::EqShape;
@@ -132,22 +133,41 @@ Song bandWithEffects() {
         effect.values[P::kPhase] = phase ? 1.0 : 0.0;
         return effect;
     };
+    using CompP = ghostnote::core::CompressorParameter;
+    const auto compressor = [](double character, double lookahead, bool oversample) {
+        Effect effect = Effect::of(EffectKind::Compressor);
+        effect.values[CompP::kThreshold] = -30.0;
+        effect.values[CompP::kRatio] = 6.0;
+        effect.values[CompP::kAttack] = 2.0;
+        effect.values[CompP::kRelease] = 80.0;
+        effect.values[CompP::kAutoRelease] = 40.0;
+        effect.values[CompP::kHold] = 4.0;
+        effect.values[CompP::kSidechainHp] = 100.0;
+        effect.values[CompP::kAutoMakeup] = 1.0;
+        effect.values[CompP::kMix] = 80.0;
+        effect.values[CompP::kCharacter] = character;
+        effect.values[CompP::kLookahead] = lookahead;
+        effect.values[CompP::kOversample] = oversample ? 1.0 : 0.0;
+        return effect;
+    };
     Song s = band();
-    s.setEffects(ChainPlace::ofTrack(0), {utility(-2.5, 140.0), utility(1.0, 60.0, true)});
+    s.setEffects(ChainPlace::ofTrack(0),
+                 {utility(-2.5, 140.0), utility(1.0, 60.0, true), compressor(1.0, 1.5, true)});
     s.setEffects(ChainPlace::ofTrack(1),
                  {utility(3.0, 100.0),
                   eq({{.shape = EqShape::LowCut, .frequency = 60.0, .slope = EqSlope::TwentyFour},
                       {.shape = EqShape::Bell, .frequency = 400.0, .gain = 6.0, .q = 4.0},
                       {.shape = EqShape::HighShelf, .frequency = 6000.0, .gain = -4.0}})});
-    s.setEffects(ChainPlace::ofTrack(2), {utility(-1.0, 180.0)});
+    s.setEffects(ChainPlace::ofTrack(2), {utility(-1.0, 180.0), compressor(2.0, 0.0, false)});
     s.track(0).setSends({.reverb = 0.6, .delay = 0.3});
     s.track(2).setSends({.reverb = 0.4});
-    s.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-4.0, 0.0)});
+    s.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-4.0, 0.0), compressor(3.0, 0.0, false)});
     s.setEffects(ChainPlace::ofBus(Bus::Delay), {utility(-6.0, 200.0, true)});
-    s.setEffects(
-        ChainPlace::ofBus(Bus::Master),
-        {utility(1.5, 120.0), eq({{.shape = EqShape::Notch, .frequency = 1000.0, .q = 2.0},
-                                  {.shape = EqShape::HighCut, .frequency = 12000.0, .q = 1.5}})});
+    s.setEffects(ChainPlace::ofBus(Bus::Master),
+                 {utility(1.5, 120.0),
+                  eq({{.shape = EqShape::Notch, .frequency = 1000.0, .q = 2.0},
+                      {.shape = EqShape::HighCut, .frequency = 12000.0, .q = 1.5}}),
+                  compressor(0.0, 3.0, false)});
     return s;
 }
 

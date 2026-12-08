@@ -145,6 +145,10 @@ base speaks one vocabulary. American terms follow MusicXML.
 | utilidad | utility | `EffectKind::Utility` | The simplest effect: gain, polarity, mono and stereo width (ADR-0340) |
 | ecualizador | equaliser, eq | `EffectKind::Equalizer` | An effect of up to 24 bands and an output gain (ADR-0341) |
 | banda | band | `EqBand` | One filter of an equaliser: a shape (bell, low or high shelf, low or high cut, notch), a frequency, a gain, a Q and, for a cut, a slope of 12 to 48 dB per octave; counted from 0 (ADR-0341) |
+| compresor | compressor | `EffectKind::Compressor` | An effect that turns the sound down by a ratio once it goes over a threshold, softly through its knee, after an attack and until a release; at a ratio of infinity, a limiter (ADR-0343) |
+| reducción de ganancia | gain reduction | `EffectChain::gainReduction()` | How many dB a compressor takes off the sound; the most of its last block, for the meters (ADR-0343) |
+| carácter (del compresor) | character | `CompressorCharacter` | How a compressor works: clean, glue, punch or opto, each its own curve and timing (ADR-0343) |
+| latencia (de un efecto) | latency | `EffectChain::latency()` | The frames by which an effect delays the sound it gives back: a lookahead, an oversampling filter (ADR-0343) |
 | cadena de efectos | chain | `Song::effects(ChainPlace)`, `EffectChain` | The effects a track's sound goes through before its fader, or a bus's or the master's, in order; at most 16 (ADR-0340) |
 | bus (de envío) | bus | `Bus::Reverb`, `Bus::Delay` | Where every track sends part of itself, after its fader and pan, to go through one chain and come back into the mix at unity (ADR-0340) |
 | envío | send | `TrackSends` | How much of a track goes to the reverb or delay bus, 0 to 1; the gain is the level squared (ADR-0340) |

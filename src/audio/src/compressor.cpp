@@ -85,7 +85,7 @@ constexpr std::array<Character, 4> kCharacters{{
 }};
 static_assert(kCharacters.size() == core::EnumNames<CompressorCharacter>::kNames.size());
 
-// The static curve (Giannoulis, Massberg and Reiss, 2012, eq. 4): what it
+// The static curve (Giannoulis, Massberg and Reiss, 2012, the soft knee): what it
 // takes off a level of x dB, at most its range.
 struct Curve {
     double threshold = 0.0;

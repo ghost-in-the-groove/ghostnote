@@ -177,6 +177,14 @@ Four targets with different rules:
   moves; only the bands whose values moved are designed again, a band that
   changes nothing runs nothing, and the state is flushed on a grid of 64
   frames counted from its reset, the same however blocks split the frames;
+  and the compressor (ADR-0343, `src/compressor.cpp`): feedforward, the
+  static curve with its knee worked out in dB and smoothed by a branching
+  peak detector (or decoupled, or on the power, by its character), a slow
+  stage for a release that follows the music, link, a side-chain high-pass,
+  hold, a lookahead delay line and 2x oversampling through a half-band filter
+  of 63 taps; `EffectChain::latency()` sums the frames effects delay the sound
+  by, and `EffectChain::gainReduction()` reads, from any thread, the most a
+  compressor took off in its last block (an atomic the audio thread stores);
 - the tracks both play (`src/track_engine.hpp`, ADR-0287):
   `detail::makeTracks()` makes a song's tracks once for `OfflineRenderer` and
   `Player`: each track with something to play, then the metronome's, with its

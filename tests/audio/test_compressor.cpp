@@ -56,7 +56,7 @@ double fromDb(double db) {
 }
 
 // What the static curve takes off a level `x` dB, threshold `t`, ratio `r`
-// and knee `w` (Giannoulis, Massberg and Reiss, 2012, eq. 4), at most
+// and knee `w` (Giannoulis, Massberg and Reiss, 2012, the soft knee), at most
 // `range`.
 double analyticReduction(double x, double t, double r, double w, double range = 60.0) {
     const double slope = 1.0 / r; // 0 at a ratio of infinity

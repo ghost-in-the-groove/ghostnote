@@ -39,6 +39,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <initializer_list>
 #include <iterator>
 #include <memory>
 #include <mutex>
@@ -463,6 +464,119 @@ TEST_CASE("equaliser benchmarks", "[benchmark][audio][player][effects][eq]") {
         return block[0];
     };
     BENCHMARK("render 10 s of the large song, an eq of 6 bands on each track, on every core") {
+        return tenSeconds(song);
+    };
+}
+
+namespace {
+
+// A compressor (ADR-0343) at its defaults but for `values`.
+ghostnote::core::Effect
+benchCompressor(std::initializer_list<std::pair<std::size_t, double>> values) {
+    ghostnote::core::Effect effect =
+        ghostnote::core::Effect::of(ghostnote::core::EffectKind::Compressor);
+    for (const auto& [p, value] : values) {
+        effect.values[p] = value;
+    }
+    return effect;
+}
+
+// 1 s of `chain` over stereo noise at about -10 dBFS in 512-frame blocks, so
+// that it compresses all the time.
+float noisySecond(ghostnote::audio::EffectChain& chain, std::vector<float>& left,
+                  std::vector<float>& right, std::uint32_t& state) {
+    for (int b = 0; b < 94; ++b) {
+        for (std::size_t i = 0; i < left.size(); ++i) {
+            state = (state * 1664525U) + 1013904223U;
+            left[i] = static_cast<float>(static_cast<double>(state >> 8) / 8388608.0 - 1.0) * 0.5f;
+            right[i] = left[i] * -0.8f;
+        }
+        chain.process(left, right);
+    }
+    return left[0];
+}
+
+} // namespace
+
+TEST_CASE("compressor benchmarks", "[benchmark][audio][player][effects][compressor]") {
+    using CompP = ghostnote::core::CompressorParameter;
+    std::vector<float> left(512);
+    std::vector<float> right(512);
+    std::uint32_t state = 1;
+    const auto oneSecond = [&](const ghostnote::core::Effect& effect) {
+        const std::vector<ghostnote::core::Effect> effects{effect};
+        return ghostnote::audio::EffectChain(effects, 48000.0);
+    };
+    ghostnote::audio::EffectChain clean = oneSecond(benchCompressor({}));
+    BENCHMARK("1 s of a compressor over stereo noise, compressing throughout (512-frame blocks)") {
+        return noisySecond(clean, left, right, state);
+    };
+    ghostnote::audio::EffectChain glue =
+        oneSecond(benchCompressor({{CompP::kCharacter, 1.0}, {CompP::kSidechainHp, 90.0}}));
+    BENCHMARK("1 s of a glue compressor, its side chain high-passed, over stereo noise") {
+        return noisySecond(glue, left, right, state);
+    };
+    ghostnote::audio::EffectChain apart =
+        oneSecond(benchCompressor({{CompP::kLink, 50.0}, {CompP::kAutoRelease, 100.0}}));
+    BENCHMARK("1 s of a compressor, its sides half linked, its release following, over noise") {
+        return noisySecond(apart, left, right, state);
+    };
+    ghostnote::audio::EffectChain ahead =
+        oneSecond(benchCompressor({{CompP::kLookahead, 5.0}, {CompP::kOversample, 1.0}}));
+    BENCHMARK("1 s of a compressor looking ahead 5 ms, oversampled 2x, over stereo noise") {
+        return noisySecond(ahead, left, right, state);
+    };
+    ghostnote::audio::EffectChain quiet = oneSecond(benchCompressor({}));
+    BENCHMARK("1 s of a compressor over stereo frames below its threshold") {
+        for (int b = 0; b < 94; ++b) {
+            for (std::size_t i = 0; i < left.size(); ++i) {
+                left[i] = 0.01f;
+                right[i] = -0.01f;
+            }
+            quiet.process(left, right);
+        }
+        return left[0];
+    };
+
+    // The large song with a compressor on each of its 20 tracks, each sent
+    // to both buses, and a compressor on each bus and the master: against
+    // "1 s of the large song playing, a utility on each of its 20 tracks..."
+    // above.
+    const ghostnote::core::Song plain = ghostnote::bench::largeSong();
+    ghostnote::core::Song song = withEffects(plain, -3.0, 120.0);
+    const auto addTo = [&](ghostnote::core::ChainPlace place, const ghostnote::core::Effect& e) {
+        std::vector<ghostnote::core::Effect> chain = song.effects(place);
+        chain.push_back(e);
+        song.setEffects(place, std::move(chain));
+    };
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        addTo(ghostnote::core::ChainPlace::ofTrack(t),
+              benchCompressor(
+                  {{CompP::kThreshold, -30.0}, {CompP::kCharacter, static_cast<double>(t % 4)}}));
+    }
+    using ghostnote::core::Bus;
+    addTo(ghostnote::core::ChainPlace::ofBus(Bus::Reverb),
+          benchCompressor({{CompP::kCharacter, 3.0}}));
+    addTo(ghostnote::core::ChainPlace::ofBus(Bus::Delay),
+          benchCompressor({{CompP::kCharacter, 2.0}}));
+    addTo(ghostnote::core::ChainPlace::ofBus(Bus::Master),
+          benchCompressor({{CompP::kCharacter, 1.0}}));
+    const ghostnote::audio::Sequence sequence(song);
+    const auto heard = playingPlayer(song, sequence, ghostnote::audio::builtinBank(), false);
+    BENCHMARK("1 s of the large song playing, a compressor on each of its 20 tracks, its buses and "
+              "its master") {
+        return playSecond(*heard, left, right);
+    };
+    const auto tenSeconds = [&](const ghostnote::core::Song& rendered) {
+        ghostnote::audio::OfflineRenderer renderer(rendered, sequence, {.sampleRate = 48000.0});
+        std::vector<float> block(2 * 48000);
+        for (int s = 0; s < 10; ++s) {
+            static_cast<void>(renderer.render(block));
+        }
+        return block[0];
+    };
+    BENCHMARK("render 10 s of the large song, a compressor on each track, bus and the master, on "
+              "every core") {
         return tenSeconds(song);
     };
 }

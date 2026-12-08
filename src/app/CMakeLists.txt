@@ -12,6 +12,8 @@ add_library(ghostnote_app_view STATIC
   src/dynamics_lane.cpp
   src/general_midi.cpp
   src/included_sound.cpp
+  src/instrument_view.cpp
+  src/instrument_view.hpp
   src/key_map.cpp
   src/keyboard_guide.cpp
   src/layout_memories.cpp

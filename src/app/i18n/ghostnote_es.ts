@@ -960,6 +960,22 @@
         <translation>Las %1 visibles</translation>
     </message>
     <message>
+        <source>Written</source>
+        <translation>Escrito</translation>
+    </message>
+    <message>
+        <source>Edit written notes and rhythm</source>
+        <translation>Editar notas y ritmo escritos</translation>
+    </message>
+    <message>
+        <source>Played</source>
+        <translation>Interpretado</translation>
+    </message>
+    <message>
+        <source>Edit played start and length</source>
+        <translation>Editar inicio y duración interpretados</translation>
+    </message>
+    <message>
         <source>Zoom out</source>
         <translation>Alejar</translation>
     </message>
@@ -1044,12 +1060,20 @@
         <translation>Elegir cuerdas y trastes</translation>
     </message>
     <message>
+        <source>Reset played timing to notation</source>
+        <translation>Restablecer tiempo interpretado a la notación</translation>
+    </message>
+    <message>
         <source>Add note here</source>
         <translation>Añadir nota aquí</translation>
     </message>
     <message>
         <source>Paste</source>
         <translation>Pegar</translation>
+    </message>
+    <message>
+        <source>Edit played timing</source>
+        <translation>Editar tiempo interpretado</translation>
     </message>
     <message>
         <source>Gradual</source>
@@ -1700,6 +1724,14 @@
     <message>
         <source>Reset velocities to dynamics</source>
         <translation>Restablecer velocidades a las dinámicas</translation>
+    </message>
+    <message>
+        <source>Edit played timing</source>
+        <translation>Editar tiempo interpretado</translation>
+    </message>
+    <message>
+        <source>Reset played timing to notation</source>
+        <translation>Restablecer tiempo interpretado a la notación</translation>
     </message>
     <message>
         <source>Keys…</source>
@@ -4686,12 +4718,12 @@
         <translation>Extender la selección a la nota anterior o siguiente</translation>
     </message>
     <message>
-        <source>Move selected notes earlier or later</source>
-        <translation>Mover las notas seleccionadas antes o después</translation>
+        <source>Move selected notes earlier or later (nudge played start in Played mode)</source>
+        <translation>Mover las notas seleccionadas antes o después (ajustar inicio interpretado en modo Interpretado)</translation>
     </message>
     <message>
-        <source>Shorten or lengthen selected notes</source>
-        <translation>Acortar o alargar las notas seleccionadas</translation>
+        <source>Shorten or lengthen selected notes (nudge played length in Played mode)</source>
+        <translation>Acortar o alargar las notas seleccionadas (ajustar duración interpretada en modo Interpretado)</translation>
     </message>
     <message>
         <source>Lengthen or shorten selected notes by one written step</source>
@@ -4716,6 +4748,14 @@
     <message>
         <source>Reset velocities of selected notes to dynamics (raise, lower, and scale commands in Edit ▸ Piano roll and Edit ▸ Keys…)</source>
         <translation>Restablecer velocidades de las notas seleccionadas a las dinámicas (órdenes de subir, bajar y escalar en Edición ▸ Piano roll y Edición ▸ Teclas…)</translation>
+    </message>
+    <message>
+        <source>Switch between Written and Played timing editing in the piano roll</source>
+        <translation>Alternar entre edición de tiempo escrito e interpretado en el piano roll</translation>
+    </message>
+    <message>
+        <source>Reset played start and length of selected notes to notation</source>
+        <translation>Restablecer el inicio y duración interpretados de las notas seleccionadas a la notación</translation>
     </message>
     <message>
         <source>Cancel note or velocity-line drag (drag empty space or Shift+drag in the dynamics lane), or clear note selection</source>
@@ -5159,6 +5199,14 @@
     <message>
         <source>Draw velocity line</source>
         <translation>Dibujar línea de velocidad</translation>
+    </message>
+    <message>
+        <source>Change note timing</source>
+        <translation>Cambiar tiempo de nota</translation>
+    </message>
+    <message>
+        <source>Reset played timing to notation</source>
+        <translation>Restablecer tiempo interpretado a la notación</translation>
     </message>
     <message numerus="yes">
         <source>%n strings</source>

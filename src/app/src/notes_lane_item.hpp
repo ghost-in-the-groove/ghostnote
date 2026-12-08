@@ -46,6 +46,7 @@ class NotesLaneView : public QQuickPaintedItem {
     Q_PROPERTY(ghostnote::app::ScoreDocument* document READ document WRITE setDocument NOTIFY
                    documentChanged)
     Q_PROPERTY(bool folded READ folded WRITE setFolded NOTIFY foldedChanged)
+    Q_PROPERTY(bool playedMode READ playedMode WRITE setPlayedMode NOTIFY playedModeChanged)
     Q_PROPERTY(double rowHeight READ rowHeight WRITE setRowHeight NOTIFY rowHeightChanged)
     Q_PROPERTY(double scrollY READ scrollY WRITE setScrollY NOTIFY scrollYChanged)
     Q_PROPERTY(double maxScrollY READ maxScrollY NOTIFY scrollRangeChanged)
@@ -69,6 +70,8 @@ public:
     void setDocument(ScoreDocument* document);
     [[nodiscard]] bool folded() const noexcept { return folded_; }
     void setFolded(bool folded);
+    [[nodiscard]] bool playedMode() const noexcept { return playedMode_; }
+    void setPlayedMode(bool played);
     [[nodiscard]] double rowHeight() const noexcept { return rowHeight_; }
     void setRowHeight(double rowHeight);
     [[nodiscard]] double scrollY() const noexcept { return scrollY_; }
@@ -110,6 +113,7 @@ signals:
     void axisChanged();
     void documentChanged();
     void foldedChanged();
+    void playedModeChanged();
     void rowHeightChanged();
     void scrollYChanged();
     void scrollRangeChanged();
@@ -136,6 +140,7 @@ private:
         bool pressed = false;
         bool moved = false;
         bool selectionUpdatedOnPress = false;
+        bool playedMode = false;
         NoteBarHitZone zone = NoteBarHitZone::Body;
         core::RollNoteRef anchorRef{};
         double anchorOrigX = 0.0;
@@ -146,6 +151,10 @@ private:
         NoteBar anchorBar{};
         std::optional<NotesLanePlace> targetPlace{};
         core::Fraction targetLength{};
+        int targetStartDeltaTicks = 0;
+        int targetAnchorPlayedLength = 0;
+        int targetLengthDeltaTicks = 0;
+        int anchorOrigLengthTicks = 0;
         NotesLaneDrag preview{};
     };
     [[nodiscard]] bool hasSongAndSequence() const noexcept;
@@ -175,6 +184,7 @@ private:
     QPointer<TimeAxis> axis_;
     QPointer<ScoreDocument> document_;
     bool folded_ = false;
+    bool playedMode_ = false;
     double rowHeight_ = 14.0;
     double scrollY_ = 0.0;
     bool pendingCentre_ = true;

@@ -2,6 +2,7 @@
 #include "notes_lane_item.hpp"
 
 #include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/song.hpp>
@@ -39,6 +40,118 @@ std::atomic<int> pitchHeaderPaints{0};
 constexpr double kMinRowHeight = 6.0;
 constexpr double kDefaultFontHeightPad = 2.0;
 constexpr double kDragThresholdPx = 3.0;
+constexpr double kWrittenSnapRadiusPx = 4.0;
+constexpr int kPlayedTickNudge = core::NoteTiming::kTicksPerWhole / 64;
+
+double ticksPerPixelForBar(const audio::Sequence& seq, const core::Song& song,
+                           const TimeWindow& win, const NoteBar& bar) noexcept {
+    const std::span<const audio::PlayedMeasure> played = seq.measures();
+    const double speed = seq.speed();
+    if (played.empty() || !(speed > 0.0) || !(win.pixelsPerSecond > 0.0)) {
+        return 0.0;
+    }
+    const audio::PlayedMeasure* pm = nullptr;
+    const double probeSec = win.seconds(static_cast<double>(bar.writtenX)) / speed;
+    const std::size_t idx = seq.playedMeasureAt(probeSec);
+    if (idx < played.size() && played[idx].measure < song.measureCount()) {
+        pm = &played[idx];
+    }
+    if (pm == nullptr) {
+        for (const audio::PlayedMeasure& cand : played) {
+            if (cand.measure == bar.measure && cand.measure < song.measureCount()) {
+                pm = &cand;
+                break;
+            }
+        }
+    }
+    if (pm == nullptr) {
+        for (const audio::PlayedMeasure& cand : played) {
+            if (cand.measure < song.measureCount()) {
+                pm = &cand;
+                break;
+            }
+        }
+    }
+    if (pm == nullptr) {
+        return 0.0;
+    }
+    const double measureSeconds = (pm->end - pm->start) * speed;
+    const double measurePixels = measureSeconds * win.pixelsPerSecond;
+    if (!(measureSeconds > 0.0) || !(measurePixels > 0.0)) {
+        return 0.0;
+    }
+    const core::Fraction measureLength =
+        song.measureHeader(pm->measure).timeSignature.measureLength();
+    return (measureLength.toDouble() * static_cast<double>(core::NoteTiming::kTicksPerWhole)) /
+           measurePixels;
+}
+
+core::NoteTiming rollNoteTimingAt(const core::Song& song, const core::RollNoteRef& ref) noexcept {
+    if (ref.track >= song.trackCount() || ref.voice >= core::Measure::kMaxVoices) {
+        return {};
+    }
+    const core::Track& tr = song.track(ref.track);
+    if (ref.staff >= tr.staffCount()) {
+        return {};
+    }
+    const core::Staff& st = tr.staff(ref.staff);
+    if (ref.measure >= st.measureCount()) {
+        return {};
+    }
+    const std::size_t srcM = core::repeatSource(song, st, ref.measure);
+    if (srcM >= st.measureCount()) {
+        return {};
+    }
+    const core::Voice& vo = st.measure(srcM).voices[ref.voice];
+    if (ref.beat >= vo.beats.size() || ref.note >= vo.beats[ref.beat].notes.size()) {
+        return {};
+    }
+    std::size_t curM = srcM;
+    std::size_t curB = ref.beat;
+    std::size_t curN = ref.note;
+    const core::Note& startNote = vo.beats[curB].notes[curN];
+    const int midi = startNote.pitch.midiNumber();
+    const bool hasStr = startNote.position.has_value();
+    const int str = hasStr ? startNote.position->string : 0;
+    for (int guard = 0; guard < 1024; ++guard) {
+        const core::Note& cur = st.measure(curM).voices[ref.voice].beats[curB].notes[curN];
+        if (!cur.effects.tiedFromPrevious) {
+            return cur.effects.timing;
+        }
+        std::size_t pm = curM;
+        std::size_t pb = 0;
+        if (curB > 0) {
+            pb = curB - 1;
+        } else if (pm > 0) {
+            const core::Voice& prevVoice = st.measure(pm - 1).voices[ref.voice];
+            if (prevVoice.isEmpty() ||
+                prevVoice.length() != song.measureHeader(pm - 1).timeSignature.measureLength()) {
+                return {};
+            }
+            --pm;
+            pb = prevVoice.beats.size() - 1;
+        } else {
+            return {};
+        }
+        const core::Beat& prevBeat = st.measure(pm).voices[ref.voice].beats[pb];
+        std::optional<std::size_t> matched;
+        for (std::size_t ni = 0; ni < prevBeat.notes.size(); ++ni) {
+            const core::Note& cand = prevBeat.notes[ni];
+            if (cand.pitch.midiNumber() == midi &&
+                (!hasStr || !cand.position || cand.position->string == str)) {
+                matched = ni;
+                break;
+            }
+        }
+        if (!matched) {
+            return {};
+        }
+        curM = pm;
+        curB = pb;
+        curN = *matched;
+    }
+    return {};
+}
 
 core::Fraction writtenOffsetOfBar(const core::Song& song, const NoteBar& bar) noexcept {
     if (bar.track >= song.trackCount() || bar.voice >= core::Measure::kMaxVoices) {
@@ -260,6 +373,19 @@ void NotesLaneView::setFolded(bool folded) {
     pendingCentre_ = true;
     invalidateRows();
     emit foldedChanged();
+}
+
+void NotesLaneView::setPlayedMode(bool played) {
+    if (played == playedMode_) {
+        return;
+    }
+    playedMode_ = played;
+    cancelDrag();
+    if (isVisible()) {
+        update();
+    }
+    updateHover();
+    emit playedModeChanged();
 }
 
 void NotesLaneView::setRowHeight(double rowHeight) {
@@ -684,14 +810,61 @@ void NotesLaneView::updateDragPreview(const QPointF& pos) {
     const auto track = static_cast<std::size_t>(currentTrack());
     const std::size_t staff = document_->caret().staff;
 
-    drag_.preview.kind = drag_.zone == NoteBarHitZone::RightEdge ? NotesLaneDragKind::Resize
-                                                                 : NotesLaneDragKind::Move;
     drag_.preview.anchor = drag_.anchorRef;
     std::vector<core::RollNoteRef> targets = document_->rollSelection();
     if (targets.empty() || std::ranges::find(targets, drag_.anchorRef) == targets.end()) {
         targets = {drag_.anchorRef};
     }
     drag_.preview.targets = std::move(targets);
+
+    if (drag_.playedMode) {
+        const double tpp = ticksPerPixelForBar(seq, song, win, drag_.anchorBar);
+        if (!(tpp > 0.0)) {
+            return;
+        }
+        if (drag_.zone == NoteBarHitZone::Body) {
+            drag_.preview.kind = NotesLaneDragKind::PlayedStart;
+            const double desiredLeftX = pos.x() - drag_.grabOffsetX;
+            const double writtenX = static_cast<double>(drag_.anchorBar.writtenX);
+            const int origOffset = static_cast<int>(drag_.anchorBar.timingOverride.startOffset);
+            int targetStartOffset = 0;
+            double previewX = writtenX;
+            if (std::abs(desiredLeftX - writtenX) <= kWrittenSnapRadiusPx) {
+                targetStartOffset = 0;
+                previewX = writtenX;
+            } else {
+                const double rawDeltaPx = desiredLeftX - drag_.anchorOrigX;
+                const int deltaTicks = static_cast<int>(std::lround(rawDeltaPx * tpp));
+                targetStartOffset =
+                    std::clamp(origOffset + deltaTicks, -core::NoteTiming::kMaxStartOffset,
+                               core::NoteTiming::kMaxStartOffset);
+                const int clampedDeltaTicks = targetStartOffset - origOffset;
+                previewX = drag_.anchorOrigX + static_cast<double>(clampedDeltaTicks) / tpp;
+            }
+            drag_.targetStartDeltaTicks = targetStartOffset - origOffset;
+            drag_.preview.x = previewX;
+            drag_.preview.deltaX = previewX - drag_.anchorOrigX;
+            drag_.preview.row = drag_.anchorOrigRow;
+            drag_.preview.deltaRow = 0;
+        } else {
+            drag_.preview.kind = NotesLaneDragKind::PlayedLength;
+            const double desiredWidth =
+                std::max(1.0, drag_.anchorOrigWidth + (pos.x() - drag_.pressPos.x()));
+            const int targetLenTicks = std::clamp(static_cast<int>(std::lround(desiredWidth * tpp)),
+                                                  1, core::NoteTiming::kMaxLength);
+            drag_.targetAnchorPlayedLength = targetLenTicks;
+            drag_.targetLengthDeltaTicks = targetLenTicks - drag_.anchorOrigLengthTicks;
+            const double previewW = std::max(static_cast<double>(kMinNoteBarWidth),
+                                             static_cast<double>(targetLenTicks) / tpp);
+            drag_.preview.width = previewW;
+            drag_.preview.deltaWidth = previewW - drag_.anchorOrigWidth;
+        }
+        invalidateGeometry();
+        return;
+    }
+
+    drag_.preview.kind = drag_.zone == NoteBarHitZone::RightEdge ? NotesLaneDragKind::Resize
+                                                                 : NotesLaneDragKind::Move;
 
     if (drag_.zone == NoteBarHitZone::Body) {
         const double desiredLeftX = pos.x() - drag_.grabOffsetX;
@@ -872,6 +1045,31 @@ void NotesLaneView::moveSelectionByGrid(int steps) {
     if (!hasSongAndSequence() || steps == 0) {
         return;
     }
+    if (playedMode_) {
+        std::vector<core::RollNoteRef> targets = document_->rollSelection();
+        if (targets.empty()) {
+            if (const std::optional<core::RollNoteRef> focused = document_->resolveRollFocusRef()) {
+                targets.push_back(*focused);
+            }
+        }
+        if (targets.empty()) {
+            return;
+        }
+        const core::Song& song = *document_->song();
+        const int deltaTicks = steps * kPlayedTickNudge;
+        std::vector<std::pair<core::RollNoteRef, core::NoteTiming>> updates;
+        updates.reserve(targets.size());
+        for (const core::RollNoteRef& ref : targets) {
+            core::NoteTiming timing = rollNoteTimingAt(song, ref);
+            const int nextOffset =
+                std::clamp(static_cast<int>(timing.startOffset) + deltaTicks,
+                           -core::NoteTiming::kMaxStartOffset, core::NoteTiming::kMaxStartOffset);
+            timing.startOffset = static_cast<std::int16_t>(nextOffset);
+            updates.emplace_back(ref, timing);
+        }
+        document_->applyRollTimings(updates, QStringLiteral("Change note timing"));
+        return;
+    }
     const core::Fraction step = currentGridStep();
     document_->moveRollSelectionTime(steps, static_cast<int>(step.numerator()),
                                      static_cast<int>(step.denominator()));
@@ -879,6 +1077,31 @@ void NotesLaneView::moveSelectionByGrid(int steps) {
 
 void NotesLaneView::resizeSelectionByGrid(int steps) {
     if (!hasSongAndSequence() || steps == 0) {
+        return;
+    }
+    if (playedMode_) {
+        std::vector<core::RollNoteRef> targets = document_->rollSelection();
+        if (targets.empty()) {
+            if (const std::optional<core::RollNoteRef> focused = document_->resolveRollFocusRef()) {
+                targets.push_back(*focused);
+            }
+        }
+        if (targets.empty()) {
+            return;
+        }
+        const core::Song& song = *document_->song();
+        const std::vector<int> origLengths = document_->effectivePlayedLengthTicks(targets);
+        const int deltaTicks = steps * kPlayedTickNudge;
+        std::vector<std::pair<core::RollNoteRef, core::NoteTiming>> updates;
+        updates.reserve(targets.size());
+        for (std::size_t i = 0; i < targets.size(); ++i) {
+            core::NoteTiming timing = rollNoteTimingAt(song, targets[i]);
+            const int nextLen =
+                std::clamp(origLengths[i] + deltaTicks, 1, core::NoteTiming::kMaxLength);
+            timing.playedLength = static_cast<std::uint16_t>(nextLen);
+            updates.emplace_back(targets[i], timing);
+        }
+        document_->applyRollTimings(updates, QStringLiteral("Change note timing"));
         return;
     }
     const core::Fraction step = currentGridStep();
@@ -1012,10 +1235,26 @@ void NotesLaneView::mousePressEvent(QMouseEvent* event) {
         selectionUpdated = true;
     }
 
+    int origLenTicks = 0;
+    if (playedMode_ && hit->second == NoteBarHitZone::RightEdge) {
+        if (bar.timingOverride.hasPlayedLength()) {
+            origLenTicks = static_cast<int>(bar.timingOverride.playedLength);
+        } else {
+            const double tpp =
+                ticksPerPixelForBar(*axis_->sequence(), *document_->song(), timeWindow(), bar);
+            origLenTicks =
+                tpp > 0.0 ? std::clamp(
+                                static_cast<int>(std::lround(static_cast<double>(bar.width) * tpp)),
+                                1, core::NoteTiming::kMaxLength)
+                          : 480;
+        }
+    }
+
     drag_ = DragState{
         .pressed = true,
         .moved = false,
         .selectionUpdatedOnPress = selectionUpdated,
+        .playedMode = playedMode_,
         .zone = hit->second,
         .anchorRef = ref,
         .anchorOrigX = static_cast<double>(bar.x),
@@ -1024,6 +1263,7 @@ void NotesLaneView::mousePressEvent(QMouseEvent* event) {
         .grabOffsetX = event->position().x() - static_cast<double>(bar.x),
         .pressPos = event->position(),
         .anchorBar = bar,
+        .anchorOrigLengthTicks = origLenTicks,
     };
     setKeepMouseGrab(true);
     event->accept();
@@ -1055,12 +1295,16 @@ void NotesLaneView::mouseReleaseEvent(QMouseEvent* event) {
     }
     setKeepMouseGrab(false);
     const bool didDrag = drag_.moved;
+    const bool dragPlayedMode = drag_.playedMode;
     const bool selectionUpdated = drag_.selectionUpdatedOnPress;
     const NoteBarHitZone zone = drag_.zone;
     const core::RollNoteRef anchorRef = drag_.anchorRef;
     const NoteBar anchorBar = drag_.anchorBar;
     const std::optional<NotesLanePlace> targetPlace = drag_.targetPlace;
     const core::Fraction targetLength = drag_.targetLength;
+    const int startDeltaTicks = drag_.targetStartDeltaTicks;
+    const int targetAnchorPlayedLength = drag_.targetAnchorPlayedLength;
+    const int lengthDeltaTicks = drag_.targetLengthDeltaTicks;
     drag_ = DragState{};
     invalidateGeometry();
 
@@ -1072,6 +1316,43 @@ void NotesLaneView::mouseReleaseEvent(QMouseEvent* event) {
                     static_cast<int>(anchorBar.sourceMeasure), static_cast<int>(anchorBar.voice),
                     static_cast<int>(anchorBar.beat), static_cast<int>(anchorBar.noteIndex), false,
                     false);
+            }
+        } else if (dragPlayedMode) {
+            const core::Song* songPtr = document_->song().get();
+            if (songPtr != nullptr) {
+                std::vector<core::RollNoteRef> targets = document_->rollSelection();
+                if (targets.empty() || std::ranges::find(targets, anchorRef) == targets.end()) {
+                    targets = {anchorRef};
+                }
+                if (zone == NoteBarHitZone::Body && startDeltaTicks != 0) {
+                    std::vector<std::pair<core::RollNoteRef, core::NoteTiming>> updates;
+                    updates.reserve(targets.size());
+                    for (const core::RollNoteRef& ref : targets) {
+                        core::NoteTiming timing = rollNoteTimingAt(*songPtr, ref);
+                        const int nextOffset = std::clamp(
+                            static_cast<int>(timing.startOffset) + startDeltaTicks,
+                            -core::NoteTiming::kMaxStartOffset, core::NoteTiming::kMaxStartOffset);
+                        timing.startOffset = static_cast<std::int16_t>(nextOffset);
+                        updates.emplace_back(ref, timing);
+                    }
+                    document_->applyRollTimings(updates, QStringLiteral("Change note timing"));
+                } else if (zone == NoteBarHitZone::RightEdge && lengthDeltaTicks != 0 &&
+                           targetAnchorPlayedLength > 0) {
+                    const std::vector<int> origLengths =
+                        document_->effectivePlayedLengthTicks(targets);
+                    std::vector<std::pair<core::RollNoteRef, core::NoteTiming>> updates;
+                    updates.reserve(targets.size());
+                    for (std::size_t i = 0; i < targets.size(); ++i) {
+                        core::NoteTiming timing = rollNoteTimingAt(*songPtr, targets[i]);
+                        const int nextLen = (targets[i] == anchorRef)
+                                                ? targetAnchorPlayedLength
+                                                : std::clamp(origLengths[i] + lengthDeltaTicks, 1,
+                                                             core::NoteTiming::kMaxLength);
+                        timing.playedLength = static_cast<std::uint16_t>(nextLen);
+                        updates.emplace_back(targets[i], timing);
+                    }
+                    document_->applyRollTimings(updates, QStringLiteral("Change note timing"));
+                }
             }
         } else if (zone == NoteBarHitZone::Body && targetPlace) {
             document_->moveRollNote(
@@ -1332,44 +1613,11 @@ void NotesLaneView::drawBars(QPainter* painter) const {
         const float fillAlpha = bar.deadNote ? ((hovered || bar.atCaret) ? 0.72f : 0.62f)
                                              : ((hovered || bar.atCaret) ? 0.94f : 0.86f);
 
-        if (bar.writtenWidth > bar.width + 1.5f) {
-            const qreal writtenRight = x + static_cast<qreal>(bar.writtenWidth);
-            if (writtenRight > x + w + 0.5) {
-                QColor ghostFill = fillHue;
-                ghostFill.setAlphaF(0.10f);
-                QColor ghostPen = fillHue;
-                ghostPen.setAlphaF(0.60f);
-                painter->setBrush(ghostFill);
-                painter->setPen(QPen(ghostPen, 1.0, Qt::DashLine));
-                painter->drawRoundedRect(
-                    QRectF(x + w, y + 0.5, writtenRight - (x + w), std::max(2.0, h - 1.0)), radius,
-                    radius);
-            }
-        }
-
-        if (bar.writtenWidth > 0.0f && bar.writtenWidth < bar.width - 1.5f) {
-            const qreal splitX = x + static_cast<qreal>(bar.writtenWidth);
-            painter->save();
-            painter->setClipPath(shape);
-            QColor headFill = fillHue;
-            headFill.setAlphaF(fillAlpha);
-            QColor tailFill = fillHue;
-            tailFill.setAlphaF(0.38f);
-            painter->fillRect(QRectF(x, y, std::max(0.0, splitX - x), h), headFill);
-            painter->fillRect(QRectF(splitX, y, std::max(0.0, (x + w) - splitX), h), tailFill);
-            painter->restore();
-
-            QColor tickCol = fg;
-            tickCol.setAlphaF(0.85f);
-            painter->setPen(QPen(tickCol, 1.5));
-            painter->drawLine(QPointF(splitX, y + 1.0), QPointF(splitX, y + h - 1.0));
-        } else {
-            QColor fill = fillHue;
-            fill.setAlphaF(fillAlpha);
-            painter->setPen(Qt::NoPen);
-            painter->setBrush(fill);
-            painter->drawPath(shape);
-        }
+        QColor fill = fillHue;
+        fill.setAlphaF(fillAlpha);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(fill);
+        painter->drawPath(shape);
 
         if (bar.harmonic || bar.palmMute) {
             painter->save();
@@ -1414,9 +1662,66 @@ void NotesLaneView::drawBars(QPainter* painter) const {
             painter->drawPath(shape);
         }
 
+        const qreal centerY = y + h * 0.5;
+        const bool showWrittenLine =
+            !bar.grace && bar.firstStroke && bar.writtenWidth > 0.0f &&
+            (playedMode_ || bar.hasCustomTiming() ||
+             (!(bar.tremolo || bar.trill) && (std::abs(bar.writtenX - bar.x) > 0.75f ||
+                                              std::abs(bar.writtenWidth - bar.width) > 1.5f)));
+        if (showWrittenLine) {
+            const qreal wx0 = static_cast<qreal>(bar.writtenX);
+            const qreal wx1 = wx0 + static_cast<qreal>(bar.writtenWidth);
+            const qreal tickHalf = std::clamp(h * 0.34, 1.5, 4.0);
+            const qreal barRight = x + w;
+
+            const qreal inStart = std::max(wx0, x);
+            const qreal inEnd = std::min(wx1, barRight);
+            if (inEnd >= inStart) {
+                QColor innerCol = fg;
+                innerCol.setAlphaF(0.55f);
+                painter->setPen(QPen(innerCol, 1.25, Qt::SolidLine, Qt::FlatCap));
+                if (inEnd > inStart) {
+                    painter->drawLine(QPointF(inStart, centerY), QPointF(inEnd, centerY));
+                }
+                if (wx0 >= x - 0.5 && wx0 <= barRight + 0.5) {
+                    painter->drawLine(QPointF(wx0, centerY - tickHalf),
+                                      QPointF(wx0, centerY + tickHalf));
+                }
+                if (wx1 >= x - 0.5 && wx1 <= barRight + 0.5) {
+                    painter->drawLine(QPointF(wx1, centerY - tickHalf),
+                                      QPointF(wx1, centerY + tickHalf));
+                }
+            }
+
+            QColor outerCol = ink_;
+            outerCol.setAlphaF(0.78f);
+            painter->setPen(QPen(outerCol, 1.5, Qt::SolidLine, Qt::FlatCap));
+            if (wx0 < x) {
+                const qreal segEnd = std::min(wx1, x);
+                painter->drawLine(QPointF(wx0, centerY), QPointF(segEnd, centerY));
+                painter->drawLine(QPointF(wx0, centerY - tickHalf),
+                                  QPointF(wx0, centerY + tickHalf));
+            }
+            if (wx1 > barRight) {
+                const qreal segStart = std::max(wx0, barRight);
+                painter->drawLine(QPointF(segStart, centerY), QPointF(wx1, centerY));
+                painter->drawLine(QPointF(wx1, centerY - tickHalf),
+                                  QPointF(wx1, centerY + tickHalf));
+            }
+            if (wx1 <= x || wx0 >= barRight) {
+                if (wx0 >= barRight) {
+                    painter->drawLine(QPointF(wx0, centerY - tickHalf),
+                                      QPointF(wx0, centerY + tickHalf));
+                }
+                if (wx1 <= x) {
+                    painter->drawLine(QPointF(wx1, centerY - tickHalf),
+                                      QPointF(wx1, centerY + tickHalf));
+                }
+            }
+        }
+
         qreal leftPad = 2.5;
         const qreal markSize = std::clamp(h - 4.0, 4.0, 8.0);
-        const qreal centerY = y + h * 0.5;
 
         if (bar.harmonic && w >= leftPad + markSize + 1.5) {
             const qreal cx = x + leftPad + markSize * 0.5;
@@ -1493,6 +1798,33 @@ void NotesLaneView::drawBars(QPainter* painter) const {
                 tickCol.setAlphaF(0.42f);
                 painter->setPen(QPen(tickCol, 1.1, Qt::SolidLine, Qt::RoundCap));
                 painter->drawLine(QPointF(cx - dx, centerY + dy), QPointF(cx + dx, centerY - dy));
+            }
+        }
+
+        if (bar.hasCustomTiming() && bar.firstStroke) {
+            const qreal maxR =
+                bar.timingOverride.hasStartOffset() && bar.timingOverride.hasPlayedLength()
+                    ? w * 0.35
+                    : w * 0.45;
+            const qreal markerR = std::clamp(std::min(h * 0.28, maxR), 1.75, 3.5);
+            QPen markerPen(surface_, 1.0);
+            markerPen.setJoinStyle(Qt::MiterJoin);
+            painter->setPen(markerPen);
+            painter->setBrush(accent_);
+            const auto drawTimingMarker = [&](qreal cx) {
+                const QPolygonF diamond({
+                    QPointF(cx, centerY - markerR),
+                    QPointF(cx + markerR, centerY),
+                    QPointF(cx, centerY + markerR),
+                    QPointF(cx - markerR, centerY),
+                });
+                painter->drawPolygon(diamond);
+            };
+            if (bar.timingOverride.hasStartOffset()) {
+                drawTimingMarker(x);
+            }
+            if (bar.timingOverride.hasPlayedLength()) {
+                drawTimingMarker(x + w);
             }
         }
     }

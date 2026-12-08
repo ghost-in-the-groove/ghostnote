@@ -933,6 +933,10 @@
 <context>
     <name>LowerPanel</name>
     <message>
+        <source>%1 %</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
         <source>Height of the lower panel</source>
         <translation>Altura del panel inferior</translation>
     </message>
@@ -976,6 +980,30 @@
         <translation>Editar inicio y duración interpretados</translation>
     </message>
     <message>
+        <source>Quantize</source>
+        <translation>Cuantizar</translation>
+    </message>
+    <message>
+        <source>Quantize played starts</source>
+        <translation>Cuantizar inicios interpretados</translation>
+    </message>
+    <message>
+        <source>Quantize options</source>
+        <translation>Opciones de cuantización</translation>
+    </message>
+    <message>
+        <source>Humanize</source>
+        <translation>Humanizar</translation>
+    </message>
+    <message>
+        <source>Humanize notes</source>
+        <translation>Humanizar notas</translation>
+    </message>
+    <message>
+        <source>Humanize options</source>
+        <translation>Opciones de humanización</translation>
+    </message>
+    <message>
         <source>Zoom out</source>
         <translation>Alejar</translation>
     </message>
@@ -1010,6 +1038,46 @@
     <message>
         <source>Close</source>
         <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Grid</source>
+        <translation>Cuadrícula</translation>
+    </message>
+    <message>
+        <source>1/4</source>
+        <translation>1/4</translation>
+    </message>
+    <message>
+        <source>1/8</source>
+        <translation>1/8</translation>
+    </message>
+    <message>
+        <source>1/8T</source>
+        <translation>1/8T</translation>
+    </message>
+    <message>
+        <source>1/16</source>
+        <translation>1/16</translation>
+    </message>
+    <message>
+        <source>1/16T</source>
+        <translation>1/16T</translation>
+    </message>
+    <message>
+        <source>1/32</source>
+        <translation>1/32</translation>
+    </message>
+    <message>
+        <source>Strength (%)</source>
+        <translation>Fuerza (%)</translation>
+    </message>
+    <message>
+        <source>Swing (%)</source>
+        <translation>Swing (%)</translation>
+    </message>
+    <message>
+        <source>Amount (%)</source>
+        <translation>Cantidad (%)</translation>
     </message>
     <message>
         <source>Hide the %1 lane</source>
@@ -1732,6 +1800,14 @@
     <message>
         <source>Reset played timing to notation</source>
         <translation>Restablecer tiempo interpretado a la notación</translation>
+    </message>
+    <message>
+        <source>Quantize played starts</source>
+        <translation>Cuantizar inicios interpretados</translation>
+    </message>
+    <message>
+        <source>Humanize notes</source>
+        <translation>Humanizar notas</translation>
     </message>
     <message>
         <source>Keys…</source>
@@ -4758,6 +4834,14 @@
         <translation>Restablecer el inicio y duración interpretados de las notas seleccionadas a la notación</translation>
     </message>
     <message>
+        <source>Quantize played starts of selected notes to the grid</source>
+        <translation>Cuantizar los inicios interpretados de las notas seleccionadas a la cuadrícula</translation>
+    </message>
+    <message>
+        <source>Humanize played starts and velocities of selected notes</source>
+        <translation>Humanizar los inicios interpretados y las velocidades de las notas seleccionadas</translation>
+    </message>
+    <message>
         <source>Cancel note or velocity-line drag (drag empty space or Shift+drag in the dynamics lane), or clear note selection</source>
         <translation>Cancelar el arrastre de nota o línea de velocidad (arrastrar en espacio vacío o Mayús+arrastre en el carril de dinámicas), o limpiar selección de notas</translation>
     </message>
@@ -5207,6 +5291,14 @@
     <message>
         <source>Reset played timing to notation</source>
         <translation>Restablecer tiempo interpretado a la notación</translation>
+    </message>
+    <message>
+        <source>Quantize played starts</source>
+        <translation>Cuantizar inicios interpretados</translation>
+    </message>
+    <message>
+        <source>Humanize notes</source>
+        <translation>Humanizar notas</translation>
     </message>
     <message numerus="yes">
         <source>%n strings</source>

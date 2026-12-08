@@ -6,6 +6,7 @@
 // and never moves by itself otherwise.
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 import Ghostnote.App
 
 Rectangle {
@@ -62,8 +63,18 @@ Rectangle {
     }
 
     onVisibleChanged: {
-        if (visible)
+        if (visible) {
             showCaret();
+        } else {
+            quantizePopup.close();
+            humanizePopup.close();
+        }
+    }
+    onActiveTabChanged: {
+        if (activeTab !== "piano-roll") {
+            quantizePopup.close();
+            humanizePopup.close();
+        }
     }
     Component.onCompleted: focusCaret()
 
@@ -118,6 +129,198 @@ Rectangle {
             font.pixelSize: Theme.fontBody
             font.weight: tabButton.active ? Font.DemiBold : Font.Normal
             color: tabButton.active ? Theme.ink : Theme.inkSoft
+        }
+    }
+
+    component SplitToolButton: Rectangle {
+        id: splitGroup
+
+        required property string actionText
+        required property string actionTip
+        required property string optionsTip
+        property string actionObjectName
+        property string optionsObjectName
+        property bool actionEnabled: true
+        property bool popupOpened: false
+        readonly property alias optionsButton: optionsBtn
+
+        signal triggered
+        signal optionsClicked
+
+        implicitWidth: splitRow.implicitWidth + 4
+        implicitHeight: Theme.toolSmall
+        radius: Theme.radiusSmall
+        color: Theme.hover
+        border.width: 1
+        border.color: Theme.line
+
+        Row {
+            id: splitRow
+
+            anchors.centerIn: parent
+            spacing: 1
+
+            AbstractButton {
+                id: actionBtn
+
+                objectName: splitGroup.actionObjectName
+                text: splitGroup.actionText
+                enabled: splitGroup.actionEnabled
+                implicitWidth: actionLabel.implicitWidth + 12
+                implicitHeight: Theme.toolSmall - 4
+                focusPolicy: Qt.TabFocus
+                hoverEnabled: true
+                opacity: enabled ? 1.0 : 0.38
+                Accessible.role: Accessible.Button
+                Accessible.name: text
+                onClicked: splitGroup.triggered()
+
+                background: Rectangle {
+                    radius: Theme.radiusSmall - 2
+                    color: !actionBtn.enabled ? "transparent"
+                                              : actionBtn.pressed ? Theme.pressed
+                                                                  : actionBtn.hovered ? Theme.hover
+                                                                                      : "transparent"
+                    border.width: actionBtn.visualFocus ? 2 : 0
+                    border.color: Theme.accentInk
+                }
+
+                contentItem: PlainLabel {
+                    id: actionLabel
+
+                    text: actionBtn.text
+                    font.pixelSize: Theme.fontSmall
+                    color: Theme.ink
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+
+                ToolTip.visible: hovered && !splitGroup.popupOpened
+                ToolTip.delay: 600
+                ToolTip.text: splitGroup.actionTip
+            }
+
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 1
+                height: 14
+                color: Theme.line
+            }
+
+            AbstractButton {
+                id: optionsBtn
+
+                objectName: splitGroup.optionsObjectName
+                checked: splitGroup.popupOpened
+                implicitWidth: 20
+                implicitHeight: Theme.toolSmall - 4
+                focusPolicy: Qt.TabFocus
+                hoverEnabled: true
+                Accessible.role: Accessible.Button
+                Accessible.name: splitGroup.optionsTip
+                onClicked: splitGroup.optionsClicked()
+
+                background: Rectangle {
+                    radius: Theme.radiusSmall - 2
+                    color: optionsBtn.pressed
+                           ? Theme.pressed
+                           : optionsBtn.checked ? Theme.accentWash
+                                                : optionsBtn.hovered ? Theme.hover : "transparent"
+                    border.width: optionsBtn.visualFocus ? 2 : (optionsBtn.checked ? 1 : 0)
+                    border.color: optionsBtn.visualFocus ? Theme.accentInk
+                                                         : Qt.alpha(Theme.accentInk, 0.5)
+                }
+
+                contentItem: Item {
+                    implicitWidth: 14
+                    implicitHeight: 14
+
+                    Icon {
+                        anchors.centerIn: parent
+                        width: 14
+                        height: 14
+                        path: Icons.chevronDown
+                        color: optionsBtn.checked ? Theme.accentInk : Theme.inkSoft
+                    }
+                }
+
+                ToolTip.visible: hovered && !splitGroup.popupOpened
+                ToolTip.delay: 600
+                ToolTip.text: splitGroup.optionsTip
+            }
+        }
+    }
+
+    component PercentControl: ColumnLayout {
+        id: pctCtrl
+
+        required property string title
+        required property int percent
+        property string sliderObjectName
+        property string stepperObjectName
+
+        signal edited(int nextPercent)
+
+        Layout.fillWidth: true
+        spacing: 4
+
+        Label {
+            text: pctCtrl.title
+            font.pixelSize: Theme.fontSmall
+            color: Theme.inkSoft
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            Fader {
+                id: slider
+
+                objectName: pctCtrl.sliderObjectName
+                Layout.fillWidth: true
+                from: 0
+                to: 100
+                stepSize: 1
+                tip: pctCtrl.title
+                onMoved: pctCtrl.edited(Math.round(value))
+
+                Binding {
+                    target: slider
+                    property: "value"
+                    value: pctCtrl.percent
+                    when: !slider.pressed
+                    restoreMode: Binding.RestoreNone
+                }
+            }
+
+            Stepper {
+                id: stepper
+
+                objectName: pctCtrl.stepperObjectName
+                implicitWidth: 108
+                from: 0
+                to: 100
+                stepSize: 5
+                Accessible.name: pctCtrl.title
+                textFromValue: (value, locale) => qsTr("%1 %").arg(value)
+                valueFromText: (text, locale) => {
+                    const parsed = parseInt(text.replace("%", "").trim(), 10);
+                    return isNaN(parsed) ? value : Math.max(0, Math.min(100, parsed));
+                }
+                validator: RegularExpressionValidator {
+                    regularExpression: /[0-9]{0,3}\s*%?/
+                }
+                onValueModified: pctCtrl.edited(value)
+
+                Binding {
+                    target: stepper
+                    property: "value"
+                    value: pctCtrl.percent
+                    when: !stepper.activeFocus
+                    restoreMode: Binding.RestoreNone
+                }
+            }
         }
     }
 
@@ -225,7 +428,7 @@ Rectangle {
                 id: trackName
 
                 anchors.verticalCenter: parent.verticalCenter
-                visible: root.activeTab === "piano-roll" && text.length > 0
+                visible: root.activeTab === "piano-roll" && text.length > 0 && root.width >= 920
                 text: {
                     const names = root.document ? root.document.trackNames : [];
                     return root.document && root.document.caretTrack >= 0
@@ -377,6 +580,54 @@ Rectangle {
                                                      KeyMap.labels["roll.togglePlayedMode"] ?? "")
                         }
                     }
+                }
+
+                SplitToolButton {
+                    id: quantizeGroup
+
+                    objectName: "lowerQuantizeGroup"
+                    anchors.verticalCenter: parent.verticalCenter
+                    actionObjectName: "lowerQuantizeButton"
+                    optionsObjectName: "lowerQuantizeOptionsButton"
+                    actionText: qsTr("Quantize")
+                    actionTip: KeyMap.tip(qsTr("Quantize played starts"),
+                                          KeyMap.labels["roll.quantize"] ?? "")
+                    optionsTip: qsTr("Quantize options")
+                    actionEnabled: root.document !== null
+                    popupOpened: quantizePopup.opened
+                    onTriggered: {
+                        if (!root.document)
+                            return;
+                        const den = root.lanes ? root.lanes.quantizeGridDen : 16;
+                        const strength = root.lanes ? root.lanes.quantizeStrength : 1.0;
+                        const swing = root.lanes ? root.lanes.quantizeSwing : 0.0;
+                        root.document.quantizePlayedStarts(1, den, strength, swing);
+                    }
+                    onOptionsClicked: quantizePopup.opened ? quantizePopup.close()
+                                                           : quantizePopup.open()
+                }
+
+                SplitToolButton {
+                    id: humanizeGroup
+
+                    objectName: "lowerHumanizeGroup"
+                    anchors.verticalCenter: parent.verticalCenter
+                    actionObjectName: "lowerHumanizeButton"
+                    optionsObjectName: "lowerHumanizeOptionsButton"
+                    actionText: qsTr("Humanize")
+                    actionTip: KeyMap.tip(qsTr("Humanize notes"),
+                                          KeyMap.labels["roll.humanize"] ?? "")
+                    optionsTip: qsTr("Humanize options")
+                    actionEnabled: root.document !== null
+                    popupOpened: humanizePopup.opened
+                    onTriggered: {
+                        if (!root.document)
+                            return;
+                        root.document.humanizeSelectedNotes(
+                            root.lanes ? root.lanes.humanizeAmount : 0.35);
+                    }
+                    onOptionsClicked: humanizePopup.opened ? humanizePopup.close()
+                                                           : humanizePopup.open()
                 }
 
                 Rectangle {
@@ -543,6 +794,132 @@ Rectangle {
                     text: name
                     chosen: shown
                     onTriggered: root.lanes.show(lane, !shown)
+                }
+            }
+        }
+
+        Sheet {
+            id: quantizePopup
+
+            objectName: "lowerQuantizePopup"
+            parent: quantizeGroup.optionsButton
+            x: quantizeGroup.optionsButton.width - width
+            y: -height - 6
+            margins: 8
+            width: 288
+            focus: true
+            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+
+            contentItem: ColumnLayout {
+                spacing: 10
+
+                Label {
+                    text: qsTr("Quantize options")
+                    font.pixelSize: Theme.fontBody
+                    font.weight: Font.DemiBold
+                    color: Theme.ink
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+
+                    Label {
+                        text: qsTr("Grid")
+                        font.pixelSize: Theme.fontSmall
+                        color: Theme.inkSoft
+                    }
+
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: 3
+                        columnSpacing: 6
+                        rowSpacing: 6
+
+                        Repeater {
+                            model: [
+                                { den: 4, label: qsTr("1/4") },
+                                { den: 8, label: qsTr("1/8") },
+                                { den: 12, label: qsTr("1/8T") },
+                                { den: 16, label: qsTr("1/16") },
+                                { den: 24, label: qsTr("1/16T") },
+                                { den: 32, label: qsTr("1/32") }
+                            ]
+
+                            delegate: Chip {
+                                required property var modelData
+
+                                objectName: "quantizeGrid_" + modelData.den
+                                Layout.fillWidth: true
+                                text: modelData.label
+                                on: root.lanes ? root.lanes.quantizeGridDen === modelData.den
+                                               : modelData.den === 16
+                                Accessible.role: Accessible.RadioButton
+                                Accessible.name: modelData.label
+                                onClicked: {
+                                    if (root.lanes)
+                                        root.lanes.quantizeGridDen = modelData.den;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                PercentControl {
+                    title: qsTr("Strength (%)")
+                    sliderObjectName: "quantizeStrengthSlider"
+                    stepperObjectName: "quantizeStrengthStepper"
+                    percent: root.lanes ? Math.round(root.lanes.quantizeStrength * 100) : 100
+                    onEdited: nextPercent => {
+                        if (root.lanes)
+                            root.lanes.quantizeStrength = nextPercent / 100.0;
+                    }
+                }
+
+                PercentControl {
+                    title: qsTr("Swing (%)")
+                    sliderObjectName: "quantizeSwingSlider"
+                    stepperObjectName: "quantizeSwingStepper"
+                    percent: root.lanes ? Math.round(root.lanes.quantizeSwing * 100) : 0
+                    onEdited: nextPercent => {
+                        if (root.lanes)
+                            root.lanes.quantizeSwing = nextPercent / 100.0;
+                    }
+                }
+            }
+        }
+
+        Sheet {
+            id: humanizePopup
+
+            objectName: "lowerHumanizePopup"
+            parent: humanizeGroup.optionsButton
+            x: humanizeGroup.optionsButton.width - width
+            y: -height - 6
+            margins: 8
+            width: 268
+            focus: true
+            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+
+            contentItem: ColumnLayout {
+                spacing: 10
+
+                Label {
+                    text: qsTr("Humanize options")
+                    font.pixelSize: Theme.fontBody
+                    font.weight: Font.DemiBold
+                    color: Theme.ink
+                }
+
+                PercentControl {
+                    title: qsTr("Amount (%)")
+                    sliderObjectName: "humanizeAmountSlider"
+                    stepperObjectName: "humanizeAmountStepper"
+                    percent: root.lanes ? Math.round(root.lanes.humanizeAmount * 100) : 35
+                    onEdited: nextPercent => {
+                        if (root.lanes)
+                            root.lanes.humanizeAmount = nextPercent / 100.0;
+                    }
                 }
             }
         }
@@ -1140,6 +1517,30 @@ Rectangle {
             onTriggered: {
                 if (root.document)
                     root.document.chooseFrets();
+            }
+        }
+        AppMenuItem {
+            command: "roll.quantize"
+            text: qsTr("Quantize played starts")
+            shown: notesContextMenu.onNote
+            onTriggered: {
+                if (root.document) {
+                    const den = root.lanes ? root.lanes.quantizeGridDen : 16;
+                    const strength = root.lanes ? root.lanes.quantizeStrength : 1.0;
+                    const swing = root.lanes ? root.lanes.quantizeSwing : 0.0;
+                    root.document.quantizePlayedStarts(1, den, strength, swing);
+                }
+            }
+        }
+        AppMenuItem {
+            command: "roll.humanize"
+            text: qsTr("Humanize notes")
+            shown: notesContextMenu.onNote
+            onTriggered: {
+                if (root.document) {
+                    root.document.humanizeSelectedNotes(
+                        root.lanes ? root.lanes.humanizeAmount : 0.35);
+                }
             }
         }
         AppMenuItem {

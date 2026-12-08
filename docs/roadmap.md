@@ -857,9 +857,9 @@ limits.
       panel, remembered from one run to the next
   - [ ] A lane for any parameter of the track's chain and rig (Milestones 8 and
         9) beside volume and pan; a folded lane with points in it marked
-  - [ ] The played starts quantized to the grid in one click, the written notes
+  - [x] The played starts quantized to the grid in one click, the written notes
         untouched; strength and swing behind an arrow that keeps them
-  - [ ] The selection's played starts and velocities made more human, by an
+  - [x] The selection's played starts and velocities made more human, by an
         amount, as one undo step; given back to their notation by the command
         that already does it
   - [x] The selection's velocities scaled, offset or drawn as a line in the

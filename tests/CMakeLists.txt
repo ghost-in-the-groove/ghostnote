@@ -13,7 +13,7 @@ function(ghostnote_add_unit_tests module)
     file(GLOB ARG_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${module}/test_*.cpp")
   endif()
   set(target ghostnote_${module}_tests)
-  add_executable(${target} ${ARG_SOURCES})
+  add_executable(${target} ${ARG_SOURCES} "${PROJECT_SOURCE_DIR}/tests/no_error_dialogs.cpp")
   target_link_libraries(${target} PRIVATE ${ARG_LIBRARIES} Catch2::Catch2WithMain)
   ghostnote_target_warnings(${target})
   catch_discover_tests(${target}
@@ -45,7 +45,8 @@ ghostnote_add_unit_tests(audio
           audio/test_program_changes.cpp audio/test_audio_files.cpp
           audio/test_loudness.cpp audio/test_export_choices.cpp
           audio/test_export_matches_playback.cpp audio/test_realtime_audio.cpp
-          audio/test_track_engine.cpp
+          audio/test_track_engine.cpp audio/test_effect_chain.cpp audio/test_effect_changes.cpp
+          audio/test_equalizer.cpp audio/test_compressor.cpp
   LIBRARIES ghostnote::audio ghostnote::audio_fluid ghostnote::audio_sndfile)
 # The track engine is tested through its own interface (track_engine.hpp).
 target_include_directories(ghostnote_audio_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/audio/src"
@@ -111,7 +112,7 @@ ghostnote_target_warnings(ghostnote_benchmarks)
 
 if(TARGET ghostnote)
   # The app's painting, on the offscreen platform (main.cpp sets it).
-  add_executable(ghostnote_app_tests app/main.cpp app/test_command_search.cpp app/test_score_painter.cpp
+  add_executable(ghostnote_app_tests no_error_dialogs.cpp app/main.cpp app/test_command_search.cpp app/test_score_painter.cpp
     app/test_track_list.cpp
     app/test_when_done.cpp app/test_app_icon.cpp app/test_included_sound.cpp
     app/test_recent_scores.cpp app/test_recovery_store.cpp app/test_job_lane.cpp
@@ -119,7 +120,7 @@ if(TARGET ghostnote)
     app/test_key_names.cpp app/test_key_map.cpp app/test_general_midi.cpp app/test_spread.cpp
     app/test_layout_memories.cpp app/test_lower_panel.cpp app/test_page_bands.cpp
     app/test_start_times.cpp app/test_command_line.cpp app/test_text_readings.cpp
-    app/test_song_states.cpp app/test_themes.cpp app/test_qml_security.cpp
+    app/test_song_states.cpp app/test_output_device_session.cpp app/test_themes.cpp app/test_qml_security.cpp
     "${PROJECT_SOURCE_DIR}/src/app/src/qml_network.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/src/key_names.hpp")
   target_link_libraries(ghostnote_app_tests PRIVATE ghostnote_app_view ghostnote_app_icon ghostnote::io
@@ -145,6 +146,8 @@ if(TARGET ghostnote)
     app/test_accessible_controls.cpp
     "${PROJECT_SOURCE_DIR}/src/app/src/accessible_controls.cpp"
     app/test_score_page.cpp
+    app/test_dynamics_lane.cpp
+    "${PROJECT_SOURCE_DIR}/src/app/src/dynamics_lane_item.cpp"
     app/test_mix_lane.cpp
     "${PROJECT_SOURCE_DIR}/src/app/src/mix_lane_item.cpp"
     app/test_notes_lane.cpp
@@ -184,6 +187,12 @@ if(TARGET ghostnote)
     TEST_PREFIX "app."
     DISCOVERY_MODE PRE_TEST
     DL_PATHS "$<TARGET_FILE_DIR:Qt6::Core>")
+
+  if(WIN32 AND MSVC)
+    add_test(NAME app.windows_heap_manifest
+      COMMAND "${CMAKE_COMMAND}" "-DMT=${CMAKE_MT}" "-DAPP=$<TARGET_FILE:ghostnote>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/app/windows_heap_manifest.cmake")
+  endif()
 
   # The window without a screen: it loads cleanly and, given a file, lays it
   # out, paints its first page and shows it in every view and with all tracks.

@@ -973,6 +973,10 @@
 <context>
     <name>LowerPanel</name>
     <message>
+        <source>%1 %</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
         <source>Height of the lower panel</source>
         <translation>Altura del panel inferior</translation>
     </message>
@@ -998,6 +1002,46 @@
     <message>
         <source>All %1 shown</source>
         <translation>Las %1 visibles</translation>
+    </message>
+    <message>
+        <source>Written</source>
+        <translation>Escrito</translation>
+    </message>
+    <message>
+        <source>Edit written notes and rhythm</source>
+        <translation>Editar notas y ritmo escritos</translation>
+    </message>
+    <message>
+        <source>Played</source>
+        <translation>Interpretado</translation>
+    </message>
+    <message>
+        <source>Edit played start and length</source>
+        <translation>Editar inicio y duración interpretados</translation>
+    </message>
+    <message>
+        <source>Quantize</source>
+        <translation>Cuantizar</translation>
+    </message>
+    <message>
+        <source>Quantize played starts</source>
+        <translation>Cuantizar inicios interpretados</translation>
+    </message>
+    <message>
+        <source>Quantize options</source>
+        <translation>Opciones de cuantización</translation>
+    </message>
+    <message>
+        <source>Humanize</source>
+        <translation>Humanizar</translation>
+    </message>
+    <message>
+        <source>Humanize notes</source>
+        <translation>Humanizar notas</translation>
+    </message>
+    <message>
+        <source>Humanize options</source>
+        <translation>Opciones de humanización</translation>
     </message>
     <message>
         <source>Zoom out</source>
@@ -1036,6 +1080,46 @@
         <translation>Cerrar</translation>
     </message>
     <message>
+        <source>Grid</source>
+        <translation>Cuadrícula</translation>
+    </message>
+    <message>
+        <source>1/4</source>
+        <translation>1/4</translation>
+    </message>
+    <message>
+        <source>1/8</source>
+        <translation>1/8</translation>
+    </message>
+    <message>
+        <source>1/8T</source>
+        <translation>1/8T</translation>
+    </message>
+    <message>
+        <source>1/16</source>
+        <translation>1/16</translation>
+    </message>
+    <message>
+        <source>1/16T</source>
+        <translation>1/16T</translation>
+    </message>
+    <message>
+        <source>1/32</source>
+        <translation>1/32</translation>
+    </message>
+    <message>
+        <source>Strength (%)</source>
+        <translation>Fuerza (%)</translation>
+    </message>
+    <message>
+        <source>Swing (%)</source>
+        <translation>Swing (%)</translation>
+    </message>
+    <message>
+        <source>Amount (%)</source>
+        <translation>Cantidad (%)</translation>
+    </message>
+    <message>
         <source>Hide the %1 lane</source>
         <translation>Ocultar el carril %1</translation>
     </message>
@@ -1056,6 +1140,50 @@
         <translation>No se muestra ningún carril: elige alguno en Carriles.</translation>
     </message>
     <message>
+        <source>Delete note</source>
+        <translation>Eliminar nota</translation>
+    </message>
+    <message>
+        <source>Move to string above</source>
+        <translation>Mover a la cuerda superior</translation>
+    </message>
+    <message>
+        <source>Move to string below</source>
+        <translation>Mover a la cuerda inferior</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Copiar</translation>
+    </message>
+    <message>
+        <source>Transpose up</source>
+        <translation>Transponer hacia arriba</translation>
+    </message>
+    <message>
+        <source>Transpose down</source>
+        <translation>Transponer hacia abajo</translation>
+    </message>
+    <message>
+        <source>Choose strings and frets</source>
+        <translation>Elegir cuerdas y trastes</translation>
+    </message>
+    <message>
+        <source>Reset played timing to notation</source>
+        <translation>Restablecer tiempo interpretado a la notación</translation>
+    </message>
+    <message>
+        <source>Add note here</source>
+        <translation>Añadir nota aquí</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>Pegar</translation>
+    </message>
+    <message>
+        <source>Edit played timing</source>
+        <translation>Editar tiempo interpretado</translation>
+    </message>
+    <message>
         <source>Gradual</source>
         <translation>Gradual</translation>
     </message>
@@ -1066,6 +1194,38 @@
     <message>
         <source>Add point here</source>
         <translation>Añadir punto aquí</translation>
+    </message>
+    <message>
+        <source>Dynamic</source>
+        <translation>Dinámica</translation>
+    </message>
+    <message>
+        <source>Crescendo</source>
+        <translation>Crescendo</translation>
+    </message>
+    <message>
+        <source>Diminuendo</source>
+        <translation>Diminuendo</translation>
+    </message>
+    <message>
+        <source>No hairpin</source>
+        <translation>Sin regulador</translation>
+    </message>
+    <message>
+        <source>Scale velocities</source>
+        <translation>Escalar velocidades</translation>
+    </message>
+    <message>
+        <source>%1%</source>
+        <translation>%1%</translation>
+    </message>
+    <message>
+        <source>Offset velocities</source>
+        <translation>Desplazar velocidades</translation>
+    </message>
+    <message>
+        <source>Reset velocity to dynamics</source>
+        <translation>Restablecer velocidad a las dinámicas</translation>
     </message>
 </context>
 <context>
@@ -1604,6 +1764,102 @@
     <message>
         <source>Volume and pan here…</source>
         <translation>Volumen y panorama aquí…</translation>
+    </message>
+    <message>
+        <source>Previous note</source>
+        <translation>Nota anterior</translation>
+    </message>
+    <message>
+        <source>Next note</source>
+        <translation>Nota siguiente</translation>
+    </message>
+    <message>
+        <source>Higher note</source>
+        <translation>Nota más aguda</translation>
+    </message>
+    <message>
+        <source>Lower note</source>
+        <translation>Nota más grave</translation>
+    </message>
+    <message>
+        <source>Extend selection to previous note</source>
+        <translation>Extender selección a la nota anterior</translation>
+    </message>
+    <message>
+        <source>Extend selection to next note</source>
+        <translation>Extender selección a la nota siguiente</translation>
+    </message>
+    <message>
+        <source>Move earlier</source>
+        <translation>Mover antes</translation>
+    </message>
+    <message>
+        <source>Move later</source>
+        <translation>Mover después</translation>
+    </message>
+    <message>
+        <source>Shorten note</source>
+        <translation>Acortar nota</translation>
+    </message>
+    <message>
+        <source>Lengthen note</source>
+        <translation>Alargar nota</translation>
+    </message>
+    <message>
+        <source>Transpose up</source>
+        <translation>Transponer hacia arriba</translation>
+    </message>
+    <message>
+        <source>Transpose down</source>
+        <translation>Transponer hacia abajo</translation>
+    </message>
+    <message>
+        <source>Move to string above</source>
+        <translation>Mover a la cuerda superior</translation>
+    </message>
+    <message>
+        <source>Move to string below</source>
+        <translation>Mover a la cuerda inferior</translation>
+    </message>
+    <message>
+        <source>Delete note</source>
+        <translation>Eliminar nota</translation>
+    </message>
+    <message>
+        <source>Raise velocities (+10)</source>
+        <translation>Subir velocidades (+10)</translation>
+    </message>
+    <message>
+        <source>Lower velocities (-10)</source>
+        <translation>Bajar velocidades (-10)</translation>
+    </message>
+    <message>
+        <source>Scale velocities up (110%)</source>
+        <translation>Escalar velocidades arriba (110%)</translation>
+    </message>
+    <message>
+        <source>Scale velocities down (90%)</source>
+        <translation>Escalar velocidades abajo (90%)</translation>
+    </message>
+    <message>
+        <source>Reset velocities to dynamics</source>
+        <translation>Restablecer velocidades a las dinámicas</translation>
+    </message>
+    <message>
+        <source>Edit played timing</source>
+        <translation>Editar tiempo interpretado</translation>
+    </message>
+    <message>
+        <source>Reset played timing to notation</source>
+        <translation>Restablecer tiempo interpretado a la notación</translation>
+    </message>
+    <message>
+        <source>Quantize played starts</source>
+        <translation>Cuantizar inicios interpretados</translation>
+    </message>
+    <message>
+        <source>Humanize notes</source>
+        <translation>Humanizar notas</translation>
     </message>
     <message>
         <source>Keys…</source>
@@ -4586,6 +4842,70 @@
         <translation>Buscar cualquier comando por su nombre</translation>
     </message>
     <message>
+        <source>Previous or next note</source>
+        <translation>Nota anterior o siguiente</translation>
+    </message>
+    <message>
+        <source>Higher or lower note</source>
+        <translation>Nota más aguda o más grave</translation>
+    </message>
+    <message>
+        <source>Extend selection to the previous or next note</source>
+        <translation>Extender la selección a la nota anterior o siguiente</translation>
+    </message>
+    <message>
+        <source>Move selected notes earlier or later (nudge played start in Played mode)</source>
+        <translation>Mover las notas seleccionadas antes o después (ajustar inicio interpretado en modo Interpretado)</translation>
+    </message>
+    <message>
+        <source>Shorten or lengthen selected notes (nudge played length in Played mode)</source>
+        <translation>Acortar o alargar las notas seleccionadas (ajustar duración interpretada en modo Interpretado)</translation>
+    </message>
+    <message>
+        <source>Lengthen or shorten selected notes by one written step</source>
+        <translation>Alargar o acortar las notas seleccionadas un valor escrito</translation>
+    </message>
+    <message>
+        <source>Transpose selected notes a semitone higher or lower</source>
+        <translation>Transponer las notas seleccionadas un semitono arriba o abajo</translation>
+    </message>
+    <message>
+        <source>Transpose selected notes an octave higher or lower</source>
+        <translation>Transponer las notas seleccionadas una octava arriba o abajo</translation>
+    </message>
+    <message>
+        <source>Move selected notes to the string above or below</source>
+        <translation>Mover las notas seleccionadas a la cuerda superior o inferior</translation>
+    </message>
+    <message>
+        <source>Delete selected notes</source>
+        <translation>Eliminar las notas seleccionadas</translation>
+    </message>
+    <message>
+        <source>Reset velocities of selected notes to dynamics (raise, lower, and scale commands in Edit ▸ Piano roll and Edit ▸ Keys…)</source>
+        <translation>Restablecer velocidades de las notas seleccionadas a las dinámicas (órdenes de subir, bajar y escalar en Edición ▸ Piano roll y Edición ▸ Teclas…)</translation>
+    </message>
+    <message>
+        <source>Switch between Written and Played timing editing in the piano roll</source>
+        <translation>Alternar entre edición de tiempo escrito e interpretado en el piano roll</translation>
+    </message>
+    <message>
+        <source>Reset played start and length of selected notes to notation</source>
+        <translation>Restablecer el inicio y duración interpretados de las notas seleccionadas a la notación</translation>
+    </message>
+    <message>
+        <source>Quantize played starts of selected notes to the grid</source>
+        <translation>Cuantizar los inicios interpretados de las notas seleccionadas a la cuadrícula</translation>
+    </message>
+    <message>
+        <source>Humanize played starts and velocities of selected notes</source>
+        <translation>Humanizar los inicios interpretados y las velocidades de las notas seleccionadas</translation>
+    </message>
+    <message>
+        <source>Cancel note or velocity-line drag (drag empty space or Shift+drag in the dynamics lane), or clear note selection</source>
+        <translation>Cancelar el arrastre de nota o línea de velocidad (arrastrar en espacio vacío o Mayús+arrastre en el carril de dinámicas), o limpiar selección de notas</translation>
+    </message>
+    <message>
         <source>Moving through the score</source>
         <translation>Moverse por la partitura</translation>
     </message>
@@ -4600,6 +4920,10 @@
     <message>
         <source>Note effects</source>
         <translation>Efectos de nota</translation>
+    </message>
+    <message>
+        <source>Piano roll</source>
+        <translation>Piano roll</translation>
     </message>
     <message>
         <source>Playing and the window</source>
@@ -4979,6 +5303,62 @@
     <message>
         <source>Write out measure repeat</source>
         <translation>Desplegar repetición de compás</translation>
+    </message>
+    <message>
+        <source>Add note</source>
+        <translation>Añadir nota</translation>
+    </message>
+    <message>
+        <source>Delete note</source>
+        <translation>Eliminar nota</translation>
+    </message>
+    <message>
+        <source>Move note</source>
+        <translation>Mover nota</translation>
+    </message>
+    <message>
+        <source>Resize note</source>
+        <translation>Cambiar duración de la nota</translation>
+    </message>
+    <message>
+        <source>Move note to another string</source>
+        <translation>Mover nota a otra cuerda</translation>
+    </message>
+    <message>
+        <source>Choose strings and frets</source>
+        <translation>Elegir cuerdas y trastes</translation>
+    </message>
+    <message>
+        <source>Change note velocity</source>
+        <translation>Cambiar velocidad de nota</translation>
+    </message>
+    <message>
+        <source>Scale velocities</source>
+        <translation>Escalar velocidades</translation>
+    </message>
+    <message>
+        <source>Offset velocities</source>
+        <translation>Desplazar velocidades</translation>
+    </message>
+    <message>
+        <source>Draw velocity line</source>
+        <translation>Dibujar línea de velocidad</translation>
+    </message>
+    <message>
+        <source>Change note timing</source>
+        <translation>Cambiar tiempo de nota</translation>
+    </message>
+    <message>
+        <source>Reset played timing to notation</source>
+        <translation>Restablecer tiempo interpretado a la notación</translation>
+    </message>
+    <message>
+        <source>Quantize played starts</source>
+        <translation>Cuantizar inicios interpretados</translation>
+    </message>
+    <message>
+        <source>Humanize notes</source>
+        <translation>Humanizar notas</translation>
     </message>
     <message numerus="yes">
         <source>%n strings</source>

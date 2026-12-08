@@ -17,6 +17,7 @@ Always go through the task runner (use `py` instead of `python` on Windows):
 |---|---|
 | `python scripts/ghostnote.py doctor` | Check the toolchain; run first if anything fails to configure |
 | `python scripts/ghostnote.py check` | **The gate.** Format check, architecture guard, the scripts' tests and version, build, the benchmarks built (not run), all tests |
+| `python scripts/ghostnote.py check --changed` | The gate with only the tests the branch's changes can reach, from where it left `origin/main` (all of them when it touches `src/core`, the build files or anything unknown). Enough before a push: CI runs the whole gate on three systems, and nothing merges without it |
 | `python scripts/ghostnote.py build` | Configure (first time) and build the `dev` preset |
 | `python scripts/ghostnote.py test -R audio` | Build, then run tests whose name matches a regex |
 | `python scripts/ghostnote.py test --preset sanitize` | Build and run every test but the app's with AddressSanitizer and UndefinedBehaviorSanitizer (GCC or Clang; CI's `sanitize` job, ADR-0105) |
@@ -31,6 +32,7 @@ Always go through the task runner (use `py` instead of `python` on Windows):
 | `python scripts/ghostnote.py app` | Launch the desktop app |
 | `python scripts/ghostnote.py translations` | Refresh the UI translation files after changing UI strings |
 | `python scripts/ghostnote.py release version` | Print the version the sources carry; `release prepare X.Y.Z` sets a new one and dates the changelog's Unreleased section, never tagging or pushing (`docs/releasing.md`, ADR-0138) |
+| `python scripts/ghostnote.py adr` | List the ADRs in `docs/adr/` by number: status and title, read from each file (the folder keeps no index) |
 
 The runner loads MSVC on Windows by itself; do not hand-roll `cmake`/`vcvars` calls.
 Build output: `build/dev/` (executables in `build/dev/bin/`). Toolchain setup:
@@ -101,5 +103,6 @@ Build output: `build/dev/` (executables in `build/dev/bin/`). Toolchain setup:
 
 ## Definition of done
 
-`python scripts/ghostnote.py check` passes, new behaviour has tests, docs touched by the
-change are updated (module README, `docs/architecture.md`, roadmap checkbox).
+`python scripts/ghostnote.py check` passes (in CI; `check --changed` before you
+push), new behaviour has tests, docs touched by the change are updated (module
+README, `docs/architecture.md`, roadmap checkbox).

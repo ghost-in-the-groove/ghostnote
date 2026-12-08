@@ -10,6 +10,7 @@
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/wav_reader.hpp>
 #include <ghostnote/audio/wav_writer.hpp>
+#include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include "../temporary_path.hpp"
@@ -22,6 +23,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -44,8 +46,12 @@ using ghostnote::audio::SinkMaker;
 using ghostnote::audio::WavEncoding;
 using ghostnote::audio::WavFileWriter;
 using ghostnote::core::Beat;
+using ghostnote::core::Bus;
+using ghostnote::core::ChainPlace;
 using ghostnote::core::Duration;
 using ghostnote::core::Dynamic;
+using ghostnote::core::Effect;
+using ghostnote::core::EffectKind;
 using ghostnote::core::Instrument;
 using ghostnote::core::InstrumentKind;
 using ghostnote::core::MixParameter;
@@ -105,6 +111,106 @@ Song band() {
     return s;
 }
 
+// band() through mixing effects (ADR-0340): a chain on each track, sends to
+// both buses, a chain on each bus and on the master; equalisers among them
+// (ADR-0341), whose filters ring on past the sound, and compressors
+// (ADR-0343), oversampled, looking ahead, in each character.
+Song bandWithEffects() {
+    using ghostnote::core::EqBand;
+    using ghostnote::core::EqShape;
+    using ghostnote::core::EqSlope;
+    const auto eq = [](std::vector<EqBand> bands) {
+        Effect effect = Effect::of(EffectKind::Equalizer);
+        for (std::size_t b = 0; b < bands.size(); ++b) {
+            ghostnote::core::setEqBand(effect.values, b, bands[b]);
+        }
+        return effect;
+    };
+    using P = ghostnote::core::UtilityParameter;
+    const auto utility = [](double gain, double width, bool phase = false) {
+        Effect effect = Effect::of(EffectKind::Utility);
+        effect.values[P::kGain] = gain;
+        effect.values[P::kWidth] = width;
+        effect.values[P::kPhase] = phase ? 1.0 : 0.0;
+        return effect;
+    };
+    using CompP = ghostnote::core::CompressorParameter;
+    const auto compressor = [](double character, double lookahead, bool oversample) {
+        Effect effect = Effect::of(EffectKind::Compressor);
+        effect.values[CompP::kThreshold] = -30.0;
+        effect.values[CompP::kRatio] = 6.0;
+        effect.values[CompP::kAttack] = 2.0;
+        effect.values[CompP::kRelease] = 80.0;
+        effect.values[CompP::kAutoRelease] = 40.0;
+        effect.values[CompP::kHold] = 4.0;
+        effect.values[CompP::kSidechainHp] = 100.0;
+        effect.values[CompP::kAutoMakeup] = 1.0;
+        effect.values[CompP::kMix] = 80.0;
+        effect.values[CompP::kCharacter] = character;
+        effect.values[CompP::kLookahead] = lookahead;
+        effect.values[CompP::kOversample] = oversample ? 1.0 : 0.0;
+        return effect;
+    };
+    Song s = band();
+    s.setEffects(ChainPlace::ofTrack(0),
+                 {utility(-2.5, 140.0), utility(1.0, 60.0, true), compressor(1.0, 1.5, true)});
+    s.setEffects(ChainPlace::ofTrack(1),
+                 {utility(3.0, 100.0),
+                  eq({{.shape = EqShape::LowCut, .frequency = 60.0, .slope = EqSlope::TwentyFour},
+                      {.shape = EqShape::Bell, .frequency = 400.0, .gain = 6.0, .q = 4.0},
+                      {.shape = EqShape::HighShelf, .frequency = 6000.0, .gain = -4.0}})});
+    s.setEffects(ChainPlace::ofTrack(2), {utility(-1.0, 180.0), compressor(2.0, 0.0, false)});
+    s.track(0).setSends({.reverb = 0.6, .delay = 0.3});
+    s.track(2).setSends({.reverb = 0.4});
+    s.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-4.0, 0.0), compressor(3.0, 0.0, false)});
+    s.setEffects(ChainPlace::ofBus(Bus::Delay), {utility(-6.0, 200.0, true)});
+    s.setEffects(ChainPlace::ofBus(Bus::Master),
+                 {utility(1.5, 120.0),
+                  eq({{.shape = EqShape::Notch, .frequency = 1000.0, .q = 2.0},
+                      {.shape = EqShape::HighCut, .frequency = 12000.0, .q = 1.5}}),
+                  compressor(0.0, 3.0, false)});
+    // And they change during the song (ADR-0342): at once and gradually, on
+    // a track, a bus and the master, a switch among them.
+    using ghostnote::core::EffectChange;
+    using ghostnote::core::Fraction;
+    using EqP = ghostnote::core::EqParameter;
+    const auto changed = [&s](ChainPlace place, std::size_t index,
+                              std::vector<EffectChange> changes) {
+        std::vector<Effect> chain = s.effects(place);
+        chain[index].changes = std::move(changes);
+        s.setEffects(place, chain);
+    };
+    changed(ChainPlace::ofTrack(0), 0,
+            {{.measure = 1, .parameter = P::kGain, .value = -12.0},
+             {.measure = 2,
+              .offset = Fraction(1, 4),
+              .parameter = P::kGain,
+              .value = 2.0,
+              .gradual = true},
+             {.measure = 2, .offset = Fraction(1, 2), .parameter = P::kWidth, .value = 40.0}});
+    changed(ChainPlace::ofTrack(1), 1,
+            {{.measure = 1, .parameter = EqP::of(1, EqP::kGain), .value = -9.0, .gradual = true},
+             {.measure = 2,
+              .offset = Fraction(3, 8),
+              .parameter = EqP::of(1, EqP::kFrequency),
+              .value = 2500.0,
+              .gradual = true},
+             {.measure = 3, .parameter = EqP::of(2, EqP::kBypass), .value = 1.0}});
+    changed(ChainPlace::ofBus(Bus::Reverb), 0,
+            {{.measure = 2, .parameter = P::kGain, .value = 0.0, .gradual = true}});
+    changed(ChainPlace::ofBus(Bus::Master), 0,
+            {{.measure = 3, .offset = Fraction(1, 8), .parameter = P::kMono, .value = 1.0}});
+    // The master's compressor: a threshold falling gradually, then a limiter.
+    changed(ChainPlace::ofBus(Bus::Master), 2,
+            {{.measure = 1, .parameter = CompP::kThreshold, .value = -40.0, .gradual = true},
+             {.measure = 2,
+              .offset = Fraction(1, 4),
+              .parameter = CompP::kRatio,
+              .value = std::numeric_limits<double>::infinity()},
+             {.measure = 3, .parameter = CompP::kMix, .value = 40.0, .gradual = true}});
+    return s;
+}
+
 // Float WAV files at `rate`, so that what is read back is what was written.
 SinkMaker floatsAt(double rate) {
     return [rate](const std::filesystem::path& path,
@@ -137,7 +243,7 @@ std::vector<std::vector<float>> exported(const Song& s, const Sequence& sequence
     const auto written = exportAudio(s, sequence, options, Normalisation{}, files,
                                      floatsAt(options.sampleRate), progress);
     REQUIRE(written.has_value());
-    REQUIRE(*written);
+    REQUIRE(written->whole);
     std::vector<std::vector<float>> samples;
     for (const ExportFile& file : files) {
         auto audio = readWav(file.path);
@@ -256,5 +362,52 @@ TEST_CASE("export matches playback: a stem is playback with its track soloed",
         REQUIRE(stems[t].size() == played.size());
         CHECK(differing(stems[t], played) == 0);
         CHECK(std::ranges::any_of(stems[t], [](float x) { return x != 0.0f; }));
+    }
+}
+
+TEST_CASE("export matches playback: through tracks', buses' and the master's effects",
+          "[audio][export][player][effects]") {
+    // The chains run on the samples alone, so the file and the player agree
+    // however the frames are split; a stem holds its track's chain and sends
+    // and the buses' and master's chains, as the player soloing it plays.
+    const std::size_t block = GENERATE(std::size_t{256}, std::size_t{441}, std::size_t{4800});
+    INFO("blocks of " << block);
+    const Song s = bandWithEffects();
+    const Sequence sequence(s, {.metronome = true});
+    constexpr double kRate = 48000.0;
+    const RenderOptions options{.sampleRate = kRate, .tail = 1.0};
+    const std::vector<float> file = exported(s, sequence, options, false, "effects").at(0);
+    Player player(kRate);
+    player.load(s, sequence);
+    player.play();
+    std::vector<float> played;
+    play(player, renderedLength(sequence, options), block, played);
+    REQUIRE(file.size() == played.size());
+    CHECK(differing(file, played) == 0);
+    // A song without them sounds otherwise; given this song's sequence, its
+    // own chains, which have no changes, leave this song's lanes out.
+    CHECK(differing(file, exported(band(), sequence, options, false, "dry").at(0)) > 0);
+
+    if (block != 441) {
+        return;
+    }
+    const std::vector<std::vector<float>> stems =
+        exported(s, sequence, options, true, "effects-stems");
+    for (std::size_t t = 0; t < s.trackCount(); ++t) {
+        INFO("stem " << t);
+        Song alone = s;
+        for (std::size_t other = 0; other < s.trackCount(); ++other) {
+            TrackMix mix = alone.track(other).mix();
+            mix.solo = other == t;
+            alone.track(other).setMix(mix);
+        }
+        const Sequence soloed(alone);
+        Player soloPlayer(kRate);
+        soloPlayer.load(alone, soloed);
+        soloPlayer.play();
+        std::vector<float> stem;
+        play(soloPlayer, renderedLength(soloed, options), block, stem);
+        REQUIRE(stems[t].size() == stem.size());
+        CHECK(differing(stems[t], stem) == 0);
     }
 }

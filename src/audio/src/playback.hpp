@@ -104,6 +104,17 @@ struct TrackLevel {
     friend bool operator==(const TrackLevel&, const TrackLevel&) = default;
 };
 
+/// `level` times `gain`: what a track sends to a bus (ADR-0340).
+[[nodiscard]] constexpr TrackLevel scaled(TrackLevel level, float gain) noexcept {
+    return {.left = level.left * gain, .right = level.right * gain};
+}
+
+/// The gain of a send at `level` (core::TrackSends, 0 to 1): its square, so
+/// that the send's travel is spread like a fader's (ADR-0340).
+[[nodiscard]] constexpr float sendGain(double level) noexcept {
+    return static_cast<float>(level * level);
+}
+
 /// The metronome's level (ADR-0024): fixed, in the centre, and left out of
 /// the headroom, so turning it on leaves the song as loud.
 inline constexpr TrackLevel kMetronomeLevel{.left = 1.25f, .right = 1.25f};

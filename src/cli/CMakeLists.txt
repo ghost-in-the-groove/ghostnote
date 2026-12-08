@@ -24,6 +24,7 @@ add_executable(ghostnote-cli
   src/common.cpp
   src/audio_commands.cpp
   src/edit_commands.cpp
+  src/effect_commands.cpp
   src/file_commands.cpp
   src/font_commands.cpp
   src/pedal_commands.cpp

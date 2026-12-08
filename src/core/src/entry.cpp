@@ -20,6 +20,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -1801,6 +1802,229 @@ Entry setDynamic(const Song& song, const Caret& at, Dynamic dynamic) {
     }
     return Entry{.command = std::make_unique<CommandGroup>("Change dynamic", std::move(commands)),
                  .caret = caret};
+}
+
+namespace {
+
+struct TiedNoteItem {
+    std::size_t measure = 0;
+    std::size_t beat = 0;
+    std::size_t note = 0;
+    bool isAttack = false;
+};
+
+bool sameTiedIdentity(const Note& cand, const Note& ref, bool fretted) {
+    if (cand.pitch.midiNumber() != ref.pitch.midiNumber()) {
+        return false;
+    }
+    if (fretted) {
+        return cand.position && ref.position && cand.position->string == ref.position->string;
+    }
+    return !cand.position && !ref.position;
+}
+
+bool voiceMeetsBarline(const Song& song, const Staff& staff, std::size_t measure,
+                       std::size_t voice) {
+    const Voice& v = staff.measure(measure).voices.at(voice);
+    return !v.isEmpty() && v.length() == song.measureHeader(measure).timeSignature.measureLength();
+}
+
+std::vector<std::size_t> effectTargetNotes(const Song& song, const Caret& caret) {
+    if (onFreeSlot(song, caret)) {
+        return {};
+    }
+    const Staff& staff = song.track(caret.track).staff(caret.staff);
+    const std::vector<Note>& notes = voiceAt(song, caret).beats[caret.beat].notes;
+    std::vector<std::size_t> targets;
+    for (std::size_t n = 0; n < notes.size(); ++n) {
+        if (isEffectTarget(notes[n], staff, caret.string)) {
+            targets.push_back(n);
+        }
+    }
+    return targets;
+}
+
+TiedNoteItem findTiedChainHead(const Song& song, const Caret& caret, std::size_t targetNote) {
+    const Staff& staff = song.track(caret.track).staff(caret.staff);
+    const bool fretted = staff.isFretted();
+    TiedNoteItem head{
+        .measure = caret.measure, .beat = caret.beat, .note = targetNote, .isAttack = true};
+    for (;;) {
+        const Note& cur =
+            staff.measure(head.measure).voices.at(caret.voice).beats[head.beat].notes[head.note];
+        if (!cur.effects.tiedFromPrevious) {
+            break;
+        }
+        std::size_t pm = head.measure;
+        std::size_t pb = 0;
+        if (head.beat > 0) {
+            pb = head.beat - 1;
+        } else if (pm > 0 && voiceMeetsBarline(song, staff, pm - 1, caret.voice)) {
+            --pm;
+            pb = staff.measure(pm).voices.at(caret.voice).beats.size() - 1;
+        } else {
+            break;
+        }
+        const auto& prevNotes = staff.measure(pm).voices.at(caret.voice).beats[pb].notes;
+        bool matched = false;
+        for (std::size_t ni = 0; ni < prevNotes.size(); ++ni) {
+            if (sameTiedIdentity(prevNotes[ni], cur, fretted)) {
+                head.measure = pm;
+                head.beat = pb;
+                head.note = ni;
+                matched = true;
+                break;
+            }
+        }
+        if (!matched) {
+            break;
+        }
+    }
+    return head;
+}
+
+std::vector<TiedNoteItem> collectTiedChains(const Song& song, const Caret& caret,
+                                            const std::vector<std::size_t>& targets) {
+    const Staff& staff = song.track(caret.track).staff(caret.staff);
+    const bool fretted = staff.isFretted();
+    std::vector<TiedNoteItem> allNotes;
+    for (const std::size_t origin : targets) {
+        const TiedNoteItem head = findTiedChainHead(song, caret, origin);
+        allNotes.push_back(head);
+        for (TiedNoteItem curAt = head;;) {
+            const Note& cur = staff.measure(curAt.measure)
+                                  .voices.at(caret.voice)
+                                  .beats[curAt.beat]
+                                  .notes[curAt.note];
+            const auto& curBeats = staff.measure(curAt.measure).voices.at(caret.voice).beats;
+            std::size_t nm = curAt.measure;
+            std::size_t nb = 0;
+            if (curAt.beat + 1 < curBeats.size()) {
+                nb = curAt.beat + 1;
+            } else if (nm + 1 < staff.measureCount() &&
+                       voiceMeetsBarline(song, staff, nm, caret.voice) &&
+                       !staff.measure(nm + 1).voices.at(caret.voice).beats.empty()) {
+                ++nm;
+                nb = 0;
+            } else {
+                break;
+            }
+            const auto& nextNotes = staff.measure(nm).voices.at(caret.voice).beats[nb].notes;
+            bool matched = false;
+            for (std::size_t ni = 0; ni < nextNotes.size(); ++ni) {
+                const Note& cand = nextNotes[ni];
+                if (cand.effects.tiedFromPrevious && sameTiedIdentity(cand, cur, fretted)) {
+                    curAt = {.measure = nm, .beat = nb, .note = ni, .isAttack = false};
+                    allNotes.push_back(curAt);
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched) {
+                break;
+            }
+        }
+    }
+    std::ranges::sort(allNotes, [](const TiedNoteItem& a, const TiedNoteItem& b) {
+        return std::tie(a.measure, a.beat, a.note, b.isAttack) <
+               std::tie(b.measure, b.beat, b.note, a.isAttack);
+    });
+    const auto dup =
+        std::ranges::unique(allNotes, [](const TiedNoteItem& a, const TiedNoteItem& b) {
+            return std::tie(a.measure, a.beat, a.note) == std::tie(b.measure, b.beat, b.note);
+        });
+    allNotes.erase(dup.begin(), dup.end());
+    return allNotes;
+}
+
+template <typename Differs, typename Apply>
+Entry editTiedChains(const Song& song, const Caret& at, std::string_view undoName, Differs differs,
+                     Apply apply) {
+    const Caret caret = clampCaret(song, at);
+    const std::vector<std::size_t> targets = effectTargetNotes(song, caret);
+    if (targets.empty()) {
+        return missed(caret);
+    }
+    const Staff& staff = song.track(caret.track).staff(caret.staff);
+    const std::vector<TiedNoteItem> allNotes = collectTiedChains(song, caret, targets);
+
+    std::vector<std::unique_ptr<Command>> commands;
+    for (std::size_t i = 0; i < allNotes.size();) {
+        const std::size_t m = allNotes[i].measure;
+        std::size_t end = i;
+        bool measureChanged = false;
+        while (end < allNotes.size() && allNotes[end].measure == m) {
+            const TiedNoteItem& item = allNotes[end];
+            const Note& orig =
+                staff.measure(m).voices.at(caret.voice).beats[item.beat].notes[item.note];
+            if (differs(orig, item.isAttack)) {
+                measureChanged = true;
+            }
+            ++end;
+        }
+        if (measureChanged) {
+            Measure content = staff.measure(m);
+            for (std::size_t j = i; j < end; ++j) {
+                const TiedNoteItem& item = allNotes[j];
+                apply(content.voices[caret.voice].beats[item.beat].notes[item.note], item.isAttack);
+            }
+            commands.push_back(std::make_unique<ReplaceMeasure>(
+                caret.track, caret.staff, m, std::move(content), std::string(undoName)));
+        }
+        i = end;
+    }
+
+    if (commands.empty()) {
+        return unchanged(caret);
+    }
+    if (commands.size() == 1) {
+        return Entry{.command = std::move(commands.front()), .caret = caret};
+    }
+    return Entry{.command =
+                     std::make_unique<CommandGroup>(std::string(undoName), std::move(commands)),
+                 .caret = caret};
+}
+
+} // namespace
+
+Entry setNoteVelocity(const Song& song, const Caret& at, NoteVelocity velocity) {
+    if (!velocity.isValid()) {
+        throw std::invalid_argument("setNoteVelocity: velocity out of range");
+    }
+    return editTiedChains(
+        song, at, "Change note velocity",
+        [velocity](const Note& note, bool) { return note.effects.velocity != velocity; },
+        [velocity](Note& note, bool) { note.effects.velocity = velocity; });
+}
+
+Entry setNoteTiming(const Song& song, const Caret& at, NoteTiming timing) {
+    if (!timing.isValid()) {
+        throw std::invalid_argument("setNoteTiming: timing out of range");
+    }
+    return editTiedChains(
+        song, at, "Change note timing",
+        [timing](const Note& note, bool isAttack) {
+            return note.effects.timing != (isAttack ? timing : NoteTiming{});
+        },
+        [timing](Note& note, bool isAttack) {
+            note.effects.timing = isAttack ? timing : NoteTiming{};
+        });
+}
+
+NoteTiming noteTimingAt(const Song& song, const Caret& at) {
+    const Caret caret = clampCaret(song, at);
+    const std::vector<std::size_t> targets = effectTargetNotes(song, caret);
+    if (targets.empty()) {
+        return {};
+    }
+    const TiedNoteItem head = findTiedChainHead(song, caret, targets.front());
+    return song.track(caret.track)
+        .staff(caret.staff)
+        .measure(head.measure)
+        .voices.at(caret.voice)
+        .beats[head.beat]
+        .notes[head.note]
+        .effects.timing;
 }
 
 bool hasEffectAtCaret(const Song& song, const Caret& at, NoteEffect effect) {

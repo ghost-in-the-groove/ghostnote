@@ -246,7 +246,7 @@ TEST_CASE("key map: the keyboard guide names keys the score keeps and the window
     const KeyMap keys;
     const QString notAKey = keys.refusal(QString());
     const auto sections = keyboardGuide();
-    REQUIRE(sections.size() == 5);
+    REQUIRE(sections.size() == 6);
     int effects = 0;
     QSet<QString> commands;
     for (const auto& section : sections) {
@@ -325,4 +325,12 @@ TEST_CASE("key map: the keyboard guide shows a command's keys as the player give
     const auto& measures = guide.front().lines.at(1);
     CHECK(shown({}, measures.what) == QStringList({keys.label(QStringLiteral("Ctrl+Left")),
                                                    keys.label(QStringLiteral("Ctrl+Right"))}));
+    CHECK(KeyMap::defaultCommands().contains(QStringLiteral("roll.togglePlayedMode")));
+    CHECK(KeyMap::defaultCommands().contains(QStringLiteral("roll.resetTiming")));
+    CHECK(KeyMap::defaultCommands().contains(QStringLiteral("roll.quantize")));
+    CHECK(KeyMap::defaultCommands().contains(QStringLiteral("roll.humanize")));
+    CHECK_FALSE(shown(QStringLiteral("roll.togglePlayedMode"), {}).isEmpty());
+    CHECK_FALSE(shown(QStringLiteral("roll.resetTiming"), {}).isEmpty());
+    CHECK_FALSE(shown(QStringLiteral("roll.quantize"), {}).isEmpty());
+    CHECK_FALSE(shown(QStringLiteral("roll.humanize"), {}).isEmpty());
 }

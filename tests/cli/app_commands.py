@@ -60,6 +60,36 @@ def palette_ids(palette: str) -> set[str]:
     return ids
 
 
+# Piano roll menu commands handled directly inside the window; their CLI step
+# equivalents live under `roll-*` in `ghostnote-cli edit`.
+PIANO_ROLL_WINDOW_COMMANDS = {
+    "roll.previousNote",
+    "roll.nextNote",
+    "roll.higherNote",
+    "roll.lowerNote",
+    "roll.extendPrevious",
+    "roll.extendNext",
+    "roll.moveEarlier",
+    "roll.moveLater",
+    "roll.shorten",
+    "roll.lengthen",
+    "roll.transposeUp",
+    "roll.transposeDown",
+    "roll.stringUp",
+    "roll.stringDown",
+    "roll.delete",
+    "roll.velocityUp",
+    "roll.velocityDown",
+    "roll.scaleVelocitiesUp",
+    "roll.scaleVelocitiesDown",
+    "roll.resetVelocity",
+    "roll.togglePlayedMode",
+    "roll.resetTiming",
+    "roll.quantize",
+    "roll.humanize",
+}
+
+
 def main() -> int:
     build, qml = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
     cli = cli_path(build)
@@ -73,7 +103,7 @@ def main() -> int:
     if len(ids) != len(set(ids)):
         problems.append("an id listed twice: "
                         + ", ".join(sorted({i for i in ids if ids.count(i) > 1})))
-    for missing in sorted((menus | palette) - named):
+    for missing in sorted((menus | palette) - named - PIANO_ROLL_WINDOW_COMMANDS):
         problems.append(f"a command of the window not in the table: {missing}")
     for stale in sorted(named - (menus | palette)):
         problems.append(f"a command in the table the window has not: {stale}")

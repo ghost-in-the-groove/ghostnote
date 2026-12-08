@@ -343,6 +343,27 @@ template <typename Value>
 /// dynamic; refused (NothingAtCaret) when no note follows the caret.
 [[nodiscard]] Entry setDynamic(const Song& song, const Caret& caret, Dynamic dynamic);
 
+/// Sets the per-note velocity of the notes the caret is on (as for
+/// toggleEffect), along with any notes tied to them across beats and
+/// barlines, as one undo step ("Change note velocity", ADR-0303). Nothing
+/// changes when they all have it already; refused (NothingAtCaret) on a
+/// rest, the free slot or a string without a note. Throws
+/// std::invalid_argument if `velocity` is out of range for its mode.
+[[nodiscard]] Entry setNoteVelocity(const Song& song, const Caret& caret, NoteVelocity velocity);
+
+/// Sets the played start offset and length override of the attack note(s) of
+/// the tied chain(s) at the caret, keeping tied continuations default `{}`
+/// (ADR-0306), as one undo step ("Change note timing"). Nothing changes when
+/// they already match; refused (NothingAtCaret) on a rest, the free slot or a
+/// string without a note. Throws std::invalid_argument if `timing` is out of
+/// range.
+[[nodiscard]] Entry setNoteTiming(const Song& song, const Caret& caret, NoteTiming timing);
+
+/// The played timing override of the attack note of the first target note at
+/// the caret (walking back through any tied chain); default `{}` when none is
+/// addressed.
+[[nodiscard]] NoteTiming noteTimingAt(const Song& song, const Caret& caret);
+
 /// Chord symbol entry (ADR-0080): names the caret's beat `name` (spaces
 /// around it dropped), rest or not, as one undo step ("Set chord symbol"); an
 /// empty name takes its chord symbol away ("Remove chord symbol"). On a staff

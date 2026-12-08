@@ -32,9 +32,17 @@ writes songs.
 - Saves `.ghost` files and exports MusicXML, MIDI and PDF, saying what a format
   leaves out. A save never leaves half a file, even when two windows or two
   command lines save the same file at once: they take turns.
+- Reads and writes per-note velocities in MIDI (`ADR-0045`), MusicXML
+  (`<note dynamics="...">`), and the CLI compact notation (`/vel=`, `ADR-0231`),
+  and reads per-note `Velocity` from Guitar Pro 7-8 files (`ADR-0277`).
+- Reads and writes per-note played start offsets and sounding lengths in MIDI
+  (`ADR-0374`), keeping written notation on the snapped grid while preserving
+  micro-timing and lengths on both single-channel and per-string tracks.
 - Keeps a copy of unsaved changes and offers it back after a crash.
 - A save, an export, a sound or an audio device that fails unexpectedly says
   so and leaves the app ready to try again, instead of waiting for ever.
+- A file that cannot be read says why in the same words whatever its format,
+  and a name in any alphabet no longer breaks the message on Windows.
 
 ### Notation
 
@@ -70,6 +78,27 @@ writes songs.
   changes are read by one rule: one on the first beat is the track's own, one
   that changes nothing is dropped, and a drum kit says only the sound changes
   it cannot play.
+- Mixing effects, so far from `ghostnote-cli` and in saved songs: a chain of
+  effects on each track before its fader, a reverb bus and a delay bus that
+  every track sends to, and a chain on the master; the first effect is a
+  utility (gain, polarity, mono, stereo width). Playback and exports play
+  them alike, and an effect that changes nothing costs nothing.
+- An equaliser of up to 24 bands, so far from `ghostnote-cli` and in saved
+  songs: bells, low and high shelves, low and high cuts of 12 to 48 dB per
+  octave and notches, whose curves keep to their analog shapes up to the top
+  of the spectrum instead of narrowing there, moved while playing without
+  clicks or zipper noise, with no latency.
+- Every parameter of an effect can change during the song, at once or
+  gradually, as a track's volume and pan do: so far from `ghostnote-cli`
+  and in saved songs. Playback and exports hear the changes alike, sample
+  for sample.
+- A compressor, so far from `ghostnote-cli` and in saved songs: threshold,
+  ratio up to infinity (a limiter), attack, release, knee, range, a parallel
+  mix and makeup with an estimate of the level it takes off; stereo link, a
+  side-chain high-pass, a release that follows the music, and four
+  characters of its own (clean, glue, punch, opto); hold, a lookahead and 2x
+  oversampling when asked, their latency reported. It reports how much it
+  takes off for the meters to come.
 - A metronome with count-in, an A-B loop, speeds from 25 to 200 %, and a tuner
   that listens to the microphone.
 - `ghostnote-cli render-audio` exports a song as audio: WAV of 16 or 24 bits,
@@ -77,10 +106,38 @@ writes songs.
   loop; the mix or one file per track (stems). It writes the file as it
   renders, so a long song takes no more memory than a short one. Two
   exports to the same file at once never mix: each writes its own temporary
-  file, and stopping one leaves the other whole.
+  file, and stopping one leaves the other whole. Stems normalised tell the
+  mix's peak and loudness, the level they were scaled to, not the first
+  track's.
 
 ### Editing
 
+- Quantize and Humanize controls in the piano roll tool row (`Quantize` and
+  `Humanize` split buttons with `Grid`, `Strength`, `Swing`, and `Amount`
+  popups persisted across runs), `Edit ▸ Piano roll` menu items, context menu
+  entries, and customizable shortcuts (`Ctrl+Shift+G` and `Ctrl+Shift+H`),
+  quantizing played starts or adding bounded timing/velocity variation in one
+  undo step without disturbing written notation (`ADR-0373`).
+- Interactive played-timing display and editing in the piano roll notes lane:
+  written notes shown as a thin line with end-ticks beside the played note bar,
+  an always-visible `Written` / `Played` mode toggle remembered across runs,
+  edge diamond markers on notes with custom start offsets or hand-set lengths,
+  continuous Played-mode horizontal start-offset dragging (with 4 px written
+  snap) and right-edge played-length dragging, 1/64th-note (`30`-tick)
+  keyboard nudging across multi-note selections as single undo steps, and `Edit
+  ▸ Piano roll ▸ Reset played timing to notation` (`ADR-0371`).
+- Interactive dynamics lane in the lower panel showing velocity stalks,
+  written dynamic marks, and hairpin wedges from the score: click a stalk to
+  place the caret and update piano roll selection, drag stalks vertically for
+  continuous per-note velocities (`1..127`) with a live numeric readout and
+  diamond markers for custom velocities (shifting multi-note selections together
+  as one undo step), draw a velocity line by dragging empty space or with
+  `Shift`-drag (`Escape` cancels), scale or offset velocities from the context
+  menu or customizable `Edit ▸ Piano roll` commands (`Edit ▸ Keys…`), press
+  `Up`/`Down` to step dynamics, set dynamics or hairpins from the context menu
+  directly into the score, or reset per-note velocities back to written dynamics
+  from the context menu or `Edit ▸ Piano roll ▸ Reset velocities to dynamics`
+  (`ADR-0301`, `ADR-0303`).
 - Interactive volume and pan automation lanes in the lower panel: click to add
   points, drag to move them, press `G` or use the context menu for gradual
   ramps, remove points with `Delete`/`Backspace`, and jump straight from the
@@ -92,6 +149,31 @@ writes songs.
   copy, paste and transposition of measures; undo and redo.
 - `ghostnote-cli edit` steps that change nothing leave no undo step, and
   `tempo <bpm> beat <d>` updates a tempo change starting the first measure.
+- Core piano roll note editing (`piano_roll.hpp`) and headless `ghostnote-cli edit`
+  steps (`roll-add`, `roll-move`, `roll-length`, `roll-remove`, `shift-string`)
+  for written-grid add/move/resize/remove with rest splitting, cross-barline
+  ties, tuplet preservation, and fretted hand/string placement (`ADR-0196`).
+- Interactive toolless piano roll editing in the lower panel (`NotesLaneView`):
+  click an empty cell to add a note, drag bars to move in time/pitch or drag
+  right edges to resize with zero-copy live previews, select multiple notes
+  (`Shift` / `Ctrl`), navigate notes and nudge/transpose/shift strings/delete
+  with keyboard shortcuts or `Edit ▸ Piano roll` (`ADR-0202`, `ADR-0302`), use
+  the context menu, and bridge copy, paste, transpose, fretting, and note
+  effects over the piano roll selection, each committed as one undo step.
+- Per-note velocity overrides (`1..127`) and offsets (`-127..127`) in the score
+  model (`NoteVelocity`), core editing (`setNoteVelocity()`,
+  `setRollNoteVelocity()`), audio sequencing, the `.ghost` native format, and
+  `ghostnote-cli edit` (`velocity`) / `sequence --notes` (`ADR-0303`).
+- Per-note played start offsets (`-7680..+7680` ticks) and hand-set played
+  lengths (`1..61440` ticks, overriding `staccato`, `staccatissimo`, `tenuto`,
+  `breath`, and `letRing`) in the score model (`NoteTiming`), core editing
+  (`setNoteTiming()`, `setRollNoteTiming()`), audio sequencing, the `.ghost`
+  native format, compact notation (`off=`, `plen=`), and `ghostnote-cli edit`
+  (`timing`) / `sequence --notes` (`ADR-0306`).
+- Core batch quantize (`quantizePlayedStarts()`, supporting grid, strength, and
+  swing) and deterministic seeded humanization (`humanizeRollNotes()`, timing
+  scatter on attacks and velocity scatter across tied chains) in
+  `piano_roll.hpp` without disturbing written notation (`ADR-0372`).
 
 ### The app
 

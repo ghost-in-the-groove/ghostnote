@@ -853,3 +853,154 @@ TEST_CASE("Entry: swapVoices, moveVoice and clearVoice edit one measure and undo
     doc.undo();
     CHECK(doc.song().track(0).staff(0).measure(0).voices[2] == origV2);
 }
+
+TEST_CASE("Entry: setNoteVelocity sets offset, value and dynamic across tied chains",
+          "[core][entry][velocity]") {
+    Document doc(guitarSong());
+    const Caret c0 = at(0, 0, 6);
+    const Caret c1 = at(0, 1, 5);
+
+    // Invalid NoteVelocity arguments throw std::invalid_argument.
+    CHECK_THROWS_AS(
+        setNoteVelocity(doc.song(), c0, NoteVelocity{.mode = VelocityMode::Dynamic, .value = 1}),
+        std::invalid_argument);
+    CHECK_THROWS_AS(
+        setNoteVelocity(doc.song(), c0, NoteVelocity{.mode = VelocityMode::Dynamic, .value = -1}),
+        std::invalid_argument);
+    CHECK_THROWS_AS(
+        setNoteVelocity(doc.song(), c0, NoteVelocity{.mode = VelocityMode::Offset, .value = -128}),
+        std::invalid_argument);
+    CHECK_THROWS_AS(
+        setNoteVelocity(doc.song(), c0, NoteVelocity{.mode = VelocityMode::Value, .value = 0}),
+        std::invalid_argument);
+    CHECK_THROWS_AS(
+        setNoteVelocity(doc.song(), c0, NoteVelocity{.mode = VelocityMode::Value, .value = -5}),
+        std::invalid_argument);
+    CHECK_THROWS_AS(
+        setNoteVelocity(doc.song(), c0, NoteVelocity{.mode = static_cast<VelocityMode>(99)}),
+        std::invalid_argument);
+
+    // Nothing at caret: rest/string without note or free slot.
+    CHECK(setNoteVelocity(doc.song(), at(0, 0, 1),
+                          NoteVelocity{.mode = VelocityMode::Value, .value = 90})
+              .refused == Refusal::NothingAtCaret);
+    CHECK(setNoteVelocity(doc.song(), at(0, 2, 6),
+                          NoteVelocity{.mode = VelocityMode::Value, .value = 90})
+              .refused == Refusal::NothingAtCaret);
+
+    // Unchanged default (Dynamic, 0) is a zero-undo no-op.
+    const Entry noopDefault = setNoteVelocity(doc.song(), c0, NoteVelocity{});
+    CHECK(noopDefault.command == nullptr);
+    CHECK_FALSE(noopDefault.refused.has_value());
+
+    // Set Offset (+15) and Value (110); untouched measures stay shared.
+    const SharedValue<Measure> sharedM1 = doc.song().track(0).staff(0).sharedMeasure(1);
+    const NoteVelocity plus15{.mode = VelocityMode::Offset, .value = 15};
+    run(doc, setNoteVelocity(doc.song(), c0, plus15));
+    CHECK(doc.undoName() == "Change note velocity");
+    CHECK(firstVoice(doc.song(), 0).beats[0].notes[0].effects.velocity == plus15);
+    CHECK(doc.song().track(0).staff(0).sharedMeasure(1).shares(sharedM1));
+    CHECK(setNoteVelocity(doc.song(), c0, plus15).command == nullptr);
+
+    const NoteVelocity explicit110{.mode = VelocityMode::Value, .value = 110};
+    run(doc, setNoteVelocity(doc.song(), c1, explicit110));
+    CHECK(firstVoice(doc.song(), 0).beats[1].notes[0].effects.velocity == explicit110);
+
+    // Reset back to Dynamic.
+    run(doc, setNoteVelocity(doc.song(), c0, NoteVelocity{}));
+    CHECK(firstVoice(doc.song(), 0).beats[0].notes[0].effects.velocity == NoteVelocity{});
+    doc.undo();
+    CHECK(firstVoice(doc.song(), 0).beats[0].notes[0].effects.velocity == plus15);
+
+    // Tied chain across barlines: editing either attack or continuation updates the chain.
+    Song tiedSong;
+    tiedSong.appendMeasures(2);
+    tiedSong.addTrack(Track::fromPreset(*findInstrumentPreset("electric-guitar")));
+    Staff& staff = tiedSong.track(0).staff(0);
+    Note attack = staff.frettedNote(6, 3);
+    Note cont = staff.frettedNote(6, 3);
+    cont.effects.tiedFromPrevious = true;
+    staff.measure(0).voices[0].beats = {Beat{.duration = kWhole, .notes = {attack}}};
+    staff.measure(1).voices[0].beats = {Beat{.duration = kWhole, .notes = {cont}}};
+    Document tiedDoc(std::move(tiedSong));
+
+    const NoteVelocity minus10{.mode = VelocityMode::Offset, .value = -10};
+    run(tiedDoc, setNoteVelocity(tiedDoc.song(), at(1, 0, 6), minus10));
+    CHECK(tiedDoc.undoName() == "Change note velocity");
+    CHECK(firstVoice(tiedDoc.song(), 0).beats[0].notes[0].effects.velocity == minus10);
+    CHECK(firstVoice(tiedDoc.song(), 1).beats[0].notes[0].effects.velocity == minus10);
+    CHECK(setNoteVelocity(tiedDoc.song(), at(0, 0, 6), minus10).command == nullptr);
+}
+
+TEST_CASE("Entry: setNoteTiming edits attack of tied chains and checks invariants",
+          "[core][entry][timing]") {
+    STATIC_CHECK(sizeof(NoteTiming) == 4);
+    STATIC_CHECK(NoteTiming{}.isValid());
+    STATIC_CHECK_FALSE(NoteTiming{}.isCustom());
+
+    Document doc(guitarSong());
+    const Caret c0 = at(0, 0, 6);
+    const Caret c1 = at(0, 1, 5);
+
+    CHECK_THROWS_AS(setNoteTiming(doc.song(), c0, NoteTiming{.startOffset = -7681}),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(setNoteTiming(doc.song(), c0, NoteTiming{.startOffset = 7681}),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(setNoteTiming(doc.song(), c0, NoteTiming{.playedLength = 61441}),
+                    std::invalid_argument);
+
+    // Nothing at caret: string without note or free slot.
+    CHECK(setNoteTiming(doc.song(), at(0, 0, 1), NoteTiming{.startOffset = 120}).refused ==
+          Refusal::NothingAtCaret);
+    CHECK(setNoteTiming(doc.song(), at(0, 2, 6), NoteTiming{.playedLength = 480}).refused ==
+          Refusal::NothingAtCaret);
+
+    // Unchanged default is a zero-undo no-op.
+    const Entry noop = setNoteTiming(doc.song(), c0, NoteTiming{});
+    CHECK(noop.command == nullptr);
+    CHECK_FALSE(noop.refused.has_value());
+    CHECK(noteTimingAt(doc.song(), c0) == NoteTiming{});
+
+    // Set startOffset and playedLength; untouched measures stay shared.
+    const SharedValue<Measure> sharedM1 = doc.song().track(0).staff(0).sharedMeasure(1);
+    const NoteTiming shifted{.startOffset = -120, .playedLength = 480};
+    run(doc, setNoteTiming(doc.song(), c0, shifted));
+    CHECK(doc.undoName() == "Change note timing");
+    CHECK(firstVoice(doc.song(), 0).beats[0].notes[0].effects.timing == shifted);
+    CHECK(noteTimingAt(doc.song(), c0) == shifted);
+    CHECK(doc.song().track(0).staff(0).sharedMeasure(1).shares(sharedM1));
+    CHECK(setNoteTiming(doc.song(), c0, shifted).command == nullptr);
+
+    const NoteTiming lengthOnly{.playedLength = 960};
+    run(doc, setNoteTiming(doc.song(), c1, lengthOnly));
+    CHECK(firstVoice(doc.song(), 0).beats[1].notes[0].effects.timing == lengthOnly);
+
+    // Reset back to default and undo.
+    run(doc, setNoteTiming(doc.song(), c0, NoteTiming{}));
+    CHECK(firstVoice(doc.song(), 0).beats[0].notes[0].effects.timing == NoteTiming{});
+    doc.undo();
+    CHECK(firstVoice(doc.song(), 0).beats[0].notes[0].effects.timing == shifted);
+
+    // Tied chain across barlines: editing from continuation writes ONLY to attack and keeps
+    // continuation default {}.
+    Song tiedSong;
+    tiedSong.appendMeasures(2);
+    tiedSong.addTrack(Track::fromPreset(*findInstrumentPreset("electric-guitar")));
+    Staff& staff = tiedSong.track(0).staff(0);
+    Note attack = staff.frettedNote(6, 3);
+    Note cont = staff.frettedNote(6, 3);
+    cont.effects.tiedFromPrevious = true;
+    cont.effects.timing = NoteTiming{.startOffset = 50}; // stale value gets cleared
+    staff.measure(0).voices[0].beats = {Beat{.duration = kWhole, .notes = {attack}}};
+    staff.measure(1).voices[0].beats = {Beat{.duration = kWhole, .notes = {cont}}};
+    Document tiedDoc(std::move(tiedSong));
+
+    const NoteTiming custom{.startOffset = 240, .playedLength = 1920};
+    run(tiedDoc, setNoteTiming(tiedDoc.song(), at(1, 0, 6), custom));
+    CHECK(tiedDoc.undoName() == "Change note timing");
+    CHECK(firstVoice(tiedDoc.song(), 0).beats[0].notes[0].effects.timing == custom);
+    CHECK(firstVoice(tiedDoc.song(), 1).beats[0].notes[0].effects.timing == NoteTiming{});
+    CHECK(noteTimingAt(tiedDoc.song(), at(1, 0, 6)) == custom);
+    CHECK(setNoteTiming(tiedDoc.song(), at(0, 0, 6), custom).command == nullptr);
+    CHECK(setNoteTiming(tiedDoc.song(), at(1, 0, 6), custom).command == nullptr);
+}

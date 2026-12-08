@@ -1612,3 +1612,125 @@ name = 'edit_rejects_wide_room'
 run = 'edit "add-track electric-guitar" "append-measures 1" "caret 0 0 0 5" "fret 2" "room 10.25"'
 exit = 2
 stderr = 'room: a multiple of 0.25 from -2 to 10, or none, not 10.25'
+
+# Piano roll editing on the written grid (roll-add, roll-move, roll-length,
+# roll-remove, shift-string): each step is one undoable edit, no-ops leave no
+# undo step, and invalid edits reject cleanly.
+[[case]]
+name = 'edit_piano_roll_steps'
+run = '--json edit --out {out}/cli-piano-roll.ghost "add-track electric-guitar" "append-measures 2" "roll-add 0 0 1/2 E3 4 string 5" "roll-move 0 0 1 0 0 1/4 55" "roll-length 0 0 1 0 2" "caret 0 0 1 5" "shift-string up" "roll-move 0 0 1 0 0 1/4 G3" "roll-length 0 0 1 0 2"'
+json_has = [
+  '{"caret":{"track":0,"staff":0,"measure":0,"voice":0,"beat":1,"string":4,"freeSlot":false}}',
+  '{"undo":{"count":6,"next":"Move note to another string"}}',
+]
+makes = 'cli-piano-roll.ghost'
+
+[[case]]
+name = 'dump_piano_roll_steps'
+run = '--json dump {out}/cli-piano-roll.ghost'
+json_has = '{"duration":"2","notes":[{"pitch":"G3","string":4,"fret":5}]}'
+
+[[case]]
+name = 'edit_piano_roll_remove'
+run = '--json edit --in {out}/cli-piano-roll.ghost "roll-remove 0 0 1 0"'
+json_has = '{"undo":{"count":1,"next":"Delete note"}}'
+
+[[case]]
+name = 'edit_piano_roll_noop_zero_undo'
+run = '--json edit --in {out}/cli-piano-roll.ghost "roll-move 0 0 1 0 0 1/4 G3" "roll-length 0 0 1 0 2"'
+json_has = [
+  '{"undo":{"count":0,"next":null}}',
+  '{"modified":false}',
+]
+
+[[case]]
+name = 'edit_piano_roll_rejects_out_of_range'
+run = 'edit "add-track piano" "append-measures 1" "roll-add 0 0 0 128 4"'
+exit = 1
+stderr = 'refused: out-of-range'
+
+[[case]]
+name = 'edit_piano_roll_rejects_missing_note'
+run = 'edit "add-track piano" "append-measures 1" "roll-remove 0 0 0 0"'
+exit = 1
+stderr = 'refused: nothing-at-caret'
+
+[[case]]
+name = 'edit_shift_string_refuses_no_string'
+run = 'edit "add-track electric-guitar" "append-measures 1" "caret 0 0 0 1" "fret 0" "shift-string up"'
+exit = 1
+stderr = 'refused: no-string'
+
+[[case]]
+name = 'edit_shift_string_refuses_needs_strings'
+run = 'edit "add-track piano" "append-measures 1" "caret 0 0 0" "pitch C4" "shift-string up"'
+exit = 1
+stderr = 'refused: needs-strings'
+
+# Per-note velocity overrides and offsets (ADR-0303): edit velocity step,
+# no-op zero-undo, and sequence --notes reporting.
+[[case]]
+name = 'edit_velocity_steps'
+run = '--json edit --out {out}/cli-per-note-velocity.ghost "add-track piano" "append-measures 1" "caret 0 0 0" "pitch C4" "velocity 110" "caret 0 0 1" "pitch D4" "velocity +15" "caret 0 0 2" "pitch E4" "velocity -10" "caret 0 0 3" "pitch F4" "velocity 90" "velocity dynamic"'
+json_has = [
+  '{"undo":{"count":11,"next":"Change note velocity"}}',
+]
+makes = 'cli-per-note-velocity.ghost'
+
+[[case]]
+name = 'edit_velocity_noop_zero_undo'
+run = '--json edit --in {out}/cli-per-note-velocity.ghost "caret 0 0 0" "velocity 110" "caret 0 0 1" "velocity +15" "caret 0 0 3" "velocity dynamic"'
+json_has = [
+  '{"undo":{"count":0,"next":null}}',
+  '{"modified":false}',
+]
+
+[[case]]
+name = 'sequence_velocity_notes_json'
+run = '--json sequence {out}/cli-per-note-velocity.ghost --notes'
+stdout = '"key":60,"velocity":110,"velocityMode":"value","velocityValue":110.*"key":62,"velocity":95,"velocityMode":"offset","velocityValue":15.*"key":64,"velocity":70,"velocityMode":"offset","velocityValue":-10.*"key":65,"velocity":80\}'
+
+[[case]]
+name = 'sequence_velocity_notes_text'
+run = 'sequence {out}/cli-per-note-velocity.ghost --notes'
+stdout = 'key  60 velocity 110 \(value 110\).*key  62 velocity  95 \(offset \+15\).*key  64 velocity  70 \(offset -10\).*key  65 velocity  80[\r\n]'
+
+[[case]]
+name = 'edit_velocity_rejects_out_of_range'
+run = 'edit "add-track piano" "append-measures 1" "caret 0 0 0" "pitch C4" "velocity 128"'
+exit = 2
+stderr = 'velocity: value must be 1 to 127, not 128'
+
+# Per-note played start and length (ADR-0306): edit timing step, no-op
+# zero-undo, and sequence --notes reporting.
+[[case]]
+name = 'edit_timing_steps'
+run = '--json edit --out {out}/cli-played-timing.ghost "add-track piano" "append-measures 1" "caret 0 0 0" "pitch C4" "timing start +120" "caret 0 0 1" "pitch D4" "timing length 480" "caret 0 0 2" "pitch E4" "timing start -60" "timing length 240" "caret 0 0 3" "pitch F4" "timing start +30" "timing written"'
+json_has = [
+  '{"undo":{"count":12,"next":"Change note timing"}}',
+]
+makes = 'cli-played-timing.ghost'
+
+[[case]]
+name = 'edit_timing_noop_zero_undo'
+run = '--json edit --in {out}/cli-played-timing.ghost "caret 0 0 0" "timing start +120" "caret 0 0 1" "timing length 480" "caret 0 0 3" "timing written"'
+json_has = [
+  '{"undo":{"count":0,"next":null}}',
+  '{"modified":false}',
+]
+
+[[case]]
+name = 'sequence_timing_notes_json'
+run = '--json sequence {out}/cli-played-timing.ghost --notes'
+stdout = '"key":60,"velocity":80,"startOffset":120\}.*"key":62,"velocity":80,"playedLength":480\}.*"key":64,"velocity":80,"startOffset":-60,"playedLength":240\}.*"key":65,"velocity":80\}'
+
+[[case]]
+name = 'sequence_timing_notes_text'
+run = 'sequence {out}/cli-played-timing.ghost --notes'
+stdout = 'key  60 velocity  80 \(start \+120\).*key  62 velocity  80 \(len 480\).*key  64 velocity  80 \(start -60 len 240\).*key  65 velocity  80[\r\n]'
+
+[[case]]
+name = 'edit_timing_rejects_out_of_range'
+run = 'edit "add-track piano" "append-measures 1" "caret 0 0 0" "pitch C4" "timing length 61441"'
+exit = 2
+stderr = 'timing length: must be 1 to 61440, not 61441'

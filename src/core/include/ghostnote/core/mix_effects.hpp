@@ -1,0 +1,312 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Mixing effects (ADR-0340): the chains of effects a song holds on its tracks,
+// its reverb and delay buses and its master, and how much each track sends to
+// the buses. Values only: playback turns them into processors.
+#pragma once
+
+#include <ghostnote/core/fraction.hpp>
+#include <ghostnote/core/names.hpp>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string_view>
+#include <vector>
+
+namespace ghostnote::core {
+
+/// What an effect does to the sound. Each kind lists its parameters
+/// (effectParameters()); new kinds go at the end.
+enum class EffectKind : std::uint8_t {
+    /// Gain, polarity, mono and stereo width: a channel strip's utility.
+    Utility,
+    /// An equaliser of up to 24 bands (ADR-0341).
+    Equalizer,
+    /// A compressor, down to a limiter (ADR-0343).
+    Compressor,
+};
+template <>
+struct EnumNames<EffectKind> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"utility", "eq", "compressor"});
+};
+static_assert(namesEnd(EffectKind::Compressor));
+
+/// How a parameter's value reads.
+enum class ParameterUnit : std::uint8_t {
+    Decibels,     ///< a level in dB
+    Percent,      ///< a share, 100 for all
+    Switch,       ///< 0 for off, 1 for on
+    Hertz,        ///< a frequency in Hz
+    Quality,      ///< a filter's Q: its centre frequency over its width
+    Choice,       ///< one of its choices, by its place in their list
+    Milliseconds, ///< a time in ms
+    Ratio,        ///< a compressor's ratio, n to 1, up to infinity ("inf")
+};
+template <>
+struct EnumNames<ParameterUnit> {
+    static constexpr auto kNames =
+        std::to_array<std::string_view>({"dB", "%", "switch", "Hz", "Q", "choice", "ms", "ratio"});
+};
+static_assert(namesEnd(ParameterUnit::Ratio));
+
+/// One parameter of a kind of effect: its name (as `ghostnote-cli` and the
+/// native format write it), its unit, its range and its default. A parameter's
+/// place in its kind's list is its identifier: parameters are only added at
+/// the end.
+struct EffectParameter {
+    std::string_view name;
+    ParameterUnit unit = ParameterUnit::Decibels;
+    double min = 0.0;
+    double max = 1.0;
+    double initial = 0.0;
+    /// A choice's names, in order: its value is the place of one of them.
+    std::span<const std::string_view> choices{};
+
+    /// Whether `value` may be this parameter's: a number in its range, and a
+    /// whole number for a switch or a choice.
+    [[nodiscard]] bool allows(double value) const noexcept;
+
+    /// Whether it may move gradually from one value to another during the
+    /// song (ADR-0342): any but a switch, a choice or a ratio, which change
+    /// at once (a ratio may be infinity, which nothing glides to or from).
+    [[nodiscard]] constexpr bool glides() const noexcept {
+        return unit != ParameterUnit::Switch && unit != ParameterUnit::Choice &&
+               unit != ParameterUnit::Ratio;
+    }
+};
+
+/// The utility's parameters, by their place in its list.
+struct UtilityParameter {
+    static constexpr std::size_t kGain = 0;  ///< dB, -48 to +24
+    static constexpr std::size_t kPhase = 1; ///< the polarity inverted
+    static constexpr std::size_t kMono = 2;  ///< both sides their sum
+    static constexpr std::size_t kWidth = 3; ///< %, 0 (mono) to 200; a stereo sound's
+};
+
+/// What an equaliser's band does to the sound (ADR-0341).
+enum class EqShape : std::uint8_t {
+    None,      ///< no band: the place is free
+    Bell,      ///< a boost or cut around its frequency
+    LowShelf,  ///< a boost or cut below its frequency
+    HighShelf, ///< a boost or cut above its frequency
+    LowCut,    ///< a high-pass: below its frequency taken away
+    HighCut,   ///< a low-pass: above its frequency taken away
+    Notch,     ///< its frequency taken away, the rest left
+};
+template <>
+struct EnumNames<EqShape> {
+    static constexpr auto kNames = std::to_array<std::string_view>(
+        {"none", "bell", "low-shelf", "high-shelf", "low-cut", "high-cut", "notch"});
+};
+static_assert(namesEnd(EqShape::Notch));
+
+/// How steeply a cut falls, in dB per octave.
+enum class EqSlope : std::uint8_t {
+    Twelve,
+    TwentyFour,
+    ThirtySix,
+    FortyEight,
+};
+template <>
+struct EnumNames<EqSlope> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"12", "24", "36", "48"});
+};
+static_assert(namesEnd(EqSlope::FortyEight));
+
+/// The equaliser's parameters, by their place in its list: its output, then
+/// kBands bands of kPerBand parameters each, named "band<n>-<name>" with n
+/// from 0 (band0-shape, band0-frequency...).
+struct EqParameter {
+    static constexpr std::size_t kOutput = 0; ///< dB, -24 to +24
+    static constexpr std::size_t kBands = 24;
+    static constexpr std::size_t kFirstBand = 1;
+    static constexpr std::size_t kPerBand = 6;
+    // A band's parameters, by their place among its own.
+    static constexpr std::size_t kShape = 0;     ///< an EqShape
+    static constexpr std::size_t kFrequency = 1; ///< Hz, 10 to 22000
+    static constexpr std::size_t kGain = 2;      ///< dB, -30 to +30; a bell's and a shelf's
+    static constexpr std::size_t kQ = 3;         ///< 0.1 to 40; a bell's, a notch's, a cut's
+    static constexpr std::size_t kSlope = 4;     ///< an EqSlope; a cut's
+    static constexpr std::size_t kBypass = 5;    ///< the band heard as if it were not there
+
+    /// The place of parameter `field` of band `band` in the equaliser's list.
+    [[nodiscard]] static constexpr std::size_t of(std::size_t band, std::size_t field) noexcept {
+        return kFirstBand + (band * kPerBand) + field;
+    }
+};
+
+/// How a compressor works (ADR-0343): each character its own curve and
+/// timing, none sounding like another.
+enum class CompressorCharacter : std::uint8_t {
+    Clean, ///< the curve and the times as set, from the peaks
+    Glue,  ///< from the average level, a softer knee, a release that follows
+    Punch, ///< a harder knee and a slower attack that lets the hits through
+    Opto,  ///< a very soft knee, slow to grip, a release in two stages
+};
+template <>
+struct EnumNames<CompressorCharacter> {
+    static constexpr auto kNames =
+        std::to_array<std::string_view>({"clean", "glue", "punch", "opto"});
+};
+static_assert(namesEnd(CompressorCharacter::Opto));
+
+/// The compressor's parameters, by their place in its list (ADR-0343).
+struct CompressorParameter {
+    static constexpr std::size_t kThreshold = 0;    ///< dB, -60 to 0
+    static constexpr std::size_t kRatio = 1;        ///< 1 to infinity, a limiter
+    static constexpr std::size_t kAttack = 2;       ///< ms, 0 to 300
+    static constexpr std::size_t kRelease = 3;      ///< ms, 5 to 5000
+    static constexpr std::size_t kKnee = 4;         ///< dB, 0 (hard) to 24
+    static constexpr std::size_t kRange = 5;        ///< dB, 0 to 60: the most it takes off
+    static constexpr std::size_t kMix = 6;          ///< %, 0 (dry) to 100
+    static constexpr std::size_t kMakeup = 7;       ///< dB, -24 to 24
+    static constexpr std::size_t kAutoMakeup = 8;   ///< an estimate of the level taken off, added
+    static constexpr std::size_t kLink = 9;         ///< %, 0 (each side its own) to 100
+    static constexpr std::size_t kSidechainHp = 10; ///< Hz, 0 (none) to 1000: not heard below
+    static constexpr std::size_t kAutoRelease = 11; ///< %, how much the release follows the music
+    static constexpr std::size_t kCharacter = 12;   ///< a CompressorCharacter
+    static constexpr std::size_t kHold = 13;        ///< ms, 0 to 500, before it releases
+    static constexpr std::size_t kLookahead = 14;   ///< ms, 0 to 10; as much latency
+    static constexpr std::size_t kOversample = 15;  ///< at twice the rate; adds latency
+};
+
+/// The parameters of `kind`, in order.
+[[nodiscard]] std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept;
+
+/// The parameters a kind repeats: `count` groups of `size` parameters from
+/// place `first`, named "<prefix><n>-<name>" with n from 0 (an equaliser's
+/// bands); a count of 0 for a kind that repeats none.
+struct RepeatedParameters {
+    std::string_view prefix;
+    std::size_t first = 0;
+    std::size_t size = 0;
+    std::size_t count = 0;
+};
+
+/// The parameters `kind` repeats.
+[[nodiscard]] RepeatedParameters repeatedParameters(EffectKind kind) noexcept;
+
+/// The place of `kind`'s parameter named `name`, or nothing.
+[[nodiscard]] std::optional<std::size_t> parameterIndex(EffectKind kind,
+                                                        std::string_view name) noexcept;
+
+/// An effect's parameter changing during the song (ADR-0342), as a track's
+/// volume does (ADR-0191): from `offset` whole notes into `measure` on, the
+/// parameter at `parameter` (its place in effectParameters()) is `value`. A
+/// gradual change moves in a straight line to the next change of the same
+/// parameter, reached at that change; with none after it, it holds. Before a
+/// parameter's first change, the effect's own value holds. A switch or a
+/// choice changes at once, never gradually.
+struct EffectChange {
+    std::size_t measure = 0;
+    Fraction offset{};
+    std::size_t parameter = 0;
+    double value = 0.0;
+    bool gradual = false;
+
+    friend bool operator==(const EffectChange&, const EffectChange&) = default;
+};
+
+/// True when `a` comes before `b` in an effect's list of changes: by
+/// measure, offset, then parameter.
+[[nodiscard]] bool effectChangeBefore(const EffectChange& a, const EffectChange& b) noexcept;
+
+/// One effect of a chain: its kind, whether it is bypassed (heard as if it
+/// were not there), one value per parameter of its kind, in order, and how
+/// those values change during the song (ADR-0342), in order
+/// (effectChangeBefore()), at most one per place and parameter. The changes
+/// go with the effect when its chain is reordered or it is removed, and move
+/// with their measures.
+struct Effect {
+    EffectKind kind = EffectKind::Utility;
+    bool bypassed = false;
+    std::vector<double> values{};
+    std::vector<EffectChange> changes{};
+
+    /// An effect of `kind` with every parameter at its default.
+    [[nodiscard]] static Effect of(EffectKind kind);
+
+    friend bool operator==(const Effect&, const Effect&) = default;
+};
+
+/// One band of an equaliser, as its values read.
+struct EqBand {
+    EqShape shape = EqShape::None;
+    double frequency = 1000.0;
+    double gain = 0.0;
+    double q = 0.707;
+    EqSlope slope = EqSlope::Twelve;
+    bool bypassed = false;
+
+    /// Whether the band changes the sound: a shape, not bypassed, and a gain
+    /// unless it takes something away (a bell or a shelf at 0 dB leaves the
+    /// sound as it is).
+    [[nodiscard]] bool changesSound() const noexcept;
+
+    friend bool operator==(const EqBand&, const EqBand&) = default;
+};
+
+/// Band `band` of an equaliser whose values, in order, are `values`.
+[[nodiscard]] EqBand eqBand(std::span<const double> values, std::size_t band) noexcept;
+
+/// Writes `value` as band `band` into an equaliser's `values`.
+void setEqBand(std::span<double> values, std::size_t band, const EqBand& value) noexcept;
+
+/// The most effects one chain holds.
+inline constexpr std::size_t kMaxEffects = 16;
+
+/// Throws std::invalid_argument unless `chain` is one a song may hold: at most
+/// kMaxEffects effects, each of a known kind with a value for each of its
+/// parameters, each allowed (EffectParameter::allows()), and changes of its
+/// parameters (ADR-0342) in order, at most one per place and parameter, each
+/// value allowed, a switch's or a choice's never gradual. Where the changes
+/// are is the song's to check (Song::setEffects()).
+void checkEffects(std::span<const Effect> chain);
+
+/// Whether `effect` changes the sound: not bypassed, and not at settings that
+/// leave it as it is (a utility at 0 dB, not inverted, not mono, 100 % wide)
+/// or with changes during the song (ADR-0342).
+[[nodiscard]] bool changesSound(const Effect& effect) noexcept;
+
+/// How much of a track goes to the song's reverb and delay buses (ADR-0340),
+/// after its fader and pan: from 0 (nothing) to 1 (as loud as the track goes
+/// into the mix); the gain is the level squared.
+struct TrackSends {
+    double reverb = 0.0;
+    double delay = 0.0;
+
+    friend bool operator==(const TrackSends&, const TrackSends&) = default;
+};
+
+/// Throws std::invalid_argument unless both sends are numbers from 0 to 1.
+void checkSends(const TrackSends& sends);
+
+/// The chains a song holds besides its tracks': the buses every track sends
+/// to, and the master's, on the mix before the output.
+enum class Bus : std::uint8_t {
+    Reverb,
+    Delay,
+    Master,
+};
+template <>
+struct EnumNames<Bus> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"reverb", "delay", "master"});
+};
+static_assert(namesEnd(Bus::Master));
+
+/// Where a chain is: a track's, before its fader, or a bus's.
+struct ChainPlace {
+    /// The track whose chain it is; none for a bus's.
+    std::optional<std::size_t> track{};
+    /// The bus whose chain it is, when no track is named.
+    Bus bus = Bus::Master;
+
+    [[nodiscard]] static ChainPlace ofTrack(std::size_t t) noexcept { return {.track = t}; }
+    [[nodiscard]] static ChainPlace ofBus(Bus b) noexcept { return {.bus = b}; }
+
+    friend bool operator==(const ChainPlace&, const ChainPlace&) = default;
+};
+
+} // namespace ghostnote::core

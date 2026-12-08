@@ -39,8 +39,8 @@ QColor dimmedInk(const QColor& paper, const QColor& ink) {
     if (!paper.isValid() || !ink.isValid()) {
         return ink;
     }
-    const bool darkPaper = paper.lightnessF() < 0.5;
-    const double t = darkPaper ? 0.42 : 0.36;
+    const bool darkPaper = paper.lightnessF() < 0.5F;
+    const float t = darkPaper ? 0.42F : 0.36F;
     return QColor::fromRgbF(paper.redF() + (ink.redF() - paper.redF()) * t,
                             paper.greenF() + (ink.greenF() - paper.greenF()) * t,
                             paper.blueF() + (ink.blueF() - paper.blueF()) * t, ink.alphaF());

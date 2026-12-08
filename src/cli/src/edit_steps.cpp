@@ -12,7 +12,10 @@
 #include <ghostnote/core/fretting.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/lyrics.hpp>
+#include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/refusal.hpp>
 #include <ghostnote/core/retune.hpp>
 #include <ghostnote/core/transpose.hpp>
@@ -497,6 +500,299 @@ std::unique_ptr<Command> mixChangeStep(const Song& song, const Step& step) {
     }
     return changeMix(song, track, measure, offset, *parameter,
                      none ? std::nullopt : std::optional<double>(value), gradual);
+}
+
+// ---- Effects (ADR-0340) ------------------------------------------------------
+
+// The chain word `i` names: a track's number, or reverb, delay or master.
+ChainPlace chainOf(const Step& step, std::size_t i) {
+    const std::string_view word = step.word(i);
+    if (const std::optional<Bus> bus = parseName<Bus>(word)) {
+        return ChainPlace::ofBus(*bus);
+    }
+    if (!word.empty() && std::ranges::all_of(word, [](char c) { return c >= '0' && c <= '9'; })) {
+        return ChainPlace::ofTrack(step.index(i));
+    }
+    throw StepSyntaxError(
+        std::format("{}: a track's number, reverb, delay or master, not {}", step.verb(), word),
+        namesOf<Bus>());
+}
+
+// Word `i` as a switch: on or off.
+bool onOrOff(const Step& step, std::size_t i) {
+    const std::string_view word = step.word(i);
+    if (word == "on" || word == "off") {
+        return word == "on";
+    }
+    throw StepSyntaxError(std::format("{}: on or off, not {}", step.verb(), word),
+                          wordsOf({"on", "off"}));
+}
+
+// Where the kinds and their parameters are listed.
+constexpr std::string_view kEffectsListed = "ghostnote-cli effects lists the kinds and parameters";
+
+// Word `i` as one of `parameter`'s choices: its place in their list.
+std::size_t choiceOf(const Step& step, std::size_t i, const EffectParameter& parameter) {
+    const std::string_view word = step.word(i);
+    const auto found = std::ranges::find(parameter.choices, word);
+    if (found != parameter.choices.end()) {
+        return static_cast<std::size_t>(found - parameter.choices.begin());
+    }
+    std::vector<std::string> names;
+    for (const std::string_view choice : parameter.choices) {
+        names.emplace_back(choice);
+    }
+    throw StepSyntaxError(std::format("{}: not a {}: {}", step.verb(), parameter.name, word),
+                          std::move(names), std::string(kEffectsListed));
+}
+
+// The kind of effect word `i` names.
+EffectKind effectKindOf(const Step& step, std::size_t i) {
+    const std::string_view word = step.word(i);
+    if (const std::optional<EffectKind> kind = parseName<EffectKind>(word)) {
+        return *kind;
+    }
+    throw StepSyntaxError(std::format("{}: not a kind of effect: {}", step.verb(), word),
+                          namesOf<EffectKind>(), std::string(kEffectsListed));
+}
+
+// The effect `index` of the chain at `place`, as core's edits refuse one
+// that is not there.
+const Effect& effectAt(const Song& song, ChainPlace place, std::size_t index) {
+    const std::vector<Effect>& chain = song.effects(place);
+    if (index >= chain.size()) {
+        throw std::out_of_range(std::format("no effect {} in a chain of {}", index, chain.size()));
+    }
+    return chain[index];
+}
+
+// effect-add <chain> <kind> [at <n>]: an effect at its defaults, at the end
+// of the chain or before its effect <n>.
+std::unique_ptr<Command> effectAddStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const EffectKind kind = effectKindOf(step, 2);
+    std::optional<std::size_t> at;
+    if (step.has(3)) {
+        if (step.word(3) != "at" || !step.has(4) || step.has(5)) {
+            throw StepSyntaxError(std::format("effect-add: not at <n>: {}", step.rest(3)),
+                                  wordsOf({"at"}));
+        }
+        at = step.index(4);
+    }
+    return addEffect(song, place, kind, at);
+}
+
+// The words are read in order, one statement each: the order of a call's
+// arguments is the compiler's, and the first word missing is the one named.
+
+// effect-remove <chain> <n>
+std::unique_ptr<Command> effectRemoveStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    return removeEffect(song, place, step.index(2));
+}
+
+// effect-move <chain> <n> <to>: effect <n> becomes effect <to>.
+std::unique_ptr<Command> effectMoveStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const std::size_t from = step.index(2);
+    return moveEffect(song, place, from, step.index(3));
+}
+
+// effect-bypass <chain> <n> on|off: on leaves the sound as it comes.
+std::unique_ptr<Command> effectBypassStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const std::size_t index = step.index(2);
+    return bypassEffect(song, place, index, onOrOff(step, 3));
+}
+
+// The parameter of a `kind` word `i` names.
+std::size_t parameterOf(const Step& step, std::size_t i, EffectKind kind) {
+    const std::string_view name = step.word(i);
+    const std::optional<std::size_t> parameter = parameterIndex(kind, name);
+    if (!parameter) {
+        // Those a kind repeats are named once, as band<n>-shape.
+        const RepeatedParameters repeated = repeatedParameters(kind);
+        const std::span<const EffectParameter> known = effectParameters(kind);
+        std::vector<std::string> names;
+        for (std::size_t p = 0; p < known.size(); ++p) {
+            const bool inGroup = repeated.count > 0 && p >= repeated.first &&
+                                 p < repeated.first + (repeated.size * repeated.count);
+            if (!inGroup) {
+                names.emplace_back(known[p].name);
+            } else if (p < repeated.first + repeated.size) {
+                const std::string_view own = known[p].name.substr(known[p].name.find('-') + 1);
+                names.push_back(std::format("{}<n>-{}", repeated.prefix, own));
+            }
+        }
+        throw StepSyntaxError(
+            std::format("{}: not a parameter of a {}: {}", step.verb(), nameOf(kind), name),
+            std::move(names), std::string(kEffectsListed));
+    }
+    return *parameter;
+}
+
+// The value of `parameter` word `i` gives: on or off for a switch, a choice's
+// name, a number for the others.
+double parameterValueOf(const Step& step, std::size_t i, const EffectParameter& parameter) {
+    if (parameter.unit == ParameterUnit::Switch) {
+        return onOrOff(step, i) ? 1.0 : 0.0;
+    }
+    if (parameter.unit == ParameterUnit::Choice) {
+        return static_cast<double>(choiceOf(step, i, parameter));
+    }
+    return step.decimal(i);
+}
+
+// effect-set <chain> <n> <parameter> <value>: a parameter by its name, a
+// switch on or off.
+std::unique_ptr<Command> effectSetStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const std::size_t index = step.index(2);
+    const EffectKind kind = effectAt(song, place, index).kind;
+    const std::size_t parameter = parameterOf(step, 3, kind);
+    const double value = parameterValueOf(step, 4, effectParameters(kind)[parameter]);
+    if (step.has(5)) {
+        throw StepSyntaxError(std::format("effect-set: one value, not {}", step.rest(4)));
+    }
+    return setEffectParameter(song, place, index, parameter, value);
+}
+
+// effect-change <chain> <n> <parameter> <m> <value|none> [at <n/d>] [gradual]
+// (ADR-0342): sets or removes the change of an effect's parameter at a place.
+std::unique_ptr<Command> effectChangeStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const std::size_t index = step.index(2);
+    const EffectKind kind = effectAt(song, place, index).kind;
+    const std::size_t parameter = parameterOf(step, 3, kind);
+    const std::size_t measure = step.index(4);
+    const bool none = step.word(5) == "none";
+    const double value = none ? 0.0 : parameterValueOf(step, 5, effectParameters(kind)[parameter]);
+    Fraction offset;
+    bool gradual = false;
+    for (std::size_t i = 6; step.has(i); ++i) {
+        if (step.word(i) == "gradual" && !none) {
+            gradual = true;
+        } else if (step.word(i) == "at" && step.has(i + 1)) {
+            offset = wholeNotes(step.word(++i));
+        } else {
+            throw StepSyntaxError(
+                std::format("effect-change: not at <n/d> or gradual: {}", step.word(i)),
+                wordsOf({"at", "gradual"}));
+        }
+    }
+    return changeEffect(song, place, index, parameter, measure, offset,
+                        none ? std::nullopt : std::optional<double>(value), gradual);
+}
+
+// ---- The equaliser's bands (ADR-0341) -----------------------------------------
+
+// The band words from `i` on set, in pairs: shape <shape>, frequency <Hz>,
+// gain <dB>, q <q>, slope 12|24|36|48, bypass on|off.
+EqBand bandWords(const Step& step, std::size_t i, EqBand band) {
+    while (step.has(i)) {
+        const std::string_view field = step.word(i);
+        if (!step.has(i + 1)) {
+            throw StepSyntaxError(std::format("{}: {} needs a value", step.verb(), field));
+        }
+        if (field == "shape") {
+            const std::optional<EqShape> shape = parseName<EqShape>(step.word(i + 1));
+            if (!shape || *shape == EqShape::None) {
+                throw StepSyntaxError(
+                    std::format("{}: not a shape of band: {}", step.verb(), step.word(i + 1)),
+                    wordsOf({"bell", "low-shelf", "high-shelf", "low-cut", "high-cut", "notch"}),
+                    std::string(kEffectsListed));
+            }
+            band.shape = *shape;
+        } else if (field == "frequency") {
+            band.frequency = step.decimal(i + 1);
+        } else if (field == "gain") {
+            band.gain = step.decimal(i + 1);
+        } else if (field == "q") {
+            band.q = step.decimal(i + 1);
+        } else if (field == "slope") {
+            const std::optional<EqSlope> slope = parseName<EqSlope>(step.word(i + 1));
+            if (!slope) {
+                throw StepSyntaxError(std::format("{}: a slope of 12, 24, 36 or 48, not {}",
+                                                  step.verb(), step.word(i + 1)),
+                                      namesOf<EqSlope>(), std::string(kEffectsListed));
+            }
+            band.slope = *slope;
+        } else if (field == "bypass") {
+            band.bypassed = onOrOff(step, i + 1);
+        } else {
+            throw StepSyntaxError(std::format("{}: not a band's parameter: {}", step.verb(), field),
+                                  wordsOf({"shape", "frequency", "gain", "q", "slope", "bypass"}));
+        }
+        i += 2;
+    }
+    return band;
+}
+
+// The equaliser `index` of the chain at `place`, as core's edits refuse one
+// that is not there.
+const Effect& equalizerAt(const Song& song, ChainPlace place, std::size_t index) {
+    const Effect& effect = effectAt(song, place, index);
+    if (effect.kind != EffectKind::Equalizer) {
+        throw std::invalid_argument(
+            std::format("effect {} is a {}, not an eq", index, nameOf(effect.kind)));
+    }
+    return effect;
+}
+
+// eq-band-add <chain> <n> <shape> <frequency> [gain <dB>] [q <q>]
+// [slope <12|24|36|48>]: a band in the first free place of eq <n>.
+std::unique_ptr<Command> eqBandAddStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const std::size_t index = step.index(2);
+    EqBand band;
+    const std::string_view shapeWord = step.word(3);
+    const std::optional<EqShape> shape = parseName<EqShape>(shapeWord);
+    if (!shape || *shape == EqShape::None) {
+        throw StepSyntaxError(
+            std::format("eq-band-add: not a shape of band: {}", shapeWord),
+            wordsOf({"bell", "low-shelf", "high-shelf", "low-cut", "high-cut", "notch"}),
+            std::string(kEffectsListed));
+    }
+    band.shape = *shape;
+    band.frequency = step.decimal(4);
+    band = bandWords(step, 5, band);
+    return addEqBand(song, place, index, band);
+}
+
+// eq-band-set <chain> <n> <band> <parameter> <value> [<parameter> <value>...]:
+// band <band> of eq <n>, as one undo step.
+std::unique_ptr<Command> eqBandSetStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const std::size_t index = step.index(2);
+    const std::size_t which = step.index(3);
+    if (!step.has(4)) {
+        throw StepSyntaxError("eq-band-set: no parameter to set",
+                              wordsOf({"shape", "frequency", "gain", "q", "slope", "bypass"}));
+    }
+    const Effect& effect = equalizerAt(song, place, index);
+    if (which >= EqParameter::kBands) {
+        throw std::out_of_range(std::format("no band {}: an equaliser has bands 0 to {}", which,
+                                            EqParameter::kBands - 1));
+    }
+    const EqBand band = bandWords(step, 4, eqBand(effect.values, which));
+    return changeEqBand(song, place, index, which, band);
+}
+
+// eq-band-remove <chain> <n> <band>: band <band> of eq <n> freed.
+std::unique_ptr<Command> eqBandRemoveStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const std::size_t index = step.index(2);
+    return removeEqBand(song, place, index, step.index(3));
+}
+
+// send <track> reverb|delay <level>: how much of the track, after its fader,
+// goes to the bus, 0 to 1.
+std::unique_ptr<Command> sendStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const Bus bus = kindOf<Bus>(step.verb(), step.word(2), Bus::Master);
+    TrackSends sends = song.track(track).sends();
+    (bus == Bus::Reverb ? sends.reverb : sends.delay) = step.decimal(3);
+    return changeTrackSends(song, track, sends);
 }
 
 // tempo <bpm> [beat <d>]: what the first measure plays, as tempo-from 0
@@ -1031,6 +1327,136 @@ std::unique_ptr<Command> transposeStep(const Song& song, const Step& step) {
     return makeTranspose(song, what);
 }
 
+struct RollOptions {
+    std::size_t voice = 0;
+    std::size_t staff = 0;
+    std::optional<int> string{};
+};
+
+int midiOrPitch(const Step& step, std::size_t i) {
+    const std::string_view text = step.word(i);
+    if (!text.empty() && ((text.front() >= '0' && text.front() <= '9') || text.front() == '-' ||
+                          text.front() == '+')) {
+        return step.number<int>(i);
+    }
+    const std::optional<Pitch> pitch = Pitch::parse(text);
+    if (!pitch) {
+        throw StepSyntaxError(
+            std::format("{}: not a pitch (e.g. C#4) or MIDI key (0..127): {}", step.verb(), text));
+    }
+    return pitch->midiNumber();
+}
+
+RollOptions readRollOptions(const Step& step, std::size_t from, bool allowString) {
+    RollOptions opts;
+    for (std::size_t i = from; step.has(i); ++i) {
+        const std::string_view word = step.word(i);
+        if (word == "voice") {
+            const int v = step.number<int>(++i);
+            if (v < 1 || v > static_cast<int>(Measure::kMaxVoices)) {
+                throw StepSyntaxError(
+                    std::format("{}: voice 1 to {}, not {}", step.verb(), Measure::kMaxVoices, v));
+            }
+            opts.voice = static_cast<std::size_t>(v - 1);
+        } else if (word == "staff") {
+            opts.staff = step.index(++i);
+        } else if (allowString && word == "string") {
+            const int s = step.number<int>(++i);
+            if (s < 1 || s > Tuning::kMaxStrings) {
+                throw StepSyntaxError(
+                    std::format("{}: string 1 to {}, not {}", step.verb(), Tuning::kMaxStrings, s));
+            }
+            opts.string = s;
+        } else {
+            if (allowString) {
+                throw StepSyntaxError(
+                    std::format("{}: expected voice, staff or string: {}", step.verb(), word),
+                    wordsOf({"voice", "staff", "string"}));
+            }
+            throw StepSyntaxError(std::format("{}: expected voice or staff: {}", step.verb(), word),
+                                  wordsOf({"voice", "staff"}));
+        }
+    }
+    return opts;
+}
+
+std::unique_ptr<Command> takeRollCommand(Entry entry) {
+    if (entry.refused) {
+        throw std::runtime_error(std::format("refused: {}", nameOf(*entry.refused)));
+    }
+    return std::move(entry.command);
+}
+
+// roll-add <track> <m> <at> <pitch|midi> <duration> [voice <1-4>] [staff <n>] [string <s>]
+std::unique_ptr<Command> rollAddStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const std::size_t measure = step.index(2);
+    const Fraction offset = wholeNotes(step.word(3));
+    const int midi = midiOrPitch(step, 4);
+    const Duration duration = step.duration(5);
+    const RollOptions opts = readRollOptions(step, 6, true);
+    return takeRollCommand(addRollNote(song,
+                                       RollPlace{.track = track,
+                                                 .staff = opts.staff,
+                                                 .measure = measure,
+                                                 .voice = opts.voice,
+                                                 .offset = offset},
+                                       midi, duration, opts.string));
+}
+
+// roll-move <track> <m> <beat> <note> <to-m> <to-at> <pitch|midi> [voice <1-4>] [staff <n>]
+std::unique_ptr<Command> rollMoveStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const std::size_t measure = step.index(2);
+    const std::size_t beat = step.index(3);
+    const std::size_t note = step.index(4);
+    const std::size_t toMeasure = step.index(5);
+    const Fraction toOffset = wholeNotes(step.word(6));
+    const int toMidi = midiOrPitch(step, 7);
+    const RollOptions opts = readRollOptions(step, 8, false);
+    return takeRollCommand(moveRollNote(song,
+                                        RollNoteRef{.track = track,
+                                                    .staff = opts.staff,
+                                                    .measure = measure,
+                                                    .voice = opts.voice,
+                                                    .beat = beat,
+                                                    .note = note},
+                                        toMeasure, toOffset, toMidi));
+}
+
+// roll-length <track> <m> <beat> <note> <duration> [voice <1-4>] [staff <n>]
+std::unique_ptr<Command> rollLengthStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const std::size_t measure = step.index(2);
+    const std::size_t beat = step.index(3);
+    const std::size_t note = step.index(4);
+    const Duration duration = step.duration(5);
+    const RollOptions opts = readRollOptions(step, 6, false);
+    return takeRollCommand(resizeRollNote(song,
+                                          RollNoteRef{.track = track,
+                                                      .staff = opts.staff,
+                                                      .measure = measure,
+                                                      .voice = opts.voice,
+                                                      .beat = beat,
+                                                      .note = note},
+                                          duration));
+}
+
+// roll-remove <track> <m> <beat> <note> [voice <1-4>] [staff <n>]
+std::unique_ptr<Command> rollRemoveStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const std::size_t measure = step.index(2);
+    const std::size_t beat = step.index(3);
+    const std::size_t note = step.index(4);
+    const RollOptions opts = readRollOptions(step, 5, false);
+    return takeRollCommand(removeRollNote(song, RollNoteRef{.track = track,
+                                                            .staff = opts.staff,
+                                                            .measure = measure,
+                                                            .voice = opts.voice,
+                                                            .beat = beat,
+                                                            .note = note}));
+}
+
 // ---- Steps that read what the run carries -------------------------------------
 // The clipboard, the songs open beside the one edited, the music font, and
 // what a step reports (StepState). Each returns the edit it makes, if any.
@@ -1341,6 +1767,17 @@ Entry stringStep(const Song& song, const EditSession& session, const Step& step)
                         side == "up" ? CaretMove::StringUp : CaretMove::StringDown);
 }
 
+// shift-string <up|down>
+Entry shiftStringStep(const Song& song, const EditSession& session, const Step& step) {
+    const std::string_view side = step.word(1);
+    if ((side != "up" && side != "down") || step.has(2)) {
+        throw StepSyntaxError(std::format("shift-string: expected up or down, got {}",
+                                          step.has(2) ? step.rest(1) : side),
+                              wordsOf({"up", "down"}));
+    }
+    return shiftNoteString(song, session.caret(), side == "up" ? -1 : 1);
+}
+
 Entry deleteStep(const Song& song, const EditSession& session, const Step& /*step*/) {
     return deleteAtCaret(song, session.caret());
 }
@@ -1619,6 +2056,120 @@ Entry dynamicStep(const Song& song, const EditSession& session, const Step& step
     return setDynamic(song, session.caret(), *dynamic);
 }
 
+// velocity <1..127|+n|-n|dynamic>: per-note velocity override or offset (ADR-0303)
+Entry velocityStep(const Song& song, const EditSession& session, const Step& step) {
+    const std::string_view word = step.word(1);
+    if (step.has(2)) {
+        throw StepSyntaxError(std::format("velocity: expected 1..{}, +n/-n or dynamic", kMidiMax));
+    }
+    if (word == "dynamic") {
+        return setNoteVelocity(song, session.caret(),
+                               NoteVelocity{.mode = VelocityMode::Dynamic, .value = 0});
+    }
+    if (word.starts_with('+') || word.starts_with('-')) {
+        const bool negative = word.front() == '-';
+        const std::string_view digits = word.substr(1);
+        int mag = 0;
+        const auto* end = digits.data() + digits.size();
+        const auto [ptr, error] =
+            !digits.empty() && digits.front() >= '0' && digits.front() <= '9'
+                ? std::from_chars(digits.data(), end, mag)
+                : std::from_chars_result{digits.data(), std::errc::invalid_argument};
+        if (error != std::errc{} || ptr != end || mag > kMidiMax) {
+            throw StepSyntaxError(std::format("velocity: offset must be -{} to +{}, not {}",
+                                              kMidiMax, kMidiMax, word));
+        }
+        const int offset = negative ? -mag : mag;
+        return setNoteVelocity(
+            song, session.caret(),
+            NoteVelocity{.mode = VelocityMode::Offset, .value = static_cast<std::int8_t>(offset)});
+    }
+    int value = 0;
+    const auto* end = word.data() + word.size();
+    const auto [ptr, error] =
+        !word.empty() && word.front() >= '0' && word.front() <= '9'
+            ? std::from_chars(word.data(), end, value)
+            : std::from_chars_result{word.data(), std::errc::invalid_argument};
+    if (error != std::errc{} || ptr != end) {
+        throw StepSyntaxError(
+            std::format("velocity: 1..{}, +n/-n or dynamic, not {}", kMidiMax, word),
+            wordsOf({"dynamic"}));
+    }
+    if (value < 1 || value > kMidiMax) {
+        throw StepSyntaxError(
+            std::format("velocity: value must be 1 to {}, not {}", kMidiMax, word));
+    }
+    return setNoteVelocity(
+        song, session.caret(),
+        NoteVelocity{.mode = VelocityMode::Value, .value = static_cast<std::int8_t>(value)});
+}
+
+// timing start <+n|-n|0> | timing length <1..61440|written> | timing written (ADR-0306)
+Entry timingStep(const Song& song, const EditSession& session, const Step& step) {
+    const std::string_view sub = step.word(1);
+    if (sub == "written") {
+        if (step.has(2)) {
+            throw StepSyntaxError("timing written takes no arguments");
+        }
+        return setNoteTiming(song, session.caret(), NoteTiming{});
+    }
+    if (sub == "start") {
+        const std::string_view word = step.word(2);
+        if (step.has(3)) {
+            throw StepSyntaxError(std::format("timing start: expected -{}..+{}, not {}",
+                                              NoteTiming::kMaxStartOffset,
+                                              NoteTiming::kMaxStartOffset, step.word(3)));
+        }
+        const bool hasSign = word.starts_with('+') || word.starts_with('-');
+        const std::string_view digits = hasSign ? word.substr(1) : word;
+        int mag = 0;
+        const auto* end = digits.data() + digits.size();
+        const auto [ptr, error] =
+            !digits.empty() && digits.front() >= '0' && digits.front() <= '9'
+                ? std::from_chars(digits.data(), end, mag)
+                : std::from_chars_result{digits.data(), std::errc::invalid_argument};
+        if (error != std::errc{} || ptr != end || mag > NoteTiming::kMaxStartOffset) {
+            throw StepSyntaxError(std::format("timing start: must be -{} to +{}, not {}",
+                                              NoteTiming::kMaxStartOffset,
+                                              NoteTiming::kMaxStartOffset, word));
+        }
+        NoteTiming timing = noteTimingAt(song, session.caret());
+        timing.startOffset = static_cast<std::int16_t>(word.starts_with('-') ? -mag : mag);
+        return setNoteTiming(song, session.caret(), timing);
+    }
+    if (sub == "length") {
+        const std::string_view word = step.word(2);
+        if (step.has(3)) {
+            throw StepSyntaxError(std::format("timing length: expected 1..{} or written, not {}",
+                                              NoteTiming::kMaxLength, step.word(3)));
+        }
+        NoteTiming timing = noteTimingAt(song, session.caret());
+        if (word == "written") {
+            timing.playedLength = 0;
+            return setNoteTiming(song, session.caret(), timing);
+        }
+        int value = 0;
+        const auto* end = word.data() + word.size();
+        const auto [ptr, error] =
+            !word.empty() && word.front() >= '0' && word.front() <= '9'
+                ? std::from_chars(word.data(), end, value)
+                : std::from_chars_result{word.data(), std::errc::invalid_argument};
+        if (error != std::errc{} || ptr != end) {
+            throw StepSyntaxError(std::format("timing length: 1..{} or written, not {}",
+                                              NoteTiming::kMaxLength, word),
+                                  wordsOf({"written"}));
+        }
+        if (value < 1 || value > NoteTiming::kMaxLength) {
+            throw StepSyntaxError(std::format("timing length: must be 1 to {}, not {}",
+                                              NoteTiming::kMaxLength, word));
+        }
+        timing.playedLength = static_cast<std::uint16_t>(value);
+        return setNoteTiming(song, session.caret(), timing);
+    }
+    throw StepSyntaxError(std::format("timing: expected start, length or written, not {}", sub),
+                          wordsOf({"start", "length", "written"}));
+}
+
 // ---- Steps that move through the undo history ---------------------------------
 
 void undoStep(Document& doc) {
@@ -1660,6 +2211,7 @@ using ChangesHistory = void (*)(Document&);
 enum class Section : std::uint8_t {
     None,
     Song,
+    Effects,
     Measures,
     Layout,
     Notes,
@@ -1676,13 +2228,21 @@ struct SectionText {
     std::string_view notes;
 };
 
-constexpr std::array<SectionText, 8> kSectionTexts{{
+constexpr std::array<SectionText, 9> kSectionTexts{{
     {.name = "song",
      .about = "the tracks, their sound and tuning, the credits",
      .notes = "Tracks count from 0. <preset> is a name ghostnote-cli instruments lists; "
               "<notes> are open strings from the lowest (D2 A2 D3 G3 B3 E4) or a preset "
               "ghostnote-cli tunings lists. Volume 0 to 1, pan -1 (left) to 1; at <n/d> is "
               "whole notes into the measure."},
+    {.name = "effects",
+     .about = "the effects on a track, a bus or the master, and what each track sends",
+     .notes = "A chain is a track's (from 0), a bus's (reverb, delay) or the master's; its "
+              "effects count from 0 in the order the sound goes through them. <kind> and its "
+              "parameters as ghostnote-cli effects lists them; a switch takes on or off, a "
+              "choice its name. An eq's bands count from 0 to 23; eq-band-add takes the first "
+              "free one. A send is how much of the track, after its fader and pan, goes to the "
+              "reverb or delay bus: 0 to 1."},
     {.name = "measures",
      .about = "measures, their time, key and tempo, repeats, endings, signs, sections, loops",
      .notes = "Measures count from 0. <key> as ghostnote-cli keys lists it (\"D major\"); "
@@ -1698,7 +2258,9 @@ constexpr std::array<SectionText, 8> kSectionTexts{{
      .notes = "Tracks and measures count from 0, strings from 1 (the highest); durations as "
               "ghostnote-cli rests takes them (4, 8., 8*3:2, breve). write takes a measure as "
               "ghostnote-cli read prints it (edit --help notation). copy keeps the measures "
-              "for the paste steps after it in the same call."},
+              "for the paste steps after it in the same call. roll-add, roll-move, roll-length "
+              "and roll-remove edit notes on the written grid by measure, whole-note offset (e.g. "
+              "1/4), voice 1 to 4, and pitch name (C#4) or MIDI key (60)."},
     {.name = "caret",
      .about = "the caret and what typing at it enters",
      .notes = "The caret is a track, measure and beat (from 0) and a string (from 1), in "
@@ -1724,7 +2286,8 @@ constexpr std::array<SectionText, 8> kSectionTexts{{
               "elsewhere (C#4, Bb3), a drum's key on drums (d38); its grace notes before it "
               "({8,5:2}, {8,5:2,on} on the beat). A note's marks follow it after /: t h b=bend:200 "
               "b=0:0;60:200 sib sia ss sl sod sou v vw pm x g lr st sti ten ac mc, an ornament's "
-              "name, tr=2[:16] hm=natural[:12] fi=1..5 pl=p|i|m|a|c, a dynamic. A beat's follow it "
+              "name, tr=2[:16] hm=natural[:12] fi=1..5 pl=p|i|m|a|c vel=1..127|+n|-n "
+              "off=+n|-n plen=1..61440, a dynamic. A beat's follow it "
               "in brackets, by commas: pick= strum= tremolo= whammy= bass= cresc dim fermata= slur "
               "ottava= pedal= breath= chord=\"Am7\"[:x02010[@5]] text=\"...\" "
               "lyrics=\"Hel\"-;\"Oh\"_ room=, their values as the steps take them. Example: "
@@ -1737,7 +2300,7 @@ constexpr std::array<SectionText, 8> kSectionTexts{{
 struct StepDeclaration {
     std::string_view verb;
     Section section = Section::None;
-    std::array<std::string_view, 2> forms{};
+    std::array<std::string_view, 3> forms{};
     std::variant<ReadsSong, ReadsRun, ReadsCaret, ChangesSession, ChangesHistory> run;
 };
 
@@ -1782,6 +2345,49 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Song,
      .forms = {"mix-change <track> <m> <volume|pan|program> <value|none> [at <n/d>] [gradual]"},
      .run = &mixChangeStep},
+    {.verb = "effect-add",
+     .section = Section::Effects,
+     .forms = {"effect-add <track|reverb|delay|master> <kind> [at <n>]"},
+     .run = &effectAddStep},
+    {.verb = "effect-remove",
+     .section = Section::Effects,
+     .forms = {"effect-remove <track|reverb|delay|master> <n>"},
+     .run = &effectRemoveStep},
+    {.verb = "effect-move",
+     .section = Section::Effects,
+     .forms = {"effect-move <track|reverb|delay|master> <n> <to>"},
+     .run = &effectMoveStep},
+    {.verb = "effect-bypass",
+     .section = Section::Effects,
+     .forms = {"effect-bypass <track|reverb|delay|master> <n> on|off"},
+     .run = &effectBypassStep},
+    {.verb = "effect-set",
+     .section = Section::Effects,
+     .forms = {"effect-set <track|reverb|delay|master> <n> <parameter> <value|on|off>"},
+     .run = &effectSetStep},
+    {.verb = "effect-change",
+     .section = Section::Effects,
+     .forms = {"effect-change <track|reverb|delay|master> <n> <parameter> <m> <value|none> "
+               "[at <n/d>] [gradual]"},
+     .run = &effectChangeStep},
+    {.verb = "eq-band-add",
+     .section = Section::Effects,
+     .forms = {"eq-band-add <track|reverb|delay|master> <n> <shape> <frequency> [gain <dB>] "
+               "[q <q>] [slope <12|24|36|48>]"},
+     .run = &eqBandAddStep},
+    {.verb = "eq-band-set",
+     .section = Section::Effects,
+     .forms = {"eq-band-set <track|reverb|delay|master> <n> <band> "
+               "<shape|frequency|gain|q|slope|bypass> <value> [...]"},
+     .run = &eqBandSetStep},
+    {.verb = "eq-band-remove",
+     .section = Section::Effects,
+     .forms = {"eq-band-remove <track|reverb|delay|master> <n> <band>"},
+     .run = &eqBandRemoveStep},
+    {.verb = "send",
+     .section = Section::Effects,
+     .forms = {"send <track> reverb|delay <0..1>"},
+     .run = &sendStep},
     {.verb = "tempo",
      .section = Section::Measures,
      .forms = {"tempo <bpm> [beat <d>]"},
@@ -1902,6 +2508,24 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Notes,
      .forms = {"fretting [measures <m> <n>] [tracks <t>...]"},
      .run = &frettingStep},
+    {.verb = "roll-add",
+     .section = Section::Notes,
+     .forms = {"roll-add <track> <m> <at> <pitch|midi> <duration> [voice <1-4>] [staff <n>] "
+               "[string <s>]"},
+     .run = &rollAddStep},
+    {.verb = "roll-move",
+     .section = Section::Notes,
+     .forms = {"roll-move <track> <m> <beat> <note> <to-m> <to-at> <pitch|midi> [voice <1-4>] "
+               "[staff <n>]"},
+     .run = &rollMoveStep},
+    {.verb = "roll-length",
+     .section = Section::Notes,
+     .forms = {"roll-length <track> <m> <beat> <note> <duration> [voice <1-4>] [staff <n>]"},
+     .run = &rollLengthStep},
+    {.verb = "roll-remove",
+     .section = Section::Notes,
+     .forms = {"roll-remove <track> <m> <beat> <note> [voice <1-4>] [staff <n>]"},
+     .run = &rollRemoveStep},
     {.verb = "caret",
      .section = Section::Caret,
      .forms = {"caret <track> <m> <beat> [string]"},
@@ -1957,6 +2581,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Caret,
      .forms = {"string <up|down>"},
      .run = &stringStep},
+    {.verb = "shift-string",
+     .section = Section::Caret,
+     .forms = {"shift-string <up|down>"},
+     .run = &shiftStringStep},
     {.verb = "duration",
      .section = Section::Caret,
      .forms = {"duration <d>"},
@@ -2008,6 +2636,14 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Techniques,
      .forms = {"dynamic <ppp|pp|p|mp|mf|f|ff|fff>"},
      .run = &dynamicStep},
+    {.verb = "velocity",
+     .section = Section::Techniques,
+     .forms = {"velocity <1..127|+n|-n|dynamic>"},
+     .run = &velocityStep},
+    {.verb = "timing",
+     .section = Section::Techniques,
+     .forms = {"timing start <+n|-n|0>", "timing length <1..61440|written>", "timing written"},
+     .run = &timingStep},
     {.verb = "hairpin",
      .section = Section::Techniques,
      .forms = {"hairpin <crescendo|diminuendo|none>"},
@@ -2162,9 +2798,14 @@ constexpr auto kStepVerbs = allVerbs();
 
 // A step's forms as a hint says them: "sign <m> <...>... or sign <m> none".
 std::string formsOf(const StepDeclaration& step) {
-    std::string forms(step.forms[0]);
-    if (!step.forms[1].empty()) {
-        (forms += " or ") += step.forms[1];
+    std::string forms;
+    for (const std::string_view form : step.forms) {
+        if (!form.empty()) {
+            if (!forms.empty()) {
+                forms += " or ";
+            }
+            forms += form;
+        }
     }
     return forms;
 }

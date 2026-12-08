@@ -4,7 +4,10 @@
 // tested without a window.
 #pragma once
 
+#include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/entry.hpp>
+#include <ghostnote/core/fraction.hpp>
+#include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/signature.hpp>
 #include <ghostnote/core/song.hpp>
 
@@ -77,20 +80,24 @@ struct LegatoJoin {
 struct NoteBar {
     float x = 0.0f;
     float width = 0.0f;
-    float writtenWidth =
-        0.0f; // > 0 only when written length differs from played length by > 0.01 s
+    float writtenX = 0.0f;
+    float writtenWidth = 0.0f;
+    core::NoteTiming timingOverride{};
     int row = 0;
     std::uint32_t track = 0;
     std::uint32_t staff = 0;
     std::uint32_t voice = 0;
     std::uint32_t measure = 0;
+    std::uint32_t sourceMeasure = 0;
     std::uint32_t beat = 0;
+    std::uint32_t noteIndex = 0;
     std::uint32_t pitchStart = 0;
     std::uint32_t pitchCount = 0;
     std::int8_t string = 0;
     int fret = -1;
     int key = 60;
     bool ghost = false;
+    bool grace = false;
     bool atCaret = false;
     bool selected = false;
     bool legato = false;
@@ -100,8 +107,49 @@ struct NoteBar {
     bool palmMute = false;
     bool deadNote = false;
     bool harmonic = false;
+
+    [[nodiscard]] bool hasCustomTiming() const noexcept { return timingOverride.isCustom(); }
+
+    [[nodiscard]] core::RollNoteRef ref() const noexcept {
+        return {.track = track,
+                .staff = staff,
+                .measure = sourceMeasure,
+                .voice = voice,
+                .beat = beat,
+                .note = noteIndex};
+    }
+
     friend bool operator==(const NoteBar&, const NoteBar&) = default;
 };
+
+/// Live mouse gesture preview applied onto visible primary bars without
+/// copying the underlying `core::Song`.
+enum class NotesLaneDragKind : std::uint8_t { Move, Resize, PlayedStart, PlayedLength };
+
+struct NotesLaneDrag {
+    NotesLaneDragKind kind = NotesLaneDragKind::Move;
+    core::RollNoteRef anchor{};
+    double x = 0.0;
+    double width = 0.0;
+    int row = -1;
+    double deltaX = 0.0;
+    double deltaWidth = 0.0;
+    int deltaRow = 0;
+    std::vector<core::RollNoteRef> targets{};
+    friend bool operator==(const NotesLaneDrag&, const NotesLaneDrag&) = default;
+};
+
+/// Target musical cell under a piano roll lane cursor position.
+struct NotesLanePlace {
+    std::size_t measure = 0;
+    core::Fraction offset{};
+    core::Fraction step{};
+    int key = 60;
+    friend bool operator==(const NotesLanePlace&, const NotesLanePlace&) = default;
+};
+
+/// Sub-region of a hit note bar (`RightEdge` only for primary non-grace bars).
+enum class NoteBarHitZone : std::uint8_t { Body, RightEdge };
 
 /// Visible note bars, flattened pitch-line points (indexed by `NoteBar::pitchStart`
 /// and `NoteBar::pitchCount`), and legato join curves for the piano roll notes lane.
@@ -120,18 +168,55 @@ struct NotesLaneGeometry {
 /// and `[scrollY, scrollY + viewHeight]` by binary-searching `sequence.notes()` in
 /// O(log N + visible notes). Ghost bars from other tracks of matching kind
 /// (pitched vs percussion) are placed before `caretTrack` bars so the caret track
-/// always paints on top, and skip technique computation.
-[[nodiscard]] NotesLaneGeometry
-notesLaneGeometry(const audio::Sequence& sequence, const core::Song& song, std::size_t caretTrack,
-                  const core::Caret& caret,
-                  std::optional<std::pair<std::size_t, std::size_t>> selection,
-                  std::span<const PitchRow> rows, const TimeWindow& window, double rowHeight,
-                  double scrollY, double viewHeight, double maxNoteDur);
+/// always paints on top, and skip technique computation. Optional
+/// `selectedNotes` highlights roll-selected bars, and optional `drag` applies a
+/// live move/resize preview in place without copying `song`.
+[[nodiscard]] NotesLaneGeometry notesLaneGeometry(
+    const audio::Sequence& sequence, const core::Song& song, std::size_t caretTrack,
+    const core::Caret& caret, std::optional<std::pair<std::size_t, std::size_t>> selection,
+    std::span<const PitchRow> rows, const TimeWindow& window, double rowHeight, double scrollY,
+    double viewHeight, double maxNoteDur, std::span<const core::RollNoteRef> selectedNotes = {},
+    const NotesLaneDrag* drag = nullptr);
 
 /// Index of the note bar under `(x, y)` in view coordinates, searching primary
 /// (non-ghost) bars back-to-front before ghost bars back-to-front.
 [[nodiscard]] std::optional<std::size_t> hitNoteBar(std::span<const NoteBar> bars, double x,
                                                     double y, double rowHeight,
                                                     double scrollY) noexcept;
+
+/// Like `hitNoteBar()`, also distinguishing the right resize edge of primary
+/// non-grace bars (`std::min(edgeWidth, std::max(width, kMinNoteBarWidth) * 0.35)`).
+[[nodiscard]] std::optional<std::pair<std::size_t, NoteBarHitZone>>
+hitNoteBarZone(std::span<const NoteBar> bars, double x, double y, double rowHeight, double scrollY,
+               double edgeWidth = 6.0) noexcept;
+
+/// Zoom-aware rhythmic snap grid step for `sourceMeasure` in `sequence` /
+/// `window` (halving `pulseLength()` down to `1/16` while each step stays >= 24 px).
+[[nodiscard]] core::Fraction notesLaneSnapStep(const audio::Sequence& sequence,
+                                               const core::Song& song, std::size_t sourceMeasure,
+                                               const TimeWindow& window) noexcept;
+
+/// Maps `(x, y)` in view coordinates to its written source measure (via
+/// `core::repeatSource()`), zoom-snapped measure offset, snap grid step, and row
+/// MIDI key. Returns `std::nullopt` if out of bounds or invalid.
+[[nodiscard]] std::optional<NotesLanePlace>
+notesLaneCellAt(const audio::Sequence& sequence, const core::Song& song,
+                std::span<const PitchRow> rows, const TimeWindow& window, double rowHeight,
+                double scrollY, double x, double y, std::size_t track = 0, std::size_t staff = 0);
+
+/// Returns all attack notes in `(track, staff, voice)` across written
+/// non-repeat measures, ordered chronologically and ascending by MIDI pitch
+/// within each chord. Skips `tiedFromPrevious` continuations.
+[[nodiscard]] std::vector<core::RollNoteRef> notesLaneOrderedNotes(const core::Song& song,
+                                                                   std::size_t track,
+                                                                   std::size_t staff,
+                                                                   std::size_t voice);
+
+/// Navigates from `current` either chronologically (`deltaTime` != 0) or by
+/// pitch (`deltaPitch` != 0, preferring another note in the same chord/beat
+/// sorted by MIDI pitch, otherwise nearest note higher/lower in pitch).
+[[nodiscard]] std::optional<core::RollNoteRef> notesLaneNavigate(const core::Song& song,
+                                                                 const core::RollNoteRef& current,
+                                                                 int deltaTime, int deltaPitch);
 
 } // namespace ghostnote::app

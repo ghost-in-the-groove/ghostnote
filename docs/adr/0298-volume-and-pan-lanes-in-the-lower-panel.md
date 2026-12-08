@@ -1,6 +1,7 @@
 # 0298. Volume and pan lanes in the lower panel
 
-Date: 2026-12-07
+- Status: Accepted
+- Date: 2026-12-07
 
 ## Context
 

@@ -10,6 +10,7 @@
 #include "track_engine.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <memory>
 #include <span>
@@ -21,6 +22,7 @@ namespace ghostnote::audio {
 namespace {
 
 constexpr std::size_t kParallelFrames = 8192; // frames x tracks worth starting threads for
+constexpr std::size_t kMixPiece = 2048;       // frames mixed by every track at a time
 // The frames a render of `sequence` covers with `options`: from the range's
 // start, the range's end (-1 without one), and the end of its tail.
 struct RenderSpan {
@@ -56,7 +58,9 @@ struct OfflineRenderer::TrackPlayer {
     core::TrackMix mix{}; // its fader, as the song left it
     bool audible = true;  // not kept quiet by mute or solo
     float headroom = 1.0f;
-    std::int64_t releaseAt = -1; // where every note is let go: the range's end, if any
+    std::array<float, 2> sends{}; // its gains to the reverb and the delay (ADR-0340)
+    std::int64_t releaseAt = -1;  // where every note is let go: the range's end, if any
+    std::int64_t heldAt = 0;      // where its effects' changes hold: where playback stops
     std::vector<LoggedEvent> dispatched{};
     std::size_t played = 0; // events dispatched
 
@@ -94,6 +98,11 @@ struct OfflineRenderer::TrackPlayer {
         engine.clear(count);
         // Paused at the range's end: what still sounds rings out from there.
         engine.play(from, 0, count, recorded, releaseAt);
+        // On its thread, with its sound; held where playback pauses (the
+        // range's end) or stops (the song's), as its level is.
+        std::array<detail::SongPiece, 2> pieces{};
+        const std::size_t made = detail::piecesOf(from, count, heldAt, pieces);
+        engine.runEffects(count, std::span(pieces).first(made));
     }
 };
 
@@ -125,15 +134,19 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
                                const std::vector<int>& programs) -> std::shared_ptr<TrackSound> {
                                return detail::soundFor(*bank, instrument, programs, rate);
                            });
+    buses_ = std::make_unique<detail::Buses>(song, sequence, rate, 0);
     players_.reserve(made.tracks.size());
     for (detail::EngineTrack& engine : made.tracks) {
         TrackPlayer& player = players_.emplace_back();
         if (!engine.metronome) {
             player.mix = song.track(engine.index).mix();
             player.audible = song.audible(engine.index);
+            const core::TrackSends& sends = song.track(engine.index).sends();
+            player.sends = {detail::sendGain(sends.reverb), detail::sendGain(sends.delay)};
         }
         player.headroom = made.headroom;
         player.releaseAt = stopAt;
+        player.heldAt = held_;
         engine.stop = stopAt < 0 ? engine.events.size() : detail::firstAt(engine.events, stopAt);
         // Started at the range's start as a player seeking there is: on the
         // program in force, with the events from there on (ADR-0210).
@@ -168,21 +181,74 @@ std::size_t OfflineRenderer::render(std::span<float> out) {
     mix_.assign(2 * count, 0.0f);
     const std::span<float> left(mix_.data(), count);
     const std::span<float> right(mix_.data() + count, count);
-    for (const TrackPlayer& player : players_) {
+    buses_->fit(count);
+    // The buses a track sends to in this block, silenced once (ADR-0340).
+    std::array<detail::Buses::Frames, 2> sent{};
+    for (const core::Bus bus : {core::Bus::Reverb, core::Bus::Delay}) {
+        const auto index = static_cast<std::size_t>(bus);
+        if (buses_->used(bus) && std::ranges::any_of(players_, [&](const TrackPlayer& player) {
+                return player.audible && player.sends[index] > 0.0f;
+            })) {
+            sent[index] = buses_->feed(bus, count);
+        }
+    }
+    // Adds frames `at` to `at + n` of a track to the mix and to the buses it
+    // sends to.
+    const auto mixTrack = [&](const TrackPlayer& player, std::size_t at, std::size_t n) {
         if (!player.audible) {
-            continue; // a quiet track mixes at silence, adding nothing
+            return; // a quiet track mixes at silence, adding nothing
         }
-        const std::span<const float> frames = player.engine.frames(0, count);
-        const std::span<const float> rightFrames = player.engine.rightFrames(0, count);
-        if (player.engine.curve.empty()) {
-            const detail::TrackLevel level = player.levelAt(position_, rate);
-            detail::mixInto(frames, rightFrames, level, level, left, right);
-            continue;
+        const std::span<const float> frames = player.engine.frames(at, n);
+        const std::span<const float> rightFrames = player.engine.rightFrames(at, n);
+        const std::int64_t from = position_ + static_cast<std::int64_t>(at);
+        // Into the mix (`gain` 1) or a bus, at the track's level times a
+        // send's gain.
+        const auto into = [&](float gain, std::span<float> toLeft, std::span<float> toRight) {
+            if (player.engine.curve.empty()) {
+                const detail::TrackLevel level =
+                    detail::scaled(player.levelAt(position_, rate), gain);
+                detail::mixInto(frames, rightFrames, level, level, toLeft.subspan(at, n),
+                                toRight.subspan(at, n));
+                return;
+            }
+            // Along its mix changes as playback mixes them, held where
+            // playback pauses (the range's end) or stops (the song's).
+            detail::mixAlong(
+                [&](std::int64_t frame) {
+                    return detail::scaled(player.levelAt(frame, rate), gain);
+                },
+                frames, rightFrames, from, held_, toLeft.subspan(at, n), toRight.subspan(at, n));
+        };
+        into(1.0f, left, right);
+        for (std::size_t bus = 0; bus < sent.size(); ++bus) {
+            if (player.sends[bus] > 0.0f && !sent[bus].left.empty()) {
+                into(player.sends[bus], sent[bus].left, sent[bus].right);
+            }
         }
-        // Along its mix changes as playback mixes them, held where playback
-        // pauses (the range's end) or stops (the song's).
-        detail::mixAlong([&](std::int64_t frame) { return player.levelAt(frame, rate); }, frames,
-                         rightFrames, position_, held_, left, right);
+    };
+    // The song's tracks, in pieces short enough for the mix and the buses to
+    // stay in the cache while every track adds to them, the pieces side by
+    // side: a frame's sum is the same however the block is cut (mixAlong()).
+    // Then what comes back from the buses and the master's chain; then the
+    // clicks, which no effect changes (ADR-0340). Without the master, neither
+    // its chain nor its limiter.
+    const std::size_t pieces = (count + kMixPiece - 1) / kMixPiece;
+    const unsigned mixThreads =
+        core::threadsFor(options_.threads, count * sounding, kParallelFrames * 8, pieces);
+    core::forEachIndex(0, pieces, mixThreads, [&](std::size_t piece) {
+        const std::size_t at = piece * kMixPiece;
+        const std::size_t n = std::min(kMixPiece, count - at);
+        for (const TrackPlayer& player : players_) {
+            if (!player.engine.metronome) {
+                mixTrack(player, at, n);
+            }
+        }
+    });
+    std::array<detail::SongPiece, 2> songPieces{};
+    const std::size_t songPieceCount = detail::piecesOf(position_, count, held_, songPieces);
+    buses_->finish(left, right, std::span(songPieces).first(songPieceCount), options_.master);
+    if (!players_.empty() && players_.back().engine.metronome) {
+        mixTrack(players_.back(), 0, count);
     }
     if (options_.master) {
         detail::master(left, right);

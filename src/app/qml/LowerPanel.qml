@@ -6,6 +6,7 @@
 // and never moves by itself otherwise.
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 import Ghostnote.App
 
 Rectangle {
@@ -63,8 +64,18 @@ Rectangle {
     }
 
     onVisibleChanged: {
-        if (visible)
+        if (visible) {
             showCaret();
+        } else {
+            quantizePopup.close();
+            humanizePopup.close();
+        }
+    }
+    onActiveTabChanged: {
+        if (activeTab !== "piano-roll") {
+            quantizePopup.close();
+            humanizePopup.close();
+        }
     }
     Component.onCompleted: focusCaret()
 
@@ -119,6 +130,198 @@ Rectangle {
             font.pixelSize: Theme.fontBody
             font.weight: tabButton.active ? Font.DemiBold : Font.Normal
             color: tabButton.active ? Theme.ink : Theme.inkSoft
+        }
+    }
+
+    component SplitToolButton: Rectangle {
+        id: splitGroup
+
+        required property string actionText
+        required property string actionTip
+        required property string optionsTip
+        property string actionObjectName
+        property string optionsObjectName
+        property bool actionEnabled: true
+        property bool popupOpened: false
+        readonly property alias optionsButton: optionsBtn
+
+        signal triggered
+        signal optionsClicked
+
+        implicitWidth: splitRow.implicitWidth + 4
+        implicitHeight: Theme.toolSmall
+        radius: Theme.radiusSmall
+        color: Theme.hover
+        border.width: 1
+        border.color: Theme.line
+
+        Row {
+            id: splitRow
+
+            anchors.centerIn: parent
+            spacing: 1
+
+            AbstractButton {
+                id: actionBtn
+
+                objectName: splitGroup.actionObjectName
+                text: splitGroup.actionText
+                enabled: splitGroup.actionEnabled
+                implicitWidth: actionLabel.implicitWidth + 12
+                implicitHeight: Theme.toolSmall - 4
+                focusPolicy: Qt.TabFocus
+                hoverEnabled: true
+                opacity: enabled ? 1.0 : 0.38
+                Accessible.role: Accessible.Button
+                Accessible.name: text
+                onClicked: splitGroup.triggered()
+
+                background: Rectangle {
+                    radius: Theme.radiusSmall - 2
+                    color: !actionBtn.enabled ? "transparent"
+                                              : actionBtn.pressed ? Theme.pressed
+                                                                  : actionBtn.hovered ? Theme.hover
+                                                                                      : "transparent"
+                    border.width: actionBtn.visualFocus ? 2 : 0
+                    border.color: Theme.accentInk
+                }
+
+                contentItem: PlainLabel {
+                    id: actionLabel
+
+                    text: actionBtn.text
+                    font.pixelSize: Theme.fontSmall
+                    color: Theme.ink
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+
+                ToolTip.visible: hovered && !splitGroup.popupOpened
+                ToolTip.delay: 600
+                ToolTip.text: splitGroup.actionTip
+            }
+
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 1
+                height: 14
+                color: Theme.line
+            }
+
+            AbstractButton {
+                id: optionsBtn
+
+                objectName: splitGroup.optionsObjectName
+                checked: splitGroup.popupOpened
+                implicitWidth: 20
+                implicitHeight: Theme.toolSmall - 4
+                focusPolicy: Qt.TabFocus
+                hoverEnabled: true
+                Accessible.role: Accessible.Button
+                Accessible.name: splitGroup.optionsTip
+                onClicked: splitGroup.optionsClicked()
+
+                background: Rectangle {
+                    radius: Theme.radiusSmall - 2
+                    color: optionsBtn.pressed
+                           ? Theme.pressed
+                           : optionsBtn.checked ? Theme.accentWash
+                                                : optionsBtn.hovered ? Theme.hover : "transparent"
+                    border.width: optionsBtn.visualFocus ? 2 : (optionsBtn.checked ? 1 : 0)
+                    border.color: optionsBtn.visualFocus ? Theme.accentInk
+                                                         : Qt.alpha(Theme.accentInk, 0.5)
+                }
+
+                contentItem: Item {
+                    implicitWidth: 14
+                    implicitHeight: 14
+
+                    Icon {
+                        anchors.centerIn: parent
+                        width: 14
+                        height: 14
+                        path: Icons.chevronDown
+                        color: optionsBtn.checked ? Theme.accentInk : Theme.inkSoft
+                    }
+                }
+
+                ToolTip.visible: hovered && !splitGroup.popupOpened
+                ToolTip.delay: 600
+                ToolTip.text: splitGroup.optionsTip
+            }
+        }
+    }
+
+    component PercentControl: ColumnLayout {
+        id: pctCtrl
+
+        required property string title
+        required property int percent
+        property string sliderObjectName
+        property string stepperObjectName
+
+        signal edited(int nextPercent)
+
+        Layout.fillWidth: true
+        spacing: 4
+
+        Label {
+            text: pctCtrl.title
+            font.pixelSize: Theme.fontSmall
+            color: Theme.inkSoft
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            Fader {
+                id: slider
+
+                objectName: pctCtrl.sliderObjectName
+                Layout.fillWidth: true
+                from: 0
+                to: 100
+                stepSize: 1
+                tip: pctCtrl.title
+                onMoved: pctCtrl.edited(Math.round(value))
+
+                Binding {
+                    target: slider
+                    property: "value"
+                    value: pctCtrl.percent
+                    when: !slider.pressed
+                    restoreMode: Binding.RestoreNone
+                }
+            }
+
+            Stepper {
+                id: stepper
+
+                objectName: pctCtrl.stepperObjectName
+                implicitWidth: 108
+                from: 0
+                to: 100
+                stepSize: 5
+                Accessible.name: pctCtrl.title
+                textFromValue: (value, locale) => qsTr("%1 %").arg(value)
+                valueFromText: (text, locale) => {
+                    const parsed = parseInt(text.replace("%", "").trim(), 10);
+                    return isNaN(parsed) ? value : Math.max(0, Math.min(100, parsed));
+                }
+                validator: RegularExpressionValidator {
+                    regularExpression: /[0-9]{0,3}\s*%?/
+                }
+                onValueModified: pctCtrl.edited(value)
+
+                Binding {
+                    target: stepper
+                    property: "value"
+                    value: pctCtrl.percent
+                    when: !stepper.activeFocus
+                    restoreMode: Binding.RestoreNone
+                }
+            }
         }
     }
 
@@ -226,7 +429,7 @@ Rectangle {
                 id: trackName
 
                 anchors.verticalCenter: parent.verticalCenter
-                visible: root.activeTab === "piano-roll" && text.length > 0
+                visible: root.activeTab === "piano-roll" && text.length > 0 && root.width >= 920
                 text: {
                     const names = root.document ? root.document.trackNames : [];
                     return root.document && root.document.caretTrack >= 0
@@ -265,6 +468,175 @@ Rectangle {
             Row {
                 visible: root.activeTab === "piano-roll"
                 spacing: 2
+
+                Rectangle {
+                    id: notesModeToggle
+
+                    objectName: "lowerNotesModeToggle"
+                    anchors.verticalCenter: parent.verticalCenter
+                    implicitWidth: modeRow.implicitWidth + 4
+                    implicitHeight: Theme.toolSmall
+                    radius: Theme.radiusSmall
+                    color: Theme.hover
+                    border.width: 1
+                    border.color: Theme.line
+
+                    Row {
+                        id: modeRow
+
+                        anchors.centerIn: parent
+                        spacing: 2
+
+                        AbstractButton {
+                            id: writtenModeButton
+
+                            objectName: "lowerNotesModeWritten"
+                            text: qsTr("Written")
+                            checked: !(root.lanes && root.lanes.playedMode)
+                            implicitWidth: writtenLabel.implicitWidth + 14
+                            implicitHeight: Theme.toolSmall - 4
+                            focusPolicy: Qt.TabFocus
+                            hoverEnabled: true
+                            Accessible.role: Accessible.RadioButton
+                            Accessible.checked: checked
+                            Accessible.name: text
+                            onClicked: {
+                                if (root.lanes)
+                                    root.lanes.playedMode = false;
+                            }
+
+                            background: Rectangle {
+                                radius: Theme.radiusSmall - 2
+                                color: writtenModeButton.pressed
+                                       ? Theme.pressed
+                                       : writtenModeButton.checked ? Theme.accentWash
+                                                                   : writtenModeButton.hovered
+                                                                     ? Theme.hover : "transparent"
+                                border.width: writtenModeButton.visualFocus
+                                              ? 2 : (writtenModeButton.checked ? 1 : 0)
+                                border.color: writtenModeButton.visualFocus
+                                              ? Theme.accentInk : Qt.alpha(Theme.accentInk, 0.5)
+                            }
+
+                            contentItem: PlainLabel {
+                                id: writtenLabel
+
+                                text: writtenModeButton.text
+                                font.pixelSize: Theme.fontSmall
+                                color: writtenModeButton.checked ? Theme.accentInk : Theme.inkSoft
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 600
+                            ToolTip.text: KeyMap.tip(qsTr("Edit written notes and rhythm"),
+                                                     KeyMap.labels["roll.togglePlayedMode"] ?? "")
+                        }
+
+                        AbstractButton {
+                            id: playedModeButton
+
+                            objectName: "lowerNotesModePlayed"
+                            text: qsTr("Played")
+                            checked: root.lanes ? root.lanes.playedMode : false
+                            implicitWidth: playedLabel.implicitWidth + 14
+                            implicitHeight: Theme.toolSmall - 4
+                            focusPolicy: Qt.TabFocus
+                            hoverEnabled: true
+                            Accessible.role: Accessible.RadioButton
+                            Accessible.checked: checked
+                            Accessible.name: text
+                            onClicked: {
+                                if (root.lanes)
+                                    root.lanes.playedMode = true;
+                            }
+
+                            background: Rectangle {
+                                radius: Theme.radiusSmall - 2
+                                color: playedModeButton.pressed
+                                       ? Theme.pressed
+                                       : playedModeButton.checked ? Theme.accentWash
+                                                                  : playedModeButton.hovered
+                                                                    ? Theme.hover : "transparent"
+                                border.width: playedModeButton.visualFocus
+                                              ? 2 : (playedModeButton.checked ? 1 : 0)
+                                border.color: playedModeButton.visualFocus
+                                              ? Theme.accentInk : Qt.alpha(Theme.accentInk, 0.5)
+                            }
+
+                            contentItem: PlainLabel {
+                                id: playedLabel
+
+                                text: playedModeButton.text
+                                font.pixelSize: Theme.fontSmall
+                                color: playedModeButton.checked ? Theme.accentInk : Theme.inkSoft
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 600
+                            ToolTip.text: KeyMap.tip(qsTr("Edit played start and length"),
+                                                     KeyMap.labels["roll.togglePlayedMode"] ?? "")
+                        }
+                    }
+                }
+
+                SplitToolButton {
+                    id: quantizeGroup
+
+                    objectName: "lowerQuantizeGroup"
+                    anchors.verticalCenter: parent.verticalCenter
+                    actionObjectName: "lowerQuantizeButton"
+                    optionsObjectName: "lowerQuantizeOptionsButton"
+                    actionText: qsTr("Quantize")
+                    actionTip: KeyMap.tip(qsTr("Quantize played starts"),
+                                          KeyMap.labels["roll.quantize"] ?? "")
+                    optionsTip: qsTr("Quantize options")
+                    actionEnabled: root.document !== null
+                    popupOpened: quantizePopup.opened
+                    onTriggered: {
+                        if (!root.document)
+                            return;
+                        const den = root.lanes ? root.lanes.quantizeGridDen : 16;
+                        const strength = root.lanes ? root.lanes.quantizeStrength : 1.0;
+                        const swing = root.lanes ? root.lanes.quantizeSwing : 0.0;
+                        root.document.quantizePlayedStarts(1, den, strength, swing);
+                    }
+                    onOptionsClicked: quantizePopup.opened ? quantizePopup.close()
+                                                           : quantizePopup.open()
+                }
+
+                SplitToolButton {
+                    id: humanizeGroup
+
+                    objectName: "lowerHumanizeGroup"
+                    anchors.verticalCenter: parent.verticalCenter
+                    actionObjectName: "lowerHumanizeButton"
+                    optionsObjectName: "lowerHumanizeOptionsButton"
+                    actionText: qsTr("Humanize")
+                    actionTip: KeyMap.tip(qsTr("Humanize notes"),
+                                          KeyMap.labels["roll.humanize"] ?? "")
+                    optionsTip: qsTr("Humanize options")
+                    actionEnabled: root.document !== null
+                    popupOpened: humanizePopup.opened
+                    onTriggered: {
+                        if (!root.document)
+                            return;
+                        root.document.humanizeSelectedNotes(
+                            root.lanes ? root.lanes.humanizeAmount : 0.35);
+                    }
+                    onOptionsClicked: humanizePopup.opened ? humanizePopup.close()
+                                                           : humanizePopup.open()
+                }
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 1
+                    height: 14
+                    color: Theme.line
+                }
 
                 IconButton {
                     objectName: "lowerZoomOut"
@@ -423,6 +795,132 @@ Rectangle {
                     text: name
                     chosen: shown
                     onTriggered: root.lanes.show(lane, !shown)
+                }
+            }
+        }
+
+        Sheet {
+            id: quantizePopup
+
+            objectName: "lowerQuantizePopup"
+            parent: quantizeGroup.optionsButton
+            x: quantizeGroup.optionsButton.width - width
+            y: -height - 6
+            margins: 8
+            width: 288
+            focus: true
+            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+
+            contentItem: ColumnLayout {
+                spacing: 10
+
+                Label {
+                    text: qsTr("Quantize options")
+                    font.pixelSize: Theme.fontBody
+                    font.weight: Font.DemiBold
+                    color: Theme.ink
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+
+                    Label {
+                        text: qsTr("Grid")
+                        font.pixelSize: Theme.fontSmall
+                        color: Theme.inkSoft
+                    }
+
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: 3
+                        columnSpacing: 6
+                        rowSpacing: 6
+
+                        Repeater {
+                            model: [
+                                { den: 4, label: qsTr("1/4") },
+                                { den: 8, label: qsTr("1/8") },
+                                { den: 12, label: qsTr("1/8T") },
+                                { den: 16, label: qsTr("1/16") },
+                                { den: 24, label: qsTr("1/16T") },
+                                { den: 32, label: qsTr("1/32") }
+                            ]
+
+                            delegate: Chip {
+                                required property var modelData
+
+                                objectName: "quantizeGrid_" + modelData.den
+                                Layout.fillWidth: true
+                                text: modelData.label
+                                on: root.lanes ? root.lanes.quantizeGridDen === modelData.den
+                                               : modelData.den === 16
+                                Accessible.role: Accessible.RadioButton
+                                Accessible.name: modelData.label
+                                onClicked: {
+                                    if (root.lanes)
+                                        root.lanes.quantizeGridDen = modelData.den;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                PercentControl {
+                    title: qsTr("Strength (%)")
+                    sliderObjectName: "quantizeStrengthSlider"
+                    stepperObjectName: "quantizeStrengthStepper"
+                    percent: root.lanes ? Math.round(root.lanes.quantizeStrength * 100) : 100
+                    onEdited: nextPercent => {
+                        if (root.lanes)
+                            root.lanes.quantizeStrength = nextPercent / 100.0;
+                    }
+                }
+
+                PercentControl {
+                    title: qsTr("Swing (%)")
+                    sliderObjectName: "quantizeSwingSlider"
+                    stepperObjectName: "quantizeSwingStepper"
+                    percent: root.lanes ? Math.round(root.lanes.quantizeSwing * 100) : 0
+                    onEdited: nextPercent => {
+                        if (root.lanes)
+                            root.lanes.quantizeSwing = nextPercent / 100.0;
+                    }
+                }
+            }
+        }
+
+        Sheet {
+            id: humanizePopup
+
+            objectName: "lowerHumanizePopup"
+            parent: humanizeGroup.optionsButton
+            x: humanizeGroup.optionsButton.width - width
+            y: -height - 6
+            margins: 8
+            width: 268
+            focus: true
+            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+
+            contentItem: ColumnLayout {
+                spacing: 10
+
+                Label {
+                    text: qsTr("Humanize options")
+                    font.pixelSize: Theme.fontBody
+                    font.weight: Font.DemiBold
+                    color: Theme.ink
+                }
+
+                PercentControl {
+                    title: qsTr("Amount (%)")
+                    sliderObjectName: "humanizeAmountSlider"
+                    stepperObjectName: "humanizeAmountStepper"
+                    percent: root.lanes ? Math.round(root.lanes.humanizeAmount * 100) : 35
+                    onEdited: nextPercent => {
+                        if (root.lanes)
+                            root.lanes.humanizeAmount = nextPercent / 100.0;
+                    }
                 }
             }
         }
@@ -606,6 +1104,43 @@ Rectangle {
                                 tip: qsTr("Hide the %1 lane").arg(laneRow.name)
                                 onClicked: root.lanes.show(laneRow.lane, false)
                             }
+                            Item {
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.rightMargin: 8
+                                anchors.top: hideButton.bottom
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: 3
+                                visible: laneRow.kind === "dynamics" && parent.height >= 48
+
+                                Label {
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    text: "fff"
+                                    font.pixelSize: 9
+                                    font.italic: true
+                                    color: Theme.inkSoft
+                                    opacity: 0.72
+                                }
+                                Label {
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "mf"
+                                    font.pixelSize: 9
+                                    font.italic: true
+                                    color: Theme.inkSoft
+                                    opacity: 0.72
+                                }
+                                Label {
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    text: "ppp"
+                                    font.pixelSize: 9
+                                    font.italic: true
+                                    color: Theme.inkSoft
+                                    opacity: 0.72
+                                }
+                            }
                             Rectangle {
                                 anchors.right: parent.right
                                 width: 1
@@ -713,6 +1248,7 @@ Rectangle {
                                     document: root.document
                                     folded: root.notesFolded
                                     dimInactiveVoices: root.dimInactiveVoices
+                                    playedMode: root.lanes ? root.lanes.playedMode : false
                                     trackHues: Theme.trackHues
                                     surface: Theme.surface
                                     lineColour: Theme.line
@@ -727,6 +1263,13 @@ Rectangle {
                                     Component.onDestruction: {
                                         if (root.notesLaneItem === notesView)
                                             root.notesLaneItem = null;
+                                    }
+                                    onContextMenuRequested: (x, y, onNote, fretted, canAddHere) => {
+                                        notesContextMenu.targetLane = notesView;
+                                        notesContextMenu.onNote = onNote;
+                                        notesContextMenu.fretted = fretted;
+                                        notesContextMenu.canAddHere = canAddHere;
+                                        notesContextMenu.popup(notesView, x, y);
                                     }
                                 }
 
@@ -750,6 +1293,41 @@ Rectangle {
                                         if (pressed)
                                             notesView.scrollY = position * notesView.contentHeight;
                                     }
+                                }
+                            }
+                        }
+                        Loader {
+                            x: Theme.laneHeader
+                            width: parent.width - x
+                            height: parent.height
+                            active: laneRow.shown && laneRow.kind === "dynamics"
+
+                            sourceComponent: DynamicsLaneView {
+                                id: dynamicsView
+
+                                objectName: "dynamicsLane"
+                                axis: timeAxis
+                                document: root.document
+                                hue: Theme.trackHue(root.document ? root.document.caretTrack : 0)
+                                surface: Theme.surface
+                                lineColour: Theme.line
+                                ink: Theme.ink
+                                inkSoft: Theme.inkSoft
+                                accent: Theme.accentInk
+                                font.pixelSize: Theme.fontCaption
+                                activeFocusOnTab: true
+                                Accessible.role: Accessible.Pane
+                                Accessible.name: laneRow.name
+                                onContextMenuRequested: (x, y, hasTarget, currentDynamic,
+                                                         currentHairpin, onWedge,
+                                                         hasCustomVelocity) => {
+                                    dynamicsContextMenu.targetLane = dynamicsView;
+                                    dynamicsContextMenu.hasTarget = hasTarget;
+                                    dynamicsContextMenu.currentDynamic = currentDynamic;
+                                    dynamicsContextMenu.currentHairpin = currentHairpin;
+                                    dynamicsContextMenu.onWedge = onWedge;
+                                    dynamicsContextMenu.hasCustomVelocity = hasCustomVelocity;
+                                    dynamicsContextMenu.popup(dynamicsView, x, y);
                                 }
                             }
                         }
@@ -877,6 +1455,135 @@ Rectangle {
     }
 
     AppMenu {
+        id: notesContextMenu
+
+        property var targetLane: null
+        property bool onNote: false
+        property bool fretted: false
+        property bool canAddHere: false
+
+        AppMenuItem {
+            text: qsTr("Delete note")
+            shown: notesContextMenu.onNote
+            onTriggered: {
+                if (root.document)
+                    root.document.removeRollSelection();
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Move to string above")
+            shown: notesContextMenu.onNote && notesContextMenu.fretted
+            enabled: notesContextMenu.fretted
+            onTriggered: {
+                if (root.document)
+                    root.document.shiftRollString(true);
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Move to string below")
+            shown: notesContextMenu.onNote && notesContextMenu.fretted
+            enabled: notesContextMenu.fretted
+            onTriggered: {
+                if (root.document)
+                    root.document.shiftRollString(false);
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Copy")
+            shown: notesContextMenu.onNote
+            onTriggered: {
+                if (root.document)
+                    root.document.copy();
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Transpose up")
+            shown: notesContextMenu.onNote
+            onTriggered: {
+                if (root.document)
+                    root.document.transposeSelection(1);
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Transpose down")
+            shown: notesContextMenu.onNote
+            onTriggered: {
+                if (root.document)
+                    root.document.transposeSelection(-1);
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Choose strings and frets")
+            shown: notesContextMenu.onNote
+            enabled: notesContextMenu.fretted
+            onTriggered: {
+                if (root.document)
+                    root.document.chooseFrets();
+            }
+        }
+        AppMenuItem {
+            command: "roll.quantize"
+            text: qsTr("Quantize played starts")
+            shown: notesContextMenu.onNote
+            onTriggered: {
+                if (root.document) {
+                    const den = root.lanes ? root.lanes.quantizeGridDen : 16;
+                    const strength = root.lanes ? root.lanes.quantizeStrength : 1.0;
+                    const swing = root.lanes ? root.lanes.quantizeSwing : 0.0;
+                    root.document.quantizePlayedStarts(1, den, strength, swing);
+                }
+            }
+        }
+        AppMenuItem {
+            command: "roll.humanize"
+            text: qsTr("Humanize notes")
+            shown: notesContextMenu.onNote
+            onTriggered: {
+                if (root.document) {
+                    root.document.humanizeSelectedNotes(
+                        root.lanes ? root.lanes.humanizeAmount : 0.35);
+                }
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Reset played timing to notation")
+            shown: notesContextMenu.onNote
+            enabled: root.document ? root.document.hasCustomSelectedTiming : false
+            onTriggered: {
+                if (root.document)
+                    root.document.resetSelectedTiming();
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Add note here")
+            shown: !notesContextMenu.onNote
+            enabled: notesContextMenu.canAddHere
+            onTriggered: {
+                if (notesContextMenu.targetLane)
+                    notesContextMenu.targetLane.addContextNote();
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Paste")
+            shown: !notesContextMenu.onNote
+            enabled: root.document ? root.document.canPaste : false
+            onTriggered: {
+                if (notesContextMenu.targetLane)
+                    notesContextMenu.targetLane.pasteAtContext();
+            }
+        }
+        AppMenuSeparator {}
+        AppMenuItem {
+            text: qsTr("Edit played timing")
+            chosen: root.lanes ? root.lanes.playedMode : false
+            onTriggered: {
+                if (root.lanes)
+                    root.lanes.playedMode = !root.lanes.playedMode;
+            }
+        }
+    }
+
+    AppMenu {
         id: mixContextMenu
 
         property var targetLane: null
@@ -906,6 +1613,134 @@ Rectangle {
             onTriggered: {
                 if (mixContextMenu.targetLane)
                     mixContextMenu.targetLane.addContextPoint();
+            }
+        }
+    }
+
+    AppMenu {
+        id: dynamicsContextMenu
+
+        property var targetLane: null
+        property bool hasTarget: false
+        property int currentDynamic: 4
+        property int currentHairpin: 0
+        property bool onWedge: false
+        property bool hasCustomVelocity: false
+        readonly property bool canTransformVelocity: root.document
+            ? (hasTarget
+               || root.document.hasRollSelection
+               || root.document.hasSelection
+               || root.document.caretPage >= 0)
+            : false
+
+        AppMenu {
+            id: dynamicSubmenu
+
+            title: qsTr("Dynamic")
+            enabled: dynamicsContextMenu.hasTarget
+
+            Instantiator {
+                model: ["ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"]
+
+                delegate: AppMenuItem {
+                    required property int index
+                    required property string modelData
+
+                    text: modelData
+                    chosen: dynamicsContextMenu.hasTarget
+                            && dynamicsContextMenu.currentDynamic === index
+                    enabled: dynamicsContextMenu.hasTarget
+                    onTriggered: {
+                        if (dynamicsContextMenu.targetLane)
+                            dynamicsContextMenu.targetLane.applyContextDynamic(index);
+                    }
+                }
+                onObjectAdded: (index, object) => dynamicSubmenu.insertItem(index, object)
+                onObjectRemoved: (index, object) => dynamicSubmenu.removeItem(object)
+            }
+        }
+        AppMenuSeparator {}
+        AppMenuItem {
+            text: qsTr("Crescendo")
+            chosen: dynamicsContextMenu.hasTarget && dynamicsContextMenu.currentHairpin === 1
+            enabled: dynamicsContextMenu.hasTarget
+            onTriggered: {
+                if (dynamicsContextMenu.targetLane)
+                    dynamicsContextMenu.targetLane.applyContextHairpin(1);
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Diminuendo")
+            chosen: dynamicsContextMenu.hasTarget && dynamicsContextMenu.currentHairpin === 2
+            enabled: dynamicsContextMenu.hasTarget
+            onTriggered: {
+                if (dynamicsContextMenu.targetLane)
+                    dynamicsContextMenu.targetLane.applyContextHairpin(2);
+            }
+        }
+        AppMenuItem {
+            text: qsTr("No hairpin")
+            chosen: dynamicsContextMenu.hasTarget && dynamicsContextMenu.currentHairpin === 0
+            enabled: dynamicsContextMenu.hasTarget
+            onTriggered: {
+                if (dynamicsContextMenu.targetLane)
+                    dynamicsContextMenu.targetLane.applyContextHairpin(0);
+            }
+        }
+        AppMenuSeparator {}
+        AppMenu {
+            id: scaleVelocitiesSubmenu
+
+            title: qsTr("Scale velocities")
+            enabled: dynamicsContextMenu.canTransformVelocity
+
+            Instantiator {
+                model: [75, 90, 110, 125]
+
+                delegate: AppMenuItem {
+                    required property int modelData
+
+                    text: qsTr("%1%").arg(modelData)
+                    enabled: dynamicsContextMenu.canTransformVelocity
+                    onTriggered: {
+                        if (root.document)
+                            root.document.scaleSelectedVelocities(modelData);
+                    }
+                }
+                onObjectAdded: (index, object) => scaleVelocitiesSubmenu.insertItem(index, object)
+                onObjectRemoved: (index, object) => scaleVelocitiesSubmenu.removeItem(object)
+            }
+        }
+        AppMenu {
+            id: offsetVelocitiesSubmenu
+
+            title: qsTr("Offset velocities")
+            enabled: dynamicsContextMenu.canTransformVelocity
+
+            Instantiator {
+                model: [-15, -5, 5, 15]
+
+                delegate: AppMenuItem {
+                    required property int modelData
+
+                    text: modelData > 0 ? "+" + modelData : String(modelData)
+                    enabled: dynamicsContextMenu.canTransformVelocity
+                    onTriggered: {
+                        if (root.document)
+                            root.document.offsetSelectedVelocities(modelData);
+                    }
+                }
+                onObjectAdded: (index, object) => offsetVelocitiesSubmenu.insertItem(index, object)
+                onObjectRemoved: (index, object) => offsetVelocitiesSubmenu.removeItem(object)
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Reset velocity to dynamics")
+            enabled: dynamicsContextMenu.hasCustomVelocity
+                     || (root.document ? root.document.hasCustomSelectedVelocity : false)
+            onTriggered: {
+                if (dynamicsContextMenu.targetLane)
+                    dynamicsContextMenu.targetLane.applyContextResetVelocity();
             }
         }
     }

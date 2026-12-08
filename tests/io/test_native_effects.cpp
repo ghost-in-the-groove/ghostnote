@@ -1,0 +1,338 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Mixing effects in song.json (ADR-0340): the tracks' chains and sends, the
+// buses' and the master's chains, written only when a song has them, read
+// back as they were, and what this Ghostnote does not know left out with a
+// warning.
+#include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/song.hpp>
+#include <ghostnote/io/native_format.hpp>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <limits>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace core = ghostnote::core;
+using core::Bus;
+using core::ChainPlace;
+using core::Effect;
+using core::EffectKind;
+using core::UtilityParameter;
+using ghostnote::io::readSongJson;
+using ghostnote::io::songFromJson;
+using ghostnote::io::songToJson;
+
+namespace {
+
+core::Song oneTrack() {
+    core::Song song;
+    song.addTrack(core::Track::fromPreset(*core::findInstrumentPreset("electric-guitar")));
+    song.appendMeasures(1);
+    return song;
+}
+
+Effect utility(double gain, double width = 100.0) {
+    Effect effect = Effect::of(EffectKind::Utility);
+    effect.values[UtilityParameter::kGain] = gain;
+    effect.values[UtilityParameter::kWidth] = width;
+    return effect;
+}
+
+// A song.json of one guitar and one measure whose track holds `track` and
+// whose song holds `song` besides, as written by hand.
+std::string withEffects(std::string_view track, std::string_view song = "") {
+    std::string json = songToJson(oneTrack());
+    const std::string staves = R"("staves":)";
+    json.insert(json.find(staves), std::string(track));
+    if (!song.empty()) {
+        json.insert(json.find(R"("tracks":)"), std::string(song));
+    }
+    return json;
+}
+
+} // namespace
+
+TEST_CASE("native effects: chains, sends and buses survive a round trip", "[io][native][effects]") {
+    core::Song song = oneTrack();
+    Effect bypassed = utility(-6.0);
+    bypassed.bypassed = true;
+    Effect inverted = Effect::of(EffectKind::Utility);
+    inverted.values[UtilityParameter::kPhase] = 1.0;
+    inverted.values[UtilityParameter::kMono] = 1.0;
+    song.setEffects(ChainPlace::ofTrack(0), {bypassed, inverted});
+    song.track(0).setSends({.reverb = 0.5, .delay = 0.125});
+    song.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-3.5)});
+    song.setEffects(ChainPlace::ofBus(Bus::Master), {utility(0.0, 150.0), utility(2.0)});
+
+    const std::string json = songToJson(song);
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == song);
+
+    // Only what is away from the defaults, by name.
+    CHECK(
+        json.find(
+            R"("effects":[{"kind":"utility","bypassed":true,"gain":-6},{"kind":"utility","phase":1,"mono":1}])") !=
+        std::string::npos);
+    CHECK(json.find(R"("sends":{"reverb":0.5,"delay":0.125})") != std::string::npos);
+    CHECK(
+        json.find(
+            R"("buses":{"reverb":[{"kind":"utility","gain":-3.5}],"master":[{"kind":"utility","width":150},{"kind":"utility","gain":2}]})") !=
+        std::string::npos);
+    CHECK(json.find(R"("delay":[)") == std::string::npos);
+}
+
+TEST_CASE("native effects: a song with none writes nothing of them", "[io][native][effects]") {
+    core::Song song = oneTrack();
+    // A send of nothing and an empty chain are none.
+    song.track(0).setSends({});
+    song.setEffects(ChainPlace::ofBus(Bus::Delay), {});
+    const std::string json = songToJson(song);
+    CHECK(json.find("effects") == std::string::npos);
+    CHECK(json.find("sends") == std::string::npos);
+    CHECK(json.find("buses") == std::string::npos);
+    CHECK(json == songToJson(oneTrack()));
+}
+
+TEST_CASE("native effects: what this Ghostnote does not know is left out and said",
+          "[io][native][effects]") {
+    const auto read = readSongJson(withEffects(
+        R"("effects":[{"kind":"reverberator","size":3},{"kind":"utility","gain":-2,"tilt":4}],)",
+        R"("buses":{"master":[{"kind":"utility"}],"monitor":[{"kind":"utility"}]},)"));
+    REQUIRE(read.has_value());
+    const std::vector<Effect>& chain = read->song.track(0).effects();
+    REQUIRE(chain.size() == 1);
+    CHECK(chain[0].values[UtilityParameter::kGain] == -2.0);
+    CHECK(read->song.effects(ChainPlace::ofBus(Bus::Master)).size() == 1);
+    REQUIRE(read->warnings.size() == 2);
+    CHECK(read->warnings[0] == "an effect this Ghostnote does not know left out: reverberator");
+    CHECK(read->warnings[1] == "a utility parameter this Ghostnote does not know left out: tilt");
+}
+
+TEST_CASE("native effects: values out of range fail where they are", "[io][native][effects]") {
+    const auto failure = [](std::string_view track, std::string_view song = "") {
+        const auto read = songFromJson(withEffects(track, song));
+        REQUIRE_FALSE(read.has_value());
+        return read.error().message;
+    };
+    CHECK(failure(R"("effects":[{"kind":"utility","gain":40}],)") ==
+          "tracks[0].effects[0].gain: 40 is outside -48..24");
+    CHECK(failure(R"("effects":[{"kind":"utility","mono":0.5}],)") ==
+          "tracks[0].effects[0].mono: 0.5 is not 0 or 1");
+    CHECK(failure(R"("effects":[{"kind":"utility","width":"wide"}],)") ==
+          "tracks[0].effects[0].width: expected a number");
+    CHECK(failure(R"("effects":[{"gain":1}],)") == R"(tracks[0].effects[0]: missing "kind")");
+    CHECK(failure(R"("effects":{"kind":"utility"},)") == "tracks[0].effects: expected an array");
+    CHECK(failure(R"("sends":{"reverb":2},)") == "tracks[0].sends.reverb: 2 is outside 0..1");
+    std::string many = R"("effects":[)";
+    for (int i = 0; i < 17; ++i) {
+        many += std::string(i == 0 ? "" : ",") + R"({"kind":"utility"})";
+    }
+    many += "],";
+    CHECK(failure(many) == "tracks[0].effects: a chain holds at most 16 effects");
+    CHECK(failure("", R"("buses":{"delay":[{"kind":"utility","gain":-60}]},)") ==
+          "buses.delay[0].gain: -60 is outside -48..24");
+}
+
+TEST_CASE("native effects: an eq's bands survive a round trip, choices by name",
+          "[io][native][effects][eq]") {
+    using core::EqBand;
+    using core::EqShape;
+    using core::EqSlope;
+    core::Song song = oneTrack();
+    Effect eq = Effect::of(EffectKind::Equalizer);
+    eq.values[core::EqParameter::kOutput] = -1.5;
+    core::setEqBand(eq.values, 0,
+                    {.shape = EqShape::Bell, .frequency = 250.0, .gain = -4.0, .q = 2.0});
+    core::setEqBand(eq.values, 2,
+                    {.shape = EqShape::LowCut, .frequency = 80.0, .slope = EqSlope::FortyEight});
+    core::setEqBand(
+        eq.values, 23,
+        {.shape = EqShape::HighShelf, .frequency = 9000.0, .gain = 2.0, .bypassed = true});
+    song.setEffects(ChainPlace::ofTrack(0), {eq});
+    song.setEffects(ChainPlace::ofBus(Bus::Master), {Effect::of(EffectKind::Equalizer)});
+
+    const std::string json = songToJson(song);
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == song);
+    CHECK(
+        json.find(
+            R"("effects":[{"kind":"eq","output":-1.5,"band0-shape":"bell","band0-frequency":250,"band0-gain":-4,"band0-q":2,"band2-shape":"low-cut","band2-frequency":80,"band2-slope":"48","band23-shape":"high-shelf","band23-frequency":9000,"band23-gain":2,"band23-bypass":1}])") !=
+        std::string::npos);
+    CHECK(json.find(R"("master":[{"kind":"eq"}])") != std::string::npos);
+}
+
+TEST_CASE("native effects: an eq's choice this Ghostnote does not know is left at its default",
+          "[io][native][effects][eq]") {
+    const auto read = readSongJson(withEffects(
+        R"("effects":[{"kind":"eq","band0-shape":"tilt","band0-gain":3,"band1-shape":"notch"}],)"));
+    REQUIRE(read.has_value());
+    const std::vector<Effect>& chain = read->song.track(0).effects();
+    REQUIRE(chain.size() == 1);
+    CHECK(core::eqBand(chain[0].values, 0).shape == core::EqShape::None);
+    CHECK(core::eqBand(chain[0].values, 0).gain == 3.0);
+    CHECK(core::eqBand(chain[0].values, 1).shape == core::EqShape::Notch);
+    REQUIRE(read->warnings.size() == 1);
+    CHECK(read->warnings[0] ==
+          "a choice this Ghostnote does not know left at its default: eq band0-shape tilt");
+
+    const auto failure = songFromJson(withEffects(R"("effects":[{"kind":"eq","band0-shape":1}],)"));
+    REQUIRE_FALSE(failure.has_value());
+    CHECK(failure.error().message == "tracks[0].effects[0].band0-shape: expected a name");
+    const auto high =
+        songFromJson(withEffects(R"("effects":[{"kind":"eq","band3-frequency":5}],)"));
+    REQUIRE_FALSE(high.has_value());
+    CHECK(high.error().message == "tracks[0].effects[0].band3-frequency: 5 is outside 10..22000");
+}
+
+TEST_CASE("native effects: a compressor survives a round trip, a ratio of infinity as \"inf\"",
+          "[io][native][effects][compressor]") {
+    using CompP = core::CompressorParameter;
+    core::Song song = oneTrack();
+    Effect squeeze = Effect::of(EffectKind::Compressor);
+    squeeze.values[CompP::kThreshold] = -24.0;
+    squeeze.values[CompP::kRatio] = std::numeric_limits<double>::infinity();
+    squeeze.values[CompP::kAttack] = 0.5;
+    squeeze.values[CompP::kCharacter] = 3.0; // opto
+    squeeze.values[CompP::kAutoMakeup] = 1.0;
+    squeeze.values[CompP::kLookahead] = 2.0;
+    Effect glue = Effect::of(EffectKind::Compressor);
+    glue.values[CompP::kRatio] = 2.0;
+    glue.values[CompP::kCharacter] = 1.0;
+    glue.values[CompP::kSidechainHp] = 90.0;
+    song.setEffects(ChainPlace::ofTrack(0), {squeeze});
+    song.setEffects(ChainPlace::ofBus(Bus::Master), {glue});
+
+    const std::string json = songToJson(song);
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == song);
+    CHECK(
+        json.find(
+            R"("effects":[{"kind":"compressor","threshold":-24,"ratio":"inf","attack":0.5,"auto-makeup":1,"character":"opto","lookahead":2}])") !=
+        std::string::npos);
+    CHECK(
+        json.find(
+            R"("master":[{"kind":"compressor","ratio":2,"sidechain-hp":90,"character":"glue"}])") !=
+        std::string::npos);
+
+    // Only a ratio, whose top is infinity, takes "inf"; any other word fails.
+    const auto word =
+        songFromJson(withEffects(R"("effects":[{"kind":"compressor","threshold":"inf"}],)"));
+    REQUIRE_FALSE(word.has_value());
+    CHECK(word.error().message == "tracks[0].effects[0].threshold: expected a number");
+    const auto other =
+        songFromJson(withEffects(R"("effects":[{"kind":"compressor","ratio":"max"}],)"));
+    REQUIRE_FALSE(other.has_value());
+    CHECK(other.error().message == R"(tracks[0].effects[0].ratio: expected a number or "inf")");
+    const auto low = songFromJson(withEffects(R"("effects":[{"kind":"compressor","ratio":0.5}],)"));
+    REQUIRE_FALSE(low.has_value());
+    CHECK(low.error().message == "tracks[0].effects[0].ratio: 0.5 is outside 1..inf");
+}
+
+TEST_CASE("native effects: an effect's changes survive a round trip, choices by name",
+          "[io][native][effects][changes]") {
+    using core::EffectChange;
+    using core::EqParameter;
+    using core::Fraction;
+    core::Song song = oneTrack();
+    song.appendMeasures(2);
+    Effect eq = Effect::of(EffectKind::Equalizer);
+    core::setEqBand(eq.values, 0, {.shape = core::EqShape::Bell, .frequency = 400.0});
+    const std::size_t shape = EqParameter::of(0, EqParameter::kShape);
+    const std::size_t gain = EqParameter::of(0, EqParameter::kGain);
+    eq.changes = {
+        {.measure = 0, .parameter = gain, .value = -3.0},
+        {.measure = 1, .offset = Fraction(3, 8), .parameter = gain, .value = 6.5, .gradual = true},
+        {.measure = 2, .parameter = shape, .value = static_cast<double>(core::EqShape::Notch)},
+    };
+    Effect onMaster = utility(-2.0);
+    onMaster.changes = {{.measure = 2, .parameter = UtilityParameter::kMono, .value = 1.0}};
+    song.setEffects(ChainPlace::ofTrack(0), {eq});
+    song.setEffects(ChainPlace::ofBus(Bus::Master), {onMaster});
+
+    const std::string json = songToJson(song);
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == song);
+    // A place as a mix change's, the parameter and a choice by name.
+    CHECK(
+        json.find(
+            R"("changes":[{"measure":0,"parameter":"band0-gain","value":-3},{"measure":1,"offset":"3/8","parameter":"band0-gain","value":6.5,"gradual":true},{"measure":2,"parameter":"band0-shape","value":"notch"}])") !=
+        std::string::npos);
+    CHECK(json.find(R"("changes":[{"measure":2,"parameter":"mono","value":1}])") !=
+          std::string::npos);
+    // A song with no change writes none.
+    song.setEffects(ChainPlace::ofTrack(0), {Effect::of(EffectKind::Equalizer)});
+    song.setEffects(ChainPlace::ofBus(Bus::Master), {utility(-2.0)});
+    CHECK(songToJson(song).find("changes") == std::string::npos);
+}
+
+TEST_CASE("native effects: a change this Ghostnote does not know is left out and said",
+          "[io][native][effects][changes]") {
+    const auto read = readSongJson(withEffects(
+        R"("effects":[{"kind":"eq","changes":[{"measure":0,"parameter":"band0-gain","value":2},{"measure":0,"parameter":"band0-tilt","value":1},{"measure":0,"offset":"1/4","parameter":"band0-shape","value":"tilt"},{"measure":0,"offset":"1/2","parameter":"band0-shape","value":"low-shelf"}]}],)"));
+    REQUIRE(read.has_value());
+    const std::vector<Effect>& chain = read->song.track(0).effects();
+    REQUIRE(chain.size() == 1);
+    REQUIRE(chain[0].changes.size() == 2);
+    CHECK(chain[0].changes[0].value == 2.0);
+    CHECK(chain[0].changes[1].value == static_cast<double>(core::EqShape::LowShelf));
+    REQUIRE(read->warnings.size() == 2);
+    CHECK(read->warnings[0] ==
+          "a change of a eq parameter this Ghostnote does not know left out: band0-tilt");
+    CHECK(read->warnings[1] ==
+          "a change to a choice this Ghostnote does not know left out: eq band0-shape tilt");
+}
+
+TEST_CASE("native effects: a change out of range fails where it is",
+          "[io][native][effects][changes]") {
+    const auto failure = [](std::string_view changes) {
+        const auto read =
+            songFromJson(withEffects(std::string(R"("effects":[{"kind":"utility","changes":)") +
+                                     std::string(changes) + "}],"));
+        REQUIRE_FALSE(read.has_value());
+        return read.error().message;
+    };
+    CHECK(failure(R"([{"measure":0,"parameter":"gain","value":40}])") ==
+          "tracks[0].effects[0].changes[0]: gain 40 is outside -48..24");
+    CHECK(failure(R"([{"measure":1,"parameter":"gain","value":0}])") ==
+          "tracks[0].effects[0].changes[0].measure: 1 is outside 0..0");
+    CHECK(failure(R"([{"measure":0,"parameter":"gain","value":"loud"}])") ==
+          R"(tracks[0].effects[0].changes[0]: expected a number as "value")");
+    CHECK(failure(R"([{"measure":0,"parameter":"mono","value":1,"gradual":true}])")
+              .ends_with("changes at once, not gradually"));
+    CHECK(
+        failure(
+            R"([{"measure":0,"parameter":"gain","value":1},{"measure":0,"parameter":"gain","value":2}])")
+            .find("two changes") != std::string::npos);
+    CHECK(failure(R"({"measure":0})") == "tracks[0].effects[0].changes: expected an array");
+}
+
+TEST_CASE("native effects: a compressor's change to a ratio of infinity is written \"inf\"",
+          "[io][native][effects][compressor][changes]") {
+    using CompP = core::CompressorParameter;
+    core::Song song = oneTrack();
+    song.appendMeasures(1);
+    Effect squeeze = Effect::of(EffectKind::Compressor);
+    squeeze.changes = {{.measure = 1,
+                        .parameter = CompP::kRatio,
+                        .value = std::numeric_limits<double>::infinity()}};
+    song.setEffects(ChainPlace::ofTrack(0), {squeeze});
+    const std::string json = songToJson(song);
+    CHECK(json.find(R"("changes":[{"measure":1,"parameter":"ratio","value":"inf"}])") !=
+          std::string::npos);
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == song);
+    // Only a ratio's change takes "inf".
+    const auto word = songFromJson(withEffects(
+        R"("effects":[{"kind":"compressor","changes":[{"measure":0,"parameter":"threshold","value":"inf"}]}],)"));
+    REQUIRE_FALSE(word.has_value());
+    CHECK(word.error().message ==
+          R"(tracks[0].effects[0].changes[0]: expected a number as "value")");
+}

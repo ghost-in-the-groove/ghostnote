@@ -1,0 +1,598 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Mixing effects (ADR-0340): each kind's parameters, the checks a chain and a
+// track's sends pass, and the edits of a chain.
+#include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/placed_changes.hpp>
+#include <ghostnote/core/song.hpp>
+
+#include "held_bytes.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <format>
+#include <iterator>
+#include <limits>
+#include <memory>
+#include <optional>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <utility>
+
+namespace ghostnote::core {
+
+namespace {
+
+constexpr auto kUtility = std::to_array<EffectParameter>({
+    {.name = "gain", .unit = ParameterUnit::Decibels, .min = -48.0, .max = 24.0, .initial = 0.0},
+    {.name = "phase", .unit = ParameterUnit::Switch, .min = 0.0, .max = 1.0, .initial = 0.0},
+    {.name = "mono", .unit = ParameterUnit::Switch, .min = 0.0, .max = 1.0, .initial = 0.0},
+    {.name = "width", .unit = ParameterUnit::Percent, .min = 0.0, .max = 200.0, .initial = 100.0},
+});
+static_assert(kUtility[UtilityParameter::kGain].name == "gain");
+static_assert(kUtility[UtilityParameter::kPhase].name == "phase");
+static_assert(kUtility[UtilityParameter::kMono].name == "mono");
+static_assert(kUtility[UtilityParameter::kWidth].name == "width");
+
+// The equaliser (ADR-0341): its output, then each band's parameters, named
+// "band<n>-<name>".
+using EqP = EqParameter;
+constexpr std::size_t kEqSize = EqP::kFirstBand + (EqP::kBands * EqP::kPerBand);
+constexpr auto kBandFields =
+    std::to_array<std::string_view>({"shape", "frequency", "gain", "q", "slope", "bypass"});
+static_assert(kBandFields.size() == EqP::kPerBand);
+
+// The bands' parameter names, written at compile time.
+struct BandNames {
+    static constexpr std::size_t kLongest = 20; // "band23-frequency" and room
+    std::array<std::array<char, kLongest>, EqP::kBands * EqP::kPerBand> text{};
+    std::array<std::size_t, EqP::kBands * EqP::kPerBand> size{};
+};
+
+consteval BandNames makeBandNames() {
+    BandNames names;
+    for (std::size_t band = 0; band < EqP::kBands; ++band) {
+        for (std::size_t field = 0; field < EqP::kPerBand; ++field) {
+            const std::size_t i = (band * EqP::kPerBand) + field;
+            std::size_t n = 0;
+            const auto put = [&](char c) {
+                names.text[i][n++] = c;
+            };
+            for (const char c : std::string_view("band")) {
+                put(c);
+            }
+            if (band >= 10) {
+                put(static_cast<char>('0' + (band / 10)));
+            }
+            put(static_cast<char>('0' + (band % 10)));
+            put('-');
+            for (const char c : kBandFields[field]) {
+                put(c);
+            }
+            names.size[i] = n;
+        }
+    }
+    return names;
+}
+constexpr BandNames kBandNames = makeBandNames();
+
+consteval std::array<EffectParameter, kEqSize> makeEqualizer() {
+    std::array<EffectParameter, kEqSize> parameters{};
+    parameters[EqP::kOutput] = {
+        .name = "output", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0};
+    const auto& shapes = EnumNames<EqShape>::kNames;
+    const auto& slopes = EnumNames<EqSlope>::kNames;
+    for (std::size_t band = 0; band < EqP::kBands; ++band) {
+        const auto named = [&](std::size_t field) {
+            const std::size_t i = (band * EqP::kPerBand) + field;
+            return std::string_view(kBandNames.text[i].data(), kBandNames.size[i]);
+        };
+        const auto at = [&](std::size_t field) -> EffectParameter& {
+            return parameters[EqP::of(band, field)];
+        };
+        at(EqP::kShape) = {.name = named(EqP::kShape),
+                           .unit = ParameterUnit::Choice,
+                           .min = 0.0,
+                           .max = static_cast<double>(shapes.size() - 1),
+                           .choices = shapes};
+        at(EqP::kFrequency) = {.name = named(EqP::kFrequency),
+                               .unit = ParameterUnit::Hertz,
+                               .min = 10.0,
+                               .max = 22000.0,
+                               .initial = 1000.0};
+        at(EqP::kGain) = {
+            .name = named(EqP::kGain), .unit = ParameterUnit::Decibels, .min = -30.0, .max = 30.0};
+        at(EqP::kQ) = {.name = named(EqP::kQ),
+                       .unit = ParameterUnit::Quality,
+                       .min = 0.1,
+                       .max = 40.0,
+                       .initial = 0.707};
+        at(EqP::kSlope) = {.name = named(EqP::kSlope),
+                           .unit = ParameterUnit::Choice,
+                           .min = 0.0,
+                           .max = static_cast<double>(slopes.size() - 1),
+                           .choices = slopes};
+        at(EqP::kBypass) = {.name = named(EqP::kBypass), .unit = ParameterUnit::Switch};
+    }
+    return parameters;
+}
+constexpr std::array<EffectParameter, kEqSize> kEqualizer = makeEqualizer();
+static_assert(kEqualizer[EqP::of(23, EqP::kFrequency)].name == "band23-frequency");
+static_assert(kEqualizer[EqP::of(0, EqP::kShape)].name == "band0-shape");
+static_assert(kEqualizer[EqP::kOutput].name == "output");
+
+// The compressor (ADR-0343).
+using CompP = CompressorParameter;
+constexpr auto kCompressor = std::to_array<EffectParameter>({
+    {.name = "threshold",
+     .unit = ParameterUnit::Decibels,
+     .min = -60.0,
+     .max = 0.0,
+     .initial = -18.0},
+    {.name = "ratio",
+     .unit = ParameterUnit::Ratio,
+     .min = 1.0,
+     .max = std::numeric_limits<double>::infinity(),
+     .initial = 4.0},
+    {.name = "attack",
+     .unit = ParameterUnit::Milliseconds,
+     .min = 0.0,
+     .max = 300.0,
+     .initial = 10.0},
+    {.name = "release",
+     .unit = ParameterUnit::Milliseconds,
+     .min = 5.0,
+     .max = 5000.0,
+     .initial = 150.0},
+    {.name = "knee", .unit = ParameterUnit::Decibels, .min = 0.0, .max = 24.0, .initial = 6.0},
+    {.name = "range", .unit = ParameterUnit::Decibels, .min = 0.0, .max = 60.0, .initial = 60.0},
+    {.name = "mix", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 100.0},
+    {.name = "makeup", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0},
+    {.name = "auto-makeup", .unit = ParameterUnit::Switch},
+    {.name = "link", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 100.0},
+    {.name = "sidechain-hp", .unit = ParameterUnit::Hertz, .min = 0.0, .max = 1000.0},
+    {.name = "auto-release", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0},
+    {.name = "character",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(EnumNames<CompressorCharacter>::kNames.size() - 1),
+     .choices = EnumNames<CompressorCharacter>::kNames},
+    {.name = "hold", .unit = ParameterUnit::Milliseconds, .min = 0.0, .max = 500.0},
+    {.name = "lookahead", .unit = ParameterUnit::Milliseconds, .min = 0.0, .max = 10.0},
+    {.name = "oversample", .unit = ParameterUnit::Switch},
+});
+static_assert(kCompressor[CompP::kThreshold].name == "threshold");
+static_assert(kCompressor[CompP::kRatio].name == "ratio");
+static_assert(kCompressor[CompP::kAttack].name == "attack");
+static_assert(kCompressor[CompP::kRelease].name == "release");
+static_assert(kCompressor[CompP::kKnee].name == "knee");
+static_assert(kCompressor[CompP::kRange].name == "range");
+static_assert(kCompressor[CompP::kMix].name == "mix");
+static_assert(kCompressor[CompP::kMakeup].name == "makeup");
+static_assert(kCompressor[CompP::kAutoMakeup].name == "auto-makeup");
+static_assert(kCompressor[CompP::kLink].name == "link");
+static_assert(kCompressor[CompP::kSidechainHp].name == "sidechain-hp");
+static_assert(kCompressor[CompP::kAutoRelease].name == "auto-release");
+static_assert(kCompressor[CompP::kCharacter].name == "character");
+static_assert(kCompressor[CompP::kHold].name == "hold");
+static_assert(kCompressor[CompP::kLookahead].name == "lookahead");
+static_assert(kCompressor[CompP::kOversample].name == "oversample");
+static_assert(kCompressor.size() == CompP::kOversample + 1);
+
+// The equaliser `index` of `chain`, which must be one.
+void checkEqualizer(std::span<const Effect> chain, std::size_t index);
+
+// Band `band`, which must be one of an equaliser's.
+void checkBand(std::size_t band) {
+    if (band >= EqP::kBands) {
+        throw std::out_of_range(
+            std::format("no band {}: an equaliser has bands 0 to {}", band, EqP::kBands - 1));
+    }
+}
+
+// The effect `index` of `chain`, which must have it.
+void checkIndex(std::span<const Effect> chain, std::size_t index) {
+    if (index >= chain.size()) {
+        throw std::out_of_range(std::format("no effect {} in a chain of {}", index, chain.size()));
+    }
+}
+
+void checkEqualizer(std::span<const Effect> chain, std::size_t index) {
+    checkIndex(chain, index);
+    if (chain[index].kind != EffectKind::Equalizer) {
+        throw std::invalid_argument(
+            std::format("effect {} is a {}, not an eq", index, nameOf(chain[index].kind)));
+    }
+}
+
+// Throws std::invalid_argument unless `effect`'s changes (ADR-0342) are in
+// order, one per place and parameter, of parameters it has and with values
+// they allow, a switch's or a choice's at once.
+void checkChanges(const Effect& effect, std::span<const EffectParameter> parameters) {
+    for (std::size_t i = 0; i < effect.changes.size(); ++i) {
+        const EffectChange& change = effect.changes[i];
+        if (change.parameter >= parameters.size()) {
+            throw std::invalid_argument(std::format("a {} has no parameter {} to change",
+                                                    nameOf(effect.kind), change.parameter));
+        }
+        const EffectParameter& parameter = parameters[change.parameter];
+        if (!parameter.allows(change.value)) {
+            throw std::invalid_argument(std::format(
+                "{}'s {} cannot change to {}", nameOf(effect.kind), parameter.name, change.value));
+        }
+        if (change.gradual && !parameter.glides()) {
+            throw std::invalid_argument(std::format("{}'s {} changes at once, not gradually",
+                                                    nameOf(effect.kind), parameter.name));
+        }
+        if (i > 0 && !effectChangeBefore(effect.changes[i - 1], change)) {
+            throw std::invalid_argument(
+                std::format("two changes of {}'s {} at one place in measure {}, or out of order",
+                            nameOf(effect.kind), parameter.name, change.measure + 1));
+        }
+    }
+}
+
+// `chain` changed as `name` says, as one undo step.
+std::unique_ptr<Command> edited(ChainPlace place, std::vector<Effect> chain, std::string name) {
+    checkEffects(chain);
+    return std::make_unique<SetEffects>(place, std::move(chain), std::move(name));
+}
+
+} // namespace
+
+bool EffectParameter::allows(double value) const noexcept {
+    // Written so that NaN fails too.
+    if (!(value >= min && value <= max)) {
+        return false;
+    }
+    const bool whole = unit == ParameterUnit::Switch || unit == ParameterUnit::Choice;
+    return !whole || value == std::floor(value);
+}
+
+std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept {
+    switch (kind) {
+    case EffectKind::Utility:
+        return kUtility;
+    case EffectKind::Equalizer:
+        return kEqualizer;
+    case EffectKind::Compressor:
+        return kCompressor;
+    }
+    return {};
+}
+
+RepeatedParameters repeatedParameters(EffectKind kind) noexcept {
+    if (kind == EffectKind::Equalizer) {
+        return {.prefix = "band",
+                .first = EqP::kFirstBand,
+                .size = EqP::kPerBand,
+                .count = EqP::kBands};
+    }
+    return {};
+}
+
+bool EqBand::changesSound() const noexcept {
+    switch (shape) {
+    case EqShape::None:
+        return false;
+    case EqShape::Bell:
+    case EqShape::LowShelf:
+    case EqShape::HighShelf:
+        return !bypassed && gain != 0.0;
+    case EqShape::LowCut:
+    case EqShape::HighCut:
+    case EqShape::Notch:
+        return !bypassed;
+    }
+    return false;
+}
+
+EqBand eqBand(std::span<const double> values, std::size_t band) noexcept {
+    const std::span<const double> own = values.subspan(EqP::of(band, 0), EqP::kPerBand);
+    return {.shape = static_cast<EqShape>(static_cast<int>(own[EqP::kShape])),
+            .frequency = own[EqP::kFrequency],
+            .gain = own[EqP::kGain],
+            .q = own[EqP::kQ],
+            .slope = static_cast<EqSlope>(static_cast<int>(own[EqP::kSlope])),
+            .bypassed = own[EqP::kBypass] != 0.0};
+}
+
+void setEqBand(std::span<double> values, std::size_t band, const EqBand& value) noexcept {
+    const std::span<double> own = values.subspan(EqP::of(band, 0), EqP::kPerBand);
+    own[EqP::kShape] = static_cast<double>(value.shape);
+    own[EqP::kFrequency] = value.frequency;
+    own[EqP::kGain] = value.gain;
+    own[EqP::kQ] = value.q;
+    own[EqP::kSlope] = static_cast<double>(value.slope);
+    own[EqP::kBypass] = value.bypassed ? 1.0 : 0.0;
+}
+
+std::optional<std::size_t> parameterIndex(EffectKind kind, std::string_view name) noexcept {
+    const std::span<const EffectParameter> parameters = effectParameters(kind);
+    const auto found = std::ranges::find(parameters, name, &EffectParameter::name);
+    if (found == parameters.end()) {
+        return std::nullopt;
+    }
+    return static_cast<std::size_t>(found - parameters.begin());
+}
+
+Effect Effect::of(EffectKind kind) {
+    Effect effect{.kind = kind};
+    const std::span<const EffectParameter> parameters = effectParameters(kind);
+    effect.values.reserve(parameters.size());
+    for (const EffectParameter& parameter : parameters) {
+        effect.values.push_back(parameter.initial);
+    }
+    return effect;
+}
+
+void checkEffects(std::span<const Effect> chain) {
+    if (chain.size() > kMaxEffects) {
+        throw std::invalid_argument(
+            std::format("a chain holds at most {} effects, not {}", kMaxEffects, chain.size()));
+    }
+    for (const Effect& effect : chain) {
+        if (static_cast<std::size_t>(effect.kind) >= kEnumCount<EffectKind>) {
+            throw std::invalid_argument("not a kind of effect");
+        }
+        const std::span<const EffectParameter> parameters = effectParameters(effect.kind);
+        if (effect.values.size() != parameters.size()) {
+            throw std::invalid_argument(std::format("a {} has {} parameters, not {}",
+                                                    nameOf(effect.kind), parameters.size(),
+                                                    effect.values.size()));
+        }
+        for (std::size_t p = 0; p < parameters.size(); ++p) {
+            const EffectParameter& parameter = parameters[p];
+            if (!parameter.allows(effect.values[p])) {
+                if (parameter.unit == ParameterUnit::Switch) {
+                    throw std::invalid_argument(std::format("{}'s {} must be 0 (off) or 1 (on)",
+                                                            nameOf(effect.kind), parameter.name));
+                }
+                if (parameter.unit == ParameterUnit::Choice) {
+                    throw std::invalid_argument(std::format("{}'s {} must be a choice from 0 to {}",
+                                                            nameOf(effect.kind), parameter.name,
+                                                            parameter.max));
+                }
+                throw std::invalid_argument(std::format("{}'s {} must be from {} to {}",
+                                                        nameOf(effect.kind), parameter.name,
+                                                        parameter.min, parameter.max));
+            }
+        }
+        checkChanges(effect, parameters);
+    }
+}
+
+bool effectChangeBefore(const EffectChange& a, const EffectChange& b) noexcept {
+    if (a.measure != b.measure) {
+        return a.measure < b.measure;
+    }
+    if (a.offset != b.offset) {
+        return a.offset < b.offset;
+    }
+    return a.parameter < b.parameter;
+}
+
+bool changesSound(const Effect& effect) noexcept {
+    if (effect.bypassed) {
+        return false;
+    }
+    if (!effect.changes.empty()) {
+        return true;
+    }
+    const std::span<const EffectParameter> parameters = effectParameters(effect.kind);
+    switch (effect.kind) {
+    case EffectKind::Utility:
+        // Its defaults leave the sound as it is.
+        return !std::ranges::equal(effect.values, parameters, {}, {}, &EffectParameter::initial);
+    case EffectKind::Equalizer: {
+        if (effect.values[EqP::kOutput] != 0.0) {
+            return true;
+        }
+        for (std::size_t band = 0; band < EqP::kBands; ++band) {
+            if (eqBand(effect.values, band).changesSound()) {
+                return true;
+            }
+        }
+        return false;
+    }
+    case EffectKind::Compressor: {
+        // Dry, it is not heard; at a ratio of 1 or a range of 0 it takes
+        // nothing off, and then only its makeup changes the level.
+        const std::span<const double> v = effect.values;
+        if (v[CompP::kMix] == 0.0) {
+            return false;
+        }
+        return (v[CompP::kRatio] > 1.0 && v[CompP::kRange] > 0.0) || v[CompP::kMakeup] != 0.0;
+    }
+    }
+    return true;
+}
+
+void checkSends(const TrackSends& sends) {
+    // Written so that NaN fails too.
+    if (!(sends.reverb >= 0.0 && sends.reverb <= 1.0) ||
+        !(sends.delay >= 0.0 && sends.delay <= 1.0)) {
+        throw std::invalid_argument("a send must be from 0 to 1");
+    }
+}
+
+std::size_t SetEffects::heldBytes() const noexcept {
+    std::size_t bytes = detail::heapBytes(effects_);
+    for (const Effect& effect : effects_) {
+        bytes += detail::heapBytes(effect.values) + detail::heapBytes(effect.changes);
+    }
+    return bytes;
+}
+
+void SetTrackSends::swapWith(Song& song) {
+    Track& target = song.track(track_);
+    const TrackSends before = target.sends();
+    target.setSends(sends_);
+    sends_ = before;
+}
+
+std::unique_ptr<Command> addEffect(const Song& song, ChainPlace place, EffectKind kind,
+                                   std::optional<std::size_t> at) {
+    std::vector<Effect> chain = song.effects(place);
+    if (at && *at > chain.size()) {
+        throw std::out_of_range(std::format("no place {} in a chain of {}", *at, chain.size()));
+    }
+    if (chain.size() >= kMaxEffects) {
+        throw std::invalid_argument(std::format("a chain holds at most {} effects", kMaxEffects));
+    }
+    const auto before = static_cast<std::ptrdiff_t>(at.value_or(chain.size()));
+    chain.insert(chain.begin() + before, Effect::of(kind));
+    return edited(place, std::move(chain), "Add effect");
+}
+
+std::unique_ptr<Command> removeEffect(const Song& song, ChainPlace place, std::size_t index) {
+    std::vector<Effect> chain = song.effects(place);
+    checkIndex(chain, index);
+    chain.erase(chain.begin() + static_cast<std::ptrdiff_t>(index));
+    return edited(place, std::move(chain), "Remove effect");
+}
+
+std::unique_ptr<Command> moveEffect(const Song& song, ChainPlace place, std::size_t from,
+                                    std::size_t to) {
+    std::vector<Effect> chain = song.effects(place);
+    checkIndex(chain, from);
+    checkIndex(chain, to);
+    if (from == to) {
+        return nullptr;
+    }
+    const auto first = chain.begin();
+    const auto a = static_cast<std::ptrdiff_t>(from);
+    const auto b = static_cast<std::ptrdiff_t>(to);
+    if (from < to) {
+        std::rotate(first + a, first + a + 1, first + b + 1);
+    } else {
+        std::rotate(first + b, first + a, first + a + 1);
+    }
+    return edited(place, std::move(chain), "Move effect");
+}
+
+std::unique_ptr<Command> bypassEffect(const Song& song, ChainPlace place, std::size_t index,
+                                      bool bypassed) {
+    const std::vector<Effect>& now = song.effects(place);
+    checkIndex(now, index);
+    if (now[index].bypassed == bypassed) {
+        return nullptr;
+    }
+    std::vector<Effect> chain = now;
+    chain[index].bypassed = bypassed;
+    return edited(place, std::move(chain), bypassed ? "Bypass effect" : "Turn effect on");
+}
+
+std::unique_ptr<Command> setEffectParameter(const Song& song, ChainPlace place, std::size_t index,
+                                            std::size_t parameter, double value) {
+    const std::vector<Effect>& now = song.effects(place);
+    checkIndex(now, index);
+    const std::span<const EffectParameter> parameters = effectParameters(now[index].kind);
+    if (parameter >= parameters.size()) {
+        throw std::out_of_range(
+            std::format("a {} has no parameter {}", nameOf(now[index].kind), parameter));
+    }
+    if (now[index].values[parameter] == value) {
+        return nullptr;
+    }
+    std::vector<Effect> chain = now;
+    chain[index].values[parameter] = value;
+    return edited(place, std::move(chain), "Change effect");
+}
+
+std::unique_ptr<Command> changeEffect(const Song& song, ChainPlace place, std::size_t index,
+                                      std::size_t parameter, std::size_t measure,
+                                      const Fraction& offset, std::optional<double> value,
+                                      bool gradual) {
+    const std::vector<Effect>& now = song.effects(place);
+    checkIndex(now, index);
+    const std::span<const EffectParameter> parameters = effectParameters(now[index].kind);
+    if (parameter >= parameters.size()) {
+        throw std::out_of_range(
+            std::format("a {} has no parameter {}", nameOf(now[index].kind), parameter));
+    }
+    if (measure >= song.measureCount()) {
+        throw std::invalid_argument(
+            std::format("no measure {} in a song of {}", measure, song.measureCount()));
+    }
+    if (offset < Fraction(0) ||
+        offset >= song.measureHeader(measure).timeSignature.measureLength()) {
+        throw std::invalid_argument(std::format("the change is outside measure {}", measure));
+    }
+    const EffectChange wanted{.measure = measure,
+                              .offset = offset,
+                              .parameter = parameter,
+                              .value = value.value_or(0.0),
+                              .gradual = value.has_value() && gradual};
+    std::optional<std::vector<EffectChange>> changes =
+        withChangeAt(std::span<const EffectChange>(now[index].changes), wanted, value.has_value(),
+                     effectChangeBefore);
+    if (!changes) {
+        return nullptr;
+    }
+    std::vector<Effect> chain = now;
+    chain[index].changes = std::move(*changes);
+    return edited(place, std::move(chain), "Change effect changes");
+}
+
+std::unique_ptr<Command> addEqBand(const Song& song, ChainPlace place, std::size_t index,
+                                   const EqBand& band) {
+    const std::vector<Effect>& now = song.effects(place);
+    checkEqualizer(now, index);
+    if (band.shape == EqShape::None) {
+        throw std::invalid_argument("a band needs a shape");
+    }
+    const std::span<const double> values = now[index].values;
+    for (std::size_t b = 0; b < EqP::kBands; ++b) {
+        if (eqBand(values, b).shape == EqShape::None) {
+            std::vector<Effect> chain = now;
+            setEqBand(chain[index].values, b, band);
+            return edited(place, std::move(chain), "Add band");
+        }
+    }
+    throw std::invalid_argument(std::format("an eq holds at most {} bands", EqP::kBands));
+}
+
+std::unique_ptr<Command> changeEqBand(const Song& song, ChainPlace place, std::size_t index,
+                                      std::size_t band, const EqBand& value) {
+    const std::vector<Effect>& now = song.effects(place);
+    checkEqualizer(now, index);
+    checkBand(band);
+    if (value.shape == EqShape::None) {
+        throw std::invalid_argument("a band needs a shape");
+    }
+    if (eqBand(now[index].values, band) == value) {
+        return nullptr;
+    }
+    std::vector<Effect> chain = now;
+    setEqBand(chain[index].values, band, value);
+    return edited(place, std::move(chain), "Change band");
+}
+
+std::unique_ptr<Command> removeEqBand(const Song& song, ChainPlace place, std::size_t index,
+                                      std::size_t band) {
+    const std::vector<Effect>& now = song.effects(place);
+    checkEqualizer(now, index);
+    checkBand(band);
+    if (eqBand(now[index].values, band).shape == EqShape::None) {
+        throw std::invalid_argument(std::format("band {} is free already", band));
+    }
+    std::vector<Effect> chain = now;
+    setEqBand(chain[index].values, band, EqBand{});
+    return edited(place, std::move(chain), "Remove band");
+}
+
+std::unique_ptr<Command> changeTrackSends(const Song& song, std::size_t track,
+                                          const TrackSends& sends) {
+    const Track& target = song.track(track);
+    checkSends(sends);
+    if (sends == target.sends()) {
+        return nullptr;
+    }
+    return std::make_unique<SetTrackSends>(track, sends);
+}
+
+} // namespace ghostnote::core

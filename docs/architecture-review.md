@@ -9,9 +9,11 @@
   `docs/roadmap.md`, Milestone 7, under "Checks before 1.0".
 - **Date of the review:** 2026-12-01; a second pass on 2026-12-02 added
   candidates 8 to 19 (see "Second pass"), a third, on `ScoreDocument`
-  alone, candidates 20 to 24 (see "Third pass"), and a fourth on 2026-12-03,
+  alone, candidates 20 to 24 (see "Third pass"), a fourth on 2026-12-03,
   on audio export, the lower panel and mix changes, candidates 25 to 30 (see
-  "Fourth pass").
+  "Fourth pass"), and a fifth on 2026-12-07, on device lifecycle, structural
+  commands, tab closing, SFZ bounds and cross-measure rules, candidates 31 to
+  37 (see "Fifth pass").
 - **Scope:** the hot spots of the last 150 commits (the files changed most
   often), read at `main`, commit c4a5b88.
 - **How far to trust it:** the figures were counted once, area by area. The
@@ -61,6 +63,13 @@
 | 28 | A track's mix changes in core: candidates 3 and 4, counted again | Strong | in-process |
 | 29 | The kinds of lane declared once | Worth exploring | in-process |
 | 30 | The warnings and curves both Guitar Pro readers share | Speculative | in-process |
+| 31 | Output device session behind `AudioController` | Strong | ports & adapters |
+| 32 | Reversible measure slicing inside `Song` | Strong | in-process |
+| 33 | Deferred tab-close orchestration inside `DocumentSet` | Strong | in-process |
+| 34 | Unified SFZ region bounds and loading budget | Worth exploring | in-process |
+| 35 | Barline tie adjacency and measure-repeat fretting in `core` | Worth exploring | in-process |
+| 36 | Shared JUCE device helpers and warnings across output and `Tuner` input | Worth exploring | ports & adapters |
+| 37 | Shared bounded regular-file reader across `io` and `audio` | Speculative | local-substitutable |
 
 ## Main recommendation
 
@@ -195,6 +204,138 @@ together.
   caller of `timeMarks()`, whose rules differ on purpose; the shape of the
   GPIF reader and `generate.py`; the app's sources compiled again in its
   tests, the pattern for QML types that a test cannot link.
+
+## Fifth pass (2026-12-07)
+
+- **Scope:** the 36 commits from dd1455e to `main` at 4fb02e5 (#463–#501),
+  excluding candidates 1–30.
+- **Decided (2026-12-07):** 31 done (ADR-0304); 32 and 33 planned next in
+  changes of their own; 34–37 explored and deferred as recorded below.
+
+### 31. Output device session behind `AudioController`
+
+**Strength:** Strong · **Dependencies:** ports & adapters · **Status:** done
+(2026-12-07, ADR-0304)
+
+**Files:** `src/app/src/output_device_session.hpp`,
+`src/app/src/output_device_session.cpp`, `src/app/src/audio_controller.hpp`,
+`src/app/src/audio_controller.cpp`, `tests/app/test_output_device_session.cpp`
+
+**Done.** `OutputDeviceSession` owns the `audio::OutputDevice` seam,
+serializes open and enumeration worker jobs with `whenDone()` settling,
+tracks device choice and queued test-tone playback, detects disconnect and
+sample-rate changes, and shuts down cleanly before `Player` destruction. Four
+tests exercise serialization, superseding choices, exception settling, and
+disconnect recovery directly against a fake `OutputDevice` without
+`ScoreDocument` or `QTimer`.
+
+### 32. Reversible measure slicing inside `Song`
+
+**Strength:** Strong · **Dependencies:** in-process · **Status:** planned
+
+**Files:** `src/core/include/ghostnote/core/song.hpp`,
+`src/core/src/song.cpp`, `src/core/include/ghostnote/core/commands.hpp`,
+`src/core/src/commands.cpp`
+
+**Problem.** `RemoveMeasures` (127 lines, 6 snapshot vectors) is a `friend`
+of both `Song` and `Track`, repeating ADR-0201 `TuningChange` carryover
+scans (`removesTuningChange`) and restoring `layouts_`, `mixChanges_` and
+`loops_` via private field access after #481. Move atomic slice capture and
+restore into `Song::takeMeasures` / `Song::restoreMeasures` (symmetric with
+`takeTrack` / `insertTrack`).
+
+### 33. Deferred tab-close orchestration inside `DocumentSet`
+
+**Strength:** Strong · **Dependencies:** in-process · **Status:** planned
+
+**Files:** `src/app/qml/Main.qml`, `src/app/src/document_set.hpp`,
+`src/app/src/document_set.cpp`, `tests/app/test_document_set.cpp`
+
+**Problem.** Multi-tab close and quit orchestration after #493 spans ~95
+lines of untyped QML JavaScript (`savedActions` `WeakMap`, `pendingAction`,
+`closeUnsaved`, `closeSongAt`, `whenSaved`, `saveThen`, `saveDialog.afterSave`)
+with zero Catch2 coverage in `test_document_set.cpp`. Consolidate close,
+quit, and save-before-close state transitions in `DocumentSet`.
+
+### 34. Unified SFZ region bounds and loading budget
+
+**Strength:** Worth exploring · **Dependencies:** in-process · **Status:**
+explored: wait
+
+**Files:** `src/audio/include/ghostnote/audio/sfz.hpp`,
+`src/audio/src/sfz.cpp`, `src/audio/src/sfz_bank.cpp`,
+`src/audio/src/audio_budgets.hpp`
+
+**Explored (2026-12-07).** `SfzRegion` (`sfz.hpp:72`) has 40 public fields
+with no invariant enforcement, so ~25 numeric bounds and the 9-arm
+`SfzTarget` switch are written twice (`sfz.cpp:556-733` and
+`sanitizeRegion()` in `sfz_bank.cpp:104-163`), and envelope/gain bounds are
+clamped a third time in `SfzSound::start` (`sfz_bank.cpp:670-678`).
+`loadSfzBankBounded(..., const SfzBankBudget& budget)` (`sfz_bank.cpp:1105`)
+ignores `budget` and reads `SfzParseBudget{}.maxRegions`, and
+`SfzBank::open` (`sfz_bank.cpp:1084`) opens/canonicalizes `SfzRoot` twice
+(`sfz.cpp:867` and `sfz_bank.cpp:1136`). Zero production callers outside
+`sfz_bank.cpp` call `parseSfz`, `readSfz`, or `SfzBank::load`. Take up
+when SFZ parsing/loading budgets or new opcodes are touched next.
+
+### 35. Barline tie adjacency and measure-repeat fretting in `core`
+
+**Strength:** Worth exploring · **Dependencies:** in-process · **Status:**
+explored: wait for repeat/tie work
+
+**Files:** `src/core/src/entry.cpp`, `src/core/src/validation.cpp`,
+`src/core/src/performance.cpp`, `src/io/src/musicxml_export.cpp`
+
+**Explored (2026-12-07).** After #482, cross-barline tie adjacency is
+computed in three places that already diverge on measure repeats:
+`performance.cpp:116` resolves `repeatSource()`, whereas
+`validation.cpp:336` and `entry.cpp:288` inspect the raw (empty) repeated
+measure. `writtenOut()` (`entry.cpp:1558-1568`) and `writtenOut()`
+(`musicxml_export.cpp:2365-2414`) also both expand `repeatSource()` and run
+`placeWrittenFrets()` across `TuningChange` boundaries, with
+`musicxml_export.cpp` adding a 50-line `TuningMark` binary-search loop and
+`dropInconsistentFrets()`. Take up when measure-repeat or tie semantics are
+next modified.
+
+### 36. Shared JUCE device helpers and warnings across output and `Tuner` input
+
+**Strength:** Worth exploring · **Dependencies:** ports & adapters · **Status:**
+explored: small fix first, wait on shared helper
+
+**Files:** `src/audio/backend_juce/src/system_audio.cpp`,
+`src/audio/backend_juce/src/microphone_input.cpp`,
+`src/audio/CMakeLists.txt`
+
+**Explored (2026-12-07).** `SystemAudio` caches device metadata in
+`ToneCallback` (`system_audio.cpp:64-67`, ADR-0122) and compiles under
+`ghostnote_source_warnings()` (`src/audio/CMakeLists.txt:65`), while
+`MicrophoneInput::deviceDescription()` (`microphone_input.cpp:165-173`) still
+queries `AudioDeviceManager::getCurrentAudioDevice()` uncached on the control
+thread and `microphone_input.cpp` is omitted from `ghostnote_source_warnings()`.
+Both also repeat ~15 lines of JUCE device enumeration. Apply the cached
+description and warning inclusion to `microphone_input.cpp`; extract a shared
+JUCE helper only when a third JUCE audio adapter or shared hotplug policy
+arrives.
+
+### 37. Shared bounded regular-file reader across `io` and `audio`
+
+**Strength:** Speculative · **Dependencies:** local-substitutable ·
+**Status:** explored: wait / speculative
+
+**Files:** `src/io/src/archive.cpp`, `src/audio/src/sfz_path.cpp`,
+`src/audio/backend_fluid/src/sound_font.cpp`,
+`scripts/verify_architecture.py`
+
+**Explored (2026-12-07).** Commits #487 and #490 wrote two ~130-line copies
+of Win32 (`CreateFileW`, `FILE_TYPE_DISK`, 1 MiB chunked `ReadFile`) and
+POSIX (`O_RDONLY | O_NONBLOCK | O_CLOEXEC`, `fstat`/`S_ISREG`) bounded
+regular-file readers (`archive.cpp:574-712`, `sfz_path.cpp:72-199`), while
+`SoundFont::open()` (`sound_font.cpp:391`) checks only
+`std::filesystem::is_regular_file()`. Per `scripts/verify_architecture.py`,
+`io` and `audio` depend only on `core`, and `src/core/README.md` scopes
+`core` to the musical model; keep separate unless the project introduces a
+shared OS-utility target or places low-level file helpers beside `parallel.hpp`
+in `core`.
 
 ## 1. A deep module for the `ghostnote-cli` cases, out of CMake
 
@@ -1552,7 +1693,7 @@ once. It is not candidate 22, which is about where sequences are built.
 ## 27. One export request, one report
 
 **Strength:** Worth exploring · **Dependencies:** local-substitutable ·
-**Status:** waits; its fault first
+**Status:** waits; its fault fixed (2026-12-08)
 
 **Files:** `src/audio/include/ghostnote/audio/audio_export.hpp`,
 `src/audio/src/audio_export.cpp`, `src/cli/src/audio_commands.cpp`,
@@ -1571,6 +1712,12 @@ and the mix's measure stays in a variable of `exportAudio`. The app and the
 CLI report `files.front().rendered`, so they show the loudness and the peak
 of the first stem as the export's; the gain is the mix's. No test exports
 stems normalised and checks the report.
+
+*Fixed 2026-12-08:* `exportAudio()` returns an `ExportReport`, whether every
+file was written and the mix as written, the measured one beside stems
+normalised. The CLI and the app report it; a CLI case and an app test export
+stems normalised and check the line. The request and the report as one
+module still wait.
 
 **Proposed.** A test that shows the fault, and its fix, first. Then one module
 takes the request and returns the report, the CLI's and the app's
@@ -1632,3 +1779,197 @@ source file, one test, one function of `generate.py` and one line of
 test: it would hide 15 to 20 lines behind an interface nearly as large. Look
 again when the effects after 1.0 (volume swell, strumming, tempo transitions)
 reach both readers. The percussion warning goes with candidate 28.
+
+## Sixth pass (2026-12-08)
+
+- **Scope:** the 58 commits from dd1455e to `main` at 7fe8f7d (#463 to #524),
+  read area by area (the app, audio, io and core), after the fifth pass
+  (candidates 31 to 37, recorded with #504). Candidates 1 to 37 are not proposed
+  again. The figures were counted at 5ad696f; those behind candidate 38 were
+  counted again at 7fe8f7d. A fault called deduced was read from the code,
+  not run.
+- **Decided (2026-12-08):** 38 done (ADR-0360). The others are tied to the
+  work that touches their code, which other contributors hold now:
+  - 39 and 44 after 38;
+  - 40 with the saving and recovery work;
+  - 41 after #504 and the dynamics lane;
+  - 42 after the translations in progress;
+  - 43 when the sound banks' loading is next changed;
+  - 45 once a test reaches it by editing.
+
+| # | Candidate | Strength | Dependencies |
+|---|---|---|---|
+| 38 | Every reader ends in one finish | Strong | in-process |
+| 39 | The formats declared once | Worth exploring | in-process |
+| 40 | A whole file published one way for io and the app | Worth exploring | local-substitutable |
+| 41 | A worker job's failure told one way for each kind of job | Worth exploring | in-process |
+| 42 | The names of edits declared once, their translations checked | Worth exploring | in-process |
+| 43 | The chain of sound banks stacked in one place | Worth exploring | local-substitutable |
+| 44 | One rule for text that is not UTF-8 | Speculative | in-process |
+| 45 | The limit on offsets kept when writing as well | Speculative | in-process |
+
+### 38. Every reader ends in one finish
+
+**Done (2026-12-08, ADR-0360).** Each of the six readers wrote its own end:
+
+- `validateImportedSong()` was called in 6 places;
+- what the parsing threw became a `FormatError` in 7 places, by 3 rules and
+  4 prefixes;
+- only MIDI and Guitar Pro named the path in "cannot open", with
+  `path::string()`.
+
+On Windows that last one threw `std::system_error` out of the reader for a
+name outside the ANSI code page. The test that showed it is in
+`tests/io/test_import_finish.cpp`. Now `detail::finishImport()` ends every
+public entry once, and `caughtFormatError()` is the one rule. The native
+reader's `ReadError` and MusicXML's `readScore()` are gone.
+
+### 39. The formats declared once
+
+**Files:** `src/io/src/open.cpp`, `src/app/src/score_document.cpp`
+(`nameFilters`), `src/cli/src/file_commands.cpp` (`foreignFormat`,
+`kImportTypes`, `runImport`), `src/cli/src/common.cpp`
+
+**Problem.** The second pass noted it, and it still holds. The extensions
+are written in 4 places of 3 modules:
+
+- io's `kExtensions` and 3 `among()` lists;
+- 4 groups of the Open dialog's filters;
+- the CLI's `foreignFormat`, `kImportTypes` and help.
+
+They are also lowercased in 3 places. `runImport` picks a reader by extension
+apart from `io::openFile`, because `openFile` takes no options of a format
+(`TextTabOptions`).
+
+**Proposed.** One table of formats in io: the extensions, the name, the reader
+and its options. `openFile`, the dialog's filters and the CLI's types are
+made from it. This comes after 38: the table names the reader the finish ends.
+
+### 40. A whole file published one way for io and the app
+
+**Files:** `src/io/src/archive.cpp` (`TemporaryFile`,
+`writeFileAtomically`, private to io), `src/app/src/recovery_store.cpp`,
+`src/app/src/score_document.cpp` (the PDF), `src/audio/src/audio_export.cpp`
+
+**Problem.** "A temporary file, flushed, renamed over the file, tried again,
+undone" is written 4 times. io's recipe is private, which leaves two gaps:
+
+- the recovery store copied the flushing (about 80 lines: `syncFile`,
+  `syncPath`, `renameOver`) without the retry of #478;
+- the PDF goes through `QSaveFile`, without the one writer at a time of
+  ADR-0291. Deduced: two exports of one `.pdf`, or a viewer holding it, fail
+  where a `.musicxml` export waits.
+
+**Proposed.** Make io's recipe public and able to publish a set of files whole
+or not at all; the recovery copy and the PDF use it. Audio keeps its own,
+because audio may not use io: the rule that left candidate 37 waiting.
+Keeping the previous generation may be the recovery store's own rule. Saving
+and recovery are other contributors' work now, so take it up with them.
+
+### 41. A worker job's failure told one way for each kind of job
+
+**Files:** `src/app/src/when_done.hpp`, `job_lane.hpp`, `score_document.cpp`,
+`audio_controller.cpp`, `score_page.cpp`
+
+**Problem.** After ADR-0295 the machinery is right, but its interface still
+asks each caller for its policy:
+
+- 18 calls in 3 files write their own failure handler;
+- "Could not save/export %1" is written 12 times;
+- saving, exporting and the PDF have two error paths: a `catch` inside the
+  job and the handler outside it.
+
+Deduced: `exportAudio` clears the progress before `exportFailed`; the other
+exports do not.
+
+**Proposed.** The failure policy of each kind of job (save, export, layout)
+in one place. It waits for #504, which moves the device's jobs out of
+`AudioController`, and for the dynamics lane's changes to `ScoreDocument`.
+
+### 42. The names of edits declared once, their translations checked
+
+**Files:** `src/app/src/score_document.cpp` (`kEditNames`, `kTuningNames`),
+`src/app/src/tuner_controller.cpp` (`kTuningLabels`), the commands of
+`src/core/src` (`commands.cpp`, `entry.cpp`, `retune.cpp`, `fretting.cpp`
+and 11 `name()` overrides)
+
+**Problem.** A command's name is a literal where it is made. `ScoreDocument`
+translates it from a table of 66 rows, and `translated()` falls back to
+English without a word. 15 names were missing; the translations in progress
+add them. Two tables translate `Tuning::presetNames()`.
+
+**Proposed.** Core declares the names its commands give, and a test of the
+app requires a translation of each. It does not contradict ADR-0218, which
+covers the CLI's step verbs. It comes after the translations in progress.
+
+### 43. The chain of sound banks stacked in one place
+
+**Files:** `src/cli/src/audio_commands.cpp` (466-496),
+`src/app/src/audio_controller.cpp` (1166-1181), `sfz_bank.hpp`
+
+**Problem.** "Built-in, then a SoundFont, then each SFZ instrument on top" is
+stacked in 2 places, in 2 orders:
+
+- the CLI follows its command line, and reads a file named twice once;
+- the app puts basses, then guitars, and finds the type of a stored bank
+  again with `dynamic_cast<SfzBank>`.
+
+Nothing says what happens when two SFZ instruments claim the same tracks.
+
+**Proposed.** One module of audio that stacks the chain by one rule, for the
+CLI and the app, tested with `make_test_sfz` and `make_test_soundfont`.
+
+### 44. One rule for text that is not UTF-8
+
+**Files:** `src/io/src/utf8.hpp`, `midi_import.cpp`, `text_tab.cpp`,
+`song_invariants.cpp` (`checkUtf8`), `musicxml.cpp`
+
+**Problem.** MIDI and text tablature repair a bad byte with U+FFFD, in 9
+places. MusicXML and GPIF do not, and `checkUtf8` refuses the whole import.
+Deduced: one bad byte in a MusicXML track name fails the file, while the same
+byte in MIDI imports.
+
+**Proposed.** The rule (repair with a warning, or refuse) decided once, in the
+finish of candidate 38.
+
+### 45. The limit on offsets kept when writing as well
+
+**Files:** `src/io/src/song_invariants.hpp` (`kMaxOffsetDenominator`, 2^22),
+`src/io/src/native_format.cpp`, `src/core/src/commands.cpp`
+
+**Problem.** The largest denominator of a change's offset (tempo, mix) is
+checked when reading only. Deduced: a song edited past it saves, then does not
+open again.
+
+**Proposed.** The invariant in core, where an offset is made, once a test
+reaches it by editing.
+
+### Waiting candidates, counted again
+
+- **27.** Its fault was still there at 7fe8f7d (with stems normalised, the
+  app and the CLI reported the first stem's `rendered` as the export's) and
+  is fixed since: `exportAudio()` reports the mix, tested from the CLI and the
+  app. The format names appear 26 times in 8 files, where it counted 6
+  places in 5. The default targets are in 3 places, where it counted 2.
+- **34.** Also: `kMaxSfzSampleBytes` bounds WAV and FLAC reading in general,
+  and `readSamples` checks `maxBytes` after decoding. The peak of memory is
+  then about the threads times 256 MiB (deduced).
+- **17.** `startup.cpp` holds 4713 lines, 167 steps and 36 `queue*`
+  functions; its condition has not come.
+- **The effects chain (Milestone 8).** Three things are still written in both
+  `Player` and `OfflineRenderer`: the quiet track's rule (ADR-0222), the
+  choice between `mixInto` and `mixAlong`, and `master()`. A chain that does
+  not go through the track engine (ADR-0287) would land in two loops of
+  mixing.
+
+### Looked at and not taken
+
+- Recovery after a device is lost, shared by the transport and the tuner:
+  there are two recoveries of two devices, and no second adapter.
+- `themes.hpp`: a small interface, with 8 tests.
+- `archive.cpp`'s growth: depth of implementation.
+- `key_index.hpp`, `warnings.hpp` and `block_timer.hpp`: deep and tested.
+- `sfz_bank.cpp`, for its size: cutting it would not shrink its interface.
+- `BuiltinSound` passing straight to `Synth`, and the decorators of
+  `TrackSound`: speculative, with no fault today.
+- `ToneRequest`: one uneven block, which the next one corrects.

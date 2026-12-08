@@ -16,7 +16,8 @@ Four targets with different rules:
   `passage()`, when a named loop's measures play, ADR-0197, and `jumpAfter()`, where
   playback leaves the order of the page, ADR-0198; gradual tempo changes speed up or slow
   down along the score, ADR-0082, fermatas hold every voice, ADR-0085, and a
-  triplet feel plays pairs long and short, ADR-0104), with accents, ghost notes, staccato, let
+  triplet feel plays pairs long and short, ADR-0104), with accents, ghost notes,
+  per-note velocity overrides and offsets (ADR-0303), per-note played start offsets and hand-set lengths overriding articulations and let ring (ADR-0306), staccato, let
   ring and harmonics applied (ADR-0022), portato notes three quarters long (ADR-0088), staccatissimo ones a quarter (ADR-0094), a sixteenth or an eighth taken off the notes before a breath mark or a caesura (ADR-0095), bends, slides and vibrato sent as
   pitch events (ADR-0023), hammer-ons, pull-offs and legato slides as legato
   events (ADR-0070), and strums and tremolo picking
@@ -62,7 +63,10 @@ Four targets with different rules:
   by side, a stem on each core, the same bytes as one after another
   (ADR-0253). Each file is written under a temporary name and renamed once
   every one is whole; a stop or a failure leaves none (`ExportProgress`,
-  ADR-0252, ADR-0293);
+  ADR-0252, ADR-0293). It reports whether every file was written and the
+  mix as written (`ExportReport`): beside stems normalised, the mix measured
+  for their gain, so that a caller tells the export's peak and loudness,
+  not the first stem's;
 - loudness (ADR-0252): `LoudnessMeter` measures the integrated loudness of
   ITU-R BS.1770-4, gated as EBU R 128 says (K-weighting, blocks of 400 ms
   every 100 ms, -70 LUFS and 10 LU below), holding a number every 100 ms,
@@ -151,8 +155,45 @@ Four targets with different rules:
   the voices that silenced: its events are followed, and the notes it holds
   (`detail::HeldNotes`, with their pitch and program) are struck again when
   it is heard again, a drum kit's hits excepted, so a long note is not lost
-  (ADR-0222). It is an `AudioSource`, the interface a
-  device plays;
+  (ADR-0222). `updateEffects()` hands the values and bypasses of a song's
+  effects and its tracks' sends to the audio thread without loading it again,
+  and says when a chain changed in kind or order needs a load (ADR-0340). It
+  is an `AudioSource`, the interface a device plays;
+- mixing effects (ADR-0340): `EffectChain` runs a chain of a song's effects
+  (`core::Effect`) over blocks of frames in place, mono or stereo: made on
+  the control thread or a worker, its values handed over through atomics
+  (`update()`, a value gliding over 256 frames, a bypass crossfading over
+  64 frames), never allocating, locking or waiting on the audio thread. An
+  effect that changes nothing (bypassed, or a utility at unity) is skipped,
+  and the chain sleeps once its input has been silent for longer than its
+  tail, waking on the samples alone, so its output does not depend on how the
+  frames are split: playback and the offline render give the same samples.
+  The kinds (`src/effect_processor.hpp`, `detail::EffectProcessor`) are the
+  utility (gain, polarity, mono and width) and the equaliser (ADR-0341,
+  `src/equalizer.cpp`): up to 24 bands of one to four second-order sections,
+  each designed to match its analog prototype up to the Nyquist frequency
+  (`src/eq_design.hpp`, after Vicanek) and run as a trapezoidal
+  state-variable filter whose coefficients glide over 256 frames when a band
+  moves; only the bands whose values moved are designed again, a band that
+  changes nothing runs nothing, and the state is flushed on a grid of 64
+  frames counted from its reset, the same however blocks split the frames;
+  and the compressor (ADR-0343, `src/compressor.cpp`): feedforward, the
+  static curve with its knee worked out in dB and smoothed by a branching
+  peak detector (or decoupled, or on the power, by its character), a slow
+  stage for a release that follows the music, link, a side-chain high-pass,
+  hold, a lookahead delay line and 2x oversampling through a half-band filter
+  of 63 taps; `EffectChain::latency()` sums the frames effects delay the sound
+  by, and `EffectChain::gainReduction()` reads, from any thread, the most a
+  compressor took off in its last block (an atomic the audio thread stores).
+  Parameters that change during the song (ADR-0342) come from the
+  sequence's lanes (`Sequence::effectLanes()`, points in seconds every time
+  their measure is played), which a chain copies when it is made: it then
+  runs on the song's frames (`process()` with a frame, or held at one) and
+  takes each lane's value at the end of each grid block of 256 frames
+  counted from the start of the song, gliding to it over the block; it
+  stands at once where nothing could hear a step (asleep, after a jump,
+  held). The offline render and the player give it the same frames, so
+  they give the same samples;
 - the tracks both play (`src/track_engine.hpp`, ADR-0287):
   `detail::makeTracks()` makes a song's tracks once for `OfflineRenderer` and
   `Player`: each track with something to play, then the metronome's, with its
@@ -161,10 +202,17 @@ Four targets with different rules:
   of volume and pan, the headroom and a stem's track alone. A track
   (`detail::EngineTrack`) seats itself on the program in force at a frame
   (`ProgramChanges`), plays a block, letting every note go where a range
-  ends, and gives its level at a frame; `detail::master()` is the master's
-  chain, today the limiter. The player keeps what only real time needs: its
-  faders, the chase of a track heard again, the count-in, the loop's
-  handover and the sounds kept;
+  ends, runs its chain of effects (`runEffects()`) and gives its level at a
+  frame. `detail::Buses` holds the reverb and delay buses each track sends
+  to, after its fader and pan, and the master's chain: a bus no track sends
+  to and with no effect holds no frames. The song's tracks mix first, then
+  what the buses give back, then the master's chain runs, then the
+  metronome's clicks go in, past every effect, and `detail::master()`, the
+  soft limiter, ends the mix. The offline render mixes its tracks in pieces
+  of 2048 frames side by side, every track in order within a piece, so a
+  frame's sum does not depend on the threads. The player keeps what only
+  real time needs: its faders, the chase of a track heard again, the
+  count-in, the loop's handover and the sounds kept;
 - `OutputDevice`, the interface of the device the transport plays through
   (open a device by `OutputDeviceChoice`, list the outputs, its sample rate,
   the source it plays, the test tone, and block budget timing via

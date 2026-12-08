@@ -151,6 +151,16 @@ public:
     /// passes while a fader moves, without copying the song for every step.
     void updateMix(std::span<const core::TrackMix> mixes) noexcept;
 
+    /// Takes the values and bypass flags of every effect of `song`, the song
+    /// last loaded with its effects or sends since changed, and its tracks'
+    /// sends, without loading it again (ADR-0340): the audio thread takes them
+    /// at its next block, a value gliding there and a bypass crossfading.
+    /// Returns false, taking nothing, when a chain of `song` no longer holds
+    /// the same kinds in the same order, a track sends to a bus the loaded
+    /// song does not use, or the track count differs: load the song again
+    /// then. True when nothing is loaded.
+    bool updateEffects(const core::Song& song) noexcept;
+
     /// Moves to `seconds` (clamped to the song), silencing what sounds.
     /// Notes that started earlier are not struck again.
     void seek(double seconds) noexcept;

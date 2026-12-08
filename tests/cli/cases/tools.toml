@@ -6,6 +6,14 @@ name = 'version'
 run = 'version'
 stdout = '^ghostnote {version}'
 
+# The console's code page, which every process in the console shares, is left
+# as it was, whether the output goes to a pipe or to the console.
+[[case]]
+name = 'console_code_page_kept'
+script = 'console_code_page.py {build}'
+stdout = '^(no console code page outside Windows|no console to share|to a pipe: code page \d+\nto the console: code page \d+)\n$'
+absent = 'FAIL'
+
 [[case]]
 name = 'version_json'
 run = '--json version'

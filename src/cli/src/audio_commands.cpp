@@ -18,6 +18,7 @@
 #include <ghostnote/audio/tuner.hpp>
 #include <ghostnote/audio/wav_reader.hpp>
 #include <ghostnote/audio/wav_writer.hpp>
+#include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/song.hpp>
@@ -323,6 +324,16 @@ std::string sequenceJson(const audio::Sequence& sequence, const SequenceOptions&
                 .field("end", note.end)
                 .field("key", note.key)
                 .field("velocity", note.velocity);
+            if (note.velocityOverride.isCustom()) {
+                json.field("velocityMode", core::nameOf(note.velocityOverride.mode))
+                    .field("velocityValue", static_cast<int>(note.velocityOverride.value));
+            }
+            if (note.timingOverride.hasStartOffset()) {
+                json.field("startOffset", static_cast<int>(note.timingOverride.startOffset));
+            }
+            if (note.timingOverride.hasPlayedLength()) {
+                json.field("playedLength", static_cast<int>(note.timingOverride.playedLength));
+            }
             writeTouch(json, note.touch);
             if (!note.struck) {
                 json.field("struck", false);
@@ -402,10 +413,36 @@ int runSequence(bool json, const SequenceOptions& options) {
     }
     if (options.notes) {
         for (const audio::PlayedNote& note : sequence.notes()) {
+            std::string overrideText;
+            if (note.velocityOverride.isCustom()) {
+                overrideText =
+                    note.velocityOverride.mode == core::VelocityMode::Offset
+                        ? std::format(" (offset {:+})",
+                                      static_cast<int>(note.velocityOverride.value))
+                        : std::format(" (value {})", static_cast<int>(note.velocityOverride.value));
+            }
+            std::string timingText;
+            if (note.timingOverride.isCustom()) {
+                timingText = " (";
+                if (note.timingOverride.hasStartOffset()) {
+                    timingText += std::format("start {:+}",
+                                              static_cast<int>(note.timingOverride.startOffset));
+                    if (note.timingOverride.hasPlayedLength()) {
+                        timingText += ' ';
+                    }
+                }
+                if (note.timingOverride.hasPlayedLength()) {
+                    timingText +=
+                        std::format("len {}", static_cast<int>(note.timingOverride.playedLength));
+                }
+                timingText += ')';
+            }
             std::cout << std::format(
-                "{:9.3f} {:9.3f}  track {} staff {} voice {}  {}  key {:3} velocity {:3}{}{}\n",
+                "{:9.3f} {:9.3f}  track {} staff {} voice {}  {}  key {:3} velocity "
+                "{:3}{}{}{}{}\n",
                 note.start, note.end, note.track, note.staff, note.voice, writtenText(note),
-                note.key, note.velocity, touchText(note.touch), note.struck ? "" : "  legato");
+                note.key, note.velocity, overrideText, timingText, touchText(note.touch),
+                note.struck ? "" : "  legato");
         }
     }
     if (options.events) {
@@ -708,9 +745,9 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
         return audio::createAudioFile(path, settings, frames);
     };
     audio::ExportProgress progress;
-    if (auto written = audio::exportAudio(*song, sequence, renderOptions, normalisation, files,
-                                          makeSink, progress);
-        !written) {
+    const auto written = audio::exportAudio(*song, sequence, renderOptions, normalisation, files,
+                                            makeSink, progress);
+    if (!written) {
         return fail(written.error());
     }
     const std::vector<std::string> sounds = files.back().sounds;
@@ -842,8 +879,9 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
     if (options.noMaster) {
         std::cout << "  without the master's chain\n";
     }
-    if (normalisation.kind != audio::Normalisation::Kind::Off) {
-        const audio::RenderedAudio& normalised = files.front().rendered;
+    if (normalisation.kind != audio::Normalisation::Kind::Off && written->mix) {
+        // The mix's, which the stems take their gain from.
+        const audio::RenderedAudio& normalised = *written->mix;
         std::cout << std::format("  normalized to {} {:.1f} {}: gain {:+.2f} dB", options.normalize,
                                  normalisation.target,
                                  normalisation.kind == audio::Normalisation::Kind::Peak ? "dBFS"

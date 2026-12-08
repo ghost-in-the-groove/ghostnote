@@ -266,7 +266,7 @@ TEST_CASE("Edit steps: every name a step takes is in its forms or listed by a co
           "[cli][edit]") {
     // ADR-0230: where a step names something, the help spells the names
     // allowed there, or its failure names the command that lists them
-    // (instruments, keys, tunings). Each step is tried with a word no step
+    // (instruments, keys, tunings, effects). Each step is tried with a word no step
     // takes in each of its first places, the places before it zero, and in
     // the places after a name it takes.
     std::vector<std::string> steps;
@@ -300,7 +300,8 @@ TEST_CASE("Edit steps: every name a step takes is in its forms or listed by a co
         const auto words = formWords(verb);
         const bool listed = error->hint().contains("ghostnote-cli instruments") ||
                             error->hint().contains("ghostnote-cli keys") ||
-                            error->hint().contains("ghostnote-cli tunings");
+                            error->hint().contains("ghostnote-cli tunings") ||
+                            error->hint().contains("ghostnote-cli effects");
         for (const std::string& name : error->valid()) {
             CAPTURE(step, name, error->hint());
             CHECK((words.contains(name) || listed));
@@ -350,8 +351,8 @@ TEST_CASE("Edit steps: the help by sections holds every step once, in the table'
             at = found;
         }
     }
-    CHECK(names == std::vector<std::string_view>{"song", "measures", "layout", "notes", "caret",
-                                                 "techniques", "history", "notation"});
+    CHECK(names == std::vector<std::string_view>{"song", "effects", "measures", "layout", "notes",
+                                                 "caret", "techniques", "history", "notation"});
     std::ranges::sort(forms);
     std::vector<std::string_view> all(stepForms().begin(), stepForms().end());
     std::ranges::sort(all);
@@ -420,7 +421,7 @@ TEST_CASE("Edit steps: each verb with no words after it fails or runs as it alwa
     for (const std::string_view form : stepForms()) {
         verbs.insert(form.substr(0, form.find(' ')));
     }
-    CHECK(verbs.size() == 95);
+    CHECK(verbs.size() == 112);
     for (const std::string_view verb : verbs) {
         CAPTURE(verb);
         Run song = runSteps({"add-track electric-guitar", "append-measures 2", "caret 0 0 0"});
@@ -743,4 +744,189 @@ TEST_CASE("Edit steps: no-op steps leave undo count at zero and the document unm
     }
     CHECK(clean.doc.undoCount() == 0);
     CHECK_FALSE(clean.doc.isModified());
+}
+
+TEST_CASE("Edit steps: piano roll steps edit notes, shift strings, and leave no-ops undo-free",
+          "[cli][edit][piano-roll]") {
+    Run run = runSteps({"add-track electric-guitar", "add-track piano", "append-measures 2"});
+
+    // Add note by pitch name on guitar with string option, then MIDI integer on piano staff 1.
+    runStep(run.doc, "roll-add 0 0 0 E3 4 string 5", run.state);
+    CHECK(run.doc.undoName() == "Add note");
+    runStep(run.doc, "roll-add 1 0 1/2 48 4 voice 2 staff 1", run.state);
+    CHECK(run.doc.song()
+              .track(1)
+              .staff(1)
+              .measure(0)
+              .voices[1]
+              .beats[1]
+              .notes[0]
+              .pitch.midiNumber() == 48);
+
+    // Move and resize on guitar, then no-ops leave undo count unchanged.
+    runStep(run.doc, "roll-move 0 0 0 0 0 1/4 G3", run.state);
+    CHECK(run.doc.undoName() == "Move note");
+    runStep(run.doc, "roll-length 0 0 1 0 2", run.state);
+    CHECK(run.doc.undoName() == "Resize note");
+
+    const std::size_t undoBeforeNoop = run.doc.undoCount();
+    runStep(run.doc, "roll-move 0 0 1 0 0 1/4 G3", run.state);
+    runStep(run.doc, "roll-length 0 0 1 0 2", run.state);
+    CHECK(run.doc.undoCount() == undoBeforeNoop);
+
+    // shift-string operates at session caret and updates caret.string.
+    runStep(run.doc, "caret 0 0 1 5", run.state);
+    runStep(run.doc, "shift-string up", run.state);
+    CHECK(run.doc.undoName() == "Move note to another string");
+    CHECK(run.state.session.caret().string == 4);
+    runStep(run.doc, "shift-string down", run.state);
+    CHECK(run.state.session.caret().string == 5);
+
+    // Remove leaves rests in place.
+    runStep(run.doc, "roll-remove 0 0 1 0", run.state);
+    CHECK(run.doc.undoName() == "Delete note");
+    CHECK(run.doc.song().track(0).staff(0).measure(0).voices[0].beats[1].isRest());
+
+    // Refusals and syntax errors.
+    CHECK(failureOf(run, "roll-add 0 0 0 128 4") == Failure::Rejected);
+    CHECK(failureOf(run, "roll-remove 0 0 1 0") == Failure::Rejected);
+    CHECK(failureOf(run, "shift-string sideways") == Failure::Syntax);
+    CHECK(failureOf(run, "roll-add 0 0 0 C4 4 voice 5") == Failure::Syntax);
+    CHECK(failureOf(run, "roll-add 0 0 0 H4 4") == Failure::Syntax);
+}
+
+TEST_CASE("Edit steps: velocity sets explicit values, relative offsets, and dynamic resets",
+          "[cli][edit][velocity]") {
+    using ghostnote::core::NoteVelocity;
+    using ghostnote::core::VelocityMode;
+
+    Run run =
+        runSteps({"add-track electric-guitar", "append-measures 1", "caret 0 0 0 6", "fret 3"});
+    const auto noteVel = [&]() {
+        return run.doc.song()
+            .track(0)
+            .staff(0)
+            .measure(0)
+            .voices[0]
+            .beats[0]
+            .notes[0]
+            .effects.velocity;
+    };
+
+    runStep(run.doc, "velocity 110", run.state);
+    CHECK(run.doc.undoName() == "Change note velocity");
+    CHECK(noteVel() == NoteVelocity{.mode = VelocityMode::Value, .value = 110});
+
+    // No-op leaves undo count unchanged.
+    const std::size_t after110 = run.doc.undoCount();
+    runStep(run.doc, "velocity 110", run.state);
+    CHECK(run.doc.undoCount() == after110);
+
+    runStep(run.doc, "velocity +15", run.state);
+    CHECK(noteVel() == NoteVelocity{.mode = VelocityMode::Offset, .value = 15});
+
+    runStep(run.doc, "velocity -10", run.state);
+    CHECK(noteVel() == NoteVelocity{.mode = VelocityMode::Offset, .value = -10});
+
+    runStep(run.doc, "velocity +0", run.state);
+    CHECK(noteVel() == NoteVelocity{.mode = VelocityMode::Offset, .value = 0});
+
+    runStep(run.doc, "velocity dynamic", run.state);
+    CHECK(noteVel() == NoteVelocity{});
+
+    const std::size_t afterDyn = run.doc.undoCount();
+    runStep(run.doc, "velocity dynamic", run.state);
+    CHECK(run.doc.undoCount() == afterDyn);
+
+    // Syntax failures and invalid ranges.
+    for (const std::string_view bad :
+         {"velocity 0", "velocity 128", "velocity +128", "velocity -128", "velocity +",
+          "velocity -", "velocity +-5", "velocity loud", "velocity 110 extra"}) {
+        CAPTURE(bad);
+        CHECK(failureOf(run, bad) == Failure::Syntax);
+    }
+
+    // Nothing at caret warns and leaves song/undo unchanged (ADR-0123).
+    runStep(run.doc, "caret 0 0 0 1", run.state);
+    runStep(run.doc, "velocity 90", run.state);
+    CHECK(run.doc.undoCount() == afterDyn);
+}
+
+TEST_CASE("Edit steps: timing sets start offsets, played lengths, and resets to written",
+          "[cli][edit][timing]") {
+    using ghostnote::core::NoteTiming;
+
+    Run run =
+        runSteps({"add-track electric-guitar", "append-measures 1", "caret 0 0 0 6", "fret 3"});
+    const auto noteTiming = [&]() {
+        return run.doc.song()
+            .track(0)
+            .staff(0)
+            .measure(0)
+            .voices[0]
+            .beats[0]
+            .notes[0]
+            .effects.timing;
+    };
+
+    runStep(run.doc, "timing start +120", run.state);
+    CHECK(run.doc.undoName() == "Change note timing");
+    CHECK(noteTiming() == NoteTiming{.startOffset = 120, .playedLength = 0});
+
+    // No-op leaves undo count unchanged.
+    const std::size_t afterStart = run.doc.undoCount();
+    runStep(run.doc, "timing start +120", run.state);
+    CHECK(run.doc.undoCount() == afterStart);
+
+    // timing length preserves startOffset.
+    runStep(run.doc, "timing length 480", run.state);
+    CHECK(noteTiming() == NoteTiming{.startOffset = 120, .playedLength = 480});
+
+    // timing start preserves playedLength.
+    runStep(run.doc, "timing start -60", run.state);
+    CHECK(noteTiming() == NoteTiming{.startOffset = -60, .playedLength = 480});
+
+    // timing length written resets playedLength while preserving startOffset.
+    runStep(run.doc, "timing length written", run.state);
+    CHECK(noteTiming() == NoteTiming{.startOffset = -60, .playedLength = 0});
+
+    // timing start 0 resets startOffset while preserving playedLength.
+    runStep(run.doc, "timing length 960", run.state);
+    runStep(run.doc, "timing start 0", run.state);
+    CHECK(noteTiming() == NoteTiming{.startOffset = 0, .playedLength = 960});
+
+    // timing written resets both.
+    runStep(run.doc, "timing start +30", run.state);
+    runStep(run.doc, "timing written", run.state);
+    CHECK(noteTiming() == NoteTiming{});
+
+    const std::size_t afterReset = run.doc.undoCount();
+    runStep(run.doc, "timing written", run.state);
+    CHECK(run.doc.undoCount() == afterReset);
+
+    // Tied continuation preserves attack's other field when updating one component.
+    runStep(run.doc, "timing start +90", run.state);
+    runStep(run.doc, "caret 0 0 1 6", run.state);
+    runStep(run.doc, "fret 3", run.state);
+    runStep(run.doc, "effect tie", run.state);
+    runStep(run.doc, "timing length 720", run.state);
+    CHECK(noteTiming() == NoteTiming{.startOffset = 90, .playedLength = 720});
+    CHECK(run.doc.song().track(0).staff(0).measure(0).voices[0].beats[1].notes[0].effects.timing ==
+          NoteTiming{});
+
+    // Syntax failures and invalid ranges.
+    for (const std::string_view bad :
+         {"timing", "timing foo", "timing written extra", "timing start", "timing start +7681",
+          "timing start -7681", "timing start +", "timing start +-5", "timing start fast",
+          "timing start 10 extra", "timing length", "timing length 0", "timing length 61441",
+          "timing length -10", "timing length fast", "timing length 480 extra"}) {
+        CAPTURE(bad);
+        CHECK(failureOf(run, bad) == Failure::Syntax);
+    }
+
+    // Nothing at caret warns and leaves undo unchanged.
+    const std::size_t beforeMiss = run.doc.undoCount();
+    runStep(run.doc, "caret 0 0 0 1", run.state);
+    runStep(run.doc, "timing start +40", run.state);
+    CHECK(run.doc.undoCount() == beforeMiss);
 }

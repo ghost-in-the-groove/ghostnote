@@ -809,43 +809,43 @@ limits.
   - [x] Linked to the score both ways: a click on a bar puts the caret on its
         note, the caret's notes and the selection lit in both; the panel opens
         on the caret's notes
-- [ ] Velocity from the score: each note's velocity as a stalk in a dynamics
+- [x] Velocity from the score: each note's velocity as a stalk in a dynamics
       lane, under the dynamics, accents and hairpins that make it (ADR-0045,
-      ADR-0078); a dynamic or a hairpin changed there is written into the score,
-      not kept in the lane
-- [ ] The notes, to edit: the written notes; every gesture one undo step and
+      ADR-0078, ADR-0301); a dynamic or a hairpin changed there is written into
+      the score, not kept in the lane
+- [x] The notes, to edit: the written notes; every gesture one undo step and
       heard as it is made
-  - [ ] No tools to switch: a click on an empty cell adds a note of the last
+  - [x] No tools to switch: a click on an empty cell adds a note of the last
         length used, a drag moves a bar in time and pitch, a drag of its end
         changes its length, a key or the context menu removes it
-  - [ ] Starts and lengths on a grid of written values, tuplets among them; the
+  - [x] Starts and lengths on a grid of written values, tuplets among them; the
         score writes the ties, rests and beams, and nothing is reinterpreted
         behind the player's back
-  - [ ] Pitch on fretted staves: a note keeps its string and changes its fret
+  - [x] Pitch on fretted staves: a note keeps its string and changes its fret
         when it can, otherwise it goes where the hand is (ADR-0196); a written
         finger keeps it where it is; commands move it to the string above or
         below
-  - [ ] Every command with keys the player can change (Edit ▸ Keys…,
+  - [x] Every command with keys the player can change (Edit ▸ Keys…,
         ADR-0202): the arrows go from note to note and move or lengthen the
         selection; the score's commands (copy, paste, transpose, fretting,
         effects) act on the piano roll's selection
-  - [ ] Each gesture a `ghostnote-cli edit` step, so the piano roll's edits are
+  - [x] Each gesture a `ghostnote-cli edit` step, so the piano roll's edits are
         tested headlessly
-- [ ] A velocity of its own per note, beyond dynamics and accents: an offset
+- [x] A velocity of its own per note, beyond dynamics and accents: an offset
       from what they give or a value of its own, as MuseScore 3 kept them
-  - [ ] In the model and kept by the native format (ADR-0139), heard in
+  - [x] In the model and kept by the native format (ADR-0139), heard in
         playback, shown by `ghostnote-cli sequence --notes`, set by `ghostnote-cli edit`
-  - [ ] Dragged on the note's stalk in the dynamics lane and marked there, with
+  - [x] Dragged on the note's stalk in the dynamics lane and marked there, with
         a command that gives the selected notes back to their dynamics
-  - [ ] Read from and written to MIDI (each note's velocity kept beside the
+  - [x] Read from and written to MIDI (each note's velocity kept beside the
         measure's dynamic, ADR-0045) and MusicXML (a note's `dynamics`), and
         read from Guitar Pro 7-8 (a note's `Velocity`, ADR-0277)
 - [ ] A played start and length apart from the written ones, as Dorico keeps
       them: the score stays as written, playback follows what is played
-  - [ ] In the model and kept by the native format (ADR-0139), heard in
+  - [x] In the model and kept by the native format (ADR-0139), heard in
         playback, shown by `ghostnote-cli sequence --notes`, set by `ghostnote-cli edit`;
         a length set by hand wins over the one let ring or staccato give
-  - [ ] In the piano roll: the written note as a thin line, the played one as
+  - [x] In the piano roll: the written note as a thin line, the played one as
         the bar; which of them is edited always in view; the notes played other
         than written marked; a command that puts the selected notes back to
         their notation
@@ -857,12 +857,12 @@ limits.
       panel, remembered from one run to the next
   - [ ] A lane for any parameter of the track's chain and rig (Milestones 8 and
         9) beside volume and pan; a folded lane with points in it marked
-  - [ ] The played starts quantized to the grid in one click, the written notes
+  - [x] The played starts quantized to the grid in one click, the written notes
         untouched; strength and swing behind an arrow that keeps them
-  - [ ] The selection's played starts and velocities made more human, by an
+  - [x] The selection's played starts and velocities made more human, by an
         amount, as one undo step; given back to their notation by the command
         that already does it
-  - [ ] The selection's velocities scaled, offset or drawn as a line in the
+  - [x] The selection's velocities scaled, offset or drawn as a line in the
         dynamics lane
 
 ## Milestone 6 - Practice tools
@@ -984,7 +984,9 @@ limits.
             and frames a second while idle, after playback and minimised
             (DESIGN-6). Measured 2026-12-01: the generated songs are not flat,
             memory after the huge song closes grows from 357 to 773 MiB over
-            the cycles, not yet traced
+            the cycles. Windows CI reproduced allocator retention at a
+            smaller scale. The desktop app requests the segment heap to
+            reduce it (ADR-0307).
       - [x] Start-up split at four points, from the process to the first
             frame, cold and warm, and measured as a person starts it, with the
             sound of the last session restored
@@ -998,6 +1000,11 @@ limits.
             working set recorded apart with the time to load, and the render
             the same before and after (the figures recorded so far are from a
             debug build and a made library)
+        - [ ] When SFZ loading, budgets or opcodes are next touched, unify
+              `SfzRegion` bounds, `SfzTarget` limits and
+              `SfzParseBudget`/`SfzBankBudget` (fixing `loadSfzBankBounded`
+              ignoring `budget.maxRegions`), and open `SfzRoot` once in
+              `SfzBank::open` (`docs/architecture-review.md`, candidate 34)
       - [ ] Playback on a real output device: the time from the first Play to
             the first sample out, the longest audio callback against its
             block's time, and the dropouts, idle and while editing, with the
@@ -1122,6 +1129,52 @@ limits.
       - [x] One track engine behind the player and the offline renderer, so
             that what is exported is what plays by construction (candidate 26,
             ADR-0287)
+    - [ ] The fifth pass of the architecture review, on device lifecycle,
+          structural commands, tab closing, SFZ bounds and cross-measure rules
+          (2026-12-07, candidates 31 to 37 of `docs/architecture-review.md`):
+          31, 32 and 33 done (PRs #504, #505, #507); 34 to 37 explored and
+          tied to the tasks that touch their areas
+      - [x] Output device lifecycle, worker serialization, disconnect detection
+            and queued test-tone intent held in `OutputDeviceSession` behind
+            `AudioController`, tested directly against a fake `OutputDevice`
+            (candidate 31, ADR-0304)
+      - [x] Reversible measure slice capture and restoration moved into
+            `Song::takeMeasures` / `Song::restoreMeasures` via opaque
+            `RemovedMeasures`, removing both `friend class RemoveMeasures`
+            declarations while preserving `std::bad_alloc` atomicity
+            (candidate 32, ADR-0306)
+      - [x] Deferred tab-close and quit coordination moved out of `Main.qml`
+            JavaScript into `DocumentSet`, with Catch2 tests for concurrent
+            saves and edit-during-save re-prompting (candidate 33, ADR-0305)
+      - [ ] Cache `MicrophoneInput::deviceDescription()` in `InputCallback`
+            (as `SystemAudio` does, ADR-0122) and add
+            `backend_juce/src/microphone_input.cpp` to
+            `ghostnote_source_warnings()`; extract a shared JUCE device helper
+            only when a third JUCE audio adapter arrives (candidate 36)
+      - [ ] When measure repeats or cross-barline ties are next touched, unify
+            barline-adjacent previous-beat lookup across `entry.cpp`,
+            `validation.cpp` and `performance.cpp` (resolving the current
+            `MeasureRepeat` tie divergence) and share tuning-aware repeat
+            expansion between `entry` and MusicXML export (candidate 35)
+    - [ ] The sixth pass of the architecture review, on the readers' finish,
+          the formats, publishing files, workers' failures, edit names and
+          sound banks (2026-12-08, candidates 38 to 45 of
+          `docs/architecture-review.md`): 38 done; 39 to 45 tied to the work
+          that touches their code
+      - [x] Every reader ends in one finish: the song held to the invariants
+            once, what parsing throws named after its format by one rule, no
+            reader naming the path (candidate 38, ADR-0360)
+      - [ ] The formats' extensions, names and readers declared once, with one
+            rule for text that is not UTF-8 in the readers' finish (candidates
+            39 and 44)
+      - [ ] One recipe to publish whole files for io, the recovery copy and the
+            PDF, with the saving and recovery work (candidate 40)
+      - [ ] A worker job's failure told one way for each kind of job, after
+            #504 and the dynamics lane (candidate 41)
+      - [ ] Edit names declared in core, each with a translation a test
+            requires, after the translations in progress (candidate 42)
+      - [ ] The chain of sound banks stacked by one rule for the CLI and the
+            app, when their loading is next changed (candidate 43)
     - [x] Guitar Pro files opened with nothing lost: every symbol and datum a
           `.gp3` to `.gp` file holds compared with what Ghostnote holds after
           import (`ghostnote-cli import --json`), over the self-made corpus and a
@@ -1313,6 +1366,11 @@ section 6).
   - [ ] Each new reader (the play-along's decoders, Neural Amp Modeler
         captures, plugins' presets) with its limits in the budget and a fuzz
         target; a plugin scanned in a process of its own
+  - [ ] If a third bounded regular-file reader is added (such as
+        `SoundFont::open` non-blocking checks, play-along decoders or `.nam`
+        captures), deduplicate the Win32/POSIX bounded regular-file reader
+        currently copied in `archive.cpp` and `sfz_path.cpp`
+        (`docs/architecture-review.md`, candidate 37)
   - [ ] The chat: a song's text sent as the file's content, never as
         instructions; no permission widened by what a tool returns; an API
         key sent only over HTTPS or to the loopback
@@ -1357,10 +1415,12 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [ ] The song keeps them: settings in the model and the native format
         (ADR-0139), each gesture one undo step, presets of Ghostnote's and the
         player's; FabFilter's names, style names and look not used
-  - [ ] Every parameter can change during the song as volume and pan do
-        (ADR-0191), as a lane in the lower panel, with no step to enable it
-  - [ ] `ghostnote-cli` lists, sets and renders them (`render-audio`), so each
-        effect is tested headlessly
+  - [x] Every parameter can change during the song as volume and pan do
+        (ADR-0191, ADR-0342; from `ghostnote-cli` until the chain's
+        interface)
+  - [ ] Each of them as a lane in the lower panel, with no step to enable it
+  - [x] `ghostnote-cli` lists, sets and renders them (`render-audio`), so each
+        effect is tested headlessly (ADR-0340)
 - [ ] Simple first, deep on demand (`docs/depth-study.md`): each effect opens
       on its face and keeps its full control one named door away
   - [ ] The face: a preset from a short list, heard before it is chosen, and up
@@ -1375,9 +1435,9 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         it is not at its defaults
   - [ ] Presets opened into every setting, saved back or saved as the player's
         own with tags; a chain of effects saved and opened whole too
-- [ ] The chain: effects after a track's sound and before its fader and pan,
+- [x] The chain: effects after a track's sound and before its fader and pan,
       where the drive is (ADR-0203); a reverb bus and a delay bus every track
-      sends to; a master chain before the output
+      sends to; a master chain before the output (ADR-0340)
   - [ ] MIDI's reverb and chorus sends (controllers 91 and 93) read as the
         track's sends, and written; Guitar Pro's reverb and chorus, in its
         tracks and mix tables, read the same way (ADR-0277)
@@ -1388,11 +1448,12 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         kind chosen by where the click falls (a cut at either end, a shelf
         dragged from an end, a bell elsewhere); a drag for frequency and gain,
         the wheel for width; a small panel beside the selected node
-  - [ ] Bell, low and high shelf, low and high cut from 12 to 48 dB/oct, notch;
-        up to 24 bands
-  - [ ] Filters matched to the analog response so they do not cramp near the
+  - [x] Bell, low and high shelf, low and high cut from 12 to 48 dB/oct, notch;
+        up to 24 bands (ADR-0341; from `ghostnote-cli` until the chain's
+        interface)
+  - [x] Filters matched to the analog response so they do not cramp near the
         top of the spectrum (Vicanek), on state-variable filters retuned sample
-        by sample without zipper noise; minimum phase, zero latency
+        by sample without zipper noise; minimum phase, zero latency (ADR-0341)
   - [ ] The spectrum before and after, while shown; a range that grows while
         dragging; a piano and note names along the frequency axis, a frequency
         typed as "2k" or "A4"
@@ -1403,17 +1464,19 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [ ] Then: proportional Q, a band on the left, right, mid or side, dynamic
         bands, the other tracks' spectra to see where they clash
 - [ ] The compressor, working as Pro-C does
-  - [ ] Threshold, ratio up to infinity, attack, release, knee, range, mix and
+  - [x] Threshold, ratio up to infinity, attack, release, knee, range, mix and
         makeup with auto gain; feedforward, the gain worked out in decibels from
-        a smooth detector (Giannoulis, Massberg and Reiss)
+        a smooth detector (Giannoulis, Massberg and Reiss) (ADR-0343; from
+        `ghostnote-cli` until the chain's interface)
   - [ ] The input, output and gain reduction scrolling under the controls; the
         transfer curve with the live level on it; one scale for both and the
         meters
   - [ ] A release that follows the music; a side-chain high-pass, heard on
-        demand; stereo link
-  - [ ] Three or four characters of Ghostnote's own (clean, glue, punch, opto),
-        each changing the curve it draws, none sounding like another
-  - [ ] Hold, a short lookahead and 2x oversampling, off until asked
+        demand; stereo link (all but the side chain heard on demand: ADR-0343)
+  - [x] Three or four characters of Ghostnote's own (clean, glue, punch, opto),
+        each changing the curve it draws, none sounding like another (ADR-0343)
+  - [x] Hold, a short lookahead and 2x oversampling, off until asked, their
+        latency reported (ADR-0343)
   - [ ] A character from the saturation's core, before or after the
         compression, its drive linked in reverse to the threshold so that one
         move trades compression for saturation

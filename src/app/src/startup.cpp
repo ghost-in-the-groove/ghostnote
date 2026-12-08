@@ -13,6 +13,7 @@
 #include "accessible_controls.hpp"
 #include "audio_controller.hpp"
 #include "caret_editor.hpp"
+#include "dynamics_lane_item.hpp"
 #include "graphics_backend.hpp"
 #include "key_map.hpp"
 #include "keyboard_guide.hpp"
@@ -2459,6 +2460,7 @@ void Startup::queueLowerPanel() {
         int rulerPaints = 0;
         int mixPaints = 0;
         int notesPaints = 0;
+        int dynamicsPaints = 0;
         int windowHeight = 0;
         int minimumHeight = 0;
     };
@@ -2473,6 +2475,7 @@ void Startup::queueLowerPanel() {
         before->rulerPaints = TimeRuler::paints();
         before->mixPaints = MixLaneView::paints();
         before->notesPaints = NotesLaneView::paints();
+        before->dynamicsPaints = DynamicsLaneView::paints();
         before->windowHeight = window_->height();
         before->contentHeight = window_->contentItem() != nullptr
                                     ? window_->contentItem()->height()
@@ -2516,7 +2519,8 @@ void Startup::queueLowerPanel() {
         // the ScoreDocument layout wait returns.
         if (TimeRuler::paints() <= before->rulerPaints ||
             MixLaneView::paints() <= before->mixPaints ||
-            NotesLaneView::paints() <= before->notesPaints) {
+            NotesLaneView::paints() <= before->notesPaints ||
+            DynamicsLaneView::paints() <= before->dynamicsPaints) {
             again_ = true;
             return false;
         }
@@ -2524,6 +2528,10 @@ void Startup::queueLowerPanel() {
         check(notesLane != nullptr && notesLane->isVisible() &&
                   NotesLaneView::paints() > before->notesPaints,
               "its notes lane was not painted");
+        auto* dynamicsLane = findItem(window_->contentItem(), QStringLiteral("dynamicsLane"));
+        check(dynamicsLane != nullptr && dynamicsLane->isVisible() &&
+                  DynamicsLaneView::paints() > before->dynamicsPaints,
+              "its dynamics lane was not painted");
         auto* pitchHeader = findItem(window_->contentItem(), QStringLiteral("pitchHeader"));
         check(pitchHeader != nullptr && pitchHeader->isVisible() && PitchHeaderView::paints() > 0,
               "its pitch header was not painted");

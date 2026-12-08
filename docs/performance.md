@@ -781,7 +781,8 @@ What the numbers point at next:
 - **Memory after large songs close, and its growth.** After the huge song
   closes the app holds 357 MiB at cycle 2 and 773 MiB at cycle 20. On the
   corpus' small songs it holds about 160 MiB over start, levelling off late.
-  Where it is held has not been traced.
+  See [Windows heap retention after closing songs](#windows-heap-retention-after-closing-songs)
+  for a follow-up on a Windows runner.
 - **The wake-ups with a large song open on screen**: 4.8 and 5.6 a second in
   two passes, with no frame drawn.
 - **165 context switches a second while idle**, likely one per refresh of the
@@ -893,6 +894,42 @@ What it shows:
 - **A song opened at a fit** ("page" or "width") still zooms from the zoom
   before, and fits again as the view settles its width. Its bands show their
   first paint meanwhile and are painted again once it stops.
+
+## Windows heap retention after closing songs
+
+**2026-12-08, Windows Server 2022 CI, Qt 6.12.1.** Twenty cycles with the
+same generated 20-track songs of 500 and 1,500 measures. The Hyper-V display
+gave the app a 1028 × 749 window. Both release builds used Direct3D 11 by
+default. The historic magnitude of 357.4 to 773.0 MiB on the reference
+machine did not reproduce. The runner did reproduce larger private commit
+after repeated closes. The numbers below are MiB.
+
+| Build and heap | Private commit after close 2 | After close 20 | Highest after any close | Process peak |
+|---|---:|---:|---:|---:|
+| Historical `b7d1a85`, default | 192.0 | 256.1 | 481.9 | 867.0 |
+| Historical, segment heap | 151.9 | 166.0 | 171.1 | 847.5 |
+| Main `2ef9b14`, default | 148.7 | 206.1 | 347.5 | 604.7 |
+| Main, segment heap | 120.5 | 139.6 | 140.6 | 536.5 |
+
+The tracked closed document, its current song and its first displayed page
+were released after every close in all runs. The default-heap busy blocks
+measured by `HeapWalk` went from 71.3 to 70.4 MiB on the historical build
+and from 60.0 to 63.7 MiB on main between closes 2 and 20. Growth persisted
+with score painting bypassed and with Qt Quick's software backend. Forcing
+QML garbage collection left the high-commit samples in place.
+
+On the historical build in the heap-trim run, asking Windows to optimize
+its heap resources immediately after close 20 dropped private commit from
+501.0 to 195.3 MiB while busy blocks stayed at 71.7 MiB. On main the same
+intervention dropped it from 203.8 to 162.9 MiB with busy blocks at 63.3 MiB.
+Those interventions establish that Windows was keeping decommittable heap
+pages after the score workload. The segment-heap runs changed the heap via
+the executable manifest with rendering enabled. Their total cycle time
+went from about 113 to 117 s on the historical build and from 110 to 119 s
+on main, including heap inspection and fixed waits. The exact split of the
+historical reference machine's 415.6 MiB remains unmeasured.
+
+[CI logs and samples](https://github.com/ghost-in-the-groove/ghostnote/actions/runs/48070785785)
 
 ## The start, moment by moment
 
@@ -1150,3 +1187,204 @@ MiB.
   decision 8), and Qt posted an event for each, every frame. With the panel's
   state moved off the window, playback wakes it 125 times a second as before,
   and the smoke test checks the window's frame signals.
+
+## Mixing effects
+
+The chain's first pull request (ADR-0340): a utility on tracks, buses and the
+master, measured with the "mixing effects benchmarks" against the player's and
+the render's own rows, which are the same large song without effects.
+
+**2026-12-08, the chain and the utility.** Reference machine, `release`
+preset, under load from other work: the plain and the effects benchmarks run
+in turns, five rounds, 60 samples each; the median and the lowest of the
+rounds' means. The render's rows come from four rounds of the branch's build
+in turns with the same build before the change below. The song with effects
+has a utility (-3 dB, 120 % wide) on each of its 20 tracks, every track sent
+to both buses (0.4 and 0.2), and a utility on the reverb bus, the delay bus
+and the master. One second of audio is 48,000 frames, played in 512-frame
+blocks and rendered in blocks of a second, as an export renders.
+
+| Benchmark | Median | Lowest |
+|---|---|---|
+| 1 s of the large song playing, all 20 tracks heard (no effects) | 12.51 ms | 11.28 ms |
+| the same with the chains, sends and buses above | 12.22 ms | 11.50 ms |
+| the same with a utility at unity on each track (skipped) | 11.55 ms | 11.27 ms |
+| 1 s of a chain of 16 utilities over sounding stereo frames | 146 µs | 142 µs |
+| 1 s of the same chain over silence (asleep) | 41 µs | 37 µs |
+| render 10 s of the large song on every core (no effects) | 21.97 ms (23.41 before the pieces) | 21.40 ms (23.05) |
+| render 10 s of the song with the effects above on every core | 23.50 ms (28.35 before the pieces) | 22.67 ms (27.43) |
+| render 10 s of the large song on one thread (no effects) | 119.2 ms (117.8 before the pieces) | 116.4 ms (114.5) |
+
+- **Playing, the effects cost about 0.2 ms a second (2 %)**, less than the
+  spread between rounds: twenty utilities, forty sends, three bus and master
+  chains. A utility runs at about 9 µs per second of stereo frames (0.001 % of
+  a core), filling the block included; the sends add one multiply-add per
+  frame and channel to a bus.
+- **An effect that changes nothing costs nothing**: a utility at unity on
+  every track plays as fast as no effect at all, and a song with none runs
+  the same code as before, two tests a block for each track.
+- **Asleep, a chain only looks for sound**: 41 µs a second for the chain of
+  16, writing the silence it reads included, whatever the chain holds.
+- **The render mixes in pieces.** Its tracks ran side by side, but it then
+  mixed them one after the other over the whole block it was asked for:
+  with the sends, three passes a track over 48,000 frames that left the
+  cache each time, and the effects cost 4.9 ms per 10 s of the song (21 %).
+  It now mixes in pieces of 2048 frames, every track adding to a piece of
+  the mix and of the buses while it stays in the cache, the pieces side by
+  side on the render's threads; each frame sums the same tracks in the same
+  order, so not one sample changes. The effects then cost 1.5 ms per 10 s
+  (7 %), and a render without effects gains 6 %. On one thread the
+  difference is within the noise.
+- **Memory.** A `Track` grows from 168 to 208 bytes (its chain and its sends)
+  and the `Song` from 472 to 544 (the buses' and the master's chains), empty
+  until a song holds effects; song.json writes nothing for a song without
+  them. In the player, a chain is 40 bytes on each track, and each effect a
+  processor of 576 bytes (two 64-frame crossfade buffers) and 8 bytes per
+  parameter. A bus that nothing sends to and that holds no effect gets no
+  frames; a used one holds two of the largest block (4 KiB at 512 frames).
+
+### The equaliser
+
+**2026-12-08, the equaliser (ADR-0341).** Reference machine, `release`
+preset, under load from other work: the player's and the render's plain rows
+and the "equaliser benchmarks" in turns, four rounds, 60 samples each; the
+median and the lowest of the rounds' means. The usual equaliser has six bands
+(a low cut of 24 dB/oct, a low shelf, three bells, a high shelf: seven
+sections); the full one 24 bells a third of an octave apart.
+
+| Benchmark | Median | Lowest |
+|---|---|---|
+| 1 s of an eq of 24 bells over sounding stereo frames | 3.30 ms | 3.25 ms |
+| 1 s of an eq of 24 cuts of 48 dB/oct (96 sections) | 12.41 ms | 12.40 ms |
+| 1 s of the usual eq of 6 bands | 1.11 ms | 1.11 ms |
+| 1 s of an eq of 24 bells, every band retuned each 512-frame block | 6.94 ms | 6.58 ms |
+| 1 s of the large song playing, all 20 tracks heard (no effects) | 11.79 ms | 11.48 ms |
+| the same with the usual eq on each of its 20 tracks | 32.03 ms | 30.87 ms |
+| render 10 s of the large song on every core (no effects) | 21.69 ms | 21.44 ms |
+| the same with the usual eq on each track | 36.81 ms | 35.23 ms |
+
+- **A section costs about 1.4 ns a frame on each side**, 0.13 to 0.16 ms
+  per second of stereo frames: the usual equaliser takes 0.11 % of a core,
+  the full one 0.33 %, the steepest (96 sections) 1.2 %. On the large song,
+  the usual equaliser on all 20 tracks adds 20 ms a second of playing (2 %
+  of a core) and 15 ms per 10 s of the render on every core.
+- **The filter runs as fast as its state's chain.** Each section's frames
+  depend on the frame before, so a section waits on the latency of the
+  sums from one frame's state to the next, not on how many it does. The
+  first build kept the state in the section and updated it as Simper
+  writes it: 6.87 ms for the 24 bells, 55 ms for the song. With the state
+  in locals for the length of a piece (MSVC, with no type-based alias
+  analysis, read it again after every store to the frames): 5.61 and 42 ms.
+  With the sums gathered on the input and the two states, the chain three
+  operations long instead of five and the output three products instead of
+  five: 3.28 and 31 ms. Packing both sides in one vector register would
+  halve it again; it is left for when equalisers are many.
+- **Retuning** every band every block, as a hand dragging the whole curve
+  would, costs twice the steady figure: the coefficients move every frame
+  for 256 frames of each 512, each step working out the filter's taps again
+  (one division), and each block designs the 24 bands again.
+- **An eq that changes nothing costs nothing**: a band of no shape,
+  bypassed or at 0 dB has no section, and a flat eq is skipped whole (a
+  test checks the frames bit for bit); on silence it falls asleep once its
+  sections' tails have rung out, as every effect does (ADR-0340).
+- **Memory.** An eq holds its 145 values in the song (1,160 bytes, writing
+  only those off their defaults to song.json). In the player its processor
+  adds 96 sections of 168 bytes (coefficients now, gliding to and by how
+  much, and the state of both sides) and the 24 bands it was designed from,
+  about 17 KiB, allocated when the chain is built, never on the audio
+  thread.
+
+### Effect parameters during the song
+
+**2026-12-08, effect changes (ADR-0342).** Reference machine, `release`
+preset, under heavy load from other work: this branch's build and `main`'s
+in turns, three rounds, 60 samples each; the median and the lowest of the
+rounds' means. The rows without changes stay within the noise of `main`'s
+(the lowest means: 24 bells 3.45 against 3.32 ms, the usual eq on the large
+song 30.3 against 30.1 ms, 16 utilities 0.156 against 0.151 ms). The song
+with changes is the large song with the usual eq on each of its 20 tracks,
+two of its bells' gains changing gradually twice a measure all through
+(40,000 changes); the eq whose gains glide has 24 bells, each changing
+gradually every half second, so every grid block designs and glides all 24.
+
+| Benchmark | Median | Lowest |
+|---|---|---|
+| 1 s of an eq of 24 bells, every band's gain changing during the song | 10.08 ms | 9.81 ms |
+| (the same eq standing still) | 3.54 ms | 3.45 ms |
+| sequence the large song, an eq on each track changing twice a measure | 31.35 ms | 30.84 ms |
+| (the large song without them) | 29.16 ms | 28.94 ms |
+| 1 s of the large song playing, an eq on each track changing twice a measure | 40.82 ms | 38.76 ms |
+| (the same eqs standing still) | 37.24 ms | 30.29 ms |
+| render 10 s of the large song, an eq on each track changing, on every core | 47.14 ms | 44.04 ms |
+| (the same eqs standing still) | 37.26 ms | 36.51 ms |
+
+- **A change costs a design once every 256 frames**: an eq whose 24 bands
+  all glide all the time costs 10 ms a second of audio (1 % of a core),
+  three times one standing still and half again one retuned every 512-frame
+  block, since the grid is 256 frames. On the large song, two bands gliding
+  on every track all the time add 4 to 8 ms to a second of playing and 10 ms
+  to 10 s of the render.
+- **Sequencing** 40,000 changes adds 2 ms to the large song's 29.
+- **Nothing for a chain without changes**: it takes no lane and runs as it
+  did. The utility's new glide (over 256 frames, across blocks) first cost
+  the 16-utility chain 0.55 ms instead of 0.15: its matrix read from its
+  members after every store to the frames, which MSVC must assume alias
+  them (both floats). Read into locals, the loop is vectorised again and
+  the chain costs what it did.
+- **Memory.** A change is 48 bytes in the song (40,000 of them: 1.9 MB). The
+  sequence holds a point of 24 bytes each time a change is played, by lane
+  (0.96 MB for that song), and each chain copies its lanes when it is made,
+  so the player and the render hold them once more, never allocating on the
+  audio thread.
+
+### The compressor
+
+**2026-12-08, the compressor (ADR-0343).** Reference machine, `release`
+preset, under load from other work: the player's, the render's and the
+mixing effects' rows and the "compressor benchmarks" in turns, three rounds,
+60 samples each; the median and the lowest of the rounds' means. The noise
+the compressor hears peaks at -6 dBFS against a threshold of -18 dB, so it
+compresses all the time; the song's compressors are at -30 dB, each track's
+in another character, on top of the utilities, sends and buses of "Mixing
+effects" above.
+
+| Benchmark | Median | Lowest |
+|---|---|---|
+| 1 s of a compressor over stereo noise, compressing throughout | 1.33 ms | 1.30 ms |
+| the same, glue, its side chain high-passed | 1.97 ms | 1.53 ms |
+| the same, its sides half linked, its release following the music | 2.16 ms | 2.14 ms |
+| the same, looking ahead 5 ms, oversampled 2x | 5.19 ms | 5.06 ms |
+| 1 s of a compressor over stereo frames below its threshold | 295 µs | 289 µs |
+| 1 s of the large song playing, the utilities, sends and buses | 12.22 ms | 11.74 ms |
+| the same with a compressor on each of its 20 tracks, its buses and its master | 36.29 ms | 33.07 ms |
+| render 10 s of the large song, the utilities, sends and buses, on every core | 24.92 ms | 23.56 ms |
+| the same with the compressors | 63.86 ms | 62.34 ms |
+
+- **A compressor costs about 1.3 ms per second of stereo frames while it
+  compresses** (0.13 % of a core, about the usual six-band equaliser), 0.3 ms
+  while the sound stays below its knee, when it works out no logarithm and no
+  gain. On the large song, 23 compressors add 24 ms a second of playing (2.4 %
+  of a core) and 39 ms per 10 s of the render on every core.
+- **Its own log2 and exp2, its state in locals.** The first build called
+  `std::log2` and `std::exp2` every frame and kept its state in its members,
+  which MSVC read again after every store to the frames: 2.88 ms a second,
+  1.08 ms below the threshold, 67 ms for the song. With the state in locals
+  for the length of a block and the sides' paths made at compile time: 1.86,
+  0.39 and 49 ms. With a log2 from the exponent and a short series on the
+  mantissa, and an exp2 from a power of two and a short series, each within
+  1e-7 dB: 1.33, 0.30 and 36 ms.
+- **What the options cost**: the side chain's high-pass and the average
+  level a few tenths of a millisecond; two sides apart twice the detector,
+  the logarithm and the gain (each side its own); 2x oversampling four
+  times as much, two half-band filters of 32 products on each side and the
+  detector at twice the rate, which is why it waits until asked.
+- **A compressor that changes nothing costs nothing**: dry, at a ratio of 1
+  or a range of 0 without makeup, it is skipped (a test checks the frames bit
+  for bit); asleep on silence once its release has let go, as every effect
+  does (ADR-0340).
+- **Memory.** A compressor holds 16 values in the song (128 bytes, writing
+  only those off their defaults to song.json). In the player its processor
+  is about 2.2 KiB (the oversampling's histories, its detectors and filters,
+  the 576-byte crossfade of every effect) and two delay lines for the longest
+  lookahead at twice the rate, 7.7 KiB at 48 kHz, allocated when the chain is
+  built, never on the audio thread.

@@ -301,6 +301,27 @@ std::vector<Edit> edits() {
          [](const Song& song, const Caret& c, R& rng) {
              return setDynamic(song, c, static_cast<Dynamic>(pick(rng, 8)));
          }},
+        {"setNoteVelocity", Kind::Keeps,
+         [](const Song& song, const Caret& c, R& rng) {
+             const std::size_t kind = pick(rng, 3);
+             NoteVelocity velocity;
+             if (kind == 1) {
+                 velocity = {.mode = VelocityMode::Offset,
+                             .value =
+                                 static_cast<std::int8_t>(static_cast<int>(pick(rng, 41)) - 20)};
+             } else if (kind == 2) {
+                 velocity = {.mode = VelocityMode::Value,
+                             .value = static_cast<std::int8_t>(1 + pick(rng, 127))};
+             }
+             return setNoteVelocity(song, c, velocity);
+         }},
+        {"setNoteTiming", Kind::Keeps,
+         [](const Song& song, const Caret& c, R& rng) {
+             NoteTiming timing;
+             timing.startOffset = static_cast<std::int16_t>(static_cast<int>(pick(rng, 481)) - 240);
+             timing.playedLength = static_cast<std::uint16_t>(pick(rng, 960));
+             return setNoteTiming(song, c, timing);
+         }},
         {"setChordSymbol", Kind::Keeps,
          [](const Song& song, const Caret& c, R& rng) {
              constexpr std::array<std::string_view, 3> kNames{"Am7", "G", ""};

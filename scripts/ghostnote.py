@@ -37,9 +37,11 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
 import urllib.parse
 import urllib.request
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 
 import package_identity
@@ -97,6 +99,14 @@ def _registry_path_entries() -> list[str]:
     return entries
 
 
+def _add_registry_path(env: dict[str, str]) -> None:
+    """Appends to env's PATH the registry's entries it lacks."""
+    current = env.get("PATH", "").split(os.pathsep)
+    known = {p.lower().rstrip("\\") for p in current}
+    extra = [p for p in _registry_path_entries() if p.lower().rstrip("\\") not in known]
+    env["PATH"] = os.pathsep.join(current + extra)
+
+
 def find_vcvars() -> Path | None:
     vswhere = (
         Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"))
@@ -151,14 +161,16 @@ def build_env() -> dict[str, str]:
         if value:
             env[name] = value
     if IS_WINDOWS:
-        current = env.get("PATH", "").split(os.pathsep)
-        known = {p.lower().rstrip("\\") for p in current}
-        extra = [p for p in _registry_path_entries() if p.lower().rstrip("\\") not in known]
-        env["PATH"] = os.pathsep.join(current + extra)
+        _add_registry_path(env)
     if IS_WINDOWS and not shutil.which("cl", path=env.get("PATH")):
         msvc = _msvc_env()
         if msvc:
             env.update(msvc)
+            # vcvarsall builds its PATH from this process's, without what the
+            # registry added: tools installed since the shell started.
+            _add_registry_path(env)
+    if IS_WINDOWS:
+        english_compiler_messages(env)
     if IS_WINDOWS:
         llvm = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "LLVM" / "bin"
         if llvm.is_dir() and str(llvm).lower() not in env.get("PATH", "").lower():
@@ -181,6 +193,19 @@ def which(tool: str) -> str | None:
 # header dependencies, and a later header change leaves stale objects behind.
 # The runner therefore runs every tool with the console's OEM code page, and
 # regenerates a tree whose prefix was written for another one.
+#
+# That is not enough within one build: after linking each executable, vcpkg's
+# applocal step (`vcpkg z-applocal`) switches the console to UTF-8 for a few
+# milliseconds, and a cl started in that moment prints its prefix in UTF-8. A
+# full build loses a few objects that way, at random. So before every build
+# the runner deletes the objects of the project's own sources that Ninja holds
+# no header for (each of them includes one), and they are compiled again.
+#
+# None of that is needed when MSVC's English UI is installed (the Visual Studio
+# Installer's English language pack): the runner then asks cl for English
+# messages, whose prefix is ASCII, and regenerates a tree that holds a
+# localized one. Compiler caches such as sccache also need it, since they pass
+# cl's output on as UTF-8.
 
 
 def _console_code_pages() -> tuple[int, int]:
@@ -207,15 +232,39 @@ def oem_console() -> Iterator[None]:
             kernel32.SetConsoleOutputCP(previous)
 
 
-def _deps_prefix_is_stale(preset: str) -> bool:
-    """True when rules.ninja holds the localized prefix encoded for a code page
-    other than the OEM one, so Ninja would not recognise what cl prints."""
-    if not IS_WINDOWS or _console_code_pages()[0] == 0:
-        return False
-    build = build_dir(preset)
+def _written_deps_prefix(build: Path) -> bytes | None:
+    """The MSVC dependency prefix rules.ninja holds, as its bytes."""
     rules = build / "CMakeFiles" / "rules.ninja"
     written = re.search(rb"msvc_deps_prefix = ([^\r\n]*)", rules.read_bytes()) if rules.exists() else None
-    if written is None or written.group(1).isascii():
+    return written.group(1) if written else None
+
+
+def english_compiler_messages(env: dict[str, str]) -> None:
+    """Asks MSVC for English messages (VSLANG=1033) when its English UI is
+    installed and nothing chose a language: its /showIncludes prefix is then
+    ASCII, the same bytes in every code page, and no header dependency is lost
+    to a console code page. Without the English UI the prefix stays localized,
+    and the repairs below cover it."""
+    if "VSLANG" in env:
+        return
+    cl = shutil.which("cl", path=env.get("PATH"))
+    if cl and (Path(cl).parent / "1033" / "clui.dll").exists():
+        env["VSLANG"] = "1033"
+
+
+def _deps_prefix_is_stale(preset: str) -> bool:
+    """True when rules.ninja holds a localized prefix that cl no longer prints:
+    cl now answers in English, or the prefix was encoded for a code page other
+    than the OEM one. Ninja would not recognise what cl prints."""
+    if not IS_WINDOWS:
+        return False
+    build = build_dir(preset)
+    written = _written_deps_prefix(build)
+    if written is None:
+        return False
+    if build_env().get("VSLANG") == "1033":
+        return not written.isascii()  # generated for a localized cl
+    if written.isascii() or _console_code_pages()[0] == 0:
         return False  # an English prefix reads the same in every code page
     for compiler in build.glob("CMakeFiles/*/CMakeCXXCompiler.cmake"):
         found = re.search(r'set\(CMAKE_CXX_CL_SHOWINCLUDES_PREFIX "([^"]*)"\)',
@@ -225,22 +274,76 @@ def _deps_prefix_is_stale(preset: str) -> bool:
                 expected = found.group(1).encode(f"cp{_console_code_pages()[1]}")
             except (LookupError, UnicodeEncodeError):
                 return False
-            return written.group(1) != expected
+            return written != expected
     return False
 
 
-def _forget_objects_without_dependencies(preset: str) -> None:
-    """Deletes the objects Ninja recorded no header dependencies for, so the next
-    build compiles them again and records them."""
-    ninja = which("ninja")
-    if not ninja:
-        return
-    build = build_dir(preset)
-    result = subprocess.run([ninja, "-C", str(build), "-t", "deps"], capture_output=True,
-                            text=True, errors="replace", env=build_env(), check=False)
-    for line in result.stdout.splitlines():
+# Objects that may include no header at all: sources generated by rcc and
+# AUTOMOC, resource scripts, fetched dependencies, and the project's sources
+# that include only system headers, which Ninja leaves out. A new source of
+# that kind belongs here, or every build compiles it again.
+_MAY_HAVE_NO_HEADER = re.compile(r"(^|/)_deps/|/\.qt/|_autogen/|\.res$|/no_error_dialogs\.cpp\.obj$")
+
+
+def objects_without_dependencies(deps: str, *, generated: bool = False) -> list[str]:
+    """The outputs `ninja -t deps` lists with no header dependency: only those
+    of the project's own sources, which always include one, unless
+    `generated` asks for every output."""
+    lost = []
+    for line in deps.splitlines():
         if line and not line[0].isspace() and ": #deps 0," in line:
-            (build / line.split(": #deps", 1)[0]).unlink(missing_ok=True)
+            path = line.split(": #deps", 1)[0]
+            if generated or not _MAY_HAVE_NO_HEADER.search(path.replace("\\", "/")):
+                lost.append(path)
+    return lost
+
+
+def _ninja_deps(build: Path) -> str:
+    ninja = which("ninja")
+    if not ninja or not (build / ".ninja_deps").exists():
+        return ""
+    return subprocess.run([ninja, "-C", str(build), "-t", "deps"], capture_output=True, text=True,
+                          errors="replace", env=build_env(), check=False).stdout
+
+
+def _forget(build: Path, objects: Sequence[str]) -> None:
+    for path in objects:
+        (build / path).unlink(missing_ok=True)
+
+
+def _forget_objects_without_dependencies(preset: str) -> None:
+    """Deletes every object Ninja recorded no header dependencies for, so the
+    next build compiles them again and records them."""
+    build = build_dir(preset)
+    _forget(build, objects_without_dependencies(_ninja_deps(build), generated=True))
+
+
+def recompile_objects_without_dependencies(preset: str) -> int:
+    """Deletes the project's objects whose header dependencies Ninja lost (see
+    the vcpkg note above), so that the build compiles them against today's
+    headers. Only a tree with a localized prefix can lose them. Returns how
+    many it deleted."""
+    if not IS_WINDOWS:
+        return 0
+    build = build_dir(preset)
+    written = _written_deps_prefix(build)
+    if written is None or written.isascii():
+        return 0
+    lost = objects_without_dependencies(_ninja_deps(build))
+    _forget(build, lost)
+    if lost:
+        log(f"compiling again {len(lost)} object(s) whose header dependencies Ninja lost")
+    return len(lost)
+
+
+def cmake_build(preset: str, *targets: str) -> int:
+    """Builds the preset (all of it, or the targets named), after deleting the
+    objects that could be stale for want of header dependencies."""
+    recompile_objects_without_dependencies(preset)
+    cmd = ["cmake", "--build", "--preset", preset]
+    if targets:
+        cmd += ["--target", *targets]
+    return run(cmd)
 
 
 def run(cmd: Sequence[str], *, env: dict[str, str] | None = None, cwd: Path = ROOT) -> int:
@@ -314,6 +417,10 @@ def cmd_doctor(_: argparse.Namespace) -> int:
                f"MSVC {'(' + str(vcvars.parent.parent.parent.parent) + ')' if vcvars else 'not found'}",
                "install Visual Studio 2022 Build Tools with the C++ workload "
                "(Microsoft.VisualStudio.Workload.VCTools)")
+        report(env.get("VSLANG") == "1033", "MSVC English messages (an ASCII /showIncludes prefix)",
+               "add the English language pack in the Visual Studio Installer: without it header "
+               "dependencies can be lost and the compiler cache stays off (docs/development.md)",
+               required=False)
     else:
         compiler = which("c++") or which("clang++") or which("g++")
         report(bool(compiler), f"C++ compiler {compiler or 'not found'}", "install GCC 13+ or Clang 17+")
@@ -327,6 +434,12 @@ def cmd_doctor(_: argparse.Namespace) -> int:
     vcpkg_ok = bool(vcpkg) and (Path(vcpkg) / f"vcpkg{EXE}").exists()
     report(vcpkg_ok, f"vcpkg {vcpkg or 'VCPKG_ROOT not set'}",
            "git clone https://github.com/microsoft/vcpkg, run bootstrap-vcpkg, set VCPKG_ROOT")
+
+    cache = compiler_cache_launcher(env)
+    report(bool(cache) or bool(env.get("CMAKE_CXX_COMPILER_LAUNCHER")),
+           f"compiler cache for new build trees: {cache[0] if cache else env.get('CMAKE_CXX_COMPILER_LAUNCHER', 'none')}",
+           "install sccache (winget install Mozilla.sccache) so worktrees share what they compile",
+           required=False)
 
     clang_format = which("clang-format")
     cf_version = ""
@@ -346,10 +459,50 @@ def cmd_doctor(_: argparse.Namespace) -> int:
     return 0 if failures == 0 else 1
 
 
+def compiler_cache_launcher(env: Mapping[str, str]) -> list[str] | None:
+    """The compiler launcher a new build tree gets: sccache when it is found,
+    no launcher is chosen already (CI chooses ccache) and
+    GHOSTNOTE_COMPILER_CACHE is not 0. Worktrees then share what they compile:
+    a new one builds in about a minute instead of three to five, and a change
+    to code costs some 13 % more to compile. On Windows only with MSVC's
+    English messages (VSLANG=1033, which the runner sets): sccache passes
+    cl's output on as UTF-8, which breaks a localized /showIncludes prefix.
+    The launcher is sccache alone, since JUCE hands it to a nested configure
+    that splits a list."""
+    if env.get("GHOSTNOTE_COMPILER_CACHE") == "0" or env.get("CMAKE_CXX_COMPILER_LAUNCHER"):
+        return None
+    sccache = shutil.which("sccache", path=env.get("PATH"))
+    if not sccache or (IS_WINDOWS and env.get("VSLANG") != "1033"):
+        return None
+    return [sccache]
+
+
+def _tree_launcher(build: Path) -> str | None:
+    """The compiler launcher a configured tree holds, as CMake caches it."""
+    cache = build / "CMakeCache.txt"
+    found = re.search(r"^CMAKE_CXX_COMPILER_LAUNCHER:\w+=(.+)$",
+                      cache.read_text(encoding="utf-8", errors="replace"), re.MULTILINE) if cache.exists() else None
+    return found.group(1).strip() if found else None
+
+
 def configure(preset: str, fresh: bool = False) -> int:
+    """Configures a build tree. A new one gets the compiler cache when there
+    is one; a fresh configure keeps the launcher the tree had."""
     cmd = ["cmake", "--preset", preset]
+    build = build_dir(preset)
+    launcher = None
+    if not (build / "CMakeCache.txt").exists():
+        chosen = compiler_cache_launcher(build_env())
+        # Forward slashes: CMake's compiler checks break on backslashes in a launcher.
+        launcher = ";".join(arg.replace("\\", "/") for arg in chosen) if chosen else None
+        if launcher:
+            log(f"compiler cache: {chosen[-1]} (GHOSTNOTE_COMPILER_CACHE=0 for none)")
+    elif fresh:
+        launcher = _tree_launcher(build)
     if fresh:
         cmd.append("--fresh")
+    if launcher:
+        cmd += [f"-DCMAKE_C_COMPILER_LAUNCHER={launcher}", f"-DCMAKE_CXX_COMPILER_LAUNCHER={launcher}"]
     return run(cmd)
 
 
@@ -359,8 +512,12 @@ def ensure_configured(preset: str) -> int:
     if not (build_dir(preset) / "CMakeCache.txt").exists():
         return configure(preset)
     if _deps_prefix_is_stale(preset):
-        log("regenerating: the MSVC dependency prefix was written for another console code page")
-        if (code := configure(preset)) != 0:
+        # A localized prefix cl no longer prints in English is cached with the
+        # compiler's details: only a fresh configure detects the new one.
+        english = build_env().get("VSLANG") == "1033"
+        log("regenerating: the MSVC dependency prefix was written for "
+            + ("a localized compiler" if english else "another console code page"))
+        if (code := configure(preset, fresh=english)) != 0:
             return code
         _forget_objects_without_dependencies(preset)
     return 0
@@ -369,7 +526,7 @@ def ensure_configured(preset: str) -> int:
 def cmd_build(args: argparse.Namespace) -> int:
     if (code := ensure_configured(args.preset)) != 0:
         return code
-    return run(["cmake", "--build", "--preset", args.preset])
+    return cmake_build(args.preset)
 
 
 def test_parallel_level(env: Mapping[str, str] | None = None) -> int:
@@ -397,7 +554,74 @@ def cmd_test(args: argparse.Namespace) -> int:
     cmd = ["ctest", "--preset", args.preset, "--parallel", str(test_parallel_level())]
     if getattr(args, "regex", None):
         cmd += ["-R", args.regex]
-    return run(cmd)
+    # A whole suite, or a gate's, waits for the machine's one slot; a run the
+    # caller narrowed with -R does not.
+    whole = not getattr(args, "regex", None) or getattr(args, "suite", False)
+    with suite_slot() if whole else contextlib.nullcontext():
+        return run(cmd)
+
+
+# One test suite at a time on a machine. Checkouts that run whole suites side
+# by side (worktrees, several contributors) share the cores: each suite runs
+# two to four times slower, and tests that pass alone time out. A suite waits
+# for the one already running instead. The slot is a lock on a file in the
+# repository's shared git directory, which every worktree sees; the system
+# frees it when its holder exits, however it exits.
+def suite_slot_path() -> Path:
+    out = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=ROOT, capture_output=True, text=True,
+                         check=False)
+    folder = Path(out.stdout.strip()) if out.returncode == 0 and out.stdout.strip() else Path(tempfile.gettempdir())
+    return (folder if folder.is_absolute() else ROOT / folder) / "ghostnote-test-suite.lock"
+
+
+def _try_lock(handle) -> bool:
+    try:
+        if IS_WINDOWS:
+            import msvcrt
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+def _unlock(handle) -> None:
+    if IS_WINDOWS:
+        import msvcrt
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+@contextlib.contextmanager
+def suite_slot(path: Path | None = None, poll: float = 2.0) -> Iterator[None]:
+    """Holds the machine's slot for a test suite, waiting for it if another
+    suite holds it. GHOSTNOTE_SUITE_SLOT=0 runs without it."""
+    if os.environ.get("GHOSTNOTE_SUITE_SLOT") == "0":
+        yield
+        return
+    path = path or suite_slot_path()
+    holder = path.with_suffix(".holder")
+    with open(path, "a+b") as handle:
+        waited = 0.0
+        while not _try_lock(handle):
+            if waited % 60 < poll:
+                held_by = holder.read_text(encoding="utf-8") if holder.exists() else "another checkout"
+                log(f"waiting for the test suite running on this machine ({held_by})")
+            time.sleep(poll)
+            waited += poll
+        if waited:
+            log(f"waited {waited:.0f} s for another test suite")
+        holder.write_text(f"pid {os.getpid()} in {ROOT.name}, since {time.strftime('%H:%M')}", encoding="utf-8")
+        try:
+            yield
+        finally:
+            _unlock(handle)
 
 
 def cmd_format(args: argparse.Namespace) -> int:
@@ -429,6 +653,34 @@ def cmd_format(args: argparse.Namespace) -> int:
 
 def cmd_guard(_: argparse.Namespace) -> int:
     return run([sys.executable, str(ROOT / "scripts" / "verify_architecture.py")])
+
+
+_ADR_HEADING = re.compile(r"^# (\d{4})\. (.+)$", re.MULTILINE)
+_ADR_STATUS = re.compile(r"^- Status: ([^;\n]+)", re.MULTILINE)
+
+
+def adr_records(folder: Path) -> list[tuple[str, str, str, str]]:
+    """Each ADR in `folder` as (number, status, title, file name), by number:
+    the title from its `# NNNN. Title` heading, the status from its
+    `- Status:` line up to the first `;`. A part it lacks is empty."""
+    records = []
+    for path in sorted(folder.glob("[0-9][0-9][0-9][0-9]-*.md")):
+        text = path.read_text(encoding="utf-8")
+        heading = _ADR_HEADING.search(text)
+        status = _ADR_STATUS.search(text)
+        number = heading.group(1) if heading and heading.group(1) == path.name[:4] else ""
+        records.append((number, status.group(1).strip() if status else "",
+                        heading.group(2).strip() if heading else "", path.name))
+    return records
+
+
+def cmd_adr(_: argparse.Namespace) -> int:
+    """Lists the ADRs (docs/adr), which keep no index of their own."""
+    records = adr_records(ROOT / "docs" / "adr")
+    width = max((len(status) for _, status, _, _ in records), default=0)
+    for number, status, title, name in records:
+        print(f"{number or name:4}  {status:{width}}  {title}")
+    return 0
 
 
 def cmd_overlays(_: argparse.Namespace) -> int:
@@ -469,7 +721,7 @@ def cmd_bench(args: argparse.Namespace) -> int:
     preset = "release"
     if (code := ensure_configured(preset)) != 0:
         return code
-    if (code := run(["cmake", "--build", "--preset", preset, "--target", "ghostnote_benchmarks"])) != 0:
+    if (code := cmake_build(preset, "ghostnote_benchmarks")) != 0:
         return code
     filters = _strip_dashes(args.args)
     exe = build_dir(preset) / "bin" / f"ghostnote_benchmarks{EXE}"
@@ -481,7 +733,7 @@ def cmd_bench(args: argparse.Namespace) -> int:
     cache = (build_dir(preset) / "CMakeCache.txt").read_text(encoding="utf-8", errors="replace")
     if "GHOSTNOTE_BUILD_APP:BOOL=ON" not in cache:
         return 0
-    if (code := run(["cmake", "--build", "--preset", preset, "--target", "ghostnote_app_tests"])) != 0:
+    if (code := cmake_build(preset, "ghostnote_app_tests")) != 0:
         return code
     env = dict(build_env())
     qt = env.get("QT_ROOT_DIR")
@@ -843,7 +1095,7 @@ def cmd_package(args: argparse.Namespace) -> int:
     if (code := run(["cmake", "--preset", preset, f"-DGHOSTNOTE_SOUNDFONT_DIR={soundfont_dir}",
                      f"-DGHOSTNOTE_GUITAR_SFZ_DIR={guitar_dir}"])) != 0:
         return code
-    if (code := run(["cmake", "--build", "--preset", preset, "--target", "ghostnote", "ghostnote-cli"])) != 0:
+    if (code := cmake_build(preset, "ghostnote", "ghostnote-cli")) != 0:
         return code
     out = ROOT / "build" / "package"
     stage = out / "stage"
@@ -899,7 +1151,7 @@ def cmd_translations(args: argparse.Namespace) -> int:
     new or changed strings in Qt Linguist, or by hand, afterwards."""
     if (code := ensure_configured(args.preset)) != 0:
         return code
-    return run(["cmake", "--build", "--preset", args.preset, "--target", "update_translations"])
+    return cmake_build(args.preset, "update_translations")
 
 
 def cmd_release(args: argparse.Namespace) -> int:
@@ -956,11 +1208,117 @@ def _gate(steps: list[tuple[str, callable]]) -> int:
 def build_benchmarks(preset: str) -> int:
     """Build the benchmarks, which the default target leaves out, so that the
     gate catches code that would keep `bench` from building."""
-    return run(["cmake", "--build", "--preset", preset, "--target", "ghostnote_benchmarks"])
+    return cmake_build(preset, "ghostnote_benchmarks")
+
+
+# `check --changed` runs only the tests a change can reach; CI runs them all on
+# three systems, and nothing merges into main without that. A module's tests
+# link the module and those it uses (tests/CMakeLists.txt), ghostnote-cli links
+# every module but the app, the app's tests the app's modules, and the fuzz
+# corpus tests io and audio. Every module uses core, so core reaches them all.
+_TESTS_REACHED = {
+    "audio": {"audio", "cli", "app", "fuzz"},
+    "io": {"io", "notation", "cli", "app", "fuzz"},
+    "notation": {"notation", "cli", "app"},
+    "update": {"update", "cli", "app"},
+    "cli": {"cli"},
+    "app": {"app"},
+}
+_TEST_FOLDERS = {"core", "audio", "io", "notation", "update", "cli", "app", "fuzz"}
+# A script a test runs, in a test's CMake or case file outside a comment.
+_SCRIPT_A_TEST_RUNS = re.compile(r"/scripts/([\w.-]+\.py)")
+
+
+def scripts_tests_run(tests: Path) -> dict[str, set[str] | None]:
+    """The scripts under scripts/ that tests run, each with the tests that run
+    it: the prefixes of the test folder whose files name it, or None when the
+    top tests/CMakeLists.txt does."""
+    runs: dict[str, set[str] | None] = {}
+    for path in sorted(tests.rglob("*")):
+        if path.name != "CMakeLists.txt" and path.suffix not in (".cmake", ".toml"):
+            continue
+        folder = path.relative_to(tests).parts[0] if len(path.relative_to(tests).parts) > 1 else None
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.lstrip().startswith("#"):
+                continue
+            for name in _SCRIPT_A_TEST_RUNS.findall(line):
+                if folder not in _TEST_FOLDERS:
+                    runs[name] = None
+                elif name not in runs or runs[name] is not None:
+                    runs[name] = runs.get(name, set()) | {folder}
+    return runs
+
+
+def tests_for_changes(paths: Iterable[str], scripts_run: Mapping[str, set[str] | None]) -> set[str] | None:
+    """The test prefixes (`core`, `app`...) a change to `paths` can reach, or
+    None for every test. A path not known to be out of the tests' reach runs
+    them all."""
+    reached: set[str] = set()
+    for path in paths:
+        parts = path.replace("\\", "/").split("/")
+        top = parts[0]
+        if top in ("docs", ".github") or (len(parts) == 1 and (path.endswith(".md") or path == "LICENSE")):
+            continue
+        if top == "src" and len(parts) > 2 and parts[1] in _TESTS_REACHED:
+            reached |= _TESTS_REACHED[parts[1]]
+        elif top == "tests" and len(parts) > 2 and parts[1] in _TEST_FOLDERS:
+            reached.add(parts[1])
+        elif top == "tests" and len(parts) > 2 and parts[1] == "snapshots":
+            reached.add("cli")
+        elif top == "tests" and len(parts) > 2 and parts[1] == "bench":
+            continue  # the gate builds the benchmarks; CTest never runs them
+        elif top == "scripts" and len(parts) == 2:
+            if parts[1] in scripts_run:
+                if scripts_run[parts[1]] is None:
+                    return None
+                reached |= scripts_run[parts[1]]
+            # Any other script is tested by the gate's scripts step.
+        else:
+            return None
+    return reached
+
+
+def changed_paths(base: str = "origin/main") -> list[str] | None:
+    """The files that differ from where the branch left `base`, committed or
+    not, untracked ones included; None when git cannot tell."""
+    def git(*cmd: str) -> list[str] | None:
+        out = subprocess.run(["git", *cmd], cwd=ROOT, capture_output=True, text=True, check=False)
+        return out.stdout.splitlines() if out.returncode == 0 else None
+
+    fork = git("merge-base", "HEAD", base)
+    committed = git("diff", "--name-only", fork[0], "HEAD") if fork else None
+    uncommitted = git("status", "--porcelain", "--untracked-files=all")
+    if committed is None or uncommitted is None:
+        return None
+    # Porcelain lines are "XY path", or "XY old -> new" for a rename.
+    pending = [p for line in uncommitted for p in line[3:].split(" -> ")]
+    return sorted({p.strip('"') for p in committed + pending if p})
+
+
+def changed_tests_regex() -> str | None:
+    """The CTest regex `check --changed` runs: None for every test, "" for
+    none."""
+    paths = changed_paths()
+    if paths is None:
+        log("tests: all (git cannot tell what changed from origin/main)")
+        return None
+    reached = tests_for_changes(paths, scripts_tests_run(ROOT / "tests"))
+    if reached is None:
+        log("tests: all (the change can reach every test)")
+        return None
+    if not reached:
+        log("tests: none (no test reads what changed)")
+        return ""
+    log(f"tests: {', '.join(sorted(reached))} (CI runs them all)")
+    return r"^(" + "|".join(sorted(reached)) + r")\."
 
 
 def cmd_check(args: argparse.Namespace) -> int:
-    ns = argparse.Namespace(check=True, preset=args.preset, regex=None, no_build=True)
+    ns = argparse.Namespace(check=True, preset=args.preset, regex=None, no_build=True, suite=True)
+    run_tests = True
+    if getattr(args, "changed", False):
+        ns.regex = changed_tests_regex()
+        run_tests = ns.regex != ""
     return _gate([
         ("format", lambda: cmd_format(ns)),
         ("guard", lambda: cmd_guard(ns)),
@@ -968,19 +1326,19 @@ def cmd_check(args: argparse.Namespace) -> int:
         ("scripts", lambda: cmd_scripts(ns)),
         ("build", lambda: cmd_build(ns)),
         ("benchmarks", lambda: build_benchmarks(args.preset)),
-        ("test", lambda: cmd_test(ns)),
+        ("test", lambda: cmd_test(ns) if run_tests else 0),
     ])
 
 
 def cmd_ci(args: argparse.Namespace) -> int:
-    ns = argparse.Namespace(check=True, preset=args.preset, regex=None, no_build=True)
+    ns = argparse.Namespace(check=True, preset=args.preset, regex=None, no_build=True, suite=True)
     return _gate([
         ("format", lambda: cmd_format(ns)),
         ("guard", lambda: cmd_guard(ns)),
         ("overlays", lambda: cmd_overlays(ns)),
         ("scripts", lambda: cmd_scripts(ns)),
         ("configure", lambda: configure(args.preset, fresh=True)),
-        ("build", lambda: run(["cmake", "--build", "--preset", args.preset])),
+        ("build", lambda: cmake_build(args.preset)),
         ("benchmarks", lambda: build_benchmarks(args.preset)),
         ("test", lambda: cmd_test(ns)),
     ])
@@ -1004,10 +1362,13 @@ def main() -> int:
     test = add("test", cmd_test, "build, then run CTest")
     test.add_argument("-R", dest="regex", help="test name regex")
     test.add_argument("--no-build", action="store_true", help="run the existing binaries")
-    add("check", cmd_check, "fast gate: format check, guard, build, benchmarks built, tests")
+    check = add("check", cmd_check, "fast gate: format check, guard, build, benchmarks built, tests")
+    check.add_argument("--changed", action="store_true",
+                       help="run only the tests the branch's changes can reach (CI runs them all)")
     add("format", cmd_format, "clang-format C++ sources", preset=False).add_argument(
         "--check", action="store_true", help="only report differences")
     add("guard", cmd_guard, "verify module boundaries", preset=False)
+    add("adr", cmd_adr, "list the ADRs: number, status, title", preset=False)
     add("overlays", cmd_overlays, "verify overlay ports have not fallen behind vcpkg", preset=False)
     add("tidy", cmd_tidy, "clang-tidy changed or given files").add_argument("files", nargs="*")
     add("cli", cmd_cli, "run ghostnote-cli").add_argument("args", nargs=argparse.REMAINDER)

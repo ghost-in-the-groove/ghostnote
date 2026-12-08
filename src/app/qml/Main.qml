@@ -85,11 +85,6 @@ ApplicationWindow {
         }
         keepOneSide(true);
     }
-    /// What to do once unsaved changes are saved or discarded.
-    property var pendingAction: null
-    /// What waits for the saves being written, asked for again once they are
-    /// all on the disk.
-    readonly property var savedActions: new WeakMap()
     property bool closing: false
 
     width: 1280
@@ -148,38 +143,12 @@ ApplicationWindow {
         if (closing || !documents.unsaved)
             return;
         close.accepted = false;
-        closeUnsaved();
-    }
-
-    /// Shows each song with unsaved changes in turn, asks whether to save
-    /// them and closes it, then quits. Cancelling stops there.
-    function closeUnsaved() {
-        const index = documents.nextUnsaved();
-        if (index >= 0) {
-            closeSongAt(index, closeUnsaved);
-            return;
-        }
-        closing = true;
-        close();
-    }
-
-    /// Closes song `index`, shown first to ask whether to save its changes;
-    /// then runs `then`, when given.
-    function closeSongAt(index, then) {
-        const song = documents.at(index);
-        if (!song)
-            return;
-        documents.currentIndex = index;
-        whenSaved(song, () => {
-            documents.close(documents.indexOf(song));
-            if (then)
-                then();
-        });
+        documents.requestCloseAll();
     }
 
     /// Closes the song shown, asking first whether to save its changes.
     function closeSong() {
-        closeSongAt(documents.currentIndex, null);
+        documents.requestClose(documents.currentIndex);
     }
 
     /// Shows the song in the next tab, from the last back to the first.
@@ -295,31 +264,6 @@ ApplicationWindow {
     }
     onRoomyChanged: keepOneSide(true)
 
-    /// Runs `action` at once, or after asking whether to save the changes.
-    /// While a save is written, decides once it is on the disk.
-    function whenSaved(document, action) {
-        if (document.saving) {
-            savedActions.set(document, action);
-            return;
-        }
-        if (!document.modified) {
-            action();
-            return;
-        }
-        documents.currentIndex = documents.indexOf(document);
-        pendingAction = { document, action };
-        const dialog = made(unsavedDialogLoader);
-        if (dialog)
-            dialog.open();
-    }
-
-    function runPendingAction() {
-        const pending = pendingAction;
-        pendingAction = null;
-        if (pending)
-            pending.action();
-    }
-
     /// Asks for scores to open, each in a tab of its own beside the songs
     /// open (ADR-0160).
     function openScore() {
@@ -434,28 +378,16 @@ ApplicationWindow {
         dialog.open();
     }
 
-    /// Saves, then runs `action` once the song is on the disk.
-    function saveThen(pending) {
-        const document = pending.document;
-        if (document.savesInPlace) {
-            savedActions.set(document, pending.action);
-            document.save(document.source);
-        } else {
-            saveAs(document, pending.action);
-        }
-    }
-
     /// Saves to the song's own file, or asks where when it has none.
     function save() {
         if (score.savesInPlace)
             score.save(score.source);
         else
-            saveAs(score, null);
+            saveAs(score);
     }
 
-    function saveAs(document, action) {
+    function saveAs(document) {
         saveDialog.document = document;
-        saveDialog.afterSave = action;
         saveDialog.open();
     }
 
@@ -526,6 +458,16 @@ ApplicationWindow {
         objectName: "documents"
         recoveryFolder: window.recoveryFolder
         onFailed: message => toast.show(message)
+        onPromptUnsaved: {
+            const dialog = made(unsavedDialogLoader);
+            if (dialog)
+                dialog.open();
+        }
+        onSavePathRequested: document => saveAs(document)
+        onReadyToQuit: {
+            window.closing = true;
+            window.close();
+        }
     }
 
     // The shown song takes the window's view, and a choice made in the
@@ -577,20 +519,6 @@ ApplicationWindow {
             }
             function onEditFailed(message) {
                 toast.show(message);
-            }
-            // What waited for the saves runs once the last one is written,
-            // after asking again if the song changed meanwhile. A failed
-            // save drops it.
-            function onSaveFinished(file, saved) {
-                if (!saved) {
-                    window.savedActions.delete(document);
-                    return;
-                }
-                const action = window.savedActions.get(document);
-                if (document.saving || !action)
-                    return;
-                window.savedActions.delete(document);
-                window.whenSaved(document, action);
             }
             function onNotice(message) {
                 toast.inform(message, []);
@@ -841,22 +769,16 @@ ApplicationWindow {
         nameFilters: [qsTr("Ghostnote (*.ghost)")]
         defaultSuffix: "ghost"
         property ScoreDocument document
-        property var afterSave: null
 
         onAccepted: {
             const target = document;
-            const action = afterSave;
             document = null;
-            afterSave = null;
-            if (!target || documents.indexOf(target) < 0)
-                return;
-            if (action)
-                window.savedActions.set(target, action);
-            target.save(selectedFile);
+            documents.saveTo(target, selectedFile);
         }
         onRejected: {
+            const target = document;
             document = null;
-            afterSave = null;
+            documents.cancelSavePath(target);
         }
     }
 
@@ -1190,16 +1112,12 @@ ApplicationWindow {
             modal: true
             title: qsTr("Save the changes?")
             standardButtons: Dialog.Save | Dialog.Discard | Dialog.Cancel
-            onAccepted: {
-                const pending = window.pendingAction;
-                window.pendingAction = null;
-                window.saveThen(pending);
-            }
+            onAccepted: documents.saveClosing()
             onDiscarded: {
                 close();
-                window.runPendingAction();
+                documents.discardClosing();
             }
-            onRejected: window.pendingAction = null
+            onRejected: documents.cancelClosing()
 
             PlainLabel {
                 width: unsavedDialog.availableWidth
@@ -1765,6 +1683,196 @@ ApplicationWindow {
                         text: qsTr("Volume and pan here…")
                         enabled: score.caretPage >= 0
                         onTriggered: scoreView.openMixPopupAtCaret()
+                    }
+                    AppMenu {
+                        objectName: "pianoRollMenu"
+                        title: qsTr("Piano roll")
+
+                        AppMenuItem {
+                            command: "roll.previousNote"
+                            text: qsTr("Previous note")
+                            enabled: window.hasScore
+                            onTriggered: score.navigateRollNote(ScoreDocument.RollDirection.Left,
+                                                                false)
+                        }
+                        AppMenuItem {
+                            command: "roll.nextNote"
+                            text: qsTr("Next note")
+                            enabled: window.hasScore
+                            onTriggered: score.navigateRollNote(ScoreDocument.RollDirection.Right,
+                                                                false)
+                        }
+                        AppMenuItem {
+                            command: "roll.higherNote"
+                            text: qsTr("Higher note")
+                            enabled: window.hasScore
+                            onTriggered: score.navigateRollNote(ScoreDocument.RollDirection.Up,
+                                                                false)
+                        }
+                        AppMenuItem {
+                            command: "roll.lowerNote"
+                            text: qsTr("Lower note")
+                            enabled: window.hasScore
+                            onTriggered: score.navigateRollNote(ScoreDocument.RollDirection.Down,
+                                                                false)
+                        }
+                        AppMenuItem {
+                            command: "roll.extendPrevious"
+                            text: qsTr("Extend selection to previous note")
+                            enabled: window.hasScore
+                            onTriggered: score.navigateRollNote(ScoreDocument.RollDirection.Left,
+                                                                true)
+                        }
+                        AppMenuItem {
+                            command: "roll.extendNext"
+                            text: qsTr("Extend selection to next note")
+                            enabled: window.hasScore
+                            onTriggered: score.navigateRollNote(ScoreDocument.RollDirection.Right,
+                                                                true)
+                        }
+                        AppMenuSeparator {}
+                        AppMenuItem {
+                            command: "roll.moveEarlier"
+                            text: qsTr("Move earlier")
+                            enabled: window.hasScore
+                            onTriggered: window.edit(() => {
+                                const lane = lowerPanelLoader.item
+                                    ? lowerPanelLoader.item.notesLaneItem : null;
+                                if (lane)
+                                    lane.moveSelectionByGrid(-1);
+                                else
+                                    score.moveRollSelectionTime(-1);
+                            })
+                        }
+                        AppMenuItem {
+                            command: "roll.moveLater"
+                            text: qsTr("Move later")
+                            enabled: window.hasScore
+                            onTriggered: window.edit(() => {
+                                const lane = lowerPanelLoader.item
+                                    ? lowerPanelLoader.item.notesLaneItem : null;
+                                if (lane)
+                                    lane.moveSelectionByGrid(1);
+                                else
+                                    score.moveRollSelectionTime(1);
+                            })
+                        }
+                        AppMenuItem {
+                            command: "roll.shorten"
+                            text: qsTr("Shorten note")
+                            enabled: window.hasScore
+                            onTriggered: window.edit(() => {
+                                const lane = lowerPanelLoader.item
+                                    ? lowerPanelLoader.item.notesLaneItem : null;
+                                if (lane)
+                                    lane.resizeSelectionByGrid(-1);
+                                else
+                                    score.resizeRollSelectionBy(-1);
+                            })
+                        }
+                        AppMenuItem {
+                            command: "roll.lengthen"
+                            text: qsTr("Lengthen note")
+                            enabled: window.hasScore
+                            onTriggered: window.edit(() => {
+                                const lane = lowerPanelLoader.item
+                                    ? lowerPanelLoader.item.notesLaneItem : null;
+                                if (lane)
+                                    lane.resizeSelectionByGrid(1);
+                                else
+                                    score.resizeRollSelectionBy(1);
+                            })
+                        }
+                        AppMenuItem {
+                            command: "roll.transposeUp"
+                            text: qsTr("Transpose up")
+                            enabled: window.hasScore
+                            onTriggered: window.edit(() => score.transposeSelection(1))
+                        }
+                        AppMenuItem {
+                            command: "roll.transposeDown"
+                            text: qsTr("Transpose down")
+                            enabled: window.hasScore
+                            onTriggered: window.edit(() => score.transposeSelection(-1))
+                        }
+                        AppMenuItem {
+                            command: "roll.stringUp"
+                            text: qsTr("Move to string above")
+                            enabled: window.hasScore
+                            onTriggered: window.edit(() => score.shiftRollString(true))
+                        }
+                        AppMenuItem {
+                            command: "roll.stringDown"
+                            text: qsTr("Move to string below")
+                            enabled: window.hasScore
+                            onTriggered: window.edit(() => score.shiftRollString(false))
+                        }
+                        AppMenuItem {
+                            command: "roll.delete"
+                            text: qsTr("Delete note")
+                            enabled: window.hasScore
+                            onTriggered: window.edit(() => score.removeRollSelection())
+                        }
+                        AppMenuSeparator {}
+                        AppMenuItem {
+                            command: "roll.velocityUp"
+                            text: qsTr("Raise velocities (+10)")
+                            enabled: window.hasScore
+                            onTriggered: score.offsetSelectedVelocities(10)
+                        }
+                        AppMenuItem {
+                            command: "roll.velocityDown"
+                            text: qsTr("Lower velocities (-10)")
+                            enabled: window.hasScore
+                            onTriggered: score.offsetSelectedVelocities(-10)
+                        }
+                        AppMenuItem {
+                            command: "roll.scaleVelocitiesUp"
+                            text: qsTr("Scale velocities up (110%)")
+                            enabled: window.hasScore
+                            onTriggered: score.scaleSelectedVelocities(110)
+                        }
+                        AppMenuItem {
+                            command: "roll.scaleVelocitiesDown"
+                            text: qsTr("Scale velocities down (90%)")
+                            enabled: window.hasScore
+                            onTriggered: score.scaleSelectedVelocities(90)
+                        }
+                        AppMenuItem {
+                            command: "roll.resetVelocity"
+                            text: qsTr("Reset velocities to dynamics")
+                            enabled: window.hasScore && score.hasCustomSelectedVelocity
+                            onTriggered: score.resetSelectedVelocities()
+                        }
+                        AppMenuSeparator {}
+                        AppMenuItem {
+                            command: "roll.togglePlayedMode"
+                            text: qsTr("Edit played timing")
+                            enabled: window.hasScore
+                            chosen: lowerLanes.playedMode
+                            onTriggered: lowerLanes.playedMode = !lowerLanes.playedMode
+                        }
+                        AppMenuItem {
+                            command: "roll.resetTiming"
+                            text: qsTr("Reset played timing to notation")
+                            enabled: window.hasScore && score.hasCustomSelectedTiming
+                            onTriggered: score.resetSelectedTiming()
+                        }
+                        AppMenuSeparator {}
+                        AppMenuItem {
+                            command: "roll.quantize"
+                            text: qsTr("Quantize played starts")
+                            enabled: window.hasScore
+                            onTriggered: score.quantizePlayedStarts(1, lowerLanes.quantizeGridDen,
+                                                                    lowerLanes.quantizeStrength,
+                                                                    lowerLanes.quantizeSwing)
+                        }
+                        AppMenuItem {
+                            command: "roll.humanize"
+                            text: qsTr("Humanize notes")
+                            enabled: window.hasScore
+                            onTriggered: score.humanizeSelectedNotes(lowerLanes.humanizeAmount)
+                        }
                     }
                     AppMenuSeparator {}
                     AppMenuItem {
@@ -2702,7 +2810,7 @@ ApplicationWindow {
             height: implicitHeight
             visible: documents.count > 1
             songs: documents
-            onCloseRequested: index => window.closeSongAt(index, null)
+            onCloseRequested: index => documents.requestClose(index)
         }
     }
 

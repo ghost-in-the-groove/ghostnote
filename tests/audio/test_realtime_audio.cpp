@@ -10,6 +10,7 @@
 #include <ghostnote/audio/tone_generator.hpp>
 #include <ghostnote/audio/wav_writer.hpp>
 #include <ghostnote/core/effects.hpp>
+#include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include "../temporary_path.hpp"
@@ -22,6 +23,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <numbers>
 #include <span>
@@ -415,6 +417,111 @@ TEST_CASE("Player realtime: SFZ sampler renders without allocations or locks",
     Player player(kRate, kMaxBlockFrames);
     player.setSoundBank(*bank);
     player.load(song, sequence);
+
+    exercisePlayerPlayback(player, song, sequence, trainerSequence);
+}
+
+TEST_CASE("Player realtime: mixing effects run and change without allocations or locks",
+          "[audio][realtime][player][effects]") {
+    // A chain on every track, sends to both buses, chains on the buses and
+    // the master (ADR-0340); values and bypasses handed over while playing.
+    using ghostnote::core::Bus;
+    using ghostnote::core::ChainPlace;
+    using ghostnote::core::Effect;
+    using ghostnote::core::EffectKind;
+    using P = ghostnote::core::UtilityParameter;
+    const auto utility = [](double gain, double width) {
+        Effect effect = Effect::of(EffectKind::Utility);
+        effect.values[P::kGain] = gain;
+        effect.values[P::kWidth] = width;
+        return effect;
+    };
+    // An equaliser of every shape, its bands retuned while playing (ADR-0341).
+    using EqP = ghostnote::core::EqParameter;
+    const auto eq = [](double shift) {
+        Effect effect = Effect::of(EffectKind::Equalizer);
+        for (std::size_t b = 0; b < EqP::kBands; ++b) {
+            ghostnote::core::setEqBand(effect.values, b,
+                                       {.shape = static_cast<ghostnote::core::EqShape>(1 + (b % 6)),
+                                        .frequency = (40.0 * static_cast<double>(b + 1)) + shift,
+                                        .gain = b % 2 == 0 ? 3.0 : -3.0,
+                                        .q = 1.0 + static_cast<double>(b % 3),
+                                        .slope = static_cast<ghostnote::core::EqSlope>(b % 4)});
+        }
+        effect.values[EqP::kOutput] = -3.0;
+        return effect;
+    };
+    // A compressor in each character, looking ahead and oversampled, its
+    // values moved while playing (ADR-0343).
+    using CompP = ghostnote::core::CompressorParameter;
+    const auto compressor = [](double character, double threshold) {
+        Effect effect = Effect::of(EffectKind::Compressor);
+        effect.values[CompP::kThreshold] = threshold;
+        effect.values[CompP::kCharacter] = character;
+        effect.values[CompP::kAutoRelease] = 50.0;
+        effect.values[CompP::kHold] = 5.0;
+        effect.values[CompP::kSidechainHp] = 80.0;
+        effect.values[CompP::kLink] = 50.0;
+        effect.values[CompP::kLookahead] = 2.0;
+        effect.values[CompP::kOversample] = 1.0;
+        effect.values[CompP::kAutoMakeup] = 1.0;
+        effect.values[CompP::kMix] = 70.0;
+        return effect;
+    };
+    Song song = builtinSong();
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        song.setEffects(ChainPlace::ofTrack(t),
+                        {utility(-1.0 - static_cast<double>(t), 120.0), utility(0.5, 80.0), eq(0.0),
+                         compressor(static_cast<double>(t % 4), -30.0)});
+        song.track(t).setSends({.reverb = 0.5, .delay = 0.25});
+    }
+    song.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-6.0, 0.0)});
+    song.setEffects(ChainPlace::ofBus(Bus::Delay), {utility(-9.0, 200.0)});
+    Effect master = utility(-2.0, 110.0);
+    // Their values change during the song too (ADR-0342), on every grid block
+    // of the first two measures.
+    for (std::size_t m = 0; m < 2; ++m) {
+        for (std::size_t i = 0; i < 16; ++i) {
+            master.changes.push_back(
+                {.measure = m,
+                 .offset = ghostnote::core::Fraction(static_cast<std::int64_t>(i), 16),
+                 .parameter = P::kGain,
+                 .value = i % 2 == 0 ? -6.0 : 0.0,
+                 .gradual = i % 3 != 0});
+        }
+    }
+    master.changes.push_back({.measure = 2, .parameter = P::kMono, .value = 1.0});
+    song.setEffects(ChainPlace::ofBus(Bus::Master), {master, compressor(1.0, -20.0)});
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        std::vector<Effect> chain = song.effects(ChainPlace::ofTrack(t));
+        chain[1].changes = {
+            {.measure = 1, .parameter = P::kWidth, .value = 150.0, .gradual = true}};
+        song.setEffects(ChainPlace::ofTrack(t), chain);
+    }
+    const Sequence sequence(song, {.metronome = true});
+    const Sequence trainerSequence(song, {.speed = 0.75, .metronome = true});
+    Player player(kRate, kMaxBlockFrames);
+    player.load(song, sequence);
+
+    std::vector<float> left(1024, 0.0f);
+    std::vector<float> right(1024, 0.0f);
+    player.play();
+    float peak = renderBlocksRealtime(player, left, right, 24000, 256);
+    Song changed = song;
+    std::vector<Effect> chain = song.effects(ChainPlace::ofTrack(0));
+    chain[0].values[P::kGain] = -12.0;
+    chain[1].bypassed = true;
+    chain[2] = eq(25.0);
+    chain[3] = compressor(3.0, -40.0);
+    chain[3].values[CompP::kOversample] = 0.0;
+    chain[3].values[CompP::kRatio] = std::numeric_limits<double>::infinity();
+    changed.setEffects(ChainPlace::ofTrack(0), chain);
+    changed.track(1).setSends({.reverb = 1.0});
+    REQUIRE(player.updateEffects(changed));
+    peak = std::max(peak, renderBlocksRealtime(player, left, right, 24000, 512));
+    REQUIRE(player.updateEffects(song));
+    peak = std::max(peak, renderBlocksRealtime(player, left, right, 24000, 128));
+    CHECK(peak > 0.01f);
 
     exercisePlayerPlayback(player, song, sequence, trainerSequence);
 }

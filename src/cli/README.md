@@ -22,6 +22,7 @@ ghostnote-cli [--json] positions <PITCH> [--tuning guitar] [--capo 0] [--max-fre
 ghostnote-cli [--json] tunings
 ghostnote-cli [--json] instruments                     # presets a track starts from, the drum kit's pieces
 ghostnote-cli [--json] keys                            # every key, as --key and the key step take them
+ghostnote-cli [--json] effects [FILE]                  # the kinds of mixing effects, or a song's chains and sends
 ghostnote-cli [--json] key <KEY>                       # e.g. "D major", "Bb minor"
 ghostnote-cli [--json] spell <MIDI> [--key "C major"]
 ghostnote-cli [--json] meter <N/D> [--bpm 120] [--beat-unit quarter|dotted-quarter|eighth|...]
@@ -81,9 +82,26 @@ tuning presets, `instruments` the instrument presets of `new --track` and
 "tuning"}]}`, the drum kit with its `"drums"`, `{"key", "name"}`, the keys
 the `drum` step takes), `keys` every key (`{"keys": [{"name", "fifths"}]}`),
 `font --glyphs` the SMuFL names `--glyph` takes, `devices` and `midi-inputs`
-what `--device` and `--input` take; `edit --help` spells the words each step
-takes (`strum <down|up|none>`), and a step whose names are listed elsewhere
-says where when it fails.
+what `--device` and `--input` take, `effects` the kinds of mixing effects and
+each parameter's unit, range and default (`{"kinds": [{"kind", "parameters":
+[{"name", "unit", "min", "max", "default"}]}]}`, ADR-0340; a choice gives its
+`"choices"` and its default by name, and the parameters a kind repeats, the
+eq's 24 bands, come once under `"repeated": {"prefix", "count", "parameters"}`,
+named `band<n>-shape` and so on, ADR-0341); `edit --help`
+spells the words each step takes (`strum <down|up|none>`), and a step whose
+names are listed elsewhere says where when it fails.
+
+`effects FILE` lists a song's mixing effects (ADR-0340): each track that has
+a chain or sends, its effects numbered in the order the sound goes through
+them with the values not at their defaults, then the reverb bus's, the delay
+bus's and the master's chains. With `--json`: `{"tracks": [{"track", "name",
+"effects": [{"kind", "bypassed", "values": {name: value}}], "sends":
+{"reverb", "delay"}}], "buses": {"reverb", "delay", "master"}}`, every value
+by name, a choice by its name; an eq's bands that are not at their defaults
+come under `"bands": [{"band", "shape", "frequency", "gain", "q", "slope",
+"bypass"}]` (in text, `band0 shape bell, frequency 300 Hz, ...`). A
+compressor's ratio of infinity, a limiter's, is `inf` in the steps, the
+listings and `--json` (ADR-0343).
 
 `tune` reads a WAV file (PCM or float) or a FLAC file (channels mixed to mono), detects the
 pitch in windows half a window apart (ADR-0028) and reports the median of the
@@ -159,8 +177,9 @@ A note's marks follow it after `/`, a beat's in brackets:
 | `tr=2:16` | trill | `pedal=down` | sustain pedal |
 | `hm=natural:12` | harmonic | `breath=comma` | breath |
 | `fi=1`..`fi=5`, `pl=p` | fingering | `chord="Am7":x02010@5` | chord and diagram |
-| `ff` | its dynamic | `text="let ring"`, `lyrics="Hel"-;"Oh"_` | text, a syllable a verse |
-| | | `room=0.5` | room before it |
+| `vel=95`, `vel=+15`, `vel=-20` | per-note velocity | `text="let ring"`, `lyrics="Hel"-;"Oh"_` | text, a syllable a verse |
+| `off=+120`, `plen=480` | played timing | `room=0.5` | room before it |
+| `ff` | its dynamic | | |
 
 `find` prints the beats that hold `--notes` (a pitch `E4`, a pitch in any
 octave `E`, a string and fret `6:3`, a drum's key `d38`) or `--technique` (a
@@ -299,7 +318,7 @@ ghostnote-cli --json edit "add-track electric-guitar" "append-measures 4" \n    
 ```
 
 `edit --help` names the sections of the steps (ADR-0232), each with what its
-steps do and their verbs: `song`, `measures`, `layout`, `notes`, `caret`,
+steps do and their verbs: `song`, `effects`, `measures`, `layout`, `notes`, `caret`,
 `techniques`, `history`, and `notation`, the measure `write` takes;
 `edit --help SECTION` prints a section's forms, one a line, and how its steps
 count, and a step's verb shows its section (`edit --help tempo-from`). With
@@ -347,7 +366,27 @@ ADR-0206),
 `insert-measures <at> [n]`,
 `append-measures <n>`, `remove-measures <at> [n]`, `time <m> <N/D>`,
 `key <m> <key>`, `mix <track> <volume 0..1> <pan -1..1> [mute] [solo]` (pan -1 left to 1
-right, ADR-0020), `mix-change <track> <m> <volume|pan|program>
+right, ADR-0020),
+`effect-add <track|reverb|delay|master> <kind> [at <n>]` (an effect at its
+defaults at the end of a track's chain, a bus's or the master's, or before its
+effect `<n>`; ADR-0340), `effect-remove <track|reverb|delay|master> <n>`,
+`effect-move <track|reverb|delay|master> <n> <to>`,
+`effect-bypass <track|reverb|delay|master> <n> on|off` (on: the effect leaves
+the sound as it comes), `effect-set <track|reverb|delay|master> <n> <parameter> <value|on|off>`
+(a parameter by its name, as `effects` lists it; a switch on or off, a choice
+by its name), `effect-change <track|reverb|delay|master> <n> <parameter> <m> <value|none> [at <n/d>] [gradual]`
+(sets or removes a change of effect `<n>`'s parameter in measure `<m>`, `at`
+whole notes into it, ADR-0342; gradual glides from the value before, which a
+switch or a choice never does), `eq-band-add <track|reverb|delay|master> <n> <shape> <frequency> [gain <dB>] [q <q>] [slope <12|24|36|48>]`
+(a band of eq `<n>` in its first free place, of 24, ADR-0341: `bell`,
+`low-shelf`, `high-shelf`, `low-cut`, `high-cut` or `notch`; the slope is a
+cut's, in dB per octave),
+`eq-band-set <track|reverb|delay|master> <n> <band> <shape|frequency|gain|q|slope|bypass> <value> [...]`
+(any of a band's values, in pairs, as one undo step), `eq-band-remove <track|reverb|delay|master> <n> <band>`
+(the band's place freed, its values back to their defaults), `send
+<track> reverb|delay <0..1>` (how much of the track, after its fader and pan,
+goes to the bus; the gain is the level squared): each one undo step, refused
+when a value is out of its range; `mix-change <track> <m> <volume|pan|program>
 <value|none> [at <n/d>] [gradual]` (sets or removes a change of the volume or
 pan at that place, `at` whole notes into the measure, ADR-0191, or of the
 General MIDI program 0 to 127 the track plays from there, never gradual and
@@ -366,6 +405,10 @@ short voice of the track's staves in measures first to last, as one undo step
 `paste <m> [track <t>] [insert]`,
 `transpose <semitones> [measures <m> <n>] [tracks <t>...]`,
 `fretting [measures <m> <n>] [tracks <t>...]`,
+`roll-add <track> <m> <at> <pitch|midi> <duration> [voice <1-4>] [staff <n>] [string <s>]`,
+`roll-move <track> <m> <beat> <note> <to-m> <to-at> <pitch|midi> [voice <1-4>] [staff <n>]`,
+`roll-length <track> <m> <beat> <note> <duration> [voice <1-4>] [staff <n>]`,
+`roll-remove <track> <m> <beat> <note> [voice <1-4>] [staff <n>]`,
 `tuning <track> [<preset>|<notes>|none] [capo <n>] [staff <s>] [from <m>] [frets]`,
 `sign <m> <segno|segno-segno|coda|double-coda|fine|to-coda|to-double-coda>...`
 or `sign <m> none`, `jump <m> <da-capo|dal-segno|dal-segno-segno|none>
@@ -466,6 +509,13 @@ it went over and its `stretches` over more than four frets. The `fretting`
 subcommand reports the same for a song file, with every note it would move
 (`moves`: where it is, `from` and `to`), and changes nothing.
 
+Piano roll note editing (`roll-add`, `roll-move`, `roll-length`, `roll-remove`)
+places and edits notes on the written grid by measure, whole-note offset (e.g.
+`1/4`), voice `1..4`, staff, and pitch (`C#4`) or MIDI key (`60`), filling
+leading gaps and freed tails with rests, splitting rests around notes, joining
+matching chords, writing cross-barline ties, and placing fretted notes near the
+hand (ADR-0196) or keeping finger-locked strings.
+
 `tuning` gives a fretted staff (the track's first unless `staff`) another
 tuning, a preset such as `guitar-drop-d` or open strings from the lowest
 (`D2 A2 D3 G3 B3 E4`), and capo (ADR-0046); either left out stays as it is.
@@ -496,7 +546,9 @@ octave (`pitch E5 [add]`) puts the note where the staff writes it, as a
 click does, joining a chord in its place among the notes (ADR-0200), `shift
 <semitones>` moves the caret's note, `string <up|down>` moves it to the
 nearest free string above or below that plays its pitch, with the notes tied
-to it, the caret following, `duration <d>` sets the input duration and
+to it, the caret following, `shift-string <up|down>` moves the caret's note
+and its tied continuation chain to the next reachable free string above or below
+("Move note to another string"), `duration <d>` sets the input duration and
 the caret beat's (moving the caret to a beat gives the input duration that
 beat's, as in the app; the free slot leaves it as it was, ADR-0127), `delete` removes the note on the caret's string (on a staff
 without strings, the beat's notes; on a rest, the rest), `delete-beat` the
@@ -578,7 +630,15 @@ verse held before is replaced, syllables after the last note are dropped with a
 warning, and `lyrics <verse> none` takes the verse away (ADR-0084).
 `dynamic <ppp|pp|p|mp|mf|f|ff|fff>` sets a dynamic from the caret's beat until the next change
 of dynamic, over every voice of the staff (ADR-0047); notes typed later take the
-dynamic in force at the caret. The output includes `"caret"` and `"input"`.
+dynamic in force at the caret.
+`velocity <1..127|+n|-n|dynamic>` sets a per-note velocity override (`1` to `127`) or
+offset (`+n` or `-n`, `-127` to `+127`) on the caret's notes and any notes tied to
+them, or `dynamic` to inherit written dynamics and accents again (ADR-0303).
+`timing start <+n|-n|0>`, `timing length <1..61440|written>`, and `timing written`
+set or reset per-note played start offsets (`-7680..+7680` ticks) and hand-set
+played lengths (`1..61440` ticks, or `written` to follow notation and
+articulations again) on the attack note of the caret's tied chain (ADR-0306).
+The output includes `"caret"` and `"input"`.
 
 `sequence`, `render-audio` and `play` play a song for practice (ADR-0024):
 `--speed` from 25 to 200 percent of the written tempo, and `--metronome` clicks
@@ -627,8 +687,10 @@ plays, as playback plays it from its start, paused at its end, with the tail
 after it. `--stems` writes one file per track heard (mute and solo), and the
 metronome's when it clicks, beside `--out`: `song.wav` gives
 `song-2-Bass.wav`; while the mix stays under the limiter's knee they sum to
-it. `--no-master` leaves out the master's chain, the soft limiter every mix
-goes through: the tracks summed and nothing else, so stems always sum to the
+it. The tracks' effects, the sends and the buses (ADR-0340) are heard, in the
+mix and in each stem, as playback plays them. `--no-master` leaves out the
+master: its chain of effects and the soft limiter every mix goes through: the
+tracks and the buses summed and nothing else, so stems always sum to the
 mix. `--normalize peak` brings the largest sample to `--target` dBFS (-1 by
 default); `--normalize loudness` brings the integrated loudness (ITU-R
 BS.1770-4, gated as EBU R 128) to `--target` LUFS (-14 by default), the gain
@@ -665,6 +727,13 @@ samples: `{"file", "name", "regions", "samples", "sampleBytes", "lowestKey",
 for `"palm-mute"`, `"dead"` and `"harmonic"` notes and its `"legato"`
 keyswitch, `{"keyswitch"` or `"cc": N, "label"}` or null when the sampler
 imitates the touch (ADR-0068, ADR-0070); it fails when no sample can be read.
+`sequence --notes` prints each played note's time, location, sounding MIDI key
+and final velocity; when a note carries a per-note velocity override or offset,
+`--json` adds `"velocityMode"` (`"offset"` or `"value"`) and `"velocityValue"`,
+and the text appends `(offset +15)` or `(value 110)` after the velocity.
+When a note carries a played timing override, `--json` adds `"startOffset"`
+and/or `"playedLength"`, and the text appends `(start +120)`, `(len 480)`, or
+`(start -120 len 480)`.
 `sequence --events` prints each event's `time`, `kind` (`on`, `off`,
 `legato`, `pitch`), `track` and `key`, then the `velocity` of an attack or
 release, the `cents` and `velocity` of a note joined to the key (a hammer-on

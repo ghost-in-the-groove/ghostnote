@@ -149,6 +149,59 @@ constexpr std::array kWindow{
              QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Find any command by its name")},
 };
 
+constexpr std::array kPianoRoll{
+    Line{.keys = {"Left", "Right"},
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Previous or next note")},
+    Line{.keys = {"Up", "Down"},
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Higher or lower note")},
+    Line{.keys = {"Shift+Left", "Shift+Right"},
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
+                                   "Extend selection to the previous or next note")},
+    Line{.keys = {"Ctrl+Left", "Ctrl+Right"},
+         .what = QT_TRANSLATE_NOOP(
+             "ghostnote::app::KeyboardGuide",
+             "Move selected notes earlier or later (nudge played start in Played mode)")},
+    Line{.keys = {"Ctrl+Shift+Left", "Ctrl+Shift+Right"},
+         .what = QT_TRANSLATE_NOOP(
+             "ghostnote::app::KeyboardGuide",
+             "Shorten or lengthen selected notes (nudge played length in Played mode)")},
+    Line{.keys = {"+", "-"},
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
+                                   "Lengthen or shorten selected notes by one written step")},
+    Line{.keys = {"Alt+Up", "Alt+Down"},
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
+                                   "Transpose selected notes a semitone higher or lower")},
+    Line{.keys = {"Ctrl+Alt+Up", "Ctrl+Alt+Down"},
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
+                                   "Transpose selected notes an octave higher or lower")},
+    Line{.keys = {"Ctrl+Up", "Ctrl+Down"},
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
+                                   "Move selected notes to the string above or below")},
+    Line{.keys = {"Del", "Backspace"},
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Delete selected notes")},
+    Line{.command = "roll.resetVelocity",
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
+                                   "Reset velocities of selected notes to dynamics (raise, lower, "
+                                   "and scale commands in Edit ▸ Piano roll and Edit ▸ Keys…)")},
+    Line{.command = "roll.togglePlayedMode",
+         .what = QT_TRANSLATE_NOOP(
+             "ghostnote::app::KeyboardGuide",
+             "Switch between Written and Played timing editing in the piano roll")},
+    Line{.command = "roll.resetTiming",
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
+                                   "Reset played start and length of selected notes to notation")},
+    Line{.command = "roll.quantize",
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
+                                   "Quantize played starts of selected notes to the grid")},
+    Line{.command = "roll.humanize",
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
+                                   "Humanize played starts and velocities of selected notes")},
+    Line{.keys = {"Esc"},
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
+                                   "Cancel note or velocity-line drag (drag empty space or "
+                                   "Shift+drag in the dynamics lane), or clear note selection")},
+};
+
 constexpr std::array kSections{
     Section{.title = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Moving through the score"),
             .lines = kMoving},
@@ -159,6 +212,8 @@ constexpr std::array kSections{
     Section{.title = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Note effects"),
             .lines = kEffects,
             .effects = true},
+    Section{.title = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Piano roll"),
+            .lines = kPianoRoll},
     Section{.title = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Playing and the window"),
             .lines = kWindow},
 };

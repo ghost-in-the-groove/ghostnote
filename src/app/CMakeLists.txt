@@ -9,6 +9,7 @@ qt_standard_project_setup(REQUIRES 6.12
 add_library(ghostnote_app_view STATIC
   src/command_line.cpp
   src/command_search.cpp
+  src/dynamics_lane.cpp
   src/general_midi.cpp
   src/included_sound.cpp
   src/key_map.cpp
@@ -18,6 +19,7 @@ add_library(ghostnote_app_view STATIC
   src/mix_changes.cpp
   src/mix_lane.cpp
   src/notes_lane.cpp
+  src/output_device_session.cpp
   src/page_bands.cpp
   src/recent_scores.cpp
   src/recovery_store.cpp
@@ -30,7 +32,7 @@ add_library(ghostnote_app_view STATIC
   src/window_state.cpp)
 target_include_directories(ghostnote_app_view PUBLIC src)
 # Qt Network asks GitHub whether a newer Ghostnote is out (ADR-0192).
-target_link_libraries(ghostnote_app_view PUBLIC Qt6::Gui ghostnote::notation ghostnote::update PRIVATE ghostnote::audio ghostnote::io Qt6::Network)
+target_link_libraries(ghostnote_app_view PUBLIC Qt6::Gui ghostnote::audio ghostnote::notation ghostnote::update PRIVATE ghostnote::io Qt6::Concurrent Qt6::Network)
 ghostnote_own_source_warnings(ghostnote_app_view)
 
 # The app icon (ADR-0064), drawn from icons/ghostnote.svg (and icons/ghostnote-small.svg
@@ -165,6 +167,8 @@ qt_add_qml_module(ghostnote
     src/measuring.cpp
     src/score_page.hpp
     src/score_page.cpp
+    src/dynamics_lane_item.hpp
+    src/dynamics_lane_item.cpp
     src/mix_lane_item.hpp
     src/mix_lane_item.cpp
     src/notes_lane_item.hpp
@@ -216,6 +220,12 @@ if(WIN32)
   set(_ghostnote_icon_ico "${GHOSTNOTE_ICON_DIR}/ghostnote.ico")
   configure_file(ghostnote.rc.in "${CMAKE_CURRENT_BINARY_DIR}/ghostnote.rc" @ONLY)
   target_sources(ghostnote PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/ghostnote.rc")
+  if(MSVC)
+    # The custom manifest requests the segment heap and preserves Qt's Windows settings.
+    configure_file(ghostnote.manifest.in "${CMAKE_CURRENT_BINARY_DIR}/ghostnote.manifest" @ONLY)
+    target_sources(ghostnote PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/ghostnote.manifest")
+    target_link_options(ghostnote PRIVATE "/MANIFESTUAC:NO")
+  endif()
   set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/ghostnote.rc" PROPERTIES
     OBJECT_DEPENDS "${_ghostnote_icon_ico}")
 elseif(APPLE)

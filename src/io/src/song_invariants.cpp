@@ -2,16 +2,19 @@
 #include "song_invariants.hpp"
 
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/io/open.hpp>
 
 #include "utf8.hpp"
 
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -41,6 +44,8 @@ static_assert(std::to_underlying(Fermata::None) == 0);
 static_assert(std::to_underlying(Ottava::None) == 0);
 static_assert(std::to_underlying(Pedal::None) == 0);
 static_assert(std::to_underlying(Breath::None) == 0);
+static_assert(std::to_underlying(VelocityMode::Dynamic) == 0);
+static_assert(sizeof(NoteTiming) == sizeof(std::uint32_t));
 
 struct Context {
     std::string_view format{};
@@ -151,6 +156,17 @@ template <typename Enum>
     }
     if (!inClosedRange(fx.trill.semitones, -Trill::kMaxSemitones, Trill::kMaxSemitones)) {
         failMsg(ctx, std::format("trill semitones {} out of range", fx.trill.semitones));
+    }
+    if (!validEnum(fx.velocity.mode, VelocityMode::Value)) {
+        failMsg(ctx, "has an unknown enum value");
+    }
+    if (!fx.velocity.isValid()) {
+        failMsg(ctx, std::format("note velocity ({}, {}) out of range", nameOf(fx.velocity.mode),
+                                 fx.velocity.value));
+    }
+    if (!fx.timing.isValid()) {
+        failMsg(ctx, std::format("note timing ({}, {}) out of range", fx.timing.startOffset,
+                                 fx.timing.playedLength));
     }
     failMsg(ctx, "has an unknown enum value");
 }
@@ -310,7 +326,8 @@ void checkNonDefaultNoteEffects(const Context& ctx, const NoteEffects& fx) {
         static_cast<unsigned>(!validEnum(fx.ornament, Ornament::InvertedTurn)) |
         static_cast<unsigned>(!validEnum(fx.fingering, Finger::Little)) |
         static_cast<unsigned>(!validEnum(fx.pluck, Finger::Little)) |
-        static_cast<unsigned>(!validEnum(fx.dynamic, Dynamic::FFF));
+        static_cast<unsigned>(!validEnum(fx.dynamic, Dynamic::FFF)) |
+        static_cast<unsigned>(!fx.velocity.isValid()) | static_cast<unsigned>(!fx.timing.isValid());
     if (bad != 0U) {
         failNoteEffects(ctx, fx);
     }
@@ -365,7 +382,9 @@ inline void checkNote(const Context& ctx, const Note& note, int strings) {
         static_cast<unsigned>(std::to_underlying(fx.pluck)) |
         static_cast<unsigned>(std::to_underlying(fx.trill.speed) ^
                               std::to_underlying(NoteValue::ThirtySecond)) |
-        static_cast<unsigned>(std::to_underlying(fx.dynamic) ^ std::to_underlying(Dynamic::MF));
+        static_cast<unsigned>(std::to_underlying(fx.dynamic) ^ std::to_underlying(Dynamic::MF)) |
+        static_cast<unsigned>(std::to_underlying(fx.velocity.mode)) |
+        static_cast<unsigned>(fx.velocity.value) | std::bit_cast<std::uint32_t>(fx.timing);
     if (nonDefault != 0U) {
         checkNonDefaultNoteEffects(ctx, fx);
     }
@@ -577,6 +596,29 @@ void checkLoops(Context& ctx, const Song& song) {
     ctx.scope = {};
 }
 
+// A chain of effects as a song may hold it (ADR-0340), its effects' changes
+// in the song's measures (ADR-0342).
+void checkChain(const Context& ctx, std::span<const Effect> chain, const Song& song) {
+    try {
+        checkEffects(chain);
+    } catch (const std::invalid_argument& error) {
+        failMsg(ctx, error.what());
+    }
+    for (const Effect& effect : chain) {
+        for (const EffectChange& change : effect.changes) {
+            if (change.measure >= song.measureCount()) {
+                failMsg(ctx, "has an effect change past the last measure");
+            }
+            const Fraction length =
+                song.measureHeader(change.measure).timeSignature.measureLength();
+            if (change.offset < Fraction(0) || change.offset >= length ||
+                change.offset.denominator() > kMaxOffsetDenominator) {
+                failOffset(ctx, change.offset, length);
+            }
+        }
+    }
+}
+
 void checkTracks(Context& ctx, const Song& song) {
     std::array<const Measure*, 8> recentMeasures{};
     std::size_t recentCount = 0;
@@ -608,6 +650,12 @@ void checkTracks(Context& ctx, const Song& song) {
             failTrackHeader(ctx, track);
         }
         checkMixChanges(ctx, track, song);
+        checkChain(ctx, track.effects(), song);
+        try {
+            checkSends(track.sends());
+        } catch (const std::invalid_argument& error) {
+            failMsg(ctx, error.what());
+        }
         checkLayouts(ctx, track.measureLayouts(), song.measureCount());
         if (track.staffCount() == 0) {
             failMsg(ctx, "has no staves");
@@ -709,6 +757,11 @@ void validateImportedSong(const core::Song& song, std::string_view format) {
     checkLayouts(ctx, song.measureLayouts(LayoutScope::song()), song.measureCount());
     ctx.scope = {};
     checkLoops(ctx, song);
+    for (const Bus bus : enumValues<Bus>()) {
+        ctx.scope = nameOf(bus);
+        checkChain(ctx, song.effects(ChainPlace::ofBus(bus)), song);
+    }
+    ctx.scope = {};
     checkHeaders(ctx, song);
     checkTracks(ctx, song);
 }

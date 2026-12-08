@@ -27,7 +27,8 @@ if(GHOSTNOTE_BUILD_FUZZERS)
 endif()
 
 if(GHOSTNOTE_BUILD_TESTS)
-  add_executable(ghostnote_fuzz_corpus_tests test_fuzz_corpus.cpp)
+  add_executable(ghostnote_fuzz_corpus_tests test_fuzz_corpus.cpp
+    "${PROJECT_SOURCE_DIR}/tests/no_error_dialogs.cpp")
   target_link_libraries(ghostnote_fuzz_corpus_tests PRIVATE ghostnote_fuzz_harnesses Catch2::Catch2WithMain)
   target_compile_definitions(ghostnote_fuzz_corpus_tests PRIVATE
     GHOSTNOTE_FUZZ_CORPUS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/corpus"

@@ -12,6 +12,7 @@
 #include <ghostnote/audio/wav_writer.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/core/tempo.hpp>
 
 #include "../temporary_path.hpp"
 #include <catch2/catch_test_macros.hpp>
@@ -170,7 +171,20 @@ Song bandWithEffects() {
                  {utility(-1.0, 180.0), compressor(2.0, 0.0, false), saturation});
     s.track(0).setSends({.reverb = 0.6, .delay = 0.3});
     s.track(2).setSends({.reverb = 0.4});
-    s.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-4.0, 0.0), compressor(3.0, 0.0, false)});
+    // A reverb on the reverb bus, its pre-delay in note values across a
+    // tempo change (ADR-0345).
+    Effect reverb = Effect::of(EffectKind::Reverb);
+    using RevP = ghostnote::core::ReverbParameter;
+    reverb.values[RevP::kType] = 0.0; // room
+    reverb.values[RevP::kDecay] = 0.8;
+    reverb.values[RevP::kPreDelayNote] = static_cast<double>(ghostnote::core::TempoSync::Sixteenth);
+    reverb.values[RevP::kLowCut] = 150.0;
+    reverb.values[RevP::kHighCut] = 9000.0;
+    reverb.values[RevP::kWidth] = 70.0;
+    s.measureHeader(2).tempoChanges.push_back(
+        ghostnote::core::TempoChange{.tempo = ghostnote::core::Tempo(90.0)});
+    s.setEffects(ChainPlace::ofBus(Bus::Reverb),
+                 {utility(-4.0, 0.0), compressor(3.0, 0.0, false), reverb});
     s.setEffects(ChainPlace::ofBus(Bus::Delay), {utility(-6.0, 200.0, true)});
     s.setEffects(ChainPlace::ofBus(Bus::Master),
                  {utility(1.5, 120.0),
@@ -206,6 +220,19 @@ Song bandWithEffects() {
              {.measure = 3, .parameter = EqP::of(2, EqP::kBypass), .value = 1.0}});
     changed(ChainPlace::ofBus(Bus::Reverb), 0,
             {{.measure = 2, .parameter = P::kGain, .value = 0.0, .gradual = true}});
+    // The reverb's decay and space gradually, its pre-delay note and type at
+    // once.
+    changed(ChainPlace::ofBus(Bus::Reverb), 2,
+            {{.measure = 1, .parameter = RevP::kDecay, .value = 2.0, .gradual = true},
+             {.measure = 1,
+              .offset = Fraction(1, 2),
+              .parameter = RevP::kSpace,
+              .value = 90.0,
+              .gradual = true},
+             {.measure = 2,
+              .parameter = RevP::kPreDelayNote,
+              .value = static_cast<double>(ghostnote::core::TempoSync::DottedEighth)},
+             {.measure = 3, .parameter = RevP::kType, .value = 2.0}});
     changed(ChainPlace::ofBus(Bus::Master), 0,
             {{.measure = 3, .offset = Fraction(1, 8), .parameter = P::kMono, .value = 1.0}});
     // The master's compressor: a threshold falling gradually, then a limiter.

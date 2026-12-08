@@ -1436,3 +1436,48 @@ comparison with JUCE's oversampling is in ADR-0344.
   adds about 6 KiB, 4 KiB of them the buffers its frames are raised into
   (sized for 4x, so that moving it to 4x while playing allocates nothing),
   allocated when the chain is built, never on the audio thread.
+
+### The reverb
+
+**2026-12-09, the reverb (ADR-0345).** Reference machine, `release` preset:
+the "reverb benchmarks" and the player's and the render's plain rows, three
+rounds of 60 samples, the machine quiet; the median and the lowest of the
+rounds' means. Each reverb is at its defaults over a stereo sine of 220 Hz at
+-6 dBFS in 512-frame blocks at 48 kHz; on the large song, every track sends
+0.3 to the reverb bus, which holds a hall of 2.5 s. The comparisons of SIMD
+lanes with plain code, of the early taps, and of the chain's sleep are in
+ADR-0345, section 7.
+
+| Benchmark | Median | Lowest |
+|---|---|---|
+| 1 s of a room reverb | 5.35 ms | 5.35 ms |
+| 1 s of a hall reverb | 5.36 ms | 5.34 ms |
+| 1 s of a plate reverb | 5.38 ms | 5.34 ms |
+| 1 s of a hall reverb over silence once its tail has run (asleep) | 37 µs | 37 µs |
+| make a hall reverb at 48 kHz, its buffers allocated | 26 µs | 25 µs |
+| 1 s of the large song playing, all 20 tracks heard (no effects) | 11.59 ms | 11.57 ms |
+| the same, every track sent to a hall on the reverb bus | 17.51 ms | 17.32 ms |
+| render 10 s of the large song on every core (no effects) | 23.6 ms | 22.3 ms |
+| the same, every track sent to a hall on the reverb bus | 82.1 ms | 81.3 ms |
+
+- **A reverb takes about 0.5 % of a core**, 110 ns a frame of stereo, the
+  same for the three types: the path they share (the cuts, the pre-delay,
+  twenty early taps, eight diffusers, the glides) is what the time goes on,
+  the sixteen lines in SIMD lanes or Dattorro's tank beside it costing about
+  the same. Asleep it only looks for sound.
+- **On the large song**, a reverb on the bus adds about 6 ms a second of
+  playing, its own 5.4 ms and the sends. The render pays more than that
+  share: the tracks run side by side on every core, but the reverb bus runs
+  after them on one, so 10 s rendered take 58 ms more, 5.8 ms a second of
+  audio, about 120 times faster than it plays.
+- **Making one** allocates its one block of floats and designs its filters:
+  26 µs, on the control thread when a chain is built.
+- **Memory.** A reverb holds about 848 KiB in the player at 48 kHz (the
+  network's rows, 512 KiB; two pre-delay lines of 32768 frames, 256 KiB; the
+  early lines, 64 KiB; the diffusers, 16 KiB), twice that at 96 kHz, all of
+  it allocated with the chain; in the song, its sixteen values.
+- **Not done yet**: the shared path runs one frame at a time on two sides in
+  plain code; the early taps and the diffusers of both sides in two lanes,
+  or several frames of the early part at once (it reads only what was
+  written at least a frame before), could take much of it off; not measured.
+  It is left for when reverbs on every track are usual.

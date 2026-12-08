@@ -83,6 +83,10 @@ inline void storeu(float* p, F4 a) noexcept {
     const __m128 halves = _mm_add_ps(a.v, _mm_movehl_ps(a.v, a.v));
     return _mm_cvtss_f32(_mm_add_ss(halves, _mm_shuffle_ps(halves, halves, 1)));
 }
+/// Bit i set where lane i is zero (either sign).
+[[nodiscard]] inline unsigned zeros(F4 a) noexcept {
+    return static_cast<unsigned>(_mm_movemask_ps(_mm_cmpeq_ps(a.v, _mm_setzero_ps())));
+}
 
 #elif defined(GHOSTNOTE_F4_NEON)
 
@@ -132,6 +136,11 @@ inline void storeu(float* p, F4 a) noexcept {
 [[nodiscard]] inline float sum(F4 a) noexcept {
     const float32x2_t halves = vadd_f32(vget_low_f32(a.v), vget_high_f32(a.v));
     return vget_lane_f32(halves, 0) + vget_lane_f32(halves, 1);
+}
+[[nodiscard]] inline unsigned zeros(F4 a) noexcept {
+    const uint32x4_t zero = vceqq_f32(a.v, vdupq_n_f32(0.0f));
+    return (vgetq_lane_u32(zero, 0) & 1U) | (vgetq_lane_u32(zero, 1) & 2U) |
+           (vgetq_lane_u32(zero, 2) & 4U) | (vgetq_lane_u32(zero, 3) & 8U);
 }
 
 #else
@@ -187,6 +196,13 @@ inline void storeu(float* p, F4 a) noexcept {
 }
 [[nodiscard]] inline float sum(F4 a) noexcept {
     return (a.v[0] + a.v[2]) + (a.v[1] + a.v[3]);
+}
+[[nodiscard]] inline unsigned zeros(F4 a) noexcept {
+    unsigned bits = 0;
+    for (std::size_t i = 0; i < 4; ++i) {
+        bits |= a.v[i] == 0.0f ? (1U << i) : 0U;
+    }
+    return bits;
 }
 
 #endif

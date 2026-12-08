@@ -563,6 +563,73 @@ TEST_CASE("saturation benchmarks", "[benchmark][audio][player][effects][saturati
     };
 }
 
+namespace {
+
+// A reverb of `type` (ADR-0345) with `decay` seconds.
+ghostnote::core::Effect benchReverb(double type, double decay = 1.8) {
+    using P = ghostnote::core::ReverbParameter;
+    ghostnote::core::Effect effect =
+        ghostnote::core::Effect::of(ghostnote::core::EffectKind::Reverb);
+    effect.values[P::kType] = type;
+    effect.values[P::kDecay] = decay;
+    return effect;
+}
+
+} // namespace
+
+TEST_CASE("reverb benchmarks", "[benchmark][audio][player][effects][reverb]") {
+    std::vector<float> left(512);
+    std::vector<float> right(512);
+    // Its sixteen lines in SIMD lanes for a room and a hall, Dattorro's tank
+    // for the plate; each over a block that sounds throughout.
+    const auto second = [&](const char* name, double type) {
+        const std::vector<ghostnote::core::Effect> one{benchReverb(type)};
+        ghostnote::audio::EffectChain chain(one, 48000.0);
+        BENCHMARK(name) {
+            return saturatedSecond(chain, left, right);
+        };
+    };
+    second("1 s of a room reverb over a sounding stereo sine (512-frame blocks)", 0.0);
+    second("1 s of a hall reverb over a sounding stereo sine", 1.0);
+    second("1 s of a plate reverb over a sounding stereo sine", 2.0);
+    const std::vector<ghostnote::core::Effect> one{benchReverb(1.0)};
+    ghostnote::audio::EffectChain asleep(one, 48000.0);
+    BENCHMARK("1 s of a hall reverb over silence once its tail has run (asleep)") {
+        for (int b = 0; b < 94; ++b) {
+            std::ranges::fill(left, 0.0f);
+            std::ranges::fill(right, 0.0f);
+            asleep.process(left, right);
+        }
+        return left[0];
+    };
+
+    // The large song with every track sent to the reverb bus, a hall on it:
+    // against "1 s of the large song playing, all 20 tracks heard".
+    ghostnote::core::Song song = ghostnote::bench::largeSong();
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        song.track(t).setSends({.reverb = 0.3});
+    }
+    song.setEffects(ghostnote::core::ChainPlace::ofBus(ghostnote::core::Bus::Reverb),
+                    {benchReverb(1.0, 2.5)});
+    const ghostnote::audio::Sequence sequence(song);
+    const auto heard = playingPlayer(song, sequence, ghostnote::audio::builtinBank(), false);
+    BENCHMARK(
+        "1 s of the large song playing, every track sent to a hall reverb on the reverb bus") {
+        return playSecond(*heard, left, right);
+    };
+    BENCHMARK("render 10 s of the large song, a hall reverb on the reverb bus, on every core") {
+        ghostnote::audio::OfflineRenderer renderer(song, sequence, {.sampleRate = 48000.0});
+        std::vector<float> block(2 * 48000);
+        for (int s = 0; s < 10; ++s) {
+            static_cast<void>(renderer.render(block));
+        }
+        return block[0];
+    };
+    BENCHMARK("make a hall reverb at 48 kHz (its buffers allocated)") {
+        return ghostnote::audio::EffectChain(one, 48000.0).awake();
+    };
+}
+
 TEST_CASE("effect changes benchmarks", "[benchmark][audio][player][effects][changes]") {
     using ghostnote::core::EqParameter;
     std::vector<float> left(512);

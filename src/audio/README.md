@@ -193,7 +193,20 @@ Four targets with different rules:
   mixed in phase at the high rate), run inside `detail::Oversampler`
   (`src/oversampler.hpp`: polyphase half-band allpasses in SIMD lanes, 2x,
   4x or 8x in stages of two, its latency reported); a mix of 0 leaves the
-  sound bit for bit, and the offline render runs every saturation at 4x (`EffectChain::forExport()`).
+  sound bit for bit, and the offline render runs every saturation at 4x (`EffectChain::forExport()`);
+  and the reverb (ADR-0345, `src/reverb.cpp`, its design in
+  `src/reverb_design.cpp`): low and high cuts, brightness, a pre-delay, ten
+  early reflections a side and four diffusers before a late tank, sixteen
+  lines mixed by a Hadamard matrix in SIMD lanes (`src/lanes4.hpp`: SSE2,
+  NEON or plain floats) for a room or a hall, Dattorro's plate for a plate,
+  each loop's decay set per band by its absorbent filter (Jot), read between
+  samples by an allpass and slowly modulated; all its buffers one block made
+  with it; `reverbDecay()` gives the decay a reverb's filters make at a
+  frequency, for a display. A chain sleeps and wakes on the frame, inside a
+  block as across blocks, so its output does not depend on how the frames
+  are split, and an effect that `followsTempo()` is handed the seconds per
+  whole note of the song's tempo map (`Sequence::tempi()`, `perWholeAt()`)
+  at each grid block, as lane values are.
   Parameters that change during the song (ADR-0342) come from the
   sequence's lanes (`Sequence::effectLanes()`, points in seconds every time
   their measure is played), which a chain copies when it is made: it then

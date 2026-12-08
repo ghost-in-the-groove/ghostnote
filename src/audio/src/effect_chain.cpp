@@ -5,8 +5,10 @@
 #include <ghostnote/audio/effect_chain.hpp>
 
 #include "effect_processor.hpp"
+#include "lanes4.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -272,6 +274,28 @@ std::optional<std::size_t> lastSound(std::span<const float> left,
     return std::nullopt;
 }
 
+std::size_t nextSilent(std::span<const float> left, std::span<const float> right,
+                       std::size_t from) noexcept {
+    const std::size_t n = left.size();
+    const bool stereo = !right.empty();
+    std::size_t i = from;
+    for (; i + 4 <= n; i += 4) {
+        unsigned silent = f4::zeros(f4::loadu(left.data() + i));
+        if (stereo) {
+            silent &= f4::zeros(f4::loadu(right.data() + i));
+        }
+        if (silent != 0U) {
+            return i + static_cast<std::size_t>(std::countr_zero(silent));
+        }
+    }
+    for (; i < n; ++i) {
+        if (left[i] == 0.0f && (!stereo || right[i] == 0.0f)) {
+            return i;
+        }
+    }
+    return n;
+}
+
 std::optional<std::size_t> firstSound(std::span<const float> left,
                                       std::span<const float> right) noexcept {
     for (std::size_t i = 0; i < left.size(); ++i) {
@@ -461,43 +485,66 @@ void EffectChain::run(std::span<float> left, std::span<float> right) noexcept {
         asleep_ = true;
         return;
     }
+    // Frame by frame: asleep, it wakes at the first sound, from a reset
+    // state (what the frames before it would have given is silence either
+    // way); awake, it runs until its tail has followed the last sound, and
+    // falls asleep there, inside a block as across blocks, so that where it
+    // sleeps and wakes depends on the frames alone, not on the blocks.
     const std::size_t n = left.size();
-    const std::optional<std::size_t> last = detail::lastSound(left, right);
-    std::size_t begin = 0;
-    if (asleep_) {
-        if (!last) {
-            return; // silence in, silence out
+    const bool stereo = !right.empty();
+    std::size_t at = 0;
+    while (at < n) {
+        if (asleep_) {
+            const std::optional<std::size_t> first =
+                detail::firstSound(left.subspan(at), stereo ? right.subspan(at) : right);
+            if (!first) {
+                return; // silence in, silence out
+            }
+            at += *first;
+            for (const std::unique_ptr<detail::EffectProcessor>& effect : effects_) {
+                effect->reset();
+            }
+            asleep_ = false;
+            quiet_ = 0;
         }
-        // Woken by the first sound, from a reset state: what the frames
-        // before it would have given is silence either way.
-        begin = detail::firstSound(left, right).value_or(0);
-        for (const std::unique_ptr<detail::EffectProcessor>& effect : effects_) {
-            effect->reset();
+        // Over sounding frames to the next silent one, four at a time; a
+        // silent run then puts it to sleep once it is longer than the tail.
+        std::size_t end = at;
+        std::int64_t quiet = quiet_;
+        while (end < n) {
+            const std::size_t silent = detail::nextSilent(left, right, end);
+            if (silent > end) {
+                quiet = 0;
+                end = silent;
+                if (end == n) {
+                    break;
+                }
+            }
+            std::size_t sound = silent + 1;
+            while (sound < n && left[sound] == 0.0f && (!stereo || right[sound] == 0.0f)) {
+                ++sound;
+            }
+            const auto run = static_cast<std::int64_t>(sound - silent);
+            if (quiet + run > tail) {
+                const std::int64_t more = std::max<std::int64_t>(0, tail - quiet);
+                end = silent + static_cast<std::size_t>(more);
+                quiet += more;
+                break;
+            }
+            quiet += run;
+            end = sound;
         }
-        asleep_ = false;
-    }
-    // It runs until its tail's end after the last sound: the frames after
-    // that hold silence already.
-    std::size_t end = n;
-    if (last) {
-        const auto after =
-            static_cast<std::uint64_t>(*last) + 1U + static_cast<std::uint64_t>(tail);
-        end = static_cast<std::size_t>(std::min<std::uint64_t>(n, after));
-    } else {
-        end = quiet_ >= tail ? 0
-                             : static_cast<std::size_t>(std::min<std::int64_t>(
-                                   static_cast<std::int64_t>(n), tail - quiet_));
-    }
-    if (end > begin) {
-        const std::size_t count = end - begin;
-        const std::span<float> runRight = right.empty() ? right : right.subspan(begin, count);
-        for (const std::unique_ptr<detail::EffectProcessor>& effect : effects_) {
-            effect->run(left.subspan(begin, count), runRight);
+        if (end > at) {
+            const std::size_t count = end - at;
+            const std::span<float> runRight = stereo ? right.subspan(at, count) : right;
+            for (const std::unique_ptr<detail::EffectProcessor>& effect : effects_) {
+                effect->run(left.subspan(at, count), runRight);
+            }
         }
+        quiet_ = quiet;
+        asleep_ = end < n;
+        at = end;
     }
-    asleep_ = end < n;
-    quiet_ =
-        last ? static_cast<std::int64_t>(n - 1 - *last) : quiet_ + static_cast<std::int64_t>(n);
 }
 
 } // namespace ghostnote::audio

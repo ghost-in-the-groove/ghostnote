@@ -184,4 +184,10 @@ static_assert(std::atomic<std::uint32_t>::is_always_lock_free);
 [[nodiscard]] std::optional<std::size_t> firstSound(std::span<const float> left,
                                                     std::span<const float> right) noexcept;
 
+/// The index of the first frame from `from` on that is silent on both sides
+/// (`right` empty: on `left`), or `left.size()`; looked for four frames at a
+/// time.
+[[nodiscard]] std::size_t nextSilent(std::span<const float> left, std::span<const float> right,
+                                     std::size_t from) noexcept;
+
 } // namespace ghostnote::audio::detail

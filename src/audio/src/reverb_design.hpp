@@ -74,6 +74,37 @@ struct Section {
 /// The magnitude of `section` at `frequency` Hz at `rate`, in dB.
 [[nodiscard]] double sectionDb(const Section& section, double frequency, double rate) noexcept;
 
+/// The gain `samples` keep at `rate` in a decay of `seconds` (60 dB over
+/// the time).
+[[nodiscard]] double decayGain(double samples, double seconds, double rate) noexcept;
+
+/// Half of the plate's tank at `size` and `rate`: its delays' samples (times
+/// the size) and its two allpasses' (as drawn).
+struct PlateLoop {
+    double delays = 0.0;
+    double modulated = 0.0;
+    double allpass = 0.0;
+};
+[[nodiscard]] PlateLoop plateLoop(std::size_t half, double size, double rate) noexcept;
+
+/// Two second-order sections in a row: a low shelf and a high shelf.
+struct Shelves {
+    Section low{};
+    Section high{};
+};
+
+/// The magnitude of `shelves` at `frequency` Hz at `rate`, in dB.
+[[nodiscard]] double shelvesDb(const Shelves& shelves, double frequency, double rate) noexcept;
+
+/// The absorbent filter of a half of the plate's tank's two delays (each of
+/// its allpasses has its own, absorbentFilter() for its delay, inside its
+/// loop, so that the sound it holds decays as the rest). The delays are long
+/// (a third of a second), so they lose much a pass: second-order shelves
+/// (Bristow-Johnson's, a slope of 1) keep the bands apart where first-order
+/// ones would reach far into the middle.
+[[nodiscard]] Shelves plateFilter(const PlateLoop& loop, const ReverbDecays& decays,
+                                  double rate) noexcept;
+
 /// The loops a reverb decays through, in samples: each line of a network,
 /// or each half of the plate's tank; `count` of them.
 struct ReverbLoops {

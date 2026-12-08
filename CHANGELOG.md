@@ -105,6 +105,12 @@ writes songs.
   (four times when asked, and in exports) with filters that keep the folded
   harmonics far down, and a mix of 0 leaves the sound untouched. Overdriven
   and distortion guitars play through the same core, with less aliasing.
+- A reverb, so far from `ghostnote-cli` and in saved songs, for the reverb
+  bus: room, hall and plate, its space and decay in seconds, a decay of its
+  own for the lows and the highs, a pre-delay in milliseconds or in note
+  values that follows the song's tempo, brightness, distance, width, low and
+  high cuts, modulation and mix. Its tail falls as long as asked, band by
+  band, with no ringing; it sleeps once its tail has died away.
 - A metronome with count-in, an A-B loop, speeds from 25 to 200 %, and a tuner
   that listens to the microphone.
 - `ghostnote-cli render-audio` exports a song as audio: WAV of 16 or 24 bits,

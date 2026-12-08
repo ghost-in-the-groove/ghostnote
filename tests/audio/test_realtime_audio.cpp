@@ -489,7 +489,20 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
                          saturation(static_cast<double>(t % 4), 18.0, 80.0, 0.0)});
         song.track(t).setSends({.reverb = 0.5, .delay = 0.25});
     }
-    song.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-6.0, 0.0)});
+    // A reverb on the reverb bus, its pre-delay in note values (ADR-0345).
+    using RevP = ghostnote::core::ReverbParameter;
+    const auto reverb = [](double type, double decay) {
+        Effect effect = Effect::of(EffectKind::Reverb);
+        effect.values[RevP::kType] = type;
+        effect.values[RevP::kDecay] = decay;
+        effect.values[RevP::kPreDelayNote] =
+            static_cast<double>(ghostnote::core::TempoSync::EighthTriplet);
+        return effect;
+    };
+    Effect hall = reverb(1.0, 2.5);
+    hall.changes.push_back(
+        {.measure = 1, .parameter = RevP::kDecay, .value = 1.0, .gradual = true});
+    song.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-6.0, 0.0), hall});
     song.setEffects(ChainPlace::ofBus(Bus::Delay), {utility(-9.0, 200.0)});
     Effect master = utility(-2.0, 110.0);
     // Their values change during the song too (ADR-0342), on every grid block
@@ -536,6 +549,11 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
     second[4].values[SatP::kMix] = 0.0;
     changed.setEffects(ChainPlace::ofTrack(1), second);
     changed.track(1).setSends({.reverb = 1.0});
+    // The reverb bus's turned to a plate while playing: another tank, from
+    // silence.
+    Effect plate = reverb(2.0, 4.0);
+    plate.changes = hall.changes;
+    changed.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-6.0, 0.0), plate});
     REQUIRE(player.updateEffects(changed));
     peak = std::max(peak, renderBlocksRealtime(player, left, right, 24000, 512));
     REQUIRE(player.updateEffects(song));

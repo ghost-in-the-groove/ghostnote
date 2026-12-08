@@ -1514,12 +1514,14 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [ ] Then: up to three bands, their crossovers dragged on the spectrum, each
         band soloed or muted
 - [ ] The reverb, on the reverb bus
-  - [ ] A feedback delay network of 8 to 16 lines, diffusion before it, slow
+  - [x] A feedback delay network of 8 to 16 lines, diffusion before it, slow
         random modulation against metallic ringing, a decay set per frequency
         (Jot), early and late reflections; room, hall and plate (Dattorro)
-  - [ ] Space, decay in seconds, pre-delay in ms or in note values, brightness,
-        distance, width, a low and a high cut; the decay drawn per frequency
-  - [ ] Checked on clean picked notes, where ringing shows first
+        (ADR-0345; from `ghostnote-cli` until the chain's interface)
+  - [x] Space, decay in seconds, pre-delay in ms or in note values, brightness,
+        distance, width, a low and a high cut (ADR-0345)
+  - [ ] The decay drawn per frequency (`reverbDecay()` gives it, ADR-0345)
+  - [x] Checked on clean picked notes, where ringing shows first (ADR-0345)
 - [ ] The delay, on the delay bus: its time in note values (straight, dotted,
       triplet) from the song's tempo map, or in ms; feedback; mono, stereo and
       ping-pong; a high-pass and a low-pass in the repeats; a clean or a warm

@@ -373,3 +373,47 @@ TEST_CASE("native effects: a saturation survives a round trip, choices by name",
     CHECK(read->warnings[0] ==
           "a choice this Ghostnote does not know left at its default: saturation oversampling 16x");
 }
+
+TEST_CASE("native effects: a reverb survives a round trip, choices and note values by name",
+          "[io][native][effects][reverb]") {
+    using core::ReverbParameter;
+    core::Song song = oneTrack();
+    Effect reverb = Effect::of(EffectKind::Reverb);
+    reverb.values[ReverbParameter::kType] = 2.0; // plate
+    reverb.values[ReverbParameter::kDecay] = 3.5;
+    reverb.values[ReverbParameter::kPreDelayNote] =
+        static_cast<double>(core::TempoSync::DottedEighth);
+    reverb.values[ReverbParameter::kWidth] = 60.0;
+    reverb.values[ReverbParameter::kLowDecay] = 150.0;
+    reverb.changes = {{.measure = 0,
+                       .parameter = ReverbParameter::kPreDelayNote,
+                       .value = static_cast<double>(core::TempoSync::QuarterTriplet)},
+                      {.measure = 0,
+                       .offset = core::Fraction(1, 2),
+                       .parameter = ReverbParameter::kDecay,
+                       .value = 1.25,
+                       .gradual = true}};
+    song.setEffects(ChainPlace::ofBus(Bus::Reverb), {reverb});
+
+    const std::string json = songToJson(song);
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == song);
+    CHECK(
+        json.find(
+            R"("reverb":[{"kind":"reverb","type":"plate","decay":3.5,"pre-delay-note":"1/8.","width":60,"low-decay":150,)") !=
+        std::string::npos);
+    CHECK(json.find(R"("parameter":"pre-delay-note","value":"1/4t")") != std::string::npos);
+
+    // A note value this Ghostnote does not know is left off, and said.
+    const auto read = readSongJson(withEffects(
+        "", R"("buses":{"reverb":[{"kind":"reverb","pre-delay-note":"1/3","decay":2}]},)"));
+    REQUIRE(read.has_value());
+    const std::vector<Effect>& chain = read->song.effects(ChainPlace::ofBus(Bus::Reverb));
+    REQUIRE(chain.size() == 1);
+    CHECK(chain[0].values[ReverbParameter::kPreDelayNote] == 0.0);
+    CHECK(chain[0].values[ReverbParameter::kDecay] == 2.0);
+    REQUIRE(read->warnings.size() == 1);
+    CHECK(read->warnings[0] ==
+          "a choice this Ghostnote does not know left at its default: reverb pre-delay-note 1/3");
+}

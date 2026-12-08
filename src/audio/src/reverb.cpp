@@ -66,13 +66,13 @@ constexpr std::array<Shape, 3> kShapes{{
     {.early = 72.0,
      .lateStart = 14.0,
      .diffusion = {0.75f, 0.75f, 0.625f, 0.625f},
-     .earlyLevel = 0.4f,
-     .lateLevel = 0.42f},
+     .earlyLevel = 0.6f,
+     .lateLevel = 0.635f},
     {.early = 6.0,
      .lateStart = 0.0,
      .diffusion = {0.75f, 0.75f, 0.625f, 0.625f},
-     .earlyLevel = 0.3f,
-     .lateLevel = 0.6f},
+     .earlyLevel = 0.38f,
+     .lateLevel = 0.755f},
 }};
 constexpr double kLongestEarly = 72.0 + 14.0;
 
@@ -201,6 +201,8 @@ struct Glide {
         left = kGlideFrames;
     }
 
+    [[nodiscard]] bool gliding() const noexcept { return left > 0; }
+
     float next() noexcept {
         if (left > 0) {
             if (--left == 0) {
@@ -237,6 +239,31 @@ struct Line {
     }
 };
 
+// A second-order section in float, transposed direct form II.
+struct Biquad {
+    float b0 = 1.0f;
+    float b1 = 0.0f;
+    float b2 = 0.0f;
+    float a1 = 0.0f;
+    float a2 = 0.0f;
+    float s1 = 0.0f;
+    float s2 = 0.0f;
+
+    void take(const Section& s) noexcept {
+        b0 = static_cast<float>(s.b0);
+        b1 = static_cast<float>(s.b1);
+        b2 = static_cast<float>(s.b2);
+        a1 = static_cast<float>(s.a1);
+        a2 = static_cast<float>(s.a2);
+    }
+    [[nodiscard]] float run(float x) noexcept {
+        const float y = (b0 * x) + s1;
+        s1 = flush((b1 * x) - (a1 * y) + s2);
+        s2 = flush((b2 * x) - (a2 * y));
+        return y;
+    }
+};
+
 // A read between samples inside a loop, by a first-order allpass (Laakso et
 // al., 1996): a straight line would damp the highs on every pass and shorten
 // their decay; this keeps every frequency's level. Its delay is a whole
@@ -262,10 +289,19 @@ struct Between {
     line.write(v);
     return delayed + (g * v);
 }
-// The same at a delay between samples, at least 2, read through `between`.
-[[nodiscard]] inline float allpass(Line& line, Between& between, float delay, float g,
+// An allpass of the plate's tank, whose own loop keeps what `keep` lets
+// through, at a delay between samples (at least 2) read through `between`;
+// or a whole one.
+[[nodiscard]] inline float allpass(Line& line, Between& between, float delay, float g, Biquad& keep,
                                    float x) noexcept {
-    const float delayed = between.read(line, delay - 1.0f);
+    const float delayed = keep.run(between.read(line, delay - 1.0f));
+    const float v = flush(x - (g * delayed));
+    line.write(v);
+    return delayed + (g * v);
+}
+[[nodiscard]] inline float allpass(Line& line, std::uint32_t delay, float g, Biquad& keep,
+                                   float x) noexcept {
+    const float delayed = keep.run(line.tap(delay - 1U));
     const float v = flush(x - (g * delayed));
     line.write(v);
     return delayed + (g * v);
@@ -307,31 +343,6 @@ struct CutState {
         ic1 = flush((2.0f * v1) - ic1);
         ic2 = flush((2.0f * v2) - ic2);
         return x - (std::numbers::sqrt2_v<float> * v1) - v2;
-    }
-};
-
-// A second-order section in float, transposed direct form II.
-struct Biquad {
-    float b0 = 1.0f;
-    float b1 = 0.0f;
-    float b2 = 0.0f;
-    float a1 = 0.0f;
-    float a2 = 0.0f;
-    float s1 = 0.0f;
-    float s2 = 0.0f;
-
-    void take(const Section& s) noexcept {
-        b0 = static_cast<float>(s.b0);
-        b1 = static_cast<float>(s.b1);
-        b2 = static_cast<float>(s.b2);
-        a1 = static_cast<float>(s.a1);
-        a2 = static_cast<float>(s.a2);
-    }
-    [[nodiscard]] float run(float x) noexcept {
-        const float y = (b0 * x) + s1;
-        s1 = flush((b1 * x) - (a1 * y) + s2);
-        s2 = flush((b2 * x) - (a2 * y));
-        return y;
     }
 };
 
@@ -385,7 +396,14 @@ protected:
         const ReverbLoops loops = reverbLoops(type, size, rate_);
         if (type == ReverbType::Plate) {
             for (std::size_t h = 0; h < 2; ++h) {
-                absorb_[h].take(absorbentFilter(loops.samples[h], decays, rate_, 1.0));
+                const PlateLoop loop = plateLoop(h, size, rate_);
+                const Shelves shelves = plateFilter(loop, decays, rate_);
+                absorb_[2 * h].take(shelves.low);
+                absorb_[(2 * h) + 1].take(shelves.high);
+                // Each allpass in the tank loses what its delay does, inside
+                // its own loop.
+                keep_[2 * h].take(absorbentFilter(loop.modulated, decays, rate_, 1.0));
+                keep_[(2 * h) + 1].take(absorbentFilter(loop.allpass, decays, rate_, 1.0));
             }
         } else {
             // The Hadamard matrix's 1/4 folded in.
@@ -419,15 +437,15 @@ protected:
         }
         // Near, the early reflections stand out; far, the tail.
         const double distance = values[RevP::kDistance] / 100.0;
-        early_.retune(shape.earlyLevel * (1.0 - (0.7 * distance)), snap);
-        late_.retune(shape.lateLevel * (0.75 + (0.25 * distance)), snap);
+        early_.retune(static_cast<double>(shape.earlyLevel) * (1.0 - (0.7 * distance)), snap);
+        late_.retune(static_cast<double>(shape.lateLevel) * (0.75 + (0.25 * distance)), snap);
         width_.retune(values[RevP::kWidth] / 100.0, snap);
         mix_.retune(values[RevP::kMix] / 100.0, snap);
         depth_.retune(values[RevP::kModulation] / 100.0 * kMostDepth * rate_, snap);
         // The tail: the pre-delay, the early part, the diffusers, the
         // longest loop and the slowest band falling kTailDb.
         const double longest = std::max({decays.low, decays.mid, decays.high});
-        const double most = std::max<double>(size_.now, size_.to);
+        const double most = std::max(static_cast<double>(size_.now), static_cast<double>(size_.to));
         const double loop =
             *std::max_element(loops.samples.begin(),
                               loops.samples.begin() + static_cast<std::ptrdiff_t>(loops.count)) *
@@ -557,6 +575,10 @@ private:
             b.s1 = 0.0f;
             b.s2 = 0.0f;
         }
+        for (Biquad& b : keep_) {
+            b.s1 = 0.0f;
+            b.s2 = 0.0f;
+        }
         cuts_ = {};
         brightState_ = {};
         random_ = {};
@@ -631,6 +653,49 @@ private:
         }
         outLeft = sides[0];
         outRight = sides[1];
+    }
+
+    // The same with the taps settle() worked out, while the size stands.
+    void reflections(float early, float& outLeft, float& outRight) const noexcept {
+        std::array<float, 2> sides{};
+        for (std::size_t side = 0; side < 2; ++side) {
+            const std::array<Reflection, kReflections>& taps =
+                side == 0 ? kLeftReflections : kRightReflections;
+            float sum = 0.0f;
+            for (std::size_t r = 0; r < kReflections; ++r) {
+                const Line& line = earlyLine_[taps[r].other ? 1 - side : side];
+                sum += taps[r].gain * line.tap(reflectionTap_[side][r]);
+            }
+            sides[side] = sum * early;
+        }
+        outLeft = sides[0];
+        outRight = sides[1];
+    }
+
+    // While the size stands, the taps it puts at whole samples: worked out
+    // once for a run of frames instead of read between samples each frame.
+    // A run never crosses a grid block a size glides over, so where it
+    // stands does not depend on how the frames are split.
+    void settle(float lateStart) noexcept {
+        const float size = size_.now;
+        const float span = earlySpan_ * size;
+        for (std::size_t side = 0; side < 2; ++side) {
+            for (std::size_t r = 0; r < kReflections; ++r) {
+                reflectionTap_[side][r] =
+                    static_cast<std::uint32_t>(std::lround(reflectionAt_[side][r] * span));
+            }
+        }
+        lateTap_ = static_cast<std::uint32_t>(std::lround(lateStart * size));
+        const auto scale = static_cast<float>(rate_ / kPlateRate);
+        for (std::size_t side = 0; side < 2; ++side) {
+            const std::array<PlateTap, 7>& taps = side == 0 ? kPlateLeft : kPlateRight;
+            for (std::size_t t = 0; t < taps.size(); ++t) {
+                const bool delay =
+                    taps[t].line != PlateLine::AllpassA && taps[t].line != PlateLine::AllpassB;
+                plateTap_[side][t] = static_cast<std::uint32_t>(
+                    std::lround(taps[t].at * scale * (delay ? size : 1.0f)));
+            }
+        }
     }
 
     // The modulation's smooth step this frame, a new segment drawn at its
@@ -713,6 +778,10 @@ private:
         const F4 zero = f4::all(0.0f);
         const F4 two = f4::all(2.0f);
         const bool stereo = !right.empty();
+        const bool steady = !size_.gliding();
+        if (steady) {
+            settle(lateStart);
+        }
         for (std::size_t i = 0; i < left.size(); ++i) {
             const float dryLeft = left[i];
             const float dryRight = stereo ? right[i] : dryLeft;
@@ -720,10 +789,15 @@ private:
             const float size = size_.next();
             float earlyLeft = 0.0f;
             float earlyRight = 0.0f;
-            reflections(size, early_.next(), earlyLeft, earlyRight);
             // The tail's input, diffused.
-            std::array<float, 2> late{earlyLine_[0].tap(lateStart * size),
-                                      earlyLine_[1].tap(lateStart * size)};
+            std::array<float, 2> late{};
+            if (steady) {
+                reflections(early_.next(), earlyLeft, earlyRight);
+                late = {earlyLine_[0].tap(lateTap_), earlyLine_[1].tap(lateTap_)};
+            } else {
+                reflections(size, early_.next(), earlyLeft, earlyRight);
+                late = {earlyLine_[0].tap(lateStart * size), earlyLine_[1].tap(lateStart * size)};
+            }
             for (std::size_t side = 0; side < 2; ++side) {
                 for (std::size_t d = 0; d < 4; ++d) {
                     const std::size_t at = (4 * side) + d;
@@ -803,6 +877,10 @@ private:
         earlySpan_ = static_cast<float>(shape.early * rate_ / 1000.0);
         const bool stereo = !right.empty();
         const auto scale = static_cast<float>(rate_ / kPlateRate);
+        const bool steady = !size_.gliding();
+        if (steady) {
+            settle(0.0f);
+        }
         for (std::size_t i = 0; i < left.size(); ++i) {
             const float dryLeft = left[i];
             const float dryRight = stereo ? right[i] : dryLeft;
@@ -810,7 +888,11 @@ private:
             const float size = size_.next();
             float earlyLeft = 0.0f;
             float earlyRight = 0.0f;
-            reflections(size, early_.next(), earlyLeft, earlyRight);
+            if (steady) {
+                reflections(early_.next(), earlyLeft, earlyRight);
+            } else {
+                reflections(size, early_.next(), earlyLeft, earlyRight);
+            }
             // Mono into the tank, diffused.
             float x = 0.5f * (earlyLine_[0].tap(0U) + earlyLine_[1].tap(0U));
             for (std::size_t d = 0; d < 4; ++d) {
@@ -826,17 +908,24 @@ private:
                 const std::size_t at = 4 * h;
                 const float moved = depth * (from_[h] + ((to_[h] - from_[h]) * step));
                 float y = allpass(plate_[at], between_[3 * h], plateLength_[at] + moved,
-                                  kPlateModulated, x + ends[h]);
+                                  kPlateModulated, keep_[2 * h], x + ends[h]);
                 plate_[at + 1].write(flush(y));
-                y = absorb_[h].run(
-                    between_[(3 * h) + 1].read(plate_[at + 1], plateLength_[at + 1] * size));
+                y = absorb_[(2 * h) + 1].run(absorb_[2 * h].run(
+                    between_[(3 * h) + 1].read(plate_[at + 1], plateLength_[at + 1] * size)));
                 y = allpass(plate_[at + 2],
                             static_cast<std::uint32_t>(std::lround(plateLength_[at + 2])),
-                            kPlateSecond, y);
+                            kPlateSecond, keep_[(2 * h) + 1], y);
                 plate_[at + 3].write(flush(y));
             }
             std::array<float, 2> wet{};
-            for (std::size_t side = 0; side < 2; ++side) {
+            for (std::size_t side = 0; side < 2 && steady; ++side) {
+                const std::array<PlateTap, 7>& taps = side == 0 ? kPlateLeft : kPlateRight;
+                for (std::size_t t = 0; t < taps.size(); ++t) {
+                    wet[side] +=
+                        taps[t].sign * plate_[plateIndex(taps[t].line)].tap(plateTap_[side][t]);
+                }
+            }
+            for (std::size_t side = 0; side < 2 && !steady; ++side) {
                 for (const PlateTap& tap : side == 0 ? kPlateLeft : kPlateRight) {
                     const bool delay =
                         tap.line != PlateLine::AllpassA && tap.line != PlateLine::AllpassB;
@@ -911,7 +1000,10 @@ private:
     int segmentLeft_ = 0;
     Random random_{};
     // The plate's.
-    std::array<Biquad, 2> absorb_{};
+    std::array<Biquad, 4> absorb_{}; // each half's low and high shelf
+    // What each of the tank's allpasses keeps a pass, inside its loop: each
+    // half's two.
+    std::array<Biquad, 4> keep_{};
     // Its reads between samples in the tank: each half's modulated allpass,
     // first delay and end.
     std::array<Between, 6> between_{};
@@ -928,6 +1020,10 @@ private:
     std::array<std::uint32_t, 8> diffuserDelay_{};
     std::array<std::array<float, kReflections>, 2> reflectionAt_{};
     float earlySpan_ = 0.0f;
+    // Where the taps stand while the size does (settle()).
+    std::array<std::array<std::uint32_t, kReflections>, 2> reflectionTap_{};
+    std::uint32_t lateTap_ = 0;
+    std::array<std::array<std::uint32_t, 7>, 2> plateTap_{};
     std::array<CutState, 4> cuts_{};
     std::array<float, 2> brightState_{};
 };

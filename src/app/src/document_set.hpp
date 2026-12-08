@@ -9,6 +9,7 @@
 #include <QByteArray>
 #include <QHash>
 #include <QList>
+#include <QPointer>
 #include <QString>
 #include <QUrl>
 #include <QVariant>
@@ -108,6 +109,24 @@ public:
     /// it was (the one before, for the last), and closing the only song leaves
     /// an empty one in its place.
     Q_INVOKABLE void close(int index);
+    /// Asks to close song `index`, prompting when modified or waiting when a
+    /// save is in flight.
+    Q_INVOKABLE void requestClose(int index);
+    /// Asks to close every unsaved song in turn before quitting, emitting
+    /// readyToQuit() once none remain unsaved or saving.
+    Q_INVOKABLE void requestCloseAll();
+    /// Saves the document currently prompted by promptUnsaved(), or emits
+    /// savePathRequested() if it has no file yet.
+    Q_INVOKABLE void saveClosing();
+    /// Discards unsaved changes on the document currently prompted and closes it.
+    Q_INVOKABLE void discardClosing();
+    /// Cancels the active unsaved-changes prompt without closing.
+    Q_INVOKABLE void cancelClosing();
+    /// Saves `document` to `file`, closing it afterwards when `document` was
+    /// awaiting a path for a pending close or quit.
+    Q_INVOKABLE void saveTo(ghostnote::app::ScoreDocument* document, const QUrl& file);
+    /// Cancels a pending save-as request for `document`.
+    Q_INVOKABLE void cancelSavePath(ghostnote::app::ScoreDocument* document);
     /// Shows the next song, after the last the first; and the previous one.
     Q_INVOKABLE void showNext();
     Q_INVOKABLE void showPrevious();
@@ -126,6 +145,14 @@ signals:
     void unsavedChanged();
     void recoveryFolderChanged();
     void recoveryFinished(const QString& file, bool recovered);
+    /// Requests the UI to ask the user whether to save, discard, or cancel
+    /// closing `document`.
+    void promptUnsaved(ghostnote::app::ScoreDocument* document);
+    /// Requests the UI to choose a save destination for `document` before
+    /// closing it.
+    void savePathRequested(ghostnote::app::ScoreDocument* document);
+    /// Emitted by requestCloseAll() once every document is saved or closed.
+    void readyToQuit();
     /// Something a song could not do, with the reason to show: a file that
     /// did not open ("missing.gp: The file could not be read."), its song
     /// closed again, or a score that could not be laid out.
@@ -138,6 +165,8 @@ private:
         ScoreDocument* document = nullptr; // a child of this set
         QUrl opening;
         bool pasting = false;
+        bool closeAfterSave = false;
+        bool quitAfterClose = false;
     };
 
     /// A new empty song, its signals followed, at the end of the tabs.
@@ -150,6 +179,10 @@ private:
     void rowChanged(const ScoreDocument* document, const QList<int>& roles);
     /// A song's status changed: a file opened, or failed to.
     void statusChanged(ScoreDocument* document);
+    /// Continues or prompts closing `entry`; emits promptUnsaved() if modified.
+    void proceedClose(Entry& entry, bool quitAfter);
+    /// Handles save completion for a document with a deferred close.
+    void onSaveFinished(ScoreDocument* document, bool saved);
     /// Tells unsavedChanged() when unsaved() is no longer what it was.
     void updateUnsaved();
 
@@ -158,6 +191,10 @@ private:
     QString recoveryFolder_;
     std::shared_ptr<RecoveryStore> recoveryListing_;
     std::shared_ptr<core::Clipboard> clipboard_ = std::make_shared<core::Clipboard>();
+    QPointer<ScoreDocument> prompting_;
+    bool promptingQuit_ = false;
+    QPointer<ScoreDocument> awaitingPath_;
+    bool awaitingPathQuit_ = false;
     bool unsaved_ = false;  ///< unsaved() as last told
     bool relaying_ = false; ///< telling the songs that the clipboard changed
 };

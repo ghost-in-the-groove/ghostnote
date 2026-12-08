@@ -1143,7 +1143,7 @@ limits.
             (candidate 32, ADR-0299)
       - [x] Deferred tab-close and quit coordination moved out of `Main.qml`
             JavaScript into `DocumentSet`, with Catch2 tests for concurrent
-            saves and edit-during-save re-prompting (candidate 33, ADR-0298)
+            saves and edit-during-save re-prompting (candidate 33, ADR-0305)
       - [ ] Cache `MicrophoneInput::deviceDescription()` in `InputCallback`
             (as `SystemAudio` does, ADR-0122) and add
             `backend_juce/src/microphone_input.cpp` to

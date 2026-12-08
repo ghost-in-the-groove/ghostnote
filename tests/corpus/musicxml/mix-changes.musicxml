@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Self-made test file, CC0 1.0. A guitar and a drum kit whose volume, pan and
+     program change as they play (ADR-0191, ADR-0208): a sound at the very start,
+     changes at a beat, two at one place, ones that repeat the value in force, one
+     in a direction with an offset, and programs on the kit. -->
+<score-partwise version="4.0">
+  <work><work-title>Corpus Mix Changes</work-title></work>
+  <part-list>
+    <score-part id="P1">
+      <part-name>Guitar</part-name>
+      <score-instrument id="P1-I1"><instrument-name>Guitar</instrument-name></score-instrument>
+      <midi-instrument id="P1-I1"><midi-channel>1</midi-channel><midi-program>28</midi-program><volume>80</volume><pan>0</pan></midi-instrument>
+    </score-part>
+    <score-part id="P2">
+      <part-name>Drumset</part-name>
+      <score-instrument id="P2-I36"><instrument-name>Bass Drum 1</instrument-name></score-instrument>
+      <midi-instrument id="P2-I36"><midi-channel>10</midi-channel><midi-program>1</midi-program><midi-unpitched>37</midi-unpitched></midi-instrument>
+    </score-part>
+  </part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>1</divisions>
+        <key><fifths>0</fifths></key>
+        <time><beats>4</beats><beat-type>4</beat-type></time>
+        <clef><sign>G</sign><line>2</line></clef>
+      </attributes>
+      <sound><midi-instrument id="P1-I1"><volume>90</volume></midi-instrument></sound>
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>
+      <sound><midi-instrument id="P1-I1"><volume>60</volume></midi-instrument></sound>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>
+    </measure>
+    <measure number="2">
+      <sound><midi-instrument id="P1-I1"><volume>40</volume></midi-instrument></sound>
+      <sound><midi-instrument id="P1-I1"><volume>60</volume></midi-instrument></sound>
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>
+      <sound><midi-instrument id="P1-I1"><pan>-45</pan></midi-instrument></sound>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>
+    </measure>
+    <measure number="3">
+      <sound><midi-instrument id="P1-I1"><midi-program>30</midi-program></midi-instrument></sound>
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>
+      <sound><midi-instrument id="P1-I1"><midi-program>30</midi-program></midi-instrument></sound>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>
+    </measure>
+    <measure number="4">
+      <direction placement="below">
+        <direction-type><words>softer</words></direction-type>
+        <offset>1</offset>
+        <sound><midi-instrument id="P1-I1"><volume>50</volume></midi-instrument></sound>
+      </direction>
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>
+    </measure>
+  </part>
+  <part id="P2">
+    <measure number="1">
+      <attributes>
+        <divisions>1</divisions>
+        <key><fifths>0</fifths></key>
+        <time><beats>4</beats><beat-type>4</beat-type></time>
+        <clef><sign>percussion</sign></clef>
+      </attributes>
+      <sound><midi-instrument id="P2-I36"><midi-program>5</midi-program></midi-instrument></sound>
+      <note><unpitched><display-step>F</display-step><display-octave>4</display-octave></unpitched><duration>2</duration><instrument id="P2-I36"/><voice>1</voice><type>half</type></note>
+      <note><unpitched><display-step>F</display-step><display-octave>4</display-octave></unpitched><duration>2</duration><instrument id="P2-I36"/><voice>1</voice><type>half</type></note>
+    </measure>
+    <measure number="2">
+      <sound><midi-instrument id="P2-I36"><midi-program>26</midi-program></midi-instrument></sound>
+      <note><unpitched><display-step>F</display-step><display-octave>4</display-octave></unpitched><duration>2</duration><instrument id="P2-I36"/><voice>1</voice><type>half</type></note>
+      <note><unpitched><display-step>F</display-step><display-octave>4</display-octave></unpitched><duration>2</duration><instrument id="P2-I36"/><voice>1</voice><type>half</type></note>
+    </measure>
+    <measure number="3">
+      <sound><midi-instrument id="P2-I36"><midi-program>1</midi-program></midi-instrument></sound>
+      <note><unpitched><display-step>F</display-step><display-octave>4</display-octave></unpitched><duration>2</duration><instrument id="P2-I36"/><voice>1</voice><type>half</type></note>
+      <note><unpitched><display-step>F</display-step><display-octave>4</display-octave></unpitched><duration>2</duration><instrument id="P2-I36"/><voice>1</voice><type>half</type></note>
+    </measure>
+    <measure number="4">
+      <note><unpitched><display-step>F</display-step><display-octave>4</display-octave></unpitched><duration>2</duration><instrument id="P2-I36"/><voice>1</voice><type>half</type></note>
+      <note><unpitched><display-step>F</display-step><display-octave>4</display-octave></unpitched><duration>2</duration><instrument id="P2-I36"/><voice>1</voice><type>half</type></note>
+    </measure>
+  </part>
+</score-partwise>

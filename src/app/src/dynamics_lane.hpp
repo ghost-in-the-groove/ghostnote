@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Pure C++ velocity-to-dynamic math, geometry, and hit-testing for the lower
+// panel's dynamics lane, apart from Qt Quick so they are tested without a
+// window.
+#pragma once
+
+#include <ghostnote/core/effects.hpp>
+#include <ghostnote/core/entry.hpp>
+#include <ghostnote/core/song.hpp>
+
+#include "lower_panel.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <utility>
+#include <vector>
+
+namespace ghostnote::audio {
+class Sequence;
+} // namespace ghostnote::audio
+
+namespace ghostnote::app {
+
+/// Height in pixels of the top notation strip for dynamic marks and hairpin
+/// wedges above the velocity stalks.
+inline constexpr double kDynamicsMarkBand = 18.0;
+
+/// One played note rendered as a velocity stalk in the dynamics lane.
+struct VelocityStalk {
+    float x = 0.0f;
+    int velocity = 80;
+    std::uint32_t track = 0;
+    std::uint32_t staff = 0;
+    std::uint32_t voice = 0;
+    std::uint32_t measure = 0;
+    std::uint32_t beat = 0;
+    std::int8_t string = 0;
+    core::Dynamic dynamic = core::Dynamic::MF;
+    core::Accent accent = core::Accent::None;
+    bool ghostNote = false;
+    bool atCaret = false;
+    bool selected = false;
+    friend bool operator==(const VelocityStalk&, const VelocityStalk&) = default;
+};
+
+/// A written dynamic transition mark shown in the dynamics lane's top strip.
+struct DynamicMark {
+    float x = 0.0f;
+    core::Dynamic dynamic = core::Dynamic::MF;
+    std::uint32_t staff = 0;
+    std::uint32_t voice = 0;
+    std::uint32_t measure = 0;
+    std::uint32_t beat = 0;
+    friend bool operator==(const DynamicMark&, const DynamicMark&) = default;
+};
+
+/// A contiguous crescendo or diminuendo hairpin wedge in the top strip.
+struct HairpinWedge {
+    float x0 = 0.0f;
+    float x1 = 0.0f;
+    core::Hairpin kind = core::Hairpin::None;
+    std::uint32_t staff = 0;
+    std::uint32_t voice = 0;
+    std::uint32_t firstMeasure = 0;
+    std::uint32_t firstBeat = 0;
+    std::uint32_t lastMeasure = 0;
+    std::uint32_t lastBeat = 0;
+    friend bool operator==(const HairpinWedge&, const HairpinWedge&) = default;
+};
+
+/// Visible velocity stalks, dynamic marks, and hairpin wedges for one lane.
+struct DynamicsLaneGeometry {
+    std::vector<VelocityStalk> stalks{};
+    std::vector<DynamicMark> marks{};
+    std::vector<HairpinWedge> hairpins{};
+    friend bool operator==(const DynamicsLaneGeometry&, const DynamicsLaneGeometry&) = default;
+};
+
+/// Snaps `velocity` (clamped 1..127) to the nearest `core::Dynamic` using the
+/// exact midpoints of {16, 32, 48, 64, 80, 96, 112, 127}.
+[[nodiscard]] core::Dynamic nearestDynamic(int velocity) noexcept;
+
+/// Y coordinate in pixels inside `[top, bottom]` for MIDI velocity `1..127`
+/// (`127` at `top`, `1` at `bottom`).
+[[nodiscard]] double dynamicsVelocityY(int velocity, double top, double bottom) noexcept;
+
+/// MIDI velocity clamped to `1..127` at Y coordinate `y` inside `[top, bottom]`,
+/// the inverse of dynamicsVelocityY().
+[[nodiscard]] int dynamicsVelocityAtY(double y, double top, double bottom) noexcept;
+
+/// Computes the visible velocity stalks, written dynamic marks, and hairpin
+/// wedges for `caretTrack` in `window` of `sequence` (built from `song`) in
+/// O(log N + visible), resolving measure repeats via core::repeatSource().
+[[nodiscard]] DynamicsLaneGeometry
+dynamicsLaneGeometry(const audio::Sequence& sequence, const core::Song& song,
+                     std::size_t caretTrack, const core::Caret& caret,
+                     std::optional<std::pair<std::size_t, std::size_t>> selection,
+                     const TimeWindow& window);
+
+/// Index in `stalks` of the closest velocity stalk hit near `(x, y)` (head dot
+/// within `radius`, or vertical stem between head and `bottom` within `radius`),
+/// or std::nullopt when none is close enough.
+[[nodiscard]] std::optional<std::size_t> hitVelocityStalk(std::span<const VelocityStalk> stalks,
+                                                          double x, double y, double top,
+                                                          double bottom,
+                                                          double radius = 8.0) noexcept;
+
+/// Index in `wedges` of the hairpin wedge under `(x, y)` inside `[0, markBand]`,
+/// or std::nullopt when none matches.
+[[nodiscard]] std::optional<std::size_t>
+hitHairpinWedge(std::span<const HairpinWedge> wedges, double x, double y, double markBand) noexcept;
+
+} // namespace ghostnote::app

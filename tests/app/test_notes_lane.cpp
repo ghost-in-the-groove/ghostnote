@@ -1,0 +1,1401 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Pure row model, geometry, hit-testing, ScoreDocument sync, and painted
+// item tests for the piano roll notes lane.
+#include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/core/duration.hpp>
+#include <ghostnote/core/effects.hpp>
+#include <ghostnote/core/entry.hpp>
+#include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/piano_roll.hpp>
+#include <ghostnote/core/pitch.hpp>
+#include <ghostnote/core/signature.hpp>
+#include <ghostnote/core/song.hpp>
+#include <ghostnote/core/tuning.hpp>
+
+#include "lower_panel.hpp"
+#include "notes_lane.hpp"
+#include "notes_lane_item.hpp"
+#include "score_document.hpp"
+#include "songs_to_edit.hpp"
+#include <QColor>
+#include <QCoreApplication>
+#include <QCursor>
+#include <QEvent>
+#include <QHoverEvent>
+#include <QImage>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPointF>
+#include <QQuickWindow>
+#include <QSizeF>
+#include <QString>
+#include <QVariantList>
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cstddef>
+#include <optional>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using Catch::Approx;
+using ghostnote::app::CaretEditor;
+using ghostnote::app::hitNoteBar;
+using ghostnote::app::hitNoteBarZone;
+using ghostnote::app::LegatoJoin;
+using ghostnote::app::maxNoteDuration;
+using ghostnote::app::NoteBar;
+using ghostnote::app::NoteBarHitZone;
+using ghostnote::app::notesLaneCellAt;
+using ghostnote::app::NotesLaneDrag;
+using ghostnote::app::NotesLaneDragKind;
+using ghostnote::app::NotesLaneGeometry;
+using ghostnote::app::notesLaneGeometry;
+using ghostnote::app::notesLaneInitialScrollY;
+using ghostnote::app::notesLaneNavigate;
+using ghostnote::app::notesLaneOrderedNotes;
+using ghostnote::app::notesLaneRows;
+using ghostnote::app::NotesLaneView;
+using ghostnote::app::PitchHeaderView;
+using ghostnote::app::PitchRow;
+using ghostnote::app::ScoreDocument;
+using ghostnote::app::TimeAxis;
+using ghostnote::app::TimeWindow;
+using ghostnote::app::testing::SongToEdit;
+using ghostnote::audio::Sequence;
+using ghostnote::core::Beat;
+using ghostnote::core::BendCurve;
+using ghostnote::core::BendForm;
+using ghostnote::core::BendPoint;
+using ghostnote::core::Caret;
+using ghostnote::core::Clef;
+using ghostnote::core::Duration;
+using ghostnote::core::Harmonic;
+using ghostnote::core::HarmonicKind;
+using ghostnote::core::Instrument;
+using ghostnote::core::InstrumentKind;
+using ghostnote::core::KeyMode;
+using ghostnote::core::KeySignature;
+using ghostnote::core::Note;
+using ghostnote::core::NoteEffect;
+using ghostnote::core::NoteValue;
+using ghostnote::core::Pitch;
+using ghostnote::core::SlideIn;
+using ghostnote::core::SlideOut;
+using ghostnote::core::Song;
+using ghostnote::core::Staff;
+using ghostnote::core::Track;
+using ghostnote::core::Trill;
+using ghostnote::core::Tuning;
+using ghostnote::core::Vibrato;
+using ghostnote::core::whammyCurve;
+
+Note pitchedNote(int key, bool tied = false) {
+    Note n{.pitch = Pitch::fromMidi(key)};
+    n.effects.tiedFromPrevious = tied;
+    return n;
+}
+
+Beat makeBeat(NoteValue value, std::vector<Note> notes = {}) {
+    return Beat{.duration = Duration(value), .notes = std::move(notes)};
+}
+
+std::optional<PitchRow> findRowByKey(const std::vector<PitchRow>& rows, int key) {
+    const auto it = std::ranges::find(rows, key, &PitchRow::key);
+    if (it == rows.end()) {
+        return std::nullopt;
+    }
+    return *it;
+}
+
+bool hasInk(const QImage& image, QRgb background) {
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+            if (image.pixel(x, y) != background) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool sendLeftClick(QQuickItem& item, const QPointF& pos) {
+    QMouseEvent press(QEvent::MouseButtonPress, pos, pos, Qt::LeftButton, Qt::LeftButton,
+                      Qt::NoModifier);
+    const bool accepted = QCoreApplication::sendEvent(&item, &press);
+    QMouseEvent release(QEvent::MouseButtonRelease, pos, pos, Qt::LeftButton, Qt::NoButton,
+                        Qt::NoModifier);
+    QCoreApplication::sendEvent(&item, &release);
+    return accepted;
+}
+
+} // namespace
+
+TEST_CASE("Notes lane rows: key spelling, unfolded/folded pitched, and drum kit", "[app][lower]") {
+    SECTION("unfolded pitched track covers 21..108, expands for extreme notes, never hides "
+            "out-of-key") {
+        Song song;
+        song.addTrack(Track("Piano", Instrument{.name = "Piano", .kind = InstrumentKind::Keyboard},
+                            {Staff{}}));
+        song.addTrack(Track("Drums",
+                            Instrument{.name = "Drums", .kind = InstrumentKind::Percussion},
+                            {Staff(Clef::Percussion)}));
+        song.appendMeasures(1);
+        // Play MIDI 18 (below A0) and 112 (above C8) on pitched track 0, and MIDI 120 on drums.
+        song.track(0).staff(0).measure(0).voices[0].beats = {
+            makeBeat(NoteValue::Quarter, {pitchedNote(18)}),
+            makeBeat(NoteValue::Quarter, {pitchedNote(112)}),
+        };
+        song.track(1).staff(0).measure(0).voices[0].beats = {
+            makeBeat(NoteValue::Quarter, {pitchedNote(120)}),
+        };
+        const Sequence seq(song);
+
+        const std::vector<PitchRow> rowsC =
+            notesLaneRows(seq, song, 0, KeySignature(0, KeyMode::Major), false);
+        REQUIRE(rowsC.size() == 112 - 18 + 1); // drum MIDI 120 must NOT expand pitched range
+        CHECK(rowsC.front().key == 112);
+        CHECK(rowsC.back().key == 18);
+
+        const auto c4 = findRowByKey(rowsC, 60);
+        REQUIRE(c4.has_value());
+        CHECK(c4->label == QStringLiteral("C4"));
+        CHECK(c4->inKey);
+        CHECK_FALSE(c4->blackKey);
+        CHECK_FALSE(c4->drum);
+
+        const auto cs4 = findRowByKey(rowsC, 61);
+        REQUIRE(cs4.has_value());
+        CHECK(cs4->label == QStringLiteral("C\u266F4"));
+        CHECK_FALSE(cs4->inKey);
+        CHECK(cs4->blackKey);
+
+        // D major: F#4 (66) and C#4 (61) are in-key; F4 (65) is out-of-key.
+        const std::vector<PitchRow> rowsD =
+            notesLaneRows(seq, song, 0, KeySignature(2, KeyMode::Major), false);
+        const auto fs4D = findRowByKey(rowsD, 66);
+        REQUIRE(fs4D.has_value());
+        CHECK(fs4D->label == QStringLiteral("F\u266F4"));
+        CHECK(fs4D->inKey);
+        const auto f4D = findRowByKey(rowsD, 65);
+        REQUIRE(f4D.has_value());
+        CHECK(f4D->label == QStringLiteral("F4"));
+        CHECK_FALSE(f4D->inKey);
+
+        // F major: Bb3 (58) is in-key; Gb4 (66) uses flats.
+        const std::vector<PitchRow> rowsF =
+            notesLaneRows(seq, song, 0, KeySignature(-1, KeyMode::Major), false);
+        const auto bb3F = findRowByKey(rowsF, 58);
+        REQUIRE(bb3F.has_value());
+        CHECK(bb3F->label == QStringLiteral("B\u266D3"));
+        CHECK(bb3F->inKey);
+        const auto gb4F = findRowByKey(rowsF, 66);
+        REQUIRE(gb4F.has_value());
+        CHECK(gb4F->label == QStringLiteral("G\u266D4"));
+        CHECK_FALSE(gb4F->inKey);
+
+        // A minor: raised leading tone G#4 (68) is spelled with sharp, out of signature.
+        const std::vector<PitchRow> rowsAm =
+            notesLaneRows(seq, song, 0, KeySignature(0, KeyMode::Minor), false);
+        const auto gs4Am = findRowByKey(rowsAm, 68);
+        REQUIRE(gs4Am.has_value());
+        CHECK(gs4Am->label == QStringLiteral("G\u266F4"));
+        CHECK_FALSE(gs4Am->inKey);
+        const auto a4Am = findRowByKey(rowsAm, 69);
+        REQUIRE(a4Am.has_value());
+        CHECK(a4Am->label == QStringLiteral("A4"));
+        CHECK(a4Am->inKey);
+    }
+
+    SECTION("folded pitched track keeps only played keys, or C4..C5 when empty") {
+        Song song;
+        song.addTrack(Track("Piano", Instrument{.name = "Piano", .kind = InstrumentKind::Keyboard},
+                            {Staff{}}));
+        song.appendMeasures(1);
+        const Sequence emptySeq(song);
+        const std::vector<PitchRow> emptyFolded =
+            notesLaneRows(emptySeq, song, 0, KeySignature{}, true);
+        REQUIRE(emptyFolded.size() == 13);
+        CHECK(emptyFolded.front().key == 72);
+        CHECK(emptyFolded.back().key == 60);
+
+        song.track(0).staff(0).measure(0).voices[0].beats = {
+            makeBeat(NoteValue::Quarter, {pitchedNote(60), pitchedNote(64)}),
+            makeBeat(NoteValue::Quarter, {pitchedNote(67)}),
+            makeBeat(NoteValue::Quarter, {pitchedNote(64)}),
+        };
+        const Sequence seq(song);
+        const std::vector<PitchRow> folded = notesLaneRows(seq, song, 0, KeySignature{}, true);
+        REQUIRE(folded.size() == 3);
+        CHECK(folded[0].key == 67);
+        CHECK(folded[1].key == 64);
+        CHECK(folded[2].key == 60);
+    }
+
+    SECTION("percussion track folds away unused kit pieces and shows full kit when empty") {
+        Song song;
+        song.addTrack(Track("Drums",
+                            Instrument{.name = "Drums", .kind = InstrumentKind::Percussion},
+                            {Staff(Clef::Percussion)}));
+        song.appendMeasures(1);
+
+        const Sequence emptySeq(song);
+        const std::vector<PitchRow> emptyDrums =
+            notesLaneRows(emptySeq, song, 0, KeySignature{}, false);
+        REQUIRE(emptyDrums.size() == ghostnote::core::drumPieces().size());
+        CHECK(emptyDrums.front().key == 49); // Crash cymbal at top
+        CHECK(emptyDrums.front().drum);
+
+        // Play Bass drum (36), Snare (38), and non-kit Crash 2 (57).
+        song.track(0).staff(0).measure(0).voices[0].beats = {
+            makeBeat(NoteValue::Quarter, {pitchedNote(36), pitchedNote(38)}),
+            makeBeat(NoteValue::Quarter, {pitchedNote(57)}),
+        };
+        const Sequence playedSeq(song);
+        const std::vector<PitchRow> activeDrums =
+            notesLaneRows(playedSeq, song, 0, KeySignature{}, false);
+        REQUIRE(activeDrums.size() == 3);
+        CHECK(activeDrums[0].key == 38); // Snare precedes Bass drum in drumPieces() order
+        CHECK(activeDrums[1].key == 36);
+        CHECK(activeDrums[2].key == 57); // Non-kit key appended
+        CHECK(activeDrums[2].drum);
+    }
+
+    SECTION("initial scroll centres on focusKey, else median played pitch, else middle C") {
+        Song song;
+        song.addTrack(Track("Piano", Instrument{.name = "Piano", .kind = InstrumentKind::Keyboard},
+                            {Staff{}}));
+        song.appendMeasures(1);
+        const Sequence emptySeq(song);
+        const std::vector<PitchRow> rows = notesLaneRows(emptySeq, song, 0, KeySignature{}, false);
+        constexpr double kRowH = 14.0;
+        constexpr double kViewH = 140.0; // 10 rows tall
+
+        // Empty track -> centres on middle C (key 60, row index 108 - 60 = 48).
+        const double emptyScroll =
+            notesLaneInitialScrollY(rows, kRowH, kViewH, std::nullopt, emptySeq, 0);
+        CHECK(emptyScroll == Approx(48.5 * kRowH - kViewH * 0.5));
+
+        // Explicit focusKey (key 84, row 24) overrides played median.
+        song.track(0).staff(0).measure(0).voices[0].beats = {
+            makeBeat(NoteValue::Quarter, {pitchedNote(48)}),
+            makeBeat(NoteValue::Quarter, {pitchedNote(50)}),
+            makeBeat(NoteValue::Quarter, {pitchedNote(52)}),
+        };
+        const Sequence playedSeq(song);
+        const double focused = notesLaneInitialScrollY(rows, kRowH, kViewH, 84, playedSeq, 0);
+        CHECK(focused == Approx((108 - 84 + 0.5) * kRowH - kViewH * 0.5));
+
+        // No focusKey -> median played pitch (key 50, row 58).
+        const double medianScroll =
+            notesLaneInitialScrollY(rows, kRowH, kViewH, std::nullopt, playedSeq, 0);
+        CHECK(medianScroll == Approx((108 - 50 + 0.5) * kRowH - kViewH * 0.5));
+    }
+}
+
+TEST_CASE("Notes lane geometry: ties, staccato/let-ring, frets, ghosts, culling, and hit-test",
+          "[app][lower]") {
+    SECTION("ties joined, staccato vs let-ring writtenWidth, and fretted string/fret") {
+        Song song;
+        song.addTrack(Track("Guitar", Instrument{.name = "Guitar", .kind = InstrumentKind::Fretted},
+                            {Staff(Clef::Treble8vb, Tuning::preset("guitar"))}));
+        song.appendMeasures(2);
+
+        const Staff& staff = song.track(0).staff(0);
+        // Measure 0 (0.0..2.0s at 120 BPM):
+        // beat 0 (0.0..0.5s): tied to beat 1 (0.5..1.0s) -> 1 bar 1.0s long, writtenWidth == 0
+        // beat 2 (1.0..1.5s): staccato -> played 0.25s, written 0.5s -> writtenWidth > width
+        // beat 3 (1.5..2.0s): tied into measure 1 beat 0 (2.0..2.5s) -> 1 bar 1.0s long
+        Note tieStart = staff.frettedNote(3, 5);
+        Note tieEnd = staff.frettedNote(3, 5);
+        tieEnd.effects.tiedFromPrevious = true;
+
+        Note staccatoNote = staff.frettedNote(2, 3);
+        staccatoNote.effects.staccato = true;
+
+        Note crossTieStart = staff.frettedNote(1, 0);
+        Note crossTieEnd = staff.frettedNote(1, 0);
+        crossTieEnd.effects.tiedFromPrevious = true;
+
+        song.track(0).staff(0).measure(0).voices[0].beats = {
+            makeBeat(NoteValue::Quarter, {tieStart}),
+            makeBeat(NoteValue::Quarter, {tieEnd}),
+            makeBeat(NoteValue::Quarter, {staccatoNote}),
+            makeBeat(NoteValue::Quarter, {crossTieStart}),
+        };
+
+        // Measure 1 (2.0..4.0s):
+        // beat 0 (2.0..2.5s): tie continuation from measure 0
+        // beat 1 (2.5..3.0s): letRing -> rings to end of measure (4.0s), written ends at 3.0s
+        Note letRingNote = staff.frettedNote(4, 2);
+        letRingNote.effects.letRing = true;
+        song.track(0).staff(0).measure(1).voices[0].beats = {
+            makeBeat(NoteValue::Quarter, {crossTieEnd}),
+            makeBeat(NoteValue::Quarter, {letRingNote}),
+            makeBeat(NoteValue::Half), // rest
+        };
+
+        const Sequence seq(song);
+        const std::vector<PitchRow> rows = notesLaneRows(seq, song, 0, KeySignature{}, false);
+        const double maxDur = maxNoteDuration(seq);
+        CHECK(maxDur == Approx(1.5)); // letRing from 2.5s to 4.0s
+
+        // Full window across [0.0, 4.0s] at 100 px/s.
+        const TimeWindow fullWin{.start = 0.0, .pixelsPerSecond = 100.0, .width = 500.0};
+        const Caret caret{.track = 0, .staff = 0, .measure = 0, .voice = 0, .beat = 2, .string = 2};
+        const NotesLaneGeometry geom =
+            notesLaneGeometry(seq, song, 0, caret, std::pair{std::size_t{0}, std::size_t{0}}, rows,
+                              fullWin, 14.0, 0.0, static_cast<double>(rows.size()) * 14.0, maxDur);
+        const std::vector<NoteBar>& bars = geom.bars;
+
+        REQUIRE(bars.size() == 4);
+        // Bar 0: tied beat 0+1 (0..1s -> x=0, w=100, writtenWidth=0, string 3 fret 5, selected)
+        CHECK(static_cast<double>(bars[0].x) == Approx(0.0));
+        CHECK(static_cast<double>(bars[0].width) == Approx(100.0));
+        CHECK(bars[0].writtenWidth == 0.0f);
+        CHECK(bars[0].string == 3);
+        CHECK(bars[0].fret == 5);
+        CHECK(bars[0].selected);
+        CHECK_FALSE(bars[0].atCaret);
+
+        // Bar 1: staccato beat 2 (1.0..1.25s -> x=100, w=25, writtenWidth=50 > w, atCaret)
+        CHECK(static_cast<double>(bars[1].x) == Approx(100.0));
+        CHECK(static_cast<double>(bars[1].width) == Approx(25.0));
+        CHECK(static_cast<double>(bars[1].writtenWidth) == Approx(50.0));
+        CHECK(bars[1].atCaret);
+        CHECK(bars[1].selected);
+
+        // Bar 2: cross-measure tie m0b3 -> m1b0 (1.5..2.5s -> x=150, w=100, writtenWidth=0)
+        CHECK(static_cast<double>(bars[2].x) == Approx(150.0));
+        CHECK(static_cast<double>(bars[2].width) == Approx(100.0));
+        CHECK(bars[2].writtenWidth == 0.0f);
+        CHECK(bars[2].measure == 0);
+        CHECK(bars[2].beat == 3);
+
+        // Bar 3: letRing m1b1 (2.5..4.0s -> x=250, w=150, writtenWidth=50 < w, unselected)
+        CHECK(static_cast<double>(bars[3].x) == Approx(250.0));
+        CHECK(static_cast<double>(bars[3].width) == Approx(150.0));
+        CHECK(static_cast<double>(bars[3].writtenWidth) == Approx(50.0));
+        CHECK_FALSE(bars[3].selected);
+
+        // Binary-search viewport starting at 2.2s catches cross-measure tie (started 1.5s, ends
+        // 2.5s) and letRing (2.5..4.0s), excluding earlier notes.
+        const TimeWindow clipWin{.start = 2.2, .pixelsPerSecond = 100.0, .width = 200.0};
+        const NotesLaneGeometry clippedGeom =
+            notesLaneGeometry(seq, song, 0, caret, std::nullopt, rows, clipWin, 14.0, 0.0,
+                              static_cast<double>(rows.size()) * 14.0, maxDur);
+        const std::vector<NoteBar>& clipped = clippedGeom.bars;
+        REQUIRE(clipped.size() == 2);
+        CHECK(clipped[0].measure == 0);
+        CHECK(clipped[0].beat == 3);
+        CHECK(clipped[1].measure == 1);
+        CHECK(clipped[1].beat == 1);
+    }
+
+    SECTION("ghost tracks paint before caret track, skip cross-kind, and primary wins hit-test") {
+        Song song;
+        song.addTrack(
+            Track("Lead", Instrument{.name = "Lead", .kind = InstrumentKind::Pitched}, {Staff{}}));
+        song.addTrack(
+            Track("Pad", Instrument{.name = "Pad", .kind = InstrumentKind::Keyboard}, {Staff{}}));
+        song.addTrack(Track("Drums",
+                            Instrument{.name = "Drums", .kind = InstrumentKind::Percussion},
+                            {Staff(Clef::Percussion)}));
+        song.appendMeasures(1);
+        song.track(0).staff(0).measure(0).voices[0].beats = {
+            makeBeat(NoteValue::Quarter, {pitchedNote(60)})};
+        song.track(1).staff(0).measure(0).voices[0].beats = {
+            makeBeat(NoteValue::Quarter, {pitchedNote(60)})};
+        song.track(2).staff(0).measure(0).voices[0].beats = {
+            makeBeat(NoteValue::Quarter, {pitchedNote(36)})};
+
+        const Sequence seq(song);
+        const std::vector<PitchRow> rows =
+            notesLaneRows(seq, song, 0, KeySignature{}, true); // only C4 (60)
+        REQUIRE(rows.size() == 1);
+        const TimeWindow win{.start = 0.0, .pixelsPerSecond = 100.0, .width = 200.0};
+        const NotesLaneGeometry geom = notesLaneGeometry(
+            seq, song, 0, Caret{}, std::nullopt, rows, win, 14.0, 0.0, 40.0, maxNoteDuration(seq));
+        const std::vector<NoteBar>& bars = geom.bars;
+        // Drum note excluded; Pad (ghost) placed before Lead (primary).
+        REQUIRE(bars.size() == 2);
+        CHECK(bars[0].ghost);
+        CHECK(bars[0].track == 1);
+        CHECK_FALSE(bars[1].ghost);
+        CHECK(bars[1].track == 0);
+
+        const auto hit = hitNoteBar(bars, 10.0, 5.0, 14.0, 0.0);
+        REQUIRE(hit.has_value());
+        CHECK(*hit == 1); // primary bar wins over ghost bar
+        CHECK_FALSE(hitNoteBar(bars, 80.0, 5.0, 14.0, 0.0).has_value());
+        CHECK_FALSE(hitNoteBar(bars, 10.0, 20.0, 14.0, 0.0).has_value());
+    }
+}
+
+TEST_CASE("ScoreDocument caretToNote and caretKeyName sync", "[app][lower]") {
+    SongToEdit loaded("band.gp");
+    ScoreDocument& doc = loaded.score;
+    REQUIRE(doc.song()->trackCount() >= 2);
+    CHECK_FALSE(doc.caretKeyName().isEmpty());
+
+    int caretChanges = 0;
+    QObject::connect(&doc, &ScoreDocument::caretChanged, &doc, [&] { ++caretChanges; });
+    doc.setKeySignatureFrom(0, 2, false);
+    REQUIRE(loaded.laidOut());
+    CHECK(caretChanges >= 1);
+    CHECK(doc.caretKeyName() == QStringLiteral("D major"));
+
+    caretChanges = 0;
+    doc.undo();
+    REQUIRE(loaded.laidOut());
+    CHECK(caretChanges >= 1);
+    CHECK(doc.caretKeyName() != QStringLiteral("D major"));
+
+    // Move caret within same track (track 0) to measure 1.
+    doc.setTrack(0);
+    REQUIRE(loaded.laidOut());
+    doc.caretToNote(0, 0, 1, 0, 0, 2);
+    CHECK(doc.caretTrack() == 0);
+    CHECK(doc.caretMeasure() == 1);
+    CHECK(doc.caret().string == 2);
+
+    // Clicking a ghost track note in single-track mode switches shown track and moves caret.
+    doc.caretToNote(1, 0, 0, 0, 0, 1);
+    REQUIRE(loaded.laidOut());
+    CHECK(doc.track() == 1);
+    CHECK(doc.caretTrack() == 1);
+    CHECK(doc.caretMeasure() == 0);
+    CHECK(doc.caretPage() >= 0);
+
+    // Percussion track resolves valid 1-based drum lane when string <= 0.
+    int drumTrack = -1;
+    for (std::size_t t = 0; t < doc.song()->trackCount(); ++t) {
+        if (doc.song()->track(t).instrument().kind == InstrumentKind::Percussion) {
+            drumTrack = static_cast<int>(t);
+            break;
+        }
+    }
+    if (drumTrack >= 0) {
+        doc.caretToNote(drumTrack, 0, 0, 0, 0, 0);
+        REQUIRE(loaded.laidOut());
+        CHECK(doc.caretTrack() == drumTrack);
+        CHECK(doc.caret().string >= 1);
+        CHECK(doc.caret().string <= static_cast<int>(ghostnote::core::drumPieces().size()));
+    }
+}
+
+TEST_CASE("NotesLaneView & PitchHeaderView: paint, zero cursor repaints, click, fold, scroll",
+          "[app][lower]") {
+    SongToEdit loaded("band.gp");
+    ScoreDocument& doc = loaded.score;
+    REQUIRE(doc.song()->trackCount() >= 2);
+
+    QQuickWindow window;
+    TimeAxis axis;
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    QObject::connect(&doc, &ScoreDocument::sequenceChanged, &axis,
+                     [&] { axis.setSequence(doc.sequence(), doc.sequenceSong()); });
+    axis.setWidth(500.0);
+    axis.showWholeSong();
+
+    NotesLaneView lane(window.contentItem());
+    lane.setSize(QSizeF(500.0, 180.0));
+    lane.setTrackHues({QVariant::fromValue(QColor(0x17, 0x8f, 0x86)),
+                       QVariant::fromValue(QColor(0xc2, 0x6a, 0x1a))});
+    lane.setSurface(QColor(Qt::white));
+    lane.setLineColour(QColor(Qt::gray));
+    lane.setInk(QColor(Qt::black));
+    lane.setAccent(QColor(0x6c, 0x4c, 0xf5));
+    lane.setKeyShade(QColor(0x6c, 0x4c, 0xf5, 32));
+    lane.setAxis(&axis);
+    lane.setDocument(&doc);
+
+    PitchHeaderView header(window.contentItem());
+    header.setSize(QSizeF(112.0, 180.0));
+    header.setSurface(QColor(Qt::white));
+    header.setLineColour(QColor(Qt::gray));
+    header.setInk(QColor(Qt::black));
+    header.setInkSoft(QColor(Qt::darkGray));
+    header.setKeyShade(QColor(0x6c, 0x4c, 0xf5, 32));
+    header.setAccent(QColor(0x6c, 0x4c, 0xf5));
+    header.setNotesLane(&lane);
+
+    REQUIRE(!lane.rows().empty());
+    const int paintsBefore = NotesLaneView::paints();
+    const int headerPaintsBefore = PitchHeaderView::paints();
+
+    QImage laneImg(500, 180, QImage::Format_ARGB32_Premultiplied);
+    laneImg.fill(Qt::white);
+    {
+        QPainter painter(&laneImg);
+        lane.paint(&painter);
+    }
+    CHECK(NotesLaneView::paints() == paintsBefore + 1);
+    CHECK(hasInk(laneImg, QColor(Qt::white).rgb()));
+
+    QImage headerImg(112, 180, QImage::Format_ARGB32_Premultiplied);
+    headerImg.fill(Qt::white);
+    {
+        QPainter painter(&headerImg);
+        header.paint(&painter);
+    }
+    CHECK(PitchHeaderView::paints() == headerPaintsBefore + 1);
+    CHECK(hasInk(headerImg, QColor(Qt::white).rgb()));
+
+    // Playback cursor ticks must NOT repaint NotesLaneView.
+    int paintedCount = 0;
+    QObject::connect(&lane, &NotesLaneView::painted, &lane, [&] { ++paintedCount; });
+    axis.setPosition(0.3);
+    axis.setPosition(0.7);
+    QCoreApplication::processEvents();
+    CHECK(paintedCount == 0);
+
+    // scrollVerticalBy clamps and centreOnCaret restores centred position.
+    const double initialScroll = lane.scrollY();
+    lane.scrollVerticalBy(56.0);
+    CHECK(lane.scrollY() >= 0.0);
+    CHECK(lane.scrollY() <= lane.maxScrollY());
+    if (lane.maxScrollY() > 56.0) {
+        CHECK(lane.scrollY() != Approx(initialScroll));
+    }
+    lane.centreOnCaret();
+    CHECK(lane.scrollY() == Approx(initialScroll));
+
+    // Fold shrinks row count to distinct played pitches of caretTrack.
+    const std::size_t unfoldedCount = lane.rows().size();
+    lane.setFolded(true);
+    CHECK(lane.rows().size() < unfoldedCount);
+
+    // Unfold, refresh geometry by painting, and click a visible bar unconditionally.
+    lane.setFolded(false);
+    {
+        QPainter painter(&laneImg);
+        lane.paint(&painter);
+    }
+    REQUIRE(!lane.bars().empty());
+    const auto primaryIt = std::ranges::find_if(lane.bars(), [&](const NoteBar& b) {
+        const double cy = (static_cast<double>(b.row) + 0.5) * lane.rowHeight() - lane.scrollY();
+        return !b.ghost && b.x >= 0.0f && static_cast<double>(b.x) + 2.0 < lane.width() &&
+               cy >= 0.0 && cy < lane.height();
+    });
+    REQUIRE(primaryIt != lane.bars().end());
+    {
+        const NoteBar target = *primaryIt;
+        const double clickX = static_cast<double>(target.x) + 2.0;
+        const double clickY =
+            (static_cast<double>(target.row) + 0.5) * lane.rowHeight() - lane.scrollY();
+        REQUIRE(sendLeftClick(lane, QPointF(clickX, clickY)));
+        CHECK(doc.caretMeasure() == static_cast<int>(target.measure));
+    }
+
+    // Ensure a ghost bar on track 1 switches track when clicked in folded mode.
+    doc.setTrack(0);
+    REQUIRE(loaded.laidOut());
+    lane.setFolded(false);
+    lane.scrollVerticalBy(-lane.scrollY()); // scan or keep centred; search full visible window
+    {
+        QPainter painter(&laneImg);
+        lane.paint(&painter);
+    }
+    if (const auto ghostIt = std::ranges::find_if(
+            lane.bars(),
+            [&](const NoteBar& b) {
+                const double cy =
+                    (static_cast<double>(b.row) + 0.5) * lane.rowHeight() - lane.scrollY();
+                return b.ghost && b.x >= 0.0f && static_cast<double>(b.x) + 2.0 < lane.width() &&
+                       cy >= 0.0 && cy < lane.height();
+            });
+        ghostIt != lane.bars().end()) {
+        const NoteBar ghostTarget = *ghostIt;
+        const double clickX = static_cast<double>(ghostTarget.x) + 2.0;
+        const double clickY =
+            (static_cast<double>(ghostTarget.row) + 0.5) * lane.rowHeight() - lane.scrollY();
+        REQUIRE(sendLeftClick(lane, QPointF(clickX, clickY)));
+        REQUIRE(loaded.laidOut());
+        CHECK(doc.caretTrack() == static_cast<int>(ghostTarget.track));
+    }
+
+    // Percussion track displays drum rows and paints cleanly.
+    for (std::size_t t = 0; t < doc.song()->trackCount(); ++t) {
+        if (doc.song()->track(t).instrument().kind == InstrumentKind::Percussion) {
+            doc.setTrack(static_cast<int>(t));
+            REQUIRE(loaded.laidOut());
+            CHECK(lane.percussion());
+            QPainter lanePainter(&laneImg);
+            lane.paint(&lanePainter);
+            QPainter hdrPainter(&headerImg);
+            header.paint(&hdrPainter);
+            break;
+        }
+    }
+
+    // Hidden lane skips row/geometry rebuild until shown again.
+    doc.setTrack(0);
+    REQUIRE(loaded.laidOut());
+    lane.setVisible(false);
+    const std::size_t rowsWhileHidden = lane.rows().size();
+    lane.setFolded(true);
+    CHECK(lane.rows().size() == rowsWhileHidden);
+    lane.setVisible(true);
+    CHECK(lane.rows().size() < unfoldedCount);
+}
+
+TEST_CASE("Notes lane techniques: pitch lines, tremolo/trill, legato joins, and touch marks",
+          "[app][lower]") {
+    constexpr double kRowH = 14.0;
+    const TimeWindow fullWin{.start = 0.0, .pixelsPerSecond = 100.0, .width = 1600.0};
+
+    SECTION("bend, slides, vibrato, and whammy bar produce expected pitchPoints") {
+        Song song;
+        song.addTrack(Track("Guitar", Instrument{.name = "Guitar", .kind = InstrumentKind::Fretted},
+                            {Staff(Clef::Treble8vb, Tuning::preset("guitar"))}));
+        song.addTrack(Track("Ghost", Instrument{.name = "Ghost", .kind = InstrumentKind::Fretted},
+                            {Staff(Clef::Treble8vb, Tuning::preset("guitar"))}));
+        song.appendMeasures(2);
+        const Staff& staff = song.track(0).staff(0);
+        const Staff& ghostStaff = song.track(1).staff(0);
+
+        // Measure 0 (0.0..2.0s, 0.5s per quarter):
+        // beat 0: Bend +200 cents (rises 2 rows)
+        Note bendNote = staff.frettedNote(3, 5);
+        bendNote.effects.bend = BendCurve::bend(200);
+
+        // beat 1: SlideIn::FromBelow + SlideOut::Shift -> next note on string 3 is fret 8 (+300c)
+        Note shiftSlideNote = staff.frettedNote(3, 5);
+        shiftSlideNote.effects.slideIn = SlideIn::FromBelow;
+        shiftSlideNote.effects.slideOut = SlideOut::Shift;
+
+        // beat 2: target of shift slide (fret 8), with Vibrato::Wide (+/- 50 cents)
+        Note vibratoNote = staff.frettedNote(3, 8);
+        vibratoNote.effects.vibrato = Vibrato::Wide;
+
+        // beat 3: whammy bar dive (-400 cents -> drops 4 rows)
+        Note whammyNote = staff.frettedNote(2, 5);
+        Beat whammyBeat = makeBeat(NoteValue::Quarter, {whammyNote});
+        whammyBeat.effects.whammyBar = whammyCurve(BendForm::BendRelease, -400);
+
+        song.track(0).staff(0).measure(0).voices[0].beats = {
+            makeBeat(NoteValue::Quarter, {bendNote}),
+            makeBeat(NoteValue::Quarter, {shiftSlideNote}),
+            makeBeat(NoteValue::Quarter, {vibratoNote}),
+            whammyBeat,
+        };
+
+        // Measure 1 (2.0..4.0s):
+        // beat 0: SlideOut::Legato from fret 5 -> beat 1 fret 7 (+200 cents, no new attack)
+        Note legSlideStart = staff.frettedNote(4, 5);
+        legSlideStart.effects.slideOut = SlideOut::Legato;
+        Note legSlideEnd = staff.frettedNote(4, 7);
+        // beat 2: letRing + bend (bend stays on written 0.5s span, not stretched over rest)
+        Note letRingBend = staff.frettedNote(1, 3);
+        letRingBend.effects.letRing = true;
+        letRingBend.effects.bend = BendCurve::bend(100);
+        song.track(0).staff(0).measure(1).voices[0].beats = {
+            makeBeat(NoteValue::Quarter, {legSlideStart}),
+            makeBeat(NoteValue::Quarter, {legSlideEnd}),
+            makeBeat(NoteValue::Quarter, {letRingBend}),
+            makeBeat(NoteValue::Quarter),
+        };
+
+        // Ghost track has a bend too — must skip technique computation!
+        Note ghostBend = ghostStaff.frettedNote(3, 5);
+        ghostBend.effects.bend = BendCurve::bend(200);
+        ghostBend.effects.palmMute = true;
+        song.track(1).staff(0).measure(0).voices[0].beats = {
+            makeBeat(NoteValue::Quarter, {ghostBend}),
+        };
+
+        const Sequence seq(song);
+        const std::vector<PitchRow> rows = notesLaneRows(seq, song, 0, KeySignature{}, false);
+        const NotesLaneGeometry geom =
+            notesLaneGeometry(seq, song, 0, Caret{}, std::nullopt, rows, fullWin, kRowH, 0.0,
+                              static_cast<double>(rows.size()) * kRowH, maxNoteDuration(seq));
+
+        // 1 ghost bar + 7 primary bars.
+        REQUIRE(geom.bars.size() == 8);
+        const NoteBar& ghostBar = geom.bars[0];
+        CHECK(ghostBar.ghost);
+        CHECK(ghostBar.pitchCount == 0);
+        CHECK_FALSE(ghostBar.palmMute);
+
+        auto pointSpan = [&](const NoteBar& bar) {
+            return std::span<const QPointF>(geom.pitchPoints)
+                .subspan(bar.pitchStart, bar.pitchCount);
+        };
+
+        // Bar 1 (primary 0): bend +200 cents -> rises by 2 * kRowH.
+        const NoteBar& bendBar = geom.bars[1];
+        REQUIRE(bendBar.pitchCount >= 3);
+        const auto bendPts = pointSpan(bendBar);
+        const double bendCenterY = (static_cast<double>(bendBar.row) + 0.5) * kRowH;
+        CHECK(bendPts.front().y() == Approx(bendCenterY));
+        CHECK(bendPts.back().y() == Approx(bendCenterY - 2.0 * kRowH));
+
+        // Bar 2 (primary 1): SlideIn::FromBelow (-500c -> +5*kRowH) & SlideOut::Shift (+300c ->
+        // -3*kRowH).
+        const NoteBar& slideBar = geom.bars[2];
+        REQUIRE(slideBar.pitchCount >= 4);
+        const auto slidePts = pointSpan(slideBar);
+        const double slideCenterY = (static_cast<double>(slideBar.row) + 0.5) * kRowH;
+        CHECK(slidePts.front().y() == Approx(slideCenterY + 5.0 * kRowH));
+        CHECK(slidePts.back().y() == Approx(slideCenterY - 3.0 * kRowH));
+
+        // Bar 3 (primary 2): Vibrato::Wide (+/- 50 cents -> +/- 0.5 * kRowH).
+        const NoteBar& vibBar = geom.bars[3];
+        REQUIRE(vibBar.pitchCount >= 4);
+        const auto vibPts = pointSpan(vibBar);
+        const double vibCenterY = (static_cast<double>(vibBar.row) + 0.5) * kRowH;
+        const auto [minIt, maxIt] =
+            std::ranges::minmax_element(vibPts, {}, [](const QPointF& p) { return p.y(); });
+        CHECK(minIt->y() == Approx(vibCenterY - 0.5 * kRowH));
+        CHECK(maxIt->y() == Approx(vibCenterY + 0.5 * kRowH));
+
+        // Bar 4 (primary 3): Whammy bar dive -400 cents -> drops +4 * kRowH then returns.
+        const NoteBar& whammyBar = geom.bars[4];
+        REQUIRE(whammyBar.pitchCount >= 3);
+        const auto whammyPts = pointSpan(whammyBar);
+        const double whammyCenterY = (static_cast<double>(whammyBar.row) + 0.5) * kRowH;
+        const auto deepest =
+            std::ranges::max_element(whammyPts, {}, [](const QPointF& p) { return p.y(); });
+        CHECK(deepest->y() == Approx(whammyCenterY + 4.0 * kRowH));
+        CHECK(whammyPts.back().y() == Approx(whammyCenterY));
+
+        // Bar 5 -> Bar 6: Legato slide out (+200 cents) joins Bar 6 with legato == true.
+        const NoteBar& legStart = geom.bars[5];
+        const NoteBar& legEnd = geom.bars[6];
+        REQUIRE(legStart.pitchCount >= 3);
+        const auto legPts = pointSpan(legStart);
+        const double legCenterY = (static_cast<double>(legStart.row) + 0.5) * kRowH;
+        CHECK(legPts.back().y() == Approx(legCenterY - 2.0 * kRowH));
+        CHECK(legEnd.legato);
+        REQUIRE(geom.joins.size() == 1);
+        CHECK(static_cast<double>(geom.joins[0].fromX) ==
+              Approx(static_cast<double>(legStart.x + legStart.width)));
+        CHECK(static_cast<double>(geom.joins[0].fromY) == Approx(legCenterY));
+        CHECK(static_cast<double>(geom.joins[0].toX) == Approx(static_cast<double>(legEnd.x)));
+        CHECK(static_cast<double>(geom.joins[0].toY) ==
+              Approx((static_cast<double>(legEnd.row) + 0.5) * kRowH));
+
+        // Bar 7 (primary 6): letRing + bend keeps pitch line over written 0.5s (50 px), not 1.0s!
+        const NoteBar& ringBend = geom.bars[7];
+        REQUIRE(ringBend.pitchCount >= 3);
+        CHECK(ringBend.writtenWidth < ringBend.width);
+        const auto ringPts = pointSpan(ringBend);
+        CHECK(ringPts.back().x() ==
+              Approx(static_cast<double>(ringBend.x + ringBend.writtenWidth)));
+
+        // Non-zero scrollY must keep pitchPoints and joins in un-scrolled content coordinates.
+        const NotesLaneGeometry scrolledGeom = notesLaneGeometry(
+            seq, song, 0, Caret{}, std::nullopt, rows, fullWin, kRowH, 10.0 * kRowH,
+            static_cast<double>(rows.size()) * kRowH, maxNoteDuration(seq));
+        for (const NoteBar& sb : scrolledGeom.bars) {
+            if (sb.measure == bendBar.measure && sb.beat == bendBar.beat && !sb.ghost) {
+                const auto scrolledPts = std::span<const QPointF>(scrolledGeom.pitchPoints)
+                                             .subspan(sb.pitchStart, sb.pitchCount);
+                REQUIRE(scrolledPts.size() == bendPts.size());
+                CHECK(scrolledPts.front().y() == Approx(bendPts.front().y()));
+                CHECK(scrolledPts.back().y() == Approx(bendPts.back().y()));
+            }
+        }
+    }
+
+    SECTION("tremolo picking, continuous bend across strokes, and trills") {
+        Song song;
+        song.addTrack(Track("Guitar", Instrument{.name = "Guitar", .kind = InstrumentKind::Fretted},
+                            {Staff(Clef::Treble8vb, Tuning::preset("guitar"))}));
+        song.appendMeasures(1);
+        const Staff& staff = song.track(0).staff(0);
+
+        // Beat 0 (quarter, 0..0.5s): 16th tremolo picking (4 strokes) + Bend(200)
+        Note tremNote = staff.frettedNote(2, 5);
+        tremNote.effects.bend = BendCurve::bend(200);
+        Beat tremBeat = makeBeat(NoteValue::Quarter, {tremNote});
+        tremBeat.effects.tremoloPicking = NoteValue::Sixteenth;
+
+        // Beat 1 (quarter, 0.5..1.0s): 16th trill +2 semitones (4 alternating strokes)
+        Note trillNote = staff.frettedNote(3, 5);
+        trillNote.effects.trill = Trill{.semitones = 2, .speed = NoteValue::Sixteenth};
+        Beat trillBeat = makeBeat(NoteValue::Quarter, {trillNote});
+
+        song.track(0).staff(0).measure(0).voices[0].beats = {
+            tremBeat,
+            trillBeat,
+            makeBeat(NoteValue::Half),
+        };
+
+        const Sequence seq(song);
+        const std::vector<PitchRow> rows = notesLaneRows(seq, song, 0, KeySignature{}, false);
+        const NotesLaneGeometry geom =
+            notesLaneGeometry(seq, song, 0, Caret{}, std::nullopt, rows, fullWin, kRowH, 0.0,
+                              static_cast<double>(rows.size()) * kRowH, maxNoteDuration(seq));
+
+        REQUIRE(geom.bars.size() == 8);
+        // Strokes 0..3: tremolo with firstStroke true only on stroke 0, continuous bend across all
+        // 4!
+        for (std::size_t i = 0; i < 4; ++i) {
+            CHECK(geom.bars[i].tremolo);
+            CHECK_FALSE(geom.bars[i].trill);
+            CHECK(geom.bars[i].firstStroke == (i == 0));
+            REQUIRE(geom.bars[i].pitchCount >= 2);
+        }
+        const double tremCenterY = (static_cast<double>(geom.bars[0].row) + 0.5) * kRowH;
+        // Stroke 0 bends from 0 to 100 cents; stroke 1 continues seamlessly from 100 to 200 cents!
+        const QPointF s0End =
+            geom.pitchPoints[geom.bars[0].pitchStart + geom.bars[0].pitchCount - 1];
+        const QPointF s1Start = geom.pitchPoints[geom.bars[1].pitchStart];
+        const QPointF s1End =
+            geom.pitchPoints[geom.bars[1].pitchStart + geom.bars[1].pitchCount - 1];
+        CHECK(s0End.y() == Approx(tremCenterY - kRowH));
+        CHECK(s1Start.y() == Approx(s0End.y()));
+        CHECK(s1End.y() == Approx(tremCenterY - 2.0 * kRowH));
+
+        // Strokes 4..7: trill alternating base key and base + 2 semitones, firstStroke only on 4.
+        const int baseKey = geom.bars[4].key;
+        for (std::size_t i = 4; i < 8; ++i) {
+            CHECK(geom.bars[i].trill);
+            CHECK_FALSE(geom.bars[i].tremolo);
+            CHECK(geom.bars[i].firstStroke == (i == 4));
+            const int expectedKey = ((i - 4) % 2 == 0) ? baseKey : baseKey + 2;
+            CHECK(geom.bars[i].key == expectedKey);
+        }
+    }
+
+    SECTION("hammer-on, pull-off, palm mute, dead note, and harmonic flags") {
+        Song song;
+        song.addTrack(Track("Guitar", Instrument{.name = "Guitar", .kind = InstrumentKind::Fretted},
+                            {Staff(Clef::Treble8vb, Tuning::preset("guitar"))}));
+        song.appendMeasures(2);
+        const Staff& staff = song.track(0).staff(0);
+
+        Note first = staff.frettedNote(3, 5);
+        Note hammer = staff.frettedNote(3, 7);
+        hammer.effects.legatoFromPrevious = true;
+        Note pull = staff.frettedNote(3, 5);
+        pull.effects.legatoFromPrevious = true;
+        Note pm = staff.frettedNote(4, 5);
+        pm.effects.palmMute = true;
+
+        song.track(0).staff(0).measure(0).voices[0].beats = {
+            makeBeat(NoteValue::Quarter, {first}),
+            makeBeat(NoteValue::Quarter, {hammer}),
+            makeBeat(NoteValue::Quarter, {pull}),
+            makeBeat(NoteValue::Quarter, {pm}),
+        };
+
+        Note dead = staff.frettedNote(5, 3);
+        dead.effects.deadNote = true;
+        Note harm = staff.frettedNote(2, 12);
+        harm.effects.harmonic = Harmonic{.kind = HarmonicKind::Natural, .fretTenths = 120};
+        song.track(0).staff(0).measure(1).voices[0].beats = {
+            makeBeat(NoteValue::Quarter, {dead}),
+            makeBeat(NoteValue::Quarter, {harm}),
+            makeBeat(NoteValue::Half),
+        };
+
+        const Sequence seq(song);
+        const std::vector<PitchRow> rows = notesLaneRows(seq, song, 0, KeySignature{}, false);
+        const NotesLaneGeometry geom =
+            notesLaneGeometry(seq, song, 0, Caret{}, std::nullopt, rows, fullWin, kRowH, 0.0,
+                              static_cast<double>(rows.size()) * kRowH, maxNoteDuration(seq));
+
+        REQUIRE(geom.bars.size() == 6);
+        CHECK_FALSE(geom.bars[0].legato);
+        CHECK(geom.bars[1].legato); // hammer-on
+        CHECK(geom.bars[2].legato); // pull-off
+        CHECK(geom.bars[3].palmMute);
+        CHECK(geom.bars[4].deadNote);
+        CHECK(geom.bars[5].harmonic);
+
+        REQUIRE(geom.joins.size() == 2);
+        CHECK(static_cast<double>(geom.joins[0].fromY) ==
+              Approx((static_cast<double>(geom.bars[0].row) + 0.5) * kRowH));
+        CHECK(static_cast<double>(geom.joins[0].toY) ==
+              Approx((static_cast<double>(geom.bars[1].row) + 0.5) * kRowH));
+        CHECK(static_cast<double>(geom.joins[1].fromY) ==
+              Approx((static_cast<double>(geom.bars[1].row) + 0.5) * kRowH));
+        CHECK(static_cast<double>(geom.joins[1].toY) ==
+              Approx((static_cast<double>(geom.bars[2].row) + 0.5) * kRowH));
+    }
+}
+
+TEST_CASE("NotesLaneView paints all note techniques and keeps cached geometry on vertical scroll",
+          "[app][lower]") {
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    CaretEditor& editor = loaded.editor;
+
+    // Beat 0: bend + palm mute.
+    doc.typeDigit(5);
+    editor.setBend(static_cast<int>(BendForm::Bend), 200);
+    editor.toggleEffect(static_cast<int>(NoteEffect::PalmMute));
+
+    // Beat 1: hammer-on from beat 0 + vibrato.
+    doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
+    doc.typeDigit(7);
+    editor.toggleEffect(static_cast<int>(NoteEffect::Legato));
+    editor.setVibrato(static_cast<int>(Vibrato::Slight));
+
+    // Beat 2: dead note on another string.
+    doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
+    doc.moveCaret(ScoreDocument::CaretMove::StringDown);
+    doc.typeDigit(5);
+    editor.toggleEffect(static_cast<int>(NoteEffect::DeadNote));
+
+    // Beat 3: natural harmonic at fret 7 + slide out downwards.
+    doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
+    doc.typeDigit(7);
+    editor.setHarmonic(static_cast<int>(HarmonicKind::Natural));
+    editor.setSlideOut(static_cast<int>(SlideOut::Downwards));
+
+    // Measure 1 Beat 0: 16th tremolo picking.
+    doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
+    doc.typeDigit(7);
+    editor.setTremolo(16);
+
+    // Measure 1 Beat 1: trill.
+    doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
+    doc.typeDigit(5);
+    editor.toggleTrill();
+
+    // Measure 1 Beat 2: whammy bar dive.
+    doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
+    doc.typeDigit(5);
+    editor.setWhammy(static_cast<int>(BendForm::BendRelease), -300);
+
+    REQUIRE(loaded.laidOut());
+
+    QQuickWindow window;
+    TimeAxis axis;
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    axis.setWidth(600.0);
+    axis.showWholeSong();
+
+    NotesLaneView lane(window.contentItem());
+    lane.setSize(QSizeF(600.0, 200.0));
+    lane.setTrackHues({QVariant::fromValue(QColor(0x17, 0x8f, 0x86))});
+    lane.setSurface(QColor(Qt::white));
+    lane.setLineColour(QColor(Qt::gray));
+    lane.setInk(QColor(Qt::black));
+    lane.setAccent(QColor(0x6c, 0x4c, 0xf5));
+    lane.setKeyShade(QColor(0x6c, 0x4c, 0xf5, 32));
+    lane.setAxis(&axis);
+    lane.setDocument(&doc);
+
+    const int paintsBefore = NotesLaneView::paints();
+    QImage img(600, 200, QImage::Format_ARGB32_Premultiplied);
+    img.fill(Qt::white);
+    {
+        QPainter painter(&img);
+        lane.paint(&painter);
+    }
+    CHECK(NotesLaneView::paints() == paintsBefore + 1);
+    CHECK(hasInk(img, QColor(Qt::white).rgb()));
+    REQUIRE(!lane.geometry().bars.empty());
+    REQUIRE(!lane.geometry().pitchPoints.empty());
+    REQUIRE(!lane.geometry().joins.empty());
+
+    // Vertical scroll translates at paint time without discarding/recomputing pitchPoints.
+    const NotesLaneGeometry cachedBefore = lane.geometry();
+    const double scrollBefore = lane.scrollY();
+    lane.scrollVerticalBy(28.0);
+    CHECK(lane.scrollY() == Approx(scrollBefore + 28.0));
+    QImage scrolledImg(600, 200, QImage::Format_ARGB32_Premultiplied);
+    scrolledImg.fill(Qt::white);
+    {
+        QPainter painter(&scrolledImg);
+        lane.paint(&painter);
+    }
+    CHECK(NotesLaneView::paints() == paintsBefore + 2);
+    CHECK(hasInk(scrolledImg, QColor(Qt::white).rgb()));
+    CHECK(scrolledImg != img);
+    CHECK(lane.geometry() == cachedBefore);
+}
+
+TEST_CASE("notesLane pure geometry: cell snapping, hit zones, drag preview, and navigation",
+          "[app][lower]") {
+    using ghostnote::core::Fraction;
+    using ghostnote::core::MeasureRepeat;
+    using ghostnote::core::RollNoteRef;
+
+    Song song;
+    song.addTrack(Track("Guitar", Instrument{.name = "Guitar", .kind = InstrumentKind::Fretted},
+                        {Staff(Clef::Treble8vb, Tuning::preset("guitar"))}));
+    song.appendMeasures(3);
+
+    const Staff& staff = song.track(0).staff(0);
+    // Measure 0: Beat 0 C3+E3+G3 chord (quarter), Beat 1 C3 tied -> Beat 2 C3 (continuation).
+    auto& m0v0 = song.track(0).staff(0).measure(0).voices[0];
+    Beat b0;
+    b0.duration = Duration(NoteValue::Quarter);
+    b0.notes.push_back(staff.frettedNote(5, 3)); // C3 = 48
+    b0.notes.push_back(staff.frettedNote(4, 2)); // E3 = 52
+    b0.notes.push_back(staff.frettedNote(3, 0)); // G3 = 55
+    m0v0.beats.push_back(b0);
+
+    Beat b1;
+    b1.duration = Duration(NoteValue::Quarter);
+    b1.notes.push_back(staff.frettedNote(5, 3));
+    m0v0.beats.push_back(b1);
+
+    Beat b2;
+    b2.duration = Duration(NoteValue::Quarter);
+    Note tiedCont = staff.frettedNote(5, 3);
+    tiedCont.effects.tiedFromPrevious = true;
+    b2.notes.push_back(tiedCont);
+    m0v0.beats.push_back(b2);
+
+    Beat b3;
+    b3.duration = Duration(NoteValue::Quarter);
+    b3.notes.push_back(staff.frettedNote(1, 8)); // C5 = 72
+    m0v0.beats.push_back(b3);
+
+    // Measure 1 repeats measure 0, Measure 2 has D5.
+    song.track(0).staff(0).measure(1).repeat = MeasureRepeat::One;
+    auto& m2v0 = song.track(0).staff(0).measure(2).voices[0];
+    Beat m2b0;
+    m2b0.duration = Duration(NoteValue::Half);
+    m2b0.notes.push_back(staff.frettedNote(1, 10)); // D5 = 74
+    m2v0.beats.push_back(m2b0);
+
+    const Sequence seq(song);
+    const std::vector<PitchRow> rows = notesLaneRows(seq, song, 0, KeySignature{}, false);
+    const auto rowOf = [&](int key) {
+        const auto it = std::ranges::find(rows, key, &PitchRow::key);
+        REQUIRE(it != rows.end());
+        return static_cast<int>(it - rows.begin());
+    };
+    const double rowH = 10.0;
+    const double viewH = static_cast<double>(rows.size()) * rowH;
+
+    SECTION("notesLaneCellAt handles zoom snapping, measure repeats, and bounds") {
+        // 1 measure (2s) = 120 px -> beat = 30px, 1/8 = 15px (< 24px), so step = 1/4.
+        const TimeWindow narrow{.start = 0.0, .pixelsPerSecond = 60.0, .width = 400.0};
+        const int row60 = rowOf(60);
+        const auto c0 =
+            notesLaneCellAt(seq, song, rows, narrow, rowH, 0.0, 5.0, (row60 + 0.5) * rowH, 0, 0);
+        REQUIRE(c0.has_value());
+        CHECK(c0->measure == 0);
+        CHECK(c0->offset == Fraction(0, 1));
+        CHECK(c0->step == Fraction(1, 4));
+        CHECK(c0->key == 60);
+
+        // Repeat measure 1 (starts at 2.0s = x=120px) resolves sourceMeasure to 0 via repeatSource.
+        const auto cRep =
+            notesLaneCellAt(seq, song, rows, narrow, rowH, 0.0, 125.0, (row60 + 0.5) * rowH, 0, 0);
+        REQUIRE(cRep.has_value());
+        CHECK(cRep->measure == 0);
+
+        // Wide zoom: 1 measure (2s) = 480px -> 1/4 = 120px, 1/8 = 60px, 1/16 = 30px >= 24px!
+        const TimeWindow wide{.start = 0.0, .pixelsPerSecond = 240.0, .width = 1600.0};
+        const auto c16 =
+            notesLaneCellAt(seq, song, rows, wide, rowH, 0.0, 35.0, (row60 + 0.5) * rowH, 0, 0);
+        REQUIRE(c16.has_value());
+        CHECK(c16->step == Fraction(1, 16));
+        CHECK(c16->offset == Fraction(1, 16));
+
+        // Invalid / out of bounds -> nullopt.
+        CHECK_FALSE(notesLaneCellAt(seq, song, rows, narrow, rowH, 0.0, -1.0, 5.0).has_value());
+        CHECK_FALSE(notesLaneCellAt(seq, song, rows, narrow, rowH, 0.0, 410.0, 5.0).has_value());
+        CHECK_FALSE(notesLaneCellAt(seq, song, rows, narrow, rowH, 0.0, 5.0, -2.0).has_value());
+        CHECK_FALSE(notesLaneCellAt(seq, song, rows, narrow, rowH, 0.0, 380.0, 5.0).has_value());
+    }
+
+    SECTION("NoteBar::ref(), selectedNotes, drag preview, and hitNoteBarZone") {
+        const TimeWindow win{.start = 0.0, .pixelsPerSecond = 120.0, .width = 800.0};
+        const Caret caret{};
+        const RollNoteRef c4{
+            .track = 0, .staff = 0, .measure = 0, .voice = 0, .beat = 0, .note = 0};
+        const RollNoteRef e4{
+            .track = 0, .staff = 0, .measure = 0, .voice = 0, .beat = 0, .note = 1};
+        const std::vector<RollNoteRef> sel{e4};
+
+        const NotesLaneGeometry geom = notesLaneGeometry(seq, song, 0, caret, std::nullopt, rows,
+                                                         win, rowH, 0.0, viewH, 2.0, sel, nullptr);
+        const auto e4It =
+            std::ranges::find_if(geom.bars, [&](const NoteBar& b) { return b.ref() == e4; });
+        REQUIRE(e4It != geom.bars.end());
+        CHECK(e4It->selected);
+        const auto c4It =
+            std::ranges::find_if(geom.bars, [&](const NoteBar& b) { return b.ref() == c4; });
+        REQUIRE(c4It != geom.bars.end());
+        CHECK_FALSE(c4It->selected);
+
+        // Hit zone: left half -> Body, right edge -> RightEdge; ghost bar -> always Body.
+        const std::size_t eIdx = static_cast<std::size_t>(e4It - geom.bars.begin());
+        const auto bodyHit = hitNoteBarZone(geom.bars, static_cast<double>(e4It->x) + 2.0,
+                                            (e4It->row + 0.5) * rowH, rowH, 0.0, 6.0);
+        REQUIRE(bodyHit.has_value());
+        CHECK(bodyHit->first == eIdx);
+        CHECK(bodyHit->second == NoteBarHitZone::Body);
+
+        const auto edgeHit = hitNoteBarZone(
+            geom.bars, static_cast<double>(e4It->x) + static_cast<double>(e4It->width) - 1.5,
+            (e4It->row + 0.5) * rowH, rowH, 0.0, 6.0);
+        REQUIRE(edgeHit.has_value());
+        CHECK(edgeHit->second == NoteBarHitZone::RightEdge);
+
+        std::vector<NoteBar> ghostOnly{
+            NoteBar{.x = 10.0f, .width = 40.0f, .row = 0, .ghost = true}};
+        const auto ghostEdge = hitNoteBarZone(ghostOnly, 49.0, 5.0, 10.0, 0.0, 6.0);
+        REQUIRE(ghostEdge.has_value());
+        CHECK(ghostEdge->second == NoteBarHitZone::Body);
+
+        // Drag move preview offsets targets without mutating song.
+        const NotesLaneDrag moveDrag{.kind = NotesLaneDragKind::Move,
+                                     .anchor = c4,
+                                     .deltaX = 48.0,
+                                     .deltaRow = -2,
+                                     .targets = {c4, e4}};
+        const NotesLaneGeometry movedGeom = notesLaneGeometry(
+            seq, song, 0, caret, std::nullopt, rows, win, rowH, 0.0, viewH, 2.0, sel, &moveDrag);
+        const auto movedC4 =
+            std::ranges::find_if(movedGeom.bars, [&](const NoteBar& b) { return b.ref() == c4; });
+        const auto movedE4 =
+            std::ranges::find_if(movedGeom.bars, [&](const NoteBar& b) { return b.ref() == e4; });
+        REQUIRE(movedC4 != movedGeom.bars.end());
+        REQUIRE(movedE4 != movedGeom.bars.end());
+        CHECK(static_cast<double>(movedC4->x) == Approx(static_cast<double>(c4It->x) + 48.0));
+        CHECK(movedC4->row == c4It->row - 2);
+        CHECK(static_cast<double>(movedE4->x) == Approx(static_cast<double>(e4It->x) + 48.0));
+        CHECK(movedE4->row == e4It->row - 2);
+
+        // Drag resize preview updates target width.
+        const NotesLaneDrag resizeDrag{
+            .kind = NotesLaneDragKind::Resize, .anchor = e4, .deltaWidth = 30.0, .targets = {e4}};
+        const NotesLaneGeometry resizedGeom = notesLaneGeometry(
+            seq, song, 0, caret, std::nullopt, rows, win, rowH, 0.0, viewH, 2.0, sel, &resizeDrag);
+        const auto resizedE4 =
+            std::ranges::find_if(resizedGeom.bars, [&](const NoteBar& b) { return b.ref() == e4; });
+        REQUIRE(resizedE4 != resizedGeom.bars.end());
+        CHECK(static_cast<double>(resizedE4->width) ==
+              Approx(static_cast<double>(e4It->width) + 30.0));
+    }
+
+    SECTION("notesLaneOrderedNotes and notesLaneNavigate") {
+        const std::vector<RollNoteRef> ordered = notesLaneOrderedNotes(song, 0, 0, 0);
+        // 3 chord notes in beat 0 + beat 1 attack (beat 2 continuation skipped) + beat 3 + measure
+        // 2 beat 0 = 6 Repeat measure 1 skipped so written notes aren't duplicated.
+        REQUIRE(ordered.size() == 6);
+        CHECK(ordered[0] == RollNoteRef{0, 0, 0, 0, 0, 0}); // C3
+        CHECK(ordered[1] == RollNoteRef{0, 0, 0, 0, 0, 1}); // E3
+        CHECK(ordered[2] == RollNoteRef{0, 0, 0, 0, 0, 2}); // G3
+        CHECK(ordered[3] == RollNoteRef{0, 0, 0, 0, 1, 0}); // C3 tied attack
+        CHECK(ordered[4] == RollNoteRef{0, 0, 0, 0, 3, 0}); // C5
+        CHECK(ordered[5] == RollNoteRef{0, 0, 2, 0, 0, 0}); // D5
+
+        // Left / Right boundaries & chronological traversal.
+        CHECK_FALSE(notesLaneNavigate(song, ordered[0], -1, 0).has_value());
+        CHECK(notesLaneNavigate(song, ordered[0], 1, 0) == ordered[1]);
+        CHECK(notesLaneNavigate(song, ordered[3], 1, 0) == ordered[4]);
+        CHECK_FALSE(notesLaneNavigate(song, ordered[5], 1, 0).has_value());
+
+        // Up / Down prefers chord neighbor sorted by pitch, then nearest pitch across song.
+        CHECK(notesLaneNavigate(song, ordered[0], 0, 1) == ordered[1]); // C3 -> E3 in chord
+        CHECK(notesLaneNavigate(song, ordered[1], 0, 1) == ordered[2]); // E3 -> G3 in chord
+        CHECK(notesLaneNavigate(song, ordered[2], 0, 1) == ordered[4]); // G3 -> C5 nearest higher
+        CHECK(notesLaneNavigate(song, ordered[4], 0, 1) == ordered[5]); // C5 -> D5
+        CHECK_FALSE(notesLaneNavigate(song, ordered[5], 0, 1).has_value());
+        CHECK(notesLaneNavigate(song, ordered[2], 0, -1) == ordered[1]); // G3 -> E3 in chord
+        CHECK(notesLaneNavigate(song, ordered[1], 0, -1) == ordered[0]); // E3 -> C3 in chord
+        CHECK_FALSE(notesLaneNavigate(song, ordered[0], 0, -1).has_value());
+    }
+}
+
+TEST_CASE("NotesLaneView interactive mouse gestures, Escape cancel, context menu, and keys",
+          "[app][lower]") {
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    doc.typeDigit(0); // open 6th string E2 (MIDI 40) at measure 0 beat 0
+    REQUIRE(loaded.laidOut());
+
+    QQuickWindow window;
+    TimeAxis axis;
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    axis.setWidth(800.0);
+    axis.showWholeSong();
+
+    NotesLaneView lane(window.contentItem());
+    lane.setSize(QSizeF(800.0, 220.0));
+    lane.setTrackHues({QVariant::fromValue(QColor(0x17, 0x8f, 0x86))});
+    lane.setAxis(&axis);
+    lane.setDocument(&doc);
+    lane.centreOnCaret();
+    lane.setVisible(true);
+
+    // Ensure geometry & rows are populated.
+    QImage dummy(800, 220, QImage::Format_ARGB32_Premultiplied);
+    {
+        QPainter painter(&dummy);
+        lane.paint(&painter);
+    }
+    REQUIRE(lane.bars().size() == 1);
+    const NoteBar origBar = lane.bars().front();
+    const double barCenterY = (origBar.row + 0.5) * lane.rowHeight() - lane.scrollY();
+
+    auto sendMouse = [&](QEvent::Type type, const QPointF& pos, Qt::MouseButton btn,
+                         Qt::MouseButtons btns, Qt::KeyboardModifiers mods = Qt::NoModifier) {
+        QMouseEvent ev(type, pos, pos, btn, btns, mods);
+        QCoreApplication::sendEvent(&lane, &ev);
+    };
+
+    // Drag start -> Escape cancels preview without mutating song.
+    const Song songBeforeDrag = *doc.song();
+    const QString undoBeforeDrag = doc.undoName();
+    const QPointF bodyPos(static_cast<double>(origBar.x) + static_cast<double>(origBar.width) * 0.4,
+                          barCenterY);
+    sendMouse(QEvent::MouseButtonPress, bodyPos, Qt::LeftButton, Qt::LeftButton);
+    sendMouse(QEvent::MouseMove, bodyPos + QPointF(60.0, -lane.rowHeight()), Qt::NoButton,
+              Qt::LeftButton);
+    {
+        QPainter painter(&dummy);
+        lane.paint(&painter);
+    }
+    REQUIRE(lane.bars().size() == 1);
+    CHECK(lane.bars().front().row < origBar.row);
+    CHECK(doc.song()
+              ->track(0)
+              .staff(0)
+              .measure(0)
+              .voices[0]
+              .beats[0]
+              .notes.front()
+              .pitch.midiNumber() == 64);
+    CHECK(*doc.song() == songBeforeDrag);
+
+    QKeyEvent escKey(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QCoreApplication::sendEvent(&lane, &escKey);
+    {
+        QPainter painter(&dummy);
+        lane.paint(&painter);
+    }
+    CHECK(lane.bars().front().row == origBar.row);
+    CHECK(doc.undoName() == undoBeforeDrag); // cancelled drag produced no edit
+
+    // Click empty cell -> adds note.
+    const double targetY = barCenterY - 2.0 * lane.rowHeight();
+    const QPointF emptyPos(
+        static_cast<double>(origBar.x) + static_cast<double>(origBar.width) + 20.0, targetY);
+    sendMouse(QEvent::MouseButtonPress, emptyPos, Qt::LeftButton, Qt::LeftButton);
+    sendMouse(QEvent::MouseButtonRelease, emptyPos, Qt::LeftButton, Qt::NoButton);
+    REQUIRE(loaded.laidOut());
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    CHECK(doc.hasRollSelection());
+    CHECK(doc.rollSelectionCount() == 1);
+    {
+        QPainter painter(&dummy);
+        lane.paint(&painter);
+    }
+    CHECK(lane.bars().size() >= 2);
+
+    // Hover cursors on empty space, bar body, and right resize edge.
+    const NoteBar addedBar = lane.bars().back();
+    const double addedY = (addedBar.row + 0.5) * lane.rowHeight() - lane.scrollY();
+    const QPointF addedPos(static_cast<double>(addedBar.x) + 4.0, addedY);
+    const QPointF edgePos(static_cast<double>(addedBar.x) +
+                              static_cast<double>(std::max(addedBar.width, 3.0f)) - 1.5,
+                          addedY);
+    const QPointF blankPos(static_cast<double>(addedBar.x) + 120.0, targetY);
+
+    QHoverEvent hoverBlank(QEvent::HoverMove, blankPos, blankPos, blankPos);
+    QCoreApplication::sendEvent(&lane, &hoverBlank);
+    CHECK(lane.cursor().shape() == Qt::ArrowCursor);
+
+    QHoverEvent hoverBody(QEvent::HoverMove, addedPos, addedPos, blankPos);
+    QCoreApplication::sendEvent(&lane, &hoverBody);
+    CHECK(lane.cursor().shape() == Qt::OpenHandCursor);
+
+    QHoverEvent hoverEdge(QEvent::HoverMove, edgePos, edgePos, addedPos);
+    QCoreApplication::sendEvent(&lane, &hoverEdge);
+    CHECK(lane.cursor().shape() == Qt::SizeHorCursor);
+
+    // Body drag move commit & right-edge resize drag commit.
+    sendMouse(QEvent::MouseButtonPress, addedPos, Qt::LeftButton, Qt::LeftButton);
+    sendMouse(QEvent::MouseMove, addedPos + QPointF(26.0, 0.0), Qt::NoButton, Qt::LeftButton);
+    sendMouse(QEvent::MouseButtonRelease, addedPos + QPointF(26.0, 0.0), Qt::LeftButton,
+              Qt::NoButton);
+    REQUIRE(loaded.laidOut());
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    CHECK(doc.undoName() == ScoreDocument::tr("Move note"));
+    {
+        QPainter painter(&dummy);
+        lane.paint(&painter);
+    }
+
+    const NoteBar movedBar = lane.bars().back();
+    const double movedY = (movedBar.row + 0.5) * lane.rowHeight() - lane.scrollY();
+    const QPointF movedEdge(static_cast<double>(movedBar.x) +
+                                static_cast<double>(std::max(movedBar.width, 3.0f)) - 1.5,
+                            movedY);
+    sendMouse(QEvent::MouseButtonPress, movedEdge, Qt::LeftButton, Qt::LeftButton);
+    sendMouse(QEvent::MouseMove, movedEdge + QPointF(26.0, 0.0), Qt::NoButton, Qt::LeftButton);
+    sendMouse(QEvent::MouseButtonRelease, movedEdge + QPointF(26.0, 0.0), Qt::LeftButton,
+              Qt::NoButton);
+    REQUIRE(loaded.laidOut());
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    CHECK(doc.undoName() == ScoreDocument::tr("Resize note"));
+    {
+        QPainter painter(&dummy);
+        lane.paint(&painter);
+    }
+
+    // Keyboard: Alt+Up transposes, Delete removes selected note; Escape clears roll selection.
+    const NoteBar finalBar = lane.bars().back();
+    const QPointF finalPos(static_cast<double>(finalBar.x) + 4.0,
+                           (finalBar.row + 0.5) * lane.rowHeight() - lane.scrollY());
+
+    // Right-click note -> contextMenuRequested(onNote=true); right-click empty -> canAddHere=true.
+    struct ContextEvent {
+        bool onNote = false;
+        bool fretted = false;
+        bool canAddHere = false;
+    };
+    std::vector<ContextEvent> ctxEvents;
+    QObject::connect(&lane, &NotesLaneView::contextMenuRequested,
+                     [&](qreal, qreal, bool onNote, bool fretted, bool canAddHere) {
+                         ctxEvents.push_back({onNote, fretted, canAddHere});
+                     });
+    sendMouse(QEvent::MouseButtonPress, finalPos, Qt::RightButton, Qt::RightButton);
+    REQUIRE(ctxEvents.size() == 1);
+    CHECK(ctxEvents.back().onNote);
+
+    sendMouse(QEvent::MouseButtonPress, blankPos + QPointF(80.0, 0.0), Qt::RightButton,
+              Qt::RightButton);
+    REQUIRE(ctxEvents.size() == 2);
+    CHECK_FALSE(ctxEvents.back().onNote);
+    CHECK(ctxEvents.back().canAddHere);
+
+    sendMouse(QEvent::MouseButtonPress, finalPos, Qt::LeftButton, Qt::LeftButton);
+    sendMouse(QEvent::MouseButtonRelease, finalPos, Qt::LeftButton, Qt::NoButton);
+    REQUIRE(doc.rollSelectionCount() == 1);
+    QKeyEvent altUpKey(QEvent::KeyPress, Qt::Key_Up, Qt::AltModifier);
+    QCoreApplication::sendEvent(&lane, &altUpKey);
+    CHECK(doc.undoName() == ScoreDocument::tr("Transpose"));
+    REQUIRE(loaded.laidOut());
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    {
+        QPainter painter(&dummy);
+        lane.paint(&painter);
+    }
+    const NoteBar transposedBar = lane.bars().back();
+    const QPointF transposedPos(static_cast<double>(transposedBar.x) + 4.0,
+                                (transposedBar.row + 0.5) * lane.rowHeight() - lane.scrollY());
+
+    QKeyEvent escSel(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QCoreApplication::sendEvent(&lane, &escSel);
+    CHECK_FALSE(doc.hasRollSelection());
+
+    sendMouse(QEvent::MouseButtonPress, transposedPos, Qt::LeftButton, Qt::LeftButton);
+    sendMouse(QEvent::MouseButtonRelease, transposedPos, Qt::LeftButton, Qt::NoButton);
+    REQUIRE(doc.rollSelectionCount() == 1);
+    const std::size_t countBeforeDel =
+        doc.song()->track(0).staff(0).measure(0).voices[0].beats.size();
+    QKeyEvent delKey(QEvent::KeyPress, Qt::Key_Delete, Qt::NoModifier);
+    QCoreApplication::sendEvent(&lane, &delKey);
+    CHECK_FALSE(doc.hasRollSelection());
+    CHECK(doc.undoName() == ScoreDocument::tr("Delete note"));
+    CHECK(countBeforeDel >= 1);
+}

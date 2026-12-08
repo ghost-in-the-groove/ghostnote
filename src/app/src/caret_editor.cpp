@@ -379,8 +379,8 @@ void CaretEditor::toggleEffect(int effect) {
     if (effect < 0 || effect >= kEffectCount) {
         return;
     }
-    runEntry([this, effect](const core::Song& song) {
-        return core::toggleEffect(song, where(), static_cast<core::NoteEffect>(effect));
+    changeNoteEffects([effect](const core::Song& song, const core::Caret& caret) {
+        return core::toggleEffect(song, caret, static_cast<core::NoteEffect>(effect));
     });
 }
 
@@ -430,14 +430,15 @@ void CaretEditor::setBend(int form, int cents) {
     if (!editing() || form < 0 || form >= static_cast<int>(core::BendForm::Custom)) {
         return;
     }
-    document_->endTyping();
     core::BendCurve curve;
     try {
         curve = core::bendCurve(static_cast<core::BendForm>(form), cents);
     } catch (const std::invalid_argument&) {
         return;
     }
-    document_->enter(core::setBend(edited(), where(), curve));
+    changeNoteEffects([curve = std::move(curve)](const core::Song& song, const core::Caret& caret) {
+        return core::setBend(song, caret, curve);
+    });
 }
 
 core::BeatEffects CaretEditor::beatEffectsAtCaret() const {
@@ -704,7 +705,97 @@ void CaretEditor::changeNoteEffects(
         return;
     }
     document_->endTyping();
-    document_->enter(make(edited(), where()));
+    if (document_->rollSelectionCount() <= 1) {
+        auto guard = document_->preserveRollSelection();
+        try {
+            document_->enter(make(edited(), where()));
+        } catch (const std::exception& error) {
+            document_->refuse(qstring(error.what()));
+        }
+        return;
+    }
+
+    core::Song working = edited();
+    const std::vector<core::RollNoteRef> selected = document_->rollSelection();
+    std::vector<core::Caret> seenTargets;
+    seenTargets.reserve(selected.size());
+    std::optional<core::Refusal> firstRefusal;
+    bool anyChanged = false;
+    std::string undoLabel = "Change effect";
+    for (const core::RollNoteRef& ref : selected) {
+        if (ref.track >= working.trackCount() || ref.voice >= core::Measure::kMaxVoices) {
+            continue;
+        }
+        const core::Track& tr = working.track(ref.track);
+        if (ref.staff >= tr.staffCount()) {
+            continue;
+        }
+        const core::Staff& st = tr.staff(ref.staff);
+        if (ref.measure >= st.measureCount()) {
+            continue;
+        }
+        const core::Voice& vo = st.measure(ref.measure).voices[ref.voice];
+        if (ref.beat >= vo.beats.size() || ref.note >= vo.beats[ref.beat].notes.size()) {
+            continue;
+        }
+        const core::Note& note = vo.beats[ref.beat].notes[ref.note];
+        int string = 1;
+        if (st.isFretted() && note.position) {
+            string = note.position->string;
+        } else if (st.clef() == core::Clef::Percussion) {
+            const int midi = note.pitch.midiNumber();
+            const auto pieces = core::drumPieces();
+            const auto found = std::ranges::find(pieces, midi, &core::DrumPiece::key);
+            if (found != pieces.end()) {
+                string = static_cast<int>(found - pieces.begin()) + 1;
+            }
+        }
+        const core::Caret dedupKey{.track = ref.track,
+                                   .staff = ref.staff,
+                                   .measure = ref.measure,
+                                   .voice = ref.voice,
+                                   .beat = ref.beat,
+                                   .string = st.isFretted() ? string : 0};
+        if (std::ranges::find(seenTargets, dedupKey) != seenTargets.end()) {
+            continue;
+        }
+        seenTargets.push_back(dedupKey);
+
+        const core::Caret callCaret{.track = ref.track,
+                                    .staff = ref.staff,
+                                    .measure = ref.measure,
+                                    .voice = ref.voice,
+                                    .beat = ref.beat,
+                                    .string = string};
+        core::Entry entry;
+        try {
+            entry = make(working, callCaret);
+        } catch (const std::exception& error) {
+            document_->refuse(qstring(error.what()));
+            return;
+        }
+        if (entry.refused) {
+            if (!firstRefusal) {
+                firstRefusal = entry.refused;
+            }
+            continue;
+        }
+        if (entry.command) {
+            if (!anyChanged && !entry.command->name().empty()) {
+                undoLabel = std::string(entry.command->name());
+            }
+            entry.command->apply(working);
+            anyChanged = true;
+        }
+    }
+    if (!anyChanged) {
+        if (firstRefusal) {
+            document_->refuse(ScoreDocument::refusalText(*firstRefusal));
+        }
+        return;
+    }
+    auto guard = document_->preserveRollSelection();
+    document_->executeSongBatch(working, undoLabel);
 }
 
 void CaretEditor::setSlideIn(int kind) {

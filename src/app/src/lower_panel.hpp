@@ -133,6 +133,7 @@ public:
     }
     [[nodiscard]] const std::shared_ptr<const core::Song>& song() const { return song_; }
     /// The pixels a measure's number needs to be written (the ruler's font).
+    [[nodiscard]] double numberRoom() const noexcept { return numberRoom_; }
     void setNumberRoom(double pixels);
     /// The marks in view, worked out when the sequence, the song or the view
     /// changes (marksChanged() when they differ).
@@ -231,6 +232,8 @@ public:
     enum Role : int {
         LaneRole = Qt::UserRole + 1, ///< the lane's id
         NameRole,                    ///< its name, in the interface's language
+        CommandSuffixRole,           ///< command id suffix ("Notes", "Dynamics", ...)
+        KindRole,                    ///< what draws the lane ("notes", "dynamics", "mix")
         ShownRole,
         SizeRole, ///< its height in pixels
         SmallestRole,
@@ -243,6 +246,7 @@ public:
     static constexpr int kSmallestNotes = 64;
     static constexpr int kSmallest = 32;
     static constexpr int kTallest = 1200;
+    static constexpr std::size_t kLaneCount = 4;
 
     explicit LowerLanes(QObject* parent = nullptr);
 
@@ -276,9 +280,10 @@ private:
     [[nodiscard]] static int smallest(std::size_t index);
     [[nodiscard]] static int indexOf(const QString& lane);
     // Sets lane `index`, telling the views when it changed.
+    bool applyLane(std::size_t index, Lane lane);
     void set(std::size_t index, Lane lane);
 
-    std::array<Lane, 4> lanes_;
+    std::array<Lane, kLaneCount> lanes_;
 };
 
 } // namespace ghostnote::app

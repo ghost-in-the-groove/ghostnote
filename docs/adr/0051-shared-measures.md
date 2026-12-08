@@ -50,3 +50,11 @@ measures of a new track, start as one empty measure.
   content, which incremental relayout can build on.
 - A non-const `measure()` call made only to read copies a shared measure; code
   that reads should go through a const song.
+
+Since 2026-12-07, `SharedValue<T>` manages an intrusive reference-counted
+`Block` (shrinking the handle from `16` bytes to `sizeof(void*)`, 8 bytes on
+64-bit targets) rather than `std::shared_ptr<T>`, pairing
+`fetch_sub(std::memory_order_acq_rel)` on release directly with
+`load(std::memory_order_acquire)` in `edit()` instead of a relaxed `use_count()`
+and standalone fence so ThreadSanitizer models the synchronizes-with edge
+directly.

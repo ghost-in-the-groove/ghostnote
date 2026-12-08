@@ -22,6 +22,16 @@
     </message>
 </context>
 <context>
+    <name>LowerPanel</name>
+    <message numerus="yes">
+        <source>%n tracks</source>
+        <translation>
+            <numerusform>%n track</numerusform>
+            <numerusform>%n tracks</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>Main</name>
     <message numerus="yes">
         <source>Main has %n change(s) this build lacks.</source>
@@ -49,6 +59,16 @@
         <translation>
             <numerusform>%n break</numerusform>
             <numerusform>%n breaks</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>PracticeControls</name>
+    <message numerus="yes">
+        <source>%1 % → %2 %, +%3 % every %n pass(es)</source>
+        <translation>
+            <numerusform>%1 % → %2 %, +%3 % every %n pass</numerusform>
+            <numerusform>%1 % → %2 %, +%3 % every %n passes</numerusform>
         </translation>
     </message>
 </context>

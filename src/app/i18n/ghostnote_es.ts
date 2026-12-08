@@ -2,6 +2,17 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="es">
 <context>
+    <name>AddTrackMenu</name>
+    <message>
+        <source>Guitars</source>
+        <translation>Guitarras</translation>
+    </message>
+    <message>
+        <source>Basses</source>
+        <translation>Bajos</translation>
+    </message>
+</context>
+<context>
     <name>AudioController</name>
     <message>
         <source>The audio devices could not be listed: %1</source>
@@ -189,6 +200,10 @@
         <translation>Abrir una partitura</translation>
     </message>
     <message>
+        <source>Find…</source>
+        <translation>Buscar…</translation>
+    </message>
+    <message>
         <source>Save</source>
         <translation>Guardar</translation>
     </message>
@@ -231,18 +246,6 @@
     <message>
         <source>Find a command</source>
         <translation>Buscar un comando</translation>
-    </message>
-    <message>
-        <source>Note effects</source>
-        <translation>Efectos de nota</translation>
-    </message>
-    <message>
-        <source>Song and tracks</source>
-        <translation>Canción y pistas</translation>
-    </message>
-    <message>
-        <source>Tuner</source>
-        <translation>Afinador</translation>
     </message>
 </context>
 <context>
@@ -492,6 +495,10 @@
     <message>
         <source>Fingering: again for the next finger</source>
         <translation>Digitación: otra vez para el dedo siguiente</translation>
+    </message>
+    <message>
+        <source>Click a measure in the score to place the caret.</source>
+        <translation>Haz clic en un compás de la partitura para situar el cursor.</translation>
     </message>
     <message>
         <source>Plucking finger: again for the next one</source>
@@ -930,8 +937,27 @@
         <translation>Altura del panel inferior</translation>
     </message>
     <message>
+        <source>Tracks</source>
+        <translation>Pistas</translation>
+    </message>
+    <message>
         <source>Piano roll</source>
         <translation>Piano roll</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n tracks</source>
+        <translation>
+            <numerusform>%n pista</numerusform>
+            <numerusform>%n pistas</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 of %2 shown</source>
+        <translation>%1 de %2 visibles</translation>
+    </message>
+    <message>
+        <source>All %1 shown</source>
+        <translation>Las %1 visibles</translation>
     </message>
     <message>
         <source>Zoom out</source>
@@ -950,6 +976,22 @@
         <translation>Carriles</translation>
     </message>
     <message>
+        <source>Show all</source>
+        <translation>Mostrar todas</translation>
+    </message>
+    <message>
+        <source>Showing multiple tracks — switch to active track only</source>
+        <translation>Mostrando varias pistas — cambiar solo a la pista activa</translation>
+    </message>
+    <message>
+        <source>Show multiple tracks in the score</source>
+        <translation>Mostrar varias pistas en la partitura</translation>
+    </message>
+    <message>
+        <source>Add track…</source>
+        <translation>Añadir pista…</translation>
+    </message>
+    <message>
         <source>Close</source>
         <translation>Cerrar</translation>
     </message>
@@ -958,12 +1000,84 @@
         <translation>Ocultar el carril %1</translation>
     </message>
     <message>
+        <source>Fold</source>
+        <translation>Plegar</translation>
+    </message>
+    <message>
+        <source>Show only pitches in use</source>
+        <translation>Mostrar solo las alturas en uso</translation>
+    </message>
+    <message>
         <source>Height of the %1 lane</source>
         <translation>Altura del carril %1</translation>
     </message>
     <message>
         <source>No lane is shown: choose some under Lanes.</source>
         <translation>No se muestra ningún carril: elige alguno en Carriles.</translation>
+    </message>
+    <message>
+        <source>Delete note</source>
+        <translation>Eliminar nota</translation>
+    </message>
+    <message>
+        <source>Move to string above</source>
+        <translation>Mover a la cuerda superior</translation>
+    </message>
+    <message>
+        <source>Move to string below</source>
+        <translation>Mover a la cuerda inferior</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Copiar</translation>
+    </message>
+    <message>
+        <source>Transpose up</source>
+        <translation>Transponer hacia arriba</translation>
+    </message>
+    <message>
+        <source>Transpose down</source>
+        <translation>Transponer hacia abajo</translation>
+    </message>
+    <message>
+        <source>Choose strings and frets</source>
+        <translation>Elegir cuerdas y trastes</translation>
+    </message>
+    <message>
+        <source>Add note here</source>
+        <translation>Añadir nota aquí</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>Pegar</translation>
+    </message>
+    <message>
+        <source>Gradual</source>
+        <translation>Gradual</translation>
+    </message>
+    <message>
+        <source>Remove point</source>
+        <translation>Quitar punto</translation>
+    </message>
+    <message>
+        <source>Add point here</source>
+        <translation>Añadir punto aquí</translation>
+    </message>
+    <message>
+        <source>Dynamic</source>
+        <translation>Dinámica</translation>
+    </message>
+    <message>
+        <source>Crescendo</source>
+        <translation>Crescendo</translation>
+    </message>
+    <message>
+        <source>Diminuendo</source>
+        <translation>Diminuendo</translation>
+    </message>
+    <message>
+        <source>No hairpin</source>
+        <translation>Sin regulador</translation>
     </message>
 </context>
 <context>
@@ -1144,6 +1258,18 @@
         <translation>Tema oscuro</translation>
     </message>
     <message>
+        <source>Piano roll lanes</source>
+        <translation>Pistas del piano roll</translation>
+    </message>
+    <message>
+        <source>Reset room before the beat</source>
+        <translation>Restablecer espacio antes del tiempo</translation>
+    </message>
+    <message>
+        <source>Reset measure spacing</source>
+        <translation>Restablecer espaciado del compás</translation>
+    </message>
+    <message>
         <source>Keyboard guide…</source>
         <translation>Guía de teclado…</translation>
     </message>
@@ -1233,6 +1359,10 @@
     <message>
         <source>WAV</source>
         <translation>WAV</translation>
+    </message>
+    <message>
+        <source>Make the window taller to show the lower panel.</source>
+        <translation>Haz la ventana más alta para mostrar el panel inferior.</translation>
     </message>
     <message>
         <source>MP3 audio (*.mp3)</source>
@@ -1334,6 +1464,10 @@
     <message>
         <source>Save as…</source>
         <translation>Guardar como…</translation>
+    </message>
+    <message>
+        <source>Export</source>
+        <translation>Exportar</translation>
     </message>
     <message>
         <source>Export as PDF…</source>
@@ -1472,6 +1606,66 @@
         <translation>Volumen y panorama aquí…</translation>
     </message>
     <message>
+        <source>Previous note</source>
+        <translation>Nota anterior</translation>
+    </message>
+    <message>
+        <source>Next note</source>
+        <translation>Nota siguiente</translation>
+    </message>
+    <message>
+        <source>Higher note</source>
+        <translation>Nota más aguda</translation>
+    </message>
+    <message>
+        <source>Lower note</source>
+        <translation>Nota más grave</translation>
+    </message>
+    <message>
+        <source>Extend selection to previous note</source>
+        <translation>Extender selección a la nota anterior</translation>
+    </message>
+    <message>
+        <source>Extend selection to next note</source>
+        <translation>Extender selección a la nota siguiente</translation>
+    </message>
+    <message>
+        <source>Move earlier</source>
+        <translation>Mover antes</translation>
+    </message>
+    <message>
+        <source>Move later</source>
+        <translation>Mover después</translation>
+    </message>
+    <message>
+        <source>Shorten note</source>
+        <translation>Acortar nota</translation>
+    </message>
+    <message>
+        <source>Lengthen note</source>
+        <translation>Alargar nota</translation>
+    </message>
+    <message>
+        <source>Transpose up</source>
+        <translation>Transponer hacia arriba</translation>
+    </message>
+    <message>
+        <source>Transpose down</source>
+        <translation>Transponer hacia abajo</translation>
+    </message>
+    <message>
+        <source>Move to string above</source>
+        <translation>Mover a la cuerda superior</translation>
+    </message>
+    <message>
+        <source>Move to string below</source>
+        <translation>Mover a la cuerda inferior</translation>
+    </message>
+    <message>
+        <source>Delete note</source>
+        <translation>Eliminar nota</translation>
+    </message>
+    <message>
         <source>Keys…</source>
         <translation>Teclas…</translation>
     </message>
@@ -1516,32 +1710,16 @@
         <translation>Afinador</translation>
     </message>
     <message>
+        <source>Tracks</source>
+        <translation>Pistas</translation>
+    </message>
+    <message>
         <source>Piano roll</source>
         <translation>Piano roll</translation>
     </message>
     <message>
-        <source>Lower panel</source>
-        <translation>Panel inferior</translation>
-    </message>
-    <message>
         <source>The whole song</source>
         <translation>Toda la canción</translation>
-    </message>
-    <message>
-        <source>Notes</source>
-        <translation>Notas</translation>
-    </message>
-    <message>
-        <source>Dynamics</source>
-        <translation>Dinámicas</translation>
-    </message>
-    <message>
-        <source>Volume</source>
-        <translation>Volumen</translation>
-    </message>
-    <message>
-        <source>Pan</source>
-        <translation>Panorama</translation>
     </message>
     <message>
         <source>Next song</source>
@@ -1564,20 +1742,12 @@
         <translation>Menos espacio antes del tiempo</translation>
     </message>
     <message>
-        <source>No room before the beat</source>
-        <translation>Sin espacio antes del tiempo</translation>
-    </message>
-    <message>
         <source>Looser measure</source>
         <translation>Compás más holgado</translation>
     </message>
     <message>
         <source>Tighter measure</source>
         <translation>Compás más apretado</translation>
-    </message>
-    <message>
-        <source>Measure spaced as the others</source>
-        <translation>Compás espaciado como los demás</translation>
     </message>
     <message>
         <source>Start a system here</source>
@@ -1700,6 +1870,10 @@
         <translation>Quitar el cambio de sonido de aquí</translation>
     </message>
     <message>
+        <source>Soundbank</source>
+        <translation>Banco de sonido</translation>
+    </message>
+    <message>
         <source>Opening the SoundFont…</source>
         <translation>Abriendo la SoundFont…</translation>
     </message>
@@ -1792,6 +1966,14 @@
         <translation>Reproducir un tono de prueba</translation>
     </message>
     <message>
+        <source>All tracks (%1 of %2 shown)</source>
+        <translation>Todas las pistas (%1 de %2 visibles)</translation>
+    </message>
+    <message>
+        <source>Show all tracks</source>
+        <translation>Mostrar todas las pistas</translation>
+    </message>
+    <message>
         <source>Drop to open</source>
         <translation>Suelta para abrir</translation>
     </message>
@@ -1837,10 +2019,6 @@
     <message>
         <source>The clef of this staff from this measure on</source>
         <translation>La clave de este pentagrama desde este compás</translation>
-    </message>
-    <message>
-        <source>Repeat</source>
-        <translation>Repetición</translation>
     </message>
     <message>
         <source>None</source>
@@ -1903,6 +2081,10 @@
         <translation>Acelerar o frenar hasta el siguiente cambio de tempo</translation>
     </message>
     <message>
+        <source>Repeat barlines</source>
+        <translation>Barras de repetición</translation>
+    </message>
+    <message>
         <source>Swing</source>
         <translation>Swing</translation>
     </message>
@@ -1949,10 +2131,6 @@
     <message>
         <source>Intro, Verse, Chorus…</source>
         <translation>Intro, estrofa, estribillo…</translation>
-    </message>
-    <message>
-        <source>Signs and jumps</source>
-        <translation>Señales y saltos</translation>
     </message>
     <message>
         <source>Segno</source>
@@ -2023,10 +2201,6 @@
         <translation>al Doble Coda</translation>
     </message>
     <message>
-        <source>Repeats</source>
-        <translation>Repeticiones</translation>
-    </message>
-    <message>
         <source>Start</source>
         <translation>Inicio</translation>
     </message>
@@ -2041,6 +2215,22 @@
     <message>
         <source>%1 times</source>
         <translation>%1 veces</translation>
+    </message>
+    <message>
+        <source>Clef and tuning</source>
+        <translation>Clave y afinación</translation>
+    </message>
+    <message>
+        <source>Signs, jumps and swing</source>
+        <translation>Señales, saltos y swing</translation>
+    </message>
+    <message>
+        <source>Measure repeat</source>
+        <translation>Repetición de compás</translation>
+    </message>
+    <message>
+        <source>Endings and barline</source>
+        <translation>Casillas y barra</translation>
     </message>
     <message>
         <source>Endings</source>
@@ -2258,6 +2448,10 @@
         <translation>Velocidad de reproducción</translation>
     </message>
     <message>
+        <source>Playback speed (Speed trainer active)</source>
+        <translation>Velocidad de reproducción (Entrenador de velocidad activo)</translation>
+    </message>
+    <message>
         <source>%1 %</source>
         <translation>%1 %</translation>
     </message>
@@ -2332,6 +2526,13 @@
     <message>
         <source>How many times the loop plays at a speed before the next</source>
         <translation>Cuántas veces suena el bucle a una velocidad antes de la siguiente</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 % → %2 %, +%3 % every %n pass(es)</source>
+        <translation>
+            <numerusform>%1 % → %2 %, +%3 % cada %n vuelta</numerusform>
+            <numerusform>%1 % → %2 %, +%3 % cada %n vueltas</numerusform>
+        </translation>
     </message>
     <message>
         <source>Mark an A-B loop to start</source>
@@ -2646,6 +2847,18 @@
         <translation>Nombre de la pista</translation>
     </message>
     <message>
+        <source>Hide from score</source>
+        <translation>Ocultar en la partitura</translation>
+    </message>
+    <message>
+        <source>At least one track stays shown</source>
+        <translation>Al menos una pista permanece visible</translation>
+    </message>
+    <message>
+        <source>Show in score</source>
+        <translation>Mostrar en la partitura</translation>
+    </message>
+    <message>
         <source>Sound: %1</source>
         <translation>Sonido: %1</translation>
     </message>
@@ -2702,14 +2915,6 @@
     <message>
         <source>Add track…</source>
         <translation>Añadir pista…</translation>
-    </message>
-    <message>
-        <source>Guitars</source>
-        <translation>Guitarras</translation>
-    </message>
-    <message>
-        <source>Basses</source>
-        <translation>Bajos</translation>
     </message>
 </context>
 <context>
@@ -2870,6 +3075,111 @@
     <message>
         <source>From measure %1 until the next change.</source>
         <translation>Desde el compás %1 hasta el siguiente cambio.</translation>
+    </message>
+</context>
+<context>
+    <name>TracksPane</name>
+    <message>
+        <source>Track</source>
+        <translation>Pista</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Ver</translation>
+    </message>
+    <message>
+        <source>Mix</source>
+        <translation>Mezcla</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Volumen</translation>
+    </message>
+    <message>
+        <source>Pan</source>
+        <translation>Panorama</translation>
+    </message>
+    <message>
+        <source>Instrument</source>
+        <translation>Instrumento</translation>
+    </message>
+    <message>
+        <source>Track name</source>
+        <translation>Nombre de la pista</translation>
+    </message>
+    <message>
+        <source>Hide from score</source>
+        <translation>Ocultar en la partitura</translation>
+    </message>
+    <message>
+        <source>At least one track stays shown</source>
+        <translation>Al menos una pista permanece visible</translation>
+    </message>
+    <message>
+        <source>Show in score</source>
+        <translation>Mostrar en la partitura</translation>
+    </message>
+    <message>
+        <source>M</source>
+        <comment>mute</comment>
+        <translation>M</translation>
+    </message>
+    <message>
+        <source>Mute</source>
+        <translation>Silenciar</translation>
+    </message>
+    <message>
+        <source>S</source>
+        <comment>solo</comment>
+        <translation>S</translation>
+    </message>
+    <message>
+        <source>Solo</source>
+        <translation>Solo</translation>
+    </message>
+    <message>
+        <source>Volume at the start %1 %</source>
+        <translation>Volumen al comienzo %1 %</translation>
+    </message>
+    <message>
+        <source>Volume %1 %</source>
+        <translation>Volumen %1 %</translation>
+    </message>
+    <message>
+        <source>Edit volume automation in Piano roll</source>
+        <translation>Editar automatización de volumen en el piano roll</translation>
+    </message>
+    <message>
+        <source>At the start: %1</source>
+        <translation>Al comienzo: %1</translation>
+    </message>
+    <message>
+        <source>Pan %1 % left</source>
+        <translation>Panorama %1 % a la izquierda</translation>
+    </message>
+    <message>
+        <source>Pan %1 % right</source>
+        <translation>Panorama %1 % a la derecha</translation>
+    </message>
+    <message>
+        <source>Pan centre</source>
+        <translation>Panorama al centro</translation>
+    </message>
+    <message>
+        <source>Edit pan automation in Piano roll</source>
+        <translation>Editar automatización de panorama en el piano roll</translation>
+    </message>
+    <message>
+        <source>Remove track</source>
+        <translation>Quitar pista</translation>
+    </message>
+    <message>
+        <source>Tuning and capo</source>
+        <translation>Afinación y cejilla</translation>
+    </message>
+    <message>
+        <source>Sound: %1</source>
+        <translation>Sonido: %1</translation>
     </message>
 </context>
 <context>
@@ -3148,6 +3458,14 @@
     <message>
         <source>Recent</source>
         <translation>Recientes</translation>
+    </message>
+    <message>
+        <source>Clear recent scores</source>
+        <translation>Vaciar partituras recientes</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Vaciar</translation>
     </message>
     <message>
         <source>The scores you open show here, the latest first, to pick up where you left them.</source>
@@ -4320,6 +4638,50 @@
         <translation>Buscar cualquier comando por su nombre</translation>
     </message>
     <message>
+        <source>Previous or next note</source>
+        <translation>Nota anterior o siguiente</translation>
+    </message>
+    <message>
+        <source>Higher or lower note</source>
+        <translation>Nota más aguda o más grave</translation>
+    </message>
+    <message>
+        <source>Extend selection to the previous or next note</source>
+        <translation>Extender la selección a la nota anterior o siguiente</translation>
+    </message>
+    <message>
+        <source>Move selected notes earlier or later</source>
+        <translation>Mover las notas seleccionadas antes o después</translation>
+    </message>
+    <message>
+        <source>Shorten or lengthen selected notes</source>
+        <translation>Acortar o alargar las notas seleccionadas</translation>
+    </message>
+    <message>
+        <source>Lengthen or shorten selected notes by one written step</source>
+        <translation>Alargar o acortar las notas seleccionadas un valor escrito</translation>
+    </message>
+    <message>
+        <source>Transpose selected notes a semitone higher or lower</source>
+        <translation>Transponer las notas seleccionadas un semitono arriba o abajo</translation>
+    </message>
+    <message>
+        <source>Transpose selected notes an octave higher or lower</source>
+        <translation>Transponer las notas seleccionadas una octava arriba o abajo</translation>
+    </message>
+    <message>
+        <source>Move selected notes to the string above or below</source>
+        <translation>Mover las notas seleccionadas a la cuerda superior o inferior</translation>
+    </message>
+    <message>
+        <source>Delete selected notes</source>
+        <translation>Eliminar las notas seleccionadas</translation>
+    </message>
+    <message>
+        <source>Cancel drag or clear note selection</source>
+        <translation>Cancelar arrastre o limpiar selección de notas</translation>
+    </message>
+    <message>
         <source>Moving through the score</source>
         <translation>Moverse por la partitura</translation>
     </message>
@@ -4334,6 +4696,10 @@
     <message>
         <source>Note effects</source>
         <translation>Efectos de nota</translation>
+    </message>
+    <message>
+        <source>Piano roll</source>
+        <translation>Piano roll</translation>
     </message>
     <message>
         <source>Playing and the window</source>
@@ -4357,6 +4723,35 @@
     <message>
         <source>Pan</source>
         <translation>Panorama</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::MixLaneView</name>
+    <message>
+        <source>%1%</source>
+        <translation>%1%</translation>
+    </message>
+    <message>
+        <source>C</source>
+        <comment>pan centre</comment>
+        <translation>C</translation>
+    </message>
+    <message>
+        <source>%1% L</source>
+        <comment>pan left</comment>
+        <translation>%1% I</translation>
+    </message>
+    <message>
+        <source>%1% R</source>
+        <comment>pan right</comment>
+        <translation>%1% D</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::NotesLaneView</name>
+    <message>
+        <source>Drum %1</source>
+        <translation>Percusión %1</translation>
     </message>
 </context>
 <context>
@@ -4684,6 +5079,30 @@
     <message>
         <source>Write out measure repeat</source>
         <translation>Desplegar repetición de compás</translation>
+    </message>
+    <message>
+        <source>Add note</source>
+        <translation>Añadir nota</translation>
+    </message>
+    <message>
+        <source>Delete note</source>
+        <translation>Eliminar nota</translation>
+    </message>
+    <message>
+        <source>Move note</source>
+        <translation>Mover nota</translation>
+    </message>
+    <message>
+        <source>Resize note</source>
+        <translation>Cambiar duración de la nota</translation>
+    </message>
+    <message>
+        <source>Move note to another string</source>
+        <translation>Mover nota a otra cuerda</translation>
+    </message>
+    <message>
+        <source>Choose strings and frets</source>
+        <translation>Elegir cuerdas y trastes</translation>
     </message>
     <message numerus="yes">
         <source>%n strings</source>

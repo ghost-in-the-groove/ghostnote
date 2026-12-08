@@ -1,4 +1,4 @@
-# 0298. Tab close and quit coordination inside DocumentSet
+# 0305. Tab close and quit coordination inside DocumentSet
 
 - Status: Accepted
 - Date: 2026-12-07

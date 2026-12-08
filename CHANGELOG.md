@@ -66,7 +66,10 @@ writes songs.
   and an overdriven one for the chorus: notes struck after the change play
   the new sound while those before ring on. Guitar Pro, MIDI and MusicXML
   files keep theirs. The score names the new sound where it starts; Sound >
-  Sound from here sets one at the caret.
+  Sound from here sets one at the caret. Every format's volume, pan and sound
+  changes are read by one rule: one on the first beat is the track's own, one
+  that changes nothing is dropped, and a drum kit says only the sound changes
+  it cannot play.
 - A metronome with count-in, an A-B loop, speeds from 25 to 200 %, and a tuner
   that listens to the microphone.
 - `ghostnote-cli render-audio` exports a song as audio: WAV of 16 or 24 bits,
@@ -78,11 +81,37 @@ writes songs.
 
 ### Editing
 
+- Interactive dynamics lane in the lower panel showing velocity stalks,
+  written dynamic marks, and hairpin wedges from the score: click a stalk to
+  place the caret, drag vertically or press `Up`/`Down` to step dynamics, and
+  set dynamics or hairpins from the context menu directly into the score as
+  one undo step each (`ADR-0301`).
+- Interactive volume and pan automation lanes in the lower panel: click to add
+  points, drag to move them, press `G` or use the context menu for gradual
+  ramps, remove points with `Delete`/`Backspace`, and jump straight from the
+  song panel's mix strips (`ADR-0298`).
 - Keyboard entry of frets, note names, drum hits, durations, tuplets and
   voices; every effect from the note effects palette or its key.
 - Tracks, measures, signatures, tempos, tunings, repeats and sections edited
   from the song panel, the measure popup or where they are drawn; selection,
   copy, paste and transposition of measures; undo and redo.
+- `ghostnote-cli edit` steps that change nothing leave no undo step, and
+  `tempo <bpm> beat <d>` updates a tempo change starting the first measure.
+- Core piano roll note editing (`piano_roll.hpp`) and headless `ghostnote-cli edit`
+  steps (`roll-add`, `roll-move`, `roll-length`, `roll-remove`, `shift-string`)
+  for written-grid add/move/resize/remove with rest splitting, cross-barline
+  ties, tuplet preservation, and fretted hand/string placement (`ADR-0196`).
+- Interactive toolless piano roll editing in the lower panel (`NotesLaneView`):
+  click an empty cell to add a note, drag bars to move in time/pitch or drag
+  right edges to resize with zero-copy live previews, select multiple notes
+  (`Shift` / `Ctrl`), navigate notes and nudge/transpose/shift strings/delete
+  with keyboard shortcuts or `Edit ▸ Piano roll` (`ADR-0202`, `ADR-0302`), use
+  the context menu, and bridge copy, paste, transpose, fretting, and note
+  effects over the piano roll selection, each committed as one undo step.
+- Per-note velocity overrides (`1..127`) and offsets (`-127..127`) in the score
+  model (`NoteVelocity`), core editing (`setNoteVelocity()`,
+  `setRollNoteVelocity()`), audio sequencing, the `.ghost` native format, and
+  `ghostnote-cli edit` (`velocity`) / `sequence --notes` (`ADR-0303`).
 
 ### The app
 
@@ -107,6 +136,14 @@ writes songs.
   dynamics, the volume and the pan, each shown, hidden and resized. Its height
   and its lanes are kept from one run to the next, and in a short window it
   gives way to the score.
+- A piano roll notes lane in the lower panel showing the caret track's played
+  bars (ties joined, staccato and let-ring written lengths marked, string and
+  fret labels on fretted tracks, and note techniques: pitch lines for bends,
+  slides, vibrato, and whammy bar; tremolo picking and trill strokes;
+  hammer-on and pull-off joins; palm mute, dead note, and harmonic marks) over
+  a key-spelled keyboard or active drum kit header with on-demand folding, faint
+  ghost bars from other tracks, and two-way caret/selection sync with the
+  score (`ADR-0300`).
 - `ghostnote-cli` does from a terminal what the app does, with JSON output.
   `ghostnote-cli sequence --notes` lists the notes as played with where each is
   written: its measure, beat, note and string.

@@ -3,46 +3,102 @@
 #pragma once
 
 #include <atomic>
+#include <cstddef>
 #include <memory>
 #include <utility>
 
 namespace ghostnote::core {
 
-/// Holds a T that its copies share: copying one costs a reference count, and
-/// the first change through a shared copy gives that copy a T of its own.
-/// Threads may read and copy one SharedValue while others change their own
-/// copies of it. A moved-from SharedValue may only be assigned or destroyed.
+/// Holds a T that its copies share: copying one increments a reference count
+/// atomically, and the first change through a shared copy gives that copy a T
+/// of its own. Release-acquire operations on the count order prior reads on
+/// dropped copies before an in-place edit on the sole surviving copy. Threads
+/// may read and copy one SharedValue while others change their own copies of
+/// it. A moved-from SharedValue may only be assigned or destroyed.
 template <typename T>
 class SharedValue {
 public:
-    SharedValue() : value_(std::make_shared<T>()) {}
-    explicit SharedValue(T value) : value_(std::make_shared<T>(std::move(value))) {}
+    SharedValue() : block_(new Block()) {}
+    explicit SharedValue(T value) : block_(new Block(std::move(value))) {}
 
-    [[nodiscard]] const T& get() const noexcept { return *value_; }
+    SharedValue(const SharedValue& other) noexcept : block_(other.block_) {
+        if (block_ != nullptr) {
+            block_->refs.fetch_add(1, std::memory_order_relaxed);
+        }
+    }
+
+    SharedValue& operator=(const SharedValue& other) noexcept {
+        if (this != &other) {
+            Block* next = other.block_;
+            if (next != nullptr) {
+                next->refs.fetch_add(1, std::memory_order_relaxed);
+            }
+            release(std::exchange(block_, next));
+        }
+        return *this;
+    }
+
+    SharedValue(SharedValue&& other) noexcept : block_(std::exchange(other.block_, nullptr)) {}
+
+    SharedValue& operator=(SharedValue&& other) noexcept {
+        if (this != &other) {
+            release(std::exchange(block_, std::exchange(other.block_, nullptr)));
+        }
+        return *this;
+    }
+
+    ~SharedValue() noexcept { release(block_); }
+
+    [[nodiscard]] const T& get() const noexcept { return block_->value; }
 
     /// The T to change, copied first when another SharedValue shares it.
     [[nodiscard]] T& edit() {
-        if (value_.use_count() != 1) {
-            value_ = std::make_shared<T>(*value_);
-        } else {
-            // The copy that shared it may have gone on another thread: its
-            // reads happen before the writes that follow.
-            std::atomic_thread_fence(std::memory_order_acquire);
+        // An acquire load paired with release()'s acq_rel fetch_sub forms a
+        // direct synchronizes-with edge before mutating the sole copy in place.
+        if (block_->refs.load(std::memory_order_acquire) != 1) {
+            Block* copy = new Block(block_->value);
+            release(std::exchange(block_, copy));
         }
-        return *value_;
+        return block_->value;
     }
 
     /// Whether `other` holds the same T, not only an equal one.
     [[nodiscard]] bool shares(const SharedValue& other) const noexcept {
-        return value_ == other.value_;
+        return block_ == other.block_;
+    }
+
+    /// Whether another handle currently references the same block.
+    [[nodiscard]] bool isShared() const noexcept {
+        return block_ != nullptr && block_->refs.load(std::memory_order_acquire) > 1;
+    }
+
+    /// Control header bytes kept beside T inside each allocated block.
+    [[nodiscard]] static constexpr std::size_t controlBlockBytes() noexcept {
+        return sizeof(Block) - sizeof(T);
     }
 
     friend bool operator==(const SharedValue& a, const SharedValue& b) {
-        return a.value_ == b.value_ || *a.value_ == *b.value_;
+        return a.block_ == b.block_ ||
+               (a.block_ != nullptr && b.block_ != nullptr && a.block_->value == b.block_->value);
     }
 
 private:
-    std::shared_ptr<T> value_;
+    struct Block {
+        Block() = default;
+        explicit Block(const T& initial) : value(initial) {}
+        explicit Block(T&& initial) : value(std::move(initial)) {}
+
+        std::atomic<std::size_t> refs{1};
+        T value{};
+    };
+
+    static void release(Block* block) noexcept {
+        if (block != nullptr && block->refs.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+            delete block;
+        }
+    }
+
+    Block* block_ = nullptr;
 };
 
 /// An optional T that its copies share (ADR-0080). It is replaced as a whole,

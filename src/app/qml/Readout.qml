@@ -18,8 +18,8 @@ Item {
     property string symbol
     property string tip
 
-    implicitWidth: Math.ceil(metrics.advanceWidth) + lead.width + (lead.width > 0 ? 6 : 0) + 20
-    implicitHeight: Theme.control
+    implicitWidth: Math.ceil(metrics.advanceWidth) + lead.width + (lead.width > 0 ? 6 : 0) + 14
+    implicitHeight: Theme.toolSmall
     Accessible.role: Accessible.StaticText
     Accessible.name: tip + ": " + value + rest
 
@@ -63,6 +63,7 @@ Item {
                 id: figures
 
                 text: root.value
+                textFormat: Text.PlainText
                 font.pixelSize: Theme.fontBody
                 font.weight: Font.DemiBold
                 font.features: {
@@ -72,6 +73,7 @@ Item {
             }
             Label {
                 text: root.rest
+                textFormat: Text.PlainText
                 font: figures.font
                 color: Theme.pearlSoft
             }

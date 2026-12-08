@@ -98,7 +98,7 @@ LayoutMemories::layOut(std::shared_ptr<const core::Song> song, const View& view,
     memory.song.reset();
     std::expected<ViewLaidOut, std::string> result;
     try {
-        const auto tracks = shownTracks(*song, view.track);
+        const auto tracks = shownTracks(*song, view.track, view.hiddenTracks);
         result->hasTablature = notation::hasTablature(*song, tracks);
         const auto staves = notation::selectTracks(*song, tracks, view.view);
         notation::ViewPages laidOut = memory.layout.layout(
@@ -160,11 +160,17 @@ bool LayoutMemories::keeps(const View& view) const noexcept {
     return std::ranges::find(kept_, view, &Kept::view) != kept_.end();
 }
 
-std::vector<std::size_t> shownTracks(const core::Song& song, int track) {
+std::vector<std::size_t> shownTracks(const core::Song& song, int track,
+                                     std::span<const std::size_t> hidden) {
     std::vector<std::size_t> tracks;
     if (track == LayoutMemories::kAllTracks) {
         for (std::size_t t = 0; t < song.trackCount(); ++t) {
-            tracks.push_back(t);
+            if (std::ranges::find(hidden, t) == hidden.end()) {
+                tracks.push_back(t);
+            }
+        }
+        if (tracks.empty() && song.trackCount() > 0) {
+            tracks.push_back(0);
         }
     } else {
         tracks.push_back(static_cast<std::size_t>(track));

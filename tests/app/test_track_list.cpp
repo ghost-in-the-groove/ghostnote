@@ -121,4 +121,6 @@ TEST_CASE("Track list: another song replaces rows that differ and keeps the coun
     CHECK(nameAt(list, 2) == QStringLiteral("Cello"));
     list.setTracks({});
     CHECK(list.rowCount() == 0);
+    CHECK_FALSE(list.data(list.index(-1), TrackList::kRowRole).isValid());
+    CHECK_FALSE(list.data(QModelIndex(), TrackList::kRowRole).isValid());
 }

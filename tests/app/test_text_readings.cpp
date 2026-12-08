@@ -2,6 +2,8 @@
 // What a song read from text tablature keeps to read it again (ADR-0256,
 // ADR-0262): the options asked last, what to do about new ones, and the
 // options and warnings undo and redo return to.
+#include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/document.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/io/text_tab.hpp>
 
@@ -9,9 +11,11 @@
 #include <QStringList>
 #include <catch2/benchmark/catch_benchmark.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -115,6 +119,59 @@ TEST_CASE("text readings: undo and redo return to the options and warnings of ea
     readings.replaced(inColumns(6), {}, 2, {}, 4);
     CHECK(readings.asked() == inColumns(6));
     CHECK(readings.ask(inColumns(6)) == Ask::Nothing);
+}
+
+TEST_CASE("text readings: a reread after undo discards readings on the old branch") {
+    const Read read = readText();
+    const QStringList first{QStringLiteral("original guess")};
+    const QStringList second{QStringLiteral("second guess")};
+    TextReadings readings;
+    readings.start(read.text, read.song, 1, first);
+    readings.replaced(inColumns(4), second, 1, first, 2);
+    REQUIRE(readings.returnTo(1) == first);
+    REQUIRE(readings.returnTo(2) == second);
+    REQUIRE(readings.returnTo(1) == first);
+
+    readings.discardHistory(1, 1);
+    readings.replaced(inColumns(8), {}, 1, first, 3);
+
+    CHECK_FALSE(readings.returnTo(2).has_value());
+    CHECK(readings.returnTo(1) == first);
+    CHECK(readings.returnTo(3) == QStringList{});
+    CHECK(readings.asked() == inColumns(8));
+}
+
+TEST_CASE("text readings: ordinary edits release readings dropped from undo history") {
+    const Read read = readText();
+    const QStringList first{QStringLiteral("original guess")};
+    const QStringList second{QStringLiteral("second guess")};
+    TextReadings readings;
+    using ghostnote::core::Document;
+    using ghostnote::core::ReplaceSong;
+    using ghostnote::core::SetSongInfo;
+    const bool countLimit = GENERATE(true, false);
+    Document document(read.song, countLimit ? 1 : Document::kDefaultUndoLimit,
+                      countLimit ? Document::kDefaultUndoBytes : 0);
+    readings.start(read.text, document.song(), document.revision(), first);
+    const auto original = document.revision();
+
+    document.execute(std::make_unique<ReplaceSong>(read.song, "Reading options"));
+    readings.discardHistory(document.oldestRevision(), original);
+    const auto reread = document.revision();
+    readings.replaced(inColumns(4), second, original, first, reread);
+    REQUIRE(readings.returnTo(original) == first);
+    REQUIRE(readings.returnTo(reread) == second);
+
+    auto info = document.song().info();
+    info.title = "An edit after rereading";
+    document.execute(std::make_unique<SetSongInfo>(std::move(info)));
+    readings.discardHistory(document.oldestRevision(), reread);
+    CHECK_FALSE(readings.returnTo(original).has_value());
+    document.undo();
+    CHECK(document.revision() == reread);
+    CHECK_FALSE(document.canUndo());
+    CHECK(readings.returnTo(document.revision()) == second);
+    CHECK(readings.asked() == inColumns(4));
 }
 
 TEST_CASE("Text readings benchmarks", "[!benchmark][app][.]") {

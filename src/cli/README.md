@@ -352,8 +352,7 @@ right, ADR-0020), `mix-change <track> <m> <volume|pan|program>
 pan at that place, `at` whole notes into the measure, ADR-0191, or of the
 General MIDI program 0 to 127 the track plays from there, never gradual and
 not on drums, ADR-0208), `tempo <bpm> [beat <d>]`, `tempo-from <m> <bpm|none>
-[at <n/d>] [beat <d>] [gradual]` (ADR-0042: on measure 0 with neither `at`
-nor `beat`, as `tempo`, the tempo the first measure plays, in the beat the song counts in: a change at its very start when it has one, as Guitar Pro files do, otherwise the song's own; `edit --json` reports it as `"tempo"`; `at` whole notes into the measure, `beat` the duration it counts, by default the one before it, `gradual` moving on to the next, ADR-0231), `tempo-gradual <m> <on|off>` (ADR-0082), `feel <m> <none|eighth|sixteenth|dotted-eighth|dotted-sixteenth|scottish-eighth|scottish-sixteenth>` (ADR-0104), `title <text>`, `credit <title|subtitle|artist|album|words|music|copyright|transcriber|notes>
+[at <n/d>] [beat <d>] [gradual]` (ADR-0042: on measure 0 without `at`, as `tempo`, the tempo the first measure plays, in the beat named or the one the song counts in: a change at its very start when it has one, as Guitar Pro files do, otherwise the song's own; `edit --json` reports it as `"tempo"`; `at` whole notes into the measure, `beat` the duration it counts, by default the one before it, `gradual` moving on to the next, ADR-0231), `tempo-gradual <m> <on|off>` (ADR-0082), `feel <m> <none|eighth|sixteenth|dotted-eighth|dotted-sixteenth|scottish-eighth|scottish-sixteenth>` (ADR-0104), `title <text>`, `credit <title|subtitle|artist|album|words|music|copyright|transcriber|notes>
 [text]` (any line of the credits; no text clears it, ADR-0059),
 `write <track>[.<staff>] <m> [<measure>]` (the staff's measure replaced by
 the one written in `read`'s notation, as one undo step "Write measure";
@@ -367,6 +366,10 @@ short voice of the track's staves in measures first to last, as one undo step
 `paste <m> [track <t>] [insert]`,
 `transpose <semitones> [measures <m> <n>] [tracks <t>...]`,
 `fretting [measures <m> <n>] [tracks <t>...]`,
+`roll-add <track> <m> <at> <pitch|midi> <duration> [voice <1-4>] [staff <n>] [string <s>]`,
+`roll-move <track> <m> <beat> <note> <to-m> <to-at> <pitch|midi> [voice <1-4>] [staff <n>]`,
+`roll-length <track> <m> <beat> <note> <duration> [voice <1-4>] [staff <n>]`,
+`roll-remove <track> <m> <beat> <note> [voice <1-4>] [staff <n>]`,
 `tuning <track> [<preset>|<notes>|none] [capo <n>] [staff <s>] [from <m>] [frets]`,
 `sign <m> <segno|segno-segno|coda|double-coda|fine|to-coda|to-double-coda>...`
 or `sign <m> none`, `jump <m> <da-capo|dal-segno|dal-segno-segno|none>
@@ -467,6 +470,13 @@ it went over and its `stretches` over more than four frets. The `fretting`
 subcommand reports the same for a song file, with every note it would move
 (`moves`: where it is, `from` and `to`), and changes nothing.
 
+Piano roll note editing (`roll-add`, `roll-move`, `roll-length`, `roll-remove`)
+places and edits notes on the written grid by measure, whole-note offset (e.g.
+`1/4`), voice `1..4`, staff, and pitch (`C#4`) or MIDI key (`60`), filling
+leading gaps and freed tails with rests, splitting rests around notes, joining
+matching chords, writing cross-barline ties, and placing fretted notes near the
+hand (ADR-0196) or keeping finger-locked strings.
+
 `tuning` gives a fretted staff (the track's first unless `staff`) another
 tuning, a preset such as `guitar-drop-d` or open strings from the lowest
 (`D2 A2 D3 G3 B3 E4`), and capo (ADR-0046); either left out stays as it is.
@@ -494,7 +504,9 @@ octave (`pitch E5 [add]`) puts the note where the staff writes it, as a
 click does, joining a chord in its place among the notes (ADR-0200), `shift
 <semitones>` moves the caret's note, `string <up|down>` moves it to the
 nearest free string above or below that plays its pitch, with the notes tied
-to it, the caret following, `duration <d>` sets the input duration and
+to it, the caret following, `shift-string <up|down>` moves the caret's note
+and its tied continuation chain to the next reachable free string above or below
+("Move note to another string"), `duration <d>` sets the input duration and
 the caret beat's (moving the caret to a beat gives the input duration that
 beat's, as in the app; the free slot leaves it as it was, ADR-0127), `delete` removes the note on the caret's string (on a staff
 without strings, the beat's notes; on a rest, the rest), `delete-beat` the
@@ -576,7 +588,11 @@ verse held before is replaced, syllables after the last note are dropped with a
 warning, and `lyrics <verse> none` takes the verse away (ADR-0084).
 `dynamic <ppp|pp|p|mp|mf|f|ff|fff>` sets a dynamic from the caret's beat until the next change
 of dynamic, over every voice of the staff (ADR-0047); notes typed later take the
-dynamic in force at the caret. The output includes `"caret"` and `"input"`.
+dynamic in force at the caret.
+`velocity <1..127|+n|-n|dynamic>` sets a per-note velocity override (`1` to `127`) or
+offset (`+n` or `-n`, `-127` to `+127`) on the caret's notes and any notes tied to
+them, or `dynamic` to inherit written dynamics and accents again (ADR-0303).
+The output includes `"caret"` and `"input"`.
 
 `sequence`, `render-audio` and `play` play a song for practice (ADR-0024):
 `--speed` from 25 to 200 percent of the written tempo, and `--metronome` clicks
@@ -663,6 +679,10 @@ samples: `{"file", "name", "regions", "samples", "sampleBytes", "lowestKey",
 for `"palm-mute"`, `"dead"` and `"harmonic"` notes and its `"legato"`
 keyswitch, `{"keyswitch"` or `"cc": N, "label"}` or null when the sampler
 imitates the touch (ADR-0068, ADR-0070); it fails when no sample can be read.
+`sequence --notes` prints each played note's time, location, sounding MIDI key
+and final velocity; when a note carries a per-note velocity override or offset,
+`--json` adds `"velocityMode"` (`"offset"` or `"value"`) and `"velocityValue"`,
+and the text appends `(offset +15)` or `(value 110)` after the velocity.
 `sequence --events` prints each event's `time`, `kind` (`on`, `off`,
 `legato`, `pitch`), `track` and `key`, then the `velocity` of an attack or
 release, the `cents` and `velocity` of a note joined to the key (a hammer-on

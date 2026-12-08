@@ -389,3 +389,64 @@ TEST_CASE("FLAC: out-of-range sample rates and streams past the sample cap are r
     CHECK(decodeFlacBounded(unknownStream, 192).has_value());
     CHECK_FALSE(decodeFlacBounded(unknownStream, 191).has_value());
 }
+
+TEST_CASE("FLAC: residuals beyond 32 bits and overflowing predictor samples are refused",
+          "[audio][flac]") {
+    // 1. 4-bit Rice parameter 0 with unary quotient 0x1'0000'0000ULL would exceed 32-bit signed
+    // (tested concisely with a large unary run past maxMsbs when parameter = 30 in 5-bit Rice).
+    const auto hugeRice5 = stream(48000, 1, 16, 4, {frame(0, 4, 0, [](BitWriter& w) {
+                                      w.put(0, 1);
+                                      w.put(8 + 1, 6); // Fixed order 1
+                                      w.put(0, 1);     // no wasted bits
+                                      w.putSigned(0, 16);
+                                      w.put(1, 2);  // 5-bit Rice parameters
+                                      w.put(0, 4);  // one partition
+                                      w.put(30, 5); // parameter 30 (maxMsbs == 3)
+                                      for (int z = 0; z < 4; ++z) {
+                                          w.put(0, 1);
+                                      }
+                                      w.put(1, 1);  // unary quotient = 4 -> 4 << 30 exceeds 32-bit!
+                                      w.put(0, 30); // lsb
+                                      w.put(1, 1);
+                                      w.put(0, 30);
+                                      w.put(1, 1);
+                                      w.put(0, 30);
+                                  })});
+    CHECK_FALSE(decodeFlac(hugeRice5).has_value());
+
+    // 2. Method 0 (4-bit Rice) parameter 14 where quotient == 2^18 (> maxMsbs = 2^18 - 1).
+    const auto hugeRice4 = stream(48000, 1, 16, 2, {frame(0, 2, 0, [](BitWriter& w) {
+                                      w.put(0, 1);
+                                      w.put(8 + 1, 6);
+                                      w.put(0, 1);
+                                      w.putSigned(0, 16);
+                                      w.put(0, 2);  // 4-bit Rice parameters
+                                      w.put(0, 4);  // one partition
+                                      w.put(14, 4); // parameter 14 (maxMsbs == 262143)
+                                      for (int z = 0; z < 262144; ++z) {
+                                          w.put(0, 1);
+                                      }
+                                      w.put(1, 1);
+                                      w.put(0, 14);
+                                  })});
+    CHECK_FALSE(decodeFlac(hugeRice4).has_value());
+
+    // 3. LPC predictor whose accumulated prediction blows past 16-bit signed depth (without
+    // wrapping or exploding across remaining samples into int64_t overflow).
+    const auto lpcOutOfDepth = stream(48000, 1, 16, 6, {frame(0, 6, 0, [](BitWriter& w) {
+                                          w.put(0, 1);
+                                          w.put(31 + 1, 6); // LPC order 1
+                                          w.put(0, 1);
+                                          w.putSigned(20000, 16);
+                                          w.put(14, 4); // precision 15
+                                          w.putSigned(0, 5);
+                                          w.putSigned(16000, 15);
+                                          w.put(0, 2);
+                                          w.put(0, 4);
+                                          w.put(0, 4); // Rice parameter 0
+                                          for (int i = 0; i < 5; ++i) {
+                                              w.put(1, 1); // residual 0
+                                          }
+                                      })});
+    CHECK_FALSE(decodeFlac(lpcOutOfDepth).has_value());
+}

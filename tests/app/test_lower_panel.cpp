@@ -335,6 +335,19 @@ TEST_CASE("Lower panel: the lanes, named, shown or hidden and resized, come back
     CHECK(lanes.data(lanes.index(2), LowerLanes::ShownRole).toBool());
     CHECK(lanes.data(lanes.index(2), LowerLanes::SizeRole).toInt() == 90);
     CHECK(lanes.data(lanes.index(2), LowerLanes::NameRole).toString() == LowerLanes::tr("Volume"));
+    CHECK(lanes.data(lanes.index(0), LowerLanes::CommandSuffixRole).toString() ==
+          QStringLiteral("Notes"));
+    CHECK(lanes.data(lanes.index(1), LowerLanes::CommandSuffixRole).toString() ==
+          QStringLiteral("Dynamics"));
+    CHECK(lanes.data(lanes.index(2), LowerLanes::CommandSuffixRole).toString() ==
+          QStringLiteral("Volume"));
+    CHECK(lanes.data(lanes.index(3), LowerLanes::CommandSuffixRole).toString() ==
+          QStringLiteral("Pan"));
+    CHECK(lanes.data(lanes.index(0), LowerLanes::KindRole).toString() == QStringLiteral("notes"));
+    CHECK(lanes.data(lanes.index(1), LowerLanes::KindRole).toString() ==
+          QStringLiteral("dynamics"));
+    CHECK(lanes.data(lanes.index(2), LowerLanes::KindRole).toString() == QStringLiteral("mix"));
+    CHECK(lanes.data(lanes.index(3), LowerLanes::KindRole).toString() == QStringLiteral("mix"));
 
     // Kept as one text, read back as it was.
     LowerLanes next;
@@ -357,4 +370,21 @@ TEST_CASE("Lower panel: the lanes, named, shown or hidden and resized, come back
     CHECK(read.isShown(QStringLiteral("dynamics"))); // not in the text: as at first
     read.setState(QString());
     CHECK(read.state() == first);
+
+    // Role-specific dataChanged and batched changed() on setState.
+    LowerLanes signaled;
+    int signaledChanged = 0;
+    QList<int> lastRoles;
+    QObject::connect(&signaled, &LowerLanes::changed, [&signaledChanged] { ++signaledChanged; });
+    QObject::connect(&signaled, &LowerLanes::dataChanged,
+                     [&lastRoles](const QModelIndex&, const QModelIndex&, const QList<int>& roles) {
+                         lastRoles = roles;
+                     });
+    signaled.show(QStringLiteral("volume"), true);
+    CHECK(lastRoles == QList<int>{LowerLanes::ShownRole});
+    signaled.resize(QStringLiteral("volume"), 96);
+    CHECK(lastRoles == QList<int>{LowerLanes::SizeRole});
+    signaledChanged = 0;
+    signaled.setState(QStringLiteral("notes 0 80,dynamics 0 40,volume 0 64,pan 1 72"));
+    CHECK(signaledChanged == 1);
 }

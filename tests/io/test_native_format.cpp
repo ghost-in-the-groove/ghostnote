@@ -109,10 +109,12 @@ core::Song richSong() {
     slid.effects.staccato = true;
     slid.effects.tenuto = true; // portato (ADR-0088)
     slid.effects.ghost = true;
+    slid.effects.velocity = NoteVelocity{.mode = VelocityMode::Offset, .value = 15};
     Note muted = lead.frettedNote(6, 0);
     muted.effects.palmMute = true;
     muted.effects.staccatissimo = true; // ADR-0094
     muted.effects.deadNote = true;
+    muted.effects.velocity = NoteVelocity{.mode = VelocityMode::Value, .value = 110};
     Note hammer = lead.frettedNote(6, 2);
     hammer.effects.legatoFromPrevious = true;
     hammer.effects.trill = Trill{.semitones = 2, .speed = NoteValue::Sixteenth}; // ADR-0090
@@ -834,4 +836,77 @@ TEST_CASE("Program changes are written apart from the volume and pan changes", "
     CHECK(error("pitched", R"([3])").starts_with("tracks[0].programChanges[0]:"));
     CHECK(error("percussion", R"([{"measure":0,"program":3}])")
               .starts_with("tracks[0].programChanges:"));
+}
+
+TEST_CASE("Per-note velocity is omitted in dynamic mode and checked on read", "[io][native]") {
+    using namespace core;
+    // Dynamic mode writes no "velocity" key so existing files stay unchanged.
+    Song plain;
+    plain.addTrack(preset("piano"));
+    plain.appendMeasures(1);
+    plain.track(0).staff(0).measure(0).voices[0].beats = {
+        beat("1", {Note{.pitch = Pitch(Step::C, 0, 4)}})};
+    const std::string plainJson = songToJson(plain);
+    CHECK(plainJson.find("velocity") == std::string::npos);
+
+    // Offset (+15, -10, +0) and Value (1..127) round-trip on beat notes and grace notes.
+    Song custom = plain;
+    Note& mainNote = custom.track(0).staff(0).measure(0).voices[0].beats[0].notes[0];
+    mainNote.effects.velocity = NoteVelocity{.mode = VelocityMode::Offset, .value = 15};
+    Note graceNote{.pitch = Pitch(Step::D, 0, 4)};
+    graceNote.effects.velocity = NoteVelocity{.mode = VelocityMode::Value, .value = 105};
+    custom.track(0).staff(0).measure(0).voices[0].beats[0].graces = {
+        Grace{.duration = Duration(NoteValue::Eighth), .notes = {graceNote}}};
+
+    const std::string customJson = songToJson(custom);
+    CHECK(customJson.find(R"("velocity":{"mode":"offset","value":15})") != std::string::npos);
+    CHECK(customJson.find(R"("velocity":{"mode":"value","value":105})") != std::string::npos);
+    const auto loaded = songFromJson(customJson);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == custom);
+
+    // Zero offset is still custom and round-trips cleanly.
+    mainNote.effects.velocity = NoteVelocity{.mode = VelocityMode::Offset, .value = 0};
+    const auto zeroOffset = songFromJson(songToJson(custom));
+    REQUIRE(zeroOffset.has_value());
+    CHECK(*zeroOffset == custom);
+
+    // Explicit dynamic mode with value 0 reads back cleanly as Dynamic.
+    const auto explicitDynamic = songFromJson(
+        R"({"format":"ghostnote","formatVersion":1,"measures":[{}],"tracks":[{"name":"P",
+        "instrument":{"kind":"pitched"},"staves":[{"clef":"treble","measures":[[[{"duration":"1",
+        "notes":[{"pitch":"C4","effects":{"velocity":{"mode":"dynamic","value":0}}}]}]]]}]}]})");
+    REQUIRE(explicitDynamic.has_value());
+    CHECK(explicitDynamic->track(0)
+              .staff(0)
+              .measure(0)
+              .voices[0]
+              .beats[0]
+              .notes[0]
+              .effects.velocity == NoteVelocity{});
+
+    // Invalid "velocity" payloads fail with FormatError.
+    const auto error = [](std::string_view velocityJson) {
+        const auto result = songFromJson(std::format(
+            R"({{"format":"ghostnote","formatVersion":1,"measures":[{{}}],"tracks":[{{"name":"P",
+            "instrument":{{"kind":"pitched"}},"staves":[{{"clef":"treble",
+            "measures":[[[{{"duration":"1","notes":[{{"pitch":"C4",
+            "effects":{{"velocity":{}}}}}]}}]]]}}]}}]}})",
+            velocityJson));
+        REQUIRE_FALSE(result.has_value());
+        return result.error().message;
+    };
+    const std::string path = "tracks[0].staves[0].measures[0][0][0].notes[0].effects.velocity";
+    CHECK(error("123").starts_with(path + ":"));
+    CHECK(error("{}").starts_with(path + ":"));
+    CHECK(error(R"({"mode":"curve","value":10})").starts_with(path + ".mode:"));
+    CHECK(error(R"({"mode":"offset"})").starts_with(path + ":"));
+    CHECK(error(R"({"mode":"value"})").starts_with(path + ":"));
+    CHECK(error(R"({"mode":"offset","value":"10"})").starts_with(path + ".value:"));
+    CHECK(error(R"({"mode":"offset","value":10.5})").starts_with(path + ".value:"));
+    CHECK(error(R"({"mode":"dynamic","value":1})").starts_with(path + ".value:"));
+    CHECK(error(R"({"mode":"offset","value":128})").starts_with(path + ".value:"));
+    CHECK(error(R"({"mode":"offset","value":-128})").starts_with(path + ".value:"));
+    CHECK(error(R"({"mode":"value","value":0})").starts_with(path + ".value:"));
+    CHECK(error(R"({"mode":"value","value":128})").starts_with(path + ".value:"));
 }

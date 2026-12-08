@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Line breaking, justification and pages (ADR-0014).
+#include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/parallel.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tempo.hpp>
@@ -800,37 +801,14 @@ bool sameTracks(const core::Song& before, const core::Song& now,
 constexpr std::size_t kNone = std::numeric_limits<std::size_t>::max();
 
 // Marks in `measures` those where the sound changes of two versions of a
-// track differ (ADR-0208): one added, taken away or to another program. The
-// lists are in order of place, so one walk compares them.
+// track differ (ADR-0208): one added, taken away or to another program.
 void markSoundChanges(const core::Track& was, const core::Track& is, std::vector<bool>& measures) {
-    const std::vector<core::MixChange>& a = was.mixChanges();
-    const std::vector<core::MixChange>& b = is.mixChanges();
-    if (a == b) {
+    if (was.mixChanges() == is.mixChanges()) {
         return;
     }
-    const auto next = [](auto it, auto end) {
-        return std::ranges::find(it, end, core::MixParameter::Program, &core::MixChange::parameter);
-    };
-    const auto mark = [&measures](std::size_t m) {
+    for (const std::size_t m : core::soundChangeMeasures(was.mixChanges(), is.mixChanges())) {
         if (m < measures.size()) {
             measures[m] = true;
-        }
-    };
-    auto i = next(a.begin(), a.end());
-    auto j = next(b.begin(), b.end());
-    while (i != a.end() || j != b.end()) {
-        if (j == b.end() || (i != a.end() && core::mixChangeBefore(*i, *j))) {
-            mark(i->measure);
-            i = next(i + 1, a.end());
-        } else if (i == a.end() || core::mixChangeBefore(*j, *i)) {
-            mark(j->measure);
-            j = next(j + 1, b.end());
-        } else {
-            if (i->value != j->value) {
-                mark(i->measure);
-            }
-            i = next(i + 1, a.end());
-            j = next(j + 1, b.end());
         }
     }
 }

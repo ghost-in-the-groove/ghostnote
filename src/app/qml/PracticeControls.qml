@@ -16,8 +16,10 @@ RowLayout {
     required property AudioController playback
     /// Without the metronome and the count-in, which the Sound menu also has.
     property bool compact: false
-    /// The width those two take, and the width of the rest.
-    readonly property real toggles: 2 * (Theme.tool + spacing)
+    /// Drawn inside a CommandBar capsule; trims inner margins and resting border.
+    property bool insideCapsule: false
+    /// The width the two optional toggles take, and the width of the core rest.
+    readonly property real toggles: 2 * (30 + spacing)
     readonly property real coreWidth: loopButton.implicitWidth + spacing + speedButton.Layout.leftMargin
                                       + speedButton.implicitWidth
 
@@ -42,8 +44,8 @@ RowLayout {
         objectName: "loopButton"
         readonly property bool on: root.playback.looping || root.playback.loopMarked
 
-        implicitHeight: Theme.tool
-        implicitWidth: on ? loopRow.implicitWidth + 16 : Theme.tool
+        implicitHeight: Theme.toolSmall
+        implicitWidth: on ? loopRow.implicitWidth + 14 : 30
         focusPolicy: Qt.TabFocus
         hoverEnabled: true
         Accessible.name: root.playback.looping ? qsTr("End the A-B loop")
@@ -81,6 +83,7 @@ RowLayout {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: loopButton.on
                     text: root.playback.looping ? qsTr("A–B") : qsTr("A")
+                    textFormat: Text.PlainText
                     font.pixelSize: Theme.fontBody
                     font.weight: Font.DemiBold
                     color: Theme.lilac
@@ -92,14 +95,17 @@ RowLayout {
             color: loopButton.down ? Theme.nightPressed
                                    : loopButton.on ? Qt.alpha(Theme.lilac, 0.22)
                                                    : loopButton.hovered ? Theme.nightHover : "transparent"
-            border.width: loopButton.visualFocus ? 2 : 0
-            border.color: Theme.lilac
+            border.width: loopButton.visualFocus ? 2 : loopButton.on ? 1 : 0
+            border.color: loopButton.visualFocus ? Theme.lilac : Qt.alpha(Theme.lilac, 0.45)
         }
     }
 
     IconButton {
         objectName: "metronomeButton"
         visible: !root.compact
+        implicitWidth: 30
+        implicitHeight: Theme.toolSmall
+        padding: 4
         nightBar: true
         iconPath: Icons.metronome
         tip: qsTr("Metronome")
@@ -110,6 +116,9 @@ RowLayout {
     IconButton {
         objectName: "countInButton"
         visible: !root.compact
+        implicitWidth: 30
+        implicitHeight: Theme.toolSmall
+        padding: 4
         nightBar: true
         iconPath: Icons.countIn
         tip: qsTr("Count-in: a measure of clicks before playing")
@@ -122,16 +131,17 @@ RowLayout {
 
         objectName: "speedButton"
         readonly property bool changed: root.document.speed !== 100
+        readonly property bool trainerOn: root.playback.trainer
 
-        Layout.leftMargin: 4
-        implicitHeight: Theme.control - 2
-        implicitWidth: speedMetrics.advanceWidth + 20
+        Layout.leftMargin: root.insideCapsule ? 2 : 4
+        implicitHeight: Theme.toolSmall
+        implicitWidth: speedMetrics.advanceWidth + (trainerOn ? 22 : 14)
         focusPolicy: Qt.TabFocus
         hoverEnabled: true
         Accessible.name: qsTr("Playback speed: %1 %").arg(root.document.speed)
         ToolTip.visible: hovered && !speedPopup.visible
         ToolTip.delay: 600
-        ToolTip.text: qsTr("Playback speed")
+        ToolTip.text: trainerOn ? qsTr("Playback speed (Speed trainer active)") : qsTr("Playback speed")
         onClicked: speedPopup.opened ? speedPopup.close() : speedPopup.open()
 
         // As wide as the widest speed, so that a change moves nothing.
@@ -142,17 +152,30 @@ RowLayout {
             text: qsTr("%1 %").arg(200)
         }
 
-        contentItem: Label {
-            id: speedLabel
+        contentItem: Row {
+            anchors.centerIn: parent
+            spacing: 4
 
-            text: qsTr("%1 %").arg(root.document.speed)
-            font.pixelSize: Theme.fontBody
-            font.features: {
-                "tnum": 1
+            Rectangle {
+                visible: speedButton.trainerOn
+                anchors.verticalCenter: parent.verticalCenter
+                width: 5
+                height: 5
+                radius: 2.5
+                color: Theme.lilac
             }
-            color: speedButton.changed ? Theme.lilac : Theme.pearl
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
+            Label {
+                id: speedLabel
+
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("%1 %").arg(root.document.speed)
+                textFormat: Text.PlainText
+                font.pixelSize: Theme.fontBody
+                font.features: {
+                    "tnum": 1
+                }
+                color: speedButton.changed || speedButton.trainerOn ? Theme.lilac : Theme.pearl
+            }
         }
         background: Rectangle {
             radius: Theme.radiusSmall
@@ -160,8 +183,12 @@ RowLayout {
                                     : speedButton.changed ? Qt.alpha(Theme.lilac, 0.22)
                                                           : speedButton.hovered ? Theme.nightHover
                                                                                 : "transparent"
-            border.width: speedButton.visualFocus ? 2 : 1
-            border.color: speedButton.visualFocus ? Theme.lilac : Theme.nightLine
+            border.width: speedButton.visualFocus ? 2
+                                                  : speedButton.changed ? 1
+                                                  : root.insideCapsule ? 0 : 1
+            border.color: speedButton.visualFocus ? Theme.lilac
+                                                  : speedButton.changed ? Qt.alpha(Theme.lilac, 0.45)
+                                                                        : Theme.nightLine
         }
 
         Popup {
@@ -347,6 +374,7 @@ RowLayout {
 
                 GridLayout {
                     Layout.fillWidth: true
+                    visible: root.playback.trainer
                     columns: 2
                     columnSpacing: 8
                     rowSpacing: 6
@@ -401,6 +429,17 @@ RowLayout {
                     }
                 }
 
+                Label {
+                    Layout.fillWidth: true
+                    visible: !root.playback.trainer
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: Theme.fontSmall
+                    color: Theme.inkSoft
+                    text: qsTr("%1 % → %2 %, +%3 % every %n pass(es)", "", root.playback.trainerEvery)
+                              .arg(root.playback.trainerFrom)
+                              .arg(root.playback.trainerTo)
+                              .arg(root.playback.trainerStep)
+                }
                 Label {
                     objectName: "trainerStatus"
                     Layout.fillWidth: true

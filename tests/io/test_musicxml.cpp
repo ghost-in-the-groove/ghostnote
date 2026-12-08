@@ -381,10 +381,11 @@ TEST_CASE("MusicXML: staccatissimo is its own mark, spiccato a staccato", "[musi
         const core::NoteEffects& fx = beats[b].notes.at(0).effects;
         return std::tuple(fx.staccatissimo, fx.staccato, fx.tenuto);
     };
-    CHECK(marks(0) == std::tuple(true, false, false));
-    CHECK(marks(1) == std::tuple(false, true, false));
-    CHECK(marks(2) == std::tuple(true, false, true));
-    CHECK(marks(3) == std::tuple(false, false, false));
+    // Parenthesized so Catch::Decomposer avoids libstdc++ std::tuple operator<=> under Clang 20.
+    CHECK((marks(0) == std::tuple(true, false, false)));
+    CHECK((marks(1) == std::tuple(false, true, false)));
+    CHECK((marks(2) == std::tuple(true, false, true)));
+    CHECK((marks(3) == std::tuple(false, false, false)));
     CHECK(result.warnings.empty());
 }
 

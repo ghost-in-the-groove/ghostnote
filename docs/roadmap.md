@@ -1135,7 +1135,7 @@ limits.
       - [x] Output device lifecycle, worker serialization, disconnect detection
             and queued test-tone intent held in `OutputDeviceSession` behind
             `AudioController`, tested directly against a fake `OutputDevice`
-            (candidate 31, ADR-0297)
+            (candidate 31, ADR-0304)
       - [x] Reversible measure slice capture and restoration moved into
             `Song::takeMeasures` / `Song::restoreMeasures` via opaque
             `RemovedMeasures`, removing both `friend class RemoveMeasures`
@@ -1143,7 +1143,7 @@ limits.
             (candidate 32, ADR-0306)
       - [x] Deferred tab-close and quit coordination moved out of `Main.qml`
             JavaScript into `DocumentSet`, with Catch2 tests for concurrent
-            saves and edit-during-save re-prompting (candidate 33, ADR-0298)
+            saves and edit-during-save re-prompting (candidate 33, ADR-0305)
       - [ ] Cache `MicrophoneInput::deviceDescription()` in `InputCallback`
             (as `SystemAudio` does, ADR-0122) and add
             `backend_juce/src/microphone_input.cpp` to

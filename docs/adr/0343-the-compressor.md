@@ -146,9 +146,18 @@ shaper is built here.
   allocation, no lock, no wait. It reads 0 when the compressor changes
   nothing or was reset.
 - Nothing is allocated, locked or waited for while it runs: its delay lines
-  are made with it for the longest lookahead at twice the rate (about 7.7 KB
-  at 48 kHz), the oversampling's histories and its working buffers are
-  arrays inside it.
+  are made with it for the longest lookahead at twice the rate (7.7 KB at
+  48 kHz), the oversampling's histories and its working buffers are arrays
+  inside it.
+- **Its own logarithm and exponential.** A level's log2 is its exponent
+  plus the series of atanh on its mantissa brought between 0.71 and 1.41
+  (five terms, within 1e-9); a gain's 2^y a power of two times the Taylor
+  series of 2^f for |f| of at most 1/2 (eight terms, within 1e-8 of it): a
+  level and a gain within 1e-7 dB, at a quarter of the cost of
+  `std::log2` and `std::exp2` with MSVC, and the same on every system. Its
+  state stays in locals while a block runs (MSVC would read it again after
+  each store to the frames, as the equaliser found, ADR-0341); together they
+  took a compressor from 2.9 to 1.4 ms per second of stereo frames.
 - **Asleep on silence**: from a reset state, silence in is silence out. Its
   tail (ADR-0340, section 4) is its latency, its hold and the time its slowest
   stage takes to fall from its range to 0.01 dB (ln(range / 0.01) time
@@ -194,7 +203,7 @@ hears them (a limiter at -40 dB keeps a note's peak of 0.2 at 0.01).
     once), every character with every option on, sleeping and waking.
 - **Costs** are in `docs/performance.md` ("Mixing effects", the compressor).
 - A compressor holds a 16-value effect (128 bytes) in the model; its
-  processor in the player, with its delay lines, about 8 KB at 48 kHz.
+  processor in the player, with its delay lines, about 9.5 KB at 48 kHz.
 - The `effects` listing grew by the compressor's 16 lines
   (`tests/cli/reply_bytes.json`).
 - Left for later: the character from the saturation's core and its drive

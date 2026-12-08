@@ -9,9 +9,11 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <numbers>
 #include <span>
@@ -51,6 +53,47 @@ constexpr double kTailFloorDb = 0.01;
 constexpr std::int64_t kOversampleLatency = 31;
 // Base frames run at once through the oversampler.
 constexpr std::size_t kChunk = 64;
+
+// log2 of a positive, finite, normal `x`, within 1e-9: its exponent, and
+// the series of atanh on its mantissa brought near 1 (a level in dB within
+// 1e-8 dB), several times as fast as std::log2.
+double fastLog2(double x) noexcept {
+    auto bits = std::bit_cast<std::uint64_t>(x);
+    auto exponent = static_cast<int>((bits >> 52U) & 0x7ffU) - 1023;
+    bits = (bits & 0x000fffffffffffffULL) | 0x3ff0000000000000ULL;
+    double m = std::bit_cast<double>(bits); // from 1 to 2
+    if (m > std::numbers::sqrt2) {
+        m *= 0.5;
+        ++exponent;
+    }
+    // log m = 2 atanh(s) = 2 (s + s^3/3 + s^5/5 ...), s = (m - 1) / (m + 1),
+    // |s| < 0.172.
+    const double s = (m - 1.0) / (m + 1.0);
+    const double s2 = s * s;
+    constexpr std::array<double, 5> kOdd{2.0, 2.0 / 3.0, 2.0 / 5.0, 2.0 / 7.0, 2.0 / 9.0};
+    double series = kOdd[4];
+    for (std::size_t k = 4; k-- > 0;) {
+        series = (series * s2) + kOdd[k];
+    }
+    series *= s;
+    return static_cast<double>(exponent) + (series * std::numbers::log2e);
+}
+
+// 2 to the power `y`, for y from -1000 to 1000, within 1e-8 of it: a power of
+// two times the Taylor series of 2^f for |f| <= 1/2 (a gain in dB within 1e-7
+// dB), several times as fast as std::exp2.
+double fastExp2(double y) noexcept {
+    const int whole = static_cast<int>(y + 1024.5) - 1024; // y rounded
+    const double f = (y - static_cast<double>(whole)) * std::numbers::ln2;
+    constexpr std::array<double, 8> kTaylor{1.0,        1.0,         1.0 / 2.0,   1.0 / 6.0,
+                                            1.0 / 24.0, 1.0 / 120.0, 1.0 / 720.0, 1.0 / 5040.0};
+    double series = kTaylor[7];
+    for (std::size_t k = 7; k-- > 0;) {
+        series = (series * f) + kTaylor[k];
+    }
+    const auto scale = std::bit_cast<double>(static_cast<std::uint64_t>(whole + 1023) << 52U);
+    return series * scale;
+}
 
 // What a character changes: the knee (scaled, then widened), the attack and
 // release (scaled), how much at least the release follows the music, whether
@@ -459,105 +502,154 @@ private:
         sinceFlush_ = 0;
     }
 
-    // What the curve takes off a detector's level: a magnitude, or a power
-    // for the average level.
-    [[nodiscard]] double reductionOf(double level) const noexcept {
-        if (level < quiet_ || !compresses_) {
-            return 0.0;
-        }
-        return curve_.reduction(perLog2_ * std::log2(level));
-    }
-
-    // The level a detector hears of side `side`'s sample `x`.
-    double levelOf(std::size_t side, double x) noexcept {
-        if (highPassOn_) {
-            x = highPassStates_[side].tick(x, highPass_);
-        }
-        if (!rms_) {
-            return std::abs(x);
-        }
-        double& power = power_[side];
-        power = (average_ * power) + ((1.0 - average_) * x * x);
-        return power;
-    }
-
     // Runs it over `count` samples of `left` and `right` (null for mono) at
-    // the rate it runs, oversampled or not.
+    // the rate it runs, oversampled or not, stereo or mono, its sides linked
+    // or not.
     void runAtRate(float* left, float* right, std::size_t count) noexcept {
-        const bool stereo = right != nullptr;
-        const bool linked = !stereo || link_ >= 1.0;
-        std::vector<float>& lineLeft = delay_[0];
-        std::vector<float>& lineRight = delay_[1];
-        const std::size_t size = lineLeft.size();
-        for (std::size_t i = 0; i < count; ++i) {
-            mix_.advance();
-            makeup_.advance();
-            const bool moving = mix_.left > 0 || makeup_.left > 0;
-            const double levelLeft = levelOf(0, static_cast<double>(left[i]));
-            const double levelRight = stereo ? levelOf(1, static_cast<double>(right[i])) : 0.0;
-            double offLeft = 0.0;
-            double offRight = 0.0;
-            if (linked) {
-                const double level = std::max(levelLeft, levelRight);
-                Detector& d = detectors_[0];
-                if (level >= quiet_ || !d.idle()) {
-                    offLeft = d.next(reductionOf(level), timing_);
-                }
-                offRight = offLeft;
-            } else {
-                const double rl = reductionOf(levelLeft);
-                const double rr = reductionOf(levelRight);
-                const double both = std::max(rl, rr);
-                offLeft = detectors_[0].next((link_ * both) + ((1.0 - link_) * rl), timing_);
-                offRight = detectors_[1].next((link_ * both) + ((1.0 - link_) * rr), timing_);
+        if (right == nullptr) {
+            runAtRate<false, true>(left, right, count);
+        } else if (link_ >= 1.0) {
+            runAtRate<true, true>(left, right, count);
+        } else {
+            runAtRate<true, false>(left, right, count);
+        }
+    }
+
+    // The same, its state in locals while it runs: MSVC, which has no
+    // type-based alias analysis, would otherwise read every member again
+    // after each store to the frames.
+    template <bool kStereo, bool kLinked>
+    void runAtRate(float* left, float* right, std::size_t count) noexcept {
+        const Curve curve = curve_;
+        const Timing timing = timing_;
+        const HighPass highPass = highPass_;
+        const bool filtered = highPassOn_;
+        const bool rms = rms_;
+        const bool compresses = compresses_;
+        const double quiet = quiet_;
+        const double perLog2 = perLog2_;
+        const double average = average_;
+        const double link = link_;
+        const std::size_t delayed = delayed_;
+        float* const lineLeft = delay_[0].data();
+        float* const lineRight = delay_[1].data();
+        const std::size_t size = delay_[0].size();
+        std::array<Detector, 2> detectors = detectors_;
+        std::array<HighPassState, 2> states = highPassStates_;
+        std::array<double, 2> power = power_;
+        Moving mix = mix_;
+        Moving makeup = makeup_;
+        double deepest = deepest_;
+        int sinceFlush = sinceFlush_;
+        std::size_t written = written_;
+        // The share of the frames when it takes nothing off and nothing
+        // glides, worked out again when that changes.
+        double quietFor = std::numeric_limits<double>::quiet_NaN();
+        double quietMix = quietFor;
+        float quietShare = 1.0f;
+
+        // The level the detector hears of side `side`'s sample `x`: its
+        // magnitude, or its power averaged.
+        const auto levelOf = [&](std::size_t side, float sample) {
+            auto x = static_cast<double>(sample);
+            if (filtered) {
+                x = states[side].tick(x, highPass);
             }
-            deepest_ = std::max({deepest_, offLeft, offRight});
-            // Each side's share of its gain: the dry sound and the wet.
-            const double mix = mix_.now;
-            const auto shareOf = [&](double off) {
-                const double gain = off == 0.0 && !moving
-                                        ? makeupGain()
-                                        : std::exp2((makeup_.now - off) * kLog2PerDb);
-                return static_cast<float>((1.0 - mix) + (mix * gain));
-            };
-            const float shareLeft = shareOf(offLeft);
-            const float shareRight = linked ? shareLeft : shareOf(offRight);
-            // The sound itself comes `delayed_` samples late, so that the
+            if (!rms) {
+                return std::abs(x);
+            }
+            power[side] = (average * power[side]) + ((1.0 - average) * x * x);
+            return power[side];
+        };
+        // What the curve takes off such a level.
+        const auto reductionOf = [&](double level) {
+            if (level < quiet || !compresses) {
+                return 0.0;
+            }
+            return curve.reduction(perLog2 * fastLog2(level));
+        };
+        // A side's share of its frame: the dry sound and the wet.
+        const auto shareOf = [&](double off) {
+            const double gain = fastExp2((makeup.now - off) * kLog2PerDb);
+            return static_cast<float>((1.0 - mix.now) + (mix.now * gain));
+        };
+
+        for (std::size_t i = 0; i < count; ++i) {
+            mix.advance();
+            makeup.advance();
+            const bool moving = mix.left > 0 || makeup.left > 0;
+            const float inLeft = left[i];
+            const float inRight = kStereo ? right[i] : 0.0f;
+            const double levelLeft = levelOf(0, inLeft);
+            const double levelRight = kStereo ? levelOf(1, inRight) : 0.0;
+            float shareLeft = 1.0f;
+            float shareRight = 1.0f;
+            if constexpr (kLinked) {
+                const double level = kStereo ? std::max(levelLeft, levelRight) : levelLeft;
+                double off = 0.0;
+                if (level >= quiet || !detectors[0].idle()) {
+                    off = detectors[0].next(reductionOf(level), timing);
+                }
+                deepest = std::max(deepest, off);
+                if (off == 0.0 && !moving) {
+                    // The quick way: nothing taken off, nothing gliding.
+                    if (makeup.now != quietFor || mix.now != quietMix) {
+                        quietFor = makeup.now;
+                        quietMix = mix.now;
+                        quietShare = shareOf(0.0);
+                    }
+                    shareLeft = quietShare;
+                } else {
+                    shareLeft = shareOf(off);
+                }
+                shareRight = shareLeft;
+            } else {
+                const double ownLeft = reductionOf(levelLeft);
+                const double ownRight = reductionOf(levelRight);
+                const double both = std::max(ownLeft, ownRight);
+                const double offLeft =
+                    detectors[0].next((link * both) + ((1.0 - link) * ownLeft), timing);
+                const double offRight =
+                    detectors[1].next((link * both) + ((1.0 - link) * ownRight), timing);
+                deepest = std::max({deepest, offLeft, offRight});
+                shareLeft = shareOf(offLeft);
+                shareRight = shareOf(offRight);
+            }
+            // The sound itself comes `delayed` samples late, so that the
             // detector hears it first.
-            float outLeft = left[i];
-            float outRight = stereo ? right[i] : 0.0f;
-            if (delayed_ > 0) {
+            float outLeft = inLeft;
+            float outRight = inRight;
+            if (delayed > 0) {
                 const std::size_t from =
-                    written_ >= delayed_ ? written_ - delayed_ : written_ + size - delayed_;
-                lineLeft[written_] = outLeft;
+                    written >= delayed ? written - delayed : written + size - delayed;
+                lineLeft[written] = outLeft;
                 outLeft = lineLeft[from];
-                if (stereo) {
-                    lineRight[written_] = outRight;
+                if constexpr (kStereo) {
+                    lineRight[written] = outRight;
                     outRight = lineRight[from];
                 }
-                written_ = written_ + 1 == size ? 0 : written_ + 1;
+                written = written + 1 == size ? 0 : written + 1;
             }
             left[i] = outLeft * shareLeft;
-            if (stereo) {
+            if constexpr (kStereo) {
                 right[i] = outRight * shareRight;
             }
-            if (++sinceFlush_ == kFlushEvery) {
-                sinceFlush_ = 0;
+            if (++sinceFlush == kFlushEvery) {
+                sinceFlush = 0;
                 for (std::size_t side = 0; side < 2; ++side) {
-                    highPassStates_[side].flush();
-                    power_[side] = power_[side] < kTiny ? 0.0 : power_[side];
+                    states[side].flush();
+                    power[side] = power[side] < kTiny ? 0.0 : power[side];
                 }
             }
         }
-    }
-
-    // The makeup's gain as it stands, worked out once a value changes.
-    [[nodiscard]] double makeupGain() noexcept {
-        if (makeup_.now != makeupFor_) {
-            makeupFor_ = makeup_.now;
-            makeupLinear_ = std::exp2(makeupFor_ * kLog2PerDb);
-        }
-        return makeupLinear_;
+        detectors_ = detectors;
+        highPassStates_ = states;
+        power_ = power;
+        mix_ = mix;
+        makeup_ = makeup;
+        deepest_ = deepest;
+        sinceFlush_ = sinceFlush;
+        written_ = written;
     }
 
     double rate_;
@@ -580,8 +672,6 @@ private:
     std::int64_t tail_ = 0;
     Moving mix_{};
     Moving makeup_{};
-    double makeupFor_ = 0.0;
-    double makeupLinear_ = 1.0;
     // Its memory of the sound.
     std::array<Detector, 2> detectors_{};
     std::array<HighPassState, 2> highPassStates_{};

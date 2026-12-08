@@ -246,6 +246,7 @@ one that replaces them.
 | [0301](0301-velocity-from-the-score-in-the-dynamics-lane.md) | Velocity from the score in the dynamics lane | Accepted |
 | [0302](0302-piano-roll-note-editing.md) | Interactive piano roll note editing | Accepted |
 | [0303](0303-per-note-velocity.md) | Per-note velocity offset and override | Accepted |
+| [0304](0304-output-device-session.md) | Output device session behind AudioController | Accepted |
 
 ## Template
 

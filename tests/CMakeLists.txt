@@ -119,7 +119,7 @@ if(TARGET ghostnote)
     app/test_key_names.cpp app/test_key_map.cpp app/test_general_midi.cpp app/test_spread.cpp
     app/test_layout_memories.cpp app/test_lower_panel.cpp app/test_page_bands.cpp
     app/test_start_times.cpp app/test_command_line.cpp app/test_text_readings.cpp
-    app/test_song_states.cpp app/test_themes.cpp app/test_qml_security.cpp
+    app/test_song_states.cpp app/test_output_device_session.cpp app/test_themes.cpp app/test_qml_security.cpp
     "${PROJECT_SOURCE_DIR}/src/app/src/qml_network.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/src/key_names.hpp")
   target_link_libraries(ghostnote_app_tests PRIVATE ghostnote_app_view ghostnote_app_icon ghostnote::io

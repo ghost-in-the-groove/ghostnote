@@ -182,6 +182,7 @@ TEST_CASE("Compact notation: every mark is written and read back", "[cli][read]"
     e.ornament = Ornament::InvertedTurn;
     e.fingering = Finger::Ring;
     e.pluck = Finger::Index;
+    e.velocity = {.mode = VelocityMode::Value, .value = 95};
     e.harmonic = Harmonic{.kind = HarmonicKind::Artificial, .fretTenths = 125};
     e.trill = Trill{.semitones = 2, .speed = NoteValue::Sixteenth};
     e.bend = BendCurve({{.position = 0, .cents = 0},
@@ -191,6 +192,7 @@ TEST_CASE("Compact notation: every mark is written and read back", "[cli][read]"
     Note spelled;
     spelled.pitch = *Pitch::parse("A#2");
     spelled.position = FretPosition{.string = 6, .fret = 8};
+    spelled.effects.velocity = {.mode = VelocityMode::Offset, .value = -20};
 
     Beat beat = beatOf(Duration(NoteValue::Sixteenth, 1), {note, spelled});
     beat.room = -3;
@@ -224,7 +226,7 @@ TEST_CASE("Compact notation: every mark is written and read back", "[cli][read]"
     const std::string text = measureText(song, guitar);
     INFO(text);
     CHECK(text.starts_with("clef=treble-8vb tuning=D2,A2,D3,G3,B3,E4 16. pp {8,5:2/h/mf}"));
-    CHECK(text.find("6:8=A#2") != std::string::npos);
+    CHECK(text.find("6:8=A#2/vel=-20") != std::string::npos);
     CHECK(text.find(" | | breve r") != std::string::npos);
     CHECK(parseMeasureText(song, guitar, text) == measure);
 
@@ -351,6 +353,15 @@ TEST_CASE("Compact notation: a malformed measure names the word and what it take
              {"write 0.3 0 4 r", "write: track 0 has no staff 3"},
              {"write 0 0 4 r | | | | 4 r", "write: at most 4 voices"},
              {"write 0 0 clef=sideways", "write: not a clef: sideways"},
+             {"write 0 0 4 6:0/vel=0", "write: a velocity is 1 to 127 or +n/-n, not 0"},
+             {"write 0 0 4 6:0/vel=128", "write: a velocity is 1 to 127 or +n/-n, not 128"},
+             {"write 0 0 4 6:0/vel=+128", "write: a velocity offset is -127 to +127, not +128"},
+             {"write 0 0 4 6:0/vel=-128", "write: a velocity offset is -127 to +127, not -128"},
+             {"write 0 0 4 6:0/vel=+", "write: a velocity offset is -127 to +127, not +"},
+             {"write 0 0 4 6:0/vel=+-5", "write: a velocity offset is -127 to +127, not +-5"},
+             {"write 0 0 4 6:0/vel=fast", "write: a velocity is 1 to 127 or +n/-n, not fast"},
+             {"write 0 0 4 6:0/vel=", "write: not a note's mark: vel="},
+             {"write 0 0 4 6:0/vel", "write: not a note's mark: vel"},
          }) {
         INFO(step);
         const auto error = syntaxErrorOf(song, step);
@@ -361,6 +372,54 @@ TEST_CASE("Compact notation: a malformed measure names the word and what it take
     const auto mark = syntaxErrorOf(song, "write 0 0 4 6:0/zz");
     REQUIRE(mark.has_value());
     CHECK(std::ranges::find(mark->valid(), "pm") != mark->valid().end());
+    CHECK(std::ranges::find(mark->valid(), "vel") != mark->valid().end());
+}
+
+TEST_CASE("Compact notation: per-note velocity values and offsets round-trip", "[cli][read]") {
+    Song song = songOf({"add-track electric-guitar", "append-measures 1"});
+    const StaffMeasure guitar{.track = 0, .staff = 0, .measure = 0};
+
+    Note plain = song.track(0).staff(0).frettedNote(6, 0);
+    Note minValue = song.track(0).staff(0).frettedNote(6, 1);
+    minValue.effects.velocity = {.mode = VelocityMode::Value, .value = 1};
+    Note maxValue = song.track(0).staff(0).frettedNote(6, 2);
+    maxValue.effects.velocity = {.mode = VelocityMode::Value, .value = 127};
+    Note plusOffset = song.track(0).staff(0).frettedNote(6, 3);
+    plusOffset.effects.velocity = {.mode = VelocityMode::Offset, .value = 15};
+    Note chordPartner = song.track(0).staff(0).frettedNote(5, 2);
+    chordPartner.effects.velocity = {.mode = VelocityMode::Offset, .value = -10};
+    Note zeroOffset = song.track(0).staff(0).frettedNote(6, 4);
+    zeroOffset.effects.velocity = {.mode = VelocityMode::Offset, .value = 0};
+    Note minOffset = song.track(0).staff(0).frettedNote(6, 5);
+    minOffset.effects.velocity = {.mode = VelocityMode::Offset, .value = -127};
+    Note grace = song.track(0).staff(0).frettedNote(5, 2);
+    grace.effects.velocity = {.mode = VelocityMode::Value, .value = 110};
+
+    Beat fourthBeat = beatOf(kEighth, {zeroOffset});
+    fourthBeat.graces = {Grace{.duration = kEighth, .notes = {grace}, .onBeat = false}};
+
+    Measure measure;
+    measure.voices[0].beats = {
+        beatOf(kQuarter, {plain}),
+        beatOf(kQuarter, {minValue, maxValue}),
+        beatOf(kQuarter, {plusOffset, chordPartner}),
+        fourthBeat,
+        beatOf(kEighth, {minOffset}),
+    };
+    song.track(0).staff(0).measure(0) = measure;
+
+    const std::string text = measureText(song, guitar);
+    CHECK(text == "4 6:0 6:1/vel=1+6:2/vel=127 6:3/vel=+15+5:2/vel=-10 "
+                  "8 {8,5:2/vel=110}6:4/vel=+0 6:5/vel=-127");
+    CHECK(parseMeasureText(song, guitar, text) == measure);
+    CHECK(parseMeasureText(song, guitar, "4 6:4/vel=-0 2. r")
+              .voices[0]
+              .beats[0]
+              .notes[0]
+              .effects.velocity == NoteVelocity{.mode = VelocityMode::Offset, .value = 0});
+    CHECK_FALSE(ghostnote::cli::hasMark(measure.voices[0].beats[0], "vel"));
+    CHECK(ghostnote::cli::hasMark(measure.voices[0].beats[1], "vel"));
+    CHECK(ghostnote::cli::hasMark(measure.voices[0].beats[2], "vel"));
 }
 
 TEST_CASE("Compact notation: every corpus measure is read back as it was", "[cli][read]") {

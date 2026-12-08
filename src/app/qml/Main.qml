@@ -1816,6 +1816,20 @@ ApplicationWindow {
                             enabled: window.hasScore && score.hasCustomSelectedVelocity
                             onTriggered: score.resetSelectedVelocities()
                         }
+                        AppMenuSeparator {}
+                        AppMenuItem {
+                            command: "roll.togglePlayedMode"
+                            text: qsTr("Edit played timing")
+                            enabled: window.hasScore
+                            chosen: lowerLanes.playedMode
+                            onTriggered: lowerLanes.playedMode = !lowerLanes.playedMode
+                        }
+                        AppMenuItem {
+                            command: "roll.resetTiming"
+                            text: qsTr("Reset played timing to notation")
+                            enabled: window.hasScore && score.hasCustomSelectedTiming
+                            onTriggered: score.resetSelectedTiming()
+                        }
                     }
                     AppMenuSeparator {}
                     AppMenuItem {

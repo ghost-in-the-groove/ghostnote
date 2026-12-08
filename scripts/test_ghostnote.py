@@ -141,6 +141,85 @@ class LostHeaderDependencies(unittest.TestCase):
         self.assertEqual(calls, ["repair", "cmake --build --preset dev --target ghostnote ghostnote-cli",
                                  "repair", "cmake --build --preset release"])
 
+    def test_english_messages_are_asked_for_when_installed_and_not_chosen(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            tools = Path(temp)
+            (tools / "cl.exe").write_bytes(b"")
+            (tools / "cl").write_bytes(b"")
+            (tools / "cl").chmod(0o755)
+            env = {"PATH": str(tools), "PATHEXT": ".EXE"}
+            ghostnote.english_compiler_messages(env)
+            self.assertNotIn("VSLANG", env)  # only the localized UI
+            (tools / "1033").mkdir()
+            (tools / "1033" / "clui.dll").write_bytes(b"")
+            ghostnote.english_compiler_messages(env)
+            self.assertEqual(env["VSLANG"], "1033")
+            chosen = {"PATH": str(tools), "PATHEXT": ".EXE", "VSLANG": "3082"}
+            ghostnote.english_compiler_messages(chosen)
+            self.assertEqual(chosen["VSLANG"], "3082")
+
+    @staticmethod
+    def _tools(folder: Path, *names: str) -> dict[str, str]:
+        for name in names:
+            for file in (folder / name, folder / f"{name}.exe"):
+                file.write_bytes(b"")
+                file.chmod(0o755)
+        return {"PATH": str(folder), "PATHEXT": ".EXE"}
+
+    def test_the_compiler_cache_is_sccache_with_english_messages_on_windows(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            env = self._tools(Path(temp), "sccache")
+            with mock.patch("ghostnote.IS_WINDOWS", True):
+                self.assertIsNone(ghostnote.compiler_cache_launcher(env))  # localized messages
+                launcher = ghostnote.compiler_cache_launcher({**env, "VSLANG": "1033"})
+                self.assertEqual([Path(arg).stem.lower() for arg in launcher], ["sccache"])
+                for chosen in ({"CMAKE_CXX_COMPILER_LAUNCHER": "ccache"}, {"GHOSTNOTE_COMPILER_CACHE": "0"}):
+                    self.assertIsNone(ghostnote.compiler_cache_launcher({**env, "VSLANG": "1033", **chosen}))
+            with mock.patch("ghostnote.IS_WINDOWS", False):
+                self.assertEqual(Path(ghostnote.compiler_cache_launcher(env)[0]).stem.lower(), "sccache")
+            self.assertIsNone(ghostnote.compiler_cache_launcher({"PATH": str(Path(temp) / "none")}))
+
+    def test_a_new_tree_gets_the_cache_and_a_fresh_configure_keeps_it(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            launcher = ["C:\\Program Files\\sccache\\sccache.exe"]
+            joined = "C:/Program Files/sccache/sccache.exe"
+            with mock.patch("ghostnote.build_dir", return_value=root), \
+                    mock.patch("ghostnote.build_env", return_value={}), \
+                    mock.patch("ghostnote.compiler_cache_launcher", return_value=launcher), \
+                    mock.patch("ghostnote.run", return_value=0) as run, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                ghostnote.configure("dev")
+                self.assertEqual(run.call_args.args[0], [
+                    "cmake", "--preset", "dev",
+                    f"-DCMAKE_C_COMPILER_LAUNCHER={joined}", f"-DCMAKE_CXX_COMPILER_LAUNCHER={joined}"])
+                (root / "CMakeCache.txt").write_text(f"CMAKE_CXX_COMPILER_LAUNCHER:STRING={joined}\n", encoding="utf-8")
+                ghostnote.configure("dev")
+                self.assertEqual(run.call_args.args[0], ["cmake", "--preset", "dev"])
+                ghostnote.configure("dev", fresh=True)
+                self.assertEqual(run.call_args.args[0][3:], [
+                    "--fresh", f"-DCMAKE_C_COMPILER_LAUNCHER={joined}", f"-DCMAKE_CXX_COMPILER_LAUNCHER={joined}"])
+
+    def test_a_localized_tree_is_configured_afresh_for_english_messages(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "CMakeFiles").mkdir()
+            (root / "CMakeCache.txt").write_bytes(b"")
+            for prefix, regenerates in ((b"Nota: inclusi\xa2n del archivo: ", True),
+                                        (b"Note: including file: ", False)):
+                (root / "CMakeFiles" / "rules.ninja").write_bytes(b"msvc_deps_prefix = " + prefix + b"\n")
+                with mock.patch("ghostnote.IS_WINDOWS", True), \
+                        mock.patch("ghostnote.build_dir", return_value=root), \
+                        mock.patch("ghostnote.build_env", return_value={"VSLANG": "1033"}), \
+                        mock.patch("ghostnote._forget_objects_without_dependencies"), \
+                        mock.patch("ghostnote.configure", return_value=0) as configure, \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(ghostnote.ensure_configured("dev"), 0)
+                if regenerates:
+                    configure.assert_called_once_with("dev", fresh=True)
+                else:
+                    configure.assert_not_called()
+
 
 class ChangedTests(unittest.TestCase):
     RUNS = {"usage.py": {"cli"}, "top.py": None}

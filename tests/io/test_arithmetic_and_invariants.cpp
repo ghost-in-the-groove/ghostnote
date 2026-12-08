@@ -376,6 +376,30 @@ TEST_CASE("SEC-12: MusicXML negative duration, MIDI retuning string mismatch, an
     checkInvalidNoteVel({.mode = core::VelocityMode::Offset, .value = -128}, false);
     checkInvalidNoteVel({.mode = core::VelocityMode::Value, .value = 0}, false);
     checkInvalidNoteVel({.mode = core::VelocityMode::Value, .value = 0}, true);
+
+    const auto checkInvalidNoteTiming = [](core::NoteTiming timing, bool onGrace) {
+        core::Song s;
+        s.appendMeasures(1);
+        s.addTrack(core::Track::fromPreset(*core::findInstrumentPreset("piano")));
+        core::Note n{.pitch = core::Pitch(core::Step::C, 0, 4)};
+        core::Beat b{.duration = core::Duration(core::NoteValue::Whole)};
+        if (onGrace) {
+            core::Note g{.pitch = core::Pitch(core::Step::D, 0, 4)};
+            g.effects.timing = timing;
+            b.notes = {n};
+            b.graces = {
+                core::Grace{.duration = core::Duration(core::NoteValue::Eighth), .notes = {g}}};
+        } else {
+            n.effects.timing = timing;
+            b.notes = {n};
+        }
+        s.track(0).staff(0).measure(0).voices[0].beats = {std::move(b)};
+        CHECK_THROWS_AS(ghostnote::io::detail::validateImportedSong(s, "Test"), FormatError);
+    };
+    checkInvalidNoteTiming({.startOffset = -7681}, false);
+    checkInvalidNoteTiming({.startOffset = 7681}, false);
+    checkInvalidNoteTiming({.playedLength = 61441}, false);
+    checkInvalidNoteTiming({.playedLength = 61441}, true);
 }
 
 TEST_CASE("SEC-12: every corpus file opens and round-trips through .ghost",

@@ -158,11 +158,13 @@ constexpr std::array kPianoRoll{
          .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
                                    "Extend selection to the previous or next note")},
     Line{.keys = {"Ctrl+Left", "Ctrl+Right"},
-         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
-                                   "Move selected notes earlier or later")},
+         .what = QT_TRANSLATE_NOOP(
+             "ghostnote::app::KeyboardGuide",
+             "Move selected notes earlier or later (nudge played start in Played mode)")},
     Line{.keys = {"Ctrl+Shift+Left", "Ctrl+Shift+Right"},
-         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
-                                   "Shorten or lengthen selected notes")},
+         .what = QT_TRANSLATE_NOOP(
+             "ghostnote::app::KeyboardGuide",
+             "Shorten or lengthen selected notes (nudge played length in Played mode)")},
     Line{.keys = {"+", "-"},
          .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
                                    "Lengthen or shorten selected notes by one written step")},
@@ -181,6 +183,13 @@ constexpr std::array kPianoRoll{
          .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
                                    "Reset velocities of selected notes to dynamics (raise, lower, "
                                    "and scale commands in Edit ▸ Piano roll and Edit ▸ Keys…)")},
+    Line{.command = "roll.togglePlayedMode",
+         .what = QT_TRANSLATE_NOOP(
+             "ghostnote::app::KeyboardGuide",
+             "Switch between Written and Played timing editing in the piano roll")},
+    Line{.command = "roll.resetTiming",
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
+                                   "Reset played start and length of selected notes to notation")},
     Line{.keys = {"Esc"},
          .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
                                    "Cancel note or velocity-line drag (drag empty space or "

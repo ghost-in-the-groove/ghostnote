@@ -53,6 +53,7 @@ struct PlayedNote {
     std::uint32_t beat = 0;
     std::uint16_t grace = 0;
     std::uint16_t note = 0;
+    core::NoteTiming timingOverride{};
     double start = 0.0;
     double end = 0.0;
     int key = 60; ///< sounding MIDI key; percussion: the General MIDI percussion key

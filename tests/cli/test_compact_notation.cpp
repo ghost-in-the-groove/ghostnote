@@ -362,6 +362,20 @@ TEST_CASE("Compact notation: a malformed measure names the word and what it take
              {"write 0 0 4 6:0/vel=fast", "write: a velocity is 1 to 127 or +n/-n, not fast"},
              {"write 0 0 4 6:0/vel=", "write: not a note's mark: vel="},
              {"write 0 0 4 6:0/vel", "write: not a note's mark: vel"},
+             {"write 0 0 4 6:0/off=7681", "write: a start offset is -7680 to +7680, not 7681"},
+             {"write 0 0 4 6:0/off=-7681", "write: a start offset is -7680 to +7680, not -7681"},
+             {"write 0 0 4 6:0/off=+", "write: a start offset is -7680 to +7680, not +"},
+             {"write 0 0 4 6:0/off=+-5", "write: a start offset is -7680 to +7680, not +-5"},
+             {"write 0 0 4 6:0/off=fast", "write: a start offset is -7680 to +7680, not fast"},
+             {"write 0 0 4 6:0/off=", "write: not a note's mark: off="},
+             {"write 0 0 4 6:0/off", "write: not a note's mark: off"},
+             {"write 0 0 4 6:0/plen=0", "write: a played length is 1 to 61440, not 0"},
+             {"write 0 0 4 6:0/plen=61441", "write: a played length is 1 to 61440, not 61441"},
+             {"write 0 0 4 6:0/plen=-1", "write: a played length is 1 to 61440, not -1"},
+             {"write 0 0 4 6:0/plen=+480", "write: not a note's mark: plen="},
+             {"write 0 0 4 6:0/plen=fast", "write: a played length is 1 to 61440, not fast"},
+             {"write 0 0 4 6:0/plen=", "write: not a note's mark: plen="},
+             {"write 0 0 4 6:0/plen", "write: not a note's mark: plen"},
          }) {
         INFO(step);
         const auto error = syntaxErrorOf(song, step);
@@ -373,6 +387,8 @@ TEST_CASE("Compact notation: a malformed measure names the word and what it take
     REQUIRE(mark.has_value());
     CHECK(std::ranges::find(mark->valid(), "pm") != mark->valid().end());
     CHECK(std::ranges::find(mark->valid(), "vel") != mark->valid().end());
+    CHECK(std::ranges::find(mark->valid(), "off") != mark->valid().end());
+    CHECK(std::ranges::find(mark->valid(), "plen") != mark->valid().end());
 }
 
 TEST_CASE("Compact notation: per-note velocity values and offsets round-trip", "[cli][read]") {
@@ -420,6 +436,48 @@ TEST_CASE("Compact notation: per-note velocity values and offsets round-trip", "
     CHECK_FALSE(ghostnote::cli::hasMark(measure.voices[0].beats[0], "vel"));
     CHECK(ghostnote::cli::hasMark(measure.voices[0].beats[1], "vel"));
     CHECK(ghostnote::cli::hasMark(measure.voices[0].beats[2], "vel"));
+}
+
+TEST_CASE("Compact notation: per-note played timing offsets and lengths round-trip",
+          "[cli][read]") {
+    using ghostnote::core::NoteTiming;
+    Song song = songOf({"add-track electric-guitar", "append-measures 1"});
+    const StaffMeasure guitar{.track = 0, .staff = 0, .measure = 0};
+
+    Note plain = song.track(0).staff(0).frettedNote(6, 0);
+    Note plusOff = song.track(0).staff(0).frettedNote(6, 1);
+    plusOff.effects.timing = {.startOffset = 120, .playedLength = 0};
+    Note lenOnly = song.track(0).staff(0).frettedNote(5, 2);
+    lenOnly.effects.timing = {.startOffset = 0, .playedLength = 480};
+    Note both = song.track(0).staff(0).frettedNote(6, 3);
+    both.effects.timing = {.startOffset = -7680, .playedLength = 61440};
+    Note grace = song.track(0).staff(0).frettedNote(5, 2);
+    grace.effects.timing = {.startOffset = 7680, .playedLength = 1};
+
+    Beat graced = beatOf(kQuarter, {both});
+    graced.graces = {Grace{.duration = kEighth, .notes = {grace}, .onBeat = false}};
+
+    Measure measure;
+    measure.voices[0].beats = {
+        beatOf(kQuarter, {plain}),
+        beatOf(kQuarter, {plusOff, lenOnly}),
+        graced,
+    };
+    song.track(0).staff(0).measure(0) = measure;
+
+    const std::string text = measureText(song, guitar);
+    CHECK(text ==
+          "4 6:0 6:1/off=+120+5:2/plen=480 {8,5:2/off=+7680/plen=1}6:3/off=-7680/plen=61440");
+    CHECK(parseMeasureText(song, guitar, text) == measure);
+    CHECK(parseMeasureText(song, guitar, "4 6:0/off=0 2. r")
+              .voices[0]
+              .beats[0]
+              .notes[0]
+              .effects.timing == NoteTiming{});
+    CHECK_FALSE(ghostnote::cli::hasMark(measure.voices[0].beats[0], "off"));
+    CHECK_FALSE(ghostnote::cli::hasMark(measure.voices[0].beats[0], "plen"));
+    CHECK(ghostnote::cli::hasMark(measure.voices[0].beats[1], "off"));
+    CHECK(ghostnote::cli::hasMark(measure.voices[0].beats[1], "plen"));
 }
 
 TEST_CASE("Compact notation: every corpus measure is read back as it was", "[cli][read]") {

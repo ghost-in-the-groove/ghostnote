@@ -387,4 +387,38 @@ TEST_CASE("Lower panel: the lanes, named, shown or hidden and resized, come back
     signaledChanged = 0;
     signaled.setState(QStringLiteral("notes 0 80,dynamics 0 40,volume 0 64,pan 1 72"));
     CHECK(signaledChanged == 1);
+
+    // Written/Played edit mode persists in state() only when playedMode is true,
+    // leaving default state() unchanged.
+    LowerLanes modeLanes;
+    CHECK_FALSE(modeLanes.playedMode());
+    CHECK(modeLanes.state() == first);
+    int modeChangedSignals = 0;
+    int modeStateSignals = 0;
+    QObject::connect(&modeLanes, &LowerLanes::playedModeChanged,
+                     [&modeChangedSignals] { ++modeChangedSignals; });
+    QObject::connect(&modeLanes, &LowerLanes::changed, [&modeStateSignals] { ++modeStateSignals; });
+    modeLanes.setPlayedMode(false); // no-op
+    CHECK(modeChangedSignals == 0);
+    CHECK(modeStateSignals == 0);
+
+    modeLanes.setPlayedMode(true);
+    CHECK(modeLanes.playedMode());
+    CHECK(modeChangedSignals == 1);
+    CHECK(modeStateSignals == 1);
+    CHECK(modeLanes.state() == first + QStringLiteral(";mode=played"));
+
+    LowerLanes restoredMode;
+    restoredMode.setState(modeLanes.state());
+    CHECK(restoredMode.playedMode());
+    CHECK(restoredMode.state() == modeLanes.state());
+
+    restoredMode.setState(QStringLiteral("notes 1 200,dynamics 1 64;mode=written"));
+    CHECK_FALSE(restoredMode.playedMode());
+    CHECK(restoredMode.state() == first);
+
+    restoredMode.setState(QStringLiteral("notes 1 200;mode=played;unknown=42"));
+    CHECK(restoredMode.playedMode());
+    restoredMode.setState(QStringLiteral("notes 1 200")); // omitting mode resets to Written
+    CHECK_FALSE(restoredMode.playedMode());
 }

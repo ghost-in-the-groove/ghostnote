@@ -842,10 +842,10 @@ limits.
         read from Guitar Pro 7-8 (a note's `Velocity`, ADR-0277)
 - [ ] A played start and length apart from the written ones, as Dorico keeps
       them: the score stays as written, playback follows what is played
-  - [ ] In the model and kept by the native format (ADR-0139), heard in
+  - [x] In the model and kept by the native format (ADR-0139), heard in
         playback, shown by `ghostnote-cli sequence --notes`, set by `ghostnote-cli edit`;
         a length set by hand wins over the one let ring or staccato give
-  - [ ] In the piano roll: the written note as a thin line, the played one as
+  - [x] In the piano roll: the written note as a thin line, the played one as
         the bar; which of them is edited always in view; the notes played other
         than written marked; a command that puts the selected notes back to
         their notation

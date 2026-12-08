@@ -4,6 +4,7 @@
 // tested without a window.
 #pragma once
 
+#include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/fraction.hpp>
 #include <ghostnote/core/piano_roll.hpp>
@@ -78,8 +79,9 @@ struct LegatoJoin {
 struct NoteBar {
     float x = 0.0f;
     float width = 0.0f;
-    float writtenWidth =
-        0.0f; // > 0 only when written length differs from played length by > 0.01 s
+    float writtenX = 0.0f;
+    float writtenWidth = 0.0f;
+    core::NoteTiming timingOverride{};
     int row = 0;
     std::uint32_t track = 0;
     std::uint32_t staff = 0;
@@ -105,6 +107,8 @@ struct NoteBar {
     bool deadNote = false;
     bool harmonic = false;
 
+    [[nodiscard]] bool hasCustomTiming() const noexcept { return timingOverride.isCustom(); }
+
     [[nodiscard]] core::RollNoteRef ref() const noexcept {
         return {.track = track,
                 .staff = staff,
@@ -119,7 +123,7 @@ struct NoteBar {
 
 /// Live mouse gesture preview applied onto visible primary bars without
 /// copying the underlying `core::Song`.
-enum class NotesLaneDragKind : std::uint8_t { Move, Resize };
+enum class NotesLaneDragKind : std::uint8_t { Move, Resize, PlayedStart, PlayedLength };
 
 struct NotesLaneDrag {
     NotesLaneDragKind kind = NotesLaneDragKind::Move;

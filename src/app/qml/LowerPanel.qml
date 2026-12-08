@@ -265,6 +265,127 @@ Rectangle {
                 visible: root.activeTab === "piano-roll"
                 spacing: 2
 
+                Rectangle {
+                    id: notesModeToggle
+
+                    objectName: "lowerNotesModeToggle"
+                    anchors.verticalCenter: parent.verticalCenter
+                    implicitWidth: modeRow.implicitWidth + 4
+                    implicitHeight: Theme.toolSmall
+                    radius: Theme.radiusSmall
+                    color: Theme.hover
+                    border.width: 1
+                    border.color: Theme.line
+
+                    Row {
+                        id: modeRow
+
+                        anchors.centerIn: parent
+                        spacing: 2
+
+                        AbstractButton {
+                            id: writtenModeButton
+
+                            objectName: "lowerNotesModeWritten"
+                            text: qsTr("Written")
+                            checked: !(root.lanes && root.lanes.playedMode)
+                            implicitWidth: writtenLabel.implicitWidth + 14
+                            implicitHeight: Theme.toolSmall - 4
+                            focusPolicy: Qt.TabFocus
+                            hoverEnabled: true
+                            Accessible.role: Accessible.RadioButton
+                            Accessible.checked: checked
+                            Accessible.name: text
+                            onClicked: {
+                                if (root.lanes)
+                                    root.lanes.playedMode = false;
+                            }
+
+                            background: Rectangle {
+                                radius: Theme.radiusSmall - 2
+                                color: writtenModeButton.pressed
+                                       ? Theme.pressed
+                                       : writtenModeButton.checked ? Theme.accentWash
+                                                                   : writtenModeButton.hovered
+                                                                     ? Theme.hover : "transparent"
+                                border.width: writtenModeButton.visualFocus
+                                              ? 2 : (writtenModeButton.checked ? 1 : 0)
+                                border.color: writtenModeButton.visualFocus
+                                              ? Theme.accentInk : Qt.alpha(Theme.accentInk, 0.5)
+                            }
+
+                            contentItem: PlainLabel {
+                                id: writtenLabel
+
+                                text: writtenModeButton.text
+                                font.pixelSize: Theme.fontSmall
+                                color: writtenModeButton.checked ? Theme.accentInk : Theme.inkSoft
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 600
+                            ToolTip.text: KeyMap.tip(qsTr("Edit written notes and rhythm"),
+                                                     KeyMap.labels["roll.togglePlayedMode"] ?? "")
+                        }
+
+                        AbstractButton {
+                            id: playedModeButton
+
+                            objectName: "lowerNotesModePlayed"
+                            text: qsTr("Played")
+                            checked: root.lanes ? root.lanes.playedMode : false
+                            implicitWidth: playedLabel.implicitWidth + 14
+                            implicitHeight: Theme.toolSmall - 4
+                            focusPolicy: Qt.TabFocus
+                            hoverEnabled: true
+                            Accessible.role: Accessible.RadioButton
+                            Accessible.checked: checked
+                            Accessible.name: text
+                            onClicked: {
+                                if (root.lanes)
+                                    root.lanes.playedMode = true;
+                            }
+
+                            background: Rectangle {
+                                radius: Theme.radiusSmall - 2
+                                color: playedModeButton.pressed
+                                       ? Theme.pressed
+                                       : playedModeButton.checked ? Theme.accentWash
+                                                                  : playedModeButton.hovered
+                                                                    ? Theme.hover : "transparent"
+                                border.width: playedModeButton.visualFocus
+                                              ? 2 : (playedModeButton.checked ? 1 : 0)
+                                border.color: playedModeButton.visualFocus
+                                              ? Theme.accentInk : Qt.alpha(Theme.accentInk, 0.5)
+                            }
+
+                            contentItem: PlainLabel {
+                                id: playedLabel
+
+                                text: playedModeButton.text
+                                font.pixelSize: Theme.fontSmall
+                                color: playedModeButton.checked ? Theme.accentInk : Theme.inkSoft
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 600
+                            ToolTip.text: KeyMap.tip(qsTr("Edit played start and length"),
+                                                     KeyMap.labels["roll.togglePlayedMode"] ?? "")
+                        }
+                    }
+                }
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 1
+                    height: 14
+                    color: Theme.line
+                }
+
                 IconButton {
                     objectName: "lowerZoomOut"
                     iconPath: Icons.zoomOut
@@ -748,6 +869,7 @@ Rectangle {
                                     axis: timeAxis
                                     document: root.document
                                     folded: root.notesFolded
+                                    playedMode: root.lanes ? root.lanes.playedMode : false
                                     trackHues: Theme.trackHues
                                     surface: Theme.surface
                                     lineColour: Theme.line
@@ -1021,6 +1143,15 @@ Rectangle {
             }
         }
         AppMenuItem {
+            text: qsTr("Reset played timing to notation")
+            shown: notesContextMenu.onNote
+            enabled: root.document ? root.document.hasCustomSelectedTiming : false
+            onTriggered: {
+                if (root.document)
+                    root.document.resetSelectedTiming();
+            }
+        }
+        AppMenuItem {
             text: qsTr("Add note here")
             shown: !notesContextMenu.onNote
             enabled: notesContextMenu.canAddHere
@@ -1036,6 +1167,15 @@ Rectangle {
             onTriggered: {
                 if (notesContextMenu.targetLane)
                     notesContextMenu.targetLane.pasteAtContext();
+            }
+        }
+        AppMenuSeparator {}
+        AppMenuItem {
+            text: qsTr("Edit played timing")
+            chosen: root.lanes ? root.lanes.playedMode : false
+            onTriggered: {
+                if (root.lanes)
+                    root.lanes.playedMode = !root.lanes.playedMode;
             }
         }
     }

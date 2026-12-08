@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/version.hpp>
 #include <ghostnote/io/native_format.hpp>
@@ -23,6 +24,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -202,6 +204,7 @@ public:
         out_.endArray();
         layouts(song.measureLayouts(LayoutScope::song()));
         loops(song.loops());
+        buses(song);
 
         out_.key("tracks");
         out_.beginArray();
@@ -304,6 +307,65 @@ private:
             out_.endObject();
         }
         out_.endArray();
+    }
+
+    // A chain of effects (ADR-0340) as `key`; nothing when it is empty. Each
+    // effect names its kind, says when it is bypassed and gives only the
+    // parameters away from their default, by name.
+    void effects(std::string_view key, const std::vector<Effect>& chain) {
+        if (chain.empty()) {
+            return;
+        }
+        out_.key(key);
+        out_.beginArray();
+        for (const Effect& effect : chain) {
+            out_.beginObject();
+            text("kind", nameOf(effect.kind));
+            flag("bypassed", effect.bypassed);
+            const std::span<const EffectParameter> parameters = effectParameters(effect.kind);
+            for (std::size_t p = 0; p < parameters.size(); ++p) {
+                if (effect.values[p] != parameters[p].initial) {
+                    number(parameters[p].name, effect.values[p]);
+                }
+            }
+            out_.endObject();
+        }
+        out_.endArray();
+    }
+
+    // The chains of the reverb and delay buses and the master's (ADR-0340), as
+    // "buses"; nothing when none holds an effect.
+    void buses(const Song& song) {
+        const auto values = enumValues<Bus>();
+        const auto empty = [&](Bus bus) {
+            return song.effects(ChainPlace::ofBus(bus)).empty();
+        };
+        if (std::ranges::all_of(values, empty)) {
+            return;
+        }
+        out_.key("buses");
+        out_.beginObject();
+        for (const Bus bus : values) {
+            effects(nameOf(bus), song.effects(ChainPlace::ofBus(bus)));
+        }
+        out_.endObject();
+    }
+
+    // How much of a track goes to each bus (ADR-0340), as "sends": only the
+    // sends above 0, nothing when there are none.
+    void sends(const TrackSends& value) {
+        if (value == TrackSends{}) {
+            return;
+        }
+        out_.key("sends");
+        out_.beginObject();
+        if (value.reverb != 0.0) {
+            number("reverb", value.reverb);
+        }
+        if (value.delay != 0.0) {
+            number("delay", value.delay);
+        }
+        out_.endObject();
     }
 
     // The passages saved to practise (ADR-0197), as "loops"; nothing when
@@ -463,6 +525,8 @@ private:
             out_.endObject();
         }
         mixChanges(value.mixChanges());
+        effects("effects", value.effects());
+        sends(value.sends());
         layouts(value.measureLayouts());
 
         out_.key("staves");
@@ -829,6 +893,12 @@ public:
         }
         readLayouts(root, song, LayoutScope::song());
         readLoops(root, song);
+        if (yyjson_val* buses = optionalObject(root, "buses")) {
+            Scope scope(*this, "buses");
+            for (const Bus bus : enumValues<Bus>()) {
+                readEffects(buses, nameOf(bus), song, ChainPlace::ofBus(bus));
+            }
+        }
         if (yyjson_val* tracks = optionalArray(root, "tracks")) {
             Scope scope(*this, "tracks");
             budget_.checkTracks(yyjson_arr_size(tracks));
@@ -844,6 +914,9 @@ public:
 
     /// The "generator" of the song last read ("Ghostnote 0.1.0"), or nothing.
     [[nodiscard]] const std::string& generator() const { return generator_; }
+
+    /// What the song last read held that this Ghostnote leaves out.
+    [[nodiscard]] std::vector<std::string>& warnings() { return warnings_; }
 
 private:
     class Scope {
@@ -1223,6 +1296,14 @@ private:
         Track& track = song.track(index);
         track.setMix(mix);
         readMixChanges(object, song, index);
+        readEffects(object, "effects", song, ChainPlace::ofTrack(index));
+        if (yyjson_val* sendsJson = optionalObject(object, "sends")) {
+            Scope scope(*this, "sends");
+            TrackSends sends;
+            sends.reverb = optionalNumberIn(sendsJson, "reverb", 0.0, 1.0).value_or(0.0);
+            sends.delay = optionalNumberIn(sendsJson, "delay", 0.0, 1.0).value_or(0.0);
+            track.setSends(sends);
+        }
         readLayouts(object, song, LayoutScope::ofTrack(index));
         Scope stavesScope(*this, "staves");
         forEach(stavesJson, [&](std::size_t s, yyjson_val* staffJson) {
@@ -1231,6 +1312,69 @@ private:
             readTunings(staffJson, track.staff(s), song.measureCount());
             readRepeats(staffJson, track.staff(s), song.measureCount());
         });
+    }
+
+    // The chain of effects under `key` (ADR-0340), into the chain at `place`.
+    // An effect of a kind this Ghostnote does not know, or a parameter of one
+    // it does not know, is left out with a warning: a newer Ghostnote may
+    // have written it (ADR-0139).
+    void readEffects(yyjson_val* object, std::string_view key, Song& song, ChainPlace place) {
+        const std::string name(key);
+        yyjson_val* entries = optionalArray(object, name.c_str());
+        if (entries == nullptr) {
+            return;
+        }
+        Scope where(*this, name.c_str());
+        if (yyjson_arr_size(entries) > kMaxEffects) {
+            fail(std::format("a chain holds at most {} effects", kMaxEffects));
+        }
+        std::vector<Effect> chain;
+        chain.reserve(yyjson_arr_size(entries));
+        forEach(entries, [&](std::size_t, yyjson_val* entry) {
+            if (!yyjson_is_obj(entry)) {
+                fail("expected an object");
+            }
+            const std::string_view kindName = requiredText(entry, "kind");
+            const std::optional<EffectKind> kind = parseName<EffectKind>(kindName);
+            if (!kind) {
+                warnings_.push_back(
+                    std::format("an effect this Ghostnote does not know left out: {}", kindName));
+                return;
+            }
+            Effect effect = Effect::of(*kind);
+            effect.bypassed = flag(entry, "bypassed");
+            yyjson_obj_iter keys = yyjson_obj_iter_with(entry);
+            while (yyjson_val* keyJson = yyjson_obj_iter_next(&keys)) {
+                const std::string_view field = keyOf(keyJson);
+                if (field == "kind" || field == "bypassed") {
+                    continue;
+                }
+                const std::optional<std::size_t> p = parameterIndex(*kind, field);
+                if (!p) {
+                    warnings_.push_back(
+                        std::format("a {} parameter this Ghostnote does not know left out: {}",
+                                    kindName, field));
+                    continue;
+                }
+                const EffectParameter& parameter = effectParameters(*kind)[*p];
+                yyjson_val* value = yyjson_obj_iter_get_val(keyJson);
+                const std::string fieldName(field);
+                Scope scope(*this, fieldName.c_str());
+                if (!yyjson_is_num(value)) {
+                    fail("expected a number");
+                }
+                const double number = yyjson_get_num(value);
+                if (!parameter.allows(number)) {
+                    fail(parameter.unit == ParameterUnit::Switch
+                             ? std::format("{} is not 0 or 1", number)
+                             : std::format("{} is outside {}..{}", number, parameter.min,
+                                           parameter.max));
+                }
+                effect.values[*p] = number;
+            }
+            chain.push_back(std::move(effect));
+        });
+        guarded([&] { song.setEffects(place, std::move(chain)); });
     }
 
     // The passages saved to practise (ADR-0197), each a name and the first and
@@ -1846,6 +1990,7 @@ private:
 
     JsonPath path_;
     detail::BudgetCounter budget_;
+    std::vector<std::string> warnings_;
     detail::ChordPool chords_;
     std::string generator_;
 };
@@ -1963,6 +2108,9 @@ std::expected<ImportResult, FormatError> readJson(char* text, std::size_t length
         ImportResult result{.song = reader.read(yyjson_doc_get_root(doc)), .warnings = {}};
         if (auto warning = newerWarning(reader.generator())) {
             result.warnings.push_back(std::move(*warning));
+        }
+        for (std::string& warning : reader.warnings()) {
+            result.warnings.push_back(std::move(warning));
         }
         return result;
     });

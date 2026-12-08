@@ -248,6 +248,7 @@ one that replaces them.
 | [0303](0303-per-note-velocity.md) | Per-note velocity offset and override | Accepted |
 | [0304](0304-output-device-session.md) | Output device session behind AudioController | Accepted |
 | [0305](0305-document-set-close-coordination.md) | Tab close and quit coordination inside DocumentSet | Accepted |
+| [0340](0340-mixing-effects-chains-buses-and-the-master.md) | Mixing effects: chains, buses and the master | Accepted |
 | [0360](0360-every-reader-ends-in-one-finish.md) | Every reader ends in one finish | Accepted |
 
 ## Template

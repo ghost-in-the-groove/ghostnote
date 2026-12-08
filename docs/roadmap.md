@@ -1415,8 +1415,8 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         player's; FabFilter's names, style names and look not used
   - [ ] Every parameter can change during the song as volume and pan do
         (ADR-0191), as a lane in the lower panel, with no step to enable it
-  - [ ] `ghostnote-cli` lists, sets and renders them (`render-audio`), so each
-        effect is tested headlessly
+  - [x] `ghostnote-cli` lists, sets and renders them (`render-audio`), so each
+        effect is tested headlessly (ADR-0340)
 - [ ] Simple first, deep on demand (`docs/depth-study.md`): each effect opens
       on its face and keeps its full control one named door away
   - [ ] The face: a preset from a short list, heard before it is chosen, and up
@@ -1431,9 +1431,9 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         it is not at its defaults
   - [ ] Presets opened into every setting, saved back or saved as the player's
         own with tags; a chain of effects saved and opened whole too
-- [ ] The chain: effects after a track's sound and before its fader and pan,
+- [x] The chain: effects after a track's sound and before its fader and pan,
       where the drive is (ADR-0203); a reverb bus and a delay bus every track
-      sends to; a master chain before the output
+      sends to; a master chain before the output (ADR-0340)
   - [ ] MIDI's reverb and chorus sends (controllers 91 and 93) read as the
         track's sends, and written; Guitar Pro's reverb and chorus, in its
         tracks and mix tables, read the same way (ADR-0277)

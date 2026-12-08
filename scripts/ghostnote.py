@@ -37,6 +37,8 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
 import urllib.parse
 import urllib.request
 from collections.abc import Iterable, Iterator, Mapping, Sequence
@@ -464,7 +466,74 @@ def cmd_test(args: argparse.Namespace) -> int:
     cmd = ["ctest", "--preset", args.preset, "--parallel", str(test_parallel_level())]
     if getattr(args, "regex", None):
         cmd += ["-R", args.regex]
-    return run(cmd)
+    # A whole suite, or a gate's, waits for the machine's one slot; a run the
+    # caller narrowed with -R does not.
+    whole = not getattr(args, "regex", None) or getattr(args, "suite", False)
+    with suite_slot() if whole else contextlib.nullcontext():
+        return run(cmd)
+
+
+# One test suite at a time on a machine. Checkouts that run whole suites side
+# by side (worktrees, several contributors) share the cores: each suite runs
+# two to four times slower, and tests that pass alone time out. A suite waits
+# for the one already running instead. The slot is a lock on a file in the
+# repository's shared git directory, which every worktree sees; the system
+# frees it when its holder exits, however it exits.
+def suite_slot_path() -> Path:
+    out = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=ROOT, capture_output=True, text=True,
+                         check=False)
+    folder = Path(out.stdout.strip()) if out.returncode == 0 and out.stdout.strip() else Path(tempfile.gettempdir())
+    return (folder if folder.is_absolute() else ROOT / folder) / "ghostnote-test-suite.lock"
+
+
+def _try_lock(handle) -> bool:
+    try:
+        if IS_WINDOWS:
+            import msvcrt
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+def _unlock(handle) -> None:
+    if IS_WINDOWS:
+        import msvcrt
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+@contextlib.contextmanager
+def suite_slot(path: Path | None = None, poll: float = 2.0) -> Iterator[None]:
+    """Holds the machine's slot for a test suite, waiting for it if another
+    suite holds it. GHOSTNOTE_SUITE_SLOT=0 runs without it."""
+    if os.environ.get("GHOSTNOTE_SUITE_SLOT") == "0":
+        yield
+        return
+    path = path or suite_slot_path()
+    holder = path.with_suffix(".holder")
+    with open(path, "a+b") as handle:
+        waited = 0.0
+        while not _try_lock(handle):
+            if waited % 60 < poll:
+                held_by = holder.read_text(encoding="utf-8") if holder.exists() else "another checkout"
+                log(f"waiting for the test suite running on this machine ({held_by})")
+            time.sleep(poll)
+            waited += poll
+        if waited:
+            log(f"waited {waited:.0f} s for another test suite")
+        holder.write_text(f"pid {os.getpid()} in {ROOT.name}, since {time.strftime('%H:%M')}", encoding="utf-8")
+        try:
+            yield
+        finally:
+            _unlock(handle)
 
 
 def cmd_format(args: argparse.Namespace) -> int:
@@ -1157,7 +1226,7 @@ def changed_tests_regex() -> str | None:
 
 
 def cmd_check(args: argparse.Namespace) -> int:
-    ns = argparse.Namespace(check=True, preset=args.preset, regex=None, no_build=True)
+    ns = argparse.Namespace(check=True, preset=args.preset, regex=None, no_build=True, suite=True)
     run_tests = True
     if getattr(args, "changed", False):
         ns.regex = changed_tests_regex()
@@ -1174,7 +1243,7 @@ def cmd_check(args: argparse.Namespace) -> int:
 
 
 def cmd_ci(args: argparse.Namespace) -> int:
-    ns = argparse.Namespace(check=True, preset=args.preset, regex=None, no_build=True)
+    ns = argparse.Namespace(check=True, preset=args.preset, regex=None, no_build=True, suite=True)
     return _gate([
         ("format", lambda: cmd_format(ns)),
         ("guard", lambda: cmd_guard(ns)),

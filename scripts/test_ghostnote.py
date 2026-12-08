@@ -29,7 +29,7 @@ class TestParallelLevel(unittest.TestCase):
 
     def test_cmd_test_passes_ctest_parallel_level_to_ctest(self) -> None:
         args = argparse.Namespace(preset="sanitize", regex=None, no_build=True)
-        with mock.patch.dict(os.environ, {"CTEST_PARALLEL_LEVEL": "4"}, clear=False), \
+        with mock.patch.dict(os.environ, {"CTEST_PARALLEL_LEVEL": "4", "GHOSTNOTE_SUITE_SLOT": "0"}, clear=False), \
                 mock.patch("ghostnote.run", return_value=0) as run_mock:
             code = ghostnote.cmd_test(args)
         self.assertEqual(code, 0)
@@ -38,7 +38,7 @@ class TestParallelLevel(unittest.TestCase):
     def test_cmd_test_passes_rtsan_and_tsan_presets_with_regex(self) -> None:
         for preset, regex in (("rtsan", "realtime"), ("tsan", None)):
             args = argparse.Namespace(preset=preset, regex=regex, no_build=True)
-            with mock.patch.dict(os.environ, {"CTEST_PARALLEL_LEVEL": "4"}, clear=False), \
+            with mock.patch.dict(os.environ, {"CTEST_PARALLEL_LEVEL": "4", "GHOSTNOTE_SUITE_SLOT": "0"}, clear=False), \
                     mock.patch("ghostnote.run", return_value=0) as run_mock:
                 code = ghostnote.cmd_test(args)
             self.assertEqual(code, 0)
@@ -46,6 +46,27 @@ class TestParallelLevel(unittest.TestCase):
             if regex:
                 expected += ["-R", regex]
             run_mock.assert_called_once_with(expected)
+
+
+class SuiteSlot(unittest.TestCase):
+    def test_a_second_suite_waits_until_the_first_is_done(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "suite.lock"
+            with mock.patch.dict(os.environ, {"GHOSTNOTE_SUITE_SLOT": ""}), ghostnote.suite_slot(path):
+                self.assertIn("pid", path.with_suffix(".holder").read_text(encoding="utf-8"))
+                with open(path, "a+b") as other:
+                    self.assertFalse(ghostnote._try_lock(other))
+            with open(path, "a+b") as other:
+                self.assertTrue(ghostnote._try_lock(other))
+                ghostnote._unlock(other)
+
+    def test_whole_suites_and_gates_take_the_slot_narrowed_runs_do_not(self) -> None:
+        for regex, suite, takes in ((None, False, True), ("app", False, False), (r"^(app)\.", True, True)):
+            args = argparse.Namespace(preset="dev", regex=regex, no_build=True, suite=suite)
+            with mock.patch("ghostnote.run", return_value=0), \
+                    mock.patch("ghostnote.suite_slot") as slot:
+                self.assertEqual(ghostnote.cmd_test(args), 0)
+            self.assertEqual(slot.called, takes, (regex, suite))
 
 
 class LostHeaderDependencies(unittest.TestCase):

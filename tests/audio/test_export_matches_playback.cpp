@@ -10,6 +10,7 @@
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/wav_reader.hpp>
 #include <ghostnote/audio/wav_writer.hpp>
+#include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include "../temporary_path.hpp"
@@ -44,8 +45,12 @@ using ghostnote::audio::SinkMaker;
 using ghostnote::audio::WavEncoding;
 using ghostnote::audio::WavFileWriter;
 using ghostnote::core::Beat;
+using ghostnote::core::Bus;
+using ghostnote::core::ChainPlace;
 using ghostnote::core::Duration;
 using ghostnote::core::Dynamic;
+using ghostnote::core::Effect;
+using ghostnote::core::EffectKind;
 using ghostnote::core::Instrument;
 using ghostnote::core::InstrumentKind;
 using ghostnote::core::MixParameter;
@@ -102,6 +107,29 @@ Song band() {
         0, {{.measure = 1, .parameter = MixParameter::Volume, .value = 0.3, .gradual = true},
             {.measure = 2, .parameter = MixParameter::Volume, .value = 1.0},
             {.measure = 3, .parameter = MixParameter::Pan, .value = 0.8}});
+    return s;
+}
+
+// band() through mixing effects (ADR-0340): a chain on each track, sends to
+// both buses, a chain on each bus and on the master.
+Song bandWithEffects() {
+    using P = ghostnote::core::UtilityParameter;
+    const auto utility = [](double gain, double width, bool phase = false) {
+        Effect effect = Effect::of(EffectKind::Utility);
+        effect.values[P::kGain] = gain;
+        effect.values[P::kWidth] = width;
+        effect.values[P::kPhase] = phase ? 1.0 : 0.0;
+        return effect;
+    };
+    Song s = band();
+    s.setEffects(ChainPlace::ofTrack(0), {utility(-2.5, 140.0), utility(1.0, 60.0, true)});
+    s.setEffects(ChainPlace::ofTrack(1), {utility(3.0, 100.0)});
+    s.setEffects(ChainPlace::ofTrack(2), {utility(-1.0, 180.0)});
+    s.track(0).setSends({.reverb = 0.6, .delay = 0.3});
+    s.track(2).setSends({.reverb = 0.4});
+    s.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-4.0, 0.0)});
+    s.setEffects(ChainPlace::ofBus(Bus::Delay), {utility(-6.0, 200.0, true)});
+    s.setEffects(ChainPlace::ofBus(Bus::Master), {utility(1.5, 120.0)});
     return s;
 }
 
@@ -256,5 +284,50 @@ TEST_CASE("export matches playback: a stem is playback with its track soloed",
         REQUIRE(stems[t].size() == played.size());
         CHECK(differing(stems[t], played) == 0);
         CHECK(std::ranges::any_of(stems[t], [](float x) { return x != 0.0f; }));
+    }
+}
+
+TEST_CASE("export matches playback: through tracks', buses' and the master's effects",
+          "[audio][export][player][effects]") {
+    // The chains run on the samples alone, so the file and the player agree
+    // however the frames are split; a stem holds its track's chain and sends
+    // and the buses' and master's chains, as the player soloing it plays.
+    const std::size_t block = GENERATE(std::size_t{256}, std::size_t{441}, std::size_t{4800});
+    INFO("blocks of " << block);
+    const Song s = bandWithEffects();
+    const Sequence sequence(s, {.metronome = true});
+    constexpr double kRate = 48000.0;
+    const RenderOptions options{.sampleRate = kRate, .tail = 1.0};
+    const std::vector<float> file = exported(s, sequence, options, false, "effects").at(0);
+    Player player(kRate);
+    player.load(s, sequence);
+    player.play();
+    std::vector<float> played;
+    play(player, renderedLength(sequence, options), block, played);
+    REQUIRE(file.size() == played.size());
+    CHECK(differing(file, played) == 0);
+    CHECK(differing(file, exported(band(), sequence, options, false, "dry").at(0)) > 0);
+
+    if (block != 441) {
+        return;
+    }
+    const std::vector<std::vector<float>> stems =
+        exported(s, sequence, options, true, "effects-stems");
+    for (std::size_t t = 0; t < s.trackCount(); ++t) {
+        INFO("stem " << t);
+        Song alone = s;
+        for (std::size_t other = 0; other < s.trackCount(); ++other) {
+            TrackMix mix = alone.track(other).mix();
+            mix.solo = other == t;
+            alone.track(other).setMix(mix);
+        }
+        const Sequence soloed(alone);
+        Player soloPlayer(kRate);
+        soloPlayer.load(alone, soloed);
+        soloPlayer.play();
+        std::vector<float> stem;
+        play(soloPlayer, renderedLength(soloed, options), block, stem);
+        REQUIRE(stems[t].size() == stem.size());
+        CHECK(differing(stems[t], stem) == 0);
     }
 }

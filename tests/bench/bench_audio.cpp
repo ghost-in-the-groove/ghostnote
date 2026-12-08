@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Micro-benchmarks for ghostnote_audio: the sequencer, the built-in synthesizer and
-// offline rendering, the player (also through a SoundFont), the tuner's pitch
-// detector, the SFZ sampler and the FLAC decoder. Run optimised builds only:
+// offline rendering, the player (also through a SoundFont and mixing effects), the
+// tuner's pitch detector, the SFZ sampler and the FLAC decoder. Run optimised
+// builds only:
 //   python scripts/ghostnote.py bench -- "[audio]"
 // The SoundFont rows play the tests' small SoundFont, or the file the
 // environment variable GHOSTNOTE_BENCH_SOUNDFONT names.
+#include <ghostnote/audio/effect_chain.hpp>
 #include <ghostnote/audio/flac_reader.hpp>
 #include <ghostnote/audio/offline_renderer.hpp>
 #include <ghostnote/audio/pitch_detector.hpp>
@@ -16,6 +18,7 @@
 #include <ghostnote/audio/synth.hpp>
 #include <ghostnote/audio/wav_reader.hpp>
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/song.hpp>
 
@@ -238,6 +241,101 @@ TEST_CASE("player benchmarks", "[benchmark][audio][player]") {
     BENCHMARK("load the large song's sequence into a player, its sounds kept") {
         loading.load(song, sequence);
         return loading.isPlaying();
+    };
+}
+
+namespace {
+
+// A utility at `gain` dB and `width` %: at 0 and 100 it changes nothing and
+// is skipped.
+ghostnote::core::Effect benchUtility(double gain, double width) {
+    using P = ghostnote::core::UtilityParameter;
+    ghostnote::core::Effect effect =
+        ghostnote::core::Effect::of(ghostnote::core::EffectKind::Utility);
+    effect.values[P::kGain] = gain;
+    effect.values[P::kWidth] = width;
+    return effect;
+}
+
+// The large song with a utility on every track at `gain` and `width`, and,
+// unless at unity, each track sent to both buses, and a utility on each bus
+// and on the master (ADR-0340).
+ghostnote::core::Song withEffects(ghostnote::core::Song song, double gain, double width) {
+    using ghostnote::core::Bus;
+    using ghostnote::core::ChainPlace;
+    const bool unity = gain == 0.0 && width == 100.0;
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        song.setEffects(ChainPlace::ofTrack(t), {benchUtility(gain, width)});
+        if (!unity) {
+            song.track(t).setSends({.reverb = 0.4, .delay = 0.2});
+        }
+    }
+    if (!unity) {
+        song.setEffects(ChainPlace::ofBus(Bus::Reverb), {benchUtility(-6.0, 0.0)});
+        song.setEffects(ChainPlace::ofBus(Bus::Delay), {benchUtility(-9.0, 150.0)});
+        song.setEffects(ChainPlace::ofBus(Bus::Master), {benchUtility(-1.0, 110.0)});
+    }
+    return song;
+}
+
+} // namespace
+
+TEST_CASE("mixing effects benchmarks", "[benchmark][audio][player][effects]") {
+    // What the chains add to playing the large song: against "1 s of the
+    // large song playing, all 20 tracks heard" above.
+    const ghostnote::core::Song plain = ghostnote::bench::largeSong();
+    const ghostnote::core::Song song = withEffects(plain, -3.0, 120.0);
+    const ghostnote::audio::Sequence sequence(song);
+    std::vector<float> left(512);
+    std::vector<float> right(512);
+    const auto heard = playingPlayer(song, sequence, ghostnote::audio::builtinBank(), false);
+    BENCHMARK("1 s of the large song playing, a utility on each of its 20 tracks, each sent to "
+              "both buses, a utility on each bus and the master") {
+        return playSecond(*heard, left, right);
+    };
+    const ghostnote::core::Song unity = withEffects(plain, 0.0, 100.0);
+    const auto skipped = playingPlayer(unity, sequence, ghostnote::audio::builtinBank(), false);
+    BENCHMARK("1 s of the large song playing, a utility at unity on each track (skipped)") {
+        return playSecond(*skipped, left, right);
+    };
+
+    // A full chain over a block that sounds throughout: what one effect
+    // costs at the least, before the kinds that compute more.
+    const std::vector<ghostnote::core::Effect> sixteen(ghostnote::core::kMaxEffects,
+                                                       benchUtility(-1.0, 120.0));
+    ghostnote::audio::EffectChain chain(sixteen, 48000.0);
+    std::vector<float> chainLeft(512);
+    std::vector<float> chainRight(512);
+    BENCHMARK("1 s of a chain of 16 utilities over sounding stereo frames (512-frame blocks)") {
+        for (int b = 0; b < 94; ++b) {
+            for (std::size_t i = 0; i < chainLeft.size(); ++i) {
+                chainLeft[i] = 0.25f;
+                chainRight[i] = -0.25f;
+            }
+            chain.process(chainLeft, chainRight);
+        }
+        return chainLeft[0];
+    };
+    BENCHMARK("1 s of the same chain over silence (asleep)") {
+        for (int b = 0; b < 94; ++b) {
+            std::ranges::fill(chainLeft, 0.0f);
+            std::ranges::fill(chainRight, 0.0f);
+            chain.process(chainLeft, chainRight);
+        }
+        return chainLeft[0];
+    };
+
+    // What the offline render pays for them.
+    const auto tenSeconds = [&](const ghostnote::core::Song& rendered) {
+        ghostnote::audio::OfflineRenderer renderer(rendered, sequence, {.sampleRate = 48000.0});
+        std::vector<float> block(2 * 48000);
+        for (int s = 0; s < 10; ++s) {
+            static_cast<void>(renderer.render(block));
+        }
+        return block[0];
+    };
+    BENCHMARK("render 10 s of the large song with its effects, sends and buses on every core") {
+        return tenSeconds(song);
     };
 }
 

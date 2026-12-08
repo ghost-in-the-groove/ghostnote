@@ -10,6 +10,7 @@
 #include <ghostnote/audio/tone_generator.hpp>
 #include <ghostnote/audio/wav_writer.hpp>
 #include <ghostnote/core/effects.hpp>
+#include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include "../temporary_path.hpp"
@@ -415,6 +416,54 @@ TEST_CASE("Player realtime: SFZ sampler renders without allocations or locks",
     Player player(kRate, kMaxBlockFrames);
     player.setSoundBank(*bank);
     player.load(song, sequence);
+
+    exercisePlayerPlayback(player, song, sequence, trainerSequence);
+}
+
+TEST_CASE("Player realtime: mixing effects run and change without allocations or locks",
+          "[audio][realtime][player][effects]") {
+    // A chain on every track, sends to both buses, chains on the buses and
+    // the master (ADR-0340); values and bypasses handed over while playing.
+    using ghostnote::core::Bus;
+    using ghostnote::core::ChainPlace;
+    using ghostnote::core::Effect;
+    using ghostnote::core::EffectKind;
+    using P = ghostnote::core::UtilityParameter;
+    const auto utility = [](double gain, double width) {
+        Effect effect = Effect::of(EffectKind::Utility);
+        effect.values[P::kGain] = gain;
+        effect.values[P::kWidth] = width;
+        return effect;
+    };
+    Song song = builtinSong();
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        song.setEffects(ChainPlace::ofTrack(t),
+                        {utility(-1.0 - static_cast<double>(t), 120.0), utility(0.5, 80.0)});
+        song.track(t).setSends({.reverb = 0.5, .delay = 0.25});
+    }
+    song.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-6.0, 0.0)});
+    song.setEffects(ChainPlace::ofBus(Bus::Delay), {utility(-9.0, 200.0)});
+    song.setEffects(ChainPlace::ofBus(Bus::Master), {utility(-2.0, 110.0)});
+    const Sequence sequence(song, {.metronome = true});
+    const Sequence trainerSequence(song, {.speed = 0.75, .metronome = true});
+    Player player(kRate, kMaxBlockFrames);
+    player.load(song, sequence);
+
+    std::vector<float> left(1024, 0.0f);
+    std::vector<float> right(1024, 0.0f);
+    player.play();
+    float peak = renderBlocksRealtime(player, left, right, 24000, 256);
+    Song changed = song;
+    std::vector<Effect> chain = song.effects(ChainPlace::ofTrack(0));
+    chain[0].values[P::kGain] = -12.0;
+    chain[1].bypassed = true;
+    changed.setEffects(ChainPlace::ofTrack(0), chain);
+    changed.track(1).setSends({.reverb = 1.0});
+    REQUIRE(player.updateEffects(changed));
+    peak = std::max(peak, renderBlocksRealtime(player, left, right, 24000, 512));
+    REQUIRE(player.updateEffects(song));
+    peak = std::max(peak, renderBlocksRealtime(player, left, right, 24000, 128));
+    CHECK(peak > 0.01f);
 
     exercisePlayerPlayback(player, song, sequence, trainerSequence);
 }

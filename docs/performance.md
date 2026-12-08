@@ -1150,3 +1150,58 @@ MiB.
   decision 8), and Qt posted an event for each, every frame. With the panel's
   state moved off the window, playback wakes it 125 times a second as before,
   and the smoke test checks the window's frame signals.
+
+## Mixing effects
+
+The chain's first pull request (ADR-0340): a utility on tracks, buses and the
+master, measured with the "mixing effects benchmarks" against the player's and
+the render's own rows, which are the same large song without effects.
+
+**2026-12-08, the chain and the utility.** Reference machine, `release`
+preset, under load from other work: the plain and the effects benchmarks run
+in turns, five rounds, 60 samples each; the median and the lowest of the
+rounds' means. The render's rows come from four rounds of the branch's build
+in turns with the same build before the change below. The song with effects
+has a utility (-3 dB, 120 % wide) on each of its 20 tracks, every track sent
+to both buses (0.4 and 0.2), and a utility on the reverb bus, the delay bus
+and the master. One second of audio is 48,000 frames, played in 512-frame
+blocks and rendered in blocks of a second, as an export renders.
+
+| Benchmark | Median | Lowest |
+|---|---|---|
+| 1 s of the large song playing, all 20 tracks heard (no effects) | 12.51 ms | 11.28 ms |
+| the same with the chains, sends and buses above | 12.22 ms | 11.50 ms |
+| the same with a utility at unity on each track (skipped) | 11.55 ms | 11.27 ms |
+| 1 s of a chain of 16 utilities over sounding stereo frames | 146 µs | 142 µs |
+| 1 s of the same chain over silence (asleep) | 41 µs | 37 µs |
+| render 10 s of the large song on every core (no effects) | 21.97 ms (23.41 before the pieces) | 21.40 ms (23.05) |
+| render 10 s of the song with the effects above on every core | 23.50 ms (28.35 before the pieces) | 22.67 ms (27.43) |
+| render 10 s of the large song on one thread (no effects) | 119.2 ms (117.8 before the pieces) | 116.4 ms (114.5) |
+
+- **Playing, the effects cost about 0.2 ms a second (2 %)**, less than the
+  spread between rounds: twenty utilities, forty sends, three bus and master
+  chains. A utility runs at about 9 µs per second of stereo frames (0.001 % of
+  a core), filling the block included; the sends add one multiply-add per
+  frame and channel to a bus.
+- **An effect that changes nothing costs nothing**: a utility at unity on
+  every track plays as fast as no effect at all, and a song with none runs
+  the same code as before, two tests a block for each track.
+- **Asleep, a chain only looks for sound**: 41 µs a second for the chain of
+  16, writing the silence it reads included, whatever the chain holds.
+- **The render mixes in pieces.** Its tracks ran side by side, but it then
+  mixed them one after the other over the whole block it was asked for:
+  with the sends, three passes a track over 48,000 frames that left the
+  cache each time, and the effects cost 4.9 ms per 10 s of the song (21 %).
+  It now mixes in pieces of 2048 frames, every track adding to a piece of
+  the mix and of the buses while it stays in the cache, the pieces side by
+  side on the render's threads; each frame sums the same tracks in the same
+  order, so not one sample changes. The effects then cost 1.5 ms per 10 s
+  (7 %), and a render without effects gains 6 %. On one thread the
+  difference is within the noise.
+- **Memory.** A `Track` grows from 168 to 208 bytes (its chain and its sends)
+  and the `Song` from 472 to 544 (the buses' and the master's chains), empty
+  until a song holds effects; song.json writes nothing for a song without
+  them. In the player, a chain is 40 bytes on each track, and each effect a
+  processor of 576 bytes (two 64-frame crossfade buffers) and 8 bytes per
+  parameter. A bus that nothing sends to and that holds no effect gets no
+  frames; a used one holds two of the largest block (4 KiB at 512 frames).

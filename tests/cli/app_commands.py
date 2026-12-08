@@ -41,7 +41,7 @@ def menu_items(main: str) -> tuple[set[str], int]:
         indent = match.group(1)
         end = main.find("\n" + indent + "}", match.end())
         block = main[match.end():end]
-        command = re.search(r'\bcommand: "([^"]+)"( \+ )?', block)
+        command = re.search(r'\bcommand:\s*(?:[^\n]*\?\s*\()?"([^"]+)"( \+ )?', block)
         if command:
             ids.add(command.group(1) + "*" if command.group(2) else command.group(1))
         else:

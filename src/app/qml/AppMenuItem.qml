@@ -16,6 +16,9 @@ MenuItem {
     /// Marked as the one chosen, or as on; a click does not change it by
     /// itself, as `checkable` would.
     property bool chosen: false
+    /// Subtle accent dot in the gutter when not chosen (for folded lanes with
+    /// points, etc.).
+    property bool marked: false
     /// Optional line icon drawn in the left indicator gutter when not checked.
     property string iconPath
     /// Render iconPath as a solid filled shape when not checked.
@@ -57,6 +60,18 @@ MenuItem {
             color: root.chosen || (root.checkable && root.checked) ? Theme.accentInk : Theme.inkSoft
             opacity: root.enabled ? 1.0 : 0.38
         }
+    }
+
+    Rectangle {
+        x: 13
+        y: (root.height - height) / 2
+        width: 6
+        height: 6
+        radius: 3
+        color: Theme.accent
+        opacity: root.enabled ? 1.0 : 0.38
+        visible: !root.chosen && !(root.checkable && root.checked)
+                 && root.iconPath.length === 0 && root.marked
     }
 
     arrow: Loader {

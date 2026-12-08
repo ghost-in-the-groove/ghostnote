@@ -2,9 +2,12 @@
 // Geometry, hit-testing, and interactive MixLaneView behavior for volume and
 // pan lanes in the lower panel (ADR-0298).
 #include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/fraction.hpp>
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/io/native_format.hpp>
 
 #include "lower_panel.hpp"
 #include "mix_lane.hpp"
@@ -13,6 +16,7 @@
 #include "songs_to_edit.hpp"
 #include <QColor>
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QEvent>
 #include <QHoverEvent>
 #include <QImage>
@@ -23,12 +27,15 @@
 #include <QQuickWindow>
 #include <QSizeF>
 #include <QString>
+#include <QTemporaryDir>
+#include <QUrl>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <vector>
 
@@ -477,4 +484,262 @@ TEST_CASE("MixLaneView: paints, click adds, drag commits 1 undo step, Escape/key
     REQUIRE(sendKeyPress(view, Qt::Key_Delete));
     REQUIRE(loaded.laidOut());
     CHECK(doc.song()->track(0).mixChanges().size() == baseChanges + 1);
+}
+
+TEST_CASE("Mix lane math: effect parameter scaling, clamping, and formatting", "[app][lower]") {
+    using ghostnote::app::effectLaneClampValue;
+    using ghostnote::app::effectLaneValue;
+    using ghostnote::app::effectLaneY;
+    using ghostnote::app::formatEffectName;
+    using ghostnote::app::formatEffectParamName;
+    using ghostnote::app::formatEffectValue;
+    using ghostnote::core::CompressorParameter;
+    using ghostnote::core::EffectKind;
+    using ghostnote::core::EffectParameter;
+    using ghostnote::core::effectParameters;
+    using ghostnote::core::EqParameter;
+    using ghostnote::core::UtilityParameter;
+
+    const double h = 100.0;
+    const auto utilityParams = effectParameters(EffectKind::Utility);
+    const EffectParameter& gain = utilityParams[UtilityParameter::kGain];
+    CHECK(effectLaneY(gain, gain.max, h) == Approx(kMixLanePad));
+    CHECK(effectLaneY(gain, gain.min, h) == Approx(h - kMixLanePad));
+    CHECK(effectLaneValue(gain, kMixLanePad, h) == Approx(gain.max));
+    CHECK(effectLaneValue(gain, h - kMixLanePad, h) == Approx(gain.min));
+    CHECK(formatEffectValue(gain, 3.0) == QStringLiteral("+3.0 dB"));
+    CHECK(formatEffectValue(gain, -0.0) == QStringLiteral("0.0 dB"));
+    CHECK(formatEffectValue(gain, -6.5) == QStringLiteral("-6.5 dB"));
+
+    const auto eqParams = effectParameters(EffectKind::Equalizer);
+    const EffectParameter& freq = eqParams[EqParameter::of(0, EqParameter::kFrequency)];
+    const double geoMid = std::sqrt(freq.min * freq.max);
+    CHECK(effectLaneY(freq, geoMid, h) == Approx(h * 0.5).margin(0.5));
+    CHECK(effectLaneValue(freq, h * 0.5, h) == Approx(geoMid).epsilon(0.01));
+    CHECK(formatEffectValue(freq, 440.0).contains(QStringLiteral("Hz")));
+    CHECK(formatEffectValue(freq, 2500.0).contains(QStringLiteral("kHz")));
+
+    const EffectParameter& qParam = eqParams[EqParameter::of(0, EqParameter::kQ)];
+    const double qMid = std::sqrt(qParam.min * qParam.max);
+    CHECK(effectLaneY(qParam, qMid, h) == Approx(h * 0.5).margin(0.5));
+    CHECK(formatEffectValue(qParam, 0.707).contains(QStringLiteral("Q")));
+
+    const EffectParameter& phase = utilityParams[UtilityParameter::kPhase];
+    CHECK(effectLaneValue(phase, kMixLanePad + 2.0, h) == Approx(1.0));
+    CHECK(effectLaneValue(phase, h - kMixLanePad - 2.0, h) == Approx(0.0));
+    CHECK(formatEffectValue(phase, 0.0) == QStringLiteral("Off"));
+    CHECK(formatEffectValue(phase, 1.0) == QStringLiteral("On"));
+
+    const EffectParameter& shape = eqParams[EqParameter::of(0, EqParameter::kShape)];
+    CHECK(effectLaneValue(shape, h * 0.5, h) == Approx(3.0));
+    CHECK(effectLaneClampValue(shape, 2.6) == Approx(3.0));
+    CHECK(formatEffectValue(shape, 1.0) == QStringLiteral("Bell"));
+
+    const auto compParams = effectParameters(EffectKind::Compressor);
+    const EffectParameter& hp = compParams[CompressorParameter::kSidechainHp];
+    CHECK(effectLaneY(hp, 500.0, h) == Approx(h * 0.5).margin(0.5));
+    const EffectParameter& release = compParams[CompressorParameter::kRelease];
+    const double relMid = std::sqrt(release.min * release.max);
+    CHECK(effectLaneY(release, relMid, h) == Approx(h * 0.5).margin(0.5));
+    CHECK(formatEffectValue(release, 150.0) == QStringLiteral("150 ms"));
+
+    const EffectParameter& ratio = compParams[CompressorParameter::kRatio];
+    const double inf = std::numeric_limits<double>::infinity();
+    CHECK(effectLaneY(ratio, 1.0, h) == Approx(h - kMixLanePad));
+    CHECK(effectLaneY(ratio, 4.0, h) == Approx(h * 0.5));
+    CHECK(effectLaneY(ratio, inf, h) == Approx(kMixLanePad));
+    CHECK(std::isinf(effectLaneValue(ratio, kMixLanePad, h)));
+    CHECK(effectLaneValue(ratio, h * 0.5, h) == Approx(4.0).margin(1e-6));
+    CHECK(formatEffectValue(ratio, 4.0) == QStringLiteral("4.0:1"));
+    CHECK(formatEffectValue(ratio, inf) == QStringLiteral("\u221E:1"));
+
+    CHECK(formatEffectName(EffectKind::Equalizer) == QStringLiteral("Equalizer"));
+    CHECK(
+        formatEffectParamName(EffectKind::Equalizer, EqParameter::of(0, EqParameter::kFrequency)) ==
+        QStringLiteral("Band 1 Frequency"));
+    CHECK(formatEffectParamName(EffectKind::Compressor, CompressorParameter::kThreshold) ==
+          QStringLiteral("Threshold"));
+}
+
+TEST_CASE("Mix lane geometry: effect parameter holds initial value, ramps, clamps discrete glide, "
+          "and supports drag",
+          "[app][lower]") {
+    using ghostnote::app::effectLaneGeometry;
+    using ghostnote::app::effectLaneY;
+    using ghostnote::core::ChainPlace;
+    using ghostnote::core::Effect;
+    using ghostnote::core::EffectChange;
+    using ghostnote::core::EffectKind;
+    using ghostnote::core::effectParameters;
+    using ghostnote::core::UtilityParameter;
+
+    Song song = plainSong(4);
+    Effect util = Effect::of(EffectKind::Utility);
+    util.values[UtilityParameter::kGain] = -6.0;
+    util.changes = {
+        {.measure = 0,
+         .offset = Fraction{1, 2},
+         .parameter = UtilityParameter::kGain,
+         .value = 3.0,
+         .gradual = true},
+        {.measure = 2,
+         .offset = Fraction{1, 2},
+         .parameter = UtilityParameter::kPhase,
+         .value = 1.0,
+         .gradual = false},
+        {.measure = 1,
+         .offset = Fraction{0, 1},
+         .parameter = UtilityParameter::kGain,
+         .value = -12.0,
+         .gradual = false},
+    };
+    std::swap(util.changes[1], util.changes[2]);
+    song.setEffects(ChainPlace::ofTrack(0), {util});
+    const Sequence seq(song);
+    const TimeWindow win{.start = 0.0, .pixelsPerSecond = 50.0, .width = 400.0};
+    const double h = 100.0;
+    const auto& gainSpec = effectParameters(EffectKind::Utility)[UtilityParameter::kGain];
+
+    const MixLaneGeometry g = effectLaneGeometry(seq, song, 0, 0, UtilityParameter::kGain, win, h);
+    REQUIRE(g.points.size() == 2);
+    CHECK(g.points[0].value == Approx(3.0));
+    CHECK(g.points[0].gradual);
+    CHECK(g.points[1].value == Approx(-12.0));
+    REQUIRE(!g.line.empty());
+    CHECK(g.line.front().y() == Approx(effectLaneY(gainSpec, -6.0, h)));
+
+    const MixLaneDrag phaseDrag{.moving = true,
+                                .fromMeasure = 2,
+                                .fromOffset = Fraction{1, 2},
+                                .toMeasure = 2,
+                                .toOffset = Fraction{1, 2},
+                                .value = 1.0,
+                                .gradual = true};
+    const MixLaneGeometry phaseGeom =
+        effectLaneGeometry(seq, song, 0, 0, UtilityParameter::kPhase, win, h, &phaseDrag);
+    REQUIRE(phaseGeom.points.size() == 1);
+    CHECK_FALSE(phaseGeom.points[0].gradual);
+
+    const MixLaneDrag drag{.moving = true,
+                           .fromMeasure = 0,
+                           .fromOffset = Fraction{1, 2},
+                           .toMeasure = 0,
+                           .toOffset = Fraction{3, 4},
+                           .value = 12.0,
+                           .gradual = true};
+    const MixLaneGeometry dragged =
+        effectLaneGeometry(seq, song, 0, 0, UtilityParameter::kGain, win, h, &drag);
+    REQUIRE(dragged.points.size() == 2);
+    CHECK(dragged.points[0].offset == Fraction{3, 4});
+    CHECK(dragged.points[0].value == Approx(12.0));
+}
+
+TEST_CASE("MixLaneView: effect lane paints, clicks, drags, nudges Up/Down, and enforces canGlide",
+          "[app][lower]") {
+    using ghostnote::core::ChainPlace;
+    using ghostnote::core::Effect;
+    using ghostnote::core::EffectKind;
+
+    SongToEdit base("new");
+    Song custom = *base.score.song();
+    custom.setEffects(ChainPlace::ofTrack(0), {Effect::of(EffectKind::Utility)});
+
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("effect_lane.ghost"));
+    ghostnote::io::saveNative(custom, std::filesystem::path(path.toStdWString()));
+
+    ScoreDocument doc;
+    doc.open(QUrl::fromLocalFile(path));
+    const auto waitReady = [&doc] {
+        QElapsedTimer clock;
+        clock.start();
+        while ((doc.status() != ScoreDocument::Status::Ready || doc.busy() ||
+                doc.pageCount() == 0 || doc.sequence() == nullptr) &&
+               clock.elapsed() < 30000) {
+            QCoreApplication::processEvents();
+        }
+        return doc.status() == ScoreDocument::Status::Ready && !doc.busy() &&
+               doc.song() != nullptr && doc.sequence() != nullptr;
+    };
+    REQUIRE(waitReady());
+
+    QQuickWindow window;
+    TimeAxis axis;
+    axis.setSequence(doc.sequence(), doc.song());
+    QObject::connect(&doc, &ScoreDocument::sequenceChanged, &axis,
+                     [&] { axis.setSequence(doc.sequence(), doc.song()); });
+    axis.setWidth(400.0);
+    axis.showWholeSong();
+
+    MixLaneView view(window.contentItem());
+    view.setSize(QSizeF(400.0, 100.0));
+    view.setAxis(&axis);
+    view.setDocument(&doc);
+    view.setEffectIndex(0);
+    view.setParameter(QStringLiteral("gain"));
+    view.setHue(QColor(0x2e, 0x86, 0xde));
+    view.setSurface(QColor(Qt::white));
+    view.setLineColour(QColor(Qt::gray));
+    view.setInk(QColor(Qt::black));
+
+    CHECK(view.canGlide());
+    CHECK(view.minLabel() == QStringLiteral("-48.0 dB"));
+    CHECK(view.maxLabel() == QStringLiteral("+24.0 dB"));
+
+    QImage img(400, 100, QImage::Format_ARGB32_Premultiplied);
+    img.fill(Qt::white);
+    {
+        QPainter painter(&img);
+        view.paint(&painter);
+    }
+    CHECK(hasInk(img, qRgba(255, 255, 255, 255)));
+
+    // Click and drag creates an EffectChange point in 1 undo step.
+    REQUIRE(sendMousePress(view, QPointF(100.0, 30.0), Qt::LeftButton));
+    REQUIRE(sendMouseMove(view, QPointF(150.0, 20.0), Qt::LeftButton));
+    REQUIRE(sendMouseRelease(view, QPointF(150.0, 20.0), Qt::LeftButton));
+    REQUIRE(waitReady());
+    const auto& fxAfterAdd = doc.song()->track(0).effects().at(0);
+    REQUIRE(fxAfterAdd.changes.size() == 1);
+    const double valAfterAdd = fxAfterAdd.changes.front().value;
+
+    // Key_Down nudges the selected point downward cleanly.
+    REQUIRE(sendKeyPress(view, Qt::Key_Down));
+    REQUIRE(waitReady());
+    REQUIRE(doc.song()->track(0).effects().at(0).changes.size() == 1);
+    CHECK(doc.song()->track(0).effects().at(0).changes.front().value < valAfterAdd);
+
+    // Switch to a discrete Switch parameter ("phase").
+    view.setParameter(QStringLiteral("phase"));
+    CHECK_FALSE(view.canGlide());
+    CHECK(view.minLabel() == QStringLiteral("Off"));
+    CHECK(view.maxLabel() == QStringLiteral("On"));
+
+    REQUIRE(sendMousePress(view, QPointF(100.0, 80.0), Qt::LeftButton));
+    REQUIRE(sendMouseRelease(view, QPointF(100.0, 80.0), Qt::LeftButton));
+    REQUIRE(waitReady());
+    REQUIRE(doc.song()->track(0).effects().at(0).changes.size() == 2);
+    REQUIRE(sendKeyPress(view, Qt::Key_Up));
+    REQUIRE(waitReady());
+    bool foundPhaseOn = false;
+    for (const auto& c : doc.song()->track(0).effects().at(0).changes) {
+        if (c.parameter == ghostnote::core::UtilityParameter::kPhase) {
+            foundPhaseOn = (c.value == 1.0 && !c.gradual);
+        }
+    }
+    CHECK(foundPhaseOn);
+
+    // Key_G does NOT toggle gradual on a Switch parameter.
+    REQUIRE(sendKeyPress(view, Qt::Key_G));
+    for (const auto& c : doc.song()->track(0).effects().at(0).changes) {
+        if (c.parameter == ghostnote::core::UtilityParameter::kPhase) {
+            CHECK_FALSE(c.gradual);
+        }
+    }
+
+    // Delete removes the selected point.
+    REQUIRE(sendKeyPress(view, Qt::Key_Delete));
+    REQUIRE(waitReady());
+    CHECK(doc.song()->track(0).effects().at(0).changes.size() == 1);
 }

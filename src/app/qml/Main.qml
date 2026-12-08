@@ -105,6 +105,7 @@ ApplicationWindow {
         commandItems = commandsOf(menuBar);
         windowState.remember = rememberSettings || windowStateFile.length > 0;
         restoreWindowState();
+        lowerLanes.syncWithDocument(score);
         if (initialTheme.length > 0)
             Themes.choose(initialTheme);
         recent.remember = rememberSettings;
@@ -622,6 +623,19 @@ ApplicationWindow {
         id: lowerLanes
 
         objectName: "laneSet"
+    }
+
+    onScoreChanged: lowerLanes.syncWithDocument(score)
+
+    Connections {
+        target: score
+
+        function onSongChanged() {
+            lowerLanes.syncWithDocument(score);
+        }
+        function onCaretChanged() {
+            lowerLanes.syncWithDocument(score);
+        }
     }
 
     CaretEditor {
@@ -2161,11 +2175,13 @@ ApplicationWindow {
                                 required property string name
                                 required property string commandSuffix
                                 required property bool shown
+                                required property bool hasPoints
 
-                                command: "panel.lane" + commandSuffix
+                                command: commandSuffix.length > 0 ? ("panel.lane" + commandSuffix) : ""
                                 text: name
                                 enabled: window.hasScore
                                 chosen: shown
+                                marked: !shown && hasPoints
                                 onTriggered: window.toggleLane(lane)
                             }
                             onObjectAdded: (index, object) => lowerPanelMenu.insertItem(index + 4,

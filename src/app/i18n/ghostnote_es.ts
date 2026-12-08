@@ -1056,6 +1056,10 @@
         <translation>Toda la canción</translation>
     </message>
     <message>
+        <source>Lanes (folded lanes contain automation points)</source>
+        <translation>Carriles (hay carriles plegados con puntos de automatización)</translation>
+    </message>
+    <message>
         <source>Lanes</source>
         <translation>Carriles</translation>
     </message>
@@ -1078,6 +1082,18 @@
     <message>
         <source>Close</source>
         <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Effect parameters</source>
+        <translation>Parámetros de efectos</translation>
+    </message>
+    <message>
+        <source>%1 (bypassed)</source>
+        <translation>%1 (omitido)</translation>
+    </message>
+    <message>
+        <source>More bands</source>
+        <translation>Más bandas</translation>
     </message>
     <message>
         <source>Grid</source>
@@ -1118,6 +1134,18 @@
     <message>
         <source>Amount (%)</source>
         <translation>Cantidad (%)</translation>
+    </message>
+    <message>
+        <source>Folded automation:</source>
+        <translation>Automatización plegada:</translation>
+    </message>
+    <message>
+        <source>Open %1 lane</source>
+        <translation>Abrir el carril %1</translation>
+    </message>
+    <message>
+        <source>Remove the %1 lane</source>
+        <translation>Quitar el carril %1</translation>
     </message>
     <message>
         <source>Hide the %1 lane</source>
@@ -4948,6 +4976,197 @@
         <source>Pan</source>
         <translation>Panorama</translation>
     </message>
+    <message>
+        <source>FX</source>
+        <translation>FX</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::MixLane</name>
+    <message>
+        <source>Utility</source>
+        <translation>Utilidad</translation>
+    </message>
+    <message>
+        <source>Equalizer</source>
+        <translation>Ecualizador</translation>
+    </message>
+    <message>
+        <source>Compressor</source>
+        <translation>Compresor</translation>
+    </message>
+    <message>
+        <source>Gain</source>
+        <translation>Ganancia</translation>
+    </message>
+    <message>
+        <source>Phase</source>
+        <translation>Fase</translation>
+    </message>
+    <message>
+        <source>Mono</source>
+        <translation>Mono</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>Amplitud</translation>
+    </message>
+    <message>
+        <source>Output</source>
+        <translation>Salida</translation>
+    </message>
+    <message>
+        <source>Shape</source>
+        <translation>Forma</translation>
+    </message>
+    <message>
+        <source>Frequency</source>
+        <translation>Frecuencia</translation>
+    </message>
+    <message>
+        <source>Q</source>
+        <translation>Q</translation>
+    </message>
+    <message>
+        <source>Slope</source>
+        <translation>Pendiente</translation>
+    </message>
+    <message>
+        <source>Bypass</source>
+        <translation>Omitir</translation>
+    </message>
+    <message>
+        <source>Threshold</source>
+        <translation>Umbral</translation>
+    </message>
+    <message>
+        <source>Ratio</source>
+        <translation>Relación</translation>
+    </message>
+    <message>
+        <source>Attack</source>
+        <translation>Ataque</translation>
+    </message>
+    <message>
+        <source>Release</source>
+        <translation>Liberación</translation>
+    </message>
+    <message>
+        <source>Knee</source>
+        <translation>Codo</translation>
+    </message>
+    <message>
+        <source>Range</source>
+        <translation>Rango</translation>
+    </message>
+    <message>
+        <source>Mix</source>
+        <translation>Mezcla</translation>
+    </message>
+    <message>
+        <source>Makeup</source>
+        <translation>Compensación</translation>
+    </message>
+    <message>
+        <source>Auto makeup</source>
+        <translation>Compensación automática</translation>
+    </message>
+    <message>
+        <source>Link</source>
+        <translation>Enlace</translation>
+    </message>
+    <message>
+        <source>Sidechain HP</source>
+        <translation>Paso alto sidechain</translation>
+    </message>
+    <message>
+        <source>Auto release</source>
+        <translation>Liberación automática</translation>
+    </message>
+    <message>
+        <source>Character</source>
+        <translation>Carácter</translation>
+    </message>
+    <message>
+        <source>Hold</source>
+        <translation>Retención</translation>
+    </message>
+    <message>
+        <source>Lookahead</source>
+        <translation>Anticipación</translation>
+    </message>
+    <message>
+        <source>Oversample</source>
+        <translation>Sobremuestreo</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Desactivado</translation>
+    </message>
+    <message>
+        <source>Bell</source>
+        <translation>Campana</translation>
+    </message>
+    <message>
+        <source>Low shelf</source>
+        <translation>Estante grave</translation>
+    </message>
+    <message>
+        <source>High shelf</source>
+        <translation>Estante agudo</translation>
+    </message>
+    <message>
+        <source>Low cut</source>
+        <translation>Corte de graves</translation>
+    </message>
+    <message>
+        <source>High cut</source>
+        <translation>Corte de agudos</translation>
+    </message>
+    <message>
+        <source>Notch</source>
+        <translation>Muesca</translation>
+    </message>
+    <message>
+        <source>12 dB/oct</source>
+        <translation>12 dB/oct</translation>
+    </message>
+    <message>
+        <source>24 dB/oct</source>
+        <translation>24 dB/oct</translation>
+    </message>
+    <message>
+        <source>36 dB/oct</source>
+        <translation>36 dB/oct</translation>
+    </message>
+    <message>
+        <source>48 dB/oct</source>
+        <translation>48 dB/oct</translation>
+    </message>
+    <message>
+        <source>Clean</source>
+        <translation>Limpio</translation>
+    </message>
+    <message>
+        <source>Glue</source>
+        <translation>Cohesivo</translation>
+    </message>
+    <message>
+        <source>Punch</source>
+        <translation>Pegada</translation>
+    </message>
+    <message>
+        <source>Opto</source>
+        <translation>Óptico</translation>
+    </message>
+    <message>
+        <source>On</source>
+        <translation>Activado</translation>
+    </message>
+    <message>
+        <source>Band %1</source>
+        <translation>Banda %1</translation>
+    </message>
 </context>
 <context>
     <name>ghostnote::app::MixLaneView</name>
@@ -5219,6 +5438,10 @@
     <message>
         <source>Change effect</source>
         <translation>Cambiar efecto</translation>
+    </message>
+    <message>
+        <source>Change effect changes</source>
+        <translation>Cambiar automatización del efecto</translation>
     </message>
     <message>
         <source>Change bend</source>

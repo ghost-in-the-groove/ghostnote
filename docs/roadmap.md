@@ -852,10 +852,10 @@ limits.
   - [ ] Read from and written to MusicXML (a note's `attack` and `release`) and
         MIDI: a MIDI file's notes keep where they were played while the score
         shows them on the grid
-- [ ] Deep on demand (`docs/depth-study.md`): the face is the notes, the grid
+- [x] Deep on demand (`docs/depth-study.md`): the face is the notes, the grid
       and the lanes with something to show; the rest one named door away on the
       panel, remembered from one run to the next
-  - [ ] A lane for any parameter of the track's chain and rig (Milestones 8 and
+  - [x] A lane for any parameter of the track's chain and rig (Milestones 8 and
         9) beside volume and pan; a folded lane with points in it marked
   - [x] The played starts quantized to the grid in one click, the written notes
         untouched; strength and swing behind an arrow that keeps them
@@ -1418,7 +1418,7 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [x] Every parameter can change during the song as volume and pan do
         (ADR-0191, ADR-0342; from `ghostnote-cli` until the chain's
         interface)
-  - [ ] Each of them as a lane in the lower panel, with no step to enable it
+  - [x] Each of them as a lane in the lower panel, with no step to enable it
   - [x] `ghostnote-cli` lists, sets and renders them (`render-audio`), so each
         effect is tested headlessly (ADR-0340)
 - [ ] Simple first, deep on demand (`docs/depth-study.md`): each effect opens

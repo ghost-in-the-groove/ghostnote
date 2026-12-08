@@ -16,6 +16,7 @@ add_library(ghostnote_io STATIC
   src/guitar_pro.cpp
   src/guitar_pro_binary.cpp
   src/gpx_container.cpp
+  src/import_finish.cpp
   src/midi_export.cpp
   src/midi_import.cpp
   src/smf.cpp

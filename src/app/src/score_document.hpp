@@ -994,6 +994,10 @@ public:
     Q_INVOKABLE void resetSelectedVelocities();
     Q_INVOKABLE void resetNoteVelocityAt(int track, int staff, int measure, int voice, int beat,
                                          int noteIndex);
+    Q_INVOKABLE void scaleSelectedVelocities(double percent);
+    Q_INVOKABLE void offsetSelectedVelocities(int delta);
+    void applyRollVelocities(std::span<const std::pair<core::RollNoteRef, int>> updates,
+                             const QString& editName);
     Q_INVOKABLE void shiftRollString(bool up);
     Q_INVOKABLE void moveRollSelectionTime(int steps, int stepNum = 0, int stepDen = 0);
     Q_INVOKABLE void resizeRollSelectionBy(int steps, int stepNum = 0, int stepDen = 0);
@@ -1204,6 +1208,12 @@ private:
                         const core::Fraction& toOffset, int toMidiKey);
     void resizeRollNoteLength(const core::RollNoteRef& anchor, const core::Fraction& targetLen);
     void resetRollNoteVelocities(std::span<const core::RollNoteRef> refs);
+    [[nodiscard]] std::vector<core::RollNoteRef> resolveVelocityTargets(bool& fromCaret) const;
+    template <typename Transform>
+    void transformSelectedVelocities(const std::string& commandName, Transform&& transform);
+    bool applyRollVelocityTargets(
+        std::span<const std::pair<core::RollNoteRef, core::NoteVelocity>> updates,
+        const std::string& commandName, bool emitRefusal = true);
     void focusRollNote(const core::RollNoteRef& ref);
     void inputMaybeChanged(core::Duration before);
     /// Shows what an edit of the session did, the edited song or only the

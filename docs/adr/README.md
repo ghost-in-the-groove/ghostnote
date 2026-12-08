@@ -250,6 +250,7 @@ one that replaces them.
 | [0305](0305-document-set-close-coordination.md) | Tab close and quit coordination inside DocumentSet | Accepted |
 | [0340](0340-mixing-effects-chains-buses-and-the-master.md) | Mixing effects: chains, buses and the master | Accepted |
 | [0341](0341-the-equaliser-matched-filters-and-bands.md) | The equaliser: matched filters and bands | Accepted |
+| [0360](0360-every-reader-ends-in-one-finish.md) | Every reader ends in one finish | Accepted |
 
 ## Template
 

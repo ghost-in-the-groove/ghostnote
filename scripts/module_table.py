@@ -63,7 +63,7 @@ MODULES: dict[str, Module] = {
                   targets=("ghostnote-cli", "ghostnote_cli_steps", "ghostnote_cli_json")),
     "app": Module("app", uses=("files", "audio", "audio_juce", "audio_fluid", "audio_sndfile", "io", "notation", "update"),
                   third_party=("Qt",), never=("JUCE", "FluidSynth"),
-                  targets=("ghostnote", "ghostnote_app_view", "ghostnote_app_icon")),
+                  targets=("ghostnote", "ghostnote_app_qml", "ghostnote_app_view", "ghostnote_app_icon")),
 }
 
 

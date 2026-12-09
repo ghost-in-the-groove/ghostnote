@@ -19,6 +19,7 @@
 #include <QNetworkProxyFactory>
 #include <QQmlApplicationEngine>
 #include <QQmlError>
+#include <QQmlExtensionPlugin>
 #include <QQuickWindow>
 #include <QSettings>
 #include <QSize>
@@ -31,6 +32,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <optional>
+
+// The app's QML module (Ghostnote.App) is a static library: importing its
+// plugin links its type registration into the executable.
+Q_IMPORT_QML_PLUGIN(Ghostnote_AppPlugin)
 
 namespace {
 

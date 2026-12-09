@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "audio_controller.hpp"
 
+#include <ghostnote/audio/audio_files.hpp>
 #include <ghostnote/audio/player.hpp>
+#include <ghostnote/audio/recording_stream.hpp>
+#include <ghostnote/audio/recording_sync.hpp>
 #include <ghostnote/audio/sample_rate.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sfz_bank.hpp>
 #include <ghostnote/audio/sound_font.hpp>
 #include <ghostnote/audio/system_audio.hpp>
 
+#include "audio_file_export.hpp"
 #include "included_sound.hpp"
+#include "recording_controller.hpp"
+#include "recording_lane_item.hpp"
 #include "score_common.hpp"
 #include "start_times.hpp"
 #include <QCoreApplication>
@@ -24,7 +30,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <filesystem>
 #include <optional>
+#include <string>
+#include <thread>
+
+struct AudioController::RecordingOpenResult {
+    std::shared_ptr<ghostnote::audio::RecordingStream> stream;
+    std::string error;
+};
 
 AudioController::AudioController(QObject* parent)
     : AudioController([] { return std::make_unique<ghostnote::audio::SystemAudio>(); }, parent) {}
@@ -32,8 +46,8 @@ AudioController::AudioController(QObject* parent)
 AudioController::AudioController(DeviceFactory makeDevice, QObject* parent)
     : QObject(parent), device_(std::move(makeDevice), this),
       includedSoundFont_(ghostnote::app::includedSoundFont(QCoreApplication::applicationDirPath())),
-      includedGuitarSfz_(
-          ghostnote::app::includedGuitarSfz(QCoreApplication::applicationDirPath())) {
+      includedGuitarSfz_(ghostnote::app::includedGuitarSfz(QCoreApplication::applicationDirPath())),
+      recordingGenerationToken_(std::make_shared<std::atomic<std::uint64_t>>(0)) {
     using namespace std::chrono_literals;
     connect(&device_, &ghostnote::app::OutputDeviceSession::choiceChanged, this,
             &AudioController::outputDeviceChanged);
@@ -67,6 +81,13 @@ AudioController::AudioController(DeviceFactory makeDevice, QObject* parent)
 }
 
 AudioController::~AudioController() {
+    if (recordingGenerationToken_) {
+        recordingGenerationToken_->fetch_add(1, std::memory_order_acq_rel);
+    }
+    recordingLane_.drop();
+    if (recordingController_) {
+        disconnect(recordingController_, nullptr, this, nullptr);
+    }
     device_.shutdown(); // wait for any device job and release player_ before it dies
 }
 
@@ -90,6 +111,216 @@ void AudioController::setDocument(ghostnote::app::ScoreDocument* document) {
     }
     loadSong();
     emit documentChanged();
+}
+
+ghostnote::app::RecordingController* AudioController::recordingController() const noexcept {
+    return recordingController_.data();
+}
+
+void AudioController::setRecordingController(ghostnote::app::RecordingController* controller) {
+    if (recordingController_ == controller) {
+        return;
+    }
+    if (recordingController_) {
+        disconnect(recordingController_, nullptr, this, nullptr);
+    }
+    recordingController_ = controller;
+    if (recordingController_) {
+        connect(recordingController_, &ghostnote::app::RecordingController::recordingChanged, this,
+                &AudioController::recordingAttachmentChanged);
+        connect(recordingController_, &ghostnote::app::RecordingController::syncPointsChanged, this,
+                &AudioController::recordingSyncPointsChanged);
+        connect(recordingController_, &ghostnote::app::RecordingController::settingsChanged, this,
+                &AudioController::recordingSettingsChanged);
+        connect(recordingController_, &QObject::destroyed, this, [this] {
+            recordingController_.clear();
+            clearActiveRecording();
+            emit recordingControllerChanged();
+        });
+    }
+    emit recordingControllerChanged();
+    recordingAttachmentChanged();
+}
+
+void AudioController::clearActiveRecording() {
+    ++recordingGeneration_;
+    if (recordingGenerationToken_) {
+        recordingGenerationToken_->store(recordingGeneration_, std::memory_order_release);
+    }
+    recordingLane_.drop();
+    activeRecordingPath_.clear();
+    activeRecordingStream_.reset();
+    syncBaseSong_.reset();
+    syncBaseSequence_.reset();
+    recordingErrorReported_ = false;
+    if (player_) {
+        player_->clearRecording();
+    }
+    if (next_) {
+        next_->clearRecording();
+    }
+}
+
+void AudioController::recordingAttachmentChanged() {
+    if (!recordingController_ || !recordingController_->hasRecording() ||
+        recordingController_->resolvedPath().isEmpty()) {
+        clearActiveRecording();
+        return;
+    }
+    const QString resolved = recordingController_->resolvedPath();
+    if (activeRecordingStream_ && !recordingLane_.busy() && activeRecordingPath_ == resolved &&
+        !activeRecordingStream_->hasError()) {
+        if (player_) {
+            if (!player_->hasRecording()) {
+                attachRecordingToPlayer(player_.get());
+            } else {
+                player_->setRecordingSyncMap(buildRecordingSyncMap());
+                recordingSettingsChanged();
+            }
+        }
+        return;
+    }
+
+    const std::uint64_t generation = ++recordingGeneration_;
+    if (recordingGenerationToken_) {
+        recordingGenerationToken_->store(generation, std::memory_order_release);
+    }
+    activeRecordingPath_.clear();
+    activeRecordingStream_.reset();
+    recordingErrorReported_ = false;
+    if (player_) {
+        player_->clearRecording();
+    }
+    if (next_) {
+        next_->clearRecording();
+    }
+
+    const std::filesystem::path fsPath(resolved.toStdU16String());
+    const std::shared_ptr<std::atomic<std::uint64_t>> token = recordingGenerationToken_;
+    recordingLane_.request(
+        [fsPath, generation, token]() {
+            auto result = std::make_shared<RecordingOpenResult>();
+            if (token && token->load(std::memory_order_acquire) != generation) {
+                return result;
+            }
+            auto opened = ghostnote::audio::openRecordingStream(fsPath);
+            if (!opened) {
+                result->error = opened.error();
+                return result;
+            }
+            auto stream = std::make_shared<ghostnote::audio::RecordingStream>(std::move(*opened));
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(200);
+            while (!stream->ready() && !stream->hasError() &&
+                   (!token || token->load(std::memory_order_acquire) == generation) &&
+                   std::chrono::steady_clock::now() < deadline) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            if (stream->hasError()) {
+                result->error = stream->error().value_or("The recording could not be opened.");
+                return result;
+            }
+            result->stream = std::move(stream);
+            return result;
+        },
+        [this, resolved, generation](const std::shared_ptr<RecordingOpenResult>& result) {
+            if (generation != recordingGeneration_ || !recordingController_ ||
+                !recordingController_->hasRecording() ||
+                recordingController_->resolvedPath() != resolved) {
+                return;
+            }
+            if (!result || !result->stream) {
+                const QString err = result && !result->error.empty()
+                                        ? QString::fromStdString(result->error)
+                                        : QString();
+                clearActiveRecording();
+                if (!err.isEmpty()) {
+                    setErrorMessage(err);
+                }
+                return;
+            }
+            activeRecordingPath_ = resolved;
+            activeRecordingStream_ = result->stream;
+            recordingErrorReported_ = false;
+            attachRecordingToPlayer(player_.get());
+        },
+        [this, generation](std::exception_ptr error) {
+            if (generation != recordingGeneration_) {
+                return;
+            }
+            clearActiveRecording();
+            setErrorMessage(ghostnote::app::workerError(error));
+        });
+}
+
+void AudioController::recordingSyncPointsChanged() {
+    if (!recordingController_ || !activeRecordingStream_) {
+        return;
+    }
+    if (player_ && player_->hasRecording()) {
+        player_->setRecordingSyncMap(buildRecordingSyncMap());
+    }
+}
+
+void AudioController::recordingSettingsChanged() {
+    if (!recordingController_ || !player_) {
+        return;
+    }
+    const auto& settings = recordingController_->settings();
+    player_->setRecordingVolume(settings.volume);
+    player_->setRecordingMuted(settings.muted);
+    player_->setRecordingReferenceA4Hz(settings.referenceA4Hz);
+}
+
+ghostnote::audio::RecordingSyncMap AudioController::buildRecordingSyncMap() {
+    if (!recordingController_ || !document_) {
+        return {};
+    }
+    const std::shared_ptr<const ghostnote::core::Song> song =
+        document_->sequenceSong() ? document_->sequenceSong() : document_->song();
+    if (!song) {
+        return {};
+    }
+    std::shared_ptr<const ghostnote::audio::Sequence> baseSequence;
+    if (const auto seq = document_->sequence();
+        seq && document_->sequenceSong() == song && seq->speed() == 1.0) {
+        baseSequence = seq;
+        syncBaseSong_.reset();
+        syncBaseSequence_.reset();
+    } else {
+        if (syncBaseSong_ != song || !syncBaseSequence_) {
+            syncBaseSong_ = song;
+            syncBaseSequence_ = std::make_shared<const ghostnote::audio::Sequence>(
+                *song, ghostnote::audio::SequenceOptions{.metronome = false});
+        }
+        baseSequence = syncBaseSequence_;
+    }
+    const auto& settings = recordingController_->settings();
+    return ghostnote::audio::RecordingSyncMap(*song, *baseSequence, settings.syncPoints,
+                                              settings.referenceA4Hz);
+}
+
+void AudioController::attachRecordingToPlayer(ghostnote::audio::Player* target) {
+    if (target == nullptr || !activeRecordingStream_ || !recordingController_) {
+        return;
+    }
+    const auto& settings = recordingController_->settings();
+    target->setRecording(activeRecordingStream_, buildRecordingSyncMap(), settings.volume,
+                         settings.muted, settings.referenceA4Hz);
+}
+
+void AudioController::applyRecordingExportChoice(ghostnote::app::AudioExportChoice& choice) const {
+    if (choice.stems || !recordingController_ || !recordingController_->hasRecording() ||
+        recordingController_->resolvedPath().isEmpty()) {
+        return;
+    }
+    const auto& settings = recordingController_->settings();
+    choice.recording = ghostnote::app::RecordingExportChoice{
+        .path = std::filesystem::path(recordingController_->resolvedPath().toStdU16String()),
+        .syncPoints = settings.syncPoints,
+        .volume = settings.volume,
+        .muted = settings.muted,
+        .referenceA4Hz = settings.referenceA4Hz,
+    };
 }
 
 void AudioController::deviceDisconnected() {
@@ -143,6 +374,7 @@ QString AudioController::outputDeviceName() const {
 void AudioController::makePlayer() {
     player_ = std::make_unique<ghostnote::audio::Player>(device_.sampleRate());
     player_->setSoundBank(bank_);
+    attachRecordingToPlayer(player_.get());
     preparing_.drop();
     device_.setSource(player_.get());
     loadSequence();
@@ -249,6 +481,13 @@ void AudioController::publishSequence(
         emit positionChanged();
     }
     player_->updateMix(*document_->song());
+    if (activeRecordingStream_ && recordingController_) {
+        if (!player_->hasRecording()) {
+            attachRecordingToPlayer(player_.get());
+        } else {
+            player_->setRecordingSyncMap(buildRecordingSyncMap());
+        }
+    }
     applyLoop();
     if (document_->sequence() && document_->sequence() != sequence && !preparing_.busy()) {
         loadSequence(); // edited while it was prepared: the sounds are kept now
@@ -264,11 +503,16 @@ void AudioController::loadSong() {
     clearLoop();
     loaded_.reset();
     playWhenLoaded_ = false;
+    syncBaseSong_.reset();
+    syncBaseSequence_.reset();
     const double speed = positionSpeed();
     placed_ = document_ ? document_->sequence() : nullptr;
     if (player_) {
         player_->pause();
         player_->seek(0.0);
+        if (activeRecordingStream_ && recordingController_) {
+            player_->setRecordingSyncMap(buildRecordingSyncMap());
+        }
         if (document_ && document_->song() && document_->sequence()) {
             loadSequence();
         }
@@ -377,6 +621,13 @@ void AudioController::pollTransport() {
     device_.checkDisconnected();
     followDeviceRate();
     player_->tidy();
+    player_->serviceRecordingSeek();
+    if (activeRecordingStream_ && activeRecordingStream_->hasError() && !recordingErrorReported_) {
+        if (const auto err = activeRecordingStream_->error()) {
+            setErrorMessage(QString::fromStdString(*err));
+        }
+        recordingErrorReported_ = true;
+    }
     const bool playing = player_->isPlaying();
     // Until the player has the document's song, the position is the one the
     // transport keeps for it.
@@ -443,6 +694,9 @@ void AudioController::followDeviceRate() {
             next->takeOver(*player_);
             // The trainer goes on counting passes in the new player.
             trainerBase_ = next->loopPasses() - (player_->loopPasses() - trainerBase_);
+            if (activeRecordingStream_ && recordingController_) {
+                attachRecordingToPlayer(next.get());
+            }
             // Once the device plays the new player, the old one is no longer
             // called.
             device_.setSource(next.get());
@@ -950,7 +1204,9 @@ QString AudioController::trackSound(int track) const {
 
 void AudioController::exportAudio(const QUrl& file) {
     if (document_) {
-        document_->exportAudio(file, bank_);
+        ghostnote::app::AudioExportChoice choice;
+        applyRecordingExportChoice(choice);
+        document_->exportAudio(file, bank_, std::move(choice));
     }
 }
 
@@ -970,6 +1226,7 @@ void AudioController::exportAudioNow() {
         return;
     }
     ghostnote::app::AudioExportChoice choice{.format = audioFormat_.toStdString()};
+    applyRecordingExportChoice(choice);
     const QUrl file =
         document_->exportFile(QString::fromLatin1(ghostnote::app::audioSuffix(choice.format)));
     document_->exportAudio(file, bank_, std::move(choice));
@@ -1028,6 +1285,7 @@ void AudioController::exportAudioAs(const QUrl& file, const QVariantMap& choices
         choice.normalisation = {.kind = Normalisation::Kind::Loudness,
                                 .target = std::clamp(number("loudness", -14.0), -70.0, 0.0)};
     }
+    applyRecordingExportChoice(choice);
     document_->exportAudio(file, bank_, std::move(choice));
 }
 

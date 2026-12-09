@@ -32,18 +32,6 @@ constexpr double kMaxResampleRatioBeforePreStage = 1.80;
 constexpr std::size_t kMaxScratchFrames = 65536;
 constexpr std::size_t kMaxLiveInlineSkipFrames = 8192;
 
-struct SlotPinGuard {
-    std::atomic<std::size_t>& slotRef;
-    std::size_t resetValue;
-
-    SlotPinGuard(std::atomic<std::size_t>& ref, std::size_t reset) noexcept
-        : slotRef(ref), resetValue(reset) {}
-    ~SlotPinGuard() { slotRef.store(resetValue, std::memory_order_seq_cst); }
-
-    SlotPinGuard(const SlotPinGuard&) = delete;
-    SlotPinGuard& operator=(const SlotPinGuard&) = delete;
-};
-
 double clampVolume(double volume) noexcept {
     if (!std::isfinite(volume)) {
         return 0.0;
@@ -341,17 +329,10 @@ void RecordingPlayback::configure(Config config) {
 
 void RecordingPlayback::setSyncMap(RecordingSyncMap syncMap) {
     std::lock_guard lock(syncMapMutex_);
-    const std::size_t published = publishedSyncSlot_.load(std::memory_order_acquire);
-    const std::size_t pinned = audioSyncSlot_.load(std::memory_order_seq_cst);
-    std::size_t target = 0;
-    for (std::size_t idx = 0; idx < kSyncSlotCount; ++idx) {
-        if (idx != published && idx != pinned) {
-            target = idx;
-            break;
-        }
-    }
-    syncSlots_[target] = std::move(syncMap);
-    publishedSyncSlot_.store(target, std::memory_order_seq_cst);
+    const std::size_t target = syncMaps_.freeSlot();
+    // The map this slot held is freed here, on the control thread.
+    syncMaps_.slot(target) = std::move(syncMap);
+    syncMaps_.publish(target, syncMaps_.generation() + 1);
 }
 
 void RecordingPlayback::reset() noexcept {
@@ -440,7 +421,14 @@ void RecordingPlayback::seekStream(RecordingStream& stream, double sequenceSecon
     const std::uint64_t totalFrames = info.frames > 0 ? info.frames : effectiveSourceFrames_;
     const double durationSeconds =
         totalFrames > 0 ? static_cast<double>(totalFrames) / sourceRate : 0.0;
-    const RecordingPosition pos = querySyncMap(sequenceSeconds, playbackSpeed, durationSeconds);
+    // Read as the writer, under its lock: the audio thread's pin is its own.
+    RecordingPosition pos{};
+    {
+        std::lock_guard lock(syncMapMutex_);
+        if (const RecordingSyncMap* syncMap = syncMaps_.latest()) {
+            pos = syncMap->at(sequenceSeconds, playbackSpeed, durationSeconds);
+        }
+    }
     std::uint64_t targetFrame = 0;
     if (pos.recordingSeconds > 0.0) {
         targetFrame = clampSourceFrame(pos.recordingSeconds * sourceRate, totalFrames);
@@ -449,24 +437,15 @@ void RecordingPlayback::seekStream(RecordingStream& stream, double sequenceSecon
     stream.seek(targetFrame);
 }
 
-std::size_t RecordingPlayback::acquireSyncSlot() const noexcept {
-    std::size_t pub = publishedSyncSlot_.load(std::memory_order_acquire);
-    for (int attempt = 0; attempt < 4; ++attempt) {
-        audioSyncSlot_.store(pub, std::memory_order_seq_cst);
-        const std::size_t confirmed = publishedSyncSlot_.load(std::memory_order_seq_cst);
-        if (confirmed == pub) {
-            return pub;
-        }
-        pub = confirmed;
-    }
-    return pub < kSyncSlotCount ? pub : 0;
-}
-
 RecordingPosition RecordingPlayback::querySyncMap(double sequenceSeconds, double playbackSpeed,
                                                   double recordingDurationSeconds) const noexcept {
-    SlotPinGuard pin(audioSyncSlot_, kNoSyncSlot);
-    const std::size_t idx = acquireSyncSlot();
-    return syncSlots_[idx].at(sequenceSeconds, playbackSpeed, recordingDurationSeconds);
+    const detail::SlotHandover<RecordingSyncMap>::ConstPin syncMap = syncMaps_.pin();
+    if (!syncMap) {
+        // No map set yet, or none confirmed while maps were being set: the
+        // recording is silent for this query (ADR-0403).
+        return RecordingPosition{};
+    }
+    return syncMap->at(sequenceSeconds, playbackSpeed, recordingDurationSeconds);
 }
 
 void RecordingPlayback::resetContinuityState() noexcept {

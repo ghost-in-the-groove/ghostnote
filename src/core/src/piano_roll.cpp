@@ -1811,16 +1811,16 @@ Entry shiftNoteString(const Song& song, const Caret& at, int deltaString) {
     int targetString = 0;
     int targetFret = 0;
     for (int s = caret.string + step; s >= 1 && s <= baseTuning->stringCount(); s += step) {
-        const int f = midi - baseTuning->openString(s).midiNumber() - staff.capo();
+        const std::optional<int> f = baseTuning->fretFor(s, midi, staff.capo());
         const bool free = std::ranges::none_of(beats, [&](const TiePlace& b) {
             return noteOnString(staff.measure(b.measure).voices[caret.voice].beats[b.beat], s) !=
                    nullptr;
         });
-        if (f >= 0 && staff.capo() + f <= Tuning::kMaxFret && free) {
+        if (f && free) {
             --remaining;
             if (remaining == 0) {
                 targetString = s;
-                targetFret = f;
+                targetFret = *f;
                 break;
             }
         }

@@ -16,8 +16,7 @@ namespace {
 void placeBeat(std::vector<Note>& notes, const Tuning& tuning, int capo, Followed& followed,
                std::size_t measure) {
     const auto fretFor = [&](int string, int midi) {
-        const int fret = midi - tuning.openString(string).midiNumber() - capo;
-        return fret >= 0 && capo + fret <= Tuning::kMaxFret ? fret : -1;
+        return tuning.fretFor(string, midi, capo).value_or(-1);
     };
     const auto validString = [&](int string) {
         return string >= 1 && string <= tuning.stringCount();

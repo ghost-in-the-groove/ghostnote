@@ -1812,13 +1812,9 @@ void writeVoice(const std::vector<Chord>& chords, std::size_t voiceIndex, bool p
                 for (const auto& [key, velocity, string, rawStart, rawEnd] : chord.notes) {
                     Note note{.pitch = percussion ? Pitch::fromMidi(key) : measure.key.spell(key)};
                     if (string > 0 && tuning != nullptr) {
-                        const int fret =
-                            string <= tuning->stringCount()
-                                ? key - tuning->openString(string).midiNumber() - staff.capo()
-                                : -1;
-                        if (fret >= 0 && fret + staff.capo() <= core::Tuning::kMaxFret) {
+                        if (const auto fret = tuning->fretFor(string, key, staff.capo())) {
                             note.position = core::FretPosition{
-                                .string = string, .fret = static_cast<std::int8_t>(fret)};
+                                .string = string, .fret = static_cast<std::int8_t>(*fret)};
                         } else {
                             offStrings = true;
                         }

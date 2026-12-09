@@ -72,10 +72,13 @@ A `MeterPoint` is one of:
 - **A track**: after its chain, before its fader and pan, where a channel
   strip's meter sits; a mono sound reads on both sides (correlation 1).
 
-A reading also carries the gain reduction of each effect of the point's
-chain in its last block (up to `kMeteredEffects`, core's longest chain),
-copied by the audio thread from `EffectChain::gainReduction()` into atomics
-of the tap, so a limiter's reduction is read beside the loudness it gives.
+A reading also carries the deepest gain reduction of each effect of the
+point's chain since the last reading (up to `kMeteredEffects`, core's longest
+chain). The audio thread raises an atomic of the tap to each block's
+`EffectChain::gainReduction()` when it is deeper (a compare-and-swap that the
+reader, which only ever puts 0 back, can make retry once), and the reader
+takes it. A meter read every 50 ms thus sees a limiter's deepest moment, not
+whatever block happened to come last, as the peaks do.
 
 ### 3. The ring and the audio thread
 
@@ -166,12 +169,12 @@ in `missed`.
 
 ## Consequences
 
-- A player that no meter reads pays one atomic load a block; the large song
-  with its tracks sent to both buses plays as fast with the meters' code as
-  without (`docs/performance.md`, "Meters").
-- Four metered points (the master, both buses, a track) read every 100 ms add
-  the copying to the audio thread and the analysis to the reader's;
-  figures in `docs/performance.md`. Memory: 64 KiB a tap at 48 kHz, made at
+- A player that no meter reads pays one atomic load a block, 94 a second
+  (`docs/performance.md`, "The utility's lows and the meters").
+- Four metered points (the master, both buses, a track) read every 100 ms
+  cost the audio thread 0.3 ms a second of copying and the reader 0.7 ms a
+  second of analysis each; a spectrum costs 72 µs; the lows in mono cost
+  0.35 ms a second. Memory: 64 KiB a tap at 48 kHz, made at
   its first meter and kept; the analysis keeps 32 KiB of frames for the
   spectrum, and its loudness history grows by 8 bytes per 100 ms (about 280
   KiB an hour); the spectrum's tables and work take about 370 KiB more once

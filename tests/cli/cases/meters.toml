@@ -15,8 +15,8 @@ json_has = [
 # below 120 Hz, sent to a reverb; a bass; a limiter at the end of the master.
 [[case]]
 name = 'meters_song'
-run = '--json edit --out {out}/cli-meters.ghost "add-track electric-guitar" "add-track electric-bass" "append-measures 2" "note 0 0 3 2 1" "note 1 0 4 0 1" "note 0 1 2 3 1" "note 1 1 4 3 1" "effect-add 0 utility" "effect-set 0 0 swap on" "effect-set 0 0 mono-below 120" "send 0 reverb 0.5" "effect-add reverb reverb" "effect-add master limiter" "effect-set master 0 gain 12"'
-json_has = '{"undo":{"count":14}}'
+run = '--json edit --out {out}/cli-meters.ghost "add-track electric-guitar" "add-track electric-bass" "append-measures 2" "note 0 0 3 2 1" "note 1 0 4 0 1" "note 0 1 2 3 1" "note 1 1 4 3 1" "effect-add 0 utility" "effect-set 0 0 swap on" "effect-set 0 0 mono-below 120" "send 0 reverb 0.5" "effect-add reverb reverb" "effect-add master limiter" "effect-set master 0 gain 12" "effect-set master 0 ceiling -12"'
+json_has = '{"undo":{"count":15}}'
 makes = 'cli-meters.ghost'
 
 [[case]]
@@ -68,7 +68,7 @@ stdout = '"spectrum":\[(\{"hz":[0-9.]+,"db":(-?[0-9.]+|null)\},?){31}\]'
 [[case]]
 name = 'meters_timeline_text'
 run = 'meters {out}/cli-meters.ghost --length 0.2 --every 0.1 --timeline'
-stdout = '^   0\.10 s master  M      - S      - peak -[0-9]+\.[0-9] corr -?[01]\.[0-9]{2}\n   0\.20 s master  M '
+stdout = '^   0\.10 s master  M      - S      - peak +-[0-9]+\.[0-9] corr -?[01]\.[0-9]{2}\n   0\.20 s master  M '
 
 [[case]]
 name = 'meters_bad_point'

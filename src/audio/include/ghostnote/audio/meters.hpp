@@ -58,8 +58,9 @@ struct MeterReading {
     double correlation = 0.0;
     std::uint64_t frames = 0;  ///< frames measured since the meter began
     std::uint64_t dropped = 0; ///< frames it missed because it read too late
-    /// What each effect of the point's chain took off in its last block, in
-    /// dB (EffectChain::gainReduction()), for the first `effects` of them;
+    /// The most each effect of the point's chain took off since the last
+    /// reading, in dB (EffectChain::gainReduction()), for the first
+    /// `effects` of them;
     /// none for a point with no chain of its own.
     std::array<float, kMeteredEffects> gainReduction{};
     std::size_t effects = 0;

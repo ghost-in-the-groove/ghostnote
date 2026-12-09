@@ -484,7 +484,9 @@ TEST_CASE("Meters: a track before its fader, the buses' returns, silence where n
         meters.push_back(std::move(*meter));
     }
     player.play();
-    static_cast<void>(play(player, 48000, 256, meters));
+    // Read every ten blocks: a reading carries the deepest reduction since
+    // the last one, so the last reading covers the last blocks.
+    static_cast<void>(play(player, 48000, 256, meters, 10));
     std::vector<MeterReading> readings;
     for (Meter& meter : meters) {
         readings.push_back(meter.read());

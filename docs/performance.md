@@ -1630,6 +1630,52 @@ it is the master's only effect, at the same settings.
   export, holds a number every 100 ms: 80 KiB for the 1000 s of the large
   song; the true-peak meter, about 130 bytes.
 
+### The utility's lows and the meters
+
+**2026-12-09, the utility's swap, the lows in mono and the meters
+(ADR-0386).** Reference machine, `release` preset: the "meter benchmarks"
+and "utility lows benchmarks" (`tests/bench/bench_meters.cpp`), three
+rounds of 60 samples; the median and the lowest of the rounds' means. The
+song is the large song with every track sent to both buses, in 512-frame
+blocks at 48 kHz; the four metered points are the master, both buses and a
+track.
+
+| Benchmark | Median | Lowest |
+|---|---|---|
+| 1 s of the large song playing, its tracks sent to both buses, no meter | 11.39 ms | 11.33 ms |
+| the same, four points metered and each read every 100 ms (the reading included) | 14.51 ms | 14.34 ms |
+| the same, four points metered that nobody reads (their rings full) | 11.42 ms | 11.29 ms |
+| 1 s of stereo frames through a meter's analysis (loudness, true peak, correlation) | 0.70 ms | 0.70 ms |
+| a spectrum of a meter's last frames (8192-point FFT, 31 bands) | 72 µs | 70 µs |
+| make a meter's analysis at 48 kHz | 0.53 µs | 0.47 µs |
+| 1 s of a utility keeping the lows mono below 120 Hz, with the copying | 382 µs | 363 µs |
+| 1 s of a utility swapping left and right, with the copying | 48 µs | 45 µs |
+| 1 s of copying the sine into the blocks (in the two rows above) | 31 µs | 31 µs |
+
+- **No meter, no cost**: the audio thread loads the taps' mask once a
+  block, 94 loads a second; the points' calls then test a register, too
+  little to tell from the rounds' noise.
+- **Four meters read every 100 ms add 3.1 ms a second**, almost all of it the
+  reading: four analyses of a second each, 2.8 ms, run on the reader's thread
+  in the app (here, the same thread). The audio thread's part, copying four
+  points' frames into their rings, is the remaining 0.3 ms a second, about
+  1.6 ns a frame and a point. Rings nobody empties cost nothing more: once
+  full, each block's frames are counted as dropped, not copied.
+- **The analysis** takes 15 ns a stereo frame: the export's loudness meter
+  (0.31 ms a second) and true-peak meter (0.32 ms), and the correlation's
+  sums. A spectrum costs 72 µs, about 0.4 % of a core for a spectrum drawn
+  60 times a second.
+- **The lows in mono** cost 0.35 ms a second once the copying is taken off:
+  three state-variable filters a frame and the mid/side matrices, 7 ns a
+  frame. The swap is a term of the utility's matrix, 17 µs a second.
+- **Memory.** A tap's ring holds 8192 stereo frames at 48 kHz (64 KiB),
+  allocated at its first meter and kept for the player's life; 16 taps at
+  most, 1 MiB if every one is used. A player with no meter allocates no
+  ring, only the taps' table (16 pointers and flags). A meter's analysis
+  holds a number every 100 ms for the integrated loudness (8 bytes, 281 KiB
+  an hour), 32 KiB of frames for the spectrum, and the spectrum's tables
+  and work, about 370 KiB, made at its first spectrum.
+
 ### MIDI and Guitar Pro, the sends
 
 **2026-12-09, the reverb send in MIDI and Guitar Pro (ADR-0347).** Reference

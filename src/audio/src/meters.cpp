@@ -374,6 +374,9 @@ MeterTaps::Block MeterTaps::begin() noexcept {
             tap.served = want;
             tap.point = pointOf(want);
             tap.since.store(tap.ring.written(), std::memory_order_relaxed);
+            for (std::atomic<float>& reduction : tap.reduction) {
+                reduction.store(0.0f, std::memory_order_relaxed);
+            }
             tap.serving.store(want, std::memory_order_release);
         }
         block.reading_ |= 1U << t;
@@ -392,8 +395,14 @@ void MeterTaps::Block::feed(MeterPoint point, std::span<const float> left,
         }
         tap.ring.writeFrames(left, right, left.size());
         const std::size_t effects = std::min(chain.size(), kMeteredEffects);
+        // The deepest since the meter last read it: the reader only ever
+        // puts 0 back, so this gives up after at most one more try.
         for (std::size_t e = 0; e < effects; ++e) {
-            tap.reduction[e].store(chain.gainReduction(e), std::memory_order_relaxed);
+            const float reduction = chain.gainReduction(e);
+            float held = tap.reduction[e].load(std::memory_order_relaxed);
+            while (reduction > held && !tap.reduction[e].compare_exchange_strong(
+                                           held, reduction, std::memory_order_relaxed)) {
+            }
         }
         tap.effects.store(effects, std::memory_order_relaxed);
         fed_ |= 1U << t;
@@ -468,7 +477,7 @@ MeterReading Meter::read() {
     MeterReading reading = analysis_->take();
     reading.effects = tap.effects.load(std::memory_order_relaxed);
     for (std::size_t e = 0; e < reading.effects; ++e) {
-        reading.gainReduction[e] = tap.reduction[e].load(std::memory_order_relaxed);
+        reading.gainReduction[e] = tap.reduction[e].exchange(0.0f, std::memory_order_relaxed);
     }
     return reading;
 }

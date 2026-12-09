@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/validation.hpp>
 
 #include <algorithm>
@@ -156,34 +157,11 @@ std::vector<Duration> dottedBeatDurations(const Fraction& beat) {
     return durations;
 }
 
-// The beat before `beat` in the same voice, if it reaches the beat's start.
-const Beat* previousBeat(const Staff& staff, std::size_t measure, std::size_t voice,
-                         std::size_t beat, bool meetsBarline) {
-    if (beat > 0) {
-        return &staff.measure(measure).voices[voice].beats[beat - 1];
-    }
-    if (meetsBarline) {
-        const auto& beats = staff.measure(measure - 1).voices[voice].beats;
-        return beats.empty() ? nullptr : &beats.back();
-    }
-    return nullptr;
-}
-
-bool continuesFrom(const Note& note, const Beat* previous) {
-    if (previous == nullptr) {
-        return false;
-    }
-    return std::ranges::any_of(previous->notes, [&note](const Note& candidate) {
-        const bool samePitch = candidate.pitch.isEnharmonicWith(note.pitch);
-        const bool sameString = !candidate.position || !note.position ||
-                                candidate.position->string == note.position->string;
-        return samePitch && sameString;
-    });
-}
-
 // `tuning` is the one in force in the beat's measure (ADR-0201).
+// `chains` reads the beat's voice as it sounds: a tie may continue the music
+// of a measure repeat before it (ADR-0394).
 void checkNotes(const Staff& staff, const Tuning* tuning, Issue where, const Beat& beat,
-                const Beat* previous, std::vector<Issue>& issues) {
+                const TieChains& chains, std::vector<Issue>& issues) {
     const auto report = [&](IssueKind kind, std::size_t note) {
         Issue issue = where;
         issue.kind = kind;
@@ -213,7 +191,8 @@ void checkNotes(const Staff& staff, const Tuning* tuning, Issue where, const Bea
                 report(IssueKind::StringReused, n);
             }
         }
-        if (note.effects.tiedFromPrevious && !continuesFrom(note, previous)) {
+        if (note.effects.tiedFromPrevious &&
+            !chains.previous({.measure = where.measure, .beat = *where.beat, .note = n})) {
             report(IssueKind::TieWithoutPrevious, n);
         }
     }
@@ -326,7 +305,6 @@ std::vector<Issue> validate(const Song& song) {
         for (std::size_t s = 0; s < track.staffCount(); ++s) {
             const Staff& staff = track.staff(s);
             const Tuning* tuning = staff.tuning() ? &*staff.tuning() : nullptr;
-            std::array<bool, Measure::kMaxVoices> meetsBarline{};
             for (std::size_t m = 0; m < staff.measureCount(); ++m) {
                 if (const SharedOptional<Tuning>& change = staff.measure(m).tuning;
                     change && tuning != nullptr) {
@@ -343,13 +321,12 @@ std::vector<Issue> validate(const Song& song) {
                                                                    : IssueKind::VoiceOverfull;
                         issues.push_back(issue);
                     }
+                    const TieChains chains(song, staff, v, TieReading::Sounding);
                     for (std::size_t b = 0; b < voice.beats.size(); ++b) {
                         Issue atBeat = where;
                         atBeat.beat = b;
-                        checkNotes(staff, tuning, atBeat, voice.beats[b],
-                                   previousBeat(staff, m, v, b, meetsBarline[v]), issues);
+                        checkNotes(staff, tuning, atBeat, voice.beats[b], chains, issues);
                     }
-                    meetsBarline[v] = fill == VoiceFill::Complete;
                 }
             }
         }

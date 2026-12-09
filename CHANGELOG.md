@@ -229,6 +229,11 @@ writes songs.
   swing) and deterministic seeded humanization (`humanizeRollNotes()`, timing
   scatter on attacks and velocity scatter across tied chains) in
   `piano_roll.hpp` without disturbing written notation (`ADR-0372`).
+- A tie continues the same note by one rule everywhere (`ADR-0394`): moving a
+  note to another string, setting a dynamic, checking the song, fretting and the
+  MusicXML export now stop where playback strikes the note again (over a short
+  measure or a measure rest), and a tie after a measure repeat is no longer
+  reported as tied from nothing.
 
 ### The app
 

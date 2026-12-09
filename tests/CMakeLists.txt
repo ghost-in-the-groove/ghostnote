@@ -41,7 +41,7 @@ ghostnote_add_unit_tests(audio
           audio/test_wav_reader.cpp audio/test_wav_writer.cpp audio/test_pitch_detector.cpp
           audio/test_tuner.cpp audio/test_sound_bank.cpp audio/test_sound_font.cpp
           audio/test_sfz.cpp audio/test_sfz_bank.cpp audio/test_drive.cpp
-          audio/test_flac_reader.cpp audio/test_speed_trainer.cpp audio/test_pedal.cpp
+          audio/test_flac_reader.cpp audio/test_speed_trainer.cpp audio/test_trainer_session.cpp audio/test_pedal.cpp
           audio/test_program_changes.cpp audio/test_audio_files.cpp
           audio/test_loudness.cpp audio/test_export_choices.cpp
           audio/test_export_matches_playback.cpp audio/test_realtime_audio.cpp

@@ -210,16 +210,16 @@ void OfflineRenderer::mixBlock(std::size_t count) {
     const std::span<float> left(mix_.data(), count);
     const std::span<float> right(mix_.data() + count, count);
     buses_->fit(count);
-    // The buses a track sends to in this block, silenced once (ADR-0340).
-    std::array<detail::Buses::Frames, 2> sent{};
-    for (const core::Bus bus : {core::Bus::Reverb, core::Bus::Delay}) {
-        const auto index = static_cast<std::size_t>(bus);
-        if (buses_->used(bus) && std::ranges::any_of(players_, [&](const TrackPlayer& player) {
-                return player.audible && player.sends[index] > 0.0f;
-            })) {
-            sent[index] = buses_->feed(bus, count);
+    // The buses a track sends to in this block, opened for it (ADR-0340).
+    std::array<bool, 2> sending{};
+    for (const TrackPlayer& player : players_) {
+        if (player.audible) {
+            for (std::size_t b = 0; b < sending.size(); ++b) {
+                sending[b] = sending[b] || player.sends[b] > 0.0f;
+            }
         }
     }
+    const detail::Buses::Sends sent = buses_->open(count, sending);
     // Adds frames `at` to `at + n` of a track to the mix and to the buses it
     // sends to.
     const auto mixTrack = [&](const TrackPlayer& player, std::size_t at, std::size_t n,
@@ -227,26 +227,30 @@ void OfflineRenderer::mixBlock(std::size_t count) {
         if (!player.audible) {
             return; // a quiet track mixes at silence, adding nothing
         }
-        const std::span<const float> frames = player.engine.frames(at, n);
-        const std::span<const float> rightFrames = player.engine.rightFrames(at, n);
-        const std::int64_t from = engine_ + static_cast<std::int64_t>(at);
         // Into the mix (`gain` 1) or a bus, at the track's level times a
         // send's gain.
         const auto into = [&](float gain, std::span<float> toLeft, std::span<float> toRight) {
             if (player.engine.curve.empty()) {
                 const detail::TrackLevel level =
                     detail::scaled(player.levelAt(engine_, rate), gain);
-                detail::mixInto(frames, rightFrames, level, level, toLeft.subspan(at, n),
-                                toRight.subspan(at, n));
+                detail::mixInto(player.engine.frames(at, n), player.engine.rightFrames(at, n),
+                                level, level, toLeft.subspan(at, n), toRight.subspan(at, n));
                 return;
             }
             // Along its mix changes as playback mixes them, held where
             // playback pauses (the range's end) or stops (the song's).
-            detail::mixAlong(
+            std::array<detail::SongPiece, 2> pieces{};
+            const std::size_t made =
+                detail::piecesOf(engine_ + static_cast<std::int64_t>(at), n, held_, pieces);
+            for (detail::SongPiece& piece : std::span(pieces).first(made)) {
+                piece.at += at;
+            }
+            detail::mixTrackAlong(
                 [&](std::int64_t frame) {
                     return detail::scaled(player.levelAt(frame, rate), gain);
                 },
-                frames, rightFrames, from, held_, toLeft.subspan(at, n), toRight.subspan(at, n));
+                player.engine, std::span<const detail::SongPiece>(pieces).first(made),
+                {toLeft, toRight});
         };
         into(1.0f, mixLeft, mixRight);
         for (std::size_t bus = 0; bus < sent.size(); ++bus) {
@@ -275,25 +279,12 @@ void OfflineRenderer::mixBlock(std::size_t count) {
     });
     std::array<detail::SongPiece, 2> songPieces{};
     const std::size_t songPieceCount = detail::piecesOf(engine_, count, held_, songPieces);
-    buses_->finish(left, right, std::span(songPieces).first(songPieceCount), options_.master);
-    // The clicks delayed as the master's chain delays the mix (ADR-0348).
-    const bool delayed = options_.master && buses_->delaysClicks();
-    const detail::Buses::Frames clicks =
-        delayed ? buses_->clicks(count) : detail::Buses::Frames{left, right};
-    if (!players_.empty() && players_.back().engine.metronome) {
-        mixTrack(players_.back(), 0, count, clicks.left, clicks.right);
-    }
-    if (delayed) {
-        buses_->addClicks(left, right);
-    }
-    if (options_.master) {
-        // The soft limiter, or, after a limiter, a guard at full scale.
-        if (buses_->limited()) {
-            detail::clip(left, right);
-        } else {
-            detail::master(left, right);
-        }
-    }
+    buses_->end(left, right, std::span(songPieces).first(songPieceCount), options_.master,
+                [&](detail::Buses::Frames clicks) {
+                    if (!players_.empty() && players_.back().engine.metronome) {
+                        mixTrack(players_.back(), 0, count, clicks.left, clicks.right);
+                    }
+                });
 
     if (options_.logEvents) {
         const std::size_t first = log_.size();

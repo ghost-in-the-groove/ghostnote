@@ -70,6 +70,7 @@ struct Player::Loaded {
         detail::EngineTrack engine;
         detail::TrackLevel applied{}; // audio thread: the level last mixed at
         Heard heard{};                // audio thread: its fader in the block before
+        Heard now{};                  // audio thread: its fader in the block under way
         // Audio thread (ADR-0222): the notes it holds, whether its fader lets
         // it be heard in this block, whether mute or solo keeps it quiet and
         // it was mixed at silence (its events followed, not played), and
@@ -806,6 +807,19 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
     const std::span<float> mixRight(current_->right.data(), n);
     std::ranges::fill(mixLeft, 0.0f);
     std::ranges::fill(mixRight, 0.0f);
+    // Each track's fader and sends for the block, and the buses they send to
+    // (ADR-0340), opened for it.
+    std::array<bool, 2> sending{};
+    for (Loaded::Track& track : current_->tracks) {
+        track.now = current_->heard(track);
+        if (!track.silent) {
+            for (std::size_t b = 0; b < sending.size(); ++b) {
+                sending[b] = sending[b] || track.now.sends[b] > 0.0f || track.heard.sends[b] > 0.0f;
+            }
+        }
+    }
+    detail::Buses& buses = current_->buses;
+    const detail::Buses::Sends sent = buses.open(n, sending);
     // A track into the mix (or, for the metronome, the clicks' frames), its
     // sends into the buses.
     const auto mixTrack = [&](Loaded::Track& track, std::span<float> toMixLeft,
@@ -815,7 +829,7 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             return;                     // mixed at silence, and staying there
         }
         track.engine.runEffects(n, songPieces);
-        const Loaded::Heard heard = current_->heard(track);
+        const Loaded::Heard heard = track.now;
         const detail::TrackLevel target = current_->level(track, heard, frame_);
         const bool moved = heard != track.heard || !pieced || track.engine.curve.empty();
         // Into the mix (`from` and `to` 1) or a bus, at the track's level
@@ -831,55 +845,37 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
                 return;
             }
             // Along its mix changes as the offline render mixes them.
-            const auto levelAt = [&](std::int64_t frame) {
-                return detail::scaled(current_->level(track, heard, frame), to);
-            };
-            for (const Piece& piece : std::span(pieces).first(pieceCount)) {
-                detail::mixAlong(
-                    levelAt, track.engine.frames(piece.at, piece.count),
-                    track.engine.rightFrames(piece.at, piece.count), piece.frame,
-                    piece.held ? piece.frame : std::numeric_limits<std::int64_t>::max(),
-                    toLeft.subspan(piece.at, piece.count), toRight.subspan(piece.at, piece.count));
-            }
+            detail::mixTrackAlong(
+                [&](std::int64_t frame) {
+                    return detail::scaled(current_->level(track, heard, frame), to);
+                },
+                track.engine, std::span<const Piece>(pieces).first(pieceCount), {toLeft, toRight});
         };
         into(1.0f, 1.0f, toMixLeft, toMixRight);
-        for (const core::Bus bus : {core::Bus::Reverb, core::Bus::Delay}) {
-            const auto b = static_cast<std::size_t>(bus);
-            if ((heard.sends[b] > 0.0f || track.heard.sends[b] > 0.0f) &&
-                current_->buses.used(bus)) {
-                const detail::Buses::Frames sent = current_->buses.feed(bus, n);
-                into(track.heard.sends[b], heard.sends[b], sent.left, sent.right);
+        for (std::size_t b = 0; b < sent.size(); ++b) {
+            if ((heard.sends[b] > 0.0f || track.heard.sends[b] > 0.0f) && !sent[b].left.empty()) {
+                into(track.heard.sends[b], heard.sends[b], sent[b].left, sent[b].right);
             }
         }
         track.heard = heard;
         track.applied = target;
     };
-    // The song's tracks, what comes back from the buses and the master's
-    // chain; then the clicks, which no effect changes (ADR-0340), delayed as
-    // the master's chain delays the mix (ADR-0348).
+    // The song's tracks; then the end of the mix: what comes back from the
+    // buses, the master's chain, the clicks, which no effect changes
+    // (ADR-0340), delayed as that chain delays the mix (ADR-0348), and the
+    // guard.
     for (Loaded::Track& track : current_->tracks) {
         if (!track.engine.metronome) {
             mixTrack(track, mixLeft, mixRight);
         }
     }
-    detail::Buses& buses = current_->buses;
-    buses.finish(mixLeft, mixRight, songPieces);
-    const detail::Buses::Frames clicks =
-        buses.delaysClicks() ? buses.clicks(n) : detail::Buses::Frames{mixLeft, mixRight};
-    if (!current_->tracks.empty() && current_->tracks.back().engine.metronome) {
-        mixTrack(current_->tracks.back(), clicks.left, clicks.right);
-    }
-    detail::mixInto(slice(current_->countInBuffer, 0, n), detail::kMetronomeLevel,
-                    detail::kMetronomeLevel, clicks.left, clicks.right);
-    if (buses.delaysClicks()) {
-        buses.addClicks(mixLeft, mixRight);
-    }
-    // The soft limiter, or, after a limiter, a guard at full scale.
-    if (buses.limited()) {
-        detail::clip(mixLeft, mixRight);
-    } else {
-        detail::master(mixLeft, mixRight);
-    }
+    buses.end(mixLeft, mixRight, songPieces, true, [&](detail::Buses::Frames clicks) {
+        if (!current_->tracks.empty() && current_->tracks.back().engine.metronome) {
+            mixTrack(current_->tracks.back(), clicks.left, clicks.right);
+        }
+        detail::mixInto(slice(current_->countInBuffer, 0, n), detail::kMetronomeLevel,
+                        detail::kMetronomeLevel, clicks.left, clicks.right);
+    });
     std::ranges::copy(mixLeft, left.begin());
     std::ranges::copy(mixRight, right.begin());
 

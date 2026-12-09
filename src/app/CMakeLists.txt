@@ -24,6 +24,7 @@ add_library(ghostnote_app_view STATIC
   src/output_device_session.cpp
   src/page_bands.cpp
   src/recent_scores.cpp
+  src/recording_lane.cpp
   src/recovery_store.cpp
   src/score_painter.cpp
   src/song_states.cpp

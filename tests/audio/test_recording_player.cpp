@@ -280,6 +280,14 @@ RenderedStereo playPlayer(Player& player, RecordingStream* stream, double second
     out.right.assign(totalFrames, 0.0f);
     for (std::size_t done = 0; done < totalFrames; done += block) {
         const std::size_t n = std::min(block, totalFrames - done);
+        if (stream != nullptr) {
+            // A device gives the stream's worker a block period between callbacks; this loop
+            // does not, and a fast build would outrun it and read silence from an empty ring.
+            const std::uint64_t total = stream->info().frames;
+            const std::uint64_t pos = std::min(stream->framePosition(), total);
+            const auto remaining = static_cast<std::size_t>(total - pos);
+            waitUntilReady(*stream, std::min(2U * n, remaining));
+        }
         renderRealtime(player, std::span<float>(out.left).subspan(done, n),
                        std::span<float>(out.right).subspan(done, n));
         if (player.serviceRecordingSeek() && stream != nullptr) {

@@ -47,7 +47,7 @@ add_library(ghostnote::audio ALIAS ghostnote_audio)
 
 target_include_directories(ghostnote_audio PUBLIC include)
 target_include_directories(ghostnote_audio SYSTEM PRIVATE ${GHOSTNOTE_SIGNALSMITH_STRETCH_INCLUDE_DIRS})
-target_link_libraries(ghostnote_audio PUBLIC ghostnote::core)
+target_link_libraries(ghostnote_audio PUBLIC ghostnote::core PRIVATE ghostnote::files)
 ghostnote_target_warnings(ghostnote_audio)
 
 # ghostnote_audio_juce: the only target that sees JUCE (ADR-0002). Its public
@@ -96,6 +96,7 @@ target_link_libraries(ghostnote_audio_sndfile
   PUBLIC
     ghostnote::audio
   PRIVATE
+    ghostnote::files
     SndFile::sndfile)
 ghostnote_target_warnings(ghostnote_audio_sndfile)
 
@@ -109,5 +110,6 @@ target_link_libraries(ghostnote_audio_fluid
   PUBLIC
     ghostnote::audio
   PRIVATE
+    ghostnote::files
     FluidSynth::libfluidsynth)
 ghostnote_target_warnings(ghostnote_audio_fluid)

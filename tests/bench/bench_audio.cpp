@@ -1959,7 +1959,6 @@ TEST_CASE("recording stream and analysis benchmarks", "[benchmark][audio][record
                                     .kind = ghostnote::core::InstrumentKind::Fretted},
         {ghostnote::core::Staff{}}));
     song.appendMeasures(48);
-    const Sequence sequence(song);
     std::vector<RecordingSyncPoint> anchors;
     anchors.reserve(12);
     for (std::size_t i = 0; i < 12; ++i) {
@@ -1969,7 +1968,7 @@ TEST_CASE("recording stream and analysis benchmarks", "[benchmark][audio][record
             .recordingSeconds = static_cast<double>(measure) * 2.01,
         });
     }
-    const RecordingSyncMap syncMap(song, sequence, anchors, 440.0);
+    const RecordingSyncMap syncMap(song, anchors, 440.0);
 
     BENCHMARK("RecordingSyncMap::at() for 10k sequential queries (12 anchors)") {
         double sum = 0.0;

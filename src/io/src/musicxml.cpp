@@ -2,6 +2,7 @@
 // MusicXML import (ADR-0007), written from the MusicXML 4.0 specification.
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/validation.hpp>
 #include <ghostnote/io/musicxml.hpp>
 
@@ -13,6 +14,7 @@
 #include "musicxml_parts.hpp"
 #include "musicxml_shared.hpp"
 #include "parallel.hpp"
+#include "tempo_settling.hpp"
 #include "warnings.hpp"
 #include <pugixml.hpp>
 
@@ -765,12 +767,6 @@ struct DynamicMark {
     Dynamic dynamic = Dynamic::MF;
 };
 
-struct TempoMark {
-    Fraction onset{};
-    std::optional<Tempo> tempo{}; // none: the tempo in force
-    bool gradual = false;         // "accel.", "rit." (ADR-0082)
-};
-
 /// A volume, pan or program a <sound> sets, and where (ADR-0191, ADR-0208).
 struct MixMark {
     Fraction onset{};
@@ -1110,7 +1106,8 @@ std::optional<Navigation> navigationWords(std::string_view text) {
 /// Song-wide results the first part writes and the other parts only read.
 struct ScoreState {
     std::vector<MeasureHeader> headers{};
-    std::optional<Tempo> startTempo{};
+    /// Tempos and ramps, in reading order; core settles them (ADR-0393).
+    std::vector<ReadTempo> tempos{};
 };
 
 /// The children of a <note>, found in one pass: every pugixml child() lookup is
@@ -1357,7 +1354,7 @@ private:
         std::vector<Event>& events = events_;
         std::vector<DynamicMark>& dynamics = dynamicMarks_;
         std::vector<SpanMark>& hairpins = hairpinMarks_;
-        std::vector<TempoMark>& tempos = tempoMarks_;
+        std::vector<ReadTempo>& tempos = tempoMarks_;
         std::vector<ChordMark>& chords = chordMarks_;
         std::vector<TextMark>& texts = textMarks_;
         clefMarks_.clear();
@@ -1417,8 +1414,9 @@ private:
                     navigate(header, soundNavigation(child), index);
                     readSwing(child, index, header);
                 }
-                if (auto tempo = readSound(child, index)) {
-                    tempos.push_back(TempoMark{.onset = cursor, .tempo = *tempo});
+                if (auto tempo = readSound(child)) {
+                    tempo->offset = cursor;
+                    tempos.push_back(*tempo);
                 }
                 readMix(child, cursor, cursor);
             } else if (name == "harmony") {
@@ -1456,8 +1454,8 @@ private:
                 for (TextMark& mark : texts) {
                     mark.onset += shift;
                 }
-                for (TempoMark& mark : tempos) {
-                    mark.onset += shift;
+                for (ReadTempo& mark : tempos) {
+                    mark.offset += shift;
                 }
                 // A sound before the first note still sets the start mix.
                 for (MixMark& mark : mixMarks_) {
@@ -1474,39 +1472,10 @@ private:
         }
 
         if (first_) {
-            std::ranges::stable_sort(tempos, std::less<>{}, &TempoMark::onset);
-            auto& changes = header.tempoChanges;
-            for (const TempoMark& mark : tempos) {
-                if (mark.onset < Fraction(0) || mark.onset >= measureLength) {
-                    continue;
-                }
-                if (index == 0 && mark.onset.isZero()) {
-                    // The start tempo; a ramp from the start is a change there.
-                    if (mark.tempo) {
-                        score_.startTempo = *mark.tempo;
-                    }
-                    const bool atStart = !changes.empty() && changes.front().offset.isZero();
-                    if (atStart) {
-                        changes.front().tempo = score_.startTempo.value_or(Tempo{});
-                        changes.front().gradual = changes.front().gradual || mark.gradual;
-                    } else if (mark.gradual) {
-                        changes.insert(changes.begin(),
-                                       TempoChange{.tempo = score_.startTempo.value_or(Tempo{}),
-                                                   .gradual = true});
-                    }
-                    continue;
-                }
-                if (!changes.empty() && changes.back().offset == mark.onset) {
-                    if (mark.tempo) {
-                        changes.back().tempo = *mark.tempo;
-                    }
-                    changes.back().gradual = changes.back().gradual || mark.gradual;
-                } else {
-                    changes.push_back(
-                        TempoChange{.offset = mark.onset,
-                                    .tempo = mark.tempo.value_or(tempoInForce(changes)),
-                                    .gradual = mark.gradual});
-                }
+            // The first part's tempos are the song's.
+            for (ReadTempo& mark : tempos) {
+                mark.measure = index;
+                score_.tempos.push_back(mark);
             }
             // An alternate ending spans the measures from its start to its stop.
             header.alternateEndings = ending_;
@@ -1928,9 +1897,10 @@ private:
         }
     }
 
-    std::optional<Tempo> readSound(pugi::xml_node sound, std::size_t index) {
+    /// A sound's tempo, in quarters a minute; core settles it (ADR-0393).
+    static std::optional<ReadTempo> readSound(pugi::xml_node sound) {
         if (const pugi::xml_attribute tempo = sound.attribute("tempo")) {
-            return makeTempo(tempo.as_double(0.0), Duration{}, index);
+            return ReadTempo{.bpm = tempo.as_double(0.0)};
         }
         return std::nullopt;
     }
@@ -1976,16 +1946,7 @@ private:
         }
     }
 
-    std::optional<Tempo> makeTempo(double bpm, Duration unit, std::size_t index) {
-        try {
-            return Tempo(bpm, unit);
-        } catch (const std::invalid_argument&) {
-            warn("tempos outside 10-999 BPM dropped", index);
-            return std::nullopt;
-        }
-    }
-
-    std::optional<Tempo> readMetronome(pugi::xml_node metronome, std::size_t index) {
+    static std::optional<ReadTempo> readMetronome(pugi::xml_node metronome) {
         const auto value = noteValueOf(textOf(metronome.child("beat-unit")));
         const auto perMinute = leadingNumber(textOf(metronome.child("per-minute")));
         if (!value || !perMinute) {
@@ -1994,27 +1955,13 @@ private:
         const auto dots = metronome.children("beat-unit-dot");
         const int dotCount =
             std::min(static_cast<int>(std::distance(dots.begin(), dots.end())), Duration::kMaxDots);
-        return makeTempo(*perMinute, Duration(*value, dotCount), index);
-    }
-
-    /// The tempo at the end of the measure read so far: its last change, else
-    /// the last change of the measures before, else the start tempo.
-    [[nodiscard]] Tempo tempoInForce(const std::vector<TempoChange>& changes) const {
-        if (!changes.empty()) {
-            return changes.back().tempo;
-        }
-        for (auto header = score_.headers.rbegin(); header != score_.headers.rend(); ++header) {
-            if (!header->tempoChanges.empty()) {
-                return header->tempoChanges.back().tempo;
-            }
-        }
-        return score_.startTempo.value_or(Tempo{});
+        return ReadTempo{.bpm = *perMinute, .beatUnit = Duration(*value, dotCount)};
     }
 
     // `header`: the first part's measure, which takes the signs and jumps.
     void readDirection(pugi::xml_node direction, const Fraction& cursor, std::size_t index,
                        std::vector<DynamicMark>& dynamics, std::vector<SpanMark>& hairpins,
-                       std::vector<TempoMark>& tempos, std::vector<TextMark>& texts,
+                       std::vector<ReadTempo>& tempos, std::vector<TextMark>& texts,
                        MeasureHeader* header) {
         const Fraction onset = std::max(
             Fraction(0), cursor + divisionsToWholes(direction.child("offset").text().as_llong(0)));
@@ -2022,7 +1969,7 @@ private:
         if (const pugi::xml_node number = direction.child("staff")) {
             staff = staffFor(number.text().as_int(1)).staff;
         }
-        std::optional<Tempo> tempo;
+        std::optional<ReadTempo> tempo;
         std::string words;
         std::string text; // the words as written, spaces between runs kept
         bool segnoGlyph = false;
@@ -2036,7 +1983,7 @@ private:
                             DynamicMark{.onset = onset, .staff = staff, .dynamic = *dynamic});
                     }
                 } else if (name == "metronome") {
-                    tempo = readMetronome(mark, index);
+                    tempo = readMetronome(mark);
                 } else if (name == "words") {
                     words += textView(mark);
                     text += mark.child_value();
@@ -2117,14 +2064,18 @@ private:
             if (header != nullptr) {
                 readSwing(sound, index, *header);
             }
-            const auto soundTempo = readSound(sound, index);
+            const auto soundTempo = readSound(sound);
             if (!tempo) {
                 tempo = soundTempo;
             }
             readMix(sound, cursor, onset);
         }
         if (tempo || ramp) {
-            tempos.push_back(TempoMark{.onset = onset, .tempo = tempo, .gradual = ramp});
+            // A ramp with no tempo of its own starts from the tempo in force.
+            ReadTempo mark = tempo.value_or(ReadTempo{});
+            mark.offset = onset;
+            mark.gradual = ramp;
+            tempos.push_back(mark);
         }
         if (header != nullptr) {
             // A glyph alone is a sign; next to a jump or "To Coda" it decorates it.
@@ -3385,8 +3336,7 @@ private:
         std::size_t startMeasure = 0;
         std::size_t startBeat = 0;
         std::size_t startNote = 0;
-        int key = 0;
-        int string = 0;
+        const Note* last = nullptr; // the chain's latest note, which a tie continues
         Fraction writtenTotal{};
         std::int64_t endReleaseTicks = 0;
         bool hasRelease = false;
@@ -3458,14 +3408,12 @@ private:
                 next.clear();
                 for (std::size_t n = 0; n < beat.notes.size(); ++n) {
                     const Note& note = beat.notes[n];
-                    const int key = note.pitch.midiNumber();
-                    const int string = note.position ? note.position->string : 0;
                     const auto [hasRel, relTicks] =
                         takePendingRelease(staff, voiceIndex, m, b, n, releaseIdx);
+                    // What core's tie chains continue (ADR-0394).
                     const auto joined =
-                        std::ranges::find_if(open, [&](const ActiveTieChain& candidate) {
-                            return candidate.key == key && (string == 0 || candidate.string == 0 ||
-                                                            candidate.string == string);
+                        std::ranges::find_if(open, [&note](const ActiveTieChain& candidate) {
+                            return continuesTie(*candidate.last, note);
                         });
                     if (note.effects.tiedFromPrevious && joined != open.end()) {
                         ActiveTieChain chain = *joined;
@@ -3473,17 +3421,14 @@ private:
                         chain.writtenTotal += beatLen;
                         chain.endReleaseTicks = relTicks;
                         chain.hasRelease = hasRel;
-                        if (string != 0) {
-                            chain.string = string;
-                        }
+                        chain.last = &note;
                         next.push_back(chain);
                     } else {
                         next.push_back(ActiveTieChain{
                             .startMeasure = m,
                             .startBeat = b,
                             .startNote = n,
-                            .key = key,
-                            .string = string,
+                            .last = &note,
                             .writtenTotal = beatLen,
                             .endReleaseTicks = relTicks,
                             .hasRelease = hasRel,
@@ -3602,7 +3547,7 @@ private:
     std::vector<SpanMark> hairpinMarks_{};
     std::vector<ChordMark> chordMarks_{};
     std::vector<TextMark> textMarks_{};
-    std::vector<TempoMark> tempoMarks_{};
+    std::vector<ReadTempo> tempoMarks_{};
     std::vector<MixMark> mixMarks_{};
     std::vector<ClefMark> clefMarks_{};
     std::vector<TuningMark> tuningMarks_{};
@@ -3783,13 +3728,11 @@ std::optional<Imported> importScore(pugi::xml_node score, const PartSource& part
 
     Song song;
     song.info() = readInfo(score);
-    if (state.startTempo) {
-        song.setStartTempo(*state.startTempo);
-    }
     song.appendMeasures(state.headers.size());
     for (std::size_t m = 0; m < state.headers.size(); ++m) {
         song.measureHeader(m) = std::move(state.headers[m]);
     }
+    detail::settleTempos(song, state.tempos, merged);
     for (std::optional<PartReader>& reader : readers) {
         auto measures = std::move(reader->measures());
         const std::size_t track = song.addTrack(reader->takeTrack());

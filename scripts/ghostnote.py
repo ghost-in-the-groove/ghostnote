@@ -44,6 +44,7 @@ import urllib.request
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 
+import module_table
 import package_identity
 import usage
 
@@ -1221,19 +1222,10 @@ def build_benchmarks(preset: str) -> int:
 
 
 # `check --changed` runs only the tests a change can reach; CI runs them all on
-# three systems, and nothing merges into main without that. A module's tests
-# link the module and those it uses (tests/CMakeLists.txt), ghostnote-cli links
-# every module but the app, the app's tests the app's modules, and the fuzz
-# corpus tests io and audio. Every module uses core, so core reaches them all.
-_TESTS_REACHED = {
-    "audio": {"audio", "cli", "app", "fuzz"},
-    "io": {"io", "notation", "cli", "app", "fuzz"},
-    "notation": {"notation", "cli", "app"},
-    "update": {"update", "cli", "app"},
-    "cli": {"cli"},
-    "app": {"app"},
-}
-_TEST_FOLDERS = {"core", "audio", "io", "notation", "update", "cli", "app", "fuzz"}
+# three systems, and nothing merges into main without that. What a source
+# directory reaches comes from the module table (module_table.py): the test
+# folders that link it or run ghostnote-cli, which links most modules.
+_TEST_FOLDERS = set(module_table.TEST_FOLDERS)
 # A script a test runs, in a test's CMake or case file outside a comment.
 _SCRIPT_A_TEST_RUNS = re.compile(r"/scripts/([\w.-]+\.py)")
 
@@ -1268,12 +1260,13 @@ def tests_for_changes(paths: Iterable[str], scripts_run: Mapping[str, set[str] |
         top = parts[0]
         if top in ("docs", ".github") or (len(parts) == 1 and (path.endswith(".md") or path == "LICENSE")):
             continue
-        if top == "src" and len(parts) > 2 and parts[1] in _TESTS_REACHED:
-            reached |= _TESTS_REACHED[parts[1]]
-        elif top == "tests" and len(parts) > 2 and parts[1] in _TEST_FOLDERS:
-            reached.add(parts[1])
-        elif top == "tests" and len(parts) > 2 and parts[1] == "snapshots":
-            reached.add("cli")
+        if top == "src" and len(parts) > 2 and parts[1] in module_table.source_directories():
+            folders = module_table.tests_reached_by(parts[1])
+            if folders == _TEST_FOLDERS:
+                return None  # a module every test reaches (core)
+            reached |= folders
+        elif top == "tests" and len(parts) > 2 and (folders := module_table.tests_reached_by_tests_dir(parts[1])):
+            reached |= folders
         elif top == "tests" and len(parts) > 2 and parts[1] == "bench":
             continue  # the gate builds the benchmarks; CTest never runs them
         elif top == "scripts" and len(parts) == 2:

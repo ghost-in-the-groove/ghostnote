@@ -25,7 +25,9 @@ add_library(ghostnote_core STATIC
   src/signature.cpp
   src/song.cpp
   src/tempo.cpp
+  src/tempo_changes.cpp
   src/tempo_map.cpp
+  src/tie_chain.cpp
   src/transpose.cpp
   src/tuning.cpp
   src/validation.cpp

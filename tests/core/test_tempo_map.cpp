@@ -94,3 +94,26 @@ TEST_CASE("Tempo map: a speed scales every second", "[core][tempo]") {
         CHECK_THAT(slow[m], WithinAbs(2.0 * written[m], 1e-9));
     }
 }
+
+TEST_CASE("Tempo map: the measures played one after another, repeats unrolled", "[core][tempo]") {
+    Song song = rampsAndHolds();
+    song.measureHeader(1).repeatStart = true;
+    song.measureHeader(2).repeatTimes = 2; // plays 0, 1, 2, 1, 2, 3, 4
+    const TempoMap map(song);
+    const std::vector<double> written = map.measureStarts(song);
+    const std::vector<std::size_t> order = song.playOrder();
+    REQUIRE(order == std::vector<std::size_t>{0, 1, 2, 1, 2, 3, 4});
+
+    std::vector<std::size_t> visited;
+    double before = 0.0;
+    const double end =
+        map.forEachPlayedMeasure(song, order, [&](std::size_t m, double start, double stop) {
+            CHECK_THAT(start, WithinAbs(before, 1e-12));
+            CHECK_THAT(stop - start, WithinAbs(written[m + 1] - written[m], 1e-9));
+            visited.push_back(m);
+            before = stop;
+        });
+    CHECK(visited == order);
+    CHECK_THAT(end, WithinAbs(before, 1e-12));
+    CHECK_THAT(end, WithinAbs(written.back() + (written[3] - written[1]), 1e-9));
+}

@@ -73,6 +73,7 @@ base speaks one vocabulary. American terms follow MusicXML.
 | puntillo | dot | `dots` | |
 | grupo irregular / tresillo | tuplet / triplet | `Tuplet` | |
 | ligadura de prolongación | tie | `tiedFromPrevious` | Same pitch, no new attack |
+| cadena de ligaduras | tie chain | `TieChains`, `continuesTie()` | A note struck (its head) and the notes tied on to it, each in the beat after the one before: the same key, on the same string when both have one, over a barline only after a voice that fills its measure; one rule for playback, checks and edits (ADR-0394) |
 | ligadura de expresión | slur | `BeatEffects::slur`, `Role::Slur` | A curve over notes played as one phrase: each beat but the last slurred to the next of its voice (ADR-0086) |
 | plica | stem | `Stem` | |
 | articulación | articulation | `staccato`, `staccatissimo`, `tenuto`, `Accent` | Staccato, staccatissimo (ADR-0094), tenuto (with staccato: portato, ADR-0088), accent, marcato |

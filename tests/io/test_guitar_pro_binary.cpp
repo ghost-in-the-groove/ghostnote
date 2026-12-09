@@ -56,6 +56,64 @@ std::vector<int> midiOf(const core::Beat& beat) {
     return pitches;
 }
 
+// A Guitar Pro 4 file of one guitar over two measures of 4/4, each a whole
+// rest: `startBpm` in its header, and a mix table setting `mixBpm` on the
+// second measure's rest.
+std::vector<std::uint8_t> twoRestsGp4(std::int32_t startBpm, std::int32_t mixBpm) {
+    std::vector<std::uint8_t> out;
+    const auto i32 = [&out](std::int32_t value) {
+        for (int shift = 0; shift < 32; shift += 8) {
+            out.push_back(
+                static_cast<std::uint8_t>((static_cast<std::uint32_t>(value) >> shift) & 0xFFU));
+        }
+    };
+    const auto fixed = [&out](std::string_view text, std::size_t width) {
+        out.push_back(static_cast<std::uint8_t>(text.size()));
+        out.insert(out.end(), text.begin(), text.end());
+        out.resize(out.size() + width - text.size(), 0);
+    };
+    const auto i8s = [&out](std::initializer_list<int> values) {
+        for (const int value : values) {
+            out.push_back(static_cast<std::uint8_t>(value));
+        }
+    };
+    fixed("FICHIER GUITAR PRO v4.06", 30);
+    for (int i = 0; i < 8; ++i) {
+        i32(1); // an empty text: its length plus one, then its length
+        out.push_back(0);
+    }
+    i32(0);   // notice lines
+    i8s({0}); // triplet feel
+    i32(1);   // lyrics track
+    for (int i = 0; i < 5; ++i) {
+        i32(1); // the line's measure
+        i32(0); // and its empty text
+    }
+    i32(startBpm);
+    i8s({0, 0, 0, 0, 0});                // key, octave
+    out.resize(out.size() + 64 * 12, 0); // channels
+    i32(2);                              // measures
+    i32(1);                              // tracks
+    i8s({0x03, 4, 4, 0x00});             // 4/4, then the same
+    i8s({0});
+    fixed("Guitar", 40);
+    i32(6);
+    for (const int open : {64, 59, 55, 50, 45, 40, 0}) {
+        i32(open);
+    }
+    for (const int value : {1, 1, 2, 24, 0}) { // port, channels, frets, capo
+        i32(value);
+    }
+    out.resize(out.size() + 4, 0); // colour
+    i32(1);
+    i8s({0x40, 2, -2, 0}); // a whole rest
+    i32(1);
+    i8s({0x50, 2, -2, -1, -1, -1, -1, -1, -1, -1}); // a whole rest with a mix table
+    i32(mixBpm);
+    i8s({0, 0, 0}); // the tempo's transition, which tracks, the strings
+    return out;
+}
+
 } // namespace
 
 TEST_CASE("Guitar Pro 5: a guitar keeps its tuning, capo, fret positions and techniques",
@@ -492,6 +550,28 @@ TEST_CASE("Guitar Pro 4: a band keeps its instruments, drums and tempo changes",
     // A trill from fret 5 to fret 7 in thirty-seconds (ADR-0090).
     CHECK(melody.staff(0).measure(1).voices[0].beats[2].notes[0].effects.trill ==
           core::Trill{.semitones = 2, .speed = NoteValue::ThirtySecond});
+}
+
+TEST_CASE("Guitar Pro 4: a tempo out of range is clamped, as every format does",
+          "[io][guitarpro]") {
+    // ADR-0393: the header's tempo and a mix table's are clamped to 10-999 bpm
+    // and said, no longer dropped.
+    const auto imported = importGuitarPro(twoRestsGp4(5, 1500));
+    REQUIRE(imported.has_value());
+    CHECK(imported->warnings ==
+          std::vector<std::string>{
+              "tempos outside 10-999 bpm clamped (2 times, first in measure 1)"});
+    CHECK(imported->song.startTempo() == core::Tempo(core::Tempo::kMinBpm));
+    CHECK(imported->song.measureHeader(1).tempoChanges ==
+          std::vector{core::TempoChange{.tempo = core::Tempo(core::Tempo::kMaxBpm)}});
+
+    // In range, as before.
+    const auto plain = importGuitarPro(twoRestsGp4(90, 140));
+    REQUIRE(plain.has_value());
+    CHECK(plain->warnings.empty());
+    CHECK(plain->song.startTempo() == core::Tempo(90));
+    CHECK(plain->song.measureHeader(1).tempoChanges ==
+          std::vector{core::TempoChange{.tempo = core::Tempo(140)}});
 }
 
 TEST_CASE("Guitar Pro 3: text is Windows-1252, harmonics and whammy dips belong to the beat",

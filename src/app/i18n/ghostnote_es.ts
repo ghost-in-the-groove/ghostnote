@@ -382,16 +382,12 @@
         <translation>Tempo %1 desde el compás %2</translation>
     </message>
     <message>
-        <source>A tempo is 10 to 999 beats a minute.</source>
-        <translation>Un tempo va de 10 a 999 pulsos por minuto.</translation>
+        <source>A tempo is %1 to %2 beats a minute.</source>
+        <translation>Un tempo va de %1 a %2 pulsos por minuto.</translation>
     </message>
     <message>
         <source>Time signature %1/%2 from measure %3</source>
         <translation>Indicación de compás %1/%2 desde el compás %3</translation>
-    </message>
-    <message>
-        <source>%1/%2 is not a time signature.</source>
-        <translation>%1/%2 no es una indicación de compás.</translation>
     </message>
     <message>
         <source>Used last</source>

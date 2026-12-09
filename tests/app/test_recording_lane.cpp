@@ -398,7 +398,7 @@ TEST_CASE("Recording lane: attack tick projection, local-rate snapping, and non-
         RecordingSyncPoint{.measure = 0, .recordingSeconds = 0.0},
         RecordingSyncPoint{.measure = 2, .recordingSeconds = 6.0},
     };
-    const RecordingSyncMap syncMap(song, seq75, anchors);
+    const RecordingSyncMap syncMap(song, anchors);
 
     // Attack at 3.0s hits the exact boundary between m0 (0..3s rec) and m1 (3..6s rec) -> must NOT
     // duplicate within pass 0->1, yet MUST appear again on repeat pass 2->3!
@@ -425,25 +425,25 @@ TEST_CASE("Recording lane: attack tick projection, local-rate snapping, and non-
     // Snap radius conversion at 1.5x local rate with 100 px/s and Speed Trainer 0.75x:
     // 10 px / 100 px/s * 1.5 = 0.15s recording radius!
     // Dragging at 2.86s is 0.14s away from 3.0s -> snaps to 3.0s!
-    const auto snapped = snapRecordingTargetSeconds(seq75, syncMap, attacks, win, 2.86, 10.0);
+    const auto snapped = snapRecordingTargetSeconds(syncMap, attacks, win, 2.86, 10.0);
     REQUIRE(snapped.has_value());
     CHECK(*snapped == Approx(3.0));
 
     // At 2.84s (0.16s away > 0.15s), outside threshold -> returns nullopt (free drag).
-    CHECK_FALSE(snapRecordingTargetSeconds(seq75, syncMap, attacks, win, 2.84, 10.0).has_value());
+    CHECK_FALSE(snapRecordingTargetSeconds(syncMap, attacks, win, 2.84, 10.0).has_value());
 
     // After m2 (1.0x local rate -> 0.10s radius), 6.86s is 0.14s away -> outside 0.10s radius!
-    CHECK_FALSE(snapRecordingTargetSeconds(seq75, syncMap, attacks, win, 6.86, 10.0).has_value());
+    CHECK_FALSE(snapRecordingTargetSeconds(syncMap, attacks, win, 6.86, 10.0).has_value());
     // Whereas 6.91s is 0.09s away -> snaps to 7.0s!
-    const auto snappedPost = snapRecordingTargetSeconds(seq75, syncMap, attacks, win, 6.91, 10.0);
+    const auto snappedPost = snapRecordingTargetSeconds(syncMap, attacks, win, 6.91, 10.0);
     REQUIRE(snappedPost.has_value());
     CHECK(*snappedPost == Approx(7.0));
 
     // Dragging left of the first segment still uses the local rate around the first segment.
     const std::array preAnchors{RecordingSyncPoint{.measure = 0, .recordingSeconds = 2.0}};
-    const RecordingSyncMap preMap(song, seq75, preAnchors);
+    const RecordingSyncMap preMap(song, preAnchors);
     const std::array preAttacks{1.5};
-    const auto snappedPre = snapRecordingTargetSeconds(seq75, preMap, preAttacks, win, 1.44, 10.0);
+    const auto snappedPre = snapRecordingTargetSeconds(preMap, preAttacks, win, 1.44, 10.0);
     REQUIRE(snappedPre.has_value());
     CHECK(*snappedPre == Approx(1.5));
 }

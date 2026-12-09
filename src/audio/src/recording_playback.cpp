@@ -58,6 +58,12 @@ double clampA4Hz(double hz) noexcept {
     return std::clamp(hz, kMinReferenceA4Hz, kMaxReferenceA4Hz);
 }
 
+// Seconds of the song, at its written tempo, an output second plays at
+// `playbackSpeed`: the sync map is asked at the written tempo (ADR-0392).
+double songSecondsPerOutputSecond(double playbackSpeed) noexcept {
+    return std::isfinite(playbackSpeed) && playbackSpeed > 0.0 ? playbackSpeed : 1.0;
+}
+
 double semitonesForA4(double hz) noexcept {
     return 12.0 * std::log2(clampA4Hz(hz) / kReferenceA4Hz);
 }
@@ -934,7 +940,9 @@ RecordingPlayback::renderChunkImpl(Source& source, double sequenceSeconds, doubl
 
     if (!pos.active) {
         if (pos.recordingSeconds < 0.0 && std::isfinite(sequenceSeconds)) {
-            const double chunkSeconds = static_cast<double>(chunkOut) / effectiveOutputRate_;
+            const double songPerOutput =
+                songSecondsPerOutputSecond(playbackSpeed) / effectiveOutputRate_;
+            const double chunkSeconds = static_cast<double>(chunkOut) * songPerOutput;
             const RecordingPosition posEnd = querySyncMap(sequenceSeconds + chunkSeconds,
                                                           playbackSpeed, recordingDurationSeconds);
             if (posEnd.active && posEnd.recordingSeconds >= 0.0) {
@@ -945,7 +953,7 @@ RecordingPlayback::renderChunkImpl(Source& source, double sequenceSeconds, doubl
                     std::min(chunkOut, rawSilent > 2U ? (rawSilent - 2U) : std::size_t{1});
                 while (silentCount < chunkOut) {
                     const double probeSeq =
-                        sequenceSeconds + (static_cast<double>(silentCount) / effectiveOutputRate_);
+                        sequenceSeconds + (static_cast<double>(silentCount) * songPerOutput);
                     if (querySyncMap(probeSeq, playbackSpeed, recordingDurationSeconds).active) {
                         break;
                     }
@@ -963,7 +971,7 @@ RecordingPlayback::renderChunkImpl(Source& source, double sequenceSeconds, doubl
                     renderSilenceWithDeclick(outLeft.first(silentCount),
                                              outRight.first(silentCount));
                     const double nextSeq =
-                        sequenceSeconds + (static_cast<double>(silentCount) / effectiveOutputRate_);
+                        sequenceSeconds + (static_cast<double>(silentCount) * songPerOutput);
                     return renderChunkImpl(source, nextSeq, playbackSpeed,
                                            outLeft.subspan(silentCount),
                                            outRight.subspan(silentCount));
@@ -1102,11 +1110,12 @@ RecordingPlayback::renderBlockImpl(Source& source, double sequenceSeconds, doubl
 
     const std::size_t safeMaxOut = std::min<std::size_t>(
         effectiveMaxOutputFrames_, std::max<std::size_t>(1, effectiveMaxInputFrames_ / 4U));
+    const double songPerOutput = songSecondsPerOutputSecond(playbackSpeed) / effectiveOutputRate_;
     std::size_t done = 0;
     while (done < totalFrames) {
         const std::size_t chunkOut = std::min(totalFrames - done, safeMaxOut);
         const double chunkSeqSeconds =
-            sequenceSeconds + (static_cast<double>(done) / effectiveOutputRate_);
+            sequenceSeconds + (static_cast<double>(done) * songPerOutput);
         const PlaybackError err =
             renderChunkImpl(source, chunkSeqSeconds, playbackSpeed, outLeft.subspan(done, chunkOut),
                             outRight.subspan(done, chunkOut));

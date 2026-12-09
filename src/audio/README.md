@@ -324,12 +324,14 @@ Four targets with different rules:
   `detectRecordingAttacks()`, a streaming onset detector;
 - recording sync map (`recording_sync.hpp`, ADR-0381): `RecordingSettings`,
   `RecordingSyncPoint`, `RecordingPosition`, and `RecordingSyncMap` solve a
-  piecewise-linear mapping between written-measure anchors and a played
-  `Sequence` (handling repeats, jumps, gradual tempo changes, fermatas, and
-  practice speeds), compute `stretchRate` (`[0.125, 4.0]`) and fine tuning
-  `pitchSemitones` (`[415, 466]` Hz relative to 440 Hz) via lock-free
-  zero-allocation `O(log N)` binary search (`at()`) and inverse play-order
-  lookup (`sequenceSecondsFor()`). `findRecordingFile()` relocates moved or
+  piecewise-linear mapping between written-measure anchors and the song's
+  played measures at its written tempo (`core::TempoMap`, repeats, jumps,
+  gradual tempo changes and fermatas; ADR-0392), asked at written-tempo
+  seconds with the practice speed beside, compute `stretchRate`
+  (`[0.125, 4.0]`) and fine tuning `pitchSemitones` (`[415, 466]` Hz relative
+  to 440 Hz) via lock-free zero-allocation `O(log N)` binary search (`at()`),
+  a played measure read whole (`measure()`) and inverse play-order lookup
+  (`secondsFor()`). `findRecordingFile()` relocates moved or
   renamed recordings by SHA-256 content match without throwing, and
   `suggestSyncPointNear()` proposes non-binding attack snap candidates;
 - pitch-preserving recording time-stretching (`recording_stretch.hpp`, ADR-0382):
@@ -386,7 +388,7 @@ Code that runs inside the audio callback (`ToneGenerator`, `fadeGain`,
 `Synth` and every `TrackSound` after construction, `Player::render()`,
 `RecordingStream::readStereo()`, `RecordingStream::framePosition()`,
 `RecordingStream::endOfStream()`, `RecordingStream::ready()`,
-`RecordingSyncMap::at()`, `RecordingSyncMap::sequenceSecondsFor()`,
+`RecordingSyncMap::at()`, `RecordingSyncMap::secondsFor()`, `RecordingSyncMap::measure()`,
 `RecordingStretcher::process()`, `RecordingStretcher::seek()`,
 `RecordingStretcher::reset()`, `RecordingStretcher::setSemitones()`,
 `RecordingStretchDriver::nextInputFrames()`,

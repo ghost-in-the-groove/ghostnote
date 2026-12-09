@@ -299,7 +299,7 @@ TEST_CASE("Player recording: normal playback, score mute isolation, volume, mute
     waitUntilReady(*stream, 8192);
 
     const std::array anchors{RecordingSyncPoint{.measure = 0, .recordingSeconds = 0.0}};
-    const RecordingSyncMap syncMap(song, seq, anchors);
+    const RecordingSyncMap syncMap(song, anchors);
 
     Player player(kRate, kBlock);
     CHECK_FALSE(player.hasRecording());
@@ -372,7 +372,7 @@ TEST_CASE("Player recording: silent during count-in clicks then enters sample-ac
     const auto stream = makeStream(makeMonoSine(660.0, kRate, 2.0, 0.4f));
     waitUntilReady(*stream, 8192);
     const RecordingSyncMap syncMap(
-        song, seq, std::array{RecordingSyncPoint{.measure = 0, .recordingSeconds = 0.0}});
+        song, std::array{RecordingSyncPoint{.measure = 0, .recordingSeconds = 0.0}});
 
     Player withRec(kRate, kBlock);
     withRec.load(song, seq);
@@ -412,7 +412,7 @@ TEST_CASE("Player recording: A-B loop wrap services seek and Speed Trainer chang
         RecordingSyncPoint{.measure = 1, .recordingSeconds = 2.0},
         RecordingSyncPoint{.measure = 2, .recordingSeconds = 4.0},
     };
-    const RecordingSyncMap syncMap1x(song, seq1x, anchors);
+    const RecordingSyncMap syncMap1x(song, anchors);
 
     SECTION("A-B loop wrap seeks stream cleanly") {
         Player player(kRate, kBlock);

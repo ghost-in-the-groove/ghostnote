@@ -107,6 +107,7 @@ qt_add_qml_module(ghostnote
     qml/TextButton.qml
     qml/Sheet.qml
     qml/AppDialog.qml
+    qml/PlacesDialog.qml
     qml/Elevation.qml
     qml/ScoreView.qml
     qml/EntryBar.qml

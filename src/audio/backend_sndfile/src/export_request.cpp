@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/audio/export_request.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/files/file_name.hpp>
 
 #include <algorithm>
 #include <exception>
@@ -126,8 +127,9 @@ std::expected<ExportFormat, ExportFailure> chooseFormat(const std::filesystem::p
         }
         return std::unexpected(ExportFailure{
             .kind = ExportFailure::Kind::FormatConflict,
-            .message = std::format("format {} does not write {} files: name the file {}", format,
-                                   name.extension().string(), extensionOf(fileFormatOf(format)))});
+            .message =
+                std::format("format {} does not write {} files: name the file {}", format,
+                            files::utf8(name.extension()), extensionOf(fileFormatOf(format)))});
     }
     return formatNamed(format);
 }

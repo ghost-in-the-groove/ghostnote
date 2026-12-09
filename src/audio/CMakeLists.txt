@@ -19,6 +19,7 @@ add_library(ghostnote_audio STATIC
   src/player.cpp
   src/program_set.cpp
   src/recording_stream.cpp
+  src/recording_sync.cpp
   src/reverb.cpp
   src/reverb_design.cpp
   src/sample_ring.cpp

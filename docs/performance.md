@@ -1522,6 +1522,56 @@ the delay bus, which holds a ping-pong delay.
   slower, twice that at 96 kHz; allocated with the chain, never on the audio
   thread; in the song, its eight values.
 
+### The limiter
+
+**2026-12-09, the limiter, the true peak and the loudness on export
+(ADR-0348).** Reference machine, `release` preset: the "limiter benchmarks"
+and the player's and the render's plain rows, three rounds of 60 samples;
+the median and the lowest of the rounds' means. Each limiter is driven 12 dB
+into its ceiling of -1 dB by a stereo sine of 220 Hz at -6 dBFS, so it
+limits by 7 dB throughout, in 512-frame blocks at 48 kHz; on the large song
+it is the master's only effect, at the same settings.
+
+| Benchmark | Median | Lowest |
+|---|---|---|
+| 1 s of a limiter on the true peak | 1.18 ms | 1.17 ms |
+| 1 s of a limiter on the samples' peak | 0.65 ms | 0.65 ms |
+| 1 s of a limiter over silence once its lookahead has run (asleep) | 34 µs | 34 µs |
+| make a limiter at 48 kHz, its lines allocated | 0.5 µs | 0.5 µs |
+| 1 s of stereo frames through the loudness meter | 0.33 ms | 0.33 ms |
+| 1 s of stereo frames through the true-peak meter | 0.38 ms | 0.36 ms |
+| 1 s of the large song playing, all 20 tracks heard (no effects) | 11.39 ms | 10.57 ms |
+| the same through a limiter on the master | 14.83 ms | 11.98 ms |
+| render 10 s of the large song on every core (no effects) | 18.60 ms | 17.92 ms |
+| the same through a limiter on the master | 34.48 ms | 34.42 ms |
+
+- **A limiter takes about a tenth of a percent of a core**, 25 ns a frame
+  of stereo: the true peak's two interpolators (12 rows of four lanes a
+  side) are 0.53 ms of its 1.18, the moving minimum, the two moving means,
+  the release and the glides the rest. Playback keeps the true peak on
+  (ADR-0348, section 3), since the render must give what was heard. Asleep
+  it only looks for sound.
+- **Playing the large song**, the limiter adds what it costs alone, about
+  1.4 ms a second at the lowest (the medians are as far apart as the
+  rounds' noise).
+- **The render pays it on one core**: the master's chain runs after the
+  tracks' pieces have been mixed, so the limiter's 1.2 ms a second of
+  audio, and the master's pass over the block, are not spread over the
+  cores; 1.6 ms a second of audio in all, a 4-minute song 0.38 s longer.
+  Overlapping the master with the next block's tracks is where to look if
+  it matters.
+- **Every export now measures its loudness and true peak**, 0.71 ms a
+  second of audio for both, on the writer thread, which encodes while the
+  next block renders (ADR-0251): hidden behind the render, which takes 1.9
+  ms a second of audio for the large song without effects.
+- **Memory.** A limiter at 48 kHz holds two lines of 256 floats, a queue of
+  256 values and stamps, two moving means of 121 floats and the true peak's
+  histories: about 5 KiB, twice that at 96 kHz, allocated with the chain.
+  When the master has a chain, the clicks' delay line holds 100 ms a side,
+  8192 floats at 48 kHz: 64 KiB. The loudness meter, now on for every
+  export, holds a number every 100 ms: 80 KiB for the 1000 s of the large
+  song; the true-peak meter, 200 bytes.
+
 ### MIDI and Guitar Pro, the sends
 
 **2026-12-09, the reverb send in MIDI and Guitar Pro (ADR-0347).** Reference

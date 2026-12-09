@@ -116,6 +116,13 @@ writes songs.
   follow the song's tempo, feedback with a low and a high cut in the
   repeats, stereo or ping-pong, width and mix. A tempo change or a new time
   moves the echoes without a click, and they keep their pitch.
+- A limiter, so far from `ghostnote-cli` and in saved songs, for the end of
+  the master: gain, a ceiling nothing passes, the peaks between the samples
+  (the true peak) included, a release that slows after long limiting, and
+  how much it takes off for the meters to come. It looks 5 ms ahead, so it
+  never clips, and exports make up for that delay: the file starts with the
+  song, the metronome on its beat. Exports with a master compressor's
+  lookahead start on time too.
 - MIDI's reverb send (controller 91) is each track's reverb send, read and
   written, and a song read with sends gets a reverb on the reverb bus. Guitar
   Pro 3 to 5's channel reverb is read the same way. What the song cannot hold
@@ -131,7 +138,9 @@ writes songs.
   exports to the same file at once never mix: each writes its own temporary
   file, and stopping one leaves the other whole. Stems normalised tell the
   mix's peak and loudness, the level they were scaled to, not the first
-  track's.
+  track's. Every export reports its loudness (LUFS) and true peak (dBTP);
+  normalised to a loudness, its gain stops where the true peak reaches -1
+  dBTP, or the ceiling asked for (`--ceiling`).
 
 ### Editing
 

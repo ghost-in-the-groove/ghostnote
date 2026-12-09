@@ -739,3 +739,37 @@ TEST_CASE("mix effects: a delay's edits are one undo step each", "[core][effects
     CHECK_THROWS_AS(setEffectParameter(doc.song(), bus, 0, DelP::kMode, 2.0),
                     std::invalid_argument);
 }
+
+TEST_CASE("mix effects: the limiter's parameters", "[core][effects][limiter]") {
+    using LimP = ghostnote::core::LimiterParameter;
+    const auto parameters = effectParameters(EffectKind::Limiter);
+    REQUIRE(parameters.size() == 5);
+    CHECK(ghostnote::core::nameOf(EffectKind::Limiter) == "limiter");
+    CHECK(parameters[LimP::kCeiling].unit == ParameterUnit::Decibels);
+    CHECK(parameters[LimP::kCeiling].initial == -1.0);
+    CHECK(parameters[LimP::kCeiling].max == 0.0);
+    CHECK(parameters[LimP::kRelease].unit == ParameterUnit::Milliseconds);
+    CHECK(parameters[LimP::kRelease].initial == 100.0);
+    CHECK(parameters[LimP::kAutoRelease].initial == 1.0);
+    CHECK(parameters[LimP::kTruePeak].initial == 1.0);
+    CHECK(parameterIndex(EffectKind::Limiter, "true-peak") == LimP::kTruePeak);
+    CHECK(parameterIndex(EffectKind::Limiter, "auto-release") == LimP::kAutoRelease);
+    CHECK(ghostnote::core::repeatedParameters(EffectKind::Limiter).count == 0);
+    // The gain, the ceiling and the release glide, the switches change at once.
+    CHECK(parameters[LimP::kGain].glides());
+    CHECK(parameters[LimP::kCeiling].glides());
+    CHECK_FALSE(parameters[LimP::kAutoRelease].glides());
+    CHECK_FALSE(parameters[LimP::kTruePeak].glides());
+
+    // A limiter always changes the sound: whatever passes it comes out late.
+    CHECK(changesSound(Effect::of(EffectKind::Limiter)));
+    Document doc(twoTracks());
+    const ChainPlace master = ChainPlace::ofBus(Bus::Master);
+    doc.execute(addEffect(doc.song(), master, EffectKind::Limiter));
+    doc.execute(setEffectParameter(doc.song(), master, 0, LimP::kCeiling, -0.3));
+    CHECK(doc.song().effects(master)[0].values[LimP::kCeiling] == -0.3);
+    CHECK_THROWS_AS(setEffectParameter(doc.song(), master, 0, LimP::kCeiling, 0.5),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(setEffectParameter(doc.song(), master, 0, LimP::kRelease, 0.5),
+                    std::invalid_argument);
+}

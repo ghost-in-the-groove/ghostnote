@@ -85,7 +85,7 @@ exit = 2
 [[case]]
 name = 'render_audio_events'
 run = '--json render-audio {corpus}/musicxml/melody.musicxml --out {out}/melody.wav --events'
-stdout = '"sampleRate":48000,"channels":2,"frames":499200,"seconds":10\.4,"peak":0\.[0-9]*[1-9][0-9]*,"rms":0\.[0-9]+,"tracks":\[{"track":0,"name":"Flute","timbre":"wind","sound":"wind"}\],"eventCount":20,"events":\[{"frame":0,"kind":"on","track":0,"key":60,"velocity":80},{"frame":28800,"kind":"off","track":0,"key":60,"velocity":0},{"frame":28800,"kind":"on","track":0,"key":62,'
+stdout = '"sampleRate":48000,"channels":2,"frames":499200,"seconds":10\.4,"peak":0\.[0-9]*[1-9][0-9]*,"rms":0\.[0-9]+,"loudness":-[0-9.]+,"truePeak":0\.[0-9]+,"tracks":\[{"track":0,"name":"Flute","timbre":"wind","sound":"wind"}\],"eventCount":20,"events":\[{"frame":0,"kind":"on","track":0,"key":60,"velocity":80},{"frame":28800,"kind":"off","track":0,"key":60,"velocity":0},{"frame":28800,"kind":"on","track":0,"key":62,'
 makes = 'melody.wav'
 
 # 44-byte header + 499200 stereo 16-bit frames.
@@ -104,7 +104,7 @@ stdout = 'rendered 6\.333 s \(279300 frames @ 44100 Hz, stereo\), peak 0\.[0-9]+
 [[case]]
 name = 'render_audio_24_bits'
 run = '--json render-audio {corpus}/musicxml/melody.musicxml --tail 0 --format wav24 --out {out}/melody24.wav'
-stdout = '"format":"wav24","bits":24,"dither":true,"quality":null,"master":true,"normalize":null,"target":null,"range":null,"files":\[{"path":"[^"]*melody24\.wav","track":null,"name":"","frames":403200,.*"frames":403200,"seconds":8\.4,'
+stdout = '"format":"wav24","bits":24,"dither":true,"quality":null,"master":true,"normalize":null,"target":null,"ceiling":null,"range":null,"files":\[{"path":"[^"]*melody24\.wav","track":null,"name":"","frames":403200,.*"frames":403200,"seconds":8\.4,'
 makes = 'melody24.wav'
 
 [[case]]
@@ -168,13 +168,13 @@ stderr = '96000 Hz'
 [[case]]
 name = 'render_audio_normalized_peak'
 run = '--json render-audio {corpus}/musicxml/melody.musicxml --tail 0 --format wav32f --normalize peak --target -3 --out {out}/peak.wav'
-stdout = '"master":true,"normalize":"peak","target":-3,"range":null,"files":\[{"path":"[^"]*peak\.wav","track":null,"name":"","frames":403200,"peak":0\.7079,"rms":0\.[0-9]+,"loudness":null,"gain":[0-9.]+}\]'
+stdout = '"master":true,"normalize":"peak","target":-3,"ceiling":null,"range":null,"files":\[{"path":"[^"]*peak\.wav","track":null,"name":"","frames":403200,"peak":0\.7079,"rms":0\.[0-9]+,"loudness":-[0-9.]+,"truePeak":0\.7[0-9]+,"gain":[0-9.]+}\]'
 makes = 'peak.wav'
 
 [[case]]
 name = 'render_audio_normalized_loudness'
 run = '--json render-audio {corpus}/musicxml/melody.musicxml --tail 0 --format flac16 --normalize loudness --target -20 --out {out}/loud.flac'
-stdout = '"normalize":"loudness","target":-20,"range":null,"files":\[{"path":"[^"]*loud\.flac","track":null,"name":"","frames":403200,"peak":0\.[0-9]+,"rms":0\.[0-9]+,"loudness":-20,"gain":[0-9.]+}\]'
+stdout = '"normalize":"loudness","target":-20,"ceiling":-1,"range":null,"files":\[{"path":"[^"]*loud\.flac","track":null,"name":"","frames":403200,"peak":0\.[0-9]+,"rms":0\.[0-9]+,"loudness":-20,"truePeak":0\.[0-9]+,"gain":[0-9.]+}\]'
 makes = 'loud.flac'
 
 [[case]]
@@ -203,7 +203,7 @@ json_has = '{"format":"wav16","bits":16,"dither":false}'
 [[case]]
 name = 'render_audio_stems'
 run = '--json render-audio {corpus}/gp/band.gp --tail 0 --stems --out {out}/band.wav'
-stdout = '"files":\[{"path":"[^"]*band-1-Bass\.wav","track":0,"name":"Bass","frames":256000,"peak":0\.[0-9]+,"rms":0\.[0-9]+,"loudness":null,"gain":1},{"path":"[^"]*band-2-Piano\.wav","track":1,.*"path":"[^"]*band-3-Drums\.wav","track":2,.*"path":"[^"]*band-4-Clarinet\.wav","track":3,"name":"Clarinet",[^}]*}\],"soundFont":null,'
+stdout = '"files":\[{"path":"[^"]*band-1-Bass\.wav","track":0,"name":"Bass","frames":256000,"peak":0\.[0-9]+,"rms":0\.[0-9]+,"loudness":-[0-9.]+,"truePeak":0\.[0-9]+,"gain":1},{"path":"[^"]*band-2-Piano\.wav","track":1,.*"path":"[^"]*band-3-Drums\.wav","track":2,.*"path":"[^"]*band-4-Clarinet\.wav","track":3,"name":"Clarinet",[^}]*}\],"soundFont":null,'
 
 # Stems normalised take the mix's gain, and the line tells the mix's
 # loudness, the target, not the first stem's.

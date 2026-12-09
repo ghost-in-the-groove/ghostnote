@@ -806,7 +806,10 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
     const std::span<float> mixRight(current_->right.data(), n);
     std::ranges::fill(mixLeft, 0.0f);
     std::ranges::fill(mixRight, 0.0f);
-    const auto mixTrack = [&](Loaded::Track& track) {
+    // A track into the mix (or, for the metronome, the clicks' frames), its
+    // sends into the buses.
+    const auto mixTrack = [&](Loaded::Track& track, std::span<float> toMixLeft,
+                              std::span<float> toMixRight) {
         if (track.silent) {
             track.engine.chain.sleep(); // what it held was mixed at silence
             return;                     // mixed at silence, and staying there
@@ -839,7 +842,7 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
                     toLeft.subspan(piece.at, piece.count), toRight.subspan(piece.at, piece.count));
             }
         };
-        into(1.0f, 1.0f, mixLeft, mixRight);
+        into(1.0f, 1.0f, toMixLeft, toMixRight);
         for (const core::Bus bus : {core::Bus::Reverb, core::Bus::Delay}) {
             const auto b = static_cast<std::size_t>(bus);
             if ((heard.sends[b] > 0.0f || track.heard.sends[b] > 0.0f) &&
@@ -852,19 +855,31 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
         track.applied = target;
     };
     // The song's tracks, what comes back from the buses and the master's
-    // chain; then the clicks, which no effect changes (ADR-0340).
+    // chain; then the clicks, which no effect changes (ADR-0340), delayed as
+    // the master's chain delays the mix (ADR-0348).
     for (Loaded::Track& track : current_->tracks) {
         if (!track.engine.metronome) {
-            mixTrack(track);
+            mixTrack(track, mixLeft, mixRight);
         }
     }
-    current_->buses.finish(mixLeft, mixRight, songPieces);
+    detail::Buses& buses = current_->buses;
+    buses.finish(mixLeft, mixRight, songPieces);
+    const detail::Buses::Frames clicks =
+        buses.delaysClicks() ? buses.clicks(n) : detail::Buses::Frames{mixLeft, mixRight};
     if (!current_->tracks.empty() && current_->tracks.back().engine.metronome) {
-        mixTrack(current_->tracks.back());
+        mixTrack(current_->tracks.back(), clicks.left, clicks.right);
     }
     detail::mixInto(slice(current_->countInBuffer, 0, n), detail::kMetronomeLevel,
-                    detail::kMetronomeLevel, mixLeft, mixRight);
-    detail::master(mixLeft, mixRight);
+                    detail::kMetronomeLevel, clicks.left, clicks.right);
+    if (buses.delaysClicks()) {
+        buses.addClicks(mixLeft, mixRight);
+    }
+    // The soft limiter, or, after a limiter, a guard at full scale.
+    if (buses.limited()) {
+        detail::clip(mixLeft, mixRight);
+    } else {
+        detail::master(mixLeft, mixRight);
+    }
     std::ranges::copy(mixLeft, left.begin());
     std::ranges::copy(mixRight, right.begin());
 

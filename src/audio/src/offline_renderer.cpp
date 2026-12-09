@@ -116,6 +116,7 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
     frames_ = span.frames;
     held_ = stopAt >= 0 ? stopAt : std::llround(sequence.duration() * rate);
     position_ = start_;
+    engine_ = start_;
     const std::size_t tracks = song.trackCount();
     const std::shared_ptr<const SoundBank> bank = options_.bank ? options_.bank : builtinBank();
     timbres_.reserve(tracks);
@@ -137,6 +138,9 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
     buses_ = std::make_unique<detail::Buses>(song, sequence, rate, 0);
     // An export takes the time to sound its best (ADR-0344).
     buses_->forExport();
+    // What the master's chain delays the mix by as it starts, made up for
+    // (render()).
+    latency_ = options_.master ? std::max<std::int64_t>(buses_->latency(), 0) : 0;
     players_.reserve(made.tracks.size());
     for (detail::EngineTrack& engine : made.tracks) {
         engine.chain.forExport();
@@ -165,19 +169,40 @@ OfflineRenderer::OfflineRenderer(OfflineRenderer&&) noexcept = default;
 OfflineRenderer& OfflineRenderer::operator=(OfflineRenderer&&) noexcept = default;
 
 std::size_t OfflineRenderer::render(std::span<float> out) {
-    const double rate = options_.sampleRate;
     const auto count = static_cast<std::size_t>(
         std::min(static_cast<std::int64_t>(out.size() / 2), frames_ - position_));
     if (count == 0) {
         return 0;
     }
+    // The master's chain delays the mix (a limiter's lookahead, ADR-0348):
+    // the frames it takes to come out are rendered first and dropped, so that
+    // a note is in the file where it is in the song, the clicks with it.
+    if (engine_ < position_ + latency_) {
+        for (std::int64_t left = position_ + latency_ - engine_; left > 0;) {
+            const auto ahead = static_cast<std::size_t>(
+                std::min<std::int64_t>(left, static_cast<std::int64_t>(kMixPiece)));
+            mixBlock(ahead);
+            left -= static_cast<std::int64_t>(ahead);
+        }
+    }
+    mixBlock(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        out[2 * i] = mix_[i];
+        out[(2 * i) + 1] = mix_[count + i];
+    }
+    position_ += static_cast<std::int64_t>(count);
+    return count;
+}
+
+void OfflineRenderer::mixBlock(std::size_t count) {
+    const double rate = options_.sampleRate;
     // The work is the tracks whose sound runs; the others only walk events.
     const auto sounding = static_cast<std::size_t>(
         std::ranges::count_if(players_, [](const TrackPlayer& player) { return player.audible; }));
     const unsigned threads =
         core::threadsFor(options_.threads, count * sounding, kParallelFrames, sounding);
     core::forEachIndex(0, players_.size(), threads, [&](std::size_t t) {
-        players_[t].render(position_, count, options_.logEvents);
+        players_[t].render(engine_, count, options_.logEvents);
     });
 
     // Mix in track order, so the sums do not depend on the threads.
@@ -197,19 +222,20 @@ std::size_t OfflineRenderer::render(std::span<float> out) {
     }
     // Adds frames `at` to `at + n` of a track to the mix and to the buses it
     // sends to.
-    const auto mixTrack = [&](const TrackPlayer& player, std::size_t at, std::size_t n) {
+    const auto mixTrack = [&](const TrackPlayer& player, std::size_t at, std::size_t n,
+                              std::span<float> mixLeft, std::span<float> mixRight) {
         if (!player.audible) {
             return; // a quiet track mixes at silence, adding nothing
         }
         const std::span<const float> frames = player.engine.frames(at, n);
         const std::span<const float> rightFrames = player.engine.rightFrames(at, n);
-        const std::int64_t from = position_ + static_cast<std::int64_t>(at);
+        const std::int64_t from = engine_ + static_cast<std::int64_t>(at);
         // Into the mix (`gain` 1) or a bus, at the track's level times a
         // send's gain.
         const auto into = [&](float gain, std::span<float> toLeft, std::span<float> toRight) {
             if (player.engine.curve.empty()) {
                 const detail::TrackLevel level =
-                    detail::scaled(player.levelAt(position_, rate), gain);
+                    detail::scaled(player.levelAt(engine_, rate), gain);
                 detail::mixInto(frames, rightFrames, level, level, toLeft.subspan(at, n),
                                 toRight.subspan(at, n));
                 return;
@@ -222,7 +248,7 @@ std::size_t OfflineRenderer::render(std::span<float> out) {
                 },
                 frames, rightFrames, from, held_, toLeft.subspan(at, n), toRight.subspan(at, n));
         };
-        into(1.0f, left, right);
+        into(1.0f, mixLeft, mixRight);
         for (std::size_t bus = 0; bus < sent.size(); ++bus) {
             if (player.sends[bus] > 0.0f && !sent[bus].left.empty()) {
                 into(player.sends[bus], sent[bus].left, sent[bus].right);
@@ -243,22 +269,30 @@ std::size_t OfflineRenderer::render(std::span<float> out) {
         const std::size_t n = std::min(kMixPiece, count - at);
         for (const TrackPlayer& player : players_) {
             if (!player.engine.metronome) {
-                mixTrack(player, at, n);
+                mixTrack(player, at, n, left, right);
             }
         }
     });
     std::array<detail::SongPiece, 2> songPieces{};
-    const std::size_t songPieceCount = detail::piecesOf(position_, count, held_, songPieces);
+    const std::size_t songPieceCount = detail::piecesOf(engine_, count, held_, songPieces);
     buses_->finish(left, right, std::span(songPieces).first(songPieceCount), options_.master);
+    // The clicks delayed as the master's chain delays the mix (ADR-0348).
+    const bool delayed = options_.master && buses_->delaysClicks();
+    const detail::Buses::Frames clicks =
+        delayed ? buses_->clicks(count) : detail::Buses::Frames{left, right};
     if (!players_.empty() && players_.back().engine.metronome) {
-        mixTrack(players_.back(), 0, count);
+        mixTrack(players_.back(), 0, count, clicks.left, clicks.right);
+    }
+    if (delayed) {
+        buses_->addClicks(left, right);
     }
     if (options_.master) {
-        detail::master(left, right);
-    }
-    for (std::size_t i = 0; i < count; ++i) {
-        out[2 * i] = left[i];
-        out[(2 * i) + 1] = right[i];
+        // The soft limiter, or, after a limiter, a guard at full scale.
+        if (buses_->limited()) {
+            detail::clip(left, right);
+        } else {
+            detail::master(left, right);
+        }
     }
 
     if (options_.logEvents) {
@@ -271,8 +305,7 @@ std::size_t OfflineRenderer::render(std::span<float> out) {
             log_.begin() + static_cast<std::ptrdiff_t>(first), log_.end(),
             [](const LoggedEvent& a, const LoggedEvent& b) { return a.frame < b.frame; });
     }
-    position_ += static_cast<std::int64_t>(count);
-    return count;
+    engine_ += static_cast<std::int64_t>(count);
 }
 
 std::size_t OfflineRenderer::eventCount() const noexcept {

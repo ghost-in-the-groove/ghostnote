@@ -220,6 +220,11 @@ struct EngineTracks {
 /// mix, in place, sample by sample (limit()).
 void master(std::span<float> left, std::span<float> right) noexcept;
 
+/// What stands at the end of the master when its chain ends in a limiter
+/// (ADR-0348): a block of the mix held to full scale, in place, a sample
+/// above it (a click on a limited mix) cut there.
+void clip(std::span<float> left, std::span<float> right) noexcept;
+
 /// The reverb and delay buses that the tracks send to and the master's chain
 /// (ADR-0340), as playback and the offline render run them. A bus the song
 /// does not use (no effect on it and no track sending to it) holds no
@@ -256,6 +261,29 @@ public:
     void finish(std::span<float> left, std::span<float> right, std::span<const SongPiece> pieces,
                 bool masterChain = true) noexcept;
 
+    /// Audio thread: the frames by which the master's chain delays the mix,
+    /// as its values stand (EffectChain::latency()).
+    [[nodiscard]] std::int64_t latency() const noexcept { return master_.latency(); }
+
+    /// Audio thread, after finish(): whether the master's chain ends in a
+    /// limiter (EffectChain::limits()), so that clip() stands at the end of
+    /// the master instead of the soft limiter (ADR-0348).
+    [[nodiscard]] bool limited() const noexcept { return master_.limits(); }
+
+    /// Whether the clicks of the metronome and the count-in go through
+    /// clicks() and addClicks(), delayed as the master's chain delays the mix:
+    /// when it holds an effect (ADR-0348).
+    [[nodiscard]] bool delaysClicks() const noexcept { return !clickLine_[0].empty(); }
+
+    /// The first `n` frames to mix the clicks of a block into, silenced;
+    /// only when delaysClicks().
+    [[nodiscard]] Frames clicks(std::size_t n) noexcept;
+
+    /// Adds the clicks of the block, delayed by latency() (as much as their
+    /// line holds), to the mix in `left` and `right`, so that they stay on
+    /// the beat the master's chain delays.
+    void addClicks(std::span<float> left, std::span<float> right) noexcept;
+
     /// Whether a chain of theirs still sounds.
     [[nodiscard]] bool ringing() const noexcept;
 
@@ -286,6 +314,11 @@ private:
 
     std::array<Bus, 2> buses_{}; // the reverb's, the delay's
     EffectChain master_{};
+    // The clicks of a block, and the line that delays them (a power of two
+    // long), when the master has a chain; empty otherwise.
+    std::array<std::vector<float>, 2> clicks_{};
+    std::array<std::vector<float>, 2> clickLine_{};
+    std::size_t clickAt_ = 0;
 };
 
 } // namespace ghostnote::audio::detail

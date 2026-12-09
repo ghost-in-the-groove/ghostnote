@@ -559,9 +559,10 @@ struct RenderAudioOptions {
     std::vector<std::size_t> measures; // first, last, from 1
     std::string loopNamed;             // or a loop of the song's, by name
     bool stems = false;
-    bool noMaster = false;        // without the master's chain (ADR-0252)
-    std::string normalize;        // empty, "peak" or "loudness"
-    std::optional<double> target; // dBFS or LUFS
+    bool noMaster = false;         // without the master's chain (ADR-0252)
+    std::string normalize;         // empty, "peak" or "loudness"
+    std::optional<double> target;  // dBFS or LUFS
+    std::optional<double> ceiling; // dBTP, for loudness (ADR-0348)
 };
 
 audio::WavEncoding wavEncoding(std::string_view format) {
@@ -669,6 +670,9 @@ std::expected<RenderRange, Failure> renderRange(const core::Song& song,
 // decibel under full scale, the loudness most streaming services play at.
 constexpr double kPeakTarget = -1.0;
 constexpr double kLoudnessTarget = -14.0;
+// Where a loudness's gain stops: the true peak streaming services ask for
+// (ADR-0348).
+constexpr double kTruePeakCeiling = -1.0;
 
 int runRenderAudio(bool json, const RenderAudioOptions& options) {
     if (options.stems && options.out.empty()) {
@@ -710,13 +714,17 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
     if (options.target && options.normalize.empty()) {
         return usageError("--target needs --normalize");
     }
+    if (options.ceiling && options.normalize != "loudness") {
+        return usageError("--ceiling needs --normalize loudness");
+    }
     audio::Normalisation normalisation;
     if (options.normalize == "peak") {
         normalisation = {.kind = audio::Normalisation::Kind::Peak,
                          .target = options.target.value_or(kPeakTarget)};
     } else if (options.normalize == "loudness") {
         normalisation = {.kind = audio::Normalisation::Kind::Loudness,
-                         .target = options.target.value_or(kLoudnessTarget)};
+                         .target = options.target.value_or(kLoudnessTarget),
+                         .ceiling = options.ceiling.value_or(kTruePeakCeiling)};
     }
 
     // The mix, or each track heard (mute and solo) and the metronome on a
@@ -764,11 +772,17 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
 
     const double seconds = static_cast<double>(frames) / options.sampleRate;
     float peak = 0.0f;
+    float truePeak = 0.0f;
     double rms = 0.0;
     for (const audio::ExportFile& file : files) {
         peak = std::max(peak, file.rendered.peak);
+        truePeak = std::max(truePeak, file.rendered.truePeak);
         rms = std::max(rms, file.rendered.rms);
     }
+    // The mix's loudness (ADR-0348): the one file's, or the mix measured
+    // beside stems normalised; none for stems alone.
+    const std::optional<double> loudness =
+        written->mix ? written->mix->loudness : std::optional<double>();
 
     if (json) {
         JsonWriter out;
@@ -794,6 +808,12 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
             out.null().key("target").null();
         } else {
             out.value(options.normalize).field("target", normalisation.target);
+        }
+        out.key("ceiling");
+        if (normalisation.kind == audio::Normalisation::Kind::Loudness) {
+            out.value(normalisation.ceiling);
+        } else {
+            out.null();
         }
         out.key("range");
         if (*range) {
@@ -825,7 +845,9 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
             } else {
                 out.null();
             }
-            out.field("gain", file.rendered.gain).endObject();
+            out.field("truePeak", file.rendered.truePeak)
+                .field("gain", file.rendered.gain)
+                .endObject();
         }
         out.endArray();
         writePath(out, "soundFont", options.soundFont);
@@ -837,8 +859,13 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
             .field("seconds", seconds)
             .field("peak", peak)
             .field("rms", rms)
-            .key("tracks")
-            .beginArray();
+            .key("loudness");
+        if (loudness) {
+            out.value(*loudness);
+        } else {
+            out.null();
+        }
+        out.field("truePeak", truePeak).key("tracks").beginArray();
         for (std::size_t t = 0; t < timbres.size(); ++t) {
             out.beginObject()
                 .field("track", t)
@@ -878,6 +905,11 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
     }
     if (options.noMaster) {
         std::cout << "  without the master's chain\n";
+    }
+    if (loudness && std::isfinite(*loudness) && truePeak > 0.0f) {
+        // As written, after any gain (ADR-0348).
+        std::cout << std::format("  loudness {:.1f} LUFS, true peak {:.1f} dBTP\n", *loudness,
+                                 20.0 * std::log10(static_cast<double>(truePeak)));
     }
     if (normalisation.kind != audio::Normalisation::Kind::Off && written->mix) {
         // The mix's, which the stems take their gain from.
@@ -1625,14 +1657,19 @@ void addAudioCommands(CLI::App& app, Context& context) {
     renderAudio
         ->add_option("--normalize", rendering->normalize,
                      "peak: the largest sample at --target dBFS (-1 by default); loudness: "
-                     "--target LUFS (-14 by default), the peak kept at -1 dBFS at most. Stems "
-                     "take the mix's gain")
+                     "--target LUFS (-14 by default), the true peak kept at --ceiling dBTP at "
+                     "most. Stems take the mix's gain")
         ->check(CLI::IsMember({"peak", "loudness"}));
     renderAudio
         ->add_option("--target", rendering->target,
                      "The peak in dBFS or the loudness in LUFS that --normalize brings the "
                      "audio to")
         ->check(CLI::Range(-70.0, 0.0));
+    renderAudio
+        ->add_option("--ceiling", rendering->ceiling,
+                     "With --normalize loudness: the true peak in dBTP the gain stops at (-1 by "
+                     "default)")
+        ->check(CLI::Range(-24.0, 0.0));
     addPracticeOptions(*renderAudio, rendering->practice);
     renderAudio->callback(
         [&context, rendering] { context.exitCode = runRenderAudio(context.json, *rendering); });

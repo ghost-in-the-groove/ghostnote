@@ -1539,10 +1539,17 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [ ] A warm or tape character: saturation and wow in the repeats, a time
         that glides as a tape's does
   - [ ] Ducking while the track plays
-- [ ] A limiter on the master: ceiling, gain and release, a lookahead of 1-2 ms
-      that cannot overshoot, the gain reduction and loudness (LUFS) shown, true
-      peak when exporting; the soft clipper at the output kept as the last
-      guard
+- [ ] A limiter on the master
+  - [x] Ceiling, gain and release (auto release in two stages), a lookahead of
+        5 ms that cannot overshoot, the true peak held too, its latency the
+        same whatever its values (ADR-0348; from `ghostnote-cli` until the
+        chain's interface)
+  - [x] At the end of the master it takes the soft limiter's place, a clip at
+        full scale left as the last guard; renders make up for the master's
+        latency, the clicks delayed as long (ADR-0348)
+  - [x] Every export measures its loudness (LUFS) and true peak (dBTP); a
+        loudness's gain stops at a true-peak ceiling, `--ceiling` (ADR-0348)
+  - [ ] The gain reduction and the loudness shown while playing
 - [ ] A transient shaper for drums and picked guitars: attack and sustain with
       no threshold (a fast and a slow envelope in decibels), speed, the lows
       left alone on demand, a clip from the saturation's core

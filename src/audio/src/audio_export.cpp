@@ -117,13 +117,15 @@ private:
     std::thread thread_; // last: started once the rest is made
 };
 
-// Measures the loudness of what goes through it on its way to `next`, when
-// there is one: on renderInto()'s writer thread, beside the render.
-class LoudnessSink final : public AudioSink {
+// Measures the loudness and the true peak of what goes through it on its way
+// to `next`, when there is one: on renderInto()'s writer thread, beside the
+// render (ADR-0252, ADR-0348).
+class MeasuringSink final : public AudioSink {
 public:
-    LoudnessSink(double sampleRate, AudioSink* next) : meter_(sampleRate), next_(next) {}
+    MeasuringSink(double sampleRate, AudioSink* next) : meter_(sampleRate), next_(next) {}
     std::expected<void, std::string> write(std::span<const float> interleaved) override {
         meter_.add(interleaved);
+        truePeak_.add(interleaved);
         if (next_ == nullptr) {
             return {};
         }
@@ -136,9 +138,11 @@ public:
         return next_->finish();
     }
     [[nodiscard]] double loudness() const { return meter_.integrated(); }
+    [[nodiscard]] float truePeak() const noexcept { return truePeak_.peak(); }
 
 private:
     LoudnessMeter meter_;
+    TruePeakMeter truePeak_;
     AudioSink* next_;
 };
 
@@ -543,7 +547,8 @@ double normalisationGain(const Normalisation& normalisation,
         return peakGain(rendered.peak, normalisation.target);
     case Normalisation::Kind::Loudness:
         return loudnessGain(rendered.loudness.value_or(-std::numeric_limits<double>::infinity()),
-                            rendered.peak, normalisation.target, normalisation.ceiling);
+                            std::max(rendered.peak, rendered.truePeak), normalisation.target,
+                            normalisation.ceiling);
     }
     return 1.0;
 }
@@ -616,7 +621,6 @@ std::expected<bool, std::string> writeFiles(const core::Song& song, const Sequen
         return false;
     }
     const bool normalised = normalisation.kind != Normalisation::Kind::Off;
-    const bool loudness = normalisation.kind == Normalisation::Kind::Loudness;
     const bool measureMix = measuresMix(normalisation, files);
     const auto blockFrames = static_cast<std::size_t>(std::max(1.0, options.sampleRate));
     const std::int64_t length = renderedLength(sequence, options);
@@ -685,11 +689,9 @@ std::expected<bool, std::string> writeFiles(const core::Song& song, const Sequen
                 sink = std::move(*opened);
             }
         }
-        std::optional<LoudnessSink> measuring;
-        AudioSink* into = sink.get();
-        if (loudness) {
-            into = &measuring.emplace(options.sampleRate, sink.get());
-        }
+        // Every file measured as it is written (ADR-0348).
+        MeasuringSink measuring(options.sampleRate, sink.get());
+        AudioSink* into = &measuring;
         std::int64_t last = renderer.start();
         auto done = renderInto(renderer, into, blockFrames, counting(last));
         if (!done) {
@@ -698,15 +700,12 @@ std::expected<bool, std::string> writeFiles(const core::Song& song, const Sequen
         if (done->frames < renderer.length()) {
             return false;
         }
-        if (into != nullptr) {
-            if (auto finished = into->finish(); !finished) {
-                return std::unexpected(finished.error());
-            }
+        if (auto finished = into->finish(); !finished) {
+            return std::unexpected(finished.error());
         }
         rendered = *done;
-        if (measuring) {
-            rendered.loudness = measuring->loudness();
-        }
+        rendered.loudness = measuring.loudness();
+        rendered.truePeak = measuring.truePeak();
         if (file != nullptr) {
             file->eventCount = renderer.eventCount();
             file->log = renderer.log();
@@ -790,6 +789,8 @@ std::expected<bool, std::string> writeFiles(const core::Song& song, const Sequen
             }
             const auto measuredAfter = [gain](RenderedAudio& rendered) {
                 rendered.peak = static_cast<float>(static_cast<double>(rendered.peak) * gain);
+                rendered.truePeak =
+                    static_cast<float>(static_cast<double>(rendered.truePeak) * gain);
                 rendered.rms *= gain;
                 if (rendered.loudness) {
                     rendered.loudness = *rendered.loudness + (20.0 * std::log10(gain));

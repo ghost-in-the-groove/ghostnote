@@ -66,12 +66,17 @@ Four targets with different rules:
   ADR-0252, ADR-0293). It reports whether every file was written and the
   mix as written (`ExportReport`): beside stems normalised, the mix measured
   for their gain, so that a caller tells the export's peak and loudness,
-  not the first stem's;
+  not the first stem's. Every file's loudness and true peak are measured as
+  it is written (`RenderedAudio::loudness`, `truePeak`, ADR-0348), and a
+  loudness's gain stops where the true peak reaches `Normalisation::ceiling`
+  (dBTP);
 - loudness (ADR-0252): `LoudnessMeter` measures the integrated loudness of
   ITU-R BS.1770-4, gated as EBU R 128 says (K-weighting, blocks of 400 ms
   every 100 ms, -70 LUFS and 10 LU below), holding a number every 100 ms,
   not the audio; `peakGain()` and `loudnessGain()` give the gain that brings
   a render to a peak, or to a loudness with its peak kept under a ceiling;
+  `TruePeakMeter` finds the true peak of BS.1770-4, Annex 2, four times
+  oversampled, the limiter's interpolator (ADR-0348);
 - sound banks (ADR-0043): a `SoundBank` gives each track a `TrackSound`, the
   real-time-safe interface the renderer and the player strike notes on.
   `builtinBank()` wraps the built-in `Synth`; `RenderOptions::bank` and
@@ -207,8 +212,20 @@ Four targets with different rules:
   feedback's share of the last through a low and a high cut in the loop,
   stereo or ping-pong, width and mix; a new time crossfaded from the old over
   20 ms, never glided, so the echoes keep their pitch; its lines sized with
-  the chain for a whole note at the song's slowest tempo, up to 4 s. The
-  parts the time-based effects share (glides, flushing, the cuts, note
+  the chain for a whole note at the song's slowest tempo, up to 4 s; and the
+  limiter (ADR-0348, `src/limiter.cpp`): a brickwall that looks 5 ms ahead,
+  the least gain the peaks ask for over the lookahead held (a moving
+  minimum), let go at the release (a slow stage too with auto release) and
+  smoothed by two moving means as long as the lookahead together, so the
+  ceiling is never passed; the peaks the samples', or the true peak between
+  them from a 4x interpolator (`src/true_peak.hpp`, four phases in SIMD
+  lanes) that the export's meter shares; its latency the same whatever its
+  values. At the end of the master's chain (`EffectChain::limits()`) it takes
+  the soft limiter's place, a clip at full scale left as the guard; the
+  offline render makes up for the master chain's latency
+  (`OfflineRenderer::latency()`), and the metronome's and count-in's clicks
+  are delayed as long, in playback and the render, so they stay on the beat.
+  The parts the time-based effects share (glides, flushing, the cuts, note
   values) are in `src/effect_parts.hpp`. A chain sleeps and wakes on the frame, inside a
   block as across blocks, so its output does not depend on how the frames
   are split, and an effect that `followsTempo()` is handed the seconds per

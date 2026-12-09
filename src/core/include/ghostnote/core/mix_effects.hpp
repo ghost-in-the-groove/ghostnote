@@ -33,13 +33,16 @@ enum class EffectKind : std::uint8_t {
     /// A delay: echoes in ms or in note values of the tempo map, on the delay
     /// bus (ADR-0346).
     Delay,
+    /// A brickwall limiter with lookahead, sample or true peak, for the
+    /// master (ADR-0348).
+    Limiter,
 };
 template <>
 struct EnumNames<EffectKind> {
     static constexpr auto kNames = std::to_array<std::string_view>(
-        {"utility", "eq", "compressor", "saturation", "reverb", "delay"});
+        {"utility", "eq", "compressor", "saturation", "reverb", "delay", "limiter"});
 };
-static_assert(namesEnd(EffectKind::Delay));
+static_assert(namesEnd(EffectKind::Limiter));
 
 /// How a parameter's value reads.
 enum class ParameterUnit : std::uint8_t {
@@ -317,6 +320,15 @@ struct DelayParameter {
     static constexpr std::size_t kMix = 7;      ///< %, 0 (dry) to 100 (all echoes)
 };
 
+/// The limiter's parameters, by their place in its list (ADR-0348).
+struct LimiterParameter {
+    static constexpr std::size_t kGain = 0;        ///< dB, -12 to +24: into it
+    static constexpr std::size_t kCeiling = 1;     ///< dB, -24 to 0: the most that comes out
+    static constexpr std::size_t kRelease = 2;     ///< ms, 1 to 1000
+    static constexpr std::size_t kAutoRelease = 3; ///< slower after limiting long (a switch)
+    static constexpr std::size_t kTruePeak = 4;    ///< the peaks between samples held (a switch)
+};
+
 /// The parameters of `kind`, in order.
 [[nodiscard]] std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept;
 
@@ -413,7 +425,8 @@ void checkEffects(std::span<const Effect> chain);
 /// Whether `effect` changes the sound: not bypassed, and not at settings that
 /// leave it as it is (a utility at 0 dB, not inverted, not mono, 100 % wide;
 /// an equaliser with no band that changes it, at 0 dB; a saturation all dry,
-/// at 0 dB; a reverb or a delay all dry) or with changes during the song
+/// at 0 dB; a reverb or a delay all dry; never for a limiter, which holds
+/// whatever comes above its ceiling) or with changes during the song
 /// (ADR-0342).
 [[nodiscard]] bool changesSound(const Effect& effect) noexcept;
 

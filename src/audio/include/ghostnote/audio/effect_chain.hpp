@@ -100,8 +100,13 @@ public:
     /// which its output lags its input, summed over the effects that run as
     /// their values stand (a compressor's lookahead or oversampling,
     /// ADR-0343; a saturation's oversampling, to the nearest frame,
-    /// ADR-0344). Nothing makes up for it yet.
+    /// ADR-0344; a limiter's lookahead, ADR-0348). The render makes up for
+    /// the master's (ADR-0348).
     [[nodiscard]] std::int64_t latency() const noexcept;
+
+    /// Audio thread, after a block ran: whether the last effect that runs is
+    /// a limiter, so that what comes out stays under its ceiling (ADR-0348).
+    [[nodiscard]] bool limits() const noexcept;
 
     /// Any thread: the most effect `effect` took off the sound in the last
     /// block it ran, in dB, for the meters (ADR-0343): 0 for an effect that

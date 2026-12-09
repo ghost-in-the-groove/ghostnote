@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Loudness (ADR-0252), after ITU-R BS.1770-4 and EBU R 128.
+// Loudness (ADR-0252), after ITU-R BS.1770-4 and EBU R 128, and the true
+// peak (ADR-0348).
 #include <ghostnote/audio/loudness.hpp>
+
+#include "true_peak.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -10,6 +13,8 @@
 namespace ghostnote::audio {
 
 namespace {
+
+namespace f4 = detail::f4;
 
 constexpr double kAbsoluteGate = -70.0;   // LUFS
 constexpr double kRelativeGate = -10.0;   // LU below the blocks above the absolute gate
@@ -109,6 +114,43 @@ double LoudnessMeter::integrated() const {
     }
     const double relative = loudnessOf(aboveAbsolute) + kRelativeGate;
     return loudnessOf(gatedMean(std::max(relative, kAbsoluteGate)));
+}
+
+static_assert(detail::kTruePeakSpan == 12);
+
+void TruePeakMeter::add(std::span<const float> interleaved) noexcept {
+    // The history as the limiter's (detail::TruePeakHistory), in locals.
+    float* const left = left_.data();
+    float* const right = right_.data();
+    std::size_t at = at_;
+    f4::F4 most = f4::all(peak_);
+    for (std::size_t i = 0; i + 1 < interleaved.size(); i += 2) {
+        at = (at == 0 ? kSpan : at) - 1;
+        left[at] = interleaved[i];
+        left[at + kSpan] = interleaved[i];
+        right[at] = interleaved[i + 1];
+        right[at + kSpan] = interleaved[i + 1];
+        f4::F4 l = f4::all(0.0f);
+        f4::F4 r = f4::all(0.0f);
+        for (std::size_t d = 0; d < kSpan; ++d) {
+            const f4::F4 taps = f4::load(detail::kTruePeakTaps[d].data());
+            l = l + (taps * f4::all(left[at + d]));
+            r = r + (taps * f4::all(right[at + d]));
+        }
+        most = f4::larger(most, f4::larger(f4::magnitude(l), f4::magnitude(r)));
+    }
+    at_ = at;
+    peak_ = f4::largest(most);
+}
+
+float TruePeakMeter::peak() const noexcept {
+    // The last samples and the points after them come out of the
+    // interpolator once kTruePeakFrames more have gone in: silence after
+    // the end.
+    TruePeakMeter ended = *this;
+    const std::array<float, 2 * detail::kTruePeakFrames> silence{};
+    ended.add(silence);
+    return ended.peak_;
 }
 
 double peakGain(float peak, double targetDbfs) noexcept {

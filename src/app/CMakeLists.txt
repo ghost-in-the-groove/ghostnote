@@ -178,6 +178,8 @@ qt_add_qml_module(ghostnote
     src/mix_lane_item.cpp
     src/notes_lane_item.hpp
     src/notes_lane_item.cpp
+    src/recording_lane_item.hpp
+    src/recording_lane_item.cpp
     src/time_ruler.hpp
     src/time_ruler.cpp
     src/start_times.hpp

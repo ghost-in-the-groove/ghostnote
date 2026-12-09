@@ -1551,6 +1551,23 @@ Rectangle {
                                         root.lanes.show(laneRow.lane, false);
                                 }
                             }
+                            PlainLabel {
+                                anchors.left: parent.left
+                                anchors.leftMargin: 14
+                                anchors.right: parent.right
+                                anchors.rightMargin: 8
+                                anchors.top: hideButton.bottom
+                                visible: laneRow.kind === "recording"
+                                         && parent.height >= 48
+                                         && recordingLoader.item !== null
+                                         && recordingLoader.item.hasRecording
+                                         && recordingLoader.item.recordingName.length > 0
+                                text: recordingLoader.item ? recordingLoader.item.recordingName : ""
+                                elide: Text.ElideMiddle
+                                font.pixelSize: 10
+                                color: Theme.inkSoft
+                                opacity: 0.8
+                            }
                             Item {
                                 anchors.left: parent.left
                                 anchors.right: parent.right
@@ -1837,6 +1854,33 @@ Rectangle {
                                     mixContextMenu.gradual = gradual;
                                     mixContextMenu.popup(mixView, x, y);
                                 }
+                            }
+                        }
+                        Loader {
+                            id: recordingLoader
+
+                            x: Theme.laneHeader
+                            width: parent.width - x
+                            height: parent.height
+                            active: laneRow.shown && laneRow.kind === "recording"
+
+                            sourceComponent: RecordingLaneView {
+                                id: recordingView
+
+                                objectName: "recordingLane"
+                                axis: timeAxis
+                                document: root.document
+                                waveColour: Theme.accent
+                                markerColour: Theme.inkSoft
+                                pinnedMarkerColour: Theme.accentInk
+                                attackColour: Theme.warning
+                                surface: Theme.surface
+                                lineColour: Theme.line
+                                ink: Theme.ink
+                                font.pixelSize: Theme.fontCaption
+                                activeFocusOnTab: true
+                                Accessible.role: Accessible.Pane
+                                Accessible.name: laneRow.name
                             }
                         }
                         // The lower edge, dragged to make the lane taller;

@@ -821,8 +821,7 @@ std::unique_ptr<Command> tempoFromStep(const Song& song, const Step& step) {
     std::optional<double> bpm;
     if (step.word(2) != "none") {
         const int value = step.number<int>(2);
-        if (static_cast<double>(value) < Tempo::kMinBpm ||
-            static_cast<double>(value) > Tempo::kMaxBpm) {
+        if (!Tempo::inRange(value)) {
             throw StepSyntaxError(std::format("tempo-from: {} to {} beats per minute, not {}",
                                               Tempo::kMinBpm, Tempo::kMaxBpm, value));
         }
@@ -1964,7 +1963,7 @@ Entry trillStep(const Song& song, const EditSession& session, const Step& step) 
         return setTrillToNextStep(song, session.caret(), speed);
     }
     const int semitones = step.number<int>(1);
-    if (semitones == 0 || std::abs(semitones) > Trill::kMaxSemitones) {
+    if (semitones == 0 || !Trill::inRange(semitones)) {
         throw StepSyntaxError(std::format("trill: on, none or 1 to {} semitones up or down, not {}",
                                           Trill::kMaxSemitones, what));
     }
@@ -2006,7 +2005,7 @@ Entry roomStep(const Song& song, const EditSession& session, const Step& step) {
     if (step.word(1) != "none") {
         const double spaces = step.decimal(1);
         const double scaled = spaces * 4.0;
-        if (std::trunc(scaled) != scaled || scaled < Beat::kMinRoom || scaled > Beat::kMaxRoom) {
+        if (std::trunc(scaled) != scaled || !Beat::roomInRange(scaled)) {
             throw StepSyntaxError(
                 std::format("room: a multiple of 0.25 from {} to {}, or none, not {}",
                             Beat::kMinRoom / 4.0, Beat::kMaxRoom / 4.0, step.word(1)));

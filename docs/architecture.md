@@ -38,7 +38,7 @@ also decides the tests `check --changed` runs.
 
 | Module | Target | Responsibility | Milestone |
 |---|---|---|---|
-| `src/core` | `ghostnote_core` | Musical model, commands with undo/redo | 1 |
+| `src/core` | `ghostnote_core` | Musical model, commands with undo/redo; whether a song is well formed, the invariants every reader holds what it reads to (ADR-0399) | 1 |
 | `src/files` | `ghostnote_files` | A file's name as UTF-8 text and back, whatever the system's code page; a temporary name beside a file and the rename that publishes it over its target, retried while Windows refuses it (ADR-0391) | 0+ |
 | `src/io` | `ghostnote_io` | Native `.ghost` format (ADR-0006), MusicXML import and export (ADR-0007, ADR-0008), MIDI import and export (ADR-0009), with the reverb send as controller 91 (ADR-0347), Guitar Pro 3-8 import (ADR-0010), its channel reverb read as the track's send (ADR-0347), text tablature import (ADR-0209) | 1, 2 |
 | `src/notation` | `ghostnote_notation` | SMuFL font metrics (ADR-0011); layout of standard notation and tablature into a display list, staves aligned in systems, line breaking and pages, or strips of one endless page for a continuous view, SVG output (ADR-0012, ADR-0013, ADR-0014, ADR-0057), PDF output with the glyphs drawn from the font's outlines (ADR-0074); where the keyboard entry caret shows and the caret a click picks (ADR-0032) | 3 |

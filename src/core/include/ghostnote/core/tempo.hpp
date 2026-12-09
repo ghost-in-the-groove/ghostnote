@@ -20,12 +20,17 @@ public:
     static constexpr double kMinBpm = 10.0;
     static constexpr double kMaxBpm = 999.0;
 
+    /// Whether a tempo may be `bpm`: in [kMinBpm, kMaxBpm], so not a NaN.
+    [[nodiscard]] static constexpr bool inRange(double bpm) noexcept {
+        return bpm >= kMinBpm && bpm <= kMaxBpm;
+    }
+
     constexpr Tempo() noexcept = default; // quarter = 120
 
     /// Throws std::invalid_argument when bpm is outside [kMinBpm, kMaxBpm].
     constexpr explicit Tempo(double bpm, Duration beatUnit = Duration{})
         : bpm_(bpm), beatUnit_(beatUnit) {
-        if (!(bpm >= kMinBpm && bpm <= kMaxBpm)) {
+        if (!inRange(bpm)) {
             throw std::invalid_argument("Tempo: bpm out of range");
         }
     }

@@ -209,7 +209,13 @@ Four targets with different rules:
   20 ms, never glided, so the echoes keep their pitch; its lines sized with
   the chain for a whole note at the song's slowest tempo, up to 4 s. The
   parts the time-based effects share (glides, flushing, the cuts, note
-  values) are in `src/effect_parts.hpp`. A chain sleeps and wakes on the frame, inside a
+  values) are in `src/effect_parts.hpp`, with a logarithm and a power of two several times as
+  fast as the library's. The transient shaper (ADR-0349, `src/transient_shaper.cpp`): two
+  followers of a sound's power, the second chasing the first, whose ratio in dB past a dead zone
+  sets the gain of the attack (it is above) or the sustain (below), the same at any level, with no
+  lookahead and so no latency; its sides linked or not, a mix, an output gain and a soft limit;
+  it runs all the time when any of its values moves during the song, and its tail is four times
+  its slow follower's. A chain sleeps and wakes on the frame, inside a
   block as across blocks, so its output does not depend on how the frames
   are split, and an effect that `followsTempo()` is handed the seconds per
   whole note of the song's tempo map (`Sequence::tempi()`, `perWholeAt()`)

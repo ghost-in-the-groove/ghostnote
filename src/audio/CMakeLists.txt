@@ -33,6 +33,7 @@ add_library(ghostnote_audio STATIC
   src/track_engine.cpp
   src/synth.cpp
   src/tone_generator.cpp
+  src/transient_shaper.cpp
   src/tuner.cpp
   src/wav_reader.cpp
   src/flac_reader.cpp

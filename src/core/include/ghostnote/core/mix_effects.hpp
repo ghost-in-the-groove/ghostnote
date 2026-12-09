@@ -33,13 +33,16 @@ enum class EffectKind : std::uint8_t {
     /// A delay: echoes in ms or in note values of the tempo map, on the delay
     /// bus (ADR-0346).
     Delay,
+    /// A transient shaper: the attack and the sustain of each sound raised or
+    /// lowered, whatever its level (ADR-0349).
+    TransientShaper,
 };
 template <>
 struct EnumNames<EffectKind> {
     static constexpr auto kNames = std::to_array<std::string_view>(
-        {"utility", "eq", "compressor", "saturation", "reverb", "delay"});
+        {"utility", "eq", "compressor", "saturation", "reverb", "delay", "transient-shaper"});
 };
-static_assert(namesEnd(EffectKind::Delay));
+static_assert(namesEnd(EffectKind::TransientShaper));
 
 /// How a parameter's value reads.
 enum class ParameterUnit : std::uint8_t {
@@ -317,6 +320,17 @@ struct DelayParameter {
     static constexpr std::size_t kMix = 7;      ///< %, 0 (dry) to 100 (all echoes)
 };
 
+/// The transient shaper's parameters, by their place in its list (ADR-0349).
+struct TransientShaperParameter {
+    static constexpr std::size_t kAttack = 0;  ///< dB, -24 to 24: what a sound's start gets
+    static constexpr std::size_t kSustain = 1; ///< dB, -24 to 24: what its tail gets
+    static constexpr std::size_t kSpeed = 2;   ///< %, 25 to 400: how fast it listens
+    static constexpr std::size_t kLink = 3;    ///< %, 0 to 100: how much the sides listen as one
+    static constexpr std::size_t kClip = 4;    ///< a switch: soft-limits what comes out
+    static constexpr std::size_t kOutput = 5;  ///< dB, -24 to 24
+    static constexpr std::size_t kMix = 6;     ///< %, 0 (dry) to 100 (all shaped)
+};
+
 /// The parameters of `kind`, in order.
 [[nodiscard]] std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept;
 
@@ -413,7 +427,8 @@ void checkEffects(std::span<const Effect> chain);
 /// Whether `effect` changes the sound: not bypassed, and not at settings that
 /// leave it as it is (a utility at 0 dB, not inverted, not mono, 100 % wide;
 /// an equaliser with no band that changes it, at 0 dB; a saturation all dry,
-/// at 0 dB; a reverb or a delay all dry) or with changes during the song
+/// at 0 dB; a reverb or a delay all dry; a transient shaper that moves
+/// nothing, at 0 dB, not clipping) or with changes during the song
 /// (ADR-0342).
 [[nodiscard]] bool changesSound(const Effect& effect) noexcept;
 

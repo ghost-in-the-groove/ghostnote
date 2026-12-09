@@ -116,6 +116,13 @@ writes songs.
   follow the song's tempo, feedback with a low and a high cut in the
   repeats, stereo or ping-pong, width and mix. A tempo change or a new time
   moves the echoes without a click, and they keep their pitch.
+- A transient shaper, so far from `ghostnote-cli` and in saved songs, for any
+  track: the attack and the sustain of each sound raised or lowered by up to
+  24 dB, from how fast its level rises and falls, so that it does the same
+  at any level and needs no threshold. Its speed, how much its sides listen
+  as one, an output gain, a mix and a soft limit at the output are set, and
+  all of them can change during the song. It adds no latency, and a steady
+  sound keeps its level.
 - MIDI's reverb send (controller 91) is each track's reverb send, read and
   written, and a song read with sends gets a reverb on the reverb bus. Guitar
   Pro 3 to 5's channel reverb is read the same way. What the song cannot hold

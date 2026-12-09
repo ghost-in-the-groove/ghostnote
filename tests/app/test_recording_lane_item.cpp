@@ -510,3 +510,132 @@ TEST_CASE("RecordingLaneView: drag preview, attack snap, Shift bypass, Escape, p
     CHECK(drags.back().recordingSeconds == Approx(2.60));
     CHECK(drags.back().snapped);
 }
+
+TEST_CASE("RecordingLaneView: right-click contextMenuRequested across empty, unpinned, and pinned",
+          "[app][recording_lane_view]") {
+    struct ContextEvent {
+        double x = 0.0;
+        double y = 0.0;
+        bool hasRecording = false;
+        int measure = -1;
+        bool pinned = false;
+        double recordingSeconds = 0.0;
+    };
+
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    doc.setMeasureCount(4); // 4 measures at 120 BPM (2.0s each)
+    REQUIRE(loaded.laidOut());
+
+    QQuickWindow window;
+    window.resize(900, 120);
+
+    TimeAxis axis;
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    QObject::connect(&doc, &ScoreDocument::sequenceChanged, &axis,
+                     [&] { axis.setSequence(doc.sequence(), doc.sequenceSong()); });
+    axis.setWidth(900.0);
+    axis.scrollTo(0.0);
+    axis.zoomAround(100.0 / axis.pixelsPerSecond(), 0.0);
+    REQUIRE(axis.pixelsPerSecond() == Approx(100.0));
+
+    RecordingLaneView view(window.contentItem());
+    view.setSize(QSizeF(900.0, 96.0));
+    view.setAxis(&axis);
+    view.setDocument(&doc);
+
+    std::vector<ContextEvent> events;
+    QObject::connect(
+        &view, &RecordingLaneView::contextMenuRequested,
+        [&](double x, double y, bool hasRecording, int measure, bool pinned, double recSec) {
+            events.push_back(ContextEvent{
+                .x = x,
+                .y = y,
+                .hasRecording = hasRecording,
+                .measure = measure,
+                .pinned = pinned,
+                .recordingSeconds = recSec,
+            });
+        });
+
+    // 1. Empty recording: emits hasRecording=false, measure=-1, pinned=false, recordingSeconds=0.
+    REQUIRE(sendMousePress(view, QPointF(150.0, 40.0), Qt::RightButton));
+    CHECK_FALSE(view.hasFocus());
+    REQUIRE(events.size() == 1);
+    CHECK(events.back().x == Approx(150.0));
+    CHECK(events.back().y == Approx(40.0));
+    CHECK_FALSE(events.back().hasRecording);
+    CHECK(events.back().measure == -1);
+    CHECK_FALSE(events.back().pinned);
+    CHECK(events.back().recordingSeconds == Approx(0.0));
+
+    // Populate recording with anchors m0=0.0s, m2=4.8s -> 1.2x stretch (m1 inferred at 2.40s,
+    // x=200).
+    auto peaks = makePeaks(800);
+    peaks->buckets[260] = PeakPair{.low = -127, .high = 127};
+    view.setRecordingData(peaks,
+                          {RecordingSyncPoint{.measure = 0, .recordingSeconds = 0.0},
+                           RecordingSyncPoint{.measure = 2, .recordingSeconds = 4.8}},
+                          {2.60}, QStringLiteral("take.wav"));
+
+    QImage frame(900, 96, QImage::Format_ARGB32_Premultiplied);
+    frame.fill(Qt::white);
+    {
+        QPainter painter(&frame);
+        view.paint(&painter);
+    }
+
+    // 2. Unpinned measure space: right-click at x=250 (2.5s written in m1 -> 2.5 * 1.2 = 3.0s).
+    events.clear();
+    REQUIRE(sendMousePress(view, QPointF(250.0, 52.0), Qt::RightButton));
+    CHECK(view.hasFocus());
+    REQUIRE(events.size() == 1);
+    CHECK(events.back().x == Approx(250.0));
+    CHECK(events.back().y == Approx(52.0));
+    CHECK(events.back().hasRecording);
+    CHECK(events.back().measure == 1);
+    CHECK_FALSE(events.back().pinned);
+    CHECK(events.back().recordingSeconds == Approx(3.0));
+
+    // 3. Inferred marker hit at x=200 -> measure=1, pinned=false, recordingSeconds=2.40.
+    events.clear();
+    REQUIRE(sendMousePress(view, QPointF(202.0, 18.0), Qt::RightButton));
+    REQUIRE(events.size() == 1);
+    CHECK(events.back().x == Approx(202.0));
+    CHECK(events.back().y == Approx(18.0));
+    CHECK(events.back().hasRecording);
+    CHECK(events.back().measure == 1);
+    CHECK_FALSE(events.back().pinned);
+    CHECK(events.back().recordingSeconds == Approx(2.40));
+
+    // 4. Pinned marker hit at x=400 (m2=4.80s) -> measure=2, pinned=true, recordingSeconds=4.80.
+    events.clear();
+    REQUIRE(sendMousePress(view, QPointF(398.0, 16.0), Qt::RightButton));
+    REQUIRE(events.size() == 1);
+    CHECK(events.back().x == Approx(398.0));
+    CHECK(events.back().y == Approx(16.0));
+    CHECK(events.back().hasRecording);
+    CHECK(events.back().measure == 2);
+    CHECK(events.back().pinned);
+    CHECK(events.back().recordingSeconds == Approx(4.80));
+
+    // 5. Speed Trainer active (50% speed) + active drag cancellation on right-click.
+    doc.setSpeed(50);
+    REQUIRE(loaded.laidOut());
+    {
+        QPainter painter(&frame);
+        view.paint(&painter);
+    }
+    REQUIRE(sendMousePress(view, QPointF(200.0, 20.0), Qt::LeftButton));
+    CHECK(view.dragging());
+    events.clear();
+    REQUIRE(sendMousePress(view, QPointF(450.0, 30.0), Qt::RightButton));
+    CHECK_FALSE(view.dragging());
+    REQUIRE(events.size() == 1);
+    CHECK(events.back().hasRecording);
+    CHECK(events.back().measure == 2);
+    CHECK(events.back().pinned);
+    // At x=450 px (4.5s written -> 0.5s into m2 where m2..m4 has baseRate 1.0), rec = 4.8 + 0.5
+    // = 5.3s.
+    CHECK(events.back().recordingSeconds == Approx(5.30));
+}

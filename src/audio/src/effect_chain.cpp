@@ -317,10 +317,10 @@ private:
         LowsState s = lowsState_;
         Glide g = g_;
         Glide amount = amount_;
-        Cut tuning = Cut::at(g.now);
+        Cut tuning = Cut::at(static_cast<double>(g.now));
         for (std::size_t i = 0; i < left.size(); ++i) {
             if (g.gliding()) {
-                tuning = Cut::at(g.next());
+                tuning = Cut::at(static_cast<double>(g.next()));
             }
             const float a = amount.next();
             const float mid = 0.5f * (left[i] + right[i]);

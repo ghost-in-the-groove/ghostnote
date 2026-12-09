@@ -191,16 +191,16 @@ private:
         const Timing timing = timing_;
         const bool compresses = compresses_;
         const bool joined = joined_;
-        Cut lowCut = Cut::at(lowTan.now);
-        Cut highCut = Cut::at(highTan.now);
+        Cut lowCut = Cut::at(static_cast<double>(lowTan.now));
+        Cut highCut = Cut::at(static_cast<double>(highTan.now));
         std::array<double, kBands> deepest{};
 
         for (std::size_t i = 0; i < left.size(); ++i) {
             if (lowTan.gliding()) {
-                lowCut = Cut::at(lowTan.next());
+                lowCut = Cut::at(static_cast<double>(lowTan.next()));
             }
             if (highTan.gliding()) {
-                highCut = Cut::at(highTan.next());
+                highCut = Cut::at(static_cast<double>(highTan.next()));
             }
             depth.advance();
             mix.advance();

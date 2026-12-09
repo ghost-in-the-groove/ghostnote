@@ -53,6 +53,7 @@ ghostnote_add_unit_tests(audio
           audio/test_oversampler.cpp
           audio/test_saturation_core.cpp audio/test_saturation.cpp audio/test_transient_shaper.cpp
           audio/test_utility.cpp audio/test_meters.cpp audio/test_effect_conformance.cpp
+          audio/test_multiband.cpp
   LIBRARIES ghostnote::audio ghostnote::audio_fluid ghostnote::audio_sndfile)
 # The track engine is tested through its own interface (track_engine.hpp).
 target_include_directories(ghostnote_audio_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/audio/src"

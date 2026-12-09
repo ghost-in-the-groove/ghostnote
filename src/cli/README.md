@@ -121,11 +121,12 @@ loudest momentary (400 ms) and short-term (3 s) loudness, the sample peak and
 the true peak, the stereo correlation of the last 400 ms, how many frames it
 measured and how many it missed, read too late for the ring (about 170 ms:
 `--every 1` misses most of each second, on purpose), and the most each effect
-of the point's chain took off. `--spectrum` adds the mean spectrum in third
+of the point's chain took off, band by band for multiband dynamics
+(ADR-0389). `--spectrum` adds the mean spectrum in third
 octaves, `--timeline` every read's readings. With `--json`: `{"file", "from",
 "length", "rate", "every", "reads", "meters": [{"at", "integrated",
 "momentaryMax", "shortTermMax", "peak", "truePeak", "correlation", "frames",
-"missed", "gainReduction": [dB...], "spectrum": [{"hz", "db"}]}],
+"missed", "gainReduction": [dB...], "bandReduction": [[dB...]...], "spectrum": [{"hz", "db"}]}],
 "timeline": [{"seconds", "meters": [{"at", "momentary", "shortTerm",
 "integrated", "peak", "truePeak", "correlation"}]}]}`, a level null where
 there is nothing to measure. The master's integrated loudness is the one

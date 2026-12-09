@@ -38,18 +38,6 @@ constexpr std::array<char, 8> kPeaksMagic{'G', 'N', 'P', 'K', '0', '0', '0', '1'
 constexpr std::uint32_t kPeaksVersion = 1;
 constexpr std::size_t kPeaksHeaderBytes = 68;
 
-struct SlotPinGuard {
-    std::atomic<std::size_t>& slotRef;
-    std::size_t resetValue;
-
-    SlotPinGuard(std::atomic<std::size_t>& ref, std::size_t reset) noexcept
-        : slotRef(ref), resetValue(reset) {}
-    ~SlotPinGuard() { slotRef.store(resetValue, std::memory_order_seq_cst); }
-
-    SlotPinGuard(const SlotPinGuard&) = delete;
-    SlotPinGuard& operator=(const SlotPinGuard&) = delete;
-};
-
 void downmixStereoFrame(std::span<const float> frameSamples, float& outLeft,
                         float& outRight) noexcept {
     const std::size_t ch = frameSamples.size();
@@ -252,7 +240,8 @@ RecordingStream::RecordingStream(std::unique_ptr<RecordingReader> reader, std::s
       mask_(capacity_ - 1), chunkFrames_(std::min<std::size_t>(4096, capacity_ / 2)),
       prefillFrames_(
           std::min<std::size_t>(capacity_ / 2, std::max<std::size_t>(chunkFrames_ * 4, 8192))) {
-    for (Slot& slot : slots_) {
+    for (std::size_t index = 0; index < Slots::kSlotCount; ++index) {
+        Slot& slot = slots_.slot(index);
         slot.left.assign(capacity_, 0.0f);
         slot.right.assign(capacity_, 0.0f);
     }
@@ -261,8 +250,8 @@ RecordingStream::RecordingStream(std::unique_ptr<RecordingReader> reader, std::s
         recordError("null recording reader");
         requestedGen_.store(1, std::memory_order_relaxed);
         publishedEmptyEofGen_.store(1, std::memory_order_relaxed);
-        slots_[0].eof.store(true, std::memory_order_relaxed);
-        published_.store(std::uint64_t{1} << 2U, std::memory_order_release);
+        slots_.slot(0).eof.store(true, std::memory_order_relaxed);
+        slots_.publish(0, 1);
         return;
     }
 
@@ -270,8 +259,8 @@ RecordingStream::RecordingStream(std::unique_ptr<RecordingReader> reader, std::s
         recordError(valid.error());
         requestedGen_.store(1, std::memory_order_relaxed);
         publishedEmptyEofGen_.store(1, std::memory_order_relaxed);
-        slots_[0].eof.store(true, std::memory_order_relaxed);
-        published_.store(std::uint64_t{1} << 2U, std::memory_order_release);
+        slots_.slot(0).eof.store(true, std::memory_order_relaxed);
+        slots_.publish(0, 1);
         return;
     }
 
@@ -308,27 +297,6 @@ void RecordingStream::seek(std::uint64_t frame) noexcept {
     wakeCv_.notify_one();
 }
 
-std::optional<RecordingStream::AcquiredSlot> RecordingStream::acquireAudioSlot() const noexcept {
-    std::uint64_t pub = published_.load(std::memory_order_acquire);
-    for (int attempt = 0; attempt < 4; ++attempt) {
-        const std::uint64_t gen = pub >> 2U;
-        if (gen == 0) {
-            return std::nullopt;
-        }
-        const auto idx = static_cast<std::size_t>(pub & 3U);
-        if (idx >= kSlotCount) {
-            return std::nullopt;
-        }
-        audioSlot_.store(idx, std::memory_order_seq_cst);
-        const std::uint64_t confirmed = published_.load(std::memory_order_seq_cst);
-        if (confirmed == pub) {
-            return AcquiredSlot{.generation = gen, .index = idx};
-        }
-        pub = confirmed;
-    }
-    return std::nullopt;
-}
-
 std::size_t RecordingStream::readStereo(std::span<float> left, std::span<float> right) noexcept {
     const std::size_t requestedFrames = std::min(left.size(), right.size());
     const auto zeroUnfilled = [&](std::size_t from) noexcept {
@@ -340,14 +308,13 @@ std::size_t RecordingStream::readStereo(std::span<float> left, std::span<float> 
         }
     };
 
-    SlotPinGuard pin(audioSlot_, kNoSlot);
-    const std::optional<AcquiredSlot> acquired = acquireAudioSlot();
-    if (!acquired) {
+    const Slots::Pin pin = slots_.pin();
+    if (!pin) {
         zeroUnfilled(0);
         return 0;
     }
 
-    Slot& slot = slots_[acquired->index];
+    Slot& slot = *pin;
     // Load eof before writePos so any observed EOF sees the final writePos.
     const bool eof = slot.eof.load(std::memory_order_acquire);
     const std::size_t writePos = slot.writePos.load(std::memory_order_acquire);
@@ -371,11 +338,11 @@ std::size_t RecordingStream::readStereo(std::span<float> left, std::span<float> 
 
     const std::size_t newReadPos = readPos + taken;
     const std::uint64_t latestReq = requestedGen_.load(std::memory_order_acquire);
-    if (latestReq == acquired->generation) {
+    if (latestReq == pin.generation()) {
         audioFrame_.store(slot.startFrame + newReadPos, std::memory_order_relaxed);
-        audioFrameGen_.store(acquired->generation, std::memory_order_release);
+        audioFrameGen_.store(pin.generation(), std::memory_order_release);
         if (eof && newReadPos >= writePos) {
-            audioEofGen_.store(acquired->generation, std::memory_order_release);
+            audioEofGen_.store(pin.generation(), std::memory_order_release);
         } else if (taken < requestedFrames && !eof) {
             underruns_.fetch_add(1, std::memory_order_relaxed);
         }
@@ -385,7 +352,7 @@ std::size_t RecordingStream::readStereo(std::span<float> left, std::span<float> 
 
 std::uint64_t RecordingStream::framePosition() const noexcept {
     const std::uint64_t req = requestedGen_.load(std::memory_order_acquire);
-    const std::uint64_t pub = published_.load(std::memory_order_acquire) >> 2U;
+    const std::uint64_t pub = slots_.generation();
     const std::uint64_t aGen = audioFrameGen_.load(std::memory_order_acquire);
     if (req == pub && aGen == pub) {
         return audioFrame_.load(std::memory_order_acquire);
@@ -395,7 +362,7 @@ std::uint64_t RecordingStream::framePosition() const noexcept {
 
 bool RecordingStream::endOfStream() const noexcept {
     const std::uint64_t req = requestedGen_.load(std::memory_order_acquire);
-    const std::uint64_t pub = published_.load(std::memory_order_acquire) >> 2U;
+    const std::uint64_t pub = slots_.generation();
     if (pub == 0 || req != pub) {
         return false;
     }
@@ -405,19 +372,17 @@ bool RecordingStream::endOfStream() const noexcept {
 
 bool RecordingStream::ready() const noexcept {
     const std::uint64_t req = requestedGen_.load(std::memory_order_acquire);
-    const std::uint64_t pub = published_.load(std::memory_order_acquire) >> 2U;
+    const std::uint64_t pub = slots_.generation();
     return pub != 0 && pub == req;
 }
 
 std::size_t RecordingStream::available() const noexcept {
-    SlotPinGuard pin(audioSlot_, kNoSlot);
-    const std::optional<AcquiredSlot> acquired = acquireAudioSlot();
-    if (!acquired) {
+    const Slots::ConstPin pin = slots_.pin();
+    if (!pin) {
         return 0;
     }
-    const Slot& slot = slots_[acquired->index];
-    const std::size_t writePos = slot.writePos.load(std::memory_order_acquire);
-    const std::size_t readPos = slot.readPos.load(std::memory_order_relaxed);
+    const std::size_t writePos = pin->writePos.load(std::memory_order_acquire);
+    const std::size_t readPos = pin->readPos.load(std::memory_order_relaxed);
     return writePos >= readPos ? writePos - readPos : 0;
 }
 
@@ -437,20 +402,9 @@ void RecordingStream::recordError(std::string message) {
     hasError_.store(true, std::memory_order_release);
 }
 
-std::size_t RecordingStream::pickFreeSlot(std::size_t activeSlot) const noexcept {
-    const std::size_t pinned = audioSlot_.load(std::memory_order_seq_cst);
-    for (std::size_t idx = 0; idx < kSlotCount; ++idx) {
-        if (idx != activeSlot && idx != pinned) {
-            return idx;
-        }
-    }
-    return 0;
-}
-
 void RecordingStream::workerLoop() noexcept {
     std::uint64_t activeGen = 0;
     std::size_t activeSlot = 0;
-    bool slotHasPublished = false;
     bool slotEof = false;
     std::size_t writePos = 0;
 
@@ -483,8 +437,8 @@ void RecordingStream::workerLoop() noexcept {
             if (requestedGen_.load(std::memory_order_acquire) != reqGen) {
                 continue;
             }
-            const std::size_t nextSlot = pickFreeSlot(slotHasPublished ? activeSlot : kNoSlot);
-            Slot& slot = slots_[nextSlot];
+            const std::size_t nextSlot = slots_.freeSlot();
+            Slot& slot = slots_.slot(nextSlot);
             slot.writePos.store(0, std::memory_order_relaxed);
             slot.readPos.store(0, std::memory_order_relaxed);
             slot.eof.store(false, std::memory_order_relaxed);
@@ -527,13 +481,11 @@ void RecordingStream::workerLoop() noexcept {
             }
             activeGen = reqGen;
             activeSlot = nextSlot;
-            slotHasPublished = true;
-            published_.store((reqGen << 2U) | static_cast<std::uint64_t>(nextSlot),
-                             std::memory_order_seq_cst);
+            slots_.publish(nextSlot, reqGen);
             continue;
         }
 
-        Slot& slot = slots_[activeSlot];
+        Slot& slot = slots_.slot(activeSlot);
         const std::size_t readPos = slot.readPos.load(std::memory_order_acquire);
         const std::size_t buffered = writePos >= readPos ? writePos - readPos : 0;
         const std::size_t free = capacity_ - buffered;

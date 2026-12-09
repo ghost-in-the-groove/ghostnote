@@ -4,6 +4,7 @@
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/signature.hpp>
+#include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/transpose.hpp>
 #include <ghostnote/core/tuning.hpp>
 
@@ -573,76 +574,21 @@ struct ChainNote {
     bool otherNotes = false;
 };
 
-bool matchesNoteIdentity(const Note& cand, int midi, StringChoice string) {
-    if (cand.pitch.midiNumber() != midi) {
-        return false;
-    }
-    if (string.present) {
-        return cand.position && cand.position->string == string.value;
-    }
-    return !cand.position;
-}
-
+// The note at `ref` and the notes tied on to it (ADR-0394), in the order
+// played, with their beats' lengths; empty when there is no note at `ref`.
 std::vector<ChainNote> collectForwardChain(const Song& song, const RollNoteRef& ref) {
     const Staff& staff = song.track(ref.track).staff(ref.staff);
-    const Voice& startVoice = staff.measure(ref.measure).voices[ref.voice];
-    if (ref.beat >= startVoice.beats.size() ||
-        ref.note >= startVoice.beats[ref.beat].notes.size()) {
-        return {};
-    }
-    const Beat& headBeat = startVoice.beats[ref.beat];
-    const Note& headNote = headBeat.notes[ref.note];
-    const int midi = headNote.pitch.midiNumber();
-    StringChoice string;
-    if (headNote.position) {
-        string = {.present = true, .value = headNote.position->string};
-    }
-
+    const TieChains chains(song, staff, ref.voice);
     std::vector<ChainNote> chain;
-    chain.push_back(ChainNote{.measure = ref.measure,
-                              .beat = ref.beat,
-                              .note = ref.note,
-                              .duration = headBeat.duration,
-                              .length = headBeat.duration.length(),
-                              .otherNotes = headBeat.notes.size() > 1});
-
-    std::size_t m = ref.measure;
-    std::size_t b = ref.beat;
-    for (;;) {
-        const Voice& v = staff.measure(m).voices[ref.voice];
-        if (b + 1 < v.beats.size()) {
-            ++b;
-        } else {
-            if (m + 1 >= staff.measureCount()) {
-                break;
-            }
-            if (v.isEmpty() || v.length() != song.measureHeader(m).timeSignature.measureLength()) {
-                break;
-            }
-            ++m;
-            b = 0;
-            if (staff.measure(m).voices[ref.voice].beats.empty()) {
-                break;
-            }
-        }
-        const Beat& nextBeat = staff.measure(m).voices[ref.voice].beats[b];
-        std::optional<std::size_t> matchedNote;
-        for (std::size_t ni = 0; ni < nextBeat.notes.size(); ++ni) {
-            const Note& cand = nextBeat.notes[ni];
-            if (cand.effects.tiedFromPrevious && matchesNoteIdentity(cand, midi, string)) {
-                matchedNote = ni;
-                break;
-            }
-        }
-        if (!matchedNote) {
-            break;
-        }
-        chain.push_back(ChainNote{.measure = m,
-                                  .beat = b,
-                                  .note = *matchedNote,
-                                  .duration = nextBeat.duration,
-                                  .length = nextBeat.duration.length(),
-                                  .otherNotes = nextBeat.notes.size() > 1});
+    for (const TiePlace& at :
+         chains.from({.measure = ref.measure, .beat = ref.beat, .note = ref.note})) {
+        const Beat& beat = staff.measure(at.measure).voices[ref.voice].beats[at.beat];
+        chain.push_back(ChainNote{.measure = at.measure,
+                                  .beat = at.beat,
+                                  .note = at.note,
+                                  .duration = beat.duration,
+                                  .length = beat.duration.length(),
+                                  .otherNotes = beat.notes.size() > 1});
     }
     return chain;
 }
@@ -1646,12 +1592,7 @@ Entry resizeImpl(const Song& song, const RollNoteRef& ref, DurationHint newDurat
     return makeResultEntry(ws, baseCaret, "Resize note");
 }
 
-// ---- Tied beats for shiftNoteString (both backward and forward) -------------
-
-struct BeatRef {
-    std::size_t measure = 0;
-    std::size_t beat = 0;
-};
+// ---- The tie chain shiftNoteString moves ------------------------------------
 
 const Note* noteOnString(const Beat& beat, int string) {
     const auto found = std::ranges::find_if(beat.notes, [string](const Note& note) {
@@ -1660,60 +1601,19 @@ const Note* noteOnString(const Beat& beat, int string) {
     return found == beat.notes.end() ? nullptr : &*found;
 }
 
-std::vector<BeatRef> tiedBeatsForString(const Staff& staff, std::size_t voice, BeatRef from,
-                                        int string) {
-    const auto beats = [&staff, voice](std::size_t m) -> const std::vector<Beat>& {
-        return staff.measure(m).voices[voice].beats;
-    };
-    const auto noteAt = [&](BeatRef at) {
-        return noteOnString(beats(at.measure)[at.beat], string);
-    };
-    const Note* origin = noteAt(from);
-    if (origin == nullptr) {
+// The tie chain (ADR-0394) of the note on the caret's string, in the order
+// played; empty when there is no note there.
+std::vector<TiePlace> tieChainOnString(const Song& song, const Caret& caret) {
+    const Staff& staff = song.track(caret.track).staff(caret.staff);
+    const Beat& beat = staff.measure(caret.measure).voices[caret.voice].beats[caret.beat];
+    const Note* note = noteOnString(beat, caret.string);
+    if (note == nullptr) {
         return {};
     }
-    const int midi = origin->pitch.midiNumber();
-    const auto joins = [midi](const Note* note) {
-        return note != nullptr && note->pitch.midiNumber() == midi;
-    };
-
-    std::vector<BeatRef> out;
-    for (BeatRef at = from;;) {
-        const Note* cur = noteAt(at);
-        if (cur == nullptr || !cur->effects.tiedFromPrevious) {
-            break;
-        }
-        if (at.beat > 0) {
-            --at.beat;
-        } else if (at.measure > 0 && !beats(at.measure - 1).empty()) {
-            --at.measure;
-            at.beat = beats(at.measure).size() - 1;
-        } else {
-            break;
-        }
-        if (!joins(noteAt(at))) {
-            break;
-        }
-        out.push_back(at);
-    }
-    std::ranges::reverse(out);
-    out.push_back(from);
-    for (BeatRef at = from;;) {
-        if (at.beat + 1 < beats(at.measure).size()) {
-            ++at.beat;
-        } else if (at.measure + 1 < staff.measureCount() && !beats(at.measure + 1).empty()) {
-            ++at.measure;
-            at.beat = 0;
-        } else {
-            break;
-        }
-        const Note* next = noteAt(at);
-        if (!joins(next) || !next->effects.tiedFromPrevious) {
-            break;
-        }
-        out.push_back(at);
-    }
-    return out;
+    const TieChains chains(song, staff, caret.voice);
+    return chains.from(chains.head({.measure = caret.measure,
+                                    .beat = caret.beat,
+                                    .note = static_cast<std::size_t>(note - beat.notes.data())}));
 }
 
 } // namespace
@@ -1893,13 +1793,12 @@ Entry shiftNoteString(const Song& song, const Caret& at, int deltaString) {
         return refuseEntry(caret, Refusal::NothingAtCaret);
     }
 
-    const std::vector<BeatRef> beats =
-        tiedBeatsForString(staff, caret.voice, BeatRef{caret.measure, caret.beat}, caret.string);
+    const std::vector<TiePlace> beats = tieChainOnString(song, caret);
     if (beats.empty()) {
         return refuseEntry(caret, Refusal::NothingAtCaret);
     }
     const Tuning* baseTuning = staff.tuningAt(caret.measure);
-    if (baseTuning == nullptr || std::ranges::any_of(beats, [&](const BeatRef& b) {
+    if (baseTuning == nullptr || std::ranges::any_of(beats, [&](const TiePlace& b) {
             const Tuning* tuning = staff.tuningAt(b.measure);
             return tuning == nullptr || *tuning != *baseTuning;
         })) {
@@ -1913,7 +1812,7 @@ Entry shiftNoteString(const Song& song, const Caret& at, int deltaString) {
     int targetFret = 0;
     for (int s = caret.string + step; s >= 1 && s <= baseTuning->stringCount(); s += step) {
         const int f = midi - baseTuning->openString(s).midiNumber() - staff.capo();
-        const bool free = std::ranges::none_of(beats, [&](const BeatRef& b) {
+        const bool free = std::ranges::none_of(beats, [&](const TiePlace& b) {
             return noteOnString(staff.measure(b.measure).voices[caret.voice].beats[b.beat], s) !=
                    nullptr;
         });
@@ -1944,15 +1843,12 @@ Entry shiftNoteString(const Song& song, const Caret& at, int deltaString) {
     const FretPosition newPos{.string = static_cast<std::int8_t>(targetString),
                               .fret = static_cast<std::int8_t>(targetFret)};
     MeasureWorkspace ws(song, caret.track, caret.staff);
-    for (const BeatRef& b : beats) {
+    for (const TiePlace& b : beats) {
         Beat& beat = ws.edit(b.measure).voices[caret.voice].beats[b.beat];
-        for (Note& moved : beat.notes) {
-            if (moved.position && moved.position->string == caret.string) {
-                moved.position = newPos;
-                if (moved.effects.harmonic.kind == HarmonicKind::Natural) {
-                    moved.effects.harmonic.fretTenths = harmonic.fretTenths;
-                }
-            }
+        Note& moved = beat.notes[b.note];
+        moved.position = newPos;
+        if (moved.effects.harmonic.kind == HarmonicKind::Natural) {
+            moved.effects.harmonic.fretTenths = harmonic.fretTenths;
         }
         std::ranges::stable_sort(beat.notes, [](const Note& a, const Note& bNote) {
             const int sa = a.position ? a.position->string : Tuning::kMaxStrings + 1;
@@ -1968,57 +1864,15 @@ Entry shiftNoteString(const Song& song, const Caret& at, int deltaString) {
 
 namespace {
 
+// The head of the tie chain the note at `ref` is in (ADR-0394): the note
+// struck, whose effects the chain plays with.
 RollNoteRef findRollChainHead(const Song& song, const RollNoteRef& ref) {
-    const Staff& staff = song.track(ref.track).staff(ref.staff);
-    const Voice& startVoice = staff.measure(ref.measure).voices[ref.voice];
-    const Note& targetNote = startVoice.beats[ref.beat].notes[ref.note];
-    const int midi = targetNote.pitch.midiNumber();
-    StringChoice string;
-    if (targetNote.position) {
-        string = {.present = true, .value = targetNote.position->string};
-    }
-
-    // Walk backward if `ref` points into a tied continuation so the whole tied
-    // chain (including the attack that controls playback) updates consistently.
+    const TiePlace head = TieChains(song, song.track(ref.track).staff(ref.staff), ref.voice)
+                              .head({.measure = ref.measure, .beat = ref.beat, .note = ref.note});
     RollNoteRef headRef = ref;
-    for (;;) {
-        const Note& cur = staff.measure(headRef.measure)
-                              .voices[ref.voice]
-                              .beats[headRef.beat]
-                              .notes[headRef.note];
-        if (!cur.effects.tiedFromPrevious) {
-            break;
-        }
-        std::size_t pm = headRef.measure;
-        std::size_t pb = 0;
-        if (headRef.beat > 0) {
-            pb = headRef.beat - 1;
-        } else if (pm > 0) {
-            const Voice& prevVoice = staff.measure(pm - 1).voices[ref.voice];
-            if (prevVoice.isEmpty() ||
-                prevVoice.length() != song.measureHeader(pm - 1).timeSignature.measureLength()) {
-                break;
-            }
-            --pm;
-            pb = prevVoice.beats.size() - 1;
-        } else {
-            break;
-        }
-        const Beat& prevBeat = staff.measure(pm).voices[ref.voice].beats[pb];
-        std::optional<std::size_t> matched;
-        for (std::size_t ni = 0; ni < prevBeat.notes.size(); ++ni) {
-            if (matchesNoteIdentity(prevBeat.notes[ni], midi, string)) {
-                matched = ni;
-                break;
-            }
-        }
-        if (!matched) {
-            break;
-        }
-        headRef.measure = pm;
-        headRef.beat = pb;
-        headRef.note = *matched;
-    }
+    headRef.measure = head.measure;
+    headRef.beat = head.beat;
+    headRef.note = head.note;
     return headRef;
 }
 

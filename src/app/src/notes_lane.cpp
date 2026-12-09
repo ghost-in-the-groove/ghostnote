@@ -11,6 +11,7 @@
 #include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/pitch.hpp>
 #include <ghostnote/core/pitch_line.hpp>
+#include <ghostnote/core/tie_chain.hpp>
 
 #include <QCoreApplication>
 
@@ -144,9 +145,7 @@ WrittenNoteContext resolveWrittenNote(const core::Song& song,
 std::optional<double> computeTiedWrittenEndSeconds(const audio::Sequence& sequence,
                                                    const core::Song& song, const core::Staff& staff,
                                                    const audio::PlayedNote& played,
-                                                   const core::Voice& startVoice,
-                                                   const core::Beat& startBeat,
-                                                   const core::Note& startNote) {
+                                                   const core::Voice& startVoice) {
     const std::span<const audio::PlayedMeasure> measures = sequence.measures();
     if (played.pass >= measures.size()) {
         return std::nullopt;
@@ -155,76 +154,15 @@ std::optional<double> computeTiedWrittenEndSeconds(const audio::Sequence& sequen
     if (startPlayedMeasure >= song.measureCount()) {
         return std::nullopt;
     }
-
-    core::Fraction curBeatEnd = startVoice.startOf(played.beat) + startBeat.duration.length();
-    std::size_t curWrittenMeasure = startPlayedMeasure;
-    core::Fraction curMeasureOrigin{};
-    core::Fraction curMeasureLen =
-        song.measureHeader(curWrittenMeasure).timeSignature.measureLength();
-    std::size_t curBeatIdx = played.beat;
-    const core::Voice* curVoice = &startVoice;
-    const int matchKey = startNote.pitch.midiNumber();
-    int matchString = startNote.position ? startNote.position->string : 0;
-
-    while (true) {
-        if (curBeatIdx + 1 < curVoice->beats.size()) {
-            ++curBeatIdx;
-            const core::Beat& nextBeat = curVoice->beats[curBeatIdx];
-            const auto tiedIt =
-                std::ranges::find_if(nextBeat.notes, [&](const core::Note& candidate) {
-                    if (!candidate.effects.tiedFromPrevious ||
-                        candidate.pitch.midiNumber() != matchKey) {
-                        return false;
-                    }
-                    const int candidateString = candidate.position ? candidate.position->string : 0;
-                    return matchString == 0 || candidateString == 0 ||
-                           candidateString == matchString;
-                });
-            if (tiedIt == nextBeat.notes.end()) {
-                break;
-            }
-            curBeatEnd += nextBeat.duration.length();
-            if (matchString == 0 && tiedIt->position) {
-                matchString = tiedIt->position->string;
-            }
-            continue;
-        }
-        if (curBeatEnd != curMeasureLen || curWrittenMeasure + 1 >= staff.measureCount() ||
-            curWrittenMeasure + 1 >= song.measureCount()) {
-            break;
-        }
-        const std::size_t nextMeasure = curWrittenMeasure + 1;
-        const std::size_t nextSource = core::repeatSource(song, staff, nextMeasure);
-        if (nextSource >= staff.measureCount()) {
-            break;
-        }
-        const core::Voice& nextVoice = staff.measure(nextSource).voices[played.voice];
-        if (nextVoice.beats.empty()) {
-            break;
-        }
-        const core::Beat& nextBeat = nextVoice.beats.front();
-        const auto tiedIt = std::ranges::find_if(nextBeat.notes, [&](const core::Note& candidate) {
-            if (!candidate.effects.tiedFromPrevious || candidate.pitch.midiNumber() != matchKey) {
-                return false;
-            }
-            const int candidateString = candidate.position ? candidate.position->string : 0;
-            return matchString == 0 || candidateString == 0 || candidateString == matchString;
-        });
-        if (tiedIt == nextBeat.notes.end()) {
-            break;
-        }
-        curMeasureOrigin += curMeasureLen;
-        curWrittenMeasure = nextMeasure;
-        curMeasureLen = song.measureHeader(curWrittenMeasure).timeSignature.measureLength();
-        curVoice = &nextVoice;
-        curBeatIdx = 0;
-        curBeatEnd = nextBeat.duration.length();
-        if (matchString == 0 && tiedIt->position) {
-            matchString = tiedIt->position->string;
-        }
+    // The note's tie chain as it sounds (core::TieChains, ADR-0394): its notes
+    // follow one another, so it ends its written length after the note starts.
+    const core::Fraction chainLength =
+        core::TieChains(song, staff, played.voice, core::TieReading::Sounding)
+            .lengthFrom({.measure = startPlayedMeasure, .beat = played.beat, .note = played.note});
+    if (!(chainLength > core::Fraction{})) {
+        return std::nullopt;
     }
-
-    const core::Fraction totalWrittenEnd = curMeasureOrigin + curBeatEnd;
+    const core::Fraction totalWrittenEnd = startVoice.startOf(played.beat) + chainLength;
     std::size_t endPass = played.pass;
     core::Fraction into = totalWrittenEnd;
     while (endPass + 1 < measures.size()) {
@@ -782,9 +720,8 @@ NotesLaneGeometry notesLaneGeometry(const PlayedTime& played, std::size_t caretT
                         bar.writtenX = static_cast<float>(played.x(writtenStartSeq));
                     }
                 }
-                tiedWrittenEndSeq =
-                    computeTiedWrittenEndSeconds(sequence, song, *written.staff, note,
-                                                 *written.voice, *written.beat, *written.note);
+                tiedWrittenEndSeq = computeTiedWrittenEndSeconds(sequence, song, *written.staff,
+                                                                 note, *written.voice);
                 if (tiedWrittenEndSeq && *tiedWrittenEndSeq > writtenStartSeq) {
                     bar.writtenWidth =
                         static_cast<float>((*tiedWrittenEndSeq - writtenStartSeq) * scale);

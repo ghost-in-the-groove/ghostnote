@@ -14,6 +14,7 @@
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/retune.hpp>
+#include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/transpose.hpp>
 #include <ghostnote/io/compression.hpp>
 #include <ghostnote/io/midi.hpp>
@@ -680,58 +681,14 @@ writtenOffsetToMeasure(const core::Song& song, const core::Fraction& absOffset) 
     return std::nullopt;
 }
 
-core::Fraction rollNoteChainLength(const core::Song& song, const core::RollNoteRef& ref) noexcept {
-    const core::Note* first = rollNoteAt(song, ref);
-    if (first == nullptr) {
+// How long the note at `ref` and the notes tied on to it are written
+// (core::TieChains, ADR-0394); 0 when there is no note there.
+core::Fraction rollNoteChainLength(const core::Song& song, const core::RollNoteRef& ref) {
+    if (rollNoteAt(song, ref) == nullptr) {
         return {};
     }
-    const core::Staff& staff = song.track(ref.track).staff(ref.staff);
-    const core::Beat& firstBeat = staff.measure(ref.measure).voices[ref.voice].beats[ref.beat];
-    core::Fraction total = firstBeat.duration.length();
-    const int midi = first->pitch.midiNumber();
-    const int str = first->position ? first->position->string : 0;
-    std::size_t curM = ref.measure;
-    std::size_t curB = ref.beat + 1;
-    int guard = 0;
-    while (guard++ < 1024) {
-        std::optional<std::pair<std::size_t, std::size_t>> nextLoc;
-        for (std::size_t m = curM; m < staff.measureCount() && !nextLoc; ++m) {
-            const core::Measure& meas = staff.measure(m);
-            if (meas.repeat != core::MeasureRepeat::None) {
-                continue;
-            }
-            const core::Voice& vo = meas.voices[ref.voice];
-            const std::size_t startB = (m == curM) ? curB : 0;
-            if (startB < vo.beats.size()) {
-                nextLoc = {m, startB};
-            }
-        }
-        if (!nextLoc) {
-            break;
-        }
-        const core::Beat& beat =
-            staff.measure(nextLoc->first).voices[ref.voice].beats[nextLoc->second];
-        if (beat.isRest()) {
-            break;
-        }
-        const core::Note* cont = nullptr;
-        for (const core::Note& cand : beat.notes) {
-            if (!cand.effects.tiedFromPrevious || cand.pitch.midiNumber() != midi) {
-                continue;
-            }
-            if (str == 0 || !cand.position || cand.position->string == str) {
-                cont = &cand;
-                break;
-            }
-        }
-        if (cont == nullptr) {
-            break;
-        }
-        total += beat.duration.length();
-        curM = nextLoc->first;
-        curB = nextLoc->second + 1;
-    }
-    return total;
+    return core::TieChains(song, song.track(ref.track).staff(ref.staff), ref.voice)
+        .lengthFrom({.measure = ref.measure, .beat = ref.beat, .note = ref.note});
 }
 
 void sortAndUniqueRollNotes(std::vector<core::RollNoteRef>& notes) {
@@ -846,7 +803,7 @@ std::vector<int> resolveEffectiveVelocities(const core::Song& song, const audio:
     return out;
 }
 
-core::RollNoteRef findRollAttackRef(const core::Song& song, const core::RollNoteRef& ref) noexcept {
+core::RollNoteRef findRollAttackRef(const core::Song& song, const core::RollNoteRef& ref) {
     if (ref.track >= song.trackCount() || ref.voice >= core::Measure::kMaxVoices) {
         return ref;
     }
@@ -868,51 +825,13 @@ core::RollNoteRef findRollAttackRef(const core::Song& song, const core::RollNote
         headRef.note >= startVoice.beats[headRef.beat].notes.size()) {
         return ref;
     }
-    const core::Note& targetNote = startVoice.beats[headRef.beat].notes[headRef.note];
-    const int midi = targetNote.pitch.midiNumber();
-    const bool hasStr = targetNote.position.has_value();
-    const int str = hasStr ? targetNote.position->string : 0;
-
-    for (int guard = 0; guard < 1024; ++guard) {
-        const core::Note& cur = staff.measure(headRef.measure)
-                                    .voices[headRef.voice]
-                                    .beats[headRef.beat]
-                                    .notes[headRef.note];
-        if (!cur.effects.tiedFromPrevious) {
-            break;
-        }
-        std::size_t pm = headRef.measure;
-        std::size_t pb = 0;
-        if (headRef.beat > 0) {
-            pb = headRef.beat - 1;
-        } else if (pm > 0) {
-            const core::Voice& prevVoice = staff.measure(pm - 1).voices[headRef.voice];
-            if (prevVoice.isEmpty() ||
-                prevVoice.length() != song.measureHeader(pm - 1).timeSignature.measureLength()) {
-                break;
-            }
-            --pm;
-            pb = prevVoice.beats.size() - 1;
-        } else {
-            break;
-        }
-        const core::Beat& prevBeat = staff.measure(pm).voices[headRef.voice].beats[pb];
-        std::optional<std::size_t> matched;
-        for (std::size_t ni = 0; ni < prevBeat.notes.size(); ++ni) {
-            const core::Note& cand = prevBeat.notes[ni];
-            if (cand.pitch.midiNumber() == midi &&
-                (!hasStr || !cand.position || cand.position->string == str)) {
-                matched = ni;
-                break;
-            }
-        }
-        if (!matched) {
-            break;
-        }
-        headRef.measure = pm;
-        headRef.beat = pb;
-        headRef.note = *matched;
-    }
+    // The head of its tie chain as written (ADR-0394): the note struck.
+    const core::TiePlace head =
+        core::TieChains(song, staff, headRef.voice)
+            .head({.measure = headRef.measure, .beat = headRef.beat, .note = headRef.note});
+    headRef.measure = head.measure;
+    headRef.beat = head.beat;
+    headRef.note = head.note;
     return headRef;
 }
 

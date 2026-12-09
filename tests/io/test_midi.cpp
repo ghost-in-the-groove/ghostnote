@@ -3,6 +3,7 @@
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/io/midi.hpp>
 
+#include "../common/portable_random.hpp"
 #include "../temporary_path.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -271,7 +272,7 @@ Song randomSong(std::uint32_t seed) {
     using namespace ghostnote::core;
     std::mt19937 random(seed);
     const auto pick = [&random](int low, int high) {
-        return std::uniform_int_distribution<int>(low, high)(random);
+        return ghostnote::test::pick(random, low, high);
     };
     Song song;
     song.info().title = std::format("Random {}", seed);

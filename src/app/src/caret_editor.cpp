@@ -32,22 +32,28 @@ constexpr char kContext[] = "ghostnote::app::CaretEditor";
 struct EffectKey {
     const char* name;
     char16_t key;
+    // English words that also find it, whatever the language of its name.
+    const char* words;
 };
 constexpr std::array<EffectKey, CaretEditor::kEffectCount> kEffects{{
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Tie"), u'T'},
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Hammer-on or pull-off"), u'H'},
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Slide"), u'S'},
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Bend"), u'U'},
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Vibrato"), u'V'},
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Palm mute"), u'P'},
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Dead note"), u'X'},
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Let ring"), u'L'},
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Natural harmonic"), u'N'},
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Ghost note"), u'O'},
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Accent"), u'>'},
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Staccato"), u'\''},
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Tenuto"), u'_'},        // ADR-0088
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Staccatissimo"), u'"'}, // ADR-0094
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Tie"), u'T', "tie"},
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Hammer-on or pull-off"), u'H',
+     "hammer-on pull-off H/P legato"},
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Slide"), u'S', "slide"},
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Bend"), u'U', "bend"},
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Vibrato"), u'V', "vibrato"},
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Palm mute"), u'P', "palm mute P.M."},
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Dead note"), u'X', "dead note muted x"},
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Let ring"), u'L', "let ring"},
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Natural harmonic"), u'N',
+     "natural harmonic N.H."},
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Ghost note"), u'O',
+     "ghost note parentheses"},
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Accent"), u'>', "accent"},
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Staccato"), u'\'', "staccato"},
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Tenuto"), u'_', "tenuto"}, // ADR-0088
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Staccatissimo"), u'"',
+     "staccatissimo"}, // ADR-0094
 }};
 static_assert(std::ranges::none_of(kEffects,
                                    [](const EffectKey& effect) { return effect.name == nullptr; }),
@@ -542,6 +548,13 @@ QString CaretEditor::effectKey(int effect) const {
     return QString(QChar(kEffects.at(static_cast<std::size_t>(effect)).key));
 }
 
+QString CaretEditor::effectWords(int effect) const {
+    if (effect < 0 || effect >= kEffectCount) {
+        return {};
+    }
+    return QString::fromLatin1(kEffects.at(static_cast<std::size_t>(effect)).words);
+}
+
 bool CaretEditor::effectNeedsStrings(int effect) const {
     return effect >= 0 && effect < kEffectCount &&
            core::needsStrings(static_cast<core::NoteEffect>(effect));
@@ -570,6 +583,57 @@ void CaretEditor::setBend(int form, int cents) {
     changeNoteEffects([curve = std::move(curve)](const core::Song& song, const core::Caret& caret) {
         return core::setBend(song, caret, curve);
     });
+}
+
+namespace {
+
+// Whether `form` is a bend or dive form a choice can name (not none, not custom).
+constexpr bool isChoosableForm(int form) {
+    return form > static_cast<int>(core::BendForm::None) &&
+           form < static_cast<int>(core::BendForm::Custom);
+}
+
+} // namespace
+
+void CaretEditor::chooseBendForm(int form) {
+    if (!isChoosableForm(form)) {
+        return;
+    }
+    if (caretBendForm() == form) {
+        setBend(0, 0);
+        return;
+    }
+    const int cents = caretBendCents();
+    setBend(form, cents > 0 ? cents : bendCents_);
+}
+
+void CaretEditor::chooseBendAmount(int cents) {
+    if (std::exchange(bendCents_, cents) != cents) {
+        emit amountsChanged();
+    }
+    const int form = caretBendForm();
+    setBend(isChoosableForm(form) ? form : static_cast<int>(core::BendForm::Bend), cents);
+}
+
+void CaretEditor::chooseWhammyForm(int form) {
+    if (!isChoosableForm(form)) {
+        return;
+    }
+    const int cents = caretWhammyCents();
+    const bool diving = cents < 0;
+    if (diving && caretWhammyForm() == form) {
+        setWhammy(0, 0);
+        return;
+    }
+    setWhammy(form, diving ? cents : whammyCents_);
+}
+
+void CaretEditor::chooseWhammyAmount(int cents) {
+    if (std::exchange(whammyCents_, cents) != cents) {
+        emit amountsChanged();
+    }
+    const int form = caretWhammyForm();
+    setWhammy(isChoosableForm(form) ? form : static_cast<int>(core::BendForm::Bend), cents);
 }
 
 core::BeatEffects CaretEditor::beatEffectsAtCaret() const {

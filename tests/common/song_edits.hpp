@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Random edits of the kinds an editor makes, for the layout tests that check
-// what an edit does to the pages.
+// Random edits of the kinds an editor makes, for the tests that check what an
+// edit does to the pages and that a song of any edit survives a round trip.
 #pragma once
 
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/song.hpp>
+
+#include "portable_random.hpp"
 
 #include <algorithm>
 #include <array>
@@ -17,14 +19,7 @@
 #include <string_view>
 #include <vector>
 
-namespace ghostnote::notation::test {
-
-/// One of `count` things, from the generator's own output: the same on every
-/// standard library (distributions are not), so a failure seen on one platform
-/// is the failure seen on all.
-inline std::size_t pick(std::mt19937& random, std::size_t count) {
-    return static_cast<std::size_t>(random() % count);
-}
+namespace ghostnote::test {
 
 /// The first note of `measure`, or null.
 inline core::Note* firstNote(core::Measure& measure) {
@@ -296,4 +291,4 @@ inline std::string edit(core::Song& song, std::mt19937& random) {
     }
 }
 
-} // namespace ghostnote::notation::test
+} // namespace ghostnote::test

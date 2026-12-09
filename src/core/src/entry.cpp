@@ -664,14 +664,14 @@ Entry moveToString(const Song& song, const Caret& at, CaretMove side) {
     int string = 0;
     int fret = 0;
     for (int s = caret.string + step; s >= 1 && s <= tuning.stringCount(); s += step) {
-        const int f = midi - tuning.openString(s).midiNumber() - staff.capo();
+        const std::optional<int> f = tuning.fretFor(s, midi, staff.capo());
         const bool free = std::ranges::none_of(beats, [&](const TiePlace& b) {
             return noteOnString(staff.measure(b.measure).voices.at(caret.voice).beats[b.beat], s) !=
                    nullptr;
         });
-        if (f >= 0 && staff.capo() + f <= Tuning::kMaxFret && free) {
+        if (f && free) {
             string = s;
-            fret = f;
+            fret = *f;
             break;
         }
     }

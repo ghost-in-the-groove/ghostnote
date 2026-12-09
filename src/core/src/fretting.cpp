@@ -323,10 +323,10 @@ private:
                            note.effects.fingering != Finger::None;
         if (!keeps) {
             for (int s = 1; s <= tuning_->stringCount(); ++s) {
-                const int fret = midi - tuning_->openString(s).midiNumber() - capo_;
-                if (fret >= 0 && capo_ + fret <= Tuning::kMaxFret) {
-                    item.domain[item.ways++] = FretPosition{.string = static_cast<std::int8_t>(s),
-                                                            .fret = static_cast<std::int8_t>(fret)};
+                if (const auto fret = tuning_->fretFor(s, midi, capo_)) {
+                    item.domain[item.ways++] =
+                        FretPosition{.string = static_cast<std::int8_t>(s),
+                                     .fret = static_cast<std::int8_t>(*fret)};
                 }
             }
         }

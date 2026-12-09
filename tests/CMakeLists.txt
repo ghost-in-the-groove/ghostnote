@@ -178,6 +178,7 @@ if(TARGET ghostnote)
     app/test_recording_lane_item.cpp
     app/test_recording_controller.cpp
     app/test_audio_recording_playback.cpp
+    app/test_score_keys.cpp
     app/test_graphics_backend.cpp)
   set_target_properties(ghostnote_app_tests PROPERTIES AUTOMOC ON)
   target_compile_definitions(ghostnote_app_tests PRIVATE

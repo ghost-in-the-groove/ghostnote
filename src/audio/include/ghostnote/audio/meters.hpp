@@ -43,6 +43,10 @@ struct MeterPoint {
 /// (core's longest chain).
 inline constexpr std::size_t kMeteredEffects = 16;
 
+/// The most bands of an effect whose gain reduction a reading carries one by
+/// one (multiband dynamics, ADR-0389).
+inline constexpr std::size_t kMeteredBands = 3;
+
 /// What a meter reads. Levels in dB (LUFS for loudness, dBFS for the sample
 /// peak, dBTP for the true peak); -inf where there is nothing to measure.
 struct MeterReading {
@@ -60,10 +64,14 @@ struct MeterReading {
     std::uint64_t dropped = 0; ///< frames it missed because it read too late
     /// The most each effect of the point's chain took off since the last
     /// reading, in dB (EffectChain::gainReduction()), for the first
-    /// `effects` of them;
-    /// none for a point with no chain of its own.
+    /// `effects` of them; none for a point with no chain of its own.
     std::array<float, kMeteredEffects> gainReduction{};
     std::size_t effects = 0;
+    /// The same band by band, for the first `bands[e]` bands of effect e
+    /// (EffectChain::bandReduction()): an effect without bands has one, its
+    /// gainReduction; multiband dynamics two or three (ADR-0389).
+    std::array<std::array<float, kMeteredBands>, kMeteredEffects> bandReduction{};
+    std::array<std::size_t, kMeteredEffects> bands{};
 };
 
 /// The bands of a spectrum: third octaves (IEC 61260) centred from 20 Hz to

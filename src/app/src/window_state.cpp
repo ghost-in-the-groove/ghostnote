@@ -118,10 +118,39 @@ void WindowState::setZoomFit(const QString& fit) {
     }
 }
 
+template <typename T>
+void WindowState::set(T& member, const T& value, void (WindowState::*changed)()) {
+    if (value != member) {
+        member = value;
+        emit(this->*changed)();
+    }
+}
+
+void WindowState::setSongPane(bool open) {
+    set(songPane_, open, &WindowState::songPaneChanged);
+}
+void WindowState::setLowerPanel(bool open) {
+    set(lowerPanel_, open, &WindowState::lowerPanelChanged);
+}
+void WindowState::setLowerPanelHeight(int height) {
+    set(lowerPanelHeight_, height, &WindowState::lowerPanelHeightChanged);
+}
+void WindowState::setContinuous(bool on) {
+    set(continuous_, on, &WindowState::continuousChanged);
+}
+void WindowState::setLayoutMarks(bool on) {
+    set(layoutMarks_, on, &WindowState::layoutMarksChanged);
+}
+void WindowState::setDimInactiveVoices(bool on) {
+    set(dimInactiveVoices_, on, &WindowState::dimInactiveVoicesChanged);
+}
+void WindowState::setSecondDigit(int milliseconds) {
+    set(secondDigit_, milliseconds, &WindowState::secondDigitChanged);
+}
+
 void WindowState::setLowerTab(const QString& tab) {
-    if (tab != lowerTab_ && knownLowerTab(tab)) {
-        lowerTab_ = tab;
-        emit stateChanged();
+    if (knownLowerTab(tab)) {
+        set(lowerTab_, tab, &WindowState::lowerTabChanged);
     }
 }
 
@@ -139,8 +168,9 @@ void WindowState::read() {
     geometry_ = settings->value(kGeometry).toRect();
     maximized_ = settings->value(kMaximized, false).toBool();
     effects_ = settings->value(kEffects, effects_).toBool();
-    songPane_ = settings->value(kSongPane, songPane_).toBool();
-    lowerPanel_ = settings->value(kLowerPanel, lowerPanel_).toBool();
+    // What a command-line option opened stays open.
+    songPane_ = songPane_ || settings->value(kSongPane, false).toBool();
+    lowerPanel_ = lowerPanel_ || settings->value(kLowerPanel, false).toBool();
     lowerPanelHeight_ = std::clamp(settings->value(kLowerPanelHeightKey, lowerPanelHeight_).toInt(),
                                    kLowestPanel, kHighestPanel);
     lowerLanes_ = settings->value(kLowerLanes, lowerLanes_).toString();
@@ -165,6 +195,14 @@ void WindowState::read() {
     secondDigit_ =
         secondDigit == 0 || secondDigit == 700 || secondDigit == 1500 ? secondDigit : 700;
     emit geometryChanged();
+    emit songPaneChanged();
+    emit lowerPanelChanged();
+    emit lowerPanelHeightChanged();
+    emit lowerTabChanged();
+    emit continuousChanged();
+    emit layoutMarksChanged();
+    emit dimInactiveVoicesChanged();
+    emit secondDigitChanged();
     emit stateChanged();
 }
 

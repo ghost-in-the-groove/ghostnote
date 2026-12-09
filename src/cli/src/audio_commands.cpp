@@ -18,6 +18,7 @@
 #include <ghostnote/audio/speed_trainer.hpp>
 #include <ghostnote/audio/system_audio.hpp>
 #include <ghostnote/audio/tone_generator.hpp>
+#include <ghostnote/audio/trainer_session.hpp>
 #include <ghostnote/audio/tuner.hpp>
 #include <ghostnote/audio/wav_reader.hpp>
 #include <ghostnote/audio/wav_writer.hpp>
@@ -1528,8 +1529,8 @@ struct TrainerPass {
 
 // The speed trainer (ADR-0195) on a player rendered block by block as an
 // audio device would, with no device: the song of each pass at another speed
-// is handed over while the pass before plays, as the app does, and the player
-// takes it as playback goes back to A.
+// is handed over while the pass before plays, by the same TrainerSession the
+// app drives (ADR-0404), and the player takes it as playback goes back to A.
 int runTrainer(bool json, const TrainerOptions& options) {
     if (options.loop.empty() == options.loopNamed.empty()) {
         return usageError("trainer needs --loop or --loop-named");
@@ -1541,23 +1542,24 @@ int runTrainer(bool json, const TrainerOptions& options) {
                                       .to = options.speeds[1],
                                       .step = options.step,
                                       .every = options.every};
-    const auto song = openSong(options.file);
-    if (!song) {
-        return fail(song.error());
+    auto opened = openSong(options.file);
+    if (!opened) {
+        return fail(opened.error());
     }
+    const auto songPtr = std::make_shared<const core::Song>(std::move(*opened));
+    const core::Song& song = *songPtr;
     const std::uint64_t passes =
         options.passes > 0 ? options.passes : audio::trainerLength(trainer) + 1;
     constexpr double kRate = audio::kDefaultSampleRate;
     constexpr std::size_t kBlock = 512;
     const auto sequenceAt = [&](int percent) {
         return std::make_shared<const audio::Sequence>(
-            *song,
-            audio::SequenceOptions{.speed = percent / 100.0, .metronome = options.metronome});
+            song, audio::SequenceOptions{.speed = percent / 100.0, .metronome = options.metronome});
     };
 
     TrainerPass pass{.speed = audio::trainerSpeed(trainer, 0)};
     auto sequence = sequenceAt(pass.speed);
-    const auto loop = chosenLoop(*song, *sequence, options.loop, options.loopNamed);
+    const auto loop = chosenLoop(song, *sequence, options.loop, options.loopNamed);
     if (!loop) {
         return fail(loop.error());
     }
@@ -1566,7 +1568,7 @@ int runTrainer(bool json, const TrainerOptions& options) {
     if (pass.to - pass.from < 0.1) {
         return usageError("--loop must hold a tenth of a second of the song at least");
     }
-    auto resolvedRecording = resolveRecording(options.file, *song, options.recording);
+    auto resolvedRecording = resolveRecording(options.file, song, options.recording);
     if (!resolvedRecording) {
         return failResolve(resolvedRecording.error());
     }
@@ -1594,9 +1596,9 @@ int runTrainer(bool json, const TrainerOptions& options) {
         }
     }
     audio::Player player(kRate, kBlock);
-    player.load(*song, *sequence);
+    player.load(song, *sequence);
     if (recording && recordingStream) {
-        audio::RecordingSyncMap syncMap(*song, recording->syncPoints, recording->referenceA4Hz);
+        audio::RecordingSyncMap syncMap(song, recording->syncPoints, recording->referenceA4Hz);
         player.setRecording(recordingStream, std::move(syncMap), recording->volume,
                             recording->muted, recording->referenceA4Hz);
     }
@@ -1604,23 +1606,22 @@ int runTrainer(bool json, const TrainerOptions& options) {
     player.seek(pass.from);
     player.play();
 
-    // The next pass's song, when it plays at another speed: its loop is the
-    // same place in the music (audio::carriedPosition).
-    std::shared_ptr<const audio::Sequence> nextSequence;
-    TrainerPass next;
-    const auto handOver = [&](std::uint64_t index) {
-        nextSequence.reset();
-        next = {.speed = audio::trainerSpeed(trainer, index + 1)};
-        if (next.speed == pass.speed) {
-            return;
-        }
-        nextSequence = sequenceAt(next.speed);
-        next.from = audio::carriedPosition(*sequence, pass.from, *nextSequence);
-        next.to = audio::carriedPosition(*sequence, pass.to, *nextSequence);
-        next.handedOver = true;
-        if (!player.publishAtLoop(player.preparer()(*song, *nextSequence), next.from, next.to)) {
-            nextSequence.reset();
-        }
+    // The session hands the next pass's song over when it plays at another
+    // speed, its loop the same place in the music. Made inline here, as soon
+    // as it is asked for.
+    const auto source = [&] {
+        return audio::TrainerSession::Source{
+            .loaded = sequence, .song = songPtr, .from = pass.from, .to = pass.to};
+    };
+    audio::TrainerSession session(
+        player, trainer,
+        [&session](audio::TrainerSession::Request request) {
+            session.prepared(request.make(), request.source);
+        },
+        [] {});
+    const auto handOver = [&] {
+        player.tidy();
+        session.prepareNext(source());
     };
 
     std::vector<TrainerPass> played;
@@ -1636,7 +1637,7 @@ int runTrainer(bool json, const TrainerOptions& options) {
     double position = player.position();
     pass.played = position - pass.from;
     pass.peak = audio::peakLevel(left);
-    handOver(0);
+    handOver();
     while (player.isPlaying()) {
         player.render(left, right);
         waitRecordingReady();
@@ -1656,17 +1657,17 @@ int runTrainer(bool json, const TrainerOptions& options) {
         if (played.size() == passes) {
             break;
         }
-        if (player.atLoop() == audio::Player::AtLoop::Taken && nextSequence) {
-            sequence = nextSequence;
-            pass = next;
+        if (const auto taken = session.takeHandedOver()) {
+            sequence = taken->sequence;
+            pass = {
+                .speed = taken->speed, .from = taken->from, .to = taken->to, .handedOver = true};
         } else {
             pass.handedOver = false;
         }
         pass.played = now - pass.from;
         pass.peak = audio::peakLevel(std::span(left).subspan(split));
         position = now;
-        player.tidy();
-        handOver(played.size());
+        handOver();
         ended = player.loopPasses();
     }
     player.pause();

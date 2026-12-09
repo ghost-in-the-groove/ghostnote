@@ -2452,6 +2452,10 @@ Rectangle {
                     tip: qsTr("Recording volume")
                     onMoved: {
                         if (root.recordingController)
+                            root.recordingController.previewVolume(value);
+                    }
+                    onReleased: {
+                        if (root.recordingController)
                             root.recordingController.setVolume(value);
                     }
 

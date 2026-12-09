@@ -3,10 +3,13 @@
 
 #include <ghostnote/audio/audio_files.hpp>
 #include <ghostnote/files/file_name.hpp>
+#include <ghostnote/io/gp_recording.hpp>
 
 #include "recording_lane_item.hpp"
 #include "score_common.hpp"
 #include "score_document.hpp"
+#include <QFileInfo>
+#include <QTemporaryDir>
 #include <QUrl>
 
 #include <algorithm>
@@ -28,6 +31,7 @@
 namespace ghostnote::app {
 
 struct RecordingLoadResult {
+    std::uint64_t generation = 0;
     bool cancelled = false;
     bool ok = false;
     bool missing = false;
@@ -37,6 +41,17 @@ struct RecordingLoadResult {
     std::array<std::uint8_t, 32> sha256{};
     std::shared_ptr<const audio::RecordingPeaks> peaks{};
     std::vector<double> attacks{};
+    std::string errorDetail{};
+};
+
+struct GpRecordingLoadResult {
+    std::uint64_t generation = 0;
+    bool cancelled = false;
+    bool ok = true;
+    bool hasRecording = false;
+    audio::RecordingSettings settings{};
+    std::vector<std::filesystem::path> searchDirs{};
+    std::shared_ptr<QTemporaryDir> tempDir{};
     std::string errorDetail{};
 };
 
@@ -118,6 +133,47 @@ void addSearchDir(std::vector<std::filesystem::path>& dirs, const std::filesyste
     }
 }
 
+class ScopedBool {
+public:
+    explicit ScopedBool(bool& target) noexcept : target_(target), previous_(target) {
+        target_ = true;
+    }
+    ~ScopedBool() { target_ = previous_; }
+    ScopedBool(const ScopedBool&) = delete;
+    ScopedBool& operator=(const ScopedBool&) = delete;
+
+private:
+    bool& target_;
+    bool previous_;
+};
+
+std::string_view crossPlatformBasename(std::string_view rawPath) noexcept {
+    const std::size_t slash = rawPath.find_last_of("/\\");
+    return slash == std::string_view::npos ? rawPath : rawPath.substr(slash + 1);
+}
+
+bool isGpArchivePath(const QString& filePath) {
+    return filePath.endsWith(QStringLiteral(".gp"), Qt::CaseInsensitive);
+}
+
+std::vector<audio::RecordingSyncPoint>
+extractGpSyncPoints(const io::GpRecordingInfo& info, std::optional<std::size_t> measureCount) {
+    audio::RecordingSettings settings;
+    for (const io::GpSyncPoint& pt : info.syncPoints) {
+        if (pt.position == 0.0 && (!measureCount || pt.measure <= *measureCount) &&
+            std::isfinite(pt.recordingSeconds) && pt.recordingSeconds >= 0.0) {
+            settings.syncPoints.push_back(
+                {.measure = pt.measure, .recordingSeconds = pt.recordingSeconds});
+        }
+    }
+    if (settings.syncPoints.empty() && std::isfinite(info.framePaddingSeconds) &&
+        info.framePaddingSeconds > 0.0) {
+        settings.syncPoints.push_back({.measure = 0, .recordingSeconds = info.framePaddingSeconds});
+    }
+    settings.normalizeSyncPoints();
+    return std::move(settings.syncPoints);
+}
+
 RecordingLoadResult runLoadWorker(const std::filesystem::path& savedPath,
                                   const std::array<std::uint8_t, 32>& expectedSha256,
                                   const std::vector<std::filesystem::path>& searchDirs,
@@ -128,6 +184,7 @@ RecordingLoadResult runLoadWorker(const std::filesystem::path& savedPath,
     };
 
     RecordingLoadResult result;
+    result.generation = jobGen;
     result.savedPath = savedPath;
     if (isCancelled()) {
         result.cancelled = true;
@@ -251,20 +308,147 @@ RecordingLoadResult runLoadWorker(const std::filesystem::path& savedPath,
     return result;
 }
 
+GpRecordingLoadResult
+runGpLoadWorker(const std::filesystem::path& gpPath, std::vector<std::filesystem::path> searchDirs,
+                std::optional<std::size_t> measureCount, std::uint64_t jobGen,
+                const std::shared_ptr<std::atomic<std::uint64_t>>& activeGen) {
+    const auto isCancelled = [&activeGen, jobGen]() noexcept {
+        return activeGen->load(std::memory_order_acquire) != jobGen;
+    };
+
+    GpRecordingLoadResult result;
+    result.generation = jobGen;
+    if (isCancelled()) {
+        result.cancelled = true;
+        return result;
+    }
+
+    const std::expected<std::optional<io::GpRecordingInfo>, io::FormatError> imported =
+        io::importGpRecordingFile(gpPath);
+    if (isCancelled()) {
+        result.cancelled = true;
+        return result;
+    }
+    if (!imported) {
+        result.ok = false;
+        result.errorDetail = imported.error().message;
+        return result;
+    }
+    if (!*imported || !(*imported)->enabled) {
+        return result;
+    }
+
+    const io::GpRecordingInfo& info = **imported;
+    if (gpPath.has_parent_path()) {
+        addSearchDir(searchDirs, gpPath.parent_path());
+    }
+
+    audio::RecordingSettings settings;
+    settings.volume = clampVolume(info.volume);
+    settings.muted = info.muted;
+    settings.referenceA4Hz = 440.0;
+    settings.syncPoints = extractGpSyncPoints(info, measureCount);
+
+    if (!info.embeddedAudioBytes.empty()) {
+        auto tempDir = std::make_shared<QTemporaryDir>();
+        if (!tempDir->isValid()) {
+            result.ok = false;
+            result.errorDetail = "Could not create temporary directory for Guitar Pro recording";
+            return result;
+        }
+        const std::expected<std::filesystem::path, io::FormatError> written =
+            io::writeGpRecordingAudioFile(info, pathFromQString(tempDir->path()));
+        if (isCancelled()) {
+            result.cancelled = true;
+            return result;
+        }
+        if (!written) {
+            result.ok = false;
+            result.errorDetail = written.error().message;
+            return result;
+        }
+        settings.path = files::utf8(*written);
+        result.tempDir = std::move(tempDir);
+    } else if (!info.originalFilePath.empty()) {
+        const std::array<std::uint8_t, 32> noSha256{};
+        const std::filesystem::path originalPath = files::pathFromUtf8(info.originalFilePath);
+        std::optional<std::filesystem::path> found =
+            audio::findRecordingFile(originalPath, noSha256, searchDirs);
+        if (!found) {
+            // On POSIX, Windows-style `\` separators are not treated as path
+            // separators by std::filesystem::path::filename().
+            const std::string_view basename = crossPlatformBasename(info.originalFilePath);
+            if (!basename.empty() && basename != "." && basename != "..") {
+                const std::filesystem::path basePath = files::pathFromUtf8(basename);
+                if (basePath != originalPath) {
+                    found = audio::findRecordingFile(basePath, noSha256, searchDirs);
+                }
+            }
+        }
+        if (!found && !info.suggestedFilename.empty() &&
+            info.suggestedFilename != "recording.audio") {
+            const std::filesystem::path suggestedPath = files::pathFromUtf8(info.suggestedFilename);
+            if (suggestedPath != originalPath) {
+                found = audio::findRecordingFile(suggestedPath, noSha256, searchDirs);
+            }
+        }
+        settings.path = found ? files::utf8(*found) : info.originalFilePath;
+    } else {
+        return result;
+    }
+
+    if (isCancelled()) {
+        result.cancelled = true;
+        return result;
+    }
+
+    result.hasRecording = true;
+    result.settings = std::move(settings);
+    result.searchDirs = std::move(searchDirs);
+    return result;
+}
+
 } // namespace
 
 RecordingController::RecordingController(QObject* parent)
     : QObject(parent), activeGeneration_(std::make_shared<std::atomic<std::uint64_t>>(0)),
-      loadLane_(std::make_unique<JobLane<RecordingLoadResult>>(this, [this] {
-          if (!loadLane_->busy() && !pendingDelivery_) {
-              setLoading(false);
-          }
-      })) {}
+      loadLane_(
+          std::make_unique<JobLane<RecordingLoadResult>>(this, [this] { updateLoadingState(); })),
+      gpLoadLane_(std::make_unique<JobLane<GpRecordingLoadResult>>(
+          this, [this] { updateLoadingState(); })) {}
 
 RecordingController::~RecordingController() {
     activeGeneration_->fetch_add(1, std::memory_order_acq_rel);
     if (loadLane_) {
         loadLane_->drop();
+    }
+    if (gpLoadLane_) {
+        gpLoadLane_->drop();
+    }
+    gpTempDir_.reset();
+}
+
+void RecordingController::setDocument(ScoreDocument* document) {
+    if (document_ == document) {
+        return;
+    }
+    if (document_) {
+        disconnect(document_, nullptr, this, nullptr);
+    }
+    document_ = document;
+    if (document_) {
+        connect(document_, &ScoreDocument::songReplaced, this,
+                &RecordingController::handleDocumentReplaced);
+        connect(document_, &ScoreDocument::recordingAttachmentChanged, this,
+                &RecordingController::syncFromDocument);
+        connect(document_, &QObject::destroyed, this, [this] {
+            document_.clear();
+            emit documentChanged();
+        });
+    }
+    emit documentChanged();
+    if (document_) {
+        handleDocumentReplaced();
     }
 }
 
@@ -306,6 +490,14 @@ std::filesystem::path RecordingController::peakCachePath(const std::filesystem::
 
 void RecordingController::loadSettings(const audio::RecordingSettings& settings,
                                        std::vector<std::filesystem::path> searchDirs) {
+    pendingUserAttach_ = false;
+    gpBaseline_.reset();
+    gpTempDir_.reset();
+    startLoadSettings(settings, std::move(searchDirs));
+}
+
+void RecordingController::startLoadSettings(const audio::RecordingSettings& settings,
+                                            std::vector<std::filesystem::path> searchDirs) {
     audio::RecordingSettings nextSettings = normalizeSettings(settings);
     const std::filesystem::path savedPath = files::pathFromUtf8(nextSettings.path);
     const QString nextSavedPath = pathToQString(savedPath);
@@ -313,6 +505,8 @@ void RecordingController::loadSettings(const audio::RecordingSettings& settings,
     const bool syncChanged = nextSettings.syncPoints != settings_.syncPoints;
     const bool settingsDiffer = nextSettings != settings_ || nextSavedPath != savedPath_;
     const std::uint64_t jobGen = activeGeneration_->fetch_add(1, std::memory_order_acq_rel) + 1;
+    pendingGpDelivery_ = false;
+    gpLoadLane_->drop();
 
     if (savedPath.empty() && !nextSettings.hasSha256()) {
         pendingDelivery_ = false;
@@ -325,9 +519,7 @@ void RecordingController::loadSettings(const audio::RecordingSettings& settings,
         if (laneView_) {
             laneView_->setReferenceA4Hz(settings_.referenceA4Hz);
         }
-        if (!loadLane_->busy()) {
-            setLoading(false);
-        }
+        updateLoadingState();
 
         if (recChanged) {
             emit recordingChanged();
@@ -351,7 +543,7 @@ void RecordingController::loadSettings(const audio::RecordingSettings& settings,
     }
 
     pendingDelivery_ = true;
-    setLoading(true);
+    updateLoadingState();
 
     if (recChanged) {
         emit recordingChanged();
@@ -375,8 +567,47 @@ void RecordingController::loadSettings(const audio::RecordingSettings& settings,
         [this](const std::exception_ptr& failure) { handleLoadFailed(failure); });
 }
 
+void RecordingController::loadFromGuitarPro(const QString& gpFilePath) {
+    const QString localGp = localPath(gpFilePath);
+    pendingUserAttach_ = false;
+    gpBaseline_.reset();
+    gpTempDir_.reset();
+
+    if (localGp.trimmed().isEmpty()) {
+        clearRecordingInternal(false);
+        setErrorText(tr("No Guitar Pro file was specified."));
+        updateLoadingState();
+        return;
+    }
+
+    clearRecordingInternal(true);
+    const std::uint64_t jobGen = activeGeneration_->fetch_add(1, std::memory_order_acq_rel) + 1;
+    pendingGpDelivery_ = true;
+    updateLoadingState();
+
+    const std::filesystem::path gpPath = pathFromQString(localGp);
+    std::vector<std::filesystem::path> searchDirs = songSearchDirs();
+    const std::optional<std::size_t> measureCount =
+        (document_ && document_->editedSong())
+            ? std::optional<std::size_t>(document_->editedSong()->measureCount())
+            : std::nullopt;
+    const std::shared_ptr<std::atomic<std::uint64_t>> activeGen = activeGeneration_;
+
+    gpLoadLane_->request(
+        [gpPath, dirs = std::move(searchDirs), measureCount, jobGen, activeGen]() mutable {
+            return runGpLoadWorker(gpPath, std::move(dirs), measureCount, jobGen, activeGen);
+        },
+        [this](const GpRecordingLoadResult& result) { handleGpLoadCompleted(result); },
+        [this](const std::exception_ptr& failure) { handleGpLoadFailed(failure); });
+}
+
 void RecordingController::attachFile(const QString& filePath, const QString& songFolder,
                                      bool preserveMixOptions) {
+    pendingUserAttach_ = false;
+    gpBaseline_.reset();
+    gpTempDir_.reset();
+    pendingGpDelivery_ = false;
+    gpLoadLane_->drop();
     const QString localFile = localPath(filePath);
     if (localFile.trimmed().isEmpty()) {
         activeGeneration_->fetch_add(1, std::memory_order_acq_rel);
@@ -434,15 +665,22 @@ void RecordingController::attachFile(const QString& filePath, const QString& son
         if (fileFsPath.is_relative() && fileFsPath.has_parent_path()) {
             addSearchDir(searchDirs, (songDir / fileFsPath).parent_path());
         }
+    } else {
+        for (const std::filesystem::path& dir : songSearchDirs()) {
+            addSearchDir(searchDirs, dir);
+        }
     }
 
-    loadSettings(nextSettings, std::move(searchDirs));
+    pendingUserAttach_ = !syncingDocument_;
+    startLoadSettings(nextSettings, std::move(searchDirs));
 }
 
-void RecordingController::clearRecording() {
+void RecordingController::clearRecordingInternal(bool clearError) {
     activeGeneration_->fetch_add(1, std::memory_order_acq_rel);
     pendingDelivery_ = false;
+    pendingGpDelivery_ = false;
     loadLane_->drop();
+    gpLoadLane_->drop();
 
     const bool syncChanged = !settings_.syncPoints.empty();
     const audio::RecordingSettings defaults{};
@@ -451,14 +689,14 @@ void RecordingController::clearRecording() {
 
     savedPath_.clear();
     settings_ = defaults;
-    setErrorText({});
+    if (clearError) {
+        setErrorText({});
+    }
 
     if (laneView_) {
         laneView_->setReferenceA4Hz(settings_.referenceA4Hz);
     }
-    if (!loadLane_->busy()) {
-        setLoading(false);
-    }
+    updateLoadingState();
 
     if (recChanged) {
         emit recordingChanged();
@@ -471,12 +709,31 @@ void RecordingController::clearRecording() {
     }
 }
 
+void RecordingController::clearRecording() {
+    pendingUserAttach_ = false;
+    gpBaseline_.reset();
+    gpTempDir_.reset();
+    clearRecordingInternal(true);
+    if (!syncingDocument_) {
+        commitClearToDocument(QStringLiteral("Remove recording"));
+    }
+}
+
 void RecordingController::setFirstDownbeat(double recordingSeconds) {
-    setSyncPoint(0, recordingSeconds);
+    setSyncPointInternal(0, recordingSeconds, QStringLiteral("Set first downbeat"));
 }
 
 void RecordingController::setSyncPoint(int measure, double recordingSeconds) {
+    setSyncPointInternal(measure, recordingSeconds, QStringLiteral("Move recording sync point"));
+}
+
+void RecordingController::setSyncPointInternal(int measure, double recordingSeconds,
+                                               const QString& undoName) {
     if (measure < 0 || !std::isfinite(recordingSeconds) || recordingSeconds < 0.0) {
+        return;
+    }
+    if (document_ && document_->editedSong() &&
+        static_cast<std::size_t>(measure) > document_->editedSong()->measureCount()) {
         return;
     }
     audio::RecordingSettings updated = settings_;
@@ -494,6 +751,9 @@ void RecordingController::setSyncPoint(int measure, double recordingSeconds) {
     }
     emit syncPointsChanged();
     emit settingsChanged();
+    if (!syncingDocument_ && !settings_.path.empty() && !pendingUserAttach_) {
+        commitToDocument(undoName);
+    }
 }
 
 void RecordingController::removeSyncPoint(int measure) {
@@ -513,9 +773,12 @@ void RecordingController::removeSyncPoint(int measure) {
     }
     emit syncPointsChanged();
     emit settingsChanged();
+    if (!syncingDocument_ && !settings_.path.empty() && !pendingUserAttach_) {
+        commitToDocument(QStringLiteral("Remove recording sync point"));
+    }
 }
 
-void RecordingController::setVolume(double volume) {
+void RecordingController::previewVolume(double volume) {
     if (!std::isfinite(volume)) {
         return;
     }
@@ -527,12 +790,30 @@ void RecordingController::setVolume(double volume) {
     emit settingsChanged();
 }
 
+void RecordingController::setVolume(double volume) {
+    if (!std::isfinite(volume)) {
+        return;
+    }
+    const double clamped = std::clamp(volume, 0.0, kMaxVolume);
+    if (clamped != settings_.volume) {
+        settings_.volume = clamped;
+        emit settingsChanged();
+    }
+    if (!syncingDocument_ && !settings_.path.empty() && !pendingUserAttach_) {
+        commitToDocument(QStringLiteral("Change recording volume"));
+    }
+}
+
 void RecordingController::setMuted(bool muted) {
     if (muted == settings_.muted) {
         return;
     }
     settings_.muted = muted;
     emit settingsChanged();
+    if (!syncingDocument_ && !settings_.path.empty() && !pendingUserAttach_) {
+        commitToDocument(muted ? QStringLiteral("Mute recording")
+                               : QStringLiteral("Unmute recording"));
+    }
 }
 
 void RecordingController::setReferenceA4Hz(double hz) {
@@ -548,6 +829,9 @@ void RecordingController::setReferenceA4Hz(double hz) {
         laneView_->setReferenceA4Hz(clamped);
     }
     emit settingsChanged();
+    if (!syncingDocument_ && !settings_.path.empty() && !pendingUserAttach_) {
+        commitToDocument(QStringLiteral("Change recording tuning"));
+    }
 }
 
 void RecordingController::bindLaneView(QObject* laneViewObj) {
@@ -594,6 +878,12 @@ bool RecordingController::clearLoadedState() {
     return changed;
 }
 
+void RecordingController::updateLoadingState() {
+    const bool busy = (loadLane_ && loadLane_->busy()) || pendingDelivery_ ||
+                      (gpLoadLane_ && gpLoadLane_->busy()) || pendingGpDelivery_;
+    setLoading(busy);
+}
+
 void RecordingController::setLoading(bool loading) {
     if (loading == loading_) {
         return;
@@ -610,16 +900,126 @@ void RecordingController::setErrorText(const QString& message) {
     emit errorChanged();
 }
 
+std::vector<std::filesystem::path> RecordingController::songSearchDirs() const {
+    std::vector<std::filesystem::path> dirs;
+    if (document_ && document_->source().isLocalFile()) {
+        const QFileInfo info(document_->source().toLocalFile());
+        addSearchDir(dirs, pathFromQString(info.absolutePath()));
+    }
+    return dirs;
+}
+
+void RecordingController::applyInPlaceSettings(const audio::RecordingSettings& next) {
+    const audio::RecordingSettings normalized = normalizeSettings(next);
+    const bool syncChanged = normalized.syncPoints != settings_.syncPoints;
+    const bool settingsDiffer = normalized.volume != settings_.volume ||
+                                normalized.muted != settings_.muted ||
+                                normalized.referenceA4Hz != settings_.referenceA4Hz || syncChanged;
+
+    settings_.volume = normalized.volume;
+    settings_.muted = normalized.muted;
+    settings_.referenceA4Hz = normalized.referenceA4Hz;
+    settings_.syncPoints = normalized.syncPoints;
+
+    if (laneView_) {
+        laneView_->setReferenceA4Hz(settings_.referenceA4Hz);
+        if (hasRecording() && syncChanged) {
+            laneView_->setSyncPoints(settings_.syncPoints);
+        }
+    }
+    if (syncChanged) {
+        emit syncPointsChanged();
+    }
+    if (settingsDiffer) {
+        emit settingsChanged();
+    }
+}
+
+void RecordingController::handleDocumentReplaced() {
+    if (!document_) {
+        return;
+    }
+    const ScopedBool syncing(syncingDocument_);
+    pendingUserAttach_ = false;
+    gpBaseline_.reset();
+
+    if (const std::optional<audio::RecordingSettings> docRec = document_->songRecording()) {
+        gpTempDir_.reset();
+        startLoadSettings(*docRec, songSearchDirs());
+        return;
+    }
+
+    if (document_->source().isLocalFile() && !document_->readable()) {
+        const QString localSource = document_->source().toLocalFile();
+        if (isGpArchivePath(localSource)) {
+            loadFromGuitarPro(localSource);
+            return;
+        }
+    }
+
+    gpTempDir_.reset();
+    clearRecordingInternal(true);
+}
+
+void RecordingController::syncFromDocument() {
+    if (committingToDocument_ || syncingDocument_ || !document_) {
+        return;
+    }
+    const ScopedBool syncing(syncingDocument_);
+    pendingUserAttach_ = false;
+
+    std::optional<audio::RecordingSettings> target = document_->songRecording();
+    if (!target) {
+        if (!gpBaseline_) {
+            clearRecordingInternal(true);
+            return;
+        }
+        target = *gpBaseline_;
+    }
+
+    const audio::RecordingSettings normalized = normalizeSettings(*target);
+    const QString targetPathQ = pathToQString(files::pathFromUtf8(normalized.path));
+    const bool samePath =
+        !targetPathQ.isEmpty() && (targetPathQ == savedPath_ || targetPathQ == resolvedPath_);
+    const bool sameHash = !normalized.hasSha256() || normalized.sha256 == settings_.sha256;
+
+    if (hasRecording() && samePath && sameHash) {
+        applyInPlaceSettings(normalized);
+        return;
+    }
+
+    if (gpTempDir_ && !targetPathQ.startsWith(gpTempDir_->path())) {
+        gpTempDir_.reset();
+    }
+    startLoadSettings(normalized, songSearchDirs());
+}
+
+void RecordingController::commitToDocument(const QString& undoName) {
+    if (!document_ || settings_.path.empty()) {
+        return;
+    }
+    const ScopedBool committing(committingToDocument_);
+    document_->setSongRecording(settings_, undoName);
+}
+
+void RecordingController::commitClearToDocument(const QString& undoName) {
+    if (!document_ || !document_->songRecording()) {
+        return;
+    }
+    const ScopedBool committing(committingToDocument_);
+    document_->setSongRecording(std::nullopt, undoName);
+}
+
 void RecordingController::handleLoadCompleted(const RecordingLoadResult& result) {
     pendingDelivery_ = false;
-    if (result.cancelled) {
-        if (!loadLane_->busy()) {
-            setLoading(false);
-        }
+    if (result.cancelled ||
+        result.generation != activeGeneration_->load(std::memory_order_acquire)) {
+        updateLoadingState();
         return;
     }
 
     if (!result.ok) {
+        pendingUserAttach_ = false;
         const bool recChanged = clearLoadedState();
 
         const QString errMsg =
@@ -630,9 +1030,7 @@ void RecordingController::handleLoadCompleted(const RecordingLoadResult& result)
                 : tr("The recording could not be loaded: %1").arg(qstring(result.errorDetail));
         setErrorText(errMsg);
 
-        if (!loadLane_->busy()) {
-            setLoading(false);
-        }
+        updateLoadingState();
         if (recChanged) {
             emit recordingChanged();
         }
@@ -649,6 +1047,13 @@ void RecordingController::handleLoadCompleted(const RecordingLoadResult& result)
     relocated_ = result.relocated;
     settings_.path = resolvedUtf8;
     settings_.sha256 = result.sha256;
+    if (gpBaseline_ && gpTempDir_ && resolvedPath_.startsWith(gpTempDir_->path())) {
+        gpBaseline_->path = resolvedUtf8;
+        gpBaseline_->sha256 = result.sha256;
+    } else if (gpBaseline_ && !gpTempDir_) {
+        gpBaseline_->path = resolvedUtf8;
+        gpBaseline_->sha256 = result.sha256;
+    }
 
     if (laneView_) {
         laneView_->setReferenceA4Hz(settings_.referenceA4Hz);
@@ -656,28 +1061,71 @@ void RecordingController::handleLoadCompleted(const RecordingLoadResult& result)
     }
 
     setErrorText({});
-    if (!loadLane_->busy()) {
-        setLoading(false);
-    }
+    updateLoadingState();
 
     emit recordingChanged();
     if (settingsDiffer) {
         emit settingsChanged();
     }
     emit recordingLoaded();
+
+    if (pendingUserAttach_) {
+        pendingUserAttach_ = false;
+        if (!syncingDocument_) {
+            commitToDocument(QStringLiteral("Attach recording"));
+        }
+    }
 }
 
 void RecordingController::handleLoadFailed(const std::exception_ptr& failure) {
     pendingDelivery_ = false;
+    pendingUserAttach_ = false;
     const bool recChanged = clearLoadedState();
 
     setErrorText(tr("The recording could not be loaded: %1").arg(workerError(failure)));
-    if (!loadLane_->busy()) {
-        setLoading(false);
-    }
+    updateLoadingState();
     if (recChanged) {
         emit recordingChanged();
     }
+}
+
+void RecordingController::handleGpLoadCompleted(const GpRecordingLoadResult& result) {
+    pendingGpDelivery_ = false;
+    if (result.cancelled ||
+        result.generation != activeGeneration_->load(std::memory_order_acquire)) {
+        updateLoadingState();
+        return;
+    }
+
+    if (!result.ok) {
+        gpTempDir_.reset();
+        gpBaseline_.reset();
+        clearRecordingInternal(false);
+        setErrorText(tr("The recording could not be loaded: %1").arg(qstring(result.errorDetail)));
+        updateLoadingState();
+        return;
+    }
+
+    if (!result.hasRecording) {
+        gpTempDir_.reset();
+        gpBaseline_.reset();
+        clearRecordingInternal(true);
+        return;
+    }
+
+    gpTempDir_ = result.tempDir;
+    gpBaseline_ = result.settings;
+    startLoadSettings(result.settings, result.searchDirs);
+}
+
+void RecordingController::handleGpLoadFailed(const std::exception_ptr& failure) {
+    pendingGpDelivery_ = false;
+    gpTempDir_.reset();
+    gpBaseline_.reset();
+    clearRecordingInternal(false);
+
+    setErrorText(tr("The recording could not be loaded: %1").arg(workerError(failure)));
+    updateLoadingState();
 }
 
 } // namespace ghostnote::app

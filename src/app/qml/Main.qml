@@ -15,7 +15,7 @@ ApplicationWindow {
     property bool showTuner: false
     /// The song panel at the right of the score, where the tuner also docks:
     /// one of the two at a time.
-    property bool showSongPane: false
+    property alias showSongPane: windowState.songPane
     /// Open the caret's measure once the score is laid out (from the command line).
     property bool showMeasure: false
     /// Open the lyrics of the caret's staff once the score is laid out (from
@@ -59,7 +59,7 @@ ApplicationWindow {
     readonly property bool atCaret: hasScore && score.caretPage >= 0
     /// Pages or one continuous scroll (ADR-0057): the window's choice, which
     /// every song shown takes.
-    property bool continuous: false
+    property alias continuous: windowState.continuous
     /// A theme to show at start, by id (`--theme`, ADR-0288).
     property string initialTheme
     /// Wide enough for a panel at each side of the score. Narrower, opening
@@ -68,10 +68,10 @@ ApplicationWindow {
     readonly property bool roomy: width >= 1120
     /// The marks where the layout is adjusted (ADR-0152), over the pages of
     /// every song shown.
-    property bool layoutMarks: false
+    property alias layoutMarks: windowState.layoutMarks
     /// How long after a digit a second one makes a two-digit fret, in
     /// milliseconds; 0 until another key. Given to the song shown.
-    property int secondDigit: 700
+    property alias secondDigit: windowState.secondDigit
     /// Whether a click on a staff of notation puts a note (ADR-0200), in every
     /// song shown; off, a click places the caret. Not kept from one run to
     /// the next: a way of working turned on for a while.
@@ -103,7 +103,12 @@ ApplicationWindow {
     Component.onCompleted: {
         KeyMap.remember = rememberSettings;
         commandItems = commandsOf(menuBar);
+        // The tuner is not kept, and it shares the dock with the song panel:
+        // with it asked for, the panel stays as the command line has it.
+        const songPaneAsked = showSongPane;
         windowState.remember = rememberSettings || windowStateFile.length > 0;
+        if (showTuner)
+            showSongPane = songPaneAsked;
         restoreWindowState();
         lowerLanes.syncWithDocument(score);
         if (initialTheme.length > 0)
@@ -193,46 +198,30 @@ ApplicationWindow {
         showTuner = !showTuner;
     }
 
-    /// Opens the panels and sets the zoom, the page and the view as they were
-    /// when the app last quit (ADR-0137); what the command line asked for
-    /// stays. Then keeps them in `windowState` as they change.
+    /// Puts back what other modules own and decide: the effects palette, the
+    /// lanes, the themes and the zoom (ADR-0137, ADR-0406), then keeps them in
+    /// `windowState` as they change. The panels and the view's choices live in
+    /// `windowState` itself and are bound to it where they show.
     function restoreWindowState() {
         if (windowState.restored) {
             palette.opened = windowState.effects;
-            if (!showTuner)
-                showSongPane = showSongPane || windowState.songPane;
-            lowerPanelState.open = lowerPanelState.open || windowState.lowerPanel;
-            lowerPanelState.height = windowState.lowerPanelHeight;
-            lowerPanelState.tab = windowState.lowerTab;
             lowerLanes.state = windowState.lowerLanes;
             Themes.lightTheme = windowState.lightTheme;
             Themes.darkTheme = windowState.darkTheme;
             Themes.appearance = windowState.appearance;
             Themes.lightThemePage = windowState.lightThemePage;
             Themes.darkThemePage = windowState.darkThemePage;
-            continuous = windowState.continuous;
-            layoutMarks = windowState.layoutMarks;
-            secondDigit = windowState.secondDigit;
-            viewPrefs.dimInactiveVoices = windowState.dimInactiveVoices;
             scoreView.fit = windowState.zoomFit;
             if (windowState.zoomFit.length === 0)
                 scoreView.putZoom(windowState.zoom);
         }
         windowState.effects = Qt.binding(() => palette.opened);
-        windowState.songPane = Qt.binding(() => window.showSongPane);
-        windowState.lowerPanel = Qt.binding(() => lowerPanelState.open);
-        windowState.lowerPanelHeight = Qt.binding(() => lowerPanelState.height);
-        windowState.lowerTab = Qt.binding(() => lowerPanelState.tab);
         windowState.lowerLanes = Qt.binding(() => lowerLanes.state);
         windowState.appearance = Qt.binding(() => Themes.appearance);
         windowState.lightTheme = Qt.binding(() => Themes.lightTheme);
         windowState.darkTheme = Qt.binding(() => Themes.darkTheme);
         windowState.lightThemePage = Qt.binding(() => Themes.lightThemePage);
         windowState.darkThemePage = Qt.binding(() => Themes.darkThemePage);
-        windowState.continuous = Qt.binding(() => window.continuous);
-        windowState.layoutMarks = Qt.binding(() => window.layoutMarks);
-        windowState.secondDigit = Qt.binding(() => window.secondDigit);
-        windowState.dimInactiveVoices = Qt.binding(() => viewPrefs.dimInactiveVoices);
         windowState.zoomFit = Qt.binding(() => scoreView.fit);
         windowState.zoom = Qt.binding(() => scoreView.zoom);
     }
@@ -577,19 +566,13 @@ ApplicationWindow {
     // window can share a bit with one the render thread emits each frame, which
     // would then wake the interface thread every frame (the smoke test checks).
     QtObject {
-        id: viewPrefs
-
-        property bool dimInactiveVoices: true
-    }
-
-    QtObject {
         id: lowerPanelState
 
         objectName: "lowerPanelState"
 
-        property bool open: false
-        property int height: 300
-        property string tab: "piano-roll"
+        property alias open: windowState.lowerPanel
+        property alias height: windowState.lowerPanelHeight
+        property alias tab: windowState.lowerTab
         /// It is open, there is a song, and the score keeps Theme.scoreRoom
         /// over it: in a short window it gives way to the score.
         readonly property bool shown: open && window.hasScore
@@ -693,10 +676,21 @@ ApplicationWindow {
         }
     }
 
+    RecordingController {
+        id: recording
+
+        document: score
+        onErrorChanged: {
+            if (error.length > 0)
+                toast.show(error);
+        }
+    }
+
     AudioController {
         id: audio
 
         document: score
+        recordingController: recording
         onErrorMessageChanged: {
             if (errorMessage.length > 0)
                 toast.show(errorMessage);
@@ -1964,8 +1958,8 @@ ApplicationWindow {
                         objectName: "dimInactiveVoicesItem"
                         command: "view.dimInactiveVoices"
                         text: qsTr("Dim inactive voices")
-                        chosen: viewPrefs.dimInactiveVoices
-                        onTriggered: viewPrefs.dimInactiveVoices = !viewPrefs.dimInactiveVoices
+                        chosen: windowState.dimInactiveVoices
+                        onTriggered: windowState.dimInactiveVoices = !windowState.dimInactiveVoices
                     }
                     AppMenuItem {
                         objectName: "tracksTabMenuItem"
@@ -2539,8 +2533,8 @@ ApplicationWindow {
                 editor: caretEditor
                 notesByClick: window.notesByClick
                 compactVoices: toolRow.width < 920
-                dimInactiveVoices: viewPrefs.dimInactiveVoices
-                onDimInactiveVoicesToggled: viewPrefs.dimInactiveVoices = !viewPrefs.dimInactiveVoices
+                dimInactiveVoices: windowState.dimInactiveVoices
+                onDimInactiveVoicesToggled: windowState.dimInactiveVoices = !windowState.dimInactiveVoices
                 onNotesByClickRequested: window.notesByClick = !window.notesByClick
                 // Tools for the caret: there is none before a staff is shown.
                 enabled: score.caretPage >= 0
@@ -2766,7 +2760,7 @@ ApplicationWindow {
             document: score
             editor: caretEditor
             notesByClick: window.notesByClick
-            dimInactiveVoices: viewPrefs.dimInactiveVoices
+            dimInactiveVoices: windowState.dimInactiveVoices
             // The cursor shows while playing and where playback stopped, until
             // the score is touched: then the caret marks the place (ADR-0173).
             cursorSeconds: audio.playingSong || audio.position > 0 ? audio.position : -1
@@ -2806,8 +2800,9 @@ ApplicationWindow {
                 objectName: "lowerPanel"
                 document: score
                 lanes: lowerLanes
+                recordingController: recording
                 activeTab: lowerPanelState.tab
-                dimInactiveVoices: viewPrefs.dimInactiveVoices
+                dimInactiveVoices: windowState.dimInactiveVoices
                 cursorSeconds: audio.playingSong || audio.position > 0 ? audio.position : -1
                 cursorSpeed: audio.positionSpeed
                 playing: audio.playingSong

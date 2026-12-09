@@ -147,6 +147,10 @@ Four targets with different rules:
 - `SpeedTrainer`, `trainerSpeed()` and `trainerLength()`: the speed of each
   pass of a loop, stepping from one speed towards another every few passes
   (ADR-0195);
+- `TrainerSession`: the speed trainer on one `Player`: which pass is next, at what
+  speed, when its song is asked for and when it is handed to the player
+  (`publishAtLoop()`); its driver, the app or the CLI, supplies what plays and
+  how a pass's song is made (ADR-0404);
 - `PedalMap`, `PedalTrigger`, `pressOf()` and `MidiMessage`: what a foot
   pedal's MIDI messages press, and the action (play or pause, next or
   previous page) each press asks for, once per press (ADR-0199);

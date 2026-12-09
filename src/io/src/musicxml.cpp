@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // MusicXML import (ADR-0007), written from the MusicXML 4.0 specification.
+#include <ghostnote/core/duration_split.hpp>
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/tie_chain.hpp>
@@ -225,50 +226,22 @@ std::optional<NoteValue> noteValueOf(std::string_view type) {
     return static_cast<NoteValue>(std::distance(kTypeNames.begin(), found));
 }
 
-/// The single duration (value and dots, no tuplet) that lasts `length`.
-std::optional<Duration> exactDuration(const Fraction& length) {
-    for (std::size_t value = 0; value < kTypeNames.size(); ++value) {
-        for (int dots = 0; dots <= Duration::kMaxDots; ++dots) {
-            const Duration duration(static_cast<NoteValue>(value), dots);
-            if (duration.length() == length) {
-                return duration;
-            }
-        }
+/// `length` as core spells it without tuplets (a note or rest outside a tuplet
+/// has none). Empty when `length` is not above zero, is off the 1/128 grid or
+/// is longer than 64 double wholes, which no score holds in one note.
+std::vector<Duration> plainParts(const Fraction& length) {
+    constexpr int kMaxWholes = 128;
+    if (length > Fraction(kMaxWholes)) {
+        return {};
     }
-    return std::nullopt;
-}
-
-/// `length` as one duration or as the fewest plain values, largest first;
-/// nullopt when it is not a multiple of a 128th.
-std::optional<std::vector<Duration>> splitLength(Fraction length) {
-    if (length <= Fraction(0)) {
-        return std::vector<Duration>{};
-    }
-    if (const auto exact = exactDuration(length)) {
-        return std::vector<Duration>{*exact};
-    }
-    std::vector<Duration> pieces;
-    for (std::size_t value = 0; value < kTypeNames.size() && !length.isZero(); ++value) {
-        const Duration piece(static_cast<NoteValue>(value));
-        while (length >= piece.length()) {
-            pieces.push_back(piece);
-            length -= piece.length();
-            if (pieces.size() > 64) {
-                return std::nullopt;
-            }
-        }
-    }
-    if (!length.isZero()) {
-        return std::nullopt;
-    }
-    return pieces;
+    return core::splitIntoPlainDurations(length);
 }
 
 /// Rests that fill `gap`: plain values, or rests of the next note's tuplet
 /// when the gap is inside a tuplet.
 std::optional<std::vector<Duration>> restsFor(const Fraction& gap,
                                               const std::optional<Duration>& next) {
-    if (auto plain = splitLength(gap)) {
+    if (auto plain = plainParts(gap); !plain.empty()) {
         return plain;
     }
     if (next && !next->tuplet().isNone()) {
@@ -1638,8 +1611,8 @@ private:
                  const Fraction& length) {
         Measure& measure = measures_[staff].back();
         if (onset < length && std::ranges::all_of(measure.voices, &Voice::isEmpty)) {
-            if (const auto rests = splitLength(length); rests && !rests->empty()) {
-                for (const Duration& rest : *rests) {
+            if (const auto rests = plainParts(length); !rests.empty()) {
+                for (const Duration& rest : rests) {
                     budget_.shared().checkBeatsPerVoice(measure.voices[0].beats.size() + 1);
                     budget_.addBeats(1);
                     measure.voices[0].beats.push_back(Beat{.duration = rest});
@@ -3061,8 +3034,8 @@ private:
             std::vector<Duration> pieces;
             if (event.written) {
                 pieces.push_back(*event.written);
-            } else if (auto split = splitLength(event.length); split && !split->empty()) {
-                pieces = std::move(*split);
+            } else if (auto split = plainParts(event.length); !split.empty()) {
+                pieces = std::move(split);
             } else {
                 warn("notes without a readable length dropped", index);
                 lastDropped = true;

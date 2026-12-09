@@ -1,6 +1,6 @@
 # 0195. A speed trainer that changes the speed at each pass of the loop
 
-- Status: Accepted
+- Status: Accepted (amended by ADR-0404: the handover is one `TrainerSession`)
 - Date: 2026-11-29
 
 ## Context

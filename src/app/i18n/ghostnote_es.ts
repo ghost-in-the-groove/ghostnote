@@ -815,6 +815,10 @@
         <translation>Teclas</translation>
     </message>
     <message>
+        <source>Default set</source>
+        <translation>Conjunto predeterminado</translation>
+    </message>
+    <message>
         <source>Find a command</source>
         <translation>Buscar un comando</translation>
     </message>
@@ -4757,6 +4761,22 @@
 </context>
 <context>
     <name>ghostnote::app::KeyMap</name>
+    <message>
+        <source>Ghostnote</source>
+        <translation>Ghostnote</translation>
+    </message>
+    <message>
+        <source>Guitar Pro</source>
+        <translation>Guitar Pro</translation>
+    </message>
+    <message>
+        <source>MuseScore</source>
+        <translation>MuseScore</translation>
+    </message>
+    <message>
+        <source>Dorico</source>
+        <translation>Dorico</translation>
+    </message>
     <message>
         <source>Press the keys to give it, with Ctrl or Alt if they type.</source>
         <translation>Pulsa las teclas que darle, con Ctrl o Alt si escriben.</translation>

@@ -3,13 +3,13 @@
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/version.hpp>
+#include <ghostnote/core/well_formed.hpp>
 #include <ghostnote/io/native_format.hpp>
 
 #include "archive.hpp"
 #include "chord_pool.hpp"
 #include "import_budget.hpp"
 #include "import_finish.hpp"
-#include "song_invariants.hpp"
 #include "utf8.hpp"
 #include <yyjson.h>
 
@@ -1228,7 +1228,7 @@ private:
         const auto num = number(text->substr(0, slash));
         const auto den = slash == std::string_view::npos ? std::optional<std::int64_t>(1)
                                                          : number(text->substr(slash + 1));
-        if (!num || !den || *den <= 0 || *den > detail::kMaxOffsetDenominator || *num < 0) {
+        if (!num || !den || *den <= 0 || *den > core::kMaxOffsetDenominator || *num < 0) {
             Scope scope(*this, "offset");
             fail(std::format("not a position: {}", *text));
         }

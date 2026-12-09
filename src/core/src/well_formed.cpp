@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include "song_invariants.hpp"
-
+// Whether a song is well formed (ADR-0399). One walk over the song that stops
+// at the first broken invariant; a measure shared by several staves or
+// measures (ADR-0051) is checked once while it stays among the recent ones.
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
-#include <ghostnote/io/open.hpp>
-
-#include "utf8.hpp"
+#include <ghostnote/core/song.hpp>
+#include <ghostnote/core/utf8.hpp>
+#include <ghostnote/core/well_formed.hpp>
 
 #include <array>
 #include <bit>
@@ -14,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -23,11 +25,9 @@
 #include <utility>
 #include <vector>
 
-namespace ghostnote::io::detail {
+namespace ghostnote::core {
 
 namespace {
-
-using namespace core;
 
 static_assert(std::to_underlying(HarmonicKind::None) == 0);
 static_assert(std::to_underlying(SlideIn::None) == 0);
@@ -47,8 +47,14 @@ static_assert(std::to_underlying(Breath::None) == 0);
 static_assert(std::to_underlying(VelocityMode::Dynamic) == 0);
 static_assert(sizeof(NoteTiming) == sizeof(std::uint32_t));
 
+/// The first broken invariant found, as malformation() gives it; thrown to
+/// leave the walk at once, never out of this file.
+class Malformed : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
+
 struct Context {
-    std::string_view format{};
     std::string_view scope{};
     std::size_t track = 0;   // 1-based when non-zero
     std::size_t staff = 0;   // 1-based when non-zero
@@ -70,8 +76,8 @@ template <typename Enum>
            static_cast<unsigned>(std::to_underlying(last));
 }
 
-[[noreturn]] void failAt(std::string_view format, std::string_view scope, std::size_t track,
-                         std::size_t staff, std::size_t measure, std::string_view message) {
+[[noreturn]] void failAt(std::string_view scope, std::size_t track, std::size_t staff,
+                         std::size_t measure, std::string_view message) {
     std::string where;
     const auto append = [&](std::string_view part) {
         if (!where.empty()) {
@@ -91,13 +97,11 @@ template <typename Enum>
     if (!scope.empty()) {
         append(scope);
     }
-    throw FormatError{
-        where.empty() ? std::format("{}: invalid song invariant: {}", format, message)
-                      : std::format("{}: invalid song invariant: {} {}", format, where, message)};
+    throw Malformed(where.empty() ? std::string(message) : std::format("{} {}", where, message));
 }
 
 [[noreturn]] void failMsg(const Context& ctx, std::string_view message) {
-    failAt(ctx.format, ctx.scope, ctx.track, ctx.staff, ctx.measure, message);
+    failAt(ctx.scope, ctx.track, ctx.staff, ctx.measure, message);
 }
 
 [[noreturn]] void failOffset(const Context& ctx, const Fraction& offset, const Fraction& limit) {
@@ -129,7 +133,7 @@ template <typename Enum>
 }
 
 [[noreturn]] void failLayoutSpacing(const Context& ctx, std::size_t measure, int spacing) {
-    failAt(ctx.format, ctx.scope, ctx.track, 0, measure,
+    failAt(ctx.scope, ctx.track, 0, measure,
            std::format("spacing {} is outside {}..{}", spacing, MeasureLayout::kMinSpacing,
                        MeasureLayout::kMaxSpacing));
 }
@@ -154,7 +158,7 @@ template <typename Enum>
     if (!inClosedRange(fx.harmonic.fretTenths, 0, Tuning::kMaxFret * 10)) {
         failMsg(ctx, std::format("harmonic fret tenths {} out of range", fx.harmonic.fretTenths));
     }
-    if (!inClosedRange(fx.trill.semitones, -Trill::kMaxSemitones, Trill::kMaxSemitones)) {
+    if (!Trill::inRange(fx.trill.semitones)) {
         failMsg(ctx, std::format("trill semitones {} out of range", fx.trill.semitones));
     }
     if (!validEnum(fx.velocity.mode, VelocityMode::Value)) {
@@ -269,8 +273,7 @@ inline void checkDuration(const Context& ctx, const Duration& duration) {
 }
 
 void checkTempo(const Context& ctx, const Tempo& tempo) {
-    if (!std::isfinite(tempo.bpm()) || tempo.bpm() < Tempo::kMinBpm ||
-        tempo.bpm() > Tempo::kMaxBpm) {
+    if (!Tempo::inRange(tempo.bpm())) {
         failTempo(ctx, tempo);
     }
     checkDuration(ctx, tempo.beatUnit());
@@ -315,8 +318,7 @@ void checkBendCurve(const Context& ctx, const BendCurve& curve) {
 void checkNonDefaultNoteEffects(const Context& ctx, const NoteEffects& fx) {
     const unsigned bad =
         static_cast<unsigned>(!inClosedRange(fx.harmonic.fretTenths, 0, Tuning::kMaxFret * 10)) |
-        static_cast<unsigned>(
-            !inClosedRange(fx.trill.semitones, -Trill::kMaxSemitones, Trill::kMaxSemitones)) |
+        static_cast<unsigned>(!Trill::inRange(fx.trill.semitones)) |
         static_cast<unsigned>(!validEnum(fx.harmonic.kind, HarmonicKind::Semi)) |
         static_cast<unsigned>(!validEnum(fx.trill.speed, NoteValue::HundredTwentyEighth)) |
         static_cast<unsigned>(!validEnum(fx.slideIn, SlideIn::FromAbove)) |
@@ -410,7 +412,7 @@ void checkChord(const Context& ctx, const ChordSymbol& symbol) {
 
 inline void checkBeat(Context& ctx, const Beat& beat, int strings) {
     checkDuration(ctx, beat.duration);
-    if (!inClosedRange(beat.room, Beat::kMinRoom, Beat::kMaxRoom)) {
+    if (!Beat::roomInRange(beat.room)) {
         failRoom(ctx, beat.room);
     }
     if (beat.chord && beat.chord.operator->() != ctx.chord) {
@@ -734,10 +736,8 @@ void checkTracks(Context& ctx, const Song& song) {
     }
 }
 
-} // namespace
-
-void validateImportedSong(const core::Song& song, std::string_view format) {
-    Context ctx{.format = format};
+void checkSong(const Song& song) {
+    Context ctx{};
     for (const Credit credit : enumValues<Credit>()) {
         const std::string& text = creditOf(song.info(), credit);
         if (!text.empty()) {
@@ -766,4 +766,15 @@ void validateImportedSong(const core::Song& song, std::string_view format) {
     checkTracks(ctx, song);
 }
 
-} // namespace ghostnote::io::detail
+} // namespace
+
+std::optional<std::string> malformation(const Song& song) {
+    try {
+        checkSong(song);
+    } catch (const Malformed& found) {
+        return std::string(found.what());
+    }
+    return std::nullopt;
+}
+
+} // namespace ghostnote::core

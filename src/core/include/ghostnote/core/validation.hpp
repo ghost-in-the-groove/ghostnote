@@ -89,7 +89,9 @@ struct Issue {
 };
 
 /// Every inconsistency in the song, ordered by track, staff, measure, voice and
-/// beat. An empty result means the song is well formed.
+/// beat. An empty result means its music is consistent; whether the song is
+/// well formed, so that it saves and opens again, is malformation()'s answer
+/// (well_formed.hpp).
 [[nodiscard]] std::vector<Issue> validate(const Song& song);
 
 /// The voices of the staves of `tracks` (in ascending order) that do not fill

@@ -1464,7 +1464,7 @@ private:
             const auto other = intOf(textOf(fields.trill));
             const int semitones =
                 (other && core::isMidi(*other)) ? *other - note.pitch.midiNumber() : 0;
-            if (semitones != 0 && std::abs(semitones) <= core::Trill::kMaxSemitones) {
+            if (semitones != 0 && core::Trill::inRange(semitones)) {
                 note.effects.trill = core::Trill{.semitones = static_cast<std::int8_t>(semitones),
                                                  .speed = core::NoteValue::Sixteenth};
             } else {

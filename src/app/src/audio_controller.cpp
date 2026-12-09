@@ -602,7 +602,6 @@ void AudioController::pollTransport() {
     device_.checkDisconnected();
     followDeviceRate();
     player_->tidy();
-    player_->serviceRecordingSeek();
     if (activeRecordingStream_ && activeRecordingStream_->hasError() && !recordingErrorReported_) {
         if (const auto err = activeRecordingStream_->error()) {
             setErrorMessage(QString::fromStdString(*err));

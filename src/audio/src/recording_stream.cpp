@@ -281,20 +281,13 @@ RecordingStream::~RecordingStream() {
 }
 
 void RecordingStream::seek(std::uint64_t frame) noexcept {
-    if (info_.frames > 0) {
-        frame = std::min(frame, info_.frames);
-    } else {
-        frame = 0;
-    }
-    {
-        std::lock_guard controlLock(controlMutex_);
-        seekTarget_.store(frame, std::memory_order_release);
-        requestedGen_.fetch_add(1, std::memory_order_acq_rel);
-    }
-    {
-        std::lock_guard wakeLock(wakeMutex_);
-    }
-    wakeCv_.notify_one();
+    frame = info_.frames > 0 ? std::min(frame, info_.frames) : 0;
+    // The target before the generation that announces it: a worker that reads
+    // a generation then reads its target or a later one, so the latest target
+    // is served under the latest generation. Nothing wakes the worker, which
+    // looks for requests every millisecond (ADR-0409).
+    seekTarget_.store(frame, std::memory_order_release);
+    requestedGen_.fetch_add(1, std::memory_order_acq_rel);
 }
 
 std::size_t RecordingStream::readStereo(std::span<float> left, std::span<float> right) noexcept {
@@ -502,18 +495,14 @@ void RecordingStream::workerLoop() noexcept {
             continue;
         }
 
+        // Seeks are posted without a signal (the audio thread posts them), so
+        // the worker looks for one every millisecond, at the end of the
+        // recording too (ADR-0409).
         std::unique_lock lock(wakeMutex_);
-        if (slotEof) {
-            wakeCv_.wait(lock, [&] {
-                return stopRequested_.load(std::memory_order_acquire) ||
-                       requestedGen_.load(std::memory_order_acquire) != activeGen;
-            });
-        } else {
-            wakeCv_.wait_for(lock, std::chrono::milliseconds(1), [&] {
-                return stopRequested_.load(std::memory_order_acquire) ||
-                       requestedGen_.load(std::memory_order_acquire) != activeGen;
-            });
-        }
+        wakeCv_.wait_for(lock, std::chrono::milliseconds(1), [&] {
+            return stopRequested_.load(std::memory_order_acquire) ||
+                   requestedGen_.load(std::memory_order_acquire) != activeGen;
+        });
     }
 }
 

@@ -14,6 +14,7 @@
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -23,9 +24,16 @@
 namespace ghostnote::audio {
 class Player;
 class PreparedSong;
+class RecordingStream;
+class RecordingSyncMap;
 class SoundBank;
 class Sequence;
 } // namespace ghostnote::audio
+
+namespace ghostnote::app {
+class RecordingController;
+struct AudioExportChoice;
+} // namespace ghostnote::app
 
 /// QML bridge to the system audio device: the transport that plays the open
 /// score (ADR-0019) and a test tone. The device is opened lazily, on the first
@@ -34,8 +42,12 @@ class Sequence;
 class AudioController : public QObject {
     Q_OBJECT
     QML_ELEMENT
+    Q_MOC_INCLUDE("recording_lane_item.hpp")
+    Q_MOC_INCLUDE("recording_controller.hpp")
     Q_PROPERTY(ghostnote::app::ScoreDocument* document READ document WRITE setDocument NOTIFY
                    documentChanged)
+    Q_PROPERTY(ghostnote::app::RecordingController* recordingController READ recordingController
+                   WRITE setRecordingController NOTIFY recordingControllerChanged)
     Q_PROPERTY(bool playingSong READ playingSong NOTIFY playingSongChanged)
     Q_PROPERTY(double position READ position NOTIFY positionChanged)
     Q_PROPERTY(double positionSpeed READ positionSpeed NOTIFY positionChanged)
@@ -101,6 +113,17 @@ public:
     /// The score the transport plays.
     [[nodiscard]] ghostnote::app::ScoreDocument* document() const { return document_; }
     void setDocument(ghostnote::app::ScoreDocument* document);
+
+    /// The recording controller whose attached recording plays and exports in
+    /// sync with the score.
+    [[nodiscard]] ghostnote::app::RecordingController* recordingController() const noexcept;
+    void setRecordingController(ghostnote::app::RecordingController* controller);
+    /// True while an attached recording stream is opening on a worker.
+    [[nodiscard]] bool openingRecording() const noexcept { return recordingLane_.busy(); }
+    /// True once an external recording stream is open for playback.
+    [[nodiscard]] bool hasActiveRecording() const noexcept {
+        return activeRecordingStream_ != nullptr;
+    }
 
     /// True while the score plays.
     [[nodiscard]] bool playingSong() const { return playingSong_; }
@@ -277,6 +300,7 @@ public:
 
 signals:
     void documentChanged();
+    void recordingControllerChanged();
     void playingSongChanged();
     void positionChanged();
     void playingChanged();
@@ -338,8 +362,16 @@ private:
     void setSoundPart(SoundPart& part, std::shared_ptr<const ghostnote::audio::SoundBank> bank,
                       const QString& file);
     void useSoundBank();
+    void recordingAttachmentChanged();
+    void recordingSyncPointsChanged();
+    void recordingSettingsChanged();
+    void clearActiveRecording();
+    void attachRecordingToPlayer(ghostnote::audio::Player* target);
+    [[nodiscard]] ghostnote::audio::RecordingSyncMap buildRecordingSyncMap();
+    void applyRecordingExportChoice(ghostnote::app::AudioExportChoice& choice) const;
 
     QPointer<ghostnote::app::ScoreDocument> document_;
+    QPointer<ghostnote::app::RecordingController> recordingController_;
     ghostnote::app::OutputDeviceSession device_;
     bool playWhenOpen_ = false; // start playback once the device opens
     std::unique_ptr<ghostnote::audio::Player> player_;
@@ -394,4 +426,13 @@ private:
     bool rememberSound_ = false;
     QString audioFormat_ = QStringLiteral("wav16");
     QString errorMessage_;
+    std::shared_ptr<ghostnote::audio::RecordingStream> activeRecordingStream_;
+    QString activeRecordingPath_;
+    std::shared_ptr<const ghostnote::core::Song> syncBaseSong_;
+    std::shared_ptr<const ghostnote::audio::Sequence> syncBaseSequence_;
+    std::shared_ptr<std::atomic<std::uint64_t>> recordingGenerationToken_;
+    std::uint64_t recordingGeneration_ = 0;
+    bool recordingErrorReported_ = false;
+    struct RecordingOpenResult;
+    ghostnote::app::JobLane<std::shared_ptr<RecordingOpenResult>> recordingLane_{this};
 };

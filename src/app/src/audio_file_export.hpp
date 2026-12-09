@@ -5,6 +5,7 @@
 #pragma once
 
 #include <ghostnote/audio/audio_export.hpp>
+#include <ghostnote/audio/recording_sync.hpp>
 #include <ghostnote/audio/sample_rate.hpp>
 
 #include <cstddef>
@@ -34,6 +35,15 @@ namespace ghostnote::app {
 /// interface asks it to stop.
 using AudioExportProgress = audio::ExportProgress;
 
+/// External recording mixed into full-mix audio exports (ignored for stems).
+struct RecordingExportChoice {
+    std::filesystem::path path{};
+    std::vector<audio::RecordingSyncPoint> syncPoints{};
+    double volume = 0.8;
+    bool muted = false;
+    double referenceA4Hz = 440.0;
+};
+
 /// What an audio export writes (ADR-0252). As it is made, the simple export:
 /// the whole song as the mixer has it, through the master's chain, at
 /// 48 kHz, in the format the file's name says (16 bits for WAV and FLAC).
@@ -54,6 +64,7 @@ struct AudioExportChoice {
     bool stems = false; ///< a file a track heard, named after the mix's
     bool master = true; ///< through the master's chain
     audio::Normalisation normalisation{};
+    std::optional<RecordingExportChoice> recording{};
 };
 
 /// The extension a format of AudioExportChoice::format writes: "wav",

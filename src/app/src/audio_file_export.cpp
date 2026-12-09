@@ -81,8 +81,23 @@ writeSongAudio(const core::Song& song, std::shared_ptr<const audio::SoundBank> b
                 audio::carriedPosition(*choice.playing, choice.seconds->first, sequence),
                 audio::carriedPosition(*choice.playing, choice.seconds->second, sequence)};
         }
+        if (choice.recording && !choice.recording->path.empty() && !choice.stems) {
+            options.recording = audio::RecordingRenderOptions{
+                .openReader =
+                    [recordingPath = choice.recording->path]() {
+                        return audio::openRecordingStream(recordingPath);
+                    },
+                .syncPoints = choice.recording->syncPoints,
+                .volume = choice.recording->volume,
+                .muted = choice.recording->muted,
+                .referenceA4Hz = choice.recording->referenceA4Hz,
+            };
+        }
         std::vector<audio::ExportFile> files =
             audio::exportFiles(song, sequence, path, choice.stems);
+        if (files.empty()) {
+            return std::unexpected("no audible tracks to export");
+        }
         const audio::AudioFileSettings settings = fileSettings(choice, path);
         const audio::SinkMaker makeSink = [&settings](const std::filesystem::path& part,
                                                       std::uint64_t frames) {

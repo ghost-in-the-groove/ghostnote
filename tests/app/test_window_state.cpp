@@ -301,3 +301,71 @@ TEST_CASE("Window state: lowerTab accepts and persists instrument tab", "[app][w
     restored.setRemember(true);
     CHECK(restored.lowerTab() == QStringLiteral("instrument"));
 }
+
+TEST_CASE("Window state: a value set while the window is open is announced alone and kept",
+          "[app][window]") {
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString file = dir.filePath(QStringLiteral("settings.ini"));
+    int own = 0;
+    int others = 0;
+    {
+        WindowState state;
+        state.setSettingsFile(file);
+        state.setRemember(true);
+        QObject::connect(&state, &WindowState::continuousChanged, [&own] { ++own; });
+        QObject::connect(&state, &WindowState::stateChanged, [&others] { ++others; });
+
+        state.setContinuous(true);
+        state.setContinuous(true); // no change, no signal
+        CHECK(own == 1);
+        // The zoom moving each frame must not wake what shows these values.
+        state.setProperty("zoom", 1.2);
+        state.setProperty("zoom", 1.3);
+        CHECK(own == 1);
+        CHECK(others == 2);
+
+        state.setSongPane(true);
+        state.setLowerPanel(true);
+        state.setLowerPanelHeight(333);
+        state.setLowerTab(QStringLiteral("tracks"));
+        state.setLayoutMarks(true);
+        state.setSecondDigit(1500);
+        state.setDimInactiveVoices(false);
+        CHECK(others == 2);
+        state.save();
+    }
+    WindowState next;
+    next.setSettingsFile(file);
+    next.setRemember(true);
+    CHECK(next.continuous());
+    CHECK(next.songPane());
+    CHECK(next.lowerPanel());
+    CHECK(next.lowerPanelHeight() == 333);
+    CHECK(next.lowerTab() == QStringLiteral("tracks"));
+    CHECK(next.layoutMarks());
+    CHECK(next.secondDigit() == 1500);
+    CHECK_FALSE(next.dimInactiveVoices());
+}
+
+TEST_CASE("Window state: what the command line opened stays open when the state is read",
+          "[app][window]") {
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString file = dir.filePath(QStringLiteral("settings.ini"));
+    {
+        WindowState state;
+        state.setSettingsFile(file);
+        state.setRemember(true);
+        state.setSongPane(false);
+        state.setLowerPanel(false);
+        state.save();
+    }
+    WindowState next;
+    next.setSettingsFile(file);
+    next.setSongPane(true);   // --song-pane, before the state is read
+    next.setLowerPanel(true); // --lower-panel
+    next.setRemember(true);
+    CHECK(next.songPane());
+    CHECK(next.lowerPanel());
+}

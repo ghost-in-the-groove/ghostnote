@@ -489,9 +489,15 @@ renderInto(OfflineRenderer& renderer, AudioSink* writer, std::size_t blockFrames
     if (writer != nullptr) {
         background.emplace(*writer);
     }
+    if (const auto& error = renderer.recordingError()) {
+        return std::unexpected(*error);
+    }
     RenderedAudio rendered;
     double sumOfSquares = 0.0;
     while (const std::size_t frames = renderer.render(block)) {
+        if (const auto& error = renderer.recordingError()) {
+            return std::unexpected(*error);
+        }
         const std::span<const float> made(block.data(), 2 * frames);
         for (const float sample : made) {
             rendered.peak = std::max(rendered.peak, std::abs(sample));
@@ -673,6 +679,9 @@ std::expected<bool, std::string> writeFiles(const core::Song& song, const Sequen
         fileOptions.track = track;
         fileOptions.threads = threads;
         OfflineRenderer renderer(song, sequence, fileOptions);
+        if (const auto& error = renderer.recordingError()) {
+            return std::unexpected(*error);
+        }
         std::unique_ptr<AudioSink> sink;
         if (file != nullptr && !file->path.empty()) {
             if (normalised) {

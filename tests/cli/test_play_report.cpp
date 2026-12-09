@@ -8,6 +8,7 @@ using ghostnote::audio::BlockTiming;
 using ghostnote::cli::PlayReport;
 using ghostnote::cli::playReportJson;
 using ghostnote::cli::playReportText;
+using ghostnote::cli::RecordingReport;
 
 TEST_CASE("play report: JSON and text include block timings when blocks were rendered",
           "[cli][play]") {
@@ -58,4 +59,35 @@ TEST_CASE("play report: JSON and text include block timings when blocks were ren
     CHECK(text.find("audio-blocks: 750 blocks @ 48000 Hz, 128 frames (budget 2666.7 us): "
                     "median 120.5 us (4.5 %), 99th percentile 350.0 us (13.1 %), "
                     "worst 410.2 us (15.4 %), 1 overruns\n") != std::string::npos);
+}
+
+TEST_CASE("play report: JSON and text include recording when attached", "[cli][play]") {
+    const PlayReport withRec{
+        .file = "song.gp",
+        .device = "Test / Speakers @ 48000 Hz, 128 samples",
+        .from = 0.0,
+        .to = 2.0,
+        .finished = true,
+        .speed = 0.75,
+        .metronome = false,
+        .countIn = {.clicks = 0, .interval = 0.0},
+        .loop = std::nullopt,
+        .blocks = {},
+        .recording =
+            RecordingReport{
+                .path = "backing.wav",
+                .volume = 0.6,
+                .muted = true,
+                .referenceA4Hz = 432.0,
+                .syncPoints = 3,
+            },
+    };
+
+    const std::string json = playReportJson(withRec);
+    CHECK(json.find(R"("recording":{"path":"backing.wav","volume":0.6,"muted":true,)"
+                    R"("referenceA4Hz":432,"syncPoints":3})") != std::string::npos);
+
+    const std::string text = playReportText(withRec);
+    CHECK(text.find("recording: backing.wav (volume 0.60, A4 432.0 Hz, muted)\n") !=
+          std::string::npos);
 }

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Real-time playback (ADR-0019), through a sound bank (ADR-0043).
 #include <ghostnote/audio/player.hpp>
+#include <ghostnote/audio/recording_playback.hpp>
+#include <ghostnote/audio/recording_stream.hpp>
+#include <ghostnote/audio/recording_stretch.hpp>
 #include <ghostnote/audio/sample_rate.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
@@ -16,6 +19,7 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <cstdint>
 #include <initializer_list>
 #include <limits>
 #include <memory>
@@ -105,6 +109,7 @@ struct Player::Loaded {
 
     std::size_t songTracks = 0;
     double sampleRate = kDefaultSampleRate;
+    double sequenceSpeed = 1.0;
     // The song's tracks with something to play, then the metronome's if any.
     std::vector<Track> tracks{};
     Synth countIn; // the clicks before playback starts
@@ -243,6 +248,21 @@ struct Player::Loaded {
     }
 };
 
+struct Player::RecordingSlot {
+    std::shared_ptr<RecordingStream> stream;
+    std::unique_ptr<RecordingPlayback> playback;
+    std::vector<float> left;
+    std::vector<float> right;
+};
+
+namespace {
+
+inline Player::RecordingSlot* clearRecordingSentinel() noexcept {
+    return reinterpret_cast<Player::RecordingSlot*>(std::uintptr_t{1});
+}
+
+} // namespace
+
 Player::Player(double sampleRate, std::size_t maxBlockFrames)
     : sampleRate_(sampleRate), maxBlockFrames_(std::max<std::size_t>(maxBlockFrames, 1)),
       bank_(builtinBank()) {}
@@ -258,6 +278,15 @@ Player::~Player() {
     delete pending_.load();
     delete retired_.load();
     delete atLoop_.load();
+    delete currentRecording_;
+    if (RecordingSlot* pendingRec = pendingRecording_.load();
+        pendingRec != nullptr && pendingRec != clearRecordingSentinel()) {
+        delete pendingRec;
+    }
+    if (RecordingSlot* retiredRec = retiredRecording_.load();
+        retiredRec != nullptr && retiredRec != clearRecordingSentinel()) {
+        delete retiredRec;
+    }
 }
 
 namespace {
@@ -327,6 +356,7 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
         });
     loaded->headroom = made.headroom;
     loaded->endFrame = made.endFrame;
+    loaded->sequenceSpeed = sequence.speed();
     loaded->left.assign(maxBlockFrames, 0.0f);
     loaded->right.assign(maxBlockFrames, 0.0f);
     loaded->buses = detail::Buses(song, sequence, sampleRate, maxBlockFrames);
@@ -530,6 +560,98 @@ void Player::pause() noexcept {
     transport_.fetch_and(~kTransportFlags, std::memory_order_release);
 }
 
+void Player::setRecording(std::shared_ptr<RecordingStream> stream, RecordingSyncMap syncMap,
+                          double volume, bool muted, double referenceA4Hz) {
+    if (!stream) {
+        clearRecording();
+        return;
+    }
+    tidy();
+    const RecordingInfo info = stream->info();
+    const double sourceRate =
+        (info.sampleRate >= kMinRecordingSampleRate && info.sampleRate <= kMaxRecordingSampleRate)
+            ? static_cast<double>(info.sampleRate)
+            : sampleRate_;
+    const std::uint16_t sourceChannels =
+        (info.channels >= 1 && info.channels <= kMaxRecordingChannels) ? info.channels : 2;
+    const std::size_t stretchOut = std::max(maxBlockFrames_, kDefaultMaxStretchOutputFrames);
+    const std::size_t stretchIn = std::max(kDefaultMaxStretchInputFrames, stretchOut * 4U);
+    RecordingPlaybackConfig config{
+        .outputSampleRate = sampleRate_,
+        .sourceSampleRate = sourceRate,
+        .sourceChannels = sourceChannels,
+        .sourceFrames = info.frames,
+        .maxOutputFrames = stretchOut,
+        .maxInputFrames = stretchIn,
+        .volume = volume,
+        .muted = muted,
+        .referenceA4Hz = referenceA4Hz,
+    };
+    auto slot = std::make_unique<RecordingSlot>();
+    slot->stream = std::move(stream);
+    slot->playback = std::make_unique<RecordingPlayback>(config);
+    slot->playback->setSyncMap(std::move(syncMap));
+    slot->left.assign(maxBlockFrames_, 0.0f);
+    slot->right.assign(maxBlockFrames_, 0.0f);
+
+    recVolume_.store(slot->playback->volume(), std::memory_order_relaxed);
+    recMuted_.store(slot->playback->muted(), std::memory_order_relaxed);
+    recReferenceA4Hz_.store(slot->playback->referenceA4Hz(), std::memory_order_relaxed);
+    latestRecording_ = slot.get();
+    hasRecording_.store(true, std::memory_order_release);
+
+    RecordingSlot* replaced = pendingRecording_.exchange(slot.release(), std::memory_order_acq_rel);
+    if (replaced != nullptr && replaced != clearRecordingSentinel()) {
+        delete replaced;
+    }
+}
+
+void Player::clearRecording() noexcept {
+    tidy();
+    latestRecording_ = nullptr;
+    hasRecording_.store(false, std::memory_order_release);
+    RecordingSlot* replaced =
+        pendingRecording_.exchange(clearRecordingSentinel(), std::memory_order_acq_rel);
+    if (replaced != nullptr && replaced != clearRecordingSentinel()) {
+        delete replaced;
+    }
+}
+
+void Player::setRecordingSyncMap(RecordingSyncMap syncMap) {
+    if (latestRecording_ != nullptr && latestRecording_->playback) {
+        latestRecording_->playback->setSyncMap(std::move(syncMap));
+    }
+}
+
+void Player::setRecordingVolume(double volume) noexcept {
+    const double clamped = std::isfinite(volume) ? std::clamp(volume, kMinRecordingPlaybackVolume,
+                                                              kMaxRecordingPlaybackVolume)
+                                                 : 0.0;
+    recVolume_.store(clamped, std::memory_order_relaxed);
+}
+
+void Player::setRecordingMuted(bool muted) noexcept {
+    recMuted_.store(muted, std::memory_order_relaxed);
+}
+
+void Player::setRecordingReferenceA4Hz(double hz) noexcept {
+    const double clamped =
+        std::isnan(hz) ? 440.0 : std::clamp(hz, kMinReferenceA4Hz, kMaxReferenceA4Hz);
+    recReferenceA4Hz_.store(clamped, std::memory_order_relaxed);
+    recReferenceA4Gen_.fetch_add(1, std::memory_order_release);
+}
+
+bool Player::serviceRecordingSeek() noexcept {
+    if (latestRecording_ == nullptr || !latestRecording_->stream || !latestRecording_->playback) {
+        return false;
+    }
+    return latestRecording_->playback->servicePendingSeek(*latestRecording_->stream);
+}
+
+bool Player::hasRecording() const noexcept {
+    return hasRecording_.load(std::memory_order_acquire);
+}
+
 bool Player::isCountingIn() const noexcept {
     return (transport_.load(std::memory_order_acquire) & kCountingIn) != 0;
 }
@@ -575,6 +697,10 @@ void Player::tidy() noexcept {
         settleAtLoop(false);
         delete retired;
     }
+    if (RecordingSlot* retiredRec = retiredRecording_.exchange(nullptr, std::memory_order_acq_rel);
+        retiredRec != nullptr && retiredRec != clearRecordingSentinel()) {
+        delete retiredRec;
+    }
 }
 
 void Player::render(std::span<float> left, std::span<float> right) noexcept {
@@ -587,6 +713,27 @@ void Player::render(std::span<float> left, std::span<float> right) noexcept {
             // Kept sounds still hold the notes of the song let go of.
             current_->reset();
             current_->seat(frame_);
+        }
+    }
+    if (retiredRecording_.load(std::memory_order_acquire) == nullptr) {
+        if (RecordingSlot* nextRec =
+                pendingRecording_.exchange(nullptr, std::memory_order_acq_rel)) {
+            retiredRecording_.store(currentRecording_, std::memory_order_release);
+            currentRecording_ = nextRec == clearRecordingSentinel() ? nullptr : nextRec;
+            if (currentRecording_ != nullptr) {
+                currentRecording_->playback->reset();
+                currentRecordingA4Gen_ = recReferenceA4Gen_.load(std::memory_order_acquire);
+            }
+        }
+    }
+    if (currentRecording_ != nullptr) {
+        currentRecording_->playback->setVolume(recVolume_.load(std::memory_order_relaxed));
+        currentRecording_->playback->setMuted(recMuted_.load(std::memory_order_relaxed));
+        const std::uint64_t a4Gen = recReferenceA4Gen_.load(std::memory_order_acquire);
+        if (a4Gen != currentRecordingA4Gen_) {
+            currentRecording_->playback->setReferenceA4Hz(
+                recReferenceA4Hz_.load(std::memory_order_relaxed));
+            currentRecordingA4Gen_ = a4Gen;
         }
     }
     if (const std::int64_t asked = seekTo_.load(std::memory_order_acquire); asked >= 0) {
@@ -679,6 +826,9 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
                });
     };
     if (current_ == nullptr || (!wasPlaying_ && !ringing(*current_))) {
+        if (currentRecording_ != nullptr) {
+            currentRecording_->playback->reset();
+        }
         std::ranges::fill(left, 0.0f);
         std::ranges::fill(right, 0.0f);
         active = false;
@@ -738,6 +888,13 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             mark(done, rest, true);
             ring(done, rest);
             current_->countIn.render(slice(current_->countInBuffer, done, rest));
+            if (currentRecording_ != nullptr) {
+                currentRecording_->playback->reset();
+                std::fill_n(currentRecording_->left.begin() + static_cast<std::ptrdiff_t>(done),
+                            rest, 0.0f);
+                std::fill_n(currentRecording_->right.begin() + static_cast<std::ptrdiff_t>(done),
+                            rest, 0.0f);
+            }
             break;
         }
         if (countedIn_ < countInEnd_) {
@@ -747,6 +904,13 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             ring(done, count);
             renderClicks(current_->countIn, countedIn_, slice(current_->countInBuffer, done, count),
                          interval_, clicks_);
+            if (currentRecording_ != nullptr) {
+                currentRecording_->playback->reset();
+                std::fill_n(currentRecording_->left.begin() + static_cast<std::ptrdiff_t>(done),
+                            count, 0.0f);
+                std::fill_n(currentRecording_->right.begin() + static_cast<std::ptrdiff_t>(done),
+                            count, 0.0f);
+            }
             countedIn_ += static_cast<std::int64_t>(count);
             done += count;
             continue;
@@ -756,6 +920,14 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             looping ? std::min<std::int64_t>(static_cast<std::int64_t>(rest), loopTo - frame_)
                     : static_cast<std::int64_t>(rest));
         mark(done, count, false);
+        if (currentRecording_ != nullptr) {
+            const double pieceSpeed = current_->sequenceSpeed;
+            const double seqSec1x = (static_cast<double>(frame_) / sampleRate_) * pieceSpeed;
+            currentRecording_->playback->renderLiveBlock(
+                *currentRecording_->stream, seqSec1x, pieceSpeed,
+                std::span<float>(currentRecording_->left).subspan(done, count),
+                std::span<float>(currentRecording_->right).subspan(done, count));
+        }
         for (Loaded::Track& track : current_->tracks) {
             if (track.silent) {
                 track.skip(frame_ + static_cast<std::int64_t>(count));
@@ -869,12 +1041,21 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             mixTrack(track, mixLeft, mixRight);
         }
     }
-    buses.end(mixLeft, mixRight, songPieces, true, [&](detail::Buses::Frames clicks) {
+    buses.end(mixLeft, mixRight, songPieces, true, [&](detail::Buses::Frames past) {
         if (!current_->tracks.empty() && current_->tracks.back().engine.metronome) {
-            mixTrack(current_->tracks.back(), clicks.left, clicks.right);
+            mixTrack(current_->tracks.back(), past.left, past.right);
         }
         detail::mixInto(slice(current_->countInBuffer, 0, n), detail::kMetronomeLevel,
-                        detail::kMetronomeLevel, clicks.left, clicks.right);
+                        detail::kMetronomeLevel, past.left, past.right);
+        // External recording goes past the master's chain beside clicks so score
+        // effects do not color or pump it, while the output guard still bounds
+        // the combined mix (ADR-0387).
+        if (currentRecording_ != nullptr) {
+            for (std::size_t i = 0; i < n; ++i) {
+                past.left[i] += currentRecording_->left[i];
+                past.right[i] += currentRecording_->right[i];
+            }
+        }
     });
     std::ranges::copy(mixLeft, left.begin());
     std::ranges::copy(mixRight, right.begin());

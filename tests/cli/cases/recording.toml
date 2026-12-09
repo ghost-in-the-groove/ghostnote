@@ -10,7 +10,8 @@ makes = 'rec-song.ghost'
 name = 'recording_make_fixtures'
 script = 'recording_cases.py {out}'
 stdout = '^wrote recording fixtures'
-makes = ['rec-440.wav', 'rec-embedded.gp', 'rec-linked.gp']
+makes = ['rec-440.wav', 'rec-embedded.gp', 'rec-linked.gp', 'rec-relative/linked.gp',
+         'rec-relative/missing.gp', 'rec-inner-pin.gp', 'rec-solo.gp']
 
 [[case]]
 name = 'recording_render_external'
@@ -75,3 +76,44 @@ name = 'play_rejects_missing_recording'
 run = 'play {out}/rec-song.ghost --recording {out}/missing-rec.wav'
 exit = 1
 stderr = 'no such recording file'
+
+# The linked path is relative to the score. The conflicting take beside the
+# score must not win over the actual file inside recording-takes.
+[[case]]
+name = 'recording_relative_path_preserves_subfolder'
+run = '--json render-audio {out}/rec-relative/linked.gp --tail 0'
+stdout = '"recording":\{"path":"[^"]*recording-takes[\\/]+rec-take\.wav"'
+absent = 'recording file not found'
+
+[[case]]
+name = 'recording_missing_relative_path_does_not_substitute_take'
+run = '--json render-audio {out}/rec-relative/missing.gp --tail 0'
+json_has = '{"peak":0}'
+stderr = 'recording file not found: missing-takes/rec-take\.wav'
+absent = '"recording"'
+
+# A pin halfway through a 4/4 measure at 120 BPM aligns source time 0.25
+# with score time 1.0, leaving the first 0.75 seconds outside the take.
+[[case]]
+name = 'recording_preserves_fractional_gp_sync'
+run = '--json render-audio {out}/rec-inner-pin.gp --tail 0 --out {out}/rec-inner-pin.wav --format wav16 --no-dither'
+json_has = '{"recording":{"syncPoints":1}}'
+makes = 'rec-inner-pin.wav'
+
+[[case]]
+name = 'recording_fractional_gp_sync_preserves_lead_in'
+script = 'recording_cases.py measure-peak {out}/rec-inner-pin.wav 0.2 0.5'
+stdout = '^peak: 0$'
+
+# Once the short recording ends, the written piano note in measure 2 must
+# remain silent. The soloed recording must still sound before it ends.
+[[case]]
+name = 'recording_gp_solo_renders_recording'
+run = '--json render-audio {out}/rec-solo.gp --tail 0 --out {out}/rec-solo.wav --format wav16 --no-dither'
+stdout = '"peak":0\.[0-9]*[1-9][0-9]*,'
+makes = 'rec-solo.wav'
+
+[[case]]
+name = 'recording_gp_solo_silences_score'
+script = 'recording_cases.py measure-peak {out}/rec-solo.wav 2.15 2.45'
+stdout = '^peak: 0$'

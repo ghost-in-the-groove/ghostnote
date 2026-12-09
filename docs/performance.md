@@ -1481,3 +1481,43 @@ ADR-0345, section 7.
   or several frames of the early part at once (it reads only what was
   written at least a frame before), could take much of it off; not measured.
   It is left for when reverbs on every track are usual.
+
+### The delay
+
+**2026-12-09, the delay (ADR-0346).** Reference machine, `release` preset:
+the "delay benchmarks" and the player's and the render's plain rows, three
+rounds of 60 samples, under load from other work; the median and the lowest
+of the rounds' means. Each delay is at its defaults (a dotted eighth, 35 %
+feedback, cuts at 200 Hz and 6 kHz) over a stereo sine of 220 Hz at -6 dBFS
+in 512-frame blocks at 48 kHz; on the large song, every track sends 0.3 to
+the delay bus, which holds a ping-pong delay.
+
+| Benchmark | Median | Lowest |
+|---|---|---|
+| 1 s of a stereo delay | 0.85 ms | 0.69 ms |
+| 1 s of a ping-pong delay | 0.91 ms | 0.83 ms |
+| 1 s of a stereo delay whose time always glides (always crossfading) | 1.24 ms | 1.22 ms |
+| 1 s of a stereo delay over silence once its tail has run (asleep) | 66 µs | 51 µs |
+| make a stereo delay at 48 kHz, its lines allocated | 15 µs | 14 µs |
+| 1 s of the large song playing, all 20 tracks heard (no effects) | 15.79 ms | 14.21 ms |
+| the same, every track sent to a delay on the delay bus | 16.99 ms | 16.71 ms |
+| render 10 s of the large song on every core (no effects) | 27.65 ms | 27.05 ms |
+| the same, every track sent to a delay on the delay bus | 38.01 ms | 37.02 ms |
+
+- **A delay takes under a tenth of a percent of a core**, about 18 ns a
+  frame of stereo, a sixth of a reverb: two reads, four cuts and the glides.
+  While it crossfades it reads twice as much; a time that glides on every
+  grid block, so that it is always crossfading, costs about a third more.
+  Asleep it only looks for sound.
+- **On the large song**, a delay on the bus adds about 1.2 ms a second of
+  playing, its own and the sends; the render pays 1 ms a second of audio,
+  as the bus runs after the tracks on one core.
+- **Keeping its state in locals** for a run, as the compressor does
+  (ADR-0343), measured no faster in seven rounds against the members (stereo
+  0.84 against 0.79 ms, the noise of the machine wider than either), so it
+  stays in members.
+- **Memory.** Each side's line holds the longest of 2 s and a whole note at
+  the song's slowest tempo, up to 4 s: 750 KiB at 48 kHz for a song at 120
+  quarter notes a minute (two lines of 96001 floats), 1.5 MiB at 60 or
+  slower, twice that at 96 kHz; allocated with the chain, never on the audio
+  thread; in the song, its eight values.

@@ -3,6 +3,7 @@
 // over through atomics, its bypass crossfaded, and what each kind computes.
 #pragma once
 
+#include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 
 #include <array>
@@ -20,6 +21,14 @@ namespace ghostnote::audio::detail {
 /// frame: about 5 ms, the grid on which mix changes move (ADR-0191) and on
 /// which an effect's changes during the song take their values (ADR-0342).
 inline constexpr int kGlideFrames = 256;
+
+/// The seconds a whole note lasts where a chain was given no tempo: 120
+/// quarter notes a minute.
+inline constexpr double kNoTempo = 2.0;
+
+/// The longest a whole note lasts along `tempi` (at its slowest tempo), or
+/// kNoTempo when there is no tempo.
+[[nodiscard]] double longestWhole(std::span<const TempoPoint> tempi) noexcept;
 
 /// One effect of a chain. The control thread writes its values with set();
 /// the audio thread takes them in prepare() and runs it with run().
@@ -153,9 +162,10 @@ private:
 static_assert(std::atomic<double>::is_always_lock_free);
 static_assert(std::atomic<std::uint32_t>::is_always_lock_free);
 
-/// A processor of `effect`'s kind at `sampleRate`, with its values.
-[[nodiscard]] std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect,
-                                                             double sampleRate);
+/// A processor of `effect`'s kind at `sampleRate`, with its values, for a
+/// song whose tempo goes along `tempi` (Sequence::tempi()).
+[[nodiscard]] std::unique_ptr<EffectProcessor>
+makeProcessor(const core::Effect& effect, double sampleRate, std::span<const TempoPoint> tempi);
 
 /// An equaliser (ADR-0341) of `effect`'s values at `sampleRate`.
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeEqualizer(const core::Effect& effect,
@@ -173,6 +183,11 @@ static_assert(std::atomic<std::uint32_t>::is_always_lock_free);
 /// A reverb (ADR-0345) of `effect`'s values at `sampleRate`.
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeReverb(const core::Effect& effect,
                                                           double sampleRate);
+
+/// A delay (ADR-0346) of `effect`'s values at `sampleRate`, with room for a
+/// whole note of `longestWhole` seconds (longestWhole()).
+[[nodiscard]] std::unique_ptr<EffectProcessor> makeDelay(const core::Effect& effect,
+                                                         double sampleRate, double longestWhole);
 
 /// The index of the last frame of `left` or `right` that is not silent (not
 /// exactly 0), or none.

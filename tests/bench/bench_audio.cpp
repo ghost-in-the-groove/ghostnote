@@ -630,6 +630,99 @@ TEST_CASE("reverb benchmarks", "[benchmark][audio][player][effects][reverb]") {
     };
 }
 
+namespace {
+
+// A delay (ADR-0346) at its defaults (a dotted eighth, 35 % feedback, cuts
+// at 200 Hz and 6 kHz), in `mode`.
+ghostnote::core::Effect benchDelay(ghostnote::core::DelayMode mode) {
+    ghostnote::core::Effect effect =
+        ghostnote::core::Effect::of(ghostnote::core::EffectKind::Delay);
+    effect.values[ghostnote::core::DelayParameter::kMode] = static_cast<double>(mode);
+    return effect;
+}
+
+} // namespace
+
+TEST_CASE("delay benchmarks", "[benchmark][audio][player][effects][delay]") {
+    using ghostnote::core::DelayMode;
+    using P = ghostnote::core::DelayParameter;
+    std::vector<float> left(512);
+    std::vector<float> right(512);
+    const auto second = [&](const char* name, DelayMode mode) {
+        const std::vector<ghostnote::core::Effect> one{benchDelay(mode)};
+        ghostnote::audio::EffectChain chain(one, 48000.0);
+        BENCHMARK(name) {
+            return saturatedSecond(chain, left, right);
+        };
+    };
+    second("1 s of a stereo delay over a sounding stereo sine (512-frame blocks)",
+           DelayMode::Stereo);
+    second("1 s of a ping-pong delay over a sounding stereo sine", DelayMode::PingPong);
+    // Its time in ms gliding for ten minutes: a new time every grid block,
+    // so that it always crossfades between two taps.
+    {
+        ghostnote::core::Effect gliding = benchDelay(DelayMode::Stereo);
+        gliding.values[P::kTimeNote] = 0.0;
+        gliding.values[P::kTime] = 100.0;
+        gliding.changes.push_back({.parameter = P::kTime, .value = 100.0});
+        const std::vector<ghostnote::audio::EffectLane> lanes{
+            {.effect = 0,
+             .parameter = P::kTime,
+             .points = {{.time = 0.0, .value = 100.0, .gradual = true},
+                        {.time = 600.0, .value = 1900.0}}}};
+        const std::vector<ghostnote::core::Effect> one{gliding};
+        ghostnote::audio::EffectChain chain(one, 48000.0, lanes);
+        std::int64_t frame = 0;
+        BENCHMARK("1 s of a stereo delay whose time always glides (always crossfading)") {
+            const std::vector<float>& sine = benchSine();
+            for (std::size_t at = 0; at < sine.size(); at += left.size()) {
+                std::copy_n(sine.begin() + static_cast<std::ptrdiff_t>(at), left.size(),
+                            left.begin());
+                std::ranges::copy(left, right.begin());
+                chain.process(left, right, frame, false);
+                frame += static_cast<std::int64_t>(left.size());
+            }
+            return left[0];
+        };
+    }
+    const std::vector<ghostnote::core::Effect> one{benchDelay(DelayMode::Stereo)};
+    ghostnote::audio::EffectChain asleep(one, 48000.0);
+    BENCHMARK("1 s of a stereo delay over silence once its tail has run (asleep)") {
+        for (int b = 0; b < 94; ++b) {
+            std::ranges::fill(left, 0.0f);
+            std::ranges::fill(right, 0.0f);
+            asleep.process(left, right);
+        }
+        return left[0];
+    };
+
+    // The large song with every track sent to the delay bus, a ping-pong
+    // delay on it: against "1 s of the large song playing, all 20 tracks
+    // heard".
+    ghostnote::core::Song song = ghostnote::bench::largeSong();
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        song.track(t).setSends({.delay = 0.3});
+    }
+    song.setEffects(ghostnote::core::ChainPlace::ofBus(ghostnote::core::Bus::Delay),
+                    {benchDelay(DelayMode::PingPong)});
+    const ghostnote::audio::Sequence sequence(song);
+    const auto heard = playingPlayer(song, sequence, ghostnote::audio::builtinBank(), false);
+    BENCHMARK("1 s of the large song playing, every track sent to a delay on the delay bus") {
+        return playSecond(*heard, left, right);
+    };
+    BENCHMARK("render 10 s of the large song, a delay on the delay bus, on every core") {
+        ghostnote::audio::OfflineRenderer renderer(song, sequence, {.sampleRate = 48000.0});
+        std::vector<float> block(2 * 48000);
+        for (int s = 0; s < 10; ++s) {
+            static_cast<void>(renderer.render(block));
+        }
+        return block[0];
+    };
+    BENCHMARK("make a stereo delay at 48 kHz (its lines allocated)") {
+        return ghostnote::audio::EffectChain(one, 48000.0, {}, sequence.tempi()).awake();
+    };
+}
+
 TEST_CASE("effect changes benchmarks", "[benchmark][audio][player][effects][changes]") {
     using ghostnote::core::EqParameter;
     std::vector<float> left(512);

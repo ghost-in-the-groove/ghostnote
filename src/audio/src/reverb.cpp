@@ -8,6 +8,7 @@
 // high frequencies (Jot); or Dattorro's plate with the same filters.
 #include <ghostnote/core/fraction.hpp>
 
+#include "effect_parts.hpp"
 #include "effect_processor.hpp"
 #include "lanes4.hpp"
 #include "reverb_design.hpp"
@@ -33,8 +34,6 @@ using core::ReverbType;
 using f4::F4;
 
 constexpr std::size_t kVectors = kReverbLines / 4;
-// A state below this is silence (ADR-0340): flushed as it is written.
-constexpr float kTiny = 1e-20f;
 // The longest pre-delay, in seconds, also in note values.
 constexpr double kMostPreDelay = 0.5;
 // The modulation: a new random target for each line's length every
@@ -161,59 +160,10 @@ constexpr float kPlateModulated = -0.7f; // Dattorro's decay diffusion 1, its si
 constexpr float kPlateSecond = 0.5f;     // decay diffusion 2
 constexpr float kPlateOut = 0.6f;
 
-// Pre-delays in note values: the whole notes of each TempoSync but the first.
-[[nodiscard]] double syncWholes(double choice) noexcept {
-    const auto sync = static_cast<core::TempoSync>(choice);
-    const std::optional<core::Fraction> length = core::tempoSyncLength(sync);
-    return length ? length->toDouble() : 0.0;
-}
-
-// Flushed: 0 below kTiny, so that nothing turns denormal (ADR-0340).
-[[nodiscard]] inline float flush(float x) noexcept {
-    return std::abs(x) < kTiny ? 0.0f : x;
-}
-
 // The smallest power of 2 at or above `n`.
 [[nodiscard]] std::uint32_t roundUp(double n) noexcept {
     return std::bit_ceil(static_cast<std::uint32_t>(std::ceil(n)) + 2U);
 }
-
-// A value moving to where it goes over kGlideFrames frames, a step a frame.
-struct Glide {
-    float now = 0.0f;
-    float to = 0.0f;
-    float step = 0.0f;
-    int left = 0;
-
-    void retune(double target, bool snap) noexcept {
-        const auto value = static_cast<float>(target);
-        if (snap) {
-            now = value;
-            to = value;
-            left = 0;
-            return;
-        }
-        if (value == to) {
-            return;
-        }
-        to = value;
-        step = (to - now) / static_cast<float>(kGlideFrames);
-        left = kGlideFrames;
-    }
-
-    [[nodiscard]] bool gliding() const noexcept { return left > 0; }
-
-    float next() noexcept {
-        if (left > 0) {
-            if (--left == 0) {
-                now = to;
-            } else {
-                now += step;
-            }
-        }
-        return now;
-    }
-};
 
 // A delay line in the reverb's memory, its length a power of 2.
 struct Line {
@@ -306,45 +256,6 @@ struct Between {
     line.write(v);
     return delayed + (g * v);
 }
-
-// A second-order Butterworth high-pass or low-pass (a trapezoidal state
-// variable filter, Simper), for the low and the high cut.
-struct Cut {
-    float a1 = 0.0f;
-    float a2 = 0.0f;
-    float a3 = 0.0f;
-
-    void tune(double frequency, double rate) noexcept {
-        const double g = std::tan(std::numbers::pi * std::min(frequency, 0.45 * rate) / rate);
-        const double k = std::numbers::sqrt2;
-        const double b1 = 1.0 / (1.0 + (g * (g + k)));
-        a1 = static_cast<float>(b1);
-        a2 = static_cast<float>(g * b1);
-        a3 = static_cast<float>(g * g * b1);
-    }
-};
-struct CutState {
-    float ic1 = 0.0f;
-    float ic2 = 0.0f;
-
-    // The band below and the band above, from `x`.
-    [[nodiscard]] float low(const Cut& c, float x) noexcept {
-        const float v3 = x - ic2;
-        const float v1 = (c.a1 * ic1) + (c.a2 * v3);
-        const float v2 = ic2 + (c.a2 * ic1) + (c.a3 * v3);
-        ic1 = flush((2.0f * v1) - ic1);
-        ic2 = flush((2.0f * v2) - ic2);
-        return v2;
-    }
-    [[nodiscard]] float high(const Cut& c, float x) noexcept {
-        const float v3 = x - ic2;
-        const float v1 = (c.a1 * ic1) + (c.a2 * v3);
-        const float v2 = ic2 + (c.a2 * ic1) + (c.a3 * v3);
-        ic1 = flush((2.0f * v1) - ic1);
-        ic2 = flush((2.0f * v2) - ic2);
-        return x - (std::numbers::sqrt2_v<float> * v1) - v2;
-    }
-};
 
 // A small random generator (xorshift), the same on every system: the
 // modulation's targets, from -1 to 1.

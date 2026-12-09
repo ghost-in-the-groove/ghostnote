@@ -202,7 +202,14 @@ Four targets with different rules:
   each loop's decay set per band by its absorbent filter (Jot), read between
   samples by an allpass and slowly modulated; all its buffers one block made
   with it; `reverbDecay()` gives the decay a reverb's filters make at a
-  frequency, for a display. A chain sleeps and wakes on the frame, inside a
+  frequency, for a display; and the delay (ADR-0346, `src/delay.cpp`): a
+  line a side, echoes at a time in ms or in note values, each the
+  feedback's share of the last through a low and a high cut in the loop,
+  stereo or ping-pong, width and mix; a new time crossfaded from the old over
+  20 ms, never glided, so the echoes keep their pitch; its lines sized with
+  the chain for a whole note at the song's slowest tempo, up to 4 s. The
+  parts the time-based effects share (glides, flushing, the cuts, note
+  values) are in `src/effect_parts.hpp`. A chain sleeps and wakes on the frame, inside a
   block as across blocks, so its output does not depend on how the frames
   are split, and an effect that `followsTempo()` is handed the seconds per
   whole note of the song's tempo map (`Sequence::tempi()`, `perWholeAt()`)

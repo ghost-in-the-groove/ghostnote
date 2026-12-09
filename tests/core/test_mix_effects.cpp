@@ -688,3 +688,54 @@ TEST_CASE("mix effects: a reverb's edits are one undo step each", "[core][effect
     CHECK_THROWS_AS(setEffectParameter(doc.song(), bus, 0, RevP::kPreDelayNote, 17.0),
                     std::invalid_argument);
 }
+
+TEST_CASE("mix effects: the delay's parameters, its modes and its time in note values",
+          "[core][effects][delay]") {
+    using DelP = ghostnote::core::DelayParameter;
+    using ghostnote::core::TempoSync;
+    const auto parameters = effectParameters(EffectKind::Delay);
+    REQUIRE(parameters.size() == 8);
+    CHECK(ghostnote::core::nameOf(EffectKind::Delay) == "delay");
+    CHECK(parameters[DelP::kTime].unit == ParameterUnit::Milliseconds);
+    CHECK(parameters[DelP::kTime].initial == 375.0);
+    CHECK(parameters[DelP::kTimeNote].choices.size() == 17);
+    CHECK(parameters[DelP::kTimeNote].initial == static_cast<double>(TempoSync::DottedEighth));
+    CHECK(parameters[DelP::kFeedback].max == 95.0);
+    CHECK(parameters[DelP::kMode].choices.size() == 2);
+    CHECK(parameters[DelP::kMode].choices[1] == "ping-pong");
+    CHECK(parameterIndex(EffectKind::Delay, "time-note") == DelP::kTimeNote);
+    CHECK(parameterIndex(EffectKind::Delay, "high-cut") == DelP::kHighCut);
+    CHECK(ghostnote::core::repeatedParameters(EffectKind::Delay).count == 0);
+    // The time and the feedback glide during the song, the note and the mode
+    // change at once.
+    CHECK(parameters[DelP::kTime].glides());
+    CHECK(parameters[DelP::kFeedback].glides());
+    CHECK_FALSE(parameters[DelP::kTimeNote].glides());
+    CHECK_FALSE(parameters[DelP::kMode].glides());
+
+    // It changes the sound unless it is all dry.
+    CHECK(changesSound(Effect::of(EffectKind::Delay)));
+    Effect dry = Effect::of(EffectKind::Delay);
+    dry.values[DelP::kMix] = 0.0;
+    CHECK_FALSE(changesSound(dry));
+}
+
+TEST_CASE("mix effects: a delay's edits are one undo step each", "[core][effects][delay]") {
+    using DelP = ghostnote::core::DelayParameter;
+    Document doc(twoTracks());
+    const ChainPlace bus = ChainPlace::ofBus(Bus::Delay);
+    doc.execute(addEffect(doc.song(), bus, EffectKind::Delay));
+    doc.execute(setEffectParameter(doc.song(), bus, 0, DelP::kMode, 1.0));
+    doc.execute(setEffectParameter(doc.song(), bus, 0, DelP::kFeedback, 70.0));
+    CHECK(doc.song().effects(bus)[0].values[DelP::kFeedback] == 70.0);
+    CHECK(doc.undoName() == "Change effect");
+    doc.undo();
+    CHECK(doc.song().effects(bus)[0].values[DelP::kFeedback] == 35.0);
+    CHECK(doc.song().effects(bus)[0].values[DelP::kMode] == 1.0);
+    CHECK_THROWS_AS(setEffectParameter(doc.song(), bus, 0, DelP::kFeedback, 96.0),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(setEffectParameter(doc.song(), bus, 0, DelP::kTime, 0.5),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(setEffectParameter(doc.song(), bus, 0, DelP::kMode, 2.0),
+                    std::invalid_argument);
+}

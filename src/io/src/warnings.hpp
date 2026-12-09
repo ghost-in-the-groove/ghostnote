@@ -2,7 +2,10 @@
 // Internal: the warnings readers and writers give for what a format cannot hold.
 #pragma once
 
+#include <ghostnote/core/layout_settings.hpp>
 #include <ghostnote/core/measure_layout.hpp>
+#include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/names.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include "key_index.hpp"
@@ -191,8 +194,13 @@ private:
 
 /// Adds what a format without layout adjustments (ADR-0152) leaves out of
 /// `song`: its stored system and page breaks and measure spacings, the song's
-/// under no name and each track's under the track's, once per measure.
+/// under no name and each track's under the track's, once per measure, and its
+/// layout settings (the paper, the density, the last system's fill) when they
+/// are not the defaults.
 inline void reportLayoutDropped(const core::Song& song, Warnings& warnings) {
+    if (song.layoutSettings() != core::LayoutSettings{}) {
+        warnings.add({}, "layout settings dropped");
+    }
     const auto report = [&warnings](std::string_view who, const core::MeasureLayouts& layouts) {
         if (!layouts) {
             return;
@@ -211,6 +219,40 @@ inline void reportLayoutDropped(const core::Song& song, Warnings& warnings) {
     report({}, song.measureLayouts(core::LayoutScope::song()));
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         report(song.track(t).name(), song.track(t).measureLayouts());
+    }
+}
+
+/// Adds the named loops (ADR-0197) of `song` that a format with no place for
+/// them leaves out.
+inline void reportLoopsDropped(const core::Song& song, Warnings& warnings) {
+    if (!song.loops().empty()) {
+        warnings.add({}, "named loops dropped");
+    }
+}
+
+/// Adds what a format that holds no mixing effects (ADR-0340) leaves out of
+/// `song`: each track's reverb and delay sends and its effects that change the
+/// sound, and the same of the reverb, delay and master buses. An effect that
+/// leaves the sound as it is (bypassed, or at settings that change nothing)
+/// is not reported.
+inline void reportEffectsDropped(const core::Song& song, Warnings& warnings) {
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        const core::Track& track = song.track(t);
+        if (track.sends().reverb > 0.0) {
+            warnings.add(track.name(), "reverb send dropped");
+        }
+        if (track.sends().delay > 0.0) {
+            warnings.add(track.name(), "delay send dropped");
+        }
+        if (std::ranges::any_of(track.effects(), core::changesSound)) {
+            warnings.add(track.name(), "effects dropped");
+        }
+    }
+    for (const core::Bus bus : core::enumValues<core::Bus>()) {
+        const std::vector<core::Effect>& chain = song.effects(core::ChainPlace::ofBus(bus));
+        if (std::ranges::any_of(chain, core::changesSound)) {
+            warnings.add({}, std::format("{} effects dropped", core::nameOf(bus)));
+        }
     }
 }
 

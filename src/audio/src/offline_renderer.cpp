@@ -26,7 +26,7 @@ namespace {
 
 constexpr std::size_t kParallelFrames = 8192; // frames x tracks worth starting threads for
 constexpr std::size_t kMixPiece = 2048;       // frames mixed by every track at a time
-constexpr std::size_t kRecordingPiece = 2048; // <= safeMaxOut so any playbackSpeed stays in sync
+constexpr std::size_t kRecordingPiece = 2048; // frames of the recording mixed at a time
 // The frames a render of `sequence` covers with `options`: from the range's
 // start, the range's end (-1 without one), and the end of its tail.
 struct RenderSpan {
@@ -197,12 +197,7 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
                 const std::uint16_t sourceChannels =
                     (info.channels >= 1 && info.channels <= kMaxRecordingChannels) ? info.channels
                                                                                    : 2;
-                std::optional<Sequence> unscaled;
-                if (sequenceSpeed_ != 1.0) {
-                    unscaled.emplace(song, SequenceOptions{.metronome = false});
-                }
-                const Sequence& syncSeq = unscaled ? *unscaled : sequence;
-                RecordingSyncMap syncMap(song, syncSeq, options_.recording->syncPoints,
+                RecordingSyncMap syncMap(song, options_.recording->syncPoints,
                                          options_.recording->referenceA4Hz);
                 const RecordingPlaybackConfig config{
                     .outputSampleRate = rate,

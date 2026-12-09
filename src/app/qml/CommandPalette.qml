@@ -179,11 +179,6 @@ Popup {
             playback.seek(seconds);
     }
 
-    // The English words that also find the keyed note effects, in the order
-    // of core::NoteEffect: a translated name is still found by them.
-    readonly property var effectWords: ["tie", "hammer-on pull-off H/P legato", "slide", "bend",
-        "vibrato", "palm mute P.M.", "dead note muted x", "let ring", "natural harmonic N.H.",
-        "ghost note parentheses", "accent", "staccato", "tenuto", "staccatissimo"]
     readonly property var dynamicWords: ({
             "ppp": "pianississimo", "pp": "pianissimo", "p": "piano", "mp": "mezzo-piano",
             "mf": "mezzo-forte", "f": "forte", "ff": "fortissimo", "fff": "fortississimo"
@@ -311,7 +306,7 @@ Popup {
             into.push(atCaret("effect." + effect, group, editor.effectName(effect),
                               () => editor.toggleEffect(which), {
                                   shownKeys: editor.effectKey(effect),
-                                  words: effectWords[effect] ?? "",
+                                  words: editor.effectWords(effect),
                                   strings: editor.effectNeedsStrings(effect),
                                   chosen: (editor.caretEffects & (1 << effect)) !== 0
                               }));
@@ -322,19 +317,16 @@ Popup {
                            fx("Pre-bend and release")];
         bendForms.forEach((name, index) => {
             const form = index + 1;
-            const on = editor.caretBendForm === form;
-            into.push(atCaret("bend.form." + form, group, name, () => {
-                if (on)
-                    editor.setBend(0, 0);
-                else
-                    editor.setBend(form, editor.caretBendCents > 0 ? editor.caretBendCents : 200);
-            }, { strings: true, chosen: on, words: "bend" }));
+            into.push(atCaret("bend.form." + form, group, name,
+                              () => editor.chooseBendForm(form),
+                              { strings: true, chosen: editor.caretBendForm === form,
+                                words: "bend" }));
         });
         for (const cents of [50, 100, 200, 300, 400]) {
             const form = editor.caretBendForm;
             into.push(atCaret("bend.amount." + cents, group,
                               qsTr("Bend %1").arg(editor.bendAmount(cents)),
-                              () => editor.setBend(form > 0 && form < 5 ? form : 1, cents), {
+                              () => editor.chooseBendAmount(cents), {
                                   strings: true, words: "bend amount",
                                   chosen: form > 0 && editor.caretBendCents === cents
                               }));
@@ -464,18 +456,18 @@ Popup {
 
         group = fx("Whammy bar");
         const diving = editor.caretWhammyCents < 0;
-        const depth = diving ? editor.caretWhammyCents : -200;
+        const depth = diving ? editor.caretWhammyCents : editor.whammyCents;
         for (const form of [1, 2, 3, 4]) {
             const on = diving && editor.caretWhammyForm === form;
             into.push(atCaret("whammy.form." + form, group, editor.whammyName(form, depth),
-                              () => editor.setWhammy(on ? 0 : form, on ? 0 : depth),
+                              () => editor.chooseWhammyForm(form),
                               { strings: true, chosen: on, words: "whammy bar tremolo arm dive" }));
         }
         for (const cents of [-100, -200, -300, -400, -600]) {
             const form = editor.caretWhammyForm;
             into.push(atCaret("whammy.amount." + cents, group,
                               qsTr("Whammy bar %1").arg(editor.whammyAmount(cents)),
-                              () => editor.setWhammy(form > 0 && form < 5 ? form : 1, cents), {
+                              () => editor.chooseWhammyAmount(cents), {
                                   strings: true, words: "whammy bar dive depth",
                                   chosen: form > 0 && editor.caretWhammyCents === cents
                               }));
@@ -521,52 +513,47 @@ Popup {
     }
 
     /// What the text says beyond the commands' names: a measure number, a
-    /// tempo, a time signature. Each a command, or none.
+    /// tempo, a time signature, as CommandSearch reads them with core's
+    /// limits. Each a command, or none.
     function typedCommands(text: string): var {
         const typed = [];
-        const goTo = qsTr("Go to");
-        const measure = text.match(/^\s*[mbc]?\s*(\d{1,4})\s*$/i);
-        if (measure) {
-            const number = parseInt(measure[1]);
+        const value = search.typed(text);
+        if (value.kind === "measure") {
+            const number = value.number;
             const inSong = number >= 1 && number <= document.measureCount;
-            typed.push(entry("typed.measure", goTo, qsTr("Measure %1").arg(number),
+            typed.push(entry("typed.measure", qsTr("Go to"), qsTr("Measure %1").arg(number),
                              () => goToMeasure(number - 1), {
                                  enabled: hasScore && inSong, atCaret: true,
                                  needs: !hasScore ? qsTr("Open or start a song first.")
                                         : qsTr("The song has %n measure(s).", "",
                                                document.measureCount)
                              }));
-        }
-        const tempo = text.match(/^\s*(?:tempo|bpm|q\s*=)\s*(\d{1,3})\s*$/i)
-                      ?? text.match(/^\s*(\d{1,3})\s*bpm\s*$/i);
-        if (tempo) {
-            const bpm = parseInt(tempo[1]);
+        } else if (value.kind === "tempo") {
+            const bpm = value.bpm;
             const from = document.caretMeasure;
             const needs = caretNeeds(false);
             typed.push(entry("typed.tempo", qsTr("Measure"),
                              qsTr("Tempo %1 from measure %2").arg(bpm).arg(from + 1),
                              () => document.setTempoFrom(from, bpm), {
-                                 enabled: needs.length === 0 && bpm >= 10 && bpm <= 999,
+                                 enabled: needs.length === 0 && value.valid,
                                  needs: needs.length > 0 ? needs
-                                        : qsTr("A tempo is 10 to 999 beats a minute."),
+                                        : qsTr("A tempo is %1 to %2 beats a minute.")
+                                              .arg(value.minBpm).arg(value.maxBpm),
                                  atCaret: true
                              }));
-        }
-        const time = text.match(/^\s*(\d{1,2})\s*\/\s*(\d{1,2})\s*$/);
-        if (time) {
-            const numerator = parseInt(time[1]);
-            const denominator = parseInt(time[2]);
+        } else if (value.kind === "timeSignature") {
+            const numerator = value.numerator;
+            const denominator = value.denominator;
             const from = document.caretMeasure;
             const needs = caretNeeds(false);
-            const valid = numerator >= 1 && numerator <= 32
-                          && [1, 2, 4, 8, 16, 32].includes(denominator);
             typed.push(entry("typed.time", qsTr("Measure"),
                              qsTr("Time signature %1/%2 from measure %3")
                                  .arg(numerator).arg(denominator).arg(from + 1),
                              () => document.setTimeSignatureFrom(from, numerator, denominator), {
-                                 enabled: needs.length === 0 && valid,
+                                 enabled: needs.length === 0 && value.valid,
                                  needs: needs.length > 0 ? needs
-                                        : qsTr("%1/%2 is not a time signature.")
+                                        : qsTranslate("ghostnote::app::ScoreDocument",
+                                                      "%1/%2 is not a time signature.")
                                               .arg(numerator).arg(denominator),
                                  atCaret: true
                              }));

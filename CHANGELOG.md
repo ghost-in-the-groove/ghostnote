@@ -34,7 +34,9 @@ writes songs.
   undo step; `ghostnote-cli import` takes them too.
 - Saves `.ghost` files and exports MusicXML, MIDI and PDF, saying what a format
   leaves out. A save never leaves half a file, even when two windows or two
-  command lines save the same file at once: they take turns.
+  command lines save the same file at once: they take turns. The MusicXML
+  export says when it leaves out effects, sends and played timing, as the
+  MIDI export does.
 - Reads and writes per-note velocities in MIDI (`ADR-0045`), MusicXML
   (`<note dynamics="...">`), and the CLI compact notation (`/vel=`, `ADR-0231`),
   and reads per-note `Velocity` from Guitar Pro 7-8 files (`ADR-0277`).
@@ -229,6 +231,11 @@ writes songs.
   swing) and deterministic seeded humanization (`humanizeRollNotes()`, timing
   scatter on attacks and velocity scatter across tied chains) in
   `piano_roll.hpp` without disturbing written notation (`ADR-0372`).
+- A tie continues the same note by one rule everywhere (`ADR-0394`): moving a
+  note to another string, setting a dynamic, checking the song, fretting and the
+  MusicXML export now stop where playback strikes the note again (over a short
+  measure or a measure rest), and a tie after a measure repeat is no longer
+  reported as tied from nothing.
 
 ### The app
 

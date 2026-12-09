@@ -2,6 +2,7 @@
 // MusicXML import (ADR-0007), written from the MusicXML 4.0 specification.
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/validation.hpp>
 #include <ghostnote/io/musicxml.hpp>
 
@@ -3335,8 +3336,7 @@ private:
         std::size_t startMeasure = 0;
         std::size_t startBeat = 0;
         std::size_t startNote = 0;
-        int key = 0;
-        int string = 0;
+        const Note* last = nullptr; // the chain's latest note, which a tie continues
         Fraction writtenTotal{};
         std::int64_t endReleaseTicks = 0;
         bool hasRelease = false;
@@ -3408,14 +3408,12 @@ private:
                 next.clear();
                 for (std::size_t n = 0; n < beat.notes.size(); ++n) {
                     const Note& note = beat.notes[n];
-                    const int key = note.pitch.midiNumber();
-                    const int string = note.position ? note.position->string : 0;
                     const auto [hasRel, relTicks] =
                         takePendingRelease(staff, voiceIndex, m, b, n, releaseIdx);
+                    // What core's tie chains continue (ADR-0394).
                     const auto joined =
-                        std::ranges::find_if(open, [&](const ActiveTieChain& candidate) {
-                            return candidate.key == key && (string == 0 || candidate.string == 0 ||
-                                                            candidate.string == string);
+                        std::ranges::find_if(open, [&note](const ActiveTieChain& candidate) {
+                            return continuesTie(*candidate.last, note);
                         });
                     if (note.effects.tiedFromPrevious && joined != open.end()) {
                         ActiveTieChain chain = *joined;
@@ -3423,17 +3421,14 @@ private:
                         chain.writtenTotal += beatLen;
                         chain.endReleaseTicks = relTicks;
                         chain.hasRelease = hasRel;
-                        if (string != 0) {
-                            chain.string = string;
-                        }
+                        chain.last = &note;
                         next.push_back(chain);
                     } else {
                         next.push_back(ActiveTieChain{
                             .startMeasure = m,
                             .startBeat = b,
                             .startNote = n,
-                            .key = key,
-                            .string = string,
+                            .last = &note,
                             .writtenTotal = beatLen,
                             .endReleaseTicks = relTicks,
                             .hasRelease = hasRel,

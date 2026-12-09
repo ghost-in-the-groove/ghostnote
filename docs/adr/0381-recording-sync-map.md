@@ -1,6 +1,6 @@
 # 0381. Recording sync map, speed/tuning rate solver, and hash-based relocation
 
-- Status: Accepted
+- Status: Accepted; amended by [ADR-0392](0392-recording-sync-map-asked-one-way.md)
 - Date: 2026-12-09
 
 ## Context

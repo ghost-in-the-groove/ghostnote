@@ -1,13 +1,16 @@
 name: package
 
 # Packages of the app and the CLI for each platform (ADR-0048), built from main
-# and from pull requests that change how Ghostnote installs, with the installers:
-# the MSI package on Windows and the AppImage on Linux (ADR-0065). Each is
-# smoke-tested from what it installs and kept as a workflow artifact; nothing is
-# published. release.yml calls it to build a release's packages (ADR-0138).
+# each night and from pull requests that change how Ghostnote installs, with the
+# installers: the MSI package on Windows and the AppImage on Linux (ADR-0065).
+# Each is smoke-tested from what it installs and kept as a workflow artifact;
+# nothing is published. release.yml calls it to build a release's packages
+# (ADR-0138). Main is packaged once a night, after ci.yml's night run has
+# refreshed the cache, not on each push: most pushes were cancelled by the next
+# one after holding a macOS runner for half an hour (ADR-0402).
 on:
-  push:
-    branches: [main]
+  schedule:
+    - cron: "47 4 * * *"
   pull_request:
     paths:
       - CMakeLists.txt

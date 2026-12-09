@@ -779,9 +779,23 @@ TEST_CASE("limiter benchmarks", "[benchmark][audio][player][effects][limiter]") 
         loudness.add(interleaved);
         return loudness.integrated();
     };
-    ghostnote::audio::TruePeakMeter truePeak;
-    BENCHMARK("1 s of stereo frames through the true-peak meter") {
+    // A fresh meter each time: over a steady sine it interpolates until it
+    // has found the peak, then only looks; over a sine rising throughout,
+    // every frame (its worst case).
+    BENCHMARK("1 s of a steady stereo sine through a new true-peak meter") {
+        ghostnote::audio::TruePeakMeter truePeak;
         truePeak.add(interleaved);
+        return truePeak.peak();
+    };
+    std::vector<float> rising(interleaved.size());
+    for (std::size_t i = 0; i < 48000; ++i) {
+        const float level = static_cast<float>(i + 1) / 48000.0f;
+        rising[2 * i] = level * interleaved[2 * i];
+        rising[(2 * i) + 1] = level * interleaved[(2 * i) + 1];
+    }
+    BENCHMARK("1 s of a rising stereo sine through a new true-peak meter (its worst case)") {
+        ghostnote::audio::TruePeakMeter truePeak;
+        truePeak.add(rising);
         return truePeak.peak();
     };
 

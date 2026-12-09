@@ -1538,8 +1538,9 @@ it is the master's only effect, at the same settings.
 | 1 s of a limiter on the samples' peak | 0.65 ms | 0.65 ms |
 | 1 s of a limiter over silence once its lookahead has run (asleep) | 34 µs | 34 µs |
 | make a limiter at 48 kHz, its lines allocated | 0.5 µs | 0.5 µs |
-| 1 s of stereo frames through the loudness meter | 0.33 ms | 0.33 ms |
-| 1 s of stereo frames through the true-peak meter | 0.38 ms | 0.36 ms |
+| 1 s of stereo frames through the loudness meter | 0.31 ms | 0.30 ms |
+| 1 s of a steady stereo sine through a new true-peak meter | 0.32 ms | 0.32 ms |
+| the same with the sine rising throughout | 0.32 ms | 0.32 ms |
 | 1 s of the large song playing, all 20 tracks heard (no effects) | 11.39 ms | 10.57 ms |
 | the same through a limiter on the master | 14.83 ms | 11.98 ms |
 | render 10 s of the large song on every core (no effects) | 18.60 ms | 17.92 ms |
@@ -1560,10 +1561,20 @@ it is the master's only effect, at the same settings.
   cores; 1.6 ms a second of audio in all, a 4-minute song 0.38 s longer.
   Overlapping the master with the next block's tracks is where to look if
   it matters.
-- **Every export now measures its loudness and true peak**, 0.71 ms a
+- **Every export now measures its loudness and true peak**, 0.63 ms a
   second of audio for both, on the writer thread, which encodes while the
   next block renders (ADR-0251): hidden behind the render, which takes 1.9
-  ms a second of audio for the large song without effects.
+  ms a second of audio for the large song without effects. Counted
+  instructions (`callgrind-linux`, `tests/cli/instruction_counts.json`)
+  see all threads: `render-audio-synth` rose by them. The true-peak meter
+  first ran the limiter's interpolator a frame at a time (0.38 ms, 71 M
+  instructions in that workload); it now works out four frames of a phase at
+  once, each tap times four samples in a row, both channels side by side
+  (0.32 ms, about half the instructions), and the loudness meter keeps its
+  filters in locals for a run (0.33 to 0.31 ms), each reading the same to
+  the bit. Skipping stretches whose points could not pass the peak found
+  so far was tried and dropped: a point may reach 1.92 times the loudest
+  sample it is made of, so only audio 5.7 dB under its peak skipped.
 - **Memory.** A limiter at 48 kHz holds two lines of 256 floats, a queue of
   256 values and stamps, two moving means of 121 floats and the true peak's
   histories: about 5 KiB, twice that at 96 kHz, allocated with the chain.

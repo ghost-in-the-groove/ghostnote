@@ -156,6 +156,35 @@ TEST_CASE("loudness: the true peak finds the peaks between the samples", "[audio
     CHECK(measured(1000.0, 0.5, 0.0) == Catch::Approx(-6.02).margin(0.05));
     CHECK(measured(kRate / 4.0, 0.5, std::numbers::pi / 4.0) == Catch::Approx(-6.02).margin(0.05));
     CHECK(measured(kRate / 6.0, 0.5, 0.2) == Catch::Approx(-6.02).margin(0.05));
+    // A lone sample at 0.45 first, then that quarter-rate sine: its samples
+    // (0.354) stay under the first one, its peaks between them (0.5) do not.
+    TruePeakMeter later;
+    std::vector<float> spike(2 * 4800, 0.0f);
+    spike[2 * 100] = 0.45f;
+    later.add(spike);
+    std::vector<float> sine;
+    for (std::size_t i = 0; i < 4800; ++i) {
+        const double fade = std::min(1.0, static_cast<double>(std::min(i, 4799 - i)) / 480.0);
+        const auto x = static_cast<float>(
+            fade * 0.5 *
+            std::sin((std::numbers::pi / 2.0 * static_cast<double>(i)) + (std::numbers::pi / 4.0)));
+        sine.push_back(x);
+        sine.push_back(x);
+    }
+    later.add(sine);
+    CHECK(static_cast<double>(later.peak()) == Catch::Approx(0.5).margin(0.003));
+    // However the frames are split, the same reading to the bit.
+    TruePeakMeter whole;
+    whole.add(sine);
+    for (const std::size_t frames :
+         {std::size_t{1}, std::size_t{3}, std::size_t{7}, std::size_t{65}}) {
+        TruePeakMeter split;
+        for (std::size_t at = 0; at < sine.size(); at += 2 * frames) {
+            split.add(std::span<const float>(sine).subspan(
+                at, std::min<std::size_t>(2 * frames, sine.size() - at)));
+        }
+        CHECK(split.peak() == whole.peak());
+    }
     // Silence reads nothing.
     TruePeakMeter silent;
     const std::vector<float> zeros(9600, 0.0f);

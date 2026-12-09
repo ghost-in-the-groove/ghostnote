@@ -117,11 +117,13 @@ frame.
   alone lets more than 0.9 dB through between them on a quarter-rate sine
   (the test's). A meter of the true peak while playing
   is left for the meters (ADR-0340, section 7, item 11).
-- **On export**, `TruePeakMeter` runs the same interpolator over each file
-  as it is written, on the writer thread, beside the loudness meter: every
-  render now measures both, normalised or not, and reports them (section
-  6). Its reading ends with six frames of silence, so that the points after
-  the last sample are counted.
+- **On export**, `TruePeakMeter` runs the same taps over each file as it
+  is written, on the writer thread, beside the loudness meter: every render
+  now measures both, normalised or not, and reports them (section 6). Not
+  bound to a frame at a time as the limiter is, it works out four frames of
+  a phase at once, both channels side by side, about half the instructions.
+  Its reading ends with silence, so that the points after the last sample
+  are counted, and does not depend on how the frames are split.
 
 ### 4. The soft limiter and the limiter at the end
 

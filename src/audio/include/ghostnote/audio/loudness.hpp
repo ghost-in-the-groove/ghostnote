@@ -65,10 +65,13 @@ public:
 
 private:
     static constexpr std::size_t kSpan = 12; // the samples each point reads
-    // Each channel's last kSpan samples, newest first, held twice over.
-    std::array<float, 2 * kSpan> left_{};
-    std::array<float, 2 * kSpan> right_{};
-    std::size_t at_ = 0;
+    static constexpr std::size_t kHeld = kSpan - 1 + 3;
+    // Each channel's samples not yet the newest of a point's (at most three:
+    // points are worked out four frames at a time) after the kSpan - 1
+    // before them, oldest first.
+    std::array<float, kHeld> left_{};
+    std::array<float, kHeld> right_{};
+    std::size_t waiting_ = 0;
     float peak_ = 0.0f;
 };
 

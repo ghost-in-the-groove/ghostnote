@@ -688,7 +688,7 @@ player rendered block by block with no device: the first pass at the first of
 `--speeds`, then a step of `--step` percent towards the second every `--every`
 passes. `--loop` is in seconds at the first pass's speed; each pass loops the
 same place in the music. The song of a pass at another speed is handed over
-while the pass before plays, as the app does. It plays up to the first pass at
+while the pass before plays, by the `TrainerSession` the app uses (ADR-0404). It plays up to the first pass at
 the last speed, that one too, or `--passes`. The JSON has `"trainer"` (with
 `"length"`, the first pass at the last speed), `"seconds"`, `"peak"` and
 `"passes"`: each `{"pass", "speed", "from", "to", "handedOver", "played",

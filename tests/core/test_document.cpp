@@ -4,6 +4,7 @@
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/measure.hpp>
 
+#include "../common/portable_random.hpp"
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstddef>
@@ -567,7 +568,7 @@ TEST_CASE("Undoing any sequence of edits restores the original song", "[core][do
     Document doc(original, 10'000);
     std::mt19937 rng(20261123); // fixed seed: reproducible
     const auto pick = [&rng](std::size_t bound) {
-        return std::uniform_int_distribution<std::size_t>(0, bound)(rng);
+        return ghostnote::test::pick(rng, bound + 1);
     };
 
     for (int step = 0; step < 300; ++step) {

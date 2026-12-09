@@ -512,10 +512,11 @@ TEST_CASE("editing: removing a measure keeps the roll's selection on the notes i
     editing.fret(2);
     editing.score.caretToMeasure(2);
     editing.fret(3);
-    editing.score.caretToMeasure(0);
-    editing.score.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
-    editing.score.selectRollNote(0, 0, 2, 0, 0, 0, false, true);
+    // The note clicked last, in the first measure, takes the caret there.
+    editing.score.selectRollNote(0, 0, 2, 0, 0, 0, false, false);
+    editing.score.selectRollNote(0, 0, 0, 0, 0, 0, false, true);
     REQUIRE(editing.score.rollSelectionCount() == 2);
+    REQUIRE(editing.score.caret().measure == 0);
 
     // The note in the measure removed goes from the selection; the other
     // moves with its measure.

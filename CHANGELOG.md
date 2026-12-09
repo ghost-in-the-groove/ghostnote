@@ -148,6 +148,13 @@ writes songs.
   compressor or limiter takes off, for the master, the reverb and delay
   buses and any track, read while the song plays. Playing costs nothing more
   while no meter reads.
+- Multiband dynamics, so far from `ghostnote-cli` and in saved songs, for any
+  track, bus or the master: the sound split in two or three bands that add
+  up flat when nothing is compressed, each band with its threshold, ratio and
+  gain, one attack and release, and one depth that sets how much all of them
+  take off. The crossovers, the depth and even the number of bands change
+  during the song without a click, and the meters give what each band takes
+  off.
 - MIDI's reverb send (controller 91) is each track's reverb send, read and
   written, and a song read with sends gets a reverb on the reverb bus. Guitar
   Pro 3 to 5's channel reverb is read the same way. What the song cannot hold

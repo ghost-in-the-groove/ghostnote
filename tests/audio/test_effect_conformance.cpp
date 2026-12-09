@@ -54,6 +54,7 @@ std::vector<Kind> kinds() {
     using Comp = ghostnote::core::CompressorParameter;
     using Del = ghostnote::core::DelayParameter;
     using Lim = ghostnote::core::LimiterParameter;
+    using Mb = ghostnote::core::MultibandParameter;
     using Rev = ghostnote::core::ReverbParameter;
     using Sat = ghostnote::core::SaturationParameter;
     using Ts = ghostnote::core::TransientShaperParameter;
@@ -81,6 +82,9 @@ std::vector<Kind> kinds() {
          with(EffectKind::TransientShaper,
               {{Ts::kAttack, 0.0}, {Ts::kSustain, 0.0}, {Ts::kOutput, 0.0}, {Ts::kClip, 0.0}})},
         {"limiter", with(EffectKind::Limiter, {{Lim::kGain, 12.0}}), std::nullopt},
+        {"multiband",
+         with(EffectKind::Multiband, {{Mb::kDepth, 100.0}, {Mb::kMidThreshold, -30.0}}),
+         with(EffectKind::Multiband, {{Mb::kDepth, 0.0}})},
     };
 }
 
@@ -145,7 +149,7 @@ bool silent(const Frames& frames) {
 
 TEST_CASE("Effect conformance: every kind is listed", "[audio][effects]") {
     // A new kind joins kinds() above, which checks it against every promise.
-    CHECK(kinds().size() == static_cast<std::size_t>(EffectKind::Limiter) + 1);
+    CHECK(kinds().size() == static_cast<std::size_t>(EffectKind::Multiband) + 1);
     for (const Kind& kind : kinds()) {
         INFO(kind.name);
         CHECK(changesSound(kind.sounding));

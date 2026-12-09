@@ -1575,6 +1575,13 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
 - [ ] Multiband dynamics, last: up to three bands whose crossovers sum flat
       (Linkwitz-Riley with allpass compensation), and one depth control for the
       common case
+  - [x] Two or three bands split by the utility's crossover, the lows through
+        the high crossover's allpass so the bands add up flat, each compressed
+        by the compressor's curve and detector, one depth, a gain a band; the
+        crossovers, depth and bands change during the song without a click;
+        each band's gain reduction in the meters (ADR-0389; from
+        `ghostnote-cli` until the chain's interface)
+  - [ ] Its interface in the app
 
 ## Milestone 9 - The guitar rig
 

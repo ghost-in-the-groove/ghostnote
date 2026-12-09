@@ -279,21 +279,10 @@ protected:
     void clear() noexcept override { lowsState_ = {}; }
 
 private:
-    // The coefficients of the lows' filters (a Butterworth pair) at `g`,
-    // the frequency's tan(pi f / rate).
-    struct LowsTuning {
-        float a1 = 1.0f;
-        float a2 = 0.0f;
-        float a3 = 0.0f;
-
-        static LowsTuning at(float g) noexcept {
-            const float a1 = 1.0f / (1.0f + (g * (g + std::numbers::sqrt2_v<float>)));
-            return {.a1 = a1, .a2 = g * a1, .a3 = g * g * a1};
-        }
-    };
     // What the lows' three filters remember: the mid's allpass and the
-    // side's two high-passes, each a state variable filter's two states.
-    using LowsState = std::array<float, 6>;
+    // side's two high-passes, the high part of a Linkwitz-Riley crossover
+    // (CrossoverState, which also works out the low part, not needed here).
+    using LowsState = std::array<CutState, 3>;
 
     // Whether the lows are kept mono, or fading in or out.
     [[nodiscard]] bool lows() const noexcept { return amount_.to > 0.0f || amount_.now > 0.0f; }
@@ -325,36 +314,19 @@ private:
 
     // The lows kept mono over stereo frames, in place.
     void monoLows(std::span<float> left, std::span<float> right) noexcept {
-        constexpr float k = std::numbers::sqrt2_v<float>;
-        // A state variable filter's step: `x` in, its band (v1) and its low
-        // (v2) out.
-        const auto svf = [](const LowsTuning& t, float& ic1, float& ic2, float x, float& v1,
-                            float& v2) noexcept {
-            const float v3 = x - ic2;
-            v1 = (t.a1 * ic1) + (t.a2 * v3);
-            v2 = ic2 + (t.a2 * ic1) + (t.a3 * v3);
-            ic1 = flush((2.0f * v1) - ic1);
-            ic2 = flush((2.0f * v2) - ic2);
-        };
         LowsState s = lowsState_;
         Glide g = g_;
         Glide amount = amount_;
-        LowsTuning tuning = LowsTuning::at(g.now);
+        Cut tuning = Cut::at(static_cast<double>(g.now));
         for (std::size_t i = 0; i < left.size(); ++i) {
             if (g.gliding()) {
-                tuning = LowsTuning::at(g.next());
+                tuning = Cut::at(static_cast<double>(g.next()));
             }
             const float a = amount.next();
             const float mid = 0.5f * (left[i] + right[i]);
             const float side = 0.5f * (left[i] - right[i]);
-            float v1 = 0.0f;
-            float v2 = 0.0f;
-            svf(tuning, s[0], s[1], mid, v1, v2);
-            const float allpass = mid - (2.0f * k * v1);
-            svf(tuning, s[2], s[3], side, v1, v2);
-            const float high = side - (k * v1) - v2;
-            svf(tuning, s[4], s[5], high, v1, v2);
-            const float higher = high - (k * v1) - v2;
+            const float allpass = s[0].allpass(tuning, mid);
+            const float higher = s[2].high(tuning, s[1].high(tuning, side));
             const float m = mid + (a * (allpass - mid));
             const float d = side + (a * (higher - side));
             left[i] = m + d;
@@ -422,6 +394,8 @@ std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, doubl
         return makeTransientShaper(effect, sampleRate);
     case core::EffectKind::Limiter:
         return makeLimiter(effect, sampleRate);
+    case core::EffectKind::Multiband:
+        return makeMultiband(effect, sampleRate);
     }
     return std::make_unique<Utility>(core::Effect::of(core::EffectKind::Utility), sampleRate);
 }
@@ -561,6 +535,14 @@ bool EffectChain::limits() const noexcept {
 
 float EffectChain::gainReduction(std::size_t effect) const noexcept {
     return effect < effects_.size() ? effects_[effect]->gainReduction() : 0.0f;
+}
+
+std::size_t EffectChain::bands(std::size_t effect) const noexcept {
+    return effect < effects_.size() ? effects_[effect]->bands() : 0;
+}
+
+float EffectChain::bandReduction(std::size_t effect, std::size_t band) const noexcept {
+    return effect < effects_.size() ? effects_[effect]->bandReduction(band) : 0.0f;
 }
 
 void EffectChain::sleep() noexcept {

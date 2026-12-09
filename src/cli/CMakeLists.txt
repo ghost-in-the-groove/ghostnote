@@ -40,6 +40,7 @@ target_link_libraries(ghostnote-cli PRIVATE
   ghostnote_cli_json
   ghostnote_cli_steps
   ghostnote::core
+  ghostnote::files
   ghostnote::io
   ghostnote::notation
   ghostnote::audio

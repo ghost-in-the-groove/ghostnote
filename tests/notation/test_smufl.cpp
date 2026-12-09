@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/notation/font_outlines.hpp>
 #include <ghostnote/notation/smufl.hpp>
 
 #include <catch2/catch_test_macros.hpp>
@@ -8,6 +9,7 @@
 #include <filesystem>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using ghostnote::notation::Anchor;
@@ -133,4 +135,23 @@ TEST_CASE("SMuFL: Bravura describes every glyph Ghostnote draws", "[notation][sm
     CHECK(font->defaults().staffLineThickness == 0.13);
     CHECK(font->defaults().stemThickness == 0.12);
     CHECK(font->defaults().beamThickness == 0.5);
+}
+
+TEST_CASE("SMuFL: a font file named outside the code page is named in UTF-8 when missing",
+          "[notation][smufl][files]") {
+    // Letters outside every ANSI code page: the message must carry them, not
+    // throw while it is built (ADR-0391).
+    const std::filesystem::path missing =
+        std::filesystem::temp_directory_path() / u8"ない-フォント" / u8"音楽.json";
+    const std::u8string_view name = u8"音楽.json";
+    const std::string utf8Name(reinterpret_cast<const char*>(name.data()), name.size());
+
+    const auto font = EngravingFont::fromMetadataFile(missing);
+    REQUIRE_FALSE(font.has_value());
+    CHECK(font.error().message.find(utf8Name) != std::string::npos);
+
+    const auto outlines =
+        ghostnote::notation::FontOutlines::fromFile(missing.parent_path() / u8"音楽.otf");
+    REQUIRE_FALSE(outlines.has_value());
+    CHECK(outlines.error().find(reinterpret_cast<const char*>(u8"音楽.otf")) != std::string::npos);
 }

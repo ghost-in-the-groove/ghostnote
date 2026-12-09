@@ -6,6 +6,7 @@
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/parallel.hpp>
+#include <ghostnote/files/file_name.hpp>
 
 #include "audio_budgets.hpp"
 #include "sfz_path.hpp"
@@ -1089,9 +1090,10 @@ SfzBank::open(const std::filesystem::path& path, std::shared_ptr<const SoundBank
     }
     const std::filesystem::path folder =
         path.has_parent_path() ? path.parent_path() : std::filesystem::path(".");
-    auto bank = load(*std::move(program), folder, path.stem().string(), std::move(others), tracks);
+    auto bank =
+        load(*std::move(program), folder, files::utf8(path.stem()), std::move(others), tracks);
     if (!bank) {
-        return std::unexpected(std::format("{}: {}", path.generic_string(), bank.error()));
+        return std::unexpected(std::format("{}: {}", files::genericUtf8(path), bank.error()));
     }
     return bank;
 }

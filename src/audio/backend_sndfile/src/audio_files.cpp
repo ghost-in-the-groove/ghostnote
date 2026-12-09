@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Audio files through libsndfile (ADR-0251).
 #include <ghostnote/audio/audio_files.hpp>
+#include <ghostnote/files/file_name.hpp>
 
 #if defined(_WIN32)
 #define ENABLE_SNDFILE_WINDOWS_PROTOTYPES 1
@@ -55,10 +56,10 @@ public:
 
     std::expected<void, std::string> write(std::span<const float> interleaved) override {
         if (file_ == nullptr) {
-            return std::unexpected("the file " + path_.string() + " is closed");
+            return std::unexpected("the file " + files::utf8(path_) + " is closed");
         }
         if (interleaved.size() > samplesLeft_) {
-            return std::unexpected("more samples than were announced for " + path_.string());
+            return std::unexpected("more samples than were announced for " + files::utf8(path_));
         }
         const auto count = static_cast<sf_count_t>(interleaved.size());
         sf_count_t written = 0;
@@ -75,7 +76,8 @@ public:
             written = sf_write_float(file_, interleaved.data(), count);
         }
         if (written != count) {
-            return std::unexpected("failed to write " + path_.string() + ": " + lastError(file_));
+            return std::unexpected("failed to write " + files::utf8(path_) + ": " +
+                                   lastError(file_));
         }
         samplesLeft_ -= interleaved.size();
         return {};
@@ -83,10 +85,10 @@ public:
 
     std::expected<void, std::string> finish() override {
         if (samplesLeft_ != 0) {
-            return std::unexpected("fewer samples than were announced for " + path_.string());
+            return std::unexpected("fewer samples than were announced for " + files::utf8(path_));
         }
         if (!close()) {
-            return std::unexpected("failed to finish " + path_.string());
+            return std::unexpected("failed to finish " + files::utf8(path_));
         }
         return {};
     }
@@ -119,27 +121,27 @@ std::expected<OpenedSndFile, std::string>
 openValidatedRecording(const std::filesystem::path& path) {
     std::error_code ec;
     if (!std::filesystem::is_regular_file(path, ec)) {
-        return std::unexpected("cannot read " + path.string() + ": not a regular file");
+        return std::unexpected("cannot read " + files::utf8(path) + ": not a regular file");
     }
     SF_INFO sfInfo{};
     SNDFILE* file = openFile(path, SFM_READ, sfInfo);
     if (file == nullptr) {
-        return std::unexpected("cannot read " + path.string() + ": " + lastError(nullptr));
+        return std::unexpected("cannot read " + files::utf8(path) + ": " + lastError(nullptr));
     }
     if (sfInfo.samplerate < static_cast<int>(kMinRecordingSampleRate) ||
         sfInfo.samplerate > static_cast<int>(kMaxRecordingSampleRate)) {
         sf_close(file);
-        return std::unexpected("cannot read " + path.string() + ": sample rate " +
+        return std::unexpected("cannot read " + files::utf8(path) + ": sample rate " +
                                std::to_string(sfInfo.samplerate) + " Hz is out of range");
     }
     if (sfInfo.channels <= 0 || sfInfo.channels > static_cast<int>(kMaxRecordingChannels)) {
         sf_close(file);
-        return std::unexpected("cannot read " + path.string() + ": channel count " +
+        return std::unexpected("cannot read " + files::utf8(path) + ": channel count " +
                                std::to_string(sfInfo.channels) + " is out of range");
     }
     if (sfInfo.frames < 0) {
         sf_close(file);
-        return std::unexpected("cannot read " + path.string() + ": invalid frame count");
+        return std::unexpected("cannot read " + files::utf8(path) + ": invalid frame count");
     }
     return OpenedSndFile{
         .file = file,
@@ -173,13 +175,13 @@ public:
 
     [[nodiscard]] std::expected<void, std::string> seek(std::uint64_t frame) override {
         if (file_ == nullptr) {
-            return std::unexpected("the file " + path_.string() + " is closed");
+            return std::unexpected("the file " + files::utf8(path_) + " is closed");
         }
         if (frame > static_cast<std::uint64_t>(std::numeric_limits<sf_count_t>::max())) {
-            return std::unexpected("seek frame out of range for " + path_.string());
+            return std::unexpected("seek frame out of range for " + files::utf8(path_));
         }
         if (frame > info_.frames) {
-            return std::unexpected("seek frame past end of " + path_.string());
+            return std::unexpected("seek frame past end of " + files::utf8(path_));
         }
         if (frame == info_.frames) {
             eof_ = true;
@@ -187,7 +189,7 @@ public:
         }
         const sf_count_t pos = sf_seek(file_, static_cast<sf_count_t>(frame), SEEK_SET);
         if (pos < 0) {
-            return std::unexpected("cannot seek " + path_.string() + ": " + lastError(file_));
+            return std::unexpected("cannot seek " + files::utf8(path_) + ": " + lastError(file_));
         }
         eof_ = false;
         return {};
@@ -196,7 +198,7 @@ public:
     [[nodiscard]] std::expected<std::size_t, std::string>
     readFrames(std::span<float> dstInterleaved, std::size_t maxFrames) override {
         if (file_ == nullptr) {
-            return std::unexpected("the file " + path_.string() + " is closed");
+            return std::unexpected("the file " + files::utf8(path_) + " is closed");
         }
         if (eof_ || maxFrames == 0) {
             return 0;
@@ -211,13 +213,14 @@ public:
             sf_readf_float(file_, dstInterleaved.data(), static_cast<sf_count_t>(boundedFrames));
         const int err = sf_error(file_);
         if (got < 0 || err != SF_ERR_NO_ERROR) {
-            return std::unexpected("cannot read " + path_.string() + ": " + sf_error_number(err));
+            return std::unexpected("cannot read " + files::utf8(path_) + ": " +
+                                   sf_error_number(err));
         }
         const auto framesRead = static_cast<std::size_t>(got);
         const std::size_t samplesRead = framesRead * channels;
         for (std::size_t i = 0; i < samplesRead; ++i) {
             if (!std::isfinite(dstInterleaved[i])) {
-                return std::unexpected("cannot read " + path_.string() +
+                return std::unexpected("cannot read " + files::utf8(path_) +
                                        ": file contains non-finite samples");
             }
         }
@@ -237,7 +240,7 @@ private:
 } // namespace
 
 std::optional<AudioFileFormat> audioFileFormat(const std::filesystem::path& path) {
-    std::string extension = path.extension().string();
+    std::string extension = files::utf8(path.extension());
     std::ranges::transform(extension, extension.begin(),
                            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     if (extension == ".wav") {
@@ -316,13 +319,14 @@ createAudioFile(const std::filesystem::path& path, const AudioFileSettings& sett
         break;
     }
     if (sf_format_check(&info) == 0) {
-        return std::unexpected("cannot write " + path.string() + " at " +
+        return std::unexpected("cannot write " + files::utf8(path) + " at " +
                                std::to_string(settings.sampleRate) + " Hz in " +
                                std::to_string(settings.channels) + " channels in this format");
     }
     SNDFILE* file = openFile(path, SFM_WRITE, info);
     if (file == nullptr) {
-        std::string error = "cannot open " + path.string() + " for writing: " + lastError(nullptr);
+        std::string error =
+            "cannot open " + files::utf8(path) + " for writing: " + lastError(nullptr);
         std::error_code ignored;
         std::filesystem::remove(path, ignored); // what libsndfile may have made of it
         return std::unexpected(std::move(error));
@@ -360,12 +364,12 @@ std::expected<WavAudio, std::string> readRecording(const std::filesystem::path& 
         }
         const auto count = static_cast<std::size_t>(read);
         if (count > kMaxDecodedRecordingSamples - decoded.samples.size()) {
-            failure = "cannot read " + path.string() + ": decoded audio exceeds sample limit";
+            failure = "cannot read " + files::utf8(path) + ": decoded audio exceeds sample limit";
             break;
         }
         for (std::size_t i = 0; i < count; ++i) {
             if (!std::isfinite(block[i])) {
-                failure = "cannot read " + path.string() + ": file contains non-finite samples";
+                failure = "cannot read " + files::utf8(path) + ": file contains non-finite samples";
                 break;
             }
         }
@@ -381,7 +385,7 @@ std::expected<WavAudio, std::string> readRecording(const std::filesystem::path& 
         return std::unexpected(std::move(failure));
     }
     if (error != SF_ERR_NO_ERROR) {
-        return std::unexpected("cannot read " + path.string() + ": " + sf_error_number(error));
+        return std::unexpected("cannot read " + files::utf8(path) + ": " + sf_error_number(error));
     }
     return decoded;
 }

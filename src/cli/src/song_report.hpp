@@ -47,7 +47,4 @@ void writeHandMoves(JsonWriter& json, const core::HandMoves& moves);
 /// Title, tracks, length and validation issues, a few lines of text.
 void printSongText(const core::Song& song);
 
-/// The path as UTF-8 text for messages and JSON.
-[[nodiscard]] std::string displayPath(const std::filesystem::path& path);
-
 } // namespace ghostnote::cli

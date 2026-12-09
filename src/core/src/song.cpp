@@ -129,6 +129,17 @@ bool loopBefore(const NamedLoop& a, const NamedLoop& b) noexcept {
     return std::tie(a.first, a.last, a.name) < std::tie(b.first, b.last, b.name);
 }
 
+void normaliseRecordingZeros(RecordingAttachment& recording) noexcept {
+    if (recording.volume == 0.0) {
+        recording.volume = 0.0;
+    }
+    for (RecordingSyncAnchor& point : recording.syncPoints) {
+        if (point.recordingSeconds == 0.0) {
+            point.recordingSeconds = 0.0;
+        }
+    }
+}
+
 } // namespace
 
 // ---- Staff ----------------------------------------------------------------
@@ -521,6 +532,13 @@ void Song::insertMeasures(std::size_t at, std::size_t count) {
         loop.first += loop.first >= at ? count : 0;
         loop.last += loop.last >= at ? count : 0;
     }
+    if (recording_) {
+        for (RecordingSyncAnchor& point : recording_->syncPoints) {
+            if (point.measure >= at) {
+                point.measure += count;
+            }
+        }
+    }
 }
 
 std::size_t RemovedMeasures::heldBytes() const noexcept {
@@ -538,6 +556,9 @@ std::size_t RemovedMeasures::heldBytes() const noexcept {
         bytes += detail::heapBytes(changes);
     }
     bytes += detail::heapBytes(loops_);
+    if (recording_) {
+        bytes += detail::heapBytes(recording_->path) + detail::heapBytes(recording_->syncPoints);
+    }
     for (const Carried& kept : carried_) {
         if (kept.measure) {
             bytes += approximateBytes(kept.measure->get());
@@ -673,6 +694,7 @@ void Song::removeMeasuresImpl(std::size_t at, std::size_t count, RemovedMeasures
             }
         }
         snapshot.loops_ = loops_;
+        snapshot.recording_ = recording_;
         for (const Track& track : tracks_) {
             for (const Staff& staff : track.staves_) {
                 for (std::size_t m = at; m < end; ++m) {
@@ -734,6 +756,16 @@ void Song::removeMeasuresImpl(std::size_t at, std::size_t count, RemovedMeasures
         loop.last = loop.last >= end ? loop.last - count : at - 1;
     }
     std::ranges::sort(loops_, loopBefore);
+    if (recording_) {
+        std::erase_if(recording_->syncPoints, [&](const RecordingSyncAnchor& point) {
+            return point.measure >= at && point.measure < end;
+        });
+        for (RecordingSyncAnchor& point : recording_->syncPoints) {
+            if (point.measure >= end) {
+                point.measure -= count;
+            }
+        }
+    }
     if (taken != nullptr) {
         *taken = std::move(snapshot);
     }
@@ -833,6 +865,7 @@ void Song::restoreMeasures(std::size_t at, RemovedMeasures&& removed) {
         }
     }
     loops_ = std::move(removed.loops_);
+    recording_ = std::move(removed.recording_);
     for (RemovedMeasures::Carried& kept : removed.carried_) {
         Staff& staff = tracks_[kept.track].staves_[kept.staff];
         if (kept.initial) {
@@ -865,6 +898,56 @@ void Song::setLoops(std::vector<NamedLoop> loops) {
         }
     }
     loops_ = std::move(loops);
+}
+
+void checkRecordingAttachment(const RecordingAttachment& recording, std::size_t measureCount) {
+    if (recording.path.empty()) {
+        throw std::invalid_argument("Song: recording path must not be empty");
+    }
+    if (!std::isfinite(recording.volume) || recording.volume < kMinRecordingVolume ||
+        recording.volume > kMaxRecordingVolume) {
+        throw std::invalid_argument(
+            std::format("Song: recording volume must be from {} to {}, not {}", kMinRecordingVolume,
+                        kMaxRecordingVolume, recording.volume));
+    }
+    if (!std::isfinite(recording.referenceA4Hz) ||
+        recording.referenceA4Hz < kMinRecordingReferenceA4Hz ||
+        recording.referenceA4Hz > kMaxRecordingReferenceA4Hz) {
+        throw std::invalid_argument(std::format(
+            "Song: recording reference A4 must be from {} to {} Hz, not {}",
+            kMinRecordingReferenceA4Hz, kMaxRecordingReferenceA4Hz, recording.referenceA4Hz));
+    }
+    for (std::size_t i = 0; i < recording.syncPoints.size(); ++i) {
+        const RecordingSyncAnchor& point = recording.syncPoints[i];
+        if (point.measure > measureCount) {
+            throw std::invalid_argument(std::format(
+                "Song: recording sync point measure {} is past the song", point.measure));
+        }
+        if (!std::isfinite(point.recordingSeconds) || point.recordingSeconds < 0.0) {
+            throw std::invalid_argument(
+                "Song: recording sync point timestamp must be finite and non-negative");
+        }
+        if (i > 0) {
+            const RecordingSyncAnchor& prev = recording.syncPoints[i - 1];
+            if (point.measure <= prev.measure || point.recordingSeconds <= prev.recordingSeconds) {
+                throw std::invalid_argument(
+                    "Song: recording sync points must have strictly increasing measures and "
+                    "timestamps");
+            }
+        }
+    }
+}
+
+void Song::swapRecording(std::optional<RecordingAttachment>& recording) {
+    if (recording) {
+        checkRecordingAttachment(*recording, headers_.size());
+        normaliseRecordingZeros(*recording);
+    }
+    std::swap(recording_, recording);
+}
+
+void Song::setRecording(std::optional<RecordingAttachment> recording) {
+    swapRecording(recording);
 }
 
 void checkRepeatTimes(int times) {

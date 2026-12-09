@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/audio/recording_stream.hpp>
+#include <ghostnote/files/file_name.hpp>
+#include <ghostnote/files/publication.hpp>
 
 #include <algorithm>
 #include <array>
@@ -23,12 +25,6 @@
 #include <thread>
 #include <utility>
 #include <vector>
-
-#if defined(_WIN32)
-#include <process.h>
-#else
-#include <unistd.h>
-#endif
 
 namespace ghostnote::audio {
 
@@ -113,38 +109,6 @@ std::uint64_t readLeU64(std::span<const char> src, std::size_t at) noexcept {
         value |= (byte << (i * 8U));
     }
     return value;
-}
-
-std::uint64_t currentProcessId() noexcept {
-#if defined(_WIN32)
-    return static_cast<std::uint64_t>(_getpid());
-#else
-    return static_cast<std::uint64_t>(::getpid());
-#endif
-}
-
-std::filesystem::path nextTempPeakPath(const std::filesystem::path& target) {
-    static std::atomic<std::uint64_t> counter{1};
-    const std::uint64_t id = counter.fetch_add(1, std::memory_order_relaxed);
-    std::filesystem::path temp = target;
-    temp += ".tmp." + std::to_string(currentProcessId()) + "." + std::to_string(id);
-    return temp;
-}
-
-std::error_code renameOver(const std::filesystem::path& from, const std::filesystem::path& to) {
-    std::error_code error;
-    std::filesystem::rename(from, to, error);
-#if defined(_WIN32)
-    constexpr auto kRenameWait = std::chrono::seconds(2);
-    constexpr auto kLookAgain = std::chrono::milliseconds(10);
-    const auto until = std::chrono::steady_clock::now() + kRenameWait;
-    while (error == std::errc::permission_denied && std::chrono::steady_clock::now() < until) {
-        std::this_thread::sleep_for(kLookAgain);
-        error.clear();
-        std::filesystem::rename(from, to, error);
-    }
-#endif
-    return error;
 }
 
 // Self-contained FIPS 180-4 SHA-256 implementation for constant-memory file
@@ -605,11 +569,11 @@ std::expected<std::array<std::uint8_t, 32>, std::string>
 recordingFileSha256(const std::filesystem::path& path) {
     std::error_code ec;
     if (!std::filesystem::is_regular_file(path, ec)) {
-        return std::unexpected("cannot hash " + path.string() + ": not a regular file");
+        return std::unexpected("cannot hash " + files::utf8(path) + ": not a regular file");
     }
     std::ifstream file(path, std::ios::binary);
     if (!file.is_open()) {
-        return std::unexpected("cannot open " + path.string() + " for hashing");
+        return std::unexpected("cannot open " + files::utf8(path) + " for hashing");
     }
 
     constexpr std::size_t kBufferBytes = 65536;
@@ -628,7 +592,7 @@ recordingFileSha256(const std::filesystem::path& path) {
         }
     }
     if (file.bad()) {
-        return std::unexpected("failed reading " + path.string() + " for hashing");
+        return std::unexpected("failed reading " + files::utf8(path) + " for hashing");
     }
     return hasher.finish();
 }
@@ -728,7 +692,7 @@ std::expected<void, std::string> writeRecordingPeaks(const std::filesystem::path
         return std::unexpected(std::string("recording peaks bucket count exceeds budget"));
     }
 
-    const std::filesystem::path tempPath = nextTempPeakPath(path);
+    const std::filesystem::path tempPath = files::temporaryBeside(path, ".tmp");
     const auto removeTemp = [&]() {
         std::error_code ignored;
         std::filesystem::remove(tempPath, ignored);
@@ -737,7 +701,7 @@ std::expected<void, std::string> writeRecordingPeaks(const std::filesystem::path
     {
         std::ofstream out(tempPath, std::ios::binary | std::ios::trunc);
         if (!out.is_open()) {
-            return std::unexpected("cannot write recording peaks to " + path.string());
+            return std::unexpected("cannot write recording peaks to " + files::utf8(path));
         }
 
         std::array<char, kPeaksHeaderBytes> header{};
@@ -768,13 +732,13 @@ std::expected<void, std::string> writeRecordingPeaks(const std::filesystem::path
         out.flush();
         if (!out.good()) {
             removeTemp();
-            return std::unexpected("failed writing recording peaks to " + path.string());
+            return std::unexpected("failed writing recording peaks to " + files::utf8(path));
         }
     }
 
-    if (const std::error_code ec = renameOver(tempPath, path)) {
+    if (const std::error_code ec = files::renameOver(tempPath, path)) {
         removeTemp();
-        return std::unexpected("cannot replace recording peaks " + path.string() + ": " +
+        return std::unexpected("cannot replace recording peaks " + files::utf8(path) + ": " +
                                ec.message());
     }
     return {};
@@ -783,27 +747,27 @@ std::expected<void, std::string> writeRecordingPeaks(const std::filesystem::path
 std::expected<RecordingPeaks, std::string> readRecordingPeaks(const std::filesystem::path& path) {
     std::error_code ec;
     if (!std::filesystem::is_regular_file(path, ec)) {
-        return std::unexpected("cannot read recording peaks " + path.string() +
+        return std::unexpected("cannot read recording peaks " + files::utf8(path) +
                                ": not a regular file");
     }
     const std::uintmax_t fileBytes = std::filesystem::file_size(path, ec);
     if (ec || fileBytes < kPeaksHeaderBytes) {
-        return std::unexpected("truncated recording peaks header in " + path.string());
+        return std::unexpected("truncated recording peaks header in " + files::utf8(path));
     }
 
     std::ifstream in(path, std::ios::binary);
     if (!in.is_open()) {
-        return std::unexpected("cannot open recording peaks " + path.string());
+        return std::unexpected("cannot open recording peaks " + files::utf8(path));
     }
 
     std::array<char, kPeaksHeaderBytes> header{};
     if (!in.read(header.data(), static_cast<std::streamsize>(header.size())) ||
         in.gcount() != static_cast<std::streamsize>(header.size())) {
-        return std::unexpected("truncated recording peaks header in " + path.string());
+        return std::unexpected("truncated recording peaks header in " + files::utf8(path));
     }
 
     if (!std::equal(kPeaksMagic.begin(), kPeaksMagic.end(), header.begin())) {
-        return std::unexpected("invalid recording peaks magic in " + path.string());
+        return std::unexpected("invalid recording peaks magic in " + files::utf8(path));
     }
     const std::uint32_t version = readLeU32(header, 8U);
     if (version != kPeaksVersion) {
@@ -820,17 +784,19 @@ std::expected<RecordingPeaks, std::string> readRecordingPeaks(const std::filesys
     const std::uint64_t bucketCount = readLeU64(header, 60U);
 
     if (peaks.sampleRate < kMinRecordingSampleRate || peaks.sampleRate > kMaxRecordingSampleRate) {
-        return std::unexpected("invalid recording peaks sample rate in " + path.string());
+        return std::unexpected("invalid recording peaks sample rate in " + files::utf8(path));
     }
     if (peaks.framesPerBucket == 0) {
-        return std::unexpected("invalid recording peaks bucket width in " + path.string());
+        return std::unexpected("invalid recording peaks bucket width in " + files::utf8(path));
     }
     if (bucketCount > kMaxPeakBuckets) {
-        return std::unexpected("recording peaks bucket count exceeds limit in " + path.string());
+        return std::unexpected("recording peaks bucket count exceeds limit in " +
+                               files::utf8(path));
     }
     const std::uint64_t expectedBytes = kPeaksHeaderBytes + (bucketCount * 2U);
     if (fileBytes != expectedBytes) {
-        return std::unexpected("corrupt or truncated recording peaks payload in " + path.string());
+        return std::unexpected("corrupt or truncated recording peaks payload in " +
+                               files::utf8(path));
     }
 
     peaks.buckets.resize(static_cast<std::size_t>(bucketCount));
@@ -842,7 +808,7 @@ std::expected<RecordingPeaks, std::string> readRecordingPeaks(const std::filesys
         const std::size_t wantBytes = wantBuckets * 2U;
         if (!in.read(chunk.data(), static_cast<std::streamsize>(wantBytes)) ||
             in.gcount() != static_cast<std::streamsize>(wantBytes)) {
-            return std::unexpected("truncated recording peaks payload in " + path.string());
+            return std::unexpected("truncated recording peaks payload in " + files::utf8(path));
         }
         for (std::size_t i = 0; i < wantBuckets; ++i) {
             peaks.buckets[filled + i] = PeakPair{

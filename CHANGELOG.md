@@ -15,7 +15,10 @@ writes songs.
 
 - Opens Guitar Pro 3, 4, 5, 6 (`.gpx`) and 7-8 (`.gp`) files, MusicXML
   (`.musicxml`, `.xml`, `.mxl`), MIDI and its own `.ghost` files, and says
-  what an import approximated or left out.
+  what an import approximated or left out. Every format's tempo changes are
+  read by one rule: a tempo outside 10 to 999 bpm is brought to the nearest
+  one and said, where Guitar Pro and MusicXML dropped it and MIDI said
+  nothing.
 - Reads text tablature (`.txt`), as most tabs on the web are written: the
   staves among the prose, their tuning and capo, bar lines and repeats,
   hammer-ons, pull-offs, bends, slides, vibrato, dead notes, harmonics, palm
@@ -43,6 +46,9 @@ writes songs.
   so and leaves the app ready to try again, instead of waiting for ever.
 - A file that cannot be read says why in the same words whatever its format,
   and a name in any alphabet no longer breaks the message on Windows.
+- SFZ instruments, recordings, audio exports and music fonts named in any
+  alphabet load and save on Windows too, and a failure names them as they
+  are.
 
 ### Notation
 

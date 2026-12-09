@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/audio/sfz.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/files/file_name.hpp>
 
 #include "audio_budgets.hpp"
 #include "sfz_path.hpp"
@@ -866,7 +867,7 @@ std::expected<SfzProgram, std::string> readSfz(const std::filesystem::path& path
         path.has_parent_path() ? path.parent_path() : std::filesystem::path(".");
     const auto root = detail::SfzRoot::open(folder);
     if (!root) {
-        return std::unexpected(std::format("{}: {}", path.generic_string(), root.error()));
+        return std::unexpected(std::format("{}: {}", files::genericUtf8(path), root.error()));
     }
     auto program =
         parseSfz(*text, [&](std::string_view name) -> std::expected<std::string, std::string> {
@@ -877,7 +878,7 @@ std::expected<SfzProgram, std::string> readSfz(const std::filesystem::path& path
             return detail::readRegularTextFile(*resolved, detail::kMaxSfzTextBytes);
         });
     if (!program) {
-        return std::unexpected(std::format("{}: {}", path.generic_string(), program.error()));
+        return std::unexpected(std::format("{}: {}", files::genericUtf8(path), program.error()));
     }
     return program;
 }

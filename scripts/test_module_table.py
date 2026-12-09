@@ -58,12 +58,13 @@ class DifferencesAreFound(unittest.TestCase):
     def test_a_module_that_links_one_more_is_found(self) -> None:
         self.edit("src/io/CMakeLists.txt", "PUBLIC ghostnote::core", "PUBLIC ghostnote::core ghostnote::notation")
         self.assertEqual(table.cmake_problems(self.root),
-                         ["module_table: io uses core, CMake links core, notation (src/io/CMakeLists.txt)"])
+                         ["module_table: io uses core, files, CMake links core, files, notation "
+                          "(src/io/CMakeLists.txt)"])
 
     def test_a_test_folder_that_links_one_less_is_found(self) -> None:
         self.edit("tests/CMakeLists.txt", "LIBRARIES ghostnote::io ghostnote::audio ", "LIBRARIES ghostnote::io ")
         self.assertEqual(table.cmake_problems(self.root),
-                         ["module_table: tests/io links audio, core, io, CMake links core, io"])
+                         ["module_table: tests/io links audio, core, files, io, CMake links core, files, io"])
 
     def test_a_test_folder_that_stops_running_the_cli_is_found(self) -> None:
         self.edit("tests/CMakeLists.txt", "add_test(NAME app.make_long_song\n    COMMAND ghostnote-cli",
@@ -89,9 +90,9 @@ class DifferencesAreFound(unittest.TestCase):
 class WhatTheTableDerives(unittest.TestCase):
     def test_the_guard_may_include_what_a_module_links_through_others(self) -> None:
         self.assertEqual(table.allowed_includes("core"), set())
-        self.assertEqual(table.allowed_includes("audio_juce"), {"core", "audio"})
-        self.assertEqual(table.allowed_includes("cli"), {"core", "audio", "io", "notation", "update"})
-        self.assertEqual(table.allowed_includes("app"), {"core", "audio", "io", "notation", "update"})
+        self.assertEqual(table.allowed_includes("audio_juce"), {"core", "files", "audio"})
+        self.assertEqual(table.allowed_includes("cli"), {"core", "files", "audio", "io", "notation", "update"})
+        self.assertEqual(table.allowed_includes("app"), {"core", "files", "audio", "io", "notation", "update"})
 
     def test_the_guard_checks_a_backend_before_its_parent(self) -> None:
         prefixes = [rule[0] for rule in verify_architecture.RULES]
@@ -104,7 +105,8 @@ class WhatTheTableDerives(unittest.TestCase):
         self.assertEqual(table.tests_reached_by("io"), {"io", "notation", "cli", "app", "fuzz"})
         self.assertEqual(table.tests_reached_by("cli"), {"cli", "app"})
         self.assertEqual(table.tests_reached_by("app"), {"app"})
-        self.assertEqual(table.tests_reached_by("core"), set(table.TEST_FOLDERS))
+        self.assertEqual(table.tests_reached_by("core"), set(table.TEST_FOLDERS) - {"files"})
+        self.assertEqual(table.tests_reached_by("files"), set(table.TEST_FOLDERS) - {"core", "update"})
 
     def test_the_workflows_build_what_their_tests_reach(self) -> None:
         files = {path.name: path.read_text(encoding="utf-8")
@@ -112,7 +114,7 @@ class WhatTheTableDerives(unittest.TestCase):
         self.assertNotIn("src/app/**", files["sanitize.yml"])
         self.assertIn("      - src/update/**\n", files["sanitize.yml"])
         self.assertNotIn("src/notation/**", files["fuzz.yml"])
-        self.assertIn("src/(core|audio|io|notation|update|cli)/", files["callgrind.yml"])
+        self.assertIn("src/(core|files|audio|io|notation|update|cli)/", files["callgrind.yml"])
 
     def test_a_new_module_is_one_row(self) -> None:
         row = table.Module("dsp", uses=("core",), never=("Qt", "JUCE"))

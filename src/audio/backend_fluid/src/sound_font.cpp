@@ -3,6 +3,7 @@
 #include <ghostnote/audio/sound_font.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/files/file_name.hpp>
 
 #include <fluidsynth.h>
 
@@ -74,11 +75,6 @@ struct SynthDeleter {
 };
 using SettingsPtr = std::unique_ptr<fluid_settings_t, SettingsDeleter>;
 using SynthPtr = std::unique_ptr<fluid_synth_t, SynthDeleter>;
-
-std::string utf8(const std::filesystem::path& path) {
-    const std::u8string text = path.u8string();
-    return {text.begin(), text.end()};
-}
 
 /// A synth and its settings, which outlive it.
 struct OwnedSynth {
@@ -389,10 +385,10 @@ SoundFont::open(const std::filesystem::path& path) {
     quietLogs();
     std::error_code error;
     if (!std::filesystem::is_regular_file(path, error)) {
-        return std::unexpected(std::format("{}: no such file", utf8(path)));
+        return std::unexpected(std::format("{}: no such file", files::utf8(path)));
     }
-    if (fluid_is_soundfont(utf8(path).c_str()) == 0) {
-        return std::unexpected(std::format("{}: not a SoundFont (SF2 or SF3)", utf8(path)));
+    if (fluid_is_soundfont(files::utf8(path).c_str()) == 0) {
+        return std::unexpected(std::format("{}: not a SoundFont (SF2 or SF3)", files::utf8(path)));
     }
     auto host = makeSynth(kHostRate, 1);
     if (!host) {
@@ -403,11 +399,11 @@ SoundFont::open(const std::filesystem::path& path) {
         fluid_synth_unset_program(host->synth.get(), c);
     }
     firstError[0] = '\0';
-    const int id = fluid_synth_sfload(host->synth.get(), utf8(path).c_str(), 0);
+    const int id = fluid_synth_sfload(host->synth.get(), files::utf8(path).c_str(), 0);
     if (id == FLUID_FAILED) {
         const std::string_view reason(firstError.data());
-        return std::unexpected(std::format("{}: could not load the SoundFont{}{}", utf8(path),
-                                           reason.empty() ? "" : ": ", reason));
+        return std::unexpected(std::format("{}: could not load the SoundFont{}{}",
+                                           files::utf8(path), reason.empty() ? "" : ": ", reason));
     }
     auto loaded = std::make_shared<detail::LoadedSoundFont>();
     loaded->font = fluid_synth_get_sfont_by_id(host->synth.get(), id);
@@ -421,7 +417,7 @@ SoundFont::open(const std::filesystem::path& path) {
                            .name = name != nullptr ? name : ""});
     }
     if (presets.empty()) {
-        return std::unexpected(std::format("{}: a SoundFont without presets", utf8(path)));
+        return std::unexpected(std::format("{}: a SoundFont without presets", files::utf8(path)));
     }
     std::ranges::sort(presets, {}, [](const SoundFontPreset& preset) {
         return std::pair(preset.bank, preset.program);

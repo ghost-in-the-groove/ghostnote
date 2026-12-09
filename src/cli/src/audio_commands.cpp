@@ -25,6 +25,7 @@
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/gp_recording.hpp>
 
 #include "common.hpp"
@@ -318,12 +319,6 @@ struct RecordingResolveFailure {
     Failure failure{};
 };
 
-std::filesystem::path pathFromUtf8(std::string_view text) {
-    return text.empty() ? std::filesystem::path{}
-                        : std::filesystem::path(std::u8string_view(
-                              reinterpret_cast<const char8_t*>(text.data()), text.size()));
-}
-
 std::string_view crossPlatformBasename(std::string_view rawPath) noexcept {
     const std::size_t sep = rawPath.find_last_of("/\\");
     if (sep != std::string_view::npos) {
@@ -432,7 +427,7 @@ resolveRecording(const std::string& songFile, const core::Song& song,
         return std::optional<ResolvedRecording>{};
     }
 
-    const std::filesystem::path songPath = pathFromUtf8(songFile);
+    const std::filesystem::path songPath = files::pathFromUtf8(songFile);
     std::optional<io::GpRecordingInfo> gpInfo;
     if (isGp7Archive(songPath)) {
         const io::GpRecordingOptions gpOpts{.loadEmbeddedAudio = cliOpts.file.empty()};
@@ -449,7 +444,7 @@ resolveRecording(const std::string& songFile, const core::Song& song,
 
     ResolvedRecording resolved;
     if (!cliOpts.file.empty()) {
-        const std::filesystem::path recPath = pathFromUtf8(cliOpts.file);
+        const std::filesystem::path recPath = files::pathFromUtf8(cliOpts.file);
         std::error_code ec;
         if (!std::filesystem::exists(recPath, ec) ||
             !std::filesystem::is_regular_file(recPath, ec)) {
@@ -510,7 +505,7 @@ resolveRecording(const std::string& songFile, const core::Song& song,
             searchDirs.push_back(songPath.parent_path());
         }
         const std::array<std::uint8_t, 32> noSha256{};
-        const std::filesystem::path savedPath = pathFromUtf8(gpInfo->originalFilePath);
+        const std::filesystem::path savedPath = files::pathFromUtf8(gpInfo->originalFilePath);
         std::optional<std::filesystem::path> found =
             audio::findRecordingFile(savedPath, noSha256, searchDirs);
         if (!found) {
@@ -519,7 +514,7 @@ resolveRecording(const std::string& songFile, const core::Song& song,
             // cross-platform basename explicitly and retry.
             const std::string_view basename = crossPlatformBasename(gpInfo->originalFilePath);
             if (!basename.empty() && basename != "." && basename != "..") {
-                const std::filesystem::path basePath = pathFromUtf8(basename);
+                const std::filesystem::path basePath = files::pathFromUtf8(basename);
                 if (basePath != savedPath) {
                     found = audio::findRecordingFile(basePath, noSha256, searchDirs);
                 }
@@ -527,7 +522,8 @@ resolveRecording(const std::string& songFile, const core::Song& song,
         }
         if (!found && !gpInfo->suggestedFilename.empty() &&
             gpInfo->suggestedFilename != "recording.audio") {
-            const std::filesystem::path suggestedPath = pathFromUtf8(gpInfo->suggestedFilename);
+            const std::filesystem::path suggestedPath =
+                files::pathFromUtf8(gpInfo->suggestedFilename);
             if (suggestedPath != savedPath) {
                 found = audio::findRecordingFile(suggestedPath, noSha256, searchDirs);
             }
@@ -541,10 +537,11 @@ resolveRecording(const std::string& songFile, const core::Song& song,
         if (!probe) {
             return std::unexpected(RecordingResolveFailure{
                 .exitCode = kExitError,
-                .failure = Failure{.message = std::format("{}: {}", utf8(*found), probe.error())}});
+                .failure =
+                    Failure{.message = std::format("{}: {}", files::utf8(*found), probe.error())}});
         }
         resolved.path = *found;
-        resolved.displayPath = utf8(*found);
+        resolved.displayPath = files::utf8(*found);
     } else {
         return std::optional<ResolvedRecording>{};
     }
@@ -986,10 +983,10 @@ std::expected<std::string, std::string> chosenFormat(const RenderAudioOptions& o
         }
     }
     if (named && *named != fileFormat(options.format)) {
-        return std::unexpected(std::format("--format {} does not write {} files: name the file {}",
-                                           options.format,
-                                           std::filesystem::path(options.out).extension().string(),
-                                           audio::extensionOf(fileFormat(options.format))));
+        return std::unexpected(
+            std::format("--format {} does not write {} files: name the file {}", options.format,
+                        files::utf8(files::pathFromUtf8(options.out).extension()),
+                        audio::extensionOf(fileFormat(options.format))));
     }
     return options.format;
 }
@@ -1223,7 +1220,7 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
             if (file.path.empty()) {
                 continue;
             }
-            out.beginObject().field("path", utf8(file.path)).key("track");
+            out.beginObject().field("path", files::utf8(file.path)).key("track");
             if (file.track) {
                 out.value(*file.track);
             } else {
@@ -1334,7 +1331,7 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
     }
     for (const audio::ExportFile& file : files) {
         if (!file.path.empty()) {
-            std::cout << std::format("wrote {}\n", utf8(file.path));
+            std::cout << std::format("wrote {}\n", files::utf8(file.path));
         }
     }
     if (options.events) {

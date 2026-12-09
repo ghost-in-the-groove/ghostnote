@@ -43,6 +43,9 @@ writes songs.
   so and leaves the app ready to try again, instead of waiting for ever.
 - A file that cannot be read says why in the same words whatever its format,
   and a name in any alphabet no longer breaks the message on Windows.
+- SFZ instruments, recordings, audio exports and music fonts named in any
+  alphabet load and save on Windows too, and a failure names them as they
+  are.
 
 ### Notation
 

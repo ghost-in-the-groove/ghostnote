@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SMuFL glyph table and font metadata (ADR-0011). The names and code points
 // are those of the SMuFL specification; the metrics come from the font.
+#include <ghostnote/files/file_name.hpp>
 #include <ghostnote/notation/smufl.hpp>
 
 #include <yyjson.h>
@@ -318,13 +319,13 @@ EngravingFont::fromMetadataFile(const std::filesystem::path& path) {
     std::ifstream in(path, std::ios::binary | std::ios::ate);
     const std::streamoff size = in ? static_cast<std::streamoff>(in.tellg()) : -1;
     if (size < 0) {
-        return std::unexpected(error(std::format("cannot read {}", path.string())));
+        return std::unexpected(error(std::format("cannot read {}", files::utf8(path))));
     }
     std::string text(static_cast<std::size_t>(size), '\0');
     in.seekg(0);
     in.read(text.data(), static_cast<std::streamsize>(text.size()));
     if (!in) {
-        return std::unexpected(error(std::format("cannot read {}", path.string())));
+        return std::unexpected(error(std::format("cannot read {}", files::utf8(path))));
     }
     return fromMetadata(text);
 }

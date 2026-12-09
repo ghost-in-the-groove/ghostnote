@@ -46,7 +46,7 @@ ghostnote_add_unit_tests(audio
           audio/test_loudness.cpp audio/test_export_choices.cpp
           audio/test_export_matches_playback.cpp audio/test_realtime_audio.cpp
           audio/test_recording_playback.cpp audio/test_recording_player.cpp
-          audio/test_recording_stream.cpp
+          audio/test_recording_stream.cpp audio/test_file_names.cpp
           audio/test_recording_stretch.cpp audio/test_recording_sync.cpp
           audio/test_track_engine.cpp audio/test_effect_chain.cpp audio/test_effect_changes.cpp
           audio/test_equalizer.cpp audio/test_compressor.cpp audio/test_reverb.cpp audio/test_delay.cpp audio/test_limiter.cpp
@@ -100,6 +100,7 @@ target_compile_definitions(ghostnote_cli_tests PRIVATE GHOSTNOTE_CORPUS_DIR="${C
 
 # Whether a newer Ghostnote is out, from GitHub's answers (ADR-0192).
 ghostnote_add_unit_tests(update LIBRARIES ghostnote::update)
+ghostnote_add_unit_tests(files LIBRARIES ghostnote::files)
 target_compile_definitions(ghostnote_update_tests PRIVATE GHOSTNOTE_EXPECTED_VERSION="${PROJECT_VERSION}")
 
 add_subdirectory(cli)
@@ -199,7 +200,7 @@ if(TARGET ghostnote)
     "${PROJECT_SOURCE_DIR}/src/app/src/graphics_backend.cpp")
   set_target_properties(ghostnote_app_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(ghostnote_app_tests PRIVATE Qt6::Qml Qt6::Quick ghostnote::notation ghostnote::core
-    ghostnote::audio_juce ghostnote::audio_fluid ghostnote::audio_sndfile)
+    ghostnote::files ghostnote::audio_juce ghostnote::audio_fluid ghostnote::audio_sndfile)
   # The fonts the document lays scores out with, where the app has them.
   qt_add_resources(ghostnote_app_tests "test_fonts"
     PREFIX "/fonts"

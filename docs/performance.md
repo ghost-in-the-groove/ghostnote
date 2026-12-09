@@ -1521,3 +1521,29 @@ the delay bus, which holds a ping-pong delay.
   quarter notes a minute (two lines of 96001 floats), 1.5 MiB at 60 or
   slower, twice that at 96 kHz; allocated with the chain, never on the audio
   thread; in the song, its eight values.
+
+### MIDI and Guitar Pro, the sends
+
+**2026-12-09, the reverb send in MIDI and Guitar Pro (ADR-0347).** Reference
+machine, `release` preset: the io benchmarks of the large song built from
+`origin/main` and from this change, run alternately in rounds of 15 samples
+(three rounds; five for Guitar Pro), the median of the rounds' means, under
+load from other work. The large song has no sends and no effects.
+
+| Benchmark | Before | After |
+|---|---|---|
+| import the large song from MIDI | 44.95 ms | 44.98 ms |
+| import the large song from MIDI on one thread | 221.8 ms | 211.6 ms |
+| export the large song as MIDI | 32.39 ms | 32.19 ms |
+| export the large song as MIDI, a channel a string | 28.74 ms | 27.11 ms |
+| import the large song from GPIF | 127.2 ms | 128.7 ms |
+| import the large song from GPIF on one thread | 266.6 ms | 253.6 ms |
+| import 2 tracks x 500 measures from GPIF | 20.15 ms | 19.72 ms |
+
+Every row is within the noise of the machine (the rows the change does not
+touch moved as much). A file without sends costs one comparison per MIDI
+controller event, four bytes read instead of skipped per Guitar Pro 3-5
+channel, four comparisons per mix table, one pass over the tracks and, for
+Guitar Pro 6-8, a look at the master chain's four effects. Memory: a track
+gains nothing (its `TrackSends` exists since ADR-0340); a source gains three
+small fields while a MIDI file is read.

@@ -13,6 +13,7 @@
 #include "chord_pool.hpp"
 #include "gp_directions.hpp"
 #include "import_budget.hpp"
+#include "import_sends.hpp"
 #include "key_index.hpp"
 #include "midi_shared.hpp"
 #include "mix_settling.hpp"
@@ -300,7 +301,12 @@ struct ChannelData {
     int program = 0;
     int volume = 13; // 0 to 16
     int balance = 8; // 0 (left) to 16 (right)
+    // Chorus, reverb, phaser and tremolo, each from 0 to 16 (ADR-0347).
+    std::array<int, 4> effects{};
 };
+
+constexpr std::size_t kReverbEffect = 1; // the place of the reverb among those four
+constexpr std::array<std::string_view, 4> kEffectNames{"chorus", "reverb", "phaser", "tremolo"};
 
 // A mix table's volume, balance or instrument (ADR-0208): the value it sets at
 // its beat and how many of the voice's beats it takes to get there (0 at
@@ -333,6 +339,12 @@ struct TrackData {
     int program = 0;
     std::vector<MixTableRead> mixTables; // volume and balance (ADR-0191, ADR-0194)
     detail::KeyIndex mixTableIndex;
+    // The channel's chorus, reverb, phaser and tremolo as the song starts and
+    // as the mix tables left them, and which of them a mix table changed
+    // (ADR-0347): the reverb is the track's send, the rest are dropped.
+    std::array<int, 4> effects{};
+    std::array<int, 4> effectsNow{};
+    std::array<bool, 4> effectsChanged{};
     std::vector<Measure> measures;
     std::array<std::array<StringState, kStrings>, 2> voices{};
     long long pitchSum = 0;
@@ -377,7 +389,12 @@ public:
             readLyrics();
         }
         if (version_ >= 510) {
-            in_.skip(4 + 4 + 11); // master volume and equalizer
+            in_.skip(4 + 4); // master volume and its companion
+            // The master equalizer: ten bands and the gain, 0 for flat.
+            for (int i = 0; i < 11; ++i) {
+                const bool set = in_.i8() != 0;
+                masterEqualizer_ = masterEqualizer_ || set;
+            }
         }
         if (version_ >= 500) {
             in_.skip(7 * 4 + 2); // page size, margins, header and footer flags
@@ -401,7 +418,7 @@ public:
         readChannels();
         if (version_ >= 500) {
             readDirections();
-            in_.skip(4); // master reverb
+            masterReverb_ = in_.i32() > 0;
         }
         const std::size_t measureCount = in_.count(budget_.budget().maxMeasures, "measures");
         const std::size_t trackCount = in_.count(budget_.budget().maxTracks, "tracks");
@@ -498,7 +515,10 @@ private:
             channel.program = in_.i32();
             channel.volume = in_.i8();
             channel.balance = in_.i8();
-            in_.skip(4 + 2); // chorus, reverb, phaser, tremolo, padding
+            for (int& effect : channel.effects) {
+                effect = std::clamp<int>(in_.i8(), 0, 16);
+            }
+            in_.skip(2); // padding
         }
     }
 
@@ -676,6 +696,8 @@ private:
             // Volume and balance count sixteenths; 8 is the centre.
             track.mix.volume = static_cast<double>(std::clamp(data.volume, 0, 16)) / 16.0;
             track.mix.pan = static_cast<double>(std::clamp(data.balance, 0, 16) - 8) / 8.0;
+            track.effects = data.effects;
+            track.effectsNow = data.effects;
         }
         if (!track.percussion && stringCount >= 1 && stringCount <= kStrings) {
             const auto used = std::span(tuning).first(static_cast<std::size_t>(stringCount));
@@ -1012,6 +1034,16 @@ private:
             transition = in_.i8();
             if (version_ >= 510) {
                 in_.skip(1); // tempo hidden
+            }
+        }
+        // A mix table's chorus, reverb, phaser or tremolo that is not what
+        // the track has at that point is a change during the song.
+        for (std::size_t i = 0; i < track.effectsNow.size(); ++i) {
+            const int value = values[i + 2];
+            if (value >= 0) {
+                const int level = std::min(value, 16);
+                track.effectsChanged[i] = track.effectsChanged[i] || level != track.effectsNow[i];
+                track.effectsNow[i] = level;
             }
         }
         if (version_ >= 400) {
@@ -1546,7 +1578,9 @@ private:
         Song song;
         song.info() = std::move(info_);
         for (std::size_t t = 0; t < tracks_.size(); ++t) {
-            song.track(song.addTrack(std::move(builtTracks[t]))).setMix(tracks_[t].mix);
+            core::Track& added = song.track(song.addTrack(std::move(builtTracks[t])));
+            added.setMix(tracks_[t].mix);
+            added.setSends({.reverb = detail::sendOf(tracks_[t].effects[kReverbEffect], 16)});
         }
         song.appendMeasures(headers_.size());
         for (std::size_t m = 0; m < headers_.size(); ++m) {
@@ -1570,6 +1604,7 @@ private:
         for (std::size_t t = 0; t < tracks_.size(); ++t) {
             TrackData& track = tracks_[t];
             core::Track& written = song.track(t);
+            warnEffects(track);
             // A volume or pan that repeats the one in force stays (ADR-0194).
             detail::settleMix(song, t, mixChangesOf(track, song), warnings_,
                               core::MixSettling{.keepRepeatedLevels = true});
@@ -1598,7 +1633,28 @@ private:
             }
         }
         placeLyrics(song);
+        detail::addReverbForSends(song);
+        if (masterEqualizer_) {
+            warnings_.add({}, "master equalizer dropped");
+        }
+        if (masterReverb_) {
+            warnings_.add({}, "master reverb dropped");
+        }
         return song;
+    }
+
+    // What a channel's four effects hold that the song has no place for
+    // (ADR-0347): its reverb is the track's send; the chorus, phaser and
+    // tremolo, and any of the four changing during the song, are dropped.
+    void warnEffects(const TrackData& track) {
+        for (std::size_t i = 0; i < track.effects.size(); ++i) {
+            if (i != kReverbEffect && track.effects[i] > 0) {
+                warnings_.add(track.name, std::format("{} dropped", kEffectNames[i]));
+            }
+            if (track.effectsChanged[i]) {
+                warnings_.add(track.name, std::format("{} changes dropped", kEffectNames[i]));
+            }
+        }
     }
 
     // Whether a keyboard's notes reach below F3 and above G4, so that neither
@@ -1774,7 +1830,9 @@ private:
     };
     std::int32_t lyricsTrack_ = 0;
     std::array<LyricsLine, 5> lyrics_{};
-    std::array<ChannelData, 64> channels_{};              // four ports of sixteen MIDI channels
+    bool masterEqualizer_ = false;           // a Guitar Pro 5.10 master equalizer that is not flat
+    bool masterReverb_ = false;              // a master reverb above 0
+    std::array<ChannelData, 64> channels_{}; // four ports of sixteen MIDI channels
     std::array<int, detail::kGpDirections> directions_{}; // 0: none (Guitar Pro 3 and 4)
     std::vector<HeaderData> headers_;
     TripletFeel songFeel_ = TripletFeel::None; // Guitar Pro 3-4's, on every measure

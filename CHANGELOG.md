@@ -116,6 +116,12 @@ writes songs.
   follow the song's tempo, feedback with a low and a high cut in the
   repeats, stereo or ping-pong, width and mix. A tempo change or a new time
   moves the echoes without a click, and they keep their pitch.
+- MIDI's reverb send (controller 91) is each track's reverb send, read and
+  written, and a song read with sends gets a reverb on the reverb bus. Guitar
+  Pro 3 to 5's channel reverb is read the same way. What the song cannot hold
+  is told: the chorus, phaser and tremolo, a send that moves during the song,
+  Guitar Pro's master equalizer, compressor and reverb, and the effects MIDI
+  cannot write.
 - A metronome with count-in, an A-B loop, speeds from 25 to 200 %, and a tuner
   that listens to the microphone.
 - `ghostnote-cli render-audio` exports a song as audio: WAV of 16 or 24 bits,

@@ -461,7 +461,7 @@ def song_file(song: dict) -> bytes:
     if v >= 510:
         w.i32(100)  # master volume
         w.i32(0)
-        w.zeros(11)  # equalizer
+        w.out += bytes(b & 0xFF for b in song.get("master_eq", [0] * 11))  # ten bands, gain
     if v >= 500:
         for value in (210, 297, 10, 10, 15, 10, 100):  # page size, margins, scale
             w.i32(value)
@@ -485,7 +485,9 @@ def song_file(song: dict) -> bytes:
         w.i32(track.get("program", 0))
         # Volume and balance count sixteenths (8 is the centre); then chorus,
         # reverb, phaser, tremolo and padding.
-        w.out += bytes([track.get("volume", 13), track.get("balance", 8), 0, 0, 0, 0, 0, 0])
+        w.out += bytes([track.get("volume", 13), track.get("balance", 8),
+                        track.get("chorus", 0), track.get("reverb", 0),
+                        track.get("phaser", 0), track.get("tremolo", 0), 0, 0])
     if v >= 500:
         # The measure (from 1) of each sign and jump, or -1: coda, double coda,
         # segno, segno segno, fine, the twelve D.C./D.S./D.S.S. jumps (plain, al
@@ -493,7 +495,7 @@ def song_file(song: dict) -> bytes:
         directions = song.get("directions", {})
         for index in range(19):
             w.i16(directions.get(index, -1))
-        w.i32(0)  # master reverb
+        w.i32(song.get("master_reverb", 0))
     headers = song["measures"]
     w.i32(len(headers))
     w.i32(len(song["tracks"]))
@@ -882,7 +884,52 @@ def reported_losses(version: int) -> dict:
     }
 
 
+def effects_song(version: int) -> dict:
+    """Guitar Pro's channel effects (ADR-0347): a guitar with a reverb at 12 of
+    16 and a chorus, a bass with a reverb of 16 whose mix table sets it to 4 and
+    a phaser, a piano with the same reverb as the guitar and a tremolo that a
+    mix table turns off, and a kit with none. Guitar Pro 5.10 adds a master
+    equalizer with the third band up and a master reverb."""
+    guitar = {
+        "name": "Guitar", "channel": 1, "program": 25, "strings": STANDARD,
+        "reverb": 12, "chorus": 5,
+        "content": [[[beat(0, [note(3, 2)], mix={"reverb": 12}), beat(0, [note(3, 4)]),
+                      beat(0, [note(2, 3)]), beat(0, [note(2, 5)])]]],
+    }
+    bass = {
+        "name": "Bass", "channel": 2, "program": 33, "strings": [43, 38, 33, 28],
+        "reverb": 16, "phaser": 3,
+        "content": [[[beat(0, [note(3, 2)], mix={"reverb": 4}), beat(0, [note(3, 4)]),
+                      beat(0, [note(2, 3)]), beat(0, [note(2, 5)])]]],
+    }
+    piano = {
+        "name": "Piano", "channel": 3, "program": 0, "strings": STANDARD,
+        "reverb": 12, "tremolo": 2,
+        "content": [[[beat(0, [note(3, 2)], mix={"tremolo": 0}), beat(0, [note(3, 4)]),
+                      beat(0, [note(2, 3)]), beat(0, [note(2, 5)])]]],
+    }
+    drums = {
+        "name": "Drums", "channel": 10, "drums": True, "strings": [0, 0, 0, 0, 0, 0],
+        "content": [[[beat(-1, [note(5, 36)]), beat(-1, [note(3, 38)])]]],
+    }
+    song = {
+        "version": version,
+        "info": {"title": "Corpus Effects", "subtitle": f"Guitar Pro {version / 100:.2f}",
+                 "artist": "Ghost in the Groove", "copyright": "CC0 1.0",
+                 "tab": "Ghostnote contributors"},
+        "tempo": 100, "key": 0,
+        "measures": [{"time": (4, 4)}],
+        "tracks": [guitar, bass, piano, drums],
+    }
+    if version >= 510:
+        song["master_eq"] = [0, 0, 30, 0, 0, 0, 0, 0, 0, 0, 0]
+        song["master_reverb"] = 2
+    return song
+
+
 FILES = {
+    "channel-effects-v5.gp5": lambda: effects_song(510),
+    "channel-effects-v4.gp4": lambda: effects_song(406),
     "techniques.gp5": techniques_gp5,
     "reported-losses-v5.gp5": lambda: reported_losses(510),
     "reported-losses-v4.gp4": lambda: reported_losses(406),

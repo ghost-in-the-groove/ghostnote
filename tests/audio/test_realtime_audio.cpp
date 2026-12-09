@@ -542,8 +542,20 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         }
     }
     master.changes.push_back({.measure = 2, .parameter = P::kMono, .value = 1.0});
+    // Multiband dynamics on the master, its crossovers, depth and bands
+    // changing during the song (ADR-0389).
+    using MbP = ghostnote::core::MultibandParameter;
+    Effect multiband = Effect::of(EffectKind::Multiband);
+    multiband.values[MbP::kDepth] = 100.0;
+    multiband.values[MbP::kLowThreshold] = -40.0;
+    multiband.values[MbP::kMidThreshold] = -40.0;
+    multiband.values[MbP::kHighGain] = 3.0;
+    multiband.changes = {
+        {.measure = 1, .parameter = MbP::kLowCrossover, .value = 400.0, .gradual = true},
+        {.measure = 1, .parameter = MbP::kDepth, .value = 30.0, .gradual = true},
+        {.measure = 2, .parameter = MbP::kBands, .value = 0.0}};
     song.setEffects(ChainPlace::ofBus(Bus::Master),
-                    {master, compressor(1.0, -20.0), saturation(1.0, 6.0, 100.0, 1.0)});
+                    {master, compressor(1.0, -20.0), saturation(1.0, 6.0, 100.0, 1.0), multiband});
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         std::vector<Effect> chain = song.effects(ChainPlace::ofTrack(t));
         chain[1].changes = {
@@ -578,6 +590,10 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
     Effect plate = reverb(2.0, 4.0);
     plate.changes = hall.changes;
     changed.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-6.0, 0.0), plate});
+    std::vector<Effect> masterChain = song.effects(ChainPlace::ofBus(Bus::Master));
+    masterChain[3].values[MbP::kHighCrossover] = 6000.0;
+    masterChain[3].values[MbP::kMix] = 50.0;
+    changed.setEffects(ChainPlace::ofBus(Bus::Master), masterChain);
     REQUIRE(player.updateEffects(changed));
     peak = std::max(peak, renderBlocksRealtime(player, left, right, 24000, 512));
     REQUIRE(player.updateEffects(song));

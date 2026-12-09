@@ -94,6 +94,11 @@ struct Beat {
     static constexpr int kMinRoom = -8; ///< quarter staff spaces: -2 staff spaces
     static constexpr int kMaxRoom = 40; ///< 10 staff spaces
 
+    /// Whether `quarters` of a staff space are room a beat may have.
+    [[nodiscard]] static constexpr bool roomInRange(double quarters) noexcept {
+        return quarters >= kMinRoom && quarters <= kMaxRoom;
+    }
+
     Duration duration{};
     std::int8_t room = 0;
     std::vector<Note> notes{};

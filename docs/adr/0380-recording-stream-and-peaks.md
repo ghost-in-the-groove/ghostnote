@@ -1,6 +1,6 @@
 # 0380. Streaming recording playback ring, waveform peaks, and attack detection
 
-- Status: Accepted
+- Status: Accepted; the slot handover amended by [ADR-0403](0403-one-slot-handover-to-the-audio-thread.md)
 - Date: 2026-12-09
 
 ## Context

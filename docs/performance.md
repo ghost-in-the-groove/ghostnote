@@ -1676,6 +1676,56 @@ track.
   an hour), 32 KiB of frames for the spectrum, and the spectrum's tables
   and work, about 370 KiB, made at its first spectrum.
 
+### Multiband dynamics
+
+**2026-12-09, multiband dynamics (ADR-0389).** Reference machine, `release`
+preset, under load from other work: the "multiband benchmarks", the
+player's and the render's plain rows and the "compressor benchmarks" in
+turns, three rounds of 40 samples (20 for the render); the median and the
+lowest of the rounds' means. Every band's threshold is at -36 dB, depth
+100 %, against noise peaking at -6 dBFS, so all three compress all the time;
+on the large song, each of the 20 tracks and the master holds one.
+
+| Benchmark | Median | Lowest |
+|---|---|---|
+| 1 s of three-band dynamics over stereo noise, every band compressing | 6.36 ms | 5.65 ms |
+| the same, two bands | 4.56 ms | 4.42 ms |
+| the same, three bands over mono noise | 5.41 ms | 4.92 ms |
+| the same, three bands, both crossovers always gliding | 5.68 ms | 5.64 ms |
+| 1 s of three-band dynamics over silence once its tail has run (asleep) | 38 µs | 36 µs |
+| make three-band dynamics at 48 kHz | 0.27 µs | 0.25 µs |
+| 1 s of a compressor over stereo noise, compressing throughout (for scale) | 1.59 ms | 1.41 ms |
+| 1 s of the large song playing, all 20 tracks heard (no effects) | 14.23 ms | 11.68 ms |
+| the same, three-band dynamics on each track and the master | 110.17 ms | 96.21 ms |
+| render 10 s of the large song on every core (no effects) | 25.52 ms | 23.18 ms |
+| the same, three-band dynamics on each track and the master | 165.87 ms | 142.38 ms |
+
+- **Three bands cost about four compressors**: some 110 ns a stereo frame,
+  half a percent of a core. Most of it is the three detectors (a logarithm,
+  the detector's step and a power of two a band and a frame), which is why
+  a mono chain, half the filters, saves little, and two bands, which copy
+  the middle detector instead of running the high one, save a fifth. The
+  split, two crossovers and an allpass a side, is the rest: 14
+  state-variable steps a stereo frame.
+- **A crossover that glides** costs its coefficients each frame, a division
+  and a few products from the gliding tangent (no `tan()` a frame): under
+  10 % more.
+- **On the large song** 21 of them add about 85 ms to every second played (4
+  ms each, 0.4 % of a core: the song's tracks are mono) and 12 ms to every
+  second rendered on every core. A mix that needs a multiband on every
+  track is not what it is for (the study calls it a last resort): one on the
+  master or a bus is the case it is sized for.
+- **The parts it shares cost nothing**: with the crossover and the
+  compressor's curve and detector moved to shared headers, the compressor
+  and the utility's lows run as before, against the build of `main` they
+  came from, alternated, three rounds: the compressor over noise 1.32 ms
+  against 1.31 ms, the lows in mono 0.37 ms against 0.38 ms.
+- **Memory.** Two sides' filters (seven sections of two floats each), three
+  detectors, the curves and a few gliding values: a few hundred bytes a
+  processor, made with the chain, no buffer and nothing on the audio
+  thread; in the song, its sixteen values. A meter's tap holds three floats
+  an effect more for the bands and their count (256 bytes a tap).
+
 ### MIDI and Guitar Pro, the sends
 
 **2026-12-09, the reverb send in MIDI and Guitar Pro (ADR-0347).** Reference

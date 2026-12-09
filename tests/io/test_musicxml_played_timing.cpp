@@ -3,10 +3,10 @@
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/validation.hpp>
+#include <ghostnote/core/well_formed.hpp>
 #include <ghostnote/io/musicxml.hpp>
 #include <ghostnote/io/native_format.hpp>
 
-#include "song_invariants.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <miniz.h>
@@ -59,7 +59,7 @@ const core::Note& noteOf(const core::Song& song, std::size_t measure, std::size_
 
 void checkCleanRoundTrip(const core::Song& song) {
     CHECK(core::validate(song).empty());
-    ghostnote::io::detail::validateImportedSong(song, "MusicXML");
+    CHECK(core::malformation(song).value_or("") == "");
     const std::vector<std::uint8_t> encoded = ghostnote::io::encodeNative(song);
     const auto decoded = ghostnote::io::decodeNative(encoded);
     REQUIRE(decoded.has_value());
@@ -364,7 +364,7 @@ TEST_CASE("MusicXML: tied chords, split notes, and orphan ties keep NoteTiming i
     CHECK(orphan.warnings.empty());
     CHECK(noteOf(orphan.song, 0, 0).effects.tiedFromPrevious);
     CHECK(noteOf(orphan.song, 0, 0).effects.timing == NoteTiming{});
-    ghostnote::io::detail::validateImportedSong(orphan.song, "MusicXML");
+    CHECK(core::malformation(orphan.song).value_or("") == "");
 }
 
 TEST_CASE("MusicXML: percussion, multi-staff, merged standard+TAB, and MXL preserve timing",

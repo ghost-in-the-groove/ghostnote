@@ -1328,8 +1328,7 @@ private:
             const int other = in_.i8();
             const std::uint8_t period = in_.u8();
             const int semitones = other - fret;
-            if (fret >= 0 && semitones != 0 && semitones >= -core::Trill::kMaxSemitones &&
-                semitones <= core::Trill::kMaxSemitones) {
+            if (fret >= 0 && semitones != 0 && core::Trill::inRange(semitones)) {
                 effects.trill = core::Trill{.semitones = static_cast<std::int8_t>(semitones),
                                             .speed = period == 1   ? NoteValue::Sixteenth
                                                      : period == 3 ? NoteValue::SixtyFourth

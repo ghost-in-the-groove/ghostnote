@@ -338,7 +338,13 @@ Four targets with different rules:
   `RecordingStretchDriver` across sample rates, Speed Trainer tempos, fine
   tuning, pre-downbeat count-in silence, EOF tails, discontinuous seeks or A-B
   loop wraps (via lock-free `pendingSeekFrame()` / `servicePendingSeek()`), and
-  click-free 5 ms gain/mute smoothing.
+  click-free 5 ms gain/mute smoothing;
+- the slot handover (`slot_handover.hpp`, ADR-0403): `detail::SlotHandover`,
+  three preallocated payloads that one writer fills and publishes and the
+  audio thread pins and confirms, holding nothing when it cannot confirm one.
+  `RecordingStream` hands its ring slots to the audio thread through it and
+  `RecordingPlayback` its sync maps; every new handover of a preallocated
+  payload to the audio thread goes through it.
 
 `ghostnote_audio_juce` opens the
 system audio device through JUCE (ADR-0002) and exposes a plain C++ API

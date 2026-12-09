@@ -13,15 +13,132 @@
 
 namespace ghostnote::core {
 
+/// How an edit moved the indices of a song's tracks, or of its measures
+/// (ADR-0400), so that whoever holds one can follow it: `count` of them
+/// inserted before index `at`, or removed from `at`. Unknown when the edit
+/// moved them in a way one insertion or removal does not say, as another song
+/// put in the song's place does: what holds an index then only keeps it
+/// inside the song.
+struct IndexMove {
+    enum class Kind : std::uint8_t { None, Inserted, Removed, Unknown };
+
+    Kind kind = Kind::None;
+    std::size_t at = 0;
+    std::size_t count = 0;
+
+    [[nodiscard]] static constexpr IndexMove inserted(std::size_t at, std::size_t count) noexcept {
+        return {.kind = Kind::Inserted, .at = at, .count = count};
+    }
+    [[nodiscard]] static constexpr IndexMove removed(std::size_t at, std::size_t count) noexcept {
+        return {.kind = Kind::Removed, .at = at, .count = count};
+    }
+    [[nodiscard]] static constexpr IndexMove unknown() noexcept {
+        return {.kind = Kind::Unknown, .at = 0, .count = 0};
+    }
+
+    /// Whether any index may have moved.
+    [[nodiscard]] constexpr bool moves() const noexcept { return kind != Kind::None; }
+
+    /// The index `index` has after the move; none when the move removed it.
+    /// The same index when nothing moved or the move is unknown.
+    [[nodiscard]] constexpr std::optional<std::size_t> follow(std::size_t index) const noexcept {
+        if (kind == Kind::Inserted) {
+            return index < at ? index : index + count;
+        }
+        if (kind == Kind::Removed && index >= at) {
+            if (index - at < count) {
+                return std::nullopt;
+            }
+            return index - count;
+        }
+        return index;
+    }
+
+    /// follow(), or for an index the move removed, the index the removed ones
+    /// started at: where the one after them now is, as a caret lands.
+    [[nodiscard]] constexpr std::size_t followOrNext(std::size_t index) const noexcept {
+        return follow(index).value_or(at);
+    }
+
+    /// followOrNext() for an index that remembers in `landed` whether a
+    /// removal took its own track or measure: an insertion where it landed,
+    /// as undoing that removal makes, puts it back on the one inserted
+    /// instead of past it. A move of nothing keeps what it remembers.
+    [[nodiscard]] constexpr std::size_t followOrNext(std::size_t index,
+                                                     bool& landed) const noexcept {
+        switch (kind) {
+        case Kind::None:
+            return index;
+        case Kind::Removed: {
+            const std::optional<std::size_t> now = follow(index);
+            landed = !now;
+            return now.value_or(at);
+        }
+        case Kind::Inserted: {
+            const bool back = landed && index == at;
+            landed = false;
+            return back ? index : *follow(index);
+        }
+        case Kind::Unknown:
+            break;
+        }
+        landed = false;
+        return index;
+    }
+
+    /// The move that undoing this one makes.
+    [[nodiscard]] constexpr IndexMove undone() const noexcept {
+        switch (kind) {
+        case Kind::Inserted:
+            return removed(at, count);
+        case Kind::Removed:
+            return inserted(at, count);
+        case Kind::None:
+        case Kind::Unknown:
+            break;
+        }
+        return *this;
+    }
+
+    /// This move, then `next`: either one when the other moves nothing,
+    /// unknown when both move.
+    [[nodiscard]] constexpr IndexMove then(IndexMove next) const noexcept {
+        if (!moves()) {
+            return next;
+        }
+        if (!next.moves()) {
+            return *this;
+        }
+        return unknown();
+    }
+
+    friend constexpr bool operator==(IndexMove, IndexMove) noexcept = default;
+};
+
 /// What an edit changes (ADR-0111), so that what is derived from the song,
 /// its pages and the sequence playback plays, is made again only when the
-/// edit can have changed it. Both are true when that is not known.
+/// edit can have changed it. Both are true when that is not known. The moves
+/// say how the edit moved the tracks and measures (ADR-0400), so that what
+/// holds their indices follows them.
 struct Changes {
     bool notation = true; ///< what the pages show
     bool sound = true;    ///< what playback plays
+    IndexMove tracks{};   ///< how the song's tracks moved
+    IndexMove measures{}; ///< how its measures moved, in every staff at once
 
+    /// What this edit, then `other`, changes.
     [[nodiscard]] constexpr Changes operator|(Changes other) const noexcept {
-        return {.notation = notation || other.notation, .sound = sound || other.sound};
+        return {.notation = notation || other.notation,
+                .sound = sound || other.sound,
+                .tracks = tracks.then(other.tracks),
+                .measures = measures.then(other.measures)};
+    }
+    /// What undoing the edit changes: the same, the moves undone.
+    [[nodiscard]] constexpr Changes undone() const noexcept {
+        return {.notation = notation,
+                .sound = sound,
+                .tracks = tracks.undone(),
+                .measures = measures.undone()};
     }
     friend constexpr bool operator==(Changes, Changes) noexcept = default;
 };

@@ -116,6 +116,13 @@ writes songs.
   follow the song's tempo, feedback with a low and a high cut in the
   repeats, stereo or ping-pong, width and mix. A tempo change or a new time
   moves the echoes without a click, and they keep their pitch.
+- A transient shaper, so far from `ghostnote-cli` and in saved songs, for any
+  track: the attack and the sustain of each sound raised or lowered by up to
+  24 dB, from how fast its level rises and falls, so that it does the same
+  at any level and needs no threshold. Its speed, how much its sides listen
+  as one, an output gain, a mix and a soft limit at the output are set, and
+  all of them can change during the song. It adds no latency, and a steady
+  sound keeps its level.
 - A limiter, so far from `ghostnote-cli` and in saved songs, for the end of
   the master: gain, a ceiling nothing passes, the peaks between the samples
   (the true peak) included, a release that slows after long limiting, and

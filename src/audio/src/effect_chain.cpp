@@ -270,6 +270,8 @@ std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, doubl
         return makeReverb(effect, sampleRate);
     case core::EffectKind::Delay:
         return makeDelay(effect, sampleRate, longestWhole(tempi));
+    case core::EffectKind::TransientShaper:
+        return makeTransientShaper(effect, sampleRate);
     case core::EffectKind::Limiter:
         return makeLimiter(effect, sampleRate);
     }

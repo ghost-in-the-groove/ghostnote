@@ -1,0 +1,114 @@
+# End-to-end cases of ghostnote-cli: the transient shaper (ADR-0349): its
+# parameters listed, set by name on a track, changes during the song, each edit
+# one undo step, kept by the native format, and render-audio hearing it.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'transient_shaper_kinds'
+run = 'effects'
+stdout = ['\ntransient-shaper\n  attack   -24 to 24 dB, 0\n  sustain  -24 to 24 dB, 0\n  speed    25 to 400 %, 100\n',
+          '\n  link     0 to 100 %, 100\n  clip     on or off, off\n  output   -24 to 24 dB, 0\n  mix      0 to 100 %, 100\n']
+
+[[case]]
+name = 'transient_shaper_kinds_json'
+run = '--json effects'
+json_has = [
+  '{"name":"attack","unit":"dB","min":-24,"max":24,"default":0}',
+  '{"name":"speed","unit":"%","min":25,"max":400,"default":100}',
+  '{"name":"clip","unit":"switch","min":0,"max":1,"default":0}',
+]
+
+# A transient shaper on a track, its attack and sustain set, its speed and its
+# attack changed during the song; each edit one undo step.
+[[case]]
+name = 'transient_shaper_edit'
+run = '--json edit --out {out}/cli-shaper.ghost "add-track electric-guitar" "append-measures 2" "note 0 0 3 2 1" "effect-add 0 transient-shaper" "effect-set 0 0 attack 9" "effect-set 0 0 sustain -6" "effect-set 0 0 clip on" "effect-change 0 0 speed 1 250 gradual" "effect-change 0 0 attack 1 -4 at 1/2"'
+json_has = '{"undo":{"count":9,"next":"Change effect changes"}}'
+makes = 'cli-shaper.ghost'
+
+# The native format keeps every value; the listing shows those set.
+[[case]]
+name = 'transient_shaper_of_a_song'
+run = 'effects {out}/cli-shaper.ghost'
+stdout = ['track 0 Electric Guitar\n  0 transient-shaper attack 9 dB, sustain -6 dB, clip on\n',
+          '\n    measure 1: speed 250 %, gradual\n    measure 1 at 1/2: attack -4 dB\n']
+
+[[case]]
+name = 'transient_shaper_of_a_song_json'
+run = '--json effects {out}/cli-shaper.ghost'
+json_has = [
+  '{"attack":9,"sustain":-6,"speed":100,"link":100,"clip":1,"output":0,"mix":100}',
+  '{"measure":1,"offset":"1/2","parameter":"attack","value":-4,"gradual":false}',
+]
+
+[[case]]
+name = 'transient_shaper_undo'
+run = '--json edit --in {out}/cli-shaper.ghost "effect-set 0 0 mix 40" undo "effect-set 0 0 speed 300" undo'
+json_has = '{"undo":{"count":0,"next":null},"redo":{"count":1,"next":"Change effect"}}'
+
+[[case]]
+name = 'transient_shaper_step_bad_switch'
+run = 'edit --in {out}/cli-shaper.ghost "effect-set 0 0 clip maybe"'
+exit = 2
+stderr = ['effect-set: on or off, not maybe', 'valid: on, off']
+
+[[case]]
+name = 'transient_shaper_step_out_of_range'
+run = 'edit --in {out}/cli-shaper.ghost "effect-set 0 0 attack 25"'
+exit = 1
+stderr = "transient-shaper's attack must be from -24 to 24"
+
+# render-audio hears it. The guitar note as it sounds dry (tests/cli/cases/
+# effects.toml: peak 0.2, RMS 0.0118): its start raised by 12 dB it peaks 12 dB
+# higher (0.8) and its sound is more; lowered, its tail alone is left; its
+# sustain raised, the tail is louder; with no mix, it is the dry note to the
+# bit; clipping, it never goes beyond full scale.
+[[case]]
+name = 'transient_shaper_render_attack_up'
+run = '--json edit --out {out}/cli-shaper-attack-up.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 transient-shaper" "effect-set 0 0 attack 12"'
+makes = 'cli-shaper-attack-up.ghost'
+
+[[case]]
+name = 'transient_shaper_render_attack_up_heard'
+run = '--json render-audio {out}/cli-shaper-attack-up.ghost --tail 0 --no-master'
+stdout = '"peak":0\.79[0-9]*,"rms":0\.027[0-9]*,'
+
+[[case]]
+name = 'transient_shaper_render_attack_down'
+run = '--json edit --out {out}/cli-shaper-attack-down.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 transient-shaper" "effect-set 0 0 attack -12"'
+makes = 'cli-shaper-attack-down.ghost'
+
+[[case]]
+name = 'transient_shaper_render_attack_down_heard'
+run = '--json render-audio {out}/cli-shaper-attack-down.ghost --tail 0 --no-master'
+stdout = '"peak":0\.11[0-9]*,"rms":0\.009[0-9]*,'
+
+[[case]]
+name = 'transient_shaper_render_sustain_up'
+run = '--json edit --out {out}/cli-shaper-sustain-up.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 transient-shaper" "effect-set 0 0 sustain 12"'
+makes = 'cli-shaper-sustain-up.ghost'
+
+[[case]]
+name = 'transient_shaper_render_sustain_up_heard'
+run = '--json render-audio {out}/cli-shaper-sustain-up.ghost --tail 0 --no-master'
+stdout = '"peak":0\.30[0-9]*,"rms":0\.028[0-9]*,'
+
+[[case]]
+name = 'transient_shaper_render_unmixed'
+run = '--json edit --out {out}/cli-shaper-unmixed.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 transient-shaper" "effect-set 0 0 attack 12" "effect-set 0 0 mix 0"'
+makes = 'cli-shaper-unmixed.ghost'
+
+[[case]]
+name = 'transient_shaper_render_unmixed_heard'
+run = '--json render-audio {out}/cli-shaper-unmixed.ghost --tail 0 --no-master'
+stdout = '"peak":0\.2,"rms":0\.0118,'
+
+[[case]]
+name = 'transient_shaper_render_clipped'
+run = '--json edit --out {out}/cli-shaper-clipped.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 transient-shaper" "effect-set 0 0 attack 24" "effect-set 0 0 clip on"'
+makes = 'cli-shaper-clipped.ghost'
+
+[[case]]
+name = 'transient_shaper_render_clipped_heard'
+run = '--json render-audio {out}/cli-shaper-clipped.ghost --tail 0 --no-master'
+stdout = '"peak":(1|0\.99[0-9]*),"rms":0\.06[0-9]*,'

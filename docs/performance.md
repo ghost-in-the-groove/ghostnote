@@ -1522,6 +1522,48 @@ the delay bus, which holds a ping-pong delay.
   slower, twice that at 96 kHz; allocated with the chain, never on the audio
   thread; in the song, its eight values.
 
+### The transient shaper
+
+**2026-12-09, the transient shaper (ADR-0349).** Reference machine, `release`
+preset: the "transient shaper benchmarks" (rounds of 100 and 40 samples, run
+alternately with the player's and the render's plain rows, under load from
+other work), the lowest and highest of the rounds' means. Each shaper is at
+attack and sustain +9 dB unless it says otherwise, over a stereo
+signal at 48 kHz in 512-frame blocks: plucks (a 196 Hz burst every 125 ms
+falling 40 dB a second, the level always moving), or a steady sine of 220 Hz at -6 dBFS. On the
+large song, every track holds a shaper.
+
+| Benchmark | Mean |
+|---|---|
+| 1 s of a shaper over stereo plucks, shaping throughout | 0.61 to 0.97 ms |
+| the same, its sides 40 % linked, clipping | 1.07 to 1.99 ms |
+| 1 s of a shaper over a steady stereo sine (nothing to shape) | 0.22 to 0.55 ms |
+| 1 s of a shaper over silence once its tail has run (asleep) | 34 to 67 µs |
+| make a shaper at 48 kHz | 0.18 to 0.22 µs |
+| 1 s of the large song playing, all 20 tracks heard (no effects) | 15.2 ms |
+| the same, a shaper on each track | 38.5 to 41.0 ms |
+| render 10 s of the large song on every core (no effects) | 28.6 ms |
+| the same, a shaper on each track | 52.4 to 57.5 ms |
+
+- **A shaper takes under a tenth of a percent of a core**: about 18 ns a
+  frame of stereo over plucks, where both followers move and the gain is
+  worked out every frame, and a quarter of that over a steady sound, which
+  stays in the dead zone and never takes a logarithm. With the sides
+  partly linked each follows its own blend, twice the followers, and the
+  clip adds a `tanh` past the knee.
+- **On the large song** a shaper on each of the 20 tracks adds about 25 ms a
+  second of playing (2.5 % of a core: the tracks are plucked all the time,
+  so every shaper works as over plucks) and 2.8 ms a second of audio to the
+  render, which runs the tracks on every core. The effect chain's parts
+  that the shaper shares (the fast log and exponential moved from the
+  compressor, the glides) cost nothing more.
+- **Followers in locals.** The state of a block is read once into locals and
+  written back at the end, as in the compressor (ADR-0343), for MSVC would
+  otherwise read every member again after each store to the frames.
+- **Memory.** Two followers of two doubles a side, four glides and the
+  values: a few hundred bytes a processor, allocated with the chain, no
+  buffer and nothing on the audio thread; in the song, its seven values.
+
 ### The limiter
 
 **2026-12-09, the limiter, the true peak and the loudness on export
@@ -1586,7 +1628,7 @@ it is the master's only effect, at the same settings.
   When the master has a chain, the clicks' delay line holds 100 ms a side,
   8192 floats at 48 kHz: 64 KiB. The loudness meter, now on for every
   export, holds a number every 100 ms: 80 KiB for the 1000 s of the large
-  song; the true-peak meter, 200 bytes.
+  song; the true-peak meter, about 130 bytes.
 
 ### MIDI and Guitar Pro, the sends
 
@@ -1613,3 +1655,40 @@ channel, four comparisons per mix table, one pass over the tracks and, for
 Guitar Pro 6-8, a look at the master chain's four effects. Memory: a track
 gains nothing (its `TrackSends` exists since ADR-0340); a source gains three
 small fields while a MIDI file is read.
+
+### Recording time-stretching
+
+**2026-12-09, recording time-stretching (ADR-0382).** Reference machine
+(`AMD Ryzen 9 5900X`, `32 GB RAM`, Windows, MSVC 19.44, `release` preset):
+the `"recording stretcher benchmarks"` and `"recording stretcher memory
+footprint"` rows in `tests/bench/bench_audio.cpp`, three rounds of 60 samples;
+the median and lowest of the rounds' means. Each stretch run processes 1 s
+(94 blocks of 512 frames) of a stereo 240 Hz sine at 48 kHz using
+Signalsmith Stretch `1.4.0` + Signalsmith Linear `0.6.4` (`presetDefault`,
+portable built-in FFTs).
+
+| Benchmark | Median | Lowest |
+|---|---|---|
+| 1 s of stereo recording stretcher at 0.75x (48 kHz, 512-frame blocks) | 12.52 ms | 12.35 ms |
+| 1 s of stereo recording stretcher at 1.0x (48 kHz, 512-frame blocks) | 10.42 ms | 10.38 ms |
+| 1 s of stereo recording stretcher at 1.5x (48 kHz, 512-frame blocks) | 12.39 ms | 12.35 ms |
+| 1 s of stereo recording stretcher at 1.0x, +2 semitones | 11.63 ms | 11.61 ms |
+| make a stereo recording stretcher at 48 kHz (buffers allocated) | 354 µs | 316 µs |
+
+- **Real-time CPU budget.** Pitch-preserving stereo stretching at 48 kHz costs
+  about `1.0 %` to `1.25 %` of one core (`10.4–12.5 ms` per second of audio,
+  well under a `10.67 ms` 512-frame callback budget at `~110–133 µs` average
+  per 512-frame block). Enabling fine-tuning pitch transposition (`+2` semitones)
+  adds spectral peak detection and frequency-map interpolation (~`1.2 ms/s`,
+  ~`0.12 %` of a core).
+- **Making one** allocates STFT windows, FFT twiddles, and scratch planar
+  buffers once on the control thread (`354 µs` median).
+- **Memory.** One stereo `RecordingStretcher` preallocates `1,080,664 B`
+  (`1,055.3 KiB`, `~1.03 MiB`) at 48 kHz (`2880` input + `2880` output
+  latency frames; `1,052,116 B` / `1,027.5 KiB` at 44.1 kHz, `2646` + `2646`
+  latency frames), including `160 KiB` of planar scratch buffers (`16384` input
+  frames, `4096` output frames per side), with zero allocations during
+  `process()`, `seek()`, `reset()`, or `setSemitones()`. Compared with Rubber
+  Band (`GPL-2.0-or-later`, compiled external library with external FFT/resampler
+  dependencies), Signalsmith Stretch (`MIT`, header-only) keeps build and
+  licensing footprint minimal while staying within ~1.25 % of one core.

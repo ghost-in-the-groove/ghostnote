@@ -481,12 +481,28 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         effect.values[SatP::kOversampling] = factor;
         return effect;
     };
+    // A transient shaper, its sides linked or not, its values moved while
+    // playing (ADR-0349).
+    using TsP = ghostnote::core::TransientShaperParameter;
+    const auto shaper = [](double link) {
+        Effect effect = Effect::of(EffectKind::TransientShaper);
+        effect.values[TsP::kAttack] = 10.0;
+        effect.values[TsP::kSustain] = -8.0;
+        effect.values[TsP::kLink] = link;
+        effect.values[TsP::kClip] = 1.0;
+        effect.changes.push_back(
+            {.measure = 1, .parameter = TsP::kSustain, .value = 12.0, .gradual = true});
+        effect.changes.push_back(
+            {.measure = 1, .parameter = TsP::kSpeed, .value = 300.0, .gradual = true});
+        return effect;
+    };
     Song song = builtinSong();
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         song.setEffects(ChainPlace::ofTrack(t),
                         {utility(-1.0 - static_cast<double>(t), 120.0), utility(0.5, 80.0), eq(0.0),
                          compressor(static_cast<double>(t % 4), -30.0),
-                         saturation(static_cast<double>(t % 4), 18.0, 80.0, 0.0)});
+                         saturation(static_cast<double>(t % 4), 18.0, 80.0, 0.0),
+                         shaper(t % 2 == 0 ? 100.0 : 30.0)});
         song.track(t).setSends({.reverb = 0.5, .delay = 0.25});
     }
     // A reverb on the reverb bus, its pre-delay in note values (ADR-0345).

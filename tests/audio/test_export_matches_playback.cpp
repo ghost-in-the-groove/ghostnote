@@ -155,11 +155,20 @@ Song bandWithEffects() {
     Song s = band();
     s.setEffects(ChainPlace::ofTrack(0),
                  {utility(-2.5, 140.0), utility(1.0, 60.0, true), compressor(1.0, 1.5, true)});
+    // A transient shaper after the track's equaliser, its sides half linked
+    // (ADR-0349).
+    Effect shaper = Effect::of(EffectKind::TransientShaper);
+    using TsP = ghostnote::core::TransientShaperParameter;
+    shaper.values[TsP::kAttack] = 9.0;
+    shaper.values[TsP::kSustain] = -6.0;
+    shaper.values[TsP::kLink] = 50.0;
+    shaper.values[TsP::kOutput] = -1.0;
     s.setEffects(ChainPlace::ofTrack(1),
                  {utility(3.0, 100.0),
                   eq({{.shape = EqShape::LowCut, .frequency = 60.0, .slope = EqSlope::TwentyFour},
                       {.shape = EqShape::Bell, .frequency = 400.0, .gain = 6.0, .q = 4.0},
-                      {.shape = EqShape::HighShelf, .frequency = 6000.0, .gain = -4.0}})});
+                      {.shape = EqShape::HighShelf, .frequency = 6000.0, .gain = -4.0}}),
+                  shaper});
     // And a saturation at 4x, as playback and export both run it (ADR-0344).
     Effect saturation = Effect::of(EffectKind::Saturation);
     using S = ghostnote::core::SaturationParameter;
@@ -254,6 +263,13 @@ Song bandWithEffects() {
               .parameter = DelP::kTime,
               .value = 90.0,
               .gradual = true}});
+    // The shaper's sustain gradually, its attack at once, its clip on, its
+    // speed gradually.
+    changed(ChainPlace::ofTrack(1), 2,
+            {{.measure = 1, .parameter = TsP::kSustain, .value = 10.0, .gradual = true},
+             {.measure = 2, .parameter = TsP::kClip, .value = 1.0},
+             {.measure = 2, .offset = Fraction(1, 4), .parameter = TsP::kAttack, .value = -8.0},
+             {.measure = 3, .parameter = TsP::kSpeed, .value = 250.0, .gradual = true}});
     changed(ChainPlace::ofBus(Bus::Master), 0,
             {{.measure = 3, .offset = Fraction(1, 8), .parameter = P::kMono, .value = 1.0}});
     // The master's compressor: a threshold falling gradually, then a limiter.

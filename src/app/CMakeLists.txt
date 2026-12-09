@@ -24,6 +24,7 @@ add_library(ghostnote_app_view STATIC
   src/output_device_session.cpp
   src/page_bands.cpp
   src/recent_scores.cpp
+  src/recording_lane.cpp
   src/recovery_store.cpp
   src/score_painter.cpp
   src/song_states.cpp
@@ -177,6 +178,8 @@ qt_add_qml_module(ghostnote
     src/mix_lane_item.cpp
     src/notes_lane_item.hpp
     src/notes_lane_item.cpp
+    src/recording_lane_item.hpp
+    src/recording_lane_item.cpp
     src/time_ruler.hpp
     src/time_ruler.cpp
     src/start_times.hpp

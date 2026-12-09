@@ -740,6 +740,58 @@ TEST_CASE("mix effects: a delay's edits are one undo step each", "[core][effects
                     std::invalid_argument);
 }
 
+TEST_CASE("mix effects: the transient shaper's parameters and when it changes the sound",
+          "[core][effects][transient-shaper]") {
+    using TsP = ghostnote::core::TransientShaperParameter;
+    const auto parameters = effectParameters(EffectKind::TransientShaper);
+    REQUIRE(parameters.size() == 7);
+    CHECK(ghostnote::core::nameOf(EffectKind::TransientShaper) == "transient-shaper");
+    CHECK(parameters[TsP::kAttack].unit == ParameterUnit::Decibels);
+    CHECK(parameters[TsP::kAttack].min == -24.0);
+    CHECK(parameters[TsP::kSustain].max == 24.0);
+    CHECK(parameters[TsP::kSpeed].initial == 100.0);
+    CHECK(parameters[TsP::kClip].unit == ParameterUnit::Switch);
+    CHECK(parameterIndex(EffectKind::TransientShaper, "sustain") == TsP::kSustain);
+    CHECK(parameterIndex(EffectKind::TransientShaper, "mix") == TsP::kMix);
+    CHECK(ghostnote::core::repeatedParameters(EffectKind::TransientShaper).count == 0);
+    // Every one glides during the song but the clip, a switch.
+    CHECK(parameters[TsP::kAttack].glides());
+    CHECK(parameters[TsP::kSpeed].glides());
+    CHECK_FALSE(parameters[TsP::kClip].glides());
+
+    // At its defaults it moves nothing; it changes the sound once it raises
+    // or lowers something that is mixed in, or has a gain or a clip.
+    Effect effect = Effect::of(EffectKind::TransientShaper);
+    CHECK_FALSE(changesSound(effect));
+    effect.values[TsP::kAttack] = 6.0;
+    CHECK(changesSound(effect));
+    effect.values[TsP::kMix] = 0.0;
+    CHECK_FALSE(changesSound(effect));
+    effect.values[TsP::kOutput] = -3.0;
+    CHECK(changesSound(effect));
+    effect.values[TsP::kOutput] = 0.0;
+    effect.values[TsP::kClip] = 1.0;
+    CHECK(changesSound(effect));
+}
+
+TEST_CASE("mix effects: a transient shaper's edits are one undo step each",
+          "[core][effects][transient-shaper]") {
+    using TsP = ghostnote::core::TransientShaperParameter;
+    Document doc(twoTracks());
+    const ChainPlace track = ChainPlace::ofTrack(0);
+    doc.execute(addEffect(doc.song(), track, EffectKind::TransientShaper));
+    doc.execute(setEffectParameter(doc.song(), track, 0, TsP::kAttack, 9.0));
+    doc.execute(setEffectParameter(doc.song(), track, 0, TsP::kSustain, -12.0));
+    CHECK(doc.song().effects(track)[0].values[TsP::kSustain] == -12.0);
+    doc.undo();
+    CHECK(doc.song().effects(track)[0].values[TsP::kSustain] == 0.0);
+    CHECK(doc.song().effects(track)[0].values[TsP::kAttack] == 9.0);
+    CHECK_THROWS_AS(setEffectParameter(doc.song(), track, 0, TsP::kAttack, 25.0),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(setEffectParameter(doc.song(), track, 0, TsP::kSpeed, 10.0),
+                    std::invalid_argument);
+}
+
 TEST_CASE("mix effects: the limiter's parameters", "[core][effects][limiter]") {
     using LimP = ghostnote::core::LimiterParameter;
     const auto parameters = effectParameters(EffectKind::Limiter);

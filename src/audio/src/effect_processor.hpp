@@ -135,6 +135,9 @@ protected:
     /// For a kind's constructor: takes the values it was made with.
     void takeFirst() noexcept { take(taken_, true); }
 
+    /// Whether any of its parameters moves during the song (moves()).
+    [[nodiscard]] bool anyMoves() const noexcept { return !moving_.empty(); }
+
 private:
     // Runs it over `left` and `right` while its bypass flips, crossfading
     // from what it was to what it is over the first kCrossfadeFrames frames.
@@ -189,6 +192,9 @@ makeProcessor(const core::Effect& effect, double sampleRate, std::span<const Tem
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeDelay(const core::Effect& effect,
                                                          double sampleRate, double longestWhole);
 
+/// A transient shaper (ADR-0349) of `effect`'s values at `sampleRate`.
+[[nodiscard]] std::unique_ptr<EffectProcessor> makeTransientShaper(const core::Effect& effect,
+                                                                   double sampleRate);
 /// A limiter (ADR-0348) of `effect`'s values at `sampleRate`.
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeLimiter(const core::Effect& effect,
                                                            double sampleRate);

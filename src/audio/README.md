@@ -226,7 +226,13 @@ Four targets with different rules:
   (`OfflineRenderer::latency()`), and the metronome's and count-in's clicks
   are delayed as long, in playback and the render, so they stay on the beat.
   The parts the time-based effects share (glides, flushing, the cuts, note
-  values) are in `src/effect_parts.hpp`. A chain sleeps and wakes on the frame, inside a
+  values) are in `src/effect_parts.hpp`, with a logarithm and a power of two several times as
+  fast as the library's. The transient shaper (ADR-0349, `src/transient_shaper.cpp`): two
+  followers of a sound's power, the second chasing the first, whose ratio in dB past a dead zone
+  sets the gain of the attack (it is above) or the sustain (below), the same at any level, with no
+  lookahead and so no latency; its sides linked or not, a mix, an output gain and a soft limit;
+  it runs all the time when any of its values moves during the song, and its tail is four times
+  its slow follower's. A chain sleeps and wakes on the frame, inside a
   block as across blocks, so its output does not depend on how the frames
   are split, and an effect that `followsTempo()` is handed the seconds per
   whole note of the song's tempo map (`Sequence::tempi()`, `perWholeAt()`)
@@ -298,7 +304,12 @@ Four targets with different rules:
   zero-allocation `O(log N)` binary search (`at()`) and inverse play-order
   lookup (`sequenceSecondsFor()`). `findRecordingFile()` relocates moved or
   renamed recordings by SHA-256 content match without throwing, and
-  `suggestSyncPointNear()` proposes non-binding attack snap candidates.
+  `suggestSyncPointNear()` proposes non-binding attack snap candidates;
+- pitch-preserving recording time-stretching (`recording_stretch.hpp`, ADR-0382):
+  `RecordingStretcher`, wrapping Signalsmith Stretch behind a PIMPL with
+  preallocated STFT and planar scratch buffers for RTSan-safe processing and
+  semitone fine-tuning, and `RecordingStretchDriver`, which tracks fractional
+  input-frame phase across fixed audio blocks without cumulative drift.
 
 `ghostnote_audio_juce` opens the
 system audio device through JUCE (ADR-0002) and exposes a plain C++ API
@@ -342,6 +353,9 @@ Code that runs inside the audio callback (`ToneGenerator`, `fadeGain`,
 `RecordingStream::readStereo()`, `RecordingStream::framePosition()`,
 `RecordingStream::endOfStream()`, `RecordingStream::ready()`,
 `RecordingSyncMap::at()`, `RecordingSyncMap::sequenceSecondsFor()`,
+`RecordingStretcher::process()`, `RecordingStretcher::seek()`,
+`RecordingStretcher::reset()`, `RecordingStretcher::setSemitones()`,
+`RecordingStretchDriver::nextInputFrames()`,
 `PitchDetector::detect()`,
 `SampleRing::write()`, `BlockTimer::record()`, the callbacks in
 `system_audio.cpp` and `microphone_input.cpp`) must not allocate, lock, log, throw or do I/O.

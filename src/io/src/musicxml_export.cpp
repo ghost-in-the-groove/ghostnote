@@ -1536,6 +1536,9 @@ private:
         Fraction onset;
         for (std::size_t i = 0; i < voice.beats.size(); ++i) {
             const Beat& beat = voice.beats[i];
+            if (beat.room != 0) {
+                warn("room before beats dropped", m);
+            }
             const Fraction length = beat.duration.length();
             if (carriesTempo) {
                 flushTempo(xml, onset, onset + length);
@@ -1884,6 +1887,9 @@ private:
 
         if (fx.letRing) {
             warn("let ring dropped", place.measure);
+        }
+        if (fx.timing.isCustom()) {
+            warn("played timing dropped", place.measure);
         }
         if (fx.slideOut == SlideOut::Shift) {
             warn("shift slides written as legato slides", place.measure);
@@ -2487,6 +2493,8 @@ struct Document {
 Document writeDocument(const Song& original, const MusicXmlExportOptions& options) {
     Warnings scoreWarnings;
     detail::reportLayoutDropped(original, scoreWarnings);
+    detail::reportEffectsDropped(original, scoreWarnings);
+    detail::reportLoopsDropped(original, scoreWarnings);
     const std::optional<Song> written = writtenOut(original, scoreWarnings);
     const Song& song = written ? *written : original;
     const SongScan songScan = scan(song);

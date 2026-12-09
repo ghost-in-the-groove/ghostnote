@@ -113,6 +113,15 @@ public:
     /// takes nothing off, or for none. Never waits for the audio thread.
     [[nodiscard]] float gainReduction(std::size_t effect) const noexcept;
 
+    /// Any thread: how many bands effect `effect` compresses each on its own
+    /// (multiband dynamics, ADR-0389): 1 for another kind, 0 for none.
+    [[nodiscard]] std::size_t bands(std::size_t effect) const noexcept;
+
+    /// Any thread: the most effect `effect` took off its band `band` in the
+    /// last block it ran, in dB; for a kind without bands, gainReduction()
+    /// as band 0.
+    [[nodiscard]] float bandReduction(std::size_t effect, std::size_t band) const noexcept;
+
     /// Control thread, before it runs: its effects are to be exported, each
     /// taking the time to sound its best (a saturation at 4x, ADR-0344).
     void forExport() noexcept;

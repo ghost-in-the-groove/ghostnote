@@ -73,6 +73,16 @@ public:
     /// in dB (ADR-0343); 0 for a kind that takes nothing off.
     [[nodiscard]] virtual float gainReduction() const noexcept { return 0.0f; }
 
+    /// Any thread: how many bands it compresses each on its own, for the
+    /// meters (ADR-0389): 1 for a kind without bands.
+    [[nodiscard]] virtual std::size_t bands() const noexcept { return 1; }
+
+    /// Any thread: the most it took off band `band` in the last block it
+    /// ran, in dB; for a kind without bands, gainReduction() as band 0.
+    [[nodiscard]] virtual float bandReduction(std::size_t band) const noexcept {
+        return band == 0 ? gainReduction() : 0.0f;
+    }
+
     /// Control thread, before it runs: it is to be exported, taking the time
     /// to sound its best (a saturation raises its rate four times, ADR-0344).
     virtual void forExport() noexcept {}
@@ -198,6 +208,9 @@ makeProcessor(const core::Effect& effect, double sampleRate, std::span<const Tem
 /// A limiter (ADR-0348) of `effect`'s values at `sampleRate`.
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeLimiter(const core::Effect& effect,
                                                            double sampleRate);
+/// Multiband dynamics (ADR-0389) of `effect`'s values at `sampleRate`.
+[[nodiscard]] std::unique_ptr<EffectProcessor> makeMultiband(const core::Effect& effect,
+                                                             double sampleRate);
 
 /// The index of the last frame of `left` or `right` that is not silent (not
 /// exactly 0), or none.

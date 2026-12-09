@@ -30,6 +30,7 @@ import argparse
 import concurrent.futures
 import contextlib
 import datetime
+import functools
 import hashlib
 import os
 import platform
@@ -182,6 +183,36 @@ def build_env() -> dict[str, str]:
 
 def which(tool: str) -> str | None:
     return shutil.which(tool, path=build_env().get("PATH"))
+
+
+@functools.cache
+def clang_format_version(path: str) -> str:
+    """The "X.Y.Z" a clang-format reports, or "" when it does not run; one probe per path."""
+    try:
+        out = subprocess.run([path, "--version"], capture_output=True, text=True, check=False).stdout
+    except OSError:
+        return ""
+    match = re.search(r"version (\d+(?:\.\d+)*)", out)
+    return match.group(1) if match else ""
+
+
+def find_clang_format() -> tuple[str, str] | None:
+    """The first clang-format on the build PATH whose major version is CLANG_FORMAT_MAJOR.
+
+    Older ones are skipped: Visual Studio's LLVM and the runner images' own sit
+    on the PATH ahead of the pinned one and format differently, so the check
+    would fail on a tree the pinned version accepts.
+    """
+    seen: set[str] = set()
+    for folder in build_env().get("PATH", "").split(os.pathsep):
+        found = shutil.which("clang-format", path=folder) if folder else None
+        if not found or found.lower() in seen:
+            continue
+        seen.add(found.lower())
+        version = clang_format_version(found)
+        if version.split(".")[0] == str(CLANG_FORMAT_MAJOR):
+            return found, version
+    return None
 
 
 # --------------------------------------------------------------------------- MSVC header dependencies
@@ -442,16 +473,10 @@ def cmd_doctor(_: argparse.Namespace) -> int:
            "install sccache (winget install Mozilla.sccache) so worktrees share what they compile",
            required=False)
 
-    clang_format = which("clang-format")
-    cf_version = ""
-    if clang_format:
-        match = re.search(r"version (\d+)\.", subprocess.run(
-            [clang_format, "--version"], capture_output=True, text=True, check=False).stdout)
-        cf_version = match.group(0).removeprefix("version ").rstrip(".") if match else "?"
-        cf_ok = bool(match) and int(match.group(1)) == CLANG_FORMAT_MAJOR
-    else:
-        cf_ok = False
-    report(cf_ok, f"clang-format {cf_version or 'not found'} (need {CLANG_FORMAT_MAJOR}.x)",
+    chosen = find_clang_format()
+    cf_ok = chosen is not None
+    cf_version = f"{chosen[1]} ({chosen[0]})" if chosen else ""
+    report(cf_ok, f"clang-format {cf_version or 'no 23.x on PATH'} (need {CLANG_FORMAT_MAJOR}.x)",
            "install LLVM 23 (winget install LLVM.LLVM) or pip install 'clang-format>=23,<24'")
 
     report(bool(which("clang-tidy")), "clang-tidy (optional)", "comes with LLVM", required=False)
@@ -626,10 +651,12 @@ def suite_slot(path: Path | None = None, poll: float = 2.0) -> Iterator[None]:
 
 
 def cmd_format(args: argparse.Namespace) -> int:
-    clang_format = which("clang-format")
-    if not clang_format:
-        log("clang-format not found (run: python scripts/ghostnote.py doctor)")
+    chosen = find_clang_format()
+    if not chosen:
+        log(f"no clang-format {CLANG_FORMAT_MAJOR}.x on PATH (run: python scripts/ghostnote.py doctor)")
         return 1
+    clang_format = chosen[0]
+    log(f"formatting with clang-format {chosen[1]} ({clang_format})")
     files = [str(p) for p in cpp_sources()]
     mode = ["--dry-run", "--Werror"] if args.check else ["-i"]
 

@@ -1611,6 +1611,7 @@ public:
         readHeaders(song);
         readTempos(song);
         readMixChanges(song);
+        warnMasterEffects();
         readStaves(song, threads);
         placeFermatas(song);
         placeVerses(song);
@@ -2087,6 +2088,35 @@ private:
         }
         warnings_.add({}, "triplet feel dropped", m);
         return TripletFeel::None;
+    }
+
+    /// The master chain of the Rhythm Section Engine (ADR-0347): an equaliser,
+    /// a compressor, a reverb and the master fader, each an effect named by
+    /// its id, with parameters from 0 to 1 whose scales Guitar Pro does not
+    /// publish, so none of them is mapped. A compressor or a reverb that is on,
+    /// and an equaliser that is on and not flat (the eleven values after its
+    /// first two, ten bands and the gain, at 0.5), are what the song loses;
+    /// Guitar Pro's own master chain, bypassed or flat, says nothing.
+    void warnMasterEffects() {
+        for (const pugi::xml_node effect :
+             root_.child("MasterTrack").child("RSE").child("Master").children("Effect")) {
+            if (effect.child("ByPass")) {
+                continue; // heard as if it were not there
+            }
+            const std::string id(effect.attribute("id").value());
+            if (id.contains("GraphicEQ")) {
+                const std::vector<double> bands = decimalsOf(textOf(effect.child("Parameters")));
+                const bool flat = std::ranges::all_of(
+                    bands | std::views::drop(2), [](double v) { return std::abs(v - 0.5) < 1e-3; });
+                if (!flat) {
+                    warnings_.add({}, "master equalizer dropped");
+                }
+            } else if (id.contains("Dynamic")) {
+                warnings_.add({}, "master compressor dropped");
+            } else if (id.contains("Reverb")) {
+                warnings_.add({}, "master reverb dropped");
+            }
+        }
     }
 
     /// Tempo automations: "bpm unit" at a bar and a position inside it (a share

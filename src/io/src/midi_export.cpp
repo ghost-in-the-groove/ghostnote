@@ -477,6 +477,13 @@ MidiTrack conductorTrack(const Song& song, const PlayedMeasures& played, const T
 // bend.
 void reportDropped(const Track& track, Warnings& warnings, bool strung) {
     const std::string& who = track.name();
+    // The reverb send is controller 91; MIDI holds no other effect (ADR-0347).
+    if (track.sends().delay > 0.0) {
+        warnings.add(who, "delay send dropped");
+    }
+    if (std::ranges::any_of(track.effects(), core::changesSound)) {
+        warnings.add(who, "effects dropped");
+    }
     for (std::size_t s = 0; s < track.staffCount(); ++s) {
         const core::Staff& staff = track.staff(s);
         if (staff.capo() > 0 && !strung) {
@@ -751,6 +758,12 @@ int controllerOf(core::MixParameter parameter, double value) {
     return core::clampMidi(static_cast<int>(std::lround(raw)));
 }
 
+// A track's reverb send as controller 91, from 0 to 127; 0 when it sends
+// nothing (the controller is then left out, as a default volume is).
+int reverbSendOf(const Track& track) {
+    return core::clampMidi(static_cast<int>(std::lround(track.sends().reverb * 127.0)));
+}
+
 // The mix changes of track t as channel volume (7) and pan (10), every time
 // their measure is played (ADR-0191). A gradual change steps the controller
 // on by one value at a time, evenly, until the next change of the same
@@ -932,6 +945,9 @@ void addStringSetup(MidiTrack& out, std::span<const int> channels, const Track& 
         if (mix.pan != 0.0) {
             out.events.push_back(channel(0, detail::kController, c, 10,
                                          controllerOf(core::MixParameter::Pan, mix.pan)));
+        }
+        if (const int reverb = reverbSendOf(track); reverb > 0) {
+            out.events.push_back(channel(0, detail::kController, c, 91, reverb));
         }
         for (const auto& [number, value] :
              {std::pair{101, 0}, std::pair{100, 0}, std::pair{6, kBendRange}, std::pair{38, 0},
@@ -1204,6 +1220,9 @@ ExportResult exportMidi(const Song& song, const MidiOptions& options) {
                 out.events.push_back(channel(0, detail::kController, channelNumber, 10,
                                              controllerOf(core::MixParameter::Pan, mix.pan)));
             }
+            if (const int reverb = reverbSendOf(track); reverb > 0) {
+                out.events.push_back(channel(0, detail::kController, channelNumber, 91, reverb));
+            }
         }
         if (crowded[t]) {
             trackWarnings[t].add(track.name(),
@@ -1289,6 +1308,12 @@ ExportResult exportMidi(const Song& song, const MidiOptions& options) {
     }
     if (pitchedTracks > kPitchedChannels.size()) {
         warnings.add("", "more than 15 pitched tracks share MIDI channels");
+    }
+    for (const core::Bus bus : {core::Bus::Reverb, core::Bus::Delay, core::Bus::Master}) {
+        // The player's own reverb answers controller 91: its settings stay here.
+        if (std::ranges::any_of(song.effects(core::ChainPlace::ofBus(bus)), core::changesSound)) {
+            warnings.add("", std::format("{} effects dropped", core::nameOf(bus)));
+        }
     }
     return ExportResult{.data = detail::writeSmf(1, timing.division, bodies),
                         .warnings = warnings.lines()};

@@ -863,35 +863,10 @@ ApplicationWindow {
 
         objectName: "detailsDialogLoader"
         active: false
-        sourceComponent: AppDialog {
-            id: detailsDialog
-
-            property var lines: []
-
+        sourceComponent: PlacesDialog {
             objectName: "detailsDialog"
-            parent: window.contentItem
-            anchors.centerIn: parent
-            width: Math.min(560, window.width - 48)
-            modal: true
-            standardButtons: Dialog.Close
-
-            ListView {
-                implicitHeight: Math.min(contentHeight, window.height * 0.5)
-                width: detailsDialog.availableWidth
-                clip: true
-                spacing: 6
-                model: detailsDialog.lines
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar {}
-                delegate: PlainLabel {
-                    required property string modelData
-
-                    width: ListView.view.width
-                    text: "• " + modelData
-                    wrapMode: Text.Wrap
-                    color: Theme.ink
-                }
-            }
+            host: window
+            choosable: false
         }
     }
 
@@ -903,77 +878,11 @@ ApplicationWindow {
 
         objectName: "measureIssuesDialogLoader"
         active: false
-        sourceComponent: AppDialog {
-            id: measureIssuesDialog
-
-            property var lines: []
-
+        sourceComponent: PlacesDialog {
             objectName: "measureIssuesDialog"
-            parent: window.contentItem
-            anchors.centerIn: parent
-            width: Math.min(560, window.width - 48)
-            modal: true
+            host: window
             title: qsTr("Measures that do not add up")
-            standardButtons: Dialog.Close
-
-            ListView {
-                implicitHeight: Math.min(contentHeight, window.height * 0.5)
-                width: measureIssuesDialog.availableWidth
-                clip: true
-                model: measureIssuesDialog.lines
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: Scroll {}
-                delegate: Item {
-                    id: measureIssueRow
-
-                    required property string modelData
-                    required property int index
-
-                    width: ListView.view.width
-                    implicitHeight: measureIssueLabel.implicitHeight + 12
-                    // Tab reaches each line, and Space or Enter shows it (ADR-0235).
-                    activeFocusOnTab: true
-                    Keys.onSpacePressed: window.showMeasureIssue(measureIssueRow.index)
-                    Keys.onReturnPressed: window.showMeasureIssue(measureIssueRow.index)
-                    Keys.onEnterPressed: window.showMeasureIssue(measureIssueRow.index)
-                    onActiveFocusChanged: {
-                        if (activeFocus)
-                            ListView.view.positionViewAtIndex(index, ListView.Contain);
-                    }
-                    Accessible.role: Accessible.Button
-                    Accessible.name: modelData
-
-                    HoverHandler {
-                        id: measureIssueHover
-
-                        cursorShape: Qt.PointingHandCursor
-                    }
-
-                    TapHandler {
-                        onTapped: window.showMeasureIssue(measureIssueRow.index)
-                    }
-
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: Theme.radiusSmall
-                        color: measureIssueHover.hovered ? Theme.hover : "transparent"
-                        border.width: measureIssueRow.activeFocus ? 2 : 0
-                        border.color: Theme.accentInk
-                    }
-
-                    PlainLabel {
-                        id: measureIssueLabel
-
-                        anchors.verticalCenter: parent.verticalCenter
-                        x: 8
-                        width: parent.width - 16
-                        text: measureIssueRow.modelData
-                        wrapMode: Text.Wrap
-                        font.pixelSize: Theme.fontBody
-                        color: Theme.ink
-                    }
-                }
-            }
+            onChosen: index => window.showMeasureIssue(index)
         }
     }
 
@@ -1034,79 +943,11 @@ ApplicationWindow {
 
         objectName: "layoutIssuesDialogLoader"
         active: false
-        sourceComponent: AppDialog {
-            id: layoutIssuesDialog
-
-            property var lines: []
-
+        sourceComponent: PlacesDialog {
             objectName: "layoutIssuesDialog"
-            parent: window.contentItem
-            anchors.centerIn: parent
-            width: Math.min(560, window.width - 48)
-            modal: true
+            host: window
             title: qsTr("What the layout could not keep")
-            standardButtons: Dialog.Close
-
-            ListView {
-                id: layoutIssueList
-
-                implicitHeight: Math.min(contentHeight, window.height * 0.5)
-                width: layoutIssuesDialog.availableWidth
-                clip: true
-                model: layoutIssuesDialog.lines
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: Scroll {}
-                delegate: Item {
-                    id: issueRow
-
-                    required property string modelData
-                    required property int index
-
-                    width: ListView.view.width
-                    implicitHeight: issueLabel.implicitHeight + 12
-                    // Tab reaches each line, and Space or Enter shows it (ADR-0235).
-                    activeFocusOnTab: true
-                    Keys.onSpacePressed: window.showLayoutIssue(issueRow.index)
-                    Keys.onReturnPressed: window.showLayoutIssue(issueRow.index)
-                    Keys.onEnterPressed: window.showLayoutIssue(issueRow.index)
-                    onActiveFocusChanged: {
-                        if (activeFocus)
-                            ListView.view.positionViewAtIndex(index, ListView.Contain);
-                    }
-                    Accessible.role: Accessible.Button
-                    Accessible.name: modelData
-
-                    HoverHandler {
-                        id: issueHover
-
-                        cursorShape: Qt.PointingHandCursor
-                    }
-
-                    TapHandler {
-                        onTapped: window.showLayoutIssue(issueRow.index)
-                    }
-
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: Theme.radiusSmall
-                        color: issueHover.hovered ? Theme.hover : "transparent"
-                        border.width: issueRow.activeFocus ? 2 : 0
-                        border.color: Theme.accentInk
-                    }
-
-                    PlainLabel {
-                        id: issueLabel
-
-                        anchors.verticalCenter: parent.verticalCenter
-                        x: 8
-                        width: parent.width - 16
-                        text: issueRow.modelData
-                        wrapMode: Text.Wrap
-                        font.pixelSize: Theme.fontBody
-                        color: Theme.ink
-                    }
-                }
-            }
+            onChosen: index => window.showLayoutIssue(index)
         }
     }
 

@@ -19,8 +19,6 @@ class Song;
 
 namespace ghostnote::audio {
 
-class Sequence;
-
 /// Minimum and maximum supported A4 tuning reference for recordings (Hz),
 /// spanning roughly one semitone below and above 440 Hz.
 inline constexpr double kMinReferenceA4Hz = 415.0;
@@ -73,29 +71,50 @@ struct RecordingPosition {
     friend bool operator==(const RecordingPosition&, const RecordingPosition&) = default;
 };
 
+/// A played measure in the recording: where it starts and ends there, and how
+/// many recording seconds a second of the song takes in it at its written
+/// tempo (clamped to [0.125, 4.0]).
+struct RecordingMeasure {
+    double start = 0.0;
+    double end = 0.0;
+    double stretchRate = 1.0;
+
+    friend bool operator==(const RecordingMeasure&, const RecordingMeasure&) = default;
+};
+
 /// Immutable piecewise-linear synchronization map projecting written-measure
-/// recording anchors onto a `Sequence`'s played measures (including repeats,
-/// jumps, gradual tempo changes, fermatas, and practice speed).
+/// recording anchors onto the song's played measures (repeats and jumps
+/// unrolled, gradual tempo changes and fermatas walked by `core::TempoMap`).
 ///
-/// Built away from the audio thread; `at()`, `sequenceSecondsFor()`, and
+/// It is asked one way (ADR-0392): in seconds of the song as played at its
+/// written tempo, with the practice speed beside. A player at speed `s` asks
+/// at its own seconds times `s`; a view whose axis is in written-tempo seconds
+/// asks at them directly.
+///
+/// Built away from the audio thread; `at()`, `secondsFor()`, `measure()` and
 /// `segmentCount()` are `noexcept` and allocate no memory.
 class RecordingSyncMap {
 public:
     RecordingSyncMap() = default;
-    RecordingSyncMap(const core::Song& song, const Sequence& sequence,
-                     std::span<const RecordingSyncPoint> syncPoints, double referenceA4Hz = 440.0);
+    RecordingSyncMap(const core::Song& song, std::span<const RecordingSyncPoint> syncPoints,
+                     double referenceA4Hz = 440.0);
 
-    /// Maps a played-score timestamp `sequenceSeconds` to recording time,
-    /// stretch rate (clamped to [0.125, 4.0]), pitch shift, and active state.
-    /// When `recordingDurationSeconds > 0`, timestamps at or beyond that
-    /// duration report `active = false`.
-    [[nodiscard]] RecordingPosition at(double sequenceSeconds, double playbackSpeed = 1.0,
+    /// Maps `seconds` into the played song at its written tempo to recording
+    /// time, stretch rate at practice speed `speed` (clamped to [0.125, 4.0]),
+    /// pitch shift, and active state. When `recordingDurationSeconds > 0`,
+    /// timestamps at or beyond that duration report `active = false`.
+    [[nodiscard]] RecordingPosition at(double seconds, double speed = 1.0,
                                        double recordingDurationSeconds = 0.0) const noexcept;
 
-    /// Inverse lookup: searches played segments in play order and returns the
-    /// first score timestamp corresponding to `recordingSeconds`, or
-    /// `std::nullopt` if no played segment covers that recording time.
-    [[nodiscard]] std::optional<double> sequenceSecondsFor(double recordingSeconds) const noexcept;
+    /// Inverse lookup: searches played measures in play order and returns the
+    /// first written-tempo time of the song at `recordingSeconds`, or
+    /// `std::nullopt` if no played measure covers that recording time.
+    [[nodiscard]] std::optional<double> secondsFor(double recordingSeconds) const noexcept;
+
+    /// Played measure `pass` (its index in `Song::playOrder()`) in the
+    /// recording, read whole rather than looked up at its boundary, where a
+    /// repeat or a jump changes the recording's time. Past the last, the last.
+    [[nodiscard]] RecordingMeasure measure(std::size_t pass) const noexcept;
 
     [[nodiscard]] std::size_t segmentCount() const noexcept { return segments_.size(); }
 

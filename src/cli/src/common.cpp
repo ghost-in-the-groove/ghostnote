@@ -60,16 +60,6 @@ std::filesystem::path executableDirectory() {
 #endif
 }
 
-std::string utf8(const std::filesystem::path& path) {
-    const std::u8string text = path.u8string();
-    std::string out;
-    out.reserve(text.size());
-    for (const char8_t c : text) {
-        out.push_back(static_cast<char>(c));
-    }
-    return out;
-}
-
 std::filesystem::path defaultFontMetadata() {
     return executableDirectory() / "fonts" / "Bravura.json";
 }

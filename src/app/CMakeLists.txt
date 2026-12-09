@@ -107,6 +107,7 @@ qt_add_qml_module(ghostnote
     qml/TextButton.qml
     qml/Sheet.qml
     qml/AppDialog.qml
+    qml/PlacesDialog.qml
     qml/Elevation.qml
     qml/ScoreView.qml
     qml/EntryBar.qml
@@ -254,6 +255,7 @@ target_link_libraries(ghostnote PRIVATE
   Qt6::Concurrent
   Qt6::Network
   ghostnote_app_view
+  ghostnote::files
   ghostnote::io
   ghostnote::notation
   ghostnote::core

@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "command_search.hpp"
 
+#include <ghostnote/core/signature.hpp>
+#include <ghostnote/core/tempo.hpp>
+
 #include <QChar>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QStringView>
 #include <QVariantMap>
@@ -9,6 +13,7 @@
 #include <algorithm>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <utility>
 
 namespace ghostnote::app {
@@ -349,6 +354,58 @@ QVariantList CommandSearch::search(const QString& text) const {
         });
     }
     return results;
+}
+
+QVariantMap CommandSearch::typed(const QString& text) const {
+    using Option = QRegularExpression::PatternOption;
+    static const QRegularExpression measure(QStringLiteral(R"(^\s*[mbc]?\s*(\d{1,4})\s*$)"),
+                                            Option::CaseInsensitiveOption);
+    static const QRegularExpression tempoBefore(
+        QStringLiteral(R"(^\s*(?:tempo|bpm|q\s*=)\s*(\d{1,3})\s*$)"),
+        Option::CaseInsensitiveOption);
+    static const QRegularExpression tempoAfter(QStringLiteral(R"(^\s*(\d{1,3})\s*bpm\s*$)"),
+                                               Option::CaseInsensitiveOption);
+    static const QRegularExpression meter(QStringLiteral(R"(^\s*(\d{1,2})\s*/\s*(\d{1,3})\s*$)"));
+
+    if (const auto match = measure.match(text); match.hasMatch()) {
+        return {{QStringLiteral("kind"), QStringLiteral("measure")},
+                {QStringLiteral("number"), match.captured(1).toInt()}};
+    }
+    auto tempo = tempoBefore.match(text);
+    if (!tempo.hasMatch()) {
+        tempo = tempoAfter.match(text);
+    }
+    if (tempo.hasMatch()) {
+        const int bpm = tempo.captured(1).toInt();
+        bool valid = true;
+        try {
+            const core::Tempo checked(bpm);
+            static_cast<void>(checked);
+        } catch (const std::invalid_argument&) {
+            valid = false;
+        }
+        return {{QStringLiteral("kind"), QStringLiteral("tempo")},
+                {QStringLiteral("bpm"), bpm},
+                {QStringLiteral("valid"), valid},
+                {QStringLiteral("minBpm"), static_cast<int>(core::Tempo::kMinBpm)},
+                {QStringLiteral("maxBpm"), static_cast<int>(core::Tempo::kMaxBpm)}};
+    }
+    if (const auto time = meter.match(text); time.hasMatch()) {
+        const int numerator = time.captured(1).toInt();
+        const int denominator = time.captured(2).toInt();
+        bool valid = true;
+        try {
+            const core::TimeSignature checked(numerator, denominator);
+            static_cast<void>(checked);
+        } catch (const std::invalid_argument&) {
+            valid = false;
+        }
+        return {{QStringLiteral("kind"), QStringLiteral("timeSignature")},
+                {QStringLiteral("numerator"), numerator},
+                {QStringLiteral("denominator"), denominator},
+                {QStringLiteral("valid"), valid}};
+    }
+    return {};
 }
 
 void CommandSearch::used(const QString& id) {

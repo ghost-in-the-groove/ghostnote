@@ -14,6 +14,7 @@
 #include "mix_settling.hpp"
 #include "parallel.hpp"
 #include "smf.hpp"
+#include "tempo_settling.hpp"
 #include "utf8.hpp"
 #include "warnings.hpp"
 
@@ -954,7 +955,6 @@ struct MeasureInfo {
     Fraction start{};
     TimeSignature time{};
     KeySignature key{};
-    std::vector<core::TempoChange> tempos{};
     std::string section{};     // the first marker in it (ADR-0062)
     std::size_t firstCell = 0; // index of its first grid cell in the song
 
@@ -1067,22 +1067,6 @@ std::vector<MeasureInfo> layMeasures(const Gathered& in, int division, Warnings&
         MeasureInfo& measure = *std::prev(after);
         if (measure.section.empty()) {
             measure.section = std::move(name);
-        }
-    }
-    for (const auto& tempo : in.tempos) {
-        const Fraction when = at(tempo.tick);
-        if (when == Fraction(0) || measures.empty() || when >= measures.back().end()) {
-            continue; // the start tempo, or after the last note
-        }
-        const auto after = std::ranges::upper_bound(measures, when, {}, &MeasureInfo::start);
-        MeasureInfo& measure = *std::prev(after);
-        const double bpm = std::clamp(detail::bpmFromMicroseconds(tempo.value),
-                                      core::Tempo::kMinBpm, core::Tempo::kMaxBpm);
-        const core::TempoChange change{.offset = when - measure.start, .tempo = core::Tempo(bpm)};
-        if (!measure.tempos.empty() && measure.tempos.back().offset == change.offset) {
-            measure.tempos.back() = change; // the last of several at one time wins
-        } else {
-            measure.tempos.push_back(change);
         }
     }
     return measures;
@@ -2230,6 +2214,32 @@ void writeNotes(core::Track& result, const Source& source, const std::vector<Mea
     }
 }
 
+// The tempo events at their places in the measures, for core to settle
+// (ADR-0393): the one at the start is the song's, those after the last
+// measure change nothing.
+std::vector<core::ReadTempo>
+tempoChangesOf(const Gathered& in, const std::vector<MeasureInfo>& measures, int division) {
+    std::vector<core::ReadTempo> read;
+    read.reserve(in.tempos.size());
+    for (const auto& tempo : in.tempos) {
+        const Fraction when(tempo.tick, 4 * std::int64_t{division});
+        std::size_t measure = 0;
+        Fraction offset;
+        if (when != Fraction(0)) {
+            if (measures.empty() || when >= measures.back().end()) {
+                continue; // after the last note
+            }
+            const auto after = std::ranges::upper_bound(measures, when, {}, &MeasureInfo::start);
+            measure = static_cast<std::size_t>(std::distance(measures.begin(), after)) - 1;
+            offset = when - measures[measure].start;
+        }
+        read.push_back({.measure = measure,
+                        .offset = offset,
+                        .bpm = detail::bpmFromMicroseconds(tempo.value)});
+    }
+    return read;
+}
+
 std::expected<ImportResult, FormatError> importParsed(const MidiFile& file, Warnings& warnings,
                                                       const MidiOptions& options,
                                                       const detail::ImportBudget& budget) {
@@ -2263,24 +2273,14 @@ std::expected<ImportResult, FormatError> importParsed(const MidiFile& file, Warn
             song.info().artist = gathered.karaoke[1];
         }
     }
-    if (!gathered.tempos.empty() && gathered.tempos.front().tick == 0) {
-        long long micros = gathered.tempos.front().value;
-        for (const auto& tempo : gathered.tempos) {
-            if (tempo.tick == 0) {
-                micros = tempo.value; // the last at the start wins
-            }
-        }
-        song.setStartTempo(core::Tempo(std::clamp(detail::bpmFromMicroseconds(micros),
-                                                  core::Tempo::kMinBpm, core::Tempo::kMaxBpm)));
-    }
     song.appendMeasures(measures.size());
     for (std::size_t m = 0; m < measures.size(); ++m) {
         core::MeasureHeader& header = song.measureHeader(m);
         header.timeSignature = measures[m].time;
         header.keySignature = measures[m].key;
-        header.tempoChanges = measures[m].tempos;
         header.section = std::move(measures[m].section);
     }
+    detail::settleTempos(song, tempoChangesOf(gathered, measures, file.division), warnings);
     for (core::Track& track : tracks) {
         song.addTrack(std::move(track));
     }

@@ -78,8 +78,8 @@ struct RecordingLaneGeometry {
 };
 
 /// Resamples `peaks` onto `window` (`height` pixels tall) through a
-/// `RecordingSyncMap` built from `song`, `sequence`, `syncPoints`, and
-/// `referenceA4Hz`, optionally applying `drag` in a small scratch vector
+/// `RecordingSyncMap` built from `song`, `syncPoints`, and `referenceA4Hz`,
+/// placing it on `sequence`'s played measures, optionally applying `drag` in a small scratch vector
 /// without copying `song` or `peaks`. Work is bounded by visible pixels and
 /// binary-searched visible measures/attacks.
 [[nodiscard]] RecordingLaneGeometry recordingLaneGeometry(
@@ -99,7 +99,7 @@ hitRecordingSyncMarker(const RecordingLaneGeometry& geometry, double x, double y
 /// around `dragRecordingSeconds` and queries `audio::suggestSyncPointNear()`
 /// for an optional, non-binding attack snap candidate.
 [[nodiscard]] std::optional<double>
-snapRecordingTargetSeconds(const audio::Sequence& sequence, const audio::RecordingSyncMap& syncMap,
+snapRecordingTargetSeconds(const audio::RecordingSyncMap& syncMap,
                            std::span<const double> attackSeconds, const TimeWindow& window,
                            double dragRecordingSeconds, double snapRadiusPx = 10.0) noexcept;
 

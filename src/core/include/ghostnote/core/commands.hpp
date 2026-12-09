@@ -275,6 +275,30 @@ private:
     std::string name_;
 };
 
+/// Replaces or clears the song's attached recording (see Song::setRecording()),
+/// as an undo step of the given name.
+class SetRecording final : public Command {
+public:
+    explicit SetRecording(std::optional<RecordingAttachment> recording,
+                          std::string name = "Change recording")
+        : recording_(std::move(recording)),
+          name_(name.empty() ? std::string("Change recording") : std::move(name)) {}
+    void apply(Song& song) override { swapWith(song); }
+    void revert(Song& song) override { swapWith(song); }
+    [[nodiscard]] std::string_view name() const noexcept override { return name_; }
+    /// Neither drawn nor part of the sequence: the player applies the recording.
+    [[nodiscard]] Changes changes() const noexcept override {
+        return {.notation = false, .sound = false};
+    }
+    [[nodiscard]] std::size_t heldBytes() const noexcept override;
+
+private:
+    void swapWith(Song& song);
+
+    std::optional<RecordingAttachment> recording_;
+    std::string name_;
+};
+
 /// Gives a track another name, as it is written left of its staves and in
 /// the lists of tracks. An empty name leaves the track without one.
 class SetTrackName final : public Command {
@@ -479,6 +503,13 @@ private:
 /// Takes away the named loop `name` (ADR-0197), "Remove loop"; null when the
 /// song has none of that name.
 [[nodiscard]] std::unique_ptr<Command> removeLoop(const Song& song, std::string_view name);
+
+/// Replaces or clears the song's attached recording (see Song::setRecording()),
+/// as one undo step; null when nothing would change. Throws std::invalid_argument
+/// as checkRecordingAttachment() does before returning a command.
+[[nodiscard]] std::unique_ptr<Command> changeRecording(const Song& song,
+                                                       std::optional<RecordingAttachment> recording,
+                                                       std::string name = {});
 
 /// Sets the change of `parameter` at `offset` whole notes into `measure` of
 /// track `track` to `value`, sudden or `gradual`, or with no `value` takes it

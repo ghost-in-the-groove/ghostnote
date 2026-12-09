@@ -94,6 +94,7 @@ endif()
 add_compile_options("$<$<CXX_COMPILER_ID:MSVC>:/utf-8>")
 
 add_subdirectory(src/core)
+add_subdirectory(src/files)
 add_subdirectory(src/io)
 add_subdirectory(src/notation)
 add_subdirectory(src/audio)

@@ -1,0 +1,95 @@
+# End-to-end cases of ghostnote-cli: the delay (ADR-0346): its parameters
+# listed, set by name on the delay bus, its time in note values, each edit one
+# undo step, kept by the native format, and render-audio hearing it.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'delay_kinds'
+run = 'effects'
+stdout = ['\ndelay\n  time      1 to 2000 ms, 375\n',
+          '\n  time-note off, 1/64, 1/32t, 1/32, 1/16t, 1/16, 1/16\., 1/8t, 1/8, 1/8\., 1/4t, 1/4, 1/4\., 1/2t, 1/2, 1/2\., 1/1; 1/8\.\n',
+          '\n  feedback  0 to 95 %, 35\n  mode      stereo, ping-pong; stereo\n  low-cut   0 to 2000 Hz, 200\n  high-cut  1000 to 20000 Hz, 6000\n']
+
+[[case]]
+name = 'delay_kinds_json'
+run = '--json effects'
+json_has = [
+  '{"name":"time","unit":"ms","min":1,"max":2000,"default":375}',
+  '{"name":"mode","unit":"choice","min":0,"max":1,"default":"stereo","choices":["stereo","ping-pong"]}',
+  '{"name":"feedback","unit":"%","min":0,"max":95,"default":35}',
+]
+
+# A ping-pong delay on the delay bus, its time a quarter note, its feedback
+# and note changed during the song; each edit one undo step.
+[[case]]
+name = 'delay_edit'
+run = '--json edit --out {out}/cli-delay.ghost "add-track electric-guitar" "append-measures 2" "note 0 0 3 2 1" "send 0 delay 0.7" "effect-add delay delay" "effect-set delay 0 time-note 1/4" "effect-set delay 0 mode ping-pong" "effect-set delay 0 feedback 60" "effect-set delay 0 high-cut 4000" "effect-change delay 0 feedback 1 20 gradual" "effect-change delay 0 time-note 1 1/8t at 1/2"'
+json_has = '{"undo":{"count":11,"next":"Change effect changes"}}'
+makes = 'cli-delay.ghost'
+
+# The native format keeps every value; the listing shows those set.
+[[case]]
+name = 'delay_of_a_song'
+run = 'effects {out}/cli-delay.ghost'
+stdout = ['\ndelay\n  0 delay time-note 1/4, feedback 60 %, mode ping-pong, high-cut 4000 Hz\n',
+          '\n    measure 1: feedback 20 %, gradual\n    measure 1 at 1/2: time-note 1/8t\n']
+
+[[case]]
+name = 'delay_of_a_song_json'
+run = '--json effects {out}/cli-delay.ghost'
+json_has = [
+  '{"kind":"delay","bypassed":false,"values":{"time":375,"time-note":"1/4","feedback":60,"mode":"ping-pong","low-cut":200,"high-cut":4000,"width":100,"mix":100}}',
+  '{"measure":1,"offset":"1/2","parameter":"time-note","value":"1/8t","gradual":false}',
+]
+
+[[case]]
+name = 'delay_undo'
+run = '--json edit --in {out}/cli-delay.ghost "effect-set delay 0 mode stereo" undo "effect-set delay 0 time 120" undo'
+json_has = '{"undo":{"count":0,"next":null},"redo":{"count":1,"next":"Change effect"}}'
+
+[[case]]
+name = 'delay_step_bad_mode'
+run = 'edit --in {out}/cli-delay.ghost "effect-set delay 0 mode tape"'
+exit = 2
+stderr = ['effect-set: not a mode: tape', 'valid: stereo, ping-pong']
+
+[[case]]
+name = 'delay_step_out_of_range'
+run = 'edit --in {out}/cli-delay.ghost "effect-set delay 0 feedback 100"'
+exit = 1
+stderr = "delay's feedback must be from 0 to 95"
+
+# render-audio hears it. The guitar note as it sounds dry (tests/cli/cases/
+# effects.toml: peak 0.2, RMS 0.0118). Sent whole to a delay bus whose delay
+# has no mix, it is that note twice, to the bit; all wet on the track, with
+# no feedback and no cuts, it is the note itself 100 ms later, the same to the
+# bit; with feedback in ping-pong on the bus, its echoes add to it.
+[[case]]
+name = 'delay_render_unmixed'
+run = '--json edit --out {out}/cli-delay-unmixed.ghost --in {out}/cli-mix-dry.ghost "send 0 delay 1" "effect-add delay delay" "effect-set delay 0 mix 0"'
+makes = 'cli-delay-unmixed.ghost'
+
+[[case]]
+name = 'delay_render_unmixed_heard'
+run = '--json render-audio {out}/cli-delay-unmixed.ghost --tail 0 --no-master'
+stdout = '"peak":0\.4,"rms":0\.0236,'
+
+[[case]]
+name = 'delay_render_moved'
+run = '--json edit --out {out}/cli-delay-moved.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 delay" "effect-set 0 0 time-note off" "effect-set 0 0 time 100" "effect-set 0 0 feedback 0" "effect-set 0 0 low-cut 0" "effect-set 0 0 high-cut 20000"'
+makes = 'cli-delay-moved.ghost'
+
+[[case]]
+name = 'delay_render_moved_heard'
+run = '--json render-audio {out}/cli-delay-moved.ghost --tail 0 --no-master'
+stdout = '"peak":0\.2,"rms":0\.0118,'
+
+[[case]]
+name = 'delay_render_echoes'
+run = '--json edit --out {out}/cli-delay-echoes.ghost --in {out}/cli-mix-dry.ghost "send 0 delay 1" "effect-add delay delay" "effect-set delay 0 time-note 1/4" "effect-set delay 0 feedback 50" "effect-set delay 0 mode ping-pong" "effect-set delay 0 low-cut 0" "effect-set delay 0 high-cut 20000"'
+makes = 'cli-delay-echoes.ghost'
+
+[[case]]
+name = 'delay_render_echoes_heard'
+run = '--json render-audio {out}/cli-delay-echoes.ghost --tail 0 --no-master'
+stdout = '"peak":0\.20[0-9]*,"rms":0\.015[0-9]*,'

@@ -1522,10 +1522,17 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         distance, width, a low and a high cut (ADR-0345)
   - [ ] The decay drawn per frequency (`reverbDecay()` gives it, ADR-0345)
   - [x] Checked on clean picked notes, where ringing shows first (ADR-0345)
-- [ ] The delay, on the delay bus: its time in note values (straight, dotted,
-      triplet) from the song's tempo map, or in ms; feedback; mono, stereo and
-      ping-pong; a high-pass and a low-pass in the repeats; a clean or a warm
-      character; ducking while the track plays; glides when the time changes
+- [ ] The delay, on the delay bus
+  - [x] Its time in note values (straight, dotted, triplet) from the song's
+        tempo map, or in ms; feedback; stereo and ping-pong, mono by its
+        width; a high-pass and a low-pass in the repeats (ADR-0346; from
+        `ghostnote-cli` until the chain's interface)
+  - [x] A new time or tempo crossfaded without a click, the echoes kept at
+        their pitch; its lines sized for the song's slowest tempo, allocated
+        with the chain (ADR-0346)
+  - [ ] A warm or tape character: saturation and wow in the repeats, a time
+        that glides as a tape's does
+  - [ ] Ducking while the track plays
 - [ ] A limiter on the master: ceiling, gain and release, a lookahead of 1-2 ms
       that cannot overshoot, the gain reduction and loudness (LUFS) shown, true
       peak when exporting; the soft clipper at the output kept as the last

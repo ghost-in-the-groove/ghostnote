@@ -105,7 +105,11 @@ added a third: the write position wraps by a compare.
 - **The tail** is worked out from the values alone: the echoes at the
   longest time the delay stands at or moves to, as many as the feedback
   needs to take them 100 dB below the first (one with none), and the
-  crossfade. The chain sleeps once its input has been silent that long
+  crossfade. It is worked out only where values are taken, on the grid,
+  never where a crossfade ends, which falls between grid points: the chain
+  sums its effects' tails at the start of each run, so a tail that shrank
+  there would put it to sleep on a frame that depended on how the frames
+  were split. The chain sleeps once its input has been silent that long
   (ADR-0345, section 6), so the render and playback stop it on the same
   frame.
 - **The tempo** comes as the reverb's does: the chain hands it at the end of
@@ -115,6 +119,15 @@ added a third: the write position wraps by a compare.
   does not depend on how the frames are split into blocks.
 - **Denormals**: every value written into a line or a filter state below
   1e-20 is written as 0.
+
+### 5. Its cost
+
+The delay reads two taps (four while it crossfades), runs four cuts and its
+glides a frame: about 0.85 ms a second of stereo at 48 kHz, under a tenth
+of a percent of a core (`docs/performance.md`). Its state stays in members:
+kept in locals for a run and written back at its end, as the compressor
+does (ADR-0343), it measured no faster over seven alternating rounds of two
+release builds (0.84 against 0.79 ms a second, within the machine's noise).
 
 ## Consequences
 

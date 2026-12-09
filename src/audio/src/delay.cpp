@@ -34,17 +34,82 @@ constexpr double kTailDb = 100.0;
 // The top of the high cut: there, none.
 constexpr double kNoHighCut = 20000.0;
 
-// The weight of the new time after `t` (0 to 1) of a crossfade: a smooth
-// step, so that its slope is 0 where it starts and where it ends.
-[[nodiscard]] inline float smoothStep(float t) noexcept {
-    return t * t * (3.0f - (2.0f * t));
+// The time in frames, crossfading from `from` to `to` while `left` frames of
+// `frames` are left, then to `pending` if it is above 0.
+struct Fade {
+    std::int32_t from = 1;
+    std::int32_t to = 1;
+    std::int32_t pending = 0;
+    int left = 0;
+    int frames = 1;
+
+    // The weight of `to` this frame (1 when it stands there), `from` and `to`
+    // read before it moves them; a crossfade ending starts the pending one.
+    float step() noexcept {
+        if (left == 0) {
+            return 1.0f;
+        }
+        const float t = 1.0f - (static_cast<float>(left) / static_cast<float>(frames));
+        if (--left == 0) {
+            from = to;
+            if (pending > 0) {
+                to = pending;
+                pending = 0;
+                left = frames;
+            }
+        }
+        // A smooth step: its slope 0 where it starts and where it ends.
+        return t * t * (3.0f - (2.0f * t));
+    }
+};
+
+// The low and the high cut in the loop, each side's state.
+struct Cuts {
+    Cut low{};
+    Cut high{};
+    bool lowOn = false;
+    bool highOn = false;
+    std::array<CutState, 4> state{}; // each side's low cut, then each side's high cut
+
+    [[nodiscard]] float run(float x, std::size_t side) noexcept {
+        if (lowOn) {
+            x = state[side].high(low, x);
+        }
+        if (highOn) {
+            x = state[2 + side].low(high, x);
+        }
+        return flush(x);
+    }
+};
+
+// The sample of `line` (`length` frames) written `delay` frames (1 to
+// `length`) before the next one goes at `at`.
+[[nodiscard]] inline float read(const float* line, std::int32_t length, std::int32_t at,
+                                std::int32_t delay) noexcept {
+    std::int32_t i = at - delay;
+    if (i < 0) {
+        i += length;
+    }
+    return line[i];
+}
+
+// The echo of `line` this frame: at `to`, or between `from` and `to` by
+// `weight` while a crossfade runs.
+[[nodiscard]] inline float echo(const float* line, std::int32_t length, std::int32_t at,
+                                std::int32_t from, std::int32_t to, float weight) noexcept {
+    const float now = read(line, length, at, to);
+    if (weight >= 1.0f) {
+        return now;
+    }
+    const float was = read(line, length, at, from);
+    return was + (weight * (now - was));
 }
 
 class Delay final : public EffectProcessor {
 public:
     Delay(const core::Effect& effect, double sampleRate, double longestWhole)
-        : EffectProcessor(effect), rate_(sampleRate),
-          fadeFrames_(std::max(1, static_cast<int>(std::lround(kFadeSeconds * sampleRate)))) {
+        : EffectProcessor(effect), rate_(sampleRate) {
+        fade_.frames = std::max(1, static_cast<int>(std::lround(kFadeSeconds * sampleRate)));
         // Room for the longest time in ms, or a whole note at the slowest
         // tempo of the song, whichever is longer, up to kMostSeconds.
         const double seconds = std::min(std::max(kMostMs / 1000.0, longestWhole), kMostSeconds);
@@ -71,13 +136,13 @@ protected:
         retime(snap);
         feedback_.retune(values[DelP::kFeedback] / 100.0, snap);
         pingPong_ = static_cast<DelayMode>(values[DelP::kMode]) == DelayMode::PingPong;
-        lowCutOn_ = values[DelP::kLowCut] > 0.0;
-        if (lowCutOn_) {
-            lowCut_.tune(values[DelP::kLowCut], rate_);
+        cuts_.lowOn = values[DelP::kLowCut] > 0.0;
+        if (cuts_.lowOn) {
+            cuts_.low.tune(values[DelP::kLowCut], rate_);
         }
-        highCutOn_ = values[DelP::kHighCut] < kNoHighCut;
-        if (highCutOn_) {
-            highCut_.tune(values[DelP::kHighCut], rate_);
+        cuts_.highOn = values[DelP::kHighCut] < kNoHighCut;
+        if (cuts_.highOn) {
+            cuts_.high.tune(values[DelP::kHighCut], rate_);
         }
         width_.retune(values[DelP::kWidth] / 100.0, snap);
         mix_.retune(values[DelP::kMix] / 100.0, snap);
@@ -103,14 +168,15 @@ protected:
     void clear() noexcept override {
         std::ranges::fill(memory_, 0.0f);
         at_ = 0;
-        cuts_ = {};
+        cuts_.state = {};
         // The time where it goes.
-        if (pending_ > 0) {
-            to_ = pending_;
+        if (fade_.pending > 0) {
+            fade_.to = fade_.pending;
         }
-        from_ = to_;
-        pending_ = 0;
-        fadeLeft_ = 0;
+        fade_.from = fade_.to;
+        fade_.pending = 0;
+        fade_.left = 0;
+        longest_ = fade_.to;
         retail();
     }
 
@@ -119,29 +185,32 @@ private:
     // where it stands, after the crossfade under way if one is, or, with
     // `snap`, there at once.
     void retime(bool snap) noexcept {
-        const double seconds = std::min(
-            syncWholes_ > 0.0 ? syncWholes_ * perWhole_ : timeMs_ / 1000.0, kMostSeconds);
+        const double seconds =
+            std::min(syncWholes_ > 0.0 ? syncWholes_ * perWhole_ : timeMs_ / 1000.0, kMostSeconds);
         const auto frames = static_cast<std::int32_t>(
             std::clamp(std::llround(seconds * rate_), 1LL, static_cast<long long>(length_)));
         if (snap) {
-            from_ = frames;
-            to_ = frames;
-            pending_ = 0;
-            fadeLeft_ = 0;
-        } else if (fadeLeft_ > 0) {
+            fade_.from = frames;
+            fade_.to = frames;
+            fade_.pending = 0;
+            fade_.left = 0;
+        } else if (fade_.left > 0) {
             // Taken once this crossfade ends; none if it ends there anyway.
-            pending_ = frames == to_ ? 0 : frames;
-        } else if (frames != to_) {
-            from_ = to_;
-            to_ = frames;
-            fadeLeft_ = fadeFrames_;
+            fade_.pending = frames == fade_.to ? 0 : frames;
+        } else if (frames != fade_.to) {
+            fade_.from = fade_.to;
+            fade_.to = frames;
+            fade_.left = fade_.frames;
         }
+        longest_ = std::max({fade_.from, fade_.to, fade_.pending});
         retail();
     }
 
-    // The tail from the values alone: echoes at the longest time they stand
-    // at or move to, until the feedback has taken them kTailDb down, and the
-    // crossfade's frames.
+    // The tail from the values alone: echoes at the longest time they stood
+    // at or moved to when last taken, until the feedback has taken them
+    // kTailDb down, and the crossfade's frames. It changes only where values
+    // are taken, on the grid, never where a crossfade ends, so that where the
+    // chain falls asleep does not depend on how the frames are split.
     void retail() noexcept {
         const double feedback =
             std::max(static_cast<double>(feedback_.now), static_cast<double>(feedback_.to));
@@ -149,80 +218,36 @@ private:
         if (feedback > 0.0) {
             echoes += std::ceil(kTailDb / (-20.0 * std::log10(feedback)));
         }
-        const std::int32_t longest = std::max({from_, to_, pending_});
-        tail_ = static_cast<std::int64_t>(echoes * static_cast<double>(longest)) + fadeFrames_ + 1;
+        tail_ =
+            static_cast<std::int64_t>(echoes * static_cast<double>(longest_)) + fade_.frames + 1;
     }
 
-    // The crossfade's weight of the new time this frame, its end starting
-    // the time taken while it ran.
-    float fadeStep() noexcept {
-        if (fadeLeft_ == 0) {
-            return 1.0f;
-        }
-        const float t = 1.0f - (static_cast<float>(fadeLeft_) / static_cast<float>(fadeFrames_));
-        if (--fadeLeft_ == 0) {
-            from_ = to_;
-            if (pending_ > 0) {
-                to_ = pending_;
-                pending_ = 0;
-                fadeLeft_ = fadeFrames_;
-            }
-        }
-        return smoothStep(t);
-    }
-
-    // The sample of `line` written `delay` frames (1 to length_) before the
-    // next one goes at `at`.
-    [[nodiscard]] float read(const float* line, std::int32_t at,
-                             std::int32_t delay) const noexcept {
-        std::int32_t i = at - delay;
-        if (i < 0) {
-            i += length_;
-        }
-        return line[i];
-    }
-
-    // The echo of `line` this frame: at the time, or between the old and the
-    // new time while a crossfade runs, `from` and `to` as they stood before
-    // fadeStep() moved them.
-    [[nodiscard]] float echo(const float* line, std::int32_t at, std::int32_t from, std::int32_t to,
-                             float weight) const noexcept {
-        const float now = read(line, at, to);
-        if (weight >= 1.0f) {
-            return now;
-        }
-        const float was = read(line, at, from);
-        return was + (weight * (now - was));
-    }
-
-    // The loop's cuts on `x`, side `side`.
-    [[nodiscard]] float cut(float x, std::size_t side) noexcept {
-        if (lowCutOn_) {
-            x = cuts_[side].high(lowCut_, x);
-        }
-        if (highCutOn_) {
-            x = cuts_[2 + side].low(highCut_, x);
-        }
-        return flush(x);
-    }
-
+    // Each run works on the members: kept in locals and written back at the
+    // end of the run, as the compressor's state is, it measured no faster
+    // (ADR-0346, section 5).
     void runMono(std::span<float> frames) noexcept {
         float* line = memory_.data();
+        const std::int32_t length = length_;
         std::int32_t at = at_;
+        Fade& fade = fade_;
+        Cuts& cuts = cuts_;
+        Glide& feedback = feedback_;
+        Glide& mix = mix_;
         for (float& sample : frames) {
-            const std::int32_t from = from_;
-            const std::int32_t to = to_;
-            const float weight = fadeStep();
-            const float feedback = feedback_.next();
-            const float mix = mix_.next();
-            static_cast<void>(width_.next());
-            const float wet = echo(line, at, from, to, weight);
+            const std::int32_t from = fade.from;
+            const std::int32_t to = fade.to;
+            const float weight = fade.step();
+            const float wet = echo(line, length, at, from, to, weight);
             const float dry = sample;
-            line[at] = cut(dry + (feedback * wet), 0);
-            if (++at == length_) {
+            line[at] = cuts.run(dry + (feedback.next() * wet), 0);
+            if (++at == length) {
                 at = 0;
             }
-            sample = dry + (mix * (wet - dry));
+            sample = dry + (mix.next() * (wet - dry));
+        }
+        // The width means nothing to one side, but glides on.
+        for (std::size_t i = 0; i < frames.size() && width_.gliding(); ++i) {
+            static_cast<void>(width_.next());
         }
         at_ = at;
     }
@@ -230,51 +255,51 @@ private:
     template <bool PingPong>
     void runStereo(std::span<float> left, std::span<float> right) noexcept {
         float* lineLeft = memory_.data();
-        float* lineRight = lineLeft + length_;
+        const std::int32_t length = length_;
+        float* lineRight = lineLeft + length;
         std::int32_t at = at_;
+        Fade& fade = fade_;
+        Cuts& cuts = cuts_;
+        Glide& feedback = feedback_;
+        Glide& width = width_;
+        Glide& mix = mix_;
         const std::size_t n = left.size();
         for (std::size_t i = 0; i < n; ++i) {
-            const std::int32_t from = from_;
-            const std::int32_t to = to_;
-            const float weight = fadeStep();
-            const float feedback = feedback_.next();
-            const float width = width_.next();
-            const float mix = mix_.next();
-            const float wetLeft = echo(lineLeft, at, from, to, weight);
-            const float wetRight = echo(lineRight, at, from, to, weight);
+            const std::int32_t from = fade.from;
+            const std::int32_t to = fade.to;
+            const float weight = fade.step();
+            const float g = feedback.next();
+            const float wetLeft = echo(lineLeft, length, at, from, to, weight);
+            const float wetRight = echo(lineRight, length, at, from, to, weight);
             const float dryLeft = left[i];
             const float dryRight = right[i];
             if constexpr (PingPong) {
                 // Both sides into the left, each echo then to the other side.
-                lineLeft[at] = cut((0.5f * (dryLeft + dryRight)) + (feedback * wetRight), 0);
-                lineRight[at] = cut(feedback * wetLeft, 1);
+                lineLeft[at] = cuts.run((0.5f * (dryLeft + dryRight)) + (g * wetRight), 0);
+                lineRight[at] = cuts.run(g * wetLeft, 1);
             } else {
-                lineLeft[at] = cut(dryLeft + (feedback * wetLeft), 0);
-                lineRight[at] = cut(dryRight + (feedback * wetRight), 1);
+                lineLeft[at] = cuts.run(dryLeft + (g * wetLeft), 0);
+                lineRight[at] = cuts.run(dryRight + (g * wetRight), 1);
             }
-            if (++at == length_) {
+            if (++at == length) {
                 at = 0;
             }
+            const float m = mix.next();
             const float mid = 0.5f * (wetLeft + wetRight);
-            const float side = 0.5f * (wetLeft - wetRight) * width;
-            left[i] = dryLeft + (mix * (mid + side - dryLeft));
-            right[i] = dryRight + (mix * (mid - side - dryRight));
+            const float side = 0.5f * (wetLeft - wetRight) * width.next();
+            left[i] = dryLeft + (m * (mid + side - dryLeft));
+            right[i] = dryRight + (m * (mid - side - dryRight));
         }
         at_ = at;
     }
 
     double rate_;
-    int fadeFrames_;
     // Each side's line, length_ frames, one after the other, allocated once.
     std::vector<float> memory_;
     std::int32_t length_ = 0;
     std::int32_t at_ = 0; // where the next frame goes
-    // The time in frames: crossfading from `from_` to `to_` while fadeLeft_
-    // is above 0, then to `pending_` if it is.
-    std::int32_t from_ = 1;
-    std::int32_t to_ = 1;
-    std::int32_t pending_ = 0;
-    int fadeLeft_ = 0;
+    Fade fade_{};
+    std::int32_t longest_ = 1; // the longest of the fade's times when last taken
     double timeMs_ = 0.0;
     double syncWholes_ = 0.0;
     double perWhole_ = kNoTempo;
@@ -282,11 +307,7 @@ private:
     Glide width_{};
     Glide mix_{};
     bool pingPong_ = false;
-    bool lowCutOn_ = false;
-    bool highCutOn_ = false;
-    Cut lowCut_{};
-    Cut highCut_{};
-    std::array<CutState, 4> cuts_{}; // each side's low cut, then each side's high cut
+    Cuts cuts_{};
     std::int64_t tail_ = 0;
     bool primed_ = false;
 };

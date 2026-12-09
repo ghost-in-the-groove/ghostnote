@@ -221,12 +221,11 @@ TEST_CASE("Delay: a time in ms that changes during the song makes no click",
     // From 120 ms gliding to 400 ms over half a second, then at once to 90 ms.
     Effect effect = delay({{P::kTime, 120.0}, {P::kFeedback, 40.0}});
     effect.changes.push_back({.parameter = P::kTime, .value = 120.0});
-    const std::vector<EffectLane> lanes{
-        {.effect = 0,
-         .parameter = P::kTime,
-         .points = {{.time = 1.0, .value = 120.0, .gradual = true},
-                    {.time = 1.5, .value = 400.0},
-                    {.time = 2.5, .value = 90.0}}}};
+    const std::vector<EffectLane> lanes{{.effect = 0,
+                                         .parameter = P::kTime,
+                                         .points = {{.time = 1.0, .value = 120.0, .gradual = true},
+                                                    {.time = 1.5, .value = 400.0},
+                                                    {.time = 2.5, .value = 90.0}}}};
     EffectChain chain(std::vector{effect}, kRate, lanes);
     REQUIRE(chain.moves());
     constexpr double kFrequency = 330.0;

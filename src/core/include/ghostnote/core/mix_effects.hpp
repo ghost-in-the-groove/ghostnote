@@ -36,8 +36,8 @@ enum class EffectKind : std::uint8_t {
 };
 template <>
 struct EnumNames<EffectKind> {
-    static constexpr auto kNames =
-        std::to_array<std::string_view>({"utility", "eq", "compressor", "saturation", "reverb", "delay"});
+    static constexpr auto kNames = std::to_array<std::string_view>(
+        {"utility", "eq", "compressor", "saturation", "reverb", "delay"});
 };
 static_assert(namesEnd(EffectKind::Delay));
 

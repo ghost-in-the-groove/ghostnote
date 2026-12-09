@@ -297,7 +297,11 @@ static_assert(kReverb.size() == RevP::kMix + 1);
 // The delay (ADR-0346).
 using DelP = DelayParameter;
 constexpr auto kDelay = std::to_array<EffectParameter>({
-    {.name = "time", .unit = ParameterUnit::Milliseconds, .min = 1.0, .max = 2000.0, .initial = 375.0},
+    {.name = "time",
+     .unit = ParameterUnit::Milliseconds,
+     .min = 1.0,
+     .max = 2000.0,
+     .initial = 375.0},
     {.name = "time-note",
      .unit = ParameterUnit::Choice,
      .min = 0.0,

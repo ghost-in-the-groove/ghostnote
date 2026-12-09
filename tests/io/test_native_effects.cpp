@@ -417,3 +417,45 @@ TEST_CASE("native effects: a reverb survives a round trip, choices and note valu
     CHECK(read->warnings[0] ==
           "a choice this Ghostnote does not know left at its default: reverb pre-delay-note 1/3");
 }
+
+TEST_CASE("native effects: a delay survives a round trip, its mode and note by name",
+          "[io][native][effects][delay]") {
+    using core::DelayParameter;
+    core::Song song = oneTrack();
+    Effect delay = Effect::of(EffectKind::Delay);
+    delay.values[DelayParameter::kTimeNote] = static_cast<double>(core::TempoSync::QuarterTriplet);
+    delay.values[DelayParameter::kMode] = static_cast<double>(core::DelayMode::PingPong);
+    delay.values[DelayParameter::kFeedback] = 62.5;
+    delay.values[DelayParameter::kLowCut] = 0.0;
+    delay.changes = {{.measure = 0,
+                      .parameter = DelayParameter::kTimeNote,
+                      .value = static_cast<double>(core::TempoSync::Off)},
+                     {.measure = 0,
+                      .offset = core::Fraction(1, 4),
+                      .parameter = DelayParameter::kTime,
+                      .value = 120.0,
+                      .gradual = true}};
+    song.setEffects(ChainPlace::ofBus(Bus::Delay), {delay});
+
+    const std::string json = songToJson(song);
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == song);
+    CHECK(
+        json.find(
+            R"("delay":[{"kind":"delay","time-note":"1/4t","feedback":62.5,"mode":"ping-pong","low-cut":0,)") !=
+        std::string::npos);
+    CHECK(json.find(R"("parameter":"time-note","value":"off")") != std::string::npos);
+
+    // A mode this Ghostnote does not know is left at its default, and said.
+    const auto read = readSongJson(
+        withEffects("", R"("buses":{"delay":[{"kind":"delay","mode":"tape","feedback":20}]},)"));
+    REQUIRE(read.has_value());
+    const std::vector<Effect>& chain = read->song.effects(ChainPlace::ofBus(Bus::Delay));
+    REQUIRE(chain.size() == 1);
+    CHECK(chain[0].values[DelayParameter::kMode] == 0.0);
+    CHECK(chain[0].values[DelayParameter::kFeedback] == 20.0);
+    REQUIRE(read->warnings.size() == 1);
+    CHECK(read->warnings[0] ==
+          "a choice this Ghostnote does not know left at its default: delay mode tape");
+}

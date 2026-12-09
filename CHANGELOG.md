@@ -111,6 +111,11 @@ writes songs.
   values that follows the song's tempo, brightness, distance, width, low and
   high cuts, modulation and mix. Its tail falls as long as asked, band by
   band, with no ringing; it sleeps once its tail has died away.
+- A delay, so far from `ghostnote-cli` and in saved songs, for the delay bus:
+  its time in milliseconds or in note values (straight, dotted, triplet) that
+  follow the song's tempo, feedback with a low and a high cut in the
+  repeats, stereo or ping-pong, width and mix. A tempo change or a new time
+  moves the echoes without a click, and they keep their pitch.
 - A metronome with count-in, an A-B loop, speeds from 25 to 200 %, and a tuner
   that listens to the microphone.
 - `ghostnote-cli render-audio` exports a song as audio: WAV of 16 or 24 bits,

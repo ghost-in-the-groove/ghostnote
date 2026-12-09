@@ -378,6 +378,83 @@ static_assert(kLimiter[LimP::kAutoRelease].name == "auto-release");
 static_assert(kLimiter[LimP::kTruePeak].name == "true-peak");
 static_assert(kLimiter.size() == LimP::kTruePeak + 1);
 
+// Multiband dynamics (ADR-0389): each band's curve as the compressor's, a
+// gentle one by default, halfway deep.
+using MbP = MultibandParameter;
+constexpr EffectParameter bandThreshold(std::string_view name) {
+    return {.name = name,
+            .unit = ParameterUnit::Decibels,
+            .min = -60.0,
+            .max = 0.0,
+            .initial = -24.0};
+}
+constexpr EffectParameter bandRatio(std::string_view name) {
+    return {.name = name,
+            .unit = ParameterUnit::Ratio,
+            .min = 1.0,
+            .max = std::numeric_limits<double>::infinity(),
+            .initial = 3.0};
+}
+constexpr EffectParameter bandGain(std::string_view name) {
+    return {.name = name, .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0};
+}
+constexpr auto kMultiband = std::to_array<EffectParameter>({
+    {.name = "bands",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = 1.0,
+     .initial = 1.0,
+     .choices = EnumNames<MultibandBands>::kNames},
+    {.name = "low-crossover",
+     .unit = ParameterUnit::Hertz,
+     .min = 40.0,
+     .max = 1000.0,
+     .initial = 150.0},
+    {.name = "high-crossover",
+     .unit = ParameterUnit::Hertz,
+     .min = 1000.0,
+     .max = 12000.0,
+     .initial = 2500.0},
+    {.name = "depth", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 50.0},
+    {.name = "attack",
+     .unit = ParameterUnit::Milliseconds,
+     .min = 0.0,
+     .max = 300.0,
+     .initial = 10.0},
+    {.name = "release",
+     .unit = ParameterUnit::Milliseconds,
+     .min = 5.0,
+     .max = 5000.0,
+     .initial = 150.0},
+    bandThreshold("low-threshold"),
+    bandRatio("low-ratio"),
+    bandGain("low-gain"),
+    bandThreshold("mid-threshold"),
+    bandRatio("mid-ratio"),
+    bandGain("mid-gain"),
+    bandThreshold("high-threshold"),
+    bandRatio("high-ratio"),
+    bandGain("high-gain"),
+    {.name = "mix", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 100.0},
+});
+static_assert(kMultiband[MbP::kBands].name == "bands");
+static_assert(kMultiband[MbP::kLowCrossover].name == "low-crossover");
+static_assert(kMultiband[MbP::kHighCrossover].name == "high-crossover");
+static_assert(kMultiband[MbP::kDepth].name == "depth");
+static_assert(kMultiband[MbP::kAttack].name == "attack");
+static_assert(kMultiband[MbP::kRelease].name == "release");
+static_assert(kMultiband[MbP::kLowThreshold].name == "low-threshold");
+static_assert(kMultiband[MbP::kLowRatio].name == "low-ratio");
+static_assert(kMultiband[MbP::kLowGain].name == "low-gain");
+static_assert(kMultiband[MbP::kMidThreshold].name == "mid-threshold");
+static_assert(kMultiband[MbP::kMidRatio].name == "mid-ratio");
+static_assert(kMultiband[MbP::kMidGain].name == "mid-gain");
+static_assert(kMultiband[MbP::kHighThreshold].name == "high-threshold");
+static_assert(kMultiband[MbP::kHighRatio].name == "high-ratio");
+static_assert(kMultiband[MbP::kHighGain].name == "high-gain");
+static_assert(kMultiband[MbP::kMix].name == "mix");
+static_assert(kMultiband.size() == MbP::kMix + 1);
+
 // The equaliser `index` of `chain`, which must be one.
 void checkEqualizer(std::span<const Effect> chain, std::size_t index);
 
@@ -466,6 +543,8 @@ std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept {
         return kTransientShaper;
     case EffectKind::Limiter:
         return kLimiter;
+    case EffectKind::Multiband:
+        return kMultiband;
     }
     return {};
 }
@@ -494,6 +573,10 @@ bool EqBand::changesSound() const noexcept {
         return !bypassed;
     }
     return false;
+}
+
+std::size_t multibandBands(std::span<const double> values) noexcept {
+    return values[MbP::kBands] == static_cast<double>(MultibandBands::Three) ? 3 : 2;
 }
 
 EqBand eqBand(std::span<const double> values, std::size_t band) noexcept {
@@ -630,6 +713,21 @@ bool changesSound(const Effect& effect) noexcept {
     case EffectKind::Limiter:
         // Whatever its settings, a peak above its ceiling is held there.
         return true;
+    case EffectKind::Multiband: {
+        // A band is heard when its curve takes something off (some depth,
+        // some of it mixed in, a ratio above 1) or its gain moves it; the
+        // high band only with three bands.
+        const std::size_t bands = multibandBands(effect.values);
+        const bool mixed = effect.values[MbP::kMix] > 0.0;
+        const bool deep = effect.values[MbP::kDepth] > 0.0;
+        for (std::size_t band = 0; band < bands; ++band) {
+            if (mixed && ((deep && effect.values[MbP::ratio(band)] > 1.0) ||
+                          effect.values[MbP::gain(band)] != 0.0)) {
+                return true;
+            }
+        }
+        return false;
+    }
     }
     return true;
 }

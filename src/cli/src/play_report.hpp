@@ -4,11 +4,21 @@
 #include <ghostnote/audio/block_timer.hpp>
 #include <ghostnote/audio/sequence.hpp>
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <utility>
 
 namespace ghostnote::cli {
+
+/// Attached recording metadata reported by `ghostnote-cli play`.
+struct RecordingReport {
+    std::string path;
+    double volume = 0.8;
+    bool muted = false;
+    double referenceA4Hz = 440.0;
+    std::size_t syncPoints = 0;
+};
 
 /// Outcome and block timing summary of `ghostnote-cli play`.
 struct PlayReport {
@@ -22,6 +32,7 @@ struct PlayReport {
     audio::CountIn countIn{};
     std::optional<std::pair<double, double>> loop;
     audio::BlockTiming blocks{};
+    std::optional<RecordingReport> recording{};
 };
 
 [[nodiscard]] std::string playReportJson(const PlayReport& report);

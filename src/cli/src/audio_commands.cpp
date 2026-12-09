@@ -8,6 +8,9 @@
 #include <ghostnote/audio/offline_renderer.hpp>
 #include <ghostnote/audio/pitch_detector.hpp>
 #include <ghostnote/audio/player.hpp>
+#include <ghostnote/audio/recording_playback.hpp>
+#include <ghostnote/audio/recording_stream.hpp>
+#include <ghostnote/audio/recording_sync.hpp>
 #include <ghostnote/audio/sample_rate.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sfz_bank.hpp>
@@ -22,16 +25,22 @@
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/io/gp_recording.hpp>
 
 #include "common.hpp"
 #include "play_report.hpp"
 #include <CLI/CLI.hpp>
 
 #include <algorithm>
+#include <array>
+#include <atomic>
+#include <cctype>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <expected>
 #include <filesystem>
 #include <format>
@@ -41,9 +50,16 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <thread>
 #include <utility>
 #include <vector>
+
+#if defined(_WIN32)
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace ghostnote::cli {
 
@@ -192,6 +208,326 @@ void addPracticeOptions(CLI::App& command, PracticeOptions& options) {
         ->capture_default_str();
     command.add_flag("--metronome", options.metronome,
                      "Click every beat, on a track after the song's last");
+}
+
+struct RecordingCliOptions {
+    std::string file;
+    bool none = false;
+    std::optional<double> volume;
+    bool mute = false;
+    double a4Hz = 440.0;
+    std::vector<std::string> syncPoints;
+};
+
+void addRecordingOptions(CLI::App& command, RecordingCliOptions& options) {
+    auto* rec = command.add_option("--recording", options.file,
+                                   "External audio recording (WAV, FLAC, MP3, Ogg)");
+    command.add_flag("--no-recording", options.none, "Ignore any recording in a .gp file")
+        ->excludes(rec);
+    command
+        .add_option("--recording-volume", options.volume,
+                    "Recording level (0.0 to 2.0; default: .gp or 0.8)")
+        ->check(CLI::Range(0.0, 2.0));
+    command.add_flag("--recording-mute", options.mute, "Mute the recording");
+    command.add_option("--recording-a4", options.a4Hz, "Recording A4 tuning reference in Hz")
+        ->check(CLI::Range(audio::kMinReferenceA4Hz, audio::kMaxReferenceA4Hz))
+        ->capture_default_str();
+    command
+        .add_option("--sync-point", options.syncPoints,
+                    "Sync point MEASURE=SECONDS (1-based measure, repeatable)")
+        ->type_name("MEASURE=SECONDS");
+}
+
+class TempRecordingDir {
+public:
+    TempRecordingDir() = default;
+    TempRecordingDir(const TempRecordingDir&) = delete;
+    TempRecordingDir& operator=(const TempRecordingDir&) = delete;
+    TempRecordingDir(TempRecordingDir&& other) noexcept : dir_(std::move(other.dir_)) {
+        other.dir_.clear();
+    }
+    TempRecordingDir& operator=(TempRecordingDir&& other) noexcept {
+        if (this != &other) {
+            cleanup();
+            dir_ = std::move(other.dir_);
+            other.dir_.clear();
+        }
+        return *this;
+    }
+    ~TempRecordingDir() { cleanup(); }
+
+    [[nodiscard]] static std::expected<TempRecordingDir, std::string> create() {
+        static std::atomic<std::uint64_t> counter{1};
+        const std::uint64_t id = counter.fetch_add(1, std::memory_order_relaxed);
+#if defined(_WIN32)
+        const auto pid = static_cast<std::uint64_t>(_getpid());
+#else
+        const auto pid = static_cast<std::uint64_t>(::getpid());
+#endif
+        std::error_code ec;
+        const std::filesystem::path base = std::filesystem::temp_directory_path(ec);
+        if (ec) {
+            return std::unexpected("cannot locate temporary directory: " + ec.message());
+        }
+        const std::filesystem::path dir = base / std::format("ghostnote-rec-{}-{}", pid, id);
+        if (!std::filesystem::create_directories(dir, ec) && ec) {
+            return std::unexpected("cannot create temporary directory: " + ec.message());
+        }
+        TempRecordingDir result;
+        result.dir_ = dir;
+        return result;
+    }
+
+    [[nodiscard]] const std::filesystem::path& path() const noexcept { return dir_; }
+
+private:
+    void cleanup() noexcept {
+        if (!dir_.empty()) {
+            std::error_code ignored;
+            std::filesystem::remove_all(dir_, ignored);
+            dir_.clear();
+        }
+    }
+
+    std::filesystem::path dir_{};
+};
+
+struct ResolvedRecording {
+    TempRecordingDir tempDir{};
+    std::filesystem::path path{};
+    std::string displayPath{};
+    std::vector<audio::RecordingSyncPoint> syncPoints{};
+    double volume = 0.8;
+    bool muted = false;
+    double referenceA4Hz = 440.0;
+};
+
+struct RecordingResolveFailure {
+    int exitCode = kExitError;
+    Failure failure{};
+};
+
+std::filesystem::path pathFromUtf8(std::string_view text) {
+    return text.empty() ? std::filesystem::path{}
+                        : std::filesystem::path(std::u8string_view(
+                              reinterpret_cast<const char8_t*>(text.data()), text.size()));
+}
+
+bool isGp7Archive(const std::filesystem::path& path) {
+    const std::u8string ext = path.extension().u8string();
+    std::string lower(ext.begin(), ext.end());
+    std::ranges::transform(lower, lower.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return lower == ".gp";
+}
+
+std::expected<audio::RecordingSyncPoint, RecordingResolveFailure>
+parseSyncPointArg(std::string_view raw, std::size_t measureCount) {
+    const std::size_t eq = raw.find('=');
+    if (eq == std::string_view::npos || eq == 0 || eq + 1 >= raw.size()) {
+        return std::unexpected(RecordingResolveFailure{
+            .exitCode = kExitUsage,
+            .failure = Failure{
+                .message = std::format("--sync-point: \"{}\" must be MEASURE=SECONDS", raw)}});
+    }
+    const std::string_view measureText = raw.substr(0, eq);
+    const std::string_view secText = raw.substr(eq + 1);
+    std::size_t measure = 0;
+    const auto [ptr, ec] =
+        std::from_chars(measureText.data(), measureText.data() + measureText.size(), measure);
+    if (ec != std::errc{} || ptr != measureText.data() + measureText.size()) {
+        return std::unexpected(RecordingResolveFailure{
+            .exitCode = kExitUsage,
+            .failure = Failure{
+                .message = std::format("--sync-point: \"{}\" needs a whole measure number", raw)}});
+    }
+    if (measure < 1) {
+        return std::unexpected(RecordingResolveFailure{
+            .exitCode = kExitUsage,
+            .failure = Failure{.message = "--sync-point: measure is 1-based (>= 1)"}});
+    }
+    if (measure - 1 > measureCount) {
+        return std::unexpected(RecordingResolveFailure{
+            .exitCode = kExitError,
+            .failure = Failure{
+                .message = std::format("--sync-point: measure {} exceeds the song's {} measure(s)",
+                                       measure, measureCount)}});
+    }
+    if (secText.starts_with("0x") || secText.starts_with("0X") || secText.starts_with("+0x") ||
+        secText.starts_with("+0X") || secText.starts_with("-0x") || secText.starts_with("-0X") ||
+        std::isspace(static_cast<unsigned char>(secText.front()))) {
+        return std::unexpected(RecordingResolveFailure{
+            .exitCode = kExitUsage,
+            .failure = Failure{
+                .message = std::format("--sync-point: \"{}\" needs non-negative seconds", raw)}});
+    }
+    const std::string secCopy(secText);
+    char* end = nullptr;
+    const double seconds = std::strtod(secCopy.c_str(), &end);
+    if (end != secCopy.c_str() + secCopy.size() || !std::isfinite(seconds) || seconds < 0.0) {
+        return std::unexpected(RecordingResolveFailure{
+            .exitCode = kExitUsage,
+            .failure = Failure{
+                .message = std::format("--sync-point: \"{}\" needs non-negative seconds", raw)}});
+    }
+    return audio::RecordingSyncPoint{.measure = measure - 1,
+                                     .recordingSeconds = seconds == 0.0 ? 0.0 : seconds};
+}
+
+std::vector<audio::RecordingSyncPoint> extractGpSyncPoints(const io::GpRecordingInfo& info,
+                                                           std::size_t measureCount) {
+    audio::RecordingSettings settings;
+    for (const io::GpSyncPoint& pt : info.syncPoints) {
+        if (pt.position == 0.0 && pt.measure <= measureCount &&
+            std::isfinite(pt.recordingSeconds) && pt.recordingSeconds >= 0.0) {
+            settings.syncPoints.push_back(
+                {.measure = pt.measure, .recordingSeconds = pt.recordingSeconds});
+        }
+    }
+    if (settings.syncPoints.empty() && std::isfinite(info.framePaddingSeconds) &&
+        info.framePaddingSeconds > 0.0) {
+        settings.syncPoints.push_back({.measure = 0, .recordingSeconds = info.framePaddingSeconds});
+    }
+    settings.normalizeSyncPoints();
+    return std::move(settings.syncPoints);
+}
+
+std::expected<std::optional<ResolvedRecording>, RecordingResolveFailure>
+resolveRecording(const std::string& songFile, const core::Song& song,
+                 const RecordingCliOptions& cliOpts) {
+    audio::RecordingSettings cliSync;
+    for (const std::string& raw : cliOpts.syncPoints) {
+        auto parsed = parseSyncPointArg(raw, song.measureCount());
+        if (!parsed) {
+            return std::unexpected(parsed.error());
+        }
+        cliSync.syncPoints.push_back(*parsed);
+    }
+    cliSync.normalizeSyncPoints();
+
+    if (cliOpts.none) {
+        return std::optional<ResolvedRecording>{};
+    }
+
+    const std::filesystem::path songPath = pathFromUtf8(songFile);
+    std::optional<io::GpRecordingInfo> gpInfo;
+    if (isGp7Archive(songPath)) {
+        const io::GpRecordingOptions gpOpts{.loadEmbeddedAudio = cliOpts.file.empty()};
+        const auto imported = io::importGpRecordingFile(songPath, gpOpts);
+        if (!imported) {
+            std::cerr << std::format("warning: {}: {}\n", songFile, imported.error().message);
+        } else if (*imported) {
+            for (const std::string& warning : (*imported)->warnings) {
+                std::cerr << std::format("warning: {}: {}\n", songFile, warning);
+            }
+            gpInfo = std::move(**imported);
+        }
+    }
+
+    ResolvedRecording resolved;
+    if (!cliOpts.file.empty()) {
+        const std::filesystem::path recPath = pathFromUtf8(cliOpts.file);
+        std::error_code ec;
+        if (!std::filesystem::exists(recPath, ec) ||
+            !std::filesystem::is_regular_file(recPath, ec)) {
+            return std::unexpected(RecordingResolveFailure{
+                .exitCode = kExitError,
+                .failure =
+                    Failure{.message = std::format("{}: no such recording file", cliOpts.file)}});
+        }
+        auto probe = audio::openRecordingStream(recPath);
+        if (!probe) {
+            return std::unexpected(RecordingResolveFailure{
+                .exitCode = kExitError,
+                .failure = Failure{.message = std::format("{}: {}", cliOpts.file, probe.error())}});
+        }
+        resolved.path = recPath;
+        resolved.displayPath = cliOpts.file;
+        const bool gpActive = gpInfo && gpInfo->enabled;
+        resolved.volume = cliOpts.volume.value_or(gpActive ? gpInfo->volume : 0.8);
+        resolved.muted = cliOpts.mute || (gpActive && gpInfo->muted);
+        resolved.referenceA4Hz = cliOpts.a4Hz;
+        resolved.syncPoints = !cliSync.syncPoints.empty()
+                                  ? std::move(cliSync.syncPoints)
+                                  : (gpInfo ? extractGpSyncPoints(*gpInfo, song.measureCount())
+                                            : std::vector<audio::RecordingSyncPoint>{});
+        return resolved;
+    }
+
+    if (!gpInfo || !gpInfo->enabled) {
+        return std::optional<ResolvedRecording>{};
+    }
+
+    if (!gpInfo->embeddedAudioBytes.empty()) {
+        auto dir = TempRecordingDir::create();
+        if (!dir) {
+            return std::unexpected(RecordingResolveFailure{
+                .exitCode = kExitError, .failure = Failure{.message = dir.error()}});
+        }
+        auto written = io::writeGpRecordingAudioFile(*gpInfo, dir->path());
+        if (!written) {
+            return std::unexpected(RecordingResolveFailure{
+                .exitCode = kExitError,
+                .failure =
+                    Failure{.message = std::format("{}: {}", songFile, written.error().message)}});
+        }
+        auto probe = audio::openRecordingStream(*written);
+        if (!probe) {
+            return std::unexpected(RecordingResolveFailure{
+                .exitCode = kExitError,
+                .failure = Failure{.message = std::format("{}: {}", songFile, probe.error())}});
+        }
+        resolved.tempDir = std::move(*dir);
+        resolved.path = *written;
+        resolved.displayPath = !gpInfo->embeddedArchivePath.empty() ? gpInfo->embeddedArchivePath
+                                                                    : gpInfo->suggestedFilename;
+    } else if (!gpInfo->originalFilePath.empty()) {
+        std::vector<std::filesystem::path> searchDirs;
+        if (songPath.has_parent_path()) {
+            searchDirs.push_back(songPath.parent_path());
+        }
+        const std::array<std::uint8_t, 32> noSha256{};
+        const std::optional<std::filesystem::path> found =
+            audio::findRecordingFile(pathFromUtf8(gpInfo->originalFilePath), noSha256, searchDirs);
+        if (!found) {
+            std::cerr << std::format("warning: {}: recording file not found: {}\n", songFile,
+                                     gpInfo->originalFilePath);
+            return std::optional<ResolvedRecording>{};
+        }
+        auto probe = audio::openRecordingStream(*found);
+        if (!probe) {
+            return std::unexpected(RecordingResolveFailure{
+                .exitCode = kExitError,
+                .failure = Failure{.message = std::format("{}: {}", utf8(*found), probe.error())}});
+        }
+        resolved.path = *found;
+        resolved.displayPath = utf8(*found);
+    } else {
+        return std::optional<ResolvedRecording>{};
+    }
+
+    resolved.volume = cliOpts.volume.value_or(gpInfo->volume);
+    resolved.muted = cliOpts.mute || gpInfo->muted;
+    resolved.referenceA4Hz = cliOpts.a4Hz;
+    resolved.syncPoints = !cliSync.syncPoints.empty()
+                              ? std::move(cliSync.syncPoints)
+                              : extractGpSyncPoints(*gpInfo, song.measureCount());
+    return resolved;
+}
+
+void writeRecordingJson(JsonWriter& out, const ResolvedRecording& rec) {
+    out.key("recording")
+        .beginObject()
+        .field("path", rec.displayPath)
+        .field("volume", rec.volume)
+        .field("muted", rec.muted)
+        .field("referenceA4Hz", rec.referenceA4Hz)
+        .field("syncPoints", rec.syncPoints.size())
+        .endObject();
+}
+
+int failResolve(const RecordingResolveFailure& error) {
+    return printFailure(error.failure, error.exitCode);
 }
 
 // `"speed":0.5,"metronome":true`
@@ -563,6 +899,7 @@ struct RenderAudioOptions {
     std::string normalize;         // empty, "peak" or "loudness"
     std::optional<double> target;  // dBFS or LUFS
     std::optional<double> ceiling; // dBTP, for loudness (ADR-0348)
+    RecordingCliOptions recording;
 };
 
 audio::WavEncoding wavEncoding(std::string_view format) {
@@ -695,6 +1032,11 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
     if (!range) {
         return fail(range.error());
     }
+    auto resolvedRecording = resolveRecording(options.file, *song, options.recording);
+    if (!resolvedRecording) {
+        return failResolve(resolvedRecording.error());
+    }
+    std::optional<ResolvedRecording> recording = std::move(*resolvedRecording);
     const auto format = chosenFormat(options);
     if (!format) {
         return usageError(format.error());
@@ -736,12 +1078,21 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
     // same however long the song (ADR-0210); the tracks render in parallel
     // inside each block. Each file takes its name once every one is whole;
     // normalised, from a scratch file measured as it was rendered (ADR-0252).
-    const audio::RenderOptions renderOptions{.sampleRate = static_cast<double>(options.sampleRate),
-                                             .tail = options.tail,
-                                             .logEvents = options.events,
-                                             .bank = *bank,
-                                             .range = *range,
-                                             .master = !options.noMaster};
+    audio::RenderOptions renderOptions{.sampleRate = static_cast<double>(options.sampleRate),
+                                       .tail = options.tail,
+                                       .logEvents = options.events,
+                                       .bank = *bank,
+                                       .range = *range,
+                                       .master = !options.noMaster};
+    if (recording) {
+        renderOptions.recording = audio::RecordingRenderOptions{
+            .openReader = [path = recording->path]() { return audio::openRecordingStream(path); },
+            .syncPoints = recording->syncPoints,
+            .volume = recording->volume,
+            .muted = recording->muted,
+            .referenceA4Hz = recording->referenceA4Hz,
+        };
+    }
     const audio::AudioFileSettings settings{.format = fileFormatChosen,
                                             .sampleRate = options.sampleRate,
                                             .channels = 2,
@@ -889,6 +1240,9 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
             out.endArray();
         }
         writePractice(out, sequence);
+        if (recording) {
+            writeRecordingJson(out, *recording);
+        }
         out.endObject();
         std::cout << out.text() << '\n';
         return kExitOk;
@@ -929,6 +1283,11 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
     }
     if (sequence.metronome()) {
         std::cout << std::format("  metronome on track {}\n", sequence.metronomeTrack() + 1);
+    }
+    if (recording) {
+        std::cout << std::format("  recording: {} (volume {:.2f}, A4 {:.1f} Hz{})\n",
+                                 recording->displayPath, recording->volume,
+                                 recording->referenceA4Hz, recording->muted ? ", muted" : "");
     }
     for (const audio::ExportFile& file : files) {
         if (!file.path.empty()) {
@@ -979,6 +1338,7 @@ struct PlayOptions {
     std::string soundFont;
     std::vector<std::string> sfz;
     std::string device;
+    RecordingCliOptions recording;
 };
 
 int runPlay(bool json, const PlayOptions& options) {
@@ -1003,13 +1363,45 @@ int runPlay(bool json, const PlayOptions& options) {
         return fail(loop.error());
     }
     const bool looping = loop->has_value();
+    auto resolvedRecording = resolveRecording(options.file, *song, options.recording);
+    if (!resolvedRecording) {
+        return failResolve(resolvedRecording.error());
+    }
+    std::optional<ResolvedRecording> recording = std::move(*resolvedRecording);
     audio::SystemAudio system;
     if (auto opened = system.open(audio::parseOutputDeviceChoice(options.device)); !opened) {
         return fail(opened.error());
     }
+    std::shared_ptr<audio::RecordingStream> recordingStream;
+    if (recording) {
+        auto reader = audio::openRecordingStream(recording->path);
+        if (!reader) {
+            return fail(reader.error());
+        }
+        recordingStream = std::make_shared<audio::RecordingStream>(std::move(*reader));
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
+        while (!recordingStream->ready() && !recordingStream->hasError() &&
+               std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        if (recordingStream->hasError()) {
+            return fail(recordingStream->error().value_or("recording stream failed"));
+        }
+    }
     audio::Player player(system.sampleRate());
     player.setSoundBank(*bank);
     player.load(*song, sequence);
+    if (recording && recordingStream) {
+        std::optional<audio::Sequence> unscaled;
+        if (sequence.speed() != 1.0) {
+            unscaled.emplace(*song, audio::SequenceOptions{.metronome = false});
+        }
+        const audio::Sequence& syncSeq = unscaled ? *unscaled : sequence;
+        audio::RecordingSyncMap syncMap(*song, syncSeq, recording->syncPoints,
+                                        recording->referenceA4Hz);
+        player.setRecording(recordingStream, std::move(syncMap), recording->volume,
+                            recording->muted, recording->referenceA4Hz);
+    }
     player.seek(options.from);
     const double from = player.position();
     if (looping) {
@@ -1034,6 +1426,7 @@ int runPlay(bool json, const PlayOptions& options) {
     };
     bool moved = false;
     while (player.isPlaying() && elapsed() < counting + length + 2.0) {
+        player.serviceRecordingSeek();
         moved = moved || player.position() != from;
         if (inLoop ? elapsed() >= counting + length : player.position() >= from + length) {
             break;
@@ -1043,6 +1436,9 @@ int runPlay(bool json, const PlayOptions& options) {
     const bool finished = inLoop ? moved && elapsed() >= counting + length
                                  : player.position() >= from + length - 0.05;
     player.pause();
+    if (recordingStream && recordingStream->hasError()) {
+        return fail(recordingStream->error().value_or("recording stream failed"));
+    }
     std::this_thread::sleep_for(500ms); // let the last notes ring out
     const double to = player.position();
     system.setSource(nullptr);
@@ -1058,7 +1454,18 @@ int runPlay(bool json, const PlayOptions& options) {
         .countIn = countIn,
         .loop = looping ? std::optional{std::pair{loopFrom, loopTo}} : std::nullopt,
         .blocks = system.blockTiming(),
+        .recording = recording ? std::optional{RecordingReport{
+                                     .path = recording->displayPath,
+                                     .volume = recording->volume,
+                                     .muted = recording->muted,
+                                     .referenceA4Hz = recording->referenceA4Hz,
+                                     .syncPoints = recording->syncPoints.size(),
+                                 }}
+                               : std::nullopt,
     };
+    if (recordingStream && recordingStream->hasError()) {
+        return fail(recordingStream->error().value_or("recording stream failed"));
+    }
     std::cout << (json ? playReportJson(report) + '\n' : playReportText(report));
     return finished ? kExitOk
                     : fail("playback did not finish; the audio callback may not be running");
@@ -1073,6 +1480,7 @@ struct TrainerOptions {
     int every = 1;                    // passes at each speed
     std::uint64_t passes = 0;         // 0: up to the first pass at the last speed, that one too
     bool metronome = false;
+    RecordingCliOptions recording;
 };
 
 // A pass of the loop as the trainer played it.
@@ -1125,8 +1533,46 @@ int runTrainer(bool json, const TrainerOptions& options) {
     if (pass.to - pass.from < 0.1) {
         return usageError("--loop must hold a tenth of a second of the song at least");
     }
+    auto resolvedRecording = resolveRecording(options.file, *song, options.recording);
+    if (!resolvedRecording) {
+        return failResolve(resolvedRecording.error());
+    }
+    std::optional<ResolvedRecording> recording = std::move(*resolvedRecording);
+    std::shared_ptr<audio::RecordingStream> recordingStream;
+    const auto waitRecordingReady = [&] {
+        if (!recordingStream) {
+            return;
+        }
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (!recordingStream->ready() && !recordingStream->hasError() &&
+               std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    };
+    if (recording) {
+        auto reader = audio::openRecordingStream(recording->path);
+        if (!reader) {
+            return fail(reader.error());
+        }
+        recordingStream = std::make_shared<audio::RecordingStream>(std::move(*reader));
+        waitRecordingReady();
+        if (recordingStream->hasError()) {
+            return fail(recordingStream->error().value_or("recording stream failed"));
+        }
+    }
     audio::Player player(kRate, kBlock);
     player.load(*song, *sequence);
+    if (recording && recordingStream) {
+        std::optional<audio::Sequence> unscaled;
+        if (sequence->speed() != 1.0) {
+            unscaled.emplace(*song, audio::SequenceOptions{.metronome = false});
+        }
+        const audio::Sequence& syncSeq = unscaled ? *unscaled : *sequence;
+        audio::RecordingSyncMap syncMap(*song, syncSeq, recording->syncPoints,
+                                        recording->referenceA4Hz);
+        player.setRecording(recordingStream, std::move(syncMap), recording->volume,
+                            recording->muted, recording->referenceA4Hz);
+    }
     player.setLoop(pass.from, pass.to);
     player.seek(pass.from);
     player.play();
@@ -1157,12 +1603,18 @@ int runTrainer(bool json, const TrainerOptions& options) {
     std::uint64_t ended = player.loopPasses(); // the passes ended before this one
     // The first block takes the song and the seek: the pass starts at A.
     player.render(left, right);
+    if (player.serviceRecordingSeek()) {
+        waitRecordingReady();
+    }
     double position = player.position();
     pass.played = position - pass.from;
     pass.peak = audio::peakLevel(left);
     handOver(0);
     while (player.isPlaying()) {
         player.render(left, right);
+        if (player.serviceRecordingSeek()) {
+            waitRecordingReady();
+        }
         const double now = player.position();
         if (player.loopPasses() == ended) {
             pass.played += now - position;
@@ -1193,6 +1645,9 @@ int runTrainer(bool json, const TrainerOptions& options) {
         ended = player.loopPasses();
     }
     player.pause();
+    if (recordingStream && recordingStream->hasError()) {
+        return fail(recordingStream->error().value_or("recording stream failed"));
+    }
 
     float peak = 0.0f;
     double seconds = 0.0;
@@ -1215,9 +1670,11 @@ int runTrainer(bool json, const TrainerOptions& options) {
             .field("metronome", options.metronome)
             .field("sampleRate", kRate)
             .field("seconds", seconds)
-            .field("peak", peak)
-            .key("passes")
-            .beginArray();
+            .field("peak", peak);
+        if (recording) {
+            writeRecordingJson(out, *recording);
+        }
+        out.key("passes").beginArray();
         for (std::size_t i = 0; i < played.size(); ++i) {
             const TrainerPass& done = played[i];
             out.beginObject()
@@ -1237,6 +1694,11 @@ int runTrainer(bool json, const TrainerOptions& options) {
     std::cout << std::format(
         "trainer {} % to {} %, {} % every {} pass(es), {} passes in {:.3f} s\n", trainer.from,
         trainer.to, trainer.step, trainer.every, played.size(), seconds);
+    if (recording) {
+        std::cout << std::format("  recording: {} (volume {:.2f}, A4 {:.1f} Hz{})\n",
+                                 recording->displayPath, recording->volume,
+                                 recording->referenceA4Hz, recording->muted ? ", muted" : "");
+    }
     for (std::size_t i = 0; i < played.size(); ++i) {
         const TrainerPass& done = played[i];
         std::cout << std::format("pass {:3}  {:3} %  loop {:.3f} to {:.3f} s, played {:.3f} s{}\n",
@@ -1671,6 +2133,7 @@ void addAudioCommands(CLI::App& app, Context& context) {
                      "default)")
         ->check(CLI::Range(-24.0, 0.0));
     addPracticeOptions(*renderAudio, rendering->practice);
+    addRecordingOptions(*renderAudio, rendering->recording);
     renderAudio->callback(
         [&context, rendering] { context.exitCode = runRenderAudio(context.json, *rendering); });
 
@@ -1698,6 +2161,7 @@ void addAudioCommands(CLI::App& app, Context& context) {
                      "Loop the song's loop of this name, from the first time it plays")
         ->excludes(playLoop);
     playCommand->add_option("--device", playing->device, kDeviceHelp);
+    addRecordingOptions(*playCommand, playing->recording);
     playCommand->callback(
         [&context, playing] { context.exitCode = runPlay(context.json, *playing); });
 
@@ -1736,6 +2200,7 @@ void addAudioCommands(CLI::App& app, Context& context) {
         ->check(CLI::Range(1, 1000));
     trainerCommand->add_flag("--metronome", training->metronome,
                              "Click every beat, on a track after the song's last");
+    addRecordingOptions(*trainerCommand, training->recording);
     trainerCommand->callback(
         [&context, training] { context.exitCode = runTrainer(context.json, *training); });
 

@@ -53,11 +53,17 @@ ghostnote-cli [--json] render-audio <FILE> [--out FILE.wav|.flac|.mp3|.ogg] [--s
                                  [--quality 0.8] [--no-dither]
                                  [--measures FIRST LAST | --loop-named NAME] [--stems]
                                  [--no-master] [--normalize peak|loudness [--target T] [--ceiling C]]
+                                 [--recording FILE | --no-recording] [--recording-volume V]
+                                 [--recording-mute] [--recording-a4 HZ] [--sync-point MEASURE=SECONDS]...
 ghostnote-cli [--json] play <FILE> [--from 0] [--seconds S] [--speed 100] [--metronome]
                          [--count-in] [--loop FROM TO | --loop-named NAME] [--soundfont FILE.sf2] [--sfz [TRACKS=]FILE.sfz]...
+                         [--recording FILE | --no-recording] [--recording-volume V]
+                         [--recording-mute] [--recording-a4 HZ] [--sync-point MEASURE=SECONDS]...
                          [--device "TYPE / NAME"]   # as devices lists it; NAME alone for any type
 ghostnote-cli [--json] trainer <FILE> (--loop FROM TO | --loop-named NAME) [--speeds 50 100] [--step 5] [--every 1]
-                            [--passes N] [--metronome]   # the speed trainer, with no device
+                            [--passes N] [--metronome]
+                            [--recording FILE | --no-recording] [--recording-volume V]
+                            [--recording-mute] [--recording-a4 HZ] [--sync-point MEASURE=SECONDS]...   # the speed trainer, with no device
 ghostnote-cli [--json] soundfont <FILE.sf2>                       # a SoundFont's presets
 ghostnote-cli [--json] sfz <FILE.sfz>                             # what Ghostnote plays of an SFZ
 ghostnote-cli [--json] render <FILE> [--track 0] [--staff 0 | --tracks all|0,2] [--first 0]

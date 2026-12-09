@@ -392,7 +392,8 @@ public:
             in_.skip(4 + 4); // master volume and its companion
             // The master equalizer: ten bands and the gain, 0 for flat.
             for (int i = 0; i < 11; ++i) {
-                masterEqualizer_ = masterEqualizer_ || in_.i8() != 0;
+                const bool set = in_.i8() != 0;
+                masterEqualizer_ = masterEqualizer_ || set;
             }
         }
         if (version_ >= 500) {
@@ -1829,9 +1830,9 @@ private:
     };
     std::int32_t lyricsTrack_ = 0;
     std::array<LyricsLine, 5> lyrics_{};
-    bool masterEqualizer_ = false; // a Guitar Pro 5.10 master equalizer that is not flat
-    bool masterReverb_ = false;    // a master reverb above 0
-    std::array<ChannelData, 64> channels_{};              // four ports of sixteen MIDI channels
+    bool masterEqualizer_ = false;           // a Guitar Pro 5.10 master equalizer that is not flat
+    bool masterReverb_ = false;              // a master reverb above 0
+    std::array<ChannelData, 64> channels_{}; // four ports of sixteen MIDI channels
     std::array<int, detail::kGpDirections> directions_{}; // 0: none (Guitar Pro 3 and 4)
     std::vector<HeaderData> headers_;
     TripletFeel songFeel_ = TripletFeel::None; // Guitar Pro 3-4's, on every measure

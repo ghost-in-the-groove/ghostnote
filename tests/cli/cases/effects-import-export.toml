@@ -1,0 +1,66 @@
+# End-to-end cases of ghostnote-cli: the reverb send and the master effects in
+# MIDI and Guitar Pro files (ADR-0347): what is read, what is written, and what
+# the reports say is lost. One [[case]] per test; the keys are described in
+# tests/cli/cli_cases.py (ADR-0213).
+
+# A Guitar Pro 5.10 file with channel reverbs, a chorus, a phaser, a tremolo,
+# a master equalizer and a master reverb.
+[[case]]
+name = 'effects_gp_import'
+run = 'import {corpus}/gp/channel-effects-v5.gp5 --out {out}/cli-channel-effects.ghost --force'
+stdout = [
+  'Guitar: chorus dropped',
+  'Bass: phaser dropped',
+  'Bass: reverb changes dropped',
+  'Piano: tremolo dropped',
+  'master equalizer dropped',
+  'master reverb dropped',
+]
+makes = 'cli-channel-effects.ghost'
+
+# The reverb is each track's send, and the reverb bus holds a reverb for it.
+[[case]]
+name = 'effects_gp_sends'
+run = '--json effects {out}/cli-channel-effects.ghost'
+json_has = [
+  '{"track":0,"name":"Guitar","sends":{"reverb":0.75,"delay":0}}',
+  '{"track":1,"name":"Bass","sends":{"reverb":1,"delay":0}}',
+  '{"kind":"reverb","bypassed":false}',
+]
+absent = '"name":"Drums"' # a track with no sends and no effects is not listed
+
+# The send goes out as MIDI's controller 91 and comes back.
+[[case]]
+name = 'effects_gp_to_midi'
+run = '--json export {out}/cli-channel-effects.ghost {out}/cli-channel-effects.mid --force'
+json_has = '{"format":"midi","compressed":false}'
+makes = 'cli-channel-effects.mid'
+
+[[case]]
+name = 'effects_midi_sends_back'
+run = 'import {out}/cli-channel-effects.mid --out {out}/cli-midi-sends.ghost --force'
+makes = 'cli-midi-sends.ghost'
+
+[[case]]
+name = 'effects_midi_sends_listed'
+run = '--json effects {out}/cli-midi-sends.ghost'
+json_has = [
+  '{"track":1,"name":"Bass","sends":{"reverb":1,"delay":0}}',
+  '{"kind":"reverb","bypassed":false}',
+]
+
+# What MIDI cannot hold is said when a song with effects is written to it.
+[[case]]
+name = 'effects_midi_export_losses'
+run = 'edit --out {out}/cli-midi-losses.ghost "add-track electric-guitar" "append-measures 1" "send 0 reverb 0.5" "send 0 delay 0.4" "effect-add 0 saturation" "effect-add master compressor"'
+makes = 'cli-midi-losses.ghost'
+
+[[case]]
+name = 'effects_midi_export_losses_reported'
+run = 'export {out}/cli-midi-losses.ghost {out}/cli-midi-losses.mid --force'
+stdout = [
+  'delay send dropped',
+  'effects dropped',
+  'master effects dropped',
+]
+absent = ['reverb send dropped']

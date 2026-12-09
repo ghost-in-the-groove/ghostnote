@@ -1310,8 +1310,12 @@ ExportResult exportMidi(const Song& song, const MidiOptions& options) {
         warnings.add("", "more than 15 pitched tracks share MIDI channels");
     }
     for (const core::Bus bus : {core::Bus::Reverb, core::Bus::Delay, core::Bus::Master}) {
-        // The player's own reverb answers controller 91: its settings stay here.
-        if (std::ranges::any_of(song.effects(core::ChainPlace::ofBus(bus)), core::changesSound)) {
+        // MIDI holds how much goes to the reverb, not what the reverb is: the
+        // one at its defaults that an import adds for the sends says nothing.
+        const std::vector<core::Effect>& chain = song.effects(core::ChainPlace::ofBus(bus));
+        const bool importedReverb = bus == core::Bus::Reverb && chain.size() == 1 &&
+                                    chain.front() == core::Effect::of(core::EffectKind::Reverb);
+        if (!importedReverb && std::ranges::any_of(chain, core::changesSound)) {
             warnings.add("", std::format("{} effects dropped", core::nameOf(bus)));
         }
     }

@@ -1,0 +1,309 @@
+{
+ "format": "guitarpro",
+ "out": null,
+ "warnings": [
+  "Guitar: chorus dropped",
+  "Bass: reverb changes dropped",
+  "Bass: phaser dropped",
+  "Piano: tremolo dropped",
+  "Piano: tremolo changes dropped"
+ ],
+ "song": {
+  "format": "ghostnote",
+  "formatVersion": 1,
+  "generator": "Ghostnote",
+  "info": {
+   "title": "Corpus Effects",
+   "subtitle": "Guitar Pro 4.06",
+   "artist": "Ghost in the Groove",
+   "copyright": "CC0 1.0",
+   "transcriber": "Ghostnote contributors"
+  },
+  "tempo": {
+   "bpm": 100
+  },
+  "measures": [
+   {}
+  ],
+  "buses": {
+   "reverb": [
+    {
+     "kind": "reverb"
+    }
+   ]
+  },
+  "tracks": [
+   {
+    "name": "Guitar",
+    "instrument": {
+     "name": "Acoustic Guitar (steel)",
+     "kind": "fretted",
+     "midiProgram": 25,
+     "writtenOffset": 12
+    },
+    "mix": {
+     "volume": 0.8125
+    },
+    "sends": {
+     "reverb": 0.75
+    },
+    "staves": [
+     {
+      "clef": "treble-8vb",
+      "tuning": "E2 A2 D3 G3 B3 E4",
+      "measures": [
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "A3",
+            "string": 3,
+            "fret": 2,
+            "effects": {
+             "dynamic": "f"
+            }
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "B3",
+            "string": 3,
+            "fret": 4,
+            "effects": {
+             "dynamic": "f"
+            }
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D4",
+            "string": 2,
+            "fret": 3,
+            "effects": {
+             "dynamic": "f"
+            }
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E4",
+            "string": 2,
+            "fret": 5,
+            "effects": {
+             "dynamic": "f"
+            }
+           }
+          ]
+         }
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Bass",
+    "instrument": {
+     "name": "Electric Bass (finger)",
+     "kind": "fretted",
+     "midiProgram": 33,
+     "writtenOffset": 12
+    },
+    "mix": {
+     "volume": 0.8125
+    },
+    "sends": {
+     "reverb": 1
+    },
+    "staves": [
+     {
+      "clef": "bass-8vb",
+      "tuning": "E1 A1 D2 G2",
+      "measures": [
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "B1",
+            "string": 3,
+            "fret": 2,
+            "effects": {
+             "dynamic": "f"
+            }
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C#2",
+            "string": 3,
+            "fret": 4,
+            "effects": {
+             "dynamic": "f"
+            }
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "F2",
+            "string": 2,
+            "fret": 3,
+            "effects": {
+             "dynamic": "f"
+            }
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "G2",
+            "string": 2,
+            "fret": 5,
+            "effects": {
+             "dynamic": "f"
+            }
+           }
+          ]
+         }
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Piano",
+    "instrument": {
+     "name": "Acoustic Grand Piano",
+     "kind": "keyboard"
+    },
+    "mix": {
+     "volume": 0.8125
+    },
+    "sends": {
+     "reverb": 0.75
+    },
+    "staves": [
+     {
+      "clef": "treble",
+      "measures": [
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "A3",
+            "effects": {
+             "dynamic": "f"
+            }
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "B3",
+            "effects": {
+             "dynamic": "f"
+            }
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D4",
+            "effects": {
+             "dynamic": "f"
+            }
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E4",
+            "effects": {
+             "dynamic": "f"
+            }
+           }
+          ]
+         }
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Drums",
+    "instrument": {
+     "name": "Drums",
+     "kind": "percussion"
+    },
+    "mix": {
+     "volume": 0.8125
+    },
+    "staves": [
+     {
+      "clef": "percussion",
+      "measures": [
+       [
+        [
+         {
+          "duration": "2",
+          "notes": [
+           {
+            "pitch": "C2",
+            "effects": {
+             "dynamic": "f"
+            }
+           }
+          ]
+         },
+         {
+          "duration": "2",
+          "notes": [
+           {
+            "pitch": "D2",
+            "effects": {
+             "dynamic": "f"
+            }
+           }
+          ]
+         }
+        ]
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "durationSeconds": 2.4,
+ "issues": []
+}

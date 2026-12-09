@@ -1438,11 +1438,17 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
 - [x] The chain: effects after a track's sound and before its fader and pan,
       where the drive is (ADR-0203); a reverb bus and a delay bus every track
       sends to; a master chain before the output (ADR-0340)
-  - [ ] MIDI's reverb and chorus sends (controllers 91 and 93) read as the
-        track's sends, and written; Guitar Pro's reverb and chorus, in its
-        tracks and mix tables, read the same way (ADR-0277)
-  - [ ] Guitar Pro's track and master effects read where the file holds them and
-        Ghostnote has the same effect, the rest told
+  - [x] MIDI's reverb send (controller 91) read as the track's send and written;
+        the chorus (93), sends that move during the song and what MIDI cannot
+        hold told; Guitar Pro 3-5's channel reverb read the same way, its
+        chorus, phaser, tremolo and mix-table changes told (ADR-0347)
+  - [x] Guitar Pro's master effects told where Ghostnote has the same effect:
+        the 3-5 master equalizer and reverb, the 6-8 master compressor, reverb
+        and equaliser when on (ADR-0347)
+  - [ ] A reverb send that changes during the song (MIDI controller 91 and
+        Guitar Pro mix tables lose the movement), Guitar Pro's master
+        equalizer, compressor and reverb mapped once their scales can be
+        checked, and a Guitar Pro writer for them (ADR-0347)
 - [ ] The equaliser, working as Pro-Q does
   - [ ] Bands added on the curve: a faint preview of the band a click adds, its
         kind chosen by where the click falls (a cut at either end, a shelf

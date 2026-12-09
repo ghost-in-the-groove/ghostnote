@@ -6,6 +6,7 @@
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/tuning.hpp>
 #include <ghostnote/core/version.hpp>
 #include <ghostnote/io/musicxml.hpp>
@@ -488,6 +489,7 @@ struct BeatPlace {
     const Beat* beat = nullptr;
     const Beat* previous = nullptr;
     const Beat* next = nullptr;
+    const Beat* tieNext = nullptr; // the beat a tie from this one reaches (TieChains, ADR-0394)
     int voice = 1;
     int staff = 1;
     std::size_t measure = 0;
@@ -1521,6 +1523,7 @@ private:
             return measureLength;
         }
         markTuplets(voice);
+        const TieChains ties(song_, staff, v);
         std::vector<bool>* words =
             tabPass_ ? nullptr : &words_[static_cast<std::size_t>(s) * Measure::kMaxVoices + v];
         // The staff's octave lines and pedal marks go with its first voice that
@@ -1577,6 +1580,7 @@ private:
             writeBeat(xml, BeatPlace{.beat = &beat,
                                      .previous = previous,
                                      .next = next,
+                                     .tieNext = ties.beatAfter(m, i),
                                      .voice = voiceNumber,
                                      .staff = s + 1,
                                      .measure = m,
@@ -1850,9 +1854,9 @@ private:
 
         // Connections to the neighbouring beats of the voice.
         const bool tieStart =
-            place.next != nullptr &&
-            std::ranges::any_of(place.next->notes, [midi](const Note& other) {
-                return other.effects.tiedFromPrevious && other.pitch.midiNumber() == midi;
+            place.tieNext != nullptr &&
+            std::ranges::any_of(place.tieNext->notes, [&beat, n](const Note& other) {
+                return other.effects.tiedFromPrevious && tiedNoteIn(beat, other) == n;
             });
         const Note* previousNote = nullptr;
         if (place.previous != nullptr) {

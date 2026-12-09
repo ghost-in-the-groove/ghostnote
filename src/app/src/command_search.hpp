@@ -8,6 +8,7 @@
 #include <QString>
 #include <QStringList>
 #include <QVariantList>
+#include <QVariantMap>
 
 #include <span>
 #include <vector>
@@ -90,6 +91,12 @@ public:
     /// What `text` finds, best first: maps of `index` (in the commands set),
     /// `marked` (the name as rich text, what matched in bold) and `recent`.
     Q_INVOKABLE [[nodiscard]] QVariantList search(const QString& text) const;
+    /// What `text` says beyond the commands' names, read with core's limits:
+    /// a map of `kind` ("measure", "tempo" or "timeSignature") and, for a
+    /// measure, `number` (as typed, from 1); for a tempo, `bpm`, `valid`,
+    /// `minBpm` and `maxBpm`; for a time signature, `numerator`,
+    /// `denominator` and `valid`. Empty when `text` is none of them.
+    Q_INVOKABLE [[nodiscard]] QVariantMap typed(const QString& text) const;
     /// Puts a command at the top of the recent ones.
     Q_INVOKABLE void used(const QString& id);
 

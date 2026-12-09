@@ -213,3 +213,49 @@ TEST_CASE("Command search: the recent commands are kept only while remembering",
     again.setRemember(true);
     CHECK(again.recent() == QStringList{"bend.bend", "fx.palm"});
 }
+
+TEST_CASE("Command search: typed values are read with core's limits", "[app][palette]") {
+    const CommandSearch search;
+    const auto typed = [&](const char* text) {
+        return search.typed(QString::fromUtf8(text));
+    };
+
+    SECTION("a measure number") {
+        for (const char* text : {"m12", " 12 ", "b 12", "C12"}) {
+            const auto value = typed(text);
+            CHECK(value.value("kind") == "measure");
+            CHECK(value.value("number") == 12);
+        }
+        CHECK(typed("12345").isEmpty());
+    }
+    SECTION("a tempo, valid within core's range") {
+        for (const char* text : {"120 bpm", "bpm 120", "tempo 120", "q=120"}) {
+            const auto value = typed(text);
+            CHECK(value.value("kind") == "tempo");
+            CHECK(value.value("bpm") == 120);
+            CHECK(value.value("valid") == true);
+        }
+        CHECK(typed("999 bpm").value("valid") == true);
+        CHECK(typed("9 bpm").value("valid") == false);
+        CHECK(typed("10 bpm").value("valid") == true);
+        CHECK(typed("1000 bpm").isEmpty()); // four digits are not read as a tempo
+        CHECK(typed("120 bpm").value("minBpm") == 10);
+        CHECK(typed("120 bpm").value("maxBpm") == 999);
+    }
+    SECTION("a time signature, valid as core accepts it") {
+        const auto three = typed("3/4");
+        CHECK(three.value("kind") == "timeSignature");
+        CHECK(three.value("numerator") == 3);
+        CHECK(three.value("denominator") == 4);
+        CHECK(three.value("valid") == true);
+        CHECK(typed("5/64").value("valid") == true); // core accepts denominators up to 64
+        CHECK(typed("5/128").value("valid") == false);
+        CHECK(typed("33/4").value("valid") == false);
+        CHECK(typed("3/6").value("valid") == false);
+        CHECK(typed("0/4").value("valid") == false);
+    }
+    SECTION("anything else is not a value") {
+        CHECK(typed("").isEmpty());
+        CHECK(typed("palm").isEmpty());
+    }
+}

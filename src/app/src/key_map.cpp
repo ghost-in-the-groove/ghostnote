@@ -134,7 +134,73 @@ constexpr std::array<std::string_view, 28> kScoreKeys{"Ctrl+Left",
                                                       "Ctrl+7",
                                                       "Ctrl+9"};
 
+constexpr std::string_view kDefaultPreset = "ghostnote";
 constexpr auto kGroup = "keys";
+constexpr auto kPresetKey = "keyPreset";
+
+constexpr std::array<std::string_view, 4> kPresets{
+    "ghostnote",
+    "guitar-pro",
+    "musescore",
+    "dorico",
+};
+
+struct PresetOverride {
+    std::string_view command;
+    std::array<std::string_view, 2> keys{};
+};
+
+// Published non-typing shortcuts that differ from Ghostnote's defaults,
+// paired with collision-free fallbacks when a shared key moves.
+constexpr std::array<PresetOverride, 5> kGuitarProOverrides{{
+    {.command = "edit.measure", .keys = {"Ctrl+T"}},
+    {.command = "edit.text", .keys = {"Alt+T"}},
+    {.command = "view.songAndTracks", .keys = {"F3"}},
+    {.command = "view.pianoRoll", .keys = {"F7"}},
+    {.command = "sound.loop", .keys = {"F9"}},
+}};
+
+constexpr std::array<PresetOverride, 7> kMuseScoreOverrides{{
+    {.command = "edit.redo", .keys = {"Ctrl+Shift+Z"}},
+    {.command = "edit.lyrics", .keys = {"Ctrl+L"}},
+    {.command = "view.noteEffects", .keys = {"F9"}},
+    {.command = "view.songAndTracks", .keys = {"F10"}},
+    {.command = "layout.systemBreak", .keys = {"Ctrl+Shift+Return"}},
+    {.command = "layout.pageBreak", .keys = {"Ctrl+Return"}},
+    {.command = "sound.loop", .keys = {"Ctrl+Shift+L"}},
+}};
+
+constexpr std::array<PresetOverride, 7> kDoricoOverrides{{
+    {.command = "edit.redo", .keys = {"Ctrl+Shift+Z"}},
+    {.command = "edit.chord", .keys = {"Alt+Shift+Q"}},
+    {.command = "edit.text", .keys = {"Alt+Shift+X"}},
+    {.command = "edit.lyrics", .keys = {"Alt+Shift+L"}},
+    {.command = "view.songAndTracks", .keys = {"Ctrl+1"}},
+    {.command = "view.pianoRoll", .keys = {"Ctrl+8"}},
+    {.command = "sound.loop", .keys = {"Ctrl+Shift+L"}},
+}};
+
+QLatin1StringView latin1(std::string_view text) {
+    return QLatin1StringView(text.data(), static_cast<qsizetype>(text.size()));
+}
+
+bool isPreset(const QString& preset) {
+    return std::ranges::any_of(kPresets,
+                               [&preset](std::string_view id) { return preset == latin1(id); });
+}
+
+std::span<const PresetOverride> overridesFor(const QString& preset) {
+    if (preset == QLatin1StringView("guitar-pro")) {
+        return kGuitarProOverrides;
+    }
+    if (preset == QLatin1StringView("musescore")) {
+        return kMuseScoreOverrides;
+    }
+    if (preset == QLatin1StringView("dorico")) {
+        return kDoricoOverrides;
+    }
+    return {};
+}
 
 // One key, Enter as Return, Shift and Tab as Backtab (as a key event has
 // it) and the keypad as the keys it types.
@@ -245,6 +311,31 @@ QStringList KeyMap::defaultCommands() {
     return commands;
 }
 
+QStringList KeyMap::presets() {
+    QStringList ids;
+    ids.reserve(static_cast<qsizetype>(kPresets.size()));
+    for (const std::string_view id : kPresets) {
+        ids << QString::fromLatin1(id.data(), static_cast<qsizetype>(id.size()));
+    }
+    return ids;
+}
+
+QString KeyMap::presetLabel(const QString& preset) {
+    if (preset == QLatin1StringView("ghostnote")) {
+        return tr("Ghostnote");
+    }
+    if (preset == QLatin1StringView("guitar-pro")) {
+        return tr("Guitar Pro");
+    }
+    if (preset == QLatin1StringView("musescore")) {
+        return tr("MuseScore");
+    }
+    if (preset == QLatin1StringView("dorico")) {
+        return tr("Dorico");
+    }
+    return {};
+}
+
 QStringList KeyMap::defaultKeys(const QString& command) {
     const DefaultKeys* defaults = defaultsOf(command);
     if (defaults == nullptr) {
@@ -269,6 +360,32 @@ QStringList KeyMap::defaultKeys(const QString& command) {
     return keys;
 }
 
+QStringList KeyMap::defaultKeys(const QString& command, const QString& preset) {
+    if (!isPreset(preset)) {
+        return {};
+    }
+    if (preset != latin1(kDefaultPreset)) {
+        const std::span<const PresetOverride> overrides = overridesFor(preset);
+        const auto found = std::ranges::find_if(overrides, [&command](const PresetOverride& entry) {
+            return command == latin1(entry.command);
+        });
+        if (found != overrides.end()) {
+            QStringList keys;
+            for (const std::string_view key : found->keys) {
+                if (!key.empty()) {
+                    const QString normalized =
+                        normal(QString::fromLatin1(key.data(), static_cast<qsizetype>(key.size())));
+                    if (!normalized.isEmpty() && !keys.contains(normalized)) {
+                        keys << normalized;
+                    }
+                }
+            }
+            return keys;
+        }
+    }
+    return defaultKeys(command);
+}
+
 void KeyMap::setRemember(bool remember) {
     if (remember == remember_) {
         return;
@@ -276,6 +393,14 @@ void KeyMap::setRemember(bool remember) {
     remember_ = remember;
     if (remember_) {
         const std::unique_ptr<QSettings> settings = settingsAt(settingsFile_);
+        const QString savedPreset = settings->value(QLatin1StringView(kPresetKey)).toString();
+        const QString nextPreset =
+            isPreset(savedPreset)
+                ? savedPreset
+                : QString::fromLatin1(kDefaultPreset.data(),
+                                      static_cast<qsizetype>(kDefaultPreset.size()));
+        const bool presetWasChanged = (nextPreset != preset_);
+        preset_ = nextPreset;
         settings->beginGroup(QLatin1StringView(kGroup));
         chosen_.clear();
         for (const QString& command : settings->childKeys()) {
@@ -285,23 +410,52 @@ void KeyMap::setRemember(bool remember) {
                     keys << kept;
                 }
             }
-            if (keys != defaultKeys(command)) {
+            if (keys != defaultKeys(command, preset_)) {
                 chosen_.insert(command, keys);
             }
         }
         settings->endGroup();
         refresh();
+        if (presetWasChanged) {
+            emit presetChanged();
+        }
     }
     emit rememberChanged();
+}
+
+void KeyMap::setPreset(const QString& preset) {
+    if (preset == preset_ || !isPreset(preset)) {
+        return;
+    }
+    preset_ = preset;
+    store();
+    refresh();
+    emit presetChanged();
 }
 
 void KeyMap::setSettingsFile(const QString& file) {
     settingsFile_ = file;
 }
 
+bool KeyMap::takenByChosen(const QString& key) const {
+    for (auto it = chosen_.constBegin(); it != chosen_.constEnd(); ++it) {
+        if (it->contains(key)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 QStringList KeyMap::keys(const QString& command) const {
     const auto found = chosen_.constFind(command);
-    return found != chosen_.constEnd() ? *found : defaultKeys(command);
+    if (found != chosen_.constEnd()) {
+        return *found;
+    }
+    QStringList result = defaultKeys(command, preset_);
+    if (!chosen_.isEmpty()) {
+        result.removeIf([this](const QString& key) { return takenByChosen(key); });
+    }
+    return result;
 }
 
 bool KeyMap::isDefault(const QString& command) const {
@@ -342,7 +496,7 @@ QString KeyMap::owner(const QString& key) const {
         }
     }
     for (const QString& command : defaultCommands()) {
-        if (!chosen_.contains(command) && defaultKeys(command).contains(wanted)) {
+        if (!chosen_.contains(command) && defaultKeys(command, preset_).contains(wanted)) {
             return command;
         }
     }
@@ -466,7 +620,7 @@ void KeyMap::restore(const QString& command) {
     if (isDefault(command)) {
         return;
     }
-    const QStringList defaults = defaultKeys(command);
+    const QStringList defaults = defaultKeys(command, preset_);
     for (const QString& key : defaults) {
         if (const QString had = owner(key); !had.isEmpty() && had != command) {
             QStringList left = keys(had);
@@ -489,7 +643,7 @@ void KeyMap::restoreAll() {
 }
 
 void KeyMap::set(const QString& command, const QStringList& keys) {
-    if (keys == defaultKeys(command)) {
+    if (keys == defaultKeys(command, preset_)) {
         chosen_.remove(command);
     } else {
         chosen_.insert(command, keys);
@@ -501,6 +655,11 @@ void KeyMap::store() const {
         return;
     }
     const std::unique_ptr<QSettings> settings = settingsAt(settingsFile_);
+    if (preset_ == latin1(kDefaultPreset)) {
+        settings->remove(QLatin1StringView(kPresetKey));
+    } else {
+        settings->setValue(QLatin1StringView(kPresetKey), preset_);
+    }
     settings->remove(QLatin1StringView(kGroup));
     settings->beginGroup(QLatin1StringView(kGroup));
     for (auto it = chosen_.constBegin(); it != chosen_.constEnd(); ++it) {

@@ -638,10 +638,10 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
       note effects with theirs and the commands used most while typing with
       the keys the player gave them, held by tests to the keys the score keeps
       (ADR-0205)
-- [ ] Keys from other programs: Edit ▸ Keys… offers sets of default keys
+- [x] Keys from other programs: Edit ▸ Keys… offers sets of default keys
       like Guitar Pro's, MuseScore's and Dorico's for the commands Ghostnote
       shares with them, taken from their published shortcut lists; the keys
-      the player chose always win over the set's
+      the player chose always win over the set's (ADR-0379)
 
 ## The interface
 

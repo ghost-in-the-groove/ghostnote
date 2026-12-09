@@ -218,7 +218,8 @@ private:
             std::array<double, kBands> levels{};
             for (std::size_t band = 0; band < kBands; ++band) {
                 const float l = std::abs(bandsLeft[band]);
-                levels[band] = static_cast<double>(kStereo ? std::max(l, std::abs(bandsRight[band])) : l);
+                levels[band] =
+                    static_cast<double>(kStereo ? std::max(l, std::abs(bandsRight[band])) : l);
             }
             if (joined) {
                 const float l = std::abs(bandsLeft[1] + bandsLeft[2]);

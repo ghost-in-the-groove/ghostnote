@@ -147,10 +147,10 @@ allocated after it is made. A processor is a few hundred bytes.
   is left of the milestone is the app's interface for them and the roadmap's
   open sub-items.
 - Timings and memory are in `docs/performance.md` ("Multiband dynamics").
-- The split costs four filter sections a side and a band, about the work of
-  four eq bands, on top of three detectors; a crossover that glides works out
-  its coefficients each frame (a tangent is not needed per frame, a division
-  is).
+- Three bands cost about four compressors, half a percent of a core for a
+  second of stereo: mostly the three detectors, the rest the split's seven
+  filter sections a side. A crossover that glides works out its coefficients
+  each frame from a gliding tangent (a division, no `tan()`), barely more.
 - Bands are split, not filtered dynamically (Pro-MB's way): the phase turns at
   the crossovers even with nothing compressed, the price of a flat sum without
   latency. A linear-phase split would add latency the chains cannot make up

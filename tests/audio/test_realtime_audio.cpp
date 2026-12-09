@@ -554,8 +554,8 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         {.measure = 1, .parameter = MbP::kLowCrossover, .value = 400.0, .gradual = true},
         {.measure = 1, .parameter = MbP::kDepth, .value = 30.0, .gradual = true},
         {.measure = 2, .parameter = MbP::kBands, .value = 0.0}};
-    song.setEffects(ChainPlace::ofBus(Bus::Master), {master, compressor(1.0, -20.0),
-                                                     saturation(1.0, 6.0, 100.0, 1.0), multiband});
+    song.setEffects(ChainPlace::ofBus(Bus::Master),
+                    {master, compressor(1.0, -20.0), saturation(1.0, 6.0, 100.0, 1.0), multiband});
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         std::vector<Effect> chain = song.effects(ChainPlace::ofTrack(t));
         chain[1].changes = {

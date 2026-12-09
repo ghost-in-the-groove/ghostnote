@@ -382,11 +382,8 @@ static_assert(kLimiter.size() == LimP::kTruePeak + 1);
 // gentle one by default, halfway deep.
 using MbP = MultibandParameter;
 constexpr EffectParameter bandThreshold(std::string_view name) {
-    return {.name = name,
-            .unit = ParameterUnit::Decibels,
-            .min = -60.0,
-            .max = 0.0,
-            .initial = -24.0};
+    return {
+        .name = name, .unit = ParameterUnit::Decibels, .min = -60.0, .max = 0.0, .initial = -24.0};
 }
 constexpr EffectParameter bandRatio(std::string_view name) {
     return {.name = name,

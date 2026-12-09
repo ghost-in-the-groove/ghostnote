@@ -374,11 +374,11 @@ struct MultibandParameter {
     /// %, 0 to 100: how much of what each band's curve asks for is taken
     /// off, the one control for the common case.
     static constexpr std::size_t kDepth = 3;
-    static constexpr std::size_t kAttack = 4;        ///< ms, 0 to 300, every band's
-    static constexpr std::size_t kRelease = 5;       ///< ms, 5 to 5000, every band's
-    static constexpr std::size_t kLowThreshold = 6;  ///< dB, -60 to 0
-    static constexpr std::size_t kLowRatio = 7;      ///< 1 to infinity
-    static constexpr std::size_t kLowGain = 8;       ///< dB, -24 to 24, after it
+    static constexpr std::size_t kAttack = 4;       ///< ms, 0 to 300, every band's
+    static constexpr std::size_t kRelease = 5;      ///< ms, 5 to 5000, every band's
+    static constexpr std::size_t kLowThreshold = 6; ///< dB, -60 to 0
+    static constexpr std::size_t kLowRatio = 7;     ///< 1 to infinity
+    static constexpr std::size_t kLowGain = 8;      ///< dB, -24 to 24, after it
     static constexpr std::size_t kMidThreshold = 9;
     static constexpr std::size_t kMidRatio = 10;
     static constexpr std::size_t kMidGain = 11;

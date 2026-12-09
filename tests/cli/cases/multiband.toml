@@ -34,7 +34,7 @@ makes = 'cli-multiband.ghost'
 [[case]]
 name = 'multiband_of_a_song'
 run = 'effects {out}/cli-multiband.ghost'
-stdout = ['\nmaster\n  0 multiband depth 100 %, low-threshold -50 dB, high-gain -6 dB\n',
+stdout = ['^master\n  0 multiband depth 100 %, low-threshold -50 dB, high-gain -6 dB\n',
           '\n    measure 1: low-crossover 300 Hz, gradual\n    measure 1 at 1/2: bands two\n']
 
 [[case]]

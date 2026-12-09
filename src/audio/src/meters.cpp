@@ -405,9 +405,8 @@ void MeterTaps::Block::feed(MeterPoint point, std::span<const float> left,
                 const float reduction = chain.bandReduction(e, b);
                 std::atomic<float>& deepest = tap.reduction[e][b];
                 float held = deepest.load(std::memory_order_relaxed);
-                while (reduction > held &&
-                       !deepest.compare_exchange_strong(held, reduction,
-                                                        std::memory_order_relaxed)) {
+                while (reduction > held && !deepest.compare_exchange_strong(
+                                               held, reduction, std::memory_order_relaxed)) {
                 }
             }
             tap.bands[e].store(bands, std::memory_order_relaxed);

@@ -9,9 +9,9 @@
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
+#include "../common/song_edits.hpp"
 #include "../temporary_path.hpp"
 #include "shared_pages.hpp"
-#include "song_edits.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -368,7 +368,7 @@ TEST_CASE("Layout issues: the corpus stays clean through random edits",
             std::mt19937 random(kSeed);
             for (int step = 0; step < kEdits; ++step) {
                 Song next = *song;
-                const std::string what = ghostnote::notation::test::edit(next, random);
+                const std::string what = ghostnote::test::edit(next, random);
                 song = std::make_shared<const Song>(std::move(next));
                 std::vector<DisplayList> again =
                     values(cache.layout(song, staves, bravura(), options));

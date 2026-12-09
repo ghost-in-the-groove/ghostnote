@@ -6,6 +6,7 @@
 #include <ghostnote/io/musicxml.hpp>
 #include <ghostnote/io/native_format.hpp>
 
+#include "../common/portable_random.hpp"
 #include "../temporary_path.hpp"
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -364,7 +365,7 @@ core::Song randomSong(std::uint32_t seed) {
     using namespace ghostnote::core;
     std::mt19937 random(seed);
     const auto pick = [&random](int low, int high) {
-        return std::uniform_int_distribution<int>(low, high)(random);
+        return ghostnote::test::pick(random, low, high);
     };
     Song song;
     song.info().title = std::format("Random {}", seed);

@@ -185,7 +185,15 @@ Song bandWithEffects() {
         ghostnote::core::TempoChange{.tempo = ghostnote::core::Tempo(90.0)});
     s.setEffects(ChainPlace::ofBus(Bus::Reverb),
                  {utility(-4.0, 0.0), compressor(3.0, 0.0, false), reverb});
-    s.setEffects(ChainPlace::ofBus(Bus::Delay), {utility(-6.0, 200.0, true)});
+    // A ping-pong delay on the delay bus, its time in note values across the
+    // tempo change (ADR-0346).
+    Effect echo = Effect::of(EffectKind::Delay);
+    using DelP = ghostnote::core::DelayParameter;
+    echo.values[DelP::kTimeNote] = static_cast<double>(ghostnote::core::TempoSync::EighthTriplet);
+    echo.values[DelP::kFeedback] = 55.0;
+    echo.values[DelP::kMode] = static_cast<double>(ghostnote::core::DelayMode::PingPong);
+    echo.values[DelP::kWidth] = 80.0;
+    s.setEffects(ChainPlace::ofBus(Bus::Delay), {utility(-6.0, 200.0, true), echo});
     s.setEffects(ChainPlace::ofBus(Bus::Master),
                  {utility(1.5, 120.0),
                   eq({{.shape = EqShape::Notch, .frequency = 1000.0, .q = 2.0},
@@ -233,6 +241,19 @@ Song bandWithEffects() {
               .parameter = RevP::kPreDelayNote,
               .value = static_cast<double>(ghostnote::core::TempoSync::DottedEighth)},
              {.measure = 3, .parameter = RevP::kType, .value = 2.0}});
+    // The delay's feedback gradually, its note at once and then a time in ms.
+    changed(ChainPlace::ofBus(Bus::Delay), 1,
+            {{.measure = 1, .parameter = DelP::kFeedback, .value = 85.0, .gradual = true},
+             {.measure = 2,
+              .offset = Fraction(1, 4),
+              .parameter = DelP::kTimeNote,
+              .value = static_cast<double>(ghostnote::core::TempoSync::DottedEighth)},
+             {.measure = 3, .parameter = DelP::kTimeNote, .value = 0.0},
+             {.measure = 3,
+              .offset = Fraction(1, 2),
+              .parameter = DelP::kTime,
+              .value = 90.0,
+              .gradual = true}});
     changed(ChainPlace::ofBus(Bus::Master), 0,
             {{.measure = 3, .offset = Fraction(1, 8), .parameter = P::kMono, .value = 1.0}});
     // The master's compressor: a threshold falling gradually, then a limiter.

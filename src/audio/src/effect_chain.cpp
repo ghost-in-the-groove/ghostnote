@@ -248,7 +248,15 @@ private:
 
 } // namespace
 
-std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, double sampleRate) {
+double longestWhole(std::span<const TempoPoint> tempi) noexcept {
+    if (tempi.empty()) {
+        return kNoTempo;
+    }
+    return std::ranges::max(tempi, {}, &TempoPoint::perWhole).perWhole;
+}
+
+std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, double sampleRate,
+                                               std::span<const TempoPoint> tempi) {
     switch (effect.kind) {
     case core::EffectKind::Utility:
         return std::make_unique<Utility>(effect);
@@ -260,6 +268,8 @@ std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, doubl
         return makeSaturation(effect, sampleRate, false);
     case core::EffectKind::Reverb:
         return makeReverb(effect, sampleRate);
+    case core::EffectKind::Delay:
+        return makeDelay(effect, sampleRate, longestWhole(tempi));
     }
     return std::make_unique<Utility>(core::Effect::of(core::EffectKind::Utility));
 }
@@ -315,7 +325,7 @@ EffectChain::EffectChain(std::span<const core::Effect> effects, double sampleRat
     : rate_(sampleRate) {
     effects_.reserve(effects.size());
     for (const core::Effect& effect : effects) {
-        effects_.push_back(detail::makeProcessor(effect, sampleRate));
+        effects_.push_back(detail::makeProcessor(effect, sampleRate, tempi));
     }
     if (std::ranges::any_of(effects_, &detail::EffectProcessor::followsTempo)) {
         tempi_.assign(tempi.begin(), tempi.end());
@@ -420,8 +430,8 @@ void EffectChain::process(std::span<float> left, std::span<float> right) noexcep
 }
 
 void EffectChain::takeTempo(std::int64_t frame, bool snap) noexcept {
-    constexpr double kNoTempo = 2.0; // 120 quarter notes a minute
-    const double perWhole = perWholeAt(tempi_, static_cast<double>(frame) / rate_, kNoTempo);
+    const double perWhole =
+        perWholeAt(tempi_, static_cast<double>(frame) / rate_, detail::kNoTempo);
     for (const std::unique_ptr<detail::EffectProcessor>& effect : effects_) {
         if (effect->followsTempo()) {
             effect->tempo(perWhole, snap);

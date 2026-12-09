@@ -30,13 +30,16 @@ enum class EffectKind : std::uint8_t {
     Saturation,
     /// A reverb: a room, a hall or a plate, on the reverb bus (ADR-0345).
     Reverb,
+    /// A delay: echoes in ms or in note values of the tempo map, on the delay
+    /// bus (ADR-0346).
+    Delay,
 };
 template <>
 struct EnumNames<EffectKind> {
     static constexpr auto kNames =
-        std::to_array<std::string_view>({"utility", "eq", "compressor", "saturation", "reverb"});
+        std::to_array<std::string_view>({"utility", "eq", "compressor", "saturation", "reverb", "delay"});
 };
-static_assert(namesEnd(EffectKind::Reverb));
+static_assert(namesEnd(EffectKind::Delay));
 
 /// How a parameter's value reads.
 enum class ParameterUnit : std::uint8_t {
@@ -291,6 +294,29 @@ struct ReverbParameter {
     static constexpr std::size_t kMix = 15;           ///< %, 0 (dry) to 100 (all reverb)
 };
 
+/// How a delay's echoes go between the sides (ADR-0346).
+enum class DelayMode : std::uint8_t {
+    Stereo,   ///< each side echoes itself
+    PingPong, ///< both sides' sum, echoing from one side to the other
+};
+template <>
+struct EnumNames<DelayMode> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"stereo", "ping-pong"});
+};
+static_assert(namesEnd(DelayMode::PingPong));
+
+/// The delay's parameters, by their place in its list (ADR-0346).
+struct DelayParameter {
+    static constexpr std::size_t kTime = 0;     ///< ms, 1 to 2000
+    static constexpr std::size_t kTimeNote = 1; ///< a TempoSync: off, or the time
+    static constexpr std::size_t kFeedback = 2; ///< %, 0 to 95: each echo's level of the last
+    static constexpr std::size_t kMode = 3;     ///< a DelayMode
+    static constexpr std::size_t kLowCut = 4;   ///< Hz, 0 (none) to 2000, in the echoes
+    static constexpr std::size_t kHighCut = 5;  ///< Hz, 1000 to 20000 (none), in the echoes
+    static constexpr std::size_t kWidth = 6;    ///< %, 0 (mono) to 100
+    static constexpr std::size_t kMix = 7;      ///< %, 0 (dry) to 100 (all echoes)
+};
+
 /// The parameters of `kind`, in order.
 [[nodiscard]] std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept;
 
@@ -387,7 +413,8 @@ void checkEffects(std::span<const Effect> chain);
 /// Whether `effect` changes the sound: not bypassed, and not at settings that
 /// leave it as it is (a utility at 0 dB, not inverted, not mono, 100 % wide;
 /// an equaliser with no band that changes it, at 0 dB; a saturation all dry,
-/// at 0 dB) or with changes during the song (ADR-0342).
+/// at 0 dB; a reverb or a delay all dry) or with changes during the song
+/// (ADR-0342).
 [[nodiscard]] bool changesSound(const Effect& effect) noexcept;
 
 /// How much of a track goes to the song's reverb and delay buses (ADR-0340),

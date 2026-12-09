@@ -294,6 +294,42 @@ static_assert(kReverb[RevP::kModulation].name == "modulation");
 static_assert(kReverb[RevP::kMix].name == "mix");
 static_assert(kReverb.size() == RevP::kMix + 1);
 
+// The delay (ADR-0346).
+using DelP = DelayParameter;
+constexpr auto kDelay = std::to_array<EffectParameter>({
+    {.name = "time", .unit = ParameterUnit::Milliseconds, .min = 1.0, .max = 2000.0, .initial = 375.0},
+    {.name = "time-note",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<TempoSync> - 1),
+     .initial = static_cast<double>(TempoSync::DottedEighth),
+     .choices = EnumNames<TempoSync>::kNames},
+    {.name = "feedback", .unit = ParameterUnit::Percent, .min = 0.0, .max = 95.0, .initial = 35.0},
+    {.name = "mode",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<DelayMode> - 1),
+     .initial = static_cast<double>(DelayMode::Stereo),
+     .choices = EnumNames<DelayMode>::kNames},
+    {.name = "low-cut", .unit = ParameterUnit::Hertz, .min = 0.0, .max = 2000.0, .initial = 200.0},
+    {.name = "high-cut",
+     .unit = ParameterUnit::Hertz,
+     .min = 1000.0,
+     .max = 20000.0,
+     .initial = 6000.0},
+    {.name = "width", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 100.0},
+    {.name = "mix", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 100.0},
+});
+static_assert(kDelay[DelP::kTime].name == "time");
+static_assert(kDelay[DelP::kTimeNote].name == "time-note");
+static_assert(kDelay[DelP::kFeedback].name == "feedback");
+static_assert(kDelay[DelP::kMode].name == "mode");
+static_assert(kDelay[DelP::kLowCut].name == "low-cut");
+static_assert(kDelay[DelP::kHighCut].name == "high-cut");
+static_assert(kDelay[DelP::kWidth].name == "width");
+static_assert(kDelay[DelP::kMix].name == "mix");
+static_assert(kDelay.size() == DelP::kMix + 1);
+
 // The equaliser `index` of `chain`, which must be one.
 void checkEqualizer(std::span<const Effect> chain, std::size_t index);
 
@@ -376,6 +412,8 @@ std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept {
         return kSaturation;
     case EffectKind::Reverb:
         return kReverb;
+    case EffectKind::Delay:
+        return kDelay;
     }
     return {};
 }
@@ -529,6 +567,8 @@ bool changesSound(const Effect& effect) noexcept {
     case EffectKind::Reverb:
         // All dry, it is not heard.
         return effect.values[RevP::kMix] != 0.0;
+    case EffectKind::Delay:
+        return effect.values[DelP::kMix] != 0.0;
     }
     return true;
 }

@@ -41,9 +41,9 @@ class EffectProcessor;
 /// frames alone.
 ///
 /// An effect that times something in note values (a reverb's pre-delay,
-/// ADR-0345) follows the song's tempo the same way: on the same grid, the
-/// tempo at the end of each grid block; 120 quarter notes a minute when the
-/// chain was given no tempo.
+/// ADR-0345; a delay's time, ADR-0346) follows the song's tempo the same way:
+/// on the same grid, the tempo at the end of each grid block; 120 quarter
+/// notes a minute when the chain was given no tempo.
 class EffectChain {
 public:
     /// A chain with no effect: process() leaves the frames as they are.
@@ -52,7 +52,8 @@ public:
     /// changing during the song along `lanes` (Sequence::effectLanes()); a
     /// lane of a parameter none of `effects` changes, or to a value it does
     /// not allow, is left out. What they time in note values follows `tempi`
-    /// (Sequence::tempi()), kept only when one of them does. `effects` must
+    /// (Sequence::tempi()), kept only when one of them does; a delay holds
+    /// room for a whole note at its slowest tempo. `effects` must
     /// be a chain core::checkEffects() accepts. Not real-time safe.
     EffectChain(std::span<const core::Effect> effects, double sampleRate,
                 std::span<const EffectLane> lanes = {}, std::span<const TempoPoint> tempi = {});

@@ -8,6 +8,8 @@ and be listed here before it is merged.
 | Component | Version | Licence | Used for | How it is obtained |
 |---|---|---|---|---|
 | [JUCE](https://juce.com) | 9.0.6 | AGPL-3.0 (dual-licensed with a commercial licence) | Audio devices and DSP (`ghostnote_audio_juce`) | FetchContent, pinned archive + SHA-256 |
+| [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch) | 1.4.0 | MIT | Pitch-preserving recording time-stretching and fine pitch shifting (`ghostnote_audio`, ADR-0382) | FetchContent, pinned archive + SHA-256 downloaded at configure time into `build/_downloads/` |
+| [Signalsmith Linear](https://github.com/Signalsmith-Audio/linear) | 0.6.4 | MIT | Portable FFT and STFT primitives used by Signalsmith Stretch (`ghostnote_audio`, ADR-0382) | FetchContent, pinned archive + SHA-256 downloaded at configure time into `build/_downloads/` |
 | [Qt](https://www.qt.io) | 6.12.1 | LGPL-3.0 | User interface | Prebuilt kit (`scripts/install_qt.py`), linked dynamically |
 | [CLI11](https://github.com/CLIUtils/CLI11) | vcpkg baseline | BSD-3-Clause | `ghostnote-cli` argument parsing | vcpkg |
 | [Catch2](https://github.com/catchorg/Catch2) | vcpkg baseline | BSL-1.0 | Tests only (not distributed) | vcpkg |

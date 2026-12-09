@@ -1547,3 +1547,40 @@ channel, four comparisons per mix table, one pass over the tracks and, for
 Guitar Pro 6-8, a look at the master chain's four effects. Memory: a track
 gains nothing (its `TrackSends` exists since ADR-0340); a source gains three
 small fields while a MIDI file is read.
+
+### Recording time-stretching
+
+**2026-12-09, recording time-stretching (ADR-0382).** Reference machine
+(`AMD Ryzen 9 5900X`, `32 GB RAM`, Windows, MSVC 19.44, `release` preset):
+the `"recording stretcher benchmarks"` and `"recording stretcher memory
+footprint"` rows in `tests/bench/bench_audio.cpp`, three rounds of 60 samples;
+the median and lowest of the rounds' means. Each stretch run processes 1 s
+(94 blocks of 512 frames) of a stereo 240 Hz sine at 48 kHz using
+Signalsmith Stretch `1.4.0` + Signalsmith Linear `0.6.4` (`presetDefault`,
+portable built-in FFTs).
+
+| Benchmark | Median | Lowest |
+|---|---|---|
+| 1 s of stereo recording stretcher at 0.75x (48 kHz, 512-frame blocks) | 12.52 ms | 12.35 ms |
+| 1 s of stereo recording stretcher at 1.0x (48 kHz, 512-frame blocks) | 10.42 ms | 10.38 ms |
+| 1 s of stereo recording stretcher at 1.5x (48 kHz, 512-frame blocks) | 12.39 ms | 12.35 ms |
+| 1 s of stereo recording stretcher at 1.0x, +2 semitones | 11.63 ms | 11.61 ms |
+| make a stereo recording stretcher at 48 kHz (buffers allocated) | 354 µs | 316 µs |
+
+- **Real-time CPU budget.** Pitch-preserving stereo stretching at 48 kHz costs
+  about `1.0 %` to `1.25 %` of one core (`10.4–12.5 ms` per second of audio,
+  well under a `10.67 ms` 512-frame callback budget at `~110–133 µs` average
+  per 512-frame block). Enabling fine-tuning pitch transposition (`+2` semitones)
+  adds spectral peak detection and frequency-map interpolation (~`1.2 ms/s`,
+  ~`0.12 %` of a core).
+- **Making one** allocates STFT windows, FFT twiddles, and scratch planar
+  buffers once on the control thread (`354 µs` median).
+- **Memory.** One stereo `RecordingStretcher` preallocates `1,080,664 B`
+  (`1,055.3 KiB`, `~1.03 MiB`) at 48 kHz (`2880` input + `2880` output
+  latency frames; `1,052,116 B` / `1,027.5 KiB` at 44.1 kHz, `2646` + `2646`
+  latency frames), including `160 KiB` of planar scratch buffers (`16384` input
+  frames, `4096` output frames per side), with zero allocations during
+  `process()`, `seek()`, `reset()`, or `setSemitones()`. Compared with Rubber
+  Band (`GPL-2.0-or-later`, compiled external library with external FFT/resampler
+  dependencies), Signalsmith Stretch (`MIT`, header-only) keeps build and
+  licensing footprint minimal while staying within ~1.25 % of one core.

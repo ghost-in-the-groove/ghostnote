@@ -665,3 +665,47 @@ TEST_CASE("Lower panel: dynamic effect lanes sync, persist, and mark folded lane
     CHECK(docLanes.rowCount() == 5);
     CHECK(docLanes.hasHiddenWithPoints());
 }
+
+TEST_CASE("Lower panel: instrumentOptions persists through state() and ignores invalid tokens",
+          "[app][lower]") {
+    LowerLanes lanes;
+    const QString defaultState = lanes.state();
+    CHECK(lanes.instrumentOptions().isEmpty());
+
+    int optSignals = 0;
+    int changedSignals = 0;
+    QObject::connect(&lanes, &LowerLanes::instrumentOptionsChanged,
+                     [&optSignals] { ++optSignals; });
+    QObject::connect(&lanes, &LowerLanes::changed, [&changedSignals] { ++changedSignals; });
+
+    // Default / invalid options stay empty and emit nothing.
+    lanes.setInstrumentOptions(QStringLiteral("labels=none;overlay=none;bad=token"));
+    CHECK(lanes.instrumentOptions().isEmpty());
+    CHECK(lanes.state() == defaultState);
+    CHECK(optSignals == 0);
+    CHECK(changedSignals == 0);
+
+    lanes.setInstrumentOptions(
+        QStringLiteral("next=1;others=1;labels=degrees;overlay=chord;left=1"));
+    CHECK(lanes.instrumentOptions() ==
+          QStringLiteral("next=1;others=1;labels=degrees;overlay=chord;left=1"));
+    CHECK(optSignals == 1);
+    CHECK(changedSignals == 1);
+    const QString saved = lanes.state();
+    CHECK(saved == defaultState +
+                       QStringLiteral(";inst=next=1;others=1;labels=degrees;overlay=chord;left=1"));
+
+    LowerLanes restored;
+    restored.setState(saved);
+    CHECK(restored.instrumentOptions() == lanes.instrumentOptions());
+    CHECK(restored.state() == saved);
+
+    // Omitting `;inst=` in setState resets back to empty defaults and emits signals.
+    int restoredOptSignals = 0;
+    QObject::connect(&restored, &LowerLanes::instrumentOptionsChanged,
+                     [&restoredOptSignals] { ++restoredOptSignals; });
+    restored.setState(defaultState);
+    CHECK(restored.instrumentOptions().isEmpty());
+    CHECK(restoredOptSignals == 1);
+    CHECK(restored.state() == defaultState);
+}

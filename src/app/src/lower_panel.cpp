@@ -9,6 +9,7 @@
 #include <ghostnote/core/signature.hpp>
 #include <ghostnote/core/song.hpp>
 
+#include "instrument_view.hpp"
 #include "mix_lane.hpp"
 #include "score_common.hpp"
 #include <QEasingCurve>
@@ -608,6 +609,9 @@ QString LowerLanes::state() const {
     if (const int pct = roundedPercent(humanizeAmount_); pct != 35) {
         encoded += QStringLiteral(";hamount=%1").arg(pct);
     }
+    if (!instrumentOptions_.isEmpty()) {
+        encoded += QStringLiteral(";inst=%1").arg(instrumentOptions_);
+    }
     return encoded;
 }
 
@@ -622,6 +626,8 @@ void LowerLanes::setState(const QString& state) {
     double nextQuantizeSwing = kDefaultQuantizeSwing;
     int nextQuantizeGridDen = kDefaultQuantizeGridDen;
     double nextHumanizeAmount = kDefaultHumanizeAmount;
+    QStringList instTokens;
+    bool inInst = false;
     const auto segments = QStringView(state).split(QLatin1Char(';'));
     const QStringView lanesPart = segments.isEmpty() ? QStringView{} : segments.first();
     for (const QStringView part : lanesPart.split(QLatin1Char(','))) {
@@ -658,23 +664,42 @@ void LowerLanes::setState(const QString& state) {
     for (qsizetype i = 1; i < segments.size(); ++i) {
         const QStringView option = segments.at(i).trimmed();
         if (option == u"mode=played") {
+            inInst = false;
             nextPlayedMode = true;
         } else if (option == u"mode=written") {
+            inInst = false;
             nextPlayedMode = false;
         } else if (option.startsWith(u"qstrength=")) {
+            inInst = false;
             parsePercentOption(option, u"qstrength=", nextQuantizeStrength);
         } else if (option.startsWith(u"qswing=")) {
+            inInst = false;
             parsePercentOption(option, u"qswing=", nextQuantizeSwing);
         } else if (option.startsWith(u"qgrid=")) {
+            inInst = false;
             bool ok = false;
             const int den = option.sliced(6).trimmed().toInt(&ok, 10);
             if (ok && isValidQuantizeGridDen(den)) {
                 nextQuantizeGridDen = den;
             }
         } else if (option.startsWith(u"hamount=")) {
+            inInst = false;
             parsePercentOption(option, u"hamount=", nextHumanizeAmount);
+        } else if (option.startsWith(u"inst=")) {
+            inInst = true;
+            QString token = option.sliced(5).trimmed().toString();
+            token.replace(QLatin1Char(','), QLatin1Char(';'));
+            if (!token.isEmpty()) {
+                instTokens.append(std::move(token));
+            }
+        } else if (inInst && !option.isEmpty()) {
+            QString token = option.toString();
+            token.replace(QLatin1Char(','), QLatin1Char(';'));
+            instTokens.append(std::move(token));
         }
     }
+    const QString nextInstrumentOptions =
+        InstrumentViewOptions::decode(instTokens.join(QLatin1Char(';'))).encode();
     bool anyChanged = false;
     for (std::size_t index = 0; index < read.size(); ++index) {
         if (applyLane(index, read.at(index))) {
@@ -720,6 +745,11 @@ void LowerLanes::setState(const QString& state) {
         emit humanizeAmountChanged();
         anyChanged = true;
     }
+    if (nextInstrumentOptions != instrumentOptions_) {
+        instrumentOptions_ = nextInstrumentOptions;
+        emit instrumentOptionsChanged();
+        anyChanged = true;
+    }
     if (anyChanged) {
         emit changed();
     }
@@ -762,6 +792,16 @@ void LowerLanes::setHumanizeAmount(double amount) {
         emit humanizeAmountChanged();
         emit changed();
     }
+}
+
+void LowerLanes::setInstrumentOptions(const QString& options) {
+    const QString normalized = InstrumentViewOptions::decode(options).encode();
+    if (normalized == instrumentOptions_) {
+        return;
+    }
+    instrumentOptions_ = normalized;
+    emit instrumentOptionsChanged();
+    emit changed();
 }
 
 int LowerLanes::shownHeight() const {

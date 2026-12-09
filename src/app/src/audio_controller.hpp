@@ -271,6 +271,9 @@ public:
     Q_INVOKABLE void exportAudioAs(const QUrl& file, const QVariantMap& choices);
 
     Q_INVOKABLE void playTestTone(double frequencyHz = 440.0, double seconds = 1.5);
+    /// Plays a brief audition tone for `midiKey` (`0..127`) when stopped
+    /// without altering the test-tone `playing` state or timer.
+    Q_INVOKABLE void auditionMidi(int midiKey);
 
 signals:
     void documentChanged();
@@ -353,6 +356,7 @@ private:
     QTimer pollTimer_;
     QTimer transportTimer_;
     bool playing_ = false;
+    bool pendingTestTone_ = false;
     bool playingSong_ = false;
     double position_ = 0.0;
     bool countIn_ = false;

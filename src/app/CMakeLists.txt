@@ -171,6 +171,8 @@ qt_add_qml_module(ghostnote
     src/score_page.cpp
     src/dynamics_lane_item.hpp
     src/dynamics_lane_item.cpp
+    src/instrument_view_item.hpp
+    src/instrument_view_item.cpp
     src/mix_lane_item.hpp
     src/mix_lane_item.cpp
     src/notes_lane_item.hpp

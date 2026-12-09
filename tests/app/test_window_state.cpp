@@ -281,3 +281,23 @@ TEST_CASE("Window state: dimInactiveVoices defaults on and persists", "[app][win
     next.setRemember(true);
     CHECK_FALSE(next.dimInactiveVoices());
 }
+
+TEST_CASE("Window state: lowerTab accepts and persists instrument tab", "[app][window]") {
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString file = dir.filePath(QStringLiteral("settings.ini"));
+    {
+        WindowState state;
+        state.setSettingsFile(file);
+        state.setRemember(true);
+        state.setLowerTab(QStringLiteral("instrument"));
+        CHECK(state.lowerTab() == QStringLiteral("instrument"));
+        state.setLowerTab(QStringLiteral("invalid-tab"));
+        CHECK(state.lowerTab() == QStringLiteral("instrument"));
+        state.save();
+    }
+    WindowState restored;
+    restored.setSettingsFile(file);
+    restored.setRemember(true);
+    CHECK(restored.lowerTab() == QStringLiteral("instrument"));
+}

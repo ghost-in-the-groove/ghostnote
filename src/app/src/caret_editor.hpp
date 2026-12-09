@@ -117,6 +117,10 @@ public:
     /// On a drum staff, adds the lane's kit piece to the caret's beat or removes
     /// it when it is there (ADR-0035).
     Q_INVOKABLE void toggleDrum();
+    /// Toggles a note from the interactive fretboard (`string >= 1`, `fret >= 0`)
+    /// or keyboard (`midi` 0..127) at the caret's beat as a single undo step
+    /// (ADR-0378).
+    Q_INVOKABLE void toggleInstrumentNote(int string, int fret, int midi);
     /// The note effects typing toggles, numbered as core::NoteEffect
     /// (ADR-0037, ADR-0038).
     static constexpr int kEffectCount = static_cast<int>(core::kEnumCount<core::NoteEffect>);

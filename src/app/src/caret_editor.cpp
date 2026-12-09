@@ -5,6 +5,7 @@
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/measure.hpp>
+#include <ghostnote/core/midi.hpp>
 
 #include "score_common.hpp"
 #include <QChar>
@@ -380,6 +381,128 @@ void CaretEditor::moveToString(bool up) {
 void CaretEditor::toggleDrum() {
     runEntry([this](const core::Song& song) {
         return core::toggleDrum(song, where(), inputDuration());
+    });
+}
+
+void CaretEditor::toggleInstrumentNote(int string, int fret, int midi) {
+    runEntry([this, string, fret, midi](const core::Song& song) -> core::Entry {
+        core::Caret caret = core::clampCaret(song, where());
+        const core::Track& track = song.track(caret.track);
+        if (track.instrument().kind == core::InstrumentKind::Percussion) {
+            return core::Entry{.command = nullptr, .caret = caret};
+        }
+        const core::Staff& staff = track.staff(caret.staff);
+        if (staff.clef() == core::Clef::Percussion ||
+            staff.measure(caret.measure).repeat != core::MeasureRepeat::None) {
+            return core::Entry{.command = nullptr, .caret = caret};
+        }
+
+        core::Measure updatedMeasure = staff.measure(caret.measure);
+        std::vector<core::Beat>& beats = updatedMeasure.voices.at(caret.voice).beats;
+        const bool onFree = caret.beat >= beats.size();
+        const core::KeySignature& key = song.measureHeader(caret.measure).keySignature;
+
+        auto clearNextTie = [&](int targetString, int targetMidi, bool fretted) {
+            if (onFree || caret.beat + 1 >= beats.size()) {
+                return;
+            }
+            for (core::Note& nextNote : beats[caret.beat + 1].notes) {
+                if (fretted) {
+                    if (nextNote.position && nextNote.position->string == targetString) {
+                        nextNote.effects.tiedFromPrevious = false;
+                    }
+                } else if (nextNote.pitch.midiNumber() == targetMidi) {
+                    nextNote.effects.tiedFromPrevious = false;
+                }
+            }
+        };
+
+        if (staff.isFretted()) {
+            const core::Tuning* tuning = staff.tuningAt(caret.measure);
+            if (tuning == nullptr || string < 1 || string > tuning->stringCount() || fret < 0 ||
+                staff.capo() + fret > core::Tuning::kMaxFret) {
+                return core::Entry{.command = nullptr, .caret = caret};
+            }
+            caret.string = string;
+
+            if (!onFree) {
+                std::vector<core::Note>& notes = beats[caret.beat].notes;
+                const auto exact = std::ranges::find_if(notes, [&](const core::Note& existing) {
+                    return existing.position && existing.position->string == string &&
+                           existing.position->fret == fret;
+                });
+                if (exact != notes.end()) {
+                    const int removedMidi = exact->pitch.midiNumber();
+                    notes.erase(exact);
+                    clearNextTie(string, removedMidi, true);
+                    return core::Entry{.command = std::make_unique<core::ReplaceMeasure>(
+                                           caret.track, caret.staff, caret.measure,
+                                           std::move(updatedMeasure), "Delete note"),
+                                       .caret = caret};
+                }
+                const auto sameString =
+                    std::ranges::find_if(notes, [&](const core::Note& existing) {
+                        return existing.position && existing.position->string == string;
+                    });
+                if (sameString != notes.end()) {
+                    const int removedMidi = sameString->pitch.midiNumber();
+                    notes.erase(sameString);
+                    clearNextTie(string, removedMidi, true);
+                }
+            }
+
+            core::Note added = staff.frettedNoteAt(caret.measure, string, fret);
+            added.pitch = key.spell(added.pitch.midiNumber());
+            added.effects.dynamic = core::dynamicAt(song, caret);
+            if (onFree) {
+                beats.push_back(
+                    core::Beat{.duration = inputDuration(), .notes = {std::move(added)}});
+            } else {
+                std::vector<core::Note>& notes = beats[caret.beat].notes;
+                const auto lower = std::ranges::find_if(notes, [&](const core::Note& existing) {
+                    return existing.position && existing.position->string > string;
+                });
+                notes.insert(lower, std::move(added));
+            }
+            return core::Entry{
+                .command = std::make_unique<core::ReplaceMeasure>(
+                    caret.track, caret.staff, caret.measure, std::move(updatedMeasure), "Add note"),
+                .caret = caret};
+        }
+
+        if (!core::isMidi(midi)) {
+            return core::Entry{.command = nullptr, .caret = caret};
+        }
+        if (!onFree) {
+            std::vector<core::Note>& notes = beats[caret.beat].notes;
+            const auto exact = std::ranges::find_if(notes, [&](const core::Note& existing) {
+                return existing.pitch.midiNumber() == midi;
+            });
+            if (exact != notes.end()) {
+                notes.erase(exact);
+                clearNextTie(0, midi, false);
+                return core::Entry{.command = std::make_unique<core::ReplaceMeasure>(
+                                       caret.track, caret.staff, caret.measure,
+                                       std::move(updatedMeasure), "Delete note"),
+                                   .caret = caret};
+            }
+        }
+
+        core::Note added{.pitch = key.spell(midi)};
+        added.effects.dynamic = core::dynamicAt(song, caret);
+        if (onFree) {
+            beats.push_back(core::Beat{.duration = inputDuration(), .notes = {std::move(added)}});
+        } else {
+            std::vector<core::Note>& notes = beats[caret.beat].notes;
+            const auto lower = std::ranges::find_if(notes, [&](const core::Note& existing) {
+                return existing.pitch.midiNumber() < midi;
+            });
+            notes.insert(lower, std::move(added));
+        }
+        return core::Entry{
+            .command = std::make_unique<core::ReplaceMeasure>(
+                caret.track, caret.staff, caret.measure, std::move(updatedMeasure), "Add note"),
+            .caret = caret};
     });
 }
 

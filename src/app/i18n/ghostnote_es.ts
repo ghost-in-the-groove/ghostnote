@@ -988,6 +988,14 @@
         <source>Piano roll</source>
         <translation>Piano roll</translation>
     </message>
+    <message>
+        <source>Fretboard</source>
+        <translation>Diapasón</translation>
+    </message>
+    <message>
+        <source>Keyboard</source>
+        <translation>Teclado</translation>
+    </message>
     <message numerus="yes">
         <source>%n tracks</source>
         <translation>
@@ -1080,8 +1088,52 @@
         <translation>Añadir pista…</translation>
     </message>
     <message>
+        <source>Show</source>
+        <translation>Mostrar</translation>
+    </message>
+    <message>
         <source>Close</source>
         <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Next notes</source>
+        <translation>Notas siguientes</translation>
+    </message>
+    <message>
+        <source>Other tracks</source>
+        <translation>Otras pistas</translation>
+    </message>
+    <message>
+        <source>Left-handed neck</source>
+        <translation>Mástil para zurdos</translation>
+    </message>
+    <message>
+        <source>Labels</source>
+        <translation>Etiquetas</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Desactivado</translation>
+    </message>
+    <message>
+        <source>Note names</source>
+        <translation>Nombres de notas</translation>
+    </message>
+    <message>
+        <source>Scale degrees</source>
+        <translation>Grados de la escala</translation>
+    </message>
+    <message>
+        <source>Overlay</source>
+        <translation>Superposición</translation>
+    </message>
+    <message>
+        <source>Key scale</source>
+        <translation>Escala de la tonalidad</translation>
+    </message>
+    <message>
+        <source>Chord tones</source>
+        <translation>Notas del acorde</translation>
     </message>
     <message>
         <source>Effect parameters</source>
@@ -4686,6 +4738,21 @@
     <message>
         <source>Sound Effects</source>
         <translation>Efectos de sonido</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::InstrumentView</name>
+    <message>
+        <source>Open a score to view instrument</source>
+        <translation>Abre una partitura para ver el instrumento</translation>
+    </message>
+    <message>
+        <source>Not available for percussion tracks</source>
+        <translation>No disponible para pistas de percusión</translation>
+    </message>
+    <message>
+        <source>Capo %1</source>
+        <translation>Cejilla %1</translation>
     </message>
 </context>
 <context>

@@ -71,21 +71,33 @@ Effect utility(double gain) {
 TEST_CASE("mix effects: the utility's parameters are named, in order, with their defaults",
           "[core][effects]") {
     const auto parameters = effectParameters(EffectKind::Utility);
-    REQUIRE(parameters.size() == 4);
+    REQUIRE(parameters.size() == 6);
     CHECK(parameters[UtilityParameter::kGain].name == "gain");
     CHECK(parameters[UtilityParameter::kGain].unit == ParameterUnit::Decibels);
     CHECK(parameters[UtilityParameter::kPhase].unit == ParameterUnit::Switch);
     CHECK(parameters[UtilityParameter::kMono].name == "mono");
     CHECK(parameters[UtilityParameter::kWidth].initial == 100.0);
     CHECK(parameterIndex(EffectKind::Utility, "width") == UtilityParameter::kWidth);
+    CHECK(parameters[UtilityParameter::kSwap].unit == ParameterUnit::Switch);
+    // The lows kept mono below a frequency, off at 0 (ADR-0386).
+    CHECK(parameters[UtilityParameter::kMonoBelow].name == "mono-below");
+    CHECK(parameters[UtilityParameter::kMonoBelow].unit == ParameterUnit::Hertz);
+    CHECK(parameters[UtilityParameter::kMonoBelow].initial == 0.0);
+    CHECK(parameters[UtilityParameter::kMonoBelow].max == 500.0);
     CHECK_FALSE(parameterIndex(EffectKind::Utility, "drive").has_value());
 
     const Effect fresh = Effect::of(EffectKind::Utility);
-    CHECK(fresh.values == std::vector<double>{0.0, 0.0, 0.0, 100.0});
+    CHECK(fresh.values == std::vector<double>{0.0, 0.0, 0.0, 100.0, 0.0, 0.0});
     CHECK_FALSE(fresh.bypassed);
     // At its defaults a utility leaves the sound as it is; bypassed, any.
     CHECK_FALSE(changesSound(fresh));
     CHECK(changesSound(utility(-6.0)));
+    Effect swapped = Effect::of(EffectKind::Utility);
+    swapped.values[UtilityParameter::kSwap] = 1.0;
+    CHECK(changesSound(swapped));
+    Effect monoLows = Effect::of(EffectKind::Utility);
+    monoLows.values[UtilityParameter::kMonoBelow] = 120.0;
+    CHECK(changesSound(monoLows));
     Effect bypassed = utility(-6.0);
     bypassed.bypassed = true;
     CHECK_FALSE(changesSound(bypassed));
@@ -462,7 +474,7 @@ TEST_CASE("mix effects: an effect's changes are checked like its values", "[core
         return std::vector<Effect>{changed};
     };
     // A parameter the kind lacks.
-    CHECK_THROWS_AS(checkEffects(with({{.measure = 0, .parameter = 4, .value = 0.0}})),
+    CHECK_THROWS_AS(checkEffects(with({{.measure = 0, .parameter = 6, .value = 0.0}})),
                     std::invalid_argument);
     // A value out of the parameter's range.
     CHECK_THROWS_AS(checkEffects(with({gainAt(0, Fraction{}, 30.0)})), std::invalid_argument);
@@ -550,7 +562,7 @@ TEST_CASE("mix effects: a change set, replaced and taken away, each one undo ste
     // What is refused.
     const Song& song = doc.song();
     CHECK_THROWS_AS(changeEffect(song, guitar, 1, 0, 0, Fraction{}, 0.0), std::out_of_range);
-    CHECK_THROWS_AS(changeEffect(song, guitar, 0, 4, 0, Fraction{}, 0.0), std::out_of_range);
+    CHECK_THROWS_AS(changeEffect(song, guitar, 0, 6, 0, Fraction{}, 0.0), std::out_of_range);
     CHECK_THROWS_AS(changeEffect(song, guitar, 0, UtilityParameter::kGain, 2, Fraction{}, 0.0),
                     std::invalid_argument);
     CHECK_THROWS_AS(changeEffect(song, guitar, 0, UtilityParameter::kGain, 1, Fraction(1, 1), 0.0),

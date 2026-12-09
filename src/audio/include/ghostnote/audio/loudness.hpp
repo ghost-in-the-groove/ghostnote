@@ -11,10 +11,12 @@
 
 namespace ghostnote::audio {
 
-/// Measures the integrated loudness of stereo audio fed to it block by block,
-/// in LUFS: K-weighted, in blocks of 400 ms every 100 ms, those below
-/// -70 LUFS left out and then those 10 LU below the loudness of the rest.
-/// It holds one number for every 100 ms (80 KB for an hour), not the audio.
+/// Measures the loudness of stereo audio fed to it block by block, in LUFS:
+/// K-weighted, in blocks of 400 ms every 100 ms. Integrated, those below
+/// -70 LUFS left out and then those 10 LU below the loudness of the rest;
+/// momentary and short-term, over the last 400 ms and 3 s, as the meters
+/// show them (EBU Tech 3341, ADR-0386). It holds one number for every
+/// 100 ms (80 KB for an hour), not the audio.
 class LoudnessMeter {
 public:
     explicit LoudnessMeter(double sampleRate);
@@ -26,7 +28,21 @@ public:
     /// block is loud enough to count (silence, or under 400 ms).
     [[nodiscard]] double integrated() const;
 
+    /// The loudness of the last 400 ms added, as far as its 100 ms steps are
+    /// whole; -inf before the first 400 ms or for silence.
+    [[nodiscard]] double momentary() const noexcept;
+
+    /// The loudness of the last 3 s added, as far as its 100 ms steps are
+    /// whole; -inf before the first 3 s or for silence.
+    [[nodiscard]] double shortTerm() const noexcept;
+
+    /// The 100 ms steps measured so far.
+    [[nodiscard]] std::size_t steps() const noexcept { return steps_.size(); }
+
 private:
+    // The loudness of the last `count` steps, or -inf when fewer were made.
+    [[nodiscard]] double lastSteps(std::size_t count) const noexcept;
+
     struct Biquad {
         double b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0;
         double z1 = 0.0, z2 = 0.0;
@@ -62,6 +78,16 @@ public:
     /// The true peak of everything added, as a factor of full scale (1 is
     /// 0 dBTP); 0 for silence.
     [[nodiscard]] float peak() const noexcept;
+
+    /// The true peak of what was added since the last call, as far as the
+    /// points between samples were reached (all but those of the last few
+    /// frames, which the next call counts), and starts again from silence:
+    /// what a meter shows while the audio goes on (ADR-0386).
+    [[nodiscard]] float takePeak() noexcept {
+        const float peak = peak_;
+        peak_ = 0.0f;
+        return peak;
+    }
 
 private:
     static constexpr std::size_t kSpan = 12; // the samples each point reads

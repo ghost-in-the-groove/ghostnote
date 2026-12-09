@@ -77,6 +77,19 @@ Four targets with different rules:
   a render to a peak, or to a loudness with its peak kept under a ceiling;
   `TruePeakMeter` finds the true peak of BS.1770-4, Annex 2, four times
   oversampled, the limiter's interpolator (ADR-0348);
+- meters (ADR-0386, `meters.hpp`, `src/meters.cpp`, `src/meter_taps.hpp`):
+  `Player::meter()` gives a `Meter` of a `MeterPoint` (the master after its
+  chain, a bus's return, a track after its chain, before its fader), up to
+  16 at once. The audio thread copies a read point's frames into a
+  `SampleRing` of the meter's own tap, made at the tap's first meter and
+  sized for about 150 ms, and with no meter loads one mask a block; a full
+  ring drops the newest frames and the reading counts them (`dropped`). A
+  generation in each tap's request tells the audio thread where a new
+  meter's frames begin, so it never reads its predecessor's. `Meter::read()`
+  works them out with `MeterAnalysis`: momentary, short-term and integrated
+  loudness from `LoudnessMeter`, peaks and true peaks from `TruePeakMeter`,
+  the sides' correlation over 400 ms, the gain reduction of each effect of
+  the point's chain, and on request a spectrum in 31 third octaves;
 - sound banks (ADR-0043): a `SoundBank` gives each track a `TrackSound`, the
   real-time-safe interface the renderer and the player strike notes on.
   `builtinBank()` wraps the built-in `Synth`; `RenderOptions::bank` and
@@ -175,7 +188,9 @@ Four targets with different rules:
   tail, waking on the samples alone, so its output does not depend on how the
   frames are split: playback and the offline render give the same samples.
   The kinds (`src/effect_processor.hpp`, `detail::EffectProcessor`) are the
-  utility (gain, polarity, mono and width) and the equaliser (ADR-0341,
+  utility (gain, polarity, mono, width, swap and the lows kept mono below a
+  frequency by a Linkwitz-Riley crossover on the side, ADR-0386) and the
+  equaliser (ADR-0341,
   `src/equalizer.cpp`): up to 24 bands of one to four second-order sections,
   each designed to match its analog prototype up to the Nyquist frequency
   (`src/eq_design.hpp`, after Vicanek) and run as a trapezoidal
@@ -372,7 +387,7 @@ Code that runs inside the audio callback (`ToneGenerator`, `fadeGain`,
 `RecordingPlayback::setVolume()`, `RecordingPlayback::setMuted()`,
 `RecordingPlayback::setReferenceA4Hz()`,
 `PitchDetector::detect()`,
-`SampleRing::write()`, `BlockTimer::record()`, the callbacks in
+`SampleRing::write()`, `SampleRing::writeFrames()`, `BlockTimer::record()`, the callbacks in
 `system_audio.cpp` and `microphone_input.cpp`) must not allocate, lock, log, throw or do I/O.
 Exchange data with the audio thread through atomics or lock-free queues only.
 

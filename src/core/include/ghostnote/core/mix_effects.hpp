@@ -20,7 +20,8 @@ namespace ghostnote::core {
 /// What an effect does to the sound. Each kind lists its parameters
 /// (effectParameters()); new kinds go at the end.
 enum class EffectKind : std::uint8_t {
-    /// Gain, polarity, mono and stereo width: a channel strip's utility.
+    /// Gain, polarity, mono, stereo width, the sides swapped and the lows
+    /// kept mono: a channel strip's utility.
     Utility,
     /// An equaliser of up to 24 bands (ADR-0341).
     Equalizer,
@@ -99,6 +100,10 @@ struct UtilityParameter {
     static constexpr std::size_t kPhase = 1; ///< the polarity inverted
     static constexpr std::size_t kMono = 2;  ///< both sides their sum
     static constexpr std::size_t kWidth = 3; ///< %, 0 (mono) to 200; a stereo sound's
+    static constexpr std::size_t kSwap = 4;  ///< left and right swapped (ADR-0386)
+    /// Hz, 0 (off) to 500: a stereo sound's side taken away below it, so
+    /// that its lows are mono (ADR-0386).
+    static constexpr std::size_t kMonoBelow = 5;
 };
 
 /// What an equaliser's band does to the sound (ADR-0341).

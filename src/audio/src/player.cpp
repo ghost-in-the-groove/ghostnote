@@ -265,7 +265,12 @@ inline Player::RecordingSlot* clearRecordingSentinel() noexcept {
 
 Player::Player(double sampleRate, std::size_t maxBlockFrames)
     : sampleRate_(sampleRate), maxBlockFrames_(std::max<std::size_t>(maxBlockFrames, 1)),
-      bank_(builtinBank()) {}
+      bank_(builtinBank()),
+      meters_(std::make_shared<detail::MeterTaps>(sampleRate_, maxBlockFrames_)) {}
+
+std::optional<Meter> Player::meter(MeterPoint point) {
+    return detail::MeterTaps::meter(meters_, point);
+}
 
 void Player::setSoundBank(std::shared_ptr<const SoundBank> bank) {
     // The sounds kept stay: the next load keeps those the new bank makes
@@ -825,12 +830,15 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
                    return track.engine.ringing();
                });
     };
+    // What meters read (ADR-0386): nothing more than one load when none do.
+    detail::MeterTaps::Block meters = meters_->begin();
     if (current_ == nullptr || (!wasPlaying_ && !ringing(*current_))) {
         if (currentRecording_ != nullptr) {
             currentRecording_->playback->reset();
         }
         std::ranges::fill(left, 0.0f);
         std::ranges::fill(right, 0.0f);
+        meters.end(left.size());
         active = false;
         return left.size();
     }
@@ -1001,6 +1009,10 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             return;                     // mixed at silence, and staying there
         }
         track.engine.runEffects(n, songPieces);
+        if (!track.engine.metronome) {
+            meters.track(track.engine.index, track.engine.frames(0, n),
+                         track.engine.rightFrames(0, n), track.engine.chain);
+        }
         const Loaded::Heard heard = track.now;
         const detail::TrackLevel target = current_->level(track, heard, frame_);
         const bool moved = heard != track.heard || !pieced || track.engine.curve.empty();
@@ -1041,22 +1053,26 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             mixTrack(track, mixLeft, mixRight);
         }
     }
-    buses.end(mixLeft, mixRight, songPieces, true, [&](detail::Buses::Frames past) {
-        if (!current_->tracks.empty() && current_->tracks.back().engine.metronome) {
-            mixTrack(current_->tracks.back(), past.left, past.right);
-        }
-        detail::mixInto(slice(current_->countInBuffer, 0, n), detail::kMetronomeLevel,
-                        detail::kMetronomeLevel, past.left, past.right);
-        // External recording goes past the master's chain beside clicks so score
-        // effects do not color or pump it, while the output guard still bounds
-        // the combined mix (ADR-0387).
-        if (currentRecording_ != nullptr) {
-            for (std::size_t i = 0; i < n; ++i) {
-                past.left[i] += currentRecording_->left[i];
-                past.right[i] += currentRecording_->right[i];
+    buses.end(
+        mixLeft, mixRight, songPieces, true,
+        [&](detail::Buses::Frames past) {
+            if (!current_->tracks.empty() && current_->tracks.back().engine.metronome) {
+                mixTrack(current_->tracks.back(), past.left, past.right);
             }
-        }
-    });
+            detail::mixInto(slice(current_->countInBuffer, 0, n), detail::kMetronomeLevel,
+                            detail::kMetronomeLevel, past.left, past.right);
+            // External recording goes past the master's chain beside clicks so score
+            // effects do not color or pump it, while the output guard still bounds
+            // the combined mix (ADR-0387).
+            if (currentRecording_ != nullptr) {
+                for (std::size_t i = 0; i < n; ++i) {
+                    past.left[i] += currentRecording_->left[i];
+                    past.right[i] += currentRecording_->right[i];
+                }
+            }
+        },
+        meters.active() ? &meters : nullptr);
+    meters.end(n);
     std::ranges::copy(mixLeft, left.begin());
     std::ranges::copy(mixRight, right.begin());
 

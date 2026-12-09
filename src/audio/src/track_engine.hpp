@@ -11,6 +11,7 @@
 #include <ghostnote/audio/sound_bank.hpp>
 #include <ghostnote/core/song.hpp>
 
+#include "meter_taps.hpp"
 #include "playback.hpp"
 
 #include <algorithm>
@@ -272,11 +273,13 @@ public:
     /// (the metronome's clicks, and any other sound the master must not
     /// colour, such as a recording); and, with `withMaster`, the soft limiter
     /// (master()), or after a limiter a guard at full scale (clip()), over
-    /// all of it.
+    /// all of it. Each bus's return and the mix after the master's chain,
+    /// before what goes past it, go to `meters` when meters read them
+    /// (ADR-0386).
     template <typename MixPast>
     void end(std::span<float> left, std::span<float> right, std::span<const SongPiece> pieces,
-             bool withMaster, MixPast&& mixPast) noexcept {
-        finish(left, right, pieces, withMaster);
+             bool withMaster, MixPast&& mixPast, MeterTaps::Block* meters = nullptr) noexcept {
+        finish(left, right, pieces, withMaster, meters);
         const bool delayed = withMaster && delaysClicks();
         mixPast(delayed ? clickFrames(left.size()) : Frames{left, right});
         if (delayed) {
@@ -326,9 +329,9 @@ private:
 
     // Runs each bus's chain over what was sent to it and adds what comes
     // back, at unity; then, with `masterChain`, the master's chain over the
-    // whole.
+    // whole; each bus's return and the master's mix to `meters`.
     void finish(std::span<float> left, std::span<float> right, std::span<const SongPiece> pieces,
-                bool masterChain) noexcept;
+                bool masterChain, MeterTaps::Block* meters) noexcept;
 
     // Whether the clicks go through clickFrames() and addDelayedClicks(),
     // delayed as the master's chain delays the mix: when it holds an effect.

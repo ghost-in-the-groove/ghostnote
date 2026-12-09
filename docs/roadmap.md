@@ -1549,7 +1549,9 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         latency, the clicks delayed as long (ADR-0348)
   - [x] Every export measures its loudness (LUFS) and true peak (dBTP); a
         loudness's gain stops at a true-peak ceiling, `--ceiling` (ADR-0348)
-  - [ ] The gain reduction and the loudness shown while playing
+  - [ ] The gain reduction and the loudness shown while playing (read while
+        playing by `Player::meter()` and `ghostnote-cli meters`, ADR-0386;
+        shown with the lower panel's meters)
 - [ ] A transient shaper for drums and picked guitars
   - [x] Attack and sustain with no threshold, from a fast and a slow follower
         of the level whose ratio in decibels sets the gain, the same at any
@@ -1561,6 +1563,15 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
 - [ ] Utility and meters, on any track and the master: gain, phase, mono, swap,
       mid/side width and the lows kept mono below a frequency; loudness (LUFS,
       ITU BS.1770), stereo correlation and the spectrum
+  - [x] The swap and the lows kept mono below a frequency by a Linkwitz-Riley
+        crossover on the side, flat when summed, moved during the song without
+        a click (ADR-0386; from `ghostnote-cli` until the chain's interface)
+  - [x] Meters of the master, the buses and any track: momentary, short-term
+        and integrated loudness, peak and true peak, correlation, a spectrum
+        in third octaves and each effect's gain reduction, from a ring the
+        audio thread fills only while a meter reads it; `Player::meter()` and
+        `ghostnote-cli meters` (ADR-0386)
+  - [ ] The meters shown in the lower panel
 - [ ] Multiband dynamics, last: up to three bands whose crossovers sum flat
       (Linkwitz-Riley with allpass compensation), and one depth control for the
       common case

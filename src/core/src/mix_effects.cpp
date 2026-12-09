@@ -31,11 +31,15 @@ constexpr auto kUtility = std::to_array<EffectParameter>({
     {.name = "phase", .unit = ParameterUnit::Switch, .min = 0.0, .max = 1.0, .initial = 0.0},
     {.name = "mono", .unit = ParameterUnit::Switch, .min = 0.0, .max = 1.0, .initial = 0.0},
     {.name = "width", .unit = ParameterUnit::Percent, .min = 0.0, .max = 200.0, .initial = 100.0},
+    {.name = "swap", .unit = ParameterUnit::Switch, .min = 0.0, .max = 1.0, .initial = 0.0},
+    {.name = "mono-below", .unit = ParameterUnit::Hertz, .min = 0.0, .max = 500.0, .initial = 0.0},
 });
 static_assert(kUtility[UtilityParameter::kGain].name == "gain");
 static_assert(kUtility[UtilityParameter::kPhase].name == "phase");
 static_assert(kUtility[UtilityParameter::kMono].name == "mono");
 static_assert(kUtility[UtilityParameter::kWidth].name == "width");
+static_assert(kUtility[UtilityParameter::kSwap].name == "swap");
+static_assert(kUtility[UtilityParameter::kMonoBelow].name == "mono-below");
 
 // The equaliser (ADR-0341): its output, then each band's parameters, named
 // "band<n>-<name>".

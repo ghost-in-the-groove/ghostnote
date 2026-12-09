@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The song's written tempo walked once (ADR-0388): where each measure's
 // seconds go, with its gradual changes (ADR-0082) and its fermatas (ADR-0085),
-// for the sequence (ADR-0017) and the recording's sync map (ADR-0381).
+// for the sequence (ADR-0017) and the recording's sync map (ADR-0381,
+// ADR-0392).
 #pragma once
 
 #include <ghostnote/core/song.hpp>
@@ -34,6 +35,24 @@ public:
     /// once, no repeat), and then where the song ends: one more than the
     /// measures. A measure takes no time less than none.
     [[nodiscard]] std::vector<double> measureStarts(const Song& song) const;
+
+    /// Plays the measures of `order` (Song::playOrder()) one after another
+    /// from 0 s: calls `visit(measure, start, end)` for each, in seconds, and
+    /// returns where the last ends. What the sequence's played measures are
+    /// made of, and the recording's sync map's at the written tempo (ADR-0392).
+    template <class Visit>
+    double forEachPlayedMeasure(const Song& song, std::span<const std::size_t> order,
+                                Visit&& visit) const {
+        double seconds = 0.0;
+        for (const std::size_t m : order) {
+            const double end =
+                seconds +
+                secondsInto(m, song.measureHeader(m).timeSignature.measureLength().toDouble());
+            visit(m, seconds, end);
+            seconds = end;
+        }
+        return seconds;
+    }
 
     struct Segment {
         double offset = 0.0;

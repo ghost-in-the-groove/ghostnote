@@ -110,7 +110,7 @@ RecordingPosition queryRealtimeAt(const RecordingSyncMap& map, double seqSeconds
 
 std::optional<double> queryRealtimeSequenceSeconds(const RecordingSyncMap& map,
                                                    double recSeconds) GHOSTNOTE_NONBLOCKING {
-    return map.sequenceSecondsFor(recSeconds);
+    return map.secondsFor(recSeconds);
 }
 
 } // namespace
@@ -207,19 +207,17 @@ TEST_CASE("RecordingSync: zero and single downbeat anchors across tempos and jum
           "[audio][recording_sync]") {
     SECTION("empty song or sequence") {
         Song empty;
-        Sequence seq(empty);
-        RecordingSyncMap map(empty, seq, {}, 432.0);
+        RecordingSyncMap map(empty, {}, 432.0);
         CHECK(map.segmentCount() == 0);
         const RecordingPosition pos = map.at(0.5);
         CHECK_FALSE(pos.active);
         CHECK_THAT(pos.pitchSemitones, WithinAbs(-0.317666536, 1e-6));
-        CHECK_FALSE(map.sequenceSecondsFor(1.0).has_value());
+        CHECK_FALSE(map.secondsFor(1.0).has_value());
     }
 
     SECTION("zero anchors and finite recording duration cutoff") {
         const Song song = simpleSong(4, 120.0);
-        const Sequence seq(song);
-        const RecordingSyncMap map(song, seq, {});
+        const RecordingSyncMap map(song, {});
         REQUIRE(map.segmentCount() == 4);
 
         const RecordingPosition pre = map.at(-0.5);
@@ -246,9 +244,8 @@ TEST_CASE("RecordingSync: zero and single downbeat anchors across tempos and jum
 
     SECTION("single anchor {0, 2.5} with pre-anchor negativity") {
         const Song song = simpleSong(4, 120.0);
-        const Sequence seq(song);
         const std::vector<RecordingSyncPoint> anchors{{.measure = 0, .recordingSeconds = 2.5}};
-        const RecordingSyncMap map(song, seq, anchors);
+        const RecordingSyncMap map(song, anchors);
 
         const RecordingPosition bar0 = map.at(0.0);
         CHECK(bar0.active);
@@ -269,11 +266,10 @@ TEST_CASE("RecordingSync: zero and single downbeat anchors across tempos and jum
 
     SECTION("single non-zero anchor {2, 5.0} and pre-anchor inactive negativity {2, 1.0}") {
         const Song song = simpleSong(4, 120.0);
-        const Sequence seq(song);
 
         const std::vector<RecordingSyncPoint> positiveStart{
             {.measure = 2, .recordingSeconds = 5.0}};
-        const RecordingSyncMap mapPos(song, seq, positiveStart);
+        const RecordingSyncMap mapPos(song, positiveStart);
         CHECK_THAT(mapPos.at(0.0).recordingSeconds, WithinAbs(1.0, kEps));
         CHECK(mapPos.at(0.0).active);
         CHECK_THAT(mapPos.at(2.0).recordingSeconds, WithinAbs(3.0, kEps));
@@ -281,7 +277,7 @@ TEST_CASE("RecordingSync: zero and single downbeat anchors across tempos and jum
         CHECK_THAT(mapPos.at(6.0).recordingSeconds, WithinAbs(7.0, kEps));
 
         const std::vector<RecordingSyncPoint> lateStart{{.measure = 2, .recordingSeconds = 1.0}};
-        const RecordingSyncMap mapLate(song, seq, lateStart);
+        const RecordingSyncMap mapLate(song, lateStart);
         const RecordingPosition m0 = mapLate.at(0.0);
         CHECK_FALSE(m0.active);
         CHECK_THAT(m0.recordingSeconds, WithinAbs(-3.0, kEps));
@@ -307,10 +303,9 @@ TEST_CASE("RecordingSync: zero and single downbeat anchors across tempos and jum
         song.measureHeader(2).tempoChanges.push_back(
             TempoChange{.offset = Fraction(0), .tempo = Tempo(120.0), .gradual = false});
 
-        const Sequence seq(song);
         // m0: 2.0 s, m1: 3/4 at 60 BPM = 3.0 s, m2: 2.0 s
         const std::vector<RecordingSyncPoint> anchors{{.measure = 1, .recordingSeconds = 10.0}};
-        const RecordingSyncMap map(song, seq, anchors);
+        const RecordingSyncMap map(song, anchors);
 
         CHECK_THAT(map.at(0.0).recordingSeconds, WithinAbs(8.0, kEps));
         CHECK_THAT(map.at(2.0).recordingSeconds, WithinAbs(10.0, kEps));
@@ -335,7 +330,7 @@ TEST_CASE("RecordingSync: zero and single downbeat anchors across tempos and jum
 
         const Sequence seq(song);
         const std::vector<RecordingSyncPoint> anchors{{.measure = 0, .recordingSeconds = 1.5}};
-        const RecordingSyncMap map(song, seq, anchors);
+        const RecordingSyncMap map(song, anchors);
 
         REQUIRE(seq.measures().size() == 4);
         for (std::size_t m = 0; m < 4; ++m) {
@@ -359,7 +354,7 @@ TEST_CASE("RecordingSync: zero and single downbeat anchors across tempos and jum
         // Play order: 0, 1, 0, 1, 2, 3, 0, 1 (8 measures, 2.0 s each)
         REQUIRE(seq.measures().size() == 8);
         const std::vector<RecordingSyncPoint> anchors{{.measure = 0, .recordingSeconds = 2.0}};
-        const RecordingSyncMap map(song, seq, anchors);
+        const RecordingSyncMap map(song, anchors);
 
         CHECK_THAT(map.at(0.0).recordingSeconds, WithinAbs(2.0, kEps));  // pass 1 m0
         CHECK_THAT(map.at(2.0).recordingSeconds, WithinAbs(4.0, kEps));  // pass 1 m1
@@ -370,7 +365,7 @@ TEST_CASE("RecordingSync: zero and single downbeat anchors across tempos and jum
         CHECK_THAT(map.at(14.5).recordingSeconds, WithinAbs(4.5, kEps)); // D.C. m1
 
         // Inverse lookup finds the first matching occurrence in play order.
-        const auto firstHit = map.sequenceSecondsFor(2.5);
+        const auto firstHit = map.secondsFor(2.5);
         REQUIRE(firstHit.has_value());
         CHECK_THAT(*firstHit, WithinAbs(0.5, kEps));
     }
@@ -381,13 +376,12 @@ TEST_CASE("RecordingSync: multi-anchor stretch rates, speed trainer, and round-t
     const Song song = simpleSong(4, 120.0); // W = [0, 2, 4, 6, 8]
 
     SECTION("multi-anchor interpolation, slower recording rate (1.05x), and extrapolation") {
-        const Sequence seq(song);
         const std::vector<RecordingSyncPoint> anchors{
             {.measure = 1, .recordingSeconds = 3.0},
             {.measure = 3, .recordingSeconds = 7.2},   // 4.2 s recording for 4.0 s score -> 1.05x
             {.measure = 99, .recordingSeconds = 50.0}, // out-of-range measure ignored
         };
-        const RecordingSyncMap map(song, seq, anchors, 432.0);
+        const RecordingSyncMap map(song, anchors, 432.0);
         REQUIRE(map.segmentCount() == 4);
 
         // Before first anchor: scale = 1.0 -> R[0] = 1.0
@@ -435,48 +429,48 @@ TEST_CASE("RecordingSync: multi-anchor stretch rates, speed trainer, and round-t
             CHECK_THAT(*roundTrip, WithinAbs(s, 1e-9));
         }
 
-        CHECK_FALSE(map.sequenceSecondsFor(-0.1).has_value());
-        CHECK_FALSE(map.sequenceSecondsFor(0.5).has_value()); // before R[0] = 1.0
-        CHECK_FALSE(map.sequenceSecondsFor(9.5).has_value()); // after R[4] = 9.2
+        CHECK_FALSE(map.secondsFor(-0.1).has_value());
+        CHECK_FALSE(map.secondsFor(0.5).has_value()); // before R[0] = 1.0
+        CHECK_FALSE(map.secondsFor(9.5).has_value()); // after R[4] = 9.2
     }
 
     SECTION("faster recording (126 BPM recording vs 120 BPM score)") {
-        const Sequence seq(song);
         const double fastRatio = 120.0 / 126.0;
         const std::vector<RecordingSyncPoint> anchors{
             {.measure = 0, .recordingSeconds = 0.0},
             {.measure = 2, .recordingSeconds = 4.0 * fastRatio},
         };
-        const RecordingSyncMap map(song, seq, anchors);
+        const RecordingSyncMap map(song, anchors);
         CHECK_THAT(map.at(1.0).recordingSeconds, WithinAbs(1.0 * fastRatio, kEps));
         CHECK_THAT(map.at(1.0).stretchRate, WithinAbs(fastRatio, kEps));
         CHECK_THAT(map.at(1.0, 0.5).stretchRate, WithinAbs(fastRatio * 0.5, kEps));
     }
 
-    SECTION("Speed Trainer 75% speed sequence aligns anchors and scales stretchRate") {
+    SECTION("Speed Trainer 75% speed: asked at the written tempo, stretched by the speed") {
         const Sequence seq75(song, SequenceOptions{.speed = 0.75});
         const std::vector<RecordingSyncPoint> anchors{
             {.measure = 0, .recordingSeconds = 0.0},
             {.measure = 2, .recordingSeconds = 4.2}, // 1.05x written tempo
         };
-        const RecordingSyncMap map(song, seq75, anchors);
+        const RecordingSyncMap map(song, anchors);
 
-        // At 75% speed, 2 measures of 2.0s take 4.0 / 0.75 = 5.333333... seconds.
+        // At 75% speed, 2 measures of 2.0s take 4.0 / 0.75 = 5.333333... seconds; the
+        // player asks at its seconds times its speed.
         const double m2Start = seq75.measures()[2].start;
         CHECK_THAT(m2Start, WithinAbs(4.0 / 0.75, kEps));
 
-        const RecordingPosition mid = map.at(m2Start * 0.5);
+        const RecordingPosition mid = map.at(m2Start * 0.5 * 0.75, 0.75);
         CHECK(mid.active);
         CHECK_THAT(mid.recordingSeconds, WithinAbs(2.1, kEps));
         CHECK_THAT(mid.stretchRate, WithinAbs(1.05 * 0.75, kEps));
 
-        const RecordingPosition atAnchor2 = map.at(m2Start);
+        const RecordingPosition atAnchor2 = map.at(m2Start * 0.75, 0.75);
         CHECK_THAT(atAnchor2.recordingSeconds, WithinAbs(4.2, kEps));
         CHECK_THAT(atAnchor2.stretchRate, WithinAbs(0.75, kEps));
 
-        const auto back = map.sequenceSecondsFor(2.1);
+        const auto back = map.secondsFor(2.1);
         REQUIRE(back.has_value());
-        CHECK_THAT(*back, WithinAbs(m2Start * 0.5, 1e-9));
+        CHECK_THAT(*back, WithinAbs(2.0, 1e-9));
     }
 
     SECTION("written tempo variation inside a multi-measure anchor span preserves ratio") {
@@ -485,18 +479,66 @@ TEST_CASE("RecordingSync: multi-anchor stretch rates, speed trainer, and round-t
             TempoChange{.offset = Fraction(0), .tempo = Tempo(60.0), .gradual = false});
         tempoSong.measureHeader(2).tempoChanges.push_back(
             TempoChange{.offset = Fraction(0), .tempo = Tempo(120.0), .gradual = false});
-        const Sequence seq(tempoSong);
 
         const std::vector<RecordingSyncPoint> anchors{
             {.measure = 0, .recordingSeconds = 0.0},
             {.measure = 2, .recordingSeconds = 12.0}, // 2x written duration (6.0s -> 12.0s)
         };
-        const RecordingSyncMap map(tempoSong, seq, anchors);
+        const RecordingSyncMap map(tempoSong, anchors);
         CHECK_THAT(map.at(0.0).stretchRate, WithinAbs(2.0, kEps));
         CHECK_THAT(map.at(2.0).recordingSeconds, WithinAbs(4.0, kEps));
         CHECK_THAT(map.at(2.0).stretchRate, WithinAbs(2.0, kEps));
         CHECK_THAT(map.at(6.0).recordingSeconds, WithinAbs(12.0, kEps));
     }
+}
+
+TEST_CASE("RecordingSync: built from the song, asked at the written tempo with the speed beside",
+          "[audio][recording_sync]") {
+    // m0: 2 s at 120 BPM, m1: 4 s at 60 BPM, m2: 2 s at 120 BPM; m0-m1 repeated, so the song
+    // plays 0, 1, 0, 1, 2 over [0, 2) [2, 6) [6, 8) [8, 12) [12, 14) at its written tempo.
+    Song song = simpleSong(3, 120.0);
+    song.measureHeader(0).repeatStart = true;
+    song.measureHeader(1).repeatTimes = 2;
+    song.measureHeader(1).tempoChanges.push_back(
+        TempoChange{.offset = Fraction(0), .tempo = Tempo(60.0), .gradual = false});
+    song.measureHeader(2).tempoChanges.push_back(
+        TempoChange{.offset = Fraction(0), .tempo = Tempo(120.0), .gradual = false});
+    // The recording takes 9 s over the 6 written seconds of m0-m1 (1.5 times slower).
+    const std::vector<RecordingSyncPoint> anchors{{.measure = 0, .recordingSeconds = 1.0},
+                                                  {.measure = 2, .recordingSeconds = 10.0}};
+    const RecordingSyncMap map(song, anchors);
+    REQUIRE(map.segmentCount() == 5);
+
+    // Whatever speed the song plays at, a player asks at its own seconds times its speed:
+    // the same place in the recording, stretched by the speed.
+    const Sequence slow(song, SequenceOptions{.speed = 0.75});
+    REQUIRE(slow.measures().size() == 5);
+    const std::array starts{0.0, 2.0, 6.0, 8.0, 12.0};
+    const std::array recordingStarts{1.0, 4.0, 1.0, 4.0, 10.0};
+    const std::array rates{1.5, 1.5, 1.5, 1.5, 1.0};
+    for (std::size_t pass = 0; pass < starts.size(); ++pass) {
+        CHECK_THAT(slow.measures()[pass].start * slow.speed(), WithinAbs(starts[pass], 1e-9));
+        const RecordingPosition full = map.at(starts[pass] + 0.5);
+        const RecordingPosition atSpeed = map.at(starts[pass] + 0.5, 0.75);
+        CHECK_THAT(full.recordingSeconds,
+                   WithinAbs(recordingStarts[pass] + (0.5 * rates[pass]), kEps));
+        CHECK_THAT(full.stretchRate, WithinAbs(rates[pass], kEps));
+        CHECK_THAT(atSpeed.recordingSeconds, WithinAbs(full.recordingSeconds, kEps));
+        CHECK_THAT(atSpeed.stretchRate, WithinAbs(rates[pass] * 0.75, kEps));
+
+        // Each played measure read whole, without a lookup at its boundary.
+        const ghostnote::audio::RecordingMeasure played = map.measure(pass);
+        CHECK_THAT(played.start, WithinAbs(recordingStarts[pass], kEps));
+        CHECK_THAT(played.stretchRate, WithinAbs(rates[pass], kEps));
+    }
+    CHECK_THAT(map.measure(1).end, WithinAbs(10.0, kEps));
+    CHECK_THAT(map.measure(4).end, WithinAbs(12.0, kEps));
+    CHECK(map.measure(99) == map.measure(4)); // past the last: the last
+
+    // The inverse finds the first pass through the recording.
+    const std::optional<double> back = map.secondsFor(7.0);
+    REQUIRE(back.has_value());
+    CHECK_THAT(*back, WithinAbs(4.0, kEps));
 }
 
 TEST_CASE("RecordingSync: findRecordingFile relocation and hash checks",

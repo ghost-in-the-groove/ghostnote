@@ -14,6 +14,7 @@
 #include <ghostnote/core/signature.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tempo.hpp>
+#include <ghostnote/core/tempo_map.hpp>
 
 #include <algorithm>
 #include <array>
@@ -44,157 +45,6 @@ constexpr double kClick = 0.05;                // seconds a metronome click is h
 constexpr double kStrumStep = 0.01;            // seconds between the strings of a strum
 constexpr int kAccentClick = 100;              // velocity of the first click of a measure
 constexpr int kClickVelocity = 80;
-
-// The tempo of every written measure, times `speed`, as segments: from an
-// offset (in whole notes, as a double) on, the speed in whole notes a second
-// holds, or moves by a slope per whole note after a gradual change (ADR-0082).
-// What a fermata holds runs its stretch times slower (ADR-0085). Exact offsets
-// are converted once, so equal positions give equal seconds.
-class TempoMap {
-public:
-    TempoMap(const core::Song& song, double speed) : speed_(speed) {
-        // Every change along the song, with its slope: towards the next
-        // change's speed when it is gradual.
-        struct Change {
-            std::size_t measure = 0;
-            double offset = 0.0; // in the measure
-            double at = 0.0;     // in the song
-            double speed = 0.0;
-            bool gradual = false;
-            double slope = 0.0;
-        };
-        std::vector<Change> changes;
-        std::vector<double> starts; // of the measures, in the song
-        starts.reserve(song.measureCount());
-        Fraction start;
-        for (std::size_t m = 0; m < song.measureCount(); ++m) {
-            starts.push_back(start.toDouble());
-            for (const core::TempoChange& change : song.measureHeader(m).tempoChanges) {
-                changes.push_back({.measure = m,
-                                   .offset = change.offset.toDouble(),
-                                   .at = (start + change.offset).toDouble(),
-                                   .speed = speedOf(change.tempo),
-                                   .gradual = change.gradual});
-            }
-            start += song.measureHeader(m).timeSignature.measureLength();
-        }
-        for (std::size_t c = 0; c < changes.size(); ++c) {
-            Change& change = changes[c];
-            if (change.gradual && c + 1 < changes.size() && changes[c + 1].at > change.at) {
-                change.slope =
-                    (changes[c + 1].speed - change.speed) / (changes[c + 1].at - change.at);
-            }
-        }
-
-        first_.reserve(song.measureCount() + 1);
-        double current = speedOf(song.startTempo()); // at `from`
-        double slope = 0.0;
-        double from = 0.0;
-        std::size_t c = 0;
-        for (std::size_t m = 0; m < song.measureCount(); ++m) {
-            first_.push_back(segments_.size());
-            segments_.push_back({.offset = 0.0,
-                                 .seconds = 0.0,
-                                 .speed = current + slope * (starts[m] - from),
-                                 .slope = slope});
-            for (; c < changes.size() && changes[c].measure == m; ++c) {
-                const Segment& before = segments_.back();
-                segments_.push_back(
-                    {.offset = changes[c].offset,
-                     .seconds =
-                         before.seconds + core::rampSeconds(before.speed, before.slope,
-                                                            changes[c].offset - before.offset),
-                     .speed = changes[c].speed,
-                     .slope = changes[c].slope});
-                current = changes[c].speed;
-                slope = changes[c].slope;
-                from = changes[c].at;
-            }
-            hold(m, song.fermataHolds(m));
-        }
-        first_.push_back(segments_.size());
-    }
-
-    // Seconds from the start of measure m to `offset` whole notes into it;
-    // past its end, its last tempo goes on. A change exactly at `offset`
-    // starts after it.
-    [[nodiscard]] double secondsInto(std::size_t m, double offset) const noexcept {
-        std::size_t s = first_[m];
-        while (s + 1 < first_[m + 1] && segments_[s + 1].offset < offset) {
-            ++s;
-        }
-        const Segment& segment = segments_[s];
-        return segment.seconds +
-               core::rampSeconds(segment.speed, segment.slope, offset - segment.offset);
-    }
-
-    struct Segment {
-        double offset = 0.0;
-        double seconds = 0.0; // from the start of the measure
-        double speed = 0.0;   // whole notes a second at `offset`
-        double slope = 0.0;   // change of speed per whole note
-        double stretch = 1.0; // of the fermatas holding it: the written speed is speed * stretch
-    };
-
-    // The tempo segments of measure m, in order.
-    [[nodiscard]] std::span<const Segment> segments(std::size_t m) const noexcept {
-        return std::span(segments_).subspan(first_[m], first_[m + 1] - first_[m]);
-    }
-
-private:
-    [[nodiscard]] double speedOf(const core::Tempo& tempo) const {
-        return tempo.wholesPerSecond() * speed_;
-    }
-
-    // Cuts the segments of measure m (the last ones) where its holds start and
-    // end; a held stretch runs slower: speed and slope divided by its stretch.
-    void hold(std::size_t m, const std::vector<core::FermataHold>& holds) {
-        if (holds.empty()) {
-            return;
-        }
-        const std::vector<Segment> written(
-            segments_.begin() + static_cast<std::ptrdiff_t>(first_[m]), segments_.end());
-        std::vector<double> cuts;
-        for (const Segment& segment : written) {
-            cuts.push_back(segment.offset);
-        }
-        for (const core::FermataHold& held : holds) {
-            cuts.push_back(held.start.toDouble());
-            cuts.push_back(held.end.toDouble());
-        }
-        std::ranges::sort(cuts);
-        cuts.erase(std::ranges::unique(cuts).begin(), cuts.end());
-        segments_.resize(first_[m]);
-        std::size_t s = 0; // the written segment in force
-        std::size_t h = 0; // the first hold not ended
-        for (const double cut : cuts) {
-            while (s + 1 < written.size() && written[s + 1].offset <= cut) {
-                ++s;
-            }
-            while (h < holds.size() && holds[h].end.toDouble() <= cut) {
-                ++h;
-            }
-            const double stretch =
-                h < holds.size() && holds[h].start.toDouble() <= cut ? holds[h].stretch : 1.0;
-            const Segment& at = written[s];
-            Segment next{.offset = cut,
-                         .seconds = 0.0,
-                         .speed = (at.speed + at.slope * (cut - at.offset)) / stretch,
-                         .slope = at.slope / stretch,
-                         .stretch = stretch};
-            if (segments_.size() > first_[m]) {
-                const Segment& before = segments_.back();
-                next.seconds = before.seconds +
-                               core::rampSeconds(before.speed, before.slope, cut - before.offset);
-            }
-            segments_.push_back(next);
-        }
-    }
-
-    double speed_ = 1.0;
-    std::vector<Segment> segments_;
-    std::vector<std::size_t> first_; // first segment of each measure
-};
 
 bool earlier(const NoteEvent& a, const NoteEvent& b) {
     if (a.time != b.time) {
@@ -413,7 +263,7 @@ void clipLine(std::vector<PitchPoint>& line, double from, double to,
 // or until the next one when that comes sooner.
 std::vector<NoteEvent> metronomeEvents(const core::Song& song,
                                        const std::vector<PlayedMeasure>& measures,
-                                       const TempoMap& tempo, std::size_t track) {
+                                       const core::TempoMap& tempo, std::size_t track) {
     struct Click {
         double time = 0.0;
         bool accent = false;
@@ -575,8 +425,8 @@ Articulation articulationOf(const core::Song& song, const core::SoundingNote& so
 // its track rings until the pedal comes up; never shorter. A pedalling goes on
 // into the next played measure only where that is the next written one: where
 // a repeat or a jump goes back, the pedal comes up and goes down again.
-void sustain(const core::Song& song, const TempoMap& tempo, std::span<const PlayedMeasure> played,
-             std::vector<PlayedNote>& notes) {
+void sustain(const core::Song& song, const core::TempoMap& tempo,
+             std::span<const PlayedMeasure> played, std::vector<PlayedNote>& notes) {
     struct Pedalling {
         double start = 0.0;
         double end = 0.0;
@@ -641,7 +491,7 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
     : speed_(std::isnan(options.speed) ? 1.0 : std::clamp(options.speed, kMinSpeed, kMaxSpeed)),
       metronome_(options.metronome), metronomeTrack_(song.trackCount()) {
     const std::size_t count = song.measureCount();
-    const TempoMap tempo(song, speed_);
+    const core::TempoMap tempo(song, speed_);
     std::vector<Fraction> lengths;
     std::vector<Fraction> written; // where each written measure starts
     lengths.reserve(count);
@@ -739,7 +589,7 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                            .count = static_cast<int>((beats.numerator() + beats.denominator() - 1) /
                                                      beats.denominator())});
         // A count-in keeps the written tempo, also where a fermata holds.
-        for (const TempoMap::Segment& segment : tempo.segments(measure.measure)) {
+        for (const core::TempoMap::Segment& segment : tempo.segments(measure.measure)) {
             tempi_.push_back({.time = measure.start + segment.seconds,
                               .perWhole = 1.0 / (segment.speed * segment.stretch)});
         }

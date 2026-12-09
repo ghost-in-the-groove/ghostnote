@@ -892,11 +892,19 @@ RoundTrip viaMusicXml(const Song& song) {
     return {.back = std::move(back->song), .warnings = std::move(exported.warnings), .failure = {}};
 }
 
+RoundTrip viaMidiChannels(const Song& song) {
+    return viaMidi(song, false);
+}
+
+RoundTrip viaMidiStringChannels(const Song& song) {
+    return viaMidi(song, true);
+}
+
 const std::vector<Writer>& kWriters() {
     static const std::vector<Writer> writers = {
         {"native", viaNative},
-        {"midi", [](const Song& song) { return viaMidi(song, false); }},
-        {"midi strings", [](const Song& song) { return viaMidi(song, true); }},
+        {"midi", viaMidiChannels},
+        {"midi strings", viaMidiStringChannels},
         {"musicxml", viaMusicXml},
     };
     return writers;

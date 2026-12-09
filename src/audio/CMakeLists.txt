@@ -19,6 +19,7 @@ add_library(ghostnote_audio STATIC
   src/pedal.cpp
   src/player.cpp
   src/program_set.cpp
+  src/recording_playback.cpp
   src/recording_stream.cpp
   src/recording_stretch.cpp
   src/recording_sync.cpp

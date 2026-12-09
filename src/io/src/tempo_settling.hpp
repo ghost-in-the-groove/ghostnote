@@ -24,6 +24,8 @@ inline void settleTempos(core::Song& song, std::span<const core::ReadTempo> read
     for (const core::PlacedTempo& placed : settled.changes) {
         song.measureHeader(placed.measure).tempoChanges.push_back(placed.change);
     }
+    // The warning names the range Tempo::inRange() holds.
+    static_assert(core::Tempo::kMinBpm == 10.0 && core::Tempo::kMaxBpm == 999.0);
     for (const std::size_t measure : settled.clamped) {
         warnings.add({}, "tempos outside 10-999 bpm clamped", measure);
     }

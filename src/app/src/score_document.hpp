@@ -321,7 +321,6 @@ public:
     [[nodiscard]] View view() const { return view_; }
     void setView(View view);
     [[nodiscard]] std::vector<std::size_t> visibleTrackIndices(const core::Song& song) const;
-    void pruneHiddenTracks();
     [[nodiscard]] bool hasTablature() const { return hasTablature_; }
     [[nodiscard]] int pageCount() const;
     /// The page size in staff spaces.
@@ -1281,6 +1280,12 @@ private:
     /// Finds the caret on the pages shown.
     void placeCaretBox();
     void edited();
+    /// After an edit, an undo or a redo: the track shown, the one shown alone
+    /// last, the hidden tracks and the notes selected in the roll follow the
+    /// tracks and measures `changes` moved, then stay inside the song
+    /// (ADR-0400). Returns whether the tracks shown changed; tells
+    /// selectionMoved() when the roll's selection did.
+    bool followMoves(const core::Changes& changes);
     /// Lays out the score again; `edit` when an edit, an undo or a redo asks.
     void requestLayout(bool edit);
     /// Takes in a layout; `preview` when it is the layout of a preview's song,
@@ -1382,6 +1387,10 @@ private:
     std::uint64_t humanizeSeed_ = 1;
     int track_ = 0;
     int lastSingleTrack_ = 0;
+    /// Whether a removal took the track shown, or the one shown alone last,
+    /// so that undoing it shows that track again (followMoves()).
+    bool trackLanded_ = false;
+    bool lastSingleLanded_ = false;
     std::vector<std::size_t> hiddenTracks_;
     View view_ = View::Both;
     bool continuous_ = false;

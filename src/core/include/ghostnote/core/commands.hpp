@@ -25,6 +25,9 @@ public:
     void apply(Song& song) override;
     void revert(Song& song) override;
     [[nodiscard]] std::string_view name() const noexcept override { return "Insert measures"; }
+    [[nodiscard]] Changes changes() const noexcept override {
+        return {.measures = IndexMove::inserted(at_, count_)};
+    }
 
 private:
     std::size_t at_;
@@ -38,6 +41,9 @@ public:
     void apply(Song& song) override;
     void revert(Song& song) override;
     [[nodiscard]] std::string_view name() const noexcept override { return "Remove measures"; }
+    [[nodiscard]] Changes changes() const noexcept override {
+        return {.measures = IndexMove::removed(at_, count_)};
+    }
     [[nodiscard]] std::size_t heldBytes() const noexcept override;
 
 private:
@@ -53,6 +59,9 @@ public:
     void apply(Song& song) override;
     void revert(Song& song) override;
     [[nodiscard]] std::string_view name() const noexcept override { return "Add track"; }
+    [[nodiscard]] Changes changes() const noexcept override {
+        return {.tracks = IndexMove::inserted(at_, 1)};
+    }
     [[nodiscard]] std::size_t heldBytes() const noexcept override;
 
 private:
@@ -67,6 +76,9 @@ public:
     void apply(Song& song) override;
     void revert(Song& song) override;
     [[nodiscard]] std::string_view name() const noexcept override { return "Remove track"; }
+    [[nodiscard]] Changes changes() const noexcept override {
+        return {.tracks = IndexMove::removed(index_, 1)};
+    }
     [[nodiscard]] std::size_t heldBytes() const noexcept override;
 
 private:
@@ -398,6 +410,9 @@ public:
     void apply(Song& song) override;
     void revert(Song& song) override;
     [[nodiscard]] std::string_view name() const noexcept override { return name_; }
+    [[nodiscard]] Changes changes() const noexcept override {
+        return {.tracks = IndexMove::unknown(), .measures = IndexMove::unknown()};
+    }
     [[nodiscard]] std::size_t heldBytes() const noexcept override;
 
 private:

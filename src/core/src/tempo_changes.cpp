@@ -50,7 +50,7 @@ SettledTempos settleTempoChanges(const Song& song, std::span<const ReadTempo> re
                     settled.dropped.push_back(it->measure);
                     continue;
                 }
-                if (bpm < Tempo::kMinBpm || bpm > Tempo::kMaxBpm) {
+                if (!Tempo::inRange(bpm)) {
                     settled.clamped.push_back(it->measure);
                 }
                 tempo = Tempo(std::clamp(bpm, Tempo::kMinBpm, Tempo::kMaxBpm), it->beatUnit);

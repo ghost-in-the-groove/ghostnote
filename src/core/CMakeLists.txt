@@ -31,7 +31,8 @@ add_library(ghostnote_core STATIC
   src/transpose.cpp
   src/tuning.cpp
   src/validation.cpp
-  src/version.cpp)
+  src/version.cpp
+  src/well_formed.cpp)
 add_library(ghostnote::core ALIAS ghostnote_core)
 
 target_include_directories(ghostnote_core PUBLIC include)

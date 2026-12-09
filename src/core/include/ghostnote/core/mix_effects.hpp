@@ -40,14 +40,17 @@ enum class EffectKind : std::uint8_t {
     /// A brickwall limiter with lookahead, sample or true peak, for the
     /// master (ADR-0348).
     Limiter,
+    /// Multiband dynamics: two or three bands split by crossovers that sum
+    /// flat, each compressed on its own, one depth for all (ADR-0389).
+    Multiband,
 };
 template <>
 struct EnumNames<EffectKind> {
     static constexpr auto kNames =
         std::to_array<std::string_view>({"utility", "eq", "compressor", "saturation", "reverb",
-                                         "delay", "transient-shaper", "limiter"});
+                                         "delay", "transient-shaper", "limiter", "multiband"});
 };
-static_assert(namesEnd(EffectKind::Limiter));
+static_assert(namesEnd(EffectKind::Multiband));
 
 /// How a parameter's value reads.
 enum class ParameterUnit : std::uint8_t {
@@ -349,6 +352,57 @@ struct LimiterParameter {
     static constexpr std::size_t kTruePeak = 4;    ///< the peaks between samples held (a switch)
 };
 
+/// How many bands multiband dynamics split the sound into (ADR-0389).
+enum class MultibandBands : std::uint8_t {
+    Two,   ///< the lows and the rest, split at the low crossover
+    Three, ///< the lows, the middle and the highs
+};
+template <>
+struct EnumNames<MultibandBands> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"two", "three"});
+};
+static_assert(namesEnd(MultibandBands::Three));
+
+/// Multiband dynamics' parameters, by their place in its list (ADR-0389).
+/// Each band has a threshold, a ratio and a gain, in the order low, mid,
+/// high; with two bands the middle band's take in everything above the low
+/// crossover, and the high band's are not heard.
+struct MultibandParameter {
+    static constexpr std::size_t kBands = 0;         ///< a MultibandBands
+    static constexpr std::size_t kLowCrossover = 1;  ///< Hz, 40 to 1000
+    static constexpr std::size_t kHighCrossover = 2; ///< Hz, 1000 to 12000
+    /// %, 0 to 100: how much of what each band's curve asks for is taken
+    /// off, the one control for the common case.
+    static constexpr std::size_t kDepth = 3;
+    static constexpr std::size_t kAttack = 4;       ///< ms, 0 to 300, every band's
+    static constexpr std::size_t kRelease = 5;      ///< ms, 5 to 5000, every band's
+    static constexpr std::size_t kLowThreshold = 6; ///< dB, -60 to 0
+    static constexpr std::size_t kLowRatio = 7;     ///< 1 to infinity
+    static constexpr std::size_t kLowGain = 8;      ///< dB, -24 to 24, after it
+    static constexpr std::size_t kMidThreshold = 9;
+    static constexpr std::size_t kMidRatio = 10;
+    static constexpr std::size_t kMidGain = 11;
+    static constexpr std::size_t kHighThreshold = 12;
+    static constexpr std::size_t kHighRatio = 13;
+    static constexpr std::size_t kHighGain = 14;
+    static constexpr std::size_t kMix = 15; ///< %, 0 (dry) to 100
+
+    /// The most bands, and how many parameters each has from kLowThreshold.
+    static constexpr std::size_t kMostBands = 3;
+    static constexpr std::size_t kPerBand = 3;
+    [[nodiscard]] static constexpr std::size_t threshold(std::size_t band) noexcept {
+        return kLowThreshold + (band * kPerBand);
+    }
+    [[nodiscard]] static constexpr std::size_t ratio(std::size_t band) noexcept {
+        return threshold(band) + 1;
+    }
+    [[nodiscard]] static constexpr std::size_t gain(std::size_t band) noexcept {
+        return threshold(band) + 2;
+    }
+};
+static_assert(MultibandParameter::threshold(2) == MultibandParameter::kHighThreshold);
+static_assert(MultibandParameter::gain(1) == MultibandParameter::kMidGain);
+
 /// The parameters of `kind`, in order.
 [[nodiscard]] std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept;
 
@@ -428,6 +482,10 @@ struct EqBand {
 /// Band `band` of an equaliser whose values, in order, are `values`.
 [[nodiscard]] EqBand eqBand(std::span<const double> values, std::size_t band) noexcept;
 
+/// How many bands multiband dynamics whose values are `values` split the
+/// sound into: 2 or 3 (ADR-0389).
+[[nodiscard]] std::size_t multibandBands(std::span<const double> values) noexcept;
+
 /// Writes `value` as band `band` into an equaliser's `values`.
 void setEqBand(std::span<double> values, std::size_t band, const EqBand& value) noexcept;
 
@@ -447,7 +505,9 @@ void checkEffects(std::span<const Effect> chain);
 /// an equaliser with no band that changes it, at 0 dB; a saturation all dry,
 /// at 0 dB; a reverb or a delay all dry; a transient shaper that moves
 /// nothing, at 0 dB, not clipping; never for a limiter, which holds
-/// whatever comes above its ceiling) or with changes during the song
+/// whatever comes above its ceiling; multiband dynamics with no depth, no
+/// ratio above 1 or all dry, its bands' gains at 0 dB) or with changes
+/// during the song
 /// (ADR-0342).
 [[nodiscard]] bool changesSound(const Effect& effect) noexcept;
 

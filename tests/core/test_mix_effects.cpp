@@ -804,6 +804,50 @@ TEST_CASE("mix effects: a transient shaper's edits are one undo step each",
                     std::invalid_argument);
 }
 
+TEST_CASE("mix effects: multiband dynamics' parameters and when they change the sound",
+          "[core][effects][multiband]") {
+    using MbP = ghostnote::core::MultibandParameter;
+    const auto parameters = effectParameters(EffectKind::Multiband);
+    REQUIRE(parameters.size() == 16);
+    CHECK(ghostnote::core::nameOf(EffectKind::Multiband) == "multiband");
+    CHECK(parameters[MbP::kBands].unit == ParameterUnit::Choice);
+    CHECK(parameters[MbP::kBands].initial == 1.0); // three
+    CHECK(parameters[MbP::kLowCrossover].unit == ParameterUnit::Hertz);
+    CHECK(parameters[MbP::kLowCrossover].max == parameters[MbP::kHighCrossover].min);
+    CHECK(parameters[MbP::kDepth].initial == 50.0);
+    CHECK(std::isinf(parameters[MbP::ratio(2)].max));
+    CHECK(parameterIndex(EffectKind::Multiband, "low-crossover") == MbP::kLowCrossover);
+    CHECK(parameterIndex(EffectKind::Multiband, "mid-threshold") == MbP::threshold(1));
+    CHECK(parameterIndex(EffectKind::Multiband, "high-gain") == MbP::gain(2));
+    CHECK(parameterIndex(EffectKind::Multiband, "mix") == MbP::kMix);
+    // Everything glides during the song but the number of bands.
+    CHECK_FALSE(parameters[MbP::kBands].glides());
+    CHECK(parameters[MbP::kHighCrossover].glides());
+    CHECK(parameters[MbP::gain(0)].glides());
+    CHECK(ghostnote::core::multibandBands(Effect::of(EffectKind::Multiband).values) == 3);
+
+    // At its defaults it compresses; with no depth it changes nothing until a
+    // band has a gain, and the high band's settings go unheard with two.
+    Effect effect = Effect::of(EffectKind::Multiband);
+    CHECK(changesSound(effect));
+    effect.values[MbP::kDepth] = 0.0;
+    CHECK_FALSE(changesSound(effect));
+    effect.values[MbP::kHighGain] = 4.0;
+    CHECK(changesSound(effect));
+    effect.values[MbP::kBands] = 0.0;
+    CHECK(ghostnote::core::multibandBands(effect.values) == 2);
+    CHECK_FALSE(changesSound(effect));
+    effect.values[MbP::kDepth] = 50.0;
+    for (std::size_t band = 0; band < MbP::kMostBands; ++band) {
+        effect.values[MbP::ratio(band)] = 1.0;
+    }
+    CHECK_FALSE(changesSound(effect));
+    effect.values[MbP::kLowGain] = -2.0;
+    CHECK(changesSound(effect));
+    effect.values[MbP::kMix] = 0.0;
+    CHECK_FALSE(changesSound(effect));
+}
+
 TEST_CASE("mix effects: the limiter's parameters", "[core][effects][limiter]") {
     using LimP = ghostnote::core::LimiterParameter;
     const auto parameters = effectParameters(EffectKind::Limiter);

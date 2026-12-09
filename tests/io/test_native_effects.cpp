@@ -484,6 +484,33 @@ TEST_CASE("native effects: a transient shaper survives a round trip, its values 
     CHECK(json.find(R"("parameter":"speed","value":200,"gradual":true)") != std::string::npos);
 }
 
+TEST_CASE("native effects: multiband dynamics survive a round trip, their bands by name",
+          "[io][native][effects][multiband]") {
+    using core::MultibandParameter;
+    core::Song song = oneTrack();
+    Effect multiband = Effect::of(EffectKind::Multiband);
+    multiband.values[MultibandParameter::kBands] = 0.0;
+    multiband.values[MultibandParameter::kLowCrossover] = 120.0;
+    multiband.values[MultibandParameter::kMidRatio] = std::numeric_limits<double>::infinity();
+    multiband.values[MultibandParameter::kHighGain] = -3.5;
+    multiband.changes = {{.measure = 0,
+                          .offset = core::Fraction(1, 4),
+                          .parameter = MultibandParameter::kHighCrossover,
+                          .value = 5000.0,
+                          .gradual = true}};
+    song.setEffects(ChainPlace::ofTrack(0), {multiband});
+
+    const std::string json = songToJson(song);
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == song);
+    CHECK(json.find(R"({"kind":"multiband","bands":"two","low-crossover":120,)") !=
+          std::string::npos);
+    CHECK(json.find(R"("high-gain":-3.5)") != std::string::npos);
+    CHECK(json.find(R"("parameter":"high-crossover","value":5000,"gradual":true)") !=
+          std::string::npos);
+}
+
 TEST_CASE("native effects: a limiter on the master survives a round trip",
           "[io][native][effects][limiter]") {
     using core::LimiterParameter;

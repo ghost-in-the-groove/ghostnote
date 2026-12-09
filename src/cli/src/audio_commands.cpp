@@ -1432,13 +1432,7 @@ int runPlay(bool json, const PlayOptions& options) {
     player.setSoundBank(*bank);
     player.load(*song, sequence);
     if (recording && recordingStream) {
-        std::optional<audio::Sequence> unscaled;
-        if (sequence.speed() != 1.0) {
-            unscaled.emplace(*song, audio::SequenceOptions{.metronome = false});
-        }
-        const audio::Sequence& syncSeq = unscaled ? *unscaled : sequence;
-        audio::RecordingSyncMap syncMap(*song, syncSeq, recording->syncPoints,
-                                        recording->referenceA4Hz);
+        audio::RecordingSyncMap syncMap(*song, recording->syncPoints, recording->referenceA4Hz);
         player.setRecording(recordingStream, std::move(syncMap), recording->volume,
                             recording->muted, recording->referenceA4Hz);
     }
@@ -1603,13 +1597,7 @@ int runTrainer(bool json, const TrainerOptions& options) {
     audio::Player player(kRate, kBlock);
     player.load(*song, *sequence);
     if (recording && recordingStream) {
-        std::optional<audio::Sequence> unscaled;
-        if (sequence->speed() != 1.0) {
-            unscaled.emplace(*song, audio::SequenceOptions{.metronome = false});
-        }
-        const audio::Sequence& syncSeq = unscaled ? *unscaled : *sequence;
-        audio::RecordingSyncMap syncMap(*song, syncSeq, recording->syncPoints,
-                                        recording->referenceA4Hz);
+        audio::RecordingSyncMap syncMap(*song, recording->syncPoints, recording->referenceA4Hz);
         player.setRecording(recordingStream, std::move(syncMap), recording->volume,
                             recording->muted, recording->referenceA4Hz);
     }

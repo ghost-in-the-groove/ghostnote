@@ -213,10 +213,10 @@ private:
 };
 
 /// The lanes stacked under the lower panel's ruler (ADR-0265), in their order:
-/// each named by an id that stays ("notes", "dynamics", "volume", "pan"),
-/// shown or hidden, as tall as the player made it. Kept with the window as one
-/// text (`state`), read back as far as it can be: a lane it does not mention,
-/// or mentions in a way it cannot read, is as it first is.
+/// each named by an id that stays ("notes", "dynamics", "volume", "pan",
+/// "recording"), shown or hidden, as tall as the player made it. Kept with the
+/// window as one text (`state`), read back as far as it can be: a lane it does
+/// not mention, or mentions in a way it cannot read, is as it first is.
 class LowerLanes : public QAbstractListModel {
     Q_OBJECT
     /// The lanes as one text: "notes 1 200,dynamics 1 64,...", id, shown (1)
@@ -252,7 +252,7 @@ public:
         LaneRole = Qt::UserRole + 1, ///< the lane's id
         NameRole,                    ///< its name, in the interface's language
         CommandSuffixRole,           ///< command id suffix ("Notes", "Dynamics", ...)
-        KindRole,                    ///< what draws the lane ("notes", "dynamics", "mix", "effect")
+        KindRole, ///< what draws the lane ("notes", "dynamics", "mix", "recording", "effect")
         ShownRole,
         SizeRole, ///< its height in pixels
         SmallestRole,
@@ -269,7 +269,7 @@ public:
     static constexpr int kSmallestNotes = 64;
     static constexpr int kSmallest = 32;
     static constexpr int kTallest = 1200;
-    static constexpr std::size_t kLaneCount = 4;
+    static constexpr std::size_t kLaneCount = 5;
     static constexpr double kDefaultQuantizeStrength = 1.0;
     static constexpr double kDefaultQuantizeSwing = 0.0;
     static constexpr int kDefaultQuantizeGridDen = 16;

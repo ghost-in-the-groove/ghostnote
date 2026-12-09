@@ -74,6 +74,13 @@ constexpr std::array<LaneSpec, LowerLanes::kLaneCount> kLanes{{
      .defaultShown = false,
      .defaultHeight = LowerLanes::kLaneHeight,
      .smallestHeight = LowerLanes::kSmallest},
+    {.id = "recording",
+     .commandSuffix = "Recording",
+     .name = QT_TRANSLATE_NOOP("ghostnote::app::LowerLanes", "Recording"),
+     .kind = "recording",
+     .defaultShown = false,
+     .defaultHeight = LowerLanes::kLaneHeight,
+     .smallestHeight = LowerLanes::kSmallest},
 }};
 
 QString toQString(std::string_view text) {
@@ -616,7 +623,7 @@ QString LowerLanes::state() const {
 }
 
 void LowerLanes::setState(const QString& state) {
-    std::array<Lane, 4> read{};
+    std::array<Lane, kLaneCount> read{};
     for (std::size_t index = 0; index < read.size(); ++index) {
         read[index] = first(index);
     }

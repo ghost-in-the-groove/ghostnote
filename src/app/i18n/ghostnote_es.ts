@@ -5064,6 +5064,10 @@
         <translation>Panorama</translation>
     </message>
     <message>
+        <source>Recording</source>
+        <translation>Grabación</translation>
+    </message>
+    <message>
         <source>FX</source>
         <translation>FX</translation>
     </message>
@@ -5282,6 +5286,18 @@
     <message>
         <source>Drum %1</source>
         <translation>Percusión %1</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::RecordingLaneView</name>
+    <message>
+        <source>No recording attached</source>
+        <translation>Sin grabación adjunta</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <comment>recording sync timestamp in seconds</comment>
+        <translation>%1 s</translation>
     </message>
 </context>
 <context>

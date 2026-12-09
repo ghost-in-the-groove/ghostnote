@@ -288,7 +288,8 @@ writes songs.
   other commands take, beside `tunings`.
   `ghostnote-cli read` prints measures in a compact notation, as steps that
   `edit` writes back, and `ghostnote-cli find` the notes, techniques,
-  sections and issues asked for, with where they are.
+  sections and issues asked for, with where they are. A trill to a lower
+  note reads back as it is printed (`tr=-2`).
   `ghostnote-cli edit --help` lists the steps by section, and
   `edit --changes` replies with what the steps changed instead of the song.
   `ghostnote-cli app-commands` says which steps do each of the app's

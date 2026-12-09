@@ -58,3 +58,7 @@ test that runs the app twice.
   quits.
 - Mixed-scale screens on Windows are placed through Qt's own conversion of
   the saved geometry; the tests run on one offscreen screen.
+
+
+Amended by ADR-0406: the window binds to the state it keeps instead of restoring
+and binding it back.

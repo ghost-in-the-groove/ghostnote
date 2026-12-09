@@ -527,118 +527,24 @@ Item {
     Accessible.role: Accessible.Pane
     Accessible.name: qsTr("Score")
 
+    // The score's keys are ScoreKeys' (ADR-0032, ADR-0050): the view lets go of
+    // a grip with Escape, and brings the caret into view after what they did.
     Keys.onPressed: event => {
         if (gripDragging && event.key === Qt.Key_Escape) {
             cancelGrip();
             event.accepted = true;
-            return;
-        }
-        const control = (event.modifiers & Qt.ControlModifier) !== 0;
-        const alt = (event.modifiers & Qt.AltModifier) !== 0;
-        const shift = (event.modifiers & Qt.ShiftModifier) !== 0;
-        if (document.pageCount === 0)
-            return;
-        // Page Down and Page Up turn the pages, as a page-turner pedal that
-        // types them does (ADR-0199).
-        if (!control && !alt && !shift
-                && (event.key === Qt.Key_PageDown || event.key === Qt.Key_PageUp)) {
-            turnPage(event.key === Qt.Key_PageDown ? 1 : -1);
+        } else if (scoreKeys.press(event.key, event.modifiers, event.text)) {
             event.accepted = true;
-            return;
         }
-        // Alt with 1 to 4 picks the voice typing goes into.
-        if (alt && !control && event.key >= Qt.Key_1 && event.key <= Qt.Key_4) {
-            document.setCaretVoice(event.key - Qt.Key_0);
-            event.accepted = true;
-            reveal();
-            return;
-        }
-        // Alt with Up or Down moves the pitch a semitone, or transposes the
-        // selected measures; with Ctrl an octave.
-        if (alt) {
-            if (event.key !== Qt.Key_Up && event.key !== Qt.Key_Down)
-                return;
-            const semitones = (event.key === Qt.Key_Up ? 1 : -1) * (control ? 12 : 1);
-            if (document.hasSelection)
-                document.transposeSelection(semitones);
-            else
-                editor.shiftPitch(semitones);
-            event.accepted = true;
-            reveal();
-            return;
-        }
-        // Measures: Shift with Left or Right selects, Escape lets go. The
-        // window's keys select every measure, copy and paste (ADR-0202).
-        let measures = true;
-        if (shift && !control && event.key === Qt.Key_Right)
-            document.extendSelection(1);
-        else if (shift && !control && event.key === Qt.Key_Left)
-            document.extendSelection(-1);
-        else if (event.key === Qt.Key_Escape && document.hasSelection)
-            document.clearSelection();
-        else
-            measures = false;
-        if (measures) {
-            event.accepted = true;
-            reveal();
-            return;
-        }
-        // A to G type note names; with Shift they join the beat's chord.
-        const letter = "CDEFGAB".indexOf(event.text.toUpperCase());
-        if (!control && event.text.length === 1 && letter >= 0) {
-            editor.typeNoteName(letter, shift);
-            event.accepted = true;
-            reveal();
-            return;
-        }
-        // Note effects: T tie, H hammer-on or pull-off, S slide, U bend,
-        // V vibrato, P palm mute, X dead note, L let ring, N harmonic,
-        // O ghost note, > accent, ' staccato, _ tenuto, " staccatissimo.
-        const effect = control ? -1 : editor.effectForKey(event.text);
-        if (effect >= 0) {
-            editor.toggleEffect(effect);
-            event.accepted = true;
-            reveal();
-            return;
-        }
-        // The popups at the caret and the measures inserted or deleted are
-        // the window's commands, with the keys the player gives them.
-        if (!control && event.key >= Qt.Key_0 && event.key <= Qt.Key_9) {
-            document.typeDigit(event.key - Qt.Key_0);
-        } else if (control && event.key >= Qt.Key_2 && event.key <= Qt.Key_9 && event.key !== Qt.Key_8) {
-            // Ctrl and a digit: that tuplet, or none when the input has it (ADR-0050).
-            document.setInputTuplet(event.key - Qt.Key_0);
-        } else if (event.key === Qt.Key_Right) {
-            document.moveCaret(control ? ScoreDocument.NextMeasure : ScoreDocument.NextBeat);
-        } else if (event.key === Qt.Key_Left) {
-            document.moveCaret(control ? ScoreDocument.PreviousMeasure : ScoreDocument.PreviousBeat);
-        } else if (event.key === Qt.Key_Up && !control) {
-            document.moveCaret(ScoreDocument.StringUp);
-        } else if (event.key === Qt.Key_Down && !control) {
-            document.moveCaret(ScoreDocument.StringDown);
-        } else if (control && !shift && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) {
-            // Ctrl with Up or Down moves the note to the string above or below.
-            editor.moveToString(event.key === Qt.Key_Up);
-        } else if (event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) {
-            if (control)
-                editor.deleteBeat();
-            else
-                editor.deleteAtCaret();
-        } else if (event.key === Qt.Key_Insert && !control) {
-            editor.insertRest();
-        } else if (!control && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
-            editor.toggleDrum();
-        } else if (!control && event.key === Qt.Key_Plus) {
-            document.longerDuration();
-        } else if (!control && event.key === Qt.Key_Minus) {
-            document.shorterDuration();
-        } else if (!control && event.key === Qt.Key_Period) {
-            document.toggleDot();
-        } else {
-            return;
-        }
-        event.accepted = true;
-        reveal();
+    }
+
+    ScoreKeys {
+        id: scoreKeys
+
+        document: root.document
+        editor: root.editor
+        onCaretMoved: root.reveal()
+        onPageTurned: step => root.turnPage(step)
     }
 
     Connections {

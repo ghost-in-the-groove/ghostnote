@@ -6,7 +6,7 @@
 #include <ghostnote/io/open.hpp>
 #include <ghostnote/io/text_tab.hpp>
 
-#include "song_invariants.hpp"
+#include "import_finish.hpp"
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>

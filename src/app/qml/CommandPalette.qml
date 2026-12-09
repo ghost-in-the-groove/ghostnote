@@ -179,11 +179,6 @@ Popup {
             playback.seek(seconds);
     }
 
-    // The English words that also find the keyed note effects, in the order
-    // of core::NoteEffect: a translated name is still found by them.
-    readonly property var effectWords: ["tie", "hammer-on pull-off H/P legato", "slide", "bend",
-        "vibrato", "palm mute P.M.", "dead note muted x", "let ring", "natural harmonic N.H.",
-        "ghost note parentheses", "accent", "staccato", "tenuto", "staccatissimo"]
     readonly property var dynamicWords: ({
             "ppp": "pianississimo", "pp": "pianissimo", "p": "piano", "mp": "mezzo-piano",
             "mf": "mezzo-forte", "f": "forte", "ff": "fortissimo", "fff": "fortississimo"
@@ -311,7 +306,7 @@ Popup {
             into.push(atCaret("effect." + effect, group, editor.effectName(effect),
                               () => editor.toggleEffect(which), {
                                   shownKeys: editor.effectKey(effect),
-                                  words: effectWords[effect] ?? "",
+                                  words: editor.effectWords(effect),
                                   strings: editor.effectNeedsStrings(effect),
                                   chosen: (editor.caretEffects & (1 << effect)) !== 0
                               }));
@@ -322,19 +317,16 @@ Popup {
                            fx("Pre-bend and release")];
         bendForms.forEach((name, index) => {
             const form = index + 1;
-            const on = editor.caretBendForm === form;
-            into.push(atCaret("bend.form." + form, group, name, () => {
-                if (on)
-                    editor.setBend(0, 0);
-                else
-                    editor.setBend(form, editor.caretBendCents > 0 ? editor.caretBendCents : 200);
-            }, { strings: true, chosen: on, words: "bend" }));
+            into.push(atCaret("bend.form." + form, group, name,
+                              () => editor.chooseBendForm(form),
+                              { strings: true, chosen: editor.caretBendForm === form,
+                                words: "bend" }));
         });
         for (const cents of [50, 100, 200, 300, 400]) {
             const form = editor.caretBendForm;
             into.push(atCaret("bend.amount." + cents, group,
                               qsTr("Bend %1").arg(editor.bendAmount(cents)),
-                              () => editor.setBend(form > 0 && form < 5 ? form : 1, cents), {
+                              () => editor.chooseBendAmount(cents), {
                                   strings: true, words: "bend amount",
                                   chosen: form > 0 && editor.caretBendCents === cents
                               }));
@@ -464,18 +456,18 @@ Popup {
 
         group = fx("Whammy bar");
         const diving = editor.caretWhammyCents < 0;
-        const depth = diving ? editor.caretWhammyCents : -200;
+        const depth = diving ? editor.caretWhammyCents : editor.whammyCents;
         for (const form of [1, 2, 3, 4]) {
             const on = diving && editor.caretWhammyForm === form;
             into.push(atCaret("whammy.form." + form, group, editor.whammyName(form, depth),
-                              () => editor.setWhammy(on ? 0 : form, on ? 0 : depth),
+                              () => editor.chooseWhammyForm(form),
                               { strings: true, chosen: on, words: "whammy bar tremolo arm dive" }));
         }
         for (const cents of [-100, -200, -300, -400, -600]) {
             const form = editor.caretWhammyForm;
             into.push(atCaret("whammy.amount." + cents, group,
                               qsTr("Whammy bar %1").arg(editor.whammyAmount(cents)),
-                              () => editor.setWhammy(form > 0 && form < 5 ? form : 1, cents), {
+                              () => editor.chooseWhammyAmount(cents), {
                                   strings: true, words: "whammy bar dive depth",
                                   chosen: form > 0 && editor.caretWhammyCents === cents
                               }));

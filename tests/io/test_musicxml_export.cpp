@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/entry.hpp>
+#include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/retune.hpp>
 #include <ghostnote/core/validation.hpp>
 #include <ghostnote/io/musicxml.hpp>
 #include <ghostnote/io/native_format.hpp>
 
+#include "../common/portable_random.hpp"
 #include "../temporary_path.hpp"
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -364,7 +366,7 @@ core::Song randomSong(std::uint32_t seed) {
     using namespace ghostnote::core;
     std::mt19937 random(seed);
     const auto pick = [&random](int low, int high) {
-        return std::uniform_int_distribution<int>(low, high)(random);
+        return ghostnote::test::pick(random, low, high);
     };
     Song song;
     song.info().title = std::format("Random {}", seed);
@@ -1956,4 +1958,29 @@ TEST_CASE("MusicXML export: per-note velocity writes dynamics only when custom a
           NoteVelocity{.mode = VelocityMode::Value, .value = 6});
     CHECK(back0[3].notes[0].effects.velocity ==
           NoteVelocity{.mode = VelocityMode::Value, .value = 80});
+}
+
+TEST_CASE("MusicXML export: a tie starts where playback joins it, by core's tie chains",
+          "[musicxml][export][tie]") {
+    using namespace core;
+    Song song;
+    song.appendMeasures(2);
+    song.addTrack(Track::fromPreset(*findInstrumentPreset("flute")));
+    Staff& staff = song.track(0).staff(0);
+    const Note c5{.pitch = Pitch::parse("C5").value()};
+    Note tied = c5;
+    tied.effects.tiedFromPrevious = true;
+    const std::string_view start = R"(<tie type="start"/>)";
+
+    // A short first measure: playback strikes C5 again in the second, so no
+    // tie starts (ADR-0394).
+    staff.measure(0).voices[0].beats = {beatOf(Duration(NoteValue::Half), {c5})};
+    staff.measure(1).voices[0].beats = {beatOf(Duration(NoteValue::Whole), {tied})};
+    REQUIRE(soundingNotes(song).size() == 2);
+    CHECK(exportMusicXml(song).data.find(start) == std::string::npos);
+
+    // Filled, the first measure lets the tie through.
+    staff.measure(0).voices[0].beats.push_back(beatOf(Duration(NoteValue::Half), {c5}));
+    REQUIRE(soundingNotes(song).size() == 2);
+    CHECK(exportMusicXml(song).data.find(start) != std::string::npos);
 }

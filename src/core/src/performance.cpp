@@ -3,6 +3,7 @@
 #include <ghostnote/core/parallel.hpp>
 #include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/core/tie_chain.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -40,8 +41,7 @@ struct Strike {
 
 // A note of the previous beat that a tie can continue.
 struct OpenNote {
-    int key = 0;
-    int string = 0; // 0 when the note has no fret position
+    const Note* note = nullptr;
     std::size_t index = 0;
 };
 
@@ -112,7 +112,10 @@ void addVoice(const Song& song, const std::vector<Fraction>& starts, std::size_t
     std::vector<OpenNote> next;
     Fraction position;
     for (std::size_t m = 0; m < staff.measureCount(); ++m) {
-        // A measure repeat sounds the music of the measure it repeats.
+        // A measure repeat sounds the music of the measure it repeats. A tie
+        // reaches back over the barline only after a voice that fills its
+        // measure (tieCrossesBarline(), ADR-0394): one that ends where this
+        // measure starts.
         const Voice& voice = staff.measure(repeatSource(song, staff, m)).voices[v];
         if (voice.isEmpty()) {
             open.clear(); // a measure rest
@@ -158,18 +161,22 @@ void addVoice(const Song& song, const std::vector<Fraction>& starts, std::size_t
             for (std::size_t n = 0; n < beat.notes.size(); ++n) {
                 const Note& note = beat.notes[n];
                 const int key = note.pitch.midiNumber();
-                const int string = note.position ? note.position->string : 0;
-                const auto joined = std::ranges::find_if(open, [&](const OpenNote& candidate) {
-                    return candidate.key == key &&
-                           (string == 0 || candidate.string == 0 || candidate.string == string);
-                });
-                if (note.effects.tiedFromPrevious && joined != open.end()) {
+                // The first note of the beat before that the tie continues
+                // (tiedNoteIn()): `open` holds that beat's notes in order.
+                const auto joined =
+                    note.effects.tiedFromPrevious
+                        ? std::ranges::find_if(open,
+                                               [&note](const OpenNote& candidate) {
+                                                   return continuesTie(*candidate.note, note);
+                                               })
+                        : open.end();
+                if (joined != open.end()) {
                     SoundingNote& tied = out[joined->index];
                     tied.length = position + length - tied.start;
-                    next.push_back({.key = key, .string = string, .index = joined->index});
+                    next.push_back({.note = &note, .index = joined->index});
                     continue;
                 }
-                next.push_back({.key = key, .string = string, .index = out.size()});
+                next.push_back({.note = &note, .index = out.size()});
                 out.push_back({.track = t,
                                .staff = s,
                                .voice = v,

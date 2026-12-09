@@ -6,6 +6,7 @@
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/core/tie_chain.hpp>
 
 #include "score_document.hpp"
 #include <QCursor>
@@ -86,7 +87,7 @@ double ticksPerPixelForBar(const audio::Sequence& seq, const core::Song& song,
            measurePixels;
 }
 
-core::NoteTiming rollNoteTimingAt(const core::Song& song, const core::RollNoteRef& ref) noexcept {
+core::NoteTiming rollNoteTimingAt(const core::Song& song, const core::RollNoteRef& ref) {
     if (ref.track >= song.trackCount() || ref.voice >= core::Measure::kMaxVoices) {
         return {};
     }
@@ -106,51 +107,11 @@ core::NoteTiming rollNoteTimingAt(const core::Song& song, const core::RollNoteRe
     if (ref.beat >= vo.beats.size() || ref.note >= vo.beats[ref.beat].notes.size()) {
         return {};
     }
-    std::size_t curM = srcM;
-    std::size_t curB = ref.beat;
-    std::size_t curN = ref.note;
-    const core::Note& startNote = vo.beats[curB].notes[curN];
-    const int midi = startNote.pitch.midiNumber();
-    const bool hasStr = startNote.position.has_value();
-    const int str = hasStr ? startNote.position->string : 0;
-    for (int guard = 0; guard < 1024; ++guard) {
-        const core::Note& cur = st.measure(curM).voices[ref.voice].beats[curB].notes[curN];
-        if (!cur.effects.tiedFromPrevious) {
-            return cur.effects.timing;
-        }
-        std::size_t pm = curM;
-        std::size_t pb = 0;
-        if (curB > 0) {
-            pb = curB - 1;
-        } else if (pm > 0) {
-            const core::Voice& prevVoice = st.measure(pm - 1).voices[ref.voice];
-            if (prevVoice.isEmpty() ||
-                prevVoice.length() != song.measureHeader(pm - 1).timeSignature.measureLength()) {
-                return {};
-            }
-            --pm;
-            pb = prevVoice.beats.size() - 1;
-        } else {
-            return {};
-        }
-        const core::Beat& prevBeat = st.measure(pm).voices[ref.voice].beats[pb];
-        std::optional<std::size_t> matched;
-        for (std::size_t ni = 0; ni < prevBeat.notes.size(); ++ni) {
-            const core::Note& cand = prevBeat.notes[ni];
-            if (cand.pitch.midiNumber() == midi &&
-                (!hasStr || !cand.position || cand.position->string == str)) {
-                matched = ni;
-                break;
-            }
-        }
-        if (!matched) {
-            return {};
-        }
-        curM = pm;
-        curB = pb;
-        curN = *matched;
-    }
-    return {};
+    // The timing of the head of its tie chain as written (ADR-0394).
+    const core::TieChains chains(song, st, ref.voice);
+    const core::Note* head =
+        chains.noteAt(chains.head({.measure = srcM, .beat = ref.beat, .note = ref.note}));
+    return head != nullptr ? head->effects.timing : core::NoteTiming{};
 }
 
 core::Fraction writtenOffsetOfBar(const core::Song& song, const NoteBar& bar) noexcept {

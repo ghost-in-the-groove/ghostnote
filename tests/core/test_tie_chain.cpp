@@ -1,0 +1,254 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Tie chains: which note a tie continues and which continues it, the one rule
+// that validation, playback and the edits read (ADR-0394).
+#include <ghostnote/core/document.hpp>
+#include <ghostnote/core/entry.hpp>
+#include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/performance.hpp>
+#include <ghostnote/core/piano_roll.hpp>
+#include <ghostnote/core/song.hpp>
+#include <ghostnote/core/tie_chain.hpp>
+#include <ghostnote/core/validation.hpp>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace ghostnote::core;
+
+namespace {
+
+const Duration kQuarter(NoteValue::Quarter);
+const Duration kHalf(NoteValue::Half);
+const Duration kWhole(NoteValue::Whole);
+
+Note note(const char* pitch, bool tied = false) {
+    Note result{.pitch = Pitch::parse(pitch).value()};
+    result.effects.tiedFromPrevious = tied;
+    return result;
+}
+
+Note tiedOn(Note from) {
+    from.effects.tiedFromPrevious = true;
+    return from;
+}
+
+// An instrument from its preset, 4/4, over `measures` empty measures.
+Song song(const char* preset, std::size_t measures) {
+    Song result;
+    result.appendMeasures(measures);
+    result.addTrack(Track::fromPreset(*findInstrumentPreset(preset)));
+    return result;
+}
+
+std::vector<Beat>& beatsOf(Song& song, std::size_t measure, std::size_t voice = 0) {
+    return song.track(0).staff(0).measure(measure).voices.at(voice).beats;
+}
+
+TieChains chainsOf(const Song& song, TieReading reading = TieReading::Written) {
+    return TieChains(song, song.track(0).staff(0), 0, reading);
+}
+
+constexpr TiePlace place(std::size_t measure, std::size_t beat, std::size_t note = 0) {
+    return TiePlace{.measure = measure, .beat = beat, .note = note};
+}
+
+bool hasOrphanTie(const Song& song) {
+    return std::ranges::any_of(validate(song), [](const Issue& issue) {
+        return issue.kind == IssueKind::TieWithoutPrevious;
+    });
+}
+
+// Playback joins exactly the chains read as they sound: every note it strikes
+// heads a chain, and sounds as long as the chain is written (no grace notes
+// here to shorten it).
+void checkPlaybackJoinsTheChains(const Song& song) {
+    for (const SoundingNote& sounding : soundingNotes(song)) {
+        const Staff& staff = song.track(sounding.track).staff(sounding.staff);
+        const TieChains chains(song, staff, sounding.voice, TieReading::Sounding);
+        const TiePlace at = place(sounding.measure, sounding.beat, sounding.note);
+        CHECK_FALSE(chains.previous(at).has_value());
+        CHECK(chains.lengthFrom(at) == sounding.length);
+    }
+}
+
+} // namespace
+
+TEST_CASE("Tie chain: a tie continues the same key, on the same string", "[core][tie-chain]") {
+    CHECK(continuesTie(note("C4"), note("C4")));
+    CHECK(continuesTie(note("B#3"), note("C4"))); // the key, not the spelling
+    CHECK_FALSE(continuesTie(note("C4"), note("D4")));
+
+    const Song guitar = song("electric-guitar", 1);
+    const Staff& staff = guitar.track(0).staff(0);
+    const Note onB = staff.frettedNote(2, 1); // C4 on the B string
+    const Note onG = staff.frettedNote(3, 5); // C4 on the G string
+    REQUIRE(onB.pitch.midiNumber() == onG.pitch.midiNumber());
+    CHECK(continuesTie(onB, onB));
+    CHECK_FALSE(continuesTie(onB, onG));
+    CHECK(continuesTie(onB, note("C4"))); // a note with no string takes either
+    CHECK(continuesTie(note("C4"), onG));
+
+    // The first note of the beat before that it continues.
+    const Beat before{.duration = kQuarter, .notes = {note("E4"), onG, onB}};
+    CHECK(tiedNoteIn(before, onB) == std::size_t{2});
+    CHECK(tiedNoteIn(before, note("C4")) == std::size_t{1});
+    CHECK_FALSE(tiedNoteIn(before, note("G4")).has_value());
+}
+
+TEST_CASE("Tie chain: a tie crosses the barline only after a voice that fills its measure",
+          "[core][tie-chain]") {
+    Song held = song("flute", 3);
+    beatsOf(held, 1) = {Beat{.duration = kWhole, .notes = {note("C5", true)}}};
+
+    SECTION("a full measure before: the tie continues its last note") {
+        beatsOf(held, 0) = {Beat{.duration = kWhole, .notes = {note("C5")}}};
+        CHECK(chainsOf(held).previous(place(1, 0)) == place(0, 0));
+        CHECK(chainsOf(held).next(place(0, 0)) == place(1, 0));
+        CHECK(chainsOf(held).beatBefore(1, 0) == &beatsOf(held, 0).back());
+        CHECK_FALSE(hasOrphanTie(held));
+    }
+    SECTION("a short measure before: the note is struck again") {
+        beatsOf(held, 0) = {Beat{.duration = kHalf, .notes = {note("C5")}}};
+        CHECK_FALSE(chainsOf(held).previous(place(1, 0)).has_value());
+        CHECK_FALSE(chainsOf(held).next(place(0, 0)).has_value());
+        CHECK(chainsOf(held).beatBefore(1, 0) == nullptr);
+        CHECK(hasOrphanTie(held));
+    }
+    SECTION("an overfull measure before") {
+        beatsOf(held, 0) = {Beat{.duration = kWhole, .notes = {note("D5")}},
+                            Beat{.duration = kQuarter, .notes = {note("C5")}}};
+        CHECK_FALSE(chainsOf(held).previous(place(1, 0)).has_value());
+    }
+    SECTION("a measure rest between") {
+        beatsOf(held, 0) = {Beat{.duration = kWhole, .notes = {note("C5")}}};
+        beatsOf(held, 2) = std::exchange(beatsOf(held, 1), {});
+        CHECK_FALSE(chainsOf(held).previous(place(2, 0)).has_value());
+        CHECK(chainsOf(held).beatAfter(0, 0) == nullptr);
+    }
+    checkPlaybackJoinsTheChains(held);
+}
+
+TEST_CASE("Tie chain: its head, the notes tied on and how long it is written",
+          "[core][tie-chain]") {
+    Song held = song("piano", 3);
+    // C4 and E4 struck on the last beat of measure 1; C4 held through measure
+    // 2 and into measure 3, where G4 joins it; C4 struck again after.
+    beatsOf(held, 0) = {Beat{.duration = kHalf}, Beat{.duration = kQuarter},
+                        Beat{.duration = kQuarter, .notes = {note("C4"), note("E4")}}};
+    beatsOf(held, 1) = {Beat{.duration = kWhole, .notes = {note("C4", true)}}};
+    beatsOf(held, 2) = {Beat{.duration = kQuarter, .notes = {note("G4"), note("C4", true)}},
+                        Beat{.duration = kQuarter, .notes = {note("C4")}}, Beat{.duration = kHalf}};
+    const TieChains chains = chainsOf(held);
+
+    CHECK(chains.head(place(2, 0, 1)) == place(0, 2, 0));
+    CHECK(chains.head(place(0, 2, 0)) == place(0, 2, 0));
+    CHECK(chains.from(place(0, 2, 0)) ==
+          std::vector<TiePlace>{place(0, 2, 0), place(1, 0, 0), place(2, 0, 1)});
+    CHECK(chains.from(place(1, 0, 0)) == std::vector<TiePlace>{place(1, 0, 0), place(2, 0, 1)});
+    CHECK(chains.lengthFrom(place(0, 2, 0)) == Fraction(3, 2));
+    CHECK(chains.lengthFrom(place(2, 0, 1)) == Fraction(1, 4));
+    // E4 and G4 are chains of one note; nothing ties into C4 struck again.
+    CHECK(chains.from(place(0, 2, 1)) == std::vector<TiePlace>{place(0, 2, 1)});
+    CHECK(chains.head(place(2, 0, 0)) == place(2, 0, 0));
+    CHECK_FALSE(chains.next(place(2, 0, 1)).has_value());
+    // No note: no chain.
+    CHECK(chains.noteAt(place(0, 0)) == nullptr);
+    CHECK(chains.from(place(0, 0)).empty());
+    CHECK(chains.lengthFrom(place(9, 0)) == Fraction(0));
+    checkPlaybackJoinsTheChains(held);
+}
+
+TEST_CASE("Tie chain: a tie to another key continues nothing", "[core][tie-chain]") {
+    Song held = song("piano", 1);
+    beatsOf(held, 0) = {Beat{.duration = kHalf, .notes = {note("C4")}},
+                        Beat{.duration = kHalf, .notes = {note("D4", true)}}};
+    CHECK_FALSE(chainsOf(held).previous(place(0, 1)).has_value());
+    CHECK(hasOrphanTie(held));
+    CHECK(soundingNotes(held).size() == 2); // struck again
+    checkPlaybackJoinsTheChains(held);
+}
+
+TEST_CASE("Tie chain: a measure repeat ends a written chain and holds a sounding one",
+          "[core][tie-chain]") {
+    // C5 held for a measure, repeated, then tied on from the repeat.
+    Song held = song("flute", 3);
+    beatsOf(held, 0) = {Beat{.duration = kWhole, .notes = {note("C5")}}};
+    held.track(0).staff(0).measure(1).repeat = MeasureRepeat::One;
+    beatsOf(held, 2) = {Beat{.duration = kWhole, .notes = {note("C5", true)}}};
+
+    const TieChains written = chainsOf(held);
+    CHECK(written.noteAt(place(1, 0)) == nullptr);
+    CHECK_FALSE(written.previous(place(2, 0)).has_value());
+    CHECK(written.head(place(2, 0)) == place(2, 0));
+
+    const TieChains sounding = chainsOf(held, TieReading::Sounding);
+    CHECK(sounding.noteAt(place(1, 0)) == &beatsOf(held, 0).front().notes.front());
+    CHECK(sounding.previous(place(2, 0)) == place(1, 0));
+    CHECK(sounding.head(place(2, 0)) == place(1, 0));
+    CHECK(sounding.lengthFrom(place(1, 0)) == Fraction(2));
+    checkPlaybackJoinsTheChains(held);
+}
+
+TEST_CASE("Tie chain: validation accepts a tie that playback joins after a measure repeat",
+          "[core][tie-chain][validation]") {
+    Song held = song("flute", 3);
+    beatsOf(held, 0) = {Beat{.duration = kWhole, .notes = {note("C5")}}};
+    held.track(0).staff(0).measure(1).repeat = MeasureRepeat::One;
+    beatsOf(held, 2) = {Beat{.duration = kWhole, .notes = {note("C5", true)}}};
+
+    const std::vector<SoundingNote> notes = soundingNotes(held);
+    REQUIRE(notes.size() == 2); // measure 1, then the repeat held into measure 3
+    CHECK(notes[1].length == Fraction(2));
+    CHECK_FALSE(hasOrphanTie(held));
+}
+
+TEST_CASE("Tie chain: moving a note to another string stops where playback strikes it again",
+          "[core][tie-chain][string]") {
+    // E3 on the A string, alone in a short measure, then tied on: playback
+    // strikes it again, so moving the second leaves the first where it is.
+    Song guitar = song("electric-guitar", 2);
+    const Note e3 = guitar.track(0).staff(0).frettedNote(5, 7);
+    beatsOf(guitar, 0) = {Beat{.duration = kQuarter, .notes = {e3}}};
+    beatsOf(guitar, 1) = {Beat{.duration = kWhole, .notes = {tiedOn(e3)}}};
+    REQUIRE(soundingNotes(guitar).size() == 2);
+    const Caret caret{.measure = 1, .beat = 0, .string = 5};
+
+    const auto stringsAfter = [&guitar](Entry entry) {
+        Document doc{Song(guitar)};
+        REQUIRE(entry.command != nullptr);
+        doc.execute(std::move(entry.command));
+        const Staff& staff = doc.song().track(0).staff(0);
+        return std::array<int, 2>{staff.measure(0).voices[0].beats[0].notes[0].position->string,
+                                  staff.measure(1).voices[0].beats[0].notes[0].position->string};
+    };
+    CHECK(stringsAfter(moveToString(guitar, caret, CaretMove::StringDown)) ==
+          std::array<int, 2>{5, 6});
+    CHECK(stringsAfter(shiftNoteString(guitar, caret, 1)) == std::array<int, 2>{5, 6});
+}
+
+TEST_CASE("Tie chain: a dynamic follows a tie only where playback joins it",
+          "[core][tie-chain][dynamics]") {
+    // C5 struck, a measure rest, C5 written tied: playback strikes it again,
+    // so it keeps the dynamic it was written with.
+    Song held = song("flute", 4);
+    beatsOf(held, 0) = {Beat{.duration = kWhole, .notes = {note("C5")}}};
+    beatsOf(held, 2) = {Beat{.duration = kWhole, .notes = {note("C5", true)}}};
+    Note soft = note("D5");
+    soft.effects.dynamic = Dynamic::P;
+    beatsOf(held, 3) = {Beat{.duration = kWhole, .notes = {soft}}};
+
+    Entry entry = setDynamic(held, Caret{}, Dynamic::F);
+    REQUIRE(entry.command != nullptr);
+    Document doc{Song(held)};
+    doc.execute(std::move(entry.command));
+    const Staff& staff = doc.song().track(0).staff(0);
+    CHECK(staff.measure(0).voices[0].beats[0].notes[0].effects.dynamic == Dynamic::F);
+    CHECK(staff.measure(2).voices[0].beats[0].notes[0].effects.dynamic == Dynamic::MF);
+}

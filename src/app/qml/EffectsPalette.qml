@@ -39,11 +39,6 @@ Rectangle {
         opened = false;
     }
 
-    /// How far the next bend goes when the caret's note has none, in cents.
-    property int bendCents: 200
-    /// How far the next dive goes when the caret's beat has none (ADR-0060).
-    property int whammyCents: -200
-
     // A bend or dive amount as printed: quarter steps as fraction characters,
     // drawn at the size of the digits beside them ("1 1/2" becomes a 1 and a
     // half sign, which the font's fraction feature would shrink along with
@@ -278,14 +273,7 @@ Rectangle {
 
         active: root.editor.caretBendForm === form
         Accessible.role: Accessible.RadioButton
-        onClicked: {
-            if (active) {
-                root.editor.setBend(0, 0);
-            } else {
-                const cents = root.editor.caretBendCents;
-                root.editor.setBend(form, cents > 0 ? cents : root.bendCents);
-            }
-        }
+        onClicked: root.editor.chooseBendForm(form)
     }
 
     // How far a bend goes: the caret's bend, or a bend up if it has none.
@@ -297,11 +285,7 @@ Rectangle {
         tip: root.editor.bendAmount(cents)
         active: root.editor.caretBendForm > 0 && root.editor.caretBendCents === cents
         Accessible.role: Accessible.RadioButton
-        onClicked: {
-            const form = root.editor.caretBendForm;
-            root.bendCents = cents;
-            root.editor.setBend(form > 0 && form < 5 ? form : 1, cents);
-        }
+        onClicked: root.editor.chooseBendAmount(cents)
     }
 
     // A whammy-bar form (ADR-0060), numbered as core::BendForm and drawn going
@@ -312,16 +296,10 @@ Rectangle {
         readonly property bool diving: root.editor.caretWhammyCents < 0
 
         active: diving && root.editor.caretWhammyForm === form
-        tip: root.editor.whammyName(form, diving ? root.editor.caretWhammyCents : root.whammyCents)
+        tip: root.editor.whammyName(form, diving ? root.editor.caretWhammyCents
+                                           : root.editor.whammyCents)
         Accessible.role: Accessible.RadioButton
-        onClicked: {
-            if (active) {
-                root.editor.setWhammy(0, 0);
-            } else {
-                root.editor.setWhammy(form, diving ? root.editor.caretWhammyCents
-                                                     : root.whammyCents);
-            }
-        }
+        onClicked: root.editor.chooseWhammyForm(form)
     }
 
     // How deep a dive goes: the caret's whammy bar, or a dive if it has none.
@@ -335,10 +313,7 @@ Rectangle {
         tip: root.editor.whammyAmount(cents)
         active: form > 0 && form < 5 && root.editor.caretWhammyCents === cents
         Accessible.role: Accessible.RadioButton
-        onClicked: {
-            root.whammyCents = cents;
-            root.editor.setWhammy(form > 0 && form < 5 ? form : 1, cents);
-        }
+        onClicked: root.editor.chooseWhammyAmount(cents)
     }
 
     // A dynamic (ADR-0047), numbered as core::Dynamic and written as the score

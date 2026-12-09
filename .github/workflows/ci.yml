@@ -4,9 +4,15 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Each night main is built on every system, macOS included, which a push
+  # leaves out (ADR-0402).
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
 
+# A push to main cancels the push before it, never the night's run.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 # The token reads the repository and nothing else (ADR-0280).
@@ -32,11 +38,15 @@ jobs:
       matrix:
         # Windows and macOS test the release build, whose tests run in a
         # fraction of the debug build's time there; Linux keeps the debug
-        # build and its assertions (ADR-0134).
-        include:
-          - { name: windows, os: windows-2022, preset: release }
-          - { name: macos, os: macos-15-intel, preset: release }
-          - { name: linux, os: ubuntu-24.04, preset: dev }
+        # build and its assertions (ADR-0134). A push to main leaves macOS
+        # out: GitHub's free macOS runners are few, a job there takes half an
+        # hour, and the pull request merged has just passed on macOS. The
+        # night's run builds main on macOS and saves the cache macOS pull
+        # requests start from (ADR-0402).
+        include: >-
+          ${{ fromJSON(github.event_name == 'push'
+          && '[{"name": "windows", "os": "windows-2022", "preset": "release"}, {"name": "linux", "os": "ubuntu-24.04", "preset": "dev"}]'
+          || '[{"name": "windows", "os": "windows-2022", "preset": "release"}, {"name": "macos", "os": "macos-15-intel", "preset": "release"}, {"name": "linux", "os": "ubuntu-24.04", "preset": "dev"}]') }}
     steps:
       # A pull request's checkout is the commit merging it into its base, and
       # its first parent is the base: the two hold what the pull request changes.
@@ -50,8 +60,8 @@ jobs:
       # it cannot break (ADR-0282). Documentation is docs/, the README,
       # CONTRIBUTING.md, SECURITY.md and the issue and pull request templates;
       # not CHANGELOG.md or the READMEs under src/, which tests read, nor
-      # LICENSE or THIRD_PARTY_NOTICES.md, which the packages carry. A push
-      # to main always builds: it saves the cache pull requests start from.
+      # LICENSE or THIRD_PARTY_NOTICES.md, which the packages carry. A run on
+      # main always builds: it saves the cache pull requests start from.
       - name: What the pull request changes
         id: changes
         shell: bash
@@ -166,10 +176,11 @@ jobs:
         if: always() && steps.ci.outcome != 'skipped'
         run: ccache --show-stats
 
-      # Only main saves a cache, which pull requests restore: caches saved by a
-      # pull request would serve no other branch and evict main's.
+      # Only main saves a cache (a push, the night's run or one started by
+      # hand), which pull requests restore: caches saved by a pull request
+      # would serve no other branch and evict main's.
       - name: Save ccache
-        if: always() && github.event_name == 'push'
+        if: always() && github.event_name != 'pull_request'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}

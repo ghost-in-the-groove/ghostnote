@@ -18,6 +18,7 @@
 
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -73,74 +74,78 @@ struct Rule {
 };
 
 std::vector<Rule> rules() {
-    return {
-        {"Alt+2 picks voice 2", Qt::Key_2, kAlt, "2",
-         [](SongToEdit& s) { s.score.setCaretVoice(2); }},
-        {"Alt+Shift+3 is Alt+3 on AZERTY", Qt::Key_3, kAlt | kShift, "3",
-         [](SongToEdit& s) { s.score.setCaretVoice(3); }},
-        {"Alt+Up raises a semitone", Qt::Key_Up, kAlt, "",
-         [](SongToEdit& s) { s.editor.shiftPitch(1); }},
-        {"Alt+Down lowers a semitone", Qt::Key_Down, kAlt, "",
-         [](SongToEdit& s) { s.editor.shiftPitch(-1); }},
-        {"Ctrl+Alt+Up raises an octave", Qt::Key_Up, kCtrl | kAlt, "",
-         [](SongToEdit& s) { s.editor.shiftPitch(12); }},
-        {"Ctrl+Alt+Down lowers an octave", Qt::Key_Down, kCtrl | kAlt, "",
-         [](SongToEdit& s) { s.editor.shiftPitch(-12); }},
-        {"Shift+Right selects a measure more", Qt::Key_Right, kShift, "",
-         [](SongToEdit& s) { s.score.extendSelection(1); }},
-        {"Shift+Left selects a measure less", Qt::Key_Left, kShift, "",
-         [](SongToEdit& s) { s.score.extendSelection(-1); }},
-        {"E types the note E", Qt::Key_E, kNone, "e",
-         [](SongToEdit& s) { s.editor.typeNoteName(2, false); }},
-        {"Shift+G adds G to the chord", Qt::Key_G, kShift, "G",
-         [](SongToEdit& s) { s.editor.typeNoteName(4, true); }},
-        {"H is hammer-on or pull-off", Qt::Key_H, kNone, "h",
-         [](SongToEdit& s) { s.editor.toggleEffect(s.editor.effectForKey(QStringLiteral("H"))); }},
-        {"> is an accent", Qt::Key_Greater, kShift, ">",
-         [](SongToEdit& s) { s.editor.toggleEffect(s.editor.effectForKey(QStringLiteral(">"))); }},
-        {"7 types a fret", Qt::Key_7, kNone, "7", [](SongToEdit& s) { s.score.typeDigit(7); }},
-        {"Ctrl+3 is a triplet", Qt::Key_3, kCtrl, "",
-         [](SongToEdit& s) { s.score.setInputTuplet(3); }},
-        {"Ctrl+Shift+5 is Ctrl+5 on AZERTY", Qt::Key_5, kCtrl | kShift, "",
-         [](SongToEdit& s) { s.score.setInputTuplet(5); }},
-        {"Right is the next beat", Qt::Key_Right, kNone, "",
-         [](SongToEdit& s) { s.score.moveCaret(Move::NextBeat); }},
-        {"Left is the beat before", Qt::Key_Left, kNone, "",
-         [](SongToEdit& s) { s.score.moveCaret(Move::PreviousBeat); }},
-        {"Ctrl+Right is the next measure", Qt::Key_Right, kCtrl, "",
-         [](SongToEdit& s) { s.score.moveCaret(Move::NextMeasure); }},
-        {"Ctrl+Left is the measure before", Qt::Key_Left, kCtrl, "",
-         [](SongToEdit& s) { s.score.moveCaret(Move::PreviousMeasure); }},
-        {"Ctrl+Shift+Right is the next measure too", Qt::Key_Right, kCtrl | kShift, "",
-         [](SongToEdit& s) { s.score.moveCaret(Move::NextMeasure); }},
-        {"Up is the string above", Qt::Key_Up, kNone, "",
-         [](SongToEdit& s) { s.score.moveCaret(Move::StringUp); }},
-        {"Down is the string below", Qt::Key_Down, kNone, "",
-         [](SongToEdit& s) { s.score.moveCaret(Move::StringDown); }},
-        {"Ctrl+Up moves the note up a string", Qt::Key_Up, kCtrl, "",
-         [](SongToEdit& s) { s.editor.moveToString(true); }},
-        {"Ctrl+Down moves the note down a string", Qt::Key_Down, kCtrl, "",
-         [](SongToEdit& s) { s.editor.moveToString(false); }},
-        {"Delete deletes the note", Qt::Key_Delete, kNone, "",
-         [](SongToEdit& s) { s.editor.deleteAtCaret(); }},
-        {"Backspace deletes the note", Qt::Key_Backspace, kNone, "",
-         [](SongToEdit& s) { s.editor.deleteAtCaret(); }},
-        {"Ctrl+Delete deletes the beat", Qt::Key_Delete, kCtrl, "",
-         [](SongToEdit& s) { s.editor.deleteBeat(); }},
-        {"Ctrl+Backspace deletes the beat", Qt::Key_Backspace, kCtrl, "",
-         [](SongToEdit& s) { s.editor.deleteBeat(); }},
-        {"Insert puts a rest", Qt::Key_Insert, kNone, "",
-         [](SongToEdit& s) { s.editor.insertRest(); }},
-        {"Return toggles the drum hit", Qt::Key_Return, kNone, "\r",
-         [](SongToEdit& s) { s.editor.toggleDrum(); }},
-        {"Enter toggles the drum hit", Qt::Key_Enter, kNone, "\r",
-         [](SongToEdit& s) { s.editor.toggleDrum(); }},
-        {"+ is a longer duration", Qt::Key_Plus, kNone, "+",
-         [](SongToEdit& s) { s.score.longerDuration(); }},
-        {"- is a shorter duration", Qt::Key_Minus, kNone, "-",
-         [](SongToEdit& s) { s.score.shorterDuration(); }},
-        {". is a dot", Qt::Key_Period, kNone, ".", [](SongToEdit& s) { s.score.toggleDot(); }},
+    std::vector<Rule> all;
+    const auto add = [&all](const char* name, int key, Qt::KeyboardModifiers modifiers,
+                            const char* text, std::function<void(SongToEdit&)> does) {
+        all.push_back({name, key, modifiers, text, std::move(does)});
     };
+    add("Alt+2 picks voice 2", Qt::Key_2, kAlt, "2",
+        [](SongToEdit& s) { s.score.setCaretVoice(2); });
+    add("Alt+Shift+3 is Alt+3 on AZERTY", Qt::Key_3, kAlt | kShift, "3",
+        [](SongToEdit& s) { s.score.setCaretVoice(3); });
+    add("Alt+Up raises a semitone", Qt::Key_Up, kAlt, "",
+        [](SongToEdit& s) { s.editor.shiftPitch(1); });
+    add("Alt+Down lowers a semitone", Qt::Key_Down, kAlt, "",
+        [](SongToEdit& s) { s.editor.shiftPitch(-1); });
+    add("Ctrl+Alt+Up raises an octave", Qt::Key_Up, kCtrl | kAlt, "",
+        [](SongToEdit& s) { s.editor.shiftPitch(12); });
+    add("Ctrl+Alt+Down lowers an octave", Qt::Key_Down, kCtrl | kAlt, "",
+        [](SongToEdit& s) { s.editor.shiftPitch(-12); });
+    add("Shift+Right selects a measure more", Qt::Key_Right, kShift, "",
+        [](SongToEdit& s) { s.score.extendSelection(1); });
+    add("Shift+Left selects a measure less", Qt::Key_Left, kShift, "",
+        [](SongToEdit& s) { s.score.extendSelection(-1); });
+    add("E types the note E", Qt::Key_E, kNone, "e",
+        [](SongToEdit& s) { s.editor.typeNoteName(2, false); });
+    add("Shift+G adds G to the chord", Qt::Key_G, kShift, "G",
+        [](SongToEdit& s) { s.editor.typeNoteName(4, true); });
+    add("H is hammer-on or pull-off", Qt::Key_H, kNone, "h",
+        [](SongToEdit& s) { s.editor.toggleEffect(s.editor.effectForKey(QStringLiteral("H"))); });
+    add("> is an accent", Qt::Key_Greater, kShift, ">",
+        [](SongToEdit& s) { s.editor.toggleEffect(s.editor.effectForKey(QStringLiteral(">"))); });
+    add("7 types a fret", Qt::Key_7, kNone, "7", [](SongToEdit& s) { s.score.typeDigit(7); });
+    add("Ctrl+3 is a triplet", Qt::Key_3, kCtrl, "",
+        [](SongToEdit& s) { s.score.setInputTuplet(3); });
+    add("Ctrl+Shift+5 is Ctrl+5 on AZERTY", Qt::Key_5, kCtrl | kShift, "",
+        [](SongToEdit& s) { s.score.setInputTuplet(5); });
+    add("Right is the next beat", Qt::Key_Right, kNone, "",
+        [](SongToEdit& s) { s.score.moveCaret(Move::NextBeat); });
+    add("Left is the beat before", Qt::Key_Left, kNone, "",
+        [](SongToEdit& s) { s.score.moveCaret(Move::PreviousBeat); });
+    add("Ctrl+Right is the next measure", Qt::Key_Right, kCtrl, "",
+        [](SongToEdit& s) { s.score.moveCaret(Move::NextMeasure); });
+    add("Ctrl+Left is the measure before", Qt::Key_Left, kCtrl, "",
+        [](SongToEdit& s) { s.score.moveCaret(Move::PreviousMeasure); });
+    add("Ctrl+Shift+Right is the next measure too", Qt::Key_Right, kCtrl | kShift, "",
+        [](SongToEdit& s) { s.score.moveCaret(Move::NextMeasure); });
+    add("Up is the string above", Qt::Key_Up, kNone, "",
+        [](SongToEdit& s) { s.score.moveCaret(Move::StringUp); });
+    add("Down is the string below", Qt::Key_Down, kNone, "",
+        [](SongToEdit& s) { s.score.moveCaret(Move::StringDown); });
+    add("Ctrl+Up moves the note up a string", Qt::Key_Up, kCtrl, "",
+        [](SongToEdit& s) { s.editor.moveToString(true); });
+    add("Ctrl+Down moves the note down a string", Qt::Key_Down, kCtrl, "",
+        [](SongToEdit& s) { s.editor.moveToString(false); });
+    add("Delete deletes the note", Qt::Key_Delete, kNone, "",
+        [](SongToEdit& s) { s.editor.deleteAtCaret(); });
+    add("Backspace deletes the note", Qt::Key_Backspace, kNone, "",
+        [](SongToEdit& s) { s.editor.deleteAtCaret(); });
+    add("Ctrl+Delete deletes the beat", Qt::Key_Delete, kCtrl, "",
+        [](SongToEdit& s) { s.editor.deleteBeat(); });
+    add("Ctrl+Backspace deletes the beat", Qt::Key_Backspace, kCtrl, "",
+        [](SongToEdit& s) { s.editor.deleteBeat(); });
+    add("Insert puts a rest", Qt::Key_Insert, kNone, "",
+        [](SongToEdit& s) { s.editor.insertRest(); });
+    add("Return toggles the drum hit", Qt::Key_Return, kNone, "\r",
+        [](SongToEdit& s) { s.editor.toggleDrum(); });
+    add("Enter toggles the drum hit", Qt::Key_Enter, kNone, "\r",
+        [](SongToEdit& s) { s.editor.toggleDrum(); });
+    add("+ is a longer duration", Qt::Key_Plus, kNone, "+",
+        [](SongToEdit& s) { s.score.longerDuration(); });
+    add("- is a shorter duration", Qt::Key_Minus, kNone, "-",
+        [](SongToEdit& s) { s.score.shorterDuration(); });
+    add(". is a dot", Qt::Key_Period, kNone, ".", [](SongToEdit& s) { s.score.toggleDot(); });
+    return all;
 }
 
 } // namespace

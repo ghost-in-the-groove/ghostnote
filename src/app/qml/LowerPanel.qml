@@ -12,7 +12,7 @@ import Ghostnote.App
 Rectangle {
     id: root
 
-    /// Which tab shows: "tracks" or "piano-roll".
+    /// Which tab shows: "tracks", "piano-roll", or "instrument".
     property string activeTab: "piano-roll"
     property ScoreDocument document: null
     /// The lanes and how they are shown, which the window keeps.
@@ -34,6 +34,7 @@ Rectangle {
     signal heightChosen(int height)
     signal tabRequested(string tab)
     signal tuningRequested(int track)
+    signal noteAuditionRequested(int midi)
 
     readonly property real timeWidth: Math.max(1, width - Theme.laneHeader)
     /// The least height it shows at: its tool row, its ruler and a small lane.
@@ -47,6 +48,53 @@ Rectangle {
         return root.document && root.document.caretTrack >= 0
                ? root.document.trackEffectParameters(root.document.caretTrack)
                : [];
+    }
+
+    readonly property var instrumentOpts: {
+        const raw = root.lanes ? root.lanes.instrumentOptions : "";
+        const opts = {
+            next: false,
+            others: false,
+            left: false,
+            labels: "none",
+            overlay: "none"
+        };
+        for (const part of raw.split(";")) {
+            const eq = part.indexOf("=");
+            if (eq <= 0)
+                continue;
+            const k = part.slice(0, eq).trim();
+            const v = part.slice(eq + 1).trim();
+            if (k === "next")
+                opts.next = (v === "1" || v === "true");
+            else if (k === "others")
+                opts.others = (v === "1" || v === "true");
+            else if (k === "left")
+                opts.left = (v === "1" || v === "true");
+            else if (k === "labels" && (v === "notes" || v === "degrees" || v === "none"))
+                opts.labels = v;
+            else if (k === "overlay" && (v === "scale" || v === "chord" || v === "none"))
+                opts.overlay = v;
+        }
+        return opts;
+    }
+
+    function setInstrumentOpt(patch) {
+        if (!root.lanes)
+            return;
+        const next = Object.assign({}, instrumentOpts, patch);
+        const tokens = [];
+        if (next.next)
+            tokens.push("next=1");
+        if (next.others)
+            tokens.push("others=1");
+        if (next.labels !== "none")
+            tokens.push("labels=" + next.labels);
+        if (next.overlay !== "none")
+            tokens.push("overlay=" + next.overlay);
+        if (next.left)
+            tokens.push("left=1");
+        root.lanes.instrumentOptions = tokens.join(";");
     }
 
     function syncLanes() {
@@ -82,6 +130,7 @@ Rectangle {
         } else {
             quantizePopup.close();
             humanizePopup.close();
+            instrumentShowMenu.close();
         }
     }
     onActiveTabChanged: {
@@ -89,6 +138,8 @@ Rectangle {
             quantizePopup.close();
             humanizePopup.close();
         }
+        if (activeTab !== "instrument")
+            instrumentShowMenu.close();
     }
     onDocumentChanged: syncLanes()
     onLanesChanged: syncLanes()
@@ -110,6 +161,12 @@ Rectangle {
 
     color: Theme.bar
 
+    CaretEditor {
+        id: instrumentEditor
+
+        document: root.document
+    }
+
     TimeAxis {
         id: timeAxis
 
@@ -126,7 +183,7 @@ Rectangle {
 
         property bool active: false
 
-        implicitWidth: tabLabel.implicitWidth + 18
+        implicitWidth: tabLabel.implicitWidth + 14
         implicitHeight: Theme.panelRow - 2
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
@@ -416,7 +473,7 @@ Rectangle {
             anchors.left: parent.left
             anchors.leftMargin: 8
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 4
+            spacing: 2
 
             TabPill {
                 objectName: "lowerTabTracks"
@@ -429,6 +486,12 @@ Rectangle {
                 text: qsTr("Piano roll")
                 active: root.activeTab === "piano-roll"
                 onClicked: root.tabRequested("piano-roll")
+            }
+            TabPill {
+                objectName: "lowerTabInstrument"
+                text: instrumentEditor.caretFretted ? qsTr("Fretboard") : qsTr("Keyboard")
+                active: root.activeTab === "instrument"
+                onClicked: root.tabRequested("instrument")
             }
 
             Rectangle {
@@ -799,6 +862,68 @@ Rectangle {
                 }
             }
 
+            Row {
+                visible: root.activeTab === "instrument"
+                spacing: 4
+
+                AbstractButton {
+                    id: instrumentShowButton
+
+                    objectName: "lowerInstrumentShowButton"
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("Show")
+                    implicitWidth: showBtnRow.implicitWidth + 16
+                    implicitHeight: Theme.toolSmall
+                    focusPolicy: Qt.TabFocus
+                    hoverEnabled: true
+                    checked: instrumentShowMenu.opened
+                    Accessible.role: Accessible.Button
+                    Accessible.name: text
+                    onClicked: instrumentShowMenu.opened
+                               ? instrumentShowMenu.close()
+                               : instrumentShowMenu.popup(instrumentShowButton, 0,
+                                                          instrumentShowButton.height + 4)
+
+                    background: Rectangle {
+                        radius: Theme.radiusSmall
+                        color: instrumentShowButton.pressed
+                               ? Theme.pressed
+                               : instrumentShowButton.checked ? Theme.accentWash
+                                                              : instrumentShowButton.hovered
+                                                                ? Theme.hover : "transparent"
+                        border.width: instrumentShowButton.visualFocus ? 2 : 1
+                        border.color: instrumentShowButton.visualFocus
+                                      ? Theme.accentInk
+                                      : (instrumentShowButton.checked
+                                         ? Qt.alpha(Theme.accentInk, 0.5) : Theme.line)
+                    }
+
+                    contentItem: Item {
+                        Row {
+                            id: showBtnRow
+
+                            anchors.centerIn: parent
+                            spacing: 4
+
+                            PlainLabel {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: instrumentShowButton.text
+                                font.pixelSize: Theme.fontSmall
+                                color: instrumentShowButton.checked ? Theme.accentInk : Theme.ink
+                            }
+                            Icon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 14
+                                height: 14
+                                path: Icons.chevronDown
+                                color: instrumentShowButton.checked
+                                       ? Theme.accentInk : Theme.inkSoft
+                            }
+                        }
+                    }
+                }
+            }
+
             IconButton {
                 objectName: "lowerClose"
                 iconPath: Icons.close
@@ -813,7 +938,76 @@ Rectangle {
             width: parent.width
             height: 1
             color: Theme.line
-            visible: root.activeTab === "tracks"
+            visible: root.activeTab === "tracks" || root.activeTab === "instrument"
+        }
+
+        AppMenu {
+            id: instrumentShowMenu
+
+            objectName: "lowerInstrumentShowMenu"
+
+            AppMenuItem {
+                objectName: "lowerInstrumentShowNext"
+                text: qsTr("Next notes")
+                chosen: root.instrumentOpts.next
+                onTriggered: root.setInstrumentOpt({ next: !root.instrumentOpts.next })
+            }
+            AppMenuItem {
+                objectName: "lowerInstrumentShowOthers"
+                text: qsTr("Other tracks")
+                chosen: root.instrumentOpts.others
+                onTriggered: root.setInstrumentOpt({ others: !root.instrumentOpts.others })
+            }
+            AppMenuItem {
+                objectName: "lowerInstrumentShowLeftHanded"
+                text: qsTr("Left-handed neck")
+                enabled: instrumentEditor.caretFretted
+                chosen: root.instrumentOpts.left
+                onTriggered: root.setInstrumentOpt({ left: !root.instrumentOpts.left })
+            }
+            AppMenuSeparator {}
+            AppMenu {
+                id: instrumentLabelsMenu
+
+                title: qsTr("Labels")
+
+                AppMenuItem {
+                    text: qsTr("Off")
+                    chosen: root.instrumentOpts.labels === "none"
+                    onTriggered: root.setInstrumentOpt({ labels: "none" })
+                }
+                AppMenuItem {
+                    text: qsTr("Note names")
+                    chosen: root.instrumentOpts.labels === "notes"
+                    onTriggered: root.setInstrumentOpt({ labels: "notes" })
+                }
+                AppMenuItem {
+                    text: qsTr("Scale degrees")
+                    chosen: root.instrumentOpts.labels === "degrees"
+                    onTriggered: root.setInstrumentOpt({ labels: "degrees" })
+                }
+            }
+            AppMenu {
+                id: instrumentOverlayMenu
+
+                title: qsTr("Overlay")
+
+                AppMenuItem {
+                    text: qsTr("Off")
+                    chosen: root.instrumentOpts.overlay === "none"
+                    onTriggered: root.setInstrumentOpt({ overlay: "none" })
+                }
+                AppMenuItem {
+                    text: qsTr("Key scale")
+                    chosen: root.instrumentOpts.overlay === "scale"
+                    onTriggered: root.setInstrumentOpt({ overlay: "scale" })
+                }
+                AppMenuItem {
+                    text: qsTr("Chord tones")
+                    chosen: root.instrumentOpts.overlay === "chord"
+                    onTriggered: root.setInstrumentOpt({ overlay: "chord" })
+                }
+            }
         }
 
         AppMenu {
@@ -1081,6 +1275,42 @@ Rectangle {
                 root.tabRequested("piano-roll");
             }
             onTuningRequested: track => root.tuningRequested(track)
+        }
+    }
+
+    // The interactive fretboard / keyboard view, shown under the Fretboard/Keyboard tab.
+    Loader {
+        id: instrumentPaneLoader
+
+        objectName: "instrumentPaneLoader"
+        y: Theme.panelRow
+        width: parent.width
+        height: Math.max(0, parent.height - y)
+        active: root.activeTab === "instrument"
+        visible: active
+        sourceComponent: InstrumentView {
+            objectName: "instrumentView"
+            document: root.document
+            editor: instrumentEditor
+            axis: timeAxis
+            playSeconds: root.playing ? root.cursorSeconds : -1.0
+            playing: root.playing
+            optionsState: root.lanes ? root.lanes.instrumentOptions : ""
+            trackHues: Theme.trackHues
+            surface: Theme.surface
+            bar: Theme.bar
+            lineColour: Theme.line
+            ink: Theme.ink
+            inkSoft: Theme.inkSoft
+            accent: Theme.accent
+            accentInk: Theme.accentInk
+            accentWash: Theme.accentWash
+            font.pixelSize: Theme.fontCaption
+            activeFocusOnTab: true
+            Accessible.role: Accessible.Pane
+            Accessible.name: instrumentEditor.caretFretted
+                             ? qsTr("Fretboard") : qsTr("Keyboard")
+            onNoteAuditionRequested: midi => root.noteAuditionRequested(midi)
         }
     }
 

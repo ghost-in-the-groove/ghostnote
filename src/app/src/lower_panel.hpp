@@ -241,6 +241,8 @@ class LowerLanes : public QAbstractListModel {
                    quantizeGridDenChanged)
     Q_PROPERTY(double humanizeAmount READ humanizeAmount WRITE setHumanizeAmount NOTIFY
                    humanizeAmountChanged)
+    Q_PROPERTY(QString instrumentOptions READ instrumentOptions WRITE setInstrumentOptions NOTIFY
+                   instrumentOptionsChanged)
     Q_PROPERTY(bool hasHiddenLanes READ hasHiddenLanes NOTIFY changed)
     Q_PROPERTY(bool hasHiddenWithPoints READ hasHiddenWithPoints NOTIFY changed)
     Q_PROPERTY(QVariantList foldedLanesWithPoints READ foldedLanesWithPoints NOTIFY changed)
@@ -298,6 +300,8 @@ public:
     void setQuantizeGridDen(int denominator);
     [[nodiscard]] double humanizeAmount() const noexcept { return humanizeAmount_; }
     void setHumanizeAmount(double amount);
+    [[nodiscard]] QString instrumentOptions() const { return instrumentOptions_; }
+    void setInstrumentOptions(const QString& options);
 
     /// Synchronizes track effect lanes and `hasPoints` indicators with `song`
     /// and `caretTrack` without resetting unchanged rows.
@@ -325,6 +329,7 @@ signals:
     void quantizeSwingChanged();
     void quantizeGridDenChanged();
     void humanizeAmountChanged();
+    void instrumentOptionsChanged();
 
 private:
     struct Lane {
@@ -376,6 +381,7 @@ private:
     double quantizeSwing_ = kDefaultQuantizeSwing;
     int quantizeGridDen_ = kDefaultQuantizeGridDen;
     double humanizeAmount_ = kDefaultHumanizeAmount;
+    QString instrumentOptions_;
 };
 
 } // namespace ghostnote::app

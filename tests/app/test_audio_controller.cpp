@@ -91,6 +91,8 @@ public:
         return opened_;
     }
     [[nodiscard]] int tones() const { return tones_.load(); }
+    [[nodiscard]] double lastToneHz() const { return lastToneHz_.load(); }
+    [[nodiscard]] double lastToneSeconds() const { return lastToneSeconds_.load(); }
     [[nodiscard]] int listings() const { return listings_.load(); }
     [[nodiscard]] bool hasSource() const { return source_ != nullptr; }
     [[nodiscard]] const ghostnote::audio::AudioSource* source() const { return source_; }
@@ -159,7 +161,11 @@ public:
     }
     [[nodiscard]] double sampleRate() const override { return open_ ? rate_.load() : 0.0; }
     void setSource(ghostnote::audio::AudioSource* source) override { source_ = source; }
-    void playTone(double /*frequencyHz*/, double /*seconds*/) noexcept override { ++tones_; }
+    void playTone(double frequencyHz, double seconds) noexcept override {
+        lastToneHz_.store(frequencyHz);
+        lastToneSeconds_.store(seconds);
+        ++tones_;
+    }
     void stop() noexcept override {}
     [[nodiscard]] bool isPlaying() const noexcept override { return false; }
     [[nodiscard]] ghostnote::audio::BlockTiming blockTiming() const override {
@@ -177,6 +183,8 @@ private:
     std::vector<OutputDeviceChoice> opened_;
     std::atomic<double> rate_{48000.0};
     std::atomic<int> tones_{0};
+    std::atomic<double> lastToneHz_{0.0};
+    std::atomic<double> lastToneSeconds_{0.0};
     std::atomic<int> listings_{0};
     std::string name_;
     bool open_ = false;
@@ -1152,4 +1160,39 @@ TEST_CASE("A mix point edited during playback updates audio without stopping", "
     const float restoredPeak = rig.device.play(0.2);
     CHECK(restoredPeak > 0.01f);
     CHECK(rig.audio.playingSong());
+}
+
+TEST_CASE("AudioController::auditionMidi plays short tone when stopped without altering playing "
+          "state",
+          "[app]") {
+    Rig rig;
+    // Out-of-range MIDI values are ignored.
+    rig.audio.auditionMidi(-1);
+    rig.audio.auditionMidi(128);
+    CHECK(rig.device.tones() == 0);
+    CHECK_FALSE(rig.audio.playing());
+
+    // Valid MIDI on unopened device opens asynchronously and plays without setting playing().
+    rig.device.holdOpen = true;
+    rig.audio.auditionMidi(69); // A4 = 440 Hz
+    CHECK(rig.device.tones() == 0);
+    rig.device.holdOpen = false;
+    REQUIRE(rig.deviceSettled());
+    CHECK(rig.device.tones() == 1);
+    CHECK(rig.device.lastToneHz() == Catch::Approx(440.0));
+    CHECK(rig.device.lastToneSeconds() == Catch::Approx(0.18));
+    CHECK_FALSE(rig.audio.playing());
+
+    // Immediate audition once open also keeps playing() false.
+    rig.audio.auditionMidi(60);
+    CHECK(rig.device.tones() == 2);
+    CHECK(rig.device.lastToneHz() == Catch::Approx(261.625565).margin(0.01));
+    CHECK_FALSE(rig.audio.playing());
+
+    // Ignored while score playback is active.
+    REQUIRE(rig.typeANote());
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    rig.audio.auditionMidi(64);
+    CHECK(rig.device.tones() == 2);
 }

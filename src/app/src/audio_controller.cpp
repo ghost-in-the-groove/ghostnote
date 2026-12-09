@@ -47,8 +47,10 @@ AudioController::AudioController(DeviceFactory makeDevice, QObject* parent)
             &AudioController::deviceOpened);
     connect(&device_, &ghostnote::app::OutputDeviceSession::toneStarted, this, [this] {
         setErrorMessage({});
-        setPlaying(true);
-        pollTimer_.start();
+        if (std::exchange(pendingTestTone_, false)) {
+            setPlaying(true);
+            pollTimer_.start();
+        }
     });
     connect(&device_, &ghostnote::app::OutputDeviceSession::disconnected, this,
             &AudioController::deviceDisconnected);
@@ -1085,11 +1087,22 @@ void AudioController::useSoundBank() {
 }
 
 void AudioController::playTestTone(double frequencyHz, double seconds) {
+    pendingTestTone_ = true;
     if (device_.playTone(frequencyHz, seconds)) {
+        pendingTestTone_ = false;
         setErrorMessage({});
         setPlaying(true);
         pollTimer_.start();
     }
+}
+
+void AudioController::auditionMidi(int midiKey) {
+    if (playingSong_ || midiKey < 0 || midiKey > 127) {
+        return;
+    }
+    pendingTestTone_ = false;
+    const double hz = 440.0 * std::pow(2.0, (static_cast<double>(midiKey) - 69.0) / 12.0);
+    device_.playTone(hz, 0.18);
 }
 
 void AudioController::pollPlayback() {

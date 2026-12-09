@@ -171,6 +171,8 @@ if(TARGET ghostnote)
     app/test_mix_lane.cpp
     "${PROJECT_SOURCE_DIR}/src/app/src/mix_lane_item.cpp"
     app/test_instrument_view.cpp
+    app/test_instrument_view_item.cpp
+    "${PROJECT_SOURCE_DIR}/src/app/src/instrument_view_item.cpp"
     app/test_notes_lane.cpp
     "${PROJECT_SOURCE_DIR}/src/app/src/notes_lane_item.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/src/score_document.cpp"

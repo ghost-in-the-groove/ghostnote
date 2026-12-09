@@ -208,11 +208,13 @@ private:
     void gather() {
         const std::size_t lo = first_ > 0 ? first_ - 1 : first_;
         const std::size_t hi = std::min(last_ + 1, staff_.measureCount() - 1);
-        // Per voice, the notes of the beat or grace before, which a hammer-on
-        // or a slide joins, and of the beat before, which a tie continues
-        // (ADR-0394: grace notes are outside tie chains).
+        // Per voice, the notes of the beat before, which a tie continues
+        // while `tieReaches` (ADR-0394: not over a barline after a voice that
+        // does not fill its measure) and a hammer-on or a slide joins; within
+        // a beat, its grace notes, which only a hammer-on or a slide joins.
         std::array<std::vector<Previous>, Measure::kMaxVoices> previous{};
-        std::array<std::vector<Previous>, Measure::kMaxVoices> tied{};
+        std::array<bool, Measure::kMaxVoices> tieReaches{};
+        std::vector<Previous> graceNotes;
         std::vector<Previous> unit;
         Fraction start{};
         for (std::size_t m = lo; m <= hi; ++m) {
@@ -229,18 +231,17 @@ private:
                 for (std::vector<Previous>& notes : previous) {
                     notes.clear();
                 }
-                for (std::vector<Previous>& notes : tied) {
-                    notes.clear();
-                }
             }
             const bool inside = m >= first_ && m <= last_;
-            Fraction length = song_.measureHeader(m).timeSignature.measureLength();
+            const Fraction measureLength = song_.measureHeader(m).timeSignature.measureLength();
+            Fraction length = measureLength;
             for (std::size_t v = 0; v < Measure::kMaxVoices; ++v) {
                 const Voice& voice = content.voices[v];
                 Fraction time = start;
                 for (std::size_t b = 0; b < voice.beats.size(); ++b) {
                     const Beat& beat = voice.beats[b];
                     const int graces = static_cast<int>(beat.graces.size());
+                    const std::vector<Previous>* before = &previous[v];
                     for (int g = 0; g < graces; ++g) {
                         const auto& notes = beat.graces[static_cast<std::size_t>(g)].notes;
                         unit.clear();
@@ -251,10 +252,11 @@ private:
                                         .note = static_cast<std::uint32_t>(k),
                                         .grace = g,
                                         .voice = static_cast<std::uint8_t>(v)},
-                                Key{time, g - graces}, Key{time, g - graces + 1}, inside,
-                                previous[v], nullptr, unit);
+                                Key{time, g - graces}, Key{time, g - graces + 1}, inside, *before,
+                                nullptr, unit);
                         }
-                        previous[v].swap(unit);
+                        graceNotes.swap(unit);
+                        before = &graceNotes;
                     }
                     const Fraction end = time + beat.duration.length();
                     unit.clear();
@@ -264,18 +266,17 @@ private:
                                     .beat = static_cast<std::uint32_t>(b),
                                     .note = static_cast<std::uint32_t>(k),
                                     .voice = static_cast<std::uint8_t>(v)},
-                            Key{time, 0}, Key{end, kStopped}, inside, previous[v], &tied[v], unit);
+                            Key{time, 0}, Key{end, kStopped}, inside, *before,
+                            b > 0 || tieReaches[v] ? &previous[v] : nullptr, unit);
                     }
-                    tied[v] = unit;
                     previous[v].swap(unit);
                     time = end;
                 }
                 if (voice.isEmpty()) {
                     previous[v].clear(); // a measure rest ends what a slide would join
                 }
-                if (!tieCrossesBarline(voice, song_.measureHeader(m).timeSignature)) {
-                    tied[v].clear();
-                }
+                // tieCrossesBarline(), from the length already summed.
+                tieReaches[v] = !voice.isEmpty() && time - start == measureLength;
                 length = std::max(length, time - start);
             }
             start += length;

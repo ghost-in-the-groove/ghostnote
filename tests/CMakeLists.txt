@@ -4,21 +4,34 @@
 
 include(Catch)
 
-# ghostnote_add_unit_tests(<module> [SOURCES <files...>] LIBRARIES <targets...>)
-# Without SOURCES, the tests are the module folder's test_*.cpp files, found
-# again when one is added or removed (ADR-0260).
+# ghostnote_add_unit_tests(<module> [SOURCES <files...>] [MAIN <file>]
+#                          [DL_PATHS <folders...>] LIBRARIES <targets...>)
+# Without SOURCES, the tests are the module folder's test_*.cpp files and its
+# benchmarks' bench_*.cpp, found again when one is added or removed (ADR-0260,
+# ADR-0408). MAIN is a runner of the folder's own instead of Catch2's;
+# DL_PATHS are where the tests find the libraries they load when listed.
 function(ghostnote_add_unit_tests module)
-  cmake_parse_arguments(ARG "" "" "SOURCES;LIBRARIES" ${ARGN})
+  cmake_parse_arguments(ARG "" "MAIN" "SOURCES;LIBRARIES;DL_PATHS" ${ARGN})
   if(NOT ARG_SOURCES)
-    file(GLOB ARG_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${module}/test_*.cpp")
+    file(GLOB ARG_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${module}/test_*.cpp"
+      "${CMAKE_CURRENT_SOURCE_DIR}/${module}/bench_*.cpp")
   endif()
   set(target ghostnote_${module}_tests)
-  add_executable(${target} ${ARG_SOURCES} "${PROJECT_SOURCE_DIR}/tests/no_error_dialogs.cpp")
-  target_link_libraries(${target} PRIVATE ${ARG_LIBRARIES} Catch2::Catch2WithMain)
+  add_executable(${target} ${ARG_SOURCES} ${ARG_MAIN} "${PROJECT_SOURCE_DIR}/tests/no_error_dialogs.cpp")
+  if(ARG_MAIN)
+    target_link_libraries(${target} PRIVATE ${ARG_LIBRARIES} Catch2::Catch2)
+  else()
+    target_link_libraries(${target} PRIVATE ${ARG_LIBRARIES} Catch2::Catch2WithMain)
+  endif()
   ghostnote_target_warnings(${target})
+  set(discovery)
+  if(ARG_DL_PATHS)
+    set(discovery DL_PATHS ${ARG_DL_PATHS})
+  endif()
   catch_discover_tests(${target}
     TEST_PREFIX "${module}."
-    DISCOVERY_MODE PRE_TEST)
+    DISCOVERY_MODE PRE_TEST
+    ${discovery})
 endfunction()
 
 ghostnote_add_unit_tests(core LIBRARIES ghostnote::core)
@@ -35,24 +48,6 @@ if(NOT GHOSTNOTE_SANITIZE MATCHES "(^|,)(thread|realtime)(,|$)")
 endif()
 
 ghostnote_add_unit_tests(audio
-  SOURCES audio/test_audio_export.cpp audio/test_block_timer.cpp audio/test_offline_renderer.cpp
-          audio/test_player.cpp audio/test_sequence.cpp
-          audio/test_synth.cpp audio/test_tone_generator.cpp
-          audio/test_wav_reader.cpp audio/test_wav_writer.cpp audio/test_pitch_detector.cpp
-          audio/test_tuner.cpp audio/test_sound_bank.cpp audio/test_sound_font.cpp
-          audio/test_sfz.cpp audio/test_sfz_bank.cpp audio/test_drive.cpp
-          audio/test_flac_reader.cpp audio/test_speed_trainer.cpp audio/test_pedal.cpp
-          audio/test_program_changes.cpp audio/test_audio_files.cpp
-          audio/test_loudness.cpp audio/test_export_choices.cpp
-          audio/test_export_matches_playback.cpp audio/test_realtime_audio.cpp
-          audio/test_recording_playback.cpp audio/test_recording_player.cpp
-          audio/test_recording_stream.cpp audio/test_file_names.cpp
-          audio/test_recording_stretch.cpp audio/test_recording_sync.cpp
-          audio/test_track_engine.cpp audio/test_effect_chain.cpp audio/test_effect_changes.cpp
-          audio/test_equalizer.cpp audio/test_compressor.cpp audio/test_reverb.cpp audio/test_delay.cpp audio/test_limiter.cpp
-          audio/test_oversampler.cpp
-          audio/test_saturation_core.cpp audio/test_saturation.cpp audio/test_transient_shaper.cpp
-          audio/test_utility.cpp audio/test_meters.cpp audio/test_effect_conformance.cpp
   LIBRARIES ghostnote::audio ghostnote::audio_fluid ghostnote::audio_sndfile)
 # The track engine is tested through its own interface (track_engine.hpp).
 target_include_directories(ghostnote_audio_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/audio/src"
@@ -137,47 +132,13 @@ target_compile_options(ghostnote_juce_benchmarks PRIVATE $<$<CXX_COMPILER_ID:MSV
 ghostnote_source_warnings("${PROJECT_SOURCE_DIR}/src/audio/backend_juce/bench/bench_oversampling.cpp")
 
 if(TARGET ghostnote)
-  # The app's painting, on the offscreen platform (main.cpp sets it).
-  add_executable(ghostnote_app_tests no_error_dialogs.cpp app/main.cpp app/test_command_search.cpp app/test_score_painter.cpp
-    app/test_track_list.cpp
-    app/test_when_done.cpp app/test_app_icon.cpp app/test_included_sound.cpp
-    app/test_recent_scores.cpp app/test_recovery_store.cpp app/test_job_lane.cpp
-    app/test_window_state.cpp app/test_updates.cpp app/bench_score_painter.cpp
-    app/test_key_names.cpp app/test_key_map.cpp app/test_general_midi.cpp app/test_spread.cpp
-    app/test_layout_memories.cpp app/test_lower_panel.cpp app/test_page_bands.cpp
-    app/test_start_times.cpp app/test_command_line.cpp app/test_text_readings.cpp
-    app/test_song_states.cpp app/test_output_device_session.cpp app/test_themes.cpp app/test_qml_security.cpp)
   # The app's types come from the library of its QML module, compiled once for
-  # the app and the tests (ADR-0390). The transport plays through a device of
-  # the tests' own (ADR-0126).
-  target_link_libraries(ghostnote_app_tests PRIVATE ghostnote_app_qml ghostnote_app_icon Catch2::Catch2)
-  target_sources(ghostnote_app_tests PRIVATE app/test_audio_controller.cpp app/test_fret_entry.cpp
-    app/test_score_editing.cpp app/test_caret_editor.cpp app/test_symbols.cpp
-    app/test_document_set.cpp
-    app/test_mix_changes.cpp
-    app/test_named_loops.cpp
-    app/test_pedal_controller.cpp
-    app/test_tuner_controller.cpp
-    app/test_score_layout_issues.cpp
-    app/test_score_views.cpp
-    app/test_score_saving.cpp
-    app/test_score_exporting.cpp app/bench_score_exporting.cpp
-    app/test_staff_size.cpp
-    app/test_layout_settings.cpp
-    app/test_layout_adjustments.cpp
-    app/test_short_measures.cpp app/test_insert_mode.cpp app/test_fretting.cpp
-    app/test_accessible_controls.cpp
-    app/test_score_page.cpp
-    app/test_dynamics_lane.cpp
-    app/test_mix_lane.cpp
-    app/test_instrument_view.cpp
-    app/test_instrument_view_item.cpp
-    app/test_notes_lane.cpp
-    app/test_recording_lane.cpp
-    app/test_recording_lane_item.cpp
-    app/test_recording_controller.cpp
-    app/test_audio_recording_playback.cpp
-    app/test_graphics_backend.cpp)
+  # the app and the tests (ADR-0390); the tests run on the offscreen platform
+  # (main.cpp sets it). The transport plays through a device of the tests' own
+  # (ADR-0126).
+  ghostnote_add_unit_tests(app MAIN app/main.cpp
+    LIBRARIES ghostnote_app_qml ghostnote_app_icon
+    DL_PATHS "$<TARGET_FILE_DIR:Qt6::Core>")
   set_target_properties(ghostnote_app_tests PROPERTIES AUTOMOC ON)
   target_compile_definitions(ghostnote_app_tests PRIVATE
     GHOSTNOTE_APP_ICON_SVG="${PROJECT_SOURCE_DIR}/src/app/icons/ghostnote.svg"
@@ -185,11 +146,6 @@ if(TARGET ghostnote)
     GHOSTNOTE_FONT_DIR="${GHOSTNOTE_FONT_DIR}"
     GHOSTNOTE_CORPUS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/corpus"
     GHOSTNOTE_APP_README="${PROJECT_SOURCE_DIR}/src/app/README.md")
-  ghostnote_target_warnings(ghostnote_app_tests)
-  catch_discover_tests(ghostnote_app_tests
-    TEST_PREFIX "app."
-    DISCOVERY_MODE PRE_TEST
-    DL_PATHS "$<TARGET_FILE_DIR:Qt6::Core>")
 
   if(WIN32 AND MSVC)
     add_test(NAME app.windows_heap_manifest

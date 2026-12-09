@@ -15,7 +15,10 @@ writes songs.
 
 - Opens Guitar Pro 3, 4, 5, 6 (`.gpx`) and 7-8 (`.gp`) files, MusicXML
   (`.musicxml`, `.xml`, `.mxl`), MIDI and its own `.ghost` files, and says
-  what an import approximated or left out.
+  what an import approximated or left out. Every format's tempo changes are
+  read by one rule: a tempo outside 10 to 999 bpm is brought to the nearest
+  one and said, where Guitar Pro and MusicXML dropped it and MIDI said
+  nothing.
 - Reads text tablature (`.txt`), as most tabs on the web are written: the
   staves among the prose, their tuning and capo, bar lines and repeats,
   hammer-ons, pull-offs, bends, slides, vibrato, dead notes, harmonics, palm

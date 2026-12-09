@@ -5,6 +5,10 @@ Qt Quick / QML user interface.
 - **May depend on:** Qt, every Ghostnote module. **Must not include:** JUCE (go through
   `ghostnote::audio_juce`'s plain C++ API).
 - QML lives in `qml/`, C++ glue (QObjects exposed to QML) in `src/`.
+- The QML files and the C++ types they use are the QML module `Ghostnote.App`, built
+  as the static library `ghostnote_app_qml` with its static plugin: the executable
+  (`src/main.cpp`) imports the plugin, and the app tests link the library, so each
+  source is compiled once (ADR-0390). A new source is named once, in that module.
 - UI strings are English source strings wrapped in `qsTr()` / `tr()`, translated
   in `i18n/` (see below).
 

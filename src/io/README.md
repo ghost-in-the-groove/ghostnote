@@ -70,7 +70,7 @@ buffers within their limits)
 the formats share, `src/import_budget.hpp` the shared import limits every
 reader checks before allocating or expanding a song (tracks, staves, measures,
 their product, beats, graces, bend points, notes, file size and archive
-bytes, failing with a `FormatError` that names the exceeded limit), `src/key_index.hpp` the lazy keyed index (linear up to 8 entries with no hash-table allocations, open-addressed above that), `src/chord_pool.hpp` the hash-indexed shared chord pool, `src/utf8.hpp` shared RFC 3629 UTF-8 validation and sanitization, `src/import_finish.hpp` the end every reader goes through once (ADR-0360): the song held to the invariants of `src/song_invariants.hpp`, so any imported song can save to `.ghost` and reopen cleanly, and what the parsing throws turned into a `FormatError` named after the format by one rule (`std::bad_alloc` thrown again; no reader names the path), `src/warnings.hpp` the warning list (keyed by part and message, with measure, line or track locations and a cap of 1,000 entries) and what the exporters say of the layout adjustments they leave out, `src/mix_settling.hpp` the step every importer ends a track's mix changes with (core settles what the file gave, ADR-0297), `src/tempo_settling.hpp` the same step for the song's tempo changes (ADR-0393), and
+bytes, failing with a `FormatError` that names the exceeded limit), `src/key_index.hpp` the lazy keyed index (linear up to 8 entries with no hash-table allocations, open-addressed above that), `src/chord_pool.hpp` the hash-indexed shared chord pool, `src/utf8.hpp` shared RFC 3629 UTF-8 validation and sanitization, `src/import_finish.hpp` the end every reader goes through once (ADR-0360): the song held to the invariants of `src/song_invariants.hpp`, so any imported song can save to `.ghost` and reopen cleanly, and what the parsing throws turned into a `FormatError` named after the format by one rule (`std::bad_alloc` thrown again; no reader names the path), `src/warnings.hpp` the warning list (keyed by part and message, with measure, line or track locations and a cap of 1,000 entries) and what the exporters say of the layout adjustments and mixing effects they leave out, `src/mix_settling.hpp` the step every importer ends a track's mix changes with (core settles what the file gave, ADR-0297), `src/tempo_settling.hpp` the same step for the song's tempo changes (ADR-0393), and
 `src/musicxml_shared.hpp` the MusicXML vocabulary both directions use, `src/musicxml_parts.hpp`
 where a MusicXML text keeps its parts; `src/smf.hpp`
 reads and writes Standard MIDI File chunks and events, and `src/midi_shared.hpp`
@@ -83,6 +83,15 @@ name to model value: the writer writes from it and the reader reads with it.
 What only the reader accepts sits beside the tables (`<spiccato/>` and
 `<detached-legato/>` as aliases, `<pppp/>` as ppp). A new mark goes in its
 table, and `tests/io/test_musicxml_marks.cpp` checks that every mark comes back.
+
+What each writer cannot hold is checked in one suite, `tests/io/test_writer_conformance.cpp`:
+it lists the parts of the model once, a feature each (a song that uses it, and how
+to see it in a song read back), and for the native file, MIDI (with and without a
+channel a string) and MusicXML a feature must come back or be named in the
+writer's warnings. A part of the model that no feature uses fails the suite (the
+keys of the rich song of the native tests must each come from a feature), and so
+does a loss listed in `kKnownLosses` that is fixed, so the list only shrinks. A new
+part of the model joins by adding its feature there, and each writer decides (ADR-0397).
 
 - **May depend on:** `ghostnote_core`, the standard library, yyjson, miniz and
   pugixml (private: they never appear in public headers).

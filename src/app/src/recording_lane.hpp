@@ -77,16 +77,17 @@ struct RecordingLaneGeometry {
     friend bool operator==(const RecordingLaneGeometry&, const RecordingLaneGeometry&) = default;
 };
 
-/// Resamples `peaks` onto `window` (`height` pixels tall) through a
-/// `RecordingSyncMap` built from `song`, `syncPoints`, and `referenceA4Hz`,
-/// placing it on `sequence`'s played measures, optionally applying `drag` in a small scratch vector
-/// without copying `song` or `peaks`. Work is bounded by visible pixels and
+/// Resamples `peaks` onto `played`'s window (`height` pixels tall) through a
+/// `RecordingSyncMap` built from the song its sequence was built from,
+/// `syncPoints`, and `referenceA4Hz`, placing it on the sequence's played
+/// measures, optionally applying `drag` in a small scratch vector without
+/// copying the song or `peaks`. Work is bounded by visible pixels and
 /// binary-searched visible measures/attacks.
-[[nodiscard]] RecordingLaneGeometry recordingLaneGeometry(
-    const core::Song& song, const audio::Sequence& sequence, const audio::RecordingPeaks& peaks,
-    std::span<const audio::RecordingSyncPoint> syncPoints, std::span<const double> attackSeconds,
-    const TimeWindow& window, double height, double referenceA4Hz = 440.0,
-    const RecordingLaneDrag* drag = nullptr);
+[[nodiscard]] RecordingLaneGeometry
+recordingLaneGeometry(const PlayedTime& played, const audio::RecordingPeaks& peaks,
+                      std::span<const audio::RecordingSyncPoint> syncPoints,
+                      std::span<const double> attackSeconds, double height,
+                      double referenceA4Hz = 440.0, const RecordingLaneDrag* drag = nullptr);
 
 /// Index in `geometry.markers` of the closest marker within `radiusPx`
 /// horizontally of `x` (breaking distance ties in favor of pinned markers),

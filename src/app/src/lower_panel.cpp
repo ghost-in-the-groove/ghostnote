@@ -183,27 +183,41 @@ void parsePercentOption(QStringView option, QStringView prefix, double& target) 
 
 } // namespace
 
-std::vector<TimeMark> timeMarks(const audio::Sequence& sequence, const core::Song& song,
-                                const TimeWindow& window, double beatRoom, double numberRoom) {
-    std::vector<TimeMark> marks;
-    const std::span<const audio::PlayedMeasure> played = sequence.measures();
-    if (played.empty() || !(window.width > 0.0) || !(window.pixelsPerSecond > 0.0)) {
-        return marks;
-    }
-    // The window in the sequence's own seconds.
-    const double speed = sequence.speed();
-    const double from = window.start / speed;
-    const double to = window.end() / speed;
+PlayedTime::PlayedTime(const audio::Sequence& sequence, const core::Song& song,
+                       const TimeWindow& window) noexcept
+    : sequence_(&sequence), song_(&song), window_(window), speed_(sequence.speed()) {}
+
+std::span<const audio::PlayedMeasure> PlayedTime::measuresInView() const noexcept {
+    const std::span<const audio::PlayedMeasure> played = sequence_->measures();
+    const double from = this->from();
+    const double to = this->to();
     const auto first = std::ranges::partition_point(
         played, [from](const audio::PlayedMeasure& measure) { return measure.end <= from; });
     const auto last = std::ranges::partition_point(
         std::ranges::subrange(first, played.end()),
         [to](const audio::PlayedMeasure& measure) { return measure.start < to; });
-    const std::span<const audio::PlayedMeasure> shown(first, last);
+    return {first, last};
+}
+
+std::size_t PlayedTime::firstInView() const noexcept {
+    const std::span<const audio::PlayedMeasure> played = sequence_->measures();
+    const double from = this->from();
+    return static_cast<std::size_t>(
+        std::ranges::partition_point(
+            played, [from](const audio::PlayedMeasure& measure) { return measure.end <= from; }) -
+        played.begin());
+}
+
+std::vector<TimeMark> timeMarks(const PlayedTime& played, double beatRoom, double numberRoom) {
+    std::vector<TimeMark> marks;
+    if (!played.shows()) {
+        return marks;
+    }
+    const std::span<const audio::PlayedMeasure> shown = played.measuresInView();
     if (shown.empty()) {
         return marks;
     }
-    const double scale = speed * window.pixelsPerSecond; // pixels a second of the sequence
+    const double scale = played.pixelsPerSecond();
     double narrowest = (shown.front().end - shown.front().start) * scale;
     for (const audio::PlayedMeasure& measure : shown) {
         narrowest = std::min(narrowest, (measure.end - measure.start) * scale);
@@ -212,12 +226,13 @@ std::vector<TimeMark> timeMarks(const audio::Sequence& sequence, const core::Son
     while (narrowest * step < numberRoom && step < kLargestStep) {
         step *= 2;
     }
-    const auto at = [&window, speed](double seconds) {
-        return static_cast<float>(window.x(seconds * speed));
+    const auto at = [&played](double seconds) {
+        return static_cast<float>(played.x(seconds));
     };
-    const auto inside = [&window](float x) {
-        return x >= 0.0f && static_cast<double>(x) < window.width;
+    const auto inside = [&played](float x) {
+        return x >= 0.0f && static_cast<double>(x) < played.width();
     };
+    const core::Song& song = played.song();
     for (const audio::PlayedMeasure& measure : shown) {
         const core::MeasureHeader& header = song.measureHeader(measure.measure);
         const auto written = static_cast<std::uint32_t>(measure.measure);
@@ -345,6 +360,20 @@ double TimeAxis::cursor() const noexcept {
     return position_ >= 0.0 ? position_ * positionSpeed_ : -1.0;
 }
 
+double TimeAxis::cursorSeconds() const noexcept {
+    const double at = cursor();
+    return at >= 0.0 && sequence_ ? at / sequence_->speed() : -1.0;
+}
+
+std::optional<PlayedTime> TimeAxis::played(double width) const {
+    if (!sequence_ || !song_) {
+        return std::nullopt;
+    }
+    return PlayedTime(
+        *sequence_, *song_,
+        {.start = window_.start, .pixelsPerSecond = window_.pixelsPerSecond, .width = width});
+}
+
 double TimeAxis::cursorX() const noexcept {
     const double at = cursor();
     return at >= 0.0 ? window_.x(at) : -1.0;
@@ -376,8 +405,8 @@ void TimeAxis::stopTurning() {
 
 void TimeAxis::mark() {
     std::vector<TimeMark> marks;
-    if (sequence_ && song_) {
-        marks = timeMarks(*sequence_, *song_, window_, kBeatRoom, numberRoom_);
+    if (const std::optional<PlayedTime> shown = played(window_.width)) {
+        marks = timeMarks(*shown, kBeatRoom, numberRoom_);
     }
     if (marks != marks_) {
         marks_ = std::move(marks);

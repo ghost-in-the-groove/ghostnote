@@ -1321,7 +1321,6 @@ Rectangle {
             document: root.document
             editor: instrumentEditor
             axis: timeAxis
-            playSeconds: root.playing ? root.cursorSeconds : -1.0
             playing: root.playing
             optionsState: root.lanes ? root.lanes.instrumentOptions : ""
             trackHues: Theme.trackHues

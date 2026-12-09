@@ -252,7 +252,10 @@ writes songs.
   without ever moving by itself otherwise, and lanes for the notes, the
   dynamics, the volume and the pan, each shown, hidden and resized. Its height
   and its lanes are kept from one run to the next, and in a short window it
-  gives way to the score.
+  gives way to the score. Its lanes, fretboard and keyboard show the notes as
+  they play: just after an edit, until its playback is ready, they no longer
+  read a note's fret in the edited song, and at another practice speed the
+  fretboard and the keyboard show the notes under the cursor.
 - A piano roll notes lane in the lower panel showing the caret track's played
   bars (ties joined, staccato and let-ring written lengths marked, string and
   fret labels on fretted tracks, and note techniques: pitch lines for bends,

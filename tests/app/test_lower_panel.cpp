@@ -36,6 +36,7 @@
 
 using Catch::Approx;
 using ghostnote::app::LowerLanes;
+using ghostnote::app::PlayedTime;
 using ghostnote::app::TimeAxis;
 using ghostnote::app::TimeMark;
 using ghostnote::app::timeMarks;
@@ -103,7 +104,7 @@ TEST_CASE("Lower panel: the ruler marks the measures as they play, their beats a
     // 20 pixels a second: a measure 40 pixels, a beat 10.
     const TimeWindow window{.start = 0.0, .pixelsPerSecond = 20.0, .width = 1000.0};
     SECTION("every measure numbered, the beats while they stand 8 pixels apart") {
-        const auto found = timeMarks(sequence, song, window, 8.0, 30.0);
+        const auto found = timeMarks(PlayedTime(sequence, song, window), 8.0, 30.0);
         CHECK(marks(found, song) ==
               "M1|Intro b b b M2 b b b M1|Intro b b b M2 b b b M3|Verse b b b "
               "M4 b b b");
@@ -112,21 +113,21 @@ TEST_CASE("Lower panel: the ruler marks the measures as they play, their beats a
         CHECK(found[5].x == 50.0f);
     }
     SECTION("numbers every two measures, from the first, and no beats when they crowd") {
-        const auto found = timeMarks(sequence, song, window, 12.0, 50.0);
+        const auto found = timeMarks(PlayedTime(sequence, song, window), 12.0, 50.0);
         CHECK(marks(found, song) == "M1|Intro m2 M1|Intro m2 M3|Verse m4");
     }
     SECTION("only what the window shows, a measure begun before it by its beats") {
         // 3 to 8 seconds: the second half of measure 2, measures 1 and 2 again.
         const TimeWindow part{.start = 3.0, .pixelsPerSecond = 20.0, .width = 100.0};
-        const auto found = timeMarks(sequence, song, part, 8.0, 30.0);
+        const auto found = timeMarks(PlayedTime(sequence, song, part), 8.0, 30.0);
         CHECK(marks(found, song) == "b b M1|Intro b b b M2 b b b");
         CHECK(xs(found) == std::vector<float>{0.0f, 10.0f, 20.0f, 30.0f, 40.0f, 50.0f, 60.0f, 70.0f,
                                               80.0f, 90.0f});
     }
     SECTION("the practice speed does not stretch it: times are at the written tempo") {
         const Sequence slower(song, SequenceOptions{.speed = 0.5});
-        CHECK(timeMarks(slower, song, window, 8.0, 30.0) ==
-              timeMarks(sequence, song, window, 8.0, 30.0));
+        CHECK(timeMarks(PlayedTime(slower, song, window), 8.0, 30.0) ==
+              timeMarks(PlayedTime(sequence, song, window), 8.0, 30.0));
     }
     SECTION("a compound meter's beats are its pulses") {
         Song compound = repeatedSong();
@@ -136,13 +137,15 @@ TEST_CASE("Lower panel: the ruler marks the measures as they play, their beats a
         const Sequence played(compound);
         const TimeWindow first{.start = 0.0, .pixelsPerSecond = 20.0, .width = 31.0};
         // A measure of 6/8 at quarter = 120 is 1.5 seconds, two pulses.
-        CHECK(marks(timeMarks(played, compound, first, 8.0, 30.0), compound) == "M1|Intro b M2");
+        CHECK(marks(timeMarks(PlayedTime(played, compound, first), 8.0, 30.0), compound) ==
+              "M1|Intro b M2");
     }
     SECTION("nothing before a song plays or in an empty window") {
         const Song empty;
-        CHECK(timeMarks(Sequence(empty), empty, window, 8.0, 30.0).empty());
+        CHECK(timeMarks(PlayedTime(Sequence(empty), empty, window), 8.0, 30.0).empty());
         CHECK(
-            timeMarks(sequence, song, TimeWindow{.start = 0.0, .pixelsPerSecond = 20.0}, 8.0, 30.0)
+            timeMarks(PlayedTime(sequence, song, TimeWindow{.start = 0.0, .pixelsPerSecond = 20.0}),
+                      8.0, 30.0)
                 .empty());
     }
 }
@@ -190,7 +193,8 @@ TEST_CASE("Lower panel: the axis marks once what the ruler and the grid draw", "
     CHECK(at.axis.pixelsPerSecond() == TimeAxis::kFirstPixelsPerSecond);
     CHECK(at.axis.duration() == Approx(12.0));
     const TimeWindow window{.start = 0.0, .pixelsPerSecond = 60.0, .width = 1000.0};
-    CHECK(at.axis.marks() == timeMarks(*at.sequence, *at.song, window, TimeAxis::kBeatRoom, 30.0));
+    CHECK(at.axis.marks() ==
+          timeMarks(PlayedTime(*at.sequence, *at.song, window), TimeAxis::kBeatRoom, 30.0));
     CHECK(at.measureMark(2) == 240.0f);
     CHECK(marks(at.axis.marks(), *at.song).starts_with("M1|Intro b b b M2"));
 }
@@ -224,6 +228,46 @@ TEST_CASE("Lower panel: the cursor stands on its measure's mark whatever speed p
 
     at.axis.setPosition(-1.0);
     CHECK_FALSE(at.axis.cursorShown());
+}
+
+TEST_CASE("Lower panel: the axis hands the lanes its sequence with the song it was built from",
+          "[app][lower]") {
+    Axis at(300.0); // five seconds show
+    REQUIRE_FALSE(TimeAxis().played(300.0));
+
+    // A newer song beside, as after an edit whose sequence is still being
+    // made: the lanes are handed the pair the axis holds, never the newer one.
+    const std::shared_ptr<const Song> older = at.song;
+    const auto half = std::make_shared<const Sequence>(*older, SequenceOptions{.speed = 0.5});
+    at.axis.setSequence(half, older);
+    at.axis.scrollTo(3.0);
+    const std::optional<PlayedTime> played = at.axis.played(150.0);
+    REQUIRE(played);
+    CHECK(&played->song() == older.get());
+    CHECK(&played->sequence() == half.get());
+    CHECK(played->width() == 150.0);
+
+    // Every conversion in the sequence's own seconds: 3 seconds at the
+    // written tempo are 6 of the half-speed sequence.
+    CHECK(played->from() == Approx(6.0));
+    CHECK(played->x(6.0) == Approx(0.0));
+    CHECK(played->x(8.0) == Approx(60.0));
+    CHECK(played->seconds(60.0) == Approx(8.0));
+    CHECK(played->pixelsPerSecond() == Approx(30.0));
+    // 3 to 5.5 seconds in view: the second and third measures played (each
+    // two seconds at the written tempo, from 2 and 4).
+    REQUIRE(played->measuresInView().size() == 2);
+    CHECK(played->firstInView() == 1);
+    CHECK(played->measuresInView().front().start == Approx(4.0));
+
+    // The cursor in the sequence's own seconds, whatever speed the sequence
+    // that plays counts its position at.
+    CHECK(at.axis.cursorSeconds() < 0.0);
+    at.axis.setPosition(4.0); // 4 seconds into a full-speed sequence
+    CHECK(at.axis.cursorSeconds() == Approx(8.0));
+    at.axis.setPositionSpeed(0.5);
+    at.axis.setPosition(8.0);
+    CHECK(at.axis.cursorSeconds() == Approx(8.0));
 }
 
 TEST_CASE("Lower panel: the view follows playback out of view, unless a scroll by hand holds it",

@@ -122,18 +122,14 @@ void InstrumentView::setAxis(TimeAxis* axis) {
     axis_ = axis;
     if (axis_ != nullptr) {
         connect(axis_, &TimeAxis::timeChanged, this, [this] { refreshSnapshot(); });
+        connect(axis_, &TimeAxis::cursorChanged, this, [this] {
+            if (playing_) {
+                refreshSnapshot();
+            }
+        });
     }
     refreshSnapshot();
     emit axisChanged();
-}
-
-void InstrumentView::setPlaySeconds(double seconds) {
-    if (seconds == playSeconds_) {
-        return;
-    }
-    playSeconds_ = seconds;
-    refreshSnapshot();
-    emit playSecondsChanged();
 }
 
 void InstrumentView::setPlaying(bool playing) {
@@ -319,7 +315,16 @@ void InstrumentView::mousePressEvent(QMouseEvent* event) {
 void InstrumentView::refreshSnapshot(bool forceGeometry) {
     InstrumentSnapshot next;
     if (document_ != nullptr) {
-        if (const std::shared_ptr<const core::Song> song = document_->song()) {
+        // Playing, the notes the axis's sequence plays at its cursor, in its
+        // own seconds, each read in the song that sequence was built from
+        // (ADR-0284): never in a newer song while the sequence of an edit is
+        // made, nor at another speed's seconds. Stopped, the caret's notes in
+        // the song now.
+        const double cursor =
+            playing_ && axis_ != nullptr && axis_->song() ? axis_->cursorSeconds() : -1.0;
+        const std::shared_ptr<const core::Song> song =
+            cursor >= 0.0 ? axis_->song() : document_->song();
+        if (song) {
             const std::shared_ptr<const audio::Sequence> seq =
                 axis_ != nullptr ? axis_->sequence() : document_->sequence();
             if (seq != cachedSequence_) {
@@ -332,9 +337,8 @@ void InstrumentView::refreshSnapshot(bool forceGeometry) {
                                    .measure = caret.measure,
                                    .voice = caret.voice,
                                    .beat = caret.beat};
-            const std::optional<double> playSecOpt = (playing_ && playSeconds_ >= 0.0)
-                                                         ? std::optional<double>(playSeconds_)
-                                                         : std::nullopt;
+            const std::optional<double> playSecOpt =
+                cursor >= 0.0 ? std::optional<double>(cursor) : std::nullopt;
             next = instrumentSnapshot(*song, cachedSequence_.get(), place, playSecOpt, options_,
                                       maxNoteDur_);
         }

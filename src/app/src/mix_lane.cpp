@@ -93,12 +93,11 @@ void effectChangesInMeasure(std::span<const core::EffectChange> effectChanges, s
         canGlide, drag, out);
 }
 
-double changeX(const TimeWindow& window, double speed, const audio::PlayedMeasure& played,
+double changeX(const PlayedTime& time, const audio::PlayedMeasure& played,
                const core::Fraction& offset, const core::Fraction& measureLength) {
     const double share =
         measureLength > core::Fraction{} ? (offset / measureLength).toDouble() : 0.0;
-    const double seqSeconds = played.start + (played.end - played.start) * share;
-    return window.x(seqSeconds * speed);
+    return time.x(played.start + (played.end - played.start) * share);
 }
 
 double interpolate(double x0, double v0, double x1, double v1, double x) noexcept {
@@ -109,20 +108,17 @@ double interpolate(double x0, double v0, double x1, double v1, double x) noexcep
 }
 
 template <typename CollectFn, typename YFn>
-MixLaneGeometry buildAutomationGeometry(const audio::Sequence& sequence, const core::Song& song,
-                                        const TimeWindow& window, double height,
-                                        double initialValue, bool hasAnyChanges,
-                                        const MixLaneDrag* drag, CollectFn&& collectInMeasure,
-                                        YFn&& yOf) {
+MixLaneGeometry buildAutomationGeometry(const PlayedTime& time, double height, double initialValue,
+                                        bool hasAnyChanges, const MixLaneDrag* drag,
+                                        CollectFn&& collectInMeasure, YFn&& yOf) {
     MixLaneGeometry geometry;
-    const std::span<const audio::PlayedMeasure> played = sequence.measures();
-    if (played.empty() || !(window.width > 0.0) || !(window.pixelsPerSecond > 0.0) ||
-        !(height > 0.0)) {
+    const core::Song& song = time.song();
+    const std::span<const audio::PlayedMeasure> played = time.sequence().measures();
+    if (played.empty() || !time.shows() || !(height > 0.0)) {
         return geometry;
     }
-    const double speed = sequence.speed();
-    const double leftX = std::max(0.0, window.x(played.front().start * speed));
-    const double rightX = std::min(window.width, window.x(played.back().end * speed));
+    const double leftX = std::max(0.0, time.x(played.front().start));
+    const double rightX = std::min(time.width(), time.x(played.back().end));
     if (!(rightX > leftX)) {
         return geometry;
     }
@@ -134,15 +130,8 @@ MixLaneGeometry buildAutomationGeometry(const audio::Sequence& sequence, const c
         return geometry;
     }
 
-    const double from = window.start / speed;
-    const double to = window.end() / speed;
-    const auto firstIt = std::ranges::partition_point(
-        played, [from](const audio::PlayedMeasure& m) { return m.end <= from; });
-    const auto lastIt =
-        std::ranges::partition_point(std::ranges::subrange(firstIt, played.end()),
-                                     [to](const audio::PlayedMeasure& m) { return m.start < to; });
-    const auto firstIdx = static_cast<std::size_t>(firstIt - played.begin());
-    const auto lastIdx = static_cast<std::size_t>(lastIt - played.begin());
+    const std::size_t firstIdx = time.firstInView();
+    const std::size_t lastIdx = firstIdx + time.measuresInView().size();
 
     std::vector<ResolvedChange> scratch;
     // Scan backwards for the single incoming change before `leftX`.
@@ -156,7 +145,7 @@ MixLaneGeometry buildAutomationGeometry(const audio::Sequence& sequence, const c
             collectInMeasure(pm.measure, drag, scratch);
             bool found = false;
             for (auto it = scratch.rbegin(); it != scratch.rend(); ++it) {
-                const double x = changeX(window, speed, pm, it->offset, measureLength);
+                const double x = changeX(time, pm, it->offset, measureLength);
                 if (idx == firstIdx && x >= leftX) {
                     continue;
                 }
@@ -179,7 +168,7 @@ MixLaneGeometry buildAutomationGeometry(const audio::Sequence& sequence, const c
             song.measureHeader(pm.measure).timeSignature.measureLength();
         collectInMeasure(pm.measure, drag, scratch);
         for (const ResolvedChange& change : scratch) {
-            const double x = changeX(window, speed, pm, change.offset, measureLength);
+            const double x = changeX(time, pm, change.offset, measureLength);
             if (x < leftX) {
                 continue;
             }
@@ -213,7 +202,7 @@ MixLaneGeometry buildAutomationGeometry(const audio::Sequence& sequence, const c
                 const core::Fraction measureLength =
                     song.measureHeader(pm.measure).timeSignature.measureLength();
                 const ResolvedChange& change = scratch.front();
-                outgoing = {.x = changeX(window, speed, pm, change.offset, measureLength),
+                outgoing = {.x = changeX(time, pm, change.offset, measureLength),
                             .value = change.value,
                             .gradual = change.gradual};
                 break;
@@ -418,15 +407,15 @@ double mixLaneValue(core::MixParameter parameter, double y, double height) noexc
     return 0.0;
 }
 
-std::optional<MixLanePlace> mixLanePlaceAt(const audio::Sequence& sequence, const core::Song& song,
-                                           const TimeWindow& window, double x) {
+std::optional<MixLanePlace> mixLanePlaceAt(const PlayedTime& time, double x) {
+    const audio::Sequence& sequence = time.sequence();
+    const core::Song& song = time.song();
     const std::span<const audio::PlayedMeasure> played = sequence.measures();
-    if (played.empty() || song.measureCount() == 0 || !(window.pixelsPerSecond > 0.0) ||
+    if (played.empty() || song.measureCount() == 0 || !(time.pixelsPerSecond() > 0.0) ||
         !std::isfinite(x) || x < 0.0) {
         return std::nullopt;
     }
-    const double speed = sequence.speed();
-    const double seqSeconds = window.seconds(x) / speed;
+    const double seqSeconds = time.seconds(x);
     if (seqSeconds < 0.0) {
         return std::nullopt;
     }
@@ -445,7 +434,7 @@ std::optional<MixLanePlace> mixLanePlaceAt(const audio::Sequence& sequence, cons
     }
     core::Fraction step = sig.pulseLength();
     const core::Fraction minStep(1, kMinSnapDenominator);
-    const double measurePixels = (measure.end - measure.start) * speed * window.pixelsPerSecond;
+    const double measurePixels = (measure.end - measure.start) * time.pixelsPerSecond();
     double stepPixels = measurePixels * (step / measureLength).toDouble();
     while (step / core::Fraction(2) >= minStep && stepPixels * 0.5 >= kSnapStepMinPixels) {
         step /= core::Fraction(2);
@@ -464,9 +453,10 @@ std::optional<MixLanePlace> mixLanePlaceAt(const audio::Sequence& sequence, cons
     return MixLanePlace{.measure = measure.measure, .offset = core::Fraction(snapped) * step};
 }
 
-MixLaneGeometry mixLaneGeometry(const audio::Sequence& sequence, const core::Song& song,
-                                std::size_t track, core::MixParameter parameter,
-                                const TimeWindow& window, double height, const MixLaneDrag* drag) {
+MixLaneGeometry mixLaneGeometry(const PlayedTime& played, std::size_t track,
+                                core::MixParameter parameter, double height,
+                                const MixLaneDrag* drag) {
+    const core::Song& song = played.song();
     if (track >= song.trackCount() || parameter == core::MixParameter::Program) {
         return {};
     }
@@ -474,7 +464,7 @@ MixLaneGeometry mixLaneGeometry(const audio::Sequence& sequence, const core::Son
     const std::span<const core::MixChange> trackChanges = of.mixChanges();
     const double initialValue = core::startValue(of, parameter);
     return buildAutomationGeometry(
-        sequence, song, window, height, initialValue, !trackChanges.empty(), drag,
+        played, height, initialValue, !trackChanges.empty(), drag,
         [trackChanges, parameter](std::size_t measure, const MixLaneDrag* activeDrag,
                                   std::vector<ResolvedChange>& out) {
             changesInMeasure(trackChanges, measure, parameter, activeDrag, out);
@@ -554,10 +544,10 @@ double effectLaneClampValue(const core::EffectParameter& spec, double value) noe
     return clamped;
 }
 
-MixLaneGeometry effectLaneGeometry(const audio::Sequence& sequence, const core::Song& song,
-                                   std::size_t track, std::size_t effectIndex,
-                                   std::size_t paramIndex, const TimeWindow& window, double height,
+MixLaneGeometry effectLaneGeometry(const PlayedTime& played, std::size_t track,
+                                   std::size_t effectIndex, std::size_t paramIndex, double height,
                                    const MixLaneDrag* drag) {
+    const core::Song& song = played.song();
     if (track >= song.trackCount()) {
         return {};
     }
@@ -580,7 +570,7 @@ MixLaneGeometry effectLaneGeometry(const audio::Sequence& sequence, const core::
     const bool canGlide = spec.glides();
     const std::span<const core::EffectChange> effectChanges = effect.changes;
     return buildAutomationGeometry(
-        sequence, song, window, height, initialValue, hasAnyChanges, drag,
+        played, height, initialValue, hasAnyChanges, drag,
         [effectChanges, paramIndex, canGlide](std::size_t measure, const MixLaneDrag* activeDrag,
                                               std::vector<ResolvedChange>& out) {
             effectChangesInMeasure(effectChanges, measure, paramIndex, canGlide, activeDrag, out);

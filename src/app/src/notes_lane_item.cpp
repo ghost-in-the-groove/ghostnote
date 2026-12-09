@@ -43,15 +43,15 @@ constexpr double kDragThresholdPx = 3.0;
 constexpr double kWrittenSnapRadiusPx = 4.0;
 constexpr int kPlayedTickNudge = core::NoteTiming::kTicksPerWhole / 64;
 
-double ticksPerPixelForBar(const audio::Sequence& seq, const core::Song& song,
-                           const TimeWindow& win, const NoteBar& bar) noexcept {
+double ticksPerPixelForBar(const PlayedTime& time, const NoteBar& bar) noexcept {
+    const audio::Sequence& seq = time.sequence();
+    const core::Song& song = time.song();
     const std::span<const audio::PlayedMeasure> played = seq.measures();
-    const double speed = seq.speed();
-    if (played.empty() || !(speed > 0.0) || !(win.pixelsPerSecond > 0.0)) {
+    if (played.empty() || !time.shows()) {
         return 0.0;
     }
     const audio::PlayedMeasure* pm = nullptr;
-    const double probeSec = win.seconds(static_cast<double>(bar.writtenX)) / speed;
+    const double probeSec = time.seconds(static_cast<double>(bar.writtenX));
     const std::size_t idx = seq.playedMeasureAt(probeSec);
     if (idx < played.size() && played[idx].measure < song.measureCount()) {
         pm = &played[idx];
@@ -75,9 +75,8 @@ double ticksPerPixelForBar(const audio::Sequence& seq, const core::Song& song,
     if (pm == nullptr) {
         return 0.0;
     }
-    const double measureSeconds = (pm->end - pm->start) * speed;
-    const double measurePixels = measureSeconds * win.pixelsPerSecond;
-    if (!(measureSeconds > 0.0) || !(measurePixels > 0.0)) {
+    const double measurePixels = (pm->end - pm->start) * time.pixelsPerSecond();
+    if (!(measurePixels > 0.0)) {
         return 0.0;
     }
     const core::Fraction measureLength =
@@ -179,13 +178,12 @@ core::Fraction songWrittenPos(const core::Song& song, std::size_t measure,
     return total + offset;
 }
 
-double xForSourceMeasureOffset(const audio::Sequence& sequence, const core::Song& song,
-                               const TimeWindow& window, std::size_t sourceMeasure,
+double xForSourceMeasureOffset(const PlayedTime& time, std::size_t sourceMeasure,
                                const core::Fraction& offset,
                                std::size_t preferredPlayedMeasure) noexcept {
-    const std::span<const audio::PlayedMeasure> played = sequence.measures();
-    const double speed = sequence.speed();
-    if (played.empty() || !(speed > 0.0) || sourceMeasure >= song.measureCount()) {
+    const core::Song& song = time.song();
+    const std::span<const audio::PlayedMeasure> played = time.sequence().measures();
+    if (played.empty() || sourceMeasure >= song.measureCount()) {
         return 0.0;
     }
     const core::Fraction measLen = song.measureHeader(sourceMeasure).timeSignature.measureLength();
@@ -193,14 +191,12 @@ double xForSourceMeasureOffset(const audio::Sequence& sequence, const core::Song
         measLen > core::Fraction{} ? std::clamp((offset / measLen).toDouble(), 0.0, 1.0) : 0.0;
     for (const audio::PlayedMeasure& pm : played) {
         if (pm.measure == preferredPlayedMeasure) {
-            const double sec = pm.start + share * (pm.end - pm.start);
-            return window.x(sec * speed);
+            return time.x(pm.start + share * (pm.end - pm.start));
         }
     }
     for (const audio::PlayedMeasure& pm : played) {
         if (pm.measure == sourceMeasure) {
-            const double sec = pm.start + share * (pm.end - pm.start);
-            return window.x(sec * speed);
+            return time.x(pm.start + share * (pm.end - pm.start));
         }
     }
     return 0.0;
@@ -520,16 +516,13 @@ int NotesLaneView::paints() {
 }
 
 bool NotesLaneView::hasSongAndSequence() const noexcept {
-    return axis_ != nullptr && document_ != nullptr && axis_->sequence() && document_->song() &&
-           currentTrack() >= 0 &&
+    return axis_ != nullptr && document_ != nullptr && axis_->sequence() && axis_->song() &&
+           document_->song() && currentTrack() >= 0 &&
            static_cast<std::size_t>(currentTrack()) < document_->song()->trackCount();
 }
 
-TimeWindow NotesLaneView::timeWindow() const noexcept {
-    if (axis_ == nullptr) {
-        return {};
-    }
-    return {.start = axis_->start(), .pixelsPerSecond = axis_->pixelsPerSecond(), .width = width()};
+std::optional<PlayedTime> NotesLaneView::played() const {
+    return axis_ != nullptr ? axis_->played(width()) : std::nullopt;
 }
 
 int NotesLaneView::currentTrack() const noexcept {
@@ -631,8 +624,7 @@ void NotesLaneView::ensureRows() {
     std::vector<PitchRow> nextRows;
     if (hasSongAndSequence()) {
         const auto track = static_cast<std::size_t>(currentTrack());
-        nextRows =
-            notesLaneRows(*axis_->sequence(), *document_->song(), track, currentKey(), folded_);
+        nextRows = notesLaneRows(*axis_->sequence(), *axis_->song(), track, currentKey(), folded_);
     }
     const bool changed = nextRows != rows_;
     if (changed) {
@@ -679,10 +671,9 @@ void NotesLaneView::ensureGeometry() {
     // Keep all rows in un-scrolled content coordinates so vertical scrolling
     // only translates by `-scrollY_` at paint time without recomputing `pitchLine()`.
     const NotesLaneDrag* activeDrag = (drag_.pressed && drag_.moved) ? &drag_.preview : nullptr;
-    geometry_ =
-        notesLaneGeometry(*seq, *document_->song(), static_cast<std::size_t>(currentTrack()),
-                          document_->caret(), selection, rows_, timeWindow(), rowHeight_, 0.0,
-                          contentHeight(), maxNoteDur_, document_->rollSelection(), activeDrag);
+    geometry_ = notesLaneGeometry(
+        *played(), static_cast<std::size_t>(currentTrack()), document_->caret(), selection, rows_,
+        rowHeight_, 0.0, contentHeight(), maxNoteDur_, document_->rollSelection(), activeDrag);
 }
 
 void NotesLaneView::clampScrollY() {
@@ -785,7 +776,7 @@ core::Fraction NotesLaneView::currentGridStep() const noexcept {
             m = core::repeatSource(song, song.track(ct).staff(st), m);
         }
     }
-    const core::Fraction step = notesLaneSnapStep(*axis_->sequence(), song, m, timeWindow());
+    const core::Fraction step = notesLaneSnapStep(*played(), m);
     return step > core::Fraction{} ? step : core::Fraction(1, 4);
 }
 
@@ -815,9 +806,9 @@ void NotesLaneView::updateDragPreview(const QPointF& pos) {
     if (!hasSongAndSequence() || rows_.empty()) {
         return;
     }
-    const audio::Sequence& seq = *axis_->sequence();
-    const core::Song& song = *document_->song();
-    const TimeWindow win = timeWindow();
+    const PlayedTime time = *played();
+    const audio::Sequence& seq = time.sequence();
+    const core::Song& song = time.song();
     const auto track = static_cast<std::size_t>(currentTrack());
     const std::size_t staff = document_->caret().staff;
 
@@ -829,7 +820,7 @@ void NotesLaneView::updateDragPreview(const QPointF& pos) {
     drag_.preview.targets = std::move(targets);
 
     if (drag_.playedMode) {
-        const double tpp = ticksPerPixelForBar(seq, song, win, drag_.anchorBar);
+        const double tpp = ticksPerPixelForBar(time, drag_.anchorBar);
         if (!(tpp > 0.0)) {
             return;
         }
@@ -879,12 +870,12 @@ void NotesLaneView::updateDragPreview(const QPointF& pos) {
 
     if (drag_.zone == NoteBarHitZone::Body) {
         const double desiredLeftX = pos.x() - drag_.grabOffsetX;
-        const double probeX = std::clamp(desiredLeftX, 0.0, std::max(0.0, win.width - 1.0));
+        const double probeX = std::clamp(desiredLeftX, 0.0, std::max(0.0, time.width() - 1.0));
         const double worldY =
             std::clamp(pos.y() + scrollY_, 0.0, std::max(0.0, contentHeight() - 1.0));
         const double viewProbeY = std::clamp(worldY - scrollY_, 0.0, std::max(0.0, height() - 1.0));
-        std::optional<NotesLanePlace> place = notesLaneCellAt(
-            seq, song, rows_, win, rowHeight_, scrollY_, probeX, viewProbeY, track, staff);
+        std::optional<NotesLanePlace> place =
+            notesLaneCellAt(time, rows_, rowHeight_, scrollY_, probeX, viewProbeY, track, staff);
         if (place) {
             const core::Fraction measLen =
                 song.measureHeader(place->measure).timeSignature.measureLength();
@@ -892,16 +883,16 @@ void NotesLaneView::updateDragPreview(const QPointF& pos) {
             double measPixels = 0.0;
             for (const audio::PlayedMeasure& pm : played) {
                 if (pm.measure == place->measure) {
-                    measPixels = (pm.end - pm.start) * seq.speed() * win.pixelsPerSecond;
+                    measPixels = (pm.end - pm.start) * time.pixelsPerSecond();
                     break;
                 }
             }
             const double stepPx =
                 measLen > core::Fraction{} ? measPixels * (place->step / measLen).toDouble() : 0.0;
             const double snappedX =
-                std::clamp(desiredLeftX + stepPx * 0.5, 0.0, std::max(0.0, win.width - 1.0));
-            if (const auto refined = notesLaneCellAt(seq, song, rows_, win, rowHeight_, scrollY_,
-                                                     snappedX, viewProbeY, track, staff)) {
+                std::clamp(desiredLeftX + stepPx * 0.5, 0.0, std::max(0.0, time.width() - 1.0));
+            if (const auto refined = notesLaneCellAt(time, rows_, rowHeight_, scrollY_, snappedX,
+                                                     viewProbeY, track, staff)) {
                 place = refined;
             }
         }
@@ -910,8 +901,8 @@ void NotesLaneView::updateDragPreview(const QPointF& pos) {
         drag_.targetPlace = place;
         if (place) {
             drag_.targetPlace->key = rows_[static_cast<std::size_t>(targetRow)].key;
-            const double snappedBarX = xForSourceMeasureOffset(
-                seq, song, win, place->measure, place->offset, drag_.anchorBar.measure);
+            const double snappedBarX = xForSourceMeasureOffset(time, place->measure, place->offset,
+                                                               drag_.anchorBar.measure);
             drag_.preview.x = snappedBarX;
             drag_.preview.deltaX = snappedBarX - drag_.anchorOrigX;
         } else {
@@ -926,13 +917,13 @@ void NotesLaneView::updateDragPreview(const QPointF& pos) {
         const double probeY =
             std::clamp((static_cast<double>(drag_.anchorOrigRow) + 0.5) * rowHeight_ - scrollY_,
                        0.0, std::max(0.0, height() - 1.0));
-        const double probeX = std::clamp(desiredRightX, 0.0, std::max(0.0, win.width - 1.0));
+        const double probeX = std::clamp(desiredRightX, 0.0, std::max(0.0, time.width() - 1.0));
         const core::Fraction anchorOffset = writtenOffsetOfBar(song, drag_.anchorBar);
         const core::Fraction anchorAbs =
             songWrittenPos(song, drag_.anchorRef.measure, anchorOffset);
 
-        std::optional<NotesLanePlace> endPlace = notesLaneCellAt(
-            seq, song, rows_, win, rowHeight_, scrollY_, probeX, probeY, track, staff);
+        std::optional<NotesLanePlace> endPlace =
+            notesLaneCellAt(time, rows_, rowHeight_, scrollY_, probeX, probeY, track, staff);
         core::Fraction snapStep = currentGridStep();
         if (endPlace) {
             snapStep = endPlace->step;
@@ -942,16 +933,16 @@ void NotesLaneView::updateDragPreview(const QPointF& pos) {
             double measPixels = 0.0;
             for (const audio::PlayedMeasure& pm : played) {
                 if (pm.measure == endPlace->measure) {
-                    measPixels = (pm.end - pm.start) * seq.speed() * win.pixelsPerSecond;
+                    measPixels = (pm.end - pm.start) * time.pixelsPerSecond();
                     break;
                 }
             }
             const double stepPx =
                 measLen > core::Fraction{} ? measPixels * (snapStep / measLen).toDouble() : 0.0;
             const double snappedEndX =
-                std::clamp(desiredRightX + stepPx * 0.5, 0.0, std::max(0.0, win.width - 1.0));
-            if (const auto refined = notesLaneCellAt(seq, song, rows_, win, rowHeight_, scrollY_,
-                                                     snappedEndX, probeY, track, staff)) {
+                std::clamp(desiredRightX + stepPx * 0.5, 0.0, std::max(0.0, time.width() - 1.0));
+            if (const auto refined = notesLaneCellAt(time, rows_, rowHeight_, scrollY_, snappedEndX,
+                                                     probeY, track, staff)) {
                 endPlace = refined;
             }
         }
@@ -961,7 +952,7 @@ void NotesLaneView::updateDragPreview(const QPointF& pos) {
                 songWrittenPos(song, endPlace->measure, endPlace->offset);
             endAbs = std::max(anchorAbs + snapStep, cellStart);
         } else if (!seq.measures().empty() &&
-                   win.seconds(desiredRightX) / seq.speed() >= seq.measures().back().end) {
+                   time.seconds(desiredRightX) >= seq.measures().back().end) {
             endAbs = std::max(anchorAbs + snapStep,
                               songWrittenPos(song, song.measureCount(), core::Fraction{}));
         }
@@ -973,13 +964,13 @@ void NotesLaneView::updateDragPreview(const QPointF& pos) {
             for (std::size_t m = 0; m < endMeasuresCount; ++m) {
                 const core::Fraction len = song.measureHeader(m).timeSignature.measureLength();
                 if (endAbs < cursor + len) {
-                    endPixel = xForSourceMeasureOffset(seq, song, win, m, endAbs - cursor, m);
+                    endPixel = xForSourceMeasureOffset(time, m, endAbs - cursor, m);
                     break;
                 }
                 cursor += len;
             }
         } else if (!seq.measures().empty()) {
-            endPixel = win.x(seq.measures().back().end * seq.speed());
+            endPixel = time.x(seq.measures().back().end);
         }
         drag_.preview.width =
             std::max(static_cast<double>(kMinNoteBarWidth), endPixel - drag_.anchorOrigX);
@@ -1020,9 +1011,9 @@ void NotesLaneView::openContextAt(const QPointF& pos) {
         emit contextMenuRequested(pos.x(), pos.y(), true, fretted, false);
         return;
     }
-    contextPlace_ = notesLaneCellAt(
-        *axis_->sequence(), *document_->song(), rows_, timeWindow(), rowHeight_, scrollY_, pos.x(),
-        pos.y(), static_cast<std::size_t>(currentTrack()), document_->caret().staff);
+    contextPlace_ =
+        notesLaneCellAt(*played(), rows_, rowHeight_, scrollY_, pos.x(), pos.y(),
+                        static_cast<std::size_t>(currentTrack()), document_->caret().staff);
     emit contextMenuRequested(pos.x(), pos.y(), false, false, contextPlace_.has_value());
 }
 
@@ -1200,10 +1191,10 @@ void NotesLaneView::mousePressEvent(QMouseEvent* event) {
     const std::optional<std::pair<std::size_t, NoteBarHitZone>> hit = hitNoteBarZone(
         geometry_.bars, event->position().x(), event->position().y(), rowHeight_, scrollY_);
     if (!hit) {
-        if (const std::optional<NotesLanePlace> place = notesLaneCellAt(
-                *axis_->sequence(), *document_->song(), rows_, timeWindow(), rowHeight_, scrollY_,
-                event->position().x(), event->position().y(),
-                static_cast<std::size_t>(currentTrack()), document_->caret().staff)) {
+        if (const std::optional<NotesLanePlace> place =
+                notesLaneCellAt(*played(), rows_, rowHeight_, scrollY_, event->position().x(),
+                                event->position().y(), static_cast<std::size_t>(currentTrack()),
+                                document_->caret().staff)) {
             document_->addRollNoteAt(currentTrack(), static_cast<int>(document_->caret().staff),
                                      static_cast<int>(place->measure),
                                      static_cast<int>(document_->caret().voice),
@@ -1251,8 +1242,7 @@ void NotesLaneView::mousePressEvent(QMouseEvent* event) {
         if (bar.timingOverride.hasPlayedLength()) {
             origLenTicks = static_cast<int>(bar.timingOverride.playedLength);
         } else {
-            const double tpp =
-                ticksPerPixelForBar(*axis_->sequence(), *document_->song(), timeWindow(), bar);
+            const double tpp = ticksPerPixelForBar(*played(), bar);
             origLenTicks =
                 tpp > 0.0 ? std::clamp(
                                 static_cast<int>(std::lround(static_cast<double>(bar.width) * tpp)),
@@ -1542,34 +1532,22 @@ void NotesLaneView::drawRowBackgrounds(QPainter* painter) const {
 }
 
 void NotesLaneView::drawSelectionBand(QPainter* painter) const {
-    if (document_ == nullptr || !document_->hasSelection() || axis_ == nullptr ||
-        !axis_->sequence()) {
+    if (document_ == nullptr || !document_->hasSelection()) {
         return;
     }
     const int firstSel = document_->selectionFirst();
     const int lastSel = document_->selectionLast();
-    if (firstSel < 0 || lastSel < firstSel) {
+    const std::optional<PlayedTime> time = played();
+    if (firstSel < 0 || lastSel < firstSel || !time) {
         return;
     }
-    const std::span<const audio::PlayedMeasure> played = axis_->sequence()->measures();
-    if (played.empty()) {
-        return;
-    }
-    const double speed = axis_->sequence()->speed();
-    const TimeWindow win = timeWindow();
-    const double from = win.start / speed;
-    const double to = win.end() / speed;
-    const auto firstIt = std::ranges::partition_point(
-        played, [from](const audio::PlayedMeasure& pm) { return pm.end <= from; });
-    const auto lastIt = std::ranges::partition_point(
-        std::ranges::subrange(firstIt, played.end()),
-        [to](const audio::PlayedMeasure& pm) { return pm.start < to; });
     QColor band = accent_;
     band.setAlphaF(0.10f);
-    for (auto it = firstIt; it != lastIt; ++it) {
-        if (static_cast<int>(it->measure) >= firstSel && static_cast<int>(it->measure) <= lastSel) {
-            const qreal x0 = std::max(0.0, win.x(it->start * speed));
-            const qreal x1 = std::min(width(), win.x(it->end * speed));
+    for (const audio::PlayedMeasure& measure : time->measuresInView()) {
+        if (static_cast<int>(measure.measure) >= firstSel &&
+            static_cast<int>(measure.measure) <= lastSel) {
+            const qreal x0 = std::max(0.0, time->x(measure.start));
+            const qreal x1 = std::min(width(), time->x(measure.end));
             if (x1 > x0) {
                 painter->fillRect(QRectF(x0, 0.0, x1 - x0, height()), band);
             }

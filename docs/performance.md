@@ -1566,15 +1566,20 @@ it is the master's only effect, at the same settings.
   next block renders (ADR-0251): hidden behind the render, which takes 1.9
   ms a second of audio for the large song without effects. Counted
   instructions (`callgrind-linux`, `tests/cli/instruction_counts.json`)
-  see all threads: `render-audio-synth` rose by them. The true-peak meter
-  first ran the limiter's interpolator a frame at a time (0.38 ms, 71 M
-  instructions in that workload); it now works out four frames of a phase at
-  once, each tap times four samples in a row, both channels side by side
-  (0.32 ms, about half the instructions), and the loudness meter keeps its
-  filters in locals for a run (0.33 to 0.31 ms), each reading the same to
-  the bit. Skipping stretches whose points could not pass the peak found
-  so far was tried and dropped: a point may reach 1.92 times the loudest
-  sample it is made of, so only audio 5.7 dB under its peak skipped.
+  see all threads, so the baseline of the two renders was recorded again:
+  `render-audio-synth` (8.2 s of audio) from 266.9 to 328.6 M, of which
+  the true-peak meter is 35.2 M and the loudness meter 26.4 M;
+  `render-audio-soundfont` from 1028.5 to 1082.5 M. The true-peak meter
+  first ran the limiter's interpolator a frame at a time (0.38 ms, 70.2 M
+  instructions there, 178 a frame); it now works out four frames of a phase
+  at once, each tap times four samples in a row, both channels side by
+  side, its six sums named so that a build that does not unroll the loop
+  (GCC at -O2) keeps them in registers (0.32 ms, 35.2 M); the loudness
+  meter keeps its filters in locals for a run (0.33 to 0.31 ms). Each reads
+  the same to the bit. Skipping stretches whose points could not pass the
+  peak found so far was tried and dropped: a point may reach 1.92 times the
+  loudest sample it is made of, so only audio 5.7 dB under its peak
+  skipped.
 - **Memory.** A limiter at 48 kHz holds two lines of 256 floats, a queue of
   256 values and stamps, two moving means of 121 floats and the true peak's
   histories: about 5 KiB, twice that at 96 kHz, allocated with the chain.

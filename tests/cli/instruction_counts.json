@@ -1491,102 +1491,110 @@
       }
     },
     "render-audio-synth": {
-      "instructions": 266947688,
-      "repeat_drift_percent": 0.000325,
+      "instructions": 328610911,
+      "repeat_drift_percent": 0.00047,
       "top_functions": {
         "(below main)": {
           "self": 40,
-          "inclusive": 266948122
+          "inclusive": 257307822
         },
-        "ghostnote::core::detail::IndexRun<ghostnote::audio::OfflineRenderer::render(std::span<float, 18446744073709551615ul>)::{lambda(unsigned long)#1}>::takeJobs()": {
-          "self": 1800,
-          "inclusive": 158824076
+        "clone": {
+          "self": 104,
+          "inclusive": 196835491
         },
-        "0x000000000001f530": {
-          "self": 23,
-          "inclusive": 154617907
+        "start_thread": {
+          "self": 496,
+          "inclusive": 196835387
+        },
+        "0x00000000000ecda0": {
+          "self": 64,
+          "inclusive": 196684941
+        },
+        "ghostnote::core::detail::IndexRun<ghostnote::audio::OfflineRenderer::mixBlock(unsigned long)::{lambda(unsigned long)#1}>::takeJobs()": {
+          "self": 3294,
+          "inclusive": 158838793
         },
         "void ghostnote::audio::detail::EngineTrack::play<ghostnote::audio::OfflineRenderer::TrackPlayer::render(long, unsigned long, bool)::{lambda(ghostnote::audio::detail::FrameEvent const&)#1} const&>(long, unsigned long, unsigned long, ghostnote::audio::OfflineRenderer::TrackPlayer::render(long, unsigned long, bool)::{lambda(ghostnote::audio::detail::FrameEvent const&)#1} const&, long)": {
           "self": 2440,
-          "inclusive": 151752245
+          "inclusive": 151763039
         },
         "void ghostnote::audio::detail::playTrack<ghostnote::audio::TrackSound, ghostnote::audio::OfflineRenderer::TrackPlayer::render(long, unsigned long, bool)::{lambda(ghostnote::audio::detail::FrameEvent const&)#1} const&>(ghostnote::audio::TrackSound&, std::span<ghostnote::audio::detail::FrameEvent const, 18446744073709551615ul>, unsigned long&, long, std::span<float, 18446744073709551615ul>, std::span<float, 18446744073709551615ul>, ghostnote::audio::OfflineRenderer::TrackPlayer::render(long, unsigned long, bool)::{lambda(ghostnote::audio::detail::FrameEvent const&)#1} const&)": {
           "self": 14009,
-          "inclusive": 151748859
-        },
-        "__libc_start_main@@GLIBC_2.34": {
-          "self": 243,
-          "inclusive": 151539909
-        },
-        "main": {
-          "self": 196,
-          "inclusive": 151504319
+          "inclusive": 151759653
         },
         "ghostnote::audio::(anonymous namespace)::BuiltinSound::render(std::span<float, 18446744073709551615ul>)": {
           "self": 348,
-          "inclusive": 149965201
+          "inclusive": 149975995
         },
         "ghostnote::audio::Synth::render(std::span<float, 18446744073709551615ul>)": {
           "self": 63768,
-          "inclusive": 149964853
+          "inclusive": 149975647
         },
         "ghostnote::audio::Synth::renderBlock(std::span<float, 18446744073709551615ul>)": {
           "self": 138113333,
-          "inclusive": 149901085
+          "inclusive": 149911879
+        },
+        "0x000000000001f530": {
+          "self": 23,
+          "inclusive": 131776268
+        },
+        "__libc_start_main@@GLIBC_2.34": {
+          "self": 252,
+          "inclusive": 128662434
+        },
+        "main": {
+          "self": 199,
+          "inclusive": 128626876
         },
         "CLI::App::parse(int, char const* const*)": {
           "self": 2,
-          "inclusive": 148648521
+          "inclusive": 125705727
         },
         "void CLI::App::parse_char_t<char>(int, char const* const*)": {
           "self": 367,
-          "inclusive": 148648519
+          "inclusive": 125705725
         },
         "CLI::App::parse(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >&&)": {
           "self": 17,
-          "inclusive": 148647301
+          "inclusive": 125704503
         },
         "CLI::App::run_callback(bool, bool)": {
-          "self": 285,
-          "inclusive": 148586292
+          "self": 291,
+          "inclusive": 125642673
         },
         "CLI::App::run_callback(bool, bool)'2": {
           "self": 44,
-          "inclusive": 148585822
+          "inclusive": 125642195
         },
         "std::_Function_handler<void (), ghostnote::cli::addAudioCommands(CLI::App&, ghostnote::cli::Context&)::{lambda()#2}>::_M_invoke(std::_Any_data const&)": {
           "self": 10,
-          "inclusive": 148585778
+          "inclusive": 125642151
         },
         "ghostnote::cli::(anonymous namespace)::runRenderAudio(bool, ghostnote::cli::(anonymous namespace)::RenderAudioOptions const&)": {
-          "self": 812,
-          "inclusive": 148585768
-        },
-        "ghostnote::audio::exportAudio(ghostnote::core::Song const&, ghostnote::audio::Sequence const&, ghostnote::audio::RenderOptions const&, ghostnote::audio::Normalisation const&, std::span<ghostnote::audio::ExportFile, 18446744073709551615ul>, std::function<std::expected<std::unique_ptr<ghostnote::audio::AudioSink, std::default_delete<ghostnote::audio::AudioSink> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > (std::filesystem::__cxx11::path const&, unsigned long)> const&, ghostnote::audio::ExportProgress&)": {
-          "self": 725,
-          "inclusive": 141116390
-        },
-        "ghostnote::audio::exportAudio(ghostnote::core::Song const&, ghostnote::audio::Sequence const&, ghostnote::audio::RenderOptions const&, ghostnote::audio::Normalisation const&, std::span<ghostnote::audio::ExportFile, 18446744073709551615ul>, std::function<std::expected<std::unique_ptr<ghostnote::audio::AudioSink, std::default_delete<ghostnote::audio::AudioSink> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > (std::filesystem::__cxx11::path const&, unsigned long)> const&, ghostnote::audio::ExportProgress&)::{lambda(auto:1 const&)#1}::operator()<ghostnote::audio::exportAudio(ghostnote::core::Song const&, ghostnote::audio::Sequence const&, ghostnote::audio::RenderOptions const&, ghostnote::audio::Normalisation const&, std::span<ghostnote::audio::ExportFile, 18446744073709551615ul>, std::function<std::expected<std::unique_ptr<ghostnote::audio::AudioSink, std::default_delete<ghostnote::audio::AudioSink> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > (std::filesystem::__cxx11::path const&, unsigned long)> const&, ghostnote::audio::ExportProgress&)::{lambda(unsigned long)#1}>(ghostnote::audio::exportAudio(ghostnote::core::Song const&, ghostnote::audio::Sequence const&, ghostnote::audio::RenderOptions const&, ghostnote::audio::Normalisation const&, std::span<ghostnote::audio::ExportFile, 18446744073709551615ul>, std::function<std::expected<std::unique_ptr<ghostnote::audio::AudioSink, std::default_delete<ghostnote::audio::AudioSink> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > (std::filesystem::__cxx11::path const&, unsigned long)> const&, ghostnote::audio::ExportProgress&)::{lambda(unsigned long)#1} const&) const::{lambda(unsigned long)#1}::operator()(unsigned long) const": {
-          "self": 67,
-          "inclusive": 141107209
-        },
-        "ghostnote::audio::exportAudio(ghostnote::core::Song const&, ghostnote::audio::Sequence const&, ghostnote::audio::RenderOptions const&, ghostnote::audio::Normalisation const&, std::span<ghostnote::audio::ExportFile, 18446744073709551615ul>, std::function<std::expected<std::unique_ptr<ghostnote::audio::AudioSink, std::default_delete<ghostnote::audio::AudioSink> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > (std::filesystem::__cxx11::path const&, unsigned long)> const&, ghostnote::audio::ExportProgress&)::{lambda(ghostnote::audio::ExportFile*, ghostnote::audio::(anonymous namespace)::TemporaryPaths const*, ghostnote::audio::RenderedAudio&, std::optional<unsigned long> const&, unsigned int)#1}::operator()(ghostnote::audio::ExportFile*, ghostnote::audio::(anonymous namespace)::TemporaryPaths const*, ghostnote::audio::RenderedAudio&, std::optional<unsigned long> const&, unsigned int) const": {
-          "self": 406,
-          "inclusive": 141107142
+          "self": 872,
+          "inclusive": 125642141
         },
         "ghostnote::audio::renderInto[abi:cxx11](ghostnote::audio::OfflineRenderer&, ghostnote::audio::AudioSink*, unsigned long, std::function<bool (long)> const&)": {
-          "self": 8660120,
-          "inclusive": 140004429
+          "self": 8660124,
+          "inclusive": 117727133
         },
         "ghostnote::audio::OfflineRenderer::render(std::span<float, 18446744073709551615ul>)": {
-          "self": 20078688,
-          "inclusive": 130570257
+          "self": 2755581,
+          "inclusive": 108293516
         },
         "ghostnote::audio::(anonymous namespace)::appendSamples(std::vector<std::byte, std::allocator<std::byte> >&, std::span<float const, 18446744073709551615ul>, ghostnote::audio::WavEncoding, unsigned long*)": {
           "self": 30701853,
-          "inclusive": 52910905
+          "inclusive": 52908926
         },
-        "0x000000000016d020": {
+        "ghostnote::audio::TruePeakMeter::add(std::span<float const, 18446744073709551615ul>)": {
+          "self": 35198877,
+          "inclusive": 35371105
+        },
+        "ghostnote::audio::LoudnessMeter::add(std::span<float const, 18446744073709551615ul>)": {
+          "self": 26376912,
+          "inclusive": 26380472
+        },
+        "0x0000000000172220": {
           "self": 1574400,
           "inclusive": 21952932
         },
@@ -1594,11 +1602,15 @@
           "self": 20378532,
           "inclusive": 20378532
         },
-        "__memset_avx2_unaligned_erms": {
-          "self": 12444696,
-          "inclusive": 12444696
+        "ghostnote::audio::OfflineRenderer::mixBlock(unsigned long)::{lambda(ghostnote::audio::OfflineRenderer::TrackPlayer const&, unsigned long, unsigned long, std::span<float, 18446744073709551615ul>, std::span<float, 18446744073709551615ul>)#1}::operator()(ghostnote::audio::OfflineRenderer::TrackPlayer const&, unsigned long, unsigned long, std::span<float, 18446744073709551615ul>, std::span<float, 18446744073709551615ul>) const::{lambda(float, std::span<float, 18446744073709551615ul>, std::span<float, 18446744073709551615ul>)#1}::operator()(float, std::span<float, 18446744073709551615ul>, std::span<float, 18446744073709551615ul>) const": {
+          "self": 17373560,
+          "inclusive": 17580804
         },
-        "0x000000000016c590": {
+        "__memset_avx2_unaligned_erms": {
+          "self": 12455540,
+          "inclusive": 12455540
+        },
+        "0x0000000000171770": {
           "self": 758516,
           "inclusive": 11234454
         },
@@ -1611,166 +1623,158 @@
           "inclusive": 7872261
         },
         "_dl_relocate_object": {
-          "self": 744889,
-          "inclusive": 2782860
+          "self": 757716,
+          "inclusive": 2816882
         },
         "_dl_lookup_symbol_x": {
-          "self": 897758,
-          "inclusive": 2137923
+          "self": 901805,
+          "inclusive": 2155391
         },
         "ghostnote::audio::Synth::noteOn(int, int, ghostnote::audio::Touch)": {
           "self": 1688468,
           "inclusive": 1752732
         },
-        "ghostnote::audio::Sequence::Sequence(ghostnote::core::Song const&, ghostnote::audio::SequenceOptions)::{lambda(unsigned long)#1}::operator()(unsigned long) const": {
-          "self": 548850,
-          "inclusive": 1503135
-        },
         "do_lookup_x": {
-          "self": 923522,
-          "inclusive": 1240165
+          "self": 928917,
+          "inclusive": 1253586
         },
         "yyjson_read_opts": {
           "self": 661619,
-          "inclusive": 662118
-        },
-        "yyjson_val* ghostnote::io::(anonymous namespace)::Reader::optionalOf<bool (*)(yyjson_val const*)>(yyjson_val*, char const*, bool (*)(yyjson_val const*), char const*)": {
-          "self": 425812,
-          "inclusive": 572453
+          "inclusive": 662115
         },
         "__memcpy_avx_unaligned_erms": {
-          "self": 431287,
-          "inclusive": 431287
+          "self": 583234,
+          "inclusive": 583234
         },
-        "_int_malloc": {
-          "self": 352319,
-          "inclusive": 365967
-        },
-        "mz_crc32": {
-          "self": 346224,
-          "inclusive": 346224
+        "ghostnote::core::(anonymous namespace)::addVoice(ghostnote::core::Song const&, std::vector<ghostnote::core::Fraction, std::allocator<ghostnote::core::Fraction> > const&, unsigned long, unsigned long, unsigned long, std::vector<ghostnote::core::SoundingNote, std::allocator<ghostnote::core::SoundingNote> >&, std::vector<ghostnote::core::(anonymous namespace)::HairpinSpan, std::allocator<ghostnote::core::(anonymous namespace)::HairpinSpan> >&)": {
+          "self": 360194,
+          "inclusive": 404480
         }
       }
     },
     "render-audio-soundfont": {
-      "instructions": 1028481286,
-      "repeat_drift_percent": 5.4e-05,
+      "instructions": 1082473556,
+      "repeat_drift_percent": 0.000259,
       "top_functions": {
-        "ghostnote::core::detail::IndexRun<ghostnote::audio::OfflineRenderer::render(std::span<float, 18446744073709551615ul>)::{lambda(unsigned long)#1}>::takeJobs()": {
-          "self": 1955,
-          "inclusive": 901410696
-        },
-        "void ghostnote::audio::detail::EngineTrack::play<ghostnote::audio::OfflineRenderer::TrackPlayer::render(long, unsigned long, bool)::{lambda(ghostnote::audio::detail::FrameEvent const&)#1} const&>(long, unsigned long, unsigned long, ghostnote::audio::OfflineRenderer::TrackPlayer::render(long, unsigned long, bool)::{lambda(ghostnote::audio::detail::FrameEvent const&)#1} const&, long)": {
-          "self": 2540,
-          "inclusive": 887270177
-        },
-        "void ghostnote::audio::detail::playTrack<ghostnote::audio::TrackSound, ghostnote::audio::OfflineRenderer::TrackPlayer::render(long, unsigned long, bool)::{lambda(ghostnote::audio::detail::FrameEvent const&)#1} const&>(ghostnote::audio::TrackSound&, std::span<ghostnote::audio::detail::FrameEvent const, 18446744073709551615ul>, unsigned long&, long, std::span<float, 18446744073709551615ul>, std::span<float, 18446744073709551615ul>, ghostnote::audio::OfflineRenderer::TrackPlayer::render(long, unsigned long, bool)::{lambda(ghostnote::audio::detail::FrameEvent const&)#1} const&)": {
-          "self": 15669,
-          "inclusive": 887101015
-        },
-        "ghostnote::audio::(anonymous namespace)::FluidSound::renderStereo(std::span<float, 18446744073709551615ul>, std::span<float, 18446744073709551615ul>)": {
-          "self": 3659512,
-          "inclusive": 883391898
-        },
-        "fluid_synth_process": {
-          "self": 172536,
-          "inclusive": 878636242
-        },
-        "fluid_synth_process_LOCAL": {
-          "self": 14376480,
-          "inclusive": 878463706
-        },
-        "fluid_synth_render_blocks": {
-          "self": 1353000,
-          "inclusive": 857161138
-        },
-        "fluid_rvoice_mixer_render": {
-          "self": 3599594,
-          "inclusive": 845521618
-        },
-        "fluid_render_loop_singlethread": {
-          "self": 10412231,
-          "inclusive": 835251736
-        },
         "clone": {
           "self": 104,
-          "inclusive": 717355645
+          "inclusive": 905980983
         },
         "start_thread": {
           "self": 496,
-          "inclusive": 717355541
+          "inclusive": 905980879
         },
         "0x00000000000ecda0": {
           "self": 64,
-          "inclusive": 717175946
+          "inclusive": 905799770
         },
-        "fluid_rvoice_write": {
-          "self": 31797187,
-          "inclusive": 691063362
+        "ghostnote::core::detail::IndexRun<ghostnote::audio::OfflineRenderer::mixBlock(unsigned long)::{lambda(unsigned long)#1}>::takeJobs()": {
+          "self": 3438,
+          "inclusive": 893713268
+        },
+        "void ghostnote::audio::detail::EngineTrack::play<ghostnote::audio::OfflineRenderer::TrackPlayer::render(long, unsigned long, bool)::{lambda(ghostnote::audio::detail::FrameEvent const&)#1} const&>(long, unsigned long, unsigned long, ghostnote::audio::OfflineRenderer::TrackPlayer::render(long, unsigned long, bool)::{lambda(ghostnote::audio::detail::FrameEvent const&)#1} const&, long)": {
+          "self": 2540,
+          "inclusive": 879568947
+        },
+        "void ghostnote::audio::detail::playTrack<ghostnote::audio::TrackSound, ghostnote::audio::OfflineRenderer::TrackPlayer::render(long, unsigned long, bool)::{lambda(ghostnote::audio::detail::FrameEvent const&)#1} const&>(ghostnote::audio::TrackSound&, std::span<ghostnote::audio::detail::FrameEvent const, 18446744073709551615ul>, unsigned long&, long, std::span<float, 18446744073709551615ul>, std::span<float, 18446744073709551615ul>, ghostnote::audio::OfflineRenderer::TrackPlayer::render(long, unsigned long, bool)::{lambda(ghostnote::audio::detail::FrameEvent const&)#1} const&)": {
+          "self": 15669,
+          "inclusive": 879421353
+        },
+        "ghostnote::audio::(anonymous namespace)::FluidSound::renderStereo(std::span<float, 18446744073709551615ul>, std::span<float, 18446744073709551615ul>)": {
+          "self": 3659512,
+          "inclusive": 877091200
+        },
+        "fluid_synth_process": {
+          "self": 172536,
+          "inclusive": 872538496
+        },
+        "fluid_synth_process_LOCAL": {
+          "self": 14080704,
+          "inclusive": 872365960
+        },
+        "fluid_synth_render_blocks": {
+          "self": 1156200,
+          "inclusive": 855253552
+        },
+        "fluid_rvoice_mixer_render": {
+          "self": 3673394,
+          "inclusive": 853316576
+        },
+        "fluid_render_loop_singlethread(_fluid_rvoice_mixer_t*, int)": {
+          "self": 10412231,
+          "inclusive": 842996150
         },
         "std::thread::_State_impl<std::thread::_Invoker<std::tuple<ghostnote::core::WorkerPool::WorkerPool(unsigned int)::{lambda()#1}> > >::_M_run()": {
           "self": 9,
-          "inclusive": 664284830
+          "inclusive": 791157861
         },
         "ghostnote::core::WorkerPool::work()": {
-          "self": 1895,
-          "inclusive": 664284821
+          "self": 3405,
+          "inclusive": 791157852
         },
-        "ghostnote::core::detail::IndexRun<ghostnote::audio::OfflineRenderer::render(std::span<float, 18446744073709551615ul>)::{lambda(unsigned long)#1}>::run()": {
-          "self": 641,
-          "inclusive": 664266925
+        "ghostnote::core::detail::IndexRun<ghostnote::audio::OfflineRenderer::mixBlock(unsigned long)::{lambda(unsigned long)#1}>::run()": {
+          "self": 732,
+          "inclusive": 784677778
+        },
+        "fluid_rvoice_write": {
+          "self": 32714633,
+          "inclusive": 698654891
+        },
+        "fluid_rvoice_dsp_interpolate": {
+          "self": 418566230,
+          "inclusive": 418566230
         },
         "(below main)": {
           "self": 40,
-          "inclusive": 616077853
-        },
-        "fluid_rvoice_dsp_interpolate": {
-          "self": 412962342,
-          "inclusive": 412962342
-        },
-        "0x000000000001f530": {
-          "self": 23,
-          "inclusive": 311125438
-        },
-        "__libc_start_main@@GLIBC_2.34": {
-          "self": 243,
-          "inclusive": 308047426
-        },
-        "ghostnote::audio::renderInto[abi:cxx11](ghostnote::audio::OfflineRenderer&, ghostnote::audio::AudioSink*, unsigned long, std::function<bool (long)> const&)": {
-          "self": 8660120,
-          "inclusive": 277707865
-        },
-        "ghostnote::audio::OfflineRenderer::render(std::span<float, 18446744073709551615ul>)": {
-          "self": 20078513,
-          "inclusive": 268273830
+          "inclusive": 346743418
         },
         "fluid_iir_filter_apply": {
           "self": 229786155,
           "inclusive": 229786155
         },
-        "fluid_rvoice_buffers_mix": {
-          "self": 133776143,
-          "inclusive": 133776143
+        "0x000000000001f530": {
+          "self": 23,
+          "inclusive": 176494052
+        },
+        "ghostnote::audio::renderInto[abi:cxx11](ghostnote::audio::OfflineRenderer&, ghostnote::audio::AudioSink*, unsigned long, std::function<bool (long)> const&)": {
+          "self": 8660124,
+          "inclusive": 143464971
+        },
+        "ghostnote::audio::OfflineRenderer::render(std::span<float, 18446744073709551615ul>)": {
+          "self": 2755581,
+          "inclusive": 134031183
+        },
+        "fluid_rvoice_buffers_mix(_fluid_rvoice_buffers_t*, double const*, int, int, double**, int)": {
+          "self": 133929028,
+          "inclusive": 133929028
         },
         "ghostnote::audio::(anonymous namespace)::appendSamples(std::vector<std::byte, std::allocator<std::byte> >&, std::span<float const, 18446744073709551615ul>, ghostnote::audio::WavEncoding, unsigned long*)": {
           "self": 30701853,
-          "inclusive": 52883581
+          "inclusive": 52881602
+        },
+        "ghostnote::audio::TruePeakMeter::add(std::span<float const, 18446744073709551615ul>)": {
+          "self": 35198877,
+          "inclusive": 35371105
         },
         "__memset_avx2_unaligned_erms": {
-          "self": 28116968,
-          "inclusive": 28116968
+          "self": 28117039,
+          "inclusive": 28117039
+        },
+        "ghostnote::audio::LoudnessMeter::add(std::span<float const, 18446744073709551615ul>)": {
+          "self": 26376912,
+          "inclusive": 26380472
         },
         "lroundf": {
           "self": 20351208,
           "inclusive": 20351208
         },
+        "ghostnote::audio::OfflineRenderer::mixBlock(unsigned long)::{lambda(ghostnote::audio::OfflineRenderer::TrackPlayer const&, unsigned long, unsigned long, std::span<float, 18446744073709551615ul>, std::span<float, 18446744073709551615ul>)#1}::operator()(ghostnote::audio::OfflineRenderer::TrackPlayer const&, unsigned long, unsigned long, std::span<float, 18446744073709551615ul>, std::span<float, 18446744073709551615ul>) const::{lambda(float, std::span<float, 18446744073709551615ul>, std::span<float, 18446744073709551615ul>)#1}::operator()(float, std::span<float, 18446744073709551615ul>, std::span<float, 18446744073709551615ul>) const": {
+          "self": 17376712,
+          "inclusive": 17583956
+        },
         "ghostnote::audio::detail::master(std::span<float, 18446744073709551615ul>, std::span<float, 18446744073709551615ul>)": {
           "self": 7872261,
           "inclusive": 7872261
-        },
-        "pthread_mutex_lock@@GLIBC_2.2.5": {
-          "self": 6591727,
-          "inclusive": 6591727
         },
         "fluid_iir_filter_calc": {
           "self": 6427579,
@@ -1780,17 +1784,9 @@
           "self": 6419266,
           "inclusive": 6419266
         },
-        "pthread_mutex_unlock@@GLIBC_2.2.5": {
-          "self": 4756723,
-          "inclusive": 4756814
-        },
         "fluid_ct2hz_real": {
-          "self": 3679032,
-          "inclusive": 3679032
-        },
-        "random_r": {
-          "self": 2684848,
-          "inclusive": 2684848
+          "self": 4752083,
+          "inclusive": 4752083
         }
       }
     },

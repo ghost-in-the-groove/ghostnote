@@ -9,7 +9,9 @@
 #include <atomic>
 #include <cmath>
 #include <format>
+#include <mutex>
 #include <span>
+#include <string>
 
 namespace ghostnote::audio {
 
@@ -28,10 +30,18 @@ public:
         return activeRate_.load(std::memory_order_relaxed);
     }
 
+    [[nodiscard]] std::string description() const {
+        const std::scoped_lock lock(deviceMutex_);
+        return activeRate() > 0.0 ? description_ : std::string();
+    }
+
     void
     audioDeviceIOCallbackWithContext(const float* const* inputs, int numInputs,
                                      float* const* outputs, int numOutputs, int numSamples,
                                      const juce::AudioIODeviceCallbackContext& /*ctx*/) override {
+        if (numSamples <= 0) {
+            return;
+        }
         for (int channel = 0; channel < numOutputs; ++channel) {
             if (outputs[channel] != nullptr) {
                 std::fill_n(outputs[channel], numSamples, 0.0f);
@@ -76,8 +86,19 @@ public:
     }
 
     void audioDeviceAboutToStart(juce::AudioIODevice* device) override {
+        if (device == nullptr) {
+            audioDeviceStopped();
+            return;
+        }
         channel_ = 0;
-        activeRate_.store(device->getCurrentSampleRate(), std::memory_order_relaxed);
+        const double rate = device->getCurrentSampleRate();
+        {
+            const std::scoped_lock lock(deviceMutex_);
+            description_ = std::format(
+                "{} / {} @ {:.0f} Hz, {} samples", device->getTypeName().toStdString(),
+                device->getName().toStdString(), rate, device->getCurrentBufferSizeSamples());
+        }
+        activeRate_.store(rate, std::memory_order_relaxed);
     }
 
     void audioDeviceStopped() override { activeRate_.store(0.0, std::memory_order_relaxed); }
@@ -89,6 +110,8 @@ private:
     int channel_ = 0; // the input listened to; audio thread only
     std::atomic<float> peak_{0.0f};
     std::atomic<double> activeRate_{0.0};
+    mutable std::mutex deviceMutex_;
+    std::string description_;
 };
 
 } // namespace
@@ -163,13 +186,10 @@ bool MicrophoneInput::isOpen() const noexcept {
 }
 
 std::string MicrophoneInput::deviceDescription() const {
-    auto* device = impl_->deviceManager.getCurrentAudioDevice();
-    if (!isOpen() || device == nullptr) {
+    if (!isOpen()) {
         return {};
     }
-    return std::format("{} / {} @ {:.0f} Hz, {} samples", device->getTypeName().toStdString(),
-                       device->getName().toStdString(), device->getCurrentSampleRate(),
-                       device->getCurrentBufferSizeSamples());
+    return impl_->callback.description();
 }
 
 double MicrophoneInput::sampleRate() const {

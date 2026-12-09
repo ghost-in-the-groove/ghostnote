@@ -72,8 +72,9 @@ target_compile_definitions(ghostnote_audio_juce PRIVATE
   # macOS and Linux, polluting ghostnote-cli output.
   JUCE_DISABLE_JUCE_VERSION_PRINTING=1)
 target_compile_options(ghostnote_audio_juce PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/bigobj>)
-# Strict warnings for our file only; JUCE's module sources compile in this target too.
-ghostnote_source_warnings(backend_juce/src/system_audio.cpp backend_juce/src/midi_input.cpp)
+# Strict warnings for our files only; JUCE's module sources compile in this target too.
+ghostnote_source_warnings(backend_juce/src/system_audio.cpp backend_juce/src/midi_input.cpp
+                          backend_juce/src/microphone_input.cpp)
 
 # ghostnote_audio_sndfile: audio files through libsndfile (ADR-0251): renders
 # encoded as FLAC, MP3 (LAME) and Ogg Vorbis, and recordings decoded. Its

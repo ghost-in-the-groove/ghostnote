@@ -300,22 +300,20 @@ next modified.
 ### 36. Shared JUCE device helpers and warnings across output and `Tuner` input
 
 **Strength:** Worth exploring · **Dependencies:** ports & adapters · **Status:**
-explored: small fix first, wait on shared helper
+done for cached description and strict warnings (2026-12-09); shared JUCE helper waits for a third JUCE audio adapter
 
 **Files:** `src/audio/backend_juce/src/system_audio.cpp`,
 `src/audio/backend_juce/src/microphone_input.cpp`,
 `src/audio/CMakeLists.txt`
 
-**Explored (2026-12-07).** `SystemAudio` caches device metadata in
-`ToneCallback` (`system_audio.cpp:64-67`, ADR-0122) and compiles under
-`ghostnote_source_warnings()` (`src/audio/CMakeLists.txt:65`), while
-`MicrophoneInput::deviceDescription()` (`microphone_input.cpp:165-173`) still
-queries `AudioDeviceManager::getCurrentAudioDevice()` uncached on the control
-thread and `microphone_input.cpp` is omitted from `ghostnote_source_warnings()`.
-Both also repeat ~15 lines of JUCE device enumeration. Apply the cached
-description and warning inclusion to `microphone_input.cpp`; extract a shared
-JUCE helper only when a third JUCE audio adapter or shared hotplug policy
-arrives.
+**Done.** `InputCallback` now caches `description_` under `deviceMutex_` in
+`audioDeviceAboutToStart` before publishing `activeRate_` (matching
+`ToneCallback::description()`, ADR-0122), `MicrophoneInput::deviceDescription()`
+reads the cached description without querying
+`AudioDeviceManager::getCurrentAudioDevice()`, and
+`backend_juce/src/microphone_input.cpp` is included in
+`ghostnote_source_warnings()`. Shared JUCE device enumeration stays separate
+until a third JUCE audio adapter or shared hotplug policy arrives.
 
 ### 37. Shared bounded regular-file reader across `io` and `audio`
 

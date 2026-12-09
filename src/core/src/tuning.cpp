@@ -48,12 +48,10 @@ constexpr bool isSpace(char c) {
 
 std::vector<FretPosition> Tuning::positionsFor(const Pitch& pitch, int capo, int maxFret) const {
     std::vector<FretPosition> positions;
-    const int highestFret = std::min(maxFret, kMaxFret - capo);
     for (int string = 1; string <= count_; ++string) {
-        const int fret = pitch.midiNumber() - openString(string).midiNumber() - capo;
-        if (fret >= 0 && fret <= highestFret) {
+        if (const auto fret = fretFor(string, pitch.midiNumber(), capo); fret && *fret <= maxFret) {
             positions.push_back({.string = static_cast<std::int8_t>(string),
-                                 .fret = static_cast<std::int8_t>(fret)});
+                                 .fret = static_cast<std::int8_t>(*fret)});
         }
     }
     return positions;

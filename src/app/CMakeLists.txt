@@ -26,6 +26,7 @@ add_library(ghostnote_app_view STATIC
   src/recent_scores.cpp
   src/recording_lane.cpp
   src/recovery_store.cpp
+  src/score_key_rules.cpp
   src/score_painter.cpp
   src/song_states.cpp
   src/text_readings.cpp
@@ -154,6 +155,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/quit_as_crash.cpp
     src/caret_editor.hpp
     src/caret_editor.cpp
+    src/score_keys.hpp
+    src/score_keys.cpp
     src/graphics_backend.hpp
     src/graphics_backend.cpp
     src/score_common.hpp

@@ -3,6 +3,7 @@
 
 #include <ghostnote/audio/output_device.hpp>
 #include <ghostnote/audio/speed_trainer.hpp>
+#include <ghostnote/audio/trainer_session.hpp>
 
 #include "output_device_session.hpp"
 #include "score_document.hpp"
@@ -225,7 +226,7 @@ public:
     [[nodiscard]] int trainerPass() const { return trainerPass_; }
     /// Whether the song of the trainer's next pass waits in the player, to
     /// take over as playback goes back to A.
-    [[nodiscard]] bool nextPassWaiting() const { return nextPass_.has_value(); }
+    [[nodiscard]] bool nextPassWaiting() const { return session_ && session_->waiting(); }
     /// The SoundFont the tracks play through; empty for the built-in synthesizer.
     [[nodiscard]] QString soundFont() const { return soundFont_.file; }
     /// Its file name without the extension.
@@ -341,8 +342,9 @@ private:
     void changeTrainer(ghostnote::audio::SpeedTrainer trainer);
     void startTraining();
     void followTrainer();
-    void prepareNextPass(int speed);
-    void takeNextPass();
+    void makeTrainerSession();
+    [[nodiscard]] ghostnote::audio::TrainerSession::Source trainerSource() const;
+    void followPass(const ghostnote::audio::TrainerSession::Pass& pass);
     void dropNextPass();
     void setTrainerPass(int pass);
 
@@ -398,24 +400,13 @@ private:
     double loopTo_ = 0.0;
     ghostnote::audio::SpeedTrainer trainer_{.from = 60, .to = 100, .step = 5, .every = 1};
     bool training_ = false;
-    std::uint64_t trainerBase_ = 0; ///< the player's loopPasses() as the first pass started
     int trainerPass_ = 0;
-    /// The song of the trainer's next pass, handed to the player for when
-    /// playback goes back to A: the sequence, the song it was built from, its
-    /// speed in percent and its loop.
-    struct NextPass {
-        std::shared_ptr<const ghostnote::audio::Sequence> sequence;
-        std::shared_ptr<const ghostnote::core::Song> song;
-        int speed = 0;
-        double from = 0.0;
-        double to = 0.0;
-    };
-    std::optional<NextPass> nextPass_;
-    /// It is sequenced and prepared on a worker: the speed being prepared, 0
-    /// for none.
-    struct PreparedPass;
-    ghostnote::app::JobLane<std::shared_ptr<PreparedPass>> nextPassLane_{this};
-    int preparingSpeed_ = 0;
+    /// The trainer's schedule and handover on the player (ADR-0404): the
+    /// next pass's song is made on a worker, handed to the player for when
+    /// playback goes back to A, and followed once the player takes it.
+    std::optional<ghostnote::audio::TrainerSession> session_;
+    ghostnote::app::JobLane<std::shared_ptr<ghostnote::audio::TrainerSession::MadePass>>
+        nextPassLane_{this};
     std::shared_ptr<const ghostnote::audio::SoundBank> bank_; // null for the built-in synthesizer
     SoundPart soundFont_;
     SoundPart guitars_;

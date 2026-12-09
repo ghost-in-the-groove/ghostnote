@@ -1048,6 +1048,14 @@
         <translation>Humanizar notas</translation>
     </message>
     <message>
+        <source>Attach recording</source>
+        <translation>Adjuntar grabación</translation>
+    </message>
+    <message>
+        <source>Mute recording</source>
+        <translation>Silenciar grabación</translation>
+    </message>
+    <message>
         <source>Humanize options</source>
         <translation>Opciones de humanización</translation>
     </message>
@@ -1316,10 +1324,6 @@
         <translation>Restablecer velocidad a las dinámicas</translation>
     </message>
     <message>
-        <source>Attach recording</source>
-        <translation>Adjuntar grabación</translation>
-    </message>
-    <message>
         <source>Audio files (*.wav *.flac *.mp3 *.ogg *.opus *.aiff *.aif)</source>
         <translation>Archivos de audio (*.wav *.flac *.mp3 *.ogg *.opus *.aiff *.aif)</translation>
     </message>
@@ -1350,10 +1354,6 @@
     <message>
         <source>Muted</source>
         <translation>Silenciada</translation>
-    </message>
-    <message>
-        <source>Mute recording</source>
-        <translation>Silenciar grabación</translation>
     </message>
     <message>
         <source>Reference A4 (Hz)</source>
@@ -5391,6 +5391,10 @@
 <context>
     <name>ghostnote::app::RecordingController</name>
     <message>
+        <source>No Guitar Pro file was specified.</source>
+        <translation>No se especificó ningún archivo de Guitar Pro.</translation>
+    </message>
+    <message>
         <source>No recording file was specified.</source>
         <translation>No se especificó ningún archivo de grabación.</translation>
     </message>
@@ -5804,6 +5808,46 @@
     <message>
         <source>Humanize notes</source>
         <translation>Humanizar notas</translation>
+    </message>
+    <message>
+        <source>Attach recording</source>
+        <translation>Adjuntar grabación</translation>
+    </message>
+    <message>
+        <source>Remove recording</source>
+        <translation>Quitar grabación</translation>
+    </message>
+    <message>
+        <source>Set first downbeat</source>
+        <translation>Fijar primer tiempo fuerte</translation>
+    </message>
+    <message>
+        <source>Move recording sync point</source>
+        <translation>Mover punto de sincronización de la grabación</translation>
+    </message>
+    <message>
+        <source>Remove recording sync point</source>
+        <translation>Quitar punto de sincronización de la grabación</translation>
+    </message>
+    <message>
+        <source>Change recording volume</source>
+        <translation>Cambiar volumen de la grabación</translation>
+    </message>
+    <message>
+        <source>Mute recording</source>
+        <translation>Silenciar grabación</translation>
+    </message>
+    <message>
+        <source>Unmute recording</source>
+        <translation>Activar sonido de la grabación</translation>
+    </message>
+    <message>
+        <source>Change recording tuning</source>
+        <translation>Cambiar afinación de la grabación</translation>
+    </message>
+    <message>
+        <source>Change recording</source>
+        <translation>Cambiar grabación</translation>
     </message>
     <message numerus="yes">
         <source>%n strings</source>

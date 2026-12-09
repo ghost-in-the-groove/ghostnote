@@ -450,6 +450,26 @@ constexpr std::array kEditNames{
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Quantize played starts")},
     Translation{"Humanize notes",
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Humanize notes")},
+    Translation{"Attach recording",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Attach recording")},
+    Translation{"Remove recording",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Remove recording")},
+    Translation{"Set first downbeat",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Set first downbeat")},
+    Translation{"Move recording sync point",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Move recording sync point")},
+    Translation{"Remove recording sync point",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Remove recording sync point")},
+    Translation{"Change recording volume",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change recording volume")},
+    Translation{"Mute recording",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Mute recording")},
+    Translation{"Unmute recording",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Unmute recording")},
+    Translation{"Change recording tuning",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change recording tuning")},
+    Translation{"Change recording",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change recording")},
 };
 
 // The names of Tuning::presetNames().
@@ -1719,13 +1739,17 @@ void ScoreDocument::apply(const ScoreLayout& layout, bool edit, bool preview) {
             lastSingleTrack_ = std::max(0, layout.track);
             trackLanded_ = lastSingleLanded_ = false;
             tracksOf_.reset();
-            emit songReplaced();
-            if (!layout.source.isEmpty() && layout.source != source_) {
+            const bool sourceMoved = !layout.source.isEmpty() && layout.source != source_;
+            if (sourceMoved) {
                 source_ = layout.source;
+            }
+            emit songReplaced();
+            if (sourceMoved) {
                 emit sourceChanged();
             }
             emit songChanged();
             emit trackVisibilityChanged();
+            syncRecordingState();
         }
         if (newSequence) {
             emit sequenceChanged();
@@ -2371,6 +2395,7 @@ void ScoreDocument::newSong(const QString& presetId) {
     emit trackVisibilityChanged();
     emit viewChanged();
     emit historyChanged();
+    syncRecordingState();
     relayout();
 }
 
@@ -3236,6 +3261,75 @@ void ScoreDocument::removeLoop(const QString& name) {
     }
 }
 
+std::optional<audio::RecordingSettings> ScoreDocument::songRecording() const {
+    if (!document_ || !document_->song().recording()) {
+        return std::nullopt;
+    }
+    const core::RecordingAttachment& rec = *document_->song().recording();
+    audio::RecordingSettings settings;
+    settings.path = rec.path;
+    settings.sha256 = rec.sha256;
+    settings.volume = rec.volume;
+    settings.muted = rec.muted;
+    settings.referenceA4Hz = rec.referenceA4Hz;
+    settings.syncPoints.reserve(rec.syncPoints.size());
+    for (const core::RecordingSyncAnchor& point : rec.syncPoints) {
+        settings.syncPoints.push_back(audio::RecordingSyncPoint{
+            .measure = point.measure,
+            .recordingSeconds = point.recordingSeconds,
+        });
+    }
+    return settings;
+}
+
+void ScoreDocument::setSongRecording(std::optional<audio::RecordingSettings> recording,
+                                     const QString& undoName) {
+    if (!document_) {
+        return;
+    }
+    std::optional<core::RecordingAttachment> attachment;
+    if (recording && !recording->path.empty()) {
+        recording->volume = std::isfinite(recording->volume)
+                                ? std::clamp(recording->volume, core::kMinRecordingVolume,
+                                             core::kMaxRecordingVolume)
+                                : 0.8;
+        recording->referenceA4Hz = recording->clampedReferenceA4Hz();
+        recording->normalizeSyncPoints();
+        const std::size_t measureCount = document_->song().measureCount();
+        core::RecordingAttachment next;
+        next.path = std::move(recording->path);
+        next.sha256 = recording->sha256;
+        next.volume = recording->volume;
+        next.muted = recording->muted;
+        next.referenceA4Hz = recording->referenceA4Hz;
+        next.syncPoints.reserve(recording->syncPoints.size());
+        for (const audio::RecordingSyncPoint& point : recording->syncPoints) {
+            if (point.measure <= measureCount) {
+                next.syncPoints.push_back(core::RecordingSyncAnchor{
+                    .measure = point.measure,
+                    .recordingSeconds = point.recordingSeconds,
+                });
+            }
+        }
+        attachment = std::move(next);
+    }
+    if (auto change = core::changeRecording(document_->song(), std::move(attachment),
+                                            undoName.trimmed().toStdString())) {
+        execute(std::move(change));
+    }
+}
+
+void ScoreDocument::syncRecordingState() {
+    std::optional<core::RecordingAttachment> current;
+    if (document_) {
+        current = document_->song().recording();
+    }
+    if (current != lastRecording_) {
+        lastRecording_ = std::move(current);
+        emit recordingAttachmentChanged();
+    }
+}
+
 QVariantList ScoreDocument::loopSpan(int first, int last) const {
     if (!sequence_ || first < 0 || last < first) {
         return {};
@@ -3829,6 +3923,7 @@ void ScoreDocument::edited() {
     emit caretChanged();
     emit songChanged();
     emit historyChanged();
+    syncRecordingState();
     // Only what the edit can have changed is made again (ADR-0111): the
     // sequence is built beside the layout, on another worker, so the pages
     // show as soon as they are laid out instead of waiting for it.

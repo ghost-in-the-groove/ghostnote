@@ -355,10 +355,15 @@ QString AudioController::outputDeviceName() const {
 // General, and the interface goes on meanwhile. The player is silent until
 // the song is published.
 void AudioController::makePlayer() {
+    dropNextPass();
+    session_.reset(); // it drives the player that goes
     player_ = std::make_unique<ghostnote::audio::Player>(device_.sampleRate());
     player_->setSoundBank(bank_);
     attachRecordingToPlayer(player_.get());
     preparing_.drop();
+    if (training_ && loop_ == Loop::Looping) {
+        makeTrainerSession();
+    }
     device_.setSource(player_.get());
     loadSequence();
 }
@@ -674,7 +679,9 @@ void AudioController::followDeviceRate() {
             next->updateMix(*document_->song());
             next->takeOver(*player_);
             // The trainer goes on counting passes in the new player.
-            trainerBase_ = next->loopPasses() - (player_->loopPasses() - trainerBase_);
+            if (session_) {
+                session_->moveTo(*next);
+            }
             if (activeRecordingStream_ && recordingController_) {
                 attachRecordingToPlayer(next.get());
             }
@@ -766,20 +773,6 @@ void AudioController::clearLoop() {
 
 // ---- The speed trainer (ADR-0195) ---------------------------------------------
 
-namespace {
-
-int percentOf(const ghostnote::audio::Sequence& sequence) {
-    return static_cast<int>(std::lround(sequence.speed() * 100.0));
-}
-
-} // namespace
-
-// The song of the trainer's next pass, sequenced and prepared on a worker.
-struct AudioController::PreparedPass {
-    std::shared_ptr<const ghostnote::audio::Sequence> sequence;
-    ghostnote::audio::PreparedSong song;
-};
-
 void AudioController::setTrainer(bool on) {
     if (on == training_) {
         return;
@@ -788,6 +781,7 @@ void AudioController::setTrainer(bool on) {
     emit trainerChanged();
     if (!on) {
         dropNextPass();
+        session_.reset();
         setTrainerPass(0);
     } else if (loop_ == Loop::Looping) {
         startTraining();
@@ -837,7 +831,10 @@ void AudioController::changeTrainer(ghostnote::audio::SpeedTrainer trainer) {
 // The pass under way is the trainer's first, at its first speed.
 void AudioController::startTraining() {
     dropNextPass();
-    trainerBase_ = player_ ? player_->loopPasses() : 0;
+    session_.reset();
+    if (player_) {
+        makeTrainerSession();
+    }
     setTrainerPass(1);
     if (document_) {
         document_->setSpeed(ghostnote::audio::trainerSpeed(trainer_, 0));
@@ -846,71 +843,64 @@ void AudioController::startTraining() {
 
 // On each tick of the transport: the pass under way, the next pass's song
 // taken by the player as the loop went back to A, and the one after that
-// handed over when it plays at another speed.
+// handed over when it plays at another speed (the session's schedule).
 void AudioController::followTrainer() {
     if (!training_ || loop_ != Loop::Looping || !player_ || !loaded_ || !document_) {
         return;
     }
-    if (nextPass_ && player_->atLoop() == ghostnote::audio::Player::AtLoop::Taken) {
-        takeNextPass();
+    if (!session_) {
+        makeTrainerSession();
     }
-    const std::uint64_t pass = player_->loopPasses() - trainerBase_;
-    setTrainerPass(static_cast<int>(std::min<std::uint64_t>(pass, 1'000'000'000)) + 1);
-    if (loaded_ != document_->sequence() || !document_->sequenceSong()) {
-        return; // another sequence is on its way to the player
+    if (auto taken = session_->takeHandedOver()) {
+        followPass(*taken);
     }
-    const int next = ghostnote::audio::trainerSpeed(trainer_, pass + 1);
-    if (next == percentOf(*loaded_)) {
-        dropNextPass(); // the next pass plays on in this song
-        return;
-    }
-    if ((nextPass_ && nextPass_->speed == next) || preparingSpeed_ == next) {
-        return;
-    }
-    prepareNextPass(next);
+    setTrainerPass(session_->pass());
+    session_->prepareNext(trainerSource());
 }
 
-// The song of the next pass at `speed`, made on a worker and handed to the
-// player with its loop at the same place in the music.
-void AudioController::prepareNextPass(int speed) {
-    preparingSpeed_ = speed;
-    const std::shared_ptr<const ghostnote::core::Song> song = document_->sequenceSong();
-    const ghostnote::audio::SequenceOptions options{.speed = speed / 100.0,
-                                                    .metronome = loaded_->metronome()};
-    nextPassLane_.request(
-        [prepare = player_->preparer(), song, options] {
-            auto sequence = std::make_shared<const ghostnote::audio::Sequence>(*song, options);
-            ghostnote::audio::PreparedSong prepared = prepare(*song, *sequence);
-            return std::make_shared<PreparedPass>(
-                PreparedPass{.sequence = std::move(sequence), .song = std::move(prepared)});
+// The trainer's session on the player: the passes' songs are made on a
+// worker, and handed to the player when they come.
+void AudioController::makeTrainerSession() {
+    session_.emplace(
+        *player_, trainer_,
+        [this](ghostnote::audio::TrainerSession::Request request) {
+            nextPassLane_.request(
+                [request = std::move(request)] {
+                    return std::make_shared<ghostnote::audio::TrainerSession::MadePass>(
+                        request.make());
+                },
+                [this](const std::shared_ptr<ghostnote::audio::TrainerSession::MadePass>& made) {
+                    if (!session_ || !training_ || loop_ != Loop::Looping || !player_ ||
+                        !document_) {
+                        if (session_) {
+                            session_->failed();
+                        }
+                        return;
+                    }
+                    session_->prepared(std::move(*made), trainerSource());
+                },
+                [this](std::exception_ptr error) {
+                    if (session_) {
+                        session_->failed();
+                    }
+                    setTrainer(false);
+                    setErrorMessage(ghostnote::app::workerError(error));
+                });
         },
-        [this, song, from = loaded_, speed](const std::shared_ptr<PreparedPass>& made) {
-            preparingSpeed_ = 0;
-            // The loop, the song or the speed playing changed meanwhile: the
-            // next tick makes another.
-            if (!training_ || loop_ != Loop::Looping || !player_ || loaded_ != from || !document_ ||
-                document_->sequenceSong() != song) {
-                return;
-            }
-            const double a = ghostnote::audio::carriedPosition(*from, loopFrom_, *made->sequence);
-            const double b = ghostnote::audio::carriedPosition(*from, loopTo_, *made->sequence);
-            if (player_->publishAtLoop(std::move(made->song), a, b)) {
-                nextPass_ = NextPass{
-                    .sequence = made->sequence, .song = song, .speed = speed, .from = a, .to = b};
-            }
-        },
-        [this](std::exception_ptr error) {
-            preparingSpeed_ = 0;
-            setTrainer(false);
-            setErrorMessage(ghostnote::app::workerError(error));
-        });
+        [this] { nextPassLane_.drop(); });
+}
+
+// What plays, as the trainer's session needs it.
+ghostnote::audio::TrainerSession::Source AudioController::trainerSource() const {
+    return {.loaded = loaded_,
+            .song = loaded_ == document_->sequence() ? document_->sequenceSong() : nullptr,
+            .from = loopFrom_,
+            .to = loopTo_};
 }
 
 // The player plays the next pass's song: so do the transport, the loop and
 // the document, whose speed and sequence it now is.
-void AudioController::takeNextPass() {
-    NextPass pass = std::move(*nextPass_);
-    nextPass_.reset();
+void AudioController::followPass(const ghostnote::audio::TrainerSession::Pass& pass) {
     const double speed = positionSpeed();
     loaded_ = pass.sequence;
     placed_ = pass.sequence;
@@ -930,17 +920,11 @@ void AudioController::takeNextPass() {
 // The next pass's song no longer fits what plays: dropped, or, when the
 // player took it first, taken.
 void AudioController::dropNextPass() {
-    if (preparingSpeed_ != 0) {
-        nextPassLane_.drop();
-        preparingSpeed_ = 0;
-    }
-    if (!nextPass_) {
+    if (!session_) {
         return;
     }
-    if (player_ && player_->dropAtLoop() == ghostnote::audio::Player::AtLoop::Taken) {
-        takeNextPass();
-    } else {
-        nextPass_.reset();
+    if (const auto taken = session_->drop()) {
+        followPass(*taken);
     }
 }
 

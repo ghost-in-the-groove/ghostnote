@@ -4,6 +4,7 @@
 #pragma once
 
 #include <ghostnote/audio/export_request.hpp>
+#include <ghostnote/audio/recording_sync.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
 #include <ghostnote/core/clipboard.hpp>
@@ -1091,6 +1092,12 @@ public:
     /// "fifths" and "minor"; empty for a measure the song lacks.
     Q_INVOKABLE [[nodiscard]] QVariantMap signatureAt(int measure) const;
 
+    /// The external recording attached to the current song, if any.
+    [[nodiscard]] std::optional<audio::RecordingSettings> songRecording() const;
+    /// Sets, updates, or clears the song's attached recording as one undo step.
+    void setSongRecording(std::optional<audio::RecordingSettings> recording,
+                          const QString& undoName = {});
+
     // ---- For CaretEditor (ADR-0128) -------------------------------------------
     // What the editor of what is at the caret needs of the document. QML does
     // not call these.
@@ -1207,6 +1214,9 @@ signals:
     void exportFinished(const QUrl& file, bool written);
     /// An audio export started or finished, or got further.
     void audioExportChanged();
+    /// The song's attached recording or its sync anchors changed (edit, undo,
+    /// redo, or song open/replace).
+    void recordingAttachmentChanged();
 
 private:
     /// Opens `file`, recovered from `recovered` when it is a recovery copy.
@@ -1219,6 +1229,7 @@ private:
     /// after an unsaved change, removed once there are none.
     void keepRecovery();
     bool execute(std::unique_ptr<core::Command> command);
+    void syncRecordingState();
     /// The measures a lock, an unlock or a count of layout adjustments acts
     /// on, [first, last): the selected ones (the caret's when none is
     /// selected) when `selected`, every measure otherwise.
@@ -1433,6 +1444,7 @@ private:
     /// after the jobs left in them, an audio export stopped first.
     QThreadPool saveQueue_;
     QThreadPool exportQueue_;
+    std::optional<core::RecordingAttachment> lastRecording_;
 };
 
 } // namespace ghostnote::app

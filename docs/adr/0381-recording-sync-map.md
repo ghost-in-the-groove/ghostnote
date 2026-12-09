@@ -17,7 +17,7 @@ Connecting that stream to score playback requires:
 ## Decision
 
 1. **Written-measure timeline `W[0..measureCount]` at 100 % speed**:
-   - `RecordingSyncMap` computes the written cumulative boundary times `W[0..measureCount]` in one linear pass at `100 %` speed from `Song::startTempo()`, `MeasureHeader::tempoChanges` (including gradual accelerando/ritardando ramps integrated with `core::rampSeconds`), `MeasureHeader::timeSignature`, and `Song::fermataHolds()`, matching `Sequence` at `speed = 1.0` with zero dependency on the active practice speed.
+   - `RecordingSyncMap` takes the written cumulative boundary times `W[0..measureCount]` from `core::TempoMap::measureStarts()` (ADR-0388), the walk `Sequence` makes, in one linear pass at `100 %` speed from `Song::startTempo()`, `MeasureHeader::tempoChanges` (including gradual accelerando/ritardando ramps integrated with `core::rampSeconds`), `MeasureHeader::timeSignature`, and `Song::fermataHolds()`, matching `Sequence` at `speed = 1.0` with zero dependency on the active practice speed.
 
 2. **Piecewise anchor solver `R[0..measureCount]`**:
    - `RecordingSyncPoint` pairs a 0-based written measure boundary (`0 <= measure <= song.measureCount()`) with a non-negative `recordingSeconds` timestamp.

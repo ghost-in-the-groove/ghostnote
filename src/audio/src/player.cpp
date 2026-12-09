@@ -244,7 +244,12 @@ struct Player::Loaded {
 
 Player::Player(double sampleRate, std::size_t maxBlockFrames)
     : sampleRate_(sampleRate), maxBlockFrames_(std::max<std::size_t>(maxBlockFrames, 1)),
-      bank_(builtinBank()) {}
+      bank_(builtinBank()),
+      meters_(std::make_shared<detail::MeterTaps>(sampleRate_, maxBlockFrames_)) {}
+
+std::optional<Meter> Player::meter(MeterPoint point) {
+    return detail::MeterTaps::meter(meters_, point);
+}
 
 void Player::setSoundBank(std::shared_ptr<const SoundBank> bank) {
     // The sounds kept stay: the next load keeps those the new bank makes
@@ -677,9 +682,12 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
                    return track.engine.ringing();
                });
     };
+    // What meters read (ADR-0386): nothing more than one load when none do.
+    detail::MeterTaps::Block meters = meters_->begin();
     if (current_ == nullptr || (!wasPlaying_ && !ringing(*current_))) {
         std::ranges::fill(left, 0.0f);
         std::ranges::fill(right, 0.0f);
+        meters.end(left.size());
         active = false;
         return left.size();
     }
@@ -815,6 +823,10 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             return;                     // mixed at silence, and staying there
         }
         track.engine.runEffects(n, songPieces);
+        if (!track.engine.metronome) {
+            meters.track(track.engine.index, track.engine.frames(0, n),
+                         track.engine.rightFrames(0, n), track.engine.chain);
+        }
         const Loaded::Heard heard = current_->heard(track);
         const detail::TrackLevel target = current_->level(track, heard, frame_);
         const bool moved = heard != track.heard || !pieced || track.engine.curve.empty();
@@ -863,7 +875,8 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
         }
     }
     detail::Buses& buses = current_->buses;
-    buses.finish(mixLeft, mixRight, songPieces);
+    buses.finish(mixLeft, mixRight, songPieces, true, meters.active() ? &meters : nullptr);
+    meters.end(n);
     const detail::Buses::Frames clicks =
         buses.delaysClicks() ? buses.clicks(n) : detail::Buses::Frames{mixLeft, mixRight};
     if (!current_->tracks.empty() && current_->tracks.back().engine.metronome) {

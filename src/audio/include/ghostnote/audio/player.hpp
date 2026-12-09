@@ -3,12 +3,14 @@
 #pragma once
 
 #include <ghostnote/audio/audio_source.hpp>
+#include <ghostnote/audio/meters.hpp>
 
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -161,6 +163,12 @@ public:
     /// then. True when nothing is loaded.
     bool updateEffects(const core::Song& song) noexcept;
 
+    /// Control thread: a meter of `point` (ADR-0386), read on any one
+    /// thread: the audio thread copies the point's frames for it from its
+    /// next block on, and stops once it is gone. A track or a bus the song
+    /// does not play reads silence. None when 16 meters read already.
+    [[nodiscard]] std::optional<Meter> meter(MeterPoint point);
+
     /// Moves to `seconds` (clamped to the song), silencing what sounds.
     /// Notes that started earlier are not struck again.
     void seek(double seconds) noexcept;
@@ -230,6 +238,9 @@ private:
     std::atomic<std::int64_t> countInInterval_{0}; // frames
     // The loop as two 32-bit frames, from in the high half; 0 for none.
     std::atomic<std::uint64_t> loop_{0};
+    // Where the audio thread copies what meters read (ADR-0386); shared with
+    // them, so that one outliving the player reads nothing more.
+    std::shared_ptr<detail::MeterTaps> meters_;
 
     // Audio thread only.
     Loaded* current_ = nullptr;

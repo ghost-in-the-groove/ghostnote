@@ -4,15 +4,18 @@
 // nothing, and the chain asleep once its input and its tail are silent.
 #include <ghostnote/audio/effect_chain.hpp>
 
+#include "effect_parts.hpp"
 #include "effect_processor.hpp"
 #include "lanes4.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <utility>
@@ -137,24 +140,52 @@ void EffectProcessor::crossfade(std::span<float> left, std::span<float> right) n
 
 namespace {
 
-// What a utility does to a stereo frame, and to a mono one.
+// What a utility does to a stereo frame, and to a mono one: each side out of
+// both sides in (`ll` is the left's share of the left, `lr` its share of the
+// right), so that the sides may be swapped (ADR-0386).
 struct Matrix {
-    float gain = 1.0f;  // on mono frames
-    float same = 1.0f;  // each side's share of itself
-    float other = 0.0f; // and of the other side
+    float gain = 1.0f; // on mono frames
+    float ll = 1.0f;
+    float lr = 0.0f;
+    float rl = 0.0f;
+    float rr = 1.0f;
 
     friend bool operator==(const Matrix&, const Matrix&) = default;
 };
 constexpr Matrix kUnity{};
 
-// Gain, polarity, mono and width: a 2 x 2 matrix on stereo frames, from the
-// sum and the difference of the sides (mid and side), and a gain on mono
-// frames, which have no side. A value that moves glides over kGlideFrames
-// frames, a step each frame, across blocks: the same however the frames are
-// split into blocks (ADR-0342).
+// The lowest frequency the lows are kept mono below: a lower one works
+// there, so that the filters' tail stays short (ADR-0386).
+constexpr double kLowestMonoBelow = 10.0;
+
+// The frames a Butterworth pair's ringing at `frequency` takes to fall to
+// -100 dB (ADR-0340): its poles' decay, e^(-2 pi f t / sqrt 2), over 16 of
+// their time constants, the doubled poles of the high-pass in two halves
+// ringing a little longer than one.
+std::int64_t monoBelowTail(double frequency, double rate) noexcept {
+    const double decay = 2.0 * std::numbers::pi * frequency / std::numbers::sqrt2;
+    return static_cast<std::int64_t>(std::ceil(16.0 / decay * rate));
+}
+
+// Gain, polarity, mono, width and swap: a 2 x 2 matrix on stereo frames,
+// from the sum and the difference of the sides (mid and side), and a gain on
+// mono frames, which have no side. A value that moves glides over
+// kGlideFrames frames, a step each frame, across blocks: the same however the
+// frames are split into blocks (ADR-0342); a swap glides too, through the
+// sides' sum halfway, so that it never clicks.
+//
+// Then, on stereo frames, the lows kept mono (ADR-0386): a Linkwitz-Riley
+// crossover of fourth order on the side, of which only the high part is kept,
+// and on the mid the allpass the crossover's two parts add up to, so that
+// both keep the same phase above the frequency and the sides' sum stays flat.
+// Its frequency glides on the trapezoidal state variable filters, which are
+// smooth to retune each frame (Simper); turned on or off, it fades in or out
+// over kGlideFrames frames.
 class Utility final : public EffectProcessor {
 public:
-    explicit Utility(const core::Effect& effect) : EffectProcessor(effect) { takeFirst(); }
+    Utility(const core::Effect& effect, double rate) : EffectProcessor(effect), rate_(rate) {
+        takeFirst();
+    }
 
 protected:
     void take(std::span<const double> values, bool snap) noexcept override {
@@ -162,9 +193,15 @@ protected:
         const double polarity = values[P::kPhase] != 0.0 ? -1.0 : 1.0;
         const double gain = std::pow(10.0, values[P::kGain] / 20.0) * polarity;
         const double width = values[P::kMono] != 0.0 ? 0.0 : values[P::kWidth] / 100.0;
+        const auto same = static_cast<float>(gain * (1.0 + width) / 2.0);
+        const auto other = static_cast<float>(gain * (1.0 - width) / 2.0);
+        const bool swap = values[P::kSwap] != 0.0;
         const Matrix target{.gain = static_cast<float>(gain),
-                            .same = static_cast<float>(gain * (1.0 + width) / 2.0),
-                            .other = static_cast<float>(gain * (1.0 - width) / 2.0)};
+                            .ll = swap ? other : same,
+                            .lr = swap ? same : other,
+                            .rl = swap ? same : other,
+                            .rr = swap ? other : same};
+        takeMonoBelow(values[P::kMonoBelow], snap);
         if (snap) {
             now_ = target;
             to_ = target;
@@ -177,16 +214,22 @@ protected:
         to_ = target;
         constexpr auto kFrames = static_cast<float>(kGlideFrames);
         step_ = {.gain = (to_.gain - now_.gain) / kFrames,
-                 .same = (to_.same - now_.same) / kFrames,
-                 .other = (to_.other - now_.other) / kFrames};
+                 .ll = (to_.ll - now_.ll) / kFrames,
+                 .lr = (to_.lr - now_.lr) / kFrames,
+                 .rl = (to_.rl - now_.rl) / kFrames,
+                 .rr = (to_.rr - now_.rr) / kFrames};
         gliding_ = kGlideFrames;
     }
 
     [[nodiscard]] bool changes() const noexcept override {
-        return !(now_ == kUnity && to_ == kUnity);
+        return !(now_ == kUnity && to_ == kUnity) || lows();
     }
 
-    [[nodiscard]] std::int64_t tailFrames() const noexcept override { return 0; }
+    // The lows' filters ring at their frequency while they run; a utility
+    // without them holds no sound.
+    [[nodiscard]] std::int64_t tailFrames() const noexcept override {
+        return lows() ? monoBelowTail(lowsAt_, rate_) : 0;
+    }
 
     void process(std::span<float> left, std::span<float> right) noexcept override {
         const std::size_t n = left.size();
@@ -197,8 +240,10 @@ protected:
                 now_ = to_;
             } else {
                 now_.gain += step_.gain;
-                now_.same += step_.same;
-                now_.other += step_.other;
+                now_.ll += step_.ll;
+                now_.lr += step_.lr;
+                now_.rl += step_.rl;
+                now_.rr += step_.rr;
             }
             apply(left, right, i, stereo);
         }
@@ -212,21 +257,117 @@ protected:
             }
             return;
         }
-        const float same = now_.same;
-        const float other = now_.other;
-        for (std::size_t j = i; j < n; ++j) {
-            const float l = left[j];
-            const float r = right[j];
-            left[j] = (same * l) + (other * r);
-            right[j] = (other * l) + (same * r);
+        if (!(now_ == kUnity)) {
+            const float ll = now_.ll;
+            const float lr = now_.lr;
+            const float rl = now_.rl;
+            const float rr = now_.rr;
+            for (std::size_t j = i; j < n; ++j) {
+                const float l = left[j];
+                const float r = right[j];
+                left[j] = (ll * l) + (lr * r);
+                right[j] = (rl * l) + (rr * r);
+            }
+        }
+        if (lows()) {
+            monoLows(left, right);
         }
     }
 
-    // It holds no sound: a value gliding when it sleeps glides on when it
-    // wakes, so that waking never jumps.
-    void clear() noexcept override {}
+    // The lows' filters forget what they held; a value gliding when it
+    // sleeps glides on when it wakes, so that waking never jumps.
+    void clear() noexcept override { lowsState_ = {}; }
 
 private:
+    // The coefficients of the lows' filters (a Butterworth pair) at `g`,
+    // the frequency's tan(pi f / rate).
+    struct LowsTuning {
+        float a1 = 1.0f;
+        float a2 = 0.0f;
+        float a3 = 0.0f;
+
+        static LowsTuning at(float g) noexcept {
+            const float a1 = 1.0f / (1.0f + (g * (g + std::numbers::sqrt2_v<float>)));
+            return {.a1 = a1, .a2 = g * a1, .a3 = g * g * a1};
+        }
+    };
+    // What the lows' three filters remember: the mid's allpass and the
+    // side's two high-passes, each a state variable filter's two states.
+    using LowsState = std::array<float, 6>;
+
+    // Whether the lows are kept mono, or fading in or out.
+    [[nodiscard]] bool lows() const noexcept { return amount_.to > 0.0f || amount_.now > 0.0f; }
+
+    // Takes the frequency the lows are kept mono below, 0 for none.
+    void takeMonoBelow(double frequency, bool snap) noexcept {
+        const bool on = frequency > 0.0;
+        if (on) {
+            lowsAt_ = std::clamp(frequency, kLowestMonoBelow, 0.45 * rate_);
+        }
+        const double g = std::tan(std::numbers::pi * lowsAt_ / rate_);
+        if (snap) {
+            g_.retune(g, true);
+            amount_.retune(on ? 1.0 : 0.0, true);
+            if (!on) {
+                lowsState_ = {};
+            }
+            return;
+        }
+        if (on && !lows()) {
+            // Turned on: at its frequency at once, fading in from nothing.
+            lowsState_ = {};
+            g_.retune(g, true);
+        } else if (on) {
+            g_.retune(g, false);
+        }
+        amount_.retune(on ? 1.0 : 0.0, false);
+    }
+
+    // The lows kept mono over stereo frames, in place.
+    void monoLows(std::span<float> left, std::span<float> right) noexcept {
+        constexpr float k = std::numbers::sqrt2_v<float>;
+        // A state variable filter's step: `x` in, its band (v1) and its low
+        // (v2) out.
+        const auto svf = [](const LowsTuning& t, float& ic1, float& ic2, float x, float& v1,
+                            float& v2) noexcept {
+            const float v3 = x - ic2;
+            v1 = (t.a1 * ic1) + (t.a2 * v3);
+            v2 = ic2 + (t.a2 * ic1) + (t.a3 * v3);
+            ic1 = flush((2.0f * v1) - ic1);
+            ic2 = flush((2.0f * v2) - ic2);
+        };
+        LowsState s = lowsState_;
+        Glide g = g_;
+        Glide amount = amount_;
+        LowsTuning tuning = LowsTuning::at(g.now);
+        for (std::size_t i = 0; i < left.size(); ++i) {
+            if (g.gliding()) {
+                tuning = LowsTuning::at(g.next());
+            }
+            const float a = amount.next();
+            const float mid = 0.5f * (left[i] + right[i]);
+            const float side = 0.5f * (left[i] - right[i]);
+            float v1 = 0.0f;
+            float v2 = 0.0f;
+            svf(tuning, s[0], s[1], mid, v1, v2);
+            const float allpass = mid - (2.0f * k * v1);
+            svf(tuning, s[2], s[3], side, v1, v2);
+            const float high = side - (k * v1) - v2;
+            svf(tuning, s[4], s[5], high, v1, v2);
+            const float higher = high - (k * v1) - v2;
+            const float m = mid + (a * (allpass - mid));
+            const float d = side + (a * (higher - side));
+            left[i] = m + d;
+            right[i] = m - d;
+        }
+        g_ = g;
+        amount_ = amount;
+        if (!lows()) {
+            s = {}; // faded out: it starts afresh when turned on again
+        }
+        lowsState_ = s;
+    }
+
     // Frame `i` through the matrix as it stands.
     void apply(std::span<float> left, std::span<float> right, std::size_t i,
                bool stereo) const noexcept {
@@ -236,14 +377,21 @@ private:
         }
         const float l = left[i];
         const float r = right[i];
-        left[i] = (now_.same * l) + (now_.other * r);
-        right[i] = (now_.other * l) + (now_.same * r);
+        left[i] = (now_.ll * l) + (now_.lr * r);
+        right[i] = (now_.rl * l) + (now_.rr * r);
     }
 
+    double rate_;
     Matrix now_{};  // as it stands
     Matrix to_{};   // where it goes
     Matrix step_{}; // by how much a frame, while gliding
     int gliding_ = 0;
+    // The lows kept mono: the frequency last turned on, its tan gliding, how
+    // much of the filtered sound is taken (0 to 1) and the filters' states.
+    double lowsAt_ = kLowestMonoBelow;
+    Glide g_{};
+    Glide amount_{};
+    LowsState lowsState_{};
 };
 
 } // namespace
@@ -259,7 +407,7 @@ std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, doubl
                                                std::span<const TempoPoint> tempi) {
     switch (effect.kind) {
     case core::EffectKind::Utility:
-        return std::make_unique<Utility>(effect);
+        return std::make_unique<Utility>(effect, sampleRate);
     case core::EffectKind::Equalizer:
         return makeEqualizer(effect, sampleRate);
     case core::EffectKind::Compressor:
@@ -275,7 +423,7 @@ std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, doubl
     case core::EffectKind::Limiter:
         return makeLimiter(effect, sampleRate);
     }
-    return std::make_unique<Utility>(core::Effect::of(core::EffectKind::Utility));
+    return std::make_unique<Utility>(core::Effect::of(core::EffectKind::Utility), sampleRate);
 }
 
 std::optional<std::size_t> lastSound(std::span<const float> left,

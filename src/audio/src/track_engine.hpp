@@ -11,6 +11,7 @@
 #include <ghostnote/audio/sound_bank.hpp>
 #include <ghostnote/core/song.hpp>
 
+#include "meter_taps.hpp"
 #include "playback.hpp"
 
 #include <algorithm>
@@ -257,9 +258,10 @@ public:
     /// Ends the mix of a block of `left` and `right`, where `pieces` say it is
     /// in the song: runs each bus's chain over what was sent to it and adds
     /// what comes back, at unity; then, with `masterChain`, runs the master's
-    /// chain over the whole.
+    /// chain over the whole. Each bus's return and the mix after the master's
+    /// chain go to `meters`, when meters read them (ADR-0386).
     void finish(std::span<float> left, std::span<float> right, std::span<const SongPiece> pieces,
-                bool masterChain = true) noexcept;
+                bool masterChain = true, MeterTaps::Block* meters = nullptr) noexcept;
 
     /// Audio thread: the frames by which the master's chain delays the mix,
     /// as its values stand (EffectChain::latency()).

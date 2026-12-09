@@ -26,6 +26,7 @@
 #include <limits>
 #include <memory>
 #include <numbers>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -584,4 +585,65 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
     CHECK(peak > 0.01f);
 
     exercisePlayerPlayback(player, song, sequence, trainerSequence);
+}
+
+TEST_CASE("Player realtime: meters fill their rings, and the utility's lows move, without "
+          "allocations or locks",
+          "[audio][realtime][player][meters]") {
+    // Meters of the master, a bus and a track read between blocks, one let
+    // go and another taken (ADR-0386); a utility swapping its sides and
+    // keeping its lows mono, its frequency moving during the song and
+    // handed over while playing.
+    using ghostnote::audio::Meter;
+    using ghostnote::audio::MeterPoint;
+    using ghostnote::core::Bus;
+    using ghostnote::core::ChainPlace;
+    using ghostnote::core::Effect;
+    using ghostnote::core::EffectKind;
+    using P = ghostnote::core::UtilityParameter;
+    Song song = builtinSong();
+    Effect lows = Effect::of(EffectKind::Utility);
+    lows.values[P::kSwap] = 1.0;
+    lows.values[P::kMonoBelow] = 120.0;
+    lows.changes.push_back(
+        {.measure = 1, .parameter = P::kMonoBelow, .value = 300.0, .gradual = true});
+    lows.changes.push_back({.measure = 2, .parameter = P::kMonoBelow, .value = 0.0});
+    song.setEffects(ChainPlace::ofBus(Bus::Master), {lows});
+    song.track(1).setSends({.reverb = 0.5});
+    song.setEffects(ChainPlace::ofBus(Bus::Reverb), {Effect::of(EffectKind::Reverb)});
+    const Sequence sequence(song);
+    Player player(kRate, kMaxBlockFrames);
+    player.load(song, sequence);
+    std::optional<Meter> master = player.meter(MeterPoint::master());
+    std::optional<Meter> reverb = player.meter(MeterPoint::ofBus(Bus::Reverb));
+    std::optional<Meter> track = player.meter(MeterPoint::ofTrack(1));
+    REQUIRE(master.has_value());
+    REQUIRE(reverb.has_value());
+    REQUIRE(track.has_value());
+
+    std::vector<float> left(1024, 0.0f);
+    std::vector<float> right(1024, 0.0f);
+    player.play();
+    float peak = 0.0f;
+    for (int round = 0; round < 40; ++round) {
+        peak = std::max(peak, renderBlocksRealtime(player, left, right, 2400, 256));
+        static_cast<void>(master->read());
+        static_cast<void>(reverb->read());
+        if (round == 10) {
+            track.reset();
+            track = player.meter(MeterPoint::ofTrack(3));
+            REQUIRE(track.has_value());
+        }
+        static_cast<void>(track->read());
+        if (round == 20) {
+            Song changed = song;
+            Effect moved = lows;
+            moved.values[P::kMonoBelow] = 60.0;
+            moved.values[P::kSwap] = 0.0;
+            changed.setEffects(ChainPlace::ofBus(Bus::Master), {moved});
+            REQUIRE(player.updateEffects(changed));
+        }
+    }
+    CHECK(peak > 0.01f);
+    CHECK(master->read().frames == 40 * 2400);
 }

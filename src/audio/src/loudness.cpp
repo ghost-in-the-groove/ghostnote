@@ -19,6 +19,7 @@ namespace f4 = detail::f4;
 constexpr double kAbsoluteGate = -70.0;   // LUFS
 constexpr double kRelativeGate = -10.0;   // LU below the blocks above the absolute gate
 constexpr std::size_t kStepsPerBlock = 4; // 400 ms blocks every 100 ms
+constexpr std::size_t kShortTermSteps = 30; // 3 s
 
 // The interpolator's taps for its three phases between samples, oldest
 // sample first, each in all four lanes: the phase at 0 is the sample itself,
@@ -194,6 +195,25 @@ double LoudnessMeter::integrated() const {
     }
     const double relative = loudnessOf(aboveAbsolute) + kRelativeGate;
     return loudnessOf(gatedMean(std::max(relative, kAbsoluteGate)));
+}
+
+double LoudnessMeter::momentary() const noexcept {
+    return lastSteps(kStepsPerBlock);
+}
+
+double LoudnessMeter::shortTerm() const noexcept {
+    return lastSteps(kShortTermSteps);
+}
+
+double LoudnessMeter::lastSteps(std::size_t count) const noexcept {
+    if (steps_.size() < count) {
+        return -std::numeric_limits<double>::infinity();
+    }
+    double energy = 0.0;
+    for (std::size_t i = steps_.size() - count; i < steps_.size(); ++i) {
+        energy += steps_[i];
+    }
+    return loudnessOf(std::max(energy, 0.0) / static_cast<double>(stepFrames_ * count));
 }
 
 static_assert(detail::kTruePeakSpan == 12);

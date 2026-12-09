@@ -5,6 +5,7 @@
 #pragma once
 
 #include <ghostnote/audio/audio_sink.hpp>
+#include <ghostnote/audio/recording_stream.hpp>
 #include <ghostnote/audio/sample_rate.hpp>
 #include <ghostnote/audio/wav_reader.hpp>
 #include <ghostnote/audio/wav_writer.hpp>
@@ -67,5 +68,11 @@ createAudioFile(const std::filesystem::path& path, const AudioFileSettings& sett
 /// score). readAudioFile() reads WAV and FLAC without libsndfile, for SFZ
 /// samples. An error when it cannot be read.
 [[nodiscard]] std::expected<WavAudio, std::string> readRecording(const std::filesystem::path& path);
+
+/// Opens a WAV, FLAC, MP3, Ogg Vorbis or Opus recording as a chunked,
+/// seekable RecordingReader without decoding the whole file into memory
+/// (Milestone 6, ADR-0380).
+[[nodiscard]] std::expected<std::unique_ptr<RecordingReader>, std::string>
+openRecordingStream(const std::filesystem::path& path);
 
 } // namespace ghostnote::audio

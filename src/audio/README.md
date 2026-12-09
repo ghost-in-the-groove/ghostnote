@@ -262,7 +262,16 @@ Four targets with different rules:
 - the tuner's `PitchDetector` (YIN, ADR-0028) and `tunerReading()`, which names
   the nearest note, its cents and the nearest open string; `Tuner`, which
   turns a stream of samples into steady readings, and `SampleRing`, the
-  lock-free queue the audio input fills (ADR-0029).
+  lock-free queue the audio input fills (ADR-0029);
+- streaming recordings (`recording_stream.hpp`, ADR-0380): `RecordingReader`,
+  a chunked seekable recording decoder; `RecordingStream`, which reads a
+  `RecordingReader` on a dedicated worker into a preallocated three-slot
+  lock-free stereo ring buffer with generation-tagged seeks so the audio thread
+  never allocates, locks, waits on condition variables or does I/O;
+  `recordingFileSha256()` (streaming 64 KiB SHA-256 content hash),
+  `computeRecordingPeaks()`, `writeRecordingPeaks()`/`readRecordingPeaks()`
+  (`GNPK0001` compact 2-byte/bucket binary sidecar), and
+  `detectRecordingAttacks()`, a streaming onset detector.
 
 `ghostnote_audio_juce` opens the
 system audio device through JUCE (ADR-0002) and exposes a plain C++ API
@@ -294,14 +303,17 @@ file by its extension or as asked, an `AudioSink` that `renderInto()` fills a
 block at a time. WAV stays `WavFileWriter`; FLAC is rounded by `PcmQuantizer`
 first, so it decodes to the WAV file's very samples; MP3 and Vorbis encode at
 a variable bit rate from a quality between 0 and 1. `readRecording()` decodes
-any of them into floats, for a recording played under the score
-(Milestone 6). libsndfile, with libFLAC, libvorbis, Opus, LAME and mpg123,
+any of them into floats, and `openRecordingStream()` opens them as a
+`RecordingReader` streamed a block at a time for Milestone 6 (ADR-0380).
+libsndfile, with libFLAC, libvorbis, Opus, LAME and mpg123,
 comes from vcpkg.
 
 ## Real-time rule
 
 Code that runs inside the audio callback (`ToneGenerator`, `fadeGain`,
 `Synth` and every `TrackSound` after construction, `Player::render()`,
+`RecordingStream::readStereo()`, `RecordingStream::framePosition()`,
+`RecordingStream::endOfStream()`, `RecordingStream::ready()`,
 `PitchDetector::detect()`,
 `SampleRing::write()`, `BlockTimer::record()`, the callbacks in
 `system_audio.cpp` and `microphone_input.cpp`) must not allocate, lock, log, throw or do I/O.

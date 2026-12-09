@@ -24,8 +24,15 @@ namespace ghostnote::app {
 /// The place and size are followed here, from `appWindow`: they are kept
 /// once they have settled and only while the window is neither maximized nor
 /// full screen, so that a maximized window comes back maximized over the
-/// place it had before. The rest is set by the window, which binds it to its
-/// panels, its zoom, its page and its view once they are restored.
+/// place it had before.
+///
+/// The song panel, the lower panel (open, height, tab), the continuous view,
+/// the layout marks, the second digit and the dimmed voices are held here
+/// only: the window binds to them and writes them as the person changes them
+/// (ADR-0403). What a command-line option opened before the state is read
+/// stays open. The values another module owns and decides (the themes, the
+/// lanes, the zoom, the effects palette) are written in as they change, with
+/// `stateChanged`.
 class WindowState : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool remember READ remember WRITE setRemember NOTIFY rememberChanged)
@@ -45,14 +52,15 @@ class WindowState : public QObject {
     /// The note effects palette, at the left of the score.
     Q_PROPERTY(bool effects MEMBER effects_ NOTIFY stateChanged)
     /// The song panel, at the right of the score.
-    Q_PROPERTY(bool songPane MEMBER songPane_ NOTIFY stateChanged)
+    Q_PROPERTY(bool songPane READ songPane WRITE setSongPane NOTIFY songPaneChanged)
     /// The lower panel, under the score (ADR-0265), its height in pixels
     /// (kLowerPanelHeight at first; read back within kLowestPanel and
     /// kHighestPanel) and its lanes (LowerLanes::state()).
-    Q_PROPERTY(bool lowerPanel MEMBER lowerPanel_ NOTIFY stateChanged)
-    Q_PROPERTY(int lowerPanelHeight MEMBER lowerPanelHeight_ NOTIFY stateChanged)
+    Q_PROPERTY(bool lowerPanel READ lowerPanel WRITE setLowerPanel NOTIFY lowerPanelChanged)
+    Q_PROPERTY(int lowerPanelHeight READ lowerPanelHeight WRITE setLowerPanelHeight NOTIFY
+                   lowerPanelHeightChanged)
     Q_PROPERTY(QString lowerLanes MEMBER lowerLanes_ NOTIFY stateChanged)
-    Q_PROPERTY(QString lowerTab READ lowerTab WRITE setLowerTab NOTIFY stateChanged)
+    Q_PROPERTY(QString lowerTab READ lowerTab WRITE setLowerTab NOTIFY lowerTabChanged)
     /// What the zoom follows: "page" (the page across the view up to the
     /// reading zoom, ADR-0133), "width", or "" for `zoom`, chosen by hand.
     Q_PROPERTY(QString zoomFit READ zoomFit WRITE setZoomFit NOTIFY stateChanged)
@@ -71,15 +79,16 @@ class WindowState : public QObject {
     Q_PROPERTY(QString lightThemePage MEMBER lightThemePage_ NOTIFY stateChanged)
     Q_PROPERTY(QString darkThemePage MEMBER darkThemePage_ NOTIFY stateChanged)
     /// The continuous view (ADR-0057).
-    Q_PROPERTY(bool continuous MEMBER continuous_ NOTIFY stateChanged)
+    Q_PROPERTY(bool continuous READ continuous WRITE setContinuous NOTIFY continuousChanged)
     /// The marks where the layout is adjusted (ADR-0152).
-    Q_PROPERTY(bool layoutMarks MEMBER layoutMarks_ NOTIFY stateChanged)
+    Q_PROPERTY(bool layoutMarks READ layoutMarks WRITE setLayoutMarks NOTIFY layoutMarksChanged)
     /// Softens voices other than the caret's on the score and Piano roll.
-    Q_PROPERTY(bool dimInactiveVoices MEMBER dimInactiveVoices_ NOTIFY stateChanged)
+    Q_PROPERTY(bool dimInactiveVoices READ dimInactiveVoices WRITE setDimInactiveVoices NOTIFY
+                   dimInactiveVoicesChanged)
     /// How long after a digit, in milliseconds, a second one makes a
     /// two-digit fret: 700 or 1500, or 0 for until another key; a time read
     /// back that is none of these is 700.
-    Q_PROPERTY(int secondDigit MEMBER secondDigit_ NOTIFY stateChanged)
+    Q_PROPERTY(int secondDigit READ secondDigit WRITE setSecondDigit NOTIFY secondDigitChanged)
 
 public:
     /// How long the place and size must stay still to be kept: maximizing
@@ -111,8 +120,11 @@ public:
 
     [[nodiscard]] bool effects() const noexcept { return effects_; }
     [[nodiscard]] bool songPane() const noexcept { return songPane_; }
+    void setSongPane(bool open);
     [[nodiscard]] bool lowerPanel() const noexcept { return lowerPanel_; }
+    void setLowerPanel(bool open);
     [[nodiscard]] int lowerPanelHeight() const noexcept { return lowerPanelHeight_; }
+    void setLowerPanelHeight(int height);
     [[nodiscard]] QString lowerLanes() const { return lowerLanes_; }
     [[nodiscard]] QString lowerTab() const { return lowerTab_; }
     void setLowerTab(const QString& tab);
@@ -126,9 +138,13 @@ public:
     [[nodiscard]] QString lightThemePage() const { return lightThemePage_; }
     [[nodiscard]] QString darkThemePage() const { return darkThemePage_; }
     [[nodiscard]] bool continuous() const noexcept { return continuous_; }
+    void setContinuous(bool on);
     [[nodiscard]] bool layoutMarks() const noexcept { return layoutMarks_; }
+    void setLayoutMarks(bool on);
     [[nodiscard]] bool dimInactiveVoices() const noexcept { return dimInactiveVoices_; }
+    void setDimInactiveVoices(bool on);
     [[nodiscard]] int secondDigit() const noexcept { return secondDigit_; }
+    void setSecondDigit(int milliseconds);
 
     /// Writes the state to the settings, while `remember` is on. Called as
     /// the app quits.
@@ -147,6 +163,18 @@ signals:
     void settingsFileChanged();
     void appWindowChanged();
     void geometryChanged();
+    /// Each value the window shows straight from here announces itself alone,
+    /// so that the zoom changing every frame wakes none of them.
+    void songPaneChanged();
+    void lowerPanelChanged();
+    void lowerPanelHeightChanged();
+    void lowerTabChanged();
+    void continuousChanged();
+    void layoutMarksChanged();
+    void dimInactiveVoicesChanged();
+    void secondDigitChanged();
+    /// The values other modules own (themes, lanes, zoom, effects palette),
+    /// which the window copies in as they change.
     void stateChanged();
 
 private:
@@ -154,6 +182,8 @@ private:
     void putBack();
     void follow();
     void settled();
+    template <typename T>
+    void set(T& member, const T& value, void (WindowState::*changed)());
 
     bool remember_ = false;
     bool restored_ = false;

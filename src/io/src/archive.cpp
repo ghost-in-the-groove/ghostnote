@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "archive.hpp"
 
+#include <ghostnote/files/file_name.hpp>
+
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -560,14 +562,14 @@ void writeFileAtomically(const std::filesystem::path& path,
     TemporaryFile file(std::move(temporary), Clock::now() + wait);
     if (file.busy()) {
         throw std::runtime_error(std::format(
-            "cannot write {}: another save of the same file has not finished", displayPath(path)));
+            "cannot write {}: another save of the same file has not finished", files::utf8(path)));
     }
     if (!file.isOpen() || !file.write(pieces)) {
-        throw std::runtime_error(std::format("cannot write {}", displayPath(path)));
+        throw std::runtime_error(std::format("cannot write {}", files::utf8(path)));
     }
     if (const std::error_code error = file.renameOver(path)) {
         throw std::runtime_error(
-            std::format("cannot replace {}: {}", displayPath(path), error.message()));
+            std::format("cannot replace {}: {}", files::utf8(path), error.message()));
     }
 }
 
@@ -709,11 +711,6 @@ std::expected<std::vector<std::uint8_t>, FormatError> readFile(const std::filesy
     }
     return bytes;
 #endif
-}
-
-std::string displayPath(const std::filesystem::path& path) {
-    const std::u8string text = path.u8string();
-    return {reinterpret_cast<const char*>(text.data()), text.size()};
 }
 
 } // namespace ghostnote::io::detail

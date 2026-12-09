@@ -254,6 +254,7 @@ target_link_libraries(ghostnote PRIVATE
   Qt6::Concurrent
   Qt6::Network
   ghostnote_app_view
+  ghostnote::files
   ghostnote::io
   ghostnote::notation
   ghostnote::core

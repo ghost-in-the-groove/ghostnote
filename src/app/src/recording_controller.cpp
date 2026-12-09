@@ -2,6 +2,7 @@
 #include "recording_controller.hpp"
 
 #include <ghostnote/audio/audio_files.hpp>
+#include <ghostnote/files/file_name.hpp>
 
 #include "recording_lane_item.hpp"
 #include "score_common.hpp"
@@ -56,14 +57,6 @@ std::filesystem::path pathFromQString(const QString& text) {
 
 QString pathToQString(const std::filesystem::path& path) {
     return path.empty() ? QString{} : QString::fromStdU16String(path.u16string());
-}
-
-std::string pathToUtf8(const std::filesystem::path& path) {
-    return pathToQString(path).toUtf8().toStdString();
-}
-
-std::filesystem::path pathFromUtf8(std::string_view text) {
-    return text.empty() ? std::filesystem::path{} : pathFromQString(qstring(text));
 }
 
 double clampVolume(double volume) noexcept {
@@ -314,7 +307,7 @@ std::filesystem::path RecordingController::peakCachePath(const std::filesystem::
 void RecordingController::loadSettings(const audio::RecordingSettings& settings,
                                        std::vector<std::filesystem::path> searchDirs) {
     audio::RecordingSettings nextSettings = normalizeSettings(settings);
-    const std::filesystem::path savedPath = pathFromUtf8(nextSettings.path);
+    const std::filesystem::path savedPath = files::pathFromUtf8(nextSettings.path);
     const QString nextSavedPath = pathToQString(savedPath);
 
     const bool syncChanged = nextSettings.syncPoints != settings_.syncPoints;
@@ -426,7 +419,7 @@ void RecordingController::attachFile(const QString& filePath, const QString& son
 
     const std::filesystem::path fileFsPath = pathFromQString(localFile);
     audio::RecordingSettings nextSettings;
-    nextSettings.path = pathToUtf8(fileFsPath);
+    nextSettings.path = files::utf8(fileFsPath);
     if (preserveMixOptions) {
         nextSettings.volume = settings_.volume;
         nextSettings.muted = settings_.muted;
@@ -646,7 +639,7 @@ void RecordingController::handleLoadCompleted(const RecordingLoadResult& result)
         return;
     }
 
-    const std::string resolvedUtf8 = pathToUtf8(result.resolvedPath);
+    const std::string resolvedUtf8 = files::utf8(result.resolvedPath);
     const bool settingsDiffer = settings_.path != resolvedUtf8 || settings_.sha256 != result.sha256;
 
     peaks_ = result.peaks;

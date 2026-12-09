@@ -28,6 +28,7 @@ RULES: list[tuple[str, set[str], list[tuple[str, re.Pattern[str]]]]] = [
     ("audio/backend_fluid/", {"core", "audio"}, [("Qt", QT), ("JUCE", JUCE)]),
     ("audio/backend_sndfile/", {"core", "audio"}, [("Qt", QT), ("JUCE", JUCE), ("FluidSynth", FLUID)]),
     ("core/", set(), [("Qt", QT), ("JUCE", JUCE)]),
+    ("files/", set(), [("Qt", QT), ("JUCE", JUCE), ("FluidSynth", FLUID), ("libsndfile", SNDFILE)]),
     ("audio/", {"core"}, [("Qt", QT), ("JUCE", JUCE), ("FluidSynth", FLUID), ("libsndfile", SNDFILE)]),
     ("io/", {"core"}, [("Qt", QT), ("JUCE", JUCE)]),
     ("notation/", {"core"}, [("Qt", QT), ("JUCE", JUCE)]),
@@ -42,6 +43,16 @@ PUBLIC_HEADER_EXTRA = {
     "audio/backend_fluid/include/": [("FluidSynth", FLUID)],
     "audio/backend_sndfile/include/": [("libsndfile", SNDFILE)],
 }
+
+
+# Std-only modules below every module but core (ADR-0391): files' names and
+# their publication.
+BELOW_EVERY_MODULE = {"files"}
+
+# A path turned into narrow text: on Windows it goes through the ANSI code page
+# and throws or garbles a name outside it. ghostnote::files::utf8() says it in
+# UTF-8 on every system (ADR-0391).
+NARROW_PATH = re.compile(r"\.(generic_)?string\(\)")
 
 
 def module_of(include: str) -> str | None:
@@ -67,12 +78,17 @@ def main() -> int:
         extra = next((v for k, v in PUBLIC_HEADER_EXTRA.items() if rel.startswith(k)), [])
         checked += 1
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if NARROW_PATH.search(line.split("//", 1)[0]):
+                violations.append(f"src/{rel}:{number}: a path as narrow text "
+                                  "(.string(), .generic_string()); use ghostnote::files::utf8()")
             match = INCLUDE.match(line)
             if not match:
                 continue
             target = match.group(1)
             module = module_of(target)
-            if module is not None and module != own_module and module not in allowed:
+            if module is not None and module != own_module and module not in allowed and not (
+                module in BELOW_EVERY_MODULE and own_module != "core"
+            ):
                 violations.append(f"src/{rel}:{number}: '{own_module}' may not include "
                                   f"<{target}> (allowed: {sorted(allowed) or 'none'})")
             for label, pattern in [*forbidden, *extra]:

@@ -47,16 +47,20 @@ Build output: `build/dev/` (executables in `build/dev/bin/`). Toolchain setup:
    | Module | May use | Never |
    |---|---|---|
    | `src/core` | std | Qt, JUCE, other modules |
-   | `src/audio` (`ghostnote_audio`) | std, core | Qt, JUCE |
-   | `src/audio/backend_juce` | std, core, audio, JUCE | Qt; JUCE in its public header |
-   | `src/audio/backend_fluid` | std, core, audio, FluidSynth | Qt, JUCE; FluidSynth in its public header |
-   | `src/io` (`ghostnote_io`) | std, core, miniz, pugixml, yyjson | Qt, JUCE |
-   | `src/notation` (`ghostnote_notation`) | std, core, yyjson | Qt, JUCE, other modules |
-   | `src/update` (`ghostnote_update`) | std, core, yyjson | Qt, JUCE, other modules |
+   | `src/files` (`ghostnote_files`) | std | Qt, JUCE, other modules |
+   | `src/audio` (`ghostnote_audio`) | std, core, files | Qt, JUCE |
+   | `src/audio/backend_juce` | std, core, files, audio, JUCE | Qt; JUCE in its public header |
+   | `src/audio/backend_fluid` | std, core, files, audio, FluidSynth | Qt, JUCE; FluidSynth in its public header |
+   | `src/io` (`ghostnote_io`) | std, core, files, miniz, pugixml, yyjson | Qt, JUCE |
+   | `src/notation` (`ghostnote_notation`) | std, core, files, yyjson | Qt, JUCE, other modules |
+   | `src/update` (`ghostnote_update`) | std, core, files, yyjson | Qt, JUCE, other modules |
    | `src/cli` | all modules but app | Qt, JUCE |
    | `src/app` | Qt, all modules | JUCE |
 
    A new directory under `src/` needs a rule in the guard and a row in this table.
+   A file's name becomes text through `ghostnote::files::utf8()` and text a name
+   through `files::pathFromUtf8()`, never `path.string()`, which the guard
+   refuses (ADR-0391).
 3. **Real-time audio.** Code on the audio thread never allocates, locks, logs, throws
    or does I/O. Talk to it with atomics or lock-free queues.
 4. **Everything verifiable headlessly** (ADR-0003). CI has no speakers or screen,

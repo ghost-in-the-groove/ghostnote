@@ -8,6 +8,7 @@
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/tuning.hpp>
 #include <ghostnote/core/version.hpp>
+#include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/musicxml.hpp>
 
 #include "archive.hpp"
@@ -2584,7 +2585,7 @@ ExportResult exportMusicXml(const Song& song, const MusicXmlExportOptions& optio
 std::vector<std::string> exportMusicXmlFile(const Song& song, const std::filesystem::path& path,
                                             const MusicXmlExportOptions& options) {
     MusicXmlExportOptions chosen = options;
-    chosen.compressed = lowercase(detail::displayPath(path.extension())) == ".mxl";
+    chosen.compressed = lowercase(files::utf8(path.extension())) == ".mxl";
     if (chosen.compressed) {
         ExportResult result = exportMusicXml(song, chosen);
         detail::writeFileAtomically(path, result.data);

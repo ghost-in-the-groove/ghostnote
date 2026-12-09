@@ -31,7 +31,9 @@ writes songs.
   undo step; `ghostnote-cli import` takes them too.
 - Saves `.ghost` files and exports MusicXML, MIDI and PDF, saying what a format
   leaves out. A save never leaves half a file, even when two windows or two
-  command lines save the same file at once: they take turns.
+  command lines save the same file at once: they take turns. The MusicXML
+  export says when it leaves out effects, sends and played timing, as the
+  MIDI export does.
 - Reads and writes per-note velocities in MIDI (`ADR-0045`), MusicXML
   (`<note dynamics="...">`), and the CLI compact notation (`/vel=`, `ADR-0231`),
   and reads per-note `Velocity` from Guitar Pro 7-8 files (`ADR-0277`).

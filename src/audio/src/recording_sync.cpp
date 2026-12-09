@@ -5,6 +5,7 @@
 #include <ghostnote/core/fraction.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tempo.hpp>
+#include <ghostnote/core/tempo_map.hpp>
 
 #include <algorithm>
 #include <array>
@@ -75,141 +76,6 @@ void normalizeSyncPointList(std::vector<RecordingSyncPoint>& points,
         }
     }
     points.resize(monotonicCount);
-}
-
-// Computes written-measure boundary times W[0..song.measureCount()] at 100 %
-// speed using the same gradual-tempo ramp and fermata-hold semantics as
-// Sequence, independent of Speed Trainer practice speed.
-std::vector<double> computeWrittenMeasureBoundaries(const core::Song& song) {
-    const std::size_t measureCount = song.measureCount();
-    std::vector<double> boundaries(measureCount + 1, 0.0);
-    if (measureCount == 0) {
-        return boundaries;
-    }
-
-    struct Change {
-        std::size_t measure = 0;
-        double offset = 0.0;
-        double at = 0.0;
-        double speed = 0.0;
-        bool gradual = false;
-        double slope = 0.0;
-    };
-    struct Segment {
-        double offset = 0.0;
-        double seconds = 0.0;
-        double speed = 0.0;
-        double slope = 0.0;
-    };
-
-    std::vector<Change> changes;
-    std::vector<double> starts;
-    std::vector<double> lengths;
-    starts.reserve(measureCount);
-    lengths.reserve(measureCount);
-
-    core::Fraction position;
-    for (std::size_t m = 0; m < measureCount; ++m) {
-        const core::MeasureHeader& header = song.measureHeader(m);
-        starts.push_back(position.toDouble());
-        const core::Fraction length = header.timeSignature.measureLength();
-        lengths.push_back(length.toDouble());
-        for (const core::TempoChange& change : header.tempoChanges) {
-            changes.push_back({.measure = m,
-                               .offset = change.offset.toDouble(),
-                               .at = (position + change.offset).toDouble(),
-                               .speed = change.tempo.wholesPerSecond(),
-                               .gradual = change.gradual});
-        }
-        position += length;
-    }
-    for (std::size_t c = 0; c < changes.size(); ++c) {
-        Change& change = changes[c];
-        if (change.gradual && c + 1 < changes.size() && changes[c + 1].at > change.at) {
-            change.slope = (changes[c + 1].speed - change.speed) / (changes[c + 1].at - change.at);
-        }
-    }
-
-    double current = song.startTempo().wholesPerSecond();
-    double slope = 0.0;
-    double from = 0.0;
-    std::size_t changeIdx = 0;
-
-    std::vector<Segment> segments;
-    std::vector<Segment> written;
-    std::vector<double> cuts;
-
-    for (std::size_t m = 0; m < measureCount; ++m) {
-        segments.clear();
-        segments.push_back({.offset = 0.0,
-                            .seconds = 0.0,
-                            .speed = current + slope * (starts[m] - from),
-                            .slope = slope});
-        for (; changeIdx < changes.size() && changes[changeIdx].measure == m; ++changeIdx) {
-            const Segment& before = segments.back();
-            segments.push_back(
-                {.offset = changes[changeIdx].offset,
-                 .seconds =
-                     before.seconds + core::rampSeconds(before.speed, before.slope,
-                                                        changes[changeIdx].offset - before.offset),
-                 .speed = changes[changeIdx].speed,
-                 .slope = changes[changeIdx].slope});
-            current = changes[changeIdx].speed;
-            slope = changes[changeIdx].slope;
-            from = changes[changeIdx].at;
-        }
-
-        if (const std::vector<core::FermataHold> holds = song.fermataHolds(m); !holds.empty()) {
-            written = segments;
-            cuts.clear();
-            for (const Segment& seg : written) {
-                cuts.push_back(seg.offset);
-            }
-            for (const core::FermataHold& held : holds) {
-                cuts.push_back(held.start.toDouble());
-                cuts.push_back(held.end.toDouble());
-            }
-            std::ranges::sort(cuts);
-            cuts.erase(std::ranges::unique(cuts).begin(), cuts.end());
-            segments.clear();
-
-            std::size_t s = 0;
-            std::size_t h = 0;
-            for (const double cut : cuts) {
-                while (s + 1 < written.size() && written[s + 1].offset <= cut) {
-                    ++s;
-                }
-                while (h < holds.size() && holds[h].end.toDouble() <= cut) {
-                    ++h;
-                }
-                const double stretch =
-                    h < holds.size() && holds[h].start.toDouble() <= cut ? holds[h].stretch : 1.0;
-                const Segment& at = written[s];
-                Segment next{.offset = cut,
-                             .seconds = 0.0,
-                             .speed = (at.speed + at.slope * (cut - at.offset)) / stretch,
-                             .slope = at.slope / stretch};
-                if (!segments.empty()) {
-                    const Segment& before = segments.back();
-                    next.seconds = before.seconds + core::rampSeconds(before.speed, before.slope,
-                                                                      cut - before.offset);
-                }
-                segments.push_back(next);
-            }
-        }
-
-        const double measureLength = lengths[m];
-        std::size_t s = 0;
-        while (s + 1 < segments.size() && segments[s + 1].offset < measureLength) {
-            ++s;
-        }
-        const Segment& tail = segments[s];
-        const double duration =
-            tail.seconds + core::rampSeconds(tail.speed, tail.slope, measureLength - tail.offset);
-        boundaries[m + 1] = boundaries[m] + std::max(0.0, duration);
-    }
-
-    return boundaries;
 }
 
 double clampStretchRate(double rate) noexcept {
@@ -330,7 +196,7 @@ RecordingSyncMap::RecordingSyncMap(const core::Song& song, const Sequence& seque
         return;
     }
 
-    const std::vector<double> written = computeWrittenMeasureBoundaries(song);
+    const std::vector<double> written = core::TempoMap(song).measureStarts(song);
     std::vector<RecordingSyncPoint> anchors(syncPoints.begin(), syncPoints.end());
     normalizeSyncPointList(anchors, measureCount);
 

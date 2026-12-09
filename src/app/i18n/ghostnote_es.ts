@@ -1208,6 +1208,14 @@
         <translation>Ocultar el carril %1</translation>
     </message>
     <message>
+        <source>Recording options</source>
+        <translation>Opciones de grabación</translation>
+    </message>
+    <message>
+        <source>Loading…</source>
+        <translation>Cargando…</translation>
+    </message>
+    <message>
         <source>Fold</source>
         <translation>Plegar</translation>
     </message>
@@ -1310,6 +1318,102 @@
     <message>
         <source>Reset velocity to dynamics</source>
         <translation>Restablecer velocidad a las dinámicas</translation>
+    </message>
+    <message>
+        <source>Attach recording</source>
+        <translation>Adjuntar grabación</translation>
+    </message>
+    <message>
+        <source>Audio files (*.wav *.flac *.mp3 *.ogg *.opus *.aiff *.aif)</source>
+        <translation>Archivos de audio (*.wav *.flac *.mp3 *.ogg *.opus *.aiff *.aif)</translation>
+    </message>
+    <message>
+        <source>All files (*)</source>
+        <translation>Todos los archivos (*)</translation>
+    </message>
+    <message>
+        <source>Recording</source>
+        <translation>Grabación</translation>
+    </message>
+    <message>
+        <source>No recording attached</source>
+        <translation>Sin grabación adjunta</translation>
+    </message>
+    <message>
+        <source>%1 (relocated)</source>
+        <translation>%1 (reubicada)</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Volumen</translation>
+    </message>
+    <message>
+        <source>Recording volume</source>
+        <translation>Volumen de la grabación</translation>
+    </message>
+    <message>
+        <source>Muted</source>
+        <translation>Silenciada</translation>
+    </message>
+    <message>
+        <source>Mute recording</source>
+        <translation>Silenciar grabación</translation>
+    </message>
+    <message>
+        <source>Reference A4 (Hz)</source>
+        <translation>A4 de referencia (Hz)</translation>
+    </message>
+    <message>
+        <source>%1 Hz</source>
+        <translation>%1 Hz</translation>
+    </message>
+    <message>
+        <source>Replace…</source>
+        <translation>Sustituir…</translation>
+    </message>
+    <message>
+        <source>Attach…</source>
+        <translation>Adjuntar…</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Quitar</translation>
+    </message>
+    <message>
+        <source>Replace recording…</source>
+        <translation>Sustituir grabación…</translation>
+    </message>
+    <message>
+        <source>Attach recording…</source>
+        <translation>Adjuntar grabación…</translation>
+    </message>
+    <message>
+        <source>Clear recording</source>
+        <translation>Quitar grabación</translation>
+    </message>
+    <message>
+        <source>Set first downbeat here</source>
+        <translation>Fijar aquí el primer tiempo fuerte</translation>
+    </message>
+    <message>
+        <source>Pin measure %1 here</source>
+        <translation>Fijar aquí el compás %1</translation>
+    </message>
+    <message>
+        <source>Pin measure here</source>
+        <translation>Fijar aquí el compás</translation>
+    </message>
+    <message>
+        <source>Remove sync point at measure %1</source>
+        <translation>Quitar punto de sincronización del compás %1</translation>
+    </message>
+    <message>
+        <source>Snap to attacks</source>
+        <translation>Ajustar a ataques</translation>
+    </message>
+    <message>
+        <source>Reference tuning (A4)</source>
+        <translation>Afinación de referencia (A4)</translation>
     </message>
 </context>
 <context>

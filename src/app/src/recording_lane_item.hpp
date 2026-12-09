@@ -156,6 +156,8 @@ signals:
     void syncPointPinned(int measure, double recordingSeconds);
     void syncPointRemoved(int measure);
     void firstDownbeatRequested(double recordingSeconds);
+    void contextMenuRequested(double x, double y, bool hasRecording, int measure, bool pinned,
+                              double recordingSeconds);
 
 protected:
     void geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) override;

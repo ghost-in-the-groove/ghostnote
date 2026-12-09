@@ -79,7 +79,7 @@ QFont compactLabelFont(QFont base) {
 RecordingLaneView::RecordingLaneView(QQuickItem* parent) : QQuickPaintedItem(parent) {
     setAntialiasing(true);
     setClip(true);
-    setAcceptedMouseButtons(Qt::LeftButton);
+    setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton);
     setAcceptHoverEvents(true);
     setActiveFocusOnTab(true);
     setCursor(Qt::ArrowCursor);
@@ -530,6 +530,61 @@ void RecordingLaneView::hoverLeaveEvent(QHoverEvent* /*event*/) {
 }
 
 void RecordingLaneView::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::RightButton) {
+        if (dragging_) {
+            cancelDrag();
+        }
+        const QPointF pos = event->position();
+        const bool recording = hasRecording();
+        int measure = -1;
+        bool pinned = false;
+        double recordingSeconds = 0.0;
+
+        if (recording) {
+            forceActiveFocus(Qt::MouseFocusReason);
+            if (hasSongAndSequence()) {
+                ensureGeometry();
+                if (const std::optional<std::size_t> hit =
+                        hitRecordingSyncMarker(geometry_, pos.x(), pos.y(), kMarkerHitRadiusPx)) {
+                    const RecordingSyncMarker& marker = geometry_.markers[*hit];
+                    measure = static_cast<int>(marker.measure);
+                    pinned = marker.pinned;
+                    recordingSeconds = std::max(0.0, marker.recordingSeconds);
+                } else {
+                    const audio::Sequence& seq = *axis_->sequence();
+                    const core::Song& song = *document_->song();
+                    const std::span<const audio::PlayedMeasure> played = seq.measures();
+                    if (!played.empty() && song.measureCount() > 0) {
+                        const double speed =
+                            (seq.speed() > 0.0 && std::isfinite(seq.speed())) ? seq.speed() : 1.0;
+                        const TimeWindow win = timeWindow();
+                        const double seqSec = win.seconds(pos.x()) / speed;
+                        const audio::RecordingSyncMap syncMap(song, seq, syncPoints_,
+                                                              referenceA4Hz_);
+                        recordingSeconds =
+                            std::max(0.0, syncMap.at(seqSec, 1.0, 0.0).recordingSeconds);
+                        if (seqSec < played.front().start) {
+                            measure = static_cast<int>(played.front().measure);
+                        } else {
+                            const std::size_t idx = seq.playedMeasureAt(seqSec);
+                            if (idx < played.size() && played[idx].measure < song.measureCount()) {
+                                measure = static_cast<int>(played[idx].measure);
+                            }
+                        }
+                        if (measure >= 0) {
+                            pinned = isPinnedMeasure(static_cast<std::size_t>(measure));
+                        }
+                    }
+                }
+            }
+        }
+        if (!std::isfinite(recordingSeconds) || recordingSeconds < 0.0) {
+            recordingSeconds = 0.0;
+        }
+        emit contextMenuRequested(pos.x(), pos.y(), recording, measure, pinned, recordingSeconds);
+        event->accept();
+        return;
+    }
     if (event->button() != Qt::LeftButton) {
         QQuickPaintedItem::mousePressEvent(event);
         return;

@@ -297,8 +297,14 @@ inline std::string edit(core::Song& song, std::mt19937& random) {
             }
             const int down = 1 + static_cast<int>(pick(random, 2));
             strings.back() = Pitch::fromMidi(strings.back().midiNumber() - down);
-            staff.measure(m).tuning =
-                SharedOptional<Tuning>(Tuning(std::span<const Pitch>(strings)));
+            const Tuning tuning(std::span<const Pitch>(strings));
+            // At the first measure, the staff's own tuning changes instead, as
+            // core's makeTuningChange() does it (ADR-0201).
+            if (m == 0) {
+                staff.setTuning(tuning, staff.capo());
+            } else {
+                staff.measure(m).tuning = SharedOptional<Tuning>(tuning);
+            }
             what = std::format("a tuning change, the lowest string {} semitones down", down);
         }
         return did(what);

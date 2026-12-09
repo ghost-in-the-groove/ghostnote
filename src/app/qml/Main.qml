@@ -693,10 +693,21 @@ ApplicationWindow {
         }
     }
 
+    RecordingController {
+        id: recording
+
+        document: score
+        onErrorChanged: {
+            if (error.length > 0)
+                toast.show(error);
+        }
+    }
+
     AudioController {
         id: audio
 
         document: score
+        recordingController: recording
         onErrorMessageChanged: {
             if (errorMessage.length > 0)
                 toast.show(errorMessage);
@@ -2806,6 +2817,7 @@ ApplicationWindow {
                 objectName: "lowerPanel"
                 document: score
                 lanes: lowerLanes
+                recordingController: recording
                 activeTab: lowerPanelState.tab
                 dimInactiveVoices: viewPrefs.dimInactiveVoices
                 cursorSeconds: audio.playingSong || audio.position > 0 ? audio.position : -1

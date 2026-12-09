@@ -5,6 +5,7 @@
 #include "keyboard_guide.hpp"
 #include <QKeySequence>
 #include <QSet>
+#include <QSettings>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -333,4 +334,187 @@ TEST_CASE("key map: the keyboard guide shows a command's keys as the player give
     CHECK_FALSE(shown(QStringLiteral("roll.resetTiming"), {}).isEmpty());
     CHECK_FALSE(shown(QStringLiteral("roll.quantize"), {}).isEmpty());
     CHECK_FALSE(shown(QStringLiteral("roll.humanize"), {}).isEmpty());
+}
+
+TEST_CASE("key map: every preset is collision-free and accepted by refusal") {
+    CHECK(KeyMap::presets() ==
+          QStringList({QStringLiteral("ghostnote"), QStringLiteral("guitar-pro"),
+                       QStringLiteral("musescore"), QStringLiteral("dorico")}));
+    CHECK(KeyMap::presetLabel(QStringLiteral("unknown")).isEmpty());
+    CHECK(KeyMap::defaultKeys(QStringLiteral("file.open"), QStringLiteral("unknown")).isEmpty());
+
+    KeyMap keys;
+    CHECK(keys.preset() == QStringLiteral("ghostnote"));
+    for (const QString& preset : KeyMap::presets()) {
+        INFO(preset.toStdString());
+        CHECK_FALSE(KeyMap::presetLabel(preset).isEmpty());
+        keys.setPreset(preset);
+        CHECK(keys.preset() == preset);
+        CHECK_FALSE(keys.anyChosen());
+
+        QSet<QString> taken;
+        for (const QString& command : KeyMap::defaultCommands()) {
+            INFO(command.toStdString());
+            const QStringList defaults = KeyMap::defaultKeys(command, preset);
+            CHECK_FALSE(defaults.isEmpty());
+            CHECK(keys.isDefault(command));
+            CHECK(keys.keys(command) == defaults);
+            for (const QString& key : defaults) {
+                INFO(key.toStdString());
+                CHECK_FALSE(taken.contains(key));
+                taken.insert(key);
+                CHECK(keys.refusal(key).isEmpty());
+                CHECK(keys.owner(key) == command);
+            }
+        }
+    }
+
+    keys.setPreset(QStringLiteral("guitar-pro"));
+    CHECK(keys.keys(QStringLiteral("edit.measure")) == QStringList{QStringLiteral("Ctrl+T")});
+    CHECK(keys.keys(QStringLiteral("edit.text")) == QStringList{QStringLiteral("Alt+T")});
+    CHECK(keys.keys(QStringLiteral("view.songAndTracks")) == QStringList{QStringLiteral("F3")});
+    CHECK(keys.keys(QStringLiteral("view.pianoRoll")) == QStringList{QStringLiteral("F7")});
+    CHECK(keys.keys(QStringLiteral("sound.loop")) == QStringList{QStringLiteral("F9")});
+
+    keys.setPreset(QStringLiteral("musescore"));
+    CHECK(keys.keys(QStringLiteral("edit.redo")) == QStringList{QStringLiteral("Ctrl+Shift+Z")});
+    CHECK(keys.keys(QStringLiteral("edit.lyrics")) == QStringList{QStringLiteral("Ctrl+L")});
+    CHECK(keys.keys(QStringLiteral("sound.loop")) == QStringList{QStringLiteral("Ctrl+Shift+L")});
+    CHECK(keys.keys(QStringLiteral("view.noteEffects")) == QStringList{QStringLiteral("F9")});
+    CHECK(keys.keys(QStringLiteral("view.songAndTracks")) == QStringList{QStringLiteral("F10")});
+    CHECK(keys.keys(QStringLiteral("layout.pageBreak")) ==
+          QStringList{QStringLiteral("Ctrl+Return")});
+    CHECK(keys.keys(QStringLiteral("layout.systemBreak")) ==
+          QStringList{QStringLiteral("Ctrl+Shift+Return")});
+
+    keys.setPreset(QStringLiteral("dorico"));
+    CHECK(keys.keys(QStringLiteral("edit.redo")) == QStringList{QStringLiteral("Ctrl+Shift+Z")});
+    CHECK(keys.keys(QStringLiteral("edit.chord")) == QStringList{QStringLiteral("Alt+Shift+Q")});
+    CHECK(keys.keys(QStringLiteral("edit.text")) == QStringList{QStringLiteral("Alt+Shift+X")});
+    CHECK(keys.keys(QStringLiteral("edit.lyrics")) == QStringList{QStringLiteral("Alt+Shift+L")});
+    CHECK(keys.keys(QStringLiteral("view.songAndTracks")) == QStringList{QStringLiteral("Ctrl+1")});
+    CHECK(keys.keys(QStringLiteral("view.pianoRoll")) == QStringList{QStringLiteral("Ctrl+8")});
+    CHECK(keys.keys(QStringLiteral("sound.loop")) == QStringList{QStringLiteral("Ctrl+Shift+L")});
+}
+
+TEST_CASE("key map: chosen keys always win over preset defaults and restore to the active preset") {
+    KeyMap keys;
+    int presetChanges = 0;
+    int mapChanges = 0;
+    QObject::connect(&keys, &KeyMap::presetChanged, [&presetChanges] { ++presetChanges; });
+    QObject::connect(&keys, &KeyMap::changed, [&mapChanges] { ++mapChanges; });
+
+    // Unknown preset is ignored without signals.
+    keys.setPreset(QStringLiteral("not-a-preset"));
+    CHECK(keys.preset() == QStringLiteral("ghostnote"));
+    CHECK(presetChanges == 0);
+    CHECK(mapChanges == 0);
+
+    // Give edit.chord Alt+C and F9 (unused in Ghostnote, used by sound.loop in Guitar Pro).
+    keys.addKey(QStringLiteral("edit.chord"), QStringLiteral("Alt+C"));
+    keys.addKey(QStringLiteral("edit.chord"), QStringLiteral("F9"));
+    CHECK(keys.keys(QStringLiteral("edit.chord")) ==
+          QStringList({QStringLiteral("Ctrl+K"), QStringLiteral("Alt+C"), QStringLiteral("F9")}));
+
+    // Switch to Guitar Pro: chosen keys win; sound.loop yields F9 without becoming customized.
+    keys.setPreset(QStringLiteral("guitar-pro"));
+    CHECK(presetChanges == 1);
+    CHECK(keys.keys(QStringLiteral("edit.chord")) ==
+          QStringList({QStringLiteral("Ctrl+K"), QStringLiteral("Alt+C"), QStringLiteral("F9")}));
+    CHECK_FALSE(keys.isDefault(QStringLiteral("edit.chord")));
+    CHECK(keys.owner(QStringLiteral("F9")) == QStringLiteral("edit.chord"));
+    CHECK(keys.keys(QStringLiteral("sound.loop")).isEmpty());
+    CHECK(keys.labels().value(QStringLiteral("sound.loop")).toString().isEmpty());
+    CHECK(keys.sequences().value(QStringLiteral("sound.loop")).toStringList().isEmpty());
+    CHECK(keys.isDefault(QStringLiteral("sound.loop")));
+    // Unchosen commands switch cleanly to Guitar Pro's defaults.
+    CHECK(keys.keys(QStringLiteral("edit.measure")) == QStringList{QStringLiteral("Ctrl+T")});
+    CHECK(keys.isDefault(QStringLiteral("edit.measure")));
+
+    // Switch to Dorico (whose edit.chord default is Alt+Shift+Q): chosen keys still win!
+    keys.setPreset(QStringLiteral("dorico"));
+    CHECK(presetChanges == 2);
+    CHECK(keys.keys(QStringLiteral("edit.chord")) ==
+          QStringList({QStringLiteral("Ctrl+K"), QStringLiteral("Alt+C"), QStringLiteral("F9")}));
+    CHECK_FALSE(keys.isDefault(QStringLiteral("edit.chord")));
+    CHECK(keys.owner(QStringLiteral("Alt+Shift+Q")).isEmpty());
+    CHECK(keys.keys(QStringLiteral("view.pianoRoll")) == QStringList{QStringLiteral("Ctrl+8")});
+
+    // Restoring edit.chord restores it to Dorico's default, not Ghostnote's.
+    keys.restore(QStringLiteral("edit.chord"));
+    CHECK(keys.isDefault(QStringLiteral("edit.chord")));
+    CHECK(keys.keys(QStringLiteral("edit.chord")) == QStringList{QStringLiteral("Alt+Shift+Q")});
+    CHECK(keys.owner(QStringLiteral("Alt+Shift+Q")) == QStringLiteral("edit.chord"));
+
+    // Switch back to Guitar Pro, customize a key, and restoreAll() -> active preset defaults.
+    keys.setPreset(QStringLiteral("guitar-pro"));
+    keys.addKey(QStringLiteral("edit.chord"), QStringLiteral("F9"));
+    CHECK(keys.keys(QStringLiteral("sound.loop")).isEmpty());
+    keys.restoreAll();
+    CHECK_FALSE(keys.anyChosen());
+    CHECK(keys.preset() == QStringLiteral("guitar-pro"));
+    CHECK(keys.keys(QStringLiteral("edit.chord")) == QStringList{QStringLiteral("Ctrl+K")});
+    CHECK(keys.keys(QStringLiteral("sound.loop")) == QStringList{QStringLiteral("F9")});
+    CHECK(keys.owner(QStringLiteral("F9")) == QStringLiteral("sound.loop"));
+}
+
+TEST_CASE("key map: active preset and chosen overrides persist in settings") {
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString file = dir.filePath(QStringLiteral("preset_keys.ini"));
+
+    {
+        KeyMap keys;
+        keys.setSettingsFile(file);
+        keys.setRemember(true);
+        keys.addKey(QStringLiteral("edit.chord"), QStringLiteral("F6"));
+        // Give edit.chord F9 while on Ghostnote, then switch to MuseScore where F9 belongs to
+        // view.noteEffects.
+        keys.addKey(QStringLiteral("edit.chord"), QStringLiteral("F9"));
+        keys.setPreset(QStringLiteral("musescore"));
+    }
+
+    {
+        QSettings raw(file, QSettings::IniFormat);
+        CHECK(raw.value(QStringLiteral("keyPreset")).toString() == QStringLiteral("musescore"));
+    }
+
+    {
+        KeyMap reloaded;
+        reloaded.setSettingsFile(file);
+        int presetChanges = 0;
+        QObject::connect(&reloaded, &KeyMap::presetChanged, [&presetChanges] { ++presetChanges; });
+        reloaded.setRemember(true);
+        CHECK(presetChanges == 1);
+        CHECK(reloaded.preset() == QStringLiteral("musescore"));
+        CHECK(reloaded.keys(QStringLiteral("edit.lyrics")) ==
+              QStringList{QStringLiteral("Ctrl+L")});
+        CHECK(reloaded.isDefault(QStringLiteral("edit.lyrics")));
+        CHECK(reloaded.keys(QStringLiteral("edit.chord")) ==
+              QStringList({QStringLiteral("Ctrl+K"), QStringLiteral("F6"), QStringLiteral("F9")}));
+        CHECK(reloaded.owner(QStringLiteral("F9")) == QStringLiteral("edit.chord"));
+        CHECK(reloaded.keys(QStringLiteral("view.noteEffects")).isEmpty());
+        CHECK(reloaded.isDefault(QStringLiteral("view.noteEffects")));
+
+        // Stealing a preset key directly marks the robbed command as customized too.
+        reloaded.addKey(QStringLiteral("edit.chord"), QStringLiteral("Ctrl+L"));
+        CHECK_FALSE(reloaded.isDefault(QStringLiteral("edit.lyrics")));
+        CHECK(reloaded.keys(QStringLiteral("edit.lyrics")).isEmpty());
+
+        reloaded.restoreAll();
+        reloaded.setPreset(QStringLiteral("ghostnote"));
+        CHECK_FALSE(reloaded.anyChosen());
+    }
+
+    {
+        // Returning to "ghostnote" removes keyPreset; an unknown value falls back to "ghostnote".
+        QSettings raw(file, QSettings::IniFormat);
+        CHECK_FALSE(raw.contains(QStringLiteral("keyPreset")));
+        raw.setValue(QStringLiteral("keyPreset"), QStringLiteral("unknown-preset"));
+    }
+
+    KeyMap fallback;
+    fallback.setSettingsFile(file);
+    fallback.setRemember(true);
+    CHECK(fallback.preset() == QStringLiteral("ghostnote"));
 }

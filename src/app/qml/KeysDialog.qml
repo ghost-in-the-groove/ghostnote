@@ -110,15 +110,26 @@ AppDialog {
             Layout.fillWidth: true
             spacing: 8
 
-            Field {
-                id: findField
+            Label {
+                text: qsTr("Default set")
+                color: Theme.ink
+            }
+            Picker {
+                id: presetPicker
 
-                objectName: "keysFind"
+                objectName: "keysPresetPicker"
+                Layout.preferredWidth: 160
+                Accessible.name: qsTr("Default set")
+                readonly property var presetIds: KeyMap.presets()
+                model: presetIds.map(id => KeyMap.presetLabel(id))
+                currentIndex: Math.max(0, presetIds.indexOf(KeyMap.preset))
+                onActivated: index => {
+                    root.stopCatching();
+                    KeyMap.preset = presetIds[index];
+                }
+            }
+            Item {
                 Layout.fillWidth: true
-                Accessible.name: qsTr("Find a command")
-                placeholderText: qsTr("Find a command")
-                text: root.filter
-                onTextEdited: root.filter = text
             }
             TextButton {
                 objectName: "keysRestoreAll"
@@ -134,12 +145,23 @@ AppDialog {
             }
         }
 
+        Field {
+            id: findField
+
+            objectName: "keysFind"
+            Layout.fillWidth: true
+            Accessible.name: qsTr("Find a command")
+            placeholderText: qsTr("Find a command")
+            text: root.filter
+            onTextEdited: root.filter = text
+        }
+
         ListView {
             id: list
 
             objectName: "keysList"
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(420, (root.parent ? root.parent.height : 600) - 260)
+            Layout.preferredHeight: Math.min(400, (root.parent ? root.parent.height : 600) - 290)
             clip: true
             model: root.rows
             boundsBehavior: Flickable.StopAtBounds

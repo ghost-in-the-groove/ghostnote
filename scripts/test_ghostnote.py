@@ -238,7 +238,10 @@ class ChangedTests(unittest.TestCase):
                          {"io", "notation", "update", "cli", "app", "fuzz"})
 
     def test_core_and_anything_unknown_reach_every_test(self) -> None:
-        for path in ("src/core/src/song.cpp", "CMakeLists.txt", "vcpkg.json", "cmake/x.cmake",
+        # Every test but the file names', whose module is below core (ADR-0391).
+        self.assertEqual(self.reached("src/core/src/song.cpp"),
+                         {"core", "audio", "io", "notation", "update", "cli", "app", "fuzz"})
+        for path in ("CMakeLists.txt", "vcpkg.json", "cmake/x.cmake",
                      "tests/CMakeLists.txt", "tests/corpus/a.gp", "tools/nam-bench/main.cpp", "scripts/top.py"):
             self.assertIsNone(self.reached("src/app/main.cpp", path), path)
 

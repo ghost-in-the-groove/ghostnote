@@ -56,7 +56,7 @@ struct Pressed {
     }
 
     bool press(int key, Qt::KeyboardModifiers modifiers, const QString& text = {}) {
-        const bool handled = keys.press(key, modifiers, text);
+        const bool handled = keys.press(key, static_cast<int>(modifiers.toInt()), text);
         REQUIRE(song.laidOut());
         return handled;
     }

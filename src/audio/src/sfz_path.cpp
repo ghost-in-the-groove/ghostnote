@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "sfz_path.hpp"
 
+#include <ghostnote/files/file_name.hpp>
+
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -41,16 +43,6 @@ bool hasNul(const std::filesystem::path& path) noexcept {
            std::filesystem::path::string_type::npos;
 }
 
-std::string utf8FromPath(const std::filesystem::path& path) {
-    const std::u8string text = path.u8string();
-    return {text.begin(), text.end()};
-}
-
-std::filesystem::path pathFromUtf8(std::string_view utf8) {
-    const std::u8string_view view(reinterpret_cast<const char8_t*>(utf8.data()), utf8.size());
-    return std::filesystem::path(view);
-}
-
 std::filesystem::path normalizedRoot(std::filesystem::path path) {
     while (path.has_relative_path() && path.filename().empty()) {
         path = path.parent_path();
@@ -78,15 +70,15 @@ std::expected<Buffer, std::string> readRegularFile(const std::filesystem::path& 
     std::error_code error;
     const auto status = std::filesystem::status(path, error);
     if (error || !std::filesystem::is_regular_file(status)) {
-        return std::unexpected(std::format("{} is not a regular file", utf8FromPath(path)));
+        return std::unexpected(std::format("{} is not a regular file", files::utf8(path)));
     }
     const auto reportedSize = std::filesystem::file_size(path, error);
     if (error) {
-        return std::unexpected(std::format("cannot inspect {}", utf8FromPath(path)));
+        return std::unexpected(std::format("cannot inspect {}", files::utf8(path)));
     }
     if (reportedSize > maxBytes) {
         return std::unexpected(
-            std::format("{} exceeds the {} byte limit", utf8FromPath(path), maxBytes));
+            std::format("{} exceeds the {} byte limit", files::utf8(path), maxBytes));
     }
 
 #if defined(_WIN32)
@@ -107,16 +99,16 @@ std::expected<Buffer, std::string> readRegularFile(const std::filesystem::path& 
         path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
         OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN, nullptr));
     if (guard.handle == INVALID_HANDLE_VALUE) {
-        return std::unexpected(std::format("cannot open {}", utf8FromPath(path)));
+        return std::unexpected(std::format("cannot open {}", files::utf8(path)));
     }
     if (GetFileType(guard.handle) != FILE_TYPE_DISK) {
-        return std::unexpected(std::format("{} is not a regular file", utf8FromPath(path)));
+        return std::unexpected(std::format("{} is not a regular file", files::utf8(path)));
     }
     LARGE_INTEGER fileSize{};
     if (GetFileSizeEx(guard.handle, &fileSize) == 0 || fileSize.QuadPart < 0 ||
         static_cast<std::uint64_t>(fileSize.QuadPart) > maxBytes) {
         return std::unexpected(
-            std::format("{} exceeds the {} byte limit", utf8FromPath(path), maxBytes));
+            std::format("{} exceeds the {} byte limit", files::utf8(path), maxBytes));
     }
 
     Buffer buffer;
@@ -127,7 +119,7 @@ std::expected<Buffer, std::string> readRegularFile(const std::filesystem::path& 
             static_cast<DWORD>(std::min<std::size_t>(buffer.size() - total, std::size_t{1} << 20U));
         DWORD got = 0;
         if (ReadFile(guard.handle, buffer.data() + total, chunk, &got, nullptr) == 0) {
-            return std::unexpected(std::format("cannot read {}", utf8FromPath(path)));
+            return std::unexpected(std::format("cannot read {}", files::utf8(path)));
         }
         if (got == 0) {
             break;
@@ -140,7 +132,7 @@ std::expected<Buffer, std::string> readRegularFile(const std::filesystem::path& 
         DWORD extraGot = 0;
         if (ReadFile(guard.handle, extra.data(), 1, &extraGot, nullptr) != 0 && extraGot > 0) {
             return std::unexpected(
-                std::format("{} exceeds the {} byte limit", utf8FromPath(path), maxBytes));
+                std::format("{} exceeds the {} byte limit", files::utf8(path), maxBytes));
         }
     }
     return buffer;
@@ -160,15 +152,15 @@ std::expected<Buffer, std::string> readRegularFile(const std::filesystem::path& 
 
     const FdGuard guard(::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC));
     if (guard.fd < 0) {
-        return std::unexpected(std::format("cannot open {}", utf8FromPath(path)));
+        return std::unexpected(std::format("cannot open {}", files::utf8(path)));
     }
     struct stat st{};
     if (::fstat(guard.fd, &st) != 0 || !S_ISREG(st.st_mode)) {
-        return std::unexpected(std::format("{} is not a regular file", utf8FromPath(path)));
+        return std::unexpected(std::format("{} is not a regular file", files::utf8(path)));
     }
     if (st.st_size < 0 || static_cast<std::uintmax_t>(st.st_size) > maxBytes) {
         return std::unexpected(
-            std::format("{} exceeds the {} byte limit", utf8FromPath(path), maxBytes));
+            std::format("{} exceeds the {} byte limit", files::utf8(path), maxBytes));
     }
 
     Buffer buffer;
@@ -180,7 +172,7 @@ std::expected<Buffer, std::string> readRegularFile(const std::filesystem::path& 
             if (errno == EINTR) {
                 continue;
             }
-            return std::unexpected(std::format("cannot read {}", utf8FromPath(path)));
+            return std::unexpected(std::format("cannot read {}", files::utf8(path)));
         }
         if (got == 0) {
             break;
@@ -188,7 +180,7 @@ std::expected<Buffer, std::string> readRegularFile(const std::filesystem::path& 
         const auto count = static_cast<std::size_t>(got);
         if (count > maxBytes - buffer.size()) {
             return std::unexpected(
-                std::format("{} exceeds the {} byte limit", utf8FromPath(path), maxBytes));
+                std::format("{} exceeds the {} byte limit", files::utf8(path), maxBytes));
         }
         const std::size_t oldSize = buffer.size();
         buffer.resize(oldSize + count);
@@ -219,9 +211,7 @@ std::string normalizeLexicalSamplePath(std::string_view relativePath) {
     if (slashNormalized.back() == '/') {
         return slashNormalized;
     }
-    const std::u8string generic =
-        pathFromUtf8(slashNormalized).lexically_normal().generic_u8string();
-    return {generic.begin(), generic.end()};
+    return files::genericUtf8(files::pathFromUtf8(slashNormalized).lexically_normal());
 }
 
 std::expected<SfzRoot, std::string> SfzRoot::open(const std::filesystem::path& folder) {
@@ -231,11 +221,11 @@ std::expected<SfzRoot, std::string> SfzRoot::open(const std::filesystem::path& f
     std::error_code error;
     const auto status = std::filesystem::status(folder, error);
     if (error || !std::filesystem::is_directory(status)) {
-        return std::unexpected(std::format("{} is not a folder", utf8FromPath(folder)));
+        return std::unexpected(std::format("{} is not a folder", files::utf8(folder)));
     }
     std::filesystem::path canonicalFolder = std::filesystem::canonical(folder, error);
     if (error) {
-        return std::unexpected(std::format("cannot resolve {}", utf8FromPath(folder)));
+        return std::unexpected(std::format("cannot resolve {}", files::utf8(folder)));
     }
     canonicalFolder = normalizedRoot(std::move(canonicalFolder));
 
@@ -303,7 +293,7 @@ SfzRoot::resolve(std::string_view relativePath) const {
         return std::unexpected(std::string("SFZ path does not name a file"));
     }
 
-    const std::filesystem::path relPath = pathFromUtf8(normalized);
+    const std::filesystem::path relPath = files::pathFromUtf8(normalized);
     if (relPath.empty() || relPath.is_absolute() || relPath.has_root_name() ||
         relPath.has_root_directory() || relPath.has_root_path()) {
         return std::unexpected(std::string("absolute or rooted SFZ path is not allowed"));

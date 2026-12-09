@@ -1,6 +1,6 @@
 # 0250. Audio exported from the window on the export queue
 
-- Status: Accepted
+- Status: Accepted. Amended by ADR-0401 (`writeSongAudio()` is `audio::runExport()`).
 - Date: 2026-12-02
 
 ## Context

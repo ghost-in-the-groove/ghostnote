@@ -375,6 +375,18 @@ any of them into floats, and `openRecordingStream()` opens them as a
 libsndfile, with libFLAC, libvorbis, Opus, LAME and mpg123,
 comes from vcpkg.
 
+The same target owns the audio export request (ADR-0401, `export_request.hpp`):
+`ExportRequest` is everything an export asks for (the file, the format, the
+range as written measures, a named loop or seconds of what plays, sample rate,
+the sound bank, stems, the master's chain, normalising, an optional recording)
+and `runExport()` resolves it against a song (`chooseFormat()` from the file's
+name or the choice, a loop's name into the seconds its measures play) and
+writes it through `exportAudio()`, returning an `ExportResult` or an
+`ExportFailure` (a loop the song has not, with the names it has, measures never
+played, a format the file's name contradicts, no audible track, a write
+failure). The window and the CLI only parse their input into a request and
+word the result; `tests/audio/test_export_request.cpp` tests the policy.
+
 ## Real-time rule
 
 Code that runs inside the audio callback (`ToneGenerator`, `fadeGain`,

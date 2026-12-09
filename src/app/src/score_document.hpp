@@ -3,6 +3,7 @@
 // (ADR-0015).
 #pragma once
 
+#include <ghostnote/audio/export_request.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
 #include <ghostnote/core/clipboard.hpp>
@@ -19,7 +20,6 @@
 #include <ghostnote/notation/layout_issues.hpp>
 #include <ghostnote/notation/page_layout.hpp>
 
-#include "audio_file_export.hpp"
 #include "job_lane.hpp"
 #include "layout_memories.hpp"
 #include "notes_lane.hpp"
@@ -837,19 +837,19 @@ public:
     /// "mid"): the song's file with that extension, or the song's title (or
     /// "Untitled") in the documents folder for a song without a file.
     Q_INVOKABLE [[nodiscard]] QUrl exportFile(const QString& extension) const;
-    /// Renders the song into `file` (the extension of `choice`'s format is
-    /// added when it names none), as writeSongAudio() does: as written, its
-    /// tracks as the mixer has them, through `bank` (the built-in
-    /// synthesizer when null), as `choice` says (ADR-0252). On the export
-    /// queue's worker a second at a time (ADR-0210, ADR-0250), the window
-    /// going on: audioExportProgress() tells how far it got, and
-    /// stopAudioExport() stops it, leaving no file. report() when it is
-    /// written, with each file a track and the gain normalising took,
-    /// notice() when stopped, editFailed() when it could not be, then
+    /// Renders the song into `file` (the extension of `request`'s format is
+    /// added when it names none), as audio::runExport() does: as written, its
+    /// tracks as the mixer has them, through `request.bank` (the built-in
+    /// synthesizer when null), as `request` says (ADR-0252, ADR-0401;
+    /// `request.out` is `file`'s). On the export queue's worker a second at
+    /// a time (ADR-0210, ADR-0250), the window going on: audioExportProgress()
+    /// tells how far it got, and stopAudioExport() stops it, leaving no
+    /// file. report() when it is written, with each file a track and the gain
+    /// normalising took, notice() when stopped, editFailed() when it was
+    /// refused (a loop the song has not) or could not be written, then
     /// exportFinished(). One at a time: another asked for while one is
     /// rendered fails.
-    void exportAudio(const QUrl& file, std::shared_ptr<const audio::SoundBank> bank = {},
-                     AudioExportChoice choice = {});
+    void exportAudio(const QUrl& file, audio::ExportRequest request = {});
     /// Stops the audio export being rendered, after the second it is on, or
     /// before it starts when it waits behind another export.
     Q_INVOKABLE void stopAudioExport();
@@ -1237,7 +1237,7 @@ private:
     void reportExport(const QString& local, const std::vector<std::string>& warnings,
                       const QString& format);
     /// Tells what the audio export into `name` wrote.
-    void reportAudio(const QString& name, const WrittenAudio& written);
+    void reportAudio(const QString& name, const audio::ExportResult& written);
     void setImportWarnings(const QStringList& warnings);
     /// A song just opened: read from `text` when it is text tablature.
     void startReading(std::shared_ptr<const std::string> text);
@@ -1413,7 +1413,7 @@ private:
     int saving_ = 0;                  ///< saves being written
     /// The audio export rendered or waiting, shared with its worker; null
     /// when there is none.
-    std::shared_ptr<AudioExportProgress> audioExport_;
+    std::shared_ptr<audio::ExportProgress> audioExport_;
     QString audioExportName_; ///< audioExportName()
     double audioExportShown_ = 0.0;
     bool audioExportStopShown_ = false; ///< the progress last told

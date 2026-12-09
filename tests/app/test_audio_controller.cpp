@@ -20,6 +20,7 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QStringList>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QThreadPool>
@@ -390,6 +391,46 @@ TEST_CASE("transport: an audio export plays the tracks through the sound chosen,
     CHECK(bank->made() == before + 1);
     CHECK_FALSE(bank->madeOnInterfaceThread());
     CHECK(QFile::exists(folder.filePath(QStringLiteral("song.wav"))));
+}
+
+// ADR-0401: the export dialog's named loop is looked up by the audio module,
+// which refuses a name the song has none of, as the command line does, and does
+// not write the whole song instead.
+TEST_CASE("transport: an export of a loop the song has not is refused, not written whole") {
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    rig.score.saveLoop(QStringLiteral("Riff"), 0, 0);
+    const QTemporaryDir folder;
+    REQUIRE(folder.isValid());
+    QStringList failures;
+    std::optional<bool> written;
+    const auto onFailed =
+        QObject::connect(&rig.score, &ScoreDocument::editFailed,
+                         [&failures](const QString& message) { failures.append(message); });
+    const auto onFinished =
+        QObject::connect(&rig.score, &ScoreDocument::exportFinished,
+                         [&written](const QUrl& /*file*/, bool ok) { written = ok; });
+    const auto exportLoop = [&](const char* name, const char* file) {
+        written.reset();
+        rig.audio.exportAudioAs(QUrl::fromLocalFile(folder.filePath(QString::fromLatin1(file))),
+                                {{QStringLiteral("range"), QStringLiteral("named")},
+                                 {QStringLiteral("loop"), QString::fromLatin1(name)},
+                                 {QStringLiteral("format"), QStringLiteral("wav16")}});
+        return settle([&written] { return written.has_value(); });
+    };
+    REQUIRE(exportLoop("Coda", "coda.wav"));
+    CHECK_FALSE(*written);
+    CHECK_FALSE(QFile::exists(folder.filePath(QStringLiteral("coda.wav"))));
+    REQUIRE(failures.size() == 1);
+    CHECK(failures.front().contains(QStringLiteral("The song has no loop named \"Coda\"")));
+
+    // A loop it has is written.
+    REQUIRE(exportLoop("Riff", "riff.wav"));
+    CHECK(*written);
+    CHECK(QFile::exists(folder.filePath(QStringLiteral("riff.wav"))));
+    CHECK(failures.size() == 1);
+    QObject::disconnect(onFailed);
+    QObject::disconnect(onFinished);
 }
 
 // ADR-0252: simple first. One click writes the whole song beside its file as

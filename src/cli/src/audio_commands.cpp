@@ -3,6 +3,7 @@
 // tone, tune, listen.
 #include <ghostnote/audio/audio_export.hpp>
 #include <ghostnote/audio/audio_files.hpp>
+#include <ghostnote/audio/export_request.hpp>
 #include <ghostnote/audio/flac_reader.hpp>
 #include <ghostnote/audio/microphone_input.hpp>
 #include <ghostnote/audio/offline_renderer.hpp>
@@ -942,55 +943,6 @@ struct RenderAudioOptions {
     RecordingCliOptions recording;
 };
 
-audio::WavEncoding wavEncoding(std::string_view format) {
-    if (format == "wav24" || format == "flac24") {
-        return audio::WavEncoding::Pcm24;
-    }
-    return format == "wav32f" ? audio::WavEncoding::Float32 : audio::WavEncoding::Pcm16;
-}
-
-// The file format of a --format value (ADR-0251).
-audio::AudioFileFormat fileFormat(std::string_view format) {
-    if (format.starts_with("flac")) {
-        return audio::AudioFileFormat::Flac;
-    }
-    if (format == "mp3") {
-        return audio::AudioFileFormat::Mp3;
-    }
-    if (format == "ogg") {
-        return audio::AudioFileFormat::OggVorbis;
-    }
-    return audio::AudioFileFormat::Wav;
-}
-
-// The --format value written: as given, or the one --out's extension names
-// (16 bits for WAV and FLAC), wav16 for any other. An error when --out names
-// another format than the one given.
-std::expected<std::string, std::string> chosenFormat(const RenderAudioOptions& options) {
-    const auto named = options.out.empty()
-                           ? std::nullopt
-                           : audio::audioFileFormat(std::filesystem::path(options.out));
-    if (options.format.empty()) {
-        switch (named.value_or(audio::AudioFileFormat::Wav)) {
-        case audio::AudioFileFormat::Wav:
-            return std::string("wav16");
-        case audio::AudioFileFormat::Flac:
-            return std::string("flac16");
-        case audio::AudioFileFormat::Mp3:
-            return std::string("mp3");
-        case audio::AudioFileFormat::OggVorbis:
-            return std::string("ogg");
-        }
-    }
-    if (named && *named != fileFormat(options.format)) {
-        return std::unexpected(
-            std::format("--format {} does not write {} files: name the file {}", options.format,
-                        files::utf8(files::pathFromUtf8(options.out).extension()),
-                        audio::extensionOf(fileFormat(options.format))));
-    }
-    return options.format;
-}
-
 // A --loop-named the song has no loop of: the names of those it has
 // (ADR-0230).
 Failure noLoopNamed(const core::Song& song, std::string_view name) {
@@ -1004,45 +956,6 @@ Failure noLoopNamed(const core::Song& song, std::string_view name) {
     return failure;
 }
 
-// The seconds rendered (ADR-0210): written measures --measures FIRST LAST, or
-// the song's loop named by --loop-named, as they play the first time
-// (Sequence::passage()); none for the whole song.
-using RenderRange = std::optional<std::pair<double, double>>;
-std::expected<RenderRange, Failure> renderRange(const core::Song& song,
-                                                const audio::Sequence& sequence,
-                                                const RenderAudioOptions& options) {
-    std::size_t first = 0;
-    std::size_t last = 0;
-    std::string what;
-    if (!options.loopNamed.empty()) {
-        const std::vector<core::NamedLoop>& loops = song.loops();
-        const auto found = std::ranges::find(loops, options.loopNamed, &core::NamedLoop::name);
-        if (found == loops.end()) {
-            return std::unexpected(noLoopNamed(song, options.loopNamed));
-        }
-        first = found->first;
-        last = found->last;
-        what = std::format("the loop \"{}\"", options.loopNamed);
-    } else if (options.measures.size() == 2) {
-        if (options.measures[0] < 1 || options.measures[1] < options.measures[0] ||
-            options.measures[1] > song.measureCount()) {
-            return std::unexpected(
-                Failure{.message = std::format("--measures needs 1 <= FIRST <= LAST <= {}",
-                                               song.measureCount())});
-        }
-        first = options.measures[0] - 1;
-        last = options.measures[1] - 1;
-        what = std::format("measures {} to {}", options.measures[0], options.measures[1]);
-    } else {
-        return RenderRange();
-    }
-    const auto span = sequence.passage(first, last);
-    if (!span) {
-        return std::unexpected(Failure{.message = std::format("{} are never played", what)});
-    }
-    return RenderRange(*span);
-}
-
 // What --normalize brings the audio to by default (ADR-0252): a peak a
 // decibel under full scale, the loudness most streaming services play at.
 constexpr double kPeakTarget = -1.0;
@@ -1050,6 +963,26 @@ constexpr double kLoudnessTarget = -14.0;
 // Where a loudness's gain stops: the true peak streaming services ask for
 // (ADR-0348).
 constexpr double kTruePeakCeiling = -1.0;
+
+// An export the audio module refused or could not write, as the command line
+// says it (ADR-0401): the flags that named the format and its quality, a
+// loop the song has not with the names of those it has.
+int failExport(const core::Song& song, const audio::ExportFailure& failure) {
+    using Kind = audio::ExportFailure::Kind;
+    switch (failure.kind) {
+    case Kind::FormatConflict:
+        return usageError("--" + failure.message);
+    case Kind::QualityUnused:
+        return usageError("--quality is for --format mp3 or ogg");
+    case Kind::UnknownLoop:
+        return fail(noLoopNamed(song, failure.subject));
+    case Kind::NeverPlayed:
+    case Kind::NoAudibleTracks:
+    case Kind::Failed:
+        break;
+    }
+    return fail(failure.message);
+}
 
 int runRenderAudio(bool json, const RenderAudioOptions& options) {
     if (options.stems && options.out.empty()) {
@@ -1068,30 +1001,11 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
         return fail(bank.error());
     }
     const audio::Sequence sequence(*song, options.practice.sequence());
-    const auto range = renderRange(*song, sequence, options);
-    if (!range) {
-        return fail(range.error());
-    }
     auto resolvedRecording = resolveRecording(options.file, *song, options.recording);
     if (!resolvedRecording) {
         return failResolve(resolvedRecording.error());
     }
     std::optional<ResolvedRecording> recording = std::move(*resolvedRecording);
-    const auto format = chosenFormat(options);
-    if (!format) {
-        return usageError(format.error());
-    }
-    const audio::AudioFileFormat fileFormatChosen = fileFormat(*format);
-    const bool lossy = fileFormatChosen == audio::AudioFileFormat::Mp3 ||
-                       fileFormatChosen == audio::AudioFileFormat::OggVorbis;
-    if (options.quality && !lossy) {
-        return usageError("--quality is for --format mp3 or ogg");
-    }
-    const audio::WavEncoding encoding = wavEncoding(*format);
-    const audio::Dither dither =
-        options.noDither || lossy || encoding == audio::WavEncoding::Float32
-            ? audio::Dither::Off
-            : audio::Dither::Triangular;
 
     if (options.target && options.normalize.empty()) {
         return usageError("--target needs --normalize");
@@ -1109,46 +1023,52 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
                          .ceiling = options.ceiling.value_or(kTruePeakCeiling)};
     }
 
-    // The mix, or each track heard (mute and solo) and the metronome on a
-    // stem of its own.
-    std::vector<audio::ExportFile> files =
-        audio::exportFiles(*song, sequence, std::filesystem::path(options.out), options.stems);
-
-    // Each file rendered and written a second at a time, so memory stays the
-    // same however long the song (ADR-0210); the tracks render in parallel
-    // inside each block. Each file takes its name once every one is whole;
-    // normalised, from a scratch file measured as it was rendered (ADR-0252).
-    audio::RenderOptions renderOptions{.sampleRate = static_cast<double>(options.sampleRate),
-                                       .tail = options.tail,
-                                       .logEvents = options.events,
-                                       .bank = *bank,
-                                       .range = *range,
-                                       .master = !options.noMaster};
+    // The request is the audio module's to resolve and run (ADR-0401): the
+    // format, the range, the recording's part, each file rendered and written
+    // a second at a time so memory stays the same however long the song
+    // (ADR-0210), normalised from a scratch file measured as it was rendered
+    // (ADR-0252).
+    audio::ExportRequest request{.out = files::pathFromUtf8(options.out),
+                                 .format = options.format,
+                                 .strict = true,
+                                 .quality = options.quality,
+                                 .dither = !options.noDither,
+                                 .sampleRate = options.sampleRate,
+                                 .tail = options.tail,
+                                 .logEvents = options.events,
+                                 .bank = *bank,
+                                 .stems = options.stems,
+                                 .master = !options.noMaster,
+                                 .normalisation = normalisation};
+    if (!options.loopNamed.empty()) {
+        request.range = audio::LoopNamed{options.loopNamed};
+    } else if (options.measures.size() == 2) {
+        if (options.measures[0] < 1 || options.measures[1] < options.measures[0] ||
+            options.measures[1] > song->measureCount()) {
+            return fail(Failure{.message = std::format("--measures needs 1 <= FIRST <= LAST <= {}",
+                                                       song->measureCount())});
+        }
+        request.range = audio::WrittenMeasures{options.measures[0] - 1, options.measures[1] - 1};
+    }
     if (recording) {
-        renderOptions.recording = audio::RecordingRenderOptions{
-            .openReader = [path = recording->path]() { return audio::openRecordingStream(path); },
-            .syncPoints = recording->syncPoints,
-            .volume = recording->volume,
-            .muted = recording->muted,
-            .referenceA4Hz = recording->referenceA4Hz,
-        };
+        request.recording = audio::ExportRecording{.path = recording->path,
+                                                   .syncPoints = recording->syncPoints,
+                                                   .volume = recording->volume,
+                                                   .muted = recording->muted,
+                                                   .referenceA4Hz = recording->referenceA4Hz};
     }
-    const audio::AudioFileSettings settings{.format = fileFormatChosen,
-                                            .sampleRate = options.sampleRate,
-                                            .channels = 2,
-                                            .encoding = encoding,
-                                            .dither = dither,
-                                            .quality = options.quality};
-    const audio::SinkMaker makeSink = [&settings](const std::filesystem::path& path,
-                                                  std::uint64_t frames) {
-        return audio::createAudioFile(path, settings, frames);
-    };
     audio::ExportProgress progress;
-    const auto written = audio::exportAudio(*song, sequence, renderOptions, normalisation, files,
-                                            makeSink, progress);
-    if (!written) {
-        return fail(written.error());
+    auto exported = audio::runExport(*song, sequence, request, progress);
+    if (!exported) {
+        return failExport(*song, exported.error());
     }
+    const audio::ExportResult& written = *exported;
+    const auto& range = written.range;
+    const std::string& format = written.format.name;
+    const bool lossy = written.format.lossy;
+    const audio::WavEncoding encoding = written.format.encoding;
+    const bool dithered = written.dithered;
+    const std::vector<audio::ExportFile>& files = written.files;
     const std::vector<std::string> sounds = files.back().sounds;
     const std::vector<audio::Timbre> timbres = files.back().timbres;
     std::vector<audio::LoggedEvent> log;
@@ -1173,22 +1093,22 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
     // The mix's loudness (ADR-0348): the one file's, or the mix measured
     // beside stems normalised; none for stems alone.
     const std::optional<double> loudness =
-        written->mix ? written->mix->loudness : std::optional<double>();
+        written.report.mix ? written.report.mix->loudness : std::optional<double>();
 
     if (json) {
         JsonWriter out;
         out.beginObject().field("file", options.file);
         writePath(out, "out", options.out);
         // What was written (ADR-0210), before what was there already.
-        out.field("format", *format).key("bits");
+        out.field("format", format).key("bits");
         if (lossy) {
             out.null();
         } else {
             out.value(audio::bitsPerSample(encoding));
         }
-        out.field("dither", dither == audio::Dither::Triangular).key("quality");
+        out.field("dither", dithered).key("quality");
         if (lossy) {
-            out.value(options.quality.value_or(fileFormatChosen == audio::AudioFileFormat::Mp3
+            out.value(options.quality.value_or(written.format.file == audio::AudioFileFormat::Mp3
                                                    ? audio::kMp3Quality
                                                    : audio::kVorbisQuality));
         } else {
@@ -1207,11 +1127,8 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
             out.null();
         }
         out.key("range");
-        if (*range) {
-            out.beginObject()
-                .field("from", (*range)->first)
-                .field("to", (*range)->second)
-                .endObject();
+        if (range) {
+            out.beginObject().field("from", range->first).field("to", range->second).endObject();
         } else {
             out.null();
         }
@@ -1293,9 +1210,8 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
     for (std::size_t t = 0; t < sounds.size(); ++t) {
         std::cout << std::format("  track {} {}: {}\n", t + 1, song->track(t).name(), sounds[t]);
     }
-    if (*range) {
-        std::cout << std::format("  from {:.3f} s to {:.3f} s\n", (*range)->first,
-                                 (*range)->second);
+    if (range) {
+        std::cout << std::format("  from {:.3f} s to {:.3f} s\n", range->first, range->second);
     }
     if (options.noMaster) {
         std::cout << "  without the master's chain\n";
@@ -1305,9 +1221,9 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
         std::cout << std::format("  loudness {:.1f} LUFS, true peak {:.1f} dBTP\n", *loudness,
                                  20.0 * std::log10(static_cast<double>(truePeak)));
     }
-    if (normalisation.kind != audio::Normalisation::Kind::Off && written->mix) {
+    if (normalisation.kind != audio::Normalisation::Kind::Off && written.report.mix) {
         // The mix's, which the stems take their gain from.
-        const audio::RenderedAudio& normalised = *written->mix;
+        const audio::RenderedAudio& normalised = *written.report.mix;
         std::cout << std::format("  normalized to {} {:.1f} {}: gain {:+.2f} dB", options.normalize,
                                  normalisation.target,
                                  normalisation.kind == audio::Normalisation::Kind::Peak ? "dBFS"

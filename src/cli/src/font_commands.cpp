@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Font subcommand: what the notation engine reads from the SMuFL music font
 // (ADR-0011).
+#include <ghostnote/files/file_name.hpp>
 #include <ghostnote/notation/smufl.hpp>
 
 #include "common.hpp"
@@ -119,7 +120,7 @@ int printFont(bool json, const EngravingFont& font, const std::filesystem::path&
         out.beginObject()
             .field("name", font.name())
             .field("version", font.version())
-            .field("metadata", utf8(path))
+            .field("metadata", files::utf8(path))
             .field("glyphs", notation::kGlyphCount)
             .field("described", described)
             .key("missing")
@@ -135,7 +136,7 @@ int printFont(bool json, const EngravingFont& font, const std::filesystem::path&
         std::cout << out.text() << '\n';
         return kExitOk;
     }
-    std::cout << std::format("{} {} ({})\n", font.name(), font.version(), utf8(path));
+    std::cout << std::format("{} {} ({})\n", font.name(), font.version(), files::utf8(path));
     std::cout << std::format("{} of the {} glyphs Ghostnote draws are described\n", described,
                              notation::kGlyphCount);
     for (const Glyph glyph : missing) {

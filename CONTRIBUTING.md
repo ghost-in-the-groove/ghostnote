@@ -47,20 +47,24 @@ Build output: `build/dev/` (executables in `build/dev/bin/`). Toolchain setup:
    | Module | May use | Never |
    |---|---|---|
    | `src/core` | std | Qt, JUCE |
-   | `src/audio` | std, core | Qt, JUCE, FluidSynth, libsndfile |
-   | `src/audio/backend_juce` | std, core, audio, JUCE | Qt; JUCE in its public header |
-   | `src/audio/backend_fluid` | std, core, audio, FluidSynth | Qt, JUCE; FluidSynth in its public header |
-   | `src/audio/backend_sndfile` | std, core, audio, libsndfile | Qt, JUCE, FluidSynth; libsndfile in its public header |
-   | `src/io` | std, core, miniz, pugixml, yyjson | Qt, JUCE |
-   | `src/notation` | std, core, yyjson | Qt, JUCE |
+   | `src/files` | std | Qt, JUCE, FluidSynth, libsndfile |
+   | `src/audio` | std, core, files | Qt, JUCE, FluidSynth, libsndfile |
+   | `src/audio/backend_juce` | std, core, files, audio, JUCE | Qt; JUCE in its public header |
+   | `src/audio/backend_fluid` | std, core, files, audio, FluidSynth | Qt, JUCE; FluidSynth in its public header |
+   | `src/audio/backend_sndfile` | std, core, files, audio, libsndfile | Qt, JUCE, FluidSynth; libsndfile in its public header |
+   | `src/io` | std, core, files, miniz, pugixml, yyjson | Qt, JUCE |
+   | `src/notation` | std, core, files, yyjson | Qt, JUCE |
    | `src/update` | std, core, yyjson | Qt, JUCE, FluidSynth |
    | `src/cli` | std, all modules but app | Qt, JUCE, FluidSynth |
-   | `src/app` | std, core, audio, io, notation, update, Qt | JUCE, FluidSynth |
+   | `src/app` | std, core, files, audio, io, notation, update, Qt | JUCE, FluidSynth |
 
    A new directory under `src/` needs a row in `scripts/module_table.py`, which declares
    the graph once (ADR-0395); `py scripts/module_table.py write` rewrites this table and
    the `src/` lists of the sanitize, fuzz and callgrind workflows. The guard also checks
    the table against CMake's links.
+   A file's name becomes text through `ghostnote::files::utf8()` and text a name
+   through `files::pathFromUtf8()`, never `path.string()`, which the guard
+   refuses (ADR-0391).
 3. **Real-time audio.** Code on the audio thread never allocates, locks, logs, throws
    or does I/O. Talk to it with atomics or lock-free queues.
 4. **Everything verifiable headlessly** (ADR-0003). CI has no speakers or screen,

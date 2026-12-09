@@ -4,6 +4,8 @@
 #include <ghostnote/audio/loudness.hpp>
 #include <ghostnote/core/parallel.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/files/file_name.hpp>
+#include <ghostnote/files/publication.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -29,7 +31,6 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include <process.h>
 #include <windows.h>
 #else
 #include <fcntl.h>
@@ -156,14 +157,14 @@ public:
         file_.write(reinterpret_cast<const char*>(interleaved.data()),
                     static_cast<std::streamsize>(interleaved.size_bytes()));
         if (!file_) {
-            return std::unexpected("cannot write " + path_.string());
+            return std::unexpected("cannot write " + files::utf8(path_));
         }
         return {};
     }
     std::expected<void, std::string> finish() override {
         file_.close();
         if (file_.fail()) {
-            return std::unexpected("cannot write " + path_.string());
+            return std::unexpected("cannot write " + files::utf8(path_));
         }
         return {};
     }
@@ -179,46 +180,10 @@ std::filesystem::path withSuffix(std::filesystem::path path, std::string_view su
     return path;
 }
 
-std::uint64_t processId() noexcept {
-#if defined(_WIN32)
-    return static_cast<std::uint64_t>(_getpid());
-#else
-    return static_cast<std::uint64_t>(::getpid());
-#endif
-}
-
-// A tag unique to one temporary file in this export, across threads in this
-// process and across concurrent processes.
-std::string nextTemporaryTag() {
-    static std::atomic<std::uint64_t> next{1};
-    const std::uint64_t id = next.fetch_add(1, std::memory_order_relaxed);
-    return std::format(".{}-{}", processId(), id);
-}
-
 struct TemporaryPaths {
     std::filesystem::path part;
     std::filesystem::path scratch;
 };
-
-// Renames `from` over `to`. On Windows a file being replaced, or open
-// without leave to be deleted (another export renaming onto it at the same
-// moment, a virus scanner, a player), refuses the rename for a moment: it is
-// tried again for up to kRenameWait before giving up.
-std::error_code renameOver(const std::filesystem::path& from, const std::filesystem::path& to) {
-    std::error_code error;
-    std::filesystem::rename(from, to, error);
-#if defined(_WIN32)
-    constexpr auto kRenameWait = std::chrono::seconds(2);
-    constexpr auto kLookAgain = std::chrono::milliseconds(10);
-    const auto until = std::chrono::steady_clock::now() + kRenameWait;
-    while (error == std::errc::permission_denied && std::chrono::steady_clock::now() < until) {
-        std::this_thread::sleep_for(kLookAgain);
-        error.clear();
-        std::filesystem::rename(from, to, error);
-    }
-#endif
-    return error;
-}
 
 void removeQuietly(const std::filesystem::path& path) {
     std::error_code ignored;
@@ -314,7 +279,7 @@ std::expected<bool, std::string> publishFiles(std::span<const ExportFile> files,
         return std::unexpected("cannot reserve audio destinations: " + lock.error().message());
     }
     const auto couldNotWrite = [](const std::filesystem::path& path, std::error_code error) {
-        return std::unexpected("cannot write " + path.string() + ": " + error.message());
+        return std::unexpected("cannot write " + files::utf8(path) + ": " + error.message());
     };
     if (count == 1) {
         if (!progress.beginPublication()) {
@@ -322,7 +287,7 @@ std::expected<bool, std::string> publishFiles(std::span<const ExportFile> files,
         }
         const auto at =
             static_cast<std::size_t>(std::ranges::find_if(files, named) - files.begin());
-        if (const auto error = renameOver(temporaries[at].part, files[at].path)) {
+        if (const auto error = files::renameOver(temporaries[at].part, files[at].path)) {
             return couldNotWrite(files[at].path, error);
         }
         return true;
@@ -366,13 +331,13 @@ std::expected<bool, std::string> publishFiles(std::span<const ExportFile> files,
             break;
         }
         if (std::filesystem::exists(status)) {
-            error = renameOver(target, entry.previous);
+            error = files::renameOver(target, entry.previous);
             if (error) {
                 break;
             }
             entry.backedUp = true;
         }
-        error = renameOver(temporaries[i].part, target);
+        error = files::renameOver(temporaries[i].part, target);
         if (error) {
             break;
         }
@@ -394,7 +359,7 @@ std::expected<bool, std::string> publishFiles(std::span<const ExportFile> files,
         const Publication& entry = entries[at];
         std::error_code failure;
         if (entry.backedUp) {
-            failure = renameOver(entry.previous, files[at].path);
+            failure = files::renameOver(entry.previous, files[at].path);
         } else if (entry.installed) {
             std::filesystem::remove(files[at].path, failure);
         }
@@ -405,10 +370,10 @@ std::expected<bool, std::string> publishFiles(std::span<const ExportFile> files,
     }
     auto failure = couldNotWrite(files[i].path, error);
     if (restoreError) {
-        failure.error() +=
-            "; could not restore " + files[blocked].path.string() + ": " + restoreError.message();
+        failure.error() += "; could not restore " + files::utf8(files[blocked].path) + ": " +
+                           restoreError.message();
         if (entries[blocked].backedUp) {
-            failure.error() += " (previous file: " + entries[blocked].previous.string() + ")";
+            failure.error() += " (previous file: " + files::utf8(entries[blocked].previous) + ")";
         }
     }
     return failure;
@@ -422,7 +387,7 @@ writeScaled(const std::filesystem::path& scratch, AudioSink& sink, double gain,
             std::size_t blockFrames, const std::function<bool(std::int64_t)>& keepGoing) {
     std::ifstream file(scratch, std::ios::binary);
     if (!file) {
-        return std::unexpected("cannot read " + scratch.string());
+        return std::unexpected("cannot read " + files::utf8(scratch));
     }
     const std::size_t samples = 2 * std::max<std::size_t>(blockFrames, 1);
     std::vector<float> block(samples);
@@ -646,8 +611,7 @@ std::expected<bool, std::string> writeFiles(const core::Song& song, const Sequen
     std::vector<TemporaryPaths> temporaries(files.size());
     for (std::size_t i = 0; i < files.size(); ++i) {
         if (!files[i].path.empty()) {
-            const std::string tag = nextTemporaryTag();
-            temporaries[i].part = made.add(withSuffix(files[i].path, tag + ".part"));
+            temporaries[i].part = made.add(files::temporaryBeside(files[i].path, ".part"));
             if (normalised) {
                 temporaries[i].scratch = made.add(withSuffix(temporaries[i].part, ".f32"));
             }
@@ -687,7 +651,7 @@ std::expected<bool, std::string> writeFiles(const core::Song& song, const Sequen
             if (normalised) {
                 auto scratch = std::make_unique<ScratchSink>(temp->scratch);
                 if (!scratch->isOpen()) {
-                    return std::unexpected("cannot write " + temp->scratch.string());
+                    return std::unexpected("cannot write " + files::utf8(temp->scratch));
                 }
                 sink = std::move(scratch);
             } else {

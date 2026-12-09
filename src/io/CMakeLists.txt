@@ -29,5 +29,5 @@ add_library(ghostnote::io ALIAS ghostnote_io)
 target_include_directories(ghostnote_io PUBLIC include)
 target_link_libraries(ghostnote_io
   PUBLIC ghostnote::core
-  PRIVATE miniz::miniz pugixml::pugixml yyjson::yyjson Threads::Threads)
+  PRIVATE ghostnote::files miniz::miniz pugixml::pugixml yyjson::yyjson Threads::Threads)
 ghostnote_target_warnings(ghostnote_io)

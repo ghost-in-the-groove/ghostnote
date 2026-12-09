@@ -344,9 +344,4 @@ std::string issueText(const core::Song& song, const core::Issue& issue) {
     return text;
 }
 
-std::string displayPath(const std::filesystem::path& path) {
-    const std::u8string text = path.u8string();
-    return {reinterpret_cast<const char*>(text.data()), text.size()};
-}
-
 } // namespace ghostnote::cli

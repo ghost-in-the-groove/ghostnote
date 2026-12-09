@@ -271,7 +271,17 @@ Four targets with different rules:
   `recordingFileSha256()` (streaming 64 KiB SHA-256 content hash),
   `computeRecordingPeaks()`, `writeRecordingPeaks()`/`readRecordingPeaks()`
   (`GNPK0001` compact 2-byte/bucket binary sidecar), and
-  `detectRecordingAttacks()`, a streaming onset detector.
+  `detectRecordingAttacks()`, a streaming onset detector;
+- recording sync map (`recording_sync.hpp`, ADR-0381): `RecordingSettings`,
+  `RecordingSyncPoint`, `RecordingPosition`, and `RecordingSyncMap` solve a
+  piecewise-linear mapping between written-measure anchors and a played
+  `Sequence` (handling repeats, jumps, gradual tempo changes, fermatas, and
+  practice speeds), compute `stretchRate` (`[0.125, 4.0]`) and fine tuning
+  `pitchSemitones` (`[415, 466]` Hz relative to 440 Hz) via lock-free
+  zero-allocation `O(log N)` binary search (`at()`) and inverse play-order
+  lookup (`sequenceSecondsFor()`). `findRecordingFile()` relocates moved or
+  renamed recordings by SHA-256 content match without throwing, and
+  `suggestSyncPointNear()` proposes non-binding attack snap candidates.
 
 `ghostnote_audio_juce` opens the
 system audio device through JUCE (ADR-0002) and exposes a plain C++ API
@@ -314,6 +324,7 @@ Code that runs inside the audio callback (`ToneGenerator`, `fadeGain`,
 `Synth` and every `TrackSound` after construction, `Player::render()`,
 `RecordingStream::readStereo()`, `RecordingStream::framePosition()`,
 `RecordingStream::endOfStream()`, `RecordingStream::ready()`,
+`RecordingSyncMap::at()`, `RecordingSyncMap::sequenceSecondsFor()`,
 `PitchDetector::detect()`,
 `SampleRing::write()`, `BlockTimer::record()`, the callbacks in
 `system_audio.cpp` and `microphone_input.cpp`) must not allocate, lock, log, throw or do I/O.

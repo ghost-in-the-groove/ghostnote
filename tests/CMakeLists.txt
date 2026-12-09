@@ -45,7 +45,7 @@ ghostnote_add_unit_tests(audio
           audio/test_program_changes.cpp audio/test_audio_files.cpp
           audio/test_loudness.cpp audio/test_export_choices.cpp
           audio/test_export_matches_playback.cpp audio/test_realtime_audio.cpp
-          audio/test_recording_stream.cpp
+          audio/test_recording_stream.cpp audio/test_recording_sync.cpp
           audio/test_track_engine.cpp audio/test_effect_chain.cpp audio/test_effect_changes.cpp
           audio/test_equalizer.cpp audio/test_compressor.cpp audio/test_reverb.cpp audio/test_delay.cpp
           audio/test_oversampler.cpp

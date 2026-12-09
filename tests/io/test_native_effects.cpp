@@ -483,3 +483,33 @@ TEST_CASE("native effects: a transient shaper survives a round trip, its values 
           std::string::npos);
     CHECK(json.find(R"("parameter":"speed","value":200,"gradual":true)") != std::string::npos);
 }
+
+TEST_CASE("native effects: a limiter on the master survives a round trip",
+          "[io][native][effects][limiter]") {
+    using core::LimiterParameter;
+    core::Song song = oneTrack();
+    Effect limiter = Effect::of(EffectKind::Limiter);
+    limiter.values[LimiterParameter::kGain] = 4.5;
+    limiter.values[LimiterParameter::kCeiling] = -0.3;
+    limiter.values[LimiterParameter::kTruePeak] = 0.0;
+    limiter.changes = {
+        {.measure = 0, .parameter = LimiterParameter::kCeiling, .value = -6.0, .gradual = true},
+        {.measure = 0,
+         .offset = core::Fraction(1, 2),
+         .parameter = LimiterParameter::kAutoRelease,
+         .value = 0.0}};
+    song.setEffects(ChainPlace::ofBus(Bus::Master), {limiter});
+
+    const std::string json = songToJson(song);
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == song);
+    CHECK(json.find(R"("master":[{"kind":"limiter","gain":4.5,"ceiling":-0.3,"true-peak":0,)") !=
+          std::string::npos);
+
+    // A ceiling over 0 dB is refused, and said where.
+    const auto failed =
+        songFromJson(withEffects("", R"("buses":{"master":[{"kind":"limiter","ceiling":1}]},)"));
+    REQUIRE_FALSE(failed.has_value());
+    CHECK(failed.error().message == "buses.master[0].ceiling: 1 is outside -24..0");
+}

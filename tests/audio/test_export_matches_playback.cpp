@@ -349,6 +349,20 @@ void play(Player& player, std::int64_t frames, std::size_t block, std::vector<fl
     }
 }
 
+// What the player played `latency` frames on: the master's chain delays it
+// that much (a compressor's or a limiter's lookahead), which the export makes
+// up for (ADR-0348).
+std::vector<float> madeUpFor(std::vector<float> played, std::int64_t latency) {
+    played.erase(played.begin(), played.begin() + (2 * latency));
+    return played;
+}
+
+// The frames the master's chain of `s` delays the mix by, which the export of
+// it with `options` makes up for (OfflineRenderer::latency()).
+std::int64_t masterLatency(const Song& s, const Sequence& sequence, const RenderOptions& options) {
+    return ghostnote::audio::OfflineRenderer(s, sequence, options).latency();
+}
+
 // How many samples of `a` and `b` differ, for a message more useful than
 // two million floats.
 std::size_t differing(const std::vector<float>& a, const std::vector<float>& b) {
@@ -455,11 +469,16 @@ TEST_CASE("export matches playback: through tracks', buses' and the master's eff
     constexpr double kRate = 48000.0;
     const RenderOptions options{.sampleRate = kRate, .tail = 1.0};
     const std::vector<float> file = exported(s, sequence, options, false, "effects").at(0);
+    // The master's compressor looks 3 ms ahead: the player plays it that
+    // much later, the file where the song has it (ADR-0348).
+    const std::int64_t latency = masterLatency(s, sequence, options);
+    CHECK(latency == 144);
     Player player(kRate);
     player.load(s, sequence);
     player.play();
     std::vector<float> played;
-    play(player, renderedLength(sequence, options), block, played);
+    play(player, renderedLength(sequence, options) + latency, block, played);
+    played = madeUpFor(std::move(played), latency);
     REQUIRE(file.size() == played.size());
     CHECK(differing(file, played) == 0);
     // A song without them sounds otherwise; given this song's sequence, its
@@ -484,7 +503,8 @@ TEST_CASE("export matches playback: through tracks', buses' and the master's eff
         soloPlayer.load(alone, soloed);
         soloPlayer.play();
         std::vector<float> stem;
-        play(soloPlayer, renderedLength(soloed, options), block, stem);
+        play(soloPlayer, renderedLength(soloed, options) + latency, block, stem);
+        stem = madeUpFor(std::move(stem), latency);
         REQUIRE(stems[t].size() == stem.size());
         CHECK(differing(stems[t], stem) == 0);
     }
@@ -513,7 +533,77 @@ TEST_CASE("export matches playback: a saturation left at 2x is exported at 4x",
     player.load(twice, sequence);
     player.play();
     std::vector<float> played;
-    play(player, renderedLength(sequence, options), 512, played);
+    const std::int64_t latency = masterLatency(twice, sequence, options);
+    play(player, renderedLength(sequence, options) + latency, 512, played);
+    played = madeUpFor(std::move(played), latency);
     REQUIRE(file.size() == played.size());
     CHECK(differing(file, played) > 0);
+}
+
+TEST_CASE("export matches playback: a limiter at the end of the master, its lookahead made up for",
+          "[audio][export][player][effects][limiter]") {
+    // band() driven into a limiter on the master whose ceiling moves during
+    // the song, its true peak held, the metronome clicking (ADR-0348).
+    using L = ghostnote::core::LimiterParameter;
+    using U = ghostnote::core::UtilityParameter;
+    Effect drive = Effect::of(EffectKind::Utility);
+    drive.values[U::kGain] = 6.0;
+    Effect limiter = Effect::of(EffectKind::Limiter);
+    limiter.values[L::kGain] = 3.0;
+    limiter.values[L::kRelease] = 40.0;
+    limiter.changes = {{.measure = 1, .parameter = L::kCeiling, .value = -6.0, .gradual = true},
+                       {.measure = 2,
+                        .offset = ghostnote::core::Fraction(1, 4),
+                        .parameter = L::kCeiling,
+                        .value = -0.3},
+                       {.measure = 3, .parameter = L::kAutoRelease, .value = 0.0}};
+    Song s = band();
+    s.setEffects(ChainPlace::ofBus(Bus::Master), {drive, limiter});
+    const Sequence sequence(s, {.metronome = true});
+    const double rate = GENERATE(44100.0, 48000.0);
+    const std::size_t block = GENERATE(std::size_t{256}, std::size_t{441}, std::size_t{4800});
+    INFO("rate " << rate << ", blocks of " << block);
+    const RenderOptions options{.sampleRate = rate, .tail = 1.0};
+    const std::vector<float> file = exported(s, sequence, options, false, "limiter").at(0);
+    const std::int64_t latency = masterLatency(s, sequence, options);
+    CHECK(latency == (rate == 48000.0 ? 251 : 231));
+    Player player(rate);
+    player.load(s, sequence);
+    player.play();
+    std::vector<float> played;
+    play(player, renderedLength(sequence, options) + latency, block, played);
+    played = madeUpFor(std::move(played), latency);
+    REQUIRE(file.size() == played.size());
+    CHECK(differing(file, played) == 0);
+    // Held: nothing above full scale, the clicks included.
+    CHECK(std::ranges::all_of(file, [](float x) { return std::abs(x) <= 1.0f; }));
+}
+
+TEST_CASE("export matches playback: what a limiter leaves alone is where it was, to the sample",
+          "[audio][export][limiter]") {
+    // Quiet enough that the limiter takes nothing off: the export with it is
+    // the export without it, sample for sample, its lookahead made up for;
+    // the metronome's clicks on their beats either way.
+    using U = ghostnote::core::UtilityParameter;
+    Effect quiet = Effect::of(EffectKind::Utility);
+    quiet.values[U::kGain] = -20.0;
+    Song without = band();
+    without.setEffects(ChainPlace::ofBus(Bus::Master), {quiet});
+    Song with = without;
+    with.setEffects(ChainPlace::ofBus(Bus::Master), {quiet, Effect::of(EffectKind::Limiter)});
+    constexpr double kRate = 48000.0;
+    const RenderOptions options{.sampleRate = kRate, .tail = 0.5};
+    const Sequence plain(without);
+    CHECK(masterLatency(with, plain, options) == 251);
+    const std::vector<float> limited = exported(with, plain, options, false, "left-alone").at(0);
+    const std::vector<float> dry = exported(without, plain, options, false, "no-limiter").at(0);
+    CHECK(std::ranges::max(dry, {}, [](float x) { return std::abs(x); }) < 0.75f);
+    CHECK(differing(limited, dry) == 0);
+    // The clicks alone: the metronome's stem, through the master's chain.
+    const Sequence clicking(without, {.metronome = true});
+    const auto firstClick = [&](const Song& s, const char* where) {
+        const std::vector<float> stem = exported(s, clicking, options, true, where).back();
+        return std::ranges::find_if(stem, [](float x) { return x != 0.0f; }) - stem.begin();
+    };
+    CHECK(firstClick(with, "clicks-limited") == firstClick(without, "clicks-dry"));
 }

@@ -52,7 +52,7 @@ ghostnote-cli [--json] render-audio <FILE> [--out FILE.wav|.flac|.mp3|.ogg] [--s
                                  [--format wav16|wav24|wav32f|flac16|flac24|mp3|ogg]
                                  [--quality 0.8] [--no-dither]
                                  [--measures FIRST LAST | --loop-named NAME] [--stems]
-                                 [--no-master] [--normalize peak|loudness [--target T]]
+                                 [--no-master] [--normalize peak|loudness [--target T] [--ceiling C]]
 ghostnote-cli [--json] play <FILE> [--from 0] [--seconds S] [--speed 100] [--metronome]
                          [--count-in] [--loop FROM TO | --loop-named NAME] [--soundfont FILE.sf2] [--sfz [TRACKS=]FILE.sfz]...
                          [--device "TYPE / NAME"]   # as devices lists it; NAME alone for any type
@@ -694,17 +694,24 @@ tracks and the buses summed and nothing else, so stems always sum to the
 mix. `--normalize peak` brings the largest sample to `--target` dBFS (-1 by
 default); `--normalize loudness` brings the integrated loudness (ITU-R
 BS.1770-4, gated as EBU R 128) to `--target` LUFS (-14 by default), the gain
-stopping where the peak reaches -1 dBFS. The song renders once, into a
-scratch file beside `--out` that is measured, read back and scaled; stems
-take the mix's gain, so they keep their balance (ADR-0252). Every file is
-written under another name and renamed once all are whole. The JSON adds
+stopping where the true peak reaches `--ceiling` dBTP (-1 by default; the
+peaks between the samples, four times oversampled, ADR-0348). The song
+renders once, into a scratch file beside `--out` that is measured, read back
+and scaled; stems take the mix's gain, so they keep their balance
+(ADR-0252). Every file is written under another name and renamed once all are
+whole. Every render measures the mix's loudness and true peak, and the text
+says them as written: `loudness -14.0 LUFS, true peak -1.0 dBTP`. A limiter
+at the end of the master (ADR-0348) takes the soft limiter's place, and its
+lookahead is made up for: the file starts where the song does. The JSON adds
 `"format"`, `"bits"` (null for MP3 and Vorbis), `"dither"`, `"quality"` (null
 for WAV and FLAC), `"master"`, `"normalize"` and `"target"` (null when not
-normalised), `"range"` (`{"from", "to"}` in seconds, or null) and `"files"`,
-each `{"path", "track", "name", "frames", "peak", "rms", "loudness", "gain"}`
-(`"track"` null for the mix, `"loudness"` in LUFS when normalised to a
-loudness, else null, `"gain"` 1 unless normalised); `"peak"` and `"rms"` are
-then the loudest file's. Events are logged only with `--events`.
+normalised), `"ceiling"` (null unless normalised to a loudness), `"range"`
+(`{"from", "to"}` in seconds, or null) and `"files"`, each `{"path", "track",
+"name", "frames", "peak", "rms", "loudness", "truePeak", "gain"}` (`"track"`
+null for the mix, `"loudness"` in LUFS, null for silence, `"truePeak"` as a
+gain like `"peak"`, `"gain"` 1 unless normalised); `"peak"`, `"rms"` and
+`"truePeak"` are then the loudest file's, and `"loudness"` the mix's (null
+for stems alone). Events are logged only with `--events`.
 
 `render-audio` and `play` play the tracks through the built-in synthesizer, or
 through a SoundFont (SF2 or SF3) with `--soundfont` (ADR-0043): each track

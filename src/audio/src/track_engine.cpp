@@ -7,6 +7,7 @@
 #include "program_set.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <utility>
 
@@ -152,9 +153,23 @@ void master(std::span<float> left, std::span<float> right) noexcept {
     }
 }
 
+void clip(std::span<float> left, std::span<float> right) noexcept {
+    for (float& sample : left) {
+        sample = std::clamp(sample, -1.0f, 1.0f);
+    }
+    for (float& sample : right) {
+        sample = std::clamp(sample, -1.0f, 1.0f);
+    }
+}
+
 namespace {
 
 constexpr std::array kSendBuses{core::Bus::Reverb, core::Bus::Delay};
+
+// The longest the master's chain may delay the clicks by: room for a
+// limiter's lookahead and a compressor's (ADR-0343, ADR-0348) many times
+// over.
+constexpr double kMostClickDelay = 0.1;
 
 // Whether a track of `song` sends to `bus`.
 [[nodiscard]] bool sentTo(const core::Song& song, core::Bus bus) noexcept {
@@ -184,6 +199,14 @@ Buses::Buses(const core::Song& song, const Sequence& sequence, double rate, std:
             made.right.assign(frames, 0.0f);
         }
     }
+    if (!master_.empty()) {
+        const std::size_t line =
+            std::bit_ceil(static_cast<std::size_t>(std::ceil(kMostClickDelay * rate)));
+        for (std::size_t side = 0; side < 2; ++side) {
+            clicks_[side].assign(frames, 0.0f);
+            clickLine_[side].assign(line, 0.0f);
+        }
+    }
 }
 
 bool Buses::used(core::Bus bus) const noexcept {
@@ -197,6 +220,36 @@ void Buses::fit(std::size_t frames) {
             bus.right.resize(frames);
         }
     }
+    if (delaysClicks() && clicks_[0].size() < frames) {
+        clicks_[0].resize(frames);
+        clicks_[1].resize(frames);
+    }
+}
+
+Buses::Frames Buses::clicks(std::size_t n) noexcept {
+    const std::span<float> left = std::span(clicks_[0]).first(n);
+    const std::span<float> right = std::span(clicks_[1]).first(n);
+    std::ranges::fill(left, 0.0f);
+    std::ranges::fill(right, 0.0f);
+    return {.left = left, .right = right};
+}
+
+void Buses::addClicks(std::span<float> left, std::span<float> right) noexcept {
+    const std::size_t mask = clickLine_[0].size() - 1;
+    const auto delay = static_cast<std::size_t>(
+        std::clamp<std::int64_t>(master_.latency(), 0, static_cast<std::int64_t>(mask)));
+    float* const lineLeft = clickLine_[0].data();
+    float* const lineRight = clickLine_[1].data();
+    std::size_t at = clickAt_;
+    for (std::size_t i = 0; i < left.size(); ++i) {
+        lineLeft[at] = clicks_[0][i];
+        lineRight[at] = clicks_[1][i];
+        const std::size_t out = (at - delay) & mask;
+        left[i] += lineLeft[out];
+        right[i] += lineRight[out];
+        at = (at + 1) & mask;
+    }
+    clickAt_ = at;
 }
 
 Buses::Frames Buses::feed(core::Bus bus, std::size_t n) noexcept {
@@ -243,6 +296,11 @@ void Buses::sleep() noexcept {
     for (Bus& bus : buses_) {
         bus.chain.sleep();
     }
+    // The clicks still on their way belong to where the song was.
+    for (std::vector<float>& line : clickLine_) {
+        std::ranges::fill(line, 0.0f);
+    }
+    clickAt_ = 0;
 }
 
 void Buses::forExport() noexcept {

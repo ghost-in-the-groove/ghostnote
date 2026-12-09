@@ -33,8 +33,9 @@ struct RenderedAudio {
     std::int64_t frames = 0;          ///< frames rendered (and written)
     float peak = 0.0f;                ///< the largest magnitude of any sample
     double rms = 0.0;                 ///< the root mean square of every sample, both channels
-    std::optional<double> loudness{}; ///< LUFS, when measured (ADR-0252)
-    double gain = 1.0;                ///< the factor written samples were scaled by
+    std::optional<double> loudness{}; ///< LUFS, when measured (ADR-0252); exports always do
+    float truePeak = 0.0f; ///< the largest between the samples too (ADR-0348), when measured
+    double gain = 1.0;     ///< the factor written samples were scaled by
 };
 
 /// Frames rendered at a time by default: one second at 48 kHz, enough for the
@@ -67,15 +68,16 @@ struct Normalisation {
     enum class Kind : std::uint8_t {
         Off,      ///< as rendered
         Peak,     ///< the largest sample at `target` dBFS
-        Loudness, ///< `target` LUFS, the peak kept at `ceiling` at most
+        Loudness, ///< `target` LUFS, the true peak kept at `ceiling` at most
     };
     Kind kind = Kind::Off;
     double target = 0.0;
-    double ceiling = -1.0; ///< dBFS, for Loudness
+    double ceiling = -1.0; ///< dBTP, for Loudness (ADR-0348)
 };
 
 /// The gain, as a factor, that `normalisation` asks of audio rendered as
-/// `rendered` says (its peak, and its loudness for Loudness); 1 when Off.
+/// `rendered` says (its peak; its loudness and true peak for Loudness); 1
+/// when Off.
 [[nodiscard]] double normalisationGain(const Normalisation& normalisation,
                                        const RenderedAudio& rendered) noexcept;
 

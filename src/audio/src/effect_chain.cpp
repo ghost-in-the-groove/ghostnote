@@ -272,6 +272,8 @@ std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, doubl
         return makeDelay(effect, sampleRate, longestWhole(tempi));
     case core::EffectKind::TransientShaper:
         return makeTransientShaper(effect, sampleRate);
+    case core::EffectKind::Limiter:
+        return makeLimiter(effect, sampleRate);
     }
     return std::make_unique<Utility>(core::Effect::of(core::EffectKind::Utility));
 }
@@ -398,6 +400,15 @@ std::int64_t EffectChain::latency() const noexcept {
         frames += effect->latency();
     }
     return frames;
+}
+
+bool EffectChain::limits() const noexcept {
+    for (auto effect = effects_.rbegin(); effect != effects_.rend(); ++effect) {
+        if ((*effect)->active()) {
+            return (*effect)->kind() == core::EffectKind::Limiter;
+        }
+    }
+    return false;
 }
 
 float EffectChain::gainReduction(std::size_t effect) const noexcept {

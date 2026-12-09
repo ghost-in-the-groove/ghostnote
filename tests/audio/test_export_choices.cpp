@@ -389,7 +389,7 @@ TEST_CASE("export choices: normalised to a loudness, the file measures it", "[au
         REQUIRE(written->mix->loudness.has_value());
         CHECK(*written->mix->loudness == Catch::Approx(-30.0).margin(0.01));
     }
-    SECTION("louder than the ceiling lets it: as loud as the peak at -1 dBFS") {
+    SECTION("louder than the ceiling lets it: as loud as the true peak at -1 dBTP") {
         auto files = exportFiles(s, sequence, where / "song.wav", false);
         ExportProgress progress;
         const auto written =
@@ -398,8 +398,15 @@ TEST_CASE("export choices: normalised to a loudness, the file measures it", "[au
                         files, floats, progress);
         REQUIRE(written.has_value());
         REQUIRE(written->whole);
+        // The true peak (ADR-0348), which the samples' peak stays under.
         const std::vector<float> samples = samplesOf(where / "song.wav");
-        CHECK(peakOf(samples) == Catch::Approx(std::pow(10.0, -1.0 / 20.0)).epsilon(1e-6));
+        const double ceiling = std::pow(10.0, -1.0 / 20.0);
+        ghostnote::audio::TruePeakMeter truePeak;
+        truePeak.add(samples);
+        CHECK(static_cast<double>(truePeak.peak()) == Catch::Approx(ceiling).epsilon(1e-5));
+        CHECK(static_cast<double>(peakOf(samples)) <= ceiling);
+        CHECK(static_cast<double>(files[0].rendered.truePeak) ==
+              Catch::Approx(ceiling).epsilon(1e-5));
         REQUIRE(files[0].rendered.loudness.has_value());
         CHECK(*files[0].rendered.loudness < -1.0);
     }

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Loudness as ITU-R BS.1770-4 measures it, integrated as EBU R 128 gates it
-// (ADR-0252): what an export is normalised to besides its peak.
+// (ADR-0252), and the true peak it defines (ADR-0348): what an export reports
+// and is normalised to besides its peak.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <span>
 #include <vector>
@@ -48,12 +50,38 @@ private:
     std::vector<double> steps_{}; // each 100 ms step's energy, both channels
 };
 
+/// Measures the true peak of stereo audio fed to it block by block, as
+/// ITU-R BS.1770-4 (Annex 2) defines it: the largest magnitude of the samples
+/// and of the points four times oversampling puts between them (the
+/// limiter's interpolator, ADR-0348). A number, not the audio.
+class TruePeakMeter {
+public:
+    /// Adds interleaved stereo samples, any number of frames at a time.
+    void add(std::span<const float> interleaved) noexcept;
+
+    /// The true peak of everything added, as a factor of full scale (1 is
+    /// 0 dBTP); 0 for silence.
+    [[nodiscard]] float peak() const noexcept;
+
+private:
+    static constexpr std::size_t kSpan = 12; // the samples each point reads
+    static constexpr std::size_t kHeld = kSpan - 1 + 3;
+    // Each channel's samples not yet the newest of a point's (at most three:
+    // points are worked out four frames at a time) after the kSpan - 1
+    // before them, oldest first.
+    std::array<float, kHeld> left_{};
+    std::array<float, kHeld> right_{};
+    std::size_t waiting_ = 0;
+    float peak_ = 0.0f;
+};
+
 /// The gain, as a factor, that brings audio of `peak` (largest magnitude) to
 /// `targetDbfs`; 1 for silence.
 [[nodiscard]] double peakGain(float peak, double targetDbfs) noexcept;
 
 /// The gain that brings audio of `loudness` LUFS to `targetLufs`, but no
-/// further than keeps its `peak` at `ceilingDbfs`; 1 for silence.
+/// further than keeps its `peak` (its true peak on export, ADR-0348) at
+/// `ceilingDbfs`; 1 for silence.
 [[nodiscard]] double loudnessGain(double loudness, float peak, double targetLufs,
                                   double ceilingDbfs) noexcept;
 

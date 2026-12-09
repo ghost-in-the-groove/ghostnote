@@ -195,6 +195,9 @@ makeProcessor(const core::Effect& effect, double sampleRate, std::span<const Tem
 /// A transient shaper (ADR-0349) of `effect`'s values at `sampleRate`.
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeTransientShaper(const core::Effect& effect,
                                                                    double sampleRate);
+/// A limiter (ADR-0348) of `effect`'s values at `sampleRate`.
+[[nodiscard]] std::unique_ptr<EffectProcessor> makeLimiter(const core::Effect& effect,
+                                                           double sampleRate);
 
 /// The index of the last frame of `left` or `right` that is not silent (not
 /// exactly 0), or none.

@@ -1,0 +1,94 @@
+# End-to-end cases of ghostnote-cli: the limiter (ADR-0348): its parameters
+# listed, a limiter at the end of the master holding the mix under its
+# ceiling, and render-audio reporting the loudness and the true peak, and
+# normalising to a loudness under a true-peak ceiling.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'limiter_kinds'
+run = 'effects'
+stdout = '\nlimiter\n  gain         -12 to 24 dB, 0\n  ceiling      -24 to 0 dB, -1\n  release      1 to 1000 ms, 100\n  auto-release on or off, on\n  true-peak    on or off, on\n'
+
+[[case]]
+name = 'limiter_kinds_json'
+run = '--json effects'
+json_has = [
+  '{"name":"ceiling","unit":"dB","min":-24,"max":0,"default":-1}',
+  '{"name":"true-peak","unit":"switch","min":0,"max":1,"default":1}',
+]
+
+# The guitar of cli-mix-dry.ghost 24 dB louder, into a limiter at -6 dB; each
+# edit one undo step.
+[[case]]
+name = 'limiter_edit'
+run = '--json edit --out {out}/cli-limiter.ghost --in {out}/cli-mix-dry.ghost "effect-add master utility" "effect-set master 0 gain 24" "effect-add master limiter" "effect-set master 1 ceiling -6" "effect-set master 1 release 50" "effect-set master 1 auto-release off"'
+json_has = '{"undo":{"count":6,"next":"Change effect"}}'
+makes = 'cli-limiter.ghost'
+
+[[case]]
+name = 'limiter_of_a_song'
+run = 'effects {out}/cli-limiter.ghost'
+stdout = '^master\n  0 utility gain 24 dB\n  1 limiter ceiling -6 dB, release 50 ms, auto-release off\n'
+
+# Nothing passes the ceiling of 0.501, between the samples either; the mix's
+# loudness and true peak are reported, in the text as written.
+[[case]]
+name = 'limiter_render'
+run = '--json render-audio {out}/cli-limiter.ghost --tail 0'
+stdout = '"peak":0\.(49|50)[0-9]*,"rms":0\.[0-9]+,"loudness":-1[0-9]\.[0-9]+,"truePeak":0\.50[01][0-9]*,'
+
+[[case]]
+name = 'limiter_render_text'
+run = 'render-audio {out}/cli-limiter.ghost --tail 0'
+stdout = '\n  loudness -1[0-9]\.[0-9] LUFS, true peak -6\.0 dBTP\n'
+
+# Without the limiter's master the guitar is as quiet as it was: no loudness
+# reported in the text, a peak of 0.2.
+[[case]]
+name = 'limiter_render_no_master'
+run = '--json render-audio {out}/cli-limiter.ghost --tail 0 --no-master'
+stdout = '"peak":0\.2,"rms":0\.[0-9]+,"loudness":-3[0-9]\.[0-9]+,"truePeak":0\.2[0-9]*,'
+
+# During the song the ceiling glides and the switches change at once.
+[[case]]
+name = 'limiter_changes'
+run = '--json edit --in {out}/cli-limiter.ghost "effect-change master 1 ceiling 0 -12 gradual" "effect-change master 1 true-peak 0 off at 1/2"'
+json_has = '{"undo":{"count":2,"next":"Change effect changes"}}'
+
+[[case]]
+name = 'limiter_change_switch_gradual'
+run = 'edit --in {out}/cli-limiter.ghost "effect-change master 1 true-peak 0 off gradual"'
+exit = 1
+stderr = "limiter's true-peak changes at once, not gradually"
+
+[[case]]
+name = 'limiter_step_out_of_range'
+run = 'edit --in {out}/cli-limiter.ghost "effect-set master 1 ceiling 1"'
+exit = 1
+stderr = "limiter's ceiling must be from -24 to 0"
+
+# Normalised to a loudness, the gain stops where the true peak meets
+# --ceiling: the dry guitar would need 22 dB to reach -10 LUFS, the true
+# peak at -3 dBTP lets it have 10.75.
+[[case]]
+name = 'limiter_normalized_ceiling'
+run = '--json render-audio {out}/cli-mix-dry.ghost --tail 0 --no-master --format wav32f --normalize loudness --target -10 --ceiling -3 --out {out}/cli-limiter-ceiling.wav'
+stdout = '"normalize":"loudness","target":-10,"ceiling":-3,"range":null,"files":\[{"path":"[^"]*cli-limiter-ceiling\.wav","track":null,"name":"","frames":96000,"peak":0\.6[0-9]+,"rms":0\.[0-9]+,"loudness":-21\.[0-9]+,"truePeak":0\.7079,"gain":3\.4[0-9]*}\]'
+makes = 'cli-limiter-ceiling.wav'
+
+[[case]]
+name = 'limiter_normalized_ceiling_text'
+run = 'render-audio {out}/cli-mix-dry.ghost --tail 0 --no-master --normalize loudness --target -10 --ceiling -3'
+stdout = '\n  loudness -21\.8 LUFS, true peak -3\.0 dBTP\n  normalized to loudness -10\.0 LUFS: gain \+10\.75 dB, -21\.8 LUFS\n'
+
+[[case]]
+name = 'limiter_ceiling_needs_loudness'
+run = 'render-audio {out}/cli-mix-dry.ghost --normalize peak --ceiling -3'
+exit = 2
+stderr = '--ceiling needs --normalize loudness'
+
+[[case]]
+name = 'limiter_ceiling_out_of_range'
+run = 'render-audio {out}/cli-mix-dry.ghost --normalize loudness --ceiling 1'
+exit = 2
+stderr = '--ceiling: Value 1 not in range'

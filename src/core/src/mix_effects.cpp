@@ -354,6 +354,26 @@ static_assert(kTransientShaper[TsP::kOutput].name == "output");
 static_assert(kTransientShaper[TsP::kMix].name == "mix");
 static_assert(kTransientShaper.size() == TsP::kMix + 1);
 
+// The limiter (ADR-0348).
+using LimP = LimiterParameter;
+constexpr auto kLimiter = std::to_array<EffectParameter>({
+    {.name = "gain", .unit = ParameterUnit::Decibels, .min = -12.0, .max = 24.0, .initial = 0.0},
+    {.name = "ceiling", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 0.0, .initial = -1.0},
+    {.name = "release",
+     .unit = ParameterUnit::Milliseconds,
+     .min = 1.0,
+     .max = 1000.0,
+     .initial = 100.0},
+    {.name = "auto-release", .unit = ParameterUnit::Switch, .initial = 1.0},
+    {.name = "true-peak", .unit = ParameterUnit::Switch, .initial = 1.0},
+});
+static_assert(kLimiter[LimP::kGain].name == "gain");
+static_assert(kLimiter[LimP::kCeiling].name == "ceiling");
+static_assert(kLimiter[LimP::kRelease].name == "release");
+static_assert(kLimiter[LimP::kAutoRelease].name == "auto-release");
+static_assert(kLimiter[LimP::kTruePeak].name == "true-peak");
+static_assert(kLimiter.size() == LimP::kTruePeak + 1);
+
 // The equaliser `index` of `chain`, which must be one.
 void checkEqualizer(std::span<const Effect> chain, std::size_t index);
 
@@ -440,6 +460,8 @@ std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept {
         return kDelay;
     case EffectKind::TransientShaper:
         return kTransientShaper;
+    case EffectKind::Limiter:
+        return kLimiter;
     }
     return {};
 }
@@ -601,6 +623,9 @@ bool changesSound(const Effect& effect) noexcept {
         return ((effect.values[TsP::kAttack] != 0.0 || effect.values[TsP::kSustain] != 0.0) &&
                 effect.values[TsP::kMix] != 0.0) ||
                effect.values[TsP::kOutput] != 0.0 || effect.values[TsP::kClip] != 0.0;
+    case EffectKind::Limiter:
+        // Whatever its settings, a peak above its ceiling is held there.
+        return true;
     }
     return true;
 }

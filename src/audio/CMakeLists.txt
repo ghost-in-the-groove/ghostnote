@@ -9,6 +9,7 @@ add_library(ghostnote_audio STATIC
   src/effect_chain.cpp
   src/eq_design.cpp
   src/equalizer.cpp
+  src/limiter.cpp
   src/oversampler.cpp
   src/saturation.cpp
   src/saturation_core.cpp

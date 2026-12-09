@@ -73,7 +73,9 @@ struct LoggedEvent {
 /// at once.
 /// Each track sits in the stereo mix as the song's track mix says (ADR-0020).
 ///
-/// An event at t seconds is dispatched at frame round(t x rate). Tracks render
+/// An event at t seconds is dispatched at frame round(t x rate), and heard
+/// there in the output: what the master's chain delays it by is made up for
+/// (latency()). Tracks render
 /// on separate threads and are mixed in track order, so the output does not
 /// depend on the number of threads or on how the frames are split into calls.
 class OfflineRenderer {
@@ -102,6 +104,12 @@ public:
     /// How many frames are rendered in all: frames() - start().
     [[nodiscard]] std::int64_t length() const noexcept { return frames_ - start_; }
 
+    /// The frames by which the master's chain delays the mix as the render
+    /// starts (a limiter's lookahead, ADR-0348), made up for: the song is
+    /// rendered that far ahead of what comes out, so that a note is in the
+    /// output where it is in the song. Playback plays it that much later.
+    [[nodiscard]] std::int64_t latency() const noexcept { return latency_; }
+
     /// The built-in timbre of each track's instrument, in track order.
     [[nodiscard]] const std::vector<Timbre>& timbres() const noexcept { return timbres_; }
 
@@ -126,11 +134,17 @@ public:
     struct TrackPlayer;
 
 private:
+    // Renders the song's next `count` frames, from engine_, into mix_: the
+    // left channel, then the right.
+    void mixBlock(std::size_t count);
+
     RenderOptions options_;
     std::int64_t frames_ = 0;
     std::int64_t start_ = 0;
     std::int64_t position_ = 0;
-    std::int64_t held_ = 0; // where playback pauses or stops: the mix holds from there
+    std::int64_t engine_ = 0;  // the song's frame rendered next, latency_ ahead of position_
+    std::int64_t latency_ = 0; // what the master's chain delays the mix by
+    std::int64_t held_ = 0;    // where playback pauses or stops: the mix holds from there
     std::vector<Timbre> timbres_;
     std::vector<std::string> sounds_;
     std::vector<TrackPlayer> players_;

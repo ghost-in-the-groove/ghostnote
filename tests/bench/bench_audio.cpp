@@ -8,6 +8,7 @@
 // environment variable GHOSTNOTE_BENCH_SOUNDFONT names.
 #include <ghostnote/audio/effect_chain.hpp>
 #include <ghostnote/audio/flac_reader.hpp>
+#include <ghostnote/audio/loudness.hpp>
 #include <ghostnote/audio/offline_renderer.hpp>
 #include <ghostnote/audio/pitch_detector.hpp>
 #include <ghostnote/audio/player.hpp>
@@ -824,6 +825,101 @@ TEST_CASE("transient shaper benchmarks", "[benchmark][audio][player][effects][tr
     };
     BENCHMARK("make a transient shaper at 48 kHz") {
         return ghostnote::audio::EffectChain(one, 48000.0).awake();
+    };
+}
+
+namespace {
+
+// A limiter (ADR-0348) 12 dB into its ceiling of -1 dB, its release on its
+// own, finding the true peak or only the samples'.
+ghostnote::core::Effect benchLimiter(bool truePeak) {
+    using P = ghostnote::core::LimiterParameter;
+    ghostnote::core::Effect effect =
+        ghostnote::core::Effect::of(ghostnote::core::EffectKind::Limiter);
+    effect.values[P::kGain] = 12.0;
+    effect.values[P::kTruePeak] = truePeak ? 1.0 : 0.0;
+    return effect;
+}
+
+} // namespace
+
+TEST_CASE("limiter benchmarks", "[benchmark][audio][player][effects][limiter]") {
+    std::vector<float> left(512);
+    std::vector<float> right(512);
+    // A sine at -6 dBFS lifted 12 dB: limited by 7 dB throughout.
+    const auto second = [&](const char* name, bool truePeak) {
+        const std::vector<ghostnote::core::Effect> one{benchLimiter(truePeak)};
+        ghostnote::audio::EffectChain chain(one, 48000.0);
+        BENCHMARK(name) {
+            return saturatedSecond(chain, left, right);
+        };
+    };
+    second("1 s of a limiter on the true peak, limiting a stereo sine (512-frame blocks)", true);
+    second("1 s of a limiter on the samples' peak, limiting a stereo sine", false);
+    const std::vector<ghostnote::core::Effect> one{benchLimiter(true)};
+    ghostnote::audio::EffectChain asleep(one, 48000.0);
+    BENCHMARK("1 s of a limiter over silence once its lookahead has run (asleep)") {
+        for (int b = 0; b < 94; ++b) {
+            std::ranges::fill(left, 0.0f);
+            std::ranges::fill(right, 0.0f);
+            asleep.process(left, right);
+        }
+        return left[0];
+    };
+    BENCHMARK("make a limiter at 48 kHz (its line allocated)") {
+        return ghostnote::audio::EffectChain(one, 48000.0).awake();
+    };
+
+    // What every export measures on its writer: a second of stereo frames
+    // through the loudness meter and the true-peak meter.
+    std::vector<float> interleaved(2 * 48000);
+    const std::vector<float>& sine = benchSine();
+    for (std::size_t i = 0; i < 48000; ++i) {
+        interleaved[2 * i] = sine[i];
+        interleaved[(2 * i) + 1] = -sine[i];
+    }
+    ghostnote::audio::LoudnessMeter loudness(48000.0);
+    BENCHMARK("1 s of stereo frames through the loudness meter") {
+        loudness.add(interleaved);
+        return loudness.integrated();
+    };
+    // A fresh meter each time: over a steady sine it interpolates until it
+    // has found the peak, then only looks; over a sine rising throughout,
+    // every frame (its worst case).
+    BENCHMARK("1 s of a steady stereo sine through a new true-peak meter") {
+        ghostnote::audio::TruePeakMeter truePeak;
+        truePeak.add(interleaved);
+        return truePeak.peak();
+    };
+    std::vector<float> rising(interleaved.size());
+    for (std::size_t i = 0; i < 48000; ++i) {
+        const float level = static_cast<float>(i + 1) / 48000.0f;
+        rising[2 * i] = level * interleaved[2 * i];
+        rising[(2 * i) + 1] = level * interleaved[(2 * i) + 1];
+    }
+    BENCHMARK("1 s of a rising stereo sine through a new true-peak meter (its worst case)") {
+        ghostnote::audio::TruePeakMeter truePeak;
+        truePeak.add(rising);
+        return truePeak.peak();
+    };
+
+    // The large song through a limiter at the end of the master: against
+    // "1 s of the large song playing, all 20 tracks heard".
+    ghostnote::core::Song song = ghostnote::bench::largeSong();
+    song.setEffects(ghostnote::core::ChainPlace::ofBus(ghostnote::core::Bus::Master),
+                    {benchLimiter(true)});
+    const ghostnote::audio::Sequence sequence(song);
+    const auto heard = playingPlayer(song, sequence, ghostnote::audio::builtinBank(), false);
+    BENCHMARK("1 s of the large song playing through a limiter on the master") {
+        return playSecond(*heard, left, right);
+    };
+    BENCHMARK("render 10 s of the large song through a limiter on the master, on every core") {
+        ghostnote::audio::OfflineRenderer renderer(song, sequence, {.sampleRate = 48000.0});
+        std::vector<float> block(2 * 48000);
+        for (int s = 0; s < 10; ++s) {
+            static_cast<void>(renderer.render(block));
+        }
+        return block[0];
     };
 }
 

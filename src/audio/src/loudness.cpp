@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Loudness (ADR-0252), after ITU-R BS.1770-4 and EBU R 128.
+// Loudness (ADR-0252), after ITU-R BS.1770-4 and EBU R 128, and the true
+// peak (ADR-0348).
 #include <ghostnote/audio/loudness.hpp>
+
+#include "true_peak.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -11,9 +14,75 @@ namespace ghostnote::audio {
 
 namespace {
 
+namespace f4 = detail::f4;
+
 constexpr double kAbsoluteGate = -70.0;   // LUFS
 constexpr double kRelativeGate = -10.0;   // LU below the blocks above the absolute gate
 constexpr std::size_t kStepsPerBlock = 4; // 400 ms blocks every 100 ms
+
+// The interpolator's taps for its three phases between samples, oldest
+// sample first, each in all four lanes: the phase at 0 is the sample itself,
+// which the meter takes as it is.
+struct PhaseTaps {
+    alignas(16) std::array<float, 4> quarter;
+    alignas(16) std::array<float, 4> half;
+    alignas(16) std::array<float, 4> threeQuarters;
+};
+constexpr auto kBetween = [] {
+    std::array<PhaseTaps, detail::kTruePeakSpan> rows{};
+    for (std::size_t d = 0; d < detail::kTruePeakSpan; ++d) {
+        const std::array<float, 4>& taps = detail::kTruePeakTaps[detail::kTruePeakSpan - 1 - d];
+        for (std::size_t lane = 0; lane < 4; ++lane) {
+            rows[d].quarter[lane] = taps[1];
+            rows[d].half[lane] = taps[2];
+            rows[d].threeQuarters[lane] = taps[3];
+        }
+    }
+    return rows;
+}();
+
+// The frames the true-peak meter takes apart from their interleaving at once.
+constexpr std::size_t kTruePeakRun = 64;
+
+// The largest magnitude of the points between samples of `left` and `right`
+// (oldest first) whose newest sample is one of samples `from` to `to - 1`,
+// `to - from` a multiple of four, `from` at least kTruePeakSpan - 1: four
+// points of a phase at once, each tap times four samples in a row, both
+// channels in one pass so that their six sums run side by side.
+float largestBetween(const float* left, const float* right, std::size_t from,
+                     std::size_t to) noexcept {
+    f4::F4 most = f4::all(0.0f);
+    for (std::size_t n = from; n < to; n += 4) {
+        const float* const l = left + n - (detail::kTruePeakSpan - 1);
+        const float* const r = right + n - (detail::kTruePeakSpan - 1);
+        f4::F4 lQuarter = f4::all(0.0f);
+        f4::F4 lHalf = f4::all(0.0f);
+        f4::F4 lThree = f4::all(0.0f);
+        f4::F4 rQuarter = f4::all(0.0f);
+        f4::F4 rHalf = f4::all(0.0f);
+        f4::F4 rThree = f4::all(0.0f);
+        for (std::size_t d = 0; d < detail::kTruePeakSpan; ++d) {
+            const f4::F4 x = f4::loadu(l + d);
+            const f4::F4 y = f4::loadu(r + d);
+            const f4::F4 quarter = f4::load(kBetween[d].quarter.data());
+            const f4::F4 half = f4::load(kBetween[d].half.data());
+            const f4::F4 three = f4::load(kBetween[d].threeQuarters.data());
+            lQuarter = lQuarter + (quarter * x);
+            lHalf = lHalf + (half * x);
+            lThree = lThree + (three * x);
+            rQuarter = rQuarter + (quarter * y);
+            rHalf = rHalf + (half * y);
+            rThree = rThree + (three * y);
+        }
+        most =
+            f4::larger(most, f4::larger(f4::larger(f4::magnitude(lQuarter), f4::magnitude(lHalf)),
+                                        f4::magnitude(lThree)));
+        most =
+            f4::larger(most, f4::larger(f4::larger(f4::magnitude(rQuarter), f4::magnitude(rHalf)),
+                                        f4::magnitude(rThree)));
+    }
+    return f4::largest(most);
+}
 
 // The loudness of a mean square summed over the channels.
 double loudnessOf(double meanSquare) {
@@ -60,18 +129,34 @@ LoudnessMeter::LoudnessMeter(double sampleRate)
 }
 
 void LoudnessMeter::add(std::span<const float> interleaved) noexcept {
-    for (std::size_t i = 0; i + 1 < interleaved.size(); i += 2) {
-        const double l =
-            left_.highPass.process(left_.shelf.process(static_cast<double>(interleaved[i])));
-        const double r =
-            right_.highPass.process(right_.shelf.process(static_cast<double>(interleaved[i + 1])));
-        stepEnergy_ += (l * l) + (r * r);
-        if (++framesInStep_ == stepFrames_) {
-            steps_.push_back(stepEnergy_);
+    // The filters in locals for the run, up to the end of each 100 ms step
+    // (ADR-0343: kept in registers so), the same sums in the same order.
+    Channel left = left_;
+    Channel right = right_;
+    const std::size_t frames = interleaved.size() / 2;
+    std::size_t at = 0;
+    while (at < frames) {
+        const std::size_t end = std::min(frames, at + (stepFrames_ - framesInStep_));
+        double energy = stepEnergy_;
+        for (std::size_t i = at; i < end; ++i) {
+            const double l =
+                left.highPass.process(left.shelf.process(static_cast<double>(interleaved[2 * i])));
+            const double r = right.highPass.process(
+                right.shelf.process(static_cast<double>(interleaved[(2 * i) + 1])));
+            energy += (l * l) + (r * r);
+        }
+        framesInStep_ += end - at;
+        at = end;
+        if (framesInStep_ == stepFrames_) {
+            steps_.push_back(energy);
             stepEnergy_ = 0.0;
             framesInStep_ = 0;
+        } else {
+            stepEnergy_ = energy;
         }
     }
+    left_ = left;
+    right_ = right;
 }
 
 double LoudnessMeter::integrated() const {
@@ -109,6 +194,57 @@ double LoudnessMeter::integrated() const {
     }
     const double relative = loudnessOf(aboveAbsolute) + kRelativeGate;
     return loudnessOf(gatedMean(std::max(relative, kAbsoluteGate)));
+}
+
+static_assert(detail::kTruePeakSpan == 12);
+
+void TruePeakMeter::add(std::span<const float> interleaved) noexcept {
+    constexpr std::size_t kBefore = kSpan - 1;
+    // Each channel's samples apart, after the ones held from before.
+    std::array<float, kHeld + kTruePeakRun> left{};
+    std::array<float, kHeld + kTruePeakRun> right{};
+    std::ranges::copy(left_, left.begin());
+    std::ranges::copy(right_, right.begin());
+    std::size_t held = kBefore + waiting_;
+    float peak = peak_;
+    const std::size_t frames = interleaved.size() / 2;
+    for (std::size_t from = 0; from < frames;) {
+        const std::size_t count = std::min(kTruePeakRun, frames - from);
+        for (std::size_t i = 0; i < count; ++i) {
+            const float l = interleaved[2 * (from + i)];
+            const float r = interleaved[(2 * (from + i)) + 1];
+            left[held + i] = l;
+            right[held + i] = r;
+            peak = std::max(peak, std::max(std::abs(l), std::abs(r)));
+        }
+        from += count;
+        const std::size_t end = held + count;
+        // The points whose newest sample is new, four frames at a time; the
+        // rest wait for more.
+        const std::size_t done = kBefore + ((end - kBefore) / 4 * 4);
+        peak = std::max(peak, largestBetween(left.data(), right.data(), kBefore, done));
+        held = kBefore + (end - done);
+        std::copy(left.begin() + static_cast<std::ptrdiff_t>(done - kBefore),
+                  left.begin() + static_cast<std::ptrdiff_t>(end), left.begin());
+        std::copy(right.begin() + static_cast<std::ptrdiff_t>(done - kBefore),
+                  right.begin() + static_cast<std::ptrdiff_t>(end), right.begin());
+    }
+    std::copy_n(left.begin(), kHeld, left_.begin());
+    std::copy_n(right.begin(), kHeld, right_.begin());
+    waiting_ = held - kBefore;
+    peak_ = peak;
+}
+
+float TruePeakMeter::peak() const noexcept {
+    // The last samples and the points after them come out of the
+    // interpolator once kTruePeakFrames more have gone in, and the frames
+    // waiting once there are four: silence after the end.
+    TruePeakMeter ended = *this;
+    const std::array<float, 2 * (detail::kTruePeakFrames + 3)> silence{};
+    const std::size_t after =
+        detail::kTruePeakFrames + ((4 - ((waiting_ + detail::kTruePeakFrames) % 4)) % 4);
+    ended.add(std::span(silence).first(2 * after));
+    return ended.peak_;
 }
 
 double peakGain(float peak, double targetDbfs) noexcept {

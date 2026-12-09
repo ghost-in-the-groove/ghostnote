@@ -6,6 +6,7 @@
 #include "../temporary_path.hpp"
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <format>
@@ -979,4 +980,160 @@ TEST_CASE("Played note timing is omitted when default and checked on read", "[io
     CHECK(error(R"({"playedLength":-1})").starts_with(path + ".playedLength:"));
     CHECK(error(R"({"playedLength":61441})").starts_with(path + ".playedLength:"));
     CHECK(error(R"({"startOffset":1,"startOffset":2})").starts_with(path + ".startOffset:"));
+}
+
+TEST_CASE("Attached recording round-trips in native format and is omitted when absent",
+          "[io][native]") {
+    using namespace core;
+
+    // Without a recording, "recording" is omitted completely so existing output is unchanged.
+    Song plain;
+    plain.addTrack(preset("piano"));
+    plain.appendMeasures(2);
+    const std::string plainJson = songToJson(plain);
+    CHECK(plainJson.find("recording") == std::string::npos);
+
+    // Full recording attachment with SHA-256, mix/tuning, and sync points round-trips via JSON
+    // and zip archive.
+    Song withRec = plain;
+    RecordingAttachment rec;
+    rec.path = "takes/Étude take 1.wav";
+    for (std::size_t i = 0; i < rec.sha256.size(); ++i) {
+        rec.sha256[i] = static_cast<std::uint8_t>(i * 7U + 1U);
+    }
+    rec.volume = 1.35;
+    rec.muted = true;
+    rec.referenceA4Hz = 432.5;
+    rec.syncPoints = {
+        {.measure = 0, .recordingSeconds = 0.25},
+        {.measure = 2, .recordingSeconds = 8.5},
+    };
+    withRec.setRecording(rec);
+
+    const std::string recJson = songToJson(withRec);
+    CHECK(recJson.find(R"("recording":{"path":"takes/Étude take 1.wav","sha256":")") !=
+          std::string::npos);
+    CHECK(recJson.find(R"("volume":1.35,"muted":true,"referenceA4Hz":432.5,)"
+                       R"("syncPoints":[{"measure":0,"seconds":0.25},)"
+                       R"({"measure":2,"seconds":8.5}]})") != std::string::npos);
+
+    const auto loadedJson = songFromJson(recJson);
+    REQUIRE(loadedJson.has_value());
+    CHECK(*loadedJson == withRec);
+
+    const auto loadedNative = decodeNative(encodeNative(withRec));
+    REQUIRE(loadedNative.has_value());
+    CHECK(*loadedNative == withRec);
+
+    // Zero SHA-256 and empty syncPoints are omitted from serialized JSON.
+    Song minimal = plain;
+    minimal.setRecording(RecordingAttachment{.path = "backing.ogg"});
+    const std::string minimalJson = songToJson(minimal);
+    CHECK(minimalJson.find(R"("recording":{"path":"backing.ogg","volume":0.8,"muted":false,)"
+                           R"("referenceA4Hz":440})") != std::string::npos);
+    CHECK(minimalJson.find("sha256") == std::string::npos);
+    CHECK(minimalJson.find("syncPoints") == std::string::npos);
+    const auto loadedMinimal = songFromJson(minimalJson);
+    REQUIRE(loadedMinimal.has_value());
+    CHECK(*loadedMinimal == minimal);
+
+    // Hand-authored JSON with omitted optional fields, uppercase hex SHA-256, and unknown keys.
+    const std::string upperHex(64, 'A');
+    const auto handAuthored = songFromJson(std::format(
+        R"({{"format":"ghostnote","formatVersion":1,"measures":[{{}}],"recording":{{"path":"a.wav",)"
+        R"("sha256":"{}","futureFlag":true,"syncPoints":[{{"measure":0,"seconds":0.5,"extra":1}}]}}}})",
+        upperHex));
+    REQUIRE(handAuthored.has_value());
+    REQUIRE(handAuthored->recording().has_value());
+    CHECK(handAuthored->recording()->path == "a.wav");
+    CHECK(handAuthored->recording()->volume == 0.8);
+    CHECK_FALSE(handAuthored->recording()->muted);
+    CHECK(handAuthored->recording()->referenceA4Hz == 440.0);
+    CHECK(handAuthored->recording()->sha256 ==
+          std::array<std::uint8_t, 32>{0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA,
+                                       0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA,
+                                       0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA,
+                                       0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA});
+    CHECK(handAuthored->recording()->syncPoints ==
+          std::vector<RecordingSyncAnchor>{{.measure = 0, .recordingSeconds = 0.5}});
+
+    const auto error = [](std::string_view recordingJson) {
+        const std::string text = std::format(
+            R"({{"format":"ghostnote","formatVersion":1,"measures":[{{}},{{}}],"recording":{}}})",
+            recordingJson);
+        const auto result = songFromJson(text);
+        REQUIRE_FALSE(result.has_value());
+        return result.error().message;
+    };
+
+    CHECK(error("123").starts_with("recording:"));
+    CHECK(error("{}").starts_with("recording:"));
+    CHECK(error(R"({"path":""})").starts_with("recording.path:"));
+    CHECK(error(R"({"path":42})").starts_with("recording.path:"));
+    {
+        std::string badUtf8 =
+            R"({"format":"ghostnote","formatVersion":1,"measures":[{}],"recording":{"path":")";
+        badUtf8.push_back(static_cast<char>(0xFF));
+        badUtf8 += R"("}})";
+        const auto result = songFromJson(badUtf8);
+        REQUIRE_FALSE(result.has_value());
+        CHECK_FALSE(result.error().message.empty());
+
+        Song badPath = plain;
+        badPath.setRecording(RecordingAttachment{.path = "bad\x80.wav"});
+        CHECK_THROWS(songToJson(badPath));
+        CHECK_THROWS(encodeNative(badPath));
+    }
+    CHECK(error(R"({"path":"a.wav","sha256":"abcd"})").starts_with("recording.sha256:"));
+    CHECK(error(std::format(R"({{"path":"a.wav","sha256":"{}"}})", std::string(64, 'z')))
+              .starts_with("recording.sha256:"));
+    CHECK(error(R"({"path":"a.wav","sha256":123})").starts_with("recording.sha256:"));
+    CHECK(error(R"({"path":"a.wav","volume":-0.1})").starts_with("recording.volume:"));
+    CHECK(error(R"({"path":"a.wav","volume":2.1})").starts_with("recording.volume:"));
+    CHECK(error(R"({"path":"a.wav","volume":"0.8"})").starts_with("recording.volume:"));
+    CHECK(error(R"({"path":"a.wav","muted":"yes"})").starts_with("recording.muted:"));
+    CHECK(
+        error(R"({"path":"a.wav","referenceA4Hz":414.9})").starts_with("recording.referenceA4Hz:"));
+    CHECK(
+        error(R"({"path":"a.wav","referenceA4Hz":466.1})").starts_with("recording.referenceA4Hz:"));
+    CHECK(error(R"({"path":"a.wav","syncPoints":{}})").starts_with("recording.syncPoints:"));
+    CHECK(error(R"({"path":"a.wav","syncPoints":[1]})").starts_with("recording.syncPoints[0]:"));
+    CHECK(error(R"({"path":"a.wav","syncPoints":[{"seconds":0.0}]})")
+              .starts_with("recording.syncPoints[0]:"));
+    CHECK(error(R"({"path":"a.wav","syncPoints":[{"measure":0}]})")
+              .starts_with("recording.syncPoints[0]:"));
+    CHECK(error(R"({"path":"a.wav","syncPoints":[{"measure":3,"seconds":1.0}]})")
+              .starts_with("recording.syncPoints[0].measure:"));
+    CHECK(error(R"({"path":"a.wav","syncPoints":[{"measure":-1,"seconds":1.0}]})")
+              .starts_with("recording.syncPoints[0].measure:"));
+    CHECK(error(R"({"path":"a.wav","syncPoints":[{"measure":0,"seconds":-0.1}]})")
+              .starts_with("recording.syncPoints[0].seconds:"));
+    CHECK(error(R"({"path":"a.wav","syncPoints":[{"measure":0,"seconds":1.0},)"
+                R"({"measure":0,"seconds":2.0}]})")
+              .starts_with("recording.syncPoints[1].measure:"));
+    CHECK(error(R"({"path":"a.wav","syncPoints":[{"measure":1,"seconds":2.0},)"
+                R"({"measure":0,"seconds":3.0}]})")
+              .starts_with("recording.syncPoints[1].measure:"));
+    CHECK(error(R"({"path":"a.wav","syncPoints":[{"measure":0,"seconds":2.0},)"
+                R"({"measure":1,"seconds":2.0}]})")
+              .starts_with("recording.syncPoints[1].seconds:"));
+    CHECK(error(R"({"path":"a.wav","syncPoints":[{"measure":0,"seconds":2.0},)"
+                R"({"measure":1,"seconds":1.0}]})")
+              .starts_with("recording.syncPoints[1].seconds:"));
+
+    // Overly large syncPoints arrays fail against the import budget before reserving.
+    {
+        std::string tooMany = R"({"format":"ghostnote","formatVersion":1,"measures":[],)"
+                              R"("recording":{"path":"a.wav","syncPoints":[)";
+        for (std::size_t i = 0; i < 100'002; ++i) {
+            if (i > 0) {
+                tooMany += ',';
+            }
+            tooMany += R"({"measure":0,"seconds":0})";
+        }
+        tooMany += "]}}";
+        const auto result = songFromJson(tooMany);
+        REQUIRE_FALSE(result.has_value());
+        CHECK(result.error().message.starts_with("recording.syncPoints:"));
+    }
 }

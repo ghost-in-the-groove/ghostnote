@@ -596,6 +596,21 @@ void checkLoops(Context& ctx, const Song& song) {
     ctx.scope = {};
 }
 
+void checkRecording(Context& ctx, const Song& song) {
+    const auto& recording = song.recording();
+    if (!recording) {
+        return;
+    }
+    ctx.scope = "recording";
+    checkUtf8(ctx, recording->path);
+    try {
+        checkRecordingAttachment(*recording, song.measureCount());
+    } catch (const std::invalid_argument& error) {
+        failMsg(ctx, error.what());
+    }
+    ctx.scope = {};
+}
+
 // A chain of effects as a song may hold it (ADR-0340), its effects' changes
 // in the song's measures (ADR-0342).
 void checkChain(const Context& ctx, std::span<const Effect> chain, const Song& song) {
@@ -757,6 +772,7 @@ void validateImportedSong(const core::Song& song, std::string_view format) {
     checkLayouts(ctx, song.measureLayouts(LayoutScope::song()), song.measureCount());
     ctx.scope = {};
     checkLoops(ctx, song);
+    checkRecording(ctx, song);
     for (const Bus bus : enumValues<Bus>()) {
         ctx.scope = nameOf(bus);
         checkChain(ctx, song.effects(ChainPlace::ofBus(bus)), song);

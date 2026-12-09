@@ -229,7 +229,10 @@ class ChangedTests(unittest.TestCase):
 
     def test_a_module_reaches_its_tests_and_those_of_the_modules_that_use_it(self) -> None:
         self.assertEqual(self.reached("src/app/qml/Main.qml"), {"app"})
-        self.assertEqual(self.reached("src/cli/README.md"), {"cli"})
+        # The app's tests run ghostnote-cli (app.make_long_song).
+        self.assertEqual(self.reached("src/cli/README.md"), {"cli", "app"})
+        # The io tests link the audio module (tests/CMakeLists.txt).
+        self.assertEqual(self.reached("src/audio/src/synth.cpp"), {"audio", "io", "cli", "app", "fuzz"})
         self.assertEqual(self.reached("src/notation/src/layout.cpp"), {"notation", "cli", "app"})
         self.assertEqual(self.reached("src/io/src/gp.cpp", "src/update/src/check.cpp"),
                          {"io", "notation", "update", "cli", "app", "fuzz"})

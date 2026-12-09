@@ -29,7 +29,9 @@ flowchart TD
 
 Dashed modules do not exist yet. Boundaries are enforced twice: CMake target
 links (a module can only use what it links) and `scripts/verify_architecture.py`
-(include rules, run by `scripts/ghostnote.py check`).
+(include rules, run by `scripts/ghostnote.py check`). Both come from the one table in
+`scripts/module_table.py` (ADR-0395), which the guard checks against CMake and which
+also decides the tests `check --changed` runs.
 
 | Module | Target | Responsibility | Milestone |
 |---|---|---|---|

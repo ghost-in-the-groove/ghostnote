@@ -3,13 +3,13 @@
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/version.hpp>
+#include <ghostnote/core/well_formed.hpp>
 #include <ghostnote/io/native_format.hpp>
 
 #include "archive.hpp"
 #include "chord_pool.hpp"
 #include "import_budget.hpp"
 #include "import_finish.hpp"
-#include "song_invariants.hpp"
 #include "utf8.hpp"
 #include <yyjson.h>
 
@@ -44,6 +44,19 @@ constexpr std::string_view kGeneratorName = "Ghostnote ";
 
 // Enumerations are written by their names in the model (core::EnumNames), so
 // renaming one there changes the format.
+
+[[nodiscard]] constexpr std::optional<unsigned> parseHexNibble(char ch) noexcept {
+    if (ch >= '0' && ch <= '9') {
+        return static_cast<unsigned>(ch - '0');
+    }
+    if (ch >= 'a' && ch <= 'f') {
+        return static_cast<unsigned>(ch - 'a' + 10);
+    }
+    if (ch >= 'A' && ch <= 'F') {
+        return static_cast<unsigned>(ch - 'A' + 10);
+    }
+    return std::nullopt;
+}
 
 // ============================================================================
 // Writing
@@ -205,6 +218,7 @@ public:
         layouts(song.measureLayouts(LayoutScope::song()));
         loops(song.loops());
         buses(song);
+        recording(song.recording());
 
         out_.key("tracks");
         out_.beginArray();
@@ -426,6 +440,44 @@ private:
             out_.endObject();
         }
         out_.endArray();
+    }
+
+    // The external audio recording attached to the song, if any; omitted
+    // completely when none is attached so existing files stay unchanged.
+    void recording(const std::optional<RecordingAttachment>& value) {
+        if (!value) {
+            return;
+        }
+        const RecordingAttachment& rec = *value;
+        out_.key("recording");
+        out_.beginObject();
+        text("path", rec.path);
+        if (std::ranges::any_of(rec.sha256, [](std::uint8_t byte) { return byte != 0; })) {
+            static constexpr std::string_view kHex = "0123456789abcdef";
+            std::array<char, 64> hex{};
+            for (std::size_t i = 0; i < rec.sha256.size(); ++i) {
+                const std::uint8_t byte = rec.sha256[i];
+                hex[i * std::size_t{2}] = kHex[static_cast<std::size_t>(byte >> 4U)];
+                hex[(i * std::size_t{2}) + 1] = kHex[static_cast<std::size_t>(byte & 0x0FU)];
+            }
+            text("sha256", std::string_view(hex.data(), hex.size()));
+        }
+        number("volume", rec.volume);
+        out_.key("muted");
+        out_.boolean(rec.muted);
+        number("referenceA4Hz", rec.referenceA4Hz);
+        if (!rec.syncPoints.empty()) {
+            out_.key("syncPoints");
+            out_.beginArray();
+            for (const RecordingSyncAnchor& point : rec.syncPoints) {
+                out_.beginObject();
+                integer("measure", static_cast<std::int64_t>(point.measure));
+                number("seconds", point.recordingSeconds);
+                out_.endObject();
+            }
+            out_.endArray();
+        }
+        out_.endObject();
     }
 
     // The song's layout settings that are not the default (ADR-0153), as
@@ -946,6 +998,7 @@ public:
         }
         readLayouts(root, song, LayoutScope::song());
         readLoops(root, song);
+        readRecording(root, song);
         if (yyjson_val* buses = optionalObject(root, "buses")) {
             Scope scope(*this, "buses");
             for (const Bus bus : enumValues<Bus>()) {
@@ -1228,7 +1281,7 @@ private:
         const auto num = number(text->substr(0, slash));
         const auto den = slash == std::string_view::npos ? std::optional<std::int64_t>(1)
                                                          : number(text->substr(slash + 1));
-        if (!num || !den || *den <= 0 || *den > detail::kMaxOffsetDenominator || *num < 0) {
+        if (!num || !den || *den <= 0 || *den > core::kMaxOffsetDenominator || *num < 0) {
             Scope scope(*this, "offset");
             fail(std::format("not a position: {}", *text));
         }
@@ -1539,6 +1592,98 @@ private:
                           .last = static_cast<std::size_t>(integer(entry, "last", 0, last))});
         });
         guarded([&] { song.setLoops(std::move(loops)); });
+    }
+
+    // The external audio recording attached to the song, if present.
+    void readRecording(yyjson_val* root, Song& song) {
+        yyjson_val* obj = optionalObject(root, "recording");
+        if (obj == nullptr) {
+            return;
+        }
+        Scope where(*this, "recording");
+        const std::string_view path = requiredText(obj, "path");
+        if (path.empty()) {
+            Scope pathScope(*this, "path");
+            fail("path must not be empty");
+        }
+        if (!detail::isValidUtf8(path)) {
+            Scope pathScope(*this, "path");
+            fail("not valid UTF-8");
+        }
+        RecordingAttachment attachment;
+        attachment.path = std::string(path);
+        if (const auto hex = optionalText(obj, "sha256")) {
+            if (hex->size() != 64) {
+                Scope shaScope(*this, "sha256");
+                fail("expected 64 hex characters");
+            }
+            for (std::size_t i = 0; i < attachment.sha256.size(); ++i) {
+                const auto hi = parseHexNibble((*hex)[i * std::size_t{2}]);
+                const auto lo = parseHexNibble((*hex)[(i * std::size_t{2}) + 1]);
+                if (!hi || !lo) {
+                    Scope shaScope(*this, "sha256");
+                    fail("expected 64 hex characters");
+                }
+                attachment.sha256[i] = static_cast<std::uint8_t>((*hi << 4U) | *lo);
+            }
+        }
+        if (const auto volume =
+                optionalNumberIn(obj, "volume", kMinRecordingVolume, kMaxRecordingVolume)) {
+            if (!std::isfinite(*volume)) {
+                Scope volumeScope(*this, "volume");
+                fail("must be finite");
+            }
+            attachment.volume = *volume;
+        }
+        attachment.muted = flag(obj, "muted");
+        if (const auto referenceA4Hz = optionalNumberIn(
+                obj, "referenceA4Hz", kMinRecordingReferenceA4Hz, kMaxRecordingReferenceA4Hz)) {
+            if (!std::isfinite(*referenceA4Hz)) {
+                Scope a4Scope(*this, "referenceA4Hz");
+                fail("must be finite");
+            }
+            attachment.referenceA4Hz = *referenceA4Hz;
+        }
+        if (yyjson_val* points = optionalArray(obj, "syncPoints")) {
+            Scope pointsScope(*this, "syncPoints");
+            const std::size_t count = yyjson_arr_size(points);
+            const std::size_t maxSyncPoints = budget_.budget().maxMeasures + 1;
+            if (count > maxSyncPoints) {
+                throw detail::limitExceededError(path_.toString(), "sync points", count,
+                                                 maxSyncPoints);
+            }
+            attachment.syncPoints.reserve(count);
+            const auto maxMeasure = static_cast<std::int64_t>(song.measureCount());
+            forEach(points, [&](std::size_t, yyjson_val* entry) {
+                if (!yyjson_is_obj(entry)) {
+                    fail("expected an object");
+                }
+                const auto measure =
+                    static_cast<std::size_t>(integer(entry, "measure", 0, maxMeasure));
+                const auto seconds = optionalNumber(entry, "seconds");
+                if (!seconds) {
+                    fail("missing \"seconds\"");
+                }
+                if (!std::isfinite(*seconds) || *seconds < 0.0) {
+                    Scope secondsScope(*this, "seconds");
+                    fail("must be a non-negative finite number");
+                }
+                if (!attachment.syncPoints.empty()) {
+                    const RecordingSyncAnchor& prev = attachment.syncPoints.back();
+                    if (measure <= prev.measure) {
+                        Scope measureScope(*this, "measure");
+                        fail("sync point measures must strictly increase");
+                    }
+                    if (*seconds <= prev.recordingSeconds) {
+                        Scope secondsScope(*this, "seconds");
+                        fail("sync point timestamps must strictly increase");
+                    }
+                }
+                attachment.syncPoints.push_back(
+                    RecordingSyncAnchor{.measure = measure, .recordingSeconds = *seconds});
+            });
+        }
+        guarded([&] { song.setRecording(std::move(attachment)); });
     }
 
     // How track `t`'s volume and pan change (ADR-0191): either "volume" or

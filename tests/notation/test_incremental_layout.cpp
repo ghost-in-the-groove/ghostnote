@@ -9,8 +9,8 @@
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
+#include "../common/song_edits.hpp"
 #include "shared_pages.hpp"
-#include "song_edits.hpp"
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstddef>
@@ -48,8 +48,8 @@ using ghostnote::notation::selectTracks;
 using ghostnote::notation::SharedPages;
 using ghostnote::notation::StaffSelection;
 using ghostnote::notation::TrackView;
-using ghostnote::notation::test::edit;
 using ghostnote::notation::test::values;
+using ghostnote::test::edit;
 
 namespace {
 

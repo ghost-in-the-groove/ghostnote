@@ -1,0 +1,75 @@
+# 0394. Tie chains walked by one rule
+
+- Status: Accepted
+- Date: 2026-12-09
+
+## Context
+
+A tie (`NoteEffects::tiedFromPrevious`) says a note is not struck: it goes on
+sounding the note before it. Which note that is was answered in nine places,
+each with its own walk: validation, `soundingNotes()`, fretting, three walks
+in the caret's edits (toggling a tie, moving a note to another string, the
+velocity and timing of a tied note), three in the piano roll, MusicXML import
+(played timing) and export (where a tie starts), and four in the app (the
+roll's chain length and attack, the notes lane's written end, the timing it
+shows). They disagreed:
+
+- over the barline: most crossed it only after a voice that fills its
+  measure, as playback does; moving a note to another string crossed it after
+  any voice with beats, and the app's chain length skipped empty measures and
+  measure repeats altogether;
+- on the note continued: the same key and string, the same key only
+  (fretting), or the same key and no string on one side;
+- at a measure repeat: playback ties into the music it repeats, validation
+  read the empty written measure and reported the same tie as
+  `TieWithoutPrevious`.
+
+So "Move note to another string" moved a note that playback strikes again,
+the export wrote a tie that playback does not play, and a dynamic followed a
+tie over a measure rest.
+
+## Decision
+
+`core/tie_chain.hpp` holds the rule; every reader asks it.
+
+1. **What a tie continues.** A tie on a note continues the first note, in its
+   order, of the beat before in the same voice that has the same key (MIDI
+   number: B#3 continues C4) and, when both have a fret position, the same
+   string (`continuesTie()`, `tiedNoteIn()`). Grace notes are outside chains:
+   a tie on a beat's note reaches over its graces to the beat before, and no
+   tie joins a grace note.
+2. **The barline.** The beat before the first beat of a measure is the last
+   beat of the measure before only when that voice is not empty and fills its
+   measure exactly (`tieCrossesBarline()`). After a short or overfull voice or
+   a measure rest the note starts anew.
+3. **A tie that continues nothing** (another key, another string, nothing
+   before) is no continuation: playback strikes the note, validation reports
+   `TieWithoutPrevious`, edits treat the note as the head of its own chain,
+   and the MusicXML export keeps its tie stop but starts no tie before it.
+4. **Measure repeats.** `TieChains` reads a voice as written (`Written`, what
+   edits change: a measure repeat is empty and ends every chain) or as it
+   sounds (`Sounding`, what playback, validation and the notes lane read: a
+   measure repeat holds the music it repeats, `repeatSource()`). A tie after a
+   measure repeat is therefore valid and joined in playback, while an edit of
+   it reaches only the measures written.
+5. **The chain.** `TieChains` answers `previous()`, `next()`, `head()` (the
+   note struck, whose effects and played timing the chain sounds with),
+   `from()` and `lengthFrom()`, plus `beatBefore()` and `beatAfter()`. It holds
+   references only and allocates only in `from()`; the passes over a whole
+   song (`soundingNotes()`, fretting, MusicXML import) stream with the two
+   predicates and the same barline arithmetic instead of walking per note.
+
+The edit that adds a tie keeps its own choice of what to tie to (the note on
+the string, or a single note of the beat before, whose pitch it takes); it
+reaches back by `beatBefore()`.
+
+## Consequences
+
+- Tests in `tests/core/test_tie_chain.cpp` pin the rule and the cases where
+  the walks disagreed, and check that every note playback strikes heads a
+  chain as long as playback sounds it.
+- The note-edit module that will serve the caret and the piano roll builds on
+  `TieChains` rather than on walks of its own.
+- Staff notation still draws ties by staff position (`standard_staff.cpp`),
+  and the fretboard's note toggle clears the next tie by its own test: both
+  can ask `TieChains` when next changed.

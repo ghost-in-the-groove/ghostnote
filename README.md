@@ -28,7 +28,7 @@ dynamics), with keyboard entry in the app in progress. It has a tuner. See
 
 ## Trying it
 
-Every push to `main` builds packages for Windows (an MSI installer and a ZIP
+Each night `main` is packaged for Windows (an MSI installer and a ZIP
 archive), macOS (a disk image for Intel Macs, which Apple Silicon runs through
 Rosetta 2) and Linux (an AppImage and a tarball), kept as artifacts of the
 `package` workflow's latest run on GitHub Actions. They are unsigned alpha

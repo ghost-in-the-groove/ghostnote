@@ -309,7 +309,7 @@ std::optional<double> tempoOf(std::string_view line) {
         const std::size_t from = bpm > 8 ? bpm - 8 : 0;
         value = numberIn(std::string_view(text).substr(from, bpm - from), 8);
     }
-    if (!value || *value < core::Tempo::kMinBpm || *value > core::Tempo::kMaxBpm) {
+    if (!value || !core::Tempo::inRange(*value)) {
         return std::nullopt;
     }
     return static_cast<double>(*value);

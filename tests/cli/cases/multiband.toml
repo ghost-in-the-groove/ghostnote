@@ -1,0 +1,67 @@
+# End-to-end cases of ghostnote-cli: multiband dynamics (ADR-0389): their
+# parameters listed, set by name on the master, changes during the song (the
+# number of bands among them), each edit one undo step, kept by the native
+# format, render-audio hearing them and the meters giving each band's gain
+# reduction.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'multiband_kinds'
+run = 'effects'
+stdout = ['\nmultiband\n  bands          two, three; three\n  low-crossover  40 to 1000 Hz, 150\n  high-crossover 1000 to 12000 Hz, 2500\n  depth          0 to 100 %, 50\n',
+          '\n  low-threshold  -60 to 0 dB, -24\n  low-ratio      1 to inf, 3\n  low-gain       -24 to 24 dB, 0\n',
+          '\n  high-gain      -24 to 24 dB, 0\n  mix            0 to 100 %, 100\n']
+
+[[case]]
+name = 'multiband_kinds_json'
+run = '--json effects'
+json_has = [
+  '{"name":"bands","unit":"choice","choices":["two","three"],"default":"three"}',
+  '{"name":"low-crossover","unit":"Hz","min":40,"max":1000,"default":150}',
+  '{"name":"mid-ratio","unit":"ratio","min":1,"max":"inf","default":3}',
+]
+
+# A guitar and a bass into multiband dynamics on the master: the lows pressed
+# hard, the highs 6 dB down; during the song the low crossover rises and the
+# bands become two. Each edit one undo step.
+[[case]]
+name = 'multiband_edit'
+run = '--json edit --out {out}/cli-multiband.ghost "add-track electric-guitar" "add-track electric-bass" "append-measures 2" "note 0 0 3 2 1" "note 1 0 4 0 1" "note 0 1 2 3 1" "note 1 1 4 3 1" "effect-add master multiband" "effect-set master 0 depth 100" "effect-set master 0 low-threshold -50" "effect-set master 0 high-gain -6" "effect-change master 0 low-crossover 1 300 gradual" "effect-change master 0 bands 1 two at 1/2"'
+json_has = '{"undo":{"count":13,"next":"Change effect changes"}}'
+makes = 'cli-multiband.ghost'
+
+# The native format keeps every value; the listing shows those set.
+[[case]]
+name = 'multiband_of_a_song'
+run = 'effects {out}/cli-multiband.ghost'
+stdout = ['^master\n  0 multiband depth 100 %, low-threshold -50 dB, high-gain -6 dB\n',
+          '\n    measure 1: low-crossover 300 Hz, gradual\n    measure 1 at 1/2: bands two\n']
+
+[[case]]
+name = 'multiband_render'
+run = '--json render-audio {out}/cli-multiband.ghost --tail 0'
+stdout = '"peak":0\.[0-9]+,"rms":0\.[0-9]+,'
+
+# The meters give each band's reduction: the lows take off most; the highs,
+# above 2.5 kHz, little.
+[[case]]
+name = 'multiband_meters'
+run = '--json meters {out}/cli-multiband.ghost --length 2'
+stdout = '"at":"master",[^}]*"gainReduction":\[[1-9][0-9]*\.?[0-9]*\],"bandReduction":\[\[[1-9][0-9]*\.?[0-9]*,[0-9.]+,[0-9.]+\]\]'
+
+[[case]]
+name = 'multiband_meters_text'
+run = 'meters {out}/cli-multiband.ghost --length 2'
+stdout = '\n  effect 0 took off up to [1-9][0-9]*\.[0-9] dB, by band [1-9][0-9]*\.[0-9] [0-9]+\.[0-9] [0-9]+\.[0-9]\n'
+
+[[case]]
+name = 'multiband_bands_gradual'
+run = 'edit --in {out}/cli-multiband.ghost "effect-change master 0 bands 1 three gradual"'
+exit = 1
+stderr = "multiband's bands changes at once, not gradually"
+
+[[case]]
+name = 'multiband_crossover_out_of_range'
+run = 'edit --in {out}/cli-multiband.ghost "effect-set master 0 low-crossover 2000"'
+exit = 1
+stderr = "multiband's low-crossover must be from 40 to 1000"

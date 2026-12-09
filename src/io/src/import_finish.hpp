@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // How every reader ends (ADR-0360): what its parsing throws becomes a
-// FormatError named after the format, and the song it reads is held to the
-// invariants a native file keeps (song_invariants.hpp), once, here.
+// FormatError named after the format, and the song it reads is held to
+// core's invariants (well_formed.hpp, ADR-0399), once, here.
 #pragma once
 
+#include <ghostnote/core/song.hpp>
 #include <ghostnote/io/result.hpp>
-
-#include "song_invariants.hpp"
 
 #include <concepts>
 #include <expected>
@@ -15,6 +14,11 @@
 #include <utility>
 
 namespace ghostnote::io::detail {
+
+/// Throws the FormatError "<format>: invalid song invariant: <what>" when
+/// `song` is not well formed (core::malformation()): a song that passes saves
+/// to .ghost and opens again.
+void validateImportedSong(const core::Song& song, std::string_view format);
 
 /// The error for the exception being handled; call it only inside a catch
 /// block. A FormatError is kept as it is; any other std::exception becomes

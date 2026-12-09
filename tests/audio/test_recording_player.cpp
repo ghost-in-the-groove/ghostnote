@@ -280,6 +280,14 @@ RenderedStereo playPlayer(Player& player, RecordingStream* stream, double second
     out.right.assign(totalFrames, 0.0f);
     for (std::size_t done = 0; done < totalFrames; done += block) {
         const std::size_t n = std::min(block, totalFrames - done);
+        if (stream != nullptr) {
+            // A device gives the stream's worker a block period between callbacks; this loop
+            // does not, and a fast build would outrun it and read silence from an empty ring.
+            const std::uint64_t total = stream->info().frames;
+            const std::uint64_t pos = std::min(stream->framePosition(), total);
+            const auto remaining = static_cast<std::size_t>(total - pos);
+            waitUntilReady(*stream, std::min(2U * n, remaining));
+        }
         renderRealtime(player, std::span<float>(out.left).subspan(done, n),
                        std::span<float>(out.right).subspan(done, n));
         if (player.serviceRecordingSeek() && stream != nullptr) {
@@ -299,7 +307,7 @@ TEST_CASE("Player recording: normal playback, score mute isolation, volume, mute
     waitUntilReady(*stream, 8192);
 
     const std::array anchors{RecordingSyncPoint{.measure = 0, .recordingSeconds = 0.0}};
-    const RecordingSyncMap syncMap(song, seq, anchors);
+    const RecordingSyncMap syncMap(song, anchors);
 
     Player player(kRate, kBlock);
     CHECK_FALSE(player.hasRecording());
@@ -372,7 +380,7 @@ TEST_CASE("Player recording: silent during count-in clicks then enters sample-ac
     const auto stream = makeStream(makeMonoSine(660.0, kRate, 2.0, 0.4f));
     waitUntilReady(*stream, 8192);
     const RecordingSyncMap syncMap(
-        song, seq, std::array{RecordingSyncPoint{.measure = 0, .recordingSeconds = 0.0}});
+        song, std::array{RecordingSyncPoint{.measure = 0, .recordingSeconds = 0.0}});
 
     Player withRec(kRate, kBlock);
     withRec.load(song, seq);
@@ -412,7 +420,7 @@ TEST_CASE("Player recording: A-B loop wrap services seek and Speed Trainer chang
         RecordingSyncPoint{.measure = 1, .recordingSeconds = 2.0},
         RecordingSyncPoint{.measure = 2, .recordingSeconds = 4.0},
     };
-    const RecordingSyncMap syncMap1x(song, seq1x, anchors);
+    const RecordingSyncMap syncMap1x(song, anchors);
 
     SECTION("A-B loop wrap seeks stream cleanly") {
         Player player(kRate, kBlock);

@@ -229,13 +229,19 @@ class ChangedTests(unittest.TestCase):
 
     def test_a_module_reaches_its_tests_and_those_of_the_modules_that_use_it(self) -> None:
         self.assertEqual(self.reached("src/app/qml/Main.qml"), {"app"})
-        self.assertEqual(self.reached("src/cli/README.md"), {"cli"})
+        # The app's tests run ghostnote-cli (app.make_long_song).
+        self.assertEqual(self.reached("src/cli/README.md"), {"cli", "app"})
+        # The io tests link the audio module (tests/CMakeLists.txt).
+        self.assertEqual(self.reached("src/audio/src/synth.cpp"), {"audio", "io", "cli", "app", "fuzz"})
         self.assertEqual(self.reached("src/notation/src/layout.cpp"), {"notation", "cli", "app"})
         self.assertEqual(self.reached("src/io/src/gp.cpp", "src/update/src/check.cpp"),
                          {"io", "notation", "update", "cli", "app", "fuzz"})
 
     def test_core_and_anything_unknown_reach_every_test(self) -> None:
-        for path in ("src/core/src/song.cpp", "CMakeLists.txt", "vcpkg.json", "cmake/x.cmake",
+        # Every test but the file names', whose module is below core (ADR-0391).
+        self.assertEqual(self.reached("src/core/src/song.cpp"),
+                         {"core", "audio", "io", "notation", "update", "cli", "app", "fuzz"})
+        for path in ("CMakeLists.txt", "vcpkg.json", "cmake/x.cmake",
                      "tests/CMakeLists.txt", "tests/corpus/a.gp", "tools/nam-bench/main.cpp", "scripts/top.py"):
             self.assertIsNone(self.reached("src/app/main.cpp", path), path)
 
@@ -358,6 +364,43 @@ class AdrList(unittest.TestCase):
         self.assertGreater(len(records), 0)
         for number, status, title, name in records:
             self.assertTrue(number and status and title, f"{name}: needs '# NNNN. Title' and '- Status:'")
+
+
+class ClangFormatChoice(unittest.TestCase):
+    def _fake_tools(self, temp: str, versions: dict[str, str]) -> str:
+        folders = []
+        for name in versions:
+            folder = Path(temp) / name
+            folder.mkdir()
+            (folder / f"clang-format{ghostnote.EXE}").write_text("", encoding="utf-8")
+            (folder / f"clang-format{ghostnote.EXE}").chmod(0o755)
+            folders.append(str(folder))
+        return os.pathsep.join(folders)
+
+    def _choose(self, versions: dict[str, str]) -> tuple[str, str] | None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = self._fake_tools(temp, versions)
+            by_folder = {str(Path(temp) / name): v for name, v in versions.items()}
+            probe = lambda tool: by_folder[str(Path(tool).parent)]  # noqa: E731
+            with mock.patch.object(ghostnote, "build_env", return_value={"PATH": path}),                     mock.patch.object(ghostnote, "clang_format_version", side_effect=probe):
+                found = ghostnote.find_clang_format()
+            return (Path(found[0]).parent.name, found[1]) if found else None
+
+    def test_an_older_clang_format_ahead_on_the_path_is_skipped(self) -> None:
+        self.assertEqual(self._choose({"vs": "20.1.8", "pip": "23.1.5", "later": "23.1.6"}),
+                         ("pip", "23.1.5"))
+
+    def test_none_of_the_right_major_version_is_none(self) -> None:
+        self.assertIsNone(self._choose({"vs": "20.1.8", "next": "24.0.0"}))
+
+    def test_the_version_probe_runs_once_per_path(self) -> None:
+        ghostnote.clang_format_version.cache_clear()
+        done = mock.Mock(stdout="clang-format version 23.1.5\n")
+        with mock.patch("ghostnote.subprocess.run", return_value=done) as run:
+            self.assertEqual(ghostnote.clang_format_version("cf"), "23.1.5")
+            self.assertEqual(ghostnote.clang_format_version("cf"), "23.1.5")
+        run.assert_called_once()
+        ghostnote.clang_format_version.cache_clear()
 
 
 if __name__ == "__main__":

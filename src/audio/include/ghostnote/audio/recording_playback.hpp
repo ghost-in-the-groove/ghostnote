@@ -6,8 +6,8 @@
 #include <ghostnote/audio/recording_stretch.hpp>
 #include <ghostnote/audio/recording_sync.hpp>
 #include <ghostnote/audio/sample_rate.hpp>
+#include <ghostnote/audio/slot_handover.hpp>
 
-#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -73,8 +73,9 @@ public:
     /// Control thread: reconfigures sample rates, stretcher buffers, and limits.
     void configure(Config config);
 
-    /// Control thread: swaps in a new `RecordingSyncMap` via a lock-free
-    /// triple-slot handover so concurrent `renderLiveBlock()` calls never block.
+    /// Control thread: hands a new `RecordingSyncMap` to the audio thread
+    /// through the slot handover (ADR-0403), so concurrent `renderLiveBlock()`
+    /// calls never block.
     void setSyncMap(RecordingSyncMap syncMap);
 
     /// Audio thread (`noexcept`, RTSan-safe): clears playback continuity, phase,
@@ -93,6 +94,9 @@ public:
 
     /// Audio thread (`noexcept`, RTSan-safe): renders `min(outLeft.size(), outRight.size())`
     /// stereo frames from `stream` starting at `sequenceSeconds` and `playbackSpeed`.
+    /// `sequenceSeconds` are the song's at its written tempo, as the sync map is
+    /// asked (ADR-0392): a player at speed `s` passes its own seconds times `s`,
+    /// and the song moves `s` seconds per output second through the block.
     /// When a jump or A-B loop wrap requires seeking `stream`, publishes an atomic
     /// `pendingSeekFrame()` for `servicePendingSeek()` on the control thread.
     void renderLiveBlock(RecordingStream& stream, double sequenceSeconds, double playbackSpeed,
@@ -127,9 +131,6 @@ public:
     [[nodiscard]] bool isActive() const noexcept;
 
 private:
-    static constexpr std::size_t kSyncSlotCount = 3;
-    static constexpr std::size_t kNoSyncSlot = kSyncSlotCount;
-
     enum class PrimeStage : std::uint8_t {
         None,
         InputSeek,
@@ -164,7 +165,6 @@ private:
     readStretcherInput(Source& source, std::span<float> dstLeft, std::span<float> dstRight,
                        std::size_t stretcherFrames, bool usePreResampler, double preResampleStep);
 
-    [[nodiscard]] std::size_t acquireSyncSlot() const noexcept;
     [[nodiscard]] RecordingPosition querySyncMap(double sequenceSeconds, double playbackSpeed,
                                                  double recordingDurationSeconds) const noexcept;
     void resetContinuityState() noexcept;
@@ -202,9 +202,9 @@ private:
     std::vector<float> dummyOutRight_{};
     std::vector<float> interleavedScratch_{};
 
-    std::array<RecordingSyncMap, kSyncSlotCount> syncSlots_{};
-    std::atomic<std::size_t> publishedSyncSlot_{0};
-    mutable std::atomic<std::size_t> audioSyncSlot_{kNoSyncSlot};
+    // The audio thread reads the sync map through a pin (querySyncMap()); the
+    // control threads that set it take turns under syncMapMutex_.
+    detail::SlotHandover<RecordingSyncMap> syncMaps_;
     std::mutex syncMapMutex_;
 
     std::atomic<double> volume_{0.8};

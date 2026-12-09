@@ -3,6 +3,7 @@
 // foreign format, optionally saving it as .ghost) and export (write one).
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/validation.hpp>
+#include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/guitar_pro.hpp>
 #include <ghostnote/io/midi.hpp>
 #include <ghostnote/io/musicxml.hpp>
@@ -154,7 +155,7 @@ enum class Foreign { MusicXml, Midi, GuitarPro, TextTab };
 
 // The foreign format a path names by its extension.
 std::optional<Foreign> foreignFormat(const std::filesystem::path& path) {
-    const std::string extension = lowercase(displayPath(path.extension()));
+    const std::string extension = lowercase(files::utf8(path.extension()));
     if (extension == ".musicxml" || extension == ".xml" || extension == ".mxl") {
         return Foreign::MusicXml;
     }
@@ -289,7 +290,7 @@ int runExport(bool json, const ExportOptions& options) {
     const auto format = foreignFormat(out);
     // Karaoke files are read for their words; Ghostnote writes lyrics as plain MIDI.
     if (!format || *format == Foreign::GuitarPro || *format == Foreign::TextTab ||
-        lowercase(displayPath(out.extension())) == ".kar") {
+        lowercase(files::utf8(out.extension())) == ".kar") {
         return usageError(
             std::format("cannot export to {}: supported files are {}", options.out, kExportTypes));
     }
@@ -314,7 +315,7 @@ int runExport(bool json, const ExportOptions& options) {
     } catch (const std::exception& error) {
         return fail(error.what());
     }
-    const bool compressed = lowercase(displayPath(out.extension())) == ".mxl";
+    const bool compressed = lowercase(files::utf8(out.extension())) == ".mxl";
     std::error_code ignored;
     const auto bytes = std::filesystem::file_size(out, ignored);
     if (json) {

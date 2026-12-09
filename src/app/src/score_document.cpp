@@ -14,6 +14,7 @@
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/retune.hpp>
+#include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/transpose.hpp>
 #include <ghostnote/io/compression.hpp>
 #include <ghostnote/io/midi.hpp>
@@ -62,6 +63,7 @@
 #include <expected>
 #include <filesystem>
 #include <functional>
+#include <initializer_list>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -680,58 +682,14 @@ writtenOffsetToMeasure(const core::Song& song, const core::Fraction& absOffset) 
     return std::nullopt;
 }
 
-core::Fraction rollNoteChainLength(const core::Song& song, const core::RollNoteRef& ref) noexcept {
-    const core::Note* first = rollNoteAt(song, ref);
-    if (first == nullptr) {
+// How long the note at `ref` and the notes tied on to it are written
+// (core::TieChains, ADR-0394); 0 when there is no note there.
+core::Fraction rollNoteChainLength(const core::Song& song, const core::RollNoteRef& ref) {
+    if (rollNoteAt(song, ref) == nullptr) {
         return {};
     }
-    const core::Staff& staff = song.track(ref.track).staff(ref.staff);
-    const core::Beat& firstBeat = staff.measure(ref.measure).voices[ref.voice].beats[ref.beat];
-    core::Fraction total = firstBeat.duration.length();
-    const int midi = first->pitch.midiNumber();
-    const int str = first->position ? first->position->string : 0;
-    std::size_t curM = ref.measure;
-    std::size_t curB = ref.beat + 1;
-    int guard = 0;
-    while (guard++ < 1024) {
-        std::optional<std::pair<std::size_t, std::size_t>> nextLoc;
-        for (std::size_t m = curM; m < staff.measureCount() && !nextLoc; ++m) {
-            const core::Measure& meas = staff.measure(m);
-            if (meas.repeat != core::MeasureRepeat::None) {
-                continue;
-            }
-            const core::Voice& vo = meas.voices[ref.voice];
-            const std::size_t startB = (m == curM) ? curB : 0;
-            if (startB < vo.beats.size()) {
-                nextLoc = {m, startB};
-            }
-        }
-        if (!nextLoc) {
-            break;
-        }
-        const core::Beat& beat =
-            staff.measure(nextLoc->first).voices[ref.voice].beats[nextLoc->second];
-        if (beat.isRest()) {
-            break;
-        }
-        const core::Note* cont = nullptr;
-        for (const core::Note& cand : beat.notes) {
-            if (!cand.effects.tiedFromPrevious || cand.pitch.midiNumber() != midi) {
-                continue;
-            }
-            if (str == 0 || !cand.position || cand.position->string == str) {
-                cont = &cand;
-                break;
-            }
-        }
-        if (cont == nullptr) {
-            break;
-        }
-        total += beat.duration.length();
-        curM = nextLoc->first;
-        curB = nextLoc->second + 1;
-    }
-    return total;
+    return core::TieChains(song, song.track(ref.track).staff(ref.staff), ref.voice)
+        .lengthFrom({.measure = ref.measure, .beat = ref.beat, .note = ref.note});
 }
 
 void sortAndUniqueRollNotes(std::vector<core::RollNoteRef>& notes) {
@@ -846,7 +804,7 @@ std::vector<int> resolveEffectiveVelocities(const core::Song& song, const audio:
     return out;
 }
 
-core::RollNoteRef findRollAttackRef(const core::Song& song, const core::RollNoteRef& ref) noexcept {
+core::RollNoteRef findRollAttackRef(const core::Song& song, const core::RollNoteRef& ref) {
     if (ref.track >= song.trackCount() || ref.voice >= core::Measure::kMaxVoices) {
         return ref;
     }
@@ -868,51 +826,13 @@ core::RollNoteRef findRollAttackRef(const core::Song& song, const core::RollNote
         headRef.note >= startVoice.beats[headRef.beat].notes.size()) {
         return ref;
     }
-    const core::Note& targetNote = startVoice.beats[headRef.beat].notes[headRef.note];
-    const int midi = targetNote.pitch.midiNumber();
-    const bool hasStr = targetNote.position.has_value();
-    const int str = hasStr ? targetNote.position->string : 0;
-
-    for (int guard = 0; guard < 1024; ++guard) {
-        const core::Note& cur = staff.measure(headRef.measure)
-                                    .voices[headRef.voice]
-                                    .beats[headRef.beat]
-                                    .notes[headRef.note];
-        if (!cur.effects.tiedFromPrevious) {
-            break;
-        }
-        std::size_t pm = headRef.measure;
-        std::size_t pb = 0;
-        if (headRef.beat > 0) {
-            pb = headRef.beat - 1;
-        } else if (pm > 0) {
-            const core::Voice& prevVoice = staff.measure(pm - 1).voices[headRef.voice];
-            if (prevVoice.isEmpty() ||
-                prevVoice.length() != song.measureHeader(pm - 1).timeSignature.measureLength()) {
-                break;
-            }
-            --pm;
-            pb = prevVoice.beats.size() - 1;
-        } else {
-            break;
-        }
-        const core::Beat& prevBeat = staff.measure(pm).voices[headRef.voice].beats[pb];
-        std::optional<std::size_t> matched;
-        for (std::size_t ni = 0; ni < prevBeat.notes.size(); ++ni) {
-            const core::Note& cand = prevBeat.notes[ni];
-            if (cand.pitch.midiNumber() == midi &&
-                (!hasStr || !cand.position || cand.position->string == str)) {
-                matched = ni;
-                break;
-            }
-        }
-        if (!matched) {
-            break;
-        }
-        headRef.measure = pm;
-        headRef.beat = pb;
-        headRef.note = *matched;
-    }
+    // The head of its tie chain as written (ADR-0394): the note struck.
+    const core::TiePlace head =
+        core::TieChains(song, staff, headRef.voice)
+            .head({.measure = headRef.measure, .beat = headRef.beat, .note = headRef.note});
+    headRef.measure = head.measure;
+    headRef.beat = head.beat;
+    headRef.note = head.note;
     return headRef;
 }
 
@@ -1279,16 +1199,76 @@ std::vector<std::size_t> ScoreDocument::visibleTrackIndices(const core::Song& so
     return shownTracks(song, track_, hiddenTracks_);
 }
 
-void ScoreDocument::pruneHiddenTracks() {
-    if (!states_.song()) {
-        hiddenTracks_.clear();
-        return;
-    }
+bool ScoreDocument::followMoves(const core::Changes& changes) {
+    const core::IndexMove& tracks = changes.tracks;
+    const core::IndexMove& measures = changes.measures;
     const std::size_t count = states_.song()->trackCount();
-    std::erase_if(hiddenTracks_, [count](std::size_t t) { return t >= count; });
+    const auto follow = [&tracks](int track, bool& landed) {
+        return track < 0
+                   ? track
+                   : static_cast<int>(tracks.followOrNext(static_cast<std::size_t>(track), landed));
+    };
+    const int shown = follow(track_, trackLanded_);
+    bool moved = shown != track_ || tracks.moves();
+    track_ = shown;
+    lastSingleTrack_ = follow(lastSingleTrack_, lastSingleLanded_);
+    // A hidden track removed is hidden no longer; the others follow, and stay
+    // inside the song after a move not known.
+    std::size_t kept = 0;
+    for (const std::size_t hidden : hiddenTracks_) {
+        const std::optional<std::size_t> now = tracks.follow(hidden);
+        if (now && *now < count) {
+            hiddenTracks_[kept++] = *now;
+        }
+    }
+    moved = moved || kept != hiddenTracks_.size();
+    hiddenTracks_.resize(kept);
     if (count > 0 && hiddenTracks_.size() >= count) {
         hiddenTracks_.clear();
+        moved = true;
     }
+    const int last = std::max(0, static_cast<int>(count) - 1);
+    if (track_ > last) {
+        track_ = last;
+        moved = true;
+    }
+    lastSingleTrack_ = std::clamp(lastSingleTrack_, 0, last);
+
+    const bool selected = !rollSelection_.empty() || rollAnchor_ || rollFocus_;
+    if (!selected || (!tracks.moves() && !measures.moves())) {
+        return moved;
+    }
+    if (tracks.kind == core::IndexMove::Kind::Unknown ||
+        measures.kind == core::IndexMove::Kind::Unknown) {
+        clearRollSelectionInternal();
+        selectionMoved();
+        return moved;
+    }
+    // A note in a track or measure removed leaves the selection.
+    const auto followNote = [&tracks, &measures](core::RollNoteRef& note) {
+        const std::optional<std::size_t> track = tracks.follow(note.track);
+        const std::optional<std::size_t> measure = measures.follow(note.measure);
+        if (!track || !measure) {
+            return false;
+        }
+        note.track = *track;
+        note.measure = *measure;
+        return true;
+    };
+    kept = 0;
+    for (core::RollNoteRef note : rollSelection_) {
+        if (followNote(note)) {
+            rollSelection_[kept++] = note;
+        }
+    }
+    rollSelection_.resize(kept);
+    for (std::optional<core::RollNoteRef>* note : {&rollAnchor_, &rollFocus_}) {
+        if (*note && !followNote(**note)) {
+            note->reset();
+        }
+    }
+    selectionMoved();
+    return moved;
 }
 
 void ScoreDocument::setView(View view) {
@@ -1737,6 +1717,7 @@ void ScoreDocument::apply(const ScoreLayout& layout, bool edit, bool preview) {
             preview_.reset();
             hiddenTracks_.clear();
             lastSingleTrack_ = std::max(0, layout.track);
+            trackLanded_ = lastSingleLanded_ = false;
             tracksOf_.reset();
             emit songReplaced();
             if (!layout.source.isEmpty() && layout.source != source_) {
@@ -2374,6 +2355,7 @@ void ScoreDocument::newSong(const QString& presetId) {
     startReading(nullptr); // nothing to read again, nor a reading of the song before
     track_ = 0;
     lastSingleTrack_ = 0;
+    trackLanded_ = lastSingleLanded_ = false;
     hiddenTracks_.clear();
     tracksOf_.reset();
     startSession(0);
@@ -3395,7 +3377,7 @@ void ScoreDocument::undo() {
     if (canUndo()) {
         document_->undo();
         const bool hadRoll = clearRollSelectionInternal();
-        session_.songChanged(document_->song());
+        session_.songChanged(document_->song(), document_->lastChanges());
         edited();
         if (hadRoll) {
             selectionMoved();
@@ -3408,7 +3390,7 @@ void ScoreDocument::redo() {
     if (canRedo()) {
         document_->redo();
         const bool hadRoll = clearRollSelectionInternal();
-        session_.songChanged(document_->song());
+        session_.songChanged(document_->song(), document_->lastChanges());
         edited();
         if (hadRoll) {
             selectionMoved();
@@ -3800,13 +3782,13 @@ bool ScoreDocument::execute(std::unique_ptr<core::Command> command) {
         return false;
     }
     readings_.discardHistory(document_->oldestRevision(), parent);
-    session_.songChanged(document_->song());
+    session_.songChanged(document_->song(), document_->lastChanges());
     edited();
     return true;
 }
 
-// After an edit, undo or redo: show the new song, keeping the shown track when
-// it is still there.
+// After an edit, undo or redo: show the new song, the indices held following
+// the tracks and measures it moved.
 void ScoreDocument::edited() {
     const core::Changes changes = document_->lastChanges();
     // Playback hears the edit once its sequence is built (resequence()); until
@@ -3814,15 +3796,7 @@ void ScoreDocument::edited() {
     // notation leaves the sequence or the pages following the song (ADR-0284).
     states_.edit(std::make_shared<const core::Song>(document_->song()), document_->revision(),
                  changes);
-    const auto tracks = static_cast<int>(states_.song()->trackCount());
-    const std::size_t hiddenBefore = hiddenTracks_.size();
-    pruneHiddenTracks();
-    bool trackChangedNow = hiddenBefore != hiddenTracks_.size();
-    if (track_ >= tracks) {
-        track_ = std::max(0, tracks - 1);
-        trackChangedNow = true;
-    }
-    if (trackChangedNow) {
+    if (followMoves(changes)) {
         tracksOf_.reset();
         emit trackChanged();
         emit trackVisibilityChanged();

@@ -39,9 +39,6 @@ struct Context {
 /// say). Files shipped with Ghostnote, such as fonts/, sit next to it.
 [[nodiscard]] std::filesystem::path executableDirectory();
 
-/// A path as UTF-8 text, whatever the system's code page.
-[[nodiscard]] std::string utf8(const std::filesystem::path& path);
-
 /// The SMuFL metadata of the music font shipped next to ghostnote-cli.
 [[nodiscard]] std::filesystem::path defaultFontMetadata();
 

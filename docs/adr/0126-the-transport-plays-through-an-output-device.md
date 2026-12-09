@@ -1,6 +1,6 @@
 # 0126. The transport plays through an output device it is given
 
-- Status: Accepted
+- Status: Accepted; the app tests link the app's QML module as a library since 0390
 - Date: 2026-11-26
 
 ## Context

@@ -438,6 +438,28 @@ TEST_CASE("Compact notation: per-note velocity values and offsets round-trip", "
     CHECK(ghostnote::cli::hasMark(measure.voices[0].beats[2], "vel"));
 }
 
+TEST_CASE("Compact notation: a trill to a lower note round-trips", "[cli][read]") {
+    Song song = songOf({"add-track electric-guitar", "append-measures 1"});
+    const StaffMeasure guitar{.track = 0, .staff = 0, .measure = 0};
+
+    Note below = song.track(0).staff(0).frettedNote(5, 2);
+    below.effects.trill = Trill{.semitones = -2, .speed = NoteValue::ThirtySecond};
+    Note lowest = song.track(0).staff(0).frettedNote(4, 2);
+    lowest.effects.trill = Trill{.semitones = -Trill::kMaxSemitones, .speed = NoteValue::Sixteenth};
+    Measure measure;
+    measure.voices[0].beats = {beatOf(Duration(NoteValue::Half), {below}),
+                               beatOf(Duration(NoteValue::Half), {lowest})};
+    song.track(0).staff(0).measure(0) = measure;
+
+    const std::string text = measureText(song, guitar);
+    CHECK(text == "2 5:2/tr=-2 4:2/tr=-12:16");
+    CHECK(parseMeasureText(song, guitar, text) == measure);
+    // No trill, or one past an octave either way, is no trill to write.
+    for (const std::string_view wrong : {"2 5:2/tr=0 r", "2 5:2/tr=13 r", "2 5:2/tr=-13 r"}) {
+        CHECK_THROWS_AS(parseMeasureText(song, guitar, wrong), StepSyntaxError);
+    }
+}
+
 TEST_CASE("Compact notation: per-note played timing offsets and lengths round-trip",
           "[cli][read]") {
     using ghostnote::core::NoteTiming;

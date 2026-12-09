@@ -15,7 +15,10 @@ writes songs.
 
 - Opens Guitar Pro 3, 4, 5, 6 (`.gpx`) and 7-8 (`.gp`) files, MusicXML
   (`.musicxml`, `.xml`, `.mxl`), MIDI and its own `.ghost` files, and says
-  what an import approximated or left out.
+  what an import approximated or left out. Every format's tempo changes are
+  read by one rule: a tempo outside 10 to 999 bpm is brought to the nearest
+  one and said, where Guitar Pro and MusicXML dropped it and MIDI said
+  nothing.
 - Reads text tablature (`.txt`), as most tabs on the web are written: the
   staves among the prose, their tuning and capo, bar lines and repeats,
   hammer-ons, pull-offs, bends, slides, vibrato, dead notes, harmonics, palm
@@ -31,7 +34,9 @@ writes songs.
   undo step; `ghostnote-cli import` takes them too.
 - Saves `.ghost` files and exports MusicXML, MIDI and PDF, saying what a format
   leaves out. A save never leaves half a file, even when two windows or two
-  command lines save the same file at once: they take turns.
+  command lines save the same file at once: they take turns. The MusicXML
+  export says when it leaves out effects, sends and played timing, as the
+  MIDI export does.
 - Reads and writes per-note velocities in MIDI (`ADR-0045`), MusicXML
   (`<note dynamics="...">`), and the CLI compact notation (`/vel=`, `ADR-0231`),
   and reads per-note `Velocity` from Guitar Pro 7-8 files (`ADR-0277`).
@@ -43,6 +48,9 @@ writes songs.
   so and leaves the app ready to try again, instead of waiting for ever.
 - A file that cannot be read says why in the same words whatever its format,
   and a name in any alphabet no longer breaks the message on Windows.
+- SFZ instruments, recordings, audio exports and music fonts named in any
+  alphabet load and save on Windows too, and a failure names them as they
+  are.
 
 ### Notation
 
@@ -140,6 +148,13 @@ writes songs.
   compressor or limiter takes off, for the master, the reverb and delay
   buses and any track, read while the song plays. Playing costs nothing more
   while no meter reads.
+- Multiband dynamics, so far from `ghostnote-cli` and in saved songs, for any
+  track, bus or the master: the sound split in two or three bands that add
+  up flat when nothing is compressed, each band with its threshold, ratio and
+  gain, one attack and release, and one depth that sets how much all of them
+  take off. The crossovers, the depth and even the number of bands change
+  during the song without a click, and the meters give what each band takes
+  off.
 - MIDI's reverb send (controller 91) is each track's reverb send, read and
   written, and a song read with sends gets a reverb on the reverb bus. Guitar
   Pro 3 to 5's channel reverb is read the same way. What the song cannot hold
@@ -195,7 +210,10 @@ writes songs.
   voices; every effect from the note effects palette or its key.
 - Tracks, measures, signatures, tempos, tunings, repeats and sections edited
   from the song panel, the measure popup or where they are drawn; selection,
-  copy, paste and transposition of measures; undo and redo.
+  copy, paste and transposition of measures; undo and redo. Adding or
+  removing a track or measures, and undoing it, keeps the same track shown,
+  the same tracks hidden, the caret in its measure and the piano roll's
+  selection on the same notes.
 - `ghostnote-cli edit` steps that change nothing leave no undo step, and
   `tempo <bpm> beat <d>` updates a tempo change starting the first measure.
 - Core piano roll note editing (`piano_roll.hpp`) and headless `ghostnote-cli edit`
@@ -223,6 +241,11 @@ writes songs.
   swing) and deterministic seeded humanization (`humanizeRollNotes()`, timing
   scatter on attacks and velocity scatter across tied chains) in
   `piano_roll.hpp` without disturbing written notation (`ADR-0372`).
+- A tie continues the same note by one rule everywhere (`ADR-0394`): moving a
+  note to another string, setting a dynamic, checking the song, fretting and the
+  MusicXML export now stop where playback strikes the note again (over a short
+  measure or a measure rest), and a tie after a measure repeat is no longer
+  reported as tied from nothing.
 
 ### The app
 
@@ -265,7 +288,8 @@ writes songs.
   other commands take, beside `tunings`.
   `ghostnote-cli read` prints measures in a compact notation, as steps that
   `edit` writes back, and `ghostnote-cli find` the notes, techniques,
-  sections and issues asked for, with where they are.
+  sections and issues asked for, with where they are. A trill to a lower
+  note reads back as it is printed (`tr=-2`).
   `ghostnote-cli edit --help` lists the steps by section, and
   `edit --changes` replies with what the steps changed instead of the song.
   `ghostnote-cli app-commands` says which steps do each of the app's

@@ -73,6 +73,7 @@ base speaks one vocabulary. American terms follow MusicXML.
 | puntillo | dot | `dots` | |
 | grupo irregular / tresillo | tuplet / triplet | `Tuplet` | |
 | ligadura de prolongación | tie | `tiedFromPrevious` | Same pitch, no new attack |
+| cadena de ligaduras | tie chain | `TieChains`, `continuesTie()` | A note struck (its head) and the notes tied on to it, each in the beat after the one before: the same key, on the same string when both have one, over a barline only after a voice that fills its measure; one rule for playback, checks and edits (ADR-0394) |
 | ligadura de expresión | slur | `BeatEffects::slur`, `Role::Slur` | A curve over notes played as one phrase: each beat but the last slurred to the next of its voice (ADR-0086) |
 | plica | stem | `Stem` | |
 | articulación | articulation | `staccato`, `staccatissimo`, `tenuto`, `Accent` | Staccato, staccatissimo (ADR-0094), tenuto (with staccato: portato, ADR-0088), accent, marcato |
@@ -154,6 +155,7 @@ base speaks one vocabulary. American terms follow MusicXML.
 | eco, retardo | delay, echo | `EffectKind::Delay` | An effect that repeats the sound after a time in ms or in note values, each repeat the feedback's share of the last, through a low and a high cut; stereo or ping-pong (ADR-0346) |
 | ping-pong | ping-pong | `DelayMode::PingPong` | A delay whose echoes go from one side to the other (ADR-0346) |
 | ataque (de un sonido), sostenido | attack, sustain (of a sound) | `EffectKind::TransientShaper` | What a transient shaper raises or lowers: the start of a sound, while its level is still rising faster than it has been, and its tail, while it falls faster than it has been (ADR-0349) |
+| dinámica multibanda | multiband dynamics | `EffectKind::Multiband` | An effect that splits the sound in two or three bands by Linkwitz-Riley crossovers that add up flat, compresses each on its own and sets each band's gain; one depth scales what every band takes off (ADR-0389) |
 | limitador | limiter | `EffectKind::Limiter` | An effect that holds the sound under a ceiling, looking ahead so that the gain is down before each peak; at the end of the master it takes the soft limiter's place (ADR-0348) |
 | pico real | true peak | `TruePeakMeter`, `RenderedAudio::truePeak` | The peak of the sound between its samples, as a converter rebuilds it, found four times oversampled (ITU-R BS.1770-4); in dBTP (ADR-0348) |
 | sobremuestreo | oversampling | `detail::Oversampler` | Running a shaper at 2x, 4x or 8x the rate, so that the harmonics it makes above the Nyquist frequency are filtered off instead of folding back as aliasing (ADR-0344) |

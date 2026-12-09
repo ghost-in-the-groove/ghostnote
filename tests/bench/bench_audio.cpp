@@ -1016,17 +1016,24 @@ benchCompressor(std::initializer_list<std::pair<std::size_t, double>> values) {
     return effect;
 }
 
-// 1 s of `chain` over stereo noise at about -10 dBFS in 512-frame blocks, so
-// that it compresses all the time.
+// One block of `chain` over noise at about -10 dBFS, stereo or mono.
+float noisyBlock(ghostnote::audio::EffectChain& chain, std::vector<float>& left,
+                 std::vector<float>& right, std::uint32_t& state, bool stereo = true) {
+    for (std::size_t i = 0; i < left.size(); ++i) {
+        state = (state * 1664525U) + 1013904223U;
+        left[i] = static_cast<float>(static_cast<double>(state >> 8) / 8388608.0 - 1.0) * 0.5f;
+        right[i] = left[i] * -0.8f;
+    }
+    chain.process(left, stereo ? std::span<float>(right) : std::span<float>());
+    return left[0];
+}
+
+// 1 s of `chain` over that noise in 512-frame blocks, so that it compresses
+// all the time.
 float noisySecond(ghostnote::audio::EffectChain& chain, std::vector<float>& left,
-                  std::vector<float>& right, std::uint32_t& state) {
+                  std::vector<float>& right, std::uint32_t& state, bool stereo = true) {
     for (int b = 0; b < 94; ++b) {
-        for (std::size_t i = 0; i < left.size(); ++i) {
-            state = (state * 1664525U) + 1013904223U;
-            left[i] = static_cast<float>(static_cast<double>(state >> 8) / 8388608.0 - 1.0) * 0.5f;
-            right[i] = left[i] * -0.8f;
-        }
-        chain.process(left, right);
+        static_cast<void>(noisyBlock(chain, left, right, state, stereo));
     }
     return left[0];
 }
@@ -1113,6 +1120,103 @@ TEST_CASE("compressor benchmarks", "[benchmark][audio][player][effects][compress
     BENCHMARK("render 10 s of the large song, a compressor on each track, bus and the master, on "
               "every core") {
         return tenSeconds(song);
+    };
+}
+
+namespace {
+
+// Multiband dynamics (ADR-0389) whose every band compresses: three bands, or
+// two, with any of `values` changed.
+ghostnote::core::Effect
+benchMultiband(std::initializer_list<std::pair<std::size_t, double>> values) {
+    using P = ghostnote::core::MultibandParameter;
+    ghostnote::core::Effect effect =
+        ghostnote::core::Effect::of(ghostnote::core::EffectKind::Multiband);
+    effect.values[P::kDepth] = 100.0;
+    for (std::size_t band = 0; band < P::kMostBands; ++band) {
+        effect.values[P::threshold(band)] = -36.0;
+    }
+    for (const auto& [index, value] : values) {
+        effect.values[index] = value;
+    }
+    return effect;
+}
+
+} // namespace
+
+TEST_CASE("multiband benchmarks", "[benchmark][audio][player][effects][multiband]") {
+    using P = ghostnote::core::MultibandParameter;
+    std::vector<float> left(512);
+    std::vector<float> right(512);
+    std::uint32_t state = 1;
+    const auto chainOf = [](const ghostnote::core::Effect& effect) {
+        return ghostnote::audio::EffectChain(std::vector{effect}, 48000.0);
+    };
+    ghostnote::audio::EffectChain three = chainOf(benchMultiband({}));
+    BENCHMARK("1 s of three-band dynamics over stereo noise, every band compressing (512-frame "
+              "blocks)") {
+        return noisySecond(three, left, right, state);
+    };
+    ghostnote::audio::EffectChain two = chainOf(benchMultiband({{P::kBands, 0.0}}));
+    BENCHMARK("1 s of two-band dynamics over stereo noise") {
+        return noisySecond(two, left, right, state);
+    };
+    ghostnote::audio::EffectChain mono = chainOf(benchMultiband({}));
+    BENCHMARK("1 s of three-band dynamics over mono noise") {
+        return noisySecond(mono, left, right, state, false);
+    };
+    // The crossovers glide all the time: their coefficients worked out
+    // every frame.
+    ghostnote::core::Effect moving = benchMultiband({});
+    ghostnote::audio::EffectChain gliding = chainOf(moving);
+    double low = 100.0;
+    BENCHMARK("1 s of three-band dynamics over stereo noise, both crossovers always gliding") {
+        for (int b = 0; b < 94; ++b) {
+            low = low > 900.0 ? 100.0 : low + 3.0;
+            moving.values[P::kLowCrossover] = low;
+            moving.values[P::kHighCrossover] = 10.0 * low;
+            static_cast<void>(gliding.update(std::vector{moving}));
+            static_cast<void>(noisyBlock(gliding, left, right, state));
+        }
+        return left[0];
+    };
+    const std::vector<ghostnote::core::Effect> one{benchMultiband({})};
+    ghostnote::audio::EffectChain asleep(one, 48000.0);
+    BENCHMARK("1 s of three-band dynamics over silence once its tail has run (asleep)") {
+        for (int b = 0; b < 94; ++b) {
+            std::ranges::fill(left, 0.0f);
+            std::ranges::fill(right, 0.0f);
+            asleep.process(left, right);
+        }
+        return left[0];
+    };
+    BENCHMARK("make three-band dynamics at 48 kHz") {
+        return ghostnote::audio::EffectChain(one, 48000.0).awake();
+    };
+
+    // The large song with three-band dynamics on each of its 20 tracks and
+    // the master: against "1 s of the large song playing, all 20 tracks
+    // heard".
+    ghostnote::core::Song song = ghostnote::bench::largeSong();
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        song.setEffects(ghostnote::core::ChainPlace::ofTrack(t), {benchMultiband({})});
+    }
+    song.setEffects(ghostnote::core::ChainPlace::ofBus(ghostnote::core::Bus::Master),
+                    {benchMultiband({})});
+    const ghostnote::audio::Sequence sequence(song);
+    const auto heard = playingPlayer(song, sequence, ghostnote::audio::builtinBank(), false);
+    BENCHMARK("1 s of the large song playing, three-band dynamics on each of its 20 tracks and the "
+              "master") {
+        return playSecond(*heard, left, right);
+    };
+    BENCHMARK("render 10 s of the large song, three-band dynamics on each track and the master, on "
+              "every core") {
+        ghostnote::audio::OfflineRenderer renderer(song, sequence, {.sampleRate = 48000.0});
+        std::vector<float> block(2 * 48000);
+        for (int s = 0; s < 10; ++s) {
+            static_cast<void>(renderer.render(block));
+        }
+        return block[0];
     };
 }
 
@@ -1855,7 +1959,6 @@ TEST_CASE("recording stream and analysis benchmarks", "[benchmark][audio][record
                                     .kind = ghostnote::core::InstrumentKind::Fretted},
         {ghostnote::core::Staff{}}));
     song.appendMeasures(48);
-    const Sequence sequence(song);
     std::vector<RecordingSyncPoint> anchors;
     anchors.reserve(12);
     for (std::size_t i = 0; i < 12; ++i) {
@@ -1865,7 +1968,7 @@ TEST_CASE("recording stream and analysis benchmarks", "[benchmark][audio][record
             .recordingSeconds = static_cast<double>(measure) * 2.01,
         });
     }
-    const RecordingSyncMap syncMap(song, sequence, anchors, 440.0);
+    const RecordingSyncMap syncMap(song, anchors, 440.0);
 
     BENCHMARK("RecordingSyncMap::at() for 10k sequential queries (12 anchors)") {
         double sum = 0.0;

@@ -89,7 +89,8 @@ Four targets with different rules:
   works them out with `MeterAnalysis`: momentary, short-term and integrated
   loudness from `LoudnessMeter`, peaks and true peaks from `TruePeakMeter`,
   the sides' correlation over 400 ms, the gain reduction of each effect of
-  the point's chain, and on request a spectrum in 31 third octaves;
+  the point's chain and of each band of a multiband one (ADR-0389), and on
+  request a spectrum in 31 third octaves;
 - sound banks (ADR-0043): a `SoundBank` gives each track a `TrackSound`, the
   real-time-safe interface the renderer and the player strike notes on.
   `builtinBank()` wraps the built-in `Synth`; `RenderOptions::bank` and
@@ -247,7 +248,13 @@ Four targets with different rules:
   sets the gain of the attack (it is above) or the sustain (below), the same at any level, with no
   lookahead and so no latency; its sides linked or not, a mix, an output gain and a soft limit;
   it runs all the time when any of its values moves during the song, and its tail is four times
-  its slow follower's. A chain sleeps and wakes on the frame, inside a
+  its slow follower's. Multiband dynamics (ADR-0389, `src/multiband.cpp`): each side split in
+  three by two of the utility's Linkwitz-Riley crossovers (`CrossoverState`), the lows through
+  the high one's allpass so the bands add up flat, each band compressed by the compressor's
+  curve and detector (`src/dynamics.hpp`, shared with `src/compressor.cpp`) on the louder
+  side's peak, one depth scaling what every band takes off, a gain a band; two bands join the
+  high band to the middle one, so the number of bands changes without a click. Each band's
+  reduction reaches the meters (`EffectChain::bands()`, `bandReduction()`). A chain sleeps and wakes on the frame, inside a
   block as across blocks, so its output does not depend on how the frames
   are split, and an effect that `followsTempo()` is handed the seconds per
   whole note of the song's tempo map (`Sequence::tempi()`, `perWholeAt()`)
@@ -317,12 +324,14 @@ Four targets with different rules:
   `detectRecordingAttacks()`, a streaming onset detector;
 - recording sync map (`recording_sync.hpp`, ADR-0381): `RecordingSettings`,
   `RecordingSyncPoint`, `RecordingPosition`, and `RecordingSyncMap` solve a
-  piecewise-linear mapping between written-measure anchors and a played
-  `Sequence` (handling repeats, jumps, gradual tempo changes, fermatas, and
-  practice speeds), compute `stretchRate` (`[0.125, 4.0]`) and fine tuning
-  `pitchSemitones` (`[415, 466]` Hz relative to 440 Hz) via lock-free
-  zero-allocation `O(log N)` binary search (`at()`) and inverse play-order
-  lookup (`sequenceSecondsFor()`). `findRecordingFile()` relocates moved or
+  piecewise-linear mapping between written-measure anchors and the song's
+  played measures at its written tempo (`core::TempoMap`, repeats, jumps,
+  gradual tempo changes and fermatas; ADR-0392), asked at written-tempo
+  seconds with the practice speed beside, compute `stretchRate`
+  (`[0.125, 4.0]`) and fine tuning `pitchSemitones` (`[415, 466]` Hz relative
+  to 440 Hz) via lock-free zero-allocation `O(log N)` binary search (`at()`),
+  a played measure read whole (`measure()`) and inverse play-order lookup
+  (`secondsFor()`). `findRecordingFile()` relocates moved or
   renamed recordings by SHA-256 content match without throwing, and
   `suggestSyncPointNear()` proposes non-binding attack snap candidates;
 - pitch-preserving recording time-stretching (`recording_stretch.hpp`, ADR-0382):
@@ -336,7 +345,13 @@ Four targets with different rules:
   `RecordingStretchDriver` across sample rates, Speed Trainer tempos, fine
   tuning, pre-downbeat count-in silence, EOF tails, discontinuous seeks or A-B
   loop wraps (via lock-free `pendingSeekFrame()` / `servicePendingSeek()`), and
-  click-free 5 ms gain/mute smoothing.
+  click-free 5 ms gain/mute smoothing;
+- the slot handover (`slot_handover.hpp`, ADR-0403): `detail::SlotHandover`,
+  three preallocated payloads that one writer fills and publishes and the
+  audio thread pins and confirms, holding nothing when it cannot confirm one.
+  `RecordingStream` hands its ring slots to the audio thread through it and
+  `RecordingPlayback` its sync maps; every new handover of a preallocated
+  payload to the audio thread goes through it.
 
 `ghostnote_audio_juce` opens the
 system audio device through JUCE (ADR-0002) and exposes a plain C++ API
@@ -379,7 +394,7 @@ Code that runs inside the audio callback (`ToneGenerator`, `fadeGain`,
 `Synth` and every `TrackSound` after construction, `Player::render()`,
 `RecordingStream::readStereo()`, `RecordingStream::framePosition()`,
 `RecordingStream::endOfStream()`, `RecordingStream::ready()`,
-`RecordingSyncMap::at()`, `RecordingSyncMap::sequenceSecondsFor()`,
+`RecordingSyncMap::at()`, `RecordingSyncMap::secondsFor()`, `RecordingSyncMap::measure()`,
 `RecordingStretcher::process()`, `RecordingStretcher::seek()`,
 `RecordingStretcher::reset()`, `RecordingStretcher::setSemitones()`,
 `RecordingStretchDriver::nextInputFrames()`,

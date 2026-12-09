@@ -150,8 +150,6 @@ void AudioController::clearActiveRecording() {
     recordingLane_.drop();
     activeRecordingPath_.clear();
     activeRecordingStream_.reset();
-    syncBaseSong_.reset();
-    syncBaseSequence_.reset();
     recordingErrorReported_ = false;
     if (player_) {
         player_->clearRecording();
@@ -271,7 +269,7 @@ void AudioController::recordingSettingsChanged() {
     player_->setRecordingReferenceA4Hz(settings.referenceA4Hz);
 }
 
-ghostnote::audio::RecordingSyncMap AudioController::buildRecordingSyncMap() {
+ghostnote::audio::RecordingSyncMap AudioController::buildRecordingSyncMap() const {
     if (!recordingController_ || !document_) {
         return {};
     }
@@ -280,23 +278,8 @@ ghostnote::audio::RecordingSyncMap AudioController::buildRecordingSyncMap() {
     if (!song) {
         return {};
     }
-    std::shared_ptr<const ghostnote::audio::Sequence> baseSequence;
-    if (const auto seq = document_->sequence();
-        seq && document_->sequenceSong() == song && seq->speed() == 1.0) {
-        baseSequence = seq;
-        syncBaseSong_.reset();
-        syncBaseSequence_.reset();
-    } else {
-        if (syncBaseSong_ != song || !syncBaseSequence_) {
-            syncBaseSong_ = song;
-            syncBaseSequence_ = std::make_shared<const ghostnote::audio::Sequence>(
-                *song, ghostnote::audio::SequenceOptions{.metronome = false});
-        }
-        baseSequence = syncBaseSequence_;
-    }
     const auto& settings = recordingController_->settings();
-    return ghostnote::audio::RecordingSyncMap(*song, *baseSequence, settings.syncPoints,
-                                              settings.referenceA4Hz);
+    return ghostnote::audio::RecordingSyncMap(*song, settings.syncPoints, settings.referenceA4Hz);
 }
 
 void AudioController::attachRecordingToPlayer(ghostnote::audio::Player* target) {
@@ -503,8 +486,6 @@ void AudioController::loadSong() {
     clearLoop();
     loaded_.reset();
     playWhenLoaded_ = false;
-    syncBaseSong_.reset();
-    syncBaseSequence_.reset();
     const double speed = positionSpeed();
     placed_ = document_ ? document_->sequence() : nullptr;
     if (player_) {

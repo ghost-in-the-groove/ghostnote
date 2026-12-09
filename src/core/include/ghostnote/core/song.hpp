@@ -427,6 +427,41 @@ struct NamedLoop {
     friend bool operator==(const NamedLoop&, const NamedLoop&) = default;
 };
 
+inline constexpr double kMinRecordingVolume = 0.0;
+inline constexpr double kMaxRecordingVolume = 2.0;
+inline constexpr double kMinRecordingReferenceA4Hz = 415.0;
+inline constexpr double kMaxRecordingReferenceA4Hz = 466.0;
+inline constexpr double kDefaultRecordingReferenceA4Hz = 440.0;
+
+/// Anchors written measure boundary `measure` (`0 <= measure <= song.measureCount()`)
+/// to a timestamp in seconds inside an external audio recording.
+struct RecordingSyncAnchor {
+    std::size_t measure = 0;
+    double recordingSeconds = 0.0;
+
+    friend bool operator==(const RecordingSyncAnchor&, const RecordingSyncAnchor&) = default;
+};
+
+/// External audio recording attached to a song: path, optional SHA-256 content
+/// hash for relocation, playback mix/tuning settings, and measure-to-recording
+/// sync anchors.
+struct RecordingAttachment {
+    std::string path{};
+    std::array<std::uint8_t, 32> sha256{};
+    double volume = 0.8;
+    bool muted = false;
+    double referenceA4Hz = kDefaultRecordingReferenceA4Hz;
+    std::vector<RecordingSyncAnchor> syncPoints{};
+
+    friend bool operator==(const RecordingAttachment&, const RecordingAttachment&) = default;
+};
+
+/// Checks `recording` against a song of `measureCount` measures. Throws
+/// std::invalid_argument when the path is empty, volume or referenceA4Hz is
+/// outside range or non-finite, or syncPoints are past `measureCount`,
+/// negative/non-finite, or not strictly increasing in measure and seconds.
+void checkRecordingAttachment(const RecordingAttachment& recording, std::size_t measureCount);
+
 struct SongInfo {
     std::string title{};
     std::string subtitle{};
@@ -526,6 +561,8 @@ private:
     std::vector<std::vector<EffectChange>> effectChanges_;
     // The named loops as they were (ADR-0197).
     std::vector<NamedLoop> loops_;
+    // The attached external recording as it was.
+    std::optional<RecordingAttachment> recording_;
     // The measures after the gap that a tuning change moved onto (ADR-0201).
     std::vector<Carried> carried_;
 };
@@ -643,6 +680,17 @@ public:
     /// Throws std::invalid_argument as checkLayoutSettings() does.
     void setLayoutSettings(const LayoutSettings& settings);
 
+    // ---- Attached recording ------------------------------------------------
+
+    /// The external audio recording attached to the song, if any.
+    [[nodiscard]] const std::optional<RecordingAttachment>& recording() const noexcept {
+        return recording_;
+    }
+    /// Replaces or clears the song's attached recording. Throws
+    /// std::invalid_argument as checkRecordingAttachment() does; the song keeps
+    /// its recording then.
+    void setRecording(std::optional<RecordingAttachment> recording);
+
     // ---- Timeline ----------------------------------------------------------
     // Positions are (measure, offset in whole notes); measure == measureCount()
     // with offset 0 is the end of the song. Positions and times count measures
@@ -699,10 +747,12 @@ public:
 private:
     friend class SetMixChanges;
     friend class SetEffects;
+    friend class SetRecording;
 
     // Share validation with the setter; the edit gets the old list by swap.
     void swapMixChanges(std::size_t index, std::vector<MixChange>& changes);
     void swapEffects(ChainPlace place, std::vector<Effect>& effects);
+    void swapRecording(std::optional<RecordingAttachment>& recording);
     [[nodiscard]] std::vector<Effect>& chainAt(ChainPlace place);
 
     void removeMeasuresImpl(std::size_t at, std::size_t count, RemovedMeasures* taken);
@@ -717,6 +767,7 @@ private:
     MeasureLayouts layouts_; // used when staves of several tracks are shown
     LayoutSettings settings_;
     std::vector<NamedLoop> loops_;
+    std::optional<RecordingAttachment> recording_;
     // The reverb, delay and master chains, by Bus (ADR-0340).
     std::array<std::vector<Effect>, 3> busEffects_;
 };

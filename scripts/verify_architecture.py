@@ -42,6 +42,12 @@ PUBLIC_HEADER_EXTRA = {
 }
 
 
+# A path turned into narrow text: on Windows it goes through the ANSI code page
+# and throws or garbles a name outside it. ghostnote::files::utf8() says it in
+# UTF-8 on every system (ADR-0391).
+NARROW_PATH = re.compile(r"\.(generic_)?string\(\)")
+
+
 def module_of(include: str) -> str | None:
     match = re.match(r"^ghostnote/([a-z_]+)/", include)
     return match.group(1) if match else None
@@ -65,6 +71,9 @@ def main() -> int:
         extra = next((v for k, v in PUBLIC_HEADER_EXTRA.items() if rel.startswith(k)), [])
         checked += 1
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if NARROW_PATH.search(line.split("//", 1)[0]):
+                violations.append(f"src/{rel}:{number}: a path as narrow text "
+                                  "(.string(), .generic_string()); use ghostnote::files::utf8()")
             match = INCLUDE.match(line)
             if not match:
                 continue

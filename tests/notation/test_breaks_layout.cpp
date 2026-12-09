@@ -9,6 +9,7 @@
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
+#include "../common/portable_random.hpp"
 #include "shared_pages.hpp"
 #include <catch2/catch_test_macros.hpp>
 
@@ -274,9 +275,9 @@ TEST_CASE("Between stored breaks the systems depend only on the measures between
     Song edited = base;
     for (int step = 0; step < 20; ++step) {
         CAPTURE(step);
-        const std::size_t m = 12 + std::uniform_int_distribution<std::size_t>(0, 17)(random);
+        const std::size_t m = 12 + ghostnote::test::pick(random, 18);
         auto& beats = edited.track(0).staff(0).measure(m).voices[0].beats;
-        switch (std::uniform_int_distribution<int>(0, 2)(random)) {
+        switch (ghostnote::test::pick(random, 3)) {
         case 0: // eighths: a wider measure
             beats.clear();
             for (int i = 0; i < 8; ++i) {

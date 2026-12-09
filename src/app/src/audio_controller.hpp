@@ -367,7 +367,7 @@ private:
     void recordingSettingsChanged();
     void clearActiveRecording();
     void attachRecordingToPlayer(ghostnote::audio::Player* target);
-    [[nodiscard]] ghostnote::audio::RecordingSyncMap buildRecordingSyncMap();
+    [[nodiscard]] ghostnote::audio::RecordingSyncMap buildRecordingSyncMap() const;
     void applyRecordingExportChoice(ghostnote::app::AudioExportChoice& choice) const;
 
     QPointer<ghostnote::app::ScoreDocument> document_;
@@ -428,8 +428,6 @@ private:
     QString errorMessage_;
     std::shared_ptr<ghostnote::audio::RecordingStream> activeRecordingStream_;
     QString activeRecordingPath_;
-    std::shared_ptr<const ghostnote::core::Song> syncBaseSong_;
-    std::shared_ptr<const ghostnote::audio::Sequence> syncBaseSequence_;
     std::shared_ptr<std::atomic<std::uint64_t>> recordingGenerationToken_;
     std::uint64_t recordingGeneration_ = 0;
     bool recordingErrorReported_ = false;

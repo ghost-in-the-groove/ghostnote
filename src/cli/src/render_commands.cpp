@@ -4,6 +4,7 @@
 // printed as display lists or written as SVG.
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/validation.hpp>
+#include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/compression.hpp>
 #include <ghostnote/notation/caret.hpp>
 #include <ghostnote/notation/cursor.hpp>
@@ -533,9 +534,9 @@ std::string fontUrl(const std::filesystem::path& font, const std::filesystem::pa
     const std::filesystem::path relative =
         error ? std::filesystem::path{} : std::filesystem::relative(font, base, error);
     if (error || relative.empty()) {
-        return "file:///" + utf8(std::filesystem::absolute(font, error).generic_u8string());
+        return "file:///" + files::genericUtf8(std::filesystem::absolute(font, error));
     }
-    return utf8(relative.generic_u8string());
+    return files::genericUtf8(relative);
 }
 
 // "score.svg" for page 2 of several: "score-2.svg".
@@ -545,8 +546,10 @@ std::filesystem::path pagePath(const std::filesystem::path& svg, std::size_t pag
         return svg;
     }
     std::filesystem::path path = svg;
-    path.replace_filename(utf8(svg.stem().generic_u8string()) + "-" + std::to_string(page + 1) +
-                          utf8(svg.extension().generic_u8string()));
+    std::filesystem::path name = svg.stem();
+    name += files::pathFromUtf8("-" + std::to_string(page + 1));
+    name += svg.extension();
+    path.replace_filename(name);
     return path;
 }
 
@@ -711,9 +714,9 @@ int runRender(bool json, RenderOptions options) {
             std::ofstream file(out, std::ios::binary);
             file << notation::toSvg(pages[p], svg);
             if (!file) {
-                return fail(std::format("cannot write {}", utf8(out.generic_u8string())));
+                return fail(std::format("cannot write {}", files::genericUtf8(out)));
             }
-            written.push_back(utf8(out.generic_u8string()));
+            written.push_back(files::genericUtf8(out));
         }
     }
     std::size_t pdfBytes = 0;
@@ -734,7 +737,7 @@ int runRender(bool json, RenderOptions options) {
         std::ofstream file(out, std::ios::binary);
         file << document;
         if (!file) {
-            return fail(std::format("cannot write {}", utf8(out.generic_u8string())));
+            return fail(std::format("cannot write {}", files::genericUtf8(out)));
         }
         pdfBytes = document.size();
     }

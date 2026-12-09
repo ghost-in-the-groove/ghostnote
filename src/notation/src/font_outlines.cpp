@@ -3,6 +3,7 @@
 // directory, the cmap table (formats 4 and 12) and the CFF table with a Type 2
 // charstring interpreter, as the OpenType and Adobe CFF specifications
 // (Technical Notes 5176 and 5177) describe them.
+#include <ghostnote/files/file_name.hpp>
 #include <ghostnote/notation/font_outlines.hpp>
 
 #include <cmath>
@@ -562,7 +563,7 @@ private:
 std::expected<FontOutlines, std::string> FontOutlines::fromFile(const std::filesystem::path& path) {
     std::ifstream file(path, std::ios::binary);
     if (!file) {
-        return std::unexpected(std::format("cannot open {}", path.generic_string()));
+        return std::unexpected(std::format("cannot open {}", files::genericUtf8(path)));
     }
     file.seekg(0, std::ios::end);
     const std::streamoff size = file.tellg();
@@ -570,11 +571,11 @@ std::expected<FontOutlines, std::string> FontOutlines::fromFile(const std::files
     std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size > 0 ? size : 0));
     if (!bytes.empty() &&
         !file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size))) {
-        return std::unexpected(std::format("cannot read {}", path.generic_string()));
+        return std::unexpected(std::format("cannot read {}", files::genericUtf8(path)));
     }
     auto outlines = fromBytes(bytes);
     if (!outlines) {
-        return std::unexpected(std::format("{}: {}", path.generic_string(), outlines.error()));
+        return std::unexpected(std::format("{}: {}", files::genericUtf8(path), outlines.error()));
     }
     return outlines;
 }

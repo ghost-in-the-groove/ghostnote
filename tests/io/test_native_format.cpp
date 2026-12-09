@@ -4,8 +4,10 @@
 #include <ghostnote/io/native_format.hpp>
 
 #include "../temporary_path.hpp"
+#include "rich_song.hpp"
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <format>
@@ -22,191 +24,11 @@ using ghostnote::io::loadNative;
 using ghostnote::io::saveNative;
 using ghostnote::io::songFromJson;
 using ghostnote::io::songToJson;
+using ghostnote::testing::beat;
+using ghostnote::testing::preset;
+using ghostnote::testing::richSong;
 
 namespace {
-
-core::Beat beat(const char* duration, std::vector<core::Note> notes = {}) {
-    return core::Beat{.duration = *core::Duration::parse(duration), .notes = std::move(notes)};
-}
-
-core::Track preset(const char* id) {
-    return core::Track::fromPreset(*core::findInstrumentPreset(id));
-}
-
-// A song that uses every part of the model with non-default values.
-core::Song richSong() {
-    using namespace core;
-    Song song;
-    song.info() = SongInfo{.title = "Étude \"No. 1\"",
-                           .subtitle = "for guitar",
-                           .artist = "Ghost",
-                           .album = "Tests",
-                           .words = "",
-                           .music = "Ghost",
-                           .copyright = "CC0",
-                           .transcriber = "Ghostnote",
-                           .notes = "line one\nline two"};
-    song.setStartTempo(Tempo(72.5, Duration(NoteValue::Quarter, 1)));
-
-    Track guitar("Lead",
-                 Instrument{.name = "Electric Guitar (clean)",
-                            .kind = InstrumentKind::Fretted,
-                            .midiProgram = 27,
-                            .writtenOffset = 12},
-                 {Staff(Clef::Treble8vb, Tuning::preset("guitar-drop-d"), 2)});
-    song.addTrack(std::move(guitar));
-    song.addTrack(preset("five-string-bass"));
-    song.addTrack(preset("piano"));
-    song.addTrack(preset("drum-kit"));
-    song.appendMeasures(5);
-    song.track(0).setMix(TrackMix{.volume = 0.65, .pan = -0.5, .mute = false, .solo = true});
-    song.track(3).setMix(TrackMix{.volume = 1.0, .pan = 0.0, .mute = true, .solo = false});
-    song.setMixChanges(0, {{.measure = 1,
-                            .offset = Fraction(3, 8),
-                            .parameter = core::MixParameter::Volume,
-                            .value = 0.25,
-                            .gradual = true},
-                           {.measure = 3, .parameter = core::MixParameter::Pan, .value = -0.75}});
-
-    song.measureHeader(1).timeSignature = TimeSignature(6, 8);
-    song.measureHeader(1).keySignature = KeySignature(-3, KeyMode::Minor);
-    song.measureHeader(1).tempoChanges = {
-        TempoChange{.offset = Fraction(0), .tempo = Tempo(60, Duration(NoteValue::Quarter, 1))},
-        TempoChange{.offset = Fraction(3, 8), .tempo = Tempo(90), .gradual = true}};
-    song.measureHeader(2).keySignature = KeySignature(4, KeyMode::Major);
-    // |: 1 |1.2. 2 :|3. 3 |, played three times
-    song.measureHeader(1).repeatStart = true;
-    song.measureHeader(2).repeatTimes = 3;
-    song.measureHeader(2).alternateEndings = 0b011;
-    song.measureHeader(3).alternateEndings = 0b100;
-    // Every sign on measure 0, what closes measure 1 on measure 1 (ADR-0049).
-    song.measureHeader(0).segno = true;
-    song.measureHeader(0).segnoSegno = true;
-    song.measureHeader(0).coda = true;
-    song.measureHeader(0).doubleCoda = true;
-    song.measureHeader(1).fine = true;
-    song.measureHeader(1).toCoda = true;
-    song.measureHeader(1).toDoubleCoda = true;
-    song.measureHeader(1).jump = JumpTo::SegnoSegno;
-    song.measureHeader(1).jumpThen = JumpThen::DoubleCoda;
-    song.measureHeader(2).section = "Chorus";
-    song.measureHeader(4).doubleBar = true;
-    song.measureHeader(0).tripletFeel = ghostnote::core::TripletFeel::DottedSixteenth;
-
-    // Guitar, measure 0: every note effect, a chord, a tuplet and a second voice.
-    Staff& lead = song.track(0).staff(0);
-    Note bent = lead.frettedNote(3, 7);
-    bent.effects.bend = BendCurve::bendRelease(200);
-    bent.effects.vibrato = Vibrato::Wide;
-    bent.effects.accent = Accent::Marcato;
-    bent.effects.dynamic = Dynamic::FF;
-    Note harmonic = lead.frettedNote(2, 12);
-    harmonic.effects.harmonic = Harmonic{.kind = HarmonicKind::Natural, .fretTenths = 120};
-    harmonic.effects.letRing = true;
-    Note slid = lead.frettedNote(1, 5, SpellingPreference::Flats);
-    slid.effects.slideIn = SlideIn::FromBelow;
-    slid.effects.slideOut = SlideOut::Legato;
-    slid.effects.staccato = true;
-    slid.effects.tenuto = true; // portato (ADR-0088)
-    slid.effects.ghost = true;
-    slid.effects.velocity = NoteVelocity{.mode = VelocityMode::Offset, .value = 15};
-    Note muted = lead.frettedNote(6, 0);
-    muted.effects.palmMute = true;
-    muted.effects.staccatissimo = true; // ADR-0094
-    muted.effects.deadNote = true;
-    muted.effects.velocity = NoteVelocity{.mode = VelocityMode::Value, .value = 110};
-    Note hammer = lead.frettedNote(6, 2);
-    hammer.effects.legatoFromPrevious = true;
-    hammer.effects.trill = Trill{.semitones = 2, .speed = NoteValue::Sixteenth}; // ADR-0090
-    muted.effects.ornament = ghostnote::core::Ornament::InvertedTurn;            // ADR-0091
-    hammer.effects.fingering = ghostnote::core::Finger::Index;                   // ADR-0093
-    hammer.effects.pluck = ghostnote::core::Finger::Ring;
-    Note tied = lead.frettedNote(6, 2);
-    tied.effects.tiedFromPrevious = true;
-    Note semi = lead.frettedNote(4, 3);
-    semi.effects.harmonic = Harmonic{.kind = HarmonicKind::Semi, .fretTenths = 32};
-
-    Beat strummed = beat("8", {bent, harmonic, slid});
-    strummed.effects.strum = Strum::Down;
-    strummed.effects.pickStroke = PickStroke::Up;
-    strummed.effects.whammyBar = BendCurve({{0, 0}, {100, -1200}});
-    strummed.effects.tremoloPicking = NoteValue::ThirtySecond;
-    strummed.effects.hairpin = Hairpin::Crescendo;
-    auto& first = lead.measure(0).voices[0].beats;
-    first = {strummed,   beat("8*3:2", {muted}), beat("8*3:2", {hammer}), beat("8*3:2", {tied}),
-             beat("4."), beat("16..", {semi})};
-    lead.measure(0).voices[2].beats = {beat("2"), beat("2")}; // voice 1 empty, voice 2 not
-    // Grace notes (ADR-0079): a slide into the semi-harmonic beat's string,
-    // then an on-beat dead note.
-    Note graceSlide = lead.frettedNote(4, 1);
-    graceSlide.effects.slideOut = SlideOut::Legato;
-    Note graceDead = lead.frettedNote(4, 2);
-    graceDead.effects.deadNote = true;
-    first.back().graces = {
-        Grace{.duration = Duration(NoteValue::Sixteenth), .notes = {graceSlide}},
-        Grace{.duration = *Duration::parse("16*3:2"), .notes = {graceDead}, .onBeat = true}};
-    // Chord symbols (ADR-0080): with a diagram, and a name alone on a rest.
-    const ChordDiagram e7{.firstFret = 1, .frets = {0, 3, 1, 0, 2, 0}};
-    first.front().chord = SharedOptional(ChordSymbol{.name = "E7", .diagram = e7});
-    lead.measure(0).voices[2].beats[1].chord =
-        SharedOptional(ChordSymbol{.name = "N.C.", .diagram = {}});
-    // Beat text (ADR-0081).
-    lead.measure(0).voices[2].beats[0].text = SharedOptional<std::string>("let ring");
-    // Room before beats (ADR-0152): more, and less.
-    lead.measure(0).voices[2].beats[0].room = 6;
-    lead.measure(0).voices[2].beats[1].room = -3;
-    // Lyrics (ADR-0084): a syllable joined to the next, a verse that sings
-    // nothing there, a third verse held over the notes after it.
-    first[1].lyrics = SharedOptional(std::vector<Syllable>{
-        {.text = "be", .hyphen = true}, {}, {.text = "low", .hyphen = false, .extend = true}});
-
-    // Bass with techniques, piano on both staves, drums by key; a breve somewhere.
-    Staff& bass = song.track(1).staff(0);
-    Beat slap = beat("4", {bass.frettedNote(5, 0)});
-    slap.effects.bassTechnique = BassTechnique::Slap;
-    Beat softer = beat("2", {bass.frettedNote(1, 3)});
-    softer.effects.hairpin = Hairpin::Diminuendo;
-    softer.effects.fermata = Fermata::Long; // ADR-0085
-    softer.effects.slur = true;             // ADR-0086
-    bass.measure(3).voices[0].beats = {slap, beat("4"), softer};
-    bass.measure(3).voices[0].beats[1].effects.fermata = Fermata::Short; // over a rest
-    song.track(2).staff(0).measure(2).voices[0].beats = {
-        beat("1", {Note{.pitch = Pitch(Step::C, 0, 5)}, Note{.pitch = Pitch(Step::E, -1, 5)}})};
-    song.track(2).staff(1).measure(2).voices[0].beats = {
-        beat("1", {Note{.pitch = Pitch(Step::C, 1, 3)}})};
-    // Octave lines on the piano, 15ma over its right hand (ADR-0089).
-    song.track(2).staff(0).measure(2).voices[0].beats[0].effects.ottava = Ottava::QuindicesimaAlta;
-    song.track(2).staff(1).measure(2).voices[0].beats[0].effects.ottava = Ottava::Bassa;
-    // The sustain pedal under the left hand (ADR-0092).
-    song.track(2).staff(1).measure(2).voices[0].beats[0].effects.pedal = Pedal::Change;
-    song.track(2).staff(1).measure(2).voices[0].beats[0].effects.breath =
-        ghostnote::core::Breath::Caesura; // ADR-0095
-    // Clef changes, one on an empty measure at the end (ADR-0087).
-    song.track(2).staff(1).measure(1).clef = Clef::Treble;
-    song.track(2).staff(1).measure(4).clef = Clef::Tenor;
-    // Measure repeats (ADR-0102): the bass repeats its last measure, the
-    // piano's right hand the two before.
-    using ghostnote::core::MeasureRepeat;
-    bass.measure(4).repeat = MeasureRepeat::One;
-    // The bass drops its low string to A for the last measure (ADR-0201).
-    bass.measure(4).tuning = SharedOptional<Tuning>(*Tuning::parse("A0 E1 A1 D2 G2"));
-    song.track(2).staff(0).measure(3).repeat = MeasureRepeat::TwoFirst;
-    song.track(2).staff(0).measure(4).repeat = MeasureRepeat::TwoSecond;
-    song.track(3).staff(0).measure(4).voices[0].beats = {
-        beat("breve", {Note{.pitch = Pitch::fromMidi(36)}, Note{.pitch = Pitch::fromMidi(42)}})};
-    // Layout settings (ADR-0153): US letter, looser, the last system stretched sooner.
-    song.setLayoutSettings(LayoutSettings{
-        .paperWidth = 215.9, .paperHeight = 279.4, .density = 120, .lastSystemFill = 0.8});
-    // Layout adjustments (ADR-0152): the song's, and the bass's own.
-    std::vector<MeasureLayout> layouts(5);
-    layouts[2].breakBefore = Break::System;
-    layouts[4] = MeasureLayout{.breakBefore = Break::Page, .spacing = 120};
-    song.setMeasureLayouts(LayoutScope::song(), MeasureLayouts(layouts));
-    std::vector<MeasureLayout> bassLayouts(5);
-    bassLayouts[3].breakBefore = Break::Keep;
-    song.setMeasureLayouts(LayoutScope::ofTrack(1), MeasureLayouts(bassLayouts));
-    return song;
-}
 
 std::filesystem::path tempFile(const char* name) {
     return ghostnote::testing::temporaryPath(name);
@@ -979,4 +801,160 @@ TEST_CASE("Played note timing is omitted when default and checked on read", "[io
     CHECK(error(R"({"playedLength":-1})").starts_with(path + ".playedLength:"));
     CHECK(error(R"({"playedLength":61441})").starts_with(path + ".playedLength:"));
     CHECK(error(R"({"startOffset":1,"startOffset":2})").starts_with(path + ".startOffset:"));
+}
+
+TEST_CASE("Attached recording round-trips in native format and is omitted when absent",
+          "[io][native]") {
+    using namespace core;
+
+    // Without a recording, "recording" is omitted completely so existing output is unchanged.
+    Song plain;
+    plain.addTrack(preset("piano"));
+    plain.appendMeasures(2);
+    const std::string plainJson = songToJson(plain);
+    CHECK(plainJson.find("recording") == std::string::npos);
+
+    // Full recording attachment with SHA-256, mix/tuning, and sync points round-trips via JSON
+    // and zip archive.
+    Song withRec = plain;
+    RecordingAttachment rec;
+    rec.path = "takes/Étude take 1.wav";
+    for (std::size_t i = 0; i < rec.sha256.size(); ++i) {
+        rec.sha256[i] = static_cast<std::uint8_t>(i * 7U + 1U);
+    }
+    rec.volume = 1.35;
+    rec.muted = true;
+    rec.referenceA4Hz = 432.5;
+    rec.syncPoints = {
+        {.measure = 0, .recordingSeconds = 0.25},
+        {.measure = 2, .recordingSeconds = 8.5},
+    };
+    withRec.setRecording(rec);
+
+    const std::string recJson = songToJson(withRec);
+    CHECK(recJson.find(R"("recording":{"path":"takes/Étude take 1.wav","sha256":")") !=
+          std::string::npos);
+    CHECK(recJson.find(R"("volume":1.35,"muted":true,"referenceA4Hz":432.5,)"
+                       R"("syncPoints":[{"measure":0,"seconds":0.25},)"
+                       R"({"measure":2,"seconds":8.5}]})") != std::string::npos);
+
+    const auto loadedJson = songFromJson(recJson);
+    REQUIRE(loadedJson.has_value());
+    CHECK(*loadedJson == withRec);
+
+    const auto loadedNative = decodeNative(encodeNative(withRec));
+    REQUIRE(loadedNative.has_value());
+    CHECK(*loadedNative == withRec);
+
+    // Zero SHA-256 and empty syncPoints are omitted from serialized JSON.
+    Song minimal = plain;
+    minimal.setRecording(RecordingAttachment{.path = "backing.ogg"});
+    const std::string minimalJson = songToJson(minimal);
+    CHECK(minimalJson.find(R"("recording":{"path":"backing.ogg","volume":0.8,"muted":false,)"
+                           R"("referenceA4Hz":440})") != std::string::npos);
+    CHECK(minimalJson.find("sha256") == std::string::npos);
+    CHECK(minimalJson.find("syncPoints") == std::string::npos);
+    const auto loadedMinimal = songFromJson(minimalJson);
+    REQUIRE(loadedMinimal.has_value());
+    CHECK(*loadedMinimal == minimal);
+
+    // Hand-authored JSON with omitted optional fields, uppercase hex SHA-256, and unknown keys.
+    const std::string upperHex(64, 'A');
+    const auto handAuthored = songFromJson(std::format(
+        R"({{"format":"ghostnote","formatVersion":1,"measures":[{{}}],"recording":{{"path":"a.wav",)"
+        R"("sha256":"{}","futureFlag":true,"syncPoints":[{{"measure":0,"seconds":0.5,"extra":1}}]}}}})",
+        upperHex));
+    REQUIRE(handAuthored.has_value());
+    REQUIRE(handAuthored->recording().has_value());
+    CHECK(handAuthored->recording()->path == "a.wav");
+    CHECK(handAuthored->recording()->volume == 0.8);
+    CHECK_FALSE(handAuthored->recording()->muted);
+    CHECK(handAuthored->recording()->referenceA4Hz == 440.0);
+    CHECK(handAuthored->recording()->sha256 ==
+          std::array<std::uint8_t, 32>{0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA,
+                                       0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA,
+                                       0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA,
+                                       0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA});
+    CHECK(handAuthored->recording()->syncPoints ==
+          std::vector<RecordingSyncAnchor>{{.measure = 0, .recordingSeconds = 0.5}});
+
+    const auto error = [](std::string_view recordingJson) {
+        const std::string text = std::format(
+            R"({{"format":"ghostnote","formatVersion":1,"measures":[{{}},{{}}],"recording":{}}})",
+            recordingJson);
+        const auto result = songFromJson(text);
+        REQUIRE_FALSE(result.has_value());
+        return result.error().message;
+    };
+
+    CHECK(error("123").starts_with("recording:"));
+    CHECK(error("{}").starts_with("recording:"));
+    CHECK(error(R"({"path":""})").starts_with("recording.path:"));
+    CHECK(error(R"({"path":42})").starts_with("recording.path:"));
+    {
+        std::string badUtf8 =
+            R"({"format":"ghostnote","formatVersion":1,"measures":[{}],"recording":{"path":")";
+        badUtf8.push_back(static_cast<char>(0xFF));
+        badUtf8 += R"("}})";
+        const auto result = songFromJson(badUtf8);
+        REQUIRE_FALSE(result.has_value());
+        CHECK_FALSE(result.error().message.empty());
+
+        Song badPath = plain;
+        badPath.setRecording(RecordingAttachment{.path = "bad\x80.wav"});
+        CHECK_THROWS(songToJson(badPath));
+        CHECK_THROWS(encodeNative(badPath));
+    }
+    CHECK(error(R"({"path":"a.wav","sha256":"abcd"})").starts_with("recording.sha256:"));
+    CHECK(error(std::format(R"({{"path":"a.wav","sha256":"{}"}})", std::string(64, 'z')))
+              .starts_with("recording.sha256:"));
+    CHECK(error(R"({"path":"a.wav","sha256":123})").starts_with("recording.sha256:"));
+    CHECK(error(R"({"path":"a.wav","volume":-0.1})").starts_with("recording.volume:"));
+    CHECK(error(R"({"path":"a.wav","volume":2.1})").starts_with("recording.volume:"));
+    CHECK(error(R"({"path":"a.wav","volume":"0.8"})").starts_with("recording.volume:"));
+    CHECK(error(R"({"path":"a.wav","muted":"yes"})").starts_with("recording.muted:"));
+    CHECK(
+        error(R"({"path":"a.wav","referenceA4Hz":414.9})").starts_with("recording.referenceA4Hz:"));
+    CHECK(
+        error(R"({"path":"a.wav","referenceA4Hz":466.1})").starts_with("recording.referenceA4Hz:"));
+    CHECK(error(R"({"path":"a.wav","syncPoints":{}})").starts_with("recording.syncPoints:"));
+    CHECK(error(R"({"path":"a.wav","syncPoints":[1]})").starts_with("recording.syncPoints[0]:"));
+    CHECK(error(R"({"path":"a.wav","syncPoints":[{"seconds":0.0}]})")
+              .starts_with("recording.syncPoints[0]:"));
+    CHECK(error(R"({"path":"a.wav","syncPoints":[{"measure":0}]})")
+              .starts_with("recording.syncPoints[0]:"));
+    CHECK(error(R"({"path":"a.wav","syncPoints":[{"measure":3,"seconds":1.0}]})")
+              .starts_with("recording.syncPoints[0].measure:"));
+    CHECK(error(R"({"path":"a.wav","syncPoints":[{"measure":-1,"seconds":1.0}]})")
+              .starts_with("recording.syncPoints[0].measure:"));
+    CHECK(error(R"({"path":"a.wav","syncPoints":[{"measure":0,"seconds":-0.1}]})")
+              .starts_with("recording.syncPoints[0].seconds:"));
+    CHECK(error(R"({"path":"a.wav","syncPoints":[{"measure":0,"seconds":1.0},)"
+                R"({"measure":0,"seconds":2.0}]})")
+              .starts_with("recording.syncPoints[1].measure:"));
+    CHECK(error(R"({"path":"a.wav","syncPoints":[{"measure":1,"seconds":2.0},)"
+                R"({"measure":0,"seconds":3.0}]})")
+              .starts_with("recording.syncPoints[1].measure:"));
+    CHECK(error(R"({"path":"a.wav","syncPoints":[{"measure":0,"seconds":2.0},)"
+                R"({"measure":1,"seconds":2.0}]})")
+              .starts_with("recording.syncPoints[1].seconds:"));
+    CHECK(error(R"({"path":"a.wav","syncPoints":[{"measure":0,"seconds":2.0},)"
+                R"({"measure":1,"seconds":1.0}]})")
+              .starts_with("recording.syncPoints[1].seconds:"));
+
+    // Overly large syncPoints arrays fail against the import budget before reserving.
+    {
+        std::string tooMany = R"({"format":"ghostnote","formatVersion":1,"measures":[],)"
+                              R"("recording":{"path":"a.wav","syncPoints":[)";
+        for (std::size_t i = 0; i < 100'002; ++i) {
+            if (i > 0) {
+                tooMany += ',';
+            }
+            tooMany += R"({"measure":0,"seconds":0})";
+        }
+        tooMany += "]}}";
+        const auto result = songFromJson(tooMany);
+        REQUIRE_FALSE(result.has_value());
+        CHECK(result.error().message.starts_with("recording.syncPoints:"));
+    }
 }

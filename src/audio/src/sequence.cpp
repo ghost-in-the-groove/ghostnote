@@ -511,13 +511,10 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
     // The measures as played.
     const std::vector<std::size_t> order = song.playOrder();
     measures_.reserve(order.size());
-    double seconds = 0.0;
-    for (const std::size_t m : order) {
-        const double end = seconds + tempo.secondsInto(m, lengths[m].toDouble());
-        measures_.push_back(PlayedMeasure{.measure = m, .start = seconds, .end = end});
-        seconds = end;
-    }
-    duration_ = seconds;
+    duration_ =
+        tempo.forEachPlayedMeasure(song, order, [&](std::size_t m, double start, double end) {
+            measures_.push_back(PlayedMeasure{.measure = m, .start = start, .end = end});
+        });
     if (measures_.empty()) {
         return;
     }

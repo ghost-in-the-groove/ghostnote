@@ -235,7 +235,7 @@ A figure the system does not give is empty, with the reason; never 0.
 | When | What | Where |
 |---|---|---|
 | Each pull request | the tests, the command line's cases, the instruction counts, the audio thread under RealtimeSanitizer | CI's runners |
-| Each push to `main` | the packages built and smoke-tested | CI's runners |
+| Each night on `main` | the packages built and smoke-tested, and the macOS build and tests (ADR-0402) | CI's runners |
 | Before a release | each package installed, upgraded, started and removed on the systems named; the whole app measured | CI's runners, the reference machine |
 | By hand, when a task asks | `ghostnote.py usage` and `bench`, before and after | the reference machine (`docs/performance.md`) |
 

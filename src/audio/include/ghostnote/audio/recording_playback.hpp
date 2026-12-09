@@ -93,6 +93,9 @@ public:
 
     /// Audio thread (`noexcept`, RTSan-safe): renders `min(outLeft.size(), outRight.size())`
     /// stereo frames from `stream` starting at `sequenceSeconds` and `playbackSpeed`.
+    /// `sequenceSeconds` are the song's at its written tempo, as the sync map is
+    /// asked (ADR-0392): a player at speed `s` passes its own seconds times `s`,
+    /// and the song moves `s` seconds per output second through the block.
     /// When a jump or A-B loop wrap requires seeking `stream`, publishes an atomic
     /// `pendingSeekFrame()` for `servicePendingSeek()` on the control thread.
     void renderLiveBlock(RecordingStream& stream, double sequenceSeconds, double playbackSpeed,

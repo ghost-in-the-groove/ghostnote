@@ -4,6 +4,7 @@
 #pragma once
 
 #include <ghostnote/core/duration.hpp>
+#include <ghostnote/core/duration_split.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/fraction.hpp>
 #include <ghostnote/core/song.hpp>
@@ -38,14 +39,6 @@ struct RollPlace {
 
     friend bool operator==(const RollPlace&, const RollPlace&) = default;
 };
-
-/// Decomposes an exact positive `length` in whole notes into valid written
-/// `Duration`s whose lengths sum to `length`. Preserves `preferred` when
-/// `preferred->length() == length` (including tuplets and dotted values);
-/// returns empty when `length <= 0` or `length` cannot be written as valid
-/// durations on the written grid.
-[[nodiscard]] std::vector<Duration>
-splitIntoDurations(const Fraction& length, std::optional<Duration> preferred = std::nullopt);
 
 /// Adds a note of `midiKey` and `duration` at `place` ("Add note").
 ///

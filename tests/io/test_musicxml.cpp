@@ -2060,3 +2060,18 @@ TEST_CASE("MusicXML: per-note dynamics attribute sets velocity on notes and grac
     CHECK(noteOf(tabMerged.song, 0, 0).effects.velocity ==
           NoteVelocity{.mode = VelocityMode::Value, .value = 100});
 }
+
+TEST_CASE("MusicXML: a gap of 11/16 is a half rest and a dotted eighth rest", "[musicxml]") {
+    // The one rule that spells a length (core::splitIntoDurations) fills gaps
+    // as it does everywhere else: not a half, an eighth and a sixteenth.
+    const ImportResult result =
+        parse(onePart(R"(<forward><duration>11</duration></forward>)" + quarterNote("C", "") +
+                      R"(<note><rest/><duration>1</duration><voice>1</voice></note>)"));
+    const auto& beats = voiceOf(result.song, 0, 0, 0).beats;
+    REQUIRE(beats.size() >= 3);
+    CHECK(beats[0].duration == core::Duration(core::NoteValue::Half));
+    CHECK(beats[1].duration == core::Duration(core::NoteValue::Eighth, 1));
+    CHECK(beats[0].isRest());
+    CHECK(beats[1].isRest());
+    CHECK_FALSE(beats[2].isRest());
+}

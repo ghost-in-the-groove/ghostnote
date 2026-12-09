@@ -7,6 +7,7 @@ add_library(ghostnote_core STATIC
   src/duration.cpp
   src/edit_session.cpp
   src/effects.cpp
+  src/duration_split.cpp
   src/entry.cpp
   src/fraction.cpp
   src/fret_placement.cpp

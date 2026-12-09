@@ -62,6 +62,7 @@
 #include <expected>
 #include <filesystem>
 #include <functional>
+#include <initializer_list>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -1279,16 +1280,76 @@ std::vector<std::size_t> ScoreDocument::visibleTrackIndices(const core::Song& so
     return shownTracks(song, track_, hiddenTracks_);
 }
 
-void ScoreDocument::pruneHiddenTracks() {
-    if (!states_.song()) {
-        hiddenTracks_.clear();
-        return;
-    }
+bool ScoreDocument::followMoves(const core::Changes& changes) {
+    const core::IndexMove& tracks = changes.tracks;
+    const core::IndexMove& measures = changes.measures;
     const std::size_t count = states_.song()->trackCount();
-    std::erase_if(hiddenTracks_, [count](std::size_t t) { return t >= count; });
+    const auto follow = [&tracks](int track, bool& landed) {
+        return track < 0
+                   ? track
+                   : static_cast<int>(tracks.followOrNext(static_cast<std::size_t>(track), landed));
+    };
+    const int shown = follow(track_, trackLanded_);
+    bool moved = shown != track_ || tracks.moves();
+    track_ = shown;
+    lastSingleTrack_ = follow(lastSingleTrack_, lastSingleLanded_);
+    // A hidden track removed is hidden no longer; the others follow, and stay
+    // inside the song after a move not known.
+    std::size_t kept = 0;
+    for (const std::size_t hidden : hiddenTracks_) {
+        const std::optional<std::size_t> now = tracks.follow(hidden);
+        if (now && *now < count) {
+            hiddenTracks_[kept++] = *now;
+        }
+    }
+    moved = moved || kept != hiddenTracks_.size();
+    hiddenTracks_.resize(kept);
     if (count > 0 && hiddenTracks_.size() >= count) {
         hiddenTracks_.clear();
+        moved = true;
     }
+    const int last = std::max(0, static_cast<int>(count) - 1);
+    if (track_ > last) {
+        track_ = last;
+        moved = true;
+    }
+    lastSingleTrack_ = std::clamp(lastSingleTrack_, 0, last);
+
+    const bool selected = !rollSelection_.empty() || rollAnchor_ || rollFocus_;
+    if (!selected || (!tracks.moves() && !measures.moves())) {
+        return moved;
+    }
+    if (tracks.kind == core::IndexMove::Kind::Unknown ||
+        measures.kind == core::IndexMove::Kind::Unknown) {
+        clearRollSelectionInternal();
+        selectionMoved();
+        return moved;
+    }
+    // A note in a track or measure removed leaves the selection.
+    const auto followNote = [&tracks, &measures](core::RollNoteRef& note) {
+        const std::optional<std::size_t> track = tracks.follow(note.track);
+        const std::optional<std::size_t> measure = measures.follow(note.measure);
+        if (!track || !measure) {
+            return false;
+        }
+        note.track = *track;
+        note.measure = *measure;
+        return true;
+    };
+    kept = 0;
+    for (core::RollNoteRef note : rollSelection_) {
+        if (followNote(note)) {
+            rollSelection_[kept++] = note;
+        }
+    }
+    rollSelection_.resize(kept);
+    for (std::optional<core::RollNoteRef>* note : {&rollAnchor_, &rollFocus_}) {
+        if (*note && !followNote(**note)) {
+            note->reset();
+        }
+    }
+    selectionMoved();
+    return moved;
 }
 
 void ScoreDocument::setView(View view) {
@@ -1737,6 +1798,7 @@ void ScoreDocument::apply(const ScoreLayout& layout, bool edit, bool preview) {
             preview_.reset();
             hiddenTracks_.clear();
             lastSingleTrack_ = std::max(0, layout.track);
+            trackLanded_ = lastSingleLanded_ = false;
             tracksOf_.reset();
             emit songReplaced();
             if (!layout.source.isEmpty() && layout.source != source_) {
@@ -2374,6 +2436,7 @@ void ScoreDocument::newSong(const QString& presetId) {
     startReading(nullptr); // nothing to read again, nor a reading of the song before
     track_ = 0;
     lastSingleTrack_ = 0;
+    trackLanded_ = lastSingleLanded_ = false;
     hiddenTracks_.clear();
     tracksOf_.reset();
     startSession(0);
@@ -3395,7 +3458,7 @@ void ScoreDocument::undo() {
     if (canUndo()) {
         document_->undo();
         const bool hadRoll = clearRollSelectionInternal();
-        session_.songChanged(document_->song());
+        session_.songChanged(document_->song(), document_->lastChanges());
         edited();
         if (hadRoll) {
             selectionMoved();
@@ -3408,7 +3471,7 @@ void ScoreDocument::redo() {
     if (canRedo()) {
         document_->redo();
         const bool hadRoll = clearRollSelectionInternal();
-        session_.songChanged(document_->song());
+        session_.songChanged(document_->song(), document_->lastChanges());
         edited();
         if (hadRoll) {
             selectionMoved();
@@ -3800,13 +3863,13 @@ bool ScoreDocument::execute(std::unique_ptr<core::Command> command) {
         return false;
     }
     readings_.discardHistory(document_->oldestRevision(), parent);
-    session_.songChanged(document_->song());
+    session_.songChanged(document_->song(), document_->lastChanges());
     edited();
     return true;
 }
 
-// After an edit, undo or redo: show the new song, keeping the shown track when
-// it is still there.
+// After an edit, undo or redo: show the new song, the indices held following
+// the tracks and measures it moved.
 void ScoreDocument::edited() {
     const core::Changes changes = document_->lastChanges();
     // Playback hears the edit once its sequence is built (resequence()); until
@@ -3814,15 +3877,7 @@ void ScoreDocument::edited() {
     // notation leaves the sequence or the pages following the song (ADR-0284).
     states_.edit(std::make_shared<const core::Song>(document_->song()), document_->revision(),
                  changes);
-    const auto tracks = static_cast<int>(states_.song()->trackCount());
-    const std::size_t hiddenBefore = hiddenTracks_.size();
-    pruneHiddenTracks();
-    bool trackChangedNow = hiddenBefore != hiddenTracks_.size();
-    if (track_ >= tracks) {
-        track_ = std::max(0, tracks - 1);
-        trackChangedNow = true;
-    }
-    if (trackChangedNow) {
+    if (followMoves(changes)) {
         tracksOf_.reset();
         emit trackChanged();
         emit trackVisibilityChanged();

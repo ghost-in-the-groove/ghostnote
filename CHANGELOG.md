@@ -195,7 +195,10 @@ writes songs.
   voices; every effect from the note effects palette or its key.
 - Tracks, measures, signatures, tempos, tunings, repeats and sections edited
   from the song panel, the measure popup or where they are drawn; selection,
-  copy, paste and transposition of measures; undo and redo.
+  copy, paste and transposition of measures; undo and redo. Adding or
+  removing a track or measures, and undoing it, keeps the same track shown,
+  the same tracks hidden, the caret in its measure and the piano roll's
+  selection on the same notes.
 - `ghostnote-cli edit` steps that change nothing leave no undo step, and
   `tempo <bpm> beat <d>` updates a tempo change starting the first measure.
 - Core piano roll note editing (`piano_roll.hpp`) and headless `ghostnote-cli edit`

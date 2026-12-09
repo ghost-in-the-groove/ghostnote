@@ -40,6 +40,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -389,6 +390,173 @@ TEST_CASE("editing: the caret stays on the track shown") {
     editing.score.removeTrack(1);
     CHECK(editing.score.track() == 0);
     CHECK(editing.score.caret().track == 0);
+}
+
+// ---- Indices that follow the tracks and measures an edit moves (ADR-0400) ---
+
+namespace {
+
+// Three tracks named A, B and C, the caret on A.
+void nameThreeTracks(Editing& editing) {
+    editing.score.addTrack(QStringLiteral("electric-bass"));
+    editing.score.addTrack(QStringLiteral("electric-guitar"));
+    REQUIRE(editing.score.song()->trackCount() == 3);
+    editing.score.setTrackName(0, QStringLiteral("A"));
+    editing.score.setTrackName(1, QStringLiteral("B"));
+    editing.score.setTrackName(2, QStringLiteral("C"));
+    editing.score.setTrack(0);
+}
+
+[[nodiscard]] std::string trackName(const Editing& editing, int track) {
+    return editing.score.song()->track(static_cast<std::size_t>(track)).name();
+}
+
+// The frets in the first voice of a measure of a track, in order.
+[[nodiscard]] std::vector<int> frets(const Editing& editing, std::size_t measure,
+                                     std::size_t track = 0) {
+    std::vector<int> found;
+    for (const Beat& beat : editing.beats(measure, 0, track)) {
+        for (const ghostnote::core::Note& note : beat.notes) {
+            if (note.position) {
+                found.push_back(note.position->fret);
+            }
+        }
+    }
+    return found;
+}
+
+} // namespace
+
+TEST_CASE("editing: removing a track before the one shown keeps that one shown") {
+    Editing editing;
+    nameThreeTracks(editing);
+    editing.score.setTrack(1);
+    REQUIRE(trackName(editing, editing.score.track()) == "B");
+
+    editing.score.removeTrack(0);
+    CHECK(trackName(editing, editing.score.track()) == "B");
+    CHECK(editing.score.caret().track == static_cast<std::size_t>(editing.score.track()));
+
+    // Undo puts A back before it, and B stays shown; redo takes A away again.
+    editing.score.undo();
+    CHECK(editing.score.track() == 1);
+    CHECK(trackName(editing, editing.score.track()) == "B");
+    CHECK(editing.score.caret().track == 1);
+    editing.score.redo();
+    CHECK(editing.score.track() == 0);
+    CHECK(trackName(editing, editing.score.track()) == "B");
+    CHECK(editing.score.caret().track == 0);
+}
+
+TEST_CASE("editing: undoing the removal of the track shown shows it again") {
+    Editing editing;
+    nameThreeTracks(editing);
+    editing.score.setTrack(1);
+    editing.score.removeTrack(1);
+    CHECK(trackName(editing, editing.score.track()) == "C");
+
+    editing.score.undo();
+    CHECK(trackName(editing, editing.score.track()) == "B");
+    CHECK(editing.score.caret().track == 1);
+    editing.score.redo();
+    CHECK(trackName(editing, editing.score.track()) == "C");
+}
+
+TEST_CASE("editing: the hidden tracks stay hidden when a track before them goes") {
+    Editing editing;
+    nameThreeTracks(editing);
+    editing.score.setTrack(ScoreDocument::kAllTracks);
+    editing.score.setTrackVisible(2, false);
+    REQUIRE_FALSE(editing.score.trackVisible(2));
+
+    editing.score.removeTrack(0);
+    REQUIRE(trackName(editing, 1) == "C");
+    CHECK(editing.score.trackVisible(0));
+    CHECK_FALSE(editing.score.trackVisible(1));
+
+    editing.score.undo();
+    CHECK(editing.score.trackVisible(0));
+    CHECK(editing.score.trackVisible(1));
+    CHECK_FALSE(editing.score.trackVisible(2));
+    editing.score.redo();
+    CHECK(editing.score.trackVisible(0));
+    CHECK_FALSE(editing.score.trackVisible(1));
+}
+
+TEST_CASE("editing: notes selected in the roll stay the same notes when a track before them goes") {
+    Editing editing;
+    nameThreeTracks(editing);
+    editing.score.setTrack(1);
+    editing.fret(5);
+    editing.score.setTrack(2);
+    editing.fret(7);
+    editing.score.setTrack(ScoreDocument::kAllTracks);
+    editing.score.setCaretTrack(2);
+    editing.score.selectRollNote(2, 0, 0, 0, 0, 0, false, false);
+    REQUIRE(editing.score.rollSelectionCount() == 1);
+
+    editing.score.removeTrack(0);
+    REQUIRE(editing.score.rollSelectionCount() == 1);
+    CHECK(editing.score.rollSelection().front().track == 1);
+    CHECK(editing.score.caret().track == 1);
+    // Delete takes away C's note, not B's.
+    editing.score.removeRollSelection();
+    CHECK(frets(editing, 0, 0) == std::vector{5});
+    CHECK(frets(editing, 0, 1).empty());
+}
+
+TEST_CASE("editing: removing a measure keeps the roll's selection on the notes it named") {
+    Editing editing;
+    editing.fret(1);
+    editing.score.caretToMeasure(1);
+    editing.fret(2);
+    editing.score.caretToMeasure(2);
+    editing.fret(3);
+    editing.score.caretToMeasure(0);
+    editing.score.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    editing.score.selectRollNote(0, 0, 2, 0, 0, 0, true, false);
+    REQUIRE(editing.score.rollSelectionCount() == 2);
+
+    // The note in the measure removed goes from the selection; the other
+    // moves with its measure.
+    editing.score.removeMeasure();
+    REQUIRE(frets(editing, 0) == std::vector{2});
+    REQUIRE(frets(editing, 1) == std::vector{3});
+    REQUIRE(editing.score.rollSelectionCount() == 1);
+    CHECK(editing.score.rollSelection().front().measure == 1);
+
+    // Delete takes away the note selected, not the one now where it was.
+    editing.score.removeRollSelection();
+    CHECK(frets(editing, 0) == std::vector{2});
+    CHECK(frets(editing, 1).empty());
+}
+
+TEST_CASE("editing: undoing the removal of the caret's measure puts the caret back on it") {
+    Editing editing;
+    editing.score.caretToMeasure(3);
+    editing.fret(4);
+    editing.score.removeMeasure();
+    CHECK(editing.score.caret().measure == 3);
+
+    editing.score.undo();
+    REQUIRE(frets(editing, 3) == std::vector{4});
+    CHECK(editing.score.caret().measure == 3);
+}
+
+TEST_CASE("editing: the caret stays in its measure when undo puts back a measure before it") {
+    Editing editing;
+    editing.score.caretToMeasure(5);
+    editing.fret(6);
+    editing.score.caretToMeasure(2);
+    editing.score.removeMeasure();
+    REQUIRE(frets(editing, 4) == std::vector{6});
+    editing.score.caretToMeasure(4);
+
+    editing.score.undo();
+    REQUIRE(frets(editing, 5) == std::vector{6});
+    CHECK(editing.score.caret().measure == 5);
+    editing.score.redo();
+    CHECK(editing.score.caret().measure == 4);
 }
 
 TEST_CASE("editing: undo and redo keep the caret on a beat the song has") {

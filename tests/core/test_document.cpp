@@ -12,6 +12,7 @@
 #include <optional>
 #include <random>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -967,7 +968,7 @@ TEST_CASE("Edits say whether they change what the pages show and what plays", "[
     // Anything else, or nothing done yet, may change everything.
     CHECK(Document(original).lastChanges() == Changes{});
     doc.execute(std::make_unique<InsertMeasures>(0, 1));
-    CHECK(last() == Changes{});
+    CHECK(last() == Changes{.measures = ghostnote::core::IndexMove::inserted(0, 1)});
 
     // Volume and pan during the song are not drawn; a sound change is
     // (ADR-0208), and so is taking it away, undone or redone.
@@ -988,6 +989,122 @@ TEST_CASE("Edits say whether they change what the pages show and what plays", "[
     CHECK(last() == Changes{.notation = false, .sound = true});
     doc.execute(std::make_unique<SetMixChanges>(0, std::vector<MixChange>{}));
     CHECK(last() == Changes{});
+}
+
+TEST_CASE("An index follows the tracks or measures a move inserts or removes", "[core][document]") {
+    using ghostnote::core::IndexMove;
+    const IndexMove inserted = IndexMove::inserted(2, 3);
+    CHECK(inserted.follow(1) == 1);
+    CHECK(inserted.follow(2) == 5);
+    CHECK(inserted.follow(4) == 7);
+
+    const IndexMove removed = IndexMove::removed(2, 3);
+    CHECK(removed.follow(1) == 1);
+    CHECK(removed.follow(2) == std::nullopt);
+    CHECK(removed.follow(4) == std::nullopt);
+    CHECK(removed.follow(5) == 2);
+    // One removed lands where the removed ones were: on the one after them.
+    CHECK(removed.followOrNext(3) == 2);
+    CHECK(removed.followOrNext(6) == 3);
+
+    // Undoing one move is the other, and an index goes back where it was.
+    CHECK(inserted.undone() == IndexMove::removed(2, 3));
+    CHECK(removed.undone() == inserted);
+    for (std::size_t i = 0; i < 8; ++i) {
+        CHECK(inserted.undone().follow(*inserted.follow(i)) == i);
+    }
+
+    // An index whose own was removed lands on the next one, and undoing the
+    // removal puts it back on its own; one that only moved goes back past.
+    bool landed = false;
+    CHECK(removed.followOrNext(3, landed) == 2);
+    CHECK(landed);
+    CHECK(IndexMove{}.followOrNext(2, landed) == 2);
+    CHECK(landed); // an edit that moves nothing keeps what it remembers
+    CHECK(removed.undone().followOrNext(2, landed) == 2);
+    CHECK_FALSE(landed);
+    CHECK(removed.followOrNext(5, landed) == 2);
+    CHECK_FALSE(landed);
+    CHECK(removed.undone().followOrNext(2, landed) == 5);
+
+    // Nothing moved, or not known how: every index stays.
+    CHECK(IndexMove{}.follow(4) == 4);
+    CHECK(IndexMove::unknown().follow(4) == 4);
+    CHECK(IndexMove::unknown().undone() == IndexMove::unknown());
+
+    // One move then none is that move; two moves are not known as one.
+    CHECK(IndexMove{}.then(removed) == removed);
+    CHECK(removed.then(IndexMove{}) == removed);
+    CHECK(inserted.then(removed) == IndexMove::unknown());
+}
+
+TEST_CASE("Edits say how they moved the tracks and measures, and undo moves them back",
+          "[core][document]") {
+    using ghostnote::core::Changes;
+    using ghostnote::core::IndexMove;
+    Document doc(smallSong());
+
+    doc.execute(std::make_unique<RemoveTrack>(0));
+    CHECK(doc.lastChanges().tracks == IndexMove::removed(0, 1));
+    CHECK(doc.lastChanges().measures == IndexMove{});
+    doc.undo();
+    CHECK(doc.lastChanges().tracks == IndexMove::inserted(0, 1));
+    doc.redo();
+    CHECK(doc.lastChanges().tracks == IndexMove::removed(0, 1));
+
+    doc.execute(std::make_unique<InsertTrack>(1, guitar()));
+    CHECK(doc.lastChanges().tracks == IndexMove::inserted(1, 1));
+
+    doc.execute(std::make_unique<RemoveMeasures>(1, 2));
+    CHECK(doc.lastChanges().measures == IndexMove::removed(1, 2));
+    CHECK(doc.lastChanges().tracks == IndexMove{});
+    doc.undo();
+    CHECK(doc.lastChanges().measures == IndexMove::inserted(1, 2));
+
+    // An edit of what tracks and measures hold moves nothing.
+    doc.execute(std::make_unique<SetTrackMix>(0, TrackMix{.volume = 0.5}));
+    CHECK(doc.lastChanges().tracks == IndexMove{});
+    CHECK(doc.lastChanges().measures == IndexMove{});
+
+    // A group moves what its one structural edit moves.
+    std::vector<std::unique_ptr<ghostnote::core::Command>> grown;
+    grown.push_back(std::make_unique<InsertMeasures>(0, 2));
+    grown.push_back(std::make_unique<SetSongInfo>(SongInfo{.title = "Grown"}));
+    doc.execute(std::make_unique<CommandGroup>("Grow", std::move(grown)));
+    CHECK(doc.lastChanges().measures == IndexMove::inserted(0, 2));
+    doc.undo();
+    CHECK(doc.lastChanges().measures == IndexMove::removed(0, 2));
+
+    // Another song in its place: how anything moved is not known.
+    doc.execute(std::make_unique<ReplaceSong>(smallSong(), "Reading options"));
+    CHECK(doc.lastChanges().tracks == IndexMove::unknown());
+    CHECK(doc.lastChanges().measures == IndexMove::unknown());
+}
+
+TEST_CASE("An edit that moves tracks or measures without saying so moves them in no known way",
+          "[core][document]") {
+    using ghostnote::core::IndexMove;
+    // A command that adds a track and a measure but keeps the default changes().
+    class Grow final : public ghostnote::core::Command {
+    public:
+        void apply(Song& song) override {
+            song.addTrack(guitar());
+            song.appendMeasures(1);
+        }
+        void revert(Song& song) override {
+            song.removeMeasures(song.measureCount() - 1);
+            song.removeTrack(song.trackCount() - 1);
+        }
+        [[nodiscard]] std::string_view name() const noexcept override { return "Grow"; }
+    };
+    Document doc(smallSong());
+    doc.execute(std::make_unique<Grow>());
+    CHECK(doc.lastChanges().tracks == IndexMove::unknown());
+    CHECK(doc.lastChanges().measures == IndexMove::unknown());
+    doc.undo();
+    CHECK(doc.lastChanges().tracks == IndexMove::unknown());
+    doc.redo();
+    CHECK(doc.lastChanges().measures == IndexMove::unknown());
 }
 
 TEST_CASE("Mix changes are one undoable edit and come back with removed measures",

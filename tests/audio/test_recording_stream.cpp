@@ -500,16 +500,20 @@ TEST_CASE("RecordingStream realtime: readStereo runs without allocations or lock
     CHECK(left[0] == 0.25f);
     CHECK(right[0] == 0.25f);
 
-    // Exercise RTSan even during an unready post-seek transition.
+    // Exercise RTSan even during an unready post-seek transition. Until the
+    // reader thread publishes the seek, this call reads the old ring and the
+    // position stays at the seek point; if the thread has published it, the
+    // call reads the first block after the seek point and moves the position on.
     stream.seek(16384U);
     const RealtimeSnapshot midSeek = callStreamAudioMethodsRealtime(stream, left, right);
     CHECK_FALSE(midSeek.errorFlag);
+    CHECK((midSeek.position == 16384U || midSeek.position == 16640U));
 
     waitUntilReady(stream);
     const RealtimeSnapshot afterSeek = callStreamAudioMethodsRealtime(stream, left, right);
     CHECK(afterSeek.isReady);
     CHECK(afterSeek.framesRead == 256U);
-    CHECK(afterSeek.position == 16640U);
+    CHECK(afterSeek.position == midSeek.position + 256U);
     CHECK_FALSE(afterSeek.errorFlag);
 }
 

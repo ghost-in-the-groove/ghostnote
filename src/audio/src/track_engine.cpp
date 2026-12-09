@@ -209,10 +209,6 @@ Buses::Buses(const core::Song& song, const Sequence& sequence, double rate, std:
     }
 }
 
-bool Buses::used(core::Bus bus) const noexcept {
-    return bus != core::Bus::Master && buses_[static_cast<std::size_t>(bus)].used;
-}
-
 void Buses::fit(std::size_t frames) {
     for (Bus& bus : buses_) {
         if (bus.used && bus.left.size() < frames) {
@@ -226,7 +222,7 @@ void Buses::fit(std::size_t frames) {
     }
 }
 
-Buses::Frames Buses::clicks(std::size_t n) noexcept {
+Buses::Frames Buses::clickFrames(std::size_t n) noexcept {
     const std::span<float> left = std::span(clicks_[0]).first(n);
     const std::span<float> right = std::span(clicks_[1]).first(n);
     std::ranges::fill(left, 0.0f);
@@ -234,7 +230,7 @@ Buses::Frames Buses::clicks(std::size_t n) noexcept {
     return {.left = left, .right = right};
 }
 
-void Buses::addClicks(std::span<float> left, std::span<float> right) noexcept {
+void Buses::addDelayedClicks(std::span<float> left, std::span<float> right) noexcept {
     const std::size_t mask = clickLine_[0].size() - 1;
     const auto delay = static_cast<std::size_t>(
         std::clamp<std::int64_t>(master_.latency(), 0, static_cast<std::int64_t>(mask)));
@@ -252,16 +248,19 @@ void Buses::addClicks(std::span<float> left, std::span<float> right) noexcept {
     clickAt_ = at;
 }
 
-Buses::Frames Buses::feed(core::Bus bus, std::size_t n) noexcept {
-    Bus& fed = buses_[static_cast<std::size_t>(bus)];
-    const std::span<float> left = std::span(fed.left).first(n);
-    const std::span<float> right = std::span(fed.right).first(n);
-    if (!fed.fed) {
-        std::ranges::fill(left, 0.0f);
-        std::ranges::fill(right, 0.0f);
-        fed.fed = true;
+Buses::Sends Buses::open(std::size_t n, std::array<bool, 2> sending) noexcept {
+    Sends sends{};
+    for (std::size_t b = 0; b < buses_.size(); ++b) {
+        Bus& bus = buses_[b];
+        bus.fed = bus.used && sending[b];
+        if (bus.fed) {
+            sends[b] = {.left = std::span(bus.left).first(n),
+                        .right = std::span(bus.right).first(n)};
+            std::ranges::fill(sends[b].left, 0.0f);
+            std::ranges::fill(sends[b].right, 0.0f);
+        }
     }
-    return {.left = left, .right = right};
+    return sends;
 }
 
 void Buses::finish(std::span<float> left, std::span<float> right, std::span<const SongPiece> pieces,
@@ -273,11 +272,17 @@ void Buses::finish(std::span<float> left, std::span<float> right, std::span<cons
         if (!bus.used || (!bus.fed && !bus.chain.awake())) {
             continue;
         }
-        const Frames frames = feed(place, n);
-        runChain(bus.chain, frames.left, frames.right, pieces);
+        const std::span<float> busLeft = std::span(bus.left).first(n);
+        const std::span<float> busRight = std::span(bus.right).first(n);
+        if (!bus.fed) {
+            // Its tail alone: nothing was sent to it in this block.
+            std::ranges::fill(busLeft, 0.0f);
+            std::ranges::fill(busRight, 0.0f);
+        }
+        runChain(bus.chain, busLeft, busRight, pieces);
         for (std::size_t i = 0; i < n; ++i) {
-            left[i] += frames.left[i];
-            right[i] += frames.right[i];
+            left[i] += busLeft[i];
+            right[i] += busRight[i];
         }
         bus.fed = false;
     }

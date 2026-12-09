@@ -165,4 +165,5 @@ base speaks one vocabulary. American terms follow MusicXML.
 | bus (de envío) | bus | `Bus::Reverb`, `Bus::Delay` | Where every track sends part of itself, after its fader and pan, to go through one chain and come back into the mix at unity (ADR-0340) |
 | envío | send | `TrackSends` | How much of a track goes to the reverb or delay bus, 0 to 1; the gain is the level squared (ADR-0340) |
 | máster | master | `Bus::Master` | The chain on the whole mix, before the soft limiter; the metronome's clicks go past it (ADR-0340) |
+| fin de la mezcla | end of the mix | `detail::Buses`, `open()`, `end()` | What follows a block's tracks, the same in playback and an export: the buses they send to and what comes back, the master's chain, the clicks delayed with it, the guard at full scale (ADR-0387) |
 | anulado (efecto) | bypassed | `Effect::bypassed` | An effect kept in its chain that leaves the sound as it comes; flipped while playing, it crossfades over 64 frames (ADR-0340) |

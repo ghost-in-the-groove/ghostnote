@@ -1738,3 +1738,41 @@ portable built-in FFTs).
   Band (`GPL-2.0-or-later`, compiled external library with external FFT/resampler
   dependencies), Signalsmith Stretch (`MIT`, header-only) keeps build and
   licensing footprint minimal while staying within ~1.25 % of one core.
+
+### Recording streaming, analysis, and sync
+
+**2026-12-09, recording streaming, peaks, attack detection, and sync map (ADR-0380, ADR-0381).**
+Reference machine (`AMD Ryzen 9 5900X`, `32 GB RAM`, Windows, MSVC 19.44, `release` preset):
+the `"recording stream and analysis benchmarks"` and `"recording stream memory footprint"`
+rows in `tests/bench/bench_audio.cpp`, three rounds of 60 samples; the median and lowest of
+the rounds' means. `readStereo()` drains 1 s (`94 x 512` frames) from a prefilled lock-free
+stereo `RecordingStream` ring fed by an in-memory 48 kHz reader; `computeRecordingPeaks`,
+`writeRecordingPeaks`, and `detectRecordingAttacks` stream a 30 s 16-bit stereo 48 kHz WAV
+file on disk via `libsndfile`; `RecordingSyncMap::at()` evaluates 10,000 sequential
+positions across 12 measure anchors.
+
+| Benchmark | Median | Lowest |
+|---|---|---|
+| read 1 s of stereo `RecordingStream` ring (48 kHz, 512-frame blocks) | 18.1 µs | 17.4 µs |
+| `computeRecordingPeaks` (30 s stereo at 48 kHz, 256 frames/bucket) | 9.91 ms | 9.61 ms |
+| `writeRecordingPeaks` (30 s stereo `.gnpk` sidecar) | 707 µs | 689 µs |
+| `detectRecordingAttacks` (30 s stereo at 48 kHz) | 13.57 ms | 13.37 ms |
+| `RecordingSyncMap::at()` for 10k sequential queries (12 anchors) | 166.0 µs | 161.8 µs |
+
+- **Audio-thread ring reads take under 0.002 % of one core**: `18.1 µs` per second of stereo
+  audio (`~0.19 µs` per 512-frame block, zero underruns, zero allocations, zero locks).
+- **Streaming waveform analysis** runs off the audio thread at roughly `3,000x` real time
+  for `computeRecordingPeaks` (`9.91 ms` for 30 s) and `2,200x` real time for
+  `detectRecordingAttacks` (`13.57 ms` for 30 s), while writing the atomic `.gnpk` sidecar
+  cache takes `707 µs`.
+- **Sync lookup** via `RecordingSyncMap::at()` takes `~16.6 ns` per query (`166.0 µs` for
+  10,000 queries), `noexcept` and allocation-free on the audio thread.
+- **Memory.** A default `RecordingStream` (`65,536` frames, `1.37 s` at 48 kHz) preallocates
+  `1,606,400 B` (`1.53 MiB`) in total: `1,572,864 B` (`1,536.0 KiB`) across its 3-slot
+  stereo ring buffers, `32,768 B` (`32.0 KiB`) for its worker chunk scratch buffer, plus
+  `768 B` for `sizeof(RecordingStream)` — compared with `92,160,000 B` (`87.89 MiB`) for
+  decoding a 4-minute stereo 48 kHz recording whole into floats (`57.4x` less memory,
+  independent of recording duration). A 4-minute 48 kHz waveform overview at `256`
+  frames/bucket holds `45,000` `PeakPair` buckets (`90,000 B` / `87.89 KiB` in memory) and
+  writes a `90,068 B` (`87.96 KiB`) `.gnpk` sidecar file (`68 B` `GNPK0001` header plus
+  payload).

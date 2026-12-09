@@ -13,7 +13,9 @@
   on audio export, the lower panel and mix changes, candidates 25 to 30 (see
   "Fourth pass"), and a fifth on 2026-12-07, on device lifecycle, structural
   commands, tab closing, SFZ bounds and cross-measure rules, candidates 31 to
-  37 (see "Fifth pass").
+  37 (see "Fifth pass"), a sixth on 2026-12-08, candidates 38 to 45 (see
+  "Sixth pass"), and a seventh on 2026-12-09, on the mixing effects, the
+  recording and played timing, candidates 46 to 54 (see "Seventh pass").
 - **Scope:** the hot spots of the last 150 commits (the files changed most
   often), read at `main`, commit c4a5b88.
 - **How far to trust it:** the figures were counted once, area by area. The
@@ -1971,3 +1973,244 @@ reaches it by editing.
 - `BuiltinSound` passing straight to `Synth`, and the decorators of
   `TrackSound`: speculative, with no fault today.
 - `ToneRequest`: one uneven block, which the next one corrects.
+
+## Seventh pass (2026-12-09)
+
+- **Scope:** the 47 commits from #525 to #567, up to `main` at a4a87f1:
+  Milestone 8's effects, the recording (Milestone 6) and played timing.
+  Candidates 1 to 45 are not proposed again. A fault called deduced was read
+  from the code, not run.
+- **Decided (2026-12-09):**
+  - 46 and 48 done (ADR-0387, ADR-0388);
+  - 52 done as a test suite, which also settles 51's rule;
+  - 47 joins 46's module as Milestone 6 lands;
+  - 49 and 50 wait for the work that holds their files;
+  - 53 and 54 go to the lanes' work.
+
+| # | Candidate | Strength | Dependencies |
+|---|---|---|---|
+| 46 | One end of the mix for playback and the render | Strong | in-process |
+| 47 | The song's recording held by the song and played by the track engine | Strong | in-process, local-substitutable (files) |
+| 48 | Written-measure seconds walked once | Strong | in-process |
+| 49 | When and how loud a note sounds, answered in core | Strong | in-process |
+| 50 | Note batch edits in core, not in `ScoreDocument` | Strong | in-process |
+| 51 | What a mixing effect's kind is, said once | Worth exploring | in-process |
+| 52 | The chain's contract as one conformance suite | Worth exploring | in-process |
+| 53 | A played note and its written note, found in one place | Worth exploring | in-process |
+| 54 | One automation target behind the mix and effect lanes | Worth exploring | in-process |
+
+### 46. One end of the mix for playback and the render
+
+**Done (2026-12-09, ADR-0387).** Candidate 26 (ADR-0287) put the track's
+chain in the track engine and left "how each mixes a block" for when the
+buses came. They came, and what follows the tracks was written in both
+`Player` and `OfflineRenderer`:
+
+- the sends;
+- the buses' finish;
+- the clicks delayed with the master's lookahead;
+- the guard at full scale.
+
+That made seven calls to `detail::Buses` in the same order, twice. Now
+`Buses::open()` opens a block and `Buses::end()` ends it.
+`mixTrackAlong()` mixes a track along its changes over the block's
+`SongPiece`s, which the player and the render both make. The steps between
+are private, and the tests cross `open()` and `end()`
+(`tests/audio/test_track_engine.cpp`). `audio.export matches playback` still
+holds to the sample.
+
+### 47. The song's recording held by the song and played by the track engine
+
+**Files:** `src/audio/include/ghostnote/audio/recording_playback.hpp`,
+`recording_sync.hpp`, `recording_stream.hpp`,
+`src/app/src/recording_controller.cpp` (`runLoadWorker`),
+`src/io/include/ghostnote/io/gp_recording.hpp`, the native format (no
+recording)
+
+**Problem.** About 7,670 lines of recording had no path to the sound when
+this pass began:
+
+- core and the native format hold nothing of it;
+- `RecordingPlayback` had no caller outside its test;
+- the controller keeps settings without undo, and the load pipeline lives in
+  the app, out of the CLI's reach (ADR-0003);
+- the volume has two rules: `RecordingSettings` clamps it to [0, 1], the
+  controller and `RecordingPlayback` to [0, 2].
+
+**Decided.** Milestone 6 is wiring playback now (#570). The recording joins
+the end of the mix (46) in `end()`'s `mixPast`, beside the clicks. That
+keeps it past the master's chain but under its guard, and as late as the
+delayed mix. Then playback and the render cannot place it apart.
+
+The rest belongs to that milestone: the song holding the recording as a
+value (as ADR-0381 and the roadmap ask), "open a recording and make it
+playable" in audio, and one volume rule. ADR-0385 says "callers in app and
+cli bridge" the Guitar Pro data, but no caller exists yet; worth reopening
+when one comes.
+
+### 48. Written-measure seconds walked once
+
+**Done (2026-12-09, ADR-0388).** The seconds of the written measures were
+walked three times:
+
+- `Song::secondsAt()`, from the start for every call;
+- the sequence's private `TempoMap`;
+- `computeWrittenMeasureBoundaries()`, a 145-line copy of the sequence's
+  walk in the recording's sync map.
+
+ADR-0381 said the sync map did not duplicate the sequencer; it did. Now
+`core::TempoMap` is the sequence's walk, moved as it was, and the sync map
+reads its `measureStarts()`. Its tests in core hold it to
+`Song::secondsAt()` through ramps, a meter change, a step inside a measure,
+a fermata and another speed.
+
+`Song::secondsAt()` keeps its own walk: `song.cpp` is held by the model
+integrity work. It can read a `TempoMap` when that work is done.
+
+### 49. When and how loud a note sounds, answered in core
+
+**Files:** `src/audio/src/sequence.cpp` (`articulationOf`, the played
+timing), `src/io/src/midi_export.cpp` (`effectiveVelocity`, `noteTicksOf`),
+`src/io/src/musicxml_export.cpp` (`effectiveVelocity`),
+`src/app/src/score_document.cpp` (`writtenNoteVelocity`)
+
+**Problem.** `soundingNotes()` in core stops at the written note, and io may
+not call audio. So each reader composes a note's played velocity and timing
+itself:
+
+- the velocity rule (dynamic, a step of 16 for an accent, 32 for a marcato,
+  -32 for a ghost, then the note's own offset or value) is written in 3
+  places;
+- MIDI export applies only the offset or value.
+
+**Explored (2026-12-09).** The three disagreements the report deduced, read
+again:
+
+1. **Triplet feel and played timing.** Playback swings the moved attack
+   (written start plus offset). MIDI export swung the written start, then
+   added the offset, so a moved note in a swung measure lands elsewhere in
+   the file. #552 changes the export to shift first and swing each end, as
+   playback does. That closes it.
+2. **Accents and ghost notes.** MIDI export drops them with a warning, while
+   playback plays them louder or softer. This is a loss the user is told
+   about, not a silent disagreement. Exporting them as velocity is a choice
+   for the MIDI work (ADR-0009, ADR-0045), not for this candidate.
+3. **Hairpins in MusicXML.** A note with a velocity of its own writes
+   `dynamics`. With an offset, that velocity starts from the written dynamic
+   and ignores a hairpin's ramp, while playback starts from the ramp.
+   Deduced, and small.
+
+**Proposed.** One function in core composes a note's played velocity from
+its effects and the velocity its dynamic and hairpins give. The sequence,
+both exporters and the document read it, and a test ties export velocity to
+playback's. Played timing needs nothing more once #552 lands.
+
+The files are held now: `midi_export.cpp` by #552, `musicxml_export.cpp` and
+`performance.cpp` by the model integrity work, and `score_document.cpp` by
+#552. Take it up when they merge, and claim the exact files, since played
+timing is another lane.
+
+### 50. Note batch edits in core, not in `ScoreDocument`
+
+**Files:** `src/app/src/score_document.cpp` (`executeSongBatch`,
+`applyRollVelocityTargets`, `applyRollTimingTargets`),
+`src/core/src/piano_roll.cpp` (`SongMeasureWorkspace`, private)
+
+**Problem.** `ScoreDocument` grew from 5,936 lines at #524 to 7,469, and its
+`Q_INVOKABLE`s from 132 to 149. Each piano-roll lane adds a near-copy of
+"copy the song, edit it, compare every measure":
+
+- `core::Song working = song` appears 8 times;
+- the velocity and timing batches differ only in their field.
+
+The dedupe and one-undo-step rules are tested only through Qt, and the CLI
+cannot reach them.
+
+**Proposed.** Core owns batch note edits by field, on its measure workspace.
+The document turns a selection into targets and shows the refusals. Waits for
+#552, which holds `score_document.cpp`. The piano roll is another lane, so
+agree it there first.
+
+### 51. What a mixing effect's kind is, said once
+
+**Explored (2026-12-09), not taken as proposed.** `core::changesSound()` and
+the eight processors' `changes()` state one rule twice: whether an effect's
+settings change the sound. But they read different things:
+
+- core reads the model's `Effect`;
+- a processor reads the values its audio thread holds.
+
+One predicate would have the audio thread read the model, or core read the
+processors. The conformance suite (52) ties the two instead: for every kind,
+a sounding setting changes the sound by both rules, and a neutral one leaves
+it as it comes.
+
+The kinds' and parameters' display names are another matter: 5 of 8 kinds
+and 29 of 55 parameters fall back to English in the Spanish interface. That
+is a fix to the mixer's strings, not a deepening.
+
+### 52. The chain's contract as one conformance suite
+
+**Done (2026-12-09), a test module only.** `tests/audio/test_effect_conformance.cpp`
+lists every `EffectKind` with a sounding setting and, where one exists, a
+neutral one. It checks ADR-0340's promises through `EffectChain` for every
+kind, mono and stereo:
+
+- silence in gives silence out, and the chain sleeps;
+- the chain falls asleep after its tail;
+- the samples do not depend on how the blocks are cut;
+- `sleep()` forgets what the chain ran;
+- bypassed, the output equals the input;
+- a neutral setting leaves the sound as it comes.
+
+A new kind joins by listing itself; the per-kind files keep only their own
+sound.
+
+### 53. A played note and its written note, found in one place
+
+**Files:** `src/app/src/dynamics_lane.cpp`, `notes_lane.cpp`,
+`instrument_view.cpp`, `src/app/src/score_document.cpp` (the reverse look-ups)
+
+**Problem.** Three copies of the look-up from a played note to its written
+note already disagree on whether to follow `repeatSource`. The reverse
+look-up scans every played note for each selected one.
+
+**Proposed.** The sequence, or the lanes' shared model, answers the look-up
+both ways and keeps each note's written span. These lanes are another
+contributor's lane: take it to them.
+
+### 54. One automation target behind the mix and effect lanes
+
+**Files:** `src/app/src/mix_lane_item.cpp`, `mix_lane.cpp`,
+`src/app/src/score_document.cpp` (the `Mix` and `Effect` point edits),
+`src/app/src/lower_panel.cpp`, `src/app/qml/LowerPanel.qml`
+
+**Problem.** Candidate 29 got worse. The effect lanes came in as a second
+store of rows, with an address in a string (`"fx:i:param"`). The document
+has twin families of point edits, and the lane view branches on
+`effectIndex_` in 7 places. That is two adapters with one shape, so the seam
+is real.
+
+**Proposed.** One target type addresses a track's mix or an effect's
+parameter, and the lane view, the document and the edits go through it.
+ADR-0298 settled how lanes are declared; this concerns only ADR-0375's second
+path. The lower panel is another contributor's lane: take it to them.
+
+### Also noted
+
+- The parameter glide is written 5 times (`Glide`, the equaliser, `Moving`,
+  the saturation's core, the utility), and `kTiny` 6 times. Each copy is
+  correct today.
+- Guitar Pro's sync points have 6 fields, `RecordingSyncPoint` 2. Deduced:
+  the anchors Guitar Pro gives for each pass of a repeat cannot be held.
+- `RecordingStretchDriver` is a 12-line pass-through with one caller.
+- Candidate 32, counted again: `RemovedMeasures` holds 7 snapshot fields, not
+  6, and `song.cpp` has 6 paired loops over the tracks' chains and then the
+  buses'.
+- Checked and deep enough:
+  - the effect chain's sleep, tail and lanes, and the `EffectProcessor` base;
+  - `placed_changes.hpp`, effects in the native format, the CLI's effect
+    commands, `import_sends.hpp`;
+  - `RecordingReader` (two adapters), `RecordingStream`, `RecordingStretcher`
+    and the recording lane's geometry;
+  - quantize and humanize in core, and `TimeAxis`.

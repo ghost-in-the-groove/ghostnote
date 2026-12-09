@@ -6,6 +6,7 @@
 // and never moves by itself otherwise.
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import Ghostnote.App
 
@@ -17,6 +18,8 @@ Rectangle {
     property ScoreDocument document: null
     /// The lanes and how they are shown, which the window keeps.
     property LowerLanes lanes: null
+    /// Controller managing an attached external audio recording (ADR-0383).
+    property RecordingController recordingController: null
     /// Where playback stands, in seconds of the sequence that plays; negative
     /// for nowhere.
     property real cursorSeconds: -1
@@ -42,6 +45,7 @@ Rectangle {
 
     property bool notesFolded: false
     property var notesLaneItem: null
+    property var recordingLaneItem: null
     property int syncTick: 0
     readonly property var trackEffects: {
         const _ = root.syncTick;
@@ -103,6 +107,19 @@ Rectangle {
         root.syncTick += 1;
     }
 
+    function currentSongFolder(): string {
+        if (!root.document || !root.document.source)
+            return "";
+        const src = root.document.source.toString();
+        const slash = src.lastIndexOf("/");
+        return slash > 0 ? src.slice(0, slash) : "";
+    }
+
+    function syncRecordingBinding() {
+        if (root.recordingController)
+            root.recordingController.bindLaneView(root.recordingLaneItem);
+    }
+
     /// Shows the caret's measure, as the panel opens.
     function showCaret() {
         if (document)
@@ -130,6 +147,8 @@ Rectangle {
         } else {
             quantizePopup.close();
             humanizePopup.close();
+            recordingPopover.close();
+            recordingContextMenu.close();
             instrumentShowMenu.close();
         }
     }
@@ -137,15 +156,24 @@ Rectangle {
         if (activeTab !== "piano-roll") {
             quantizePopup.close();
             humanizePopup.close();
+            recordingPopover.close();
+            recordingContextMenu.close();
         }
         if (activeTab !== "instrument")
             instrumentShowMenu.close();
     }
     onDocumentChanged: syncLanes()
     onLanesChanged: syncLanes()
+    onRecordingControllerChanged: syncRecordingBinding()
+    onRecordingLaneItemChanged: syncRecordingBinding()
     Component.onCompleted: {
         focusCaret();
         syncLanes();
+        syncRecordingBinding();
+    }
+    Component.onDestruction: {
+        if (root.recordingController)
+            root.recordingController.bindLaneView(null);
     }
 
     Connections {
@@ -1523,7 +1551,11 @@ Rectangle {
                             Label {
                                 anchors.left: parent.left
                                 anchors.leftMargin: 14
-                                anchors.right: hideButton.left
+                                anchors.right: recordingOptionsButton.visible
+                                               && parent.height < 48
+                                               ? recordingOptionsButton.left : hideButton.left
+                                anchors.rightMargin: recordingOptionsButton.visible
+                                                     && parent.height < 48 ? 2 : 0
                                 y: laneRow.kind === "notes" ? 5 : 8
                                 text: laneRow.name
                                 elide: Text.ElideRight
@@ -1551,22 +1583,57 @@ Rectangle {
                                         root.lanes.show(laneRow.lane, false);
                                 }
                             }
+                            IconButton {
+                                id: recordingOptionsButton
+
+                                objectName: "recordingOptionsButton"
+                                visible: laneRow.kind === "recording"
+                                anchors.right: parent.height >= 48 ? parent.right : hideButton.left
+                                anchors.rightMargin: parent.height >= 48 ? 4 : 2
+                                y: parent.height >= 48 ? hideButton.y + hideButton.height + 2 : 4
+                                implicitWidth: 24
+                                implicitHeight: 24
+                                padding: 5
+                                iconPath: Icons.sound
+                                checked: recordingPopover.opened
+                                tip: qsTr("Recording options")
+                                onClicked: {
+                                    recordingPopover.anchorItem = recordingOptionsButton;
+                                    if (recordingPopover.opened)
+                                        recordingPopover.close();
+                                    else
+                                        recordingPopover.open();
+                                }
+                            }
                             PlainLabel {
                                 anchors.left: parent.left
                                 anchors.leftMargin: 14
-                                anchors.right: parent.right
-                                anchors.rightMargin: 8
-                                anchors.top: hideButton.bottom
-                                visible: laneRow.kind === "recording"
-                                         && parent.height >= 48
-                                         && recordingLoader.item !== null
-                                         && recordingLoader.item.hasRecording
-                                         && recordingLoader.item.recordingName.length > 0
-                                text: recordingLoader.item ? recordingLoader.item.recordingName : ""
+                                anchors.right: recordingOptionsButton.left
+                                anchors.rightMargin: 2
+                                anchors.verticalCenter: recordingOptionsButton.verticalCenter
+                                visible: laneRow.kind === "recording" && parent.height >= 48
+                                         && text.length > 0
+                                text: {
+                                    const ctrl = root.recordingController;
+                                    if (ctrl) {
+                                        if (ctrl.loading)
+                                            return qsTr("Loading…");
+                                        if (ctrl.error.length > 0)
+                                            return ctrl.error;
+                                        if (ctrl.hasRecording)
+                                            return ctrl.recordingName;
+                                    }
+                                    return (recordingLoader.item !== null
+                                            && recordingLoader.item.hasRecording
+                                            && recordingLoader.item.recordingName.length > 0)
+                                           ? recordingLoader.item.recordingName : "";
+                                }
                                 elide: Text.ElideMiddle
                                 font.pixelSize: 10
-                                color: Theme.inkSoft
-                                opacity: 0.8
+                                color: root.recordingController
+                                       && root.recordingController.error.length > 0
+                                       ? Theme.dangerInk : Theme.inkSoft
+                                opacity: 0.85
                             }
                             Item {
                                 anchors.left: parent.left
@@ -1881,6 +1948,20 @@ Rectangle {
                                 activeFocusOnTab: true
                                 Accessible.role: Accessible.Pane
                                 Accessible.name: laneRow.name
+                                Component.onCompleted: root.recordingLaneItem = recordingView
+                                Component.onDestruction: {
+                                    if (root.recordingLaneItem === recordingView)
+                                        root.recordingLaneItem = null;
+                                }
+                                onContextMenuRequested: (x, y, hasRecording, measure, pinned,
+                                                         recordingSeconds) => {
+                                    recordingContextMenu.targetLane = recordingView;
+                                    recordingContextMenu.hasRecording = hasRecording;
+                                    recordingContextMenu.measure = measure;
+                                    recordingContextMenu.pinned = pinned;
+                                    recordingContextMenu.recordingSeconds = recordingSeconds;
+                                    recordingContextMenu.popup(recordingView, x, y);
+                                }
                             }
                         }
                         // The lower edge, dragged to make the lane taller;
@@ -2264,6 +2345,332 @@ Rectangle {
             onTriggered: {
                 if (dynamicsContextMenu.targetLane)
                     dynamicsContextMenu.targetLane.applyContextResetVelocity();
+            }
+        }
+    }
+
+    FileDialog {
+        id: recordingFileDialog
+
+        title: qsTr("Attach recording")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [
+            qsTr("Audio files (*.wav *.flac *.mp3 *.ogg *.opus *.aiff *.aif)"),
+            qsTr("All files (*)")
+        ]
+        onAccepted: {
+            if (root.recordingController) {
+                root.recordingController.attachFile(selectedFile.toString(),
+                                                    root.currentSongFolder(), true);
+            }
+        }
+    }
+
+    Sheet {
+        id: recordingPopover
+
+        property Item anchorItem: null
+
+        objectName: "recordingPopover"
+        parent: anchorItem ? anchorItem : root
+        x: anchorItem ? anchorItem.width + 6 : 0
+        y: anchorItem ? Math.min(0, anchorItem.height - height) : 0
+        margins: 8
+        width: 280
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+
+        contentItem: ColumnLayout {
+            spacing: 10
+
+            Label {
+                text: qsTr("Recording")
+                font.pixelSize: Theme.fontBody
+                font.weight: Font.DemiBold
+                color: Theme.ink
+            }
+
+            PlainLabel {
+                objectName: "recordingStatusLabel"
+                Layout.fillWidth: true
+                elide: Text.ElideMiddle
+                font.pixelSize: Theme.fontSmall
+                color: root.recordingController && root.recordingController.error.length > 0
+                       ? Theme.dangerInk
+                       : root.recordingController && root.recordingController.relocated
+                         ? Theme.accentInk : Theme.inkSoft
+                text: {
+                    const ctrl = root.recordingController;
+                    if (!ctrl)
+                        return qsTr("No recording attached");
+                    if (ctrl.loading)
+                        return qsTr("Loading…");
+                    if (ctrl.error.length > 0)
+                        return ctrl.error;
+                    if (ctrl.hasRecording) {
+                        return ctrl.relocated
+                               ? qsTr("%1 (relocated)").arg(ctrl.recordingName)
+                               : ctrl.recordingName;
+                    }
+                    return qsTr("No recording attached");
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+
+                RowLayout {
+                    Layout.fillWidth: true
+
+                    Label {
+                        text: qsTr("Volume")
+                        font.pixelSize: Theme.fontSmall
+                        color: Theme.inkSoft
+                    }
+                    Item {
+                        Layout.fillWidth: true
+                    }
+                    PlainLabel {
+                        text: qsTr("%1 %").arg(Math.round((root.recordingController
+                                                           ? root.recordingController.volume : 0.8)
+                                                          * 100))
+                        font.pixelSize: Theme.fontSmall
+                        color: Theme.inkSoft
+                    }
+                }
+
+                Fader {
+                    id: recordingVolumeSlider
+
+                    objectName: "recordingVolumeSlider"
+                    Layout.fillWidth: true
+                    from: 0.0
+                    to: 2.0
+                    stepSize: 0.01
+                    enabled: root.recordingController !== null
+                    tip: qsTr("Recording volume")
+                    onMoved: {
+                        if (root.recordingController)
+                            root.recordingController.setVolume(value);
+                    }
+
+                    Binding {
+                        target: recordingVolumeSlider
+                        property: "value"
+                        value: root.recordingController ? root.recordingController.volume : 0.8
+                        when: !recordingVolumeSlider.pressed
+                        restoreMode: Binding.RestoreNone
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Chip {
+                    objectName: "recordingMutedChip"
+                    text: qsTr("Muted")
+                    on: root.recordingController ? root.recordingController.muted : false
+                    enabled: root.recordingController !== null
+                    tip: qsTr("Mute recording")
+                    onClicked: {
+                        if (root.recordingController)
+                            root.recordingController.setMuted(!root.recordingController.muted);
+                    }
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Reference A4 (Hz)")
+                    font.pixelSize: Theme.fontSmall
+                    color: Theme.inkSoft
+                }
+
+                Stepper {
+                    id: recordingTuningStepper
+
+                    objectName: "recordingTuningStepper"
+                    implicitWidth: 116
+                    from: 415
+                    to: 466
+                    stepSize: 1
+                    enabled: root.recordingController !== null
+                    Accessible.name: qsTr("Reference A4 (Hz)")
+                    textFromValue: (value, locale) => qsTr("%1 Hz").arg(value)
+                    valueFromText: (text, locale) => {
+                        const parsed = parseInt(text.replace(/hz/i, "").trim(), 10);
+                        return isNaN(parsed) ? value : Math.max(415, Math.min(466, parsed));
+                    }
+                    validator: RegularExpressionValidator {
+                        regularExpression: /[0-9]{0,3}\s*([Hh][Zz])?/
+                    }
+                    onValueModified: {
+                        if (root.recordingController)
+                            root.recordingController.setReferenceA4Hz(value);
+                    }
+
+                    Binding {
+                        target: recordingTuningStepper
+                        property: "value"
+                        value: root.recordingController
+                               ? Math.round(root.recordingController.referenceA4Hz) : 440
+                        when: !recordingTuningStepper.activeFocus
+                        restoreMode: Binding.RestoreNone
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                TextButton {
+                    objectName: "recordingAttachButton"
+                    Layout.fillWidth: true
+                    text: root.recordingController && root.recordingController.hasRecording
+                          ? qsTr("Replace…") : qsTr("Attach…")
+                    iconPath: Icons.open
+                    enabled: root.recordingController !== null
+                    onClicked: {
+                        recordingPopover.close();
+                        recordingFileDialog.open();
+                    }
+                }
+
+                TextButton {
+                    objectName: "recordingClearButton"
+                    kind: "danger"
+                    text: qsTr("Clear")
+                    iconPath: Icons.trash
+                    enabled: root.recordingController !== null
+                             && (root.recordingController.hasRecording
+                                 || root.recordingController.loading
+                                 || root.recordingController.savedPath.length > 0
+                                 || root.recordingController.error.length > 0)
+                    onClicked: {
+                        if (root.recordingController)
+                            root.recordingController.clearRecording();
+                        recordingPopover.close();
+                    }
+                }
+            }
+        }
+    }
+
+    AppMenu {
+        id: recordingContextMenu
+
+        property var targetLane: null
+        property bool hasRecording: false
+        property int measure: -1
+        property bool pinned: false
+        property real recordingSeconds: 0
+
+        AppMenuItem {
+            text: recordingContextMenu.hasRecording
+                  ? qsTr("Replace recording…") : qsTr("Attach recording…")
+            enabled: root.recordingController !== null
+            onTriggered: recordingFileDialog.open()
+        }
+        AppMenuItem {
+            text: qsTr("Clear recording")
+            shown: recordingContextMenu.hasRecording
+            enabled: root.recordingController !== null
+            onTriggered: {
+                if (root.recordingController)
+                    root.recordingController.clearRecording();
+            }
+        }
+        AppMenuSeparator {}
+        AppMenuItem {
+            text: qsTr("Set first downbeat here")
+            enabled: recordingContextMenu.hasRecording && root.recordingController !== null
+            onTriggered: {
+                if (root.recordingController)
+                    root.recordingController.setFirstDownbeat(
+                        recordingContextMenu.recordingSeconds);
+            }
+        }
+        AppMenuItem {
+            text: recordingContextMenu.measure >= 0
+                  ? qsTr("Pin measure %1 here").arg(recordingContextMenu.measure + 1)
+                  : qsTr("Pin measure here")
+            enabled: recordingContextMenu.hasRecording
+                     && recordingContextMenu.measure >= 0
+                     && root.recordingController !== null
+            onTriggered: {
+                if (root.recordingController) {
+                    root.recordingController.setSyncPoint(
+                        recordingContextMenu.measure, recordingContextMenu.recordingSeconds);
+                }
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Remove sync point at measure %1").arg(recordingContextMenu.measure + 1)
+            shown: recordingContextMenu.hasRecording
+                   && recordingContextMenu.pinned
+                   && recordingContextMenu.measure >= 0
+            enabled: root.recordingController !== null
+            onTriggered: {
+                if (root.recordingController)
+                    root.recordingController.removeSyncPoint(recordingContextMenu.measure);
+            }
+        }
+        AppMenuSeparator {}
+        AppMenuItem {
+            text: qsTr("Snap to attacks")
+            chosen: recordingContextMenu.targetLane
+                    ? recordingContextMenu.targetLane.snapToAttacks : true
+            enabled: recordingContextMenu.targetLane !== null
+            onTriggered: {
+                if (recordingContextMenu.targetLane)
+                    recordingContextMenu.targetLane.snapToAttacks =
+                        !recordingContextMenu.targetLane.snapToAttacks;
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Muted")
+            chosen: root.recordingController ? root.recordingController.muted : false
+            enabled: root.recordingController !== null
+            onTriggered: {
+                if (root.recordingController)
+                    root.recordingController.setMuted(!root.recordingController.muted);
+            }
+        }
+        AppMenu {
+            id: referenceTuningSubmenu
+
+            title: qsTr("Reference tuning (A4)")
+            enabled: root.recordingController !== null
+
+            Instantiator {
+                model: [432, 436, 440, 442, 444]
+
+                delegate: AppMenuItem {
+                    required property int modelData
+
+                    text: qsTr("%1 Hz").arg(modelData)
+                    chosen: root.recordingController !== null
+                            && Math.abs(root.recordingController.referenceA4Hz - modelData) < 0.25
+                    enabled: root.recordingController !== null
+                    onTriggered: {
+                        if (root.recordingController)
+                            root.recordingController.setReferenceA4Hz(modelData);
+                    }
+                }
+                onObjectAdded: (index, object) => referenceTuningSubmenu.insertItem(index, object)
+                onObjectRemoved: (index, object) => referenceTuningSubmenu.removeItem(object)
             }
         }
     }

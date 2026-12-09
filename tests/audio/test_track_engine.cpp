@@ -11,6 +11,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -22,6 +23,7 @@
 using ghostnote::audio::Sequence;
 using ghostnote::audio::Touch;
 using ghostnote::audio::TrackSound;
+using ghostnote::audio::detail::Buses;
 using ghostnote::audio::detail::EngineTrack;
 using ghostnote::audio::detail::EngineTracks;
 using ghostnote::audio::detail::FrameEvent;
@@ -29,10 +31,16 @@ using ghostnote::audio::detail::kMetronomeLevel;
 using ghostnote::audio::detail::levelOf;
 using ghostnote::audio::detail::makeTracks;
 using ghostnote::audio::detail::master;
+using ghostnote::audio::detail::mixTrackAlong;
+using ghostnote::audio::detail::SongPiece;
 using ghostnote::audio::detail::SoundOf;
 using ghostnote::audio::detail::TrackLevel;
 using ghostnote::core::Beat;
+using ghostnote::core::Bus;
+using ghostnote::core::ChainPlace;
 using ghostnote::core::Duration;
+using ghostnote::core::Effect;
+using ghostnote::core::EffectKind;
 using ghostnote::core::Fraction;
 using ghostnote::core::Instrument;
 using ghostnote::core::MixParameter;
@@ -298,6 +306,121 @@ TEST_CASE("Track engine: a stereo sound plays into a right channel, a range's en
     CHECK(bass.rightFrames(0, 100).empty());
     keys.fit(100);
     CHECK(keys.right.size() >= 100);
+}
+
+TEST_CASE("Track engine: a block opens the buses its tracks send to, silenced",
+          "[audio][engine][mix]") {
+    Song song = trio();
+    song.track(0).setSends({.reverb = 0.5});
+    const Sequence sequence(song);
+    Buses buses(song, sequence, kRate, 64);
+    std::array<SongPiece, 1> pieces{{{.at = 0, .count = 32, .frame = 0, .held = false}}};
+
+    // A bus the song uses, sent to in the block: its frames, silenced.
+    Buses::Sends sent = buses.open(32, {true, true});
+    REQUIRE(sent[0].left.size() == 32);
+    REQUIRE(sent[0].right.size() == 32);
+    CHECK(std::ranges::all_of(sent[0].left, [](float sample) { return sample == 0.0f; }));
+    // The delay's: no track sends to it and it holds no effect.
+    CHECK(sent[1].left.empty());
+    CHECK(sent[1].right.empty());
+    // What is sent comes back at unity (the bus holds no effect).
+    sent[0].left[5] = 0.25f;
+    sent[0].right[6] = -0.25f;
+    std::vector<float> left(32, 0.0f);
+    std::vector<float> right(32, 0.0f);
+    buses.end(left, right, pieces, false, [](Buses::Frames /*clicks*/) {});
+    CHECK(left[5] == 0.25f);
+    CHECK(right[6] == -0.25f);
+
+    // Not sent to in the next block: no frames, and the last block's are not
+    // sent again.
+    sent = buses.open(32, {false, false});
+    CHECK(sent[0].left.empty());
+    std::ranges::fill(left, 0.0f);
+    std::ranges::fill(right, 0.0f);
+    buses.end(left, right, pieces, false, [](Buses::Frames /*clicks*/) {});
+    CHECK(std::ranges::all_of(left, [](float sample) { return sample == 0.0f; }));
+}
+
+TEST_CASE("Track engine: the end of the mix adds the clicks, then the soft limiter guards",
+          "[audio][engine][mix]") {
+    const Song song = trio();
+    const Sequence sequence(song);
+    Buses buses(song, sequence, kRate, 64);
+    std::array<SongPiece, 1> pieces{{{.at = 0, .count = 64, .frame = 0, .held = false}}};
+    std::vector<float> left(64, 0.0f);
+    std::vector<float> right(64, 0.0f);
+    left[3] = 2.0f; // a peak over full scale
+    static_cast<void>(buses.open(64, {false, false}));
+    buses.end(left, right, pieces, true, [](Buses::Frames clicks) {
+        REQUIRE(clicks.left.size() == 64);
+        clicks.left[10] += 0.5f;
+        clicks.right[10] += 0.5f;
+    });
+    CHECK(left[3] > 0.75f); // bent by the soft limiter
+    CHECK(left[3] < 1.0f);
+    CHECK(left[10] == 0.5f); // on the beat: the master's chain is empty
+    CHECK(right[10] == 0.5f);
+}
+
+TEST_CASE("Track engine: after a limiter on the master the clicks wait for its lookahead",
+          "[audio][engine][mix]") {
+    Song song = trio();
+    song.setEffects(ChainPlace::ofBus(Bus::Master), {Effect::of(EffectKind::Limiter)});
+    const Sequence sequence(song);
+    constexpr std::size_t kFrames = 4096;
+    Buses buses(song, sequence, kRate, kFrames);
+    const std::int64_t delay = buses.latency();
+    REQUIRE(delay > 0);
+    REQUIRE(delay < static_cast<std::int64_t>(kFrames));
+    const auto late = static_cast<std::size_t>(delay);
+    std::array<SongPiece, 1> pieces{{{.at = 0, .count = kFrames, .frame = 0, .held = false}}};
+    std::vector<float> left(kFrames, 0.0f);
+    std::vector<float> right(kFrames, 0.0f);
+
+    SECTION("with the master: delayed as the mix is, then held at full scale") {
+        static_cast<void>(buses.open(kFrames, {false, false}));
+        buses.end(left, right, pieces, true, [](Buses::Frames clicks) {
+            clicks.left[0] += 2.0f; // a click over full scale
+            clicks.right[0] += 0.5f;
+        });
+        CHECK(left[0] == 0.0f);
+        CHECK(right[0] == 0.0f);
+        CHECK(left[late] == 1.0f); // a guard at full scale, not the soft limiter
+        CHECK(right[late] == 0.5f);
+    }
+    SECTION("without the master: on the beat, unguarded") {
+        left[7] = 3.0f;
+        static_cast<void>(buses.open(kFrames, {false, false}));
+        buses.end(left, right, pieces, false, [](Buses::Frames clicks) { clicks.left[0] += 2.0f; });
+        CHECK(left[0] == 2.0f);
+        CHECK(left[7] == 3.0f);
+    }
+}
+
+TEST_CASE("Track engine: a track mixes along its changes, held where a piece is held",
+          "[audio][engine][mix]") {
+    EngineTrack track;
+    track.buffer.assign(8, 1.0f); // a mono sound's frames
+    // Its level: the frame, until it is held.
+    const auto levelAt = [](std::int64_t frame) {
+        const auto level = static_cast<float>(frame) / 1000.0f;
+        return TrackLevel{.left = level, .right = level};
+    };
+    std::array<SongPiece, 2> pieces{};
+    const std::size_t made = ghostnote::audio::detail::piecesOf(1000, 8, 1004, pieces);
+    REQUIRE(made == 2);
+    std::vector<float> left(8, 0.0f);
+    std::vector<float> right(8, 0.0f);
+    mixTrackAlong(levelAt, track, std::span(pieces).first(made), {left, right});
+    std::vector<float> alone(8, 0.0f);
+    std::vector<float> aloneRight(8, 0.0f);
+    ghostnote::audio::detail::mixAlong(levelAt, track.frames(0, 8), {}, 1000, 1004, alone,
+                                       aloneRight);
+    CHECK(left == alone);
+    CHECK(right == aloneRight);
+    CHECK(left[7] == left[4]); // held from frame 1004 on
 }
 
 TEST_CASE("Track engine: the master's chain bends the peaks and leaves the rest",

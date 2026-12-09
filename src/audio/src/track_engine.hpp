@@ -226,10 +226,16 @@ void master(std::span<float> left, std::span<float> right) noexcept;
 /// above it (a click on a limited mix) cut there.
 void clip(std::span<float> left, std::span<float> right) noexcept;
 
-/// The reverb and delay buses that the tracks send to and the master's chain
-/// (ADR-0340), as playback and the offline render run them. A bus the song
-/// does not use (no effect on it and no track sending to it) holds no
-/// frames, and a song with none of them costs nothing.
+/// The end of the mix, as playback and the offline render make it (ADR-0287,
+/// ADR-0340): the reverb and delay buses the tracks send to, what comes back
+/// from them, the master's chain, the clicks of the metronome and the
+/// count-in (and whatever else goes past the master) delayed as that chain
+/// delays the mix (ADR-0348), and the guard at
+/// the very end (ADR-0252). A block opens (open()), the song's tracks add
+/// themselves to the mix and to the buses they send to, and the block ends
+/// (end()). A bus the song does not use (no effect on it and no track
+/// sending to it) holds no frames, and a song with none of them costs
+/// nothing.
 class Buses {
 public:
     Buses() = default;
@@ -238,53 +244,60 @@ public:
     /// blocks of `frames` (none: fit() makes them). Not real-time safe.
     Buses(const core::Song& song, const Sequence& sequence, double rate, std::size_t frames);
 
-    /// Whether `bus` (the reverb's or the delay's) holds frames.
-    [[nodiscard]] bool used(core::Bus bus) const noexcept;
-
     /// Makes the buses used hold `frames`. It may allocate: for the offline
     /// render, whose blocks are as long as it is asked.
     void fit(std::size_t frames);
 
-    /// The frames of a bus for a block.
+    /// Some frames of a block, left and right.
     struct Frames {
         std::span<float> left;
         std::span<float> right;
     };
 
-    /// The first `n` frames of `bus`, which must be used, to add what the
-    /// tracks send to it: silenced at the first call of a block.
-    [[nodiscard]] Frames feed(core::Bus bus, std::size_t n) noexcept;
+    /// Where the tracks of a block send: the reverb bus's frames, then the
+    /// delay bus's.
+    using Sends = std::array<Frames, 2>;
 
-    /// Ends the mix of a block of `left` and `right`, where `pieces` say it is
-    /// in the song: runs each bus's chain over what was sent to it and adds
-    /// what comes back, at unity; then, with `masterChain`, runs the master's
-    /// chain over the whole. Each bus's return and the mix after the master's
-    /// chain go to `meters`, when meters read them (ADR-0386).
-    void finish(std::span<float> left, std::span<float> right, std::span<const SongPiece> pieces,
-                bool masterChain = true, MeterTaps::Block* meters = nullptr) noexcept;
+    /// Opens a block of `n` frames, before the tracks are mixed: the first
+    /// `n` frames of each bus that `sending` says a track sends to in it (the
+    /// reverb's, the delay's), silenced, for the tracks to add what they
+    /// send; none for a bus the song does not use or no track sends to. The
+    /// frames are the block's own, so tracks may add to them side by side.
+    [[nodiscard]] Sends open(std::size_t n, std::array<bool, 2> sending) noexcept;
+
+    /// Ends the mix of the block that open() opened, in `left` and `right`
+    /// (the song's tracks added), where `pieces` say it is in the song. In
+    /// order: what each bus gives back, at unity; with `withMaster`, the
+    /// master's chain; what goes past that chain, which `mixPast(Frames)`
+    /// adds to the frames it is given, delayed as the chain delays the mix
+    /// (the metronome's clicks, and any other sound the master must not
+    /// colour, such as a recording); and, with `withMaster`, the soft limiter
+    /// (master()), or after a limiter a guard at full scale (clip()), over
+    /// all of it. Each bus's return and the mix after the master's chain,
+    /// before what goes past it, go to `meters` when meters read them
+    /// (ADR-0386).
+    template <typename MixPast>
+    void end(std::span<float> left, std::span<float> right, std::span<const SongPiece> pieces,
+             bool withMaster, MixPast&& mixPast, MeterTaps::Block* meters = nullptr) noexcept {
+        finish(left, right, pieces, withMaster, meters);
+        const bool delayed = withMaster && delaysClicks();
+        mixPast(delayed ? clickFrames(left.size()) : Frames{left, right});
+        if (delayed) {
+            addDelayedClicks(left, right);
+        }
+        if (!withMaster) {
+            return;
+        }
+        if (master_.limits()) {
+            clip(left, right);
+        } else {
+            master(left, right);
+        }
+    }
 
     /// Audio thread: the frames by which the master's chain delays the mix,
     /// as its values stand (EffectChain::latency()).
     [[nodiscard]] std::int64_t latency() const noexcept { return master_.latency(); }
-
-    /// Audio thread, after finish(): whether the master's chain ends in a
-    /// limiter (EffectChain::limits()), so that clip() stands at the end of
-    /// the master instead of the soft limiter (ADR-0348).
-    [[nodiscard]] bool limited() const noexcept { return master_.limits(); }
-
-    /// Whether the clicks of the metronome and the count-in go through
-    /// clicks() and addClicks(), delayed as the master's chain delays the mix:
-    /// when it holds an effect (ADR-0348).
-    [[nodiscard]] bool delaysClicks() const noexcept { return !clickLine_[0].empty(); }
-
-    /// The first `n` frames to mix the clicks of a block into, silenced;
-    /// only when delaysClicks().
-    [[nodiscard]] Frames clicks(std::size_t n) noexcept;
-
-    /// Adds the clicks of the block, delayed by latency() (as much as their
-    /// line holds), to the mix in `left` and `right`, so that they stay on
-    /// the beat the master's chain delays.
-    void addClicks(std::span<float> left, std::span<float> right) noexcept;
 
     /// Whether a chain of theirs still sounds.
     [[nodiscard]] bool ringing() const noexcept;
@@ -314,6 +327,24 @@ private:
         bool fed = false; // sent to in the block under way
     };
 
+    // Runs each bus's chain over what was sent to it and adds what comes
+    // back, at unity; then, with `masterChain`, the master's chain over the
+    // whole; each bus's return and the master's mix to `meters`.
+    void finish(std::span<float> left, std::span<float> right, std::span<const SongPiece> pieces,
+                bool masterChain, MeterTaps::Block* meters) noexcept;
+
+    // Whether the clicks go through clickFrames() and addDelayedClicks(),
+    // delayed as the master's chain delays the mix: when it holds an effect.
+    [[nodiscard]] bool delaysClicks() const noexcept { return !clickLine_[0].empty(); }
+
+    // The first `n` frames to mix the clicks of a block into, silenced.
+    [[nodiscard]] Frames clickFrames(std::size_t n) noexcept;
+
+    // Adds the clicks of the block, delayed by latency() (as much as their
+    // line holds), to the mix in `left` and `right`, so that they stay on
+    // the beat the master's chain delays.
+    void addDelayedClicks(std::span<float> left, std::span<float> right) noexcept;
+
     std::array<Bus, 2> buses_{}; // the reverb's, the delay's
     EffectChain master_{};
     // The clicks of a block, and the line that delays them (a power of two
@@ -322,5 +353,22 @@ private:
     std::array<std::vector<float>, 2> clickLine_{};
     std::size_t clickAt_ = 0;
 };
+
+/// Adds `track`'s frames where `pieces` say they are in the song (each
+/// piece's `at` and `count` in the block) to the frames `to` of the block, at
+/// the level `levelAt(frame)` gives: moving along its mix changes, or held at
+/// a held piece's frame (mixAlong()). Playback and the offline render mix a
+/// track along its changes so, and a frame's sum is the same however the
+/// block is cut.
+template <typename LevelAt>
+void mixTrackAlong(const LevelAt& levelAt, const EngineTrack& track,
+                   std::span<const SongPiece> pieces, Buses::Frames to) noexcept {
+    for (const SongPiece& piece : pieces) {
+        mixAlong(levelAt, track.frames(piece.at, piece.count),
+                 track.rightFrames(piece.at, piece.count), piece.frame,
+                 piece.held ? piece.frame : std::numeric_limits<std::int64_t>::max(),
+                 to.left.subspan(piece.at, piece.count), to.right.subspan(piece.at, piece.count));
+    }
+}
 
 } // namespace ghostnote::audio::detail

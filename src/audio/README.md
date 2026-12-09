@@ -270,12 +270,17 @@ Four targets with different rules:
   (`detail::EngineTrack`) seats itself on the program in force at a frame
   (`ProgramChanges`), plays a block, letting every note go where a range
   ends, runs its chain of effects (`runEffects()`) and gives its level at a
-  frame. `detail::Buses` holds the reverb and delay buses each track sends
-  to, after its fader and pan, and the master's chain: a bus no track sends
-  to and with no effect holds no frames. The song's tracks mix first, then
-  what the buses give back, then the master's chain runs, then the
-  metronome's clicks go in, past every effect, and `detail::master()`, the
-  soft limiter, ends the mix. The offline render mixes its tracks in pieces
+  frame. `detail::Buses` is the end of the mix both make, the same way: the
+  reverb and delay buses each track sends to, after its fader and pan, and
+  the master's chain; a bus no track sends to and with no effect holds no
+  frames. A block opens (`open()`, the buses the tracks send to in it,
+  silenced), the song's tracks mix into it (`mixTrackAlong()` along their
+  mix changes), and `end()` does the rest in order: what the buses give
+  back, the master's chain, what goes past every effect (the metronome's
+  and count-in's clicks) but delayed as the master's chain delays the mix,
+  and the
+  guard, `detail::master()`, the soft limiter, or `clip()` after a limiter.
+  The offline render mixes its tracks in pieces
   of 2048 frames side by side, every track in order within a piece, so a
   frame's sum does not depend on the threads. The player keeps what only
   real time needs: its faders, the chase of a track heard again, the

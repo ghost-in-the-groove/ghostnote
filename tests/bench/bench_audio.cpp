@@ -12,7 +12,9 @@
 #include <ghostnote/audio/offline_renderer.hpp>
 #include <ghostnote/audio/pitch_detector.hpp>
 #include <ghostnote/audio/player.hpp>
+#include <ghostnote/audio/recording_stream.hpp>
 #include <ghostnote/audio/recording_stretch.hpp>
+#include <ghostnote/audio/recording_sync.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sfz_bank.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
@@ -32,7 +34,9 @@
 #include <sndfile.h>
 
 #include <algorithm>
+#include <array>
 #include <bitset>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -49,6 +53,7 @@
 #include <span>
 #include <string>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -1596,5 +1601,336 @@ TEST_CASE("recording stretcher memory footprint", "[benchmark][audio][stretch][m
                 "latency %zu\n",
                 s441.memoryBytes(), static_cast<double>(s441.memoryBytes()) / 1024.0,
                 s441.inputLatencyFrames(), s441.outputLatencyFrames());
+    SUCCEED();
+}
+
+namespace {
+
+// Synthetic in-memory stereo RecordingReader looping a fixed plucked buffer to
+// measure RecordingStream ring reads without disk I/O jitter.
+class LoopingRecordingReader final : public ghostnote::audio::RecordingReader {
+public:
+    LoopingRecordingReader(ghostnote::audio::RecordingInfo info, std::vector<float> loopStereo)
+        : info_(info), loopStereo_(std::move(loopStereo)),
+          loopFrames_(info.channels == 0 ? 0 : loopStereo_.size() / info.channels) {}
+
+    [[nodiscard]] ghostnote::audio::RecordingInfo info() const noexcept override { return info_; }
+
+    [[nodiscard]] std::expected<void, std::string> seek(std::uint64_t frame) override {
+        if (frame > info_.frames) {
+            return std::unexpected(std::string("seek past end of recording"));
+        }
+        pos_ = frame;
+        return {};
+    }
+
+    [[nodiscard]] std::expected<std::size_t, std::string>
+    readFrames(std::span<float> dstInterleaved, std::size_t maxFrames) override {
+        if (pos_ >= info_.frames || loopFrames_ == 0) {
+            return std::size_t{0};
+        }
+        const std::uint64_t remaining = info_.frames - pos_;
+        const std::size_t available =
+            static_cast<std::size_t>(std::min<std::uint64_t>(maxFrames, remaining));
+        const std::size_t channels = info_.channels;
+        const std::size_t maxDst = dstInterleaved.size() / channels;
+        const std::size_t count = std::min(available, maxDst);
+
+        for (std::size_t i = 0; i < count; ++i) {
+            const std::size_t srcFrame =
+                static_cast<std::size_t>((pos_ + static_cast<std::uint64_t>(i)) % loopFrames_);
+            for (std::size_t c = 0; c < channels; ++c) {
+                dstInterleaved[(i * channels) + c] = loopStereo_[(srcFrame * channels) + c];
+            }
+        }
+        pos_ += static_cast<std::uint64_t>(count);
+        return count;
+    }
+
+private:
+    ghostnote::audio::RecordingInfo info_{};
+    std::vector<float> loopStereo_;
+    std::size_t loopFrames_ = 0;
+    std::uint64_t pos_ = 0;
+};
+
+// libsndfile-backed RecordingReader for measuring peak computation and attack
+// detection over a real WAV file on disk.
+class SndFileRecordingReader final : public ghostnote::audio::RecordingReader {
+public:
+    explicit SndFileRecordingReader(const std::filesystem::path& path) {
+        SF_INFO sfInfo{};
+        file_ = sf_open(path.string().c_str(), SFM_READ, &sfInfo);
+        if (file_ != nullptr) {
+            info_.sampleRate = static_cast<std::uint32_t>(sfInfo.samplerate);
+            info_.channels = static_cast<std::uint16_t>(sfInfo.channels);
+            info_.frames = static_cast<std::uint64_t>(sfInfo.frames);
+        }
+    }
+
+    ~SndFileRecordingReader() override {
+        if (file_ != nullptr) {
+            sf_close(file_);
+        }
+    }
+
+    SndFileRecordingReader(const SndFileRecordingReader&) = delete;
+    SndFileRecordingReader& operator=(const SndFileRecordingReader&) = delete;
+
+    [[nodiscard]] bool isOpen() const noexcept { return file_ != nullptr; }
+
+    [[nodiscard]] ghostnote::audio::RecordingInfo info() const noexcept override { return info_; }
+
+    [[nodiscard]] std::expected<void, std::string> seek(std::uint64_t frame) override {
+        if (file_ == nullptr) {
+            return std::unexpected(std::string("libsndfile handle is closed"));
+        }
+        if (frame > info_.frames) {
+            return std::unexpected(std::string("seek past end of file"));
+        }
+        if (sf_seek(file_, static_cast<sf_count_t>(frame), SEEK_SET) < 0) {
+            return std::unexpected(std::string("sf_seek failed"));
+        }
+        return {};
+    }
+
+    [[nodiscard]] std::expected<std::size_t, std::string>
+    readFrames(std::span<float> dstInterleaved, std::size_t maxFrames) override {
+        if (file_ == nullptr) {
+            return std::unexpected(std::string("libsndfile handle is closed"));
+        }
+        const std::size_t channels = info_.channels;
+        if (channels == 0) {
+            return std::size_t{0};
+        }
+        const std::size_t clamped = std::min(maxFrames, dstInterleaved.size() / channels);
+        const sf_count_t got =
+            sf_readf_float(file_, dstInterleaved.data(), static_cast<sf_count_t>(clamped));
+        if (got < 0) {
+            return std::unexpected(std::string("sf_readf_float failed"));
+        }
+        return static_cast<std::size_t>(got);
+    }
+
+private:
+    SNDFILE* file_ = nullptr;
+    ghostnote::audio::RecordingInfo info_{};
+};
+
+std::vector<float> makeInterleavedStereoPluckLoop(std::uint32_t rate, double loopSeconds) {
+    const std::vector<float> mono = benchPluck(220.0, loopSeconds, rate);
+    std::vector<float> stereo(mono.size() * 2U);
+    for (std::size_t i = 0; i < mono.size(); ++i) {
+        stereo[i * 2U] = mono[i];
+        stereo[(i * 2U) + 1U] = mono[(i + 37U) % mono.size()];
+    }
+    return stereo;
+}
+
+} // namespace
+
+TEST_CASE("recording stream and analysis benchmarks", "[benchmark][audio][recording]") {
+    using ghostnote::audio::computeRecordingPeaks;
+    using ghostnote::audio::detectRecordingAttacks;
+    using ghostnote::audio::RecordingInfo;
+    using ghostnote::audio::RecordingStream;
+    using ghostnote::audio::RecordingSyncMap;
+    using ghostnote::audio::RecordingSyncPoint;
+    using ghostnote::audio::Sequence;
+    using ghostnote::audio::writeRecordingPeaks;
+
+    constexpr std::uint32_t kRate = 48000;
+    constexpr std::size_t kBlockFrames = 512;
+    constexpr int kBlocksPerSecond = 94;
+    constexpr std::size_t kReadFramesPerSecond =
+        kBlockFrames * static_cast<std::size_t>(kBlocksPerSecond);
+
+    const std::vector<float> loopStereo = makeInterleavedStereoPluckLoop(kRate, 1.0);
+    const RecordingInfo streamInfo{
+        .sampleRate = kRate,
+        .channels = 2,
+        .frames = static_cast<std::uint64_t>(kRate) * 180U,
+    };
+
+    std::vector<float> outLeft(kBlockFrames);
+    std::vector<float> outRight(kBlockFrames);
+
+    // Measure lock-free audio-thread readStereo() over 1 s (94 x 512 frames =
+    // 48,128 frames) from a prefilled ring. Size the ring so Catch2 multi-run
+    // batches never drain the ring and trigger worker refills inside measure().
+    {
+        auto reader = std::make_unique<LoopingRecordingReader>(streamInfo, loopStereo);
+        RecordingStream stream(std::move(reader), RecordingStream::kMaxRingFrames);
+        const auto waitPrefill = [&](std::size_t minFrames) {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+            while ((!stream.ready() || stream.available() < minFrames) &&
+                   std::chrono::steady_clock::now() < deadline) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            REQUIRE(stream.ready());
+            REQUIRE(stream.available() >= minFrames);
+        };
+        waitPrefill(kReadFramesPerSecond * 2U);
+
+        std::uint64_t sampleUnderruns = 0;
+        std::size_t measuredCalls = 0;
+        BENCHMARK_ADVANCED("read 1 s of stereo RecordingStream ring (48 kHz, 512-frame blocks)")
+        (Catch::Benchmark::Chronometer meter) {
+            const std::size_t needed =
+                static_cast<std::size_t>(meter.runs()) * kReadFramesPerSecond;
+            const std::size_t maxPrefill = stream.capacityFrames() - 4096U;
+            if (stream.available() < std::min(needed, maxPrefill)) {
+                stream.seek(0);
+                waitPrefill(std::min(needed, maxPrefill));
+            }
+            const std::uint64_t underrunsBefore = stream.underruns();
+            meter.measure([&] {
+                std::size_t total = 0;
+                for (int b = 0; b < kBlocksPerSecond; ++b) {
+                    total += stream.readStereo(outLeft, outRight);
+                }
+                return total;
+            });
+            if (needed <= maxPrefill) {
+                sampleUnderruns += stream.underruns() - underrunsBefore;
+                ++measuredCalls;
+            }
+        };
+        REQUIRE(measuredCalls > 0);
+        REQUIRE(sampleUnderruns == 0);
+    }
+
+    // Real 30 s stereo WAV file on disk via libsndfile for peak computation,
+    // sidecar cache write, and onset/attack detection.
+    const auto folder = ghostnote::testing::temporaryPath("ghostnote-bench-rec");
+    const ghostnote::testing::RemovedAfter removed(folder);
+    std::filesystem::create_directories(folder);
+    const auto wavPath = folder / "recording30s.wav";
+    const auto gnpkPath = folder / "recording30s.gnpk";
+
+    {
+        std::vector<float> thirtySeconds;
+        thirtySeconds.reserve(static_cast<std::size_t>(kRate) * 30U);
+        const std::vector<float> oneSec = benchPluck(220.0, 1.0, kRate);
+        for (int s = 0; s < 30; ++s) {
+            thirtySeconds.insert(thirtySeconds.end(), oneSec.begin(), oneSec.end());
+        }
+        REQUIRE(writeSndFile(wavPath, SF_FORMAT_WAV | SF_FORMAT_PCM_16, thirtySeconds, 2,
+                             static_cast<int>(kRate)));
+    }
+
+    {
+        SndFileRecordingReader wavReader(wavPath);
+        REQUIRE(wavReader.isOpen());
+        const auto sha = ghostnote::audio::recordingFileSha256(wavPath);
+        REQUIRE(sha.has_value());
+
+        const auto samplePeaks = computeRecordingPeaks(wavReader, *sha);
+        REQUIRE(samplePeaks.has_value());
+
+        BENCHMARK("computeRecordingPeaks (30 s stereo at 48 kHz, 256 frames/bucket)") {
+            const auto peaks = computeRecordingPeaks(wavReader, *sha);
+            return peaks ? peaks->buckets.size() : std::size_t{0};
+        };
+
+        BENCHMARK("writeRecordingPeaks (30 s stereo .gnpk sidecar)") {
+            const auto wrote = writeRecordingPeaks(gnpkPath, *samplePeaks);
+            return wrote.has_value();
+        };
+
+        BENCHMARK("detectRecordingAttacks (30 s stereo at 48 kHz)") {
+            const auto attacks = detectRecordingAttacks(wavReader);
+            return attacks ? attacks->size() : std::size_t{0};
+        };
+    }
+
+    std::filesystem::remove_all(folder);
+
+    // RecordingSyncMap::at() for 10k sequential queries over 12 anchors.
+    ghostnote::core::Song song;
+    song.setStartTempo(ghostnote::core::Tempo(120.0));
+    song.addTrack(ghostnote::core::Track(
+        "Guitar",
+        ghostnote::core::Instrument{.name = "Guitar",
+                                    .kind = ghostnote::core::InstrumentKind::Fretted},
+        {ghostnote::core::Staff{}}));
+    song.appendMeasures(48);
+    const Sequence sequence(song);
+    std::vector<RecordingSyncPoint> anchors;
+    anchors.reserve(12);
+    for (std::size_t i = 0; i < 12; ++i) {
+        const std::size_t measure = i * 4U;
+        anchors.push_back(RecordingSyncPoint{
+            .measure = measure,
+            .recordingSeconds = static_cast<double>(measure) * 2.01,
+        });
+    }
+    const RecordingSyncMap syncMap(song, sequence, anchors, 440.0);
+
+    BENCHMARK("RecordingSyncMap::at() for 10k sequential queries (12 anchors)") {
+        double sum = 0.0;
+        for (int i = 0; i < 10000; ++i) {
+            const double seqSec = static_cast<double>(i) * (90.0 / 10000.0);
+            const auto pos = syncMap.at(seqSec, 1.0, 120.0);
+            sum += pos.recordingSeconds;
+        }
+        return sum;
+    };
+}
+
+TEST_CASE("recording stream memory footprint", "[benchmark][audio][recording][memory]") {
+    using ghostnote::audio::computeRecordingPeaks;
+    using ghostnote::audio::PeakPair;
+    using ghostnote::audio::RecordingInfo;
+    using ghostnote::audio::RecordingStream;
+    using ghostnote::audio::writeRecordingPeaks;
+
+    constexpr std::uint32_t kRate = 48000;
+    constexpr std::uint64_t kFourMinFrames = static_cast<std::uint64_t>(kRate) * 240U;
+    const RecordingInfo fourMinInfo{
+        .sampleRate = kRate,
+        .channels = 2,
+        .frames = kFourMinFrames,
+    };
+
+    const std::vector<float> loopStereo = makeInterleavedStereoPluckLoop(kRate, 1.0);
+    auto streamReader = std::make_unique<LoopingRecordingReader>(fourMinInfo, loopStereo);
+    RecordingStream stream(std::move(streamReader), RecordingStream::kDefaultRingFrames);
+    const std::size_t capacity = stream.capacityFrames();
+    const std::size_t chunkFrames = std::min<std::size_t>(4096, capacity / 2U);
+    const std::size_t slotsBytes = 3U * 2U * capacity * sizeof(float);
+    const std::size_t scratchBytes = chunkFrames * fourMinInfo.channels * sizeof(float);
+    const std::size_t totalStreamBytes = sizeof(RecordingStream) + slotsBytes + scratchBytes;
+
+    const std::size_t fullDecodeBytes =
+        static_cast<std::size_t>(kFourMinFrames) * fourMinInfo.channels * sizeof(float);
+
+    LoopingRecordingReader peakReader(fourMinInfo, loopStereo);
+    const auto peaks = computeRecordingPeaks(peakReader, std::array<std::uint8_t, 32>{});
+    REQUIRE(peaks.has_value());
+
+    const auto folder = ghostnote::testing::temporaryPath("ghostnote-bench-rec-mem");
+    const ghostnote::testing::RemovedAfter removed(folder);
+    std::filesystem::create_directories(folder);
+    const auto gnpkPath = folder / "four_minutes.gnpk";
+    REQUIRE(writeRecordingPeaks(gnpkPath, *peaks).has_value());
+    const std::uintmax_t gnpkFileBytes = std::filesystem::file_size(gnpkPath);
+    const std::size_t peakBucketsBytes = peaks->buckets.size() * sizeof(PeakPair);
+
+    std::printf(
+        "RecordingStream default ring: capacity %zu frames (%.2f s at 48 kHz), "
+        "3-slot stereo buffers %zu B (%.1f KiB), scratch %zu B, sizeof(RecordingStream) %zu B, "
+        "total %zu B (%.2f MiB) vs full 4-min stereo float decode %zu B (%.2f MiB)\n",
+        capacity, static_cast<double>(capacity) / static_cast<double>(kRate), slotsBytes,
+        static_cast<double>(slotsBytes) / 1024.0, scratchBytes, sizeof(RecordingStream),
+        totalStreamBytes, static_cast<double>(totalStreamBytes) / (1024.0 * 1024.0),
+        fullDecodeBytes, static_cast<double>(fullDecodeBytes) / (1024.0 * 1024.0));
+    std::printf(
+        "RecordingPeaks 4-min 48 kHz (256 frames/bucket): %zu buckets, memory %zu B (%.2f KiB), "
+        ".gnpk file %llu B (%.2f KiB)\n",
+        peaks->buckets.size(), peakBucketsBytes, static_cast<double>(peakBucketsBytes) / 1024.0,
+        static_cast<unsigned long long>(gnpkFileBytes),
+        static_cast<double>(gnpkFileBytes) / 1024.0);
+    std::filesystem::remove_all(folder);
     SUCCEED();
 }

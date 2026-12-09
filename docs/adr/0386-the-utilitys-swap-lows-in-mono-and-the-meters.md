@@ -181,8 +181,9 @@ in `missed`.
   asked for.
 - The interface (the meters in the lower panel, the chain's cards) reads
   `Player::meter()`, one meter per shown point, and lets it go when hidden.
-- The mix's end may move into one place (the buses' `end()`); the taps then
-  go with it, the master's right after the master's chain, before the
-  clicks and the guard, as here.
+- The buses' and the master's taps sit in the mix's end (`Buses::end()`,
+  ADR-0387), which the player hands its block of taps: each bus's after its
+  chain, the master's right after the master's chain, before what goes past
+  it (the clicks) and the guard. The offline render hands it none.
 - Left for later: a meter on an effect's input or output inside a chain,
   phase scopes and finer spectra, and a meter of the offline render.

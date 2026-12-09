@@ -1,0 +1,719 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Integration and lifecycle tests for RecordingController: async attachFile()
+// and loadSettings(), .gnpk sidecar cache reuse & SHA-256 invalidation,
+// custom cache directory, file relocation via searchDirs, rapid superseding
+// requests & destruction mid-job, missing/corrupt file error handling, and
+// bidirectional RecordingLaneView synchronization.
+#include <ghostnote/audio/audio_files.hpp>
+#include <ghostnote/audio/recording_stream.hpp>
+#include <ghostnote/audio/recording_sync.hpp>
+#include <ghostnote/audio/wav_writer.hpp>
+
+#include "../temporary_path.hpp"
+#include "lower_panel.hpp"
+#include "recording_controller.hpp"
+#include "recording_lane.hpp"
+#include "recording_lane_item.hpp"
+#include "score_document.hpp"
+#include "songs_to_edit.hpp"
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QEvent>
+#include <QImage>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPointF>
+#include <QQuickWindow>
+#include <QSizeF>
+#include <QString>
+#include <QThreadPool>
+#include <QUrl>
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <memory>
+#include <numbers>
+#include <span>
+#include <string>
+#include <system_error>
+#include <vector>
+
+namespace {
+
+using Catch::Approx;
+using ghostnote::app::RecordingController;
+using ghostnote::app::RecordingLaneView;
+using ghostnote::app::ScoreDocument;
+using ghostnote::app::TimeAxis;
+using ghostnote::app::testing::SongToEdit;
+using ghostnote::audio::AudioFileFormat;
+using ghostnote::audio::AudioFileSettings;
+using ghostnote::audio::createAudioFile;
+using ghostnote::audio::Dither;
+using ghostnote::audio::kMaxReferenceA4Hz;
+using ghostnote::audio::kMinReferenceA4Hz;
+using ghostnote::audio::PeakPair;
+using ghostnote::audio::readRecordingPeaks;
+using ghostnote::audio::recordingFileSha256;
+using ghostnote::audio::RecordingPeaks;
+using ghostnote::audio::RecordingSettings;
+using ghostnote::audio::RecordingSyncPoint;
+using ghostnote::audio::WavEncoding;
+using ghostnote::audio::writeRecordingPeaks;
+
+constexpr std::uint32_t kTestSampleRate = 48000;
+
+struct TempDir {
+    std::filesystem::path root;
+
+    explicit TempDir(const char* label) : root(ghostnote::testing::temporaryPath(label)) {
+        std::error_code ec;
+        std::filesystem::remove_all(root, ec);
+        std::filesystem::create_directories(root, ec);
+    }
+
+    ~TempDir() {
+        QThreadPool::globalInstance()->waitForDone(5000);
+        QCoreApplication::processEvents();
+        std::error_code ec;
+        std::filesystem::remove_all(root, ec);
+    }
+
+    TempDir(const TempDir&) = delete;
+    TempDir& operator=(const TempDir&) = delete;
+};
+
+QString pathToQString(const std::filesystem::path& path) {
+    return QString::fromStdU16String(path.u16string());
+}
+
+std::string pathToUtf8(const std::filesystem::path& path) {
+    return pathToQString(path).toUtf8().toStdString();
+}
+
+template <typename Done>
+bool settle(Done done, int timeoutMs = 5000) {
+    QElapsedTimer clock;
+    clock.start();
+    while (!done() && clock.elapsed() < timeoutMs) {
+        QCoreApplication::processEvents();
+    }
+    return done();
+}
+
+void pump(int ms) {
+    QElapsedTimer clock;
+    clock.start();
+    while (clock.elapsed() < ms) {
+        QCoreApplication::processEvents();
+    }
+}
+
+std::vector<float> makeTransientStereoSamples(std::uint32_t sampleRate, double seconds,
+                                              std::span<const double> onsetTimes,
+                                              double carrierHz = 330.0) {
+    const auto frames = static_cast<std::size_t>(seconds * static_cast<double>(sampleRate));
+    std::vector<float> samples(frames * 2U, 0.0f);
+    const std::size_t burstFrames =
+        static_cast<std::size_t>(0.08 * static_cast<double>(sampleRate));
+
+    for (const double onsetSec : onsetTimes) {
+        const auto startFrame =
+            static_cast<std::size_t>(std::max(0.0, onsetSec) * static_cast<double>(sampleRate));
+        for (std::size_t k = 0; k < burstFrames && (startFrame + k) < frames; ++k) {
+            const double dt = static_cast<double>(k) / static_cast<double>(sampleRate);
+            const double env = 0.85 * std::exp(-dt * 28.0);
+            const double wave = std::sin(2.0 * std::numbers::pi * carrierHz * dt) +
+                                (0.4 * std::sin(2.0 * std::numbers::pi * (carrierHz * 2.0) * dt));
+            const float value = static_cast<float>(std::clamp(env * wave * 0.65, -0.98, 0.98));
+            const std::size_t idx = (startFrame + k) * 2U;
+            samples[idx] = std::clamp(samples[idx] + value, -0.98f, 0.98f);
+            samples[idx + 1U] = std::clamp(samples[idx + 1U] + (value * 0.9f), -0.98f, 0.98f);
+        }
+    }
+    return samples;
+}
+
+void writeTestAudioFile(const std::filesystem::path& path, AudioFileFormat format,
+                        std::uint32_t sampleRate, std::span<const float> stereoSamples) {
+    std::error_code ec;
+    if (!path.parent_path().empty()) {
+        std::filesystem::create_directories(path.parent_path(), ec);
+    }
+    const std::uint64_t frames = stereoSamples.size() / 2U;
+    const AudioFileSettings settings{
+        .format = format,
+        .sampleRate = sampleRate,
+        .channels = 2,
+        .encoding = WavEncoding::Pcm16,
+        .dither = Dither::Off,
+    };
+    auto sink = createAudioFile(path, settings, frames);
+    REQUIRE(sink);
+    constexpr std::size_t kChunkSamples = 4096U * 2U;
+    for (std::size_t offset = 0; offset < stereoSamples.size(); offset += kChunkSamples) {
+        const std::size_t count = std::min(kChunkSamples, stereoSamples.size() - offset);
+        REQUIRE((*sink)->write(stereoSamples.subspan(offset, count)));
+    }
+    REQUIRE((*sink)->finish());
+}
+
+void writeRawBytes(const std::filesystem::path& path, const std::string& bytes) {
+    std::error_code ec;
+    if (!path.parent_path().empty()) {
+        std::filesystem::create_directories(path.parent_path(), ec);
+    }
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    REQUIRE(out.is_open());
+    out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    out.flush();
+    REQUIRE(out.good());
+}
+
+bool sendMousePress(QQuickItem& item, const QPointF& pos, Qt::MouseButton button) {
+    QMouseEvent event(QEvent::MouseButtonPress, pos, pos, button, button, Qt::NoModifier);
+    return QCoreApplication::sendEvent(&item, &event);
+}
+
+bool sendMouseMove(QQuickItem& item, const QPointF& pos, Qt::MouseButton button) {
+    QMouseEvent event(QEvent::MouseMove, pos, pos, Qt::NoButton, button, Qt::NoModifier);
+    return QCoreApplication::sendEvent(&item, &event);
+}
+
+bool sendMouseRelease(QQuickItem& item, const QPointF& pos, Qt::MouseButton button) {
+    QMouseEvent event(QEvent::MouseButtonRelease, pos, pos, button, Qt::NoButton, Qt::NoModifier);
+    return QCoreApplication::sendEvent(&item, &event);
+}
+
+bool sendKeyPress(QQuickItem& item, Qt::Key key) {
+    QKeyEvent event(QEvent::KeyPress, key, Qt::NoModifier);
+    return QCoreApplication::sendEvent(&item, &event);
+}
+
+} // namespace
+
+TEST_CASE("RecordingController: defaults, async attachFile(), sidecar .gnpk, and mix clamping",
+          "[app][recording_controller]") {
+    TempDir temp("ghostnote-rec-ctrl-attach");
+    const std::filesystem::path wavPath = temp.root / "take-1.wav";
+    const std::array<double, 3> onsets{0.35, 1.05, 1.75};
+    const std::vector<float> samples =
+        makeTransientStereoSamples(kTestSampleRate, 2.4, onsets, 330.0);
+    writeTestAudioFile(wavPath, AudioFileFormat::Wav, kTestSampleRate, samples);
+
+    const auto expectedSha = recordingFileSha256(wavPath);
+    REQUIRE(expectedSha.has_value());
+
+    RecordingController controller;
+    CHECK_FALSE(controller.hasRecording());
+    CHECK_FALSE(controller.loading());
+    CHECK_FALSE(controller.relocated());
+    CHECK(controller.error().isEmpty());
+    CHECK(controller.recordingName().isEmpty());
+    CHECK(controller.resolvedPath().isEmpty());
+    CHECK(controller.savedPath().isEmpty());
+    CHECK(controller.volume() == Approx(0.8));
+    CHECK_FALSE(controller.muted());
+    CHECK(controller.referenceA4Hz() == Approx(440.0));
+    CHECK(controller.syncPointCount() == 0);
+    CHECK(controller.attackCount() == 0);
+    CHECK(controller.peakCount() == 0);
+    CHECK(controller.peaks() == nullptr);
+    CHECK(controller.attacks().empty());
+
+    int loadedSignals = 0;
+    int loadingSignals = 0;
+    QObject::connect(&controller, &RecordingController::recordingLoaded, [&] { ++loadedSignals; });
+    QObject::connect(&controller, &RecordingController::loadingChanged, [&] { ++loadingSignals; });
+
+    controller.attachFile(pathToQString(wavPath));
+    CHECK(controller.loading());
+    CHECK(loadingSignals == 1);
+
+    REQUIRE(settle([&] { return !controller.loading(); }));
+    CHECK(loadedSignals == 1);
+    CHECK(loadingSignals == 2);
+    CHECK(controller.hasRecording());
+    CHECK_FALSE(controller.relocated());
+    CHECK(controller.error().isEmpty());
+    CHECK(controller.recordingName() == QStringLiteral("take-1.wav"));
+    CHECK(controller.resolvedPath() == pathToQString(wavPath));
+    CHECK(controller.savedPath() == pathToQString(wavPath));
+    REQUIRE(controller.peaks() != nullptr);
+    CHECK(controller.peakCount() > 0);
+    CHECK(controller.peakCount() == static_cast<int>(controller.peaks()->buckets.size()));
+    CHECK(controller.peaks()->sampleRate == kTestSampleRate);
+    CHECK(controller.peaks()->sha256 == *expectedSha);
+    CHECK(controller.settings().hasSha256());
+    CHECK(controller.settings().sha256 == *expectedSha);
+    CHECK(controller.attackCount() >= 3);
+    CHECK(std::ranges::is_sorted(controller.attacks()));
+
+    const std::filesystem::path sidecar = RecordingController::peakCachePath(wavPath);
+    CHECK(sidecar == std::filesystem::path(wavPath).concat(".gnpk"));
+    REQUIRE(std::filesystem::is_regular_file(sidecar));
+    const auto diskPeaks = readRecordingPeaks(sidecar);
+    REQUIRE(diskPeaks.has_value());
+    CHECK(*diskPeaks == *controller.peaks());
+
+    // Mix and reference A4 clamping + non-finite rejection.
+    controller.setVolume(-0.25);
+    CHECK(controller.volume() == Approx(0.0));
+    controller.setVolume(1.65);
+    CHECK(controller.volume() == Approx(1.65));
+    controller.setVolume(3.5);
+    CHECK(controller.volume() == Approx(2.0));
+    controller.setVolume(std::numeric_limits<double>::quiet_NaN());
+    CHECK(controller.volume() == Approx(2.0));
+
+    controller.setMuted(true);
+    CHECK(controller.muted());
+
+    controller.setReferenceA4Hz(400.0);
+    CHECK(controller.referenceA4Hz() == Approx(kMinReferenceA4Hz));
+    controller.setReferenceA4Hz(432.0);
+    CHECK(controller.referenceA4Hz() == Approx(432.0));
+    controller.setReferenceA4Hz(500.0);
+    CHECK(controller.referenceA4Hz() == Approx(kMaxReferenceA4Hz));
+    controller.setReferenceA4Hz(std::numeric_limits<double>::infinity());
+    CHECK(controller.referenceA4Hz() == Approx(kMaxReferenceA4Hz));
+
+    // Attaching a FLAC file via file:// URL with preserveMixOptions = true keeps mix/tuning
+    // while resetting sync points.
+    controller.setSyncPoint(0, 0.25);
+    REQUIRE(controller.syncPointCount() == 1);
+
+    const std::filesystem::path flacPath = temp.root / "take-2.flac";
+    writeTestAudioFile(flacPath, AudioFileFormat::Flac, kTestSampleRate, samples);
+    const QString flacUrl = QUrl::fromLocalFile(pathToQString(flacPath)).toString();
+    controller.attachFile(flacUrl, {}, true);
+    REQUIRE(settle([&] { return !controller.loading(); }));
+    CHECK(loadedSignals == 2);
+    CHECK(controller.hasRecording());
+    CHECK(controller.error().isEmpty());
+    CHECK(controller.recordingName() == QStringLiteral("take-2.flac"));
+    CHECK(controller.volume() == Approx(2.0));
+    CHECK(controller.muted());
+    CHECK(controller.referenceA4Hz() == Approx(kMaxReferenceA4Hz));
+    CHECK(controller.syncPointCount() == 0);
+}
+
+TEST_CASE("RecordingController: .gnpk sidecar cache reuse, SHA-256 invalidation, and cacheDir",
+          "[app][recording_controller]") {
+    TempDir temp("ghostnote-rec-ctrl-cache");
+    const std::filesystem::path wavPath = temp.root / "cached.wav";
+    const std::array<double, 2> onsets{0.40, 1.20};
+    const std::vector<float> samples =
+        makeTransientStereoSamples(kTestSampleRate, 2.0, onsets, 220.0);
+    writeTestAudioFile(wavPath, AudioFileFormat::Wav, kTestSampleRate, samples);
+
+    RecordingController first;
+    first.attachFile(pathToQString(wavPath));
+    REQUIRE(settle([&] { return !first.loading(); }));
+    REQUIRE(first.hasRecording());
+    REQUIRE(first.peaks() != nullptr);
+    REQUIRE(!first.peaks()->buckets.empty());
+
+    const std::filesystem::path sidecar = RecordingController::peakCachePath(wavPath);
+    REQUIRE(std::filesystem::is_regular_file(sidecar));
+    const PeakPair realFirstBucket = first.peaks()->buckets[0];
+    const RecordingSettings savedSettings = first.settings();
+
+    // 1. Write a valid .gnpk with matching SHA-256 and a sentinel first bucket to prove cache
+    // reuse.
+    const PeakPair sentinel{.low = -42, .high = 42};
+    RecordingPeaks customCached = *first.peaks();
+    customCached.buckets[0] = sentinel;
+    REQUIRE(writeRecordingPeaks(sidecar, customCached));
+
+    RecordingController reused;
+    int reusedLoaded = 0;
+    QObject::connect(&reused, &RecordingController::recordingLoaded, [&] { ++reusedLoaded; });
+    reused.loadSettings(savedSettings);
+    REQUIRE(settle([&] { return !reused.loading(); }));
+    CHECK(reusedLoaded == 1);
+    CHECK(reused.hasRecording());
+    CHECK(reused.error().isEmpty());
+    REQUIRE(reused.peaks() != nullptr);
+    REQUIRE(!reused.peaks()->buckets.empty());
+    CHECK(reused.peaks()->buckets[0] == sentinel);
+
+    // 2. Write a .gnpk with mismatched SHA-256 -> must reject cache and recompute real peaks.
+    RecordingPeaks wrongSha = customCached;
+    wrongSha.sha256[0] ^= 0xFFU;
+    REQUIRE(writeRecordingPeaks(sidecar, wrongSha));
+
+    RecordingController recomputed;
+    recomputed.loadSettings(savedSettings);
+    REQUIRE(settle([&] { return !recomputed.loading(); }));
+    CHECK(recomputed.hasRecording());
+    CHECK(recomputed.error().isEmpty());
+    REQUIRE(recomputed.peaks() != nullptr);
+    CHECK(recomputed.peaks()->sha256 == savedSettings.sha256);
+    CHECK(recomputed.peaks()->buckets[0] == realFirstBucket);
+
+    // 3. Corrupt sidecar bytes -> must recover cleanly and rewrite valid .gnpk.
+    writeRawBytes(sidecar, "GNPK-CORRUPT-HEADER");
+    RecordingController repaired;
+    repaired.loadSettings(savedSettings);
+    REQUIRE(settle([&] { return !repaired.loading(); }));
+    CHECK(repaired.hasRecording());
+    CHECK(repaired.error().isEmpty());
+    REQUIRE(repaired.peaks() != nullptr);
+    CHECK(repaired.peaks()->buckets[0] == realFirstBucket);
+    const auto repairedDisk = readRecordingPeaks(sidecar);
+    REQUIRE(repairedDisk.has_value());
+    CHECK(repairedDisk->sha256 == savedSettings.sha256);
+
+    // 4. Custom cacheDirectory writes "<sha256_prefix>.gnpk" inside cacheDir without touching
+    // the audio folder.
+    const std::filesystem::path audioDir = temp.root / "audio_readonly_sim";
+    const std::filesystem::path cacheDir = temp.root / "peak_cache";
+    const std::filesystem::path isolatedWav = audioDir / "isolated.wav";
+    writeTestAudioFile(isolatedWav, AudioFileFormat::Wav, kTestSampleRate, samples);
+
+    RecordingController customCacheCtrl;
+    customCacheCtrl.setCacheDirectory(cacheDir);
+    customCacheCtrl.attachFile(pathToQString(isolatedWav));
+    REQUIRE(settle([&] { return !customCacheCtrl.loading(); }));
+    CHECK(customCacheCtrl.hasRecording());
+    CHECK(customCacheCtrl.error().isEmpty());
+    CHECK_FALSE(std::filesystem::exists(RecordingController::peakCachePath(isolatedWav)));
+    const std::filesystem::path expectedCacheFile =
+        RecordingController::peakCachePath(isolatedWav, cacheDir);
+    CHECK(expectedCacheFile.parent_path() == cacheDir);
+    CHECK(std::filesystem::is_regular_file(expectedCacheFile));
+}
+
+TEST_CASE("RecordingController: relocated and renamed files resolve via searchDirs",
+          "[app][recording_controller]") {
+    TempDir temp("ghostnote-rec-ctrl-relocate");
+    const std::filesystem::path oldDir = temp.root / "old_location";
+    const std::filesystem::path movedDir = temp.root / "moved_location";
+    const std::filesystem::path oldPath = oldDir / "guitar-take.wav";
+    const std::filesystem::path movedPath = movedDir / "guitar-take.wav";
+
+    const std::array<double, 2> onsets{0.30, 1.10};
+    const std::vector<float> samples =
+        makeTransientStereoSamples(kTestSampleRate, 1.8, onsets, 293.66);
+    writeTestAudioFile(oldPath, AudioFileFormat::Wav, kTestSampleRate, samples);
+
+    const auto sha = recordingFileSha256(oldPath);
+    REQUIRE(sha.has_value());
+
+    std::error_code ec;
+    std::filesystem::create_directories(movedDir, ec);
+    std::filesystem::rename(oldPath, movedPath, ec);
+    REQUIRE_FALSE(ec);
+    REQUIRE_FALSE(std::filesystem::exists(oldPath));
+
+    RecordingSettings saved;
+    saved.path = pathToUtf8(oldPath);
+    saved.sha256 = *sha;
+    saved.volume = 1.25;
+    saved.referenceA4Hz = 435.0;
+    saved.syncPoints = {RecordingSyncPoint{.measure = 0, .recordingSeconds = 0.20}};
+
+    RecordingController relocated;
+    relocated.loadSettings(saved, {movedDir});
+    REQUIRE(settle([&] { return !relocated.loading(); }));
+    CHECK(relocated.hasRecording());
+    CHECK(relocated.relocated());
+    CHECK(relocated.error().isEmpty());
+    CHECK(relocated.savedPath() == pathToQString(oldPath));
+    CHECK(relocated.resolvedPath() == pathToQString(movedPath));
+    CHECK(relocated.recordingName() == QStringLiteral("guitar-take.wav"));
+    CHECK(relocated.volume() == Approx(1.25));
+    CHECK(relocated.referenceA4Hz() == Approx(435.0));
+    CHECK(relocated.syncPointCount() == 1);
+
+    // Renamed audio file (with a wrong-hash decoy still at oldPath) relocates via SHA-256 scan.
+    const std::filesystem::path renamedDir = temp.root / "renamed_location";
+    const std::filesystem::path renamedPath = renamedDir / "final-master.flac";
+    const std::vector<float> decoySamples =
+        makeTransientStereoSamples(kTestSampleRate, 1.2, onsets, 440.0);
+    writeTestAudioFile(oldPath, AudioFileFormat::Wav, kTestSampleRate, decoySamples);
+    writeTestAudioFile(renamedPath, AudioFileFormat::Flac, kTestSampleRate, samples);
+    const auto flacSha = recordingFileSha256(renamedPath);
+    REQUIRE(flacSha.has_value());
+
+    RecordingSettings renamedSaved;
+    renamedSaved.path = pathToUtf8(oldPath);
+    renamedSaved.sha256 = *flacSha;
+
+    RecordingController relocatedRenamed;
+    relocatedRenamed.loadSettings(renamedSaved, {renamedDir});
+    REQUIRE(settle([&] { return !relocatedRenamed.loading(); }));
+    CHECK(relocatedRenamed.hasRecording());
+    CHECK(relocatedRenamed.relocated());
+    CHECK(relocatedRenamed.savedPath() == pathToQString(oldPath));
+    CHECK(relocatedRenamed.resolvedPath() == pathToQString(renamedPath));
+    CHECK(relocatedRenamed.recordingName() == QStringLiteral("final-master.flac"));
+}
+
+TEST_CASE("RecordingController: superseding rapid requests, clearRecording, and mid-job destroy",
+          "[app][recording_controller]") {
+    TempDir temp("ghostnote-rec-ctrl-supersede");
+    const std::filesystem::path wav1 = temp.root / "first.wav";
+    const std::filesystem::path wav2 = temp.root / "second.wav";
+    const std::filesystem::path wav3 = temp.root / "third.wav";
+
+    const std::array<double, 3> onsets1{0.25, 0.80, 1.40};
+    const std::array<double, 4> onsets3{0.20, 0.70, 1.30, 1.90};
+    writeTestAudioFile(wav1, AudioFileFormat::Wav, kTestSampleRate,
+                       makeTransientStereoSamples(kTestSampleRate, 2.0, onsets1, 220.0));
+    writeTestAudioFile(wav2, AudioFileFormat::Wav, kTestSampleRate,
+                       makeTransientStereoSamples(kTestSampleRate, 2.2, onsets1, 330.0));
+    writeTestAudioFile(wav3, AudioFileFormat::Wav, kTestSampleRate,
+                       makeTransientStereoSamples(kTestSampleRate, 2.5, onsets3, 440.0));
+    const auto sha3 = recordingFileSha256(wav3);
+    REQUIRE(sha3.has_value());
+
+    // 1. Rapid consecutive attachFile calls: only latest request wins.
+    {
+        RecordingController controller;
+        int loadedCount = 0;
+        QObject::connect(&controller, &RecordingController::recordingLoaded,
+                         [&] { ++loadedCount; });
+
+        controller.attachFile(pathToQString(wav1));
+        controller.attachFile(pathToQString(wav2));
+        controller.attachFile(pathToQString(wav3));
+        CHECK(controller.loading());
+
+        REQUIRE(settle([&] { return !controller.loading(); }));
+        CHECK(loadedCount == 1);
+        CHECK(controller.hasRecording());
+        CHECK(controller.error().isEmpty());
+        CHECK(controller.resolvedPath() == pathToQString(wav3));
+        CHECK(controller.recordingName() == QStringLiteral("third.wav"));
+        REQUIRE(controller.peaks() != nullptr);
+        CHECK(controller.peaks()->sha256 == *sha3);
+    }
+
+    // 2. attachFile followed immediately by clearRecording settles empty with zero loaded signals.
+    {
+        RecordingController controller;
+        int loadedCount = 0;
+        QObject::connect(&controller, &RecordingController::recordingLoaded,
+                         [&] { ++loadedCount; });
+
+        controller.attachFile(pathToQString(wav1));
+        controller.clearRecording();
+        REQUIRE(settle([&] { return !controller.loading(); }));
+        CHECK(loadedCount == 0);
+        CHECK_FALSE(controller.hasRecording());
+        CHECK(controller.peaks() == nullptr);
+        CHECK(controller.attacks().empty());
+        CHECK(controller.peakCount() == 0);
+        CHECK(controller.attackCount() == 0);
+        CHECK(controller.resolvedPath().isEmpty());
+        CHECK(controller.savedPath().isEmpty());
+        CHECK(controller.error().isEmpty());
+    }
+
+    // 3. Destroy RecordingController mid-job: zero crashes or use-after-free.
+    {
+        auto controller = std::make_unique<RecordingController>();
+        controller->attachFile(pathToQString(wav3));
+        controller->attachFile(pathToQString(wav2));
+        controller.reset();
+        pump(30);
+        REQUIRE(QThreadPool::globalInstance()->waitForDone(5000));
+        pump(30);
+    }
+}
+
+TEST_CASE("RecordingController: missing, empty, and corrupt files settle cleanly with error",
+          "[app][recording_controller]") {
+    TempDir temp("ghostnote-rec-ctrl-errors");
+    const std::filesystem::path validWav = temp.root / "valid.wav";
+    const std::filesystem::path missingWav = temp.root / "does-not-exist.wav";
+    const std::filesystem::path corruptWav = temp.root / "corrupt.wav";
+
+    const std::array<double, 2> onsets{0.30, 0.90};
+    writeTestAudioFile(validWav, AudioFileFormat::Wav, kTestSampleRate,
+                       makeTransientStereoSamples(kTestSampleRate, 1.5, onsets, 261.63));
+    writeRawBytes(corruptWav, "RIFF-not-really-valid-audio-data");
+
+    RecordingController controller;
+    RecordingLaneView view;
+    controller.bindLaneView(&view);
+
+    // Empty path fails cleanly without launching worker.
+    controller.attachFile(QString());
+    CHECK_FALSE(controller.loading());
+    CHECK_FALSE(controller.hasRecording());
+    CHECK_FALSE(controller.error().isEmpty());
+
+    // Missing file fails cleanly.
+    controller.attachFile(pathToQString(missingWav));
+    REQUIRE(settle([&] { return !controller.loading(); }));
+    CHECK_FALSE(controller.hasRecording());
+    CHECK_FALSE(controller.error().isEmpty());
+    CHECK(controller.peaks() == nullptr);
+    CHECK(controller.attacks().empty());
+
+    // Corrupt audio file fails cleanly without throwing.
+    controller.attachFile(pathToQString(corruptWav));
+    REQUIRE(settle([&] { return !controller.loading(); }));
+    CHECK_FALSE(controller.hasRecording());
+    CHECK_FALSE(controller.error().isEmpty());
+
+    // Loading valid file populates both controller and view, then subsequent missing load clears
+    // both.
+    controller.attachFile(pathToQString(validWav));
+    REQUIRE(settle([&] { return !controller.loading(); }));
+    REQUIRE(controller.hasRecording());
+    REQUIRE(controller.error().isEmpty());
+    REQUIRE(view.hasRecording());
+
+    controller.attachFile(pathToQString(missingWav));
+    REQUIRE(settle([&] { return !controller.loading(); }));
+    CHECK_FALSE(controller.hasRecording());
+    CHECK_FALSE(controller.error().isEmpty());
+    CHECK_FALSE(view.hasRecording());
+}
+
+TEST_CASE("RecordingController: sync mutations and bidirectional RecordingLaneView binding",
+          "[app][recording_controller]") {
+    TempDir temp("ghostnote-rec-ctrl-view");
+    const std::filesystem::path wavPath = temp.root / "band-take.wav";
+    const std::array<double, 3> onsets{0.40, 2.40, 4.40};
+    writeTestAudioFile(wavPath, AudioFileFormat::Wav, kTestSampleRate,
+                       makeTransientStereoSamples(kTestSampleRate, 5.0, onsets, 220.0));
+
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    doc.setMeasureCount(4); // 4/4 at 120 BPM -> 2.0 s per measure
+    REQUIRE(loaded.laidOut());
+
+    QQuickWindow window;
+    window.resize(900, 120);
+
+    TimeAxis axis;
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    QObject::connect(&doc, &ScoreDocument::sequenceChanged, &axis,
+                     [&] { axis.setSequence(doc.sequence(), doc.sequenceSong()); });
+    axis.setWidth(900.0);
+    axis.scrollTo(0.0);
+    axis.zoomAround(100.0 / axis.pixelsPerSecond(), 0.0);
+    REQUIRE(axis.pixelsPerSecond() == Approx(100.0));
+
+    RecordingLaneView view(window.contentItem());
+    view.setSize(QSizeF(900.0, 96.0));
+    view.setAxis(&axis);
+    view.setDocument(&doc);
+    view.setSnapToAttacks(false);
+
+    RecordingController controller;
+    int settingsSignals = 0;
+    int syncSignals = 0;
+    QObject::connect(&controller, &RecordingController::settingsChanged,
+                     [&] { ++settingsSignals; });
+    QObject::connect(&controller, &RecordingController::syncPointsChanged, [&] { ++syncSignals; });
+
+    controller.bindLaneView(&view);
+    CHECK(controller.laneView() == &view);
+
+    controller.attachFile(pathToQString(wavPath));
+    REQUIRE(settle([&] { return !controller.loading(); }));
+    REQUIRE(controller.hasRecording());
+    CHECK(view.hasRecording());
+    CHECK(view.recordingName() == QStringLiteral("band-take.wav"));
+    CHECK(view.peaks() == controller.peaks());
+    CHECK(view.attackSeconds() == controller.attacks());
+
+    // Controller sync point mutations push cleanly to RecordingLaneView.
+    controller.setFirstDownbeat(0.25);
+    controller.setSyncPoint(2, 4.25);
+    REQUIRE(controller.syncPointCount() == 2);
+    REQUIRE(view.syncPointCount() == 2);
+    CHECK(controller.settings().syncPoints ==
+          std::vector<RecordingSyncPoint>{{.measure = 0, .recordingSeconds = 0.25},
+                                          {.measure = 2, .recordingSeconds = 4.25}});
+    CHECK(view.syncPoints() == controller.settings().syncPoints);
+
+    // Reference tuning propagates to bound lane view.
+    controller.setReferenceA4Hz(432.0);
+    CHECK(view.referenceA4Hz() == Approx(432.0));
+
+    // Paint view so marker geometry is built, then drag inferred marker 1 via mouse events.
+    QImage frame(900, 96, QImage::Format_ARGB32_Premultiplied);
+    frame.fill(Qt::white);
+    {
+        QPainter painter(&frame);
+        view.paint(&painter);
+    }
+    REQUIRE(view.geometry().markers.size() >= 3);
+    REQUIRE_FALSE(view.geometry().markers[1].pinned);
+    const double m1X = view.geometry().markers[1].x;
+
+    const int syncBeforeDrag = syncSignals;
+    const int settingsBeforeDrag = settingsSignals;
+    REQUIRE(sendMousePress(view, QPointF(m1X, 20.0), Qt::LeftButton));
+    REQUIRE(sendMouseMove(view, QPointF(m1X + 20.0, 20.0), Qt::LeftButton));
+    REQUIRE(sendMouseRelease(view, QPointF(m1X + 20.0, 20.0), Qt::LeftButton));
+
+    CHECK(syncSignals == syncBeforeDrag + 1);
+    CHECK(settingsSignals == settingsBeforeDrag + 1);
+    REQUIRE(controller.syncPointCount() == 3);
+    CHECK(controller.settings().syncPoints[1].measure == 1);
+    CHECK(controller.settings().syncPoints[1].recordingSeconds == Approx(2.45));
+    CHECK(view.syncPoints() == controller.settings().syncPoints);
+
+    // Repaint with pinned marker 1 focused, then press Delete -> removes measure 1 on controller.
+    {
+        QPainter painter(&frame);
+        view.paint(&painter);
+    }
+    REQUIRE(view.geometry().markers[1].pinned);
+    REQUIRE(sendKeyPress(view, Qt::Key_Delete));
+    CHECK(controller.syncPointCount() == 2);
+    CHECK(controller.settings().syncPoints ==
+          std::vector<RecordingSyncPoint>{{.measure = 0, .recordingSeconds = 0.25},
+                                          {.measure = 2, .recordingSeconds = 4.25}});
+    CHECK(view.syncPoints() == controller.settings().syncPoints);
+
+    // Direct signals (syncPointPinned & firstDownbeatRequested) also update controller.
+    emit view.syncPointPinned(3, 6.50);
+    CHECK(controller.syncPointCount() == 3);
+    CHECK(controller.settings().syncPoints.back() ==
+          RecordingSyncPoint{.measure = 3, .recordingSeconds = 6.50});
+
+    emit view.firstDownbeatRequested(0.50);
+    CHECK(controller.settings().syncPoints.front() ==
+          RecordingSyncPoint{.measure = 0, .recordingSeconds = 0.50});
+
+    // Clear resets controller and bound view.
+    controller.clearRecording();
+    CHECK_FALSE(controller.hasRecording());
+    CHECK(controller.syncPointCount() == 0);
+    CHECK_FALSE(view.hasRecording());
+    CHECK(view.syncPointCount() == 0);
+
+    // Binding after load immediately populates the newly bound view; bindLaneView(nullptr) unbinds.
+    controller.attachFile(pathToQString(wavPath));
+    REQUIRE(settle([&] { return !controller.loading(); }));
+    controller.setSyncPoint(0, 0.15);
+
+    RecordingLaneView lateView;
+    controller.bindLaneView(&lateView);
+    CHECK(lateView.hasRecording());
+    CHECK(lateView.peaks() == controller.peaks());
+    CHECK(lateView.syncPoints() == controller.settings().syncPoints);
+
+    controller.bindLaneView(nullptr);
+    CHECK(controller.laneView() == nullptr);
+    emit lateView.syncPointPinned(1, 2.50);
+    CHECK(controller.syncPointCount() == 1); // disconnected cleanly
+}

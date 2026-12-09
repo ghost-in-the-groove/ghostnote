@@ -181,6 +181,8 @@ if(TARGET ghostnote)
     app/test_recording_lane.cpp
     app/test_recording_lane_item.cpp
     "${PROJECT_SOURCE_DIR}/src/app/src/recording_lane_item.cpp"
+    app/test_recording_controller.cpp
+    "${PROJECT_SOURCE_DIR}/src/app/src/recording_controller.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/src/score_document.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/src/score_page.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/src/document_set.cpp"

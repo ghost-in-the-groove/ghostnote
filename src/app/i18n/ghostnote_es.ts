@@ -5289,6 +5289,25 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::RecordingController</name>
+    <message>
+        <source>No recording file was specified.</source>
+        <translation>No se especificó ningún archivo de grabación.</translation>
+    </message>
+    <message>
+        <source>The recording file could not be found.</source>
+        <translation>No se pudo encontrar el archivo de grabación.</translation>
+    </message>
+    <message>
+        <source>The recording file could not be found: %1</source>
+        <translation>No se pudo encontrar el archivo de grabación: %1</translation>
+    </message>
+    <message>
+        <source>The recording could not be loaded: %1</source>
+        <translation>No se pudo cargar la grabación: %1</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::RecordingLaneView</name>
     <message>
         <source>No recording attached</source>

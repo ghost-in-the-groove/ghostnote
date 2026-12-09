@@ -4,12 +4,12 @@
 // and Reiss, 2012), with a knee, a range, a parallel mix, makeup, stereo link,
 // a side-chain high-pass, a release that follows the music, hold, lookahead
 // and 2x oversampling, in four characters of its own.
+#include "effect_parts.hpp"
 #include "effect_processor.hpp"
 
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -31,7 +31,7 @@ constexpr double kDbPerLog2 = 6.020599913279624;
 constexpr double kLog2PerDb = 1.0 / kDbPerLog2;
 // Below this a reduction in dB is none, and a state is silence (ADR-0340).
 constexpr double kTinyDb = 1e-9;
-constexpr double kTiny = 1e-20;
+constexpr double kTinyPower = 1e-20;
 // Internal samples between two flushes of the filters' state, counted from
 // the last reset, so that the render and playback flush at the same frames.
 constexpr int kFlushEvery = 64;
@@ -50,47 +50,6 @@ constexpr double kTailFloorDb = 0.01;
 constexpr std::int64_t kOversampleLatency = 31;
 // Base frames run at once through the oversampler.
 constexpr std::size_t kChunk = 64;
-
-// log2 of a positive, finite, normal `x`, within 1e-9: its exponent, and
-// the series of atanh on its mantissa brought near 1 (a level in dB within
-// 1e-8 dB), several times as fast as std::log2.
-double fastLog2(double x) noexcept {
-    auto bits = std::bit_cast<std::uint64_t>(x);
-    auto exponent = static_cast<int>((bits >> 52U) & 0x7ffU) - 1023;
-    bits = (bits & 0x000fffffffffffffULL) | 0x3ff0000000000000ULL;
-    double m = std::bit_cast<double>(bits); // from 1 to 2
-    if (m > std::numbers::sqrt2) {
-        m *= 0.5;
-        ++exponent;
-    }
-    // log m = 2 atanh(s) = 2 (s + s^3/3 + s^5/5 ...), s = (m - 1) / (m + 1),
-    // |s| < 0.172.
-    const double s = (m - 1.0) / (m + 1.0);
-    const double s2 = s * s;
-    constexpr std::array<double, 5> kOdd{2.0, 2.0 / 3.0, 2.0 / 5.0, 2.0 / 7.0, 2.0 / 9.0};
-    double series = kOdd[4];
-    for (std::size_t k = 4; k-- > 0;) {
-        series = (series * s2) + kOdd[k];
-    }
-    series *= s;
-    return static_cast<double>(exponent) + (series * std::numbers::log2e);
-}
-
-// 2 to the power `y`, for y from -1000 to 1000, within 1e-8 of it: a power of
-// two times the Taylor series of 2^f for |f| <= 1/2 (a gain in dB within 1e-7
-// dB), several times as fast as std::exp2.
-double fastExp2(double y) noexcept {
-    const int whole = static_cast<int>(y + 1024.5) - 1024; // y rounded
-    const double f = (y - static_cast<double>(whole)) * std::numbers::ln2;
-    constexpr std::array<double, 8> kTaylor{1.0,        1.0,         1.0 / 2.0,   1.0 / 6.0,
-                                            1.0 / 24.0, 1.0 / 120.0, 1.0 / 720.0, 1.0 / 5040.0};
-    double series = kTaylor[7];
-    for (std::size_t k = 7; k-- > 0;) {
-        series = (series * f) + kTaylor[k];
-    }
-    const auto scale = std::bit_cast<double>(static_cast<std::uint64_t>(whole + 1023) << 52U);
-    return series * scale;
-}
 
 // What a character changes: the knee (scaled, then widened), the attack and
 // release (scaled), how much at least the release follows the music, whether
@@ -237,8 +196,8 @@ struct HighPassState {
     }
 
     void flush() noexcept {
-        band = std::abs(band) < kTiny ? 0.0 : band;
-        low = std::abs(low) < kTiny ? 0.0 : low;
+        band = std::abs(band) < kTinyPower ? 0.0 : band;
+        low = std::abs(low) < kTinyPower ? 0.0 : low;
     }
 };
 
@@ -635,7 +594,7 @@ private:
                 sinceFlush = 0;
                 for (std::size_t side = 0; side < 2; ++side) {
                     states[side].flush();
-                    power[side] = power[side] < kTiny ? 0.0 : power[side];
+                    power[side] = power[side] < kTinyPower ? 0.0 : power[side];
                 }
             }
         }

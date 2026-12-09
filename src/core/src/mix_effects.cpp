@@ -334,6 +334,30 @@ static_assert(kDelay[DelP::kWidth].name == "width");
 static_assert(kDelay[DelP::kMix].name == "mix");
 static_assert(kDelay.size() == DelP::kMix + 1);
 
+// The transient shaper (ADR-0349).
+using TsP = TransientShaperParameter;
+constexpr auto kTransientShaper = std::to_array<EffectParameter>({
+    {.name = "attack", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0, .initial = 0.0},
+    {.name = "sustain",
+     .unit = ParameterUnit::Decibels,
+     .min = -24.0,
+     .max = 24.0,
+     .initial = 0.0},
+    {.name = "speed", .unit = ParameterUnit::Percent, .min = 25.0, .max = 400.0, .initial = 100.0},
+    {.name = "link", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 100.0},
+    {.name = "clip", .unit = ParameterUnit::Switch, .min = 0.0, .max = 1.0, .initial = 0.0},
+    {.name = "output", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0, .initial = 0.0},
+    {.name = "mix", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 100.0},
+});
+static_assert(kTransientShaper[TsP::kAttack].name == "attack");
+static_assert(kTransientShaper[TsP::kSustain].name == "sustain");
+static_assert(kTransientShaper[TsP::kSpeed].name == "speed");
+static_assert(kTransientShaper[TsP::kLink].name == "link");
+static_assert(kTransientShaper[TsP::kClip].name == "clip");
+static_assert(kTransientShaper[TsP::kOutput].name == "output");
+static_assert(kTransientShaper[TsP::kMix].name == "mix");
+static_assert(kTransientShaper.size() == TsP::kMix + 1);
+
 // The equaliser `index` of `chain`, which must be one.
 void checkEqualizer(std::span<const Effect> chain, std::size_t index);
 
@@ -418,6 +442,8 @@ std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept {
         return kReverb;
     case EffectKind::Delay:
         return kDelay;
+    case EffectKind::TransientShaper:
+        return kTransientShaper;
     }
     return {};
 }
@@ -573,6 +599,12 @@ bool changesSound(const Effect& effect) noexcept {
         return effect.values[RevP::kMix] != 0.0;
     case EffectKind::Delay:
         return effect.values[DelP::kMix] != 0.0;
+    case EffectKind::TransientShaper:
+        // The shaping is heard when it moves something and some of it is
+        // mixed in; the output gain and the clip, on what comes out.
+        return ((effect.values[TsP::kAttack] != 0.0 || effect.values[TsP::kSustain] != 0.0) &&
+                effect.values[TsP::kMix] != 0.0) ||
+               effect.values[TsP::kOutput] != 0.0 || effect.values[TsP::kClip] != 0.0;
     }
     return true;
 }

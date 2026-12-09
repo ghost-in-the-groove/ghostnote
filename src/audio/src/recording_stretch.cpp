@@ -2,14 +2,6 @@
 // Pitch-preserving recording time-stretcher implementation (ADR-0382).
 #include <ghostnote/audio/recording_stretch.hpp>
 
-#if defined(_MSC_VER)
-#pragma warning(push, 0)
-#endif
-#include <signalsmith-stretch/signalsmith-stretch.h>
-#if defined(_MSC_VER)
-#pragma warning(pop)
-#endif
-
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -19,6 +11,114 @@
 #include <memory>
 #include <span>
 #include <vector>
+
+// Signalsmith Stretch + Linear are header-only C++11 templates whose internal
+// headers and template instantiations use C-style casts, shadowed locals, and
+// mixed float/double literals. Isolate both the include and the wrapper class
+// that instantiates its templates so Ghostnote code stays under strict -Werror.
+#if defined(_MSC_VER) && !defined(__clang__)
+#pragma warning(push, 0)
+#elif defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wold-style-cast"
+#pragma clang diagnostic ignored "-Wshadow"
+#pragma clang diagnostic ignored "-Wconversion"
+#pragma clang diagnostic ignored "-Wsign-conversion"
+#pragma clang diagnostic ignored "-Wfloat-conversion"
+#pragma clang diagnostic ignored "-Wdouble-promotion"
+#pragma clang diagnostic ignored "-Wcast-align"
+#pragma clang diagnostic ignored "-Wunused-parameter"
+#elif defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wold-style-cast"
+#pragma GCC diagnostic ignored "-Wshadow"
+#pragma GCC diagnostic ignored "-Wconversion"
+#pragma GCC diagnostic ignored "-Wsign-conversion"
+#pragma GCC diagnostic ignored "-Wfloat-conversion"
+#pragma GCC diagnostic ignored "-Wdouble-promotion"
+#pragma GCC diagnostic ignored "-Wcast-align"
+#pragma GCC diagnostic ignored "-Wunused-parameter"
+#pragma GCC diagnostic ignored "-Wuseless-cast"
+#endif
+
+#include <signalsmith-stretch/signalsmith-stretch.h>
+
+namespace ghostnote::audio::detail {
+
+class SignalsmithEngine {
+public:
+    SignalsmithEngine();
+
+    void presetDefault(int channels, float sampleRate);
+    void reset() noexcept;
+    void setTransposeSemitones(float semitones) noexcept;
+    void process(const float* const* inPtrs, int inputFrames, float* const* outPtrs,
+                 int outputFrames) noexcept;
+    void seek(const float* const* inPtrs, int inputFrames, double speedRatio) noexcept;
+
+    [[nodiscard]] int inputLatency() const noexcept;
+    [[nodiscard]] int outputLatency() const noexcept;
+    [[nodiscard]] int seekLength() const noexcept;
+    [[nodiscard]] int blockSamples() const noexcept;
+    [[nodiscard]] int intervalSamples() const noexcept;
+
+private:
+    signalsmith::stretch::SignalsmithStretch<float> stretch_{1L};
+};
+
+SignalsmithEngine::SignalsmithEngine() = default;
+
+void SignalsmithEngine::presetDefault(int channels, float sampleRate) {
+    stretch_.presetDefault(channels, sampleRate, false);
+}
+
+void SignalsmithEngine::reset() noexcept {
+    stretch_.reset();
+}
+
+void SignalsmithEngine::setTransposeSemitones(float semitones) noexcept {
+    stretch_.setTransposeSemitones(semitones);
+}
+
+void SignalsmithEngine::process(const float* const* inPtrs, int inputFrames, float* const* outPtrs,
+                                int outputFrames) noexcept {
+    stretch_.process(inPtrs, inputFrames, outPtrs, outputFrames);
+}
+
+void SignalsmithEngine::seek(const float* const* inPtrs, int inputFrames,
+                             double speedRatio) noexcept {
+    stretch_.seek(inPtrs, inputFrames, speedRatio);
+}
+
+int SignalsmithEngine::inputLatency() const noexcept {
+    return stretch_.inputLatency();
+}
+
+int SignalsmithEngine::outputLatency() const noexcept {
+    return stretch_.outputLatency();
+}
+
+int SignalsmithEngine::seekLength() const noexcept {
+    return stretch_.seekLength();
+}
+
+int SignalsmithEngine::blockSamples() const noexcept {
+    return stretch_.blockSamples();
+}
+
+int SignalsmithEngine::intervalSamples() const noexcept {
+    return stretch_.intervalSamples();
+}
+
+} // namespace ghostnote::audio::detail
+
+#if defined(_MSC_VER) && !defined(__clang__)
+#pragma warning(pop)
+#elif defined(__clang__)
+#pragma clang diagnostic pop
+#elif defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 
 namespace ghostnote::audio {
 
@@ -126,7 +226,7 @@ std::size_t stretchInternalBytes(std::size_t blockSamples, std::size_t intervalS
 } // namespace
 
 struct RecordingStretcher::Impl {
-    signalsmith::stretch::SignalsmithStretch<float> stretch{1L};
+    detail::SignalsmithEngine stretch;
     double sampleRate = 48000.0;
     std::uint16_t channels = 2;
     std::size_t maxOutputFrames = kDefaultMaxStretchOutputFrames;
@@ -158,7 +258,7 @@ void RecordingStretcher::configure(Config config) {
     impl_->maxInputFrames = normalized.maxInputFrames;
 
     impl_->stretch.presetDefault(static_cast<int>(normalized.channels),
-                                 static_cast<float>(normalized.sampleRate), false);
+                                 static_cast<float>(normalized.sampleRate));
     if (impl_->semitones != 0.0) {
         impl_->stretch.setTransposeSemitones(static_cast<float>(impl_->semitones));
     }

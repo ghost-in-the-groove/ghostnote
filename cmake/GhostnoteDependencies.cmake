@@ -52,7 +52,9 @@ FetchContent_Declare(signalsmith_stretch
 FetchContent_MakeAvailable(signalsmith_linear signalsmith_stretch)
 set(GHOSTNOTE_SIGNALSMITH_STRETCH_INCLUDE_DIRS
   "${signalsmith_stretch_SOURCE_DIR}/include"
-  "${signalsmith_linear_SOURCE_DIR}/include")
+  "${signalsmith_stretch_SOURCE_DIR}"
+  "${signalsmith_linear_SOURCE_DIR}/include"
+  "${signalsmith_linear_SOURCE_DIR}")
 
 # Bravura (SMuFL music font, SIL OFL 1.1, ADR-0011): three files of a tagged
 # release, each checked against its SHA-256, copied to bin/fonts/ next to the

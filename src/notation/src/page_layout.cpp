@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Line breaking, justification and pages (ADR-0014).
-#include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/parallel.hpp>
 #include <ghostnote/core/song.hpp>
-#include <ghostnote/core/tempo.hpp>
 #include <ghostnote/notation/page_layout.hpp>
 
 #include "layout_common.hpp"
+#include "measure_context.hpp"
 
 #include <algorithm>
 #include <array>
@@ -768,251 +767,7 @@ std::vector<DisplayList> layoutPages(const core::Song& song, std::span<const Sta
 
 namespace {
 
-// The tempo in force before each measure, as a system starting there reads it:
-// the start tempo, then the last change of the measures before.
-std::vector<core::Tempo> temposBefore(const core::Song& song) {
-    std::vector<core::Tempo> tempos;
-    tempos.reserve(song.measureCount());
-    core::Tempo current = song.startTempo();
-    for (std::size_t m = 0; m < song.measureCount(); ++m) {
-        tempos.push_back(current);
-        for (const core::TempoChange& change : song.measureHeader(m).tempoChanges) {
-            current = change.tempo;
-        }
-    }
-    return tempos;
-}
-
-// Whether what the staves' writers read of their tracks besides the measures
-// is the same in both songs: names (the first system's, and its indent),
-// instruments, clefs, tunings and capos.
-bool sameTracks(const core::Song& before, const core::Song& now,
-                std::span<const StaffSelection> staves) {
-    for (const StaffSelection& selection : staves) {
-        if (selection.track >= before.trackCount() || selection.track >= now.trackCount()) {
-            return false;
-        }
-        const core::Track& was = before.track(selection.track);
-        const core::Track& is = now.track(selection.track);
-        if (was.name() != is.name() || was.instrument() != is.instrument() ||
-            was.staffCount() != is.staffCount()) {
-            return false;
-        }
-        for (std::size_t s = 0; s < is.staffCount(); ++s) {
-            const core::Staff& a = was.staff(s);
-            const core::Staff& b = is.staff(s);
-            if (a.clef() != b.clef() || a.tuning() != b.tuning() || a.capo() != b.capo()) {
-                return false;
-            }
-        }
-    }
-    return true;
-}
-
 constexpr std::size_t kNone = std::numeric_limits<std::size_t>::max();
-
-// Marks in `measures` those where the sound changes of two versions of a
-// track differ (ADR-0208): one added, taken away or to another program.
-void markSoundChanges(const core::Track& was, const core::Track& is, std::vector<bool>& measures) {
-    if (was.mixChanges() == is.mixChanges()) {
-        return;
-    }
-    for (const std::size_t m : core::soundChangeMeasures(was.mixChanges(), is.mixChanges())) {
-        if (m < measures.size()) {
-            measures[m] = true;
-        }
-    }
-}
-
-// What differs between two versions of a song with as many measures.
-struct Changes {
-    struct StaffChanges {
-        std::size_t content = kNone;
-        std::size_t tuning = kNone;
-    };
-
-    std::vector<bool> measures;        // a header or a staff's content
-    std::size_t firstHeader = kNone;   // the first measure whose header differs
-    std::vector<StaffChanges> firstOn; // the first changes on each displayed staff
-    // What the measure before reads of a measure to close: a staff's clef
-    // change (ADR-0087), a repeat start that a double barline gives way to.
-    std::vector<bool> closing;
-
-    // Whether any of measures [from, to) differs, clipped to the song.
-    [[nodiscard]] bool any(std::size_t from, std::size_t to) const {
-        to = std::min(to, measures.size());
-        for (std::size_t m = from; m < to; ++m) {
-            if (measures[m]) {
-                return true;
-            }
-        }
-        return false;
-    }
-};
-
-// Measures the two songs share compare by address.
-Changes changesBetween(const core::Song& before, const core::Song& now,
-                       std::span<const StaffSelection> staves) {
-    Changes changes;
-    changes.measures.assign(now.measureCount(), false);
-    changes.firstOn.resize(staves.size());
-    changes.closing.assign(now.measureCount(), false);
-    if (&before == &now) {
-        return changes;
-    }
-    // Measure 0 draws the start tempo, and every system after it reads it.
-    if (before.startTempo() != now.startTempo()) {
-        changes.measures.front() = true;
-        changes.firstHeader = 0;
-    }
-    for (std::size_t m = 0; m < now.measureCount(); ++m) {
-        if (before.measureHeader(m) != now.measureHeader(m)) {
-            changes.measures[m] = true;
-            changes.firstHeader = std::min(changes.firstHeader, m);
-            changes.closing[m] =
-                before.measureHeader(m).repeatStart != now.measureHeader(m).repeatStart;
-            // Either half of a two-measure simile reads the meter two measures back.
-            if (m + 2 < now.measureCount() &&
-                before.measureHeader(m).timeSignature.measureLength() !=
-                    now.measureHeader(m).timeSignature.measureLength()) {
-                for (const StaffSelection& selection : staves) {
-                    const auto repeat =
-                        now.track(selection.track).staff(selection.staff).measure(m + 2).repeat;
-                    if (repeat == core::MeasureRepeat::TwoFirst ||
-                        repeat == core::MeasureRepeat::TwoSecond) {
-                        changes.measures[m + 2] = true;
-                        break;
-                    }
-                }
-            }
-        }
-        for (std::size_t i = 0; i < staves.size(); ++i) {
-            const StaffSelection& selection = staves[i];
-            const core::Measure& a =
-                before.track(selection.track).staff(selection.staff).measure(m);
-            const core::Measure& b = now.track(selection.track).staff(selection.staff).measure(m);
-            if (&a != &b && a != b) {
-                changes.measures[m] = true;
-                changes.firstOn[i].content = std::min(changes.firstOn[i].content, m);
-                changes.closing[m] = changes.closing[m] || a.clef != b.clef;
-                if (selection.view == StaffView::Tablature && a.tuning != b.tuning) {
-                    changes.firstOn[i].tuning = std::min(changes.firstOn[i].tuning, m);
-                }
-            }
-        }
-    }
-    // A track's sound changes are drawn above its first staff, not held in
-    // its measures (ADR-0208). The staves of a track come together.
-    for (std::size_t i = 0; i < staves.size(); ++i) {
-        if (i == 0 || staves[i].track != staves[i - 1].track) {
-            markSoundChanges(before.track(staves[i].track), now.track(staves[i].track),
-                             changes.measures);
-        }
-    }
-    // A gradual tempo change draws its word and dashed line on to the next
-    // change, which picks the word (ADR-0082): where a measure's changes
-    // differ, so do the measures of a ramp running into it or out of it.
-    if (changes.firstHeader != kNone) {
-        const auto changesIn = [](const core::Song& song, std::size_t m) -> const auto& {
-            return song.measureHeader(m).tempoChanges;
-        };
-        const auto rampsOut = [&](std::size_t m) {
-            return (!changesIn(before, m).empty() && changesIn(before, m).back().gradual) ||
-                   (!changesIn(now, m).empty() && changesIn(now, m).back().gradual);
-        };
-        const auto hasChanges = [&](std::size_t m) {
-            return !changesIn(before, m).empty() || !changesIn(now, m).empty();
-        };
-        const std::size_t count = now.measureCount();
-        const auto mark = [&changes](std::size_t from, std::size_t to) { // [from, to)
-            std::fill(changes.measures.begin() + static_cast<std::ptrdiff_t>(from),
-                      changes.measures.begin() + static_cast<std::ptrdiff_t>(to), true);
-        };
-        for (std::size_t m = changes.firstHeader; m < count; ++m) {
-            if (changesIn(before, m) == changesIn(now, m)) {
-                continue;
-            }
-            std::size_t from = m; // just after the measure with changes before m
-            while (from > 0 && !hasChanges(from - 1)) {
-                --from;
-            }
-            std::size_t to = m + 1; // the measure with changes after m
-            while (to < count && !hasChanges(to)) {
-                ++to;
-            }
-            const bool rampIn = from > 0 && rampsOut(from - 1);
-            if (rampIn) {
-                mark(from - 1, m);
-            }
-            // A ramp out of m, or one that ran on through m without a change.
-            const bool through =
-                rampIn && (changesIn(before, m).empty() || changesIn(now, m).empty());
-            if ((rampsOut(m) || through) && to < count) {
-                mark(m, to + 1);
-            }
-        }
-    }
-    // The measures whose clef in force differs (ADR-0087): a clef change moves
-    // the notes of every measure up to the next change.
-    for (std::size_t i = 0; i < staves.size(); ++i) {
-        if (changes.firstOn[i].content == kNone) {
-            continue;
-        }
-        const core::Staff& was = before.track(staves[i].track).staff(staves[i].staff);
-        const core::Staff& is = now.track(staves[i].track).staff(staves[i].staff);
-        std::size_t m = changes.firstOn[i].content;
-        core::Clef a = was.clefAt(m);
-        core::Clef b = is.clefAt(m);
-        while (true) {
-            if (a != b) {
-                changes.measures[m] = true;
-            }
-            if (++m == now.measureCount()) {
-                break;
-            }
-            a = was.measure(m).clef.value_or(a);
-            b = is.measure(m).clef.value_or(b);
-        }
-    }
-    // Notes without positions get their frets from the effective tuning (ADR-0201).
-    for (std::size_t i = 0; i < staves.size(); ++i) {
-        std::size_t m = changes.firstOn[i].tuning;
-        if (m == kNone) {
-            continue;
-        }
-        const core::Staff& was = before.track(staves[i].track).staff(staves[i].staff);
-        const core::Staff& is = now.track(staves[i].track).staff(staves[i].staff);
-        const core::Tuning* a = was.tuningAt(m);
-        const core::Tuning* b = is.tuningAt(m);
-        bool differs = *a != *b;
-        for (; m < now.measureCount(); ++m) {
-            const auto& from = was.measure(m).tuning;
-            const auto& to = is.measure(m).tuning;
-            if (from || to) {
-                a = from ? &*from : a;
-                b = to ? &*to : b;
-                differs = *a != *b;
-            }
-            changes.measures[m] = changes.measures[m] || differs;
-        }
-    }
-    // The measures whose spacing differs (ADR-0152). A stored break changes
-    // only where the systems break, which is worked out again anyway.
-    const core::LayoutScope scope = layoutScope(staves);
-    const core::MeasureLayouts& layoutsWere = before.measureLayouts(scope);
-    const core::MeasureLayouts& layoutsAre = now.measureLayouts(scope);
-    if (layoutsWere != layoutsAre) {
-        const auto spacing = [](const core::MeasureLayouts& layouts, std::size_t m) {
-            return layouts ? (*layouts)[m].spacing : core::MeasureLayout::kDefaultSpacing;
-        };
-        for (std::size_t m = 0; m < now.measureCount(); ++m) {
-            if (spacing(layoutsWere, m) != spacing(layoutsAre, m)) {
-                changes.measures[m] = true;
-            }
-        }
-    }
-    return changes;
-}
 
 } // namespace
 
@@ -1086,14 +841,13 @@ SharedPages PageLayoutCache::layout(std::shared_ptr<const core::Song> song,
     const Span span = checkedSpan(now, staves, options);
     const unsigned threads = threadsFor(options, span);
 
-    const bool related = before && before->font == &font && before->options == options &&
-                         std::ranges::equal(before->staves, staves) &&
-                         before->song->measureCount() == now.measureCount() &&
-                         sameTracks(*before->song, now, staves);
-    Changes changes;
-    if (related) {
-        changes = changesBetween(*before->song, now, staves);
+    // What the edit changed, measure by measure (ADR-0396).
+    std::optional<detail::LayoutChanges> changes;
+    if (before && before->font == &font && before->options == options &&
+        std::ranges::equal(before->staves, staves)) {
+        changes.emplace(*before->song, now, staves);
     }
+    const bool related = changes && changes->related();
 
     // Measure widths: a measure's own, and how it follows the one before.
     auto state = std::make_unique<State>();
@@ -1104,12 +858,8 @@ SharedPages PageLayoutCache::layout(std::shared_ptr<const core::Song> song,
         reuse.measured = reuse.measures;
     } else {
         state->widths = std::move(before->widths);
-        // A measure's width depends on the one before (signature changes) and
-        // on how the one after makes it close: the clef it changes to
-        // (ADR-0087), a repeat start it opens with.
         const auto stale = [&changes](std::size_t m) {
-            return changes.measures[m] || (m > 0 && changes.measures[m - 1]) ||
-                   (m + 1 < changes.closing.size() && changes.closing[m + 1]);
+            return changes->measureAgain(m);
         };
         for (std::size_t m = span.first; m < span.last;) {
             if (!stale(m)) {
@@ -1129,36 +879,6 @@ SharedPages PageLayoutCache::layout(std::shared_ptr<const core::Song> song,
         }
     }
     const std::vector<Line> lines = breakLines(now, staves, state->widths, span, options);
-
-    // What a system reads from before its first measure: the tempo, if a
-    // header before it changed, and on each staff whose notes before it
-    // changed, the dynamic in force and the syllables held into it.
-    std::optional<std::vector<core::Tempo>> temposWere;
-    std::optional<std::vector<core::Tempo>> temposAre;
-    const auto sameContext = [&](std::size_t first) {
-        if (changes.firstHeader < first) {
-            if (!temposWere) {
-                temposWere = temposBefore(*before->song);
-                temposAre = temposBefore(now);
-            }
-            if ((*temposWere)[first] != (*temposAre)[first]) {
-                return false;
-            }
-        }
-        for (std::size_t i = 0; i < staves.size(); ++i) {
-            if (changes.firstOn[i].content < first) {
-                const StaffSelection& selection = staves[i];
-                const core::Staff& was =
-                    before->song->track(selection.track).staff(selection.staff);
-                const core::Staff& is = now.track(selection.track).staff(selection.staff);
-                if (detail::dynamicBefore(was, first) != detail::dynamicBefore(is, first) ||
-                    detail::heldInto(was, first) != detail::heldInto(is, first)) {
-                    return false;
-                }
-            }
-        }
-        return true;
-    };
 
     // Systems: one reused when it starts and ends where it did, at the same
     // stretch, and neither its measures nor their neighbours nor what it reads
@@ -1181,8 +901,7 @@ SharedPages PageLayoutCache::layout(std::shared_ptr<const core::Song> song,
             if (next < before->systems.size()) {
                 const State::System& old = before->systems[next];
                 if (old.line.first == lines[s].first && old.line.last == lines[s].last &&
-                    old.line.stretch == lines[s].stretch &&
-                    !changes.any(first > 0 ? first - 1 : 0, last + 1) && sameContext(first)) {
+                    old.line.stretch == lines[s].stretch && !changes->layOutAgain(first, last)) {
                     system.box = old.box;
                     was[s] = next;
                 }

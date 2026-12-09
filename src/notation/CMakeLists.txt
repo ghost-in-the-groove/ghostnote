@@ -13,6 +13,7 @@ add_library(ghostnote_notation STATIC
   src/layout_common.cpp
   src/layout_issues.cpp
   src/layout_marks.cpp
+  src/measure_context.cpp
   src/page_layout.cpp
   src/pdf.cpp
   src/smufl.cpp

@@ -723,6 +723,109 @@ TEST_CASE("delay benchmarks", "[benchmark][audio][player][effects][delay]") {
     };
 }
 
+namespace {
+
+// A transient shaper (ADR-0349) raising the attack and the sustain, with
+// `values` set by their places.
+ghostnote::core::Effect
+benchShaper(std::initializer_list<std::pair<std::size_t, double>> values = {}) {
+    using P = ghostnote::core::TransientShaperParameter;
+    ghostnote::core::Effect effect =
+        ghostnote::core::Effect::of(ghostnote::core::EffectKind::TransientShaper);
+    effect.values[P::kAttack] = 9.0;
+    effect.values[P::kSustain] = 9.0;
+    for (const auto& [place, value] : values) {
+        effect.values[place] = value;
+    }
+    return effect;
+}
+
+// One second at 48 kHz of plucks every 125 ms, at -6 dBFS, each a 196 Hz sine
+// falling 40 dB a second: a signal whose levels always move, so that the
+// shaper's gain is worked out all the time.
+const std::vector<float>& benchPlucks() {
+    static const std::vector<float> plucks = [] {
+        constexpr double kStep = 2.0 * std::numbers::pi * 196.0 / 48000.0;
+        std::vector<float> frames(94 * 512);
+        for (std::size_t i = 0; i < frames.size(); ++i) {
+            const double t = static_cast<double>(i % 6000) / 48000.0;
+            frames[i] =
+                static_cast<float>(0.5 * std::sin(kStep * static_cast<double>(i)) *
+                                   (1.0 - std::exp(-t / 0.0005)) * std::pow(10.0, -2.0 * t));
+        }
+        return frames;
+    }();
+    return plucks;
+}
+
+float pluckedSecond(ghostnote::audio::EffectChain& chain, std::vector<float>& left,
+                    std::vector<float>& right) {
+    const std::vector<float>& plucks = benchPlucks();
+    for (std::size_t at = 0; at < plucks.size(); at += left.size()) {
+        std::copy_n(plucks.begin() + static_cast<std::ptrdiff_t>(at), left.size(), left.begin());
+        std::ranges::copy(left, right.begin());
+        chain.process(left, right);
+    }
+    return left[0];
+}
+
+} // namespace
+
+TEST_CASE("transient shaper benchmarks", "[benchmark][audio][player][effects][transient-shaper]") {
+    using P = ghostnote::core::TransientShaperParameter;
+    std::vector<float> left(512);
+    std::vector<float> right(512);
+    const auto chainOf = [](const ghostnote::core::Effect& effect) {
+        return ghostnote::audio::EffectChain(std::vector{effect}, 48000.0);
+    };
+    ghostnote::audio::EffectChain plucked = chainOf(benchShaper());
+    BENCHMARK(
+        "1 s of a transient shaper over stereo plucks, shaping throughout (512-frame blocks)") {
+        return pluckedSecond(plucked, left, right);
+    };
+    ghostnote::audio::EffectChain apart = chainOf(benchShaper({{P::kLink, 40.0}, {P::kClip, 1.0}}));
+    BENCHMARK("1 s of a transient shaper, its sides 40 % linked and clipping, over stereo plucks") {
+        return pluckedSecond(apart, left, right);
+    };
+    ghostnote::audio::EffectChain steady = chainOf(benchShaper());
+    BENCHMARK("1 s of a transient shaper over a steady stereo sine (nothing to shape)") {
+        return saturatedSecond(steady, left, right);
+    };
+    const std::vector<ghostnote::core::Effect> one{benchShaper()};
+    ghostnote::audio::EffectChain asleep(one, 48000.0);
+    BENCHMARK("1 s of a transient shaper over silence once its tail has run (asleep)") {
+        for (int b = 0; b < 94; ++b) {
+            std::ranges::fill(left, 0.0f);
+            std::ranges::fill(right, 0.0f);
+            asleep.process(left, right);
+        }
+        return left[0];
+    };
+
+    // The large song with a transient shaper on each of its 20 tracks:
+    // against "1 s of the large song playing, all 20 tracks heard".
+    ghostnote::core::Song song = ghostnote::bench::largeSong();
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        song.setEffects(ghostnote::core::ChainPlace::ofTrack(t), {benchShaper()});
+    }
+    const ghostnote::audio::Sequence sequence(song);
+    const auto heard = playingPlayer(song, sequence, ghostnote::audio::builtinBank(), false);
+    BENCHMARK("1 s of the large song playing, a transient shaper on each of its 20 tracks") {
+        return playSecond(*heard, left, right);
+    };
+    BENCHMARK("render 10 s of the large song, a transient shaper on each track, on every core") {
+        ghostnote::audio::OfflineRenderer renderer(song, sequence, {.sampleRate = 48000.0});
+        std::vector<float> block(2 * 48000);
+        for (int s = 0; s < 10; ++s) {
+            static_cast<void>(renderer.render(block));
+        }
+        return block[0];
+    };
+    BENCHMARK("make a transient shaper at 48 kHz") {
+        return ghostnote::audio::EffectChain(one, 48000.0).awake();
+    };
+}
+
 TEST_CASE("effect changes benchmarks", "[benchmark][audio][player][effects][changes]") {
     using ghostnote::core::EqParameter;
     std::vector<float> left(512);

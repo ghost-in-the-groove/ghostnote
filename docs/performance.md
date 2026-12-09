@@ -1522,6 +1522,48 @@ the delay bus, which holds a ping-pong delay.
   slower, twice that at 96 kHz; allocated with the chain, never on the audio
   thread; in the song, its eight values.
 
+### The transient shaper
+
+**2026-12-09, the transient shaper (ADR-0349).** Reference machine, `release`
+preset: the "transient shaper benchmarks" (rounds of 100 and 40 samples, run
+alternately with the player's and the render's plain rows, under load from
+other work), the lowest and highest of the rounds' means. Each shaper is at
+attack and sustain +9 dB unless it says otherwise, over a stereo
+signal at 48 kHz in 512-frame blocks: plucks (a 196 Hz burst every 125 ms
+falling 40 dB a second, the level always moving), or a steady sine of 220 Hz at -6 dBFS. On the
+large song, every track holds a shaper.
+
+| Benchmark | Mean |
+|---|---|
+| 1 s of a shaper over stereo plucks, shaping throughout | 0.61 to 0.97 ms |
+| the same, its sides 40 % linked, clipping | 1.07 to 1.99 ms |
+| 1 s of a shaper over a steady stereo sine (nothing to shape) | 0.22 to 0.55 ms |
+| 1 s of a shaper over silence once its tail has run (asleep) | 34 to 67 µs |
+| make a shaper at 48 kHz | 0.18 to 0.22 µs |
+| 1 s of the large song playing, all 20 tracks heard (no effects) | 15.2 ms |
+| the same, a shaper on each track | 38.5 to 41.0 ms |
+| render 10 s of the large song on every core (no effects) | 28.6 ms |
+| the same, a shaper on each track | 52.4 to 57.5 ms |
+
+- **A shaper takes under a tenth of a percent of a core**: about 18 ns a
+  frame of stereo over plucks, where both followers move and the gain is
+  worked out every frame, and a quarter of that over a steady sound, which
+  stays in the dead zone and never takes a logarithm. With the sides
+  partly linked each follows its own blend, twice the followers, and the
+  clip adds a `tanh` past the knee.
+- **On the large song** a shaper on each of the 20 tracks adds about 25 ms a
+  second of playing (2.5 % of a core: the tracks are plucked all the time,
+  so every shaper works as over plucks) and 2.8 ms a second of audio to the
+  render, which runs the tracks on every core. The effect chain's parts
+  that the shaper shares (the fast log and exponential moved from the
+  compressor, the glides) cost nothing more.
+- **Followers in locals.** The state of a block is read once into locals and
+  written back at the end, as in the compressor (ADR-0343), for MSVC would
+  otherwise read every member again after each store to the frames.
+- **Memory.** Two followers of two doubles a side, four glides and the
+  values: a few hundred bytes a processor, allocated with the chain, no
+  buffer and nothing on the audio thread; in the song, its seven values.
+
 ### MIDI and Guitar Pro, the sends
 
 **2026-12-09, the reverb send in MIDI and Guitar Pro (ADR-0347).** Reference

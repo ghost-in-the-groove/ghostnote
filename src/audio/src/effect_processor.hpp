@@ -135,6 +135,9 @@ protected:
     /// For a kind's constructor: takes the values it was made with.
     void takeFirst() noexcept { take(taken_, true); }
 
+    /// Whether any of its parameters moves during the song (moves()).
+    [[nodiscard]] bool anyMoves() const noexcept { return !moving_.empty(); }
+
 private:
     // Runs it over `left` and `right` while its bypass flips, crossfading
     // from what it was to what it is over the first kCrossfadeFrames frames.

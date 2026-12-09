@@ -338,11 +338,7 @@ static_assert(kDelay.size() == DelP::kMix + 1);
 using TsP = TransientShaperParameter;
 constexpr auto kTransientShaper = std::to_array<EffectParameter>({
     {.name = "attack", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0, .initial = 0.0},
-    {.name = "sustain",
-     .unit = ParameterUnit::Decibels,
-     .min = -24.0,
-     .max = 24.0,
-     .initial = 0.0},
+    {.name = "sustain", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0, .initial = 0.0},
     {.name = "speed", .unit = ParameterUnit::Percent, .min = 25.0, .max = 400.0, .initial = 100.0},
     {.name = "link", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 100.0},
     {.name = "clip", .unit = ParameterUnit::Switch, .min = 0.0, .max = 1.0, .initial = 0.0},

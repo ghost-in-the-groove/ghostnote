@@ -1543,9 +1543,14 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
       that cannot overshoot, the gain reduction and loudness (LUFS) shown, true
       peak when exporting; the soft clipper at the output kept as the last
       guard
-- [ ] A transient shaper for drums and picked guitars: attack and sustain with
-      no threshold (a fast and a slow envelope in decibels), speed, the lows
-      left alone on demand, a clip from the saturation's core
+- [ ] A transient shaper for drums and picked guitars
+  - [x] Attack and sustain with no threshold, from a fast and a slow follower
+        of the level whose ratio in decibels sets the gain, the same at any
+        level; speed, stereo link, an output gain, a mix and a soft limit at
+        the output; no latency (ADR-0349; from `ghostnote-cli` until the
+        chain's interface)
+  - [ ] The lows left alone on demand (it shapes the whole band), and the
+        clip taken from the saturation's core instead of a soft knee
 - [ ] Utility and meters, on any track and the master: gain, phase, mono, swap,
       mid/side width and the lows kept mono below a frequency; loudness (LUFS,
       ITU BS.1770), stereo correlation and the spectrum

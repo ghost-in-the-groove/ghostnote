@@ -459,3 +459,27 @@ TEST_CASE("native effects: a delay survives a round trip, its mode and note by n
     CHECK(read->warnings[0] ==
           "a choice this Ghostnote does not know left at its default: delay mode tape");
 }
+
+TEST_CASE("native effects: a transient shaper survives a round trip, its values by name",
+          "[io][native][effects][transient-shaper]") {
+    using core::TransientShaperParameter;
+    core::Song song = oneTrack();
+    Effect shaper = Effect::of(EffectKind::TransientShaper);
+    shaper.values[TransientShaperParameter::kAttack] = 7.5;
+    shaper.values[TransientShaperParameter::kSustain] = -10.0;
+    shaper.values[TransientShaperParameter::kClip] = 1.0;
+    shaper.changes = {{.measure = 0,
+                       .offset = core::Fraction(1, 4),
+                       .parameter = TransientShaperParameter::kSpeed,
+                       .value = 200.0,
+                       .gradual = true}};
+    song.setEffects(ChainPlace::ofTrack(0), {shaper});
+
+    const std::string json = songToJson(song);
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == song);
+    CHECK(json.find(R"({"kind":"transient-shaper","attack":7.5,"sustain":-10,)") !=
+          std::string::npos);
+    CHECK(json.find(R"("parameter":"speed","value":200,"gradual":true)") != std::string::npos);
+}

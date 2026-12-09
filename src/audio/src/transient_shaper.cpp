@@ -30,17 +30,17 @@ constexpr double kLog2PerDb = 1.0 / 6.020599913279624;
 // of down. The fast one is slow enough that a low note's waves do not move
 // it much (a rectified wave of 41 Hz moves it by under 1 dB), the slow one
 // stays up long enough after a hit that what falls away from it is a tail.
-constexpr double kFastSeconds = 0.010;
-constexpr double kChaseSeconds = 0.020;
-constexpr double kLetGoSeconds = 0.250;
+constexpr double kFastSeconds = 0.015;
+constexpr double kChaseSeconds = 0.025;
+constexpr double kLetGoSeconds = 0.300;
 // Followers that sit within this many dB of each other move nothing: a steady
 // sound, and the waves of a low note, keep their level.
-constexpr double kDeadDb = 1.0;
+constexpr double kDeadDb = 0.8;
 // Past the dead zone, the dB at which the attack, and the sustain, are
 // all the way in: the shaping grows with how sharp the start or how fast the
 // fall is, up to what was asked.
 constexpr double kAttackRangeDb = 5.0;
-constexpr double kSustainRangeDb = 3.0;
+constexpr double kSustainRangeDb = 2.5;
 // A power added to both followers before their ratio: silence is not a start
 // (-120 dBFS).
 constexpr double kFloorPower = 1e-12;
@@ -101,7 +101,7 @@ protected:
                   sustain_.to != 0.0f;
         // What it remembers of a sound, only if it shapes: the values alone.
         tail_ =
-            shapes_
+            shapes_ || anyMoves()
                 ? static_cast<std::int64_t>(std::ceil(kTailTimes * kLetGoSeconds / speed * rate_))
                 : 0;
         if (primed_ && !was && changes()) {
@@ -111,7 +111,10 @@ protected:
 
     [[nodiscard]] bool changes() const noexcept override {
         const bool mixed = mix_.now != 0.0f || mix_.to != 0.0f;
-        return (shapes_ && mixed) || output_.now != 1.0f || output_.to != 1.0f || clip_;
+        // One whose values move during the song runs all the time, so that
+        // its followers always know the sound.
+        return anyMoves() || (shapes_ && mixed) || output_.now != 1.0f || output_.to != 1.0f ||
+               clip_;
     }
 
     [[nodiscard]] std::int64_t tailFrames() const noexcept override { return tail_; }

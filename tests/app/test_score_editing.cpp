@@ -514,7 +514,7 @@ TEST_CASE("editing: removing a measure keeps the roll's selection on the notes i
     editing.fret(3);
     editing.score.caretToMeasure(0);
     editing.score.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
-    editing.score.selectRollNote(0, 0, 2, 0, 0, 0, true, false);
+    editing.score.selectRollNote(0, 0, 2, 0, 0, 0, false, true);
     REQUIRE(editing.score.rollSelectionCount() == 2);
 
     // The note in the measure removed goes from the selection; the other

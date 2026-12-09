@@ -11,6 +11,7 @@
 #include <ghostnote/audio/offline_renderer.hpp>
 #include <ghostnote/audio/pitch_detector.hpp>
 #include <ghostnote/audio/player.hpp>
+#include <ghostnote/audio/recording_stretch.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sfz_bank.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
@@ -1322,4 +1323,79 @@ TEST_CASE("FLAC benchmarks", "[benchmark][audio][flac]") {
     BENCHMARK("decode the same minute as WAV") {
         return ghostnote::audio::decodeWav(wav)->samples.size();
     };
+}
+
+TEST_CASE("recording stretcher benchmarks", "[benchmark][audio][stretch]") {
+    using ghostnote::audio::RecordingStretchDriver;
+    using ghostnote::audio::RecordingStretcher;
+    constexpr double kRate = 48000.0;
+    constexpr std::size_t kBlockFrames = 512;
+    constexpr std::size_t kLoopFrames = 48000;
+    constexpr std::size_t kMaxIn = ghostnote::audio::kDefaultMaxStretchInputFrames;
+
+    // 240 Hz sine over 1 s (exact 240 cycles at 48 kHz) plus tail padding so
+    // any block subspan [inPos, inPos + inN) is contiguous and phase-continuous.
+    std::vector<float> sineLeft(kLoopFrames + kMaxIn);
+    std::vector<float> sineRight(kLoopFrames + kMaxIn);
+    const double step = 2.0 * std::numbers::pi * 240.0 / kRate;
+    for (std::size_t i = 0; i < sineLeft.size(); ++i) {
+        const double phase = step * static_cast<double>(i);
+        sineLeft[i] = static_cast<float>(0.5 * std::sin(phase));
+        sineRight[i] = static_cast<float>(0.5 * std::cos(phase));
+    }
+
+    RecordingStretcher stretcher({.sampleRate = kRate, .channels = 2});
+    RecordingStretchDriver driver;
+    std::vector<float> outLeft(kBlockFrames);
+    std::vector<float> outRight(kBlockFrames);
+
+    const auto runSecond = [&](double ratio, double semitones) {
+        stretcher.setSemitones(semitones);
+        std::size_t inPos = 0;
+        for (int b = 0; b < 94; ++b) {
+            const std::size_t inN = driver.nextInputFrames(kBlockFrames, ratio, kMaxIn);
+            if (inPos >= kLoopFrames) {
+                inPos -= kLoopFrames;
+            }
+            stretcher.process(std::span<const float>(sineLeft).subspan(inPos, inN),
+                              std::span<const float>(sineRight).subspan(inPos, inN), inN, outLeft,
+                              outRight, kBlockFrames);
+            inPos += inN;
+        }
+        return outLeft[0];
+    };
+
+    // Warm up past initial STFT history.
+    static_cast<void>(runSecond(1.0, 0.0));
+
+    BENCHMARK("1 s of stereo recording stretcher at 0.75x (48 kHz, 512-frame blocks)") {
+        return runSecond(0.75, 0.0);
+    };
+    BENCHMARK("1 s of stereo recording stretcher at 1.0x (48 kHz, 512-frame blocks)") {
+        return runSecond(1.0, 0.0);
+    };
+    BENCHMARK("1 s of stereo recording stretcher at 1.5x (48 kHz, 512-frame blocks)") {
+        return runSecond(1.5, 0.0);
+    };
+    BENCHMARK("1 s of stereo recording stretcher at 1.0x, +2 semitones") {
+        return runSecond(1.0, 2.0);
+    };
+    BENCHMARK("make a stereo recording stretcher at 48 kHz (buffers allocated)") {
+        return RecordingStretcher({.sampleRate = kRate, .channels = 2}).outputLatencyFrames();
+    };
+}
+
+TEST_CASE("recording stretcher memory footprint", "[benchmark][audio][stretch][memory]") {
+    using ghostnote::audio::RecordingStretcher;
+    const RecordingStretcher s48({.sampleRate = 48000.0, .channels = 2});
+    const RecordingStretcher s441({.sampleRate = 44100.0, .channels = 2});
+    std::printf("RecordingStretcher stereo 48 kHz: %zu B (%.1f KiB), input latency %zu, output "
+                "latency %zu\n",
+                s48.memoryBytes(), static_cast<double>(s48.memoryBytes()) / 1024.0,
+                s48.inputLatencyFrames(), s48.outputLatencyFrames());
+    std::printf("RecordingStretcher stereo 44.1 kHz: %zu B (%.1f KiB), input latency %zu, output "
+                "latency %zu\n",
+                s441.memoryBytes(), static_cast<double>(s441.memoryBytes()) / 1024.0,
+                s441.inputLatencyFrames(), s441.outputLatencyFrames());
+    SUCCEED();
 }

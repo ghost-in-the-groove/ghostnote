@@ -19,6 +19,8 @@ add_library(ghostnote_audio STATIC
   src/player.cpp
   src/program_set.cpp
   src/recording_stream.cpp
+  src/recording_stream.cpp
+  src/recording_stretch.cpp
   src/recording_sync.cpp
   src/reverb.cpp
   src/reverb_design.cpp
@@ -39,7 +41,9 @@ add_library(ghostnote_audio STATIC
   src/wav_writer.cpp)
 add_library(ghostnote::audio ALIAS ghostnote_audio)
 
-target_include_directories(ghostnote_audio PUBLIC include)
+target_include_directories(ghostnote_audio
+  PUBLIC include
+  SYSTEM PRIVATE ${GHOSTNOTE_SIGNALSMITH_STRETCH_INCLUDE_DIRS})
 target_link_libraries(ghostnote_audio PUBLIC ghostnote::core)
 ghostnote_target_warnings(ghostnote_audio)
 

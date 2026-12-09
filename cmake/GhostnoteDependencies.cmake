@@ -2,7 +2,8 @@
 #
 # - vcpkg (manifest mode, vcpkg.json): CLI11, Catch2, miniz, pugixml, yyjson, and
 #   FluidSynth through the overlay port in cmake/vcpkg-ports (ADR-0043).
-# - FetchContent with a pinned, hashed archive: JUCE (audio only, ADR-0002).
+# - FetchContent with a pinned, hashed archive: JUCE (audio only, ADR-0002),
+#   Signalsmith Stretch and Signalsmith Linear (audio only, ADR-0382).
 # - Pinned, hashed files: the Bravura music font and its SMuFL metadata (ADR-0011).
 # - Qt is found from QT_ROOT_DIR (CMAKE_PREFIX_PATH in CMakePresets.json).
 #
@@ -27,6 +28,31 @@ FetchContent_Declare(juce
 # cache, which a shared .pdb defeats). The newer policy lets the project choose.
 set(CMAKE_POLICY_DEFAULT_CMP0141 NEW)
 FetchContent_MakeAvailable(juce)
+
+# Signalsmith Stretch and Signalsmith Linear (MIT, ADR-0382): header-only
+# pitch-preserving time stretching and FFT/STFT primitives. Pinned archives with
+# SHA-256; SOURCE_SUBDIR skips upstream CMakeLists.txt so linear is never fetched
+# unpinned and platform FFT backends stay disabled for deterministic RTSan behavior.
+FetchContent_Declare(signalsmith_linear
+  URL https://github.com/Signalsmith-Audio/linear/archive/refs/tags/0.6.4.tar.gz
+  URL_HASH SHA256=2cb10d84b96c626255ab46c4aa4c80f64ae532be487063cff6a08903c1445a56
+  DOWNLOAD_DIR "${GHOSTNOTE_DOWNLOAD_CACHE}"
+  DOWNLOAD_NAME signalsmith-linear-0.6.4.tar.gz
+  SOURCE_SUBDIR _ghostnote_header_only
+  SYSTEM
+  EXCLUDE_FROM_ALL)
+FetchContent_Declare(signalsmith_stretch
+  URL https://github.com/Signalsmith-Audio/signalsmith-stretch/archive/refs/tags/1.4.0.tar.gz
+  URL_HASH SHA256=077235709ecf2a358545e3ca7bdf32859f70f5c9afb4493e078bd753c9aff284
+  DOWNLOAD_DIR "${GHOSTNOTE_DOWNLOAD_CACHE}"
+  DOWNLOAD_NAME signalsmith-stretch-1.4.0.tar.gz
+  SOURCE_SUBDIR _ghostnote_header_only
+  SYSTEM
+  EXCLUDE_FROM_ALL)
+FetchContent_MakeAvailable(signalsmith_linear signalsmith_stretch)
+set(GHOSTNOTE_SIGNALSMITH_STRETCH_INCLUDE_DIRS
+  "${signalsmith_stretch_SOURCE_DIR}/include"
+  "${signalsmith_linear_SOURCE_DIR}/include")
 
 # Bravura (SMuFL music font, SIL OFL 1.1, ADR-0011): three files of a tagged
 # release, each checked against its SHA-256, copied to bin/fonts/ next to the

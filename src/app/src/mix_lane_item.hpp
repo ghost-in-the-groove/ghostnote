@@ -119,7 +119,9 @@ private:
         core::EffectParameter spec{};
     };
 
-    [[nodiscard]] TimeWindow timeWindow() const noexcept;
+    // The song as the axis's sequence plays it across this lane, with the song
+    // it was built from: what the lane draws and places gestures by.
+    [[nodiscard]] std::optional<PlayedTime> played() const;
     [[nodiscard]] int currentTrack() const noexcept;
     [[nodiscard]] std::optional<Target> resolvedTarget() const;
     [[nodiscard]] bool hasSongAndSequence() const noexcept;

@@ -217,6 +217,10 @@ private:
         friend bool operator==(const VisualSnapshot&, const VisualSnapshot&) = default;
     };
 
+    // The song as the axis's sequence plays it across this lane, with the song
+    // it was built from: what the lane draws and places gestures by.
+    [[nodiscard]] std::optional<PlayedTime> played() const;
+    // The axis's window across this lane, in seconds at the written tempo.
     [[nodiscard]] TimeWindow timeWindow() const noexcept;
     [[nodiscard]] bool hasSongAndSequence() const noexcept;
     [[nodiscard]] bool isPinnedMeasure(std::size_t measure) const noexcept;

@@ -30,6 +30,7 @@ using Catch::Approx;
 using ghostnote::app::computeDraggedSyncSeconds;
 using ghostnote::app::hitRecordingSyncMarker;
 using ghostnote::app::kRecordingLanePad;
+using ghostnote::app::PlayedTime;
 using ghostnote::app::RecordingAttackTick;
 using ghostnote::app::RecordingLaneDrag;
 using ghostnote::app::RecordingLaneGeometry;
@@ -89,7 +90,7 @@ TEST_CASE("Recording lane: empty, invalid, and degenerate bounds", "[app][record
     const TimeWindow win{.start = 0.0, .pixelsPerSecond = 100.0, .width = 200.0};
 
     const RecordingLaneGeometry onEmpty =
-        recordingLaneGeometry(emptySong, emptySeq, peaks, {}, {}, win, 80.0);
+        recordingLaneGeometry(PlayedTime(emptySeq, emptySong, win), peaks, {}, {}, 80.0);
     CHECK(onEmpty.centerY == Approx(40.0));
     CHECK(onEmpty.columns.empty());
     CHECK(onEmpty.markers.empty());
@@ -98,27 +99,33 @@ TEST_CASE("Recording lane: empty, invalid, and degenerate bounds", "[app][record
     const Song song = plainSong(2);
     const Sequence seq(song);
 
-    CHECK(recordingLaneGeometry(song, seq, peaks, {}, {}, win, 0.0) == RecordingLaneGeometry{});
-    CHECK(recordingLaneGeometry(song, seq, peaks, {}, {}, win, -10.0) == RecordingLaneGeometry{});
-    CHECK(recordingLaneGeometry(song, seq, peaks, {}, {},
-                                TimeWindow{.start = 0.0, .pixelsPerSecond = 100.0, .width = 0.0},
-                                80.0)
-              .columns.empty());
-    CHECK(recordingLaneGeometry(song, seq, peaks, {}, {},
-                                TimeWindow{.start = 0.0, .pixelsPerSecond = 0.0, .width = 200.0},
-                                80.0)
-              .columns.empty());
-    CHECK(recordingLaneGeometry(song, seq, peaks, {}, {},
-                                TimeWindow{.start = std::numeric_limits<double>::quiet_NaN(),
-                                           .pixelsPerSecond = 100.0,
-                                           .width = 200.0},
-                                80.0)
+    CHECK(recordingLaneGeometry(PlayedTime(seq, song, win), peaks, {}, {}, 0.0) ==
+          RecordingLaneGeometry{});
+    CHECK(recordingLaneGeometry(PlayedTime(seq, song, win), peaks, {}, {}, -10.0) ==
+          RecordingLaneGeometry{});
+    CHECK(
+        recordingLaneGeometry(
+            PlayedTime(seq, song, TimeWindow{.start = 0.0, .pixelsPerSecond = 100.0, .width = 0.0}),
+            peaks, {}, {}, 80.0)
+            .columns.empty());
+    CHECK(
+        recordingLaneGeometry(
+            PlayedTime(seq, song, TimeWindow{.start = 0.0, .pixelsPerSecond = 0.0, .width = 200.0}),
+            peaks, {}, {}, 80.0)
+            .columns.empty());
+    CHECK(recordingLaneGeometry(
+              PlayedTime(seq, song,
+                         TimeWindow{.start = std::numeric_limits<double>::quiet_NaN(),
+                                    .pixelsPerSecond = 100.0,
+                                    .width = 200.0}),
+              peaks, {}, {}, 80.0)
               .columns.empty());
 
     // Height <= 2 * kRecordingLanePad collapses waveform columns cleanly to centerY.
     RecordingPeaks loud = makePeaks(400);
     loud.buckets[5] = PeakPair{.low = -127, .high = 127};
-    const RecordingLaneGeometry tiny = recordingLaneGeometry(song, seq, loud, {}, {}, win, 6.0);
+    const RecordingLaneGeometry tiny =
+        recordingLaneGeometry(PlayedTime(seq, song, win), loud, {}, {}, 6.0);
     CHECK(tiny.centerY == Approx(3.0));
     REQUIRE(!tiny.columns.empty());
     for (const RecordingWaveColumn& col : tiny.columns) {
@@ -144,7 +151,7 @@ TEST_CASE("Recording lane: 1:1, zoomed-in, zoomed-out, and wide-viewport column 
     SECTION("1:1 mapping (1 bucket per pixel, no neighbor bleed)") {
         const TimeWindow win{.start = 0.0, .pixelsPerSecond = 100.0, .width = 50.0};
         const RecordingLaneGeometry geom =
-            recordingLaneGeometry(song, seq, peaks, {}, {}, win, kHeight);
+            recordingLaneGeometry(PlayedTime(seq, song, win), peaks, {}, {}, kHeight);
         REQUIRE(geom.columns.size() == 50);
         CHECK(geom.centerY == Approx(54.0));
 
@@ -172,7 +179,7 @@ TEST_CASE("Recording lane: 1:1, zoomed-in, zoomed-out, and wide-viewport column 
     SECTION("zoomed-in mapping (5 pixels per bucket)") {
         const TimeWindow win{.start = 0.10, .pixelsPerSecond = 500.0, .width = 10.0};
         const RecordingLaneGeometry geom =
-            recordingLaneGeometry(song, seq, peaks, {}, {}, win, kHeight);
+            recordingLaneGeometry(PlayedTime(seq, song, win), peaks, {}, {}, kHeight);
         REQUIRE(geom.columns.size() == 10);
         // Pixels 0..4 cover [0.100, 0.110) -> bucket 10 (full scale).
         for (std::size_t px = 0; px < 5; ++px) {
@@ -194,7 +201,7 @@ TEST_CASE("Recording lane: 1:1, zoomed-in, zoomed-out, and wide-viewport column 
         // px 5 = [0.25, 0.30) includes bucket 25 (-64..64) -> min=-64, max=64.
         const TimeWindow win{.start = 0.0, .pixelsPerSecond = 20.0, .width = 20.0};
         const RecordingLaneGeometry geom =
-            recordingLaneGeometry(song, seq, peaks, {}, {}, win, kHeight);
+            recordingLaneGeometry(PlayedTime(seq, song, win), peaks, {}, {}, kHeight);
         REQUIRE(geom.columns.size() == 20);
 
         CHECK(geom.columns[0].topY == Approx(54.0f));
@@ -212,7 +219,7 @@ TEST_CASE("Recording lane: 1:1, zoomed-in, zoomed-out, and wide-viewport column 
     SECTION("extreme viewport width stays bounded to O(visible pixels)") {
         const TimeWindow huge{.start = 0.0, .pixelsPerSecond = 2500.0, .width = 10000.0};
         const RecordingLaneGeometry geom =
-            recordingLaneGeometry(song, seq, peaks, {}, {}, huge, kHeight);
+            recordingLaneGeometry(PlayedTime(seq, song, huge), peaks, {}, {}, kHeight);
         CHECK(!geom.columns.empty());
         CHECK(geom.columns.size() <= 4096);
     }
@@ -234,7 +241,7 @@ TEST_CASE("Recording lane: stretched sync maps, pre-recording silence, cutoff, a
         const std::array anchors{RecordingSyncPoint{.measure = 1, .recordingSeconds = 0.50}};
         const TimeWindow win{.start = 0.0, .pixelsPerSecond = 100.0, .width = 600.0};
         const RecordingLaneGeometry geom =
-            recordingLaneGeometry(song, seq, peaks, anchors, {}, win, kHeight);
+            recordingLaneGeometry(PlayedTime(seq, song, win), peaks, anchors, {}, kHeight);
 
         REQUIRE(!geom.columns.empty());
         CHECK(geom.columns.front().x >= 150.0f);
@@ -266,7 +273,7 @@ TEST_CASE("Recording lane: stretched sync maps, pre-recording silence, cutoff, a
         const TimeWindow win{.start = 0.0, .pixelsPerSecond = 100.0, .width = 800.0};
 
         const RecordingLaneGeometry at100 =
-            recordingLaneGeometry(song, seq, peaks, anchors, {}, win, kHeight);
+            recordingLaneGeometry(PlayedTime(seq, song, win), peaks, anchors, {}, kHeight);
 
         // m1 at x=200px (rec=2.40s) and m2 at x=400px (rec=3.40s) must both align with spikes.
         const auto at200 = std::ranges::find_if(
@@ -282,7 +289,7 @@ TEST_CASE("Recording lane: stretched sync maps, pre-recording silence, cutoff, a
         const Sequence seq75(song, SequenceOptions{.speed = 0.75});
         const std::array<double, 2> attacks{2.4, 3.4};
         const RecordingLaneGeometry at75 =
-            recordingLaneGeometry(song, seq75, peaks, anchors, attacks, win, kHeight);
+            recordingLaneGeometry(PlayedTime(seq75, song, win), peaks, anchors, attacks, kHeight);
         CHECK(at75.columns == at100.columns);
         REQUIRE(at75.attacks.size() == 2);
         CHECK(at75.attacks[0].x == Approx(200.0));
@@ -307,7 +314,7 @@ TEST_CASE("Recording lane: markers across repeats and marker hit testing",
     };
     const TimeWindow win{.start = 0.0, .pixelsPerSecond = 100.0, .width = 1300.0};
     const RecordingLaneGeometry geom =
-        recordingLaneGeometry(song, seq, peaks, anchors, {}, win, 80.0);
+        recordingLaneGeometry(PlayedTime(seq, song, win), peaks, anchors, {}, 80.0);
 
     // 6 played measure downbeats + closing pinned anchor at measure 4 (x = 1200 px).
     REQUIRE(geom.markers.size() == 7);
@@ -406,7 +413,7 @@ TEST_CASE("Recording lane: attack tick projection, local-rate snapping, and non-
     const TimeWindow win{.start = 0.0, .pixelsPerSecond = 100.0, .width = 1200.0};
 
     const RecordingLaneGeometry base =
-        recordingLaneGeometry(song, seq75, peaks, anchors, attacks, win, 80.0);
+        recordingLaneGeometry(PlayedTime(seq75, song, win), peaks, anchors, attacks, 80.0);
     // Pass 0 m0: 1.5 (x=100)
     // Pass 1 m1: 3.0 (x=200)
     // Pass 2 m0: 1.5 (x=500)
@@ -469,7 +476,7 @@ TEST_CASE("Recording lane: zero-copy drag preview and computeDraggedSyncSeconds 
     const TimeWindow win{.start = 0.0, .pixelsPerSecond = 100.0, .width = 800.0};
 
     const RecordingLaneGeometry before =
-        recordingLaneGeometry(song, seq, peaks, anchors, attacks, win, kHeight);
+        recordingLaneGeometry(PlayedTime(seq, song, win), peaks, anchors, attacks, kHeight);
     const double m1Seq = 2.0;
     const double m1OriginalRec = before.markers[1].recordingSeconds;
     CHECK(m1OriginalRec == Approx(2.40));
@@ -487,8 +494,8 @@ TEST_CASE("Recording lane: zero-copy drag preview and computeDraggedSyncSeconds 
         .targetRecordingSeconds = newAnchorRec,
         .snappedAttackSeconds = 2.60,
     };
-    const RecordingLaneGeometry preview =
-        recordingLaneGeometry(song, seq, peaks, anchors, attacks, win, kHeight, 440.0, &drag);
+    const RecordingLaneGeometry preview = recordingLaneGeometry(
+        PlayedTime(seq, song, win), peaks, anchors, attacks, kHeight, 440.0, &drag);
 
     // Measure 1 marker is now pinned at rec = 2.60s.
     REQUIRE(preview.markers.size() == 4);
@@ -524,7 +531,7 @@ TEST_CASE("Recording lane: zero-copy drag preview and computeDraggedSyncSeconds 
         .snappedAttackSeconds = std::nullopt,
     };
     const RecordingLaneGeometry shifted = recordingLaneGeometry(
-        song, seq, peaks, singleAnchor, attacks, win, kHeight, 440.0, &moveFirst);
+        PlayedTime(seq, song, win), peaks, singleAnchor, attacks, kHeight, 440.0, &moveFirst);
     REQUIRE(shifted.markers.size() == 4);
     CHECK(shifted.markers[0].recordingSeconds == Approx(2.60));
     CHECK(shifted.markers[1].recordingSeconds == Approx(4.60));

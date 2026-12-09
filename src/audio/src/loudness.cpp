@@ -16,9 +16,9 @@ namespace {
 
 namespace f4 = detail::f4;
 
-constexpr double kAbsoluteGate = -70.0;   // LUFS
-constexpr double kRelativeGate = -10.0;   // LU below the blocks above the absolute gate
-constexpr std::size_t kStepsPerBlock = 4; // 400 ms blocks every 100 ms
+constexpr double kAbsoluteGate = -70.0;     // LUFS
+constexpr double kRelativeGate = -10.0;     // LU below the blocks above the absolute gate
+constexpr std::size_t kStepsPerBlock = 4;   // 400 ms blocks every 100 ms
 constexpr std::size_t kShortTermSteps = 30; // 3 s
 
 // The interpolator's taps for its three phases between samples, oldest

@@ -81,9 +81,9 @@ std::vector<float> stereoSine(double frequency, double amplitude, std::size_t n,
 std::vector<float> faded(std::vector<float> frames, std::size_t fade) {
     const std::size_t n = frames.size() / 2;
     for (std::size_t i = 0; i < fade; ++i) {
-        const auto gain = static_cast<float>(
-            0.5 - (0.5 * std::cos(std::numbers::pi * static_cast<double>(i) /
-                                  static_cast<double>(fade))));
+        const auto gain =
+            static_cast<float>(0.5 - (0.5 * std::cos(std::numbers::pi * static_cast<double>(i) /
+                                                     static_cast<double>(fade))));
         for (const std::size_t at : {i, n - 1 - i}) {
             frames[2 * at] *= gain;
             frames[(2 * at) + 1] *= gain;
@@ -452,7 +452,8 @@ TEST_CASE("Meters: the master reads what the render exports", "[audio][meters]")
     CHECK(reading.dropped == 0);
     CHECK(std::isfinite(exported.integrated()));
     CHECK_THAT(reading.integrated, WithinAbs(exported.integrated(), 1e-9));
-    CHECK_THAT(reading.truePeakHeld, WithinAbs(decibels(truePeak.peak()), 0.05));
+    CHECK_THAT(reading.truePeakHeld,
+               WithinAbs(decibels(static_cast<double>(truePeak.peak())), 0.05));
     CHECK(reading.effects == 0);
 }
 

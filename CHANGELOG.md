@@ -130,6 +130,16 @@ writes songs.
   never clips, and exports make up for that delay: the file starts with the
   song, the metronome on its beat. Exports with a master compressor's
   lookahead start on time too.
+- The utility swaps left and right, and keeps the lows in mono below a
+  frequency, so far from `ghostnote-cli` and in saved songs: above it the
+  stereo image is untouched and the sum stays flat, and the frequency moves
+  during the song without a click.
+- Meters, so far from `ghostnote-cli meters`: the loudness (momentary,
+  short-term and integrated, as exports measure it), the peak and true peak,
+  the stereo correlation, a spectrum in third octaves and how much each
+  compressor or limiter takes off, for the master, the reverb and delay
+  buses and any track, read while the song plays. Playing costs nothing more
+  while no meter reads.
 - MIDI's reverb send (controller 91) is each track's reverb send, read and
   written, and a song read with sends gets a reverb on the reverb bus. Guitar
   Pro 3 to 5's channel reverb is read the same way. What the song cannot hold

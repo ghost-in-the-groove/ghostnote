@@ -74,10 +74,10 @@ double spectrumCentre(std::size_t band) noexcept {
 // the even frames as the real part and the odd ones as the imaginary), and
 // each band's share of each bin.
 struct SpectrumTables {
-    explicit SpectrumTables(std::size_t frames, double rate)
-        : window(frames), reversed(frames / 2), twiddles(frames / 4), turns(frames / 2 + 1),
-          work(frames / 2) {
-        const std::size_t n = frames;
+    explicit SpectrumTables(std::size_t size, double rate)
+        : window(size), reversed(size / 2), twiddles(size / 4), turns(size / 2 + 1),
+          work(size / 2) {
+        const std::size_t n = size;
         const std::size_t m = n / 2;
         double squares = 0.0;
         for (std::size_t i = 0; i < n; ++i) {

@@ -88,7 +88,7 @@ stderr = 'the change is outside measure 1'
 name = 'effect_changes_step_bad_parameter'
 run = 'edit --in {out}/cli-effect-changes.ghost "effect-change master 0 band0-gain 1 3"'
 exit = 2
-stderr = ['effect-change: not a parameter of a utility: band0-gain', 'valid: gain, phase, mono, width']
+stderr = ['effect-change: not a parameter of a utility: band0-gain', 'valid: gain, phase, mono, width, swap, mono-below']
 
 [[case]]
 name = 'effect_changes_step_bad_word'

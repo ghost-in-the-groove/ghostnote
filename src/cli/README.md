@@ -23,6 +23,7 @@ ghostnote-cli [--json] tunings
 ghostnote-cli [--json] instruments                     # presets a track starts from, the drum kit's pieces
 ghostnote-cli [--json] keys                            # every key, as --key and the key step take them
 ghostnote-cli [--json] effects [FILE]                  # the kinds of mixing effects, or a song's chains and sends
+ghostnote-cli [--json] meters FILE [--at master|reverb|delay|<track>]... [--from S] [--length S] [--every S] [--block N] [--timeline] [--spectrum]
 ghostnote-cli [--json] key <KEY>                       # e.g. "D major", "Bb minor"
 ghostnote-cli [--json] spell <MIDI> [--key "C major"]
 ghostnote-cli [--json] meter <N/D> [--bpm 120] [--beat-unit quarter|dotted-quarter|eighth|...]
@@ -102,6 +103,27 @@ come under `"bands": [{"band", "shape", "frequency", "gain", "q", "slope",
 "bypass"}]` (in text, `band0 shape bell, frequency 300 Hz, ...`). A
 compressor's ratio of infinity, a limiter's, is `inf` in the steps, the
 listings and `--json` (ADR-0343).
+
+`meters FILE` plays the song as the app does, through the player, and meters
+its master (after the master's chain, before the clicks and the last guard),
+its reverb or delay bus (what each returns) or a track (after its chain,
+before its fader) through the same rings the app's meters read (ADR-0386):
+the audio thread copies a point's frames only while a meter reads it, and the
+meter works the readings out on its own thread every `--every` seconds of
+sound (0.05, as a display would). It reports the integrated loudness, the
+loudest momentary (400 ms) and short-term (3 s) loudness, the sample peak and
+the true peak, the stereo correlation of the last 400 ms, how many frames it
+measured and how many it missed, read too late for the ring (about 170 ms:
+`--every 1` misses most of each second, on purpose), and the most each effect
+of the point's chain took off. `--spectrum` adds the mean spectrum in third
+octaves, `--timeline` every read's readings. With `--json`: `{"file", "from",
+"length", "rate", "every", "reads", "meters": [{"at", "integrated",
+"momentaryMax", "shortTermMax", "peak", "truePeak", "correlation", "frames",
+"missed", "gainReduction": [dB...], "spectrum": [{"hz", "db"}]}],
+"timeline": [{"seconds", "meters": [{"at", "momentary", "shortTerm",
+"integrated", "peak", "truePeak", "correlation"}]}]}`, a level null where
+there is nothing to measure. The master's integrated loudness is the one
+`render-audio` reports for the same song (below the soft limiter's knee).
 
 `tune` reads a WAV file (PCM or float) or a FLAC file (channels mixed to mono), detects the
 pitch in windows half a window apart (ADR-0028) and reports the median of the

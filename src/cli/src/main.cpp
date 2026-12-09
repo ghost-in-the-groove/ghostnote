@@ -179,6 +179,7 @@ int main(int argc, char** argv) {
     addTheoryCommands(app, context);
     addEditCommands(app, context);
     addEffectCommands(app, context);
+    addMeterCommands(app, context);
     addFileCommands(app, context);
     addReadCommands(app, context);
     addFontCommands(app, context);

@@ -205,8 +205,8 @@ TEST_CASE("Utility: the lows' frequency changes during the song as other values 
     // A lane from 50 Hz up to 300 Hz over the first second, in blocks of
     // any size: the same frames, gliding on the grid (ADR-0342).
     std::vector<Effect> effects{utility(50.0)};
-    effects[0].changes = {{.measure = 0, .offset = {}, .parameter = P::kMonoBelow, .value = 50.0,
-                           .gradual = true}};
+    effects[0].changes = {
+        {.measure = 0, .offset = {}, .parameter = P::kMonoBelow, .value = 50.0, .gradual = true}};
     const std::vector<EffectLane> lanes{
         {.effect = 0,
          .parameter = P::kMonoBelow,

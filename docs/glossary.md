@@ -168,5 +168,15 @@ base speaks one vocabulary. American terms follow MusicXML.
 | bus (de envío) | bus | `Bus::Reverb`, `Bus::Delay` | Where every track sends part of itself, after its fader and pan, to go through one chain and come back into the mix at unity (ADR-0340) |
 | envío | send | `TrackSends` | How much of a track goes to the reverb or delay bus, 0 to 1; the gain is the level squared (ADR-0340) |
 | máster | master | `Bus::Master` | The chain on the whole mix, before the soft limiter; the metronome's clicks go past it (ADR-0340) |
+| rig (de guitarra) | rig | `Rig`, `Track::rigs()` | A track's own sound after its instrument: pedals, an amp and a cabinet as blocks joined by cables, before its chain of mixing effects; up to 8 a track (ADR-0410) |
+| bloque (de un rig) | block | `RigBlock` | An effect placed in a rig: a pedal, an amp, a capture, a cabinet, a split or a mix, known by an identifier that never changes; at most 24 a rig (ADR-0410) |
+| cable (de un rig) | cable | `RigBlock::from` | What carries the sound from one block's output to a later block's input; a rig in a row holds none (ADR-0410) |
+| macro | macro | `Rig::macros` | One named control on a rig's face that moves up to 8 parameters, each within a range; 8 slots a rig (ADR-0410) |
+| instantánea (de un rig) | snapshot | `Rig::snapshots` | A named set of the values and switches that differ from the rig as it stands, switched during the song without a gap; 8 slots a rig (ADR-0410) |
+| cambio de rig | rig change | `RigChange`, `Track::rigChanges()` | A track changing to another rig, or to another snapshot of its rig, at a place in the song (ADR-0410) |
+| captura (de un amplificador) | capture | `EffectKind::Capture`, `audio::Capture` | A small neural network that copies what an amplifier or pedal at fixed settings does to a guitar's signal, read from a `.nam` file (ADR-0212, ADR-0410) |
+| pantalla, caja (de altavoces) | cabinet | `EffectKind::Cabinet` | A block that gives the sound of a speaker cabinet and its microphone by convolving with an impulse response (ADR-0410) |
+| respuesta al impulso | impulse response | `AssetKind::ImpulseResponse` | What a cabinet and its microphone answer to one click, as a WAV file; convolving a sound with it gives that cabinet's sound (ADR-0410) |
+| recurso (de un rig) | asset | `Asset` | A file a block plays, a capture or an impulse response: its bytes, their SHA-256, a name, an author and a licence, kept once in the song's file (ADR-0410) |
 | fin de la mezcla | end of the mix | `detail::Buses`, `open()`, `end()` | What follows a block's tracks, the same in playback and an export: the buses they send to and what comes back, the master's chain, the clicks delayed with it, the guard at full scale (ADR-0387) |
 | anulado (efecto) | bypassed | `Effect::bypassed` | An effect kept in its chain that leaves the sound as it comes; flipped while playing, it crossfades over 64 frames (ADR-0340) |

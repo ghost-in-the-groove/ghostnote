@@ -217,6 +217,7 @@ struct RecordingCliOptions {
     bool mute = false;
     double a4Hz = 440.0;
     std::vector<std::string> syncPoints;
+    bool optionsAttached = false;
 };
 
 void addRecordingOptions(CLI::App& command, RecordingCliOptions& options) {
@@ -236,6 +237,16 @@ void addRecordingOptions(CLI::App& command, RecordingCliOptions& options) {
         .add_option("--sync-point", options.syncPoints,
                     "Sync point MEASURE=SECONDS (1-based measure, repeatable)")
         ->type_name("MEASURE=SECONDS");
+}
+
+template <typename Options>
+void attachRecordingOptionsLazily(CLI::App* command, const std::shared_ptr<Options>& options) {
+    command->preparse_callback([command, options](std::size_t) {
+        if (!options->recording.optionsAttached) {
+            options->recording.optionsAttached = true;
+            addRecordingOptions(*command, options->recording);
+        }
+    });
 }
 
 class TempRecordingDir {
@@ -311,6 +322,18 @@ std::filesystem::path pathFromUtf8(std::string_view text) {
     return text.empty() ? std::filesystem::path{}
                         : std::filesystem::path(std::u8string_view(
                               reinterpret_cast<const char8_t*>(text.data()), text.size()));
+}
+
+std::string_view crossPlatformBasename(std::string_view rawPath) noexcept {
+    const std::size_t sep = rawPath.find_last_of("/\\");
+    if (sep != std::string_view::npos) {
+        return rawPath.substr(sep + 1);
+    }
+    if (rawPath.size() >= 2 && std::isalpha(static_cast<unsigned char>(rawPath[0])) != 0 &&
+        rawPath[1] == ':') {
+        return rawPath.substr(2);
+    }
+    return rawPath;
 }
 
 bool isGp7Archive(const std::filesystem::path& path) {
@@ -487,8 +510,28 @@ resolveRecording(const std::string& songFile, const core::Song& song,
             searchDirs.push_back(songPath.parent_path());
         }
         const std::array<std::uint8_t, 32> noSha256{};
-        const std::optional<std::filesystem::path> found =
-            audio::findRecordingFile(pathFromUtf8(gpInfo->originalFilePath), noSha256, searchDirs);
+        const std::filesystem::path savedPath = pathFromUtf8(gpInfo->originalFilePath);
+        std::optional<std::filesystem::path> found =
+            audio::findRecordingFile(savedPath, noSha256, searchDirs);
+        if (!found) {
+            // On POSIX, Windows-style `\` separators are not treated as path
+            // separators by std::filesystem::path::filename(), so extract the
+            // cross-platform basename explicitly and retry.
+            const std::string_view basename = crossPlatformBasename(gpInfo->originalFilePath);
+            if (!basename.empty() && basename != "." && basename != "..") {
+                const std::filesystem::path basePath = pathFromUtf8(basename);
+                if (basePath != savedPath) {
+                    found = audio::findRecordingFile(basePath, noSha256, searchDirs);
+                }
+            }
+        }
+        if (!found && !gpInfo->suggestedFilename.empty() &&
+            gpInfo->suggestedFilename != "recording.audio") {
+            const std::filesystem::path suggestedPath = pathFromUtf8(gpInfo->suggestedFilename);
+            if (suggestedPath != savedPath) {
+                found = audio::findRecordingFile(suggestedPath, noSha256, searchDirs);
+            }
+        }
         if (!found) {
             std::cerr << std::format("warning: {}: recording file not found: {}\n", songFile,
                                      gpInfo->originalFilePath);
@@ -2133,7 +2176,7 @@ void addAudioCommands(CLI::App& app, Context& context) {
                      "default)")
         ->check(CLI::Range(-24.0, 0.0));
     addPracticeOptions(*renderAudio, rendering->practice);
-    addRecordingOptions(*renderAudio, rendering->recording);
+    attachRecordingOptionsLazily(renderAudio, rendering);
     renderAudio->callback(
         [&context, rendering] { context.exitCode = runRenderAudio(context.json, *rendering); });
 
@@ -2161,7 +2204,7 @@ void addAudioCommands(CLI::App& app, Context& context) {
                      "Loop the song's loop of this name, from the first time it plays")
         ->excludes(playLoop);
     playCommand->add_option("--device", playing->device, kDeviceHelp);
-    addRecordingOptions(*playCommand, playing->recording);
+    attachRecordingOptionsLazily(playCommand, playing);
     playCommand->callback(
         [&context, playing] { context.exitCode = runPlay(context.json, *playing); });
 
@@ -2200,7 +2243,7 @@ void addAudioCommands(CLI::App& app, Context& context) {
         ->check(CLI::Range(1, 1000));
     trainerCommand->add_flag("--metronome", training->metronome,
                              "Click every beat, on a track after the song's last");
-    addRecordingOptions(*trainerCommand, training->recording);
+    attachRecordingOptionsLazily(trainerCommand, training);
     trainerCommand->callback(
         [&context, training] { context.exitCode = runTrainer(context.json, *training); });
 

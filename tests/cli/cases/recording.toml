@@ -1,0 +1,77 @@
+# End-to-end cases of ghostnote-cli synchronized recording playback and rendering.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'recording_make_song'
+run = 'edit --out {out}/rec-song.ghost "add-track piano" "append-measures 2"'
+makes = 'rec-song.ghost'
+
+[[case]]
+name = 'recording_make_fixtures'
+script = 'recording_cases.py {out}'
+stdout = '^wrote recording fixtures'
+makes = ['rec-440.wav', 'rec-embedded.gp', 'rec-linked.gp']
+
+[[case]]
+name = 'recording_render_external'
+run = '--json render-audio {out}/rec-song.ghost --recording {out}/rec-440.wav --sync-point 1=0.0 --sync-point 2=1.0 --recording-volume 0.5 --recording-a4 442 --out {out}/rec-rendered.wav --tail 0'
+stdout = '"peak":0\.[0-9]*[1-9][0-9]*,.*"recording":{"path":"[^"]*rec-440\.wav","volume":0\.5,"muted":false,"referenceA4Hz":442,"syncPoints":2}'
+makes = 'rec-rendered.wav'
+
+[[case]]
+name = 'recording_render_external_muted'
+run = '--json render-audio {out}/rec-song.ghost --recording {out}/rec-440.wav --recording-mute --tail 0'
+json_has = [
+  '{"peak":0}',
+  '{"recording":{"volume":0.8,"muted":true,"referenceA4Hz":440,"syncPoints":0}}',
+]
+
+[[case]]
+name = 'recording_render_gp_embedded'
+run = '--json render-audio {out}/rec-embedded.gp --tail 0'
+stdout = '"peak":0\.[0-9]*[1-9][0-9]*,.*"recording":{"path":"Content/Assets/backing\.wav","volume":0\.6,"muted":false,"referenceA4Hz":440,"syncPoints":2}'
+
+[[case]]
+name = 'recording_render_gp_no_recording'
+run = '--json render-audio {out}/rec-embedded.gp --no-recording --tail 0'
+json_has = '{"peak":0}'
+absent = '"recording"'
+
+[[case]]
+name = 'recording_render_gp_linked'
+run = '--json render-audio {out}/rec-linked.gp --tail 0'
+stdout = '"peak":0\.[0-9]*[1-9][0-9]*,.*"recording":{"path":"[^"]*rec-440\.wav","volume":0\.8,"muted":false,"referenceA4Hz":440,"syncPoints":0}'
+
+[[case]]
+name = 'recording_render_stems_excludes_recording'
+run = '--json render-audio {out}/rec-song.ghost --recording {out}/rec-440.wav --stems --out {out}/rec-stem.wav --tail 0'
+json_has = '{"peak":0}'
+
+[[case]]
+name = 'recording_trainer_external'
+run = '--json trainer {out}/rec-song.ghost --loop 0 2 --speeds 50 100 --step 50 --recording {out}/rec-440.wav --sync-point 1=0.0'
+stdout = '"recording":{"path":"[^"]*rec-440\.wav","volume":0\.8,"muted":false,"referenceA4Hz":440,"syncPoints":1},"passes":\[{"pass":1,"speed":50,.*"peak":0\.[0-9]*[1-9][0-9]*},{"pass":2,"speed":100,.*"peak":0\.[0-9]*[1-9][0-9]*}\]'
+
+[[case]]
+name = 'recording_rejects_missing_file'
+run = 'render-audio {out}/rec-song.ghost --recording {out}/missing-rec.wav'
+exit = 1
+stderr = 'no such recording file'
+
+[[case]]
+name = 'recording_rejects_bad_sync_point'
+run = 'render-audio {out}/rec-song.ghost --recording {out}/rec-440.wav --sync-point 0=1.0'
+exit = 2
+stderr = '1-based'
+
+[[case]]
+name = 'recording_rejects_conflicting_flags'
+run = 'render-audio {out}/rec-embedded.gp --recording {out}/rec-440.wav --no-recording'
+exit = 2
+stderr = 'excludes'
+
+[[case]]
+name = 'play_rejects_missing_recording'
+run = 'play {out}/rec-song.ghost --recording {out}/missing-rec.wav'
+exit = 1
+stderr = 'no such recording file'

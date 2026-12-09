@@ -4,6 +4,7 @@
 
 #include <ghostnote/audio/audio_source.hpp>
 #include <ghostnote/audio/meters.hpp>
+#include <ghostnote/audio/recording_sync.hpp>
 
 #include <atomic>
 #include <cstddef>
@@ -22,6 +23,7 @@ struct TrackMix;
 namespace ghostnote::audio {
 
 class Player;
+class RecordingStream;
 class Sequence;
 class SoundBank;
 struct CountIn;
@@ -144,6 +146,35 @@ public:
     /// Holds the position; sounding notes are released and ring out.
     void pause() noexcept;
 
+    /// Attaches an external recording stream synchronized by `syncMap`
+    /// (built against the 1.0x score sequence). Takes effect on the audio
+    /// thread at its next render(), replacing any prior recording.
+    void setRecording(std::shared_ptr<RecordingStream> stream, RecordingSyncMap syncMap,
+                      double volume = 0.8, bool muted = false, double referenceA4Hz = 440.0);
+
+    /// Detaches any active recording on the audio thread's next render().
+    void clearRecording() noexcept;
+
+    /// Replaces the active recording's synchronization map without rebuilding
+    /// its stream or stretcher.
+    void setRecordingSyncMap(RecordingSyncMap syncMap);
+
+    /// Control/any thread: updates the attached recording's mix level [0.0, 2.0].
+    void setRecordingVolume(double volume) noexcept;
+
+    /// Control/any thread: mutes or unmutes the attached recording smoothly.
+    void setRecordingMuted(bool muted) noexcept;
+
+    /// Control/any thread: updates the attached recording's A4 tuning reference (Hz).
+    void setRecordingReferenceA4Hz(double hz) noexcept;
+
+    /// Control thread: services any pending seek requested by the audio thread
+    /// for the attached recording stream; returns true if a seek was dispatched.
+    bool serviceRecordingSeek() noexcept;
+
+    /// True while a recording is attached on the control thread.
+    [[nodiscard]] bool hasRecording() const noexcept;
+
     /// Takes every track's mix (ADR-0020) from `song`, the song last loaded
     /// with its mix since changed, without loading it again: the audio thread
     /// moves to the new levels over its next block. Does nothing when `song`
@@ -203,6 +234,7 @@ public:
 
     struct Loaded;
     struct KeptSound;
+    struct RecordingSlot;
 
 private:
     /// Renders up to the size of `left`, stopping early at the start of a
@@ -244,6 +276,16 @@ private:
 
     // Audio thread only.
     Loaded* current_ = nullptr;
+    RecordingSlot* latestRecording_ = nullptr; // control thread
+    std::atomic<RecordingSlot*> pendingRecording_{nullptr};
+    std::atomic<RecordingSlot*> retiredRecording_{nullptr};
+    std::atomic<bool> hasRecording_{false};
+    std::atomic<double> recVolume_{0.8};
+    std::atomic<bool> recMuted_{false};
+    std::atomic<double> recReferenceA4Hz_{440.0};
+    std::atomic<std::uint64_t> recReferenceA4Gen_{0};
+    RecordingSlot* currentRecording_ = nullptr; // audio thread
+    std::uint64_t currentRecordingA4Gen_ = 0;   // audio thread
     std::int64_t frame_ = 0;
     bool wasPlaying_ = false;
     std::uint64_t startGeneration_ = 0;

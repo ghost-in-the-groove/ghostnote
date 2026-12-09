@@ -2,6 +2,7 @@
 // Offline rendering (ADR-0018), through a sound bank (ADR-0043).
 #pragma once
 
+#include <ghostnote/audio/recording_sync.hpp>
 #include <ghostnote/audio/sample_rate.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
@@ -9,6 +10,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -22,9 +25,23 @@ class Song;
 
 namespace ghostnote::audio {
 
+class RecordingReader;
+
 namespace detail {
 class Buses;
 }
+
+/// External recording attached to an offline mix render (never rendered into
+/// individual instrument stems).
+struct RecordingRenderOptions {
+    /// Opens a fresh sequential reader for this render pass (called once per
+    /// rendered mix).
+    std::function<std::expected<std::unique_ptr<RecordingReader>, std::string>()> openReader{};
+    std::vector<RecordingSyncPoint> syncPoints{};
+    double volume = 0.8;
+    bool muted = false;
+    double referenceA4Hz = 440.0;
+};
 
 struct RenderOptions {
     double sampleRate = kDefaultSampleRate;
@@ -48,6 +65,8 @@ struct RenderOptions {
     /// tracks and the buses summed and nothing else, a sample above full
     /// scale kept (ADR-0252).
     bool master = true;
+    /// Optional synchronized external recording mixed into full-mix renders.
+    std::optional<RecordingRenderOptions> recording{};
 };
 
 /// How many frames a renderer made of `sequence` with `options` renders in
@@ -131,12 +150,22 @@ public:
     /// How many events were dispatched so far, logged or not.
     [[nodiscard]] std::size_t eventCount() const noexcept;
 
+    /// Error encountered while opening or decoding an attached recording, if any.
+    [[nodiscard]] const std::optional<std::string>& recordingError() const noexcept {
+        return recordingError_;
+    }
+
     struct TrackPlayer;
 
 private:
+    struct RecordingState;
+
     // Renders the song's next `count` frames, from engine_, into mix_: the
     // left channel, then the right.
     void mixBlock(std::size_t count);
+    // Decodes/stretches the recording slice [engine_, engine_ + count) ahead of
+    // buses_->end(), whose mixPast callback is noexcept.
+    void prepareRecording(std::size_t count);
 
     RenderOptions options_;
     std::int64_t frames_ = 0;
@@ -145,10 +174,13 @@ private:
     std::int64_t engine_ = 0;  // the song's frame rendered next, latency_ ahead of position_
     std::int64_t latency_ = 0; // what the master's chain delays the mix by
     std::int64_t held_ = 0;    // where playback pauses or stops: the mix holds from there
+    double sequenceSpeed_ = 1.0;
     std::vector<Timbre> timbres_;
     std::vector<std::string> sounds_;
     std::vector<TrackPlayer> players_;
     std::unique_ptr<detail::Buses> buses_; // the buses and the master's chain
+    std::unique_ptr<RecordingState> recording_;
+    std::optional<std::string> recordingError_{};
     std::vector<float> mix_;
     std::vector<LoggedEvent> log_;
 };

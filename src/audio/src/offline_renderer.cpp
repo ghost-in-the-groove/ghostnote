@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Offline rendering (ADR-0018), through a sound bank (ADR-0043).
 #include <ghostnote/audio/offline_renderer.hpp>
+#include <ghostnote/audio/recording_playback.hpp>
+#include <ghostnote/audio/recording_stream.hpp>
+#include <ghostnote/audio/recording_stretch.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/parallel.hpp>
 #include <ghostnote/core/song.hpp>
@@ -23,6 +26,7 @@ namespace {
 
 constexpr std::size_t kParallelFrames = 8192; // frames x tracks worth starting threads for
 constexpr std::size_t kMixPiece = 2048;       // frames mixed by every track at a time
+constexpr std::size_t kRecordingPiece = 2048; // <= safeMaxOut so any playbackSpeed stays in sync
 // The frames a render of `sequence` covers with `options`: from the range's
 // start, the range's end (-1 without one), and the end of its tail.
 struct RenderSpan {
@@ -106,15 +110,27 @@ struct OfflineRenderer::TrackPlayer {
     }
 };
 
+struct OfflineRenderer::RecordingState {
+    RecordingState(std::unique_ptr<RecordingReader> source, RecordingPlaybackConfig config)
+        : reader(std::move(source)), playback(config) {}
+
+    std::unique_ptr<RecordingReader> reader;
+    RecordingPlayback playback;
+    std::vector<float> left;
+    std::vector<float> right;
+    std::size_t blockFrames = 0;
+};
+
 OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequence,
                                  RenderOptions options)
-    : options_(options) {
+    : options_(std::move(options)) {
     const double rate = options_.sampleRate;
     const RenderSpan span = renderSpan(sequence, options_);
     const std::int64_t stopAt = span.stopAt; // the range's end
     start_ = span.start;
     frames_ = span.frames;
     held_ = stopAt >= 0 ? stopAt : std::llround(sequence.duration() * rate);
+    sequenceSpeed_ = sequence.speed();
     position_ = start_;
     engine_ = start_;
     const std::size_t tracks = song.trackCount();
@@ -161,6 +177,48 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
             engine.seat(start_);
         }
         player.engine = std::move(engine);
+    }
+
+    if (options_.recording.has_value() && !options_.track.has_value()) {
+        if (!options_.recording->openReader) {
+            recordingError_ = "recording reader factory is missing";
+        } else {
+            auto opened = options_.recording->openReader();
+            if (!opened) {
+                recordingError_ = opened.error();
+            } else if (!*opened) {
+                recordingError_ = "recording reader is null";
+            } else {
+                const RecordingInfo info = (*opened)->info();
+                const double sourceRate = (info.sampleRate >= kMinRecordingSampleRate &&
+                                           info.sampleRate <= kMaxRecordingSampleRate)
+                                              ? static_cast<double>(info.sampleRate)
+                                              : rate;
+                const std::uint16_t sourceChannels =
+                    (info.channels >= 1 && info.channels <= kMaxRecordingChannels) ? info.channels
+                                                                                   : 2;
+                std::optional<Sequence> unscaled;
+                if (sequenceSpeed_ != 1.0) {
+                    unscaled.emplace(song, SequenceOptions{.metronome = false});
+                }
+                const Sequence& syncSeq = unscaled ? *unscaled : sequence;
+                RecordingSyncMap syncMap(song, syncSeq, options_.recording->syncPoints,
+                                         options_.recording->referenceA4Hz);
+                const RecordingPlaybackConfig config{
+                    .outputSampleRate = rate,
+                    .sourceSampleRate = sourceRate,
+                    .sourceChannels = sourceChannels,
+                    .sourceFrames = info.frames,
+                    .maxOutputFrames = kDefaultMaxStretchOutputFrames,
+                    .maxInputFrames = kDefaultMaxStretchInputFrames,
+                    .volume = options_.recording->volume,
+                    .muted = options_.recording->muted,
+                    .referenceA4Hz = options_.recording->referenceA4Hz,
+                };
+                recording_ = std::make_unique<RecordingState>(std::move(*opened), config);
+                recording_->playback.setSyncMap(std::move(syncMap));
+            }
+        }
     }
 }
 
@@ -279,12 +337,25 @@ void OfflineRenderer::mixBlock(std::size_t count) {
     });
     std::array<detail::SongPiece, 2> songPieces{};
     const std::size_t songPieceCount = detail::piecesOf(engine_, count, held_, songPieces);
+    prepareRecording(count);
     buses_->end(left, right, std::span(songPieces).first(songPieceCount), options_.master,
-                [&](detail::Buses::Frames clicks) {
+                [&](detail::Buses::Frames past) {
                     if (!players_.empty() && players_.back().engine.metronome) {
-                        mixTrack(players_.back(), 0, count, clicks.left, clicks.right);
+                        mixTrack(players_.back(), 0, count, past.left, past.right);
+                    }
+                    // External recording goes past the master's chain beside
+                    // clicks so score effects do not color it while lookahead
+                    // delay and output limiting stay aligned (ADR-0387).
+                    if (recording_ && !recordingError_) {
+                        for (std::size_t i = 0; i < recording_->blockFrames; ++i) {
+                            past.left[i] += recording_->left[i];
+                            past.right[i] += recording_->right[i];
+                        }
                     }
                 });
+    if (recordingError_) {
+        std::ranges::fill(mix_, 0.0f);
+    }
 
     if (options_.logEvents) {
         const std::size_t first = log_.size();
@@ -297,6 +368,48 @@ void OfflineRenderer::mixBlock(std::size_t count) {
             [](const LoggedEvent& a, const LoggedEvent& b) { return a.frame < b.frame; });
     }
     engine_ += static_cast<std::int64_t>(count);
+}
+
+void OfflineRenderer::prepareRecording(std::size_t count) {
+    if (!recording_) {
+        return;
+    }
+    recording_->blockFrames = 0;
+    if (recordingError_) {
+        return;
+    }
+    const std::size_t activeFrames = engine_ < held_
+                                         ? static_cast<std::size_t>(std::min<std::int64_t>(
+                                               static_cast<std::int64_t>(count), held_ - engine_))
+                                         : 0;
+    if (activeFrames == 0) {
+        recording_->playback.reset();
+        return;
+    }
+    if (recording_->left.size() < activeFrames) {
+        recording_->left.assign(activeFrames, 0.0f);
+        recording_->right.assign(activeFrames, 0.0f);
+    }
+    for (std::size_t done = 0; done < activeFrames;) {
+        const std::size_t step = std::min(activeFrames - done, kRecordingPiece);
+        const double seqSec1x =
+            (static_cast<double>(engine_ + static_cast<std::int64_t>(done)) / options_.sampleRate) *
+            sequenceSpeed_;
+        const std::expected<void, std::string> ok = recording_->playback.renderOfflineBlock(
+            *recording_->reader, seqSec1x, sequenceSpeed_,
+            std::span<float>(recording_->left).subspan(done, step),
+            std::span<float>(recording_->right).subspan(done, step));
+        if (!ok) {
+            recordingError_ = ok.error();
+            recording_->playback.reset();
+            return;
+        }
+        done += step;
+    }
+    if (activeFrames < count) {
+        recording_->playback.reset();
+    }
+    recording_->blockFrames = activeFrames;
 }
 
 std::size_t OfflineRenderer::eventCount() const noexcept {

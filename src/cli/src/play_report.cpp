@@ -46,6 +46,16 @@ std::string playReportJson(const PlayReport& report) {
             .field("overruns", report.blocks.overruns)
             .endObject();
     }
+    if (report.recording) {
+        out.key("recording")
+            .beginObject()
+            .field("path", report.recording->path)
+            .field("volume", report.recording->volume)
+            .field("muted", report.recording->muted)
+            .field("referenceA4Hz", report.recording->referenceA4Hz)
+            .field("syncPoints", report.recording->syncPoints)
+            .endObject();
+    }
     out.endObject();
     return out.text();
 }
@@ -56,6 +66,12 @@ std::string playReportText(const PlayReport& report) {
     if (report.blocks.count > 0) {
         text += audio::formatBlockTiming(report.blocks);
         text += '\n';
+    }
+    if (report.recording) {
+        text +=
+            std::format("  recording: {} (volume {:.2f}, A4 {:.1f} Hz{})\n", report.recording->path,
+                        report.recording->volume, report.recording->referenceA4Hz,
+                        report.recording->muted ? ", muted" : "");
     }
     return text;
 }

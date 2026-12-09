@@ -20,14 +20,22 @@ constexpr double kAbsoluteGate = -70.0;   // LUFS
 constexpr double kRelativeGate = -10.0;   // LU below the blocks above the absolute gate
 constexpr std::size_t kStepsPerBlock = 4; // 400 ms blocks every 100 ms
 
-// The interpolator's three phases between samples, a row of taps each,
-// oldest sample first: the phase at 0 is the sample itself, which the meter
-// takes as it is.
+// The interpolator's taps for its three phases between samples, oldest
+// sample first, each in all four lanes: the phase at 0 is the sample itself,
+// which the meter takes as it is.
+struct PhaseTaps {
+    alignas(16) std::array<float, 4> quarter;
+    alignas(16) std::array<float, 4> half;
+    alignas(16) std::array<float, 4> threeQuarters;
+};
 constexpr auto kBetween = [] {
-    std::array<std::array<float, detail::kTruePeakSpan>, 3> rows{};
-    for (std::size_t lane = 1; lane < 4; ++lane) {
-        for (std::size_t d = 0; d < detail::kTruePeakSpan; ++d) {
-            rows[lane - 1][detail::kTruePeakSpan - 1 - d] = detail::kTruePeakTaps[d][lane];
+    std::array<PhaseTaps, detail::kTruePeakSpan> rows{};
+    for (std::size_t d = 0; d < detail::kTruePeakSpan; ++d) {
+        const std::array<float, 4>& taps = detail::kTruePeakTaps[detail::kTruePeakSpan - 1 - d];
+        for (std::size_t lane = 0; lane < 4; ++lane) {
+            rows[d].quarter[lane] = taps[1];
+            rows[d].half[lane] = taps[2];
+            rows[d].threeQuarters[lane] = taps[3];
         }
     }
     return rows;
@@ -40,26 +48,38 @@ constexpr std::size_t kTruePeakRun = 64;
 // (oldest first) whose newest sample is one of samples `from` to `to - 1`,
 // `to - from` a multiple of four, `from` at least kTruePeakSpan - 1: four
 // points of a phase at once, each tap times four samples in a row, both
-// channels in one pass so that their sums run side by side.
+// channels in one pass so that their six sums run side by side.
 float largestBetween(const float* left, const float* right, std::size_t from,
                      std::size_t to) noexcept {
     f4::F4 most = f4::all(0.0f);
     for (std::size_t n = from; n < to; n += 4) {
-        const std::size_t oldest = n - (detail::kTruePeakSpan - 1);
-        std::array<f4::F4, 3> l{f4::all(0.0f), f4::all(0.0f), f4::all(0.0f)};
-        std::array<f4::F4, 3> r{f4::all(0.0f), f4::all(0.0f), f4::all(0.0f)};
+        const float* const l = left + n - (detail::kTruePeakSpan - 1);
+        const float* const r = right + n - (detail::kTruePeakSpan - 1);
+        f4::F4 lQuarter = f4::all(0.0f);
+        f4::F4 lHalf = f4::all(0.0f);
+        f4::F4 lThree = f4::all(0.0f);
+        f4::F4 rQuarter = f4::all(0.0f);
+        f4::F4 rHalf = f4::all(0.0f);
+        f4::F4 rThree = f4::all(0.0f);
         for (std::size_t d = 0; d < detail::kTruePeakSpan; ++d) {
-            const f4::F4 x = f4::loadu(left + oldest + d);
-            const f4::F4 y = f4::loadu(right + oldest + d);
-            for (std::size_t phase = 0; phase < 3; ++phase) {
-                const f4::F4 tap = f4::all(kBetween[phase][d]);
-                l[phase] = l[phase] + (tap * x);
-                r[phase] = r[phase] + (tap * y);
-            }
+            const f4::F4 x = f4::loadu(l + d);
+            const f4::F4 y = f4::loadu(r + d);
+            const f4::F4 quarter = f4::load(kBetween[d].quarter.data());
+            const f4::F4 half = f4::load(kBetween[d].half.data());
+            const f4::F4 three = f4::load(kBetween[d].threeQuarters.data());
+            lQuarter = lQuarter + (quarter * x);
+            lHalf = lHalf + (half * x);
+            lThree = lThree + (three * x);
+            rQuarter = rQuarter + (quarter * y);
+            rHalf = rHalf + (half * y);
+            rThree = rThree + (three * y);
         }
-        for (std::size_t phase = 0; phase < 3; ++phase) {
-            most = f4::larger(most, f4::larger(f4::magnitude(l[phase]), f4::magnitude(r[phase])));
-        }
+        most =
+            f4::larger(most, f4::larger(f4::larger(f4::magnitude(lQuarter), f4::magnitude(lHalf)),
+                                        f4::magnitude(lThree)));
+        most =
+            f4::larger(most, f4::larger(f4::larger(f4::magnitude(rQuarter), f4::magnitude(rHalf)),
+                                        f4::magnitude(rThree)));
     }
     return f4::largest(most);
 }
@@ -195,7 +215,7 @@ void TruePeakMeter::add(std::span<const float> interleaved) noexcept {
             const float r = interleaved[(2 * (from + i)) + 1];
             left[held + i] = l;
             right[held + i] = r;
-            peak = std::max({peak, std::abs(l), std::abs(r)});
+            peak = std::max(peak, std::max(std::abs(l), std::abs(r)));
         }
         from += count;
         const std::size_t end = held + count;

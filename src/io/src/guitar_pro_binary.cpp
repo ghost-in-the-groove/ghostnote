@@ -17,6 +17,7 @@
 #include "key_index.hpp"
 #include "midi_shared.hpp"
 #include "mix_settling.hpp"
+#include "tempo_settling.hpp"
 #include "warnings.hpp"
 
 #include <algorithm>
@@ -364,12 +365,6 @@ struct HeaderData {
     std::string section;                         // the marker's name (ADR-0062)
 };
 
-struct TempoMark {
-    std::size_t measure = 0;
-    Fraction offset;
-    int bpm = 120;
-};
-
 // ---- The reader ------------------------------------------------------------------
 
 class BinaryReader {
@@ -403,7 +398,8 @@ public:
             }
             (void)in_.intByteString(); // tempo name
         }
-        startBpm_ = in_.i32();
+        // The start tempo: a mix table at the very start replaces it.
+        tempos_.push_back(core::ReadTempo{.bpm = static_cast<double>(in_.i32())});
         if (version_ >= 510) {
             in_.skip(1); // tempo hidden
         }
@@ -1099,14 +1095,11 @@ private:
         if (bpm < 0) {
             return;
         }
-        if (bpm < core::Tempo::kMinBpm || bpm > core::Tempo::kMaxBpm) {
-            warnings_.add({}, "tempos outside 10-999 bpm dropped", m);
-            return;
-        }
         if (transition > 0) {
             warnings_.add({}, "gradual tempo changes written as sudden ones", m);
         }
-        tempos_.push_back(TempoMark{.measure = m, .offset = offset, .bpm = bpm});
+        tempos_.push_back(
+            core::ReadTempo{.measure = m, .offset = offset, .bpm = static_cast<double>(bpm)});
     }
 
     std::optional<Note> readNote(TrackData& track, Beat& beat, const Beat* previous, std::size_t v,
@@ -1595,12 +1588,8 @@ private:
             header.section = headers_[m].section;
         }
         addDirections(song);
-        if (startBpm_ >= core::Tempo::kMinBpm && startBpm_ <= core::Tempo::kMaxBpm) {
-            song.setStartTempo(core::Tempo(startBpm_));
-        } else {
-            warnings_.add({}, "tempos outside 10-999 bpm dropped");
-        }
-        addTempos(song);
+        // The header's tempo and the mix tables', settled by core.
+        detail::settleTempos(song, tempos_, warnings_);
         for (std::size_t t = 0; t < tracks_.size(); ++t) {
             TrackData& track = tracks_[t];
             core::Track& written = song.track(t);
@@ -1773,57 +1762,11 @@ private:
             {Staff(low ? Clef::Bass : Clef::Treble)});
     }
 
-    void addTempos(Song& song) const {
-        struct PendingTempo {
-            std::size_t measure = 0;
-            Fraction offset{};
-            core::Tempo tempo{};
-        };
-        std::vector<PendingTempo> unique;
-        detail::KeyIndex index;
-        std::vector<std::size_t> touched;
-        for (const TempoMark& mark : tempos_) {
-            const core::Tempo tempo(mark.bpm);
-            if (mark.measure == 0 && mark.offset == Fraction(0)) {
-                song.setStartTempo(tempo);
-                continue;
-            }
-            if (mark.offset >= song.measureHeader(mark.measure).timeSignature.measureLength()) {
-                continue;
-            }
-            const std::size_t found = index.find(
-                unique.size(), [&] { return detail::hashPlace(mark.measure, mark.offset); },
-                [&](std::size_t i) {
-                    return unique[i].measure == mark.measure && unique[i].offset == mark.offset;
-                });
-            if (found != detail::KeyIndex::kNotFound) {
-                unique[found].tempo = tempo;
-            } else {
-                unique.push_back(
-                    PendingTempo{.measure = mark.measure, .offset = mark.offset, .tempo = tempo});
-                index.record(unique.size(), [&](std::size_t i) {
-                    return detail::hashPlace(unique[i].measure, unique[i].offset);
-                });
-            }
-        }
-        for (const PendingTempo& entry : unique) {
-            auto& changes = song.measureHeader(entry.measure).tempoChanges;
-            if (changes.empty()) {
-                touched.push_back(entry.measure);
-            }
-            changes.push_back(core::TempoChange{.offset = entry.offset, .tempo = entry.tempo});
-        }
-        for (const std::size_t m : touched) {
-            std::ranges::sort(song.measureHeader(m).tempoChanges, {}, &core::TempoChange::offset);
-        }
-    }
-
     ByteReader in_;
     Warnings& warnings_;
     BudgetCounter budget_;
     int version_ = 0; // 300, 400, 406, 500, 510
     core::SongInfo info_;
-    int startBpm_ = 120;
     struct LyricsLine {
         std::int32_t measure = 1;
         std::string text{};
@@ -1837,7 +1780,7 @@ private:
     std::vector<HeaderData> headers_;
     TripletFeel songFeel_ = TripletFeel::None; // Guitar Pro 3-4's, on every measure
     std::vector<TrackData> tracks_;
-    std::vector<TempoMark> tempos_;
+    std::vector<core::ReadTempo> tempos_; // in reading order, the start's first
     detail::ChordPool chords_;
 };
 

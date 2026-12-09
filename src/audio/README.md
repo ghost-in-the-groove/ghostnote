@@ -292,7 +292,14 @@ Four targets with different rules:
   `RecordingStretcher`, wrapping Signalsmith Stretch behind a PIMPL with
   preallocated STFT and planar scratch buffers for RTSan-safe processing and
   semitone fine-tuning, and `RecordingStretchDriver`, which tracks fractional
-  input-frame phase across fixed audio blocks without cumulative drift.
+  input-frame phase across fixed audio blocks without cumulative drift;
+- synchronized recording playback (`recording_playback.hpp`, ADR-0384):
+  `RecordingPlayback`, coordinating `RecordingStream` (live) or
+  `RecordingReader` (offline) with `RecordingSyncMap`, `RecordingStretcher`, and
+  `RecordingStretchDriver` across sample rates, Speed Trainer tempos, fine
+  tuning, pre-downbeat count-in silence, EOF tails, discontinuous seeks or A-B
+  loop wraps (via lock-free `pendingSeekFrame()` / `servicePendingSeek()`), and
+  click-free 5 ms gain/mute smoothing.
 
 `ghostnote_audio_juce` opens the
 system audio device through JUCE (ADR-0002) and exposes a plain C++ API
@@ -339,6 +346,9 @@ Code that runs inside the audio callback (`ToneGenerator`, `fadeGain`,
 `RecordingStretcher::process()`, `RecordingStretcher::seek()`,
 `RecordingStretcher::reset()`, `RecordingStretcher::setSemitones()`,
 `RecordingStretchDriver::nextInputFrames()`,
+`RecordingPlayback::renderLiveBlock()`, `RecordingPlayback::reset()`,
+`RecordingPlayback::setVolume()`, `RecordingPlayback::setMuted()`,
+`RecordingPlayback::setReferenceA4Hz()`,
 `PitchDetector::detect()`,
 `SampleRing::write()`, `BlockTimer::record()`, the callbacks in
 `system_audio.cpp` and `microphone_input.cpp`) must not allocate, lock, log, throw or do I/O.

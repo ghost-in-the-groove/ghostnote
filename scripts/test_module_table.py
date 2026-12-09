@@ -1,0 +1,126 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Tests of the module table (module_table.py): it agrees with CMake and with the
+files built from it, and what the guard and `check --changed` derive from it."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import module_table as table
+import verify_architecture
+
+
+def copy_of_the_repository(target: Path) -> Path:
+    """The files the table is checked against, copied to `target`, to break them there."""
+    for source in [*table.ROOT.glob("src/*/CMakeLists.txt"), *table.ROOT.glob("tests/**/CMakeLists.txt"),
+                   table.ROOT / "CONTRIBUTING.md", *table.ROOT.glob(".github/workflows/*.yml")]:
+        destination = target / source.relative_to(table.ROOT)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, destination)
+    for module in table.MODULES.values():
+        (target / "src" / module.path).mkdir(parents=True, exist_ok=True)
+    return target
+
+
+class TheTableAgreesWithTheRepository(unittest.TestCase):
+    def test_cmake_links_and_the_files_built_from_the_table_say_what_it_says(self) -> None:
+        self.assertEqual(table.problems(), [])
+
+    def test_the_guard_passes_and_reports_a_difference(self) -> None:
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(verify_architecture.main(), 0)
+        with contextlib.redirect_stdout(io.StringIO()) as out,                 mock.patch.object(table, "problems", return_value=["module_table: x"]):
+            self.assertEqual(verify_architecture.main(), 1)
+        self.assertIn("module_table: x", out.getvalue())
+
+
+class DifferencesAreFound(unittest.TestCase):
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = copy_of_the_repository(Path(temp.name))
+
+    def edit(self, relative: str, old: str, new: str) -> None:
+        path = self.root / relative
+        text = path.read_text(encoding="utf-8")
+        self.assertIn(old, text)
+        path.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+    def test_a_copy_of_the_repository_has_no_problem(self) -> None:
+        self.assertEqual(table.problems(self.root), [])
+
+    def test_a_module_that_links_one_more_is_found(self) -> None:
+        self.edit("src/io/CMakeLists.txt", "PUBLIC ghostnote::core", "PUBLIC ghostnote::core ghostnote::notation")
+        self.assertEqual(table.cmake_problems(self.root),
+                         ["module_table: io uses core, CMake links core, notation (src/io/CMakeLists.txt)"])
+
+    def test_a_test_folder_that_links_one_less_is_found(self) -> None:
+        self.edit("tests/CMakeLists.txt", "LIBRARIES ghostnote::io ghostnote::audio ", "LIBRARIES ghostnote::io ")
+        self.assertEqual(table.cmake_problems(self.root),
+                         ["module_table: tests/io links audio, core, io, CMake links core, io"])
+
+    def test_a_test_folder_that_stops_running_the_cli_is_found(self) -> None:
+        self.edit("tests/CMakeLists.txt", "add_test(NAME app.make_long_song\n    COMMAND ghostnote-cli",
+                  "add_test(NAME app.make_long_song\n    COMMAND something-else")
+        self.assertEqual(table.cmake_problems(self.root),
+                         ["module_table: tests/app runs_cli is True, CMake has no test that runs ghostnote-cli"])
+
+    def test_a_directory_without_a_row_is_found(self) -> None:
+        (self.root / "src" / "dsp").mkdir()
+        self.assertEqual(table.cmake_problems(self.root), ["module_table: src/dsp has no row in MODULES"])
+
+    def test_a_stale_table_in_contributing_and_a_stale_path_list_are_found_and_written_back(self) -> None:
+        self.edit("CONTRIBUTING.md", "   | `src/audio/backend_sndfile`", "   | `src/audio/backend_gone`")
+        self.edit(".github/workflows/fuzz.yml", "      - src/io/**\n", "")
+        self.edit(".github/workflows/callgrind.yml", "|notation|", "|")
+        stale = {path.relative_to(self.root).as_posix() for path in table.expected_files(self.root)}
+        self.assertEqual(stale, {"CONTRIBUTING.md", ".github/workflows/fuzz.yml", ".github/workflows/callgrind.yml"})
+        for path, text in table.expected_files(self.root).items():
+            path.write_text(text, encoding="utf-8")
+        self.assertEqual(table.problems(self.root), [])
+
+
+class WhatTheTableDerives(unittest.TestCase):
+    def test_the_guard_may_include_what_a_module_links_through_others(self) -> None:
+        self.assertEqual(table.allowed_includes("core"), set())
+        self.assertEqual(table.allowed_includes("audio_juce"), {"core", "audio"})
+        self.assertEqual(table.allowed_includes("cli"), {"core", "audio", "io", "notation", "update"})
+        self.assertEqual(table.allowed_includes("app"), {"core", "audio", "io", "notation", "update"})
+
+    def test_the_guard_checks_a_backend_before_its_parent(self) -> None:
+        prefixes = [rule[0] for rule in verify_architecture.RULES]
+        self.assertLess(prefixes.index("audio/backend_sndfile/"), prefixes.index("audio/"))
+        self.assertEqual({label for label, _ in verify_architecture.RULES[prefixes.index("audio/")][2]},
+                         {"Qt", "JUCE", "FluidSynth", "libsndfile"})
+
+    def test_a_directory_reaches_the_tests_that_link_it_or_run_the_cli(self) -> None:
+        self.assertEqual(table.tests_reached_by("audio"), {"audio", "io", "cli", "app", "fuzz"})
+        self.assertEqual(table.tests_reached_by("io"), {"io", "notation", "cli", "app", "fuzz"})
+        self.assertEqual(table.tests_reached_by("cli"), {"cli", "app"})
+        self.assertEqual(table.tests_reached_by("app"), {"app"})
+        self.assertEqual(table.tests_reached_by("core"), set(table.TEST_FOLDERS))
+
+    def test_the_workflows_build_what_their_tests_reach(self) -> None:
+        files = {path.name: path.read_text(encoding="utf-8")
+                 for path in (table.ROOT / ".github/workflows").glob("*.yml")}
+        self.assertNotIn("src/app/**", files["sanitize.yml"])
+        self.assertIn("      - src/update/**\n", files["sanitize.yml"])
+        self.assertNotIn("src/notation/**", files["fuzz.yml"])
+        self.assertIn("src/(core|audio|io|notation|update|cli)/", files["callgrind.yml"])
+
+    def test_a_new_module_is_one_row(self) -> None:
+        row = table.Module("dsp", uses=("core",), never=("Qt", "JUCE"))
+        with mock.patch.dict(table.MODULES, {"dsp": row}):
+            self.assertEqual(table.allowed_includes("dsp"), {"core"})
+            self.assertEqual(table._contributing_row("dsp"), "   | `src/dsp` | std, core | Qt, JUCE |")
+            self.assertEqual(table.directories(table.MODULES)[-1], "dsp")
+
+
+if __name__ == "__main__":
+    unittest.main()

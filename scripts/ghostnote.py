@@ -757,8 +757,8 @@ def cmd_bench(args: argparse.Namespace) -> int:
                           env=build_env(), check=False).returncode
     if code != 0:
         return code
-    # The oversampling against JUCE's (ADR-0344): the one benchmark that sees
-    # JUCE, in a program of its own.
+    # The oversampling and the convolution against JUCE's (ADR-0344,
+    # ADR-0410): the benchmarks that see JUCE, in a program of their own.
     if (code := cmake_build(preset, "ghostnote_juce_benchmarks")) != 0:
         return code
     juce_exe = build_dir(preset) / "bin" / f"ghostnote_juce_benchmarks{EXE}"

@@ -4,10 +4,12 @@ add_library(ghostnote_audio STATIC
   src/audio_export.cpp
   src/block_timer.cpp
   src/compressor.cpp
+  src/convolution.cpp
   src/delay.cpp
   src/drive.cpp
   src/effect_chain.cpp
   src/eq_design.cpp
+  src/fft.cpp
   src/equalizer.cpp
   src/limiter.cpp
   src/multiband.cpp
@@ -48,7 +50,8 @@ add_library(ghostnote::audio ALIAS ghostnote_audio)
 
 target_include_directories(ghostnote_audio PUBLIC include)
 target_include_directories(ghostnote_audio SYSTEM PRIVATE ${GHOSTNOTE_SIGNALSMITH_STRETCH_INCLUDE_DIRS})
-target_link_libraries(ghostnote_audio PUBLIC ghostnote::core PRIVATE ghostnote::files)
+# pffft stays behind detail::Fft (src/fft.hpp), never in a public header.
+target_link_libraries(ghostnote_audio PUBLIC ghostnote::core PRIVATE ghostnote::files pffft::pffft)
 ghostnote_target_warnings(ghostnote_audio)
 
 # ghostnote_audio_juce: the only target that sees JUCE (ADR-0002). Its public

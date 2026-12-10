@@ -50,7 +50,7 @@ ghostnote_add_unit_tests(audio
           audio/test_recording_stretch.cpp audio/test_recording_sync.cpp
           audio/test_track_engine.cpp audio/test_effect_chain.cpp audio/test_effect_changes.cpp
           audio/test_equalizer.cpp audio/test_compressor.cpp audio/test_reverb.cpp audio/test_delay.cpp audio/test_limiter.cpp
-          audio/test_oversampler.cpp
+          audio/test_oversampler.cpp audio/test_convolution.cpp
           audio/test_saturation_core.cpp audio/test_saturation.cpp audio/test_transient_shaper.cpp
           audio/test_utility.cpp audio/test_meters.cpp audio/test_effect_conformance.cpp
           audio/test_multiband.cpp
@@ -118,11 +118,13 @@ target_link_libraries(ghostnote_benchmarks PRIVATE ghostnote::audio ghostnote::a
 target_compile_definitions(ghostnote_benchmarks PRIVATE GHOSTNOTE_FONT_DIR="${GHOSTNOTE_FONT_DIR}")
 ghostnote_target_warnings(ghostnote_benchmarks)
 
-# Ghostnote's oversampling against JUCE's (ADR-0344), built on demand by
-# `ghostnote.py bench`: the one benchmark that sees JUCE, its source kept in
-# src/audio/backend_juce (ADR-0002), JUCE's modules compiled into it.
+# Ghostnote's oversampling and convolution against JUCE's (ADR-0344,
+# ADR-0410), built on demand by `ghostnote.py bench`: the one benchmark program
+# that sees JUCE, its sources kept in src/audio/backend_juce (ADR-0002), JUCE's
+# modules compiled into it.
 add_executable(ghostnote_juce_benchmarks EXCLUDE_FROM_ALL
-  "${PROJECT_SOURCE_DIR}/src/audio/backend_juce/bench/bench_oversampling.cpp")
+  "${PROJECT_SOURCE_DIR}/src/audio/backend_juce/bench/bench_oversampling.cpp"
+  "${PROJECT_SOURCE_DIR}/src/audio/backend_juce/bench/bench_convolution.cpp")
 target_include_directories(ghostnote_juce_benchmarks PRIVATE "${PROJECT_SOURCE_DIR}/src/audio/src"
   "${CMAKE_CURRENT_SOURCE_DIR}/audio")
 target_link_libraries(ghostnote_juce_benchmarks PRIVATE ghostnote::audio juce::juce_dsp
@@ -135,7 +137,8 @@ target_compile_definitions(ghostnote_juce_benchmarks PRIVATE
   JUCE_MODAL_LOOPS_PERMITTED=0
   JUCE_DISABLE_JUCE_VERSION_PRINTING=1)
 target_compile_options(ghostnote_juce_benchmarks PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/bigobj>)
-ghostnote_source_warnings("${PROJECT_SOURCE_DIR}/src/audio/backend_juce/bench/bench_oversampling.cpp")
+ghostnote_source_warnings("${PROJECT_SOURCE_DIR}/src/audio/backend_juce/bench/bench_oversampling.cpp"
+  "${PROJECT_SOURCE_DIR}/src/audio/backend_juce/bench/bench_convolution.cpp")
 
 if(TARGET ghostnote)
   # The app's painting, on the offscreen platform (main.cpp sets it).

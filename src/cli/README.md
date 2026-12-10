@@ -443,6 +443,9 @@ last), `block-remove <track> <rig> <block>` (the cables through it joined),
 `block-move <track> <rig> <block> before <block>|last`,
 `block-set <track> <rig> <block> <parameter> <value|on|off>`,
 `block-bypass <track> <rig> <block> on|off`,
+`block-file <track> <rig> <block> 1|2 <path>|none` (a file the block plays in
+that place, at most 8 MiB, named after it; `none` takes it away, ADR-0414),
+`rig-load <track> <path>` (a rig file's rig, last of the track's),
 `cable-add <track> <rig> input|<block> <block>` and
 `cable-remove <track> <rig> input|<block> <block>` (a cable from the rig's
 input or a block before it, summed with what the block takes), each one undo

@@ -184,7 +184,7 @@ Dark or Black (ADR-0289). `Theme.pageDark` says whether it is dark.
 | `accent`, `accentInk`, `accentWash`, `accentText` | The accent as a fill, as text or an icon, as a wash behind what is chosen, and what is written on the fill. |
 | `danger…`, `success…`, `warning`, `solo` | States, each only where it means that. `dangerInk` and `successInk` are their text, which reads four and a half to one; `successWash` is behind what is in tune. `tintText` is what is written on a state's or a track's fill: a mute or a solo turned on. |
 | `shadow`, `scrim` | The shadow under what floats, and the dimming behind a dialog. |
-| `trackHue(index)` | A hue per track, the same wherever the track shows: its card and its faders in the song panel, the dot before its name in the track picker. None of them is the accent's hue. |
+| `trackHue(index)` | The track's colour, the same wherever the track shows: its card and its faders in the song panel, the dot before its name in the track picker. The song keeps it (ADR-0419); `Themes` brings it to what reads in the theme, 3 to 1 on the surface and under `tintText`, moving only its lightness. A click on the instrument tile at the head of a track's row, in the song panel or the lower panel's Tracks tab, opens `TrackColourPopup`: palettes, the song's other colours and a `#rrggbb` field. |
 
 A theme is an entry in `src/app/src/themes.cpp`. `tests/app/test_themes.cpp`
 holds each to every colour and to the contrast its uses ask for (text at 7 to

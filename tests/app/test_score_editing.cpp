@@ -326,6 +326,24 @@ TEST_CASE("editing: a track takes another name, as one undo step") {
     CHECK(editing.score.trackNames().at(0) == QStringLiteral("Track 1"));
 }
 
+TEST_CASE("editing: a track takes another colour, as one undo step") {
+    Editing editing;
+    const QColor first = editing.score.trackColours().at(0);
+    CHECK(first == QColor(0x1f, 0x9e, 0x93)); // the first the added tracks take
+    editing.score.setTrackColour(0, QColor(0xe6, 0xa0, 0x28));
+    CHECK(editing.score.trackColours().at(0) == QColor(0xe6, 0xa0, 0x28));
+    CHECK(editing.score.undoName() == QStringLiteral("Change track colour"));
+    editing.score.undo();
+    CHECK(editing.score.trackColours().at(0) == first);
+    CHECK_FALSE(editing.score.modified());
+    // The colour it has, an invalid one, a track the song lacks: nothing.
+    editing.score.setTrackColour(0, first);
+    editing.score.setTrackColour(0, QColor());
+    editing.score.setTrackColour(3, QColor(Qt::red));
+    editing.score.setTrackColour(-1, QColor(Qt::red));
+    CHECK_FALSE(editing.score.modified());
+}
+
 TEST_CASE("editing: a track plays another sound, as one undo step") {
     Editing editing;
     const auto row = [&editing](int track) {

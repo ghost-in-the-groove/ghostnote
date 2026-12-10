@@ -676,20 +676,15 @@ Rectangle {
                             // A track that mute or solo keeps quiet fades.
                             opacity: row.modelData.audible ? 1.0 : 0.45
 
-                            Rectangle {
-                                Layout.preferredWidth: 28
-                                Layout.preferredHeight: 28
-                                radius: Theme.radiusSmall
-                                color: Qt.alpha(row.hue, Theme.dark ? 0.24 : 0.16)
+                            TrackTile {
+                                id: tile
 
-                                Icon {
-                                    anchors.centerIn: parent
-                                    width: 18
-                                    height: 18
-                                    solid: true
-                                    path: Icons.instrument(row.modelData.icon ?? "")
-                                    color: row.hue
-                                }
+                                objectName: "trackColourTile"
+                                size: 28
+                                hue: row.hue
+                                iconPath: Icons.instrument(row.modelData.icon ?? "")
+                                trackName: row.modelData.name
+                                onClicked: trackColours.openFor(row.index, tile)
                             }
 
                             ColumnLayout {
@@ -966,5 +961,11 @@ Rectangle {
         width: 1
         height: parent.height
         color: Theme.line
+    }
+
+    TrackColourPopup {
+        id: trackColours
+
+        document: root.document
     }
 }

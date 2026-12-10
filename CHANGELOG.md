@@ -267,6 +267,10 @@ writes songs.
 
 ### The app
 
+- A click on a track's instrument tile, in the song panel or the lower
+  panel's Tracks tab, chooses its colour from six palettes, the song's other
+  tracks' colours or a `#rrggbb` code. Every theme shows the song's colours,
+  brought to what reads on its surfaces (ADR-0419).
 - One window with menus naming every command and its keys, a song panel, a
   docked tuner, a home with the recent scores, light and dark themes with a
   dark page, English and Spanish.

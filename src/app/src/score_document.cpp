@@ -3964,6 +3964,33 @@ void ScoreDocument::setTrackName(int track, const QString& name) {
     }
 }
 
+void ScoreDocument::setTrackColour(int track, const QColor& colour) {
+    if (!document_ || track < 0 ||
+        static_cast<std::size_t>(track) >= document_->song().trackCount() || !colour.isValid()) {
+        return;
+    }
+    const QColor rgb = colour.toRgb();
+    const core::Colour stored{.red = static_cast<std::uint8_t>(rgb.red()),
+                              .green = static_cast<std::uint8_t>(rgb.green()),
+                              .blue = static_cast<std::uint8_t>(rgb.blue())};
+    if (auto change =
+            core::changeTrackColour(document_->song(), static_cast<std::size_t>(track), stored)) {
+        execute(std::move(change));
+    }
+}
+
+QList<QColor> ScoreDocument::trackColours() const {
+    QList<QColor> colours;
+    if (const auto& song = states_.song()) {
+        colours.reserve(static_cast<qsizetype>(song->trackCount()));
+        for (std::size_t t = 0; t < song->trackCount(); ++t) {
+            const core::Colour colour = song->track(t).colour();
+            colours.append(QColor(colour.red, colour.green, colour.blue));
+        }
+    }
+    return colours;
+}
+
 void ScoreDocument::setTrackProgram(int track, int program) {
     if (!document_ || track < 0 ||
         static_cast<std::size_t>(track) >= document_->song().trackCount() ||

@@ -39,7 +39,7 @@ constexpr std::array kDeclared{
     Declared{"screenshot",
              QT_TRANSLATE_NOOP("main", "Save the window as an image once shown, and quit."), "png"},
     Declared{"tuner", QT_TRANSLATE_NOOP("main", "Open the tuner at start.")},
-    Declared{"song-pane", QT_TRANSLATE_NOOP("main", "Open the song and tracks panel at start.")},
+    Declared{"song-pane", QT_TRANSLATE_NOOP("main", "Open the song and track panel at start.")},
     Declared{"lower-panel",
              QT_TRANSLATE_NOOP("main", "Open the lower panel, the piano roll, at start.")},
     Declared{"measure", QT_TRANSLATE_NOOP("main", "Open the caret's measure at start.")},

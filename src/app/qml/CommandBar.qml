@@ -69,6 +69,9 @@ Rectangle {
                                                       + (commandKeys.length > 0
                                                          ? 6 + searchKeyMetrics.advanceWidth : 0) + 10)
     readonly property real panelsBaseWidth: compactSearchWidth
+    /// Room kept over what the parts measure, so that a font a little wider
+    /// than the one measured (Linux's) still leaves them inside the bar.
+    readonly property real fontSlack: 12
 
     // What always shows, plus an independent greedy budget so optional readouts
     // and file tools stay visible as long as they fit individually.
@@ -76,7 +79,7 @@ Rectangle {
                                                  + (hasScore ? transportCore.implicitWidth + practice.coreWidth + 2
                                                                + transport.spacing
                                                              : 0)
-                                                 + panelsBaseWidth + 8 + 4)
+                                                 + panelsBaseWidth + 8 + 4 + fontSlack)
     readonly property real budget0: Math.max(0, width - baseNeeded)
     readonly property bool showMeasure: hasScore && budget0 >= measureCost
     readonly property real budget1: showMeasure ? budget0 - measureCost : budget0

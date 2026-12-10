@@ -3703,9 +3703,32 @@ void ScoreDocument::reportExport(const QString& local, const std::vector<std::st
                 details);
 }
 
-void ScoreDocument::exportAudio(const QUrl& file, std::shared_ptr<const audio::SoundBank> bank,
-                                AudioExportChoice choice) {
-    // The format is the extension's (ADR-0251); the choice's when it names
+// What an export the audio module refused says, in the window's language: the
+// wording the command line gives (ADR-0401).
+static QString exportFailureText(const audio::ExportFailure& failure) {
+    using Kind = audio::ExportFailure::Kind;
+    switch (failure.kind) {
+    case Kind::UnknownLoop:
+        return ScoreDocument::tr("The song has no loop named \"%1\".")
+            .arg(qstring(failure.subject));
+    case Kind::NeverPlayed:
+        return failure.subject.empty() ? ScoreDocument::tr("Measures %1 to %2 are never played.")
+                                             .arg(failure.first + 1)
+                                             .arg(failure.last + 1)
+                                       : ScoreDocument::tr("The loop \"%1\" is never played.")
+                                             .arg(qstring(failure.subject));
+    case Kind::NoAudibleTracks:
+        return ScoreDocument::tr("There are no audible tracks to export.");
+    case Kind::FormatConflict:
+    case Kind::QualityUnused:
+    case Kind::Failed:
+        break;
+    }
+    return qstring(failure.message);
+}
+
+void ScoreDocument::exportAudio(const QUrl& file, audio::ExportRequest request) {
+    // The format is the extension's (ADR-0251); the request's when it names
     // none.
     QString local = file.isLocalFile() ? file.toLocalFile() : file.toString();
     const bool named = std::ranges::any_of(
@@ -3713,7 +3736,7 @@ void ScoreDocument::exportAudio(const QUrl& file, std::shared_ptr<const audio::S
             return local.endsWith(QLatin1StringView(extension), Qt::CaseInsensitive);
         });
     if (!named) {
-        local += QLatin1Char('.') + QString::fromLatin1(audioSuffix(choice.format));
+        local += QLatin1Char('.') + QString::fromLatin1(audio::formatSuffix(request.format));
     }
     if (!states_.song()) {
         failLater(&ScoreDocument::exportFinished, local,
@@ -3728,7 +3751,8 @@ void ScoreDocument::exportAudio(const QUrl& file, std::shared_ptr<const audio::S
                                       .arg(audioExportName_)));
         return;
     }
-    auto progress = std::make_shared<AudioExportProgress>();
+    request.out = std::filesystem::path(local.toStdU16String());
+    auto progress = std::make_shared<audio::ExportProgress>();
     audioExport_ = progress;
     audioExportName_ = QFileInfo(local).fileName();
     audioExportShown_ = 0.0;
@@ -3739,14 +3763,12 @@ void ScoreDocument::exportAudio(const QUrl& file, std::shared_ptr<const audio::S
     // exports: edits made meanwhile are not in the file.
     whenDone(
         QtConcurrent::run(&exportQueue_,
-                          [song = states_.song(), bank = std::move(bank), local,
-                           choice = std::move(choice), progress] {
-                              return writeSongAudio(*song, bank,
-                                                    std::filesystem::path(local.toStdU16String()),
-                                                    choice, *progress);
+                          [song = states_.song(), request = std::move(request), progress] {
+                              return audio::runExport(*song, request, *progress);
                           }),
         this,
-        [this, local, progress](const std::expected<WrittenAudio, std::string>& written) {
+        [this, local,
+         progress](const std::expected<audio::ExportResult, audio::ExportFailure>& written) {
             if (audioExport_ == progress) {
                 audioExport_.reset();
                 audioExportName_.clear();
@@ -3756,13 +3778,14 @@ void ScoreDocument::exportAudio(const QUrl& file, std::shared_ptr<const audio::S
             }
             const QString name = QFileInfo(local).fileName();
             if (!written) {
-                emit editFailed(tr("Could not export %1: %2").arg(local, qstring(written.error())));
-            } else if (written->whole) {
+                emit editFailed(
+                    tr("Could not export %1: %2").arg(local, exportFailureText(written.error())));
+            } else if (written->report.whole) {
                 reportAudio(name, *written);
             } else {
                 emit notice(tr("Stopped exporting %1: nothing was written.").arg(name));
             }
-            emit exportFinished(QUrl::fromLocalFile(local), written && written->whole);
+            emit exportFinished(QUrl::fromLocalFile(local), written && written->report.whole);
         },
         [this, local, progress](const std::exception_ptr& failure) {
             if (audioExport_ == progress) {
@@ -3778,17 +3801,19 @@ void ScoreDocument::exportAudio(const QUrl& file, std::shared_ptr<const audio::S
 
 // Tells what an audio export wrote: the file, or each file a track, and the
 // gain normalising it took.
-void ScoreDocument::reportAudio(const QString& name, const WrittenAudio& written) {
+void ScoreDocument::reportAudio(const QString& name, const audio::ExportResult& written) {
     QStringList details;
-    const bool stems =
-        written.files.size() != 1 ||
-        QString::fromStdU16String(written.files.front().filename().u16string()) != name;
-    if (stems) {
-        for (const std::filesystem::path& file : written.files) {
-            details.append(QString::fromStdU16String(file.filename().u16string()));
+    QStringList names;
+    for (const audio::ExportFile& file : written.files) {
+        if (!file.path.empty()) {
+            names.append(QString::fromStdU16String(file.path.filename().u16string()));
         }
     }
-    const audio::RenderedAudio& rendered = written.rendered;
+    const bool stems = names.size() != 1 || names.front() != name;
+    if (stems) {
+        details = names;
+    }
+    const audio::RenderedAudio rendered = written.report.mix.value_or(audio::RenderedAudio{});
     if (rendered.gain != 1.0) {
         const double gain = 20.0 * std::log10(rendered.gain);
         const double peak =
@@ -3801,10 +3826,9 @@ void ScoreDocument::reportAudio(const QString& name, const WrittenAudio& written
                                                .arg(QLocale().toString(gain, 'f', 1),
                                                     QLocale().toString(peak, 'f', 1)));
     }
-    emit report(
-        stems ? tr("Exported %n file(s), one a track.", "", static_cast<int>(written.files.size()))
-              : tr("Exported %1.").arg(name),
-        details);
+    emit report(stems ? tr("Exported %n file(s), one a track.", "", static_cast<int>(names.size()))
+                      : tr("Exported %1.").arg(name),
+                details);
 }
 
 void ScoreDocument::stopAudioExport() {

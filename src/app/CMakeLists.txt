@@ -148,8 +148,6 @@ qt_add_qml_module(ghostnote_app_qml
     src/accessible_controls.cpp
     src/audio_controller.hpp
     src/audio_controller.cpp
-    src/audio_file_export.hpp
-    src/audio_file_export.cpp
     src/key_names.hpp
     src/qml_network.hpp
     src/qml_network.cpp

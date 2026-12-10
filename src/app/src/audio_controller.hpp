@@ -28,13 +28,13 @@ class Player;
 class PreparedSong;
 class RecordingStream;
 class RecordingSyncMap;
+struct ExportRequest;
 class SoundBank;
 class Sequence;
 } // namespace ghostnote::audio
 
 namespace ghostnote::app {
 class RecordingController;
-struct AudioExportChoice;
 } // namespace ghostnote::app
 
 /// QML bridge to the system audio device: the transport that plays the open
@@ -372,7 +372,7 @@ private:
     void clearActiveRecording();
     void attachRecordingToPlayer(ghostnote::audio::Player* target);
     [[nodiscard]] ghostnote::audio::RecordingSyncMap buildRecordingSyncMap() const;
-    void applyRecordingExportChoice(ghostnote::app::AudioExportChoice& choice) const;
+    void applyRecordingExportChoice(ghostnote::audio::ExportRequest& request) const;
 
     QPointer<ghostnote::app::ScoreDocument> document_;
     QPointer<ghostnote::app::RecordingController> recordingController_;

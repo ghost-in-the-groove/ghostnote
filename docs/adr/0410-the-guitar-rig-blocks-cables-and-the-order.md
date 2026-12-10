@@ -139,6 +139,17 @@ track sound (its layers, section 7) -> input level -> rig
   Ghostnote's own rigs are such files in the packages, read-only, copied
   into the song when chosen.
 
+Settled by the first task (amended): a rig writes `"nextId"` only when a
+block removed from its end would otherwise give its identifier again, so
+identifiers stay unused once the song is saved and opened; a cable is written
+as the block's identifier or `"input"`, an object (`"block"`, `"port"`,
+`"into"`) only for a port other than the first. Until macros and snapshots
+(task 18), a block's parameters do not change during the song: a block's
+`"changes"` are left out with a warning. Adding a block in front of another,
+or moving it there, gives it what that block took and that block the new one,
+so a block dropped into a row stays in the row; a block taken out has the
+cables through it joined, as one of an unknown kind is when read.
+
 ### 4. The engine
 
 - `audio::Rig` turns a `core::Rig` into a plan on the control thread or the

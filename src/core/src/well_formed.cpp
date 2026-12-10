@@ -5,6 +5,7 @@
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/utf8.hpp>
 #include <ghostnote/core/well_formed.hpp>
@@ -668,6 +669,14 @@ void checkTracks(Context& ctx, const Song& song) {
         }
         checkMixChanges(ctx, track, song);
         checkChain(ctx, track.effects(), song);
+        try {
+            checkRigs(track.rigs());
+        } catch (const std::invalid_argument& error) {
+            failMsg(ctx, error.what());
+        }
+        for (const Rig& rig : track.rigs()) {
+            checkUtf8(ctx, rig.name);
+        }
         try {
             checkSends(track.sends());
         } catch (const std::invalid_argument& error) {

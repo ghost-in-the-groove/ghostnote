@@ -1,0 +1,463 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The guitar rig (ADR-0410): the checks a track's rigs pass, how cables run
+// and are joined, and the edits of a track's rigs.
+#include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/rig.hpp>
+#include <ghostnote/core/song.hpp>
+
+#include "held_bytes.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <format>
+#include <limits>
+#include <memory>
+#include <optional>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace ghostnote::core {
+
+namespace {
+
+// How many inputs and outputs a block of `kind` has: one each until `split`
+// and `mix` (ADR-0410, task 4).
+constexpr std::size_t kPorts = 1;
+
+std::string sourceText(const RigCable& cable) {
+    return cable.from ? std::format("block {}", *cable.from) : std::string("the rig's input");
+}
+
+// `cables` without a cable written twice, in their order.
+void dropRepeats(std::vector<RigCable>& cables) {
+    std::vector<RigCable> kept;
+    kept.reserve(cables.size());
+    for (const RigCable& cable : cables) {
+        if (std::ranges::find(kept, cable) == kept.end()) {
+            kept.push_back(cable);
+        }
+    }
+    cables = std::move(kept);
+}
+
+// Block `index` of `rig`: its identifier, effect, cables and place.
+void checkBlock(const Rig& rig, std::size_t index) {
+    const RigBlock& block = rig.blocks[index];
+    if (block.id == 0 || block.id >= rig.nextBlock) {
+        throw std::invalid_argument(
+            std::format("block {}: a block's identifier is from 1 and below the next one, {}",
+                        block.id, rig.nextBlock));
+    }
+    for (std::size_t i = 0; i < index; ++i) {
+        if (rig.blocks[i].id == block.id) {
+            throw std::invalid_argument(std::format("two blocks {} in rig {}", block.id, rig.id));
+        }
+    }
+    checkEffects(std::span(&block.effect, 1));
+    if (!block.effect.changes.empty()) {
+        throw std::invalid_argument(
+            std::format("block {}: a block's parameters do not change during the song", block.id));
+    }
+    for (std::size_t c = 0; c < block.from.size(); ++c) {
+        const RigCable& cable = block.from[c];
+        if (cable.from) {
+            const std::optional<std::size_t> source = rig.indexOf(*cable.from);
+            if (!source || *source >= index) {
+                throw std::invalid_argument(
+                    std::format("a cable into block {} comes from block {}, which is not before it",
+                                block.id, *cable.from));
+            }
+        }
+        if (cable.fromPort >= kPorts || cable.toPort >= kPorts) {
+            throw std::invalid_argument(std::format(
+                "a cable into block {}: a block has one input and one output", block.id));
+        }
+        if (std::ranges::find(block.from.begin(),
+                              block.from.begin() + static_cast<std::ptrdiff_t>(c),
+                              cable) != block.from.begin() + static_cast<std::ptrdiff_t>(c)) {
+            throw std::invalid_argument(
+                std::format("two cables from {} into block {}", sourceText(cable), block.id));
+        }
+    }
+    if (block.at && (block.at->x < -kMaxBoardCell || block.at->x > kMaxBoardCell ||
+                     block.at->y < -kMaxBoardCell || block.at->y > kMaxBoardCell)) {
+        throw std::invalid_argument(std::format("block {}: a place on the board is from -{} to {}",
+                                                block.id, kMaxBoardCell, kMaxBoardCell));
+    }
+}
+
+// The rigs of track `track` and the place of rig `rig` among them.
+struct FoundRig {
+    std::vector<Rig> rigs;
+    std::size_t at = 0;
+
+    Rig& rig() { return rigs[at]; }
+};
+
+FoundRig rigsWith(const Song& song, std::size_t track, RigId rig) {
+    const std::vector<Rig>& now = song.track(track).rigs();
+    for (std::size_t i = 0; i < now.size(); ++i) {
+        if (now[i].id == rig) {
+            return {.rigs = now, .at = i};
+        }
+    }
+    throw std::out_of_range(std::format("no rig {} on track {}", rig, track));
+}
+
+std::size_t blockAt(const Rig& rig, RigBlockId block) {
+    if (const std::optional<std::size_t> index = rig.indexOf(block)) {
+        return *index;
+    }
+    throw std::out_of_range(std::format("no block {} in rig {}", block, rig.id));
+}
+
+RigId nextRigId(std::span<const Rig> rigs) {
+    RigId highest = 0;
+    for (const Rig& rig : rigs) {
+        highest = std::max(highest, rig.id);
+    }
+    if (highest == std::numeric_limits<RigId>::max()) {
+        throw std::invalid_argument("no rig identifier is left");
+    }
+    return highest + 1;
+}
+
+// Puts `block` into `rig` in front of block `before`, taking what it took
+// while it takes `block`; with none, after the last block, taking it.
+void putRigBlock(Rig& rig, RigBlock block, std::optional<RigBlockId> before) {
+    if (!before) {
+        block.from.clear();
+        rig.blocks.push_back(std::move(block));
+    } else {
+        const std::size_t at = blockAt(rig, *before);
+        block.from = std::move(rig.blocks[at].from);
+        rig.blocks[at].from.clear();
+        rig.blocks.insert(rig.blocks.begin() + static_cast<std::ptrdiff_t>(at), std::move(block));
+    }
+    tidyRigCables(rig);
+}
+
+// The rigs changed as `name` says, as one undo step.
+std::unique_ptr<Command> edited(std::size_t track, std::vector<Rig> rigs, std::string name) {
+    checkRigs(rigs);
+    return std::make_unique<SetRigs>(track, std::move(rigs), std::move(name));
+}
+
+} // namespace
+
+const RigBlock* Rig::find(RigBlockId block) const noexcept {
+    const auto found = std::ranges::find(blocks, block, &RigBlock::id);
+    return found == blocks.end() ? nullptr : &*found;
+}
+
+std::optional<std::size_t> Rig::indexOf(RigBlockId block) const noexcept {
+    const auto found = std::ranges::find(blocks, block, &RigBlock::id);
+    if (found == blocks.end()) {
+        return std::nullopt;
+    }
+    return static_cast<std::size_t>(found - blocks.begin());
+}
+
+std::vector<RigCable> cablesInto(const Rig& rig, std::size_t index) {
+    const RigBlock& block = rig.blocks.at(index);
+    if (!block.from.empty()) {
+        return block.from;
+    }
+    return {index == 0 ? RigCable::ofInput() : RigCable::ofBlock(rig.blocks[index - 1].id)};
+}
+
+std::size_t rigPaths(const Rig& rig) {
+    // Each output taken: the place in the list of the block that gives it (0
+    // for the rig's input, block i at i + 1) and the last block taking it.
+    struct Taken {
+        RigCable source;
+        std::size_t given = 0;
+        std::size_t last = 0;
+    };
+    std::vector<Taken> taken;
+    for (std::size_t i = 0; i < rig.blocks.size(); ++i) {
+        for (RigCable cable : cablesInto(rig, i)) {
+            cable.toPort = 0;
+            const auto found = std::ranges::find(taken, cable, &Taken::source);
+            if (found != taken.end()) {
+                found->last = i + 1;
+                continue;
+            }
+            const std::optional<std::size_t> from =
+                cable.from ? rig.indexOf(*cable.from) : std::nullopt;
+            taken.push_back({.source = cable, .given = from ? *from + 1 : 0, .last = i + 1});
+        }
+    }
+    // Between block i - 1 and block i: outputs given before, taken from i on.
+    std::size_t most = 0;
+    for (std::size_t i = 1; i <= rig.blocks.size(); ++i) {
+        const auto open = std::ranges::count_if(
+            taken, [i](const Taken& t) { return t.given < i && t.last >= i; });
+        most = std::max(most, static_cast<std::size_t>(open));
+    }
+    return most;
+}
+
+void checkRig(const Rig& rig) {
+    if (rig.id == 0) {
+        throw std::invalid_argument("a rig's identifier is from 1");
+    }
+    if (rig.name.empty()) {
+        throw std::invalid_argument(std::format("rig {} has no name", rig.id));
+    }
+    if (rig.blocks.size() > kMaxRigBlocks) {
+        throw std::invalid_argument(
+            std::format("a rig holds at most {} blocks, not {}", kMaxRigBlocks, rig.blocks.size()));
+    }
+    for (std::size_t i = 0; i < rig.blocks.size(); ++i) {
+        checkBlock(rig, i);
+    }
+    // Every block reaches the output, the last block's: walked back from it,
+    // since cables only go forward.
+    std::vector<bool> reaches(rig.blocks.size(), false);
+    for (std::size_t i = rig.blocks.size(); i-- > 0;) {
+        if (i + 1 == rig.blocks.size()) {
+            reaches[i] = true;
+        }
+        if (!reaches[i]) {
+            throw std::invalid_argument(
+                std::format("block {} reaches no output", rig.blocks[i].id));
+        }
+        for (const RigCable& cable : cablesInto(rig, i)) {
+            if (cable.from) {
+                reaches[*rig.indexOf(*cable.from)] = true;
+            }
+        }
+    }
+    if (const std::size_t paths = rigPaths(rig); paths > kMaxRigPaths) {
+        throw std::invalid_argument(std::format("rig {} runs {} paths side by side, at most {}",
+                                                rig.id, paths, kMaxRigPaths));
+    }
+}
+
+void checkRigs(std::span<const Rig> rigs) {
+    if (rigs.size() > kMaxRigs) {
+        throw std::invalid_argument(
+            std::format("a track holds at most {} rigs, not {}", kMaxRigs, rigs.size()));
+    }
+    for (std::size_t r = 0; r < rigs.size(); ++r) {
+        checkRig(rigs[r]);
+        for (std::size_t other = 0; other < r; ++other) {
+            if (rigs[other].id == rigs[r].id) {
+                throw std::invalid_argument(std::format("two rigs {} on one track", rigs[r].id));
+            }
+        }
+    }
+}
+
+const Rig* findRig(std::span<const Rig> rigs, RigId rig) noexcept {
+    const auto found = std::ranges::find(rigs, rig, &Rig::id);
+    return found == rigs.end() ? nullptr : &*found;
+}
+
+void takeOutRigBlock(Rig& rig, std::size_t index) {
+    const std::vector<RigCable> took = cablesInto(rig, index);
+    const RigBlockId gone = rig.blocks[index].id;
+    // The block after it, taking it with no cable written, takes what it took.
+    if (index + 1 < rig.blocks.size() && rig.blocks[index + 1].from.empty()) {
+        rig.blocks[index + 1].from = took;
+    }
+    for (std::size_t j = index + 1; j < rig.blocks.size(); ++j) {
+        std::vector<RigCable>& from = rig.blocks[j].from;
+        if (std::ranges::none_of(from, [gone](const RigCable& c) { return c.from == gone; })) {
+            continue;
+        }
+        std::vector<RigCable> joined;
+        joined.reserve(from.size() + took.size());
+        for (const RigCable& cable : from) {
+            if (cable.from != gone) {
+                joined.push_back(cable);
+                continue;
+            }
+            for (RigCable source : took) {
+                source.toPort = cable.toPort;
+                joined.push_back(source);
+            }
+        }
+        dropRepeats(joined);
+        from = std::move(joined);
+    }
+    rig.blocks.erase(rig.blocks.begin() + static_cast<std::ptrdiff_t>(index));
+    tidyRigCables(rig);
+}
+
+void tidyRigCables(Rig& rig) {
+    for (std::size_t i = 0; i < rig.blocks.size(); ++i) {
+        std::vector<RigCable>& from = rig.blocks[i].from;
+        const RigCable before =
+            i == 0 ? RigCable::ofInput() : RigCable::ofBlock(rig.blocks[i - 1].id);
+        if (from.size() == 1 && from.front() == before) {
+            from.clear();
+        }
+    }
+}
+
+std::size_t SetRigs::heldBytes() const noexcept {
+    std::size_t bytes = detail::heapBytes(rigs_);
+    for (const Rig& rig : rigs_) {
+        bytes += detail::heapBytes(rig.name) + detail::heapBytes(rig.blocks);
+        for (const RigBlock& block : rig.blocks) {
+            bytes += detail::heapBytes(block.effect.values) + detail::heapBytes(block.from);
+        }
+    }
+    return bytes;
+}
+
+std::unique_ptr<Command> addRig(const Song& song, std::size_t track, std::string name) {
+    std::vector<Rig> rigs = song.track(track).rigs();
+    if (rigs.size() >= kMaxRigs) {
+        throw std::invalid_argument(std::format("a track holds at most {} rigs", kMaxRigs));
+    }
+    const RigId id = nextRigId(rigs);
+    rigs.push_back(Rig{.id = id, .name = std::move(name)});
+    return edited(track, std::move(rigs), "Add rig");
+}
+
+std::unique_ptr<Command> copyRig(const Song& song, std::size_t track, RigId rig, std::string name) {
+    FoundRig found = rigsWith(song, track, rig);
+    if (found.rigs.size() >= kMaxRigs) {
+        throw std::invalid_argument(std::format("a track holds at most {} rigs", kMaxRigs));
+    }
+    Rig copy = found.rig();
+    copy.id = nextRigId(found.rigs);
+    copy.name = std::move(name);
+    found.rigs.insert(found.rigs.begin() + static_cast<std::ptrdiff_t>(found.at + 1),
+                      std::move(copy));
+    return edited(track, std::move(found.rigs), "Copy rig");
+}
+
+std::unique_ptr<Command> renameRig(const Song& song, std::size_t track, RigId rig,
+                                   std::string name) {
+    FoundRig found = rigsWith(song, track, rig);
+    if (found.rig().name == name) {
+        return nullptr;
+    }
+    found.rig().name = std::move(name);
+    return edited(track, std::move(found.rigs), "Rename rig");
+}
+
+std::unique_ptr<Command> removeRig(const Song& song, std::size_t track, RigId rig) {
+    FoundRig found = rigsWith(song, track, rig);
+    found.rigs.erase(found.rigs.begin() + static_cast<std::ptrdiff_t>(found.at));
+    return edited(track, std::move(found.rigs), "Remove rig");
+}
+
+std::unique_ptr<Command> addRigBlock(const Song& song, std::size_t track, RigId rig,
+                                     EffectKind kind, std::optional<RigBlockId> before) {
+    FoundRig found = rigsWith(song, track, rig);
+    Rig& target = found.rig();
+    if (target.blocks.size() >= kMaxRigBlocks) {
+        throw std::invalid_argument(std::format("a rig holds at most {} blocks", kMaxRigBlocks));
+    }
+    if (target.nextBlock == std::numeric_limits<RigBlockId>::max()) {
+        throw std::invalid_argument("no block identifier is left in this rig");
+    }
+    RigBlock block{.id = target.nextBlock, .effect = Effect::of(kind)};
+    ++target.nextBlock;
+    putRigBlock(target, std::move(block), before);
+    return edited(track, std::move(found.rigs), "Add block");
+}
+
+std::unique_ptr<Command> removeRigBlock(const Song& song, std::size_t track, RigId rig,
+                                        RigBlockId block) {
+    FoundRig found = rigsWith(song, track, rig);
+    takeOutRigBlock(found.rig(), blockAt(found.rig(), block));
+    return edited(track, std::move(found.rigs), "Remove block");
+}
+
+std::unique_ptr<Command> moveRigBlock(const Song& song, std::size_t track, RigId rig,
+                                      RigBlockId block, std::optional<RigBlockId> before) {
+    FoundRig found = rigsWith(song, track, rig);
+    Rig& target = found.rig();
+    const std::size_t from = blockAt(target, block);
+    if (before) {
+        (void)blockAt(target, *before);
+        if (*before == block) {
+            return nullptr;
+        }
+    }
+    RigBlock moved = target.blocks[from];
+    takeOutRigBlock(target, from);
+    putRigBlock(target, std::move(moved), before);
+    if (target == song.track(track).rigs()[found.at]) {
+        return nullptr;
+    }
+    return edited(track, std::move(found.rigs), "Move block");
+}
+
+std::unique_ptr<Command> setRigBlockParameter(const Song& song, std::size_t track, RigId rig,
+                                              RigBlockId block, std::size_t parameter,
+                                              double value) {
+    FoundRig found = rigsWith(song, track, rig);
+    Effect& effect = found.rig().blocks[blockAt(found.rig(), block)].effect;
+    if (parameter >= effectParameters(effect.kind).size()) {
+        throw std::out_of_range(
+            std::format("a {} has no parameter {}", nameOf(effect.kind), parameter));
+    }
+    if (effect.values[parameter] == value) {
+        return nullptr;
+    }
+    effect.values[parameter] = value;
+    return edited(track, std::move(found.rigs), "Change block");
+}
+
+std::unique_ptr<Command> bypassRigBlock(const Song& song, std::size_t track, RigId rig,
+                                        RigBlockId block, bool bypassed) {
+    FoundRig found = rigsWith(song, track, rig);
+    Effect& effect = found.rig().blocks[blockAt(found.rig(), block)].effect;
+    if (effect.bypassed == bypassed) {
+        return nullptr;
+    }
+    effect.bypassed = bypassed;
+    return edited(track, std::move(found.rigs), bypassed ? "Bypass block" : "Turn block on");
+}
+
+std::unique_ptr<Command> addRigCable(const Song& song, std::size_t track, RigId rig,
+                                     RigBlockId block, const RigCable& cable) {
+    FoundRig found = rigsWith(song, track, rig);
+    Rig& target = found.rig();
+    const std::size_t into = blockAt(target, block);
+    if (cable.from) {
+        (void)blockAt(target, *cable.from);
+    }
+    std::vector<RigCable> cables = cablesInto(target, into);
+    if (std::ranges::find(cables, cable) != cables.end()) {
+        return nullptr;
+    }
+    cables.push_back(cable);
+    target.blocks[into].from = std::move(cables);
+    tidyRigCables(target);
+    return edited(track, std::move(found.rigs), "Add cable");
+}
+
+std::unique_ptr<Command> removeRigCable(const Song& song, std::size_t track, RigId rig,
+                                        RigBlockId block, const RigCable& cable) {
+    FoundRig found = rigsWith(song, track, rig);
+    Rig& target = found.rig();
+    const std::size_t into = blockAt(target, block);
+    std::vector<RigCable> cables = cablesInto(target, into);
+    const auto at = std::ranges::find(cables, cable);
+    if (at == cables.end()) {
+        throw std::invalid_argument(
+            std::format("block {} takes no cable from {}", block, sourceText(cable)));
+    }
+    if (cables.size() == 1) {
+        throw std::invalid_argument(
+            std::format("block {} takes nothing else: a block takes at least one cable", block));
+    }
+    cables.erase(at);
+    target.blocks[into].from = std::move(cables);
+    tidyRigCables(target);
+    return edited(track, std::move(found.rigs), "Remove cable");
+}
+
+} // namespace ghostnote::core

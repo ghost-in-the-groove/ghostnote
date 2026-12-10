@@ -1,0 +1,112 @@
+# End-to-end cases of ghostnote-cli: the guitar rig (ADR-0410): a track's
+# rigs, their blocks by identifier and the cables between them, each edit one
+# undo step, saved and listed by the rigs command.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+# Two rigs on a guitar: a row of three blocks, a cable from the rig's input
+# beside them, a block moved and one removed; a copy renamed.
+[[case]]
+name = 'rigs_edit'
+run = '--json edit --out {out}/cli-rigs.ghost "add-track electric-guitar" "append-measures 1" "rig-add 0 Clean" "block-add 0 1 compressor" "block-add 0 1 eq" "block-add 0 1 utility before 1" "block-set 0 1 3 gain -6" "block-bypass 0 1 2 on" "cable-add 0 1 input 2" "rig-copy 0 1 Lead copy" "rig-rename 0 2 Lead" "block-remove 0 2 3" "block-move 0 2 2 before 1"'
+json_has = '{"undo":{"count":13,"next":"Move block"}}'
+makes = 'cli-rigs.ghost'
+
+[[case]]
+name = 'rigs_of_a_song'
+run = 'rigs {out}/cli-rigs.ghost'
+stdout = ['^track 0 [^\n]*\n  rig 1 Clean, from the start\n    3 utility gain -6 dB\n    1 compressor\n    2 eq bypassed; from 1, input\n',
+          '\n  rig 2 Lead\n    2 eq bypassed\n    1 compressor\n$']
+
+[[case]]
+name = 'rigs_of_a_song_json'
+run = '--json rigs {out}/cli-rigs.ghost'
+json_has = [
+  '{"tracks":[{"track":0,"rigs":[{"id":1,"name":"Clean","paths":2,"nextId":4},{"id":2}]}]}',
+  '{"blocks":[{"id":3,"kind":"utility","bypassed":false,"values":{"gain":-6},"from":["input"]},{"id":1,"kind":"compressor","from":[3]},{"id":2,"kind":"eq","bypassed":true,"from":[1,"input"]}]}',
+  '{"id":2,"name":"Lead","paths":1,"nextId":4,"blocks":[{"id":2,"from":["input"]},{"id":1,"from":[2]}]}',
+]
+
+[[case]]
+name = 'rigs_none'
+run = 'rigs {corpus}/gp/band.gp'
+stdout = '^no rigs\n$'
+
+# Undone, a step's change is gone; a value already there changes nothing.
+[[case]]
+name = 'rigs_undo'
+run = '--json edit --in {out}/cli-rigs.ghost "rig-remove 0 2" undo "block-set 0 1 3 gain -6" "block-bypass 0 1 2 on" "cable-add 0 1 input 2" "rig-rename 0 1 Clean"'
+json_has = '{"undo":{"count":0,"next":null},"redo":{"count":1}}'
+
+# A cable backwards, a block left reaching no output, five paths side by side.
+[[case]]
+name = 'rigs_cable_backwards'
+run = 'edit --in {out}/cli-rigs.ghost "cable-add 0 1 2 3"'
+exit = 1
+stderr = 'a cable into block 3 comes from block 2, which is not before it'
+
+[[case]]
+name = 'rigs_cable_leaves_a_block'
+run = 'edit --in {out}/cli-rigs.ghost "cable-remove 0 1 1 2"'
+exit = 1
+stderr = 'block 1 reaches no output'
+
+[[case]]
+name = 'rigs_cable_last'
+run = 'edit --in {out}/cli-rigs.ghost "cable-remove 0 1 3 1"'
+exit = 1
+stderr = 'block 1 takes nothing else: a block takes at least one cable'
+
+[[case]]
+name = 'rigs_five_paths'
+run = 'edit --in {out}/cli-rigs.ghost "rig-add 0 Wide" "block-add 0 3 utility" "block-add 0 3 utility" "block-add 0 3 utility" "block-add 0 3 utility" "block-add 0 3 utility" "block-add 0 3 utility" "cable-add 0 3 input 2" "cable-add 0 3 input 3" "cable-add 0 3 input 4" "cable-add 0 3 input 5" "cable-add 0 3 2 6" "cable-add 0 3 3 6" "cable-add 0 3 4 6" "cable-add 0 3 1 6"'
+exit = 1
+stderr = 'rig 3 runs 5 paths side by side, at most 4'
+
+[[case]]
+name = 'rigs_missing_rig'
+run = 'edit --in {out}/cli-rigs.ghost "block-add 0 7 eq"'
+exit = 1
+stderr = 'no rig 7 on track 0'
+
+[[case]]
+name = 'rigs_missing_block'
+run = 'edit --in {out}/cli-rigs.ghost "block-set 0 1 9 gain 1"'
+exit = 1
+stderr = 'no block 9 in rig 1'
+
+[[case]]
+name = 'rigs_step_bad_kind'
+run = 'edit --in {out}/cli-rigs.ghost "block-add 0 1 fuzz"'
+exit = 2
+stderr = ['block-add: not a kind of effect: fuzz', 'valid: utility']
+
+[[case]]
+name = 'rigs_step_bad_parameter'
+run = '--json edit --in {out}/cli-rigs.ghost "block-set 0 1 3 drive 3"'
+exit = 2
+stdout = '"message":"step 1 \(block-set 0 1 3 drive 3\): block-set: not a parameter of a utility: drive",.*"valid":\["gain","phase","mono","width","swap","mono-below"\]'
+
+[[case]]
+name = 'rigs_step_bad_place'
+run = 'edit --in {out}/cli-rigs.ghost "block-move 0 1 3 after 1"'
+exit = 2
+stderr = ['block-move: not before <block> or last: after 1', 'valid: before, last']
+
+[[case]]
+name = 'rigs_step_bad_cable'
+run = 'edit --in {out}/cli-rigs.ghost "cable-add 0 1 amp 2"'
+exit = 2
+stderr = ['cable-add: input or a block, not amp', 'valid: input']
+
+[[case]]
+name = 'rigs_step_no_name'
+run = 'edit --in {out}/cli-rigs.ghost "rig-add 0"'
+exit = 2
+stderr = 'rig-add: a rig needs a name'
+
+[[case]]
+name = 'rigs_help_section'
+run = 'edit --help rigs'
+stdout = ['^rigs: a track.s rigs: their blocks and the cables between them',
+          '\n  block-add <track> <rig> <kind> \[before <block>\|last\]\n',
+          '\n  cable-remove <track> <rig> input\|<block> <block>\n']

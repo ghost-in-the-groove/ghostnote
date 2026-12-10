@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ghostnote-cli effects [FILE] (ADR-0340): the kinds of mixing effects and
-// their parameters, or a song's chains and sends.
+// their parameters, or a song's chains and sends; ghostnote-cli rigs FILE
+// (ADR-0410): a song's rigs.
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include "common.hpp"
@@ -210,53 +212,62 @@ bool groupUsed(const Effect& effect, std::span<const EffectParameter> parameters
     return false;
 }
 
-// A chain as text, an effect a line, from `indent`: its number, its kind and
-// the values it does not leave at their defaults; those it repeats by group
-// ("band0 shape bell, frequency 250 Hz"); then its changes during the song,
-// one a line (ADR-0342).
+// An effect as text: its kind and the values it does not leave at their
+// defaults; those it repeats by group ("band0 shape bell, frequency 250 Hz");
+// ", bypassed" when it is.
+std::string effectText(const Effect& effect) {
+    std::string line(core::nameOf(effect.kind));
+    const std::span<const EffectParameter> parameters = core::effectParameters(effect.kind);
+    const core::RepeatedParameters repeated = core::repeatedParameters(effect.kind);
+    bool first = true;
+    for (std::size_t p = 0; p < parameters.size(); ++p) {
+        if (!repeatedAt(repeated, p) && effect.values[p] != parameters[p].initial) {
+            line += std::format("{} {} {}", first ? "" : ",", parameters[p].name,
+                                valueText(parameters[p], effect.values[p]));
+            first = false;
+        }
+    }
+    for (std::size_t g = 0; g < repeated.count; ++g) {
+        if (!groupUsed(effect, parameters, repeated, g)) {
+            continue;
+        }
+        line += std::format("{} {}{}", first ? "" : ";", repeated.prefix, g);
+        first = false;
+        bool firstValue = true;
+        const std::size_t from = repeated.first + (g * repeated.size);
+        for (std::size_t p = from; p < from + repeated.size; ++p) {
+            if (effect.values[p] != parameters[p].initial) {
+                const std::string_view name = parameters[p].name;
+                line +=
+                    std::format("{} {} {}", firstValue ? "" : ",", name.substr(name.find('-') + 1),
+                                valueText(parameters[p], effect.values[p]));
+                firstValue = false;
+            }
+        }
+    }
+    if (effect.bypassed) {
+        line += first ? " bypassed" : ", bypassed";
+    }
+    return line;
+}
+
+// A chain as text, an effect a line, from `indent`: its number and
+// effectText(); then its changes during the song, one a line (ADR-0342).
 void printChain(std::span<const Effect> chain, std::string_view indent) {
     for (std::size_t e = 0; e < chain.size(); ++e) {
         const Effect& effect = chain[e];
-        std::string line = std::format("{}{} {}", indent, e, core::nameOf(effect.kind));
+        std::cout << std::format("{}{} {}
+", indent, e, effectText(effect));
         const std::span<const EffectParameter> parameters = core::effectParameters(effect.kind);
-        const core::RepeatedParameters repeated = core::repeatedParameters(effect.kind);
-        bool first = true;
-        for (std::size_t p = 0; p < parameters.size(); ++p) {
-            if (!repeatedAt(repeated, p) && effect.values[p] != parameters[p].initial) {
-                line += std::format("{} {} {}", first ? "" : ",", parameters[p].name,
-                                    valueText(parameters[p], effect.values[p]));
-                first = false;
-            }
-        }
-        for (std::size_t g = 0; g < repeated.count; ++g) {
-            if (!groupUsed(effect, parameters, repeated, g)) {
-                continue;
-            }
-            line += std::format("{} {}{}", first ? "" : ";", repeated.prefix, g);
-            first = false;
-            bool firstValue = true;
-            const std::size_t from = repeated.first + (g * repeated.size);
-            for (std::size_t p = from; p < from + repeated.size; ++p) {
-                if (effect.values[p] != parameters[p].initial) {
-                    const std::string_view name = parameters[p].name;
-                    line += std::format("{} {} {}", firstValue ? "" : ",",
-                                        name.substr(name.find('-') + 1),
-                                        valueText(parameters[p], effect.values[p]));
-                    firstValue = false;
-                }
-            }
-        }
-        if (effect.bypassed) {
-            line += first ? " bypassed" : ", bypassed";
-        }
-        std::cout << line << '\n';
         for (const core::EffectChange& change : effect.changes) {
             const EffectParameter& parameter = parameters[change.parameter];
-            std::cout << std::format(
-                "{}  measure {}{}: {} {}{}\n", indent, change.measure,
-                change.offset.isZero() ? "" : std::format(" at {}", change.offset.toString()),
-                parameter.name, valueText(parameter, change.value),
-                change.gradual ? ", gradual" : "");
+            std::cout << std::format("{}  measure {}{}: {} {}{}
+                                     ", indent, change.measure,
+                                         change.offset.isZero()
+                                         ? ""
+                                         : std::format(" at {}", change.offset.toString()),
+                                     parameter.name, valueText(parameter, change.value),
+                                     change.gradual ? ", gradual" : "");
         }
     }
 }
@@ -271,6 +282,40 @@ void writeValue(JsonWriter& out, const EffectParameter& parameter, std::string_v
     }
 }
 
+// An effect's kind, bypass and every value by name into the object being
+// written; for a kind that repeats parameters, each group with a value off
+// its default under its prefix ("bands": [{"band": 0, "shape": "bell"}]).
+void writeEffectFields(JsonWriter& out, const Effect& effect) {
+    out.field("kind", core::nameOf(effect.kind))
+        .field("bypassed", effect.bypassed)
+        .key("values")
+        .beginObject();
+    const std::span<const EffectParameter> parameters = core::effectParameters(effect.kind);
+    const core::RepeatedParameters repeated = core::repeatedParameters(effect.kind);
+    for (std::size_t p = 0; p < parameters.size(); ++p) {
+        if (!repeatedAt(repeated, p)) {
+            writeValue(out, parameters[p], parameters[p].name, effect.values[p]);
+        }
+    }
+    out.endObject();
+    if (repeated.count > 0) {
+        out.key(std::format("{}s", repeated.prefix)).beginArray();
+        for (std::size_t g = 0; g < repeated.count; ++g) {
+            if (!groupUsed(effect, parameters, repeated, g)) {
+                continue;
+            }
+            out.beginObject().field(repeated.prefix, g);
+            const std::size_t from = repeated.first + (g * repeated.size);
+            for (std::size_t p = from; p < from + repeated.size; ++p) {
+                const std::string_view name = parameters[p].name;
+                writeValue(out, parameters[p], name.substr(name.find('-') + 1), effect.values[p]);
+            }
+            out.endObject();
+        }
+        out.endArray();
+    }
+}
+
 // A chain as JSON: each effect's kind, bypass and every value by name; for
 // a kind that repeats parameters, each group with a value off its default
 // under its prefix ("bands": [{"band": 0, "shape": "bell", ...}]); its
@@ -278,36 +323,9 @@ void writeValue(JsonWriter& out, const EffectParameter& parameter, std::string_v
 void writeChain(JsonWriter& out, std::span<const Effect> chain) {
     out.beginArray();
     for (const Effect& effect : chain) {
-        out.beginObject()
-            .field("kind", core::nameOf(effect.kind))
-            .field("bypassed", effect.bypassed)
-            .key("values")
-            .beginObject();
+        out.beginObject();
+        writeEffectFields(out, effect);
         const std::span<const EffectParameter> parameters = core::effectParameters(effect.kind);
-        const core::RepeatedParameters repeated = core::repeatedParameters(effect.kind);
-        for (std::size_t p = 0; p < parameters.size(); ++p) {
-            if (!repeatedAt(repeated, p)) {
-                writeValue(out, parameters[p], parameters[p].name, effect.values[p]);
-            }
-        }
-        out.endObject();
-        if (repeated.count > 0) {
-            out.key(std::format("{}s", repeated.prefix)).beginArray();
-            for (std::size_t g = 0; g < repeated.count; ++g) {
-                if (!groupUsed(effect, parameters, repeated, g)) {
-                    continue;
-                }
-                out.beginObject().field(repeated.prefix, g);
-                const std::size_t from = repeated.first + (g * repeated.size);
-                for (std::size_t p = from; p < from + repeated.size; ++p) {
-                    const std::string_view name = parameters[p].name;
-                    writeValue(out, parameters[p], name.substr(name.find('-') + 1),
-                               effect.values[p]);
-                }
-                out.endObject();
-            }
-            out.endArray();
-        }
         if (!effect.changes.empty()) {
             out.key("changes").beginArray();
             for (const core::EffectChange& change : effect.changes) {
@@ -385,6 +403,121 @@ int runSong(bool json, const std::string& file) {
     return kExitOk;
 }
 
+// A cable's start as text: input, or a block's identifier.
+std::string cableText(const core::RigCable& cable) {
+    std::string text = cable.from ? std::format("{}", *cable.from) : std::string("input");
+    if (cable.fromPort != 0 || cable.toPort != 0) {
+        text += std::format(" (port {} into {})", cable.fromPort, cable.toPort);
+    }
+    return text;
+}
+
+// A rig as text: its identifier and name, then a block a line: its
+// identifier and effectText(), the cables written into it and its place on
+// the board when it has them.
+void printRig(const core::Rig& rig, bool first) {
+    std::cout << std::format("  rig {} {}{}
+", rig.id, rig.name, first ? ", from the start" : "");
+    if (rig.blocks.empty()) {
+        std::cout << "    no blocks
+";
+    }
+    for (const core::RigBlock& block : rig.blocks) {
+        std::string line = std::format("    {} {}", block.id, effectText(block.effect));
+        if (!block.from.empty()) {
+            line += "; from";
+            for (std::size_t c = 0; c < block.from.size(); ++c) {
+                line += std::format("{} {}", c == 0 ? "" : ",", cableText(block.from[c]));
+            }
+        }
+        if (block.at) {
+            line += std::format("; at {},{}", block.at->x, block.at->y);
+        }
+        std::cout << line << '
+';
+    }
+}
+
+// A rig as JSON: its identifier, name, how many paths it runs side by side,
+// the identifier its next block gets, and its blocks, each with the cables
+// into it as they run ("from": the rig's input as "input", a block by its
+// identifier) and its place on the board when it has one.
+void writeRig(JsonWriter& out, const core::Rig& rig) {
+    out.beginObject()
+        .field("id", rig.id)
+        .field("name", rig.name)
+        .field("paths", core::rigPaths(rig))
+        .field("nextId", rig.nextBlock)
+        .key("blocks")
+        .beginArray();
+    for (std::size_t b = 0; b < rig.blocks.size(); ++b) {
+        const core::RigBlock& block = rig.blocks[b];
+        out.beginObject().field("id", block.id);
+        writeEffectFields(out, block.effect);
+        out.key("from").beginArray();
+        for (const core::RigCable& cable : core::cablesInto(rig, b)) {
+            if (cable.fromPort != 0 || cable.toPort != 0) {
+                out.beginObject();
+                if (cable.from) {
+                    out.field("block", *cable.from);
+                }
+                out.field("port", cable.fromPort).field("into", cable.toPort).endObject();
+            } else if (cable.from) {
+                out.value(*cable.from);
+            } else {
+                out.value("input");
+            }
+        }
+        out.endArray();
+        if (block.at) {
+            out.key("at").beginObject().field("x", block.at->x).field("y", block.at->y).endObject();
+        }
+        out.endObject();
+    }
+    out.endArray().endObject();
+}
+
+// rigs FILE (ADR-0410): each track with rigs, its rigs and their blocks.
+int runRigs(bool json, const std::string& file) {
+    const auto opened = openSong(file);
+    if (!opened) {
+        return fail(opened.error());
+    }
+    const core::Song& song = *opened;
+    JsonWriter out;
+    out.beginObject().key("tracks").beginArray();
+    bool any = false;
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        const core::Track& track = song.track(t);
+        if (track.rigs().empty()) {
+            continue;
+        }
+        any = true;
+        if (!json) {
+            std::cout << std::format("track {} {}
+", t, track.name());
+            for (std::size_t r = 0; r < track.rigs().size(); ++r) {
+                printRig(track.rigs()[r], r == 0);
+            }
+            continue;
+        }
+        out.beginObject().field("track", t).field("name", track.name()).key("rigs").beginArray();
+        for (const core::Rig& rig : track.rigs()) {
+            writeRig(out, rig);
+        }
+        out.endArray().endObject();
+    }
+    if (json) {
+        out.endArray().endObject();
+        std::cout << out.text() << '
+';
+    } else if (!any) {
+        std::cout << "no rigs
+                     ";
+    }
+    return kExitOk;
+}
+
 } // namespace
 
 void addEffectCommands(CLI::App& app, Context& context) {
@@ -396,6 +529,11 @@ void addEffectCommands(CLI::App& app, Context& context) {
     command->callback([&context, file] {
         context.exitCode = file->empty() ? runKinds(context.json) : runSong(context.json, *file);
     });
+
+    auto rigsFile = std::make_shared<std::string>();
+    auto* rigs = app.add_subcommand("rigs", "List a song's rigs: their blocks and cables");
+    rigs->add_option("file", *rigsFile, "A .ghost file or any file import reads")->required();
+    rigs->callback([&context, rigsFile] { context.exitCode = runRigs(context.json, *rigsFile); });
 }
 
 } // namespace ghostnote::cli

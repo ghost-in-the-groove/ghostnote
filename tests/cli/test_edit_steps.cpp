@@ -351,8 +351,9 @@ TEST_CASE("Edit steps: the help by sections holds every step once, in the table'
             at = found;
         }
     }
-    CHECK(names == std::vector<std::string_view>{"song", "effects", "measures", "layout", "notes",
-                                                 "caret", "techniques", "history", "notation"});
+    CHECK(names == std::vector<std::string_view>{"song", "effects", "rigs", "measures", "layout",
+                                                 "notes", "caret", "techniques", "history",
+                                                 "notation"});
     std::ranges::sort(forms);
     std::vector<std::string_view> all(stepForms().begin(), stepForms().end());
     std::ranges::sort(all);

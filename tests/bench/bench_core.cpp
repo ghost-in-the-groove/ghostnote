@@ -286,9 +286,11 @@ TEST_CASE("fretting benchmarks", "[benchmark][core][fretting]") {
 TEST_CASE("model memory footprint", "[benchmark][core][memory]") {
     using namespace ghostnote::core;
     std::printf("sizeof: Note %zu, NoteEffects %zu, BendCurve %zu, Harmonic %zu, Beat %zu, "
-                "BeatEffects %zu, Voice %zu, Measure %zu\n",
+                "BeatEffects %zu, Voice %zu, Measure %zu, Track %zu, Song %zu, Rig %zu, "
+                "RigBlock %zu\n",
                 sizeof(Note), sizeof(NoteEffects), sizeof(BendCurve), sizeof(Harmonic),
-                sizeof(Beat), sizeof(BeatEffects), sizeof(Voice), sizeof(Measure));
+                sizeof(Beat), sizeof(BeatEffects), sizeof(Voice), sizeof(Measure), sizeof(Track),
+                sizeof(Song), sizeof(Rig), sizeof(RigBlock));
     // What a song holds, vectors by capacity (approximateBytes, ADR-0121).
     const Song song = ghostnote::bench::largeSong();
     std::size_t bytes = 0;

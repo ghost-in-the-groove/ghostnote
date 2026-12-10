@@ -798,6 +798,157 @@ std::unique_ptr<Command> sendStep(const Song& song, const Step& step) {
     return changeTrackSends(song, track, sends);
 }
 
+// ---- Rigs (ADR-0410) -----------------------------------------------------------
+// Rigs and blocks are named by their identifiers (ghostnote-cli rigs lists
+// them), never by their place.
+
+// Where rigs and blocks are listed.
+constexpr std::string_view kRigsListed = "ghostnote-cli rigs lists a song's rigs and blocks";
+
+RigId rigOf(const Step& step, std::size_t i) {
+    return step.number<RigId>(i);
+}
+
+RigBlockId blockOf(const Step& step, std::size_t i) {
+    return step.number<RigBlockId>(i);
+}
+
+// The name from word `i` on, which a rig must have.
+std::string rigNameOf(const Step& step, std::size_t i) {
+    if (!step.has(i)) {
+        throw StepSyntaxError(std::format("{}: a rig needs a name", step.verb()));
+    }
+    return step.rest(i);
+}
+
+// before <block>, or last: where block-add and block-move put a block.
+std::optional<RigBlockId> placeOf(const Step& step, std::size_t i) {
+    if (!step.has(i) || (step.word(i) == "last" && !step.has(i + 1))) {
+        return std::nullopt;
+    }
+    if (step.word(i) == "before" && step.has(i + 1) && !step.has(i + 2)) {
+        return blockOf(step, i + 1);
+    }
+    throw StepSyntaxError(
+        std::format("{}: not before <block> or last: {}", step.verb(), step.rest(i)),
+        wordsOf({"before", "last"}));
+}
+
+// The block of `rig` whose identifier is `block`, as core's edits refuse
+// one that is not there.
+const RigBlock& rigBlockAt(const Song& song, std::size_t track, RigId rig, RigBlockId block) {
+    const Rig* found = findRig(song.track(track).rigs(), rig);
+    if (found == nullptr) {
+        throw std::out_of_range(std::format("no rig {} on track {}", rig, track));
+    }
+    const RigBlock* at = found->find(block);
+    if (at == nullptr) {
+        throw std::out_of_range(std::format("no block {} in rig {}", block, rig));
+    }
+    return *at;
+}
+
+// A cable's start, word `i`: input, or a block's identifier.
+RigCable cableFrom(const Step& step, std::size_t i) {
+    if (step.word(i) == "input") {
+        return RigCable::ofInput();
+    }
+    const std::string_view word = step.word(i);
+    if (!word.empty() && std::ranges::all_of(word, [](char c) { return c >= '0' && c <= '9'; })) {
+        return RigCable::ofBlock(blockOf(step, i));
+    }
+    throw StepSyntaxError(std::format("{}: input or a block, not {}", step.verb(), word),
+                          wordsOf({"input"}), std::string(kRigsListed));
+}
+
+// rig-add <track> <name>
+std::unique_ptr<Command> rigAddStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    return addRig(song, track, rigNameOf(step, 2));
+}
+
+// rig-copy <track> <rig> <name>
+std::unique_ptr<Command> rigCopyStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    return copyRig(song, track, rig, rigNameOf(step, 3));
+}
+
+// rig-rename <track> <rig> <name>
+std::unique_ptr<Command> rigRenameStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    return renameRig(song, track, rig, rigNameOf(step, 3));
+}
+
+// rig-remove <track> <rig>
+std::unique_ptr<Command> rigRemoveStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    return removeRig(song, track, rigOf(step, 2));
+}
+
+// block-add <track> <rig> <kind> [before <block>|last]
+std::unique_ptr<Command> blockAddStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const EffectKind kind = effectKindOf(step, 3);
+    return addRigBlock(song, track, rig, kind, placeOf(step, 4));
+}
+
+// block-remove <track> <rig> <block>
+std::unique_ptr<Command> blockRemoveStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    return removeRigBlock(song, track, rig, blockOf(step, 3));
+}
+
+// block-move <track> <rig> <block> before <block>|last
+std::unique_ptr<Command> blockMoveStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const RigBlockId block = blockOf(step, 3);
+    (void)step.word(4);
+    return moveRigBlock(song, track, rig, block, placeOf(step, 4));
+}
+
+// block-set <track> <rig> <block> <parameter> <value|on|off>
+std::unique_ptr<Command> blockSetStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const RigBlockId block = blockOf(step, 3);
+    const EffectKind kind = rigBlockAt(song, track, rig, block).effect.kind;
+    const std::size_t parameter = parameterOf(step, 4, kind);
+    const double value = parameterValueOf(step, 5, effectParameters(kind)[parameter]);
+    if (step.has(6)) {
+        throw StepSyntaxError(std::format("block-set: one value, not {}", step.rest(5)));
+    }
+    return setRigBlockParameter(song, track, rig, block, parameter, value);
+}
+
+// block-bypass <track> <rig> <block> on|off
+std::unique_ptr<Command> blockBypassStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const RigBlockId block = blockOf(step, 3);
+    return bypassRigBlock(song, track, rig, block, onOrOff(step, 4));
+}
+
+// cable-add <track> <rig> input|<block> <block>
+std::unique_ptr<Command> cableAddStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const RigCable cable = cableFrom(step, 3);
+    return addRigCable(song, track, rig, blockOf(step, 4), cable);
+}
+
+// cable-remove <track> <rig> input|<block> <block>
+std::unique_ptr<Command> cableRemoveStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const RigCable cable = cableFrom(step, 3);
+    return removeRigCable(song, track, rig, blockOf(step, 4), cable);
+}
+
 // tempo <bpm> [beat <d>]: what the first measure plays, as tempo-from 0
 // (ADR-0042), counted in the beat it counts in or the one named (ADR-0231)
 std::unique_ptr<Command> tempoStep(const Song& song, const Step& step) {
@@ -2214,6 +2365,7 @@ enum class Section : std::uint8_t {
     None,
     Song,
     Effects,
+    Rigs,
     Measures,
     Layout,
     Notes,
@@ -2230,7 +2382,7 @@ struct SectionText {
     std::string_view notes;
 };
 
-constexpr std::array<SectionText, 9> kSectionTexts{{
+constexpr std::array<SectionText, 10> kSectionTexts{{
     {.name = "song",
      .about = "the tracks, their sound and tuning, the credits",
      .notes = "Tracks count from 0. <preset> is a name ghostnote-cli instruments lists; "
@@ -2245,6 +2397,17 @@ constexpr std::array<SectionText, 9> kSectionTexts{{
               "choice its name. An eq's bands count from 0 to 23; eq-band-add takes the first "
               "free one. A send is how much of the track, after its fader and pan, goes to the "
               "reverb or delay bus: 0 to 1."},
+    {.name = "rigs",
+     .about = "a track's rigs: their blocks and the cables between them",
+     .notes = "A track holds up to 8 rigs, the first its sound from the start. Rigs and "
+              "blocks are named by their identifiers, as ghostnote-cli rigs lists them, never "
+              "by place. A block is an effect: <kind> and its parameters as ghostnote-cli "
+              "effects lists them. The blocks run in their order: a block with no cable "
+              "written takes the block before it (the first, the rig's input), cables only go "
+              "forward, several into one block are summed, the last block's output is the "
+              "rig's, every block reaches it and at most 4 paths run side by side. block-add "
+              "and block-move put a block in front of <block>, taking what it took, or last; "
+              "removing a block joins the cables through it."},
     {.name = "measures",
      .about = "measures, their time, key and tempo, repeats, endings, signs, sections, loops",
      .notes = "Measures count from 0. <key> as ghostnote-cli keys lists it (\"D major\"); "
@@ -2390,6 +2553,50 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Effects,
      .forms = {"send <track> reverb|delay <0..1>"},
      .run = &sendStep},
+    {.verb = "rig-add",
+     .section = Section::Rigs,
+     .forms = {"rig-add <track> <name>"},
+     .run = &rigAddStep},
+    {.verb = "rig-copy",
+     .section = Section::Rigs,
+     .forms = {"rig-copy <track> <rig> <name>"},
+     .run = &rigCopyStep},
+    {.verb = "rig-rename",
+     .section = Section::Rigs,
+     .forms = {"rig-rename <track> <rig> <name>"},
+     .run = &rigRenameStep},
+    {.verb = "rig-remove",
+     .section = Section::Rigs,
+     .forms = {"rig-remove <track> <rig>"},
+     .run = &rigRemoveStep},
+    {.verb = "block-add",
+     .section = Section::Rigs,
+     .forms = {"block-add <track> <rig> <kind> [before <block>|last]"},
+     .run = &blockAddStep},
+    {.verb = "block-remove",
+     .section = Section::Rigs,
+     .forms = {"block-remove <track> <rig> <block>"},
+     .run = &blockRemoveStep},
+    {.verb = "block-move",
+     .section = Section::Rigs,
+     .forms = {"block-move <track> <rig> <block> before <block>|last"},
+     .run = &blockMoveStep},
+    {.verb = "block-set",
+     .section = Section::Rigs,
+     .forms = {"block-set <track> <rig> <block> <parameter> <value|on|off>"},
+     .run = &blockSetStep},
+    {.verb = "block-bypass",
+     .section = Section::Rigs,
+     .forms = {"block-bypass <track> <rig> <block> on|off"},
+     .run = &blockBypassStep},
+    {.verb = "cable-add",
+     .section = Section::Rigs,
+     .forms = {"cable-add <track> <rig> input|<block> <block>"},
+     .run = &cableAddStep},
+    {.verb = "cable-remove",
+     .section = Section::Rigs,
+     .forms = {"cable-remove <track> <rig> input|<block> <block>"},
+     .run = &cableRemoveStep},
     {.verb = "tempo",
      .section = Section::Measures,
      .forms = {"tempo <bpm> [beat <d>]"},

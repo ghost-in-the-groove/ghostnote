@@ -48,7 +48,7 @@ json_has = [
 name = 'edit_help_unknown_section'
 run = '--json edit --help chords'
 exit = 2
-json = '{"error":{"message":"not a section of the steps: chords","hint":"ghostnote-cli edit --help names the sections","valid":["song","effects","measures","layout","notes","caret","techniques","history","notation"]}}'
+json = '{"error":{"message":"not a section of the steps: chords","hint":"ghostnote-cli edit --help names the sections","valid":["song","effects","rigs","measures","layout","notes","caret","techniques","history","notation"]}}'
 
 # What changed alone: the measures as spans, how many there are now, the
 # tracks, the issues raised, then the caret and the history.

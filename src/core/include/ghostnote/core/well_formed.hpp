@@ -21,7 +21,7 @@ inline constexpr std::int64_t kMaxOffsetDenominator = std::int64_t{1} << 22;
 /// change at an offset inside its measure and in order, every text as valid
 /// UTF-8, and a consistent structure (each staff as many measures as the song,
 /// string counts that agree, named loops inside the song with unique names,
-/// effect chains and sends as they may be held). Such a song saves as a
+/// effect chains, sends and rigs as they may be held). Such a song saves as a
 /// .ghost file and opens again; every reader holds what it reads to this.
 ///
 /// The answer names the first broken invariant and where it is, e.g.

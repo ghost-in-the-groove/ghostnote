@@ -1189,6 +1189,64 @@ MiB.
   state moved off the window, playback wakes it 125 times a second as before,
   and the smoke test checks the window's frame signals.
 
+## The guitar rig's convolution
+
+**2026-12-10, the cabinet's convolution against JUCE's (ADR-0410, section
+10).** Reference machine, `release` preset, `ghostnote.py bench --
+"[convolution]"`, under load from other work: the mean of 100 samples, each
+a second of mono noise at 48 kHz through a response of noise falling 60 dB
+over its length, in blocks of 64, 128 and 512 frames. Ghostnote's at
+partitions of 64, 128 and 256 frames (pffft in SSE, the first partition in
+SSE2 lanes); `juce::dsp::Convolution` at zero latency, its response loaded
+untrimmed and unnormalised and faded in before timing. The outputs differ by
+3.5e-6 at most.
+
+| Response, blocks | Ours, 64 | Ours, 128 | Ours, 256 | JUCE's |
+|---|---|---|---|---|
+| 20 ms, 64 | 0.78 ms | 0.88 ms | 1.56 ms | 5.42 ms |
+| 20 ms, 128 | 0.78 ms | 0.86 ms | 1.56 ms | 6.55 ms |
+| 20 ms, 512 | 0.77 ms | 0.87 ms | 1.58 ms | 5.26 ms |
+| 100 ms, 64 | 1.71 ms | 1.34 ms | 1.74 ms | 6.51 ms |
+| 100 ms, 128 | 1.84 ms | 1.27 ms | 1.76 ms | 7.02 ms |
+| 100 ms, 512 | 1.67 ms | 1.27 ms | 1.72 ms | 5.53 ms |
+| 500 ms, 64 | 6.46 ms | 3.52 ms | 2.73 ms | 12.82 ms |
+| 500 ms, 128 | 6.65 ms | 3.57 ms | 2.75 ms | 9.67 ms |
+| 500 ms, 512 | 6.55 ms | 3.40 ms | 2.76 ms | 6.67 ms |
+
+The slowest block of ten seconds, then the mean block, in µs:
+
+| Response, blocks | Ours, 128 | JUCE's |
+|---|---|---|
+| 20 ms, 64 | 16.5 / 1.18 | 53.5 / 7.29 |
+| 20 ms, 512 | 27.6 / 9.19 | 99.4 / 63.8 |
+| 100 ms, 64 | 14.4 / 1.74 | 28.6 / 9.24 |
+| 100 ms, 128 | 32.4 / 3.42 | 63.3 / 18.3 |
+| 100 ms, 512 | 48.4 / 13.8 | 108.2 / 65.7 |
+| 500 ms, 128 | 56.2 / 9.51 | 48.9 / 26.1 |
+| 500 ms, 512 | 57.3 / 36.3 | 141.4 / 96.1 |
+
+- **Ours clearly wins and is kept**: at partitions of 128, 6 to 7.6 times as
+  fast as JUCE's through 20 ms, 4.4 to 5.5 times through 100 ms and 2 to 3.6
+  times through 500 ms, the gap narrowing as JUCE's blocks, which are its
+  partitions, grow. Its cost does not depend on the caller's blocks: the
+  partitions are counted from its reset.
+- **128 frames is the default partition.** The direct first partition costs
+  its taps every frame (64 taps: 0.78 ms a second), the later ones a
+  product of spectra each per partition: 64 is best for short responses,
+  256 for long ones; 128 is within 30 % of the best everywhere and best at
+  the 100 ms of a usual cabinet.
+- **Evenness.** The products of the later partitions are spread over the
+  frames of the partition before; what is left at a partition's end (one
+  forward and one inverse transform of 256 frames, one product) makes the
+  slowest block 15 to 50 µs longer than the mean one, shorter than JUCE's
+  slowest in eight of the nine cases.
+- **Memory.** A prepared response holds its first partition's taps and a
+  spectrum of 256 floats per later partition, 1 KiB per 128 frames of
+  response (187 KiB for 500 ms), once, shared by every convolution that
+  plays it. A convolution holds a spectrum per later partition too, its
+  input's, and five buffers of 256 floats: 5 KiB plus 1 KiB per 128
+  frames of response, all allocated when it is made.
+
 ## Mixing effects
 
 The chain's first pull request (ADR-0340): a utility on tracks, buses and the

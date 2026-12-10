@@ -392,6 +392,18 @@ any of them into floats, and `openRecordingStream()` opens them as a
 libsndfile, with libFLAC, libvorbis, Opus, LAME and mpg123,
 comes from vcpkg.
 
+The guitar rig's cabinet will convolve through `detail::Convolution`
+(ADR-0410, `src/convolution.hpp`): a uniformly partitioned convolution with
+no latency, the response's first partition worked directly in SIMD lanes and
+the rest in equal partitions of 128 frames through the FFT, on a grid counted
+from its reset, so the output does not depend on how the frames are split;
+the later partitions' products are spread over the frames of the partition
+before. A `detail::ConvolutionResponse` holds a response's spectra, immutable,
+shared by every convolution that plays it. The FFT is pffft's, behind
+`detail::Fft` (`src/fft.hpp`), the one file that names it; pffft comes from the
+overlay port in `cmake/vcpkg-ports/pffft`, which builds the maintained fork's
+single-precision transforms.
+
 ## Real-time rule
 
 Code that runs inside the audio callback (`ToneGenerator`, `fadeGain`,

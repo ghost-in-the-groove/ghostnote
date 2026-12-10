@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The arcs of a knob (ADR-0413) as scene-graph geometry: an antialiased
-// strip, a core and a pixel of feather on each side (ADR-0413, section 5).
+// strip, a core and a pixel of feather on each side (ADR-0413, section 5);
+// and the rings and discs drawn with them (its pointer, the ring of focus).
 // Apart from Qt Quick so that it is tested without a window.
 #pragma once
 
@@ -39,6 +40,12 @@ struct KnobSweep {
     /// `thickness` pixels wide, its outer feather touching the knob's edge. Nothing for an arc of
     /// no length or a size or thickness under one pixel.
     static void appendArc(ArcMesh& mesh, double size, double thickness, double from, double to);
+    /// Appends a whole ring around (`x`, `y`), from `inner` to `outer`
+    /// pixels from it, or a disc for an `inner` of 0 or less: its edges
+    /// antialiased half a pixel each side, as Qt Quick draws a rounded
+    /// rectangle's. A ring under a pixel wide is that much fainter. Nothing
+    /// for an `outer` under half a pixel or not past `inner`.
+    static void appendRing(ArcMesh& mesh, float x, float y, float outer, float inner);
 };
 
 } // namespace ghostnote::app

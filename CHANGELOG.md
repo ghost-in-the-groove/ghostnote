@@ -320,6 +320,10 @@ writes songs.
   The full view shows the same macros first, and pointing at one lights the
   knobs it moves. `ghostnote-cli edit` has `effect-macro`, and `effects`
   lists the macros of each kind and where each stands in a song.
+- An effect's knob costs about half the time and memory it did to make, so
+  the cards' macros and an effect's full view show sooner; an equaliser's
+  full view opens in about two thirds of the time, its untouched sections
+  making their reset buttons only once there is something to reset.
 - `ghostnote-cli` does from a terminal what the app does, with JSON output.
   `ghostnote-cli sequence --notes` lists the notes as played with where each is
   written: its measure, beat, note and string.

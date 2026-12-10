@@ -124,7 +124,7 @@ track sound (its layers, section 7) -> input level -> rig
   and `"rigChanges"` only when it has some. A block is written as an effect
   is (its kind, `"bypassed"` when it is, the parameters away from their
   defaults by name) with its `"id"`, `"from"` only where a cable is written,
-  `"asset"` (the hash) and `"at"` only when it has them; `"macros"` and
+  `"assets"` (their hashes) and `"at"` only when it has them; `"macros"` and
   `"snapshots"` hold only the slots in use.
 - Each asset is one entry of the song's archive, `assets/<hash>` with its
   extension, written once however many blocks play it, and listed with its
@@ -138,6 +138,14 @@ track sound (its layers, section 7) -> input level -> rig
   `song.json` writes it and the assets it uses. Nothing needs a cloud.
   Ghostnote's own rigs are such files in the packages, read-only, copied
   into the song when chosen.
+
+Settled by task 9 (amended, [ADR-0414](0414-files-a-rig-carries.md)): a
+block lists its files as `"assets"`, a list of hashes, since a cabinet plays
+two; the song lists each asset once at its end and holds it as
+`assets/<hash>.<type>`; a rig file has the extension `.ghostrig`, the
+mimetype `application/vnd.ghostnote.rig+zip` and its JSON in `rig.json`.
+`rig-save` is a command of `ghostnote-cli` rather than a step, since it
+changes no song.
 
 Settled by the first task (amended): a rig writes `"nextId"` only when a
 block removed from its end would otherwise give its identifier again, so

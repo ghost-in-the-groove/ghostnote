@@ -24,6 +24,7 @@ ghostnote-cli [--json] instruments                     # presets a track starts 
 ghostnote-cli [--json] keys                            # every key, as --key and the key step take them
 ghostnote-cli [--json] effects [FILE]                  # the kinds of mixing effects, or a song's chains and sends
 ghostnote-cli [--json] rigs FILE                        # a song's rigs: their blocks and cables
+ghostnote-cli [--json] rig-save FILE TRACK RIG OUT      # one rig and its files as a rig file
 ghostnote-cli [--json] meters FILE [--at master|reverb|delay|<track>]... [--from S] [--length S] [--every S] [--block N] [--timeline] [--spectrum]
 ghostnote-cli [--json] key <KEY>                       # e.g. "D major", "Bb minor"
 ghostnote-cli [--json] spell <MIDI> [--key "C major"]
@@ -349,8 +350,14 @@ block by identifier with its kind and the values not at their defaults, the
 cables written into it and its place on the board when it has them. With
 `--json`: `{"tracks": [{"track", "name", "rigs": [{"id", "name", "paths",
 "nextId", "blocks": [{"id", "kind", "bypassed", "values": {name: value},
-"from": ["input" | block], "at": {"x", "y"}}]}]}]}`, where `from` holds the
+"from": ["input" | block], "at": {"x", "y"}, "files": [{"hash", "kind",
+"type", "name", "author", "licence", "bytes"}]}]}]}]}`, where `from` holds the
 cables as they run, a block with none written taking the one before it.
+
+`rig-save FILE TRACK RIG OUT` writes one of a track's rigs and the files its
+blocks play as a rig file (`.ghostrig`, ADR-0414); with `--json`, `{"saved",
+"rig", "bytes"}`. The `edit` steps `block-file` (a block's file read from a
+path) and `rig-load` (a rig file's rig added to a track) are its other half.
 Rigs are not heard yet: playback and `render-audio` play a track's chain
 alone until the rig's engine comes (ADR-0410, task 2).
 

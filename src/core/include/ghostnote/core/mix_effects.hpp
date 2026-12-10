@@ -43,14 +43,22 @@ enum class EffectKind : std::uint8_t {
     /// Multiband dynamics: two or three bands split by crossovers that sum
     /// flat, each compressed on its own, one depth for all (ADR-0389).
     Multiband,
+    /// A guitar cabinet: one or two impulse responses convolved and blended
+    /// (ADR-0410, section 10). Only in a rig: it plays the files its block
+    /// carries.
+    Cabinet,
 };
 template <>
 struct EnumNames<EffectKind> {
-    static constexpr auto kNames =
-        std::to_array<std::string_view>({"utility", "eq", "compressor", "saturation", "reverb",
-                                         "delay", "transient-shaper", "limiter", "multiband"});
+    static constexpr auto kNames = std::to_array<std::string_view>(
+        {"utility", "eq", "compressor", "saturation", "reverb", "delay", "transient-shaper",
+         "limiter", "multiband", "cabinet"});
 };
-static_assert(namesEnd(EffectKind::Multiband));
+static_assert(namesEnd(EffectKind::Cabinet));
+
+/// Whether a kind sits only in a rig (ADR-0410, section 2): it needs a file,
+/// a cable or the track's notes, which a chain of mixing effects has not.
+[[nodiscard]] bool onlyInRig(EffectKind kind) noexcept;
 
 /// How a parameter's value reads.
 enum class ParameterUnit : std::uint8_t {
@@ -403,6 +411,14 @@ static_assert(namesEnd(MultibandBands::Three));
 /// Each band has a threshold, a ratio and a gain, in the order low, mid,
 /// high; with two bands the middle band's take in everything above the low
 /// crossover, and the high band's are not heard.
+/// A cabinet's parameters (ADR-0410), by their place in their list.
+struct CabinetParameter {
+    /// %, 0 to 100: how much of the second impulse response is heard against
+    /// the first; nothing with one.
+    static constexpr std::size_t kBlend = 0;
+    static constexpr std::size_t kLevel = 1; ///< dB, -24 to +24, after it
+};
+
 struct MultibandParameter {
     static constexpr std::size_t kBands = 0;         ///< a MultibandBands
     static constexpr std::size_t kLowCrossover = 1;  ///< Hz, 40 to 1000

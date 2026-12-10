@@ -479,6 +479,15 @@ static_assert(kMultiband[MbP::kHighGain].name == "high-gain");
 static_assert(kMultiband[MbP::kMix].name == "mix");
 static_assert(kMultiband.size() == MbP::kMix + 1);
 
+// The cabinet (ADR-0410).
+using CabP = CabinetParameter;
+constexpr auto kCabinet = std::to_array<EffectParameter>({
+    {.name = "blend", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 50.0},
+    {.name = "level", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0, .initial = 0.0},
+});
+static_assert(kCabinet[CabP::kBlend].name == "blend");
+static_assert(kCabinet[CabP::kLevel].name == "level");
+
 // The equaliser `index` of `chain`, which must be one.
 void checkEqualizer(std::span<const Effect> chain, std::size_t index);
 
@@ -535,6 +544,12 @@ void checkChanges(const Effect& effect, std::span<const EffectParameter> paramet
 // `chain` changed as `name` says, as one undo step.
 std::unique_ptr<Command> edited(ChainPlace place, std::vector<Effect> chain, std::string name) {
     checkEffects(chain);
+    for (const Effect& effect : chain) {
+        if (onlyInRig(effect.kind)) {
+            throw std::invalid_argument(
+                std::format("a {} sits only in a rig, not in a chain", nameOf(effect.kind)));
+        }
+    }
     return std::make_unique<SetEffects>(place, std::move(chain), std::move(name));
 }
 
@@ -569,8 +584,14 @@ std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept {
         return kLimiter;
     case EffectKind::Multiband:
         return kMultiband;
+    case EffectKind::Cabinet:
+        return kCabinet;
     }
     return {};
+}
+
+bool onlyInRig(EffectKind kind) noexcept {
+    return kind == EffectKind::Cabinet;
 }
 
 RepeatedParameters repeatedParameters(EffectKind kind) noexcept {
@@ -757,6 +778,9 @@ bool changesSound(const Effect& effect) noexcept {
         }
         return false;
     }
+    case EffectKind::Cabinet:
+        // A cabinet always colours the sound it is given.
+        return true;
     }
     return true;
 }

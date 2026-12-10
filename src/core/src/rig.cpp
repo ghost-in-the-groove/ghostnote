@@ -58,6 +58,22 @@ void checkBlock(const Rig& rig, std::size_t index) {
         }
     }
     checkEffects(std::span(&block.effect, 1));
+    const BlockFiles files = blockFiles(block.effect.kind);
+    if (block.files.size() > files.most) {
+        throw std::invalid_argument(std::format("block {}: a {} plays at most {} files, not {}",
+                                                block.id, nameOf(block.effect.kind), files.most,
+                                                block.files.size()));
+    }
+    for (const AssetRef& file : block.files) {
+        if (!file) {
+            throw std::invalid_argument(std::format("block {}: an empty file", block.id));
+        }
+        if (file->kind() != files.kind) {
+            throw std::invalid_argument(std::format("block {}: a {} plays {} files, not {}",
+                                                    block.id, nameOf(block.effect.kind),
+                                                    nameOf(files.kind), nameOf(file->kind())));
+        }
+    }
     if (!block.effect.changes.empty()) {
         throw std::invalid_argument(
             std::format("block {}: a block's parameters do not change during the song", block.id));
@@ -168,6 +184,13 @@ std::vector<RigCable> cablesInto(const Rig& rig, std::size_t index) {
         return block.from;
     }
     return {index == 0 ? RigCable::ofInput() : RigCable::ofBlock(rig.blocks[index - 1].id)};
+}
+
+BlockFiles blockFiles(EffectKind kind) noexcept {
+    if (kind == EffectKind::Cabinet) {
+        return {.kind = AssetKind::ImpulseResponse, .most = kMaxBlockFiles};
+    }
+    return {};
 }
 
 std::size_t rigPaths(const Rig& rig) {
@@ -306,7 +329,8 @@ std::size_t SetRigs::heldBytes() const noexcept {
     for (const Rig& rig : rigs_) {
         bytes += detail::heapBytes(rig.name) + detail::heapBytes(rig.blocks);
         for (const RigBlock& block : rig.blocks) {
-            bytes += detail::heapBytes(block.effect.values) + detail::heapBytes(block.from);
+            bytes += detail::heapBytes(block.effect.values) + detail::heapBytes(block.from) +
+                     detail::heapBytes(block.files);
         }
     }
     return bytes;
@@ -419,6 +443,44 @@ std::unique_ptr<Command> bypassRigBlock(const Song& song, std::size_t track, Rig
     }
     effect.bypassed = bypassed;
     return edited(track, std::move(found.rigs), bypassed ? "Bypass block" : "Turn block on");
+}
+
+std::unique_ptr<Command> setRigBlockFile(const Song& song, std::size_t track, RigId rig,
+                                         RigBlockId block, std::size_t slot,
+                                         std::shared_ptr<const Asset> file) {
+    FoundRig found = rigsWith(song, track, rig);
+    std::vector<AssetRef>& files = found.rig().blocks[blockAt(found.rig(), block)].files;
+    if (slot > files.size() || (slot == files.size() && slot >= kMaxBlockFiles)) {
+        throw std::invalid_argument(
+            std::format("block {} has {} files: no file {}", block, files.size(), slot + 1));
+    }
+    if (!file) {
+        if (slot == files.size()) {
+            return nullptr;
+        }
+        files.erase(files.begin() + static_cast<std::ptrdiff_t>(slot));
+        return edited(track, std::move(found.rigs), "Remove block file");
+    }
+    const AssetRef ref(std::move(file));
+    if (slot < files.size() && files[slot] == ref) {
+        return nullptr;
+    }
+    if (slot == files.size()) {
+        files.push_back(ref);
+    } else {
+        files[slot] = ref;
+    }
+    return edited(track, std::move(found.rigs), "Set block file");
+}
+
+std::unique_ptr<Command> loadRig(const Song& song, std::size_t track, Rig rig) {
+    std::vector<Rig> rigs = song.track(track).rigs();
+    if (rigs.size() >= kMaxRigs) {
+        throw std::invalid_argument(std::format("a track holds at most {} rigs", kMaxRigs));
+    }
+    rig.id = nextRigId(rigs);
+    rigs.push_back(std::move(rig));
+    return edited(track, std::move(rigs), "Load rig");
 }
 
 std::unique_ptr<Command> addRigCable(const Song& song, std::size_t track, RigId rig,

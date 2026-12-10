@@ -242,7 +242,10 @@ std::size_t approximateBytes(const Track& track) noexcept {
     for (const Rig& rig : track.rigs()) {
         bytes += detail::heapBytes(rig.name) + detail::heapBytes(rig.blocks);
         for (const RigBlock& block : rig.blocks) {
-            bytes += detail::heapBytes(block.effect.values) + detail::heapBytes(block.from);
+            // Its files' bytes are shared by every copy of the song and held
+            // once, by the assets.
+            bytes += detail::heapBytes(block.effect.values) + detail::heapBytes(block.from) +
+                     detail::heapBytes(block.files);
         }
     }
     return bytes + detail::heapBytes(track.mixChanges()) + detail::heapBytes(track.effects()) +
@@ -385,6 +388,12 @@ void Song::setEffects(ChainPlace place, std::vector<Effect> effects) {
 void Song::swapEffects(ChainPlace place, std::vector<Effect>& effects) {
     std::vector<Effect>& chain = chainAt(place);
     checkEffects(effects);
+    for (const Effect& effect : effects) {
+        if (onlyInRig(effect.kind)) {
+            throw std::invalid_argument(
+                std::format("a {} sits only in a rig, not in a chain", nameOf(effect.kind)));
+        }
+    }
     // Their changes in measures the song has (ADR-0342), as mix changes.
     for (const Effect& effect : effects) {
         for (const EffectChange& change : effect.changes) {

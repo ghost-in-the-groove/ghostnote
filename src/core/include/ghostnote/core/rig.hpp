@@ -4,6 +4,7 @@
 // playback turns them into processors.
 #pragma once
 
+#include <ghostnote/core/asset.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 
 #include <cstddef>
@@ -24,6 +25,17 @@ inline constexpr std::size_t kMaxRigPaths = 4;
 /// The furthest a block may be put from the board's origin, either way, in
 /// the board's cells.
 inline constexpr std::int32_t kMaxBoardCell = 1000;
+
+/// The most files a block plays: a cabinet's two impulse responses.
+inline constexpr std::size_t kMaxBlockFiles = 2;
+
+/// The files a block of `kind` plays (ADR-0410, section 2): their kind and
+/// how many at most; none (a count of 0) for a kind that plays no file.
+struct BlockFiles {
+    AssetKind kind = AssetKind::ImpulseResponse;
+    std::size_t most = 0;
+};
+[[nodiscard]] BlockFiles blockFiles(EffectKind kind) noexcept;
 
 /// A block's identifier: unique in its rig and never used again in it, from 1.
 using RigBlockId = std::uint32_t;
@@ -59,7 +71,8 @@ struct BoardCell {
 
 /// One block of a rig: its identifier, the effect it is (ADR-0410: a block is
 /// an effect placed in a rig), the cables into it and where it is on the
-/// board when the player moved it. With no cable written, a block takes the
+/// board when the player moved it, and the files it plays if its kind plays
+/// some (blockFiles()). With no cable written, a block takes the
 /// block before it in the rig (the first block, the rig's input); several
 /// cables into one input are summed. A block's parameters do not change
 /// during the song yet: its effect holds no changes (ADR-0410, task 18).
@@ -68,6 +81,11 @@ struct RigBlock {
     Effect effect{};
     std::vector<RigCable> from{};
     std::optional<BoardCell> at{};
+    /// The files it plays, in their order (a cabinet's first and second
+    /// impulse response), each shared with every copy of the song: as many as
+    /// it has, up to blockFiles()' most. A file that could not be read leaves
+    /// its block switched off and out of this list.
+    std::vector<AssetRef> files{};
 
     friend bool operator==(const RigBlock&, const RigBlock&) = default;
 };
@@ -106,7 +124,8 @@ struct Rig {
 /// Throws std::invalid_argument unless `rig` is one a track may hold: an
 /// identifier from 1, a name, at most kMaxRigBlocks blocks, each with an
 /// identifier from 1, below nextBlock and unique in the rig, an effect as
-/// checkEffects() takes it with no changes during the song, cables only from
+/// checkEffects() takes it with no changes during the song, files as
+/// blockFiles() allows for its kind and none empty, cables only from
 /// the rig's input or a block before it, at most once each, ports its kinds
 /// have, a place on the board within kMaxBoardCell; every block reaching the
 /// output and at most kMaxRigPaths paths side by side.

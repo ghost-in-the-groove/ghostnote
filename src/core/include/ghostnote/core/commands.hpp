@@ -786,6 +786,20 @@ struct RestFill {
 [[nodiscard]] std::unique_ptr<Command> bypassRigBlock(const Song& song, std::size_t track,
                                                       RigId rig, RigBlockId block, bool bypassed);
 
+/// Sets file `slot` (0 for the first) of block `block` to `file`, or with
+/// no file takes it away, the files after it moving up: "Set block file" or
+/// "Remove block file"; null when nothing would change. A slot one past the
+/// block's last file adds one. Throws std::invalid_argument for a slot
+/// further on, or a file its kind does not play (blockFiles()).
+[[nodiscard]] std::unique_ptr<Command> setRigBlockFile(const Song& song, std::size_t track,
+                                                       RigId rig, RigBlockId block,
+                                                       std::size_t slot,
+                                                       std::shared_ptr<const Asset> file);
+
+/// Adds `rig`, as a rig file holds it, after the track's others with a new
+/// identifier, its blocks and files as they are: "Load rig".
+[[nodiscard]] std::unique_ptr<Command> loadRig(const Song& song, std::size_t track, Rig rig);
+
 /// Adds `cable` into block `block`, besides what it takes already (summed):
 /// "Add cable"; null when it takes it already.
 [[nodiscard]] std::unique_ptr<Command> addRigCable(const Song& song, std::size_t track, RigId rig,

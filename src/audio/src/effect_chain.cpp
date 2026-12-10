@@ -396,6 +396,10 @@ std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, doubl
         return makeLimiter(effect, sampleRate);
     case core::EffectKind::Multiband:
         return makeMultiband(effect, sampleRate);
+    case core::EffectKind::Cabinet:
+        // Only in a rig, which gives it its files (ADR-0410); until it
+        // plays them, it passes the sound on as a utility at rest does.
+        break;
     }
     return std::make_unique<Utility>(core::Effect::of(core::EffectKind::Utility), sampleRate);
 }

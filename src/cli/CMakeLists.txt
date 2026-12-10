@@ -11,7 +11,7 @@
 add_library(ghostnote_cli_steps STATIC src/edit_steps.cpp src/names.cpp src/compact_notation.cpp
   src/song_changes.cpp src/app_commands.cpp src/reply_pages.cpp src/values.cpp)
 target_include_directories(ghostnote_cli_steps PUBLIC src)
-target_link_libraries(ghostnote_cli_steps PUBLIC ghostnote::core ghostnote::notation)
+target_link_libraries(ghostnote_cli_steps PUBLIC ghostnote::core ghostnote::notation PRIVATE ghostnote::io)
 ghostnote_target_warnings(ghostnote_cli_steps)
 
 # The --json output's writer (escaping, commas, numbers), tested on its own.

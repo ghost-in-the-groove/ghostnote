@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Benchmarks for ghostnote_io: the native format, MusicXML, MIDI and Guitar Pro.
+#include <ghostnote/core/asset.hpp>
+#include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/performance.hpp>
+#include <ghostnote/core/rig.hpp>
+#include <ghostnote/core/song.hpp>
 #include <ghostnote/io/guitar_pro.hpp>
 #include <ghostnote/io/midi.hpp>
 #include <ghostnote/io/musicxml.hpp>
@@ -12,6 +16,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
@@ -424,5 +429,55 @@ TEST_CASE("Guitar Pro import benchmarks", "[benchmark][io]") {
     };
     BENCHMARK("import the same from a .gpx container (literal bytes only)") {
         return ghostnote::io::importGuitarPro(gpx)->song.measureCount();
+    };
+}
+
+namespace {
+
+// Bytes that do not compress, as a recorded impulse response barely does.
+std::vector<std::uint8_t> noiseBytes(std::size_t size, std::uint32_t seed) {
+    std::vector<std::uint8_t> bytes(size);
+    for (std::uint8_t& byte : bytes) {
+        seed = seed * 1664525U + 1013904223U;
+        byte = static_cast<std::uint8_t>(seed >> 24U);
+    }
+    return bytes;
+}
+
+} // namespace
+
+TEST_CASE("asset benchmarks", "[benchmark][io]") {
+    namespace core = ghostnote::core;
+    const std::vector<std::uint8_t> largest = noiseBytes(core::kMaxAssetBytes, 1);
+    BENCHMARK("SHA-256 of an 8 MiB asset") {
+        return core::sha256(largest)[0];
+    };
+
+    // The large song with a cabinet on its first track playing two responses
+    // of 500 ms, 48 kHz, stereo, 32-bit float (192 KiB each, ADR-0414).
+    core::Song song = ghostnote::bench::largeSong();
+    const std::size_t before = ghostnote::io::encodeNative(song).size();
+    core::Rig rig{.id = 1, .name = "Cabinet"};
+    rig.blocks.push_back(
+        core::RigBlock{.id = 1, .effect = core::Effect::of(core::EffectKind::Cabinet)});
+    for (std::uint32_t i = 0; i < 2; ++i) {
+        rig.blocks[0].files.emplace_back(
+            core::Asset::make(noiseBytes(std::size_t{192} << 10U, i + 2),
+                              {.kind = core::AssetKind::ImpulseResponse,
+                               .extension = "wav",
+                               .name = std::format("Response {}", i + 1)}));
+    }
+    rig.nextBlock = 2;
+    song.setRigs(0, {rig});
+    const std::vector<std::uint8_t> file = ghostnote::io::encodeNative(song);
+    std::printf("large song: .ghost file %zu bytes, %zu with two 192 KiB responses (%zd added)\n",
+                before, file.size(),
+                static_cast<std::ptrdiff_t>(file.size()) - static_cast<std::ptrdiff_t>(before));
+
+    BENCHMARK("encode the large song with two 192 KiB responses") {
+        return ghostnote::io::encodeNative(song).size();
+    };
+    BENCHMARK("read the large song with two 192 KiB responses") {
+        return ghostnote::io::readNative(file)->song.measureCount();
     };
 }

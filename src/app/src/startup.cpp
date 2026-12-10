@@ -329,14 +329,18 @@ QRectF laidOut(QQuickItem* item) {
 }
 
 // Whether a person reads `item` before `other`, in a bar or in a panel: it
-// lies wholly to its left in a bar, wholly above it in a panel. Beside each
+// lies wholly to its left in a bar (and not on a row below it, as the command
+// bar's two rows are read one after the other), wholly above it in a panel. Beside each
 // other in a panel they may come either way: its rows grow with the font,
 // which the smoke test's has taller than a person's.
 bool readsBefore(QQuickItem* item, QQuickItem* other, bool bar) {
     const QRectF one = laidOut(item);
     const QRectF two = laidOut(other);
     constexpr double kSlack = 0.5;
-    return bar ? one.right() <= two.left() + kSlack : one.bottom() <= two.top() + kSlack;
+    if (bar) {
+        return one.right() <= two.left() + kSlack && one.top() < two.bottom() - kSlack;
+    }
+    return one.bottom() <= two.top() + kSlack;
 }
 
 } // namespace
@@ -5037,8 +5041,9 @@ void Startup::queueCursorAfterEdit() {
     });
 }
 
-// The groups of the command bar (the menus, the file tools, the transport and
-// the panels) and those of the tool row (the entry tools, the track picker and
+// The groups of the command bar (the menus, the file tools, the transport, its
+// readings, the practice controls and the palette's button) and those of the
+// tool row (the entry tools, the track picker and
 // the view switch) must each lie inside the window, beside the others of their
 // bar, however narrow the window is.
 QString Startup::overlappingBars() const {
@@ -5083,7 +5088,8 @@ QString Startup::overlappingBars() const {
     };
     if (const QString problem =
             crowded({QStringLiteral("menus"), QStringLiteral("fileTools"),
-                     QStringLiteral("transport"), QStringLiteral("panelTools")});
+                     QStringLiteral("transport"), QStringLiteral("readings"),
+                     QStringLiteral("practiceTools"), QStringLiteral("panelTools")});
         !problem.isEmpty()) {
         return problem;
     }

@@ -497,6 +497,10 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         effect.values[SatP::kClean] = static_cast<double>(static_cast<int>(style) % 3);
         effect.values[SatP::kTone] = 40.0;
         effect.values[SatP::kOversampling] = factor;
+        // Its cuts and its drive following the level (ADR-0425).
+        effect.values[SatP::kLowCut] = 80.0 * style;
+        effect.values[SatP::kHighCut] = 18000.0 - (2000.0 * style);
+        effect.values[SatP::kDynamics] = 30.0 * (style - 3.0);
         return effect;
     };
     // A transient shaper, its sides linked or not, its values moved while

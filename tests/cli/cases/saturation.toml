@@ -8,7 +8,7 @@ name = 'saturation_kinds'
 run = 'effects'
 stdout = ['\nsaturation\n  drive        0 to 48 dB, 12\n  style        tube, tape, warm, clip, fuzz, fold, crush; tube\n',
           '\n  clean        none, lows, highs; none\n',
-          '\n  match        on or off, on\n  oversampling 2x, 4x; 2x\n']
+          '\n  match        on or off, on\n  oversampling 2x, 4x; 2x\n  low-cut      0 to 1000 Hz, 0\n  high-cut     1000 to 20000 Hz, 20000\n  dynamics     -100 to 100 %, 0\n']
 
 [[case]]
 name = 'saturation_kinds_json'
@@ -17,6 +17,9 @@ json_has = [
   '{"name":"drive","unit":"dB","min":0,"max":48,"default":12}',
   '{"name":"style","unit":"choice","default":"tube","choices":["tube","tape","warm","clip","fuzz","fold","crush"]}',
   '{"name":"oversampling","unit":"choice","default":"2x","choices":["2x","4x"]}',
+  '{"name":"low-cut","unit":"Hz","min":0,"max":1000,"default":0}',
+  '{"name":"high-cut","unit":"Hz","min":1000,"max":20000,"default":20000}',
+  '{"name":"dynamics","unit":"%","min":-100,"max":100,"default":0}',
 ]
 
 # A saturation on a track and one on the master; each edit one undo step.
@@ -116,3 +119,27 @@ stdout = '\n  0 saturation drive 30 dB, style fold\n    measure 0 at 1/2: style 
 name = 'saturation_styles_heard'
 run = '--json render-audio {out}/cli-saturation-styles.ghost --tail 0 --no-master'
 stdout = '"rms":0\.0[0-9]+,'
+
+# The cuts and the dynamics (ADR-0425): the lows cut before the drive and the
+# highs after it, the drive following the level, the high cut moved during
+# the song; rendered.
+[[case]]
+name = 'saturation_cuts'
+run = '--json edit --out {out}/cli-saturation-cuts.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 saturation" "effect-set 0 0 drive 24" "effect-set 0 0 low-cut 120" "effect-set 0 0 high-cut 6000" "effect-set 0 0 dynamics 50" "effect-change 0 0 high-cut 0 3000 gradual"'
+makes = 'cli-saturation-cuts.ghost'
+
+[[case]]
+name = 'saturation_cuts_listed'
+run = 'effects {out}/cli-saturation-cuts.ghost'
+stdout = '\n  0 saturation drive 24 dB, low-cut 120 Hz, high-cut 6000 Hz, dynamics 50 %\n    measure 0: high-cut 3000 Hz, gradual\n'
+
+[[case]]
+name = 'saturation_cuts_heard'
+run = '--json render-audio {out}/cli-saturation-cuts.ghost --tail 0 --no-master'
+stdout = '"rms":0\.0[0-9]+,'
+
+[[case]]
+name = 'saturation_step_bad_high_cut'
+run = 'edit --in {out}/cli-saturation-cuts.ghost "effect-set 0 0 high-cut 500"'
+exit = 1
+stderr = "saturation's high-cut must be from 1000 to 20000"

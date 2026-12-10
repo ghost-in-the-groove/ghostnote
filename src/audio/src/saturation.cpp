@@ -83,6 +83,9 @@ double crushBits(double driveDb) noexcept {
 // would shout.
 constexpr double kMostCrushLift = 4.0;
 
+// The most a fuzz's level match raises it, as the pedal's (ADR-0411).
+constexpr double kFuzzMostMakeup = 16.0;
+
 } // namespace
 
 SaturationSettings saturationSettings(std::span<const double> values, bool exporting) noexcept {
@@ -105,21 +108,22 @@ SaturationSettings saturationSettings(std::span<const double> values, bool expor
         settings.highLoss = voicing.highLoss;
         settings.bumpGain = voicing.bumpGain;
         settings.bumpFrequency = kBumpFrequency;
-        settings.makeup =
-            match ? matchedMakeup(settings.curve, settings.drive, settings.bias) : 1.0;
     }
-    if (named == core::SaturationStyle::Crush) {
+    const bool crush = named == core::SaturationStyle::Crush;
+    double dbPerDriveDb = 1.0; // how the gain into the curve follows the drive in dB
+    if (crush) {
         // The drive sets how many steps full scale holds, 2^(bits - 1) each
-        // way; the makeup brings a step back to its size, then matches.
+        // way; the makeup brings a step back to its size, then matches, at
+        // most kMostCrushLift times that.
         settings.drive = std::exp2(crushBits(values[P::kDrive]) - 1.0);
-        const double plain = 1.0 / settings.drive;
-        settings.makeup =
-            match ? std::min(matchedMakeup(settings.curve, settings.drive, settings.bias),
-                             kMostCrushLift * plain)
-                  : plain;
-    } else if (!match) {
-        settings.makeup = 1.0;
+        dbPerDriveDb = -(kMostBits - kFewestBits) / kMostDriveDb * 20.0 * std::log10(2.0);
     }
+    settings.matched = match;
+    settings.perDrive = crush;
+    settings.mostLift = crush ? kMostCrushLift : 0.0;
+    settings.mostMakeup = named == core::SaturationStyle::Fuzz ? kFuzzMostMakeup : 0.0;
+    settings.makeup = 1.0;
+    settings.makeup = makeupAt(settings, settings.drive);
     settings.lowShelf = voicing.lowShelf;
     settings.highShelf = voicing.highShelf;
     const auto clean = static_cast<core::SaturationClean>(static_cast<int>(values[P::kClean]));
@@ -131,6 +135,10 @@ SaturationSettings saturationSettings(std::span<const double> values, bool expor
     settings.tone = values[P::kTone] / 100.0;
     settings.mix = values[P::kMix] / 100.0;
     settings.output = gainOf(values[P::kOutput]);
+    // The cuts and the dynamics (ADR-0425), on the shaped sound only.
+    settings.wetLowCut = values[P::kLowCut];
+    settings.wetHighCut = values[P::kHighCut] < P::kNoHighCut ? values[P::kHighCut] : 0.0;
+    settings.dynamics = values[P::kDynamics] / 100.0 * dbPerDriveDb;
     const bool four = static_cast<core::Oversampling>(static_cast<int>(values[P::kOversampling])) ==
                       core::Oversampling::FourTimes;
     // An export takes the time to raise the rate four times.

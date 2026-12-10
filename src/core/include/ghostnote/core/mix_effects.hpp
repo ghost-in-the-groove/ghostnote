@@ -296,6 +296,14 @@ struct SaturationParameter {
     static constexpr std::size_t kOutput = 5;       ///< dB, -24 to +24
     static constexpr std::size_t kMatch = 6;        ///< the level matched (an estimate)
     static constexpr std::size_t kOversampling = 7; ///< an Oversampling; 4x when exporting
+    // ADR-0425: cuts around the curve and a drive that follows the level.
+    static constexpr std::size_t kLowCut = 8;    ///< Hz, 0 (none) to 1000: into the curve
+    static constexpr std::size_t kHighCut = 9;   ///< Hz, 1000 to 20000 (none): out of it
+    static constexpr std::size_t kDynamics = 10; ///< %, -100 to 100: dB of drive per dB of level
+    /// How many parameters it has.
+    static constexpr std::size_t kCount = kDynamics + 1;
+    /// A high cut here cuts nothing.
+    static constexpr double kNoHighCut = 20000.0;
 };
 
 /// The drive pedals' parameters (ADR-0411), by their place in their lists: an

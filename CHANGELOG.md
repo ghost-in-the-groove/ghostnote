@@ -115,7 +115,9 @@ writes songs.
 - A saturation, so far from `ghostnote-cli` and in saved songs: tube, tape,
   warm and clip; fuzz, the fuzz pedal's voice; fold, which folds the wave back
   on itself past full scale; and crush, which keeps fewer bits the more it is
-  driven, from 16 down to 2; a drive up to 48 dB, the lows or the highs kept clean, tone,
+  driven, from 16 down to 2; a drive up to 48 dB, which can follow the level
+  (louder passages driven harder, or quieter ones); low and high cuts on what
+  it bends, the dry left alone; the lows or the highs kept clean, tone,
   mix and output, the level matched by default. It runs at twice the rate
   (four times when asked, and in exports) with filters that keep the folded
   harmonics far down, and a mix of 0 leaves the sound untouched. Overdriven

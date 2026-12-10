@@ -1004,7 +1004,7 @@
     </message>
 </context>
 <context>
-    <name>Knob</name>
+    <name>KnobField</name>
     <message>
         <source>%1, type a value</source>
         <translation>%1, escribe un valor</translation>
@@ -1281,6 +1281,14 @@
     <message>
         <source>Show</source>
         <translation>Mostrar</translation>
+    </message>
+    <message>
+        <source>Panel as wide as the score</source>
+        <translation>Panel del ancho de la partitura</translation>
+    </message>
+    <message>
+        <source>Panel across the whole window</source>
+        <translation>Panel a todo el ancho de la ventana</translation>
     </message>
     <message>
         <source>Close</source>
@@ -2265,10 +2273,6 @@
         <translation>Efectos de nota</translation>
     </message>
     <message>
-        <source>Song and tracks</source>
-        <translation>Canción y pistas</translation>
-    </message>
-    <message>
         <source>Tuner</source>
         <translation>Afinador</translation>
     </message>
@@ -2285,8 +2289,16 @@
         <translation>Piano roll</translation>
     </message>
     <message>
+        <source>Song and track</source>
+        <translation>Canción y pista</translation>
+    </message>
+    <message>
         <source>Effects</source>
         <translation>Efectos</translation>
+    </message>
+    <message>
+        <source>Lower panel across the whole window</source>
+        <translation>Panel inferior a todo el ancho de la ventana</translation>
     </message>
     <message>
         <source>The whole song</source>
@@ -3379,16 +3391,16 @@
         <translation>Panorama</translation>
     </message>
     <message>
-        <source>Song and tracks</source>
-        <translation>Canción y pistas</translation>
-    </message>
-    <message>
         <source>Close</source>
         <translation>Cerrar</translation>
     </message>
     <message>
         <source>Song</source>
         <translation>Canción</translation>
+    </message>
+    <message>
+        <source>Track</source>
+        <translation>Pista</translation>
     </message>
     <message>
         <source>Title</source>
@@ -3462,6 +3474,30 @@
         </translation>
     </message>
     <message>
+        <source>Sound</source>
+        <translation>Sonido</translation>
+    </message>
+    <message>
+        <source>Tuning</source>
+        <translation>Afinación</translation>
+    </message>
+    <message>
+        <source>Mix</source>
+        <translation>Mezcla</translation>
+    </message>
+    <message>
+        <source>Effects</source>
+        <translation>Efectos</translation>
+    </message>
+    <message>
+        <source>Open its effects</source>
+        <translation>Abrir sus efectos</translation>
+    </message>
+    <message>
+        <source>Open the effects of this track</source>
+        <translation>Abrir los efectos de esta pista</translation>
+    </message>
+    <message>
         <source>Tracks</source>
         <translation>Pistas</translation>
     </message>
@@ -3497,6 +3533,10 @@
         <source>M</source>
         <comment>mute</comment>
         <translation>M</translation>
+    </message>
+    <message>
+        <source>Song and track</source>
+        <translation>Canción y pista</translation>
     </message>
     <message>
         <source>Mute</source>
@@ -3623,6 +3663,14 @@
     <message>
         <source>Zoom in</source>
         <translation>Acercar</translation>
+    </message>
+    <message>
+        <source>Hide the lower panel</source>
+        <translation>Ocultar el panel inferior</translation>
+    </message>
+    <message>
+        <source>Show the lower panel</source>
+        <translation>Mostrar el panel inferior</translation>
     </message>
     <message>
         <source>Zoom: %1</source>
@@ -6787,10 +6835,6 @@
         <translation>Abrir al inicio el panel inferior, el piano roll.</translation>
     </message>
     <message>
-        <source>Open the song and tracks panel at start.</source>
-        <translation>Abrir el panel de canción y pistas al iniciar.</translation>
-    </message>
-    <message>
         <source>Open the caret&apos;s measure at start.</source>
         <translation>Abrir el compás del cursor al iniciar.</translation>
     </message>
@@ -6825,6 +6869,10 @@
     <message>
         <source>Open the note effects panel at the caret at start.</source>
         <translation>Abrir el panel de efectos de nota en el cursor al iniciar.</translation>
+    </message>
+    <message>
+        <source>Open the song and track panel at start.</source>
+        <translation>Abrir el panel de canción y pista al iniciar.</translation>
     </message>
     <message>
         <source>Open the command palette at start.</source>

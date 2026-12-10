@@ -60,6 +60,7 @@ private:
     void queueEffectsPalette();
     void queueMadeOnFirstUse();
     void queueLowerPanel();
+    void queueLowerPanelEdges();
     [[nodiscard]] QVariant lowerPanel(const char* name) const;
     void setLowerPanel(const char* name, const QVariant& value);
     [[nodiscard]] QString renderSignalHops();
@@ -76,6 +77,7 @@ private:
     void typeText(const QString& text);
     void queueLayoutIssues();
     void queueLayoutSettings();
+    void queueDialogMargins();
     void queueLayoutMenu();
     void queueChosenKeys();
     void queueTabOrder();
@@ -148,7 +150,7 @@ private:
     int gripMeasure_ = 0;               ///< the measure whose grips are dragged
     LaneWork gripWork_{};               ///< the layout lane before a grip's drag
     std::shared_ptr<const core::Song> gripSong_; ///< the song before a drag that Escape ends
-    QPointer<QObject> trackRow_;           ///< a row of the song panel, which a mix change keeps
+    QPointer<QObject> trackRow_;           ///< the song panel's Track tab, which a mix change keeps
     QString trackName_;                    ///< the first track's name before it was renamed
     int trackProgram_ = -1;                ///< the first track's program before it was changed
     QVariantMap tuningBefore_;             ///< the first track's tuning before it changed

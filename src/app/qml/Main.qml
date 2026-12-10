@@ -168,7 +168,7 @@ ApplicationWindow {
     }
 
     /// What `loader` makes, made now if it has not been yet (START-1).
-    function made(loader: Loader) {
+    function made(loader: Loader): QtObject {
         loader.active = true;
         return loader.status === Loader.Ready ? loader.item : null;
     }
@@ -575,11 +575,16 @@ ApplicationWindow {
         property alias open: windowState.lowerPanel
         property alias height: windowState.lowerPanelHeight
         property alias tab: windowState.lowerTab
+        /// It spans the window, under the palette and the right dock.
+        property alias fullWidth: windowState.lowerPanelFullWidth
         /// It is open, there is a song, and the score keeps Theme.scoreRoom
         /// over it: in a short window it gives way to the score.
         readonly property bool shown: open && window.hasScore
                                       && content.height - Theme.scoreRoom >= Theme.panelRow
                                       + Theme.ruler + 56
+        /// It is shown and spans the window: the palette, the right dock and
+        /// the rails end at its top.
+        readonly property bool full: shown && fullWidth
 
         function toggle() {
             const opening = !open;
@@ -1958,7 +1963,7 @@ ApplicationWindow {
                     }
                     AppMenuItem {
                         command: "view.songAndTracks"
-                        text: qsTr("Song and tracks")
+                        text: qsTr("Song and track")
                         enabled: window.hasScore
                         chosen: window.hasScore && window.showSongPane
                         onTriggered: window.showSongPane = !window.showSongPane
@@ -2006,6 +2011,14 @@ ApplicationWindow {
                         enabled: window.hasScore
                         chosen: lowerPanelState.shown && lowerPanelState.tab === "effects"
                         onTriggered: lowerPanelState.toggleTab("effects")
+                    }
+                    AppMenuItem {
+                        objectName: "lowerPanelFullWidthMenuItem"
+                        command: "view.lowerPanelFullWidth"
+                        text: qsTr("Lower panel across the whole window")
+                        enabled: window.hasScore
+                        chosen: lowerPanelState.fullWidth
+                        onTriggered: lowerPanelState.fullWidth = !lowerPanelState.fullWidth
                     }
                     // The lower panel's view and lanes (ADR-0265).
                     AppMenu {
@@ -2820,7 +2833,7 @@ ApplicationWindow {
             side: "left"
             z: 2
             anchors.top: parent.top
-            anchors.bottom: parent.bottom
+            anchors.bottom: lowerPanelState.full ? lowerPanelLoader.top : parent.bottom
             anchors.left: parent.left
             visible: window.hasScore
 
@@ -2850,7 +2863,7 @@ ApplicationWindow {
             readonly property bool shown: opened && window.hasScore
 
             anchors.top: parent.top
-            anchors.bottom: parent.bottom
+            anchors.bottom: lowerPanelState.full ? lowerPanelLoader.top : parent.bottom
             anchors.left: leftPanelRail.right
             width: shown ? fullWidth : 0
             visible: width > 0
@@ -2911,8 +2924,8 @@ ApplicationWindow {
 
             objectName: "lowerPanelLoader"
             anchors.bottom: parent.bottom
-            anchors.left: palette.right
-            anchors.right: rightDock.left
+            anchors.left: lowerPanelState.full ? parent.left : palette.right
+            anchors.right: lowerPanelState.full ? parent.right : rightDock.left
             height: lowerPanelState.shown ? Math.min(lowerPanelState.height,
                                                      content.height - Theme.scoreRoom) : 0
             visible: lowerPanelState.shown
@@ -2937,6 +2950,8 @@ ApplicationWindow {
                 }
                 onSeekRequested: seconds => audio.seek(seconds)
                 onCloseRequested: lowerPanelState.open = false
+                fullWidth: lowerPanelState.fullWidth
+                onFullWidthToggled: lowerPanelState.fullWidth = !lowerPanelState.fullWidth
                 onHeightChosen: height => lowerPanelState.height = Math.max(smallest, Math.min(
                     height, content.height - Theme.scoreRoom))
             }
@@ -2994,7 +3009,7 @@ ApplicationWindow {
 
             z: 1
             anchors.top: parent.top
-            anchors.bottom: parent.bottom
+            anchors.bottom: lowerPanelState.full ? lowerPanelLoader.top : parent.bottom
             anchors.right: rightPanelRail.left
             width: Math.round(slid * (held === "tuner" ? tunerWidth : fullWidth))
             visible: width > 0
@@ -3023,6 +3038,7 @@ ApplicationWindow {
                     width: fullWidth
                     document: score
                     onCloseRequested: window.showSongPane = false
+                    onEffectsRequested: effectChain.show()
                     onMixLaneRequested: (track, parameter, measure) => {
                         score.setCaretTrack(track);
                         lowerLanes.show(parameter, true);
@@ -3062,7 +3078,7 @@ ApplicationWindow {
             side: "right"
             z: 2
             anchors.top: parent.top
-            anchors.bottom: parent.bottom
+            anchors.bottom: lowerPanelState.full ? lowerPanelLoader.top : parent.bottom
             anchors.right: parent.right
 
             IconButton {
@@ -3072,7 +3088,7 @@ ApplicationWindow {
                 implicitHeight: Theme.toolSmall
                 padding: 4
                 iconPath: Icons.panelRight
-                tip: qsTr("Song and tracks")
+                tip: qsTr("Song and track")
                 keys: KeyMap.labels["view.songAndTracks"] ?? ""
                 checked: window.showSongPane
                 onClicked: window.showSongPane = !window.showSongPane
@@ -3316,6 +3332,8 @@ ApplicationWindow {
         }
         onLayoutIssuesRequested: window.showLayoutIssues()
         onMeasureIssuesRequested: window.showMeasureIssues()
+        lowerPanelOpen: lowerPanelState.open
+        onLowerPanelToggled: lowerPanelState.toggle()
     }
 
     // The keys of every command (ADR-0202): a Shortcut for each menu item

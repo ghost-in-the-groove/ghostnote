@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "effect_chain_editor.hpp"
 
+#include <ghostnote/core/effect_defaults.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/parameter_text.hpp>
 #include <ghostnote/core/song.hpp>
 
+#include "effect_view.hpp"
 #include "mix_lane.hpp"
+#include <QStringList>
 #include <QVariantMap>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <exception>
+#include <limits>
+#include <span>
+#include <vector>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -73,6 +81,9 @@ void EffectChainEditor::setChain(const QString& chain) {
     }
     chain_ = known;
     emit chainChanged();
+    if (openId_ != 0) {
+        emit viewChanged();
+    }
     sync();
 }
 
@@ -155,6 +166,10 @@ void EffectChainEditor::sync() {
     }
     const bool placeMoved = place != place_;
     const bool countMoved = rows.size() != rows_.size();
+    // The open effect taken out of the chain shown closes its view.
+    const bool openGone = !placeMoved && openId_ != 0 &&
+                          std::ranges::find(rows_, openId_, &Row::id) != rows_.end() &&
+                          std::ranges::find(rows, openId_, &Row::id) == rows.end();
     const std::optional<Row> currentWas = currentRow();
     const int currentAt = current_;
     if (placeMoved) {
@@ -204,6 +219,11 @@ void EffectChainEditor::sync() {
     if (countMoved) {
         emit countChanged();
     }
+    if (openGone) {
+        openId_ = 0;
+        emit viewChanged();
+    }
+    syncOpen(placeMoved);
     if (placeMoved) {
         return;
     }
@@ -356,6 +376,251 @@ void EffectChainEditor::setValue(int index, const QString& parameter, double val
         return core::setEffectParameter(song, place, static_cast<std::size_t>(index), *found,
                                         value);
     });
+}
+
+// ---- The full view (ADR-0413) ----------------------------------------------
+
+void EffectChainEditor::setOpenId(int id) {
+    const core::EffectId wanted = id > 0 ? static_cast<core::EffectId>(id) : 0;
+    if (openId_ == wanted) {
+        return;
+    }
+    openId_ = wanted;
+    emit viewChanged();
+    syncOpen(true);
+}
+
+int EffectChainEditor::open() const noexcept {
+    if (openId_ == 0) {
+        return -1;
+    }
+    const auto found = std::ranges::find(rows_, openId_, &Row::id);
+    return found == rows_.end() ? -1 : static_cast<int>(found - rows_.begin());
+}
+
+const core::Effect* EffectChainEditor::openEffect() const {
+    const std::vector<core::Effect>* chain = effects();
+    const int at = open();
+    return chain != nullptr && at >= 0 && static_cast<std::size_t>(at) < chain->size()
+               ? &(*chain)[static_cast<std::size_t>(at)]
+               : nullptr;
+}
+
+const core::EffectParameter* EffectChainEditor::openParameter(int parameter) const {
+    if (!openKind_ || parameter < 0) {
+        return nullptr;
+    }
+    const std::span<const core::EffectParameter> parameters = core::effectParameters(*openKind_);
+    return static_cast<std::size_t>(parameter) < parameters.size()
+               ? &parameters[static_cast<std::size_t>(parameter)]
+               : nullptr;
+}
+
+QString EffectChainEditor::openKind() const {
+    return openKind_ ? QString::fromUtf8(core::nameOf(*openKind_)) : QString();
+}
+
+QString EffectChainEditor::openName() const {
+    return openKind_ ? formatEffectName(*openKind_) : QString();
+}
+
+bool EffectChainEditor::openBypassed() const {
+    return openBypassed_;
+}
+
+bool EffectChainEditor::openAtDefaults() const {
+    const core::Effect* effect = openEffect();
+    return effect == nullptr || core::effectAtDefaults(*effect);
+}
+
+void EffectChainEditor::syncOpen(bool chainShown) {
+    const core::Effect* effect = openEffect();
+    const std::optional<core::EffectKind> kind =
+        effect != nullptr ? std::optional<core::EffectKind>(effect->kind) : std::nullopt;
+    bool reopened = chainShown;
+    if (kind != openKind_) {
+        openKind_ = kind;
+        openSections_.clear();
+        if (kind) {
+            const std::span<const core::EffectParameter> parameters = core::effectParameters(*kind);
+            for (const EffectSection& section : effectSections(*kind)) {
+                QVariantList shown;
+                shown.reserve(static_cast<qsizetype>(section.parameters.size()));
+                for (const std::size_t p : section.parameters) {
+                    const core::EffectParameter& parameter = parameters[p];
+                    QStringList choices;
+                    for (std::size_t c = 0; c < parameter.choices.size(); ++c) {
+                        choices.push_back(formatEffectValue(parameter, static_cast<double>(c)));
+                    }
+                    const bool discrete = parameter.unit == core::ParameterUnit::Switch ||
+                                          parameter.unit == core::ParameterUnit::Choice;
+                    shown.push_back(QVariantMap{
+                        {QStringLiteral("place"), static_cast<int>(p)},
+                        {QStringLiteral("name"), formatEffectParamName(*kind, p)},
+                        {QStringLiteral("unit"), QString::fromUtf8(core::nameOf(parameter.unit))},
+                        {QStringLiteral("min"), parameter.min},
+                        {QStringLiteral("max"), parameter.max},
+                        {QStringLiteral("initial"), parameter.initial},
+                        {QStringLiteral("choices"), choices},
+                        {QStringLiteral("steps"),
+                         discrete ? static_cast<int>(parameter.max - parameter.min) + 1 : 0},
+                    });
+                }
+                openSections_.push_back(QVariantMap{
+                    {QStringLiteral("title"), section.title},
+                    {QStringLiteral("expert"), section.expert},
+                    {QStringLiteral("group"), section.group},
+                    {QStringLiteral("parameters"), shown},
+                });
+            }
+        }
+        reopened = true;
+    }
+    QVariantList values;
+    if (effect != nullptr) {
+        values.reserve(static_cast<qsizetype>(effect->values.size()));
+        for (const double value : effect->values) {
+            values.push_back(value);
+        }
+    }
+    const bool bypassed = effect != nullptr && effect->bypassed;
+    if (reopened) {
+        emit openChanged();
+    }
+    if (reopened || values != openValues_ || bypassed != openBypassed_) {
+        openValues_ = std::move(values);
+        openBypassed_ = bypassed;
+        emit openValuesChanged();
+    }
+}
+
+QString EffectChainEditor::view() const {
+    return openId_ == 0 ? QString() : QStringLiteral("%1:%2").arg(chain_).arg(openId_);
+}
+
+void EffectChainEditor::setView(const QString& view) {
+    const qsizetype colon = view.lastIndexOf(QLatin1Char(':'));
+    bool number = false;
+    const uint id = colon > 0 ? view.mid(colon + 1).toUInt(&number) : 0U;
+    if (!number || id == 0 || id > core::kMaxEffectId) {
+        setOpenId(0);
+        return;
+    }
+    setChain(view.left(colon));
+    setOpenId(static_cast<int>(id));
+}
+
+QString EffectChainEditor::formatValue(int parameter, double value) const {
+    const core::EffectParameter* spec = openParameter(parameter);
+    return spec != nullptr ? formatEffectValue(*spec, value) : QString();
+}
+
+double EffectChainEditor::parseValue(int parameter, const QString& text) const {
+    const core::EffectParameter* spec = openParameter(parameter);
+    if (spec == nullptr) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+    core::ValueReading reading;
+    if (const core::Song* song = document_ ? document_->editedSong() : nullptr;
+        song != nullptr && song->measureCount() > 0) {
+        const auto measure = std::min(static_cast<std::size_t>(std::max(0, document_->caretMeasure())),
+                                      song->measureCount() - 1);
+        reading.secondsPerWhole = song->tempoAt(measure).secondsFor(core::Fraction(1));
+    }
+    const std::optional<double> read = parseEffectValue(*spec, text, reading);
+    return read ? *read : std::numeric_limits<double>::quiet_NaN();
+}
+
+double EffectChainEditor::share(int parameter, double value) const {
+    const core::EffectParameter* spec = openParameter(parameter);
+    return spec != nullptr ? effectShare(*spec, value) : 0.0;
+}
+
+double EffectChainEditor::valueAt(int parameter, double share) const {
+    const core::EffectParameter* spec = openParameter(parameter);
+    return spec != nullptr ? effectValueAt(*spec, share) : 0.0;
+}
+
+bool EffectChainEditor::preview(int parameter, double value) {
+    const core::EffectParameter* spec = openParameter(parameter);
+    if (spec == nullptr || !place_ || !document_ || openEffect() == nullptr) {
+        return false;
+    }
+    document_->previewEffect({.place = *place_,
+                              .id = openId_,
+                              .parameter = static_cast<std::size_t>(parameter),
+                              .value = effectLaneClampValue(*spec, value)});
+    return true;
+}
+
+void EffectChainEditor::endPreview(int parameter) {
+    const core::Effect* effect = openEffect();
+    if (effect != nullptr && parameter >= 0 &&
+        static_cast<std::size_t>(parameter) < effect->values.size()) {
+        preview(parameter, effect->values[static_cast<std::size_t>(parameter)]);
+    }
+}
+
+void EffectChainEditor::commit(int parameter, double value) {
+    const core::EffectParameter* spec = openParameter(parameter);
+    const int at = open();
+    if (spec == nullptr || at < 0 || std::isnan(value)) {
+        return;
+    }
+    const double kept = effectLaneClampValue(*spec, value);
+    if (!edit([&](const core::Song& song, core::ChainPlace place) {
+            return core::setEffectParameter(song, place, static_cast<std::size_t>(at),
+                                            static_cast<std::size_t>(parameter), kept);
+        })) {
+        // Nothing changed (the drag came back where it started) or it was
+        // refused: playback hears the song's value again.
+        endPreview(parameter);
+    }
+}
+
+void EffectChainEditor::setOpenBypassed(bool bypassed) {
+    if (const int at = open(); at >= 0) {
+        setBypassed(at, bypassed);
+    }
+}
+
+std::vector<std::size_t> EffectChainEditor::sectionPlaces(int section) const {
+    std::vector<std::size_t> places;
+    if (section < 0 || section >= openSections_.size()) {
+        return places;
+    }
+    const QVariantList parameters =
+        openSections_[section].toMap().value(QStringLiteral("parameters")).toList();
+    places.reserve(static_cast<std::size_t>(parameters.size()));
+    for (const QVariant& parameter : parameters) {
+        places.push_back(
+            static_cast<std::size_t>(parameter.toMap().value(QStringLiteral("place")).toInt()));
+    }
+    return places;
+}
+
+void EffectChainEditor::resetOpen() {
+    if (const int at = open(); at >= 0) {
+        edit([&](const core::Song& song, core::ChainPlace place) {
+            return core::resetEffect(song, place, static_cast<std::size_t>(at));
+        });
+    }
+}
+
+bool EffectChainEditor::sectionAtDefaults(int section) const {
+    const core::Effect* effect = openEffect();
+    const std::vector<std::size_t> places = sectionPlaces(section);
+    return effect == nullptr || places.empty() || core::effectAtDefaults(*effect, places);
+}
+
+void EffectChainEditor::resetSection(int section) {
+    const int at = open();
+    const std::vector<std::size_t> places = sectionPlaces(section);
+    if (at >= 0 && !places.empty()) {
+        edit([&](const core::Song& song, core::ChainPlace place) {
+            return core::resetEffect(song, place, static_cast<std::size_t>(at), places);
+        });
+    }
 }
 
 int EffectChainEditor::rowCount(const QModelIndex& parent) const {

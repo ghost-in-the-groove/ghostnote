@@ -9,13 +9,16 @@ qt_standard_project_setup(REQUIRES 6.12
 add_library(ghostnote_app_view STATIC
   src/command_line.cpp
   src/command_search.cpp
+  src/decibel_scale.cpp
   src/dynamics_lane.cpp
+  src/effect_view.cpp
   src/general_midi.cpp
   src/included_sound.cpp
   src/instrument_view.cpp
   src/instrument_view.hpp
   src/key_map.cpp
   src/keyboard_guide.cpp
+  src/knob_geometry.cpp
   src/layout_memories.cpp
   src/lower_panel.cpp
   src/mix_changes.cpp
@@ -136,6 +139,9 @@ qt_add_qml_module(ghostnote_app_qml
     qml/LowerPanel.qml
     qml/TracksPane.qml
     qml/EffectChain.qml
+    qml/EffectHeader.qml
+    qml/EffectView.qml
+    qml/Knob.qml
     qml/AddTrackMenu.qml
     qml/KeysDialog.qml
     qml/AudioExportDialog.qml
@@ -158,8 +164,12 @@ qt_add_qml_module(ghostnote_app_qml
     src/quit_as_crash.cpp
     src/caret_editor.hpp
     src/caret_editor.cpp
+    src/decibel_scale_item.hpp
+    src/decibel_scale_item.cpp
     src/effect_chain_editor.hpp
     src/effect_chain_editor.cpp
+    src/knob_arc_item.hpp
+    src/knob_arc_item.cpp
     src/score_keys.hpp
     src/score_keys.cpp
     src/graphics_backend.hpp

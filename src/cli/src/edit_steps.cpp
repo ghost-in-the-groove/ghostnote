@@ -7,6 +7,7 @@
 #include <ghostnote/core/clipboard.hpp>
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/document.hpp>
+#include <ghostnote/core/effect_defaults.hpp>
 #include <ghostnote/core/edit_session.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/fretting.hpp>
@@ -15,6 +16,7 @@
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/parameter_text.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/refusal.hpp>
 #include <ghostnote/core/retune.hpp>
@@ -634,14 +636,31 @@ std::size_t parameterOf(const Step& step, std::size_t i, EffectKind kind) {
     return *parameter;
 }
 
+// How a value is read in measure `measure` of `song`: a note value at its
+// tempo there.
+ValueReading readingAt(const Song& song, std::size_t measure) {
+    ValueReading reading;
+    if (song.measureCount() > 0) {
+        reading.secondsPerWhole =
+            song.tempoAt(std::min(measure, song.measureCount() - 1)).secondsFor(Fraction(1));
+    }
+    return reading;
+}
+
 // The value of `parameter` word `i` gives: on or off for a switch, a choice's
-// name, a number for the others.
-double parameterValueOf(const Step& step, std::size_t i, const EffectParameter& parameter) {
+// name, for the others a number, or one written in its unit as the window
+// takes it ("-6dB", "2k", "A4", "1/8.", ADR-0413). Unclamped: the edit
+// refuses a value out of range.
+double parameterValueOf(const Step& step, std::size_t i, const EffectParameter& parameter,
+                        const ValueReading& reading) {
     if (parameter.unit == ParameterUnit::Switch) {
         return onOrOff(step, i) ? 1.0 : 0.0;
     }
     if (parameter.unit == ParameterUnit::Choice) {
         return static_cast<double>(choiceOf(step, i, parameter));
+    }
+    if (const std::optional<double> value = parseParameterValue(parameter, step.word(i), reading)) {
+        return *value;
     }
     return step.decimal(i);
 }
@@ -653,11 +672,27 @@ std::unique_ptr<Command> effectSetStep(const Song& song, const Step& step) {
     const std::size_t index = step.index(2);
     const EffectKind kind = effectAt(song, place, index).kind;
     const std::size_t parameter = parameterOf(step, 3, kind);
-    const double value = parameterValueOf(step, 4, effectParameters(kind)[parameter]);
+    const double value =
+        parameterValueOf(step, 4, effectParameters(kind)[parameter], readingAt(song, 0));
     if (step.has(5)) {
         throw StepSyntaxError(std::format("effect-set: one value, not {}", step.rest(4)));
     }
     return setEffectParameter(song, place, index, parameter, value);
+}
+
+// effect-reset <chain> <n> [parameter...]: every value of an effect back to
+// its default, or those of the parameters named (ADR-0413).
+std::unique_ptr<Command> effectResetStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const std::size_t index = step.index(2);
+    const EffectKind kind = effectAt(song, place, index).kind;
+    std::vector<std::size_t> parameters;
+    for (std::size_t i = 3; step.has(i); ++i) {
+        parameters.push_back(parameterOf(step, i, kind));
+    }
+    // At its defaults already, nothing changes and no undo step is added, as
+    // a value set to the one there.
+    return resetEffect(song, place, index, parameters);
 }
 
 // effect-change <chain> <n> <parameter> <m> <value|none> [at <n/d>] [gradual]
@@ -669,7 +704,9 @@ std::unique_ptr<Command> effectChangeStep(const Song& song, const Step& step) {
     const std::size_t parameter = parameterOf(step, 3, kind);
     const std::size_t measure = step.index(4);
     const bool none = step.word(5) == "none";
-    const double value = none ? 0.0 : parameterValueOf(step, 5, effectParameters(kind)[parameter]);
+    const double value = none ? 0.0
+                              : parameterValueOf(step, 5, effectParameters(kind)[parameter],
+                                                 readingAt(song, measure));
     Fraction offset;
     bool gradual = false;
     for (std::size_t i = 6; step.has(i); ++i) {
@@ -918,7 +955,8 @@ std::unique_ptr<Command> blockSetStep(const Song& song, const Step& step) {
     const RigBlockId block = blockOf(step, 3);
     const EffectKind kind = rigBlockAt(song, track, rig, block).effect.kind;
     const std::size_t parameter = parameterOf(step, 4, kind);
-    const double value = parameterValueOf(step, 5, effectParameters(kind)[parameter]);
+    const double value =
+        parameterValueOf(step, 5, effectParameters(kind)[parameter], readingAt(song, 0));
     if (step.has(6)) {
         throw StepSyntaxError(std::format("block-set: one value, not {}", step.rest(5)));
     }
@@ -2530,6 +2568,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Effects,
      .forms = {"effect-set <track|reverb|delay|master> <n> <parameter> <value|on|off>"},
      .run = &effectSetStep},
+    {.verb = "effect-reset",
+     .section = Section::Effects,
+     .forms = {"effect-reset <track|reverb|delay|master> <n> [parameter...]"},
+     .run = &effectResetStep},
     {.verb = "effect-change",
      .section = Section::Effects,
      .forms = {"effect-change <track|reverb|delay|master> <n> <parameter> <m> <value|none> "

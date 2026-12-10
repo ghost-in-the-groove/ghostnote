@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// How an effect's full view groups its parameters (ADR-0413): the ones heard
+// most first, the expert ones in sections that fold, apart from Qt Quick so
+// that they are tested without a window.
+#pragma once
+
+#include <ghostnote/core/mix_effects.hpp>
+
+#include <QString>
+
+#include <cstddef>
+#include <vector>
+
+namespace ghostnote::app {
+
+/// One section of an effect's full view: a title (empty for the first,
+/// which holds what is heard most), whether it is for the expert (folded
+/// until opened, marked when not at its defaults), and its parameters by
+/// their places in core::effectParameters(), in the order shown.
+struct EffectSection {
+    QString title;
+    bool expert = false;
+    /// For one of the groups a kind repeats (an equaliser's bands): which,
+    /// from 0; -1 for another section.
+    int group = -1;
+    std::vector<std::size_t> parameters{};
+
+    friend bool operator==(const EffectSection&, const EffectSection&) = default;
+};
+
+/// The sections of `kind`'s full view: its main parameters, then its expert
+/// sections, each of the groups it repeats (core::repeatedParameters()) as a
+/// section of its own, and last "More" for any parameter none of these
+/// names (a parameter added to a kind later lands there). Every parameter is
+/// in exactly one section; a section without parameters is left out.
+[[nodiscard]] std::vector<EffectSection> effectSections(core::EffectKind kind);
+
+} // namespace ghostnote::app

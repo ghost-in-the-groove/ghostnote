@@ -4074,6 +4074,14 @@ void ScoreDocument::previewTrackMix(int track, double volume, double pan) {
     emit mixPreviewed();
 }
 
+void ScoreDocument::previewEffect(const EffectPreview& preview) {
+    if (!states_.song() || std::isnan(preview.value)) {
+        return;
+    }
+    effectPreview_ = preview;
+    emit effectPreviewed();
+}
+
 QVariantMap ScoreDocument::caretMix() const {
     if (!document_ || !hasCaret(document_->song())) {
         return {};

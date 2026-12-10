@@ -6,6 +6,7 @@ add_library(ghostnote_core STATIC
   src/document.cpp
   src/duration.cpp
   src/edit_session.cpp
+  src/effect_defaults.cpp
   src/effects.cpp
   src/duration_split.cpp
   src/entry.cpp
@@ -19,6 +20,7 @@ add_library(ghostnote_core STATIC
   src/mix_changes.cpp
   src/mix_effects.cpp
   src/parallel.cpp
+  src/parameter_text.cpp
   src/performance.cpp
   src/piano_roll.cpp
   src/pitch.cpp

@@ -3,6 +3,8 @@
 // (ADR-0413): a card an effect, left to right in the order the sound goes
 // through them, then a card that adds one. A card turns its effect off and on,
 // moves where it is dragged to and has a menu; each of these is one undo step.
+// "Open" on a card shows the effect's full view under the strip, which folds
+// to a row of small cards while it is open.
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
@@ -14,7 +16,12 @@ Item {
     /// The caret's track's name, for the sentence of an empty chain.
     property string trackName
 
-    readonly property int cardWidth: 168
+    /// A full view is open: the strip is a row of small cards over it.
+    readonly property bool viewing: editor.open >= 0
+    /// The track's hue, or the accent on a bus.
+    readonly property color tint: editor.track >= 0 ? Theme.trackHue(editor.track) : Theme.accent
+    readonly property int cardWidth: viewing ? 136 : 168
+    readonly property int cardHeight: viewing ? 40 : Math.min(cards.height - 12, 104)
     /// The room between two cards, where the line from one to the next runs.
     readonly property int gap: 20
     readonly property int pitch: cardWidth + gap
@@ -63,10 +70,10 @@ Item {
         id: cards
 
         objectName: "effectCards"
-        anchors.fill: parent
-        anchors.leftMargin: 10
-        anchors.rightMargin: 10
-        anchors.topMargin: 10
+        x: 10
+        y: root.viewing ? 6 : 10
+        width: parent.width - 20
+        height: root.viewing ? root.cardHeight + 6 : parent.height - y
         orientation: ListView.Horizontal
         spacing: root.gap
         clip: true
@@ -89,18 +96,22 @@ Item {
             required property bool moves
             required property bool audible
 
+            required property int effectId
+
             readonly property bool current: root.editor.current === index
+            readonly property bool opened: root.editor.openId === effectId
 
             function openMenu() {
                 root.openCardMenu(card.index, moreButton);
             }
 
             width: root.cardWidth
-            height: Math.min(cards.height - 12, 104)
+            height: root.cardHeight
             radius: Theme.radiusCard
             color: card.current ? Theme.accentWash : Theme.surface
-            border.width: card.activeFocus ? 2 : 1
+            border.width: card.activeFocus || card.opened ? 2 : 1
             border.color: card.activeFocus ? Theme.accentInk
+                                           : card.opened ? root.tint
                                            : card.current ? Qt.alpha(Theme.accentInk, 0.55)
                                                           : Theme.line
             opacity: root.dragFrom === card.index ? 0.45 : 1
@@ -134,8 +145,13 @@ Item {
                 color: Theme.faint
             }
 
+            // While a view is open, a card chosen shows its own.
             TapHandler {
-                onTapped: root.editor.current = card.index
+                onTapped: {
+                    root.editor.current = card.index;
+                    if (root.viewing)
+                        root.editor.openId = card.effectId;
+                }
             }
             TapHandler {
                 acceptedButtons: Qt.RightButton
@@ -177,7 +193,7 @@ Item {
             }
             PlainLabel {
                 x: 40
-                width: card.width - 40 - 36
+                width: card.width - 40 - (root.viewing ? 4 : 36)
                 y: 4
                 height: 32
                 verticalAlignment: Text.AlignVCenter
@@ -191,6 +207,7 @@ Item {
                 id: moreButton
 
                 objectName: "effectMore"
+                visible: !root.viewing
                 x: card.width - width - 4
                 y: 4
                 implicitWidth: 32
@@ -201,6 +218,7 @@ Item {
             }
             // What the card cannot show yet, in a word.
             PlainLabel {
+                visible: !root.viewing
                 x: 12
                 y: 44
                 width: card.width - 24
@@ -218,10 +236,27 @@ Item {
                 x: 12
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 6
+                visible: !root.viewing
                 text: card.index + 1
                 font.pixelSize: Theme.fontCaption
                 color: Theme.faint
                 Accessible.ignored: true
+            }
+            // The door to its full view (ADR-0413).
+            TextButton {
+                objectName: "effectOpen"
+                visible: !root.viewing
+                anchors.right: parent.right
+                anchors.rightMargin: 6
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 6
+                implicitHeight: 26
+                text: qsTr("Open")
+                Accessible.name: qsTr("Open %1").arg(card.name)
+                onClicked: {
+                    root.editor.current = card.index;
+                    root.editor.openId = card.effectId;
+                }
             }
         }
 
@@ -238,7 +273,7 @@ Item {
                 objectName: "effectAdd"
                 x: root.editor.count > 0 ? root.gap : 0
                 width: root.cardWidth
-                height: Math.min(cards.height - 12, 104)
+                height: root.cardHeight
                 enabled: root.editor.ready && !root.editor.full
                 focusPolicy: Qt.TabFocus
                 hoverEnabled: true
@@ -262,6 +297,7 @@ Item {
                         spacing: 4
 
                         Icon {
+                            visible: !root.viewing
                             anchors.horizontalCenter: parent.horizontalCenter
                             path: Icons.plus
                             color: Theme.accentInk
@@ -314,9 +350,24 @@ Item {
             x: root.dropSlot * root.pitch - root.gap / 2 - 1
             y: 0
             width: 2
-            height: Math.min(cards.height - 12, 104)
+            height: root.cardHeight
             radius: 1
             color: Theme.accentInk
+        }
+    }
+
+    // The open effect's full view, under the strip; made only while open.
+    Loader {
+        objectName: "effectViewLoader"
+        y: cards.y + cards.height + 4
+        width: parent.width
+        height: Math.max(0, parent.height - y)
+        active: root.viewing
+        visible: active
+        sourceComponent: EffectView {
+            objectName: "effectView"
+            editor: root.editor
+            tint: root.tint
         }
     }
 

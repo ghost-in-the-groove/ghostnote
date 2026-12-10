@@ -50,6 +50,28 @@ name = 'effects_undo'
 run = '--json edit --in {out}/cli-mix-effects.ghost "effect-remove master 0" undo "effect-set 0 0 gain -6" "send 0 reverb 0.5"'
 json_has = '{"undo":{"count":0,"next":null},"redo":{"count":1}}'
 
+# A value written in its unit as the window takes it (ADR-0413): decibels, a
+# frequency in kilohertz or as a note; a reset puts an effect's values back
+# to their defaults, or those of the parameters named, one undo step; at its
+# defaults it changes nothing.
+[[case]]
+name = 'effects_units_and_reset'
+run = '--json edit --out {out}/cli-mix-units.ghost --in {out}/cli-mix-effects.ghost "effect-set 0 0 gain -3dB" "effect-set 0 0 mono-below A4" "effect-set master 0 mono-below 0.1k" "effect-reset 0 0 gain" "effect-reset master 0" "effect-reset master 0"'
+json_has = '{"undo":{"count":22,"next":"Reset effect"}}'
+makes = 'cli-mix-units.ghost'
+
+[[case]]
+name = 'effects_units_and_reset_read'
+run = 'effects {out}/cli-mix-units.ghost'
+stdout = ['^track 0 [^\n]*\n  0 utility mono-below 440 Hz\n  1 utility phase on, bypassed\n',
+          '\nmaster\n  0 utility\n$']
+
+[[case]]
+name = 'effects_step_bad_unit'
+run = 'edit --in {out}/cli-mix-effects.ghost "effect-set 0 0 gain 6Hz"'
+exit = 2
+stderr = 'effect-set: not a number: 6Hz'
+
 [[case]]
 name = 'effects_step_bad_chain'
 run = 'edit --in {out}/cli-mix-effects.ghost "effect-add chorus utility"'

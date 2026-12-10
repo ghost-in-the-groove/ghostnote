@@ -24,6 +24,7 @@ const QString kSongPane = QStringLiteral("songPane");
 const QString kLowerPanel = QStringLiteral("lowerPanel");
 const QString kLowerPanelHeightKey = QStringLiteral("lowerPanelHeight");
 const QString kLowerLanes = QStringLiteral("lowerLanes");
+const QString kLowerEffect = QStringLiteral("lowerEffect");
 const QString kLowerTab = QStringLiteral("lowerTab");
 const QString kZoomFit = QStringLiteral("zoomFit");
 const QString kZoom = QStringLiteral("zoom");
@@ -174,6 +175,7 @@ void WindowState::read() {
     lowerPanelHeight_ = std::clamp(settings->value(kLowerPanelHeightKey, lowerPanelHeight_).toInt(),
                                    kLowestPanel, kHighestPanel);
     lowerLanes_ = settings->value(kLowerLanes, lowerLanes_).toString();
+    lowerEffect_ = settings->value(kLowerEffect, lowerEffect_).toString();
     const QString tab = settings->value(kLowerTab, lowerTab_).toString();
     lowerTab_ = knownLowerTab(tab) ? tab : QStringLiteral("piano-roll");
     const QString fit = settings->value(kZoomFit, zoomFit_).toString();
@@ -223,6 +225,7 @@ void WindowState::save() const {
     settings->setValue(kLowerPanel, lowerPanel_);
     settings->setValue(kLowerPanelHeightKey, lowerPanelHeight_);
     settings->setValue(kLowerLanes, lowerLanes_);
+    settings->setValue(kLowerEffect, lowerEffect_);
     settings->setValue(kLowerTab, lowerTab_);
     settings->setValue(kZoomFit, zoomFit_);
     settings->setValue(kZoom, zoom_);

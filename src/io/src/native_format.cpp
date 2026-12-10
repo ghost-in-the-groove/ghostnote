@@ -1246,7 +1246,7 @@ private:
 
     // Runs `body` and turns the model's own validation errors into located ones.
     template <typename Body>
-    auto guarded(Body body) const {
+    auto guarded(Body body) const -> decltype(body()) {
         try {
             return body();
         } catch (const std::invalid_argument& error) {

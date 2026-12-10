@@ -159,7 +159,7 @@ TEST_CASE("effects chain: a parameter set is one step, a name not known does not
     // Unknown kinds, parameters and rows change nothing.
     const bool modified = score.modified();
     const QString last = score.undoName();
-    CHECK_FALSE(chain.add(QStringLiteral("fuzz")));
+    CHECK_FALSE(chain.add(QStringLiteral("wah")));
     chain.setValue(0, QStringLiteral("drive"), 1.0);
     chain.setValue(3, QStringLiteral("gain"), 1.0);
     chain.remove(5);

@@ -448,7 +448,8 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         effect.values[P::kWidth] = width;
         return effect;
     };
-    // An equaliser of every shape, its bands retuned while playing (ADR-0341).
+    // An equaliser of every shape, its bands retuned while playing (ADR-0341),
+    // its warmth turned on (ADR-0412).
     using EqP = ghostnote::core::EqParameter;
     const auto eq = [](double shift) {
         Effect effect = Effect::of(EffectKind::Equalizer);
@@ -461,6 +462,7 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
                                         .slope = static_cast<ghostnote::core::EqSlope>(b % 4)});
         }
         effect.values[EqP::kOutput] = -3.0;
+        effect.values[EqP::kWarmth] = shift > 0.0 ? 30.0 : 0.0;
         return effect;
     };
     // A compressor in each character, looking ahead and oversampled, its

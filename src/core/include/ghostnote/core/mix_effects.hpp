@@ -43,6 +43,13 @@ enum class EffectKind : std::uint8_t {
     /// Multiband dynamics: two or three bands split by crossovers that sum
     /// flat, each compressed on its own, one depth for all (ADR-0389).
     Multiband,
+    /// An overdrive pedal: soft and asymmetric, a mid hump, the lows cut
+    /// before the curve (ADR-0411).
+    Overdrive,
+    /// A distortion pedal: harder, more gain, a tighter low cut (ADR-0411).
+    Distortion,
+    /// A fuzz pedal: hard and asymmetric, gating when starved (ADR-0411).
+    Fuzz,
     /// A guitar cabinet: one or two impulse responses convolved and blended
     /// (ADR-0410, section 10). Only in a rig: it plays the files its block
     /// carries.
@@ -52,7 +59,7 @@ template <>
 struct EnumNames<EffectKind> {
     static constexpr auto kNames = std::to_array<std::string_view>(
         {"utility", "eq", "compressor", "saturation", "reverb", "delay", "transient-shaper",
-         "limiter", "multiband", "cabinet"});
+         "limiter", "multiband", "overdrive", "distortion", "fuzz", "cabinet"});
 };
 static_assert(namesEnd(EffectKind::Cabinet));
 
@@ -149,7 +156,7 @@ static_assert(namesEnd(EqSlope::FortyEight));
 
 /// The equaliser's parameters, by their place in its list: its output, then
 /// kBands bands of kPerBand parameters each, named "band<n>-<name>" with n
-/// from 0 (band0-shape, band0-frequency...).
+/// from 0 (band0-shape, band0-frequency...), then its warmth.
 struct EqParameter {
     static constexpr std::size_t kOutput = 0; ///< dB, -24 to +24
     static constexpr std::size_t kBands = 24;
@@ -167,6 +174,13 @@ struct EqParameter {
     [[nodiscard]] static constexpr std::size_t of(std::size_t band, std::size_t field) noexcept {
         return kFirstBand + (band * kPerBand) + field;
     }
+
+    /// %, 0 (off) to 100: a warm character from the saturation's core after
+    /// the bands, the amount both its share of the sound and its drive
+    /// (ADR-0412).
+    static constexpr std::size_t kWarmth = kFirstBand + (kBands * kPerBand);
+    /// The drive in dB into the warm character at a warmth of 100 %.
+    static constexpr double kMostWarmthDrive = 12.0;
 };
 
 /// How a compressor works (ADR-0343): each character its own curve and
@@ -287,6 +301,15 @@ struct SaturationParameter {
     static constexpr std::size_t kOutput = 5;       ///< dB, -24 to +24
     static constexpr std::size_t kMatch = 6;        ///< the level matched (an estimate)
     static constexpr std::size_t kOversampling = 7; ///< an Oversampling; 4x when exporting
+};
+
+/// The drive pedals' parameters (ADR-0411), by their place in their lists: an
+/// overdrive and a distortion have the first three, a fuzz all four.
+struct DrivePedalParameter {
+    static constexpr std::size_t kDrive = 0;  ///< dB, 0 to +48: how hard it is pushed
+    static constexpr std::size_t kTone = 1;   ///< %, -100 (dark) to 100 (bright)
+    static constexpr std::size_t kLevel = 2;  ///< dB, -24 to +24: how loud it comes out
+    static constexpr std::size_t kStarve = 3; ///< a fuzz's: %, 0 to 100, how it sputters
 };
 
 /// What a reverb's tail is shaped like (ADR-0345).

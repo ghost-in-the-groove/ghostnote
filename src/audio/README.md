@@ -203,6 +203,8 @@ Four targets with different rules:
   moves; only the bands whose values moved are designed again, a band that
   changes nothing runs nothing, and the state is flushed on a grid of 64
   frames counted from its reset, the same however blocks split the frames;
+  its warmth, the saturation's warm style after the bands, its share and
+  drive one amount (ADR-0412);
   and the compressor (ADR-0343, `src/compressor.cpp`): feedforward, the
   static curve with its knee worked out in dB and smoothed by a branching
   peak detector (or decoupled, or on the power, by its character), a slow

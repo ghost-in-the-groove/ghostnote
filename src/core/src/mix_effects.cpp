@@ -42,9 +42,9 @@ static_assert(kUtility[UtilityParameter::kSwap].name == "swap");
 static_assert(kUtility[UtilityParameter::kMonoBelow].name == "mono-below");
 
 // The equaliser (ADR-0341): its output, then each band's parameters, named
-// "band<n>-<name>".
+// "band<n>-<name>", then its warmth (ADR-0412).
 using EqP = EqParameter;
-constexpr std::size_t kEqSize = EqP::kFirstBand + (EqP::kBands * EqP::kPerBand);
+constexpr std::size_t kEqSize = EqP::kWarmth + 1;
 constexpr auto kBandFields =
     std::to_array<std::string_view>({"shape", "frequency", "gain", "q", "slope", "bypass"});
 static_assert(kBandFields.size() == EqP::kPerBand);
@@ -121,12 +121,15 @@ consteval std::array<EffectParameter, kEqSize> makeEqualizer() {
                            .choices = slopes};
         at(EqP::kBypass) = {.name = named(EqP::kBypass), .unit = ParameterUnit::Switch};
     }
+    parameters[EqP::kWarmth] = {
+        .name = "warmth", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0};
     return parameters;
 }
 constexpr std::array<EffectParameter, kEqSize> kEqualizer = makeEqualizer();
 static_assert(kEqualizer[EqP::of(23, EqP::kFrequency)].name == "band23-frequency");
 static_assert(kEqualizer[EqP::of(0, EqP::kShape)].name == "band0-shape");
 static_assert(kEqualizer[EqP::kOutput].name == "output");
+static_assert(kEqualizer[EqP::kWarmth].name == "warmth");
 
 // The compressor (ADR-0343).
 using CompP = CompressorParameter;
@@ -245,6 +248,29 @@ static_assert(kSaturation[SatP::kMix].name == "mix");
 static_assert(kSaturation[SatP::kOutput].name == "output");
 static_assert(kSaturation[SatP::kMatch].name == "match");
 static_assert(kSaturation[SatP::kOversampling].name == "oversampling");
+
+// The drive pedals (ADR-0411).
+using PedalP = DrivePedalParameter;
+constexpr auto kOverdrive = std::to_array<EffectParameter>({
+    {.name = "drive", .unit = ParameterUnit::Decibels, .min = 0.0, .max = 48.0, .initial = 12.0},
+    {.name = "tone", .unit = ParameterUnit::Percent, .min = -100.0, .max = 100.0, .initial = 0.0},
+    {.name = "level", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0, .initial = 0.0},
+});
+constexpr auto kDistortion = std::to_array<EffectParameter>({
+    {.name = "drive", .unit = ParameterUnit::Decibels, .min = 0.0, .max = 48.0, .initial = 24.0},
+    {.name = "tone", .unit = ParameterUnit::Percent, .min = -100.0, .max = 100.0, .initial = 0.0},
+    {.name = "level", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0, .initial = 0.0},
+});
+constexpr auto kFuzz = std::to_array<EffectParameter>({
+    {.name = "drive", .unit = ParameterUnit::Decibels, .min = 0.0, .max = 48.0, .initial = 30.0},
+    {.name = "tone", .unit = ParameterUnit::Percent, .min = -100.0, .max = 100.0, .initial = 0.0},
+    {.name = "level", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0, .initial = 0.0},
+    {.name = "starve", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 0.0},
+});
+static_assert(kOverdrive[PedalP::kDrive].name == "drive");
+static_assert(kOverdrive[PedalP::kTone].name == "tone");
+static_assert(kOverdrive[PedalP::kLevel].name == "level");
+static_assert(kFuzz[PedalP::kStarve].name == "starve");
 
 // The reverb (ADR-0345).
 using RevP = ReverbParameter;
@@ -584,6 +610,12 @@ std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept {
         return kLimiter;
     case EffectKind::Multiband:
         return kMultiband;
+    case EffectKind::Overdrive:
+        return kOverdrive;
+    case EffectKind::Distortion:
+        return kDistortion;
+    case EffectKind::Fuzz:
+        return kFuzz;
     case EffectKind::Cabinet:
         return kCabinet;
     }
@@ -722,7 +754,7 @@ bool changesSound(const Effect& effect) noexcept {
         // Its defaults leave the sound as it is.
         return !std::ranges::equal(effect.values, parameters, {}, {}, &EffectParameter::initial);
     case EffectKind::Equalizer: {
-        if (effect.values[EqP::kOutput] != 0.0) {
+        if (effect.values[EqP::kOutput] != 0.0 || effect.values[EqP::kWarmth] != 0.0) {
             return true;
         }
         for (std::size_t band = 0; band < EqP::kBands; ++band) {
@@ -778,6 +810,10 @@ bool changesSound(const Effect& effect) noexcept {
         }
         return false;
     }
+    case EffectKind::Overdrive:
+    case EffectKind::Distortion:
+    case EffectKind::Fuzz:
+        // A pedal always bends the sound it is given.
     case EffectKind::Cabinet:
         // A cabinet always colours the sound it is given.
         return true;

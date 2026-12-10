@@ -318,6 +318,9 @@ constexpr std::array kEffectKindNames = {
                 QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Transient shaper")},
     Translation{"limiter", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Limiter")},
     Translation{"multiband", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Multiband dynamics")},
+    Translation{"overdrive", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Overdrive")},
+    Translation{"distortion", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Distortion")},
+    Translation{"fuzz", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Fuzz")},
     Translation{"cabinet", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Cabinet")},
 };
 static_assert(kEffectKindNames.size() == core::kEnumCount<core::EffectKind>,

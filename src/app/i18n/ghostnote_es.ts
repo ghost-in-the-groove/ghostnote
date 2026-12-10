@@ -5387,6 +5387,18 @@
         <translation>Dinámica multibanda</translation>
     </message>
     <message>
+        <source>Overdrive</source>
+        <translation>Saturación suave</translation>
+    </message>
+    <message>
+        <source>Distortion</source>
+        <translation>Distorsión</translation>
+    </message>
+    <message>
+        <source>Fuzz</source>
+        <translation>Fuzz</translation>
+    </message>
+    <message>
         <source>Cabinet</source>
         <translation>Pantalla</translation>
     </message>

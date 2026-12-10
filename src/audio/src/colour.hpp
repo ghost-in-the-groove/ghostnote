@@ -37,10 +37,10 @@ public:
 
     /// Audio thread, where its effect takes its values: bends the sound in
     /// `colour` (none: not at all) driven by `driveDb`, its level matched
-    /// (ADR-0344); the drive glides over kGlideFrames frames, at once with
-    /// `snap`. Turning on or off crosses over kFade frames from the next
-    /// process().
-    void set(core::EffectColour colour, double driveDb, bool snap) noexcept;
+    /// (ADR-0344), `mix` of it (0 to 1) blended with the sound as it came;
+    /// the drive and mix glide over kGlideFrames frames, at once with `snap`.
+    /// Turning on or off crosses over kFade frames from the next process().
+    void set(core::EffectColour colour, double driveDb, bool snap, double mix = 1.0) noexcept;
 
     /// Whether process() may change the frames: on at this set() or the one
     /// before (a crossing out lasts until the next), or crossing.

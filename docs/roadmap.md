@@ -1467,8 +1467,8 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         typed as "2k" or "A4"
   - [ ] A band heard alone while its node is held; output gain, and an auto
         gain called an estimate
-  - [ ] A warm character from the saturation's core, off until asked, its
-        amount a control of its own
+  - [x] A warm character from the saturation's core, off until asked, its
+        amount a control of its own (ADR-0412)
   - [ ] Then: proportional Q, a band on the left, right, mid or side, dynamic
         bands, the other tracks' spectra to see where they clash
 - [ ] The compressor, working as Pro-C does

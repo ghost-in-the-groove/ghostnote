@@ -2618,6 +2618,8 @@ ApplicationWindow {
             width: parent.width
             // Its line is the last two pixels of the command bar.
             y: commandBar.height - height / 2 - 1
+            // The song starts to the right of the mark, not under it.
+            startClear: commandBar.markRight
             enabled: window.hasScore
             position: audio.position
             duration: score.duration

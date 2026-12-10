@@ -141,7 +141,8 @@ TEST_CASE("saturation core: what the fold and the steps fold back at 2x and 4x",
     // harmonics end near the 10th at this drive: far below a clip's
     // aliasing while they stay under the high rate, above it from 9 kHz.
     // The steps' edges reach up without end: a little more than the clip
-    // below 4 kHz, less above; each time 4x folds back less than 2x.
+    // below 4 kHz, less above; 4x folds back less than 2x wherever 2x stands
+    // above the floor (-100 dB here).
     for (const std::size_t bin : sweepBins()) {
         const double f = static_cast<double>(bin) * kRate / kN;
         const double fold2 = aliasing(driven(Curve::Fold, 24.0, 2, true), bin, 0.5);
@@ -157,7 +158,7 @@ TEST_CASE("saturation core: what the fold and the steps fold back at 2x and 4x",
             CHECK(fold4 < -75.0);
         }
         CHECK(fold4 < -45.0);
-        if (f > 3000.0) {
+        if (fold2 > -90.0) {
             CHECK(fold4 < fold2);
         }
         CHECK(steps2 < -38.0);

@@ -450,7 +450,8 @@ ADR-0417), `effect-change <track|reverb|delay|master> <n> <parameter> <m> <value
 (sets or removes a change of effect `<n>`'s parameter in measure `<m>`, `at`
 whole notes into it, ADR-0342; gradual glides from the value before, which a
 switch or a choice never does), `eq-band-add <track|reverb|delay|master> <n> <shape> <frequency> [gain <dB>] [q <q>] [slope <12|24|36|48>]`
-(a band of eq `<n>` in its first free place, of 24, ADR-0341: `bell`,
+(a band of eq `<n>` in its first free place past the four its macros use,
+then among those, of 24, ADR-0341, ADR-0424: `bell`,
 `low-shelf`, `high-shelf`, `low-cut`, `high-cut` or `notch`; the slope is a
 cut's, in dB per octave),
 `eq-band-set <track|reverb|delay|master> <n> <band> <shape|frequency|gain|q|slope|bypass> <value> [...]`

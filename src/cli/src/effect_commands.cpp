@@ -7,6 +7,7 @@
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/native_format.hpp>
 
 #include "common.hpp"
@@ -550,12 +551,13 @@ int runRigSave(bool json, const std::string& file, std::size_t track, core::RigI
     if (found == nullptr) {
         return usageError(std::format("no rig {} on track {}", rig, track));
     }
+    const std::filesystem::path path = files::pathFromUtf8(out);
     try {
-        io::saveRigFile(*found, out);
+        io::saveRigFile(*found, path);
     } catch (const std::exception& error) {
         return fail(std::format("cannot write {}: {}", out, error.what()));
     }
-    const auto bytes = static_cast<std::size_t>(std::filesystem::file_size(out));
+    const auto bytes = static_cast<std::size_t>(std::filesystem::file_size(path));
     if (json) {
         JsonWriter reply;
         reply.beginObject().field("saved", out).field("rig", found->name).field("bytes", bytes);

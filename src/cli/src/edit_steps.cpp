@@ -21,6 +21,7 @@
 #include <ghostnote/core/retune.hpp>
 #include <ghostnote/core/transpose.hpp>
 #include <ghostnote/core/validation.hpp>
+#include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/native_format.hpp>
 #include <ghostnote/notation/page_layout.hpp>
 #include <ghostnote/notation/smufl.hpp>
@@ -942,16 +943,17 @@ std::vector<std::uint8_t> assetBytesOf(const std::filesystem::path& path) {
     std::error_code error;
     const auto size = std::filesystem::file_size(path, error);
     if (error) {
-        throw std::runtime_error(std::format("cannot read {}: {}", path.string(), error.message()));
+        throw std::runtime_error(
+            std::format("cannot read {}: {}", ghostnote::files::utf8(path), error.message()));
     }
     if (size > kMaxAssetBytes) {
         throw std::runtime_error(std::format("{} is larger than a block's file may be ({} MiB)",
-                                             path.string(), kMaxAssetBytes >> 20U));
+                                             ghostnote::files::utf8(path), kMaxAssetBytes >> 20U));
     }
     std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
     std::ifstream in(path, std::ios::binary);
     if (!in.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size))) {
-        throw std::runtime_error(std::format("cannot read {}", path.string()));
+        throw std::runtime_error(std::format("cannot read {}", ghostnote::files::utf8(path)));
     }
     return bytes;
 }
@@ -975,17 +977,18 @@ std::unique_ptr<Command> blockFileStep(const Song& song, const Step& step) {
     if (step.word(5) == "none" && !step.has(6)) {
         return setRigBlockFile(song, track, rig, block, place - 1, nullptr);
     }
-    const std::filesystem::path path = std::filesystem::path(step.rawRest(5));
-    std::string extension = path.extension().string();
+    const std::filesystem::path path = ghostnote::files::pathFromUtf8(step.rawRest(5));
+    std::string extension = ghostnote::files::utf8(path.extension());
     if (!extension.empty()) {
         extension.erase(0, 1);
     }
     std::ranges::transform(extension, extension.begin(), [](char c) {
         return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
     });
-    std::shared_ptr<const Asset> file = Asset::make(
-        assetBytesOf(path),
-        {.kind = plays.kind, .extension = std::move(extension), .name = path.stem().string()});
+    std::shared_ptr<const Asset> file =
+        Asset::make(assetBytesOf(path), {.kind = plays.kind,
+                                         .extension = std::move(extension),
+                                         .name = ghostnote::files::utf8(path.stem())});
     return setRigBlockFile(song, track, rig, block, place - 1, std::move(file));
 }
 
@@ -993,10 +996,11 @@ std::unique_ptr<Command> blockFileStep(const Song& song, const Step& step) {
 // its blocks whose files could not be read are switched off.
 std::unique_ptr<Command> rigLoadStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
-    const std::filesystem::path path = std::filesystem::path(step.rawRest(2));
+    const std::filesystem::path path = ghostnote::files::pathFromUtf8(step.rawRest(2));
     auto read = ghostnote::io::openRigFile(path);
     if (!read) {
-        throw std::runtime_error(std::format("{}: {}", path.string(), read.error().message));
+        throw std::runtime_error(
+            std::format("{}: {}", ghostnote::files::utf8(path), read.error().message));
     }
     for (const std::string& warning : read->warnings) {
         std::cerr << std::format("warning: rig-load: {}\n", warning);

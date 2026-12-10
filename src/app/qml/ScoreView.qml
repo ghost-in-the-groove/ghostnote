@@ -1172,7 +1172,7 @@ Item {
                                     }
 
                                     ToolTip.visible: gapHover.hovered
-                                    ToolTip.delay: 400
+                                    ToolTip.delay: Theme.tipDelay
                                     ToolTip.text: qsTr("Voice %1 does not fill this measure").arg(gap.voice)
                                 }
                             }

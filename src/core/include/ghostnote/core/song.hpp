@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include <ghostnote/core/colour.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/layout_settings.hpp>
 #include <ghostnote/core/measure.hpp>
@@ -171,6 +172,14 @@ public:
     [[nodiscard]] const std::string& name() const noexcept { return name_; }
     void setName(std::string name) { name_ = std::move(name); }
 
+    /// The colour it shows in, in the window's lists, lanes and panels
+    /// (ADR-0419). A track in a song always has one: Song::insertTrack()
+    /// gives one without nextTrackColour(). Until then a track may have none
+    /// and answers the first of trackColours().
+    [[nodiscard]] Colour colour() const noexcept;
+    [[nodiscard]] bool hasColour() const noexcept { return colour_.has_value(); }
+    void setColour(Colour colour) noexcept { colour_ = colour; }
+
     [[nodiscard]] const Instrument& instrument() const noexcept { return instrument_; }
     /// Gives the track another General MIDI program (ADR-0206): the sound it
     /// plays with, its kind, staves and notes as they are. Throws
@@ -218,6 +227,7 @@ private:
     friend class Song;
 
     std::string name_;
+    std::optional<Colour> colour_;
     Instrument instrument_;
     std::vector<Staff> staves_;
     TrackMix mix_;
@@ -591,6 +601,7 @@ public:
 
     /// Inserts a track before track `at` (at == trackCount() appends), with the
     /// same rules as addTrack(). Throws std::out_of_range when at > trackCount().
+    /// A track without a colour takes nextTrackColour() (ADR-0419).
     std::size_t insertTrack(std::size_t at, Track track);
 
     /// Removes a track and returns it. Throws std::out_of_range for a missing track.

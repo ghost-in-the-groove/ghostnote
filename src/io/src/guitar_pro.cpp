@@ -19,6 +19,7 @@
 #include "midi_shared.hpp"
 #include "mix_settling.hpp"
 #include "parallel.hpp"
+#include "read_colours.hpp"
 #include "tempo_settling.hpp"
 #include "warnings.hpp"
 #include <pugixml.hpp>
@@ -1651,7 +1652,10 @@ private:
             parts_.clear();
         }
         std::size_t index = 0;
+        std::vector<std::optional<core::Colour>> colours;
+        colours.reserve(trackCount);
         for (const pugi::xml_node track : tracks) {
+            colours.push_back(colourOf(track.child("Color")));
             // Each staff's clef comes from its first bar.
             std::size_t rawStaves = 0;
             for ([[maybe_unused]] const pugi::xml_node staff :
@@ -1677,6 +1681,30 @@ private:
             layouts_.push_back(std::move(layout));
             ++index;
         }
+        detail::giveReadColours(song, colours);
+    }
+
+    // A track's colour as Guitar Pro writes it, "red green blue" from 0 to
+    // 255 (ADR-0419); none when it is missing or not three such numbers.
+    [[nodiscard]] static std::optional<core::Colour> colourOf(pugi::xml_node node) {
+        std::array<int, 3> parts{};
+        std::size_t count = 0;
+        bool fits = true;
+        forEachInt(textOf(node), [&](int value) {
+            if (count < parts.size() && value >= 0 && value <= 255) {
+                parts[count] = value;
+            } else {
+                fits = false;
+            }
+            ++count;
+            return fits;
+        });
+        if (!fits || count != parts.size()) {
+            return std::nullopt;
+        }
+        return core::Colour{.red = static_cast<std::uint8_t>(parts[0]),
+                            .green = static_cast<std::uint8_t>(parts[1]),
+                            .blue = static_cast<std::uint8_t>(parts[2])};
     }
 
     [[nodiscard]] pugi::xml_node firstBar(std::size_t flatStaff) const {

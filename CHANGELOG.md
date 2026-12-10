@@ -187,6 +187,10 @@ writes songs.
 
 ### Editing
 
+- Each track keeps a colour of its own, saved with the song: a track added
+  takes one no other track has, and keeps it when it moves. Guitar Pro files
+  give theirs when their tracks differ in colour, and `ghostnote-cli edit`
+  changes one with `track-colour` (ADR-0419).
 - Moving a note to another string from the tablature keeps its chord in
   string order, as the piano roll does; the two make every per-note edit
   (velocity, played timing, string) through the same code.

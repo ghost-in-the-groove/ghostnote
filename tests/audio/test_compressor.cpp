@@ -689,3 +689,302 @@ TEST_CASE("Compressor: a makeup moved while playing glides in dB, never in a jum
     CHECK(std::abs(toDb(std::abs(static_cast<double>(after.back())) / fromDb(-20.0)) - 13.0) <
           0.001);
 }
+
+// ADR-0412: a colour from the saturation's core, its drive linked to the
+// threshold, before or after; the side chain heard.
+
+namespace {
+
+using ghostnote::core::ColourPlace;
+using ghostnote::core::EffectColour;
+
+// The amplitude of `effect`'s output at `harmonic` times 1 kHz, against its
+// fundamental, in dB, for a 1 kHz sine of `amplitude`, over its last half
+// second; and the most it took off in the last block.
+struct Heard {
+    double harmonicDb = 0.0;
+    double reductionDb = 0.0;
+    double levelDb = 0.0;      // the fundamental's, against the sine's
+    double distortionDb = 0.0; // harmonics 2 to 10 together, against the fundamental
+};
+
+Heard heard(const Effect& effect, std::size_t harmonic, double amplitude = 0.5) {
+    const std::vector<Effect> effects{effect};
+    EffectChain chain(effects, kRate);
+    std::vector<float> frames = sine(48000, 1000.0, amplitude, kRate);
+    run(chain, frames, {});
+    const std::span<const float> settled = std::span<const float>(frames).subspan(24000);
+    const double fundamental = amplitudeAt(settled, 1000.0, kRate);
+    double harmonics = 0.0;
+    for (int h = 2; h <= 10; ++h) {
+        const double a = amplitudeAt(settled, 1000.0 * h, kRate);
+        harmonics += a * a;
+    }
+    return {.harmonicDb = toDb(amplitudeAt(settled, 1000.0 * static_cast<double>(harmonic), kRate) /
+                               fundamental),
+            .reductionDb = static_cast<double>(chain.gainReduction(0)),
+            .levelDb = toDb(fundamental / amplitude),
+            .distortionDb = toDb(std::sqrt(harmonics) / fundamental)};
+}
+
+double colourOf(EffectColour colour) {
+    return static_cast<double>(colour);
+}
+
+} // namespace
+
+TEST_CASE("Compressor: with no colour and nothing heard, it is as it was",
+          "[audio][effects][compressor][colour]") {
+    // The colour's drive, place and link do nothing while there is no colour.
+    const Effect plain = compressor({{P::kThreshold, -30.0}, {P::kRatio, 4.0}, {P::kAttack, 2.0}});
+    Effect moved = plain;
+    moved.values[P::kColourDrive] = 20.0;
+    moved.values[P::kColourPlace] = 1.0;
+    moved.values[P::kColourLink] = 30.0;
+    const auto out = [](const Effect& effect) {
+        const std::vector<Effect> effects{effect};
+        EffectChain chain(effects, kRate);
+        std::vector<float> left = noise(9600, 0.8, 3);
+        std::vector<float> right = noise(9600, 0.6, 5);
+        run(chain, left, right);
+        return std::pair{left, right};
+    };
+    CHECK(out(plain) == out(moved));
+    // Unity settings with no colour are still skipped.
+    Effect unity = compressor({{P::kRatio, 1.0}, {P::kColourDrive, 24.0}});
+    CHECK_FALSE(ghostnote::core::changesSound(unity));
+    unity.values[P::kColour] = colourOf(EffectColour::Tube);
+    CHECK(ghostnote::core::changesSound(unity));
+}
+
+TEST_CASE("Compressor: its colour bends the sound in the saturation's style, its level kept",
+          "[audio][effects][compressor][colour]") {
+    // Taking nothing off (a ratio of 1), so that only the colour is heard.
+    const auto with = [](EffectColour colour) {
+        return compressor({{P::kRatio, 1.0},
+                           {P::kColour, colourOf(colour)},
+                           {P::kColourDrive, 18.0},
+                           {P::kColourLink, 0.0}});
+    };
+    // A sine at the level the match is worked out for (ADR-0344).
+    constexpr double kMatched = 0.25;
+    const Heard none = heard(with(EffectColour::None), 2, kMatched);
+    const Heard tube = heard(with(EffectColour::Tube), 2, kMatched);
+    const Heard tube3 = heard(with(EffectColour::Tube), 3, kMatched);
+    const Heard clip2 = heard(with(EffectColour::Clip), 2, kMatched);
+    const Heard clip3 = heard(with(EffectColour::Clip), 3, kMatched);
+    INFO(std::format(
+        "none 2nd {} dB; tube 2nd {} 3rd {}, level {} dB; clip 2nd {} 3rd {}, level {} dB",
+        none.harmonicDb, tube.harmonicDb, tube3.harmonicDb, tube.levelDb, clip2.harmonicDb,
+        clip3.harmonicDb, clip3.levelDb));
+    CHECK(none.harmonicDb < -120.0);
+    // The tube's bias brings the second harmonic first; the clip is
+    // symmetric, odd harmonics only.
+    CHECK(tube.harmonicDb > -40.0);
+    CHECK(tube.harmonicDb > tube3.harmonicDb);
+    CHECK(clip2.harmonicDb < -80.0);
+    CHECK(clip3.harmonicDb > -30.0);
+    // Its level matched within a few dB (an estimate, ADR-0344).
+    CHECK(std::abs(tube.levelDb) < 4.0);
+    CHECK(std::abs(clip3.levelDb) < 4.0);
+}
+
+TEST_CASE("Compressor: the colour's drive follows the threshold, one move trading compression "
+          "for saturation",
+          "[audio][effects][compressor][colour]") {
+    // Before the compression, so that the colour hears the same sine
+    // whatever the threshold.
+    const auto with = [](double threshold, double link) {
+        return compressor({{P::kThreshold, threshold},
+                           {P::kRatio, 4.0},
+                           {P::kKnee, 0.0},
+                           {P::kColour, colourOf(EffectColour::Tube)},
+                           {P::kColourDrive, 6.0},
+                           {P::kColourLink, link},
+                           {P::kColourPlace, static_cast<double>(ColourPlace::Before)}});
+    };
+    const Heard low = heard(with(-30.0, 100.0), 2);
+    const Heard high = heard(with(-6.0, 100.0), 2);
+    const Heard lowApart = heard(with(-30.0, 0.0), 2);
+    const Heard highApart = heard(with(-6.0, 0.0), 2);
+    INFO(std::format("linked: -30 dB takes off {} dB, distortion {} dB; -6 dB takes off {} dB, "
+                     "distortion {} dB",
+                     low.reductionDb, low.distortionDb, high.reductionDb, high.distortionDb));
+    INFO(std::format("apart: distortion {} dB at -30, {} dB at -6", lowApart.distortionDb,
+                     highApart.distortionDb));
+    // Raised, the threshold takes less off and the colour drives harder.
+    CHECK(high.reductionDb < low.reductionDb - 10.0);
+    CHECK(high.distortionDb > low.distortionDb + 6.0);
+    // Not linked, the drive stays where it was set.
+    CHECK(std::abs(highApart.distortionDb - lowApart.distortionDb) < 1.0);
+}
+
+TEST_CASE("Compressor: its colour before is heard by the detector, after it is not",
+          "[audio][effects][compressor][colour]") {
+    const auto with = [](EffectColour colour, ColourPlace place) {
+        return compressor({{P::kThreshold, -20.0},
+                           {P::kRatio, 4.0},
+                           {P::kKnee, 0.0},
+                           {P::kColour, colourOf(colour)},
+                           {P::kColourDrive, 24.0},
+                           {P::kColourLink, 0.0},
+                           {P::kColourPlace, static_cast<double>(place)}});
+    };
+    const Heard plain = heard(with(EffectColour::None, ColourPlace::After), 3);
+    const Heard after = heard(with(EffectColour::Clip, ColourPlace::After), 3);
+    const Heard before = heard(with(EffectColour::Clip, ColourPlace::Before), 3);
+    INFO(std::format("takes off {} dB plain, {} after, {} before; 3rd {} after, {} before",
+                     plain.reductionDb, after.reductionDb, before.reductionDb, after.harmonicDb,
+                     before.harmonicDb));
+    CHECK(std::abs(after.reductionDb - plain.reductionDb) < 1e-4);
+    CHECK(std::abs(before.reductionDb - plain.reductionDb) > 0.5);
+    CHECK(after.harmonicDb > -30.0);
+    CHECK(before.harmonicDb > -30.0);
+}
+
+TEST_CASE("Compressor: its colour reports its latency and crosses in and out without a jump",
+          "[audio][effects][compressor][colour]") {
+    Effect effect = compressor({{P::kRatio, 1.0},
+                                {P::kColour, colourOf(EffectColour::Tape)},
+                                {P::kColourDrive, 3.0},
+                                {P::kColourLink, 0.0}});
+    {
+        const std::vector<Effect> effects{effect};
+        EffectChain chain(effects, kRate);
+        std::vector<float> frames = sine(4800, 100.0, 0.3, kRate);
+        run(chain, frames, {});
+        // The core's at 2x to the nearest frame (ADR-0344): 5 at 48 kHz.
+        CHECK(chain.latency() == 5);
+    }
+    // Off, then on, then off again while a low sine plays: the largest step
+    // from one frame to the next stays near the sine's own.
+    effect.values[P::kColour] = colourOf(EffectColour::None);
+    std::vector<Effect> effects{effect, Effect::of(EffectKind::Utility)};
+    effects[1].values[ghostnote::core::UtilityParameter::kGain] = 0.5; // keeps the chain awake
+    EffectChain chain(effects, kRate);
+    const std::vector<float> in = sine(14400, 100.0, 0.3, kRate);
+    std::vector<float> out = in;
+    const std::span<float> all(out);
+    run(chain, all.first(4800), {});
+    effects[0].values[P::kColour] = colourOf(EffectColour::Tape);
+    REQUIRE(chain.update(effects));
+    run(chain, all.subspan(4800, 4800), {});
+    effects[0].values[P::kColour] = colourOf(EffectColour::None);
+    REQUIRE(chain.update(effects));
+    run(chain, all.subspan(9600), {});
+    double largest = 0.0;
+    double sineLargest = 0.0;
+    for (std::size_t i = 1; i < out.size(); ++i) {
+        largest = std::max(largest, std::abs(static_cast<double>(out[i] - out[i - 1])));
+        sineLargest = std::max(sineLargest, std::abs(static_cast<double>(in[i] - in[i - 1])));
+    }
+    INFO(std::format("largest step {} against the sine's {}", largest, sineLargest));
+    CHECK(largest < 2.0 * sineLargest * 1.06); // the utility's 0.5 dB on top
+}
+
+TEST_CASE("Compressor: listening, what its detector hears comes out instead of the sound",
+          "[audio][effects][compressor][colour]") {
+    const auto with = [](double highPass, double lookahead, EffectColour colour,
+                         ColourPlace place) {
+        return compressor({{P::kThreshold, -30.0},
+                           {P::kRatio, 4.0},
+                           {P::kKnee, 0.0},
+                           {P::kAttack, 1.0},
+                           {P::kSidechainHp, highPass},
+                           {P::kLookahead, lookahead},
+                           {P::kColour, colourOf(colour)},
+                           {P::kColourDrive, 18.0},
+                           {P::kColourLink, 0.0},
+                           {P::kColourPlace, static_cast<double>(place)},
+                           {P::kListen, 1.0}});
+    };
+    // Through a high-pass at 300 Hz: 40 Hz far down, 3 kHz as it came, and
+    // nothing taken off, though the detector still reports what it would.
+    const auto levelOf = [](const Effect& effect, double frequency, double& reduction) {
+        const std::vector<Effect> effects{effect};
+        EffectChain chain(effects, kRate);
+        std::vector<float> frames = sine(48000, frequency, 0.5, kRate);
+        run(chain, frames, {});
+        reduction = static_cast<double>(chain.gainReduction(0));
+        const std::span<const float> settled = std::span<const float>(frames).subspan(24000);
+        return toDb(amplitudeAt(settled, frequency, kRate) / 0.5);
+    };
+    double reduction = 0.0;
+    const double low =
+        levelOf(with(300.0, 0.0, EffectColour::None, ColourPlace::After), 40.0, reduction);
+    const double high =
+        levelOf(with(300.0, 0.0, EffectColour::None, ColourPlace::After), 2997.0, reduction);
+    INFO(std::format("listening: 40 Hz at {} dB, 3 kHz at {} dB, {} dB taken off", low, high,
+                     reduction));
+    CHECK(low < -30.0);
+    CHECK(std::abs(high) < 0.1);
+    CHECK(reduction > 15.0);
+    // As late as the sound would come, its lookahead included.
+    {
+        const std::vector<Effect> effects{with(0.0, 2.5, EffectColour::None, ColourPlace::After)};
+        EffectChain chain(effects, kRate);
+        const std::vector<float> in = noise(4800, 0.5, 41);
+        std::vector<float> out = in;
+        run(chain, out, {});
+        CHECK(chain.latency() == 120);
+        CHECK(std::equal(in.begin(), in.end() - 120, out.begin() + 120));
+    }
+    // A colour after it is not heard; one before is, as the detector hears
+    // it.
+    const Heard after = heard(with(0.0, 0.0, EffectColour::Clip, ColourPlace::After), 3);
+    const Heard before = heard(with(0.0, 0.0, EffectColour::Clip, ColourPlace::Before), 3);
+    INFO(
+        std::format("3rd harmonic {} dB after, {} dB before", after.harmonicDb, before.harmonicDb));
+    CHECK(after.harmonicDb < -100.0);
+    CHECK(before.harmonicDb > -30.0);
+}
+
+TEST_CASE("Compressor: coloured or listening, its output does not depend on the blocks, and "
+          "silence in is silence out",
+          "[audio][effects][compressor][colour]") {
+    const auto place = static_cast<double>(GENERATE(0, 1));
+    const auto listen = static_cast<double>(GENERATE(0, 1));
+    const Effect effect = compressor({{P::kThreshold, -24.0},
+                                      {P::kRatio, 6.0},
+                                      {P::kAttack, 3.0},
+                                      {P::kRelease, 60.0},
+                                      {P::kLookahead, 1.5},
+                                      {P::kOversample, 1.0},
+                                      {P::kSidechainHp, 120.0},
+                                      {P::kLink, 60.0},
+                                      {P::kMix, 70.0},
+                                      {P::kColour, colourOf(EffectColour::Warm)},
+                                      {P::kColourDrive, 9.0},
+                                      {P::kColourPlace, place},
+                                      {P::kListen, listen}});
+    std::vector<float> left = noise(30000, 0.8, 23);
+    std::vector<float> right = noise(30000, 0.5, 29);
+    for (std::size_t i = 8000; i < 20000; ++i) {
+        left[i] = 0.0f;
+        right[i] = 0.0f;
+    }
+    const auto split = [&](std::size_t block) {
+        const std::vector<Effect> effects{effect};
+        EffectChain chain(effects, kRate);
+        std::vector<float> l = left;
+        std::vector<float> r = right;
+        run(chain, l, r, block);
+        return std::pair{l, r};
+    };
+    const auto whole = split(30000);
+    for (const std::size_t block : {1U, 37U, 512U}) {
+        const auto pieces = split(block);
+        CHECK(std::memcmp(whole.first.data(), pieces.first.data(), left.size() * sizeof(float)) ==
+              0);
+        CHECK(std::memcmp(whole.second.data(), pieces.second.data(),
+                          right.size() * sizeof(float)) == 0);
+    }
+    // From a reset state, silence in is silence out, and it stays asleep.
+    const std::vector<Effect> effects{effect};
+    EffectChain chain(effects, kRate);
+    std::vector<float> silence(4800, 0.0f);
+    std::vector<float> silenceRight(4800, 0.0f);
+    run(chain, silence, silenceRight);
+    CHECK(std::ranges::all_of(silence, [](float x) { return x == 0.0f; }));
+    CHECK_FALSE(chain.awake());
+}

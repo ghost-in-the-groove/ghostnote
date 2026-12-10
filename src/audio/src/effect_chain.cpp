@@ -559,6 +559,43 @@ std::int64_t EffectChain::latency() const noexcept {
     return frames;
 }
 
+namespace {
+
+// The most places a chain's latency may change within one block before the
+// last is moved instead (a block of a second holds 188 grid points).
+constexpr std::size_t kMostLatencySteps = 256;
+
+} // namespace
+
+void EffectChain::followLatency() {
+    steps_.reserve(kMostLatencySteps);
+}
+
+void EffectChain::startBlock(const float* start) noexcept {
+    steps_.clear();
+    blockStart_ = start;
+}
+
+std::span<const LatencyStep> EffectChain::latencySteps() const noexcept {
+    return steps_;
+}
+
+void EffectChain::noteLatency(const float* left) noexcept {
+    if (blockStart_ == nullptr || steps_.capacity() == 0) {
+        return;
+    }
+    const std::int64_t frames = latency();
+    if (!steps_.empty() && steps_.back().frames == frames) {
+        return;
+    }
+    const auto from = static_cast<std::size_t>(left - blockStart_);
+    if (steps_.size() == steps_.capacity()) {
+        steps_.back() = {.from = from, .frames = frames}; // never allocates
+        return;
+    }
+    steps_.push_back({.from = from, .frames = frames});
+}
+
 bool EffectChain::limits() const noexcept {
     for (auto effect = effects_.rbegin(); effect != effects_.rend(); ++effect) {
         if ((*effect)->active()) {
@@ -667,6 +704,7 @@ void EffectChain::run(std::span<float> left, std::span<float> right) noexcept {
             tail += effect->tail();
         }
     }
+    noteLatency(left.data());
     if (!any) {
         // Nothing to compute: the frames go through as they are, and an
         // effect turned on later starts from a reset state.

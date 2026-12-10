@@ -13,9 +13,15 @@ import Ghostnote.App
 Rectangle {
     id: root
 
-    /// Which tab shows: "tracks", "piano-roll", or "instrument".
+    /// Which tab shows: "tracks", "piano-roll", "instrument" or "effects".
     property string activeTab: "piano-roll"
     property ScoreDocument document: null
+    /// The chain of effects the Effects tab shows and edits (ADR-0413), which
+    /// the window keeps for its menus.
+    property EffectChainEditor effects: null
+    /// The caret's track's name, as the Effects tab names its chain.
+    readonly property string effectsTrackName: trackName.text.length > 0 ? trackName.text
+                                                                         : qsTr("Track")
     /// The lanes and how they are shown, which the window keeps.
     property LowerLanes lanes: null
     /// Controller managing an attached external audio recording (ADR-0383).
@@ -521,6 +527,47 @@ Rectangle {
                 active: root.activeTab === "instrument"
                 onClicked: root.tabRequested("instrument")
             }
+            TabPill {
+                objectName: "lowerTabEffects"
+                text: qsTr("Effects")
+                active: root.activeTab === "effects"
+                onClicked: root.tabRequested("effects")
+            }
+
+            // Which chain the strip shows: the caret's track's, a bus's or
+            // the master's; made only while the Effects tab shows.
+            Loader {
+                anchors.verticalCenter: parent.verticalCenter
+                active: root.activeTab === "effects" && root.effects !== null
+                visible: active
+                sourceComponent: Row {
+                    spacing: 6
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 1
+                        height: 14
+                        color: Theme.line
+                    }
+                    Picker {
+                        readonly property var chains: ["track", "reverb", "delay", "master"]
+
+                        objectName: "lowerEffectsChain"
+                        anchors.verticalCenter: parent.verticalCenter
+                        implicitWidth: 180
+                        implicitHeight: Theme.toolSmall
+                        takesFocus: false
+                        font.pixelSize: Theme.fontSmall
+                        model: [root.effectsTrackName, qsTr("Reverb bus"), qsTr("Delay bus"),
+                            qsTr("Master")]
+                        swatches: [Theme.trackHue(root.document ? root.document.caretTrack : 0),
+                            "transparent", "transparent", "transparent"]
+                        currentIndex: Math.max(0, chains.indexOf(root.effects.chain))
+                        onActivated: index => root.effects.chain = chains[index]
+                        Accessible.name: qsTr("Chain of effects")
+                    }
+                }
+            }
 
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
@@ -967,6 +1014,7 @@ Rectangle {
             height: 1
             color: Theme.line
             visible: root.activeTab === "tracks" || root.activeTab === "instrument"
+                     || root.activeTab === "effects"
         }
 
         AppMenu {
@@ -1338,6 +1386,24 @@ Rectangle {
             Accessible.name: instrumentEditor.caretFretted
                              ? qsTr("Fretboard") : qsTr("Keyboard")
             onNoteAuditionRequested: midi => root.noteAuditionRequested(midi)
+        }
+    }
+
+    // The chain of effects of the caret's track, a bus or the master, shown
+    // under the Effects tab (ADR-0413); made only while the tab shows.
+    Loader {
+        id: effectsPaneLoader
+
+        objectName: "effectsPaneLoader"
+        y: Theme.panelRow
+        width: parent.width
+        height: Math.max(0, parent.height - y)
+        active: root.activeTab === "effects" && root.effects !== null
+        visible: active
+        sourceComponent: EffectChain {
+            objectName: "effectStrip"
+            editor: root.effects
+            trackName: root.effectsTrackName
         }
     }
 

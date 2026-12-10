@@ -211,6 +211,11 @@ Four targets with different rules:
   of 63 taps; `EffectChain::latency()` sums the frames effects delay the sound
   by, and `EffectChain::gainReduction()` reads, from any thread, the most a
   compressor took off in its last block (an atomic the audio thread stores);
+  a compressor's colour from the saturation's core, before or after it, its
+  drive linked to the threshold, and its side chain heard on demand
+  (ADR-0412: `detail::Colour`, `src/colour.hpp`, the core in one of the
+  saturation's styles at 2x, crossing in and out over 64 frames, shared by
+  the effects that colour their sound);
   and the saturation (ADR-0344, `src/saturation.cpp`): four styles voiced on
   `detail::SaturationCore` (`src/saturation_core.hpp`: an emphasis and its
   inverse, gain and bias into a smooth or hard shaper with antiderivative
@@ -410,6 +415,18 @@ any of them into floats, and `openRecordingStream()` opens them as a
 `RecordingReader` streamed a block at a time for Milestone 6 (ADR-0380).
 libsndfile, with libFLAC, libvorbis, Opus, LAME and mpg123,
 comes from vcpkg.
+
+The guitar rig's cabinet will convolve through `detail::Convolution`
+(ADR-0410, `src/convolution.hpp`): a uniformly partitioned convolution with
+no latency, the response's first partition worked directly in SIMD lanes and
+the rest in equal partitions of 128 frames through the FFT, on a grid counted
+from its reset, so the output does not depend on how the frames are split;
+the later partitions' products are spread over the frames of the partition
+before. A `detail::ConvolutionResponse` holds a response's spectra, immutable,
+shared by every convolution that plays it. The FFT is pffft's, behind
+`detail::Fft` (`src/fft.hpp`), the one file that names it; pffft comes from the
+overlay port in `cmake/vcpkg-ports/pffft`, which builds the maintained fork's
+single-precision transforms.
 
 ## Real-time rule
 

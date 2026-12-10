@@ -111,6 +111,8 @@ file(COPY "${_cached}" DESTINATION "${GHOSTNOTE_FONT_DIR}")
 find_package(CLI11 CONFIG REQUIRED)
 # FluidSynth (LGPL-2.1, ADR-0043): SoundFont playback.
 find_package(FluidSynth CONFIG REQUIRED)
+# pffft (FFTPACK licence): the FFT behind the convolution (`ghostnote_audio`, ADR-0410).
+find_package(pffft CONFIG REQUIRED)
 
 if(GHOSTNOTE_BUILD_TESTS)
   find_package(Catch2 3 CONFIG REQUIRED)

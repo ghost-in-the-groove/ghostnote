@@ -167,6 +167,28 @@ constexpr auto kCompressor = std::to_array<EffectParameter>({
     {.name = "hold", .unit = ParameterUnit::Milliseconds, .min = 0.0, .max = 500.0},
     {.name = "lookahead", .unit = ParameterUnit::Milliseconds, .min = 0.0, .max = 10.0},
     {.name = "oversample", .unit = ParameterUnit::Switch},
+    // ADR-0412.
+    {.name = "colour",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<EffectColour> - 1),
+     .choices = EnumNames<EffectColour>::kNames},
+    {.name = "colour-drive",
+     .unit = ParameterUnit::Decibels,
+     .min = 0.0,
+     .max = 24.0,
+     .initial = 6.0},
+    {.name = "colour-place",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<ColourPlace> - 1),
+     .choices = EnumNames<ColourPlace>::kNames},
+    {.name = "colour-link",
+     .unit = ParameterUnit::Percent,
+     .min = 0.0,
+     .max = 100.0,
+     .initial = 100.0},
+    {.name = "listen", .unit = ParameterUnit::Switch},
 });
 static_assert(kCompressor[CompP::kThreshold].name == "threshold");
 static_assert(kCompressor[CompP::kRatio].name == "ratio");
@@ -184,7 +206,12 @@ static_assert(kCompressor[CompP::kCharacter].name == "character");
 static_assert(kCompressor[CompP::kHold].name == "hold");
 static_assert(kCompressor[CompP::kLookahead].name == "lookahead");
 static_assert(kCompressor[CompP::kOversample].name == "oversample");
-static_assert(kCompressor.size() == CompP::kOversample + 1);
+static_assert(kCompressor[CompP::kColour].name == "colour");
+static_assert(kCompressor[CompP::kColourDrive].name == "colour-drive");
+static_assert(kCompressor[CompP::kColourPlace].name == "colour-place");
+static_assert(kCompressor[CompP::kColourLink].name == "colour-link");
+static_assert(kCompressor[CompP::kListen].name == "listen");
+static_assert(kCompressor.size() == CompP::kListen + 1);
 
 // The saturation (ADR-0344).
 using SatP = SaturationParameter;
@@ -686,8 +713,13 @@ bool changesSound(const Effect& effect) noexcept {
     }
     case EffectKind::Compressor: {
         // Dry, it is not heard; at a ratio of 1 or a range of 0 it takes
-        // nothing off, and then only its makeup changes the level.
+        // nothing off, and then only its makeup changes the level. A colour
+        // bends what goes in or comes out whatever the mix, and the side
+        // chain heard replaces the sound (ADR-0412).
         const std::span<const double> v = effect.values;
+        if (v[CompP::kColour] != 0.0 || v[CompP::kListen] != 0.0) {
+            return true;
+        }
         if (v[CompP::kMix] == 0.0) {
             return false;
         }

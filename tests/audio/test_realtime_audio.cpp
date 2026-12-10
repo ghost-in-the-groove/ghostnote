@@ -14,6 +14,7 @@
 #include <ghostnote/core/song.hpp>
 
 #include "../temporary_path.hpp"
+#include "convolution.hpp"
 #include "test_soundfont.hpp"
 #include <catch2/catch_test_macros.hpp>
 
@@ -89,6 +90,16 @@ constexpr std::size_t kMaxBlockFrames = 256;
 void renderRealtime(Player& player, std::span<float> left,
                     std::span<float> right) noexcept GHOSTNOTE_NONBLOCKING {
     player.render(left, right);
+}
+
+// Enters the real-time context only around Convolution::process(), and
+// around reset() when `reset` is set.
+void convolveRealtime(ghostnote::audio::detail::Convolution& convolution, std::span<float> frames,
+                      bool reset = false) noexcept GHOSTNOTE_NONBLOCKING {
+    convolution.process(frames);
+    if (reset) {
+        convolution.reset();
+    }
 }
 
 // Renders `frames` frames in chunks of `blockFrames` using preallocated buffers
@@ -453,7 +464,8 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         return effect;
     };
     // A compressor in each character, looking ahead and oversampled, its
-    // values moved while playing (ADR-0343).
+    // values moved while playing (ADR-0343), each coloured in a style of the
+    // saturation's core, before or after (ADR-0412).
     using CompP = ghostnote::core::CompressorParameter;
     const auto compressor = [](double character, double threshold) {
         Effect effect = Effect::of(EffectKind::Compressor);
@@ -467,6 +479,8 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         effect.values[CompP::kOversample] = 1.0;
         effect.values[CompP::kAutoMakeup] = 1.0;
         effect.values[CompP::kMix] = 70.0;
+        effect.values[CompP::kColour] = character + 1.0;
+        effect.values[CompP::kColourPlace] = std::fmod(character, 2.0);
         return effect;
     };
     // A saturation of every style (ADR-0344), its drive, mix, style and
@@ -579,6 +593,8 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
     chain[3] = compressor(3.0, -40.0);
     chain[3].values[CompP::kOversample] = 0.0;
     chain[3].values[CompP::kRatio] = std::numeric_limits<double>::infinity();
+    chain[3].values[CompP::kListen] = 1.0;
+    chain[3].values[CompP::kColour] = 0.0;
     chain[4] = saturation(3.0, 36.0, 50.0, 1.0);
     changed.setEffects(ChainPlace::ofTrack(0), chain);
     std::vector<Effect> second = song.effects(ChainPlace::ofTrack(1));
@@ -662,4 +678,36 @@ TEST_CASE("Player realtime: meters fill their rings, and the utility's lows move
     }
     CHECK(peak > 0.01f);
     CHECK(master->read().frames == 40 * 2400);
+}
+
+TEST_CASE("Convolution realtime: runs and resets without allocations or locks",
+          "[audio][realtime][convolution]") {
+    // A cabinet-sized response at each partition, in blocks of odd sizes and
+    // larger than a partition (ADR-0410).
+    using ghostnote::audio::detail::Convolution;
+    using ghostnote::audio::detail::ConvolutionResponse;
+    std::vector<float> response(4800);
+    for (std::size_t i = 0; i < response.size(); ++i) {
+        response[i] =
+            std::exp(-0.001f * static_cast<float>(i)) * std::sin(0.37f * static_cast<float>(i));
+    }
+    std::vector<float> frames(1024);
+    for (const std::size_t partition : {std::size_t{64}, std::size_t{128}, std::size_t{256}}) {
+        Convolution convolution(ConvolutionResponse::make(response, partition));
+        float peak = 0.0f;
+        std::size_t phase = 0;
+        for (const std::size_t block : {std::size_t{1}, std::size_t{37}, std::size_t{128},
+                                        std::size_t{300}, std::size_t{1024}}) {
+            for (int round = 0; round < 40; ++round) {
+                const std::span<float> piece = std::span<float>(frames).first(block);
+                for (float& x : piece) {
+                    x = std::sin(0.05f * static_cast<float>(phase++));
+                }
+                convolveRealtime(convolution, piece);
+                peak = std::max(peak, peakLevel(piece));
+            }
+        }
+        convolveRealtime(convolution, std::span<float>(frames).first(1), true);
+        CHECK(peak > 0.01f);
+    }
 }

@@ -5,19 +5,10 @@
 #include <ghostnote/audio/system_audio.hpp>
 #include <ghostnote/audio/tone_generator.hpp>
 
+#include "com_apartment.hpp"
 #include "tone_request.hpp"
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_events/juce_events.h>
-
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <objbase.h> // CoIncrementMTAUsage()
-#endif
 
 #include <algorithm>
 #include <atomic>
@@ -194,20 +185,6 @@ private:
     std::vector<float> right_ = std::vector<float>(512, 0.0f);
 };
 
-// JUCE opens Windows devices through COM, which it starts only on its message
-// thread, the main thread. Keeping the process's multithreaded apartment alive
-// lets any other thread use COM without joining an apartment itself, so that
-// a device can open on a worker (ADR-0122). Elsewhere there is nothing to do.
-void letOtherThreadsUseCom() {
-#ifdef _WIN32
-    static const bool kept = [] {
-        CO_MTA_USAGE_COOKIE cookie{};
-        return SUCCEEDED(CoIncrementMTAUsage(&cookie)); // never released: for the process's life
-    }();
-    static_cast<void>(kept);
-#endif
-}
-
 // Every output device of every type `types` holds, scanned again so that a
 // device plugged in since shows up.
 std::vector<OutputDeviceInfo> outputsOf(const juce::OwnedArray<juce::AudioIODeviceType>& types) {
@@ -283,7 +260,7 @@ std::expected<void, std::string> SystemAudio::open(const OutputDeviceChoice& dev
     if (impl_->isOpen && impl_->device == device && sampleRate() > 0.0) {
         return {};
     }
-    letOtherThreadsUseCom();
+    detail::letOtherThreadsUseCom();
     auto& manager = impl_->deviceManager;
     impl_->isOpen = false;
     impl_->callback.resetTiming();
@@ -330,7 +307,7 @@ std::expected<void, std::string> SystemAudio::open(const OutputDeviceChoice& dev
 }
 
 std::vector<OutputDeviceInfo> SystemAudio::outputDevices() {
-    letOtherThreadsUseCom();
+    detail::letOtherThreadsUseCom();
     return outputsOf(impl_->deviceManager.getAvailableDeviceTypes());
 }
 

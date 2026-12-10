@@ -3947,6 +3947,10 @@
         <translation>Toca una nota</translation>
     </message>
     <message>
+        <source>Opening the input…</source>
+        <translation>Abriendo la entrada…</translation>
+    </message>
+    <message>
         <source>cents</source>
         <translation>cents</translation>
     </message>

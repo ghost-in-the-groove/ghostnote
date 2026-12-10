@@ -402,7 +402,9 @@ takes an `OutputDeviceChoice`, a driver type and a device name or the
 system's default, and with `outputDevices()` may run on a worker while the
 main thread leaves the object alone (ADR-0122). `MicrophoneInput` (and
 `listInputDevices()`) listens to the default input on a device of its own and
-queues the loudest channel's samples in a `SampleRing` (ADR-0029).
+queues the loudest channel's samples in a `SampleRing` (ADR-0029); like the
+output, it is made and destroyed on the main thread and its `open()` and
+`close()`, which `MicrophoneSource` declares, may run on a worker.
 `MidiInputPort` (and `listMidiInputs()`) listens to one MIDI input and queues
 its short channel messages in a lock-free ring for the interface thread
 (ADR-0199).

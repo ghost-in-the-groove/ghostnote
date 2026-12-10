@@ -154,18 +154,8 @@ struct Matrix {
 };
 constexpr Matrix kUnity{};
 
-// The lowest frequency the lows are kept mono below: a lower one works
-// there, so that the filters' tail stays short (ADR-0386).
-constexpr double kLowestMonoBelow = 10.0;
-
-// The frames a Butterworth pair's ringing at `frequency` takes to fall to
-// -100 dB (ADR-0340): its poles' decay, e^(-2 pi f t / sqrt 2), over 16 of
-// their time constants, the doubled poles of the high-pass in two halves
-// ringing a little longer than one.
-std::int64_t monoBelowTail(double frequency, double rate) noexcept {
-    const double decay = 2.0 * std::numbers::pi * frequency / std::numbers::sqrt2;
-    return static_cast<std::int64_t>(std::ceil(16.0 / decay * rate));
-}
+// The lowest frequency the lows are kept mono below (ADR-0386).
+constexpr double kLowestMonoBelow = kLowestCrossover;
 
 // Gain, polarity, mono, width and swap: a 2 x 2 matrix on stereo frames,
 // from the sum and the difference of the sides (mid and side), and a gain on
@@ -228,7 +218,7 @@ protected:
     // The lows' filters ring at their frequency while they run; a utility
     // without them holds no sound.
     [[nodiscard]] std::int64_t tailFrames() const noexcept override {
-        return lows() ? monoBelowTail(lowsAt_, rate_) : 0;
+        return lows() ? crossoverTail(lowsAt_, rate_) : 0;
     }
 
     void process(std::span<float> left, std::span<float> right) noexcept override {

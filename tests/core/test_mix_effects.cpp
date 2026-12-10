@@ -781,8 +781,12 @@ TEST_CASE("mix effects: the transient shaper's parameters and when it changes th
           "[core][effects][transient-shaper]") {
     using TsP = ghostnote::core::TransientShaperParameter;
     const auto parameters = effectParameters(EffectKind::TransientShaper);
-    REQUIRE(parameters.size() == 7);
+    REQUIRE(parameters.size() == 8);
     CHECK(ghostnote::core::nameOf(EffectKind::TransientShaper) == "transient-shaper");
+    CHECK(parameters[TsP::kLows].name == "lows");
+    CHECK(parameters[TsP::kLows].unit == ParameterUnit::Hertz);
+    CHECK(parameters[TsP::kLows].initial == 0.0);
+    CHECK(parameters[TsP::kLows].glides());
     CHECK(parameters[TsP::kAttack].unit == ParameterUnit::Decibels);
     CHECK(parameters[TsP::kAttack].min == -24.0);
     CHECK(parameters[TsP::kSustain].max == 24.0);

@@ -1508,6 +1508,35 @@ main's build and this one's "equaliser benchmarks" in turns, three rounds of
 - **Memory.** One more value in the song (8 bytes); in the player, the
   colour's core made with each equaliser, about 3 KiB at 48 kHz.
 
+### The transient shaper's clip and lows
+
+**2026-12-10, the transient shaper's clip from the saturation's core and its
+lows left alone (ADR-0412).** Reference machine, `release` preset: main's
+build and this one's "transient shaper benchmarks" in turns, three rounds
+of 40 samples; the median and the lowest of the rounds' means, in ms.
+
+| Benchmark | main | this |
+|---|---|---|
+| 1 s of a transient shaper over stereo plucks, shaping throughout | 0.558 / 0.557 | 0.548 / 0.547 |
+| the same, its sides 40 % linked and clipping | 1.04 / 1.04 | 2.16 / 2.15 |
+| the same, its lows left alone below 150 Hz | | 1.72 / 1.71 |
+| 1 s of a transient shaper over a steady stereo sine (nothing to shape) | 0.198 / 0.194 | 0.185 / 0.182 |
+| 1 s of a transient shaper over silence once its tail has run (asleep) | 0.034 / 0.033 | 0.033 / 0.033 |
+| 1 s of the large song playing, a transient shaper on each of its 20 tracks | 27.0 / 26.8 | 27.0 / 26.7 |
+| render 10 s of the large song, those shapers, on every core | 35.5 / 35.4 | 35.3 / 35.2 |
+| make a transient shaper at 48 kHz | 0.000 / 0.000 | 0.006 / 0.004 |
+
+- **Shaping alone costs what it did**: every row without the clip or the
+  lows is within noise.
+- **The clip costs about 1.1 ms per second of stereo frames** more than the
+  soft knee did (2.16 against 1.04 ms): the saturation core at 2x, where the
+  knee was one comparison a sample.
+- **The lows left alone cost about 1.2 ms per second** (1.72 against 0.55):
+  a Linkwitz-Riley crossover of three state-variable filters on each side.
+- **Memory and making.** One more value in the song (8 bytes); in the
+  player, the clip's core made with each shaper, about 3 KiB at 48 kHz, so
+  that making one takes about 6 µs instead of a few hundred ns.
+
 ### The saturation
 
 **2026-12-08, the saturation (ADR-0344).** Reference machine, `release`

@@ -132,9 +132,11 @@ writes songs.
   track: the attack and the sustain of each sound raised or lowered by up to
   24 dB, from how fast its level rises and falls, so that it does the same
   at any level and needs no threshold. Its speed, how much its sides listen
-  as one, an output gain, a mix and a soft limit at the output are set, and
+  as one, an output gain, a mix and a clip at the output are set, and
   all of them can change during the song. It adds no latency, and a steady
-  sound keeps its level.
+  sound keeps its level. Its lows can be left alone below a frequency, only
+  the sound above them shaped; its clip is the saturation's, cleaner, never
+  beyond full scale, a few samples late while on.
 - A limiter, so far from `ghostnote-cli` and in saved songs, for the end of
   the master: gain, a ceiling nothing passes, the peaks between the samples
   (the true peak) included, a release that slows after long limiting, and

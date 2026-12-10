@@ -1560,8 +1560,9 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         level; speed, stereo link, an output gain, a mix and a soft limit at
         the output; no latency (ADR-0349; from `ghostnote-cli` until the
         chain's interface)
-  - [ ] The lows left alone on demand (it shapes the whole band), and the
+  - [x] The lows left alone on demand (it shapes the whole band), and the
         clip taken from the saturation's core instead of a soft knee
+        (ADR-0412)
 - [ ] Utility and meters, on any track and the master: gain, phase, mono, swap,
       mid/side width and the lows kept mono below a frequency; loudness (LUFS,
       ITU BS.1770), stereo correlation and the spectrum

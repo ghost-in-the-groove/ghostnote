@@ -263,6 +263,7 @@ writes songs.
 
 ### The app
 
+- The measure popup is laid out in one grid that never runs under its scroll bar, with a fixed header that names the measure and fixed insert and delete buttons; its parts are ordered by use, each folded one says in a line what it sets, and the signs and directions are two lists instead of seven buttons.
 - The lower panel opens and closes from a chevron at the corner of the status
   bar, folds and unfolds with a double click on its top edge, and can span the
   whole window (View ▸ Lower panel across the whole window), the palette and the

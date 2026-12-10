@@ -2737,6 +2737,10 @@
         <translation>Semicorcheas escocesas</translation>
     </message>
     <message>
+        <source>Swing and barline</source>
+        <translation>Swing y barra final</translation>
+    </message>
+    <message>
         <source>Play pairs of eighths or sixteenths long and short, as in a shuffle</source>
         <translation>Tocar los pares de corcheas o semicorcheas largo y corto, como en un shuffle</translation>
     </message>
@@ -2821,12 +2825,56 @@
         <translation>al Doble Coda</translation>
     </message>
     <message>
+        <source>%1 minor</source>
+        <translation>%1 menor</translation>
+    </message>
+    <message>
+        <source>%1 bpm</source>
+        <translation>%1 ppm</translation>
+    </message>
+    <message>
         <source>Start</source>
         <translation>Inicio</translation>
     </message>
     <message>
+        <source>End ×%1</source>
+        <translation>Fin ×%1</translation>
+    </message>
+    <message>
+        <source>Endings %1</source>
+        <translation>Casillas %1</translation>
+    </message>
+    <message>
+        <source>%1 clef</source>
+        <translation>Clave de %1</translation>
+    </message>
+    <message>
+        <source>Double barline</source>
+        <translation>Barra doble</translation>
+    </message>
+    <message>
+        <source>Measures %1–%2 are selected; only this one changes here.</source>
+        <translation>Los compases %1–%2 están seleccionados; aquí solo cambia este.</translation>
+    </message>
+    <message>
+        <source>Time, tempo and section</source>
+        <translation>Compás, tempo y sección</translation>
+    </message>
+    <message>
+        <source>Tempo change</source>
+        <translation>Cambio de tempo</translation>
+    </message>
+    <message>
+        <source>Repeats and endings</source>
+        <translation>Repeticiones y casillas</translation>
+    </message>
+    <message>
         <source>End</source>
         <translation>Fin</translation>
+    </message>
+    <message>
+        <source>Times</source>
+        <translation>Veces</translation>
     </message>
     <message>
         <source>How many times</source>
@@ -2837,20 +2885,24 @@
         <translation>%1 veces</translation>
     </message>
     <message>
+        <source>Signs and jumps</source>
+        <translation>Signos y saltos</translation>
+    </message>
+    <message>
+        <source>Sign</source>
+        <translation>Signo</translation>
+    </message>
+    <message>
+        <source>Direction</source>
+        <translation>Indicación</translation>
+    </message>
+    <message>
         <source>Clef and tuning</source>
         <translation>Clave y afinación</translation>
     </message>
     <message>
-        <source>Signs, jumps and swing</source>
-        <translation>Señales, saltos y swing</translation>
-    </message>
-    <message>
         <source>Measure repeat</source>
         <translation>Repetición de compás</translation>
-    </message>
-    <message>
-        <source>Endings and barline</source>
-        <translation>Casillas y barra</translation>
     </message>
     <message>
         <source>Endings</source>

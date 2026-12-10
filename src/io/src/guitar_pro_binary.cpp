@@ -17,6 +17,7 @@
 #include "key_index.hpp"
 #include "midi_shared.hpp"
 #include "mix_settling.hpp"
+#include "read_colours.hpp"
 #include "tempo_settling.hpp"
 #include "warnings.hpp"
 
@@ -332,6 +333,7 @@ struct Place {
 
 struct TrackData {
     std::string name;
+    std::optional<core::Colour> colour; // as Guitar Pro shows the track (ADR-0419)
     bool percussion = false;
     bool banjo = false;
     core::TrackMix mix;
@@ -667,7 +669,11 @@ private:
         const int channel = in_.i32();
         in_.skip(4 + 4); // effect channel, fret count
         const int capo = in_.i32();
-        in_.skip(4); // colour
+        const std::uint8_t red = in_.u8();
+        const std::uint8_t green = in_.u8();
+        const std::uint8_t blue = in_.u8();
+        in_.skip(1);
+        track.colour = core::Colour{.red = red, .green = green, .blue = blue};
         if (version_ >= 500) {
             // Display flags, sound settings and the RSE instrument.
             in_.skip(4 + 1 + 12 + 12 + 12);
@@ -1569,11 +1575,15 @@ private:
 
         Song song;
         song.info() = std::move(info_);
+        std::vector<std::optional<core::Colour>> colours;
+        colours.reserve(tracks_.size());
         for (std::size_t t = 0; t < tracks_.size(); ++t) {
             core::Track& added = song.track(song.addTrack(std::move(builtTracks[t])));
             added.setMix(tracks_[t].mix);
             added.setSends({.reverb = detail::sendOf(tracks_[t].effects[kReverbEffect], 16)});
+            colours.push_back(tracks_[t].colour);
         }
+        detail::giveReadColours(song, colours);
         song.appendMeasures(headers_.size());
         for (std::size_t m = 0; m < headers_.size(); ++m) {
             MeasureHeader& header = song.measureHeader(m);

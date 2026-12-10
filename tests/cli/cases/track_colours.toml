@@ -1,0 +1,21 @@
+# End-to-end cases of ghostnote-cli: a colour for each track (ADR-0419).
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+# Each track added takes a colour no other has; track-colour gives another,
+# as one undo step.
+[[case]]
+name = 'edit_track_colour'
+run = '--json edit "add-track electric-guitar" "add-track electric-bass" "track-colour 1 #E6A028"'
+stdout = '"name":"Electric Guitar",.*"mixChanges":0,"colour":"#1f9e93",.*"name":"Electric Bass",.*"mixChanges":0,"colour":"#e6a028",.*"undo":{"count":3,"next":"Change track colour"}'
+
+[[case]]
+name = 'edit_track_colour_wrong'
+run = 'edit "track-colour 0 teal"'
+exit = 2
+stderr = 'track-colour: a track and a colour as #rrggbb'
+
+# Guitar Pro's colours, when they tell the tracks apart.
+[[case]]
+name = 'import_track_colours_gp'
+run = '--json import {corpus}/gp/band.gp'
+stdout = '"colour":"#2878c8",.*"colour":"#e6a028",.*"colour":"#c83c3c",.*"colour":"#50aa5a"'

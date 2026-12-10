@@ -37,6 +37,7 @@
   "tracks": [
    {
     "name": "Guitar",
+    "colour": "#1f9e93",
     "instrument": {
      "name": "Acoustic Guitar (steel)",
      "kind": "fretted",
@@ -116,6 +117,7 @@
    },
    {
     "name": "Bass",
+    "colour": "#e07b24",
     "instrument": {
      "name": "Electric Bass (finger)",
      "kind": "fretted",
@@ -195,6 +197,7 @@
    },
    {
     "name": "Piano",
+    "colour": "#d6558f",
     "instrument": {
      "name": "Acoustic Grand Piano",
      "kind": "keyboard"
@@ -263,6 +266,7 @@
    },
    {
     "name": "Drums",
+    "colour": "#5c9e2e",
     "instrument": {
      "name": "Drums",
      "kind": "percussion"

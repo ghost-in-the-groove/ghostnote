@@ -21,6 +21,7 @@
   "tracks": [
    {
     "name": "Voice",
+    "colour": "#1f9e93",
     "instrument": {
      "name": "Voice",
      "kind": "pitched"
@@ -215,6 +216,7 @@
    },
    {
     "name": "Piano",
+    "colour": "#e07b24",
     "instrument": {
      "name": "Piano",
      "kind": "keyboard"

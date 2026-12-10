@@ -30,6 +30,7 @@
   "tracks": [
    {
     "name": "Guitar",
+    "colour": "#1f9e93",
     "instrument": {
      "name": "Acoustic Guitar (steel)",
      "kind": "fretted",

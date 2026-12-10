@@ -1752,6 +1752,46 @@ Guitar Pro 6-8, a look at the master chain's four effects. Memory: a track
 gains nothing (its `TrackSends` exists since ADR-0340); a source gains three
 small fields while a MIDI file is read.
 
+### The effects' strip and displays
+
+**2026-12-10, the Effects tab and how the displays will be painted
+(ADR-0413).** Reference machine, the `dev` preset (Debug, which slows QML
+and painting alike; a release build is several times faster), offscreen. The
+strip is made in a window of 1280 by 260 pixels, as the lower panel shows
+it: the median of 15 runs after three to warm up; its memory is the private
+bytes ten strips kept add, divided by ten. The displays are a frame of 960 by
+240 pixels holding a grid, a spectrum filled and an EQ curve of 481 points
+stroked two pixels wide with the area under it, made anew each frame; Catch2
+benchmarks of 50 samples, the mean.
+
+| Measured | Time | Memory |
+|---|---|---|
+| the strip made, an empty chain | 9.1 ms (11.9 ms drawn too) | 228 KiB |
+| the strip made, 4 effects | 30.7 ms (37.2 ms drawn too) | 838 KiB |
+| the strip made, 16 effects (about nine cards in view) | 48.5 ms (72.7 ms drawn too) | 1451 KiB |
+| a card turned off with 16 shown: the edit, the model and the frame | 2.3 ms | |
+| a display painted by QPainter into an image, 1x | 3.0 ms a frame | 900 KiB of texture a frame |
+| the same at 1.5x | 5.0 ms a frame | 2 MiB of texture a frame |
+| the same at 2x | 6.0 ms a frame | 3.5 MiB of texture a frame |
+| the same display as scene-graph geometry, any scale | 38 µs a frame | 51 KiB of vertices a frame |
+| the display's points worked out (both ways above) | 54 µs a frame | |
+
+- **The strip costs nothing while its tab is hidden.** Its `Loader`, the
+  tab row's chain picker and the strip's two menus are made only when shown
+  or first opened; before the menus waited, an empty strip took 51.5 ms and
+  1.2 MiB, most of it their thirteen items. With the tab shown, the editor
+  keeps one row per effect (kind, name and two flags) and reads the chain
+  again on an edit, a caret on another track or a chain picked.
+- **A card costs about 5 ms and 150 KiB** in this build, most of it its two
+  icon buttons; the list makes only the cards in view and a few around them,
+  so a full chain costs no more than nine cards.
+- **An edit is one frame away**: turning an effect off, with the strip of 16
+  shown, takes 2.3 ms from the command to the drawn frame.
+- **The displays will be scene-graph geometry** (ADR-0413): eighty times
+  cheaper a frame than a QPainter image, the same on any screen, with no
+  texture to upload; a QPainter image doubles its cost and quadruples its
+  upload on a screen of twice the density.
+
 ### Recording time-stretching
 
 **2026-12-09, recording time-stretching (ADR-0382).** Reference machine

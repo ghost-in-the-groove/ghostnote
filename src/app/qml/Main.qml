@@ -608,6 +608,23 @@ ApplicationWindow {
         objectName: "laneSet"
     }
 
+    // The chain of effects the Effects tab and Sound > Effects edit
+    // (ADR-0413), kept with the window whether the panel has been made or
+    // not; Main's QtObjects keep it off the window's signals.
+    EffectChainEditor {
+        id: effectChain
+
+        objectName: "effectChain"
+        document: score
+
+        /// Shows the chain in the lower panel, on its Effects tab.
+        function show() {
+            lowerPanelState.tab = "effects";
+            if (!lowerPanelState.open)
+                lowerPanelState.toggle();
+        }
+    }
+
     onScoreChanged: lowerLanes.syncWithDocument(score)
 
     Connections {
@@ -1976,6 +1993,14 @@ ApplicationWindow {
                         chosen: lowerPanelState.shown && lowerPanelState.tab === "piano-roll"
                         onTriggered: lowerPanelState.toggleTab("piano-roll")
                     }
+                    AppMenuItem {
+                        objectName: "effectsTabMenuItem"
+                        command: "view.effects"
+                        text: qsTr("Effects")
+                        enabled: window.hasScore
+                        chosen: lowerPanelState.shown && lowerPanelState.tab === "effects"
+                        onTriggered: lowerPanelState.toggleTab("effects")
+                    }
                     // The lower panel's view and lanes (ADR-0265).
                     AppMenu {
                         id: lowerPanelMenu
@@ -2311,6 +2336,113 @@ ApplicationWindow {
                         text: qsTr("Remove the sound change here")
                         enabled: score.caretPage >= 0 && (score.caretMix.program?.here ?? false)
                         onTriggered: score.removeCaretSound()
+                    }
+                    // The chain of effects the Effects tab shows (ADR-0413):
+                    // its commands act on the card chosen last.
+                    AppMenu {
+                        id: effectsMenu
+
+                        objectName: "effectsMenu"
+                        title: qsTr("Effects")
+                        enabled: window.hasScore
+
+                        AppMenu {
+                            id: addEffectMenu
+
+                            objectName: "addEffectMenu"
+                            title: qsTr("Add effect")
+                            enabled: effectChain.ready && !effectChain.full
+
+                            Instantiator {
+                                model: effectChain.kinds
+
+                                delegate: AppMenuItem {
+                                    required property var modelData
+
+                                    command: "effects.add." + modelData.kind
+                                    text: modelData.name
+                                    onTriggered: {
+                                        if (effectChain.add(modelData.kind))
+                                            effectChain.show();
+                                    }
+                                }
+                                onObjectAdded: (index, object) => addEffectMenu.insertItem(index,
+                                                                                           object)
+                                onObjectRemoved: (index, object) => addEffectMenu.removeItem(object)
+                            }
+                        }
+                        AppMenuItem {
+                            objectName: "bypassEffectItem"
+                            command: "effects.bypass"
+                            text: effectChain.current < 0
+                                  ? qsTr("Turn the effect off")
+                                  : effectChain.currentBypassed
+                                    ? qsTr("Turn %1 on").arg(effectChain.currentName)
+                                    : qsTr("Turn %1 off").arg(effectChain.currentName)
+                            enabled: effectChain.current >= 0
+                            onTriggered: effectChain.setBypassed(effectChain.current,
+                                                                 !effectChain.currentBypassed)
+                        }
+                        AppMenuItem {
+                            command: "effects.moveEarlier"
+                            text: qsTr("Move the effect earlier")
+                            enabled: effectChain.current > 0
+                            onTriggered: effectChain.move(effectChain.current,
+                                                          effectChain.current - 1)
+                        }
+                        AppMenuItem {
+                            command: "effects.moveLater"
+                            text: qsTr("Move the effect later")
+                            enabled: effectChain.current >= 0
+                                     && effectChain.current < effectChain.count - 1
+                            onTriggered: effectChain.move(effectChain.current,
+                                                          effectChain.current + 1)
+                        }
+                        AppMenuItem {
+                            command: "effects.remove"
+                            text: effectChain.current < 0
+                                  ? qsTr("Remove the effect")
+                                  : qsTr("Remove %1").arg(effectChain.currentName)
+                            enabled: effectChain.current >= 0
+                            onTriggered: effectChain.remove(effectChain.current)
+                        }
+                        AppMenuSeparator {}
+                        AppMenuItem {
+                            command: "effects.trackChain"
+                            text: qsTr("The track's effects")
+                            chosen: effectChain.chain === "track"
+                            onTriggered: {
+                                effectChain.chain = "track";
+                                effectChain.show();
+                            }
+                        }
+                        AppMenuItem {
+                            command: "effects.reverbChain"
+                            text: qsTr("The reverb bus's effects")
+                            chosen: effectChain.chain === "reverb"
+                            onTriggered: {
+                                effectChain.chain = "reverb";
+                                effectChain.show();
+                            }
+                        }
+                        AppMenuItem {
+                            command: "effects.delayChain"
+                            text: qsTr("The delay bus's effects")
+                            chosen: effectChain.chain === "delay"
+                            onTriggered: {
+                                effectChain.chain = "delay";
+                                effectChain.show();
+                            }
+                        }
+                        AppMenuItem {
+                            command: "effects.masterChain"
+                            text: qsTr("The master's effects")
+                            chosen: effectChain.chain === "master"
+                            onTriggered: {
+                                effectChain.chain = "master";
+                                effectChain.show();
+                            }
+                        }
                     }
                     AppMenu {
                         objectName: "soundbankMenu"
@@ -2800,6 +2932,7 @@ ApplicationWindow {
                 objectName: "lowerPanel"
                 document: score
                 lanes: lowerLanes
+                effects: effectChain
                 recordingController: recording
                 activeTab: lowerPanelState.tab
                 dimInactiveVoices: windowState.dimInactiveVoices

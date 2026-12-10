@@ -1405,13 +1405,15 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [ ] One look across every effect, in the app's theme and the track's hue:
         one header (bypass, preset, A/B, reset), one decibel scale shared by the
         displays and the meters, one set of knobs; every control named for what
-        is heard; windows that scale
+        is heard; windows that scale (the frame, its pull requests and how the
+        displays get their data and are painted: ADR-0413)
   - [ ] The display is the interface: the controls float over it, a value typed
         with a double click, the fine step with a modifier
-  - [ ] The caret's track's chain in the lower panel, beside the piano roll, left
-        to right: effects added, removed, reordered and bypassed there; each
-        track's card in the song panel with a small EQ curve, a gain-reduction
-        meter and its sends
+  - [x] The caret's track's chain in the lower panel, beside the piano roll, left
+        to right: effects added, removed, reordered and bypassed there, each
+        edit heard as it is made (ADR-0413)
+  - [ ] Each track's card in the song panel with a small EQ curve, a
+        gain-reduction meter and its sends (ADR-0413, its eleventh pull request)
   - [ ] The song keeps them: settings in the model and the native format
         (ADR-0139), each gesture one undo step, presets of Ghostnote's and the
         player's; FabFilter's names, style names and look not used

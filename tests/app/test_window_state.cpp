@@ -302,6 +302,24 @@ TEST_CASE("Window state: lowerTab accepts and persists instrument tab", "[app][w
     CHECK(restored.lowerTab() == QStringLiteral("instrument"));
 }
 
+TEST_CASE("Window state: lowerTab accepts and persists the effects tab", "[app][window]") {
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString file = dir.filePath(QStringLiteral("settings.ini"));
+    {
+        WindowState state;
+        state.setSettingsFile(file);
+        state.setRemember(true);
+        state.setLowerTab(QStringLiteral("effects"));
+        CHECK(state.lowerTab() == QStringLiteral("effects"));
+        state.save();
+    }
+    WindowState restored;
+    restored.setSettingsFile(file);
+    restored.setRemember(true);
+    CHECK(restored.lowerTab() == QStringLiteral("effects"));
+}
+
 TEST_CASE("Window state: a value set while the window is open is announced alone and kept",
           "[app][window]") {
     QTemporaryDir dir;

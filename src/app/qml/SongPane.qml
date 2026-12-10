@@ -747,6 +747,53 @@ Rectangle {
                         }
                     }
 
+                    // How the score draws it (ADR-0418): notation,
+                    // tablature or both, each switched on its own and one
+                    // always on. A track without a tuning shows notation.
+                    Section {
+                        objectName: "trackViewSection"
+                        text: qsTr("Shown as")
+                        visible: trackPanel.info.fretted === true
+                    }
+                    RowLayout {
+                        id: viewRow
+
+                        // The track's view, read again when any view changes.
+                        readonly property int view: {
+                            void root.document.view;
+                            void root.document.mixedViews;
+                            return root.document.trackView(trackPanel.index);
+                        }
+                        readonly property bool notation: view !== ScoreDocument.Tablature
+                        readonly property bool tablature: view !== ScoreDocument.Standard
+
+                        Layout.fillWidth: true
+                        visible: trackPanel.info.fretted === true
+                        spacing: 6
+
+                        Chip {
+                            objectName: "trackNotationChip"
+                            text: qsTr("Notation")
+                            on: viewRow.notation
+                            enabled: !viewRow.notation || viewRow.tablature
+                            onClicked: root.document.setTrackView(trackPanel.index,
+                                                                  viewRow.notation ? ScoreDocument.Tablature
+                                                                                   : ScoreDocument.Both)
+                        }
+                        Chip {
+                            objectName: "trackTablatureChip"
+                            text: qsTr("Tablature")
+                            on: viewRow.tablature
+                            enabled: !viewRow.tablature || viewRow.notation
+                            onClicked: root.document.setTrackView(trackPanel.index,
+                                                                  viewRow.tablature ? ScoreDocument.Standard
+                                                                                    : ScoreDocument.Both)
+                        }
+                        Item {
+                            Layout.fillWidth: true
+                        }
+                    }
+
                     // How it sounds: the General MIDI program it plays
                     // (ADR-0206); a drum track plays the kit.
                     Section {

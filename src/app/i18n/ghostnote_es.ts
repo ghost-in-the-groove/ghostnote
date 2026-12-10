@@ -3518,8 +3518,16 @@
         <translation>Notación</translation>
     </message>
     <message>
+        <source>Notation: at least one stays shown</source>
+        <translation>Notación: al menos una sigue a la vista</translation>
+    </message>
+    <message>
         <source>Tablature</source>
         <translation>Tablatura</translation>
+    </message>
+    <message>
+        <source>Tablature: at least one stays shown</source>
+        <translation>Tablatura: al menos una sigue a la vista</translation>
     </message>
     <message>
         <source>Sound</source>

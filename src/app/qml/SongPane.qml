@@ -771,23 +771,64 @@ Rectangle {
                         visible: trackPanel.info.fretted === true
                         spacing: 6
 
-                        Chip {
-                            objectName: "trackNotationChip"
-                            text: qsTr("Notation")
-                            on: viewRow.notation
-                            enabled: !viewRow.notation || viewRow.tablature
-                            onClicked: root.document.setTrackView(trackPanel.index,
-                                                                  viewRow.notation ? ScoreDocument.Tablature
-                                                                                   : ScoreDocument.Both)
-                        }
-                        Chip {
-                            objectName: "trackTablatureChip"
-                            text: qsTr("Tablature")
-                            on: viewRow.tablature
-                            enabled: !viewRow.tablature || viewRow.notation
-                            onClicked: root.document.setTrackView(trackPanel.index,
-                                                                  viewRow.tablature ? ScoreDocument.Standard
-                                                                                    : ScoreDocument.Both)
+                        // The two switches share one well, as a segmented
+                        // control's choices do, but each turns on and off on
+                        // its own; the one left on stays.
+                        Rectangle {
+                            implicitWidth: viewSwitches.implicitWidth + 4
+                            implicitHeight: viewSwitches.implicitHeight + 4
+                            radius: Theme.radiusSmall
+                            color: Theme.hover
+
+                            Row {
+                                id: viewSwitches
+
+                                anchors.centerIn: parent
+                                spacing: 2
+
+                                IconButton {
+                                    objectName: "trackNotationButton"
+                                    implicitWidth: Theme.toolSmall
+                                    implicitHeight: Theme.toolSmall
+                                    padding: (Theme.toolSmall - Theme.icon) / 2
+                                    iconPath: Icons.notation
+                                    checked: viewRow.notation
+                                    tip: viewRow.notation && !viewRow.tablature
+                                         ? qsTr("Notation: at least one stays shown") : qsTr("Notation")
+                                    Accessible.role: Accessible.CheckBox
+                                    Accessible.name: qsTr("Notation")
+                                    Accessible.checkable: true
+                                    Accessible.checked: viewRow.notation
+                                    onClicked: {
+                                        if (viewRow.notation && !viewRow.tablature)
+                                            return;
+                                        root.document.setTrackView(trackPanel.index,
+                                                                   viewRow.notation ? ScoreDocument.Tablature
+                                                                                    : ScoreDocument.Both);
+                                    }
+                                }
+                                IconButton {
+                                    objectName: "trackTablatureButton"
+                                    implicitWidth: Theme.toolSmall
+                                    implicitHeight: Theme.toolSmall
+                                    padding: (Theme.toolSmall - Theme.icon) / 2
+                                    iconPath: Icons.tablature
+                                    checked: viewRow.tablature
+                                    tip: viewRow.tablature && !viewRow.notation
+                                         ? qsTr("Tablature: at least one stays shown") : qsTr("Tablature")
+                                    Accessible.role: Accessible.CheckBox
+                                    Accessible.name: qsTr("Tablature")
+                                    Accessible.checkable: true
+                                    Accessible.checked: viewRow.tablature
+                                    onClicked: {
+                                        if (viewRow.tablature && !viewRow.notation)
+                                            return;
+                                        root.document.setTrackView(trackPanel.index,
+                                                                   viewRow.tablature ? ScoreDocument.Standard
+                                                                                     : ScoreDocument.Both);
+                                    }
+                                }
+                            }
                         }
                         Item {
                             Layout.fillWidth: true

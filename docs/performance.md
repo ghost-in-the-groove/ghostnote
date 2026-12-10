@@ -1656,6 +1656,36 @@ comparison with JUCE's oversampling is in ADR-0344.
   (sized for 4x, so that moving it to 4x while playing allocates nothing),
   allocated when the chain is built, never on the audio thread.
 
+**2026-12-10, the fuzz, fold and crush styles (ADR-0425).** Reference
+machine, `release` preset, the "saturation benchmarks" of main and of the
+change run in turn, four rounds of 100 samples each; the median and the
+lowest of the rounds' means, driven as above.
+
+| Benchmark | Before | After |
+|---|---|---|
+| 1 s of a tube saturation at 2x | 1.23 ms (lowest 1.23) | 1.26 ms (1.25) |
+| 1 s of a clip saturation at 2x | 1.22 ms (1.21) | 1.22 ms (1.22) |
+| 1 s of a tape saturation at 2x | 2.34 ms (2.33) | 2.27 ms (2.27) |
+| 1 s of a fuzz saturation at 2x | | 1.57 ms (1.56) |
+| 1 s of a fold saturation at 2x | | 3.79 ms (3.77) |
+| 1 s of a crush saturation at 2x | | 1.99 ms (1.98) |
+| 1 s of a tube saturation at 4x | 2.57 ms (2.53) | 2.59 ms (2.58) |
+| 1 s of the large song playing, a saturation at 2x on each track | 30.53 ms (30.43) | 30.77 ms (30.66) |
+| render 10 s of the large song, a saturation at 2x on each track | 59.79 ms (59.52) | 60.57 ms (60.17) |
+
+- **The old styles cost what they did**: the shaper picks its curve once a
+  piece, outside the loop; the rows are within 3 % either way.
+- **A fuzz costs a quarter more than a clip**: its lows cut and its top
+  rolled off, the drive pedal's voicing.
+- **A fold costs three times a tube** (about 0.4 % of a core): its
+  antialiased step takes two sines a frame (`fastSin()`, a polynomial after
+  the turn is taken off in double precision), about 6 ns each. A sine and a
+  cosine from one reduction would take less; it is left for when folds are
+  many.
+- **A crush costs 60 % more than a tube**: a rounding and, across a step's
+  edge, a division.
+- **Memory**: nothing more; the styles are values of the core.
+
 ### The drive pedals
 
 **2026-12-10, the drive pedals (ADR-0411).** Reference machine, `release`

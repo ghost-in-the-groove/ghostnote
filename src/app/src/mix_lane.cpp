@@ -484,11 +484,7 @@ MixLaneGeometry mixLaneGeometry(const PlayedTime& played, std::size_t track,
         [parameter, height](double value) { return mixLaneY(parameter, value, height); });
 }
 
-double effectLaneY(const core::EffectParameter& spec, double value, double height) noexcept {
-    if (!(height > 2.0 * kMixLanePad)) {
-        return height * 0.5;
-    }
-    const double usable = height - 2.0 * kMixLanePad;
+double effectShare(const core::EffectParameter& spec, double value) noexcept {
     const double clean = std::isnan(value) ? spec.initial : value;
     double share = 0.0;
     if (std::isinf(spec.max) && spec.max > 0.0) {
@@ -508,16 +504,11 @@ double effectLaneY(const core::EffectParameter& spec, double value, double heigh
             share = (clamped - spec.min) / (spec.max - spec.min);
         }
     }
-    share = std::clamp(share, 0.0, 1.0);
-    return kMixLanePad + (1.0 - share) * usable;
+    return std::clamp(share, 0.0, 1.0);
 }
 
-double effectLaneValue(const core::EffectParameter& spec, double y, double height) noexcept {
-    if (!(height > 2.0 * kMixLanePad)) {
-        return effectLaneClampValue(spec, spec.initial);
-    }
-    const double usable = height - 2.0 * kMixLanePad;
-    const double upShare = 1.0 - std::clamp((y - kMixLanePad) / usable, 0.0, 1.0);
+double effectValueAt(const core::EffectParameter& spec, double share) noexcept {
+    const double upShare = std::isnan(share) ? 0.0 : std::clamp(share, 0.0, 1.0);
     if (std::isinf(spec.max) && spec.max > 0.0) {
         if (upShare >= 1.0 - 1e-4) {
             return spec.max;
@@ -534,6 +525,22 @@ double effectLaneValue(const core::EffectParameter& spec, double y, double heigh
         value = spec.min + upShare * (spec.max - spec.min);
     }
     return effectLaneClampValue(spec, value);
+}
+
+double effectLaneY(const core::EffectParameter& spec, double value, double height) noexcept {
+    if (!(height > 2.0 * kMixLanePad)) {
+        return height * 0.5;
+    }
+    const double usable = height - 2.0 * kMixLanePad;
+    return kMixLanePad + (1.0 - effectShare(spec, value)) * usable;
+}
+
+double effectLaneValue(const core::EffectParameter& spec, double y, double height) noexcept {
+    if (!(height > 2.0 * kMixLanePad)) {
+        return effectLaneClampValue(spec, spec.initial);
+    }
+    const double usable = height - 2.0 * kMixLanePad;
+    return effectValueAt(spec, 1.0 - std::clamp((y - kMixLanePad) / usable, 0.0, 1.0));
 }
 
 double effectLaneClampValue(const core::EffectParameter& spec, double value) noexcept {
@@ -638,6 +645,33 @@ QString formatEffectValue(const core::EffectParameter& spec, double value) {
         return QString::number(v, 'f', 1) + QStringLiteral(":1");
     }
     return trimNumber(v, 2);
+}
+
+std::optional<double> parseEffectValue(const core::EffectParameter& spec, const QString& text,
+                                       const core::ValueReading& reading) {
+    const QString typed = text.trimmed();
+    if (typed.isEmpty()) {
+        return std::nullopt;
+    }
+    if (spec.unit == core::ParameterUnit::Switch) {
+        for (const double value : {0.0, 1.0}) {
+            if (typed.compare(formatEffectValue(spec, value), Qt::CaseInsensitive) == 0) {
+                return value;
+            }
+        }
+    } else if (spec.unit == core::ParameterUnit::Choice) {
+        for (std::size_t c = 0; c < spec.choices.size(); ++c) {
+            if (typed.compare(translateChoice(spec.choices[c]), Qt::CaseInsensitive) == 0) {
+                return static_cast<double>(c);
+            }
+        }
+    }
+    const std::optional<double> read =
+        core::parseParameterValue(spec, typed.toStdString(), reading);
+    if (!read || std::isnan(*read)) {
+        return std::nullopt;
+    }
+    return effectLaneClampValue(spec, *read);
 }
 
 QString formatEffectName(core::EffectKind kind) {

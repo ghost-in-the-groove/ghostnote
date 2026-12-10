@@ -43,6 +43,15 @@ void EffectProcessor::set(const core::Effect& effect) noexcept {
     version_.fetch_add(1, std::memory_order_release);
 }
 
+void EffectProcessor::setValue(std::size_t parameter, double value) noexcept {
+    if (parameter >= core::effectParameters(kind_).size()) {
+        return;
+    }
+    values_[parameter].store(value, std::memory_order_relaxed);
+    // Published as set() publishes: the next block reads this value.
+    version_.fetch_add(1, std::memory_order_release);
+}
+
 void EffectProcessor::prepare() noexcept {
     const std::uint32_t version = version_.load(std::memory_order_acquire);
     if (version == seen_) {
@@ -519,6 +528,12 @@ core::EffectKind EffectChain::kind(std::size_t effect) const noexcept {
 
 void EffectChain::set(std::size_t effect, const core::Effect& value) noexcept {
     effects_[effect]->set(value);
+}
+
+void EffectChain::setValue(std::size_t effect, std::size_t parameter, double value) noexcept {
+    if (effect < effects_.size()) {
+        effects_[effect]->setValue(parameter, value);
+    }
 }
 
 bool EffectChain::carries(std::span<const core::Effect> effects, std::span<const EffectLane> lanes,

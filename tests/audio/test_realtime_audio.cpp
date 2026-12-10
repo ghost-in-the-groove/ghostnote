@@ -621,6 +621,63 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
     exercisePlayerPlayback(player, song, sequence, trainerSequence);
 }
 
+// A knob being dragged (ADR-0413): previewEffect() is called on the control
+// thread while the audio thread plays, and must not wait for it either: the
+// same context checks that it never allocates or locks.
+bool previewRealtime(Player& player, const ghostnote::core::ChainPlace& place,
+                     ghostnote::core::EffectId id, std::size_t parameter,
+                     double value) noexcept GHOSTNOTE_NONBLOCKING {
+    return player.previewEffect(place, id, parameter, value);
+}
+
+TEST_CASE("Player realtime: an effect's values previewed while playing, without allocations or "
+          "locks",
+          "[audio][realtime][player][effects]") {
+    // One effect of every kind on the first track and on the master; every
+    // parameter of every one moved while playing, as knobs dragged.
+    using ghostnote::core::Bus;
+    using ghostnote::core::ChainPlace;
+    using ghostnote::core::Effect;
+    using ghostnote::core::EffectKind;
+    using ghostnote::core::EffectParameter;
+    Song song = builtinSong();
+    std::vector<Effect> every;
+    for (std::size_t k = 0; k < ghostnote::core::kEnumCount<EffectKind>; ++k) {
+        every.push_back(Effect::of(static_cast<EffectKind>(k)));
+    }
+    song.setEffects(ChainPlace::ofTrack(0), every);
+    song.setEffects(ChainPlace::ofBus(Bus::Master), every);
+    const Sequence sequence(song);
+    Player player(kRate, kMaxBlockFrames);
+    player.load(song, sequence);
+    std::vector<float> left(1024, 0.0f);
+    std::vector<float> right(1024, 0.0f);
+    player.play();
+    float peak = renderBlocksRealtime(player, left, right, 4800, 256);
+    std::size_t previewed = 0;
+    for (const ChainPlace place : {ChainPlace::ofTrack(0), ChainPlace::ofBus(Bus::Master)}) {
+        for (const Effect& effect : song.effects(place)) {
+            const std::span<const EffectParameter> parameters =
+                ghostnote::core::effectParameters(effect.kind);
+            for (std::size_t p = 0; p < parameters.size(); ++p) {
+                const EffectParameter& parameter = parameters[p];
+                const double value = std::isinf(parameter.max)
+                                         ? parameter.max
+                                         : std::round((parameter.min + parameter.max) / 2.0);
+                if (previewRealtime(player, place, effect.id, p, value)) {
+                    ++previewed;
+                }
+                if (p % 8 == 0) {
+                    peak = std::max(peak, renderBlocksRealtime(player, left, right, 256, 256));
+                }
+            }
+        }
+    }
+    peak = std::max(peak, renderBlocksRealtime(player, left, right, 9600, 512));
+    CHECK(previewed > 100);
+    CHECK(peak > 0.0f);
+}
+
 TEST_CASE("Player realtime: meters fill their rings, and the utility's lows move, without "
           "allocations or locks",
           "[audio][realtime][player][meters]") {

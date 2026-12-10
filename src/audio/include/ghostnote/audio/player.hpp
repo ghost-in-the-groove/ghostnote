@@ -5,6 +5,7 @@
 #include <ghostnote/audio/audio_source.hpp>
 #include <ghostnote/audio/meters.hpp>
 #include <ghostnote/audio/recording_sync.hpp>
+#include <ghostnote/core/mix_effects.hpp>
 
 #include <atomic>
 #include <cstddef>
@@ -192,6 +193,22 @@ public:
     /// song does not use, or the track count differs: load the song again
     /// then. True when nothing is loaded.
     bool updateEffects(const core::Song& song) noexcept;
+
+    /// Control thread (lock-free, never waits): parameter `parameter` (its
+    /// place in core::effectParameters()) of the effect whose identifier is
+    /// `id` (ADR-0415) in the chain at `place` is heard at `value` from the
+    /// audio thread's next block on, gliding there as updateEffects()'s
+    /// values do, without a song: what a knob being dragged hands it, as a
+    /// fader being dragged hands updateMix() its mixes (ADR-0413). The
+    /// effect is found by its identifier among the ones its chain held when
+    /// the song was loaded, at most core::kMaxEffects of them, with no song
+    /// read; a song handed over for the loop's next pass hears it too. The
+    /// value holds until updateEffects() hands the song's own. Returns
+    /// false, handing nothing over, when the loaded song's chain at `place`
+    /// holds no effect `id` (or nothing is loaded), the effect's kind has no
+    /// such parameter or `value` is not one it allows.
+    bool previewEffect(const core::ChainPlace& place, core::EffectId id, std::size_t parameter,
+                       double value) noexcept;
 
     /// Control thread: a meter of `point` (ADR-0386), read on any one
     /// thread: the audio thread copies the point's frames for it from its

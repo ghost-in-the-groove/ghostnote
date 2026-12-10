@@ -51,6 +51,12 @@ public:
     /// taken by the next prepare(). `effect` is of this kind.
     void set(const core::Effect& effect) noexcept;
 
+    /// Control thread: hands `value` of its parameter `parameter` over, the
+    /// others and the bypass flag as they were, to be taken by the next
+    /// prepare(), as set() does (ADR-0413). Nothing for a parameter its kind
+    /// lacks. Never allocates or waits.
+    void setValue(std::size_t parameter, double value) noexcept;
+
     /// Audio thread, at the start of a block: takes the values set since the
     /// last block, if any.
     void prepare() noexcept;

@@ -420,7 +420,11 @@ effect `<n>`; ADR-0340), `effect-remove <track|reverb|delay|master> <n>`,
 `effect-bypass <track|reverb|delay|master> <n> on|off` (on: the effect leaves
 the sound as it comes), `effect-set <track|reverb|delay|master> <n> <parameter> <value|on|off>`
 (a parameter by its name, as `effects` lists it; a switch on or off, a choice
-by its name), `effect-change <track|reverb|delay|master> <n> <parameter> <m> <value|none> [at <n/d>] [gradual]`
+by its name; a value as a number or written in its unit as the app takes it:
+`-6dB`, `2k`, a frequency as a note `A4`, a time as a note value `1/8.` at the
+song's tempo, ADR-0413), `effect-reset <track|reverb|delay|master> <n> [parameter...]`
+(every value of effect `<n>` back to its default, or those of the parameters
+named, one undo step; at its defaults it changes nothing), `effect-change <track|reverb|delay|master> <n> <parameter> <m> <value|none> [at <n/d>] [gradual]`
 (sets or removes a change of effect `<n>`'s parameter in measure `<m>`, `at`
 whole notes into it, ADR-0342; gradual glides from the value before, which a
 switch or a choice never does), `eq-band-add <track|reverb|delay|master> <n> <shape> <frequency> [gain <dB>] [q <q>] [slope <12|24|36|48>]`

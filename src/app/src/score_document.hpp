@@ -714,6 +714,20 @@ public:
     /// The mixes previewTrackMix() last made, one per track.
     [[nodiscard]] std::span<const core::TrackMix> previewMixes() const { return previewMixes_; }
 
+    /// One value of one effect, heard while a knob is dragged (ADR-0413).
+    struct EffectPreview {
+        core::ChainPlace place{};
+        core::EffectId id = 0; ///< the effect's identifier in its chain (ADR-0415)
+        std::size_t parameter = 0;
+        double value = 0.0;
+    };
+    /// Hands `preview` to playback at once, without an undo step and without
+    /// touching the song, as previewTrackMix() does for a fader: what a knob
+    /// being dragged does. effectPreviewed() tells it; effectPreview() holds it.
+    void previewEffect(const EffectPreview& preview);
+    /// What previewEffect() handed last.
+    [[nodiscard]] const EffectPreview& effectPreview() const noexcept { return effectPreview_; }
+
     // ---- Volume and pan during the song at the caret (ADR-0191, ADR-0193) ----
 
     /// The volume and pan at the caret's beat, of the caret's track: "track"
@@ -1214,6 +1228,8 @@ signals:
     void editFailed(const QString& message);
     /// previewTrackMix() moved a fader: previewMixes() holds the new mixes.
     void mixPreviewed();
+    /// previewEffect() moved a knob: effectPreview() holds what to hear.
+    void effectPreviewed();
     void practiceChanged();
     void recoveryFolderChanged();
     void viewCentreChanged();
@@ -1353,6 +1369,7 @@ private:
     QVariantList measureStarts_;                      ///< when each of played_ starts
     audio::SequenceOptions practice_;                 ///< speed() and metronome()
     std::vector<core::TrackMix> previewMixes_;        // previewTrackMix()
+    EffectPreview effectPreview_;                     // previewEffect()
     TrackList trackList_{this};                       ///< tracks(), kept up to date
     mutable QVariantList tracks_;                     ///< tracks() of tracksOf_
     /// The song tracks_ was built for.

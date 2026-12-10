@@ -295,6 +295,16 @@ writes songs.
   undo and redo and in a saved song, instead of passing to whatever effect
   takes its place. Lanes kept from an earlier run open on the effect they
   showed.
+- An effect's full view, opened by "Open" on its card in the Effects tab:
+  every value as a knob, in the groups of its kind, the expert ones folded
+  and marked with a reset when they are not at their defaults, under a header
+  with the effect's switch, its name and a reset to its defaults. A knob is
+  dragged up and down, turned with the wheel or the arrows (Shift for the fine
+  step), or double-clicked to type a value as its unit is written ("-6 dB",
+  "2k", "A4", "1/8."); it is heard as it turns, and letting it go is one undo
+  step. The window remembers from one run to the next which view was open.
+  `ghostnote-cli edit` takes the same written values in `effect-set`, and
+  `effect-reset` puts an effect's values back to their defaults.
 - `ghostnote-cli` does from a terminal what the app does, with JSON output.
   `ghostnote-cli sequence --notes` lists the notes as played with where each is
   written: its measure, beat, note and string.

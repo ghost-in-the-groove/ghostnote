@@ -206,6 +206,7 @@ ApplicationWindow {
         if (windowState.restored) {
             palette.opened = windowState.effects;
             lowerLanes.state = windowState.lowerLanes;
+            effectChain.view = windowState.lowerEffect;
             Themes.lightTheme = windowState.lightTheme;
             Themes.darkTheme = windowState.darkTheme;
             Themes.appearance = windowState.appearance;
@@ -217,6 +218,7 @@ ApplicationWindow {
         }
         windowState.effects = Qt.binding(() => palette.opened);
         windowState.lowerLanes = Qt.binding(() => lowerLanes.state);
+        windowState.lowerEffect = Qt.binding(() => effectChain.view);
         windowState.appearance = Qt.binding(() => Themes.appearance);
         windowState.lightTheme = Qt.binding(() => Themes.lightTheme);
         windowState.darkTheme = Qt.binding(() => Themes.darkTheme);

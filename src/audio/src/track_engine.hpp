@@ -131,8 +131,8 @@ struct EngineTrack {
             std::span<const FrameEvent>(events).first(std::min(stop, events.size()));
         const std::int64_t end = from + static_cast<std::int64_t>(count);
         if (releaseAt < from || releaseAt >= end) {
-            playTrack(*sound, playable, next, from, slice(buffer, at, count),
-                      soundRight(at, count), dispatched);
+            playTrack(*sound, playable, next, from, slice(buffer, at, count), soundRight(at, count),
+                      dispatched);
             return;
         }
         const auto before = static_cast<std::size_t>(releaseAt - from);
@@ -185,9 +185,7 @@ struct EngineTrack {
     }
 
     /// Whether its frames have two sides: its sound's, or its rig's.
-    [[nodiscard]] bool stereo() const noexcept {
-        return sound->stereo() || (rig && rig->stereo());
-    }
+    [[nodiscard]] bool stereo() const noexcept { return sound->stereo() || (rig && rig->stereo()); }
 
     /// Its frames of the block: `count` from `at`, and those of the right
     /// channel, none for a mono sound.

@@ -53,8 +53,7 @@ struct Player::KeptSound {
     /// programs, whatever its name, from the same sources. A track with
     /// nothing to play keeps no sound, which fits none.
     [[nodiscard]] bool fits(const core::Instrument& other, const std::vector<int>& played,
-                            const std::vector<const void*>& from,
-                            bool undrivenToo) const noexcept {
+                            const std::vector<const void*>& from, bool undrivenToo) const noexcept {
         return sound && other.kind == instrument.kind && played == programs && from == sources &&
                undrivenToo == undriven;
     }
@@ -176,8 +175,9 @@ struct Player::Loaded {
                    }
                    const core::Track& now = song.track(track.engine.index);
                    const core::Rig* rig = detail::playedRig(now);
-                   const bool rigFits = track.engine.rig ? rig != nullptr && track.engine.rig->fits(*rig)
-                                                         : rig == nullptr;
+                   const bool rigFits = track.engine.rig
+                                            ? rig != nullptr && track.engine.rig->fits(*rig)
+                                            : rig == nullptr;
                    return rigFits && track.engine.chain->fits(now.effects());
                });
     }
@@ -384,8 +384,8 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
                 keptSound[t] = true;
             } else {
                 kept[t] = {.instrument = instrument,
-                           .sound = detail::soundFor(*bank, instrument, programs, sampleRate,
-                                                     undriven),
+                           .sound =
+                               detail::soundFor(*bank, instrument, programs, sampleRate, undriven),
                            .bank = bank,
                            .programs = programs,
                            .sources = std::move(sources),
@@ -1054,7 +1054,7 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
                               std::span<float> toMixRight) {
         if (track.silent) {
             track.engine.sleepEffects(); // what they held was mixed at silence
-            return;                     // mixed at silence, and staying there
+            return;                      // mixed at silence, and staying there
         }
         track.engine.runEffects(n, songPieces);
         if (!track.engine.metronome) {

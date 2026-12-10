@@ -272,16 +272,30 @@ Four targets with different rules:
   stands at once where nothing could hear a step (asleep, after a jump,
   held). The offline render and the player give it the same frames, so
   they give the same samples, but for a saturation left at 2x;
+- the guitar rig (ADR-0410): `Rig` (`rig.hpp`) runs a track's first rig when
+  its blocks run in a row (`playsRig()`, `core::inARow()`), after the track's
+  sound and before its chain, in place in the track's frames. Its blocks run
+  in sections of one width, each section an `EffectChain` (the same atomics,
+  bypass crossfade, tail, latency and sleep): mono until a block of a kind
+  that makes two sides (`kindWidth()`: a delay, a reverb), where the frames
+  are widened half on each side as a stereo sound's are; two sides reaching a
+  kind that runs in mono (none yet) are summed first, and a rig ending mono
+  over a stereo sound is widened at its end. A track whose rig makes two
+  sides is a stereo track. A track with a rig plays its sound without the
+  bank's drive (`SoundBank::undrivenSound()`, ADR-0203); a rig whose paths
+  run side by side waits for their engine, its track playing as one without
+  a rig;
 - the tracks both play (`src/track_engine.hpp`, ADR-0287):
   `detail::makeTracks()` makes a song's tracks once for `OfflineRenderer` and
   `Player`: each track with something to play, then the metronome's, with its
   events in frames, its sound (`SoundOf`: the player keeps the sounds that
   stay the same, the render makes each anew), its program changes, its curve
-  of volume and pan, the headroom and a stem's track alone. A track
+  of volume and pan, its rig and chain (shared, so the player keeps them:
+  `KeepEffects`), the headroom and a stem's track alone. A track
   (`detail::EngineTrack`) seats itself on the program in force at a frame
   (`ProgramChanges`), plays a block, letting every note go where a range
-  ends, runs its chain of effects (`runEffects()`) and gives its level at a
-  frame. `detail::Buses` is the end of the mix both make, the same way: the
+  ends, runs its rig and its chain of effects (`runEffects()`) and gives its
+  level at a frame. `detail::Buses` is the end of the mix both make, the same way: the
   reverb and delay buses each track sends to, after its fader and pan, and
   the master's chain; a bus no track sends to and with no effect holds no
   frames. A block opens (`open()`, the buses the tracks send to in it,
@@ -295,7 +309,10 @@ Four targets with different rules:
   of 2048 frames side by side, every track in order within a piece, so a
   frame's sum does not depend on the threads. The player keeps what only
   real time needs: its faders, the chase of a track heard again, the
-  count-in, the loop's handover and the sounds kept;
+  count-in, the loop's handover and the sounds kept, with each the rig and
+  chain of a track an edit left alone (`EffectChain::carries()`,
+  `Rig::carries()`), handed the new song's values on the worker and not put
+  to sleep when the song is taken, so their tails ring on (ADR-0410);
 - `OutputDevice`, the interface of the device the transport plays through
   (open a device by `OutputDeviceChoice`, list the outputs, its sample rate,
   the source it plays, the test tone, and block budget timing via

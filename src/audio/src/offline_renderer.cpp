@@ -153,8 +153,7 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
                            [&](std::size_t t, const core::Instrument& instrument,
                                const std::vector<int>& programs) -> std::shared_ptr<TrackSound> {
                                return detail::soundFor(*bank, instrument, programs, rate,
-                                                       detail::playedRig(song.track(t)) !=
-                                                           nullptr);
+                                                       detail::playedRig(song.track(t)) != nullptr);
                            });
     buses_ = std::make_unique<detail::Buses>(song, sequence, rate, 0);
     // An export takes the time to sound its best (ADR-0344).

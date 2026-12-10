@@ -4,7 +4,7 @@
 #include <ghostnote/audio/rig.hpp>
 
 #include <algorithm>
-#include <utility>
+#include <vector>
 
 namespace ghostnote::audio {
 
@@ -34,9 +34,16 @@ KindWidth kindWidth(core::EffectKind kind) noexcept {
     case core::EffectKind::Reverb:
     case core::EffectKind::Delay:
         return KindWidth::TwoSides;
-    default:
+    case core::EffectKind::Utility:
+    case core::EffectKind::Equalizer:
+    case core::EffectKind::Compressor:
+    case core::EffectKind::Saturation:
+    case core::EffectKind::TransientShaper:
+    case core::EffectKind::Limiter:
+    case core::EffectKind::Multiband:
         return KindWidth::Either;
     }
+    return KindWidth::Either;
 }
 
 bool playsRig(const core::Rig& rig) noexcept {
@@ -45,8 +52,8 @@ bool playsRig(const core::Rig& rig) noexcept {
 
 Rig::Rig() noexcept = default;
 
-Rig::Rig(const core::Rig& rig, double sampleRate, bool stereoIn,
-         std::span<const TempoPoint> tempi, WidthOf widthOf)
+Rig::Rig(const core::Rig& rig, double sampleRate, bool stereoIn, std::span<const TempoPoint> tempi,
+         WidthOf widthOf)
     : blocks_(rig.blocks.size()), stereoIn_(stereoIn) {
     // One pass over the blocks: a section starts at the first, and wherever
     // the width turns.

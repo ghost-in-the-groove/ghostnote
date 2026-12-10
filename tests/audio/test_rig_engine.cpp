@@ -178,8 +178,7 @@ Effect equalizer() {
 
 } // namespace
 
-TEST_CASE("Rig: a rig in a row runs as the same effects in a chain, in place",
-          "[audio][rig]") {
+TEST_CASE("Rig: a rig in a row runs as the same effects in a chain, in place", "[audio][rig]") {
     const std::vector<Effect> effects{utility(-3.0), compressor(), utility(2.0)};
     const CoreRig rig = rigOf(effects);
     REQUIRE(ghostnote::audio::playsRig(rig));
@@ -193,9 +192,8 @@ TEST_CASE("Rig: a rig in a row runs as the same effects in a chain, in place",
         std::vector<float> right = stereo ? frames(9000, 1.0f) : std::vector<float>{};
         std::vector<float> chainLeft = left;
         std::vector<float> chainRight = right;
-        inBlocks(left, right, 333, [&](std::span<float> l, std::span<float> r) {
-            engine.process(l, r);
-        });
+        inBlocks(left, right, 333,
+                 [&](std::span<float> l, std::span<float> r) { engine.process(l, r); });
         inBlocks(chainLeft, chainRight, 512,
                  [&](std::span<float> l, std::span<float> r) { chain.process(l, r); });
         CHECK(left == chainLeft);
@@ -203,8 +201,7 @@ TEST_CASE("Rig: a rig in a row runs as the same effects in a chain, in place",
     }
 }
 
-TEST_CASE("Rig: mono until a block that makes two sides, widened half on each",
-          "[audio][rig]") {
+TEST_CASE("Rig: mono until a block that makes two sides, widened half on each", "[audio][rig]") {
     CHECK(ghostnote::audio::kindWidth(EffectKind::Reverb) == KindWidth::TwoSides);
     CHECK(ghostnote::audio::kindWidth(EffectKind::Delay) == KindWidth::TwoSides);
     CHECK(ghostnote::audio::kindWidth(EffectKind::Compressor) == KindWidth::Either);
@@ -238,8 +235,7 @@ TEST_CASE("Rig: mono until a block that makes two sides, widened half on each",
     CHECK_FALSE(AudioRig(rigOf({compressor(), utility(1.0)}), kRate, false).stereo());
 }
 
-TEST_CASE("Rig: two sides reaching a block that runs in mono are summed first",
-          "[audio][rig]") {
+TEST_CASE("Rig: two sides reaching a block that runs in mono are summed first", "[audio][rig]") {
     const CoreRig rig = rigOf({utility(-2.0), equalizer(), utility(1.0)});
     AudioRig engine(rig, kRate, true, {}, eqInMono);
     CHECK(engine.sections() == 2);
@@ -330,8 +326,7 @@ TEST_CASE("Rig engine: a track's rig plays in the player as in the offline rende
     CHECK(file != rendered(duo()));
 }
 
-TEST_CASE("Rig engine: a rig in a row sounds as the same effects in its chain",
-          "[audio][rig]") {
+TEST_CASE("Rig engine: a rig in a row sounds as the same effects in its chain", "[audio][rig]") {
     const std::vector<Effect> effects{utility(-3.0), compressor()};
     Song rigged = duo();
     rigged.setRigs(0, {rigOf(effects)});
@@ -340,8 +335,7 @@ TEST_CASE("Rig engine: a rig in a row sounds as the same effects in its chain",
     CHECK(rendered(rigged) == rendered(chained));
 }
 
-TEST_CASE("Rig engine: a rig whose paths run side by side is not played yet",
-          "[audio][rig]") {
+TEST_CASE("Rig engine: a rig whose paths run side by side is not played yet", "[audio][rig]") {
     // Two blocks on the input, mixed into a third: task 4's engine.
     CoreRig paths = rigOf({utility(-3.0), utility(-6.0), compressor()});
     paths.blocks[1].from = {RigCable::ofInput()};
@@ -395,10 +389,9 @@ TEST_CASE("Rig engine: a reload keeps the rigs and chains of the tracks it left 
         s.track(0).staff(0).measure(m).voices[0].beats = {beat(NoteValue::Whole)};
         s.track(1).staff(0).measure(m).voices[0].beats = {beat(NoteValue::Whole)};
     }
-    s.track(0).staff(0).measure(0).voices[0].beats = {beat(NoteValue::Eighth, {60}),
-                                                      beat(NoteValue::Eighth),
-                                                      beat(NoteValue::Half),
-                                                      beat(NoteValue::Quarter)};
+    s.track(0).staff(0).measure(0).voices[0].beats = {
+        beat(NoteValue::Eighth, {60}), beat(NoteValue::Eighth), beat(NoteValue::Half),
+        beat(NoteValue::Quarter)};
     s.track(1).staff(0).measure(1).voices[0].beats = {beat(NoteValue::Half),
                                                       beat(NoteValue::Half, {40})};
     const auto tailAfterReload = [&](const Song& first, const Song& second) {
@@ -431,11 +424,11 @@ TEST_CASE("Rig engine: a reload keeps the rigs and chains of the tracks it left 
 
 TEST_CASE("Rig engine: a track with a rig plays its sound without the bank's drive",
           "[audio][rig][sfz]") {
-    auto program = ghostnote::audio::parseSfz(
-        "<region> sample=*sine ampeg_release=0.01\n",
-        [](std::string_view) -> std::expected<std::string, std::string> {
-            return std::unexpected(std::string("no includes here"));
-        });
+    auto program =
+        ghostnote::audio::parseSfz("<region> sample=*sine ampeg_release=0.01\n",
+                                   [](std::string_view) -> std::expected<std::string, std::string> {
+                                       return std::unexpected(std::string("no includes here"));
+                                   });
     REQUIRE(program.has_value());
     auto loaded = ghostnote::audio::SfzBank::load(*std::move(program), {}, "test");
     REQUIRE(loaded.has_value());

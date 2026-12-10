@@ -27,8 +27,8 @@ namespace ghostnote::audio::detail {
 /// SoundBank::sound().
 [[nodiscard]] std::unique_ptr<TrackSound> soundFor(const SoundBank& bank,
                                                    const core::Instrument& instrument,
-                                                   std::span<const int> programs,
-                                                   double sampleRate, bool undriven = false);
+                                                   std::span<const int> programs, double sampleRate,
+                                                   bool undriven = false);
 
 /// What makes the sound of each of `programs` for `instrument`, in order
 /// (SoundBank::source()): a player keeps a track's sound while they stay the

@@ -244,6 +244,31 @@ nine letters at most, the width of the listing's column:
   the wow's swing and the core's latency added, plus the core's tail; a
   slide's position is taken on the grid with the values. No latency.
 
+### 8. The delay's echoes ducked while the track plays
+
+Two more parameters at the end of the delay's list:
+
+| Parameter | Unit | Range | Default |
+|---|---|---|---|
+| `duck` | dB | 0 to 24 | 0 |
+| `release` | ms | 10 to 2000 | 250 |
+
+- **What it hears**: the delay's own input, the louder side's level,
+  followed as it rises within 5 ms and as it falls by the release. On the
+  delay bus that input is what the tracks send to it, so "while the track
+  plays" needs no side chain from elsewhere.
+- **What it lowers**: only the echoes heard, by the duck's depth times
+  level / (level + -30 dBFS): half the depth at an input of -30 dBFS, most
+  of it above (at -12 dBFS, 12 dB of duck takes 9.3 dB off). The echoes in
+  the loop are left as they are, so they come back as the input stops, as a
+  ducking delay's do, and the tail, which counts the loop's echoes, is the
+  same with any duck. It adds no latency.
+- **Linear in gain, not in decibels**: the gain moves between 1 and the
+  depth's floor in a straight line, one multiply and a division a frame,
+  no power or logarithm. The depth glides on the grid like any value.
+- **Off, nothing**: a duck of 0 is not run at all (one comparison a block),
+  and turned on, its follower starts from silence.
+
 ## Consequences
 
 - The compressor's items under the roadmap are done but for its interface:
@@ -251,8 +276,8 @@ nine letters at most, the width of the listing's column:
   core.
 - The equaliser's warm character is done but for its interface (section 5).
 - The transient shaper's items are done but for its interface (section 6).
-- The delay's warm or tape repeats, wow and gliding time are done but for
-  the interface (section 7).
+- The delay's warm or tape repeats, wow, gliding time and ducking are done
+  but for the interface (sections 7 and 8).
 - A compressor holds 5 more values (40 bytes) in the model, and its processor
   the colour's core (about 3 KiB at 48 kHz) beside its own 10 KB.
 - Measured in `tests/audio/test_compressor.cpp`: with no colour and nothing
@@ -290,7 +315,14 @@ nine letters at most, the width of the listing's column:
   the output is the same whatever the blocks, mono and stereo, with the
   character, the wow and the glide changing during the song; on a mono
   chain it is a stereo delay's left side.
-- A delay holds 4 more values in the model, and its processor the colour's
+- Measured for ducking (section 8): a 1 kHz sine at -12 dBFS with 12 dB
+  of duck hears its echoes at 0.342 of their level (-9.3 dB) while it
+  plays (stereo and ping-pong), and back to 0.998 of it once it has
+  stopped for five releases; ducked by 24 dB, the chain falls asleep on the same frame as
+  with none; turned on and off while a sine plays, it moves no faster than
+  0.89 times the sine; its output is the same whatever the blocks, its duck
+  changing during the song.
+- A delay holds 6 more values in the model, and its processor the colour's
   core (about 3 KiB) and its pieces (2 KiB) beside its lines; the lines
   grow by the wow's swing (78 frames at 48 kHz).
 - Costs are in `docs/performance.md` ("The compressor's colour and its side

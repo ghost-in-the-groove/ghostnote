@@ -615,14 +615,14 @@ TEST_CASE("mix changes: ScoreDocument effect points and trackEffectParameters", 
     REQUIRE(waitReady());
 
     // Set an effect automation point in 1 undo step; identical call is a no-op.
-    score.setEffectPoint(0, 0, QStringLiteral("gain"), 0, 1, 4, -6.5, true);
+    score.setEffectPoint(0, 1, QStringLiteral("gain"), 0, 1, 4, -6.5, true);
     REQUIRE(waitReady());
     REQUIRE(score.song()->track(0).effects()[0].changes.size() == 1);
-    score.setEffectPoint(0, 0, QStringLiteral("gain"), 0, 1, 4, -6.5, true);
+    score.setEffectPoint(0, 1, QStringLiteral("gain"), 0, 1, 4, -6.5, true);
     REQUIRE(waitReady());
 
     // Move across measure/offset in ONE undo step.
-    score.moveEffectPoint(0, 0, QStringLiteral("gain"), 0, 1, 4, 1, 1, 2, 4.0, false);
+    score.moveEffectPoint(0, 1, QStringLiteral("gain"), 0, 1, 4, 1, 1, 2, 4.0, false);
     REQUIRE(waitReady());
     REQUIRE(score.song()->track(0).effects()[0].changes.size() == 1);
     CHECK(score.song()->track(0).effects()[0].changes[0].measure == 1);
@@ -641,7 +641,7 @@ TEST_CASE("mix changes: ScoreDocument effect points and trackEffectParameters", 
 
     score.redo();
     REQUIRE(waitReady());
-    score.removeEffectPoint(0, 0, QStringLiteral("gain"), 1, 1, 2);
+    score.removeEffectPoint(0, 1, QStringLiteral("gain"), 1, 1, 2);
     REQUIRE(waitReady());
     CHECK(score.song()->track(0).effects()[0].changes.empty());
     score.undo();
@@ -649,7 +649,7 @@ TEST_CASE("mix changes: ScoreDocument effect points and trackEffectParameters", 
     CHECK(score.song()->track(0).effects()[0].changes.size() == 1);
 
     // Compressor ratio supports +inf and clamps gradual to false.
-    score.setEffectPoint(0, 2, QStringLiteral("ratio"), 0, 0, 1,
+    score.setEffectPoint(0, 3, QStringLiteral("ratio"), 0, 0, 1,
                          std::numeric_limits<double>::infinity(), true);
     REQUIRE(waitReady());
     REQUIRE(score.song()->track(0).effects()[2].changes.size() == 1);
@@ -657,12 +657,13 @@ TEST_CASE("mix changes: ScoreDocument effect points and trackEffectParameters", 
     CHECK_FALSE(score.song()->track(0).effects()[2].changes[0].gradual);
 
     // Automate band 5 gain on EQ so both band 2 (shape != None) and band 5 (automated) are active.
-    score.setEffectPoint(0, 1, QStringLiteral("band5-gain"), 0, 0, 1, 2.5, false);
+    score.setEffectPoint(0, 2, QStringLiteral("band5-gain"), 0, 0, 1, 2.5, false);
     REQUIRE(waitReady());
 
     const QVariantList effectsMeta = score.trackEffectParameters(0);
     REQUIRE(effectsMeta.size() == 3);
     const QVariantMap eqMap = effectsMeta[1].toMap();
+    CHECK(eqMap.value(QStringLiteral("effectId")).toInt() == 2);
     const QVariantList eqParams = eqMap.value(QStringLiteral("parameters")).toList();
     bool sawBand2Active = false;
     bool sawBand5ActiveWithPoints = false;

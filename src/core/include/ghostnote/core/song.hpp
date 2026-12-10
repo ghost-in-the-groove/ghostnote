@@ -618,9 +618,11 @@ public:
     /// Throws std::out_of_range for a missing track.
     [[nodiscard]] const std::vector<Effect>& effects(ChainPlace place) const;
 
-    /// Replaces the chain at `place`. Throws std::out_of_range for a missing
-    /// track and std::invalid_argument as checkEffects() does; the chain stays
-    /// as it was then.
+    /// Replaces the chain at `place`, each effect with no identifier yet
+    /// given the next one, in order (nextEffectId(), ADR-0415): every effect
+    /// a song holds has one. Throws std::out_of_range for a missing track and
+    /// std::invalid_argument as checkEffects() does; the chain stays as it
+    /// was then.
     void setEffects(ChainPlace place, std::vector<Effect> effects);
 
     /// Replaces the rigs of track `index` (ADR-0410). Throws std::out_of_range

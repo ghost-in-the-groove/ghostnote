@@ -103,9 +103,11 @@ names are listed elsewhere says where when it fails.
 a chain or sends, its effects numbered in the order the sound goes through
 them with the values not at their defaults, then the reverb bus's, the delay
 bus's and the master's chains. With `--json`: `{"tracks": [{"track", "name",
-"effects": [{"kind", "bypassed", "values": {name: value}}], "sends":
+"effects": [{"id", "kind", "bypassed", "values": {name: value}}], "sends":
 {"reverb", "delay"}}], "buses": {"reverb", "delay", "master"}}`, every value
-by name, a choice by its name; an eq's bands that are not at their defaults
+by name, a choice by its name, each effect's `"id"` the one it keeps in its
+chain when it moves or another is removed (ADR-0415; the steps still name an
+effect by its place); an eq's bands that are not at their defaults
 come under `"bands": [{"band", "shape", "frequency", "gain", "q", "slope",
 "bypass"}]` (in text, `band0 shape bell, frequency 300 Hz, ...`). A
 compressor's ratio of infinity, a limiter's, is `inf` in the steps, the

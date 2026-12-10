@@ -316,11 +316,12 @@ void writeEffectFields(JsonWriter& out, const Effect& effect) {
 // A chain as JSON: each effect's kind, bypass and every value by name; for
 // a kind that repeats parameters, each group with a value off its default
 // under its prefix ("bands": [{"band": 0, "shape": "bell", ...}]); its
-// changes during the song under "changes", when it has some (ADR-0342).
+// changes during the song under "changes", when it has some (ADR-0342); its
+// "id" in the chain first (ADR-0415), which stays with it when it moves.
 void writeChain(JsonWriter& out, std::span<const Effect> chain) {
     out.beginArray();
     for (const Effect& effect : chain) {
-        out.beginObject();
+        out.beginObject().field("id", effect.id);
         writeEffectFields(out, effect);
         const std::span<const EffectParameter> parameters = core::effectParameters(effect.kind);
         if (!effect.changes.empty()) {

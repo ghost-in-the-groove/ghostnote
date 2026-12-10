@@ -328,15 +328,21 @@ private:
     // effect names its kind, says when it is bypassed and gives only the
     // parameters away from their default, by name; a choice by the name of
     // what it chooses (ADR-0341); and how they change during the song as
-    // "changes" (ADR-0342), only when they do.
+    // "changes" (ADR-0342), only when they do. Its "id" (ADR-0415) comes
+    // first, only when it is not its place in the chain plus one: what a
+    // reader gives an effect without one.
     void effects(std::string_view key, const std::vector<Effect>& chain) {
         if (chain.empty()) {
             return;
         }
         out_.key(key);
         out_.beginArray();
-        for (const Effect& effect : chain) {
+        for (std::size_t e = 0; e < chain.size(); ++e) {
+            const Effect& effect = chain[e];
             out_.beginObject();
+            if (effect.id != e + 1) {
+                integer("id", effect.id);
+            }
             effectFields(effect);
             effectChanges(effect.changes, effectParameters(effect.kind));
             out_.endObject();
@@ -1037,7 +1043,7 @@ private:
 
 // The keys of an effect in a chain that are not its parameters, and of a
 // block of a rig (ADR-0410).
-constexpr auto kEffectKeys = std::to_array<std::string_view>({"kind", "bypassed", "changes"});
+constexpr auto kEffectKeys = std::to_array<std::string_view>({"kind", "bypassed", "changes", "id"});
 constexpr auto kBlockKeys =
     std::to_array<std::string_view>({"kind", "bypassed", "changes", "id", "from", "at"});
 // The highest identifier of a rig or a block song.json holds.
@@ -1646,9 +1652,14 @@ private:
         }
         std::vector<Effect> chain;
         chain.reserve(yyjson_arr_size(entries));
-        forEach(entries, [&](std::size_t, yyjson_val* entry) {
+        forEach(entries, [&](std::size_t at, yyjson_val* entry) {
             std::optional<Effect> effect = readEffect(entry, kEffectKeys);
             if (effect) {
+                // Its identifier (ADR-0415), or its place plus one, as the
+                // writer leaves it out and as a file before ids reads.
+                effect->id =
+                    static_cast<EffectId>(optionalInteger(entry, "id", 1, kMaxEffectId)
+                                              .value_or(static_cast<std::int64_t>(at) + 1));
                 readEffectChanges(entry, requiredText(entry, "kind"), song, *effect);
                 chain.push_back(std::move(*effect));
             }

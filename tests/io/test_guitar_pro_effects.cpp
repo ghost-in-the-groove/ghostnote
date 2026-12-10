@@ -48,7 +48,10 @@ TEST_CASE("Guitar Pro 5: a channel's reverb is the track's send, on the song's r
     // A send into an empty bus would only double the track: the bus gets a reverb.
     const auto& reverb = song.effects(core::ChainPlace::ofBus(core::Bus::Reverb));
     REQUIRE(reverb.size() == 1);
-    CHECK(reverb[0] == core::Effect::of(core::EffectKind::Reverb));
+    // At its defaults, numbered first on its bus (ADR-0415).
+    core::Effect atDefaults = core::Effect::of(core::EffectKind::Reverb);
+    atDefaults.id = 1;
+    CHECK(reverb[0] == atDefaults);
     CHECK(song.effects(core::ChainPlace::ofBus(core::Bus::Delay)).empty());
     CHECK(song.effects(core::ChainPlace::ofBus(core::Bus::Master)).empty());
     CHECK(song.track(0).effects().empty());

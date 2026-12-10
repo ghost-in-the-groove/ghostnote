@@ -152,9 +152,17 @@ Song bandWithEffects() {
         effect.values[CompP::kOversample] = oversample ? 1.0 : 0.0;
         return effect;
     };
+    // Coloured by the saturation's core, before or after (ADR-0412).
+    const auto coloured = [](Effect effect, double colour, double place) {
+        effect.values[CompP::kColour] = colour;
+        effect.values[CompP::kColourPlace] = place;
+        effect.values[CompP::kColourDrive] = 9.0;
+        effect.values[CompP::kColourLink] = 50.0;
+        return effect;
+    };
     Song s = band();
-    s.setEffects(ChainPlace::ofTrack(0),
-                 {utility(-2.5, 140.0), utility(1.0, 60.0, true), compressor(1.0, 1.5, true)});
+    s.setEffects(ChainPlace::ofTrack(0), {utility(-2.5, 140.0), utility(1.0, 60.0, true),
+                                          coloured(compressor(1.0, 1.5, true), 2.0, 1.0)});
     // A transient shaper after the track's equaliser, its sides half linked
     // (ADR-0349).
     Effect shaper = Effect::of(EffectKind::TransientShaper);
@@ -176,8 +184,9 @@ Song bandWithEffects() {
     saturation.values[S::kDrive] = 18.0;
     saturation.values[S::kMix] = 70.0;
     saturation.values[S::kOversampling] = 1.0;
-    s.setEffects(ChainPlace::ofTrack(2),
-                 {utility(-1.0, 180.0), compressor(2.0, 0.0, false), saturation});
+    s.setEffects(
+        ChainPlace::ofTrack(2),
+        {utility(-1.0, 180.0), coloured(compressor(2.0, 0.0, false), 4.0, 0.0), saturation});
     s.track(0).setSends({.reverb = 0.6, .delay = 0.3});
     s.track(2).setSends({.reverb = 0.4});
     // A reverb on the reverb bus, its pre-delay in note values across a
@@ -286,9 +295,14 @@ Song bandWithEffects() {
              {.measure = 2, .parameter = MbP::kHighCrossover, .value = 8000.0, .gradual = true},
              {.measure = 2, .offset = Fraction(1, 2), .parameter = MbP::kBands, .value = 0.0},
              {.measure = 3, .parameter = MbP::kDepth, .value = 20.0, .gradual = true}});
-    // The master's compressor: a threshold falling gradually, then a limiter.
+    // The master's compressor: a threshold falling gradually, a colour whose
+    // drive follows it turned on, then a limiter; its side chain heard for
+    // a while.
     changed(ChainPlace::ofBus(Bus::Master), 2,
             {{.measure = 1, .parameter = CompP::kThreshold, .value = -40.0, .gradual = true},
+             {.measure = 1, .offset = Fraction(1, 2), .parameter = CompP::kColour, .value = 1.0},
+             {.measure = 2, .parameter = CompP::kListen, .value = 1.0},
+             {.measure = 2, .offset = Fraction(1, 8), .parameter = CompP::kListen, .value = 0.0},
              {.measure = 2,
               .offset = Fraction(1, 4),
               .parameter = CompP::kRatio,

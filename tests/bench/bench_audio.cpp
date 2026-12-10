@@ -1068,6 +1068,22 @@ TEST_CASE("compressor benchmarks", "[benchmark][audio][player][effects][compress
     BENCHMARK("1 s of a compressor looking ahead 5 ms, oversampled 2x, over stereo noise") {
         return noisySecond(ahead, left, right, state);
     };
+    // ADR-0412: coloured by the saturation's core, and its side chain heard.
+    ghostnote::audio::EffectChain coloured =
+        oneSecond(benchCompressor({{CompP::kColour, 1.0}, {CompP::kColourDrive, 12.0}}));
+    BENCHMARK("1 s of a compressor coloured tube after it, over stereo noise") {
+        return noisySecond(coloured, left, right, state);
+    };
+    ghostnote::audio::EffectChain colourAlone = oneSecond(benchCompressor(
+        {{CompP::kRatio, 1.0}, {CompP::kColour, 2.0}, {CompP::kColourDrive, 12.0}}));
+    BENCHMARK("1 s of a compressor taking nothing off, coloured tape, over stereo noise") {
+        return noisySecond(colourAlone, left, right, state);
+    };
+    ghostnote::audio::EffectChain listening =
+        oneSecond(benchCompressor({{CompP::kListen, 1.0}, {CompP::kSidechainHp, 150.0}}));
+    BENCHMARK("1 s of a compressor's side chain heard through its high-pass, over stereo noise") {
+        return noisySecond(listening, left, right, state);
+    };
     ghostnote::audio::EffectChain quiet = oneSecond(benchCompressor({}));
     BENCHMARK("1 s of a compressor over stereo frames below its threshold") {
         for (int b = 0; b < 94; ++b) {

@@ -3,6 +3,7 @@
 add_library(ghostnote_audio STATIC
   src/audio_export.cpp
   src/block_timer.cpp
+  src/colour.cpp
   src/compressor.cpp
   src/convolution.cpp
   src/delay.cpp

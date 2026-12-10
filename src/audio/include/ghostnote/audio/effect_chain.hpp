@@ -17,6 +17,13 @@ namespace detail {
 class EffectProcessor;
 }
 
+/// Where a chain's latency stood over the frames of a block (ADR-0412): from
+/// frame `from` of the block on, `frames` frames.
+struct LatencyStep {
+    std::size_t from = 0;
+    std::int64_t frames = 0;
+};
+
 /// The effects of one chain of a song (a track's, a bus's or the master's,
 /// ADR-0340), made into processors that run over blocks of frames in place.
 ///
@@ -104,6 +111,23 @@ public:
     /// the master's (ADR-0348).
     [[nodiscard]] std::int64_t latency() const noexcept;
 
+    /// Control thread, before it runs: it is to note where its latency
+    /// changes within each block (latencySteps()), so that what goes past it
+    /// can be delayed as it delays the sound frame by frame, the same however
+    /// the frames are split (ADR-0412).
+    void followLatency();
+
+    /// Audio thread, before the pieces of a block run: they start at
+    /// `start`, the block's first left frame, from which latencySteps()
+    /// counts; the steps before are forgotten.
+    void startBlock(const float* start) noexcept;
+
+    /// Audio thread, after a block ran: its latency from where each of its
+    /// pieces took its values on (on the grid of its changes), the first
+    /// from frame 0; empty when it does not follow its latency or nothing
+    /// ran.
+    [[nodiscard]] std::span<const LatencyStep> latencySteps() const noexcept;
+
     /// Audio thread, after a block ran: whether the last effect that runs is
     /// a limiter, so that what comes out stays under its ceiling (ADR-0348).
     [[nodiscard]] bool limits() const noexcept;
@@ -133,6 +157,8 @@ public:
 private:
     // Runs the chain over the frames as its values stand.
     void run(std::span<float> left, std::span<float> right) noexcept;
+    // Notes its latency from `left`'s first frame on, when it follows it.
+    void noteLatency(const float* left) noexcept;
     // Gives each effect that changes during the song its values at the
     // song's `frame`, gliding to them or, with `snap`, at once.
     void takeLanes(std::int64_t frame, bool snap) noexcept;
@@ -151,6 +177,9 @@ private:
     std::int64_t next_ = -1; // the song's frame after the last it ran, or -1
     std::int64_t quiet_ = 0; // silent frames at the end of the input so far
     bool asleep_ = true;
+    // Where its latency changed in the block running (followLatency()).
+    std::vector<LatencyStep> steps_;
+    const float* blockStart_ = nullptr;
 };
 
 } // namespace ghostnote::audio

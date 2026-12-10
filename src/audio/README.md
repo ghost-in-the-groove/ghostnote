@@ -211,6 +211,11 @@ Four targets with different rules:
   of 63 taps; `EffectChain::latency()` sums the frames effects delay the sound
   by, and `EffectChain::gainReduction()` reads, from any thread, the most a
   compressor took off in its last block (an atomic the audio thread stores);
+  a compressor's colour from the saturation's core, before or after it, its
+  drive linked to the threshold, and its side chain heard on demand
+  (ADR-0412: `detail::Colour`, `src/colour.hpp`, the core in one of the
+  saturation's styles at 2x, crossing in and out over 64 frames, shared by
+  the effects that colour their sound);
   and the saturation (ADR-0344, `src/saturation.cpp`): four styles voiced on
   `detail::SaturationCore` (`src/saturation_core.hpp`: an emphasis and its
   inverse, gain and bias into a smooth or hard shaper with antiderivative

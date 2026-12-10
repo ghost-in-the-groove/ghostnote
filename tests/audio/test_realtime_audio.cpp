@@ -464,7 +464,8 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         return effect;
     };
     // A compressor in each character, looking ahead and oversampled, its
-    // values moved while playing (ADR-0343).
+    // values moved while playing (ADR-0343), each coloured in a style of the
+    // saturation's core, before or after (ADR-0412).
     using CompP = ghostnote::core::CompressorParameter;
     const auto compressor = [](double character, double threshold) {
         Effect effect = Effect::of(EffectKind::Compressor);
@@ -478,6 +479,8 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         effect.values[CompP::kOversample] = 1.0;
         effect.values[CompP::kAutoMakeup] = 1.0;
         effect.values[CompP::kMix] = 70.0;
+        effect.values[CompP::kColour] = character + 1.0;
+        effect.values[CompP::kColourPlace] = std::fmod(character, 2.0);
         return effect;
     };
     // A saturation of every style (ADR-0344), its drive, mix, style and
@@ -590,6 +593,8 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
     chain[3] = compressor(3.0, -40.0);
     chain[3].values[CompP::kOversample] = 0.0;
     chain[3].values[CompP::kRatio] = std::numeric_limits<double>::infinity();
+    chain[3].values[CompP::kListen] = 1.0;
+    chain[3].values[CompP::kColour] = 0.0;
     chain[4] = saturation(3.0, 36.0, 50.0, 1.0);
     changed.setEffects(ChainPlace::ofTrack(0), chain);
     std::vector<Effect> second = song.effects(ChainPlace::ofTrack(1));

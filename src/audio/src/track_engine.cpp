@@ -200,6 +200,7 @@ Buses::Buses(const core::Song& song, const Sequence& sequence, double rate, std:
         }
     }
     if (!master_.empty()) {
+        master_.followLatency();
         const std::size_t line =
             std::bit_ceil(static_cast<std::size_t>(std::ceil(kMostClickDelay * rate)));
         for (std::size_t side = 0; side < 2; ++side) {
@@ -232,12 +233,24 @@ Buses::Frames Buses::clickFrames(std::size_t n) noexcept {
 
 void Buses::addDelayedClicks(std::span<float> left, std::span<float> right) noexcept {
     const std::size_t mask = clickLine_[0].size() - 1;
-    const auto delay = static_cast<std::size_t>(
-        std::clamp<std::int64_t>(master_.latency(), 0, static_cast<std::int64_t>(mask)));
+    const auto delayOf = [mask](std::int64_t frames) {
+        return static_cast<std::size_t>(
+            std::clamp<std::int64_t>(frames, 0, static_cast<std::int64_t>(mask)));
+    };
+    // The master's latency where each of its pieces took its values, so that
+    // the clicks move with it on the same frame in playback and the render
+    // (ADR-0412).
+    const std::span<const LatencyStep> steps = master_.latencySteps();
+    std::size_t step = 0;
+    std::size_t delay = delayOf(steps.empty() ? master_.latency() : steps[0].frames);
     float* const lineLeft = clickLine_[0].data();
     float* const lineRight = clickLine_[1].data();
     std::size_t at = clickAt_;
     for (std::size_t i = 0; i < left.size(); ++i) {
+        while (step + 1 < steps.size() && steps[step + 1].from <= i) {
+            ++step;
+            delay = delayOf(steps[step].frames);
+        }
         lineLeft[at] = clicks_[0][i];
         lineRight[at] = clicks_[1][i];
         const std::size_t out = (at - delay) & mask;
@@ -290,6 +303,7 @@ void Buses::finish(std::span<float> left, std::span<float> right, std::span<cons
         bus.fed = false;
     }
     if (masterChain) {
+        master_.startBlock(left.data());
         runChain(master_, left, right, pieces);
     }
     if (meters != nullptr) {

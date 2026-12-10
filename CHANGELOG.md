@@ -106,7 +106,10 @@ writes songs.
   side-chain high-pass, a release that follows the music, and four
   characters of its own (clean, glue, punch, opto); hold, a lookahead and 2x
   oversampling when asked, their latency reported. It reports how much it
-  takes off for the meters to come.
+  takes off for the meters to come. A colour from the saturation, tube, tape,
+  warm or clip, before or after it, its drive following the threshold so that
+  raising the threshold trades compression for saturation; and its side
+  chain heard on demand, as its detector hears it.
 - A saturation, so far from `ghostnote-cli` and in saved songs: tube, tape,
   warm and clip, a drive up to 48 dB, the lows or the highs kept clean, tone,
   mix and output, the level matched by default. It runs at twice the rate

@@ -1448,6 +1448,39 @@ effects" above.
   lookahead at twice the rate, 7.7 KiB at 48 kHz, allocated when the chain is
   built, never on the audio thread.
 
+### The compressor's colour and its side chain heard
+
+**2026-12-10, the compressor's colour from the saturation's core and its
+side chain heard (ADR-0412).** Reference machine, `release` preset, loaded
+by other work: main's build and this one's "compressor benchmarks" in
+turns, three rounds of 40 samples; the median and the lowest of the rounds'
+means, in ms.
+
+| Benchmark | main | this |
+|---|---|---|
+| 1 s of a compressor over stereo noise, compressing throughout | 1.29 / 1.28 | 1.28 / 1.27 |
+| the same, glue, its side chain high-passed | 1.40 / 1.40 | 1.37 / 1.37 |
+| the same, its sides half linked, its release following the music | 2.23 / 2.13 | 2.17 / 2.14 |
+| the same, looking ahead 5 ms, oversampled 2x | 4.89 / 4.73 | 4.72 / 4.71 |
+| 1 s of a compressor over stereo frames below its threshold | 0.23 / 0.23 | 0.22 / 0.21 |
+| 1 s of the large song playing, a compressor on each track, bus and the master | 31.9 / 31.6 | 31.4 / 31.3 |
+| render 10 s of the large song, those compressors, on every core | 60.2 / 60.0 | 59.8 / 59.7 |
+| 1 s of a compressor coloured tube after it, over stereo noise | | 2.57 / 2.55 |
+| 1 s of a compressor taking nothing off, coloured tape, over stereo noise | | 2.48 / 2.42 |
+| 1 s of a compressor's side chain heard through its high-pass | | 1.39 / 1.39 |
+
+- **Off, it costs nothing**: with no colour and its side chain not heard, a
+  compressor runs as it did (every row of main within noise; the colour is
+  one comparison a block, the listening a template parameter).
+- **A colour costs about 1.3 ms per second of stereo frames** (tube after a
+  compressor: 2.57 against 1.28 ms), the saturation core at 2x; tape, with
+  its emphasis, high loss and head bump, about 2.4 ms alone (the compressor
+  taking nothing off is skipped, so the row is the colour's).
+- **Listening costs what compressing does**: the detector runs, the gain is
+  not applied.
+- **Memory.** Five more values in the song (40 bytes); in the player, the
+  colour's core made with each compressor, about 3 KiB at 48 kHz.
+
 ### The saturation
 
 **2026-12-08, the saturation (ADR-0344).** Reference machine, `release`

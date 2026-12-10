@@ -41,6 +41,7 @@
 #include <QIcon>
 #include <QImage>
 #include <QJSValue>
+#include <QKeyEvent>
 #include <QList>
 #include <QMetaType>
 #include <QMouseEvent>
@@ -2613,9 +2614,38 @@ void Startup::queueLowerPanel() {
               "its Effects tab shows no card for the effect added");
         check(findItem(window_->contentItem(), QStringLiteral("effectAdd")) != nullptr,
               "its Effects tab has no card to add an effect");
-        score_->undo();
+        check(findItem(window_->contentItem(), QStringLiteral("effectOpen")) != nullptr,
+              "its effect's card has no door to its full view");
+        // Its full view opened, as "Open" on the card does (ADR-0413).
+        if (auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"))) {
+            chain->setOpenId(chain->currentId());
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* view = findItem(window_->contentItem(), QStringLiteral("effectView"));
+        auto* knob = findItem(window_->contentItem(), QStringLiteral("effectKnob"));
+        if (view == nullptr || knob == nullptr || !knob->isVisible()) {
+            again_ = true;
+            return false;
+        }
         auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
-        check(chain != nullptr && chain->count() == 0, "the effect added was not undone");
+        check(findItem(window_->contentItem(), QStringLiteral("effectViewHeader")) != nullptr,
+              "its full view has no header");
+        // A knob turned to its end from the keyboard: one "Change effect".
+        const QString before = score_->undoName();
+        knob->forceActiveFocus(Qt::TabFocusReason);
+        QKeyEvent press(QEvent::KeyPress, Qt::Key_End, Qt::NoModifier);
+        QCoreApplication::sendEvent(knob, &press);
+        check(score_->undoName() == ScoreDocument::tr("Change effect") &&
+                  score_->undoName() != before,
+              "a knob of its full view turned changes nothing");
+        check(chain != nullptr && !chain->openAtDefaults(),
+              "a knob of its full view turned left its effect at its defaults");
+        score_->undo();
+        score_->undo();
+        check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
+              "the effect added was not undone, or its view stayed open");
         setLowerPanel("tab", QStringLiteral("piano-roll"));
         setLowerPanel("open", false);
         return true;

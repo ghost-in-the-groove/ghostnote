@@ -249,8 +249,8 @@ Item {
                 anchors.right: parent.right
                 anchors.rightMargin: 6
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: 6
-                implicitHeight: 26
+                anchors.bottomMargin: 4
+                implicitHeight: 24
                 text: qsTr("Open")
                 Accessible.name: qsTr("Open %1").arg(card.name)
                 onClicked: {

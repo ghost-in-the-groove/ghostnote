@@ -9,6 +9,7 @@
 #include <ghostnote/core/song.hpp>
 
 #include "effect_chain_editor.hpp"
+#include "mix_lane.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
 #include <QModelIndex>
@@ -19,6 +20,7 @@
 #include <QVariantMap>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
 #include <cstddef>
 #include <vector>
 
@@ -324,4 +326,185 @@ TEST_CASE("effects chain: the current card follows its effect through undo and r
     CHECK(chain.current() == 2);
     CHECK(chain.currentName() == QStringLiteral("Compressor"));
     CHECK(reset == 0);
+}
+
+// ---- The full view (ADR-0413) ------------------------------------------------
+
+TEST_CASE("effects view: a knob dragged is heard without an undo step, let go it is one",
+          "[app][effects]") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    REQUIRE(chain.add(QStringLiteral("utility")));
+    const int gain =
+        static_cast<int>(ghostnote::core::parameterIndex(EffectKind::Utility, "gain").value_or(0));
+    chain.setOpenId(chain.currentId());
+    REQUIRE(chain.open() == 0);
+    const QString before = score.undoName();
+    int previewed = 0;
+    QObject::connect(&score, &ScoreDocument::effectPreviewed, [&previewed] { ++previewed; });
+
+    // Dragged: playback is told, addressed by the effect's identifier; the
+    // song and the history are not touched.
+    CHECK(chain.preview(gain, -9.0));
+    CHECK(chain.preview(gain, -12.0));
+    CHECK(previewed == 2);
+    CHECK(score.effectPreview().id == static_cast<ghostnote::core::EffectId>(chain.openId()));
+    CHECK(score.effectPreview().place == ChainPlace::ofTrack(0));
+    CHECK(score.effectPreview().parameter == static_cast<std::size_t>(gain));
+    CHECK(score.effectPreview().value == -12.0);
+    CHECK(trackChain(score)[0].values[static_cast<std::size_t>(gain)] == 0.0);
+    CHECK(score.undoName() == before);
+    // Out of range, what is heard is clamped as the song would keep it.
+    CHECK(chain.preview(gain, 99.0));
+    CHECK(score.effectPreview().value == 24.0);
+
+    // Let go: one "Change effect", which one undo takes back.
+    chain.commit(gain, -12.0);
+    CHECK(score.undoName() == ScoreDocument::tr("Change effect"));
+    CHECK(trackChain(score)[0].values[static_cast<std::size_t>(gain)] == -12.0);
+    CHECK(chain.openValues().at(gain).toDouble() == -12.0);
+    score.undo();
+    CHECK(trackChain(score)[0].values[static_cast<std::size_t>(gain)] == 0.0);
+    CHECK(score.undoName() == before);
+
+    // Let go where it began: no step, and playback hears the song's value.
+    previewed = 0;
+    chain.preview(gain, -3.0);
+    chain.commit(gain, 0.0);
+    CHECK(score.undoName() == before);
+    CHECK(previewed == 2);
+    CHECK(score.effectPreview().value == 0.0);
+
+    // Nothing previewed for a parameter the effect lacks, or with none open.
+    CHECK_FALSE(chain.preview(99, 1.0));
+    chain.setOpenId(0);
+    CHECK_FALSE(chain.preview(gain, 1.0));
+}
+
+TEST_CASE("effects view: a value typed as its unit is written", "[app][effects]") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    REQUIRE(chain.add(QStringLiteral("utility")));
+    chain.setOpenId(chain.currentId());
+    const int gain =
+        static_cast<int>(ghostnote::core::parameterIndex(EffectKind::Utility, "gain").value_or(0));
+    const int below = static_cast<int>(
+        ghostnote::core::parameterIndex(EffectKind::Utility, "mono-below").value_or(0));
+    CHECK(chain.parseValue(gain, QStringLiteral("-6 dB")) == -6.0);
+    CHECK(chain.parseValue(below, QStringLiteral("A4")) == 440.0);
+    CHECK(std::isnan(chain.parseValue(gain, QStringLiteral("loud"))));
+    CHECK(chain.formatValue(gain, -6.0) == ghostnote::app::formatEffectValue(
+                                               ghostnote::core::effectParameters(
+                                                   EffectKind::Utility)[static_cast<std::size_t>(gain)],
+                                               -6.0));
+}
+
+TEST_CASE("effects view: the header's switch and reset are one undo step each",
+          "[app][effects]") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    REQUIRE(chain.add(QStringLiteral("compressor")));
+    chain.setOpenId(chain.currentId());
+    CHECK(chain.openAtDefaults());
+    const QString before = score.undoName();
+
+    chain.setOpenBypassed(true);
+    CHECK(chain.openBypassed());
+    CHECK(trackChain(score)[0].bypassed);
+    CHECK(score.undoName() == ScoreDocument::tr("Turn effect off"));
+    score.undo();
+    CHECK_FALSE(trackChain(score)[0].bypassed);
+    CHECK(score.undoName() == before);
+
+    // Two values moved, one reset puts both back; one undo brings both.
+    const auto threshold =
+        ghostnote::core::parameterIndex(EffectKind::Compressor, "threshold").value_or(0);
+    const auto ratio = ghostnote::core::parameterIndex(EffectKind::Compressor, "ratio").value_or(0);
+    chain.commit(static_cast<int>(threshold), -30.0);
+    chain.commit(static_cast<int>(ratio), 8.0);
+    CHECK_FALSE(chain.openAtDefaults());
+    chain.resetOpen();
+    CHECK(score.undoName() == ScoreDocument::tr("Reset effect"));
+    CHECK(chain.openAtDefaults());
+    score.undo();
+    CHECK(trackChain(score)[0].values[threshold] == -30.0);
+    CHECK(trackChain(score)[0].values[ratio] == 8.0);
+    CHECK(score.undoName() == ScoreDocument::tr("Change effect"));
+
+    // A section's reset: only its values, one step; at its defaults it adds
+    // none.
+    const QVariantList sections = chain.openSections();
+    REQUIRE_FALSE(sections.isEmpty());
+    int holding = -1;
+    for (int s = 0; s < sections.size(); ++s) {
+        for (const QVariant& parameter : sections[s].toMap()[QStringLiteral("parameters")].toList()) {
+            if (parameter.toMap()[QStringLiteral("place")].toInt() == static_cast<int>(threshold)) {
+                holding = s;
+            }
+        }
+    }
+    REQUIRE(holding >= 0);
+    CHECK_FALSE(chain.sectionAtDefaults(holding));
+    chain.resetSection(holding);
+    CHECK(chain.sectionAtDefaults(holding));
+    CHECK(trackChain(score)[0].values[threshold] ==
+          ghostnote::core::effectParameters(EffectKind::Compressor)[threshold].initial);
+    const QString afterReset = score.undoName();
+    chain.resetSection(holding);
+    CHECK(score.undoName() == afterReset);
+}
+
+TEST_CASE("effects view: open by its effect's identifier, through moves, undo and removal",
+          "[app][effects]") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    REQUIRE(chain.add(QStringLiteral("utility")));
+    REQUIRE(chain.add(QStringLiteral("compressor")));
+    REQUIRE(chain.add(QStringLiteral("reverb")));
+    chain.setCurrent(1);
+    const int id = chain.currentId();
+    chain.setOpenId(id);
+    CHECK(chain.open() == 1);
+    CHECK(chain.openKind() == QStringLiteral("compressor"));
+    CHECK(chain.view() == QStringLiteral("track:%1").arg(id));
+
+    // Moved, the view stays on its effect.
+    chain.move(1, 2);
+    CHECK(chain.openId() == id);
+    CHECK(chain.open() == 2);
+    CHECK(chain.openKind() == QStringLiteral("compressor"));
+    chain.remove(0);
+    CHECK(chain.open() == 1);
+    score.undo();
+    CHECK(chain.open() == 2);
+
+    // Another chain shown keeps the view, shown again with its chain.
+    chain.setChain(QStringLiteral("master"));
+    CHECK(chain.open() == -1);
+    chain.setChain(QStringLiteral("track"));
+    CHECK(chain.open() == 2);
+
+    // Its effect taken out: the view closes, and stays closed through undo.
+    chain.remove(2);
+    CHECK(chain.openId() == 0);
+    CHECK(chain.open() == -1);
+    CHECK(chain.view().isEmpty());
+
+    // The view kept from one run to the next opens it again.
+    score.undo();
+    EffectChainEditor again;
+    again.setDocument(&score);
+    again.setView(QStringLiteral("track:%1").arg(id));
+    CHECK(again.chain() == QStringLiteral("track"));
+    CHECK(again.openKind() == QStringLiteral("compressor"));
+    again.setView(QStringLiteral("nonsense"));
+    CHECK(again.openId() == 0);
 }

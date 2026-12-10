@@ -392,6 +392,7 @@ constexpr std::array kEditNames{
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Turn effect off")},
     Translation{"Turn effect on",
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Turn effect on")},
+    Translation{"Reset effect", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Reset effect")},
     Translation{"Change bend", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change bend")},
     Translation{"Change beat effects",
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change beat effects")},

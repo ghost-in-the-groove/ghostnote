@@ -20,7 +20,8 @@ void KnobSweep::appendArc(ArcMesh& mesh, double size, double thickness, double f
     const auto steps = static_cast<std::size_t>(
         std::max(1.0, std::ceil((last - first) * kDegrees / kStepDegrees)));
     const double centre = size / 2.0;
-    const double middle = centre - (thickness / 2.0);
+    // The outer feather inside the knob's square.
+    const double middle = centre - (thickness / 2.0) - kFeather;
     const auto half = static_cast<float>(thickness / 2.0);
     // Four rings from the outside in: the outer feather, the core's two
     // edges, the inner feather.

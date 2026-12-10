@@ -280,13 +280,15 @@ TEST_CASE("tuner: the input opens and closes on a worker, so showing it waits fo
     }
 
     SECTION("destroyed while the device opens, it waits for it") {
-        std::jthread later([&] {
+        // A plain thread joined by hand: Apple's libc++ has no std::jthread.
+        std::thread later([&] {
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
             release.set_value();
         });
         QElapsedTimer clock;
         clock.start();
         tuner.reset(); // returns once the job has: it uses the input
+        later.join();
         CHECK(clock.elapsed() >= 40);
         CHECK(alive == 0);
     }

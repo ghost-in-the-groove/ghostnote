@@ -1116,6 +1116,57 @@ TEST_CASE("Saving a Guitar Pro score preserves its embedded recording after reop
     CHECK(controller.syncPointCount() == 2);
 }
 
+TEST_CASE("Save As preserves a recording found at its relocated path",
+          "[app][recording_controller]") {
+    TempDir temp("save_as_relocated_recording");
+    const auto original = temp.root / "original";
+    const auto copy = temp.root / "copy";
+    const auto audio = temp.root / "old.wav";
+    const auto moved = original / "moved.wav";
+    const auto score = original / "source.ghost";
+    const auto saved = copy / "copy.ghost";
+    REQUIRE(std::filesystem::create_directory(original));
+    REQUIRE(std::filesystem::create_directory(copy));
+    const std::array onsets{0.2, 0.8};
+    writeTestAudioFile(audio, AudioFileFormat::Wav, kTestSampleRate,
+                       makeTransientStereoSamples(kTestSampleRate, 1.5, onsets));
+    {
+        ScoreDocument doc;
+        RecordingController controller;
+        controller.setDocument(&doc);
+        doc.newSong(QStringLiteral("acoustic-guitar"));
+        REQUIRE(settle([&] { return !doc.busy(); }));
+        controller.attachFile(pathToQString(audio));
+        REQUIRE(settle([&] { return !controller.loading(); }));
+        REQUIRE(controller.hasRecording());
+        saveScore(doc, score);
+    }
+    std::filesystem::rename(audio, moved);
+    {
+        ScoreDocument doc;
+        RecordingController controller;
+        openScore(doc, controller, score);
+        REQUIRE(controller.hasRecording());
+        REQUIRE(controller.relocated());
+        REQUIRE(std::filesystem::equivalent(
+            std::filesystem::path(controller.resolvedPath().toStdU16String()), moved));
+        CHECK_FALSE(doc.modified());
+        CHECK_FALSE(doc.canUndo());
+        saveScore(doc, saved);
+        controller.setDocument(nullptr);
+        controller.setDocument(&doc);
+        REQUIRE(settle([&] { return !controller.loading(); }));
+        CHECK(controller.hasRecording());
+    }
+    ScoreDocument doc;
+    RecordingController controller;
+    openScore(doc, controller, saved);
+    INFO(controller.error().toStdString());
+    REQUIRE(controller.hasRecording());
+    CHECK(std::filesystem::equivalent(
+        std::filesystem::path(controller.resolvedPath().toStdU16String()), moved));
+}
+
 TEST_CASE("An invalid replacement leaves the document's recording available",
           "[app][recording_controller]") {
     TempDir temp("rejected_recording_replacement");

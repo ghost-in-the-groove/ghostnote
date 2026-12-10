@@ -1113,6 +1113,11 @@ void RecordingController::handleLoadCompleted(const RecordingLoadResult& result)
         laneView_->setRecordingData(peaks_, settings_.syncPoints, attacks_, recordingName_);
     }
 
+    if (!pendingUserAttach_ && document_ && result.relocated) {
+        document_->rememberRecordingLocation(files::utf8(result.savedPath), resolvedUtf8,
+                                             result.sha256);
+    }
+
     setErrorText({});
     updateLoadingState();
 

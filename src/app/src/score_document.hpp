@@ -42,6 +42,7 @@
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <exception>
@@ -1110,6 +1111,9 @@ public:
 
     /// The external recording attached to the current song, if any.
     [[nodiscard]] std::optional<audio::RecordingSettings> songRecording() const;
+    /// Retains a path verified by the recording loader for the current attachment.
+    void rememberRecordingLocation(const std::string& storedPath, std::string resolvedPath,
+                                   std::array<std::uint8_t, 32> contentHash);
     /// Sets, updates, or clears the song's attached recording as one undo step.
     void setSongRecording(std::optional<audio::RecordingSettings> recording,
                           const QString& undoName = {});
@@ -1474,6 +1478,15 @@ private:
     /// after the jobs left in them, an audio export stopped first.
     QThreadPool saveQueue_;
     QThreadPool exportQueue_;
+    struct RecordingLocation {
+        std::string storedPath;
+        std::array<std::uint8_t, 32> storedHash;
+        std::string resolvedPath;
+        std::array<std::uint8_t, 32> contentHash;
+    };
+    [[nodiscard]] const RecordingLocation*
+    recordingLocation(const std::optional<core::RecordingAttachment>& recording) const noexcept;
+    std::optional<RecordingLocation> recordingLocation_;
     std::optional<core::RecordingAttachment> lastRecording_;
 };
 

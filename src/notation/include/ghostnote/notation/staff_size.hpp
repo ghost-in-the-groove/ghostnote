@@ -189,6 +189,7 @@ private:
     std::shared_ptr<const core::Song> song_; // laid out last; none after a failure
     std::vector<StaffSelection> staves_;     // of song_
     PaperFit fit_;                           // of song_
+    PageLayoutOptions rest_;                 // of song_, but the page's size
     double narrowed_ = 0.0;                  // the staff space narrowed to; 0 when not
     std::size_t narrowedBy_ = 0;             // the measure that needed it
 };

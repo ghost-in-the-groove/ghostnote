@@ -3,6 +3,8 @@
 // hash, and onset/attack detection (Milestone 6, ADR-0380).
 #pragma once
 
+#include <ghostnote/audio/slot_handover.hpp>
+
 #include <array>
 #include <atomic>
 #include <condition_variable>
@@ -126,9 +128,6 @@ public:
     [[nodiscard]] std::optional<std::string> error() const;
 
 private:
-    static constexpr std::size_t kSlotCount = 3;
-    static constexpr std::size_t kNoSlot = kSlotCount;
-
     struct Slot {
         std::vector<float> left;
         std::vector<float> right;
@@ -137,16 +136,12 @@ private:
         std::atomic<bool> eof{false};
         std::uint64_t startFrame = 0;
     };
-
-    struct AcquiredSlot {
-        std::uint64_t generation = 0;
-        std::size_t index = 0;
-    };
+    // The worker hands its ring slots to the audio thread through one slot
+    // handover; a slot's generation is the seek request it answers (ADR-0403).
+    using Slots = detail::SlotHandover<Slot>;
 
     void workerLoop() noexcept;
     void recordError(std::string message);
-    [[nodiscard]] std::size_t pickFreeSlot(std::size_t activeSlot) const noexcept;
-    [[nodiscard]] std::optional<AcquiredSlot> acquireAudioSlot() const noexcept;
 
     std::unique_ptr<RecordingReader> reader_;
     RecordingInfo info_{};
@@ -155,14 +150,8 @@ private:
     std::size_t chunkFrames_ = 0;
     std::size_t prefillFrames_ = 0;
 
-    std::array<Slot, kSlotCount> slots_{};
+    Slots slots_;
     std::vector<float> scratch_{};
-
-    // Packed (generation << 2) | slotIdx for the latest worker-published slot.
-    // Generation 0 means no generation has been published yet.
-    std::atomic<std::uint64_t> published_{0};
-    // Slot currently pinned by the audio thread (`kNoSlot` when idle).
-    mutable std::atomic<std::size_t> audioSlot_{kNoSlot};
 
     // Control -> worker seek state (serialized on control thread by controlMutex_).
     std::mutex controlMutex_;

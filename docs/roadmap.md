@@ -908,30 +908,30 @@ limits.
         next notes faint before they come, the note names or the scale degrees
         of the key, the key's scale or the chord symbol's notes over the whole
         neck, a left-handed neck; each kept from one run to the next
-- [ ] Playing along with the song's recording: an audio file (WAV, FLAC, MP3,
+- [x] Playing along with the song's recording: an audio file (WAV, FLAC, MP3,
       Ogg Vorbis) played with the score, its bars matched to the measures,
       slowed down and looped with it without changing its pitch; only played,
       never recorded or edited, as audio recording and clips stay out of 1.0
       (`docs/SCOPE.md`)
-  - [ ] As light as playing a file: read from the disk on a worker into a ring
+  - [x] As light as playing a file: read from the disk on a worker into a ring
         the audio thread reads without locks, never decoded whole into memory;
         its waveform's peaks worked out once and kept beside it; the stretch's
         cost measured, done by a library whose licence fits AGPL-3.0
         (Signalsmith Stretch, MIT; Rubber Band, GPL-2.0-or-later, compared);
         the memory and processor recorded in `docs/performance.md`
-  - [ ] Kept with the song: the file referred to by its path and hash, never
+  - [x] Kept with the song: the file referred to by its path and hash, never
         copied into the song, found again when it moves; the points that
         match it to the measures in the model and the native format
         (ADR-0139), each edit one undo step
-  - [ ] Matched simply: the first downbeat placed by the player and the song's
+  - [x] Matched simply: the first downbeat placed by the player and the song's
         tempo map doing the rest; deep on demand: a point at any measure
         dragged onto the waveform, shown in a lane of the lower panel, the
         beats the recording's attacks suggest offered, never imposed
-  - [ ] Practised with it: the speed, the A-B loop, the speed trainer and the
+  - [x] Practised with it: the speed, the A-B loop, the speed trainer and the
         count-in acting on the recording as on the score; its volume in the
         mixer, the score's tracks muted or not; a fine tuning of the recording,
         for one not at 440 Hz
-  - [ ] The recording and its sync points read from Guitar Pro 7-8 files where
+  - [x] The recording and its sync points read from Guitar Pro 7-8 files where
         they hold them; `ghostnote-cli play` and `render-audio` with the recording
 
 ## Milestone 7 - Distribution
@@ -1575,6 +1575,13 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
 - [ ] Multiband dynamics, last: up to three bands whose crossovers sum flat
       (Linkwitz-Riley with allpass compensation), and one depth control for the
       common case
+  - [x] Two or three bands split by the utility's crossover, the lows through
+        the high crossover's allpass so the bands add up flat, each compressed
+        by the compressor's curve and detector, one depth, a gain a band; the
+        crossovers, depth and bands change during the song without a click;
+        each band's gain reduction in the meters (ADR-0389; from
+        `ghostnote-cli` until the chain's interface)
+  - [ ] Its interface in the app
 
 ## Milestone 9 - The guitar rig
 
@@ -1583,7 +1590,8 @@ pedals, an amp and a cabinet in each track's chain, saved as the track's sound
 and changed during the song (`docs/effects-study.md`). Picked by name in a quick
 view, opened as a board of pedals and cables as MOD Desktop's pedalboards are
 (`docs/depth-study.md`). Built on Milestone 8's chain and saturation core, every
-task keeps to the limits of its first two.
+task keeps to the limits of its first two. What a rig is, where it runs and the order of
+the pull requests: ADR-0410.
 
 - [ ] As light as a rig can be, on top of Milestone 8's limits
   - [ ] Only the tracks whose rig has an amp or a pedal run one; a rig asleep

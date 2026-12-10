@@ -202,7 +202,15 @@ Song bandWithEffects() {
     echo.values[DelP::kFeedback] = 55.0;
     echo.values[DelP::kMode] = static_cast<double>(ghostnote::core::DelayMode::PingPong);
     echo.values[DelP::kWidth] = 80.0;
-    s.setEffects(ChainPlace::ofBus(Bus::Delay), {utility(-6.0, 200.0, true), echo});
+    // Multiband dynamics after the echo (ADR-0389).
+    using MbP = ghostnote::core::MultibandParameter;
+    Effect multiband = Effect::of(EffectKind::Multiband);
+    multiband.values[MbP::kDepth] = 80.0;
+    multiband.values[MbP::kLowThreshold] = -36.0;
+    multiband.values[MbP::kMidThreshold] = -30.0;
+    multiband.values[MbP::kHighRatio] = 6.0;
+    multiband.values[MbP::kMidGain] = 2.0;
+    s.setEffects(ChainPlace::ofBus(Bus::Delay), {utility(-6.0, 200.0, true), echo, multiband});
     s.setEffects(ChainPlace::ofBus(Bus::Master),
                  {utility(1.5, 120.0),
                   eq({{.shape = EqShape::Notch, .frequency = 1000.0, .q = 2.0},
@@ -272,6 +280,12 @@ Song bandWithEffects() {
              {.measure = 3, .parameter = TsP::kSpeed, .value = 250.0, .gradual = true}});
     changed(ChainPlace::ofBus(Bus::Master), 0,
             {{.measure = 3, .offset = Fraction(1, 8), .parameter = P::kMono, .value = 1.0}});
+    // The multiband's crossovers and depth gradually, its bands at once.
+    changed(ChainPlace::ofBus(Bus::Delay), 2,
+            {{.measure = 1, .parameter = MbP::kLowCrossover, .value = 500.0, .gradual = true},
+             {.measure = 2, .parameter = MbP::kHighCrossover, .value = 8000.0, .gradual = true},
+             {.measure = 2, .offset = Fraction(1, 2), .parameter = MbP::kBands, .value = 0.0},
+             {.measure = 3, .parameter = MbP::kDepth, .value = 20.0, .gradual = true}});
     // The master's compressor: a threshold falling gradually, then a limiter.
     changed(ChainPlace::ofBus(Bus::Master), 2,
             {{.measure = 1, .parameter = CompP::kThreshold, .value = -40.0, .gradual = true},

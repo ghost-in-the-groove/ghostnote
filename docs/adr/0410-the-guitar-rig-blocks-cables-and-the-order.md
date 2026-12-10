@@ -1,0 +1,435 @@
+# 0410. The guitar rig: blocks, cables and the order of the work
+
+- Status: Accepted
+- Date: 2026-12-10
+
+## Context
+
+Milestone 9 (`docs/roadmap.md`, "The guitar rig") gives a track the sound of
+the instrument itself: pedals, an amp and a cabinet, saved as the track's
+sound, changed during the song, picked by name in a quick view and opened as
+a board of blocks and cables (`docs/effects-study.md`, 7, 8 and 10;
+`docs/depth-study.md`, 5 and 9). Each pedal, the amp, the captures and the
+cabinet are tasks of their own. They all need the same things first, which
+this ADR settles once, as ADR-0340 did for the mixing effects:
+
+- what a rig is in the model and the native format, with parallel paths,
+  macros, snapshots and files it carries, and how a song without one does
+  not grow;
+- where it runs, and how playback and the offline render keep giving the
+  same samples (ADR-0287) with the audio thread as it is (golden rule 3);
+- how the heavy parts (a capture's network, an impulse response's spectra)
+  reach the audio thread, and which libraries play them, since
+  `ghostnote_audio` sees neither JUCE nor Qt;
+- what only a score editor can do: blocks moved by the score's marks and
+  made from its notes;
+- how a rig's latency is made up;
+- the order of the pull requests.
+
+What exists: a chain of `core::Effect` values per track, bus and master, made
+into `detail::EffectProcessor`s whose values cross to the audio thread
+through atomics, asleep in silence, their parameters changing during the song
+on a grid of 256 frames (ADR-0340, ADR-0342); the saturation core and the
+oversampler (ADR-0344), on which the drive of overdriven guitars runs inside
+the track's sound (ADR-0203); a track's program changing during the song, a
+set of sounds played side by side (ADR-0208); the costs of amp captures
+measured and their sizes chosen (ADR-0212); payloads handed to the audio
+thread through three slots (ADR-0403); the player preparing a song on a
+worker and keeping the sounds that still fit (ADR-0112, ADR-0120).
+
+## Decision
+
+### 1. Where a rig runs
+
+```
+track sound (its layers, section 7) -> input level -> rig
+    -> track chain (ADR-0340) -> fader and pan
+```
+
+- A track's **rig** runs after its sound and before its chain of mixing
+  effects, in the track engine, in playback and in the render alike.
+- A track with a rig plays its sound undriven: the drive ADR-0203 adds for
+  programs 29 and 30 stays for tracks without a rig, so songs made before
+  sound as they did. Ghostnote's own crunch and lead rigs are what replaces
+  it, by the player's choice.
+- A track without a rig costs one test a block and holds one empty vector.
+- Recordings do not go through rigs in this milestone.
+
+### 2. The model
+
+- **A block is an effect.** A rig's blocks are `core::Effect` values of new
+  kinds added at the end of `EffectKind`: one catalogue of kinds, one list of
+  parameters each (`effectParameters()`), one way to write, check, undo, list
+  and change them during the song. "Block" names an effect placed in a rig.
+  A kind that needs only the sound (a gate, a drive, a wah, modulation, the
+  amp, a volume pedal) may also sit in a chain of ADR-0340; a kind that needs
+  a file, a cable or the track's notes (capture, cabinet, split, mix,
+  octaver, whammy) sits only in a rig.
+- `core::Rig`: an identifier, a name, at most 24 blocks, 8 macro slots and
+  8 snapshot slots. `core::RigBlock`: an identifier unique in its rig and
+  never used again in it, its `Effect`, the cables into it, the file it
+  plays if its kind plays one, and where the player put it on the board if
+  they moved it.
+- **The list is the running order.** A cable goes from a block earlier in
+  the list (or from the rig's input) to a later one, so no loop can be
+  written and nothing is sorted to run it. A block with no cable written
+  takes the block before it (the first, the rig's input); the rig's output
+  is its last block's; every block reaches the output. A rig in a row
+  therefore holds no cable at all. One output may feed several inputs;
+  several cables into one input are summed. Only a `split` has two outputs
+  (both, a balance, or below and above a frequency) and only a `mix` has
+  several inputs (up to four, each its level and pan), so a cable names a
+  block and a port at each end. At most four paths side by side.
+- **Stable identifiers** (`docs/depth-study.md`, rule 10): a block by its
+  identifier, a parameter by its place in its kind's list (ADR-0340), a
+  macro and a snapshot by their slot, which never shifts when another is
+  emptied, a rig by an identifier unique in its track. Sound changes, lanes
+  and files point at these, never at a place in a list.
+- **Macros.** A slot holds a name, a value from 0 to 1 and up to 8 targets:
+  a block, a parameter and the two ends of its range, the second below the
+  first to invert it. A parameter a macro drives takes its value from the
+  macro alone: it has no lane and no snapshot value of its own, and its knob
+  shows the macro's hand. Lanes, snapshots and a MIDI pedal (ADR-0199) move
+  the macro.
+- **Snapshots.** A slot holds a name and only what differs from the rig as
+  it stands: values of parameters and macros, and blocks switched on or off.
+  A file a block plays is not part of a snapshot: two cabinets and a
+  snapshot that switches between them do that, crossfaded as any bypass is.
+- **What a parameter is worth** at a place in the song, in this order: its
+  macro's value through its range; else its own lane where it has changes
+  (ADR-0342); else the snapshot in force; else the rig's value. Core answers
+  it once (`rigValues()`), for the sequencer, the app and `ghostnote-cli`.
+- **A track holds up to 8 rigs**, the first its sound from the start, and
+  its rig changes: a place (a measure and an offset), a rig and a snapshot
+  slot or none. They are placed changes as mix changes are (ADR-0297): they
+  move with their measures and are undone with them. A change to another
+  snapshot of the rig in force is the light case; a change of rig the heavy
+  one, and the score says which (section 5).
+- **Files a rig carries.** `core::Asset`: the bytes of a capture or an
+  impulse response as the player gave them, their SHA-256, a kind, a name,
+  an author and a licence. The bytes are immutable and shared: a block holds
+  a shared pointer to its asset, so copies of the song for undo share them,
+  an asset no block uses any more goes away by itself, and core never reads
+  inside them. At most 8 MiB each. Core computes SHA-256 itself (the
+  published algorithm, checked against its standard vectors).
+- Edits are core's checked edits, one undo step each, through two commands:
+  `SetRigs` (a track's rigs swapped whole, as `SetEffects` swaps a chain)
+  and `SetRigChanges`. They change the sound, not the notation, but for the
+  name a rig change shows.
+- A song without rigs grows by one empty vector a track; nothing on a note.
+
+### 3. The native format and a rig's own file
+
+- `song.json` stays at `formatVersion` 1 (ADR-0139). A track writes `"rigs"`
+  and `"rigChanges"` only when it has some. A block is written as an effect
+  is (its kind, `"bypassed"` when it is, the parameters away from their
+  defaults by name) with its `"id"`, `"from"` only where a cable is written,
+  `"asset"` (the hash) and `"at"` only when it has them; `"macros"` and
+  `"snapshots"` hold only the slots in use.
+- Each asset is one entry of the song's archive, `assets/<hash>` with its
+  extension, written once however many blocks play it, and listed with its
+  name, author and licence in `song.json`. Reading checks each entry against
+  its hash and the reader's budgets.
+- A block of a kind this Ghostnote does not know is left out with a warning
+  and the cables through it joined, so the rest of the rig plays; an asset
+  that is missing or does not match its hash leaves its block switched off,
+  and says so.
+- **A rig file** is the same archive with a type of its own: one rig as
+  `song.json` writes it and the assets it uses. Nothing needs a cloud.
+  Ghostnote's own rigs are such files in the packages, read-only, copied
+  into the song when chosen.
+
+### 4. The engine
+
+- `audio::Rig` turns a `core::Rig` into a plan on the control thread or the
+  preparer's worker: the blocks in order as `EffectProcessor`s (the same
+  atomics, bypass crossfade, tail, latency and sleep as ADR-0340), each told
+  which buffer it reads and which it writes. Buffers are given out by one
+  pass over the list, so a rig in a row runs in place in the track's own
+  frames, with no copy, and each path side by side adds one buffer, made
+  with the rig. Nothing of the model is read on the audio thread.
+- **Width.** A guitar is mono, and a rig stays mono until a block that makes
+  two sides (chorus, flanger, phaser, rotary speaker, delay, reverb, a mix
+  with pans); from there it is stereo. Which kinds do is fixed by kind, not
+  by a value, so a knob never changes the rig's structure. Gates, drives,
+  the amp, captures and cabinets run in mono: two sides reaching one are
+  summed first, and the board shows it. A track whose rig ends in stereo is
+  a stereo track (ADR-0207).
+- **Asleep in silence**, as a chain is (ADR-0340, section 4): a rig's tail is
+  its longest path's; every block keeps the rule "from a reset state,
+  silence in is silence out"; a bypassed block is skipped.
+- **Paths that meet are in step.** Where paths join, the shorter are delayed
+  by the whole frames the longest is late, in delay lines made with the rig,
+  so a clean path beside a driven one does not comb.
+- **Saturating blocks in a row share one oversampled section.** A kind that
+  shapes gives its stages to run at the raised rate, its filters designed
+  for that rate; neighbours in a row with no cable in or out between them
+  are raised once and lowered once. The amp's own two or three stages are
+  the same thing inside one block. A section of one stage runs at 2x, of
+  more at 4x in playback, since a stage's harmonics above the band would
+  fold in the next; exports run one factor higher (ADR-0344). The sharing
+  is kept only where it is measured to alias no more than the same blocks
+  each on its own section, by ADR-0344's test extended to stages in a row,
+  and to cost less. Captures are never oversampled and cabinets are
+  convolved outside the section.
+- **Values and structure.** A value, a bypass, a macro and a snapshot move
+  live through `Player::updateEffects()`. A block added, removed or moved, a
+  cable or a file changed is a change of structure: the song is prepared
+  again on the worker (ADR-0112). A reload carries over, as they are, the
+  chains and rigs of every track the edit did not touch, as it already
+  carries their sounds (ADR-0120), so their tails ring on; this holds for
+  the chains of ADR-0340 too. Later, in a task of its own, the blocks an
+  edit leaves in place keep their state as well (the processors of blocks
+  with the same identifier and kind swapped into the new rig when it is
+  handed over, which allocates nothing).
+
+### 5. Rigs and snapshots during the song
+
+- A track prepares each rig its rig changes use, and only those. At a
+  change of rig the sound moves from the old rig's input to the new one's
+  over 64 frames; the old rig goes on running on silence until its tail has
+  ended, then sleeps, and both are summed. No gap, no click, the echoes of
+  the rig before ringing on. Rigs asleep cost memory only.
+- A change of snapshot resets nothing: its values reach the blocks as
+  lanes do, gliding over the grid's 256 frames, its switches crossfading
+  over 64.
+- **The audio thread learns nothing new.** The sequencer works macros,
+  snapshots and rig changes out into what ADR-0342 already plays: for each
+  block, lanes of its parameters (a macro's lane through each target's
+  range, a snapshot's values as steps at its place) and one more lane for
+  its switch. The rig then takes values on the grid as any chain does.
+- A seek or a loop lands in the rig and snapshot in force there, from a
+  reset state.
+- The score names a rig change above the track's first staff, where a sound
+  change is named (ADR-0208), by the rig's name and the snapshot's when it
+  has one; a change of snapshot alone is drawn lighter.
+
+### 6. What the score moves
+
+The sequencer also gives each track lanes read from the score, in seconds
+like any other, and a block's parameter may follow one by a choice among its
+own parameters:
+
+- **the notes**: whether a note of the track sounds, known ahead of time. A
+  gate keyed by it opens just before each note and closes after its
+  release, with no detector for noise to fool and no lookahead to pay; an
+  auto-wah is opened by each note at its velocity;
+- **the wah marks** (open and closed, new in the model, the native format
+  and the drawing, and read from Guitar Pro files, which drop them today):
+  a wah's position;
+- **the whammy bar's curve**: a whammy pedal's position.
+
+A block that follows the level instead (a gate on a threshold, an auto-wah
+on an envelope) works on any sound.
+
+### 7. Pitch made from the notes
+
+An octaver and a whammy pedal are not processors of audio. They are layers
+of the track's own sound: the notes struck again, moved by an interval
+(fixed, or following a position that a lane, a pedal or the whammy bar
+moves), each layer at its level beside the dry one. A chord stays a chord,
+with no latency and no artefact, which no pitch shifter of audio gives.
+
+- `TrackSound` gains a pitch offset for the whole track; a layered sound
+  wraps the track's sound as the driven sound and the set of programs do
+  (ADR-0203, ADR-0208). A SoundFont shares its samples between layers
+  (ADR-0146): a layer costs voices, not memory.
+- Being made at the source, these blocks stand at the rig's input, and the
+  board shows them fixed there.
+
+### 8. Latency made up at the source
+
+A track whose rig and chain are late by L whole frames, as loaded, plays its
+notes L frames early: its events and its sound are the score's, so they can
+be. No other track is delayed and the playhead does not move.
+
+- After a start or a seek, the notes of the first L frames are struck at
+  once, at most L frames late; playback and the render do the same, so they
+  still give the same samples.
+- A value that would change L (a lookahead, a capture's rate) is a change
+  of structure. This makes up ADR-0343's and ADR-0344's latencies on tracks
+  as well; the master's stays as ADR-0348 left it.
+- At its defaults a rig is late only by its shapers' filters (4 or 5
+  frames). A capture resampled around (ADR-0212) must stay under 256
+  frames, with the resampler's minimum-phase form if its linear one is
+  later than that.
+
+### 9. Captures
+
+- A new module, `src/audio/backend_nam` (`ghostnote_audio_nam`): std, core,
+  audio, NeuralAmpModelerCore with Eigen and nlohmann-json, and
+  r8brain-free-src; never Qt or JUCE, none of them in its public header.
+  Sources pinned by commit and hash, as `tools/nam-bench` pins them, their
+  licences in `THIRD_PARTY_NOTICES.md` (MIT, MPL-2.0, MIT, MIT).
+- `ghostnote_audio` sees an interface: `audio::Capture` (process a block in
+  place, at the song's rate, the resampling hidden inside; its rest output,
+  its settle time, its latency, its loudness and what its file says of its
+  maker and settings) and a source of captures given to the player and the
+  render as the sound bank is. Without one, a capture block passes the sound
+  through and says captures are not available; `ghostnote_audio`'s own tests
+  use a stand-in.
+- Sizes, quality, the worker and the rate are ADR-0212's. A capture, each
+  size, is prepared on the worker for the largest block and reaches the
+  audio thread with the prepared song; a change of size is a change of
+  structure.
+- **Asleep without a reset.** `Reset()` allocates, so a capture is never
+  reset on the audio thread. It sleeps once its input has been silent for
+  its settle time (a WaveNet's receptive field; for another kind, measured
+  when prepared) and wakes as it slept; its rest output, measured then too,
+  is taken off, so silence in stays silence out and where it sleeps depends
+  on the samples alone.
+- A capture's loudness, where its file gives it, levels its output, so one
+  capture for another does not jump.
+
+### 10. The cabinet
+
+- **A convolution of Ghostnote's own**: the first partition direct, in
+  SIMD, the rest in equal FFT partitions (128 frames unless the benchmark
+  says 64 or 256), counted from the block's reset and not from the device's
+  blocks, so the output does not depend on how frames are split and the
+  load is even. No latency. Unequal partitions are for responses far longer
+  than a cabinet's and are not written.
+- **`ghostnote_audio` may use pffft** (BSD-like; the module table and the
+  guard gain the row), behind one header of its own, `detail::Fft`.
+- Measured with `ghostnote.py bench` beside `juce::dsp::Convolution` in the
+  backend's benchmark, as the oversampling was; if ours does not clearly
+  win, JUCE's is used behind an interface of Ghostnote's own (ADR-0002).
+  Checked sample by sample against direct convolution at every partition
+  and block size.
+- An impulse response is prepared on the worker: read (any rate, any
+  length), its microphones summed into one, resampled to the song's rate by
+  a windowed-sinc resampler of Ghostnote's own, the silence before it and
+  the tail no one hears trimmed (500 ms at most), levelled by its weighted
+  energy so that one cabinet for another does not jump, and transformed.
+  The result is immutable, kept once by hash and rate, and shared by every
+  track that plays it.
+- A cabinet holds one or two impulse responses and their blend, worked into
+  one response on the worker whenever it moves and handed over through
+  ADR-0403's slots, crossfaded over 64 frames: two convolutions only during
+  the fade.
+
+### 11. The amp of Ghostnote's own
+
+Two or three stages of the saturation core with filters between them, in
+one oversampled section, and a tone stack after them: gain, bass, middle,
+treble, presence, master. The tone stack is the passive network real amps
+use, as one third-order filter worked out from its components (Yeh and
+Smith), so the knobs lean on each other as they do on an amp; a few voicings
+named for what is heard. No maker's name, model's name or look is used.
+
+### 12. The level into the rig, and costs in view
+
+- **Level.** An amp and a capture expect a guitar's level, and sound banks
+  differ in loudness. When a song is prepared, each instrument a rig plays
+  is probed once, off the audio thread (a few loud notes of its range,
+  rendered and measured), and the rig's input gain is set so that those
+  notes arrive at the reference level; the result is kept by bank and
+  program. It is a fixed gain: nothing pumps, and playback and the render
+  agree. A trim of the player's own adds to it. The rig counts clips at its
+  input and before each capture, for the app and `ghostnote-cli`.
+- **Costs.** Predicted: each heavy kind timed once on the player's machine
+  while the app is idle, as ADR-0212 times captures, kept with the settings,
+  shown in the browser and used to say that a block will not fit. Measured:
+  each block's time taken on the audio thread only while its rig is on
+  screen, read through a ring as the meters are (ADR-0386).
+
+### 13. `ghostnote-cli`
+
+`effects` lists the new kinds. `rigs SONG` lists a song's rigs: blocks by
+identifier, cables, macros, snapshots, assets, latency and predicted cost,
+with `--json`. `edit` gains steps in a help section of their own, each one
+undo step, blocks named by identifier and never by place: rigs added,
+copied, renamed and removed; blocks added, removed and moved; cables made
+and removed; parameters, switches and files set; macros and snapshots;
+rig changes at a place; a rig saved to a file and loaded from one.
+`render-audio` hears all of it; each block is tested by rendering it.
+
+### 14. What comes with Ghostnote
+
+- Rigs for clean, crunch, lead, metal, bass and acoustic on the amp of
+  Ghostnote's own and cabinets of its own, with gain, tone, ambience and
+  level on their macros; presets for each block.
+- Cabinets are designed responses, made for Ghostnote and CC0, not
+  measurements of speakers, and are said to be so.
+- No capture is included until one is made for Ghostnote with an amplifier
+  and released as CC0 (none published under CC0 or CC-BY was found); the
+  player's own files load from disk.
+- Guitar Pro's pedals and amps are read by their identifiers into the kinds
+  Ghostnote has, at a preset's values, since the file's own numbers have no
+  published scale (ADR-0347); the rest is told.
+
+### 15. The pull requests, in order
+
+Each headless, with its `ghostnote-cli` steps and rendered tests, measured
+with `ghostnote.py bench` and recorded in `docs/performance.md`; none
+touches the app until the interface.
+
+1. The rig in the model, the native format and `ghostnote-cli`: blocks,
+   identifiers and cables (sections 2, 3 and 13), holding the kinds that
+   exist.
+2. The engine in a row (section 4): `audio::Rig` before the chain in
+   playback and the render, width, sleep, the drive left out for a track
+   with a rig, a reload carrying over what an edit did not touch.
+3. Latency made up at the source (section 8).
+4. Parallel paths: cables, `split` and `mix`, paths in step.
+5. The score's lanes and the gate (section 6).
+6. Drives: overdrive, distortion and fuzz on the saturation core.
+7. The amp (section 11), its stages run at the raised rate.
+8. The shared oversampled section across blocks, kept if it measures
+   better.
+9. Assets: `core::Asset`, SHA-256, the archive's entries, the rig file.
+10. The cabinet (section 10): the FFT, the convolution, its benchmark.
+11. Captures (section 9): the module, the block, sizes, rate, sleep; ADR-0212's
+    figures measured again on an idle machine and inside the chain.
+12. Captures' automatic quality and the predicted costs (section 12).
+13. Modulation: chorus and flanger on one modulated delay, phaser with a
+    vibe, tremolo, their rates in note values; then the rotary speaker.
+14. Wah marks in the model, the format, the drawing and the Guitar Pro
+    readers; then the wah and the auto-wah.
+15. The volume pedal and the compressor pedal's presets.
+16. Pitch from the notes (section 7): layers, the octaver, the whammy pedal.
+17. Several rigs on a track and rig changes (section 5).
+18. Macros and snapshots: core's answer, the sequencer's lanes.
+19. The level into the rig and the clips (section 12).
+20. Ghostnote's own rigs, cabinets and presets (section 14).
+21. Guitar Pro's pedals and amps read.
+22. Blocks an edit leaves in place keep their state; measured costs.
+
+The interface (the quick view, the board, the browser, the assign dialog,
+the load in the status bar) follows the headless work, in the lower panel's
+order. The spring reverb waits for its patent check, after 1.0.
+
+## Consequences
+
+- A song without a rig plays, renders and saves exactly as before: the same
+  samples, the same bytes.
+- Every pedal, the amp, a capture and a cabinet are a processor and a row
+  of parameters, as every mixing effect is: the model, the format, the
+  undo, the steps, the listing, the lanes, playback, the render and the
+  stems need no new code for each.
+- Macros, snapshots and rig changes cost the audio thread nothing new: they
+  are lanes by the time they reach it.
+- A rig in a row adds no buffer and no copy to its track. The budget each
+  task holds to: the amp of Ghostnote's own with a cabinet under 1 % of a
+  core a mono track at 48 kHz on the reference machine, captures as
+  ADR-0212 measured them, nothing in silence.
+- The rule that a cable only runs forward in the list makes loops
+  impossible to write and the running order free, at the price of moving a
+  block in the list when the board reorders it; the board lays itself out
+  from the list.
+- An octaver and a whammy pedal work on notes, not on a recording or on a
+  sound that is already audio; they always stand before every pedal. An
+  octave made after a drive is not offered.
+- A parameter a macro drives cannot have a lane of its own. One rule
+  instead of two sources fighting over a knob.
+- Assets make a song's file larger by what its rigs play (kilobytes for a
+  capture, up to megabytes for a long impulse response as given), once
+  each. Core gains SHA-256; `ghostnote_audio` gains pffft; a new backend
+  module carries NeuralAmpModelerCore, Eigen and r8brain, and only it
+  compiles them.
+- A structural edit of a rig still cuts that rig's own tails until task 22.
+- Not verified here: the latency of the resampler around a capture, the
+  factor at which a shared section stops aliasing, the partition size and
+  whether NeuralAmpModelerCore reads a capture from memory rather than from
+  a path. Each is measured or checked in its own task, which amends this
+  ADR if the answer changes a decision.

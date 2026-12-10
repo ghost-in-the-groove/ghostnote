@@ -10,6 +10,7 @@ add_library(ghostnote_audio STATIC
   src/eq_design.cpp
   src/equalizer.cpp
   src/limiter.cpp
+  src/multiband.cpp
   src/oversampler.cpp
   src/saturation.cpp
   src/saturation_core.cpp
@@ -32,6 +33,7 @@ add_library(ghostnote_audio STATIC
   src/sfz_path.cpp
   src/sound_bank.cpp
   src/speed_trainer.cpp
+  src/trainer_session.cpp
   src/track_engine.cpp
   src/synth.cpp
   src/tone_generator.cpp

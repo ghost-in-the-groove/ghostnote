@@ -868,7 +868,7 @@ Entry setAccent(const Song& song, const Caret& at, Accent accent) {
 }
 
 Entry setTrill(const Song& song, const Caret& at, Trill trill) {
-    if (std::abs(trill.semitones) > Trill::kMaxSemitones) {
+    if (!Trill::inRange(trill.semitones)) {
         return refuse(clampCaret(song, at), Refusal::TrillTooWide);
     }
     return changeEffects(song, at, "Change trill",
@@ -1154,7 +1154,7 @@ Entry setBeatText(const Song& song, const Caret& at, std::string_view text) {
 }
 
 Entry setRoom(const Song& song, const Caret& at, int quarters) {
-    if (quarters < Beat::kMinRoom || quarters > Beat::kMaxRoom) {
+    if (!Beat::roomInRange(quarters)) {
         throw std::out_of_range(
             std::format("setRoom: room from {} to {} quarter staff spaces, not {}", Beat::kMinRoom,
                         Beat::kMaxRoom, quarters));
@@ -1237,7 +1237,7 @@ Entry setColumnRoom(const Song& song, const Caret& at, std::span<const std::size
 
 Entry setColumnRoom(const Song& song, const Caret& at, const Fraction& start,
                     std::span<const std::size_t> tracks, int quarters) {
-    if (quarters < Beat::kMinRoom || quarters > Beat::kMaxRoom) {
+    if (!Beat::roomInRange(quarters)) {
         throw std::out_of_range(
             std::format("setColumnRoom: room from {} to {} quarter staff spaces, not {}",
                         Beat::kMinRoom, Beat::kMaxRoom, quarters));

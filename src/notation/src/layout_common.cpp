@@ -1029,13 +1029,12 @@ void TechniqueLanes::place(DisplayList& list, double top, double end,
 
 // ---- ChordRow ---------------------------------------------------------------------------
 
-void AboveRow::collect(const core::Staff& staff, std::size_t m, std::vector<ColumnInk>& ink,
-                       double centre) {
+void AboveRow::collect(const core::Staff& staff, std::size_t m, const MeasureContext& context,
+                       std::vector<ColumnInk>& ink, double centre) {
     const core::Measure& measure = staff.measure(m);
     // The strings a tuning change tunes to other notes, lowest first (ADR-0201).
     retuned_.clear();
-    if (const core::Tuning* before = m > 0 ? staff.tuningAt(m - 1) : nullptr;
-        measure.tuning && before != nullptr) {
+    if (const core::Tuning* before = context.tuningBefore; measure.tuning && before != nullptr) {
         const core::Tuning& tuning = *measure.tuning;
         for (int string = tuning.stringCount(); string >= 1; --string) {
             const core::Pitch open = tuning.openString(string);
@@ -1712,14 +1711,6 @@ double StaffWriter::repeatDots(double x) {
     glyphCentred(Glyph::RepeatDot, centre, middle - offset, Role::Repeat);
     glyphCentred(Glyph::RepeatDot, centre, middle + offset, Role::Repeat);
     return x + widthOf(Glyph::RepeatDot);
-}
-
-core::MeasureRepeat StaffWriter::shownRepeat(const core::Song& song, const core::Staff& staff,
-                                             std::size_t m) {
-    const core::MeasureRepeat repeat = staff.measure(m).repeat;
-    return repeat != core::MeasureRepeat::None && core::repeatSource(song, staff, m) != m
-               ? repeat
-               : core::MeasureRepeat::None;
 }
 
 double StaffWriter::repeatWidth(core::MeasureRepeat repeat) const {

@@ -15,6 +15,7 @@
 #include <format>
 #include <optional>
 #include <random>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -68,8 +69,8 @@ inline std::optional<core::Note> stepBelow(const core::Staff& staff, const core:
 
 /// One edit of the kinds an editor makes, at a random place: a measure's
 /// notes, a note's or beat's effects, lyrics, chord symbols, a second voice, a
-/// measure's header, a staff's clef or a track's sound changes. Returns what it did, to name it
-/// when a check fails.
+/// measure's header, a staff's clef or tuning or a track's sound changes. Returns what it did,
+/// to name it when a check fails.
 inline std::string edit(core::Song& song, std::mt19937& random) {
     using namespace ghostnote::core;
     const std::size_t m = pick(random, song.measureCount());
@@ -78,7 +79,7 @@ inline std::string edit(core::Song& song, std::mt19937& random) {
     const std::size_t s = pick(random, track.staffCount());
     Staff& staff = track.staff(s);
     MeasureHeader& header = song.measureHeader(m);
-    const std::size_t which = pick(random, 21);
+    const std::size_t which = pick(random, 22);
     // What the edit did, at measure m of track t, staff s (from 0).
     const auto did = [&](std::string_view what) {
         return std::format("{} at measure {} of track {}, staff {}", what, m, t, s);
@@ -283,6 +284,29 @@ inline std::string edit(core::Song& song, std::mt19937& random) {
             what = std::format("a sound change to program {} at beat {}", program, b);
         }
         song.setMixChanges(t, std::move(changes));
+        return did(what);
+    }
+    case 20: { // a tuning change on a fretted staff, or none (ADR-0201)
+        std::string what = "no tuning change";
+        staff.measure(m).tuning = SharedOptional<Tuning>();
+        if (staff.isFretted() && pick(random, 3) != 0) {
+            const Tuning& from = *staff.tuning();
+            std::vector<Pitch> strings;
+            for (int string = 1; string <= from.stringCount(); ++string) {
+                strings.push_back(from.openString(string));
+            }
+            const int down = 1 + static_cast<int>(pick(random, 2));
+            strings.back() = Pitch::fromMidi(strings.back().midiNumber() - down);
+            const Tuning tuning{std::span<const Pitch>(strings)};
+            // At the first measure, the staff's own tuning changes instead, as
+            // core's makeTuningChange() does it (ADR-0201).
+            if (m == 0) {
+                staff.setTuning(tuning, staff.capo());
+            } else {
+                staff.measure(m).tuning = SharedOptional<Tuning>(tuning);
+            }
+            what = std::format("a tuning change, the lowest string {} semitones down", down);
+        }
         return did(what);
     }
     default:

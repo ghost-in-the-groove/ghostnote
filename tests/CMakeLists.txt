@@ -42,18 +42,19 @@ ghostnote_add_unit_tests(audio
           audio/test_wav_reader.cpp audio/test_wav_writer.cpp audio/test_pitch_detector.cpp
           audio/test_tuner.cpp audio/test_sound_bank.cpp audio/test_sound_font.cpp
           audio/test_sfz.cpp audio/test_sfz_bank.cpp audio/test_drive.cpp
-          audio/test_flac_reader.cpp audio/test_speed_trainer.cpp audio/test_pedal.cpp
+          audio/test_flac_reader.cpp audio/test_speed_trainer.cpp audio/test_trainer_session.cpp audio/test_pedal.cpp
           audio/test_program_changes.cpp audio/test_audio_files.cpp
           audio/test_loudness.cpp audio/test_export_choices.cpp
           audio/test_export_matches_playback.cpp audio/test_realtime_audio.cpp
           audio/test_recording_playback.cpp audio/test_recording_player.cpp
-          audio/test_recording_stream.cpp audio/test_file_names.cpp
+          audio/test_recording_stream.cpp audio/test_file_names.cpp audio/test_slot_handover.cpp
           audio/test_recording_stretch.cpp audio/test_recording_sync.cpp
           audio/test_track_engine.cpp audio/test_effect_chain.cpp audio/test_effect_changes.cpp
           audio/test_equalizer.cpp audio/test_compressor.cpp audio/test_reverb.cpp audio/test_delay.cpp audio/test_limiter.cpp
           audio/test_oversampler.cpp
           audio/test_saturation_core.cpp audio/test_saturation.cpp audio/test_transient_shaper.cpp
           audio/test_utility.cpp audio/test_meters.cpp audio/test_effect_conformance.cpp
+          audio/test_multiband.cpp
   LIBRARIES ghostnote::audio ghostnote::audio_fluid ghostnote::audio_sndfile)
 # The track engine is tested through its own interface (track_engine.hpp).
 target_include_directories(ghostnote_audio_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/audio/src"
@@ -147,14 +148,11 @@ if(TARGET ghostnote)
     app/test_key_names.cpp app/test_key_map.cpp app/test_general_midi.cpp app/test_spread.cpp
     app/test_layout_memories.cpp app/test_lower_panel.cpp app/test_page_bands.cpp
     app/test_start_times.cpp app/test_command_line.cpp app/test_text_readings.cpp
-    app/test_song_states.cpp app/test_output_device_session.cpp app/test_themes.cpp app/test_qml_security.cpp
-    "${PROJECT_SOURCE_DIR}/src/app/src/qml_network.cpp"
-    "${PROJECT_SOURCE_DIR}/src/app/src/key_names.hpp")
-  target_link_libraries(ghostnote_app_tests PRIVATE ghostnote_app_view ghostnote_app_icon ghostnote::io
-    Qt6::Concurrent Qt6::Network Catch2::Catch2)
-  # The document and the transport, compiled again for the tests: their QML
-  # types belong to the app's QML module, which a test cannot link. The
-  # transport plays through a device of the tests' own (ADR-0126).
+    app/test_song_states.cpp app/test_output_device_session.cpp app/test_themes.cpp app/test_qml_security.cpp)
+  # The app's types come from the library of its QML module, compiled once for
+  # the app and the tests (ADR-0390). The transport plays through a device of
+  # the tests' own (ADR-0126).
+  target_link_libraries(ghostnote_app_tests PRIVATE ghostnote_app_qml ghostnote_app_icon Catch2::Catch2)
   target_sources(ghostnote_app_tests PRIVATE app/test_audio_controller.cpp app/test_fret_entry.cpp
     app/test_score_editing.cpp app/test_caret_editor.cpp app/test_symbols.cpp
     app/test_document_set.cpp
@@ -171,47 +169,19 @@ if(TARGET ghostnote)
     app/test_layout_adjustments.cpp
     app/test_short_measures.cpp app/test_insert_mode.cpp app/test_fretting.cpp
     app/test_accessible_controls.cpp
-    "${PROJECT_SOURCE_DIR}/src/app/src/accessible_controls.cpp"
     app/test_score_page.cpp
     app/test_dynamics_lane.cpp
-    "${PROJECT_SOURCE_DIR}/src/app/src/dynamics_lane_item.cpp"
     app/test_mix_lane.cpp
-    "${PROJECT_SOURCE_DIR}/src/app/src/mix_lane_item.cpp"
     app/test_instrument_view.cpp
     app/test_instrument_view_item.cpp
-    "${PROJECT_SOURCE_DIR}/src/app/src/instrument_view_item.cpp"
     app/test_notes_lane.cpp
-    "${PROJECT_SOURCE_DIR}/src/app/src/notes_lane_item.cpp"
     app/test_recording_lane.cpp
     app/test_recording_lane_item.cpp
-    "${PROJECT_SOURCE_DIR}/src/app/src/recording_lane_item.cpp"
     app/test_recording_controller.cpp
     app/test_audio_recording_playback.cpp
-    "${PROJECT_SOURCE_DIR}/src/app/src/recording_controller.cpp"
-    "${PROJECT_SOURCE_DIR}/src/app/src/score_document.cpp"
-    "${PROJECT_SOURCE_DIR}/src/app/src/score_page.cpp"
-    "${PROJECT_SOURCE_DIR}/src/app/src/document_set.cpp"
-    "${PROJECT_SOURCE_DIR}/src/app/src/caret_editor.cpp"
-    "${PROJECT_SOURCE_DIR}/src/app/src/audio_controller.cpp"
-    "${PROJECT_SOURCE_DIR}/src/app/src/audio_file_export.cpp"
-    "${PROJECT_SOURCE_DIR}/src/app/src/pedal_controller.cpp"
-    "${PROJECT_SOURCE_DIR}/src/app/src/tuner_controller.cpp"
-    "${PROJECT_SOURCE_DIR}/src/app/src/start_times.cpp"
-    app/test_graphics_backend.cpp
-    "${PROJECT_SOURCE_DIR}/src/app/src/graphics_backend.cpp")
+    app/test_score_keys.cpp
+    app/test_graphics_backend.cpp)
   set_target_properties(ghostnote_app_tests PROPERTIES AUTOMOC ON)
-  target_link_libraries(ghostnote_app_tests PRIVATE Qt6::Qml Qt6::Quick ghostnote::notation ghostnote::core
-    ghostnote::files ghostnote::audio_juce ghostnote::audio_fluid ghostnote::audio_sndfile)
-  # The fonts the document lays scores out with, where the app has them.
-  qt_add_resources(ghostnote_app_tests "test_fonts"
-    PREFIX "/fonts"
-    BASE "${GHOSTNOTE_FONT_DIR}"
-    FILES
-      "${GHOSTNOTE_FONT_DIR}/Bravura.otf"
-      "${GHOSTNOTE_FONT_DIR}/Bravura.json"
-      "${GHOSTNOTE_FONT_DIR}/Arimo.ttf"
-      "${GHOSTNOTE_FONT_DIR}/Arimo-Italic.ttf"
-      "${GHOSTNOTE_FONT_DIR}/Arimo-Bold.ttf")
   target_compile_definitions(ghostnote_app_tests PRIVATE
     GHOSTNOTE_APP_ICON_SVG="${PROJECT_SOURCE_DIR}/src/app/icons/ghostnote.svg"
     GHOSTNOTE_APP_SMALL_ICON_SVG="${PROJECT_SOURCE_DIR}/src/app/icons/ghostnote-small.svg"

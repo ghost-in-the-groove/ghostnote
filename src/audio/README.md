@@ -89,7 +89,8 @@ Four targets with different rules:
   works them out with `MeterAnalysis`: momentary, short-term and integrated
   loudness from `LoudnessMeter`, peaks and true peaks from `TruePeakMeter`,
   the sides' correlation over 400 ms, the gain reduction of each effect of
-  the point's chain, and on request a spectrum in 31 third octaves;
+  the point's chain and of each band of a multiband one (ADR-0389), and on
+  request a spectrum in 31 third octaves;
 - sound banks (ADR-0043): a `SoundBank` gives each track a `TrackSound`, the
   real-time-safe interface the renderer and the player strike notes on.
   `builtinBank()` wraps the built-in `Synth`; `RenderOptions::bank` and
@@ -146,6 +147,10 @@ Four targets with different rules:
 - `SpeedTrainer`, `trainerSpeed()` and `trainerLength()`: the speed of each
   pass of a loop, stepping from one speed towards another every few passes
   (ADR-0195);
+- `TrainerSession`: the speed trainer on one `Player`: which pass is next, at what
+  speed, when its song is asked for and when it is handed to the player
+  (`publishAtLoop()`); its driver, the app or the CLI, supplies what plays and
+  how a pass's song is made (ADR-0404);
 - `PedalMap`, `PedalTrigger`, `pressOf()` and `MidiMessage`: what a foot
   pedal's MIDI messages press, and the action (play or pause, next or
   previous page) each press asks for, once per press (ADR-0199);
@@ -247,7 +252,13 @@ Four targets with different rules:
   sets the gain of the attack (it is above) or the sustain (below), the same at any level, with no
   lookahead and so no latency; its sides linked or not, a mix, an output gain and a soft limit;
   it runs all the time when any of its values moves during the song, and its tail is four times
-  its slow follower's. A chain sleeps and wakes on the frame, inside a
+  its slow follower's. Multiband dynamics (ADR-0389, `src/multiband.cpp`): each side split in
+  three by two of the utility's Linkwitz-Riley crossovers (`CrossoverState`), the lows through
+  the high one's allpass so the bands add up flat, each band compressed by the compressor's
+  curve and detector (`src/dynamics.hpp`, shared with `src/compressor.cpp`) on the louder
+  side's peak, one depth scaling what every band takes off, a gain a band; two bands join the
+  high band to the middle one, so the number of bands changes without a click. Each band's
+  reduction reaches the meters (`EffectChain::bands()`, `bandReduction()`). A chain sleeps and wakes on the frame, inside a
   block as across blocks, so its output does not depend on how the frames
   are split, and an effect that `followsTempo()` is handed the seconds per
   whole note of the song's tempo map (`Sequence::tempi()`, `perWholeAt()`)
@@ -338,7 +349,13 @@ Four targets with different rules:
   `RecordingStretchDriver` across sample rates, Speed Trainer tempos, fine
   tuning, pre-downbeat count-in silence, EOF tails, discontinuous seeks or A-B
   loop wraps (via lock-free `pendingSeekFrame()` / `servicePendingSeek()`), and
-  click-free 5 ms gain/mute smoothing.
+  click-free 5 ms gain/mute smoothing;
+- the slot handover (`slot_handover.hpp`, ADR-0403): `detail::SlotHandover`,
+  three preallocated payloads that one writer fills and publishes and the
+  audio thread pins and confirms, holding nothing when it cannot confirm one.
+  `RecordingStream` hands its ring slots to the audio thread through it and
+  `RecordingPlayback` its sync maps; every new handover of a preallocated
+  payload to the audio thread goes through it.
 
 `ghostnote_audio_juce` opens the
 system audio device through JUCE (ADR-0002) and exposes a plain C++ API

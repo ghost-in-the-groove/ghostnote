@@ -93,6 +93,59 @@ TEST_CASE("Every string/fret position that sounds a pitch", "[core][tuning]") {
     CHECK(guitar.positionsFor(Pitch(Step::C, 0, 8)).empty()); // above the neck
 }
 
+TEST_CASE("The fret a pitch takes on one string, or none off the neck", "[core][tuning]") {
+    const Tuning guitar = Tuning::standardGuitar();
+    constexpr int kE2 = 40;
+    constexpr int kE4 = 64;
+    // Open string, and the same note one octave up.
+    CHECK(guitar.fretFor(6, kE2) == 0);
+    CHECK(guitar.fretFor(1, kE4) == 0);
+    CHECK(guitar.fretFor(6, kE2 + 12) == 12);
+    // Below the open string: none. The neck's last fret is on, one past is off.
+    CHECK_FALSE(guitar.fretFor(6, kE2 - 1).has_value());
+    CHECK(guitar.fretFor(6, kE2 + Tuning::kMaxFret) == Tuning::kMaxFret);
+    CHECK_FALSE(guitar.fretFor(6, kE2 + Tuning::kMaxFret + 1).has_value());
+    // A string that does not exist.
+    CHECK_FALSE(guitar.fretFor(0, kE2).has_value());
+    CHECK_FALSE(guitar.fretFor(7, kE2).has_value());
+    // Under a capo the fret counts from the capo: below it none, at it fret 0,
+    // and capo + fret still stops at the neck's last fret.
+    CHECK_FALSE(guitar.fretFor(6, kE2 + 1, 2).has_value());
+    CHECK(guitar.fretFor(6, kE2 + 2, 2) == 0);
+    CHECK(guitar.fretFor(6, kE2 + 5, 2) == 3);
+    CHECK(guitar.fretFor(6, kE2 + Tuning::kMaxFret, 2) == Tuning::kMaxFret - 2);
+    CHECK_FALSE(guitar.fretFor(6, kE2 + Tuning::kMaxFret + 1, 2).has_value());
+    // The inverse of midiAt().
+    for (int string = 1; string <= guitar.stringCount(); ++string) {
+        for (int fret = 0; fret <= Tuning::kMaxFret - 3; ++fret) {
+            CHECK(guitar.fretFor(string, guitar.midiAt(string, fret, 3), 3) == fret);
+        }
+    }
+    // A pitch no string reaches.
+    CHECK_FALSE(guitar.fretFor(1, 127).has_value());
+    // A tuning whose upper string is lower in pitch (ukulele: G4 C4 E4 A4).
+    const Tuning ukulele = *Tuning::preset("ukulele");
+    for (int string = 1; string <= ukulele.stringCount(); ++string) {
+        const int open = ukulele.openString(string).midiNumber();
+        CHECK(ukulele.fretFor(string, open) == 0);
+        CHECK(ukulele.fretFor(string, open + 7) == 7);
+        CHECK_FALSE(ukulele.fretFor(string, open - 1).has_value());
+    }
+    // The same answers as positionsFor(), string by string.
+    for (int midi = 30; midi <= 100; ++midi) {
+        for (int capo : {0, 4}) {
+            std::vector<ghostnote::core::FretPosition> viaFret;
+            for (int string = 1; string <= guitar.stringCount(); ++string) {
+                if (const auto fret = guitar.fretFor(string, midi, capo)) {
+                    viaFret.push_back({.string = static_cast<std::int8_t>(string),
+                                       .fret = static_cast<std::int8_t>(*fret)});
+                }
+            }
+            CHECK(viaFret == guitar.positionsFor(Pitch::fromMidi(midi), capo));
+        }
+    }
+}
+
 TEST_CASE("Tuning text lists strings from the lowest tab line to string 1", "[core][tuning]") {
     CHECK(Tuning::standardGuitar().toString() == "E2 A2 D3 G3 B3 E4");
     CHECK(Tuning::standardBass().toString() == "E1 A1 D2 G2");

@@ -60,10 +60,12 @@ public:
         // ring (its written() count) they begin: written by the audio thread.
         std::atomic<std::uint64_t> serving{0};
         std::atomic<std::size_t> since{0};
-        // The deepest gain reduction of each effect of the point's chain
-        // since the meter last read it (EffectChain::gainReduction(), the
-        // reader taking it and putting 0 back), and how many effects.
-        std::array<std::atomic<float>, kMeteredEffects> reduction{};
+        // The deepest gain reduction of each band of each effect of the
+        // point's chain since the meter last read it
+        // (EffectChain::bandReduction(), the reader taking it and putting 0
+        // back), how many bands each has and how many effects.
+        std::array<std::array<std::atomic<float>, kMeteredBands>, kMeteredEffects> reduction{};
+        std::array<std::atomic<std::size_t>, kMeteredEffects> bands{};
         std::atomic<std::size_t> effects{0};
         std::uint32_t generation = 0; // the meter's that holds the tap
         // Audio thread only: `serving` as it stands, and its point.

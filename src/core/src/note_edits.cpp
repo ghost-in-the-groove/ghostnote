@@ -173,14 +173,14 @@ Entry moveChainToString(const Song& song, const Caret& caret, int strings, std::
     int string = 0;
     int fret = 0;
     for (int s = caret.string + step; s >= 1 && s <= tuning->stringCount(); s += step) {
-        const int f = midi - tuning->openString(s).midiNumber() - staff.capo();
+        const std::optional<int> f = tuning->fretFor(s, midi, staff.capo());
         const bool free = std::ranges::none_of(chain, [&](const TiePlace& at) {
             return noteOnString(staff.measure(at.measure).voices[caret.voice].beats[at.beat], s) !=
                    nullptr;
         });
-        if (f >= 0 && staff.capo() + f <= Tuning::kMaxFret && free && --remaining == 0) {
+        if (f && free && --remaining == 0) {
             string = s;
-            fret = f;
+            fret = *f;
             break;
         }
     }

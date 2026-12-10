@@ -17,10 +17,12 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace ghostnote::audio {
 class Sequence;
+struct PlayedMeasure;
 } // namespace ghostnote::audio
 
 namespace ghostnote::core {
@@ -56,17 +58,64 @@ struct TimeMark {
     friend bool operator==(const TimeMark&, const TimeMark&) = default;
 };
 
-/// The marks in `window` (from its left edge to before its right one) of the
-/// measures `sequence` plays, `song` being the song it was built from: each
-/// measure's start, then its beats (its time signature's pulse) while they
-/// stand at least `beatRoom` pixels apart, in order. A measure is numbered
-/// every 1, 2, 4... measures from the first, the fewest that leave its
-/// narrowest measure in the window `numberRoom` pixels for a number; a
-/// section is marked wherever its measure starts, each time it plays. Only the
-/// measures played in the window are visited.
-[[nodiscard]] std::vector<TimeMark> timeMarks(const audio::Sequence& sequence,
-                                              const core::Song& song, const TimeWindow& window,
-                                              double beatRoom, double numberRoom);
+/// The song as a sequence plays it, seen through a time window: the sequence,
+/// the song it was built from (ADR-0284), and every conversion between the
+/// window's pixels and the sequence's own seconds (ADR-0405). The lanes draw
+/// from it and turn their gestures into places in the music with it, so that a
+/// played note's written place is always read in the song that placed it.
+/// It refers to the sequence and the song and copies neither: it is made for
+/// one paint or one gesture (`TimeAxis::played()`), never kept.
+class PlayedTime {
+public:
+    PlayedTime(const audio::Sequence& sequence, const core::Song& song,
+               const TimeWindow& window) noexcept;
+
+    [[nodiscard]] const audio::Sequence& sequence() const noexcept { return *sequence_; }
+    /// The song the sequence was built from.
+    [[nodiscard]] const core::Song& song() const noexcept { return *song_; }
+    /// The window, in seconds at the written tempo.
+    [[nodiscard]] const TimeWindow& window() const noexcept { return window_; }
+    [[nodiscard]] double width() const noexcept { return window_.width; }
+    /// Whether the window shows anything: a width and a scale.
+    [[nodiscard]] bool shows() const noexcept {
+        return window_.width > 0.0 && window_.pixelsPerSecond > 0.0;
+    }
+    /// The sequence's speed: seconds at the written tempo a second of it.
+    [[nodiscard]] double speed() const noexcept { return speed_; }
+    /// The pixels a second of the sequence spans.
+    [[nodiscard]] double pixelsPerSecond() const noexcept {
+        return window_.pixelsPerSecond * speed_;
+    }
+    /// Where `seconds` of the sequence stand, in pixels from the left edge.
+    [[nodiscard]] double x(double seconds) const noexcept { return window_.x(seconds * speed_); }
+    /// The second of the sequence `x` pixels from the left edge.
+    [[nodiscard]] double seconds(double x) const noexcept { return window_.seconds(x) / speed_; }
+    /// The window's edges, in seconds of the sequence.
+    [[nodiscard]] double from() const noexcept { return window_.start / speed_; }
+    [[nodiscard]] double to() const noexcept { return window_.end() / speed_; }
+    /// The played measures in the window, in play order: those that end after
+    /// its left edge and start before its right one.
+    [[nodiscard]] std::span<const audio::PlayedMeasure> measuresInView() const noexcept;
+    /// The index in `sequence().measures()` of the first of measuresInView().
+    [[nodiscard]] std::size_t firstInView() const noexcept;
+
+private:
+    const audio::Sequence* sequence_;
+    const core::Song* song_;
+    TimeWindow window_;
+    double speed_;
+};
+
+/// The marks in `played`'s window (from its left edge to before its right
+/// one) of the measures its sequence plays: each measure's start, then its
+/// beats (its time signature's pulse) while they stand at least `beatRoom`
+/// pixels apart, in order. A measure is numbered every 1, 2, 4... measures
+/// from the first, the fewest that leave its narrowest measure in the window
+/// `numberRoom` pixels for a number; a section is marked wherever its measure
+/// starts, each time it plays. Only the measures played in the window are
+/// visited.
+[[nodiscard]] std::vector<TimeMark> timeMarks(const PlayedTime& played, double beatRoom,
+                                              double numberRoom);
 
 /// The lower panel's time axis (ADR-0265): the song as a sequence plays it,
 /// in seconds at the written tempo, shown `pixelsPerSecond` a second from
@@ -132,6 +181,10 @@ public:
         return sequence_;
     }
     [[nodiscard]] const std::shared_ptr<const core::Song>& song() const { return song_; }
+    /// The song as the sequence plays it in a window `width` pixels wide (a
+    /// lane's), with the song it was built from: what every lane draws.
+    /// Nothing before a sequence is given.
+    [[nodiscard]] std::optional<PlayedTime> played(double width) const;
     /// The pixels a measure's number needs to be written (the ruler's font).
     [[nodiscard]] double numberRoom() const noexcept { return numberRoom_; }
     void setNumberRoom(double pixels);
@@ -160,6 +213,10 @@ public:
     void setFollowing(bool following);
     [[nodiscard]] double cursorX() const noexcept;
     [[nodiscard]] bool cursorShown() const noexcept;
+    /// Where playback stands in seconds of the axis's sequence, whatever speed
+    /// the sequence that plays counts its position at; negative for nowhere or
+    /// before a sequence is given.
+    [[nodiscard]] double cursorSeconds() const noexcept;
 
     /// Zooms by `factor`, the time `x` pixels in staying there.
     Q_INVOKABLE void zoomAround(double factor, double x);

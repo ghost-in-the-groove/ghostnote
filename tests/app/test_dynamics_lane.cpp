@@ -57,6 +57,7 @@ using ghostnote::app::lineAffectsStalk;
 using ghostnote::app::lineVelocityAt;
 using ghostnote::app::nearestDynamic;
 using ghostnote::app::offsetVelocity;
+using ghostnote::app::PlayedTime;
 using ghostnote::app::scaledVelocity;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::TimeAxis;
@@ -298,7 +299,8 @@ TEST_CASE("Dynamics lane geometry: stalks, dynamic marks, hairpins, repeats, and
             .track = 0, .staff = 0, .measure = 0, .voice = 0, .beat = 1, .string = 1};
         const std::pair<std::size_t, std::size_t> selection{2, 2};
 
-        const DynamicsLaneGeometry geom = dynamicsLaneGeometry(seq, song, 0, caret, selection, win);
+        const DynamicsLaneGeometry geom =
+            dynamicsLaneGeometry(PlayedTime(seq, song, win), 0, caret, selection);
         // m0 (5 notes incl. grace) + m1 repeat (5 notes incl. grace) + m2 (1 note) = 11 stalks.
         REQUIRE(geom.stalks.size() == 11);
 
@@ -369,7 +371,7 @@ TEST_CASE("Dynamics lane geometry: stalks, dynamic marks, hairpins, repeats, and
 
         const TimeWindow full{.start = 0.0, .pixelsPerSecond = 50.0, .width = 400.0};
         const DynamicsLaneGeometry fullGeom =
-            dynamicsLaneGeometry(seq, song, 0, {}, std::nullopt, full);
+            dynamicsLaneGeometry(PlayedTime(seq, song, full), 0, {}, std::nullopt);
         REQUIRE(fullGeom.marks.size() == 3);
         CHECK(fullGeom.marks[0].dynamic == Dynamic::MF);
         CHECK(fullGeom.marks[0].x == Approx(0.0));
@@ -382,7 +384,7 @@ TEST_CASE("Dynamics lane geometry: stalks, dynamic marks, hairpins, repeats, and
         // so m1 beat 0 (`F`) emits NO mark, and m1 beat 1 (`P`) emits one mark!
         const TimeWindow mid{.start = 2.0, .pixelsPerSecond = 50.0, .width = 200.0};
         const DynamicsLaneGeometry midGeom =
-            dynamicsLaneGeometry(seq, song, 0, {}, std::nullopt, mid);
+            dynamicsLaneGeometry(PlayedTime(seq, song, mid), 0, {}, std::nullopt);
         REQUIRE(midGeom.marks.size() == 1);
         CHECK(midGeom.marks[0].dynamic == Dynamic::P);
         CHECK(midGeom.marks[0].x == Approx(50.0)); // (3.0 - 2.0) * 50
@@ -407,7 +409,7 @@ TEST_CASE("Dynamics lane geometry: stalks, dynamic marks, hairpins, repeats, and
 
         const TimeWindow full{.start = 0.0, .pixelsPerSecond = 50.0, .width = 500.0};
         const DynamicsLaneGeometry geom =
-            dynamicsLaneGeometry(seq, song, 0, {}, std::nullopt, full);
+            dynamicsLaneGeometry(PlayedTime(seq, song, full), 0, {}, std::nullopt);
         REQUIRE(geom.hairpins.size() == 2);
         CHECK(geom.hairpins[0].kind == Hairpin::Crescendo);
         CHECK(geom.hairpins[0].firstMeasure == 0);
@@ -430,7 +432,7 @@ TEST_CASE("Dynamics lane geometry: stalks, dynamic marks, hairpins, repeats, and
         // forward to (3, 0)!
         const TimeWindow clipped{.start = 2.0, .pixelsPerSecond = 50.0, .width = 200.0};
         const DynamicsLaneGeometry clipGeom =
-            dynamicsLaneGeometry(seq, song, 0, {}, std::nullopt, clipped);
+            dynamicsLaneGeometry(PlayedTime(seq, song, clipped), 0, {}, std::nullopt);
         REQUIRE(clipGeom.hairpins.size() == 1);
         CHECK(clipGeom.hairpins[0].kind == Hairpin::Crescendo);
         CHECK(clipGeom.hairpins[0].firstMeasure == 0);
@@ -464,7 +466,7 @@ TEST_CASE("Dynamics lane geometry: stalks, dynamic marks, hairpins, repeats, and
 
         const TimeWindow full{.start = 0.0, .pixelsPerSecond = 50.0, .width = 500.0};
         const DynamicsLaneGeometry geom =
-            dynamicsLaneGeometry(seq, song, 0, {}, std::nullopt, full);
+            dynamicsLaneGeometry(PlayedTime(seq, song, full), 0, {}, std::nullopt);
         // Pass 1 ([0s, 4s)) and pass 2 ([4s, 8s)) produce two distinct wedges rather than merging
         // backwards across the repeat jump.
         REQUIRE(geom.hairpins.size() == 2);
@@ -475,20 +477,20 @@ TEST_CASE("Dynamics lane geometry: stalks, dynamic marks, hairpins, repeats, and
 
         const TimeWindow emptyWidth{.start = 0.0, .pixelsPerSecond = 50.0, .width = 0.0};
         const DynamicsLaneGeometry emptyGeom =
-            dynamicsLaneGeometry(seq, song, 0, {}, std::nullopt, emptyWidth);
+            dynamicsLaneGeometry(PlayedTime(seq, song, emptyWidth), 0, {}, std::nullopt);
         CHECK(emptyGeom.stalks.empty());
         CHECK(emptyGeom.marks.empty());
         CHECK(emptyGeom.hairpins.empty());
 
         const TimeWindow pastEnd{.start = 20.0, .pixelsPerSecond = 50.0, .width = 200.0};
         const DynamicsLaneGeometry pastGeom =
-            dynamicsLaneGeometry(seq, song, 0, {}, std::nullopt, pastEnd);
+            dynamicsLaneGeometry(PlayedTime(seq, song, pastEnd), 0, {}, std::nullopt);
         CHECK(pastGeom.stalks.empty());
         CHECK(pastGeom.marks.empty());
         CHECK(pastGeom.hairpins.empty());
 
         const DynamicsLaneGeometry badTrackGeom =
-            dynamicsLaneGeometry(seq, song, 9, {}, std::nullopt, full);
+            dynamicsLaneGeometry(PlayedTime(seq, song, full), 9, {}, std::nullopt);
         CHECK(badTrackGeom.stalks.empty());
         CHECK(badTrackGeom.marks.empty());
         CHECK(badTrackGeom.hairpins.empty());
@@ -533,7 +535,7 @@ TEST_CASE("Dynamics lane geometry: stalks, dynamic marks, hairpins, repeats, and
         };
 
         const DynamicsLaneGeometry geom =
-            dynamicsLaneGeometry(seq, song, 0, {}, std::nullopt, full, selected);
+            dynamicsLaneGeometry(PlayedTime(seq, song, full), 0, {}, std::nullopt, selected);
         // m0: 2 chord notes + 1 offset note + 1 grace note + 1 grace parent = 5; m1 repeat = 5.
         REQUIRE(geom.stalks.size() == 10);
 

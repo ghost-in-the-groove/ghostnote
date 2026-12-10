@@ -45,7 +45,7 @@ struct SettledTempos {
     /// In order of place, at most one per place: each measure's in ascending
     /// offsets, as MeasureHeader::tempoChanges holds them.
     std::vector<PlacedTempo> changes{};
-    /// The measures of tempos outside [Tempo::kMinBpm, Tempo::kMaxBpm],
+    /// The measures of tempos outside the range a tempo holds (Tempo::inRange()),
     /// clamped to the nearest the song holds. In order, a measure once for
     /// each such tempo.
     std::vector<std::size_t> clamped{};

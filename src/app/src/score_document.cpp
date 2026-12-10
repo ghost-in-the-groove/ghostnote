@@ -63,6 +63,7 @@
 #include <expected>
 #include <filesystem>
 #include <functional>
+#include <initializer_list>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -449,6 +450,26 @@ constexpr std::array kEditNames{
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Quantize played starts")},
     Translation{"Humanize notes",
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Humanize notes")},
+    Translation{"Attach recording",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Attach recording")},
+    Translation{"Remove recording",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Remove recording")},
+    Translation{"Set first downbeat",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Set first downbeat")},
+    Translation{"Move recording sync point",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Move recording sync point")},
+    Translation{"Remove recording sync point",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Remove recording sync point")},
+    Translation{"Change recording volume",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change recording volume")},
+    Translation{"Mute recording",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Mute recording")},
+    Translation{"Unmute recording",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Unmute recording")},
+    Translation{"Change recording tuning",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change recording tuning")},
+    Translation{"Change recording",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change recording")},
 };
 
 // The names of Tuning::presetNames().
@@ -1198,16 +1219,76 @@ std::vector<std::size_t> ScoreDocument::visibleTrackIndices(const core::Song& so
     return shownTracks(song, track_, hiddenTracks_);
 }
 
-void ScoreDocument::pruneHiddenTracks() {
-    if (!states_.song()) {
-        hiddenTracks_.clear();
-        return;
-    }
+bool ScoreDocument::followMoves(const core::Changes& changes) {
+    const core::IndexMove& tracks = changes.tracks;
+    const core::IndexMove& measures = changes.measures;
     const std::size_t count = states_.song()->trackCount();
-    std::erase_if(hiddenTracks_, [count](std::size_t t) { return t >= count; });
+    const auto follow = [&tracks](int track, bool& landed) {
+        return track < 0
+                   ? track
+                   : static_cast<int>(tracks.followOrNext(static_cast<std::size_t>(track), landed));
+    };
+    const int shown = follow(track_, trackLanded_);
+    bool moved = shown != track_ || tracks.moves();
+    track_ = shown;
+    lastSingleTrack_ = follow(lastSingleTrack_, lastSingleLanded_);
+    // A hidden track removed is hidden no longer; the others follow, and stay
+    // inside the song after a move not known.
+    std::size_t kept = 0;
+    for (const std::size_t hidden : hiddenTracks_) {
+        const std::optional<std::size_t> now = tracks.follow(hidden);
+        if (now && *now < count) {
+            hiddenTracks_[kept++] = *now;
+        }
+    }
+    moved = moved || kept != hiddenTracks_.size();
+    hiddenTracks_.resize(kept);
     if (count > 0 && hiddenTracks_.size() >= count) {
         hiddenTracks_.clear();
+        moved = true;
     }
+    const int last = std::max(0, static_cast<int>(count) - 1);
+    if (track_ > last) {
+        track_ = last;
+        moved = true;
+    }
+    lastSingleTrack_ = std::clamp(lastSingleTrack_, 0, last);
+
+    const bool selected = !rollSelection_.empty() || rollAnchor_ || rollFocus_;
+    if (!selected || (!tracks.moves() && !measures.moves())) {
+        return moved;
+    }
+    if (tracks.kind == core::IndexMove::Kind::Unknown ||
+        measures.kind == core::IndexMove::Kind::Unknown) {
+        clearRollSelectionInternal();
+        selectionMoved();
+        return moved;
+    }
+    // A note in a track or measure removed leaves the selection.
+    const auto followNote = [&tracks, &measures](core::RollNoteRef& note) {
+        const std::optional<std::size_t> track = tracks.follow(note.track);
+        const std::optional<std::size_t> measure = measures.follow(note.measure);
+        if (!track || !measure) {
+            return false;
+        }
+        note.track = *track;
+        note.measure = *measure;
+        return true;
+    };
+    kept = 0;
+    for (core::RollNoteRef note : rollSelection_) {
+        if (followNote(note)) {
+            rollSelection_[kept++] = note;
+        }
+    }
+    rollSelection_.resize(kept);
+    for (std::optional<core::RollNoteRef>* note : {&rollAnchor_, &rollFocus_}) {
+        if (*note && !followNote(**note)) {
+            note->reset();
+        }
+    }
+    selectionMoved();
+    return moved;
 }
 
 void ScoreDocument::setView(View view) {
@@ -1656,14 +1737,19 @@ void ScoreDocument::apply(const ScoreLayout& layout, bool edit, bool preview) {
             preview_.reset();
             hiddenTracks_.clear();
             lastSingleTrack_ = std::max(0, layout.track);
+            trackLanded_ = lastSingleLanded_ = false;
             tracksOf_.reset();
-            emit songReplaced();
-            if (!layout.source.isEmpty() && layout.source != source_) {
+            const bool sourceMoved = !layout.source.isEmpty() && layout.source != source_;
+            if (sourceMoved) {
                 source_ = layout.source;
+            }
+            emit songReplaced();
+            if (sourceMoved) {
                 emit sourceChanged();
             }
             emit songChanged();
             emit trackVisibilityChanged();
+            syncRecordingState();
         }
         if (newSequence) {
             emit sequenceChanged();
@@ -2293,6 +2379,7 @@ void ScoreDocument::newSong(const QString& presetId) {
     startReading(nullptr); // nothing to read again, nor a reading of the song before
     track_ = 0;
     lastSingleTrack_ = 0;
+    trackLanded_ = lastSingleLanded_ = false;
     hiddenTracks_.clear();
     tracksOf_.reset();
     startSession(0);
@@ -2308,6 +2395,7 @@ void ScoreDocument::newSong(const QString& presetId) {
     emit trackVisibilityChanged();
     emit viewChanged();
     emit historyChanged();
+    syncRecordingState();
     relayout();
 }
 
@@ -3173,6 +3261,75 @@ void ScoreDocument::removeLoop(const QString& name) {
     }
 }
 
+std::optional<audio::RecordingSettings> ScoreDocument::songRecording() const {
+    if (!document_ || !document_->song().recording()) {
+        return std::nullopt;
+    }
+    const core::RecordingAttachment& rec = *document_->song().recording();
+    audio::RecordingSettings settings;
+    settings.path = rec.path;
+    settings.sha256 = rec.sha256;
+    settings.volume = rec.volume;
+    settings.muted = rec.muted;
+    settings.referenceA4Hz = rec.referenceA4Hz;
+    settings.syncPoints.reserve(rec.syncPoints.size());
+    for (const core::RecordingSyncAnchor& point : rec.syncPoints) {
+        settings.syncPoints.push_back(audio::RecordingSyncPoint{
+            .measure = point.measure,
+            .recordingSeconds = point.recordingSeconds,
+        });
+    }
+    return settings;
+}
+
+void ScoreDocument::setSongRecording(std::optional<audio::RecordingSettings> recording,
+                                     const QString& undoName) {
+    if (!document_) {
+        return;
+    }
+    std::optional<core::RecordingAttachment> attachment;
+    if (recording && !recording->path.empty()) {
+        recording->volume = std::isfinite(recording->volume)
+                                ? std::clamp(recording->volume, core::kMinRecordingVolume,
+                                             core::kMaxRecordingVolume)
+                                : 0.8;
+        recording->referenceA4Hz = recording->clampedReferenceA4Hz();
+        recording->normalizeSyncPoints();
+        const std::size_t measureCount = document_->song().measureCount();
+        core::RecordingAttachment next;
+        next.path = std::move(recording->path);
+        next.sha256 = recording->sha256;
+        next.volume = recording->volume;
+        next.muted = recording->muted;
+        next.referenceA4Hz = recording->referenceA4Hz;
+        next.syncPoints.reserve(recording->syncPoints.size());
+        for (const audio::RecordingSyncPoint& point : recording->syncPoints) {
+            if (point.measure <= measureCount) {
+                next.syncPoints.push_back(core::RecordingSyncAnchor{
+                    .measure = point.measure,
+                    .recordingSeconds = point.recordingSeconds,
+                });
+            }
+        }
+        attachment = std::move(next);
+    }
+    if (auto change = core::changeRecording(document_->song(), std::move(attachment),
+                                            undoName.trimmed().toStdString())) {
+        execute(std::move(change));
+    }
+}
+
+void ScoreDocument::syncRecordingState() {
+    std::optional<core::RecordingAttachment> current;
+    if (document_) {
+        current = document_->song().recording();
+    }
+    if (current != lastRecording_) {
+        lastRecording_ = std::move(current);
+        emit recordingAttachmentChanged();
+    }
+}
+
 QVariantList ScoreDocument::loopSpan(int first, int last) const {
     if (!sequence_ || first < 0 || last < first) {
         return {};
@@ -3314,7 +3471,7 @@ void ScoreDocument::undo() {
     if (canUndo()) {
         document_->undo();
         const bool hadRoll = clearRollSelectionInternal();
-        session_.songChanged(document_->song());
+        session_.songChanged(document_->song(), document_->lastChanges());
         edited();
         if (hadRoll) {
             selectionMoved();
@@ -3327,7 +3484,7 @@ void ScoreDocument::redo() {
     if (canRedo()) {
         document_->redo();
         const bool hadRoll = clearRollSelectionInternal();
-        session_.songChanged(document_->song());
+        session_.songChanged(document_->song(), document_->lastChanges());
         edited();
         if (hadRoll) {
             selectionMoved();
@@ -3719,13 +3876,13 @@ bool ScoreDocument::execute(std::unique_ptr<core::Command> command) {
         return false;
     }
     readings_.discardHistory(document_->oldestRevision(), parent);
-    session_.songChanged(document_->song());
+    session_.songChanged(document_->song(), document_->lastChanges());
     edited();
     return true;
 }
 
-// After an edit, undo or redo: show the new song, keeping the shown track when
-// it is still there.
+// After an edit, undo or redo: show the new song, the indices held following
+// the tracks and measures it moved.
 void ScoreDocument::edited() {
     const core::Changes changes = document_->lastChanges();
     // Playback hears the edit once its sequence is built (resequence()); until
@@ -3733,15 +3890,7 @@ void ScoreDocument::edited() {
     // notation leaves the sequence or the pages following the song (ADR-0284).
     states_.edit(std::make_shared<const core::Song>(document_->song()), document_->revision(),
                  changes);
-    const auto tracks = static_cast<int>(states_.song()->trackCount());
-    const std::size_t hiddenBefore = hiddenTracks_.size();
-    pruneHiddenTracks();
-    bool trackChangedNow = hiddenBefore != hiddenTracks_.size();
-    if (track_ >= tracks) {
-        track_ = std::max(0, tracks - 1);
-        trackChangedNow = true;
-    }
-    if (trackChangedNow) {
+    if (followMoves(changes)) {
         tracksOf_.reset();
         emit trackChanged();
         emit trackVisibilityChanged();
@@ -3750,6 +3899,7 @@ void ScoreDocument::edited() {
     emit caretChanged();
     emit songChanged();
     emit historyChanged();
+    syncRecordingState();
     // Only what the edit can have changed is made again (ADR-0111): the
     // sequence is built beside the layout, on another worker, so the pages
     // show as soon as they are laid out instead of waiting for it.

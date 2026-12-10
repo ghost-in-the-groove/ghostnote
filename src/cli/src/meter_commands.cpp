@@ -69,6 +69,9 @@ struct Metered {
     double shortTermMax = -kInfinity;
     std::array<float, audio::kMeteredEffects> reductionMax{};
     std::size_t effects = 0;
+    // Band by band (multiband dynamics, ADR-0389), and how many bands.
+    std::array<std::array<float, audio::kMeteredBands>, audio::kMeteredEffects> bandMax{};
+    std::array<std::size_t, audio::kMeteredEffects> bands{};
     std::array<double, kSpectrumBands> power{}; // summed over the reads
     std::size_t spectra = 0;
 };
@@ -173,6 +176,10 @@ int runMeters(bool json, const MeterOptions& options) {
             m.effects = std::max(m.effects, m.last.effects);
             for (std::size_t e = 0; e < m.last.effects; ++e) {
                 m.reductionMax[e] = std::max(m.reductionMax[e], m.last.gainReduction[e]);
+                m.bands[e] = std::max(m.bands[e], m.last.bands[e]);
+                for (std::size_t b = 0; b < m.last.bands[e]; ++b) {
+                    m.bandMax[e][b] = std::max(m.bandMax[e][b], m.last.bandReduction[e][b]);
+                }
             }
             if (options.spectrum) {
                 m.meter->spectrum(bands);
@@ -215,8 +222,15 @@ int runMeters(bool json, const MeterOptions& options) {
                 level(r.peakHeld), level(r.truePeakHeld), r.correlation);
             std::cout << std::format("  frames {}, missed {}\n", r.frames, r.dropped);
             for (std::size_t e = 0; e < m.effects; ++e) {
-                std::cout << std::format("  effect {} took off up to {:.1f} dB\n", e,
+                std::cout << std::format("  effect {} took off up to {:.1f} dB", e,
                                          m.reductionMax[e]);
+                if (m.bands[e] > 1) {
+                    std::cout << ", by band";
+                    for (std::size_t b = 0; b < m.bands[e]; ++b) {
+                        std::cout << std::format(" {:.1f}", m.bandMax[e][b]);
+                    }
+                }
+                std::cout << '\n';
             }
             if (options.spectrum) {
                 std::cout << "  spectrum";
@@ -254,6 +268,15 @@ int runMeters(bool json, const MeterOptions& options) {
             .beginArray();
         for (std::size_t e = 0; e < m.effects; ++e) {
             out.value(m.reductionMax[e]);
+        }
+        out.endArray();
+        out.key("bandReduction").beginArray();
+        for (std::size_t e = 0; e < m.effects; ++e) {
+            out.beginArray();
+            for (std::size_t b = 0; b < m.bands[e]; ++b) {
+                out.value(m.bandMax[e][b]);
+            }
+            out.endArray();
         }
         out.endArray();
         if (options.spectrum) {

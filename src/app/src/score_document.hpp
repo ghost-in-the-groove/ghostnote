@@ -3,6 +3,7 @@
 // (ADR-0015).
 #pragma once
 
+#include <ghostnote/audio/recording_sync.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
 #include <ghostnote/core/clipboard.hpp>
@@ -321,7 +322,6 @@ public:
     [[nodiscard]] View view() const { return view_; }
     void setView(View view);
     [[nodiscard]] std::vector<std::size_t> visibleTrackIndices(const core::Song& song) const;
-    void pruneHiddenTracks();
     [[nodiscard]] bool hasTablature() const { return hasTablature_; }
     [[nodiscard]] int pageCount() const;
     /// The page size in staff spaces.
@@ -1092,6 +1092,12 @@ public:
     /// "fifths" and "minor"; empty for a measure the song lacks.
     Q_INVOKABLE [[nodiscard]] QVariantMap signatureAt(int measure) const;
 
+    /// The external recording attached to the current song, if any.
+    [[nodiscard]] std::optional<audio::RecordingSettings> songRecording() const;
+    /// Sets, updates, or clears the song's attached recording as one undo step.
+    void setSongRecording(std::optional<audio::RecordingSettings> recording,
+                          const QString& undoName = {});
+
     // ---- For CaretEditor (ADR-0128) -------------------------------------------
     // What the editor of what is at the caret needs of the document. QML does
     // not call these.
@@ -1208,6 +1214,9 @@ signals:
     void exportFinished(const QUrl& file, bool written);
     /// An audio export started or finished, or got further.
     void audioExportChanged();
+    /// The song's attached recording or its sync anchors changed (edit, undo,
+    /// redo, or song open/replace).
+    void recordingAttachmentChanged();
 
 private:
     /// Opens `file`, recovered from `recovered` when it is a recovery copy.
@@ -1220,6 +1229,7 @@ private:
     /// after an unsaved change, removed once there are none.
     void keepRecovery();
     bool execute(std::unique_ptr<core::Command> command);
+    void syncRecordingState();
     /// The measures a lock, an unlock or a count of layout adjustments acts
     /// on, [first, last): the selected ones (the caret's when none is
     /// selected) when `selected`, every measure otherwise.
@@ -1281,6 +1291,12 @@ private:
     /// Finds the caret on the pages shown.
     void placeCaretBox();
     void edited();
+    /// After an edit, an undo or a redo: the track shown, the one shown alone
+    /// last, the hidden tracks and the notes selected in the roll follow the
+    /// tracks and measures `changes` moved, then stay inside the song
+    /// (ADR-0400). Returns whether the tracks shown changed; tells
+    /// selectionMoved() when the roll's selection did.
+    bool followMoves(const core::Changes& changes);
     /// Lays out the score again; `edit` when an edit, an undo or a redo asks.
     void requestLayout(bool edit);
     /// Takes in a layout; `preview` when it is the layout of a preview's song,
@@ -1382,6 +1398,10 @@ private:
     std::uint64_t humanizeSeed_ = 1;
     int track_ = 0;
     int lastSingleTrack_ = 0;
+    /// Whether a removal took the track shown, or the one shown alone last,
+    /// so that undoing it shows that track again (followMoves()).
+    bool trackLanded_ = false;
+    bool lastSingleLanded_ = false;
     std::vector<std::size_t> hiddenTracks_;
     View view_ = View::Both;
     bool continuous_ = false;
@@ -1424,6 +1444,7 @@ private:
     /// after the jobs left in them, an audio export stopped first.
     QThreadPool saveQueue_;
     QThreadPool exportQueue_;
+    std::optional<core::RecordingAttachment> lastRecording_;
 };
 
 } // namespace ghostnote::app

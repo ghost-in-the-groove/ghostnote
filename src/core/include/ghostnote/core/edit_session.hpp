@@ -82,9 +82,10 @@ public:
     void showTrack(const Song& song, std::optional<std::size_t> track);
 
     /// The song changed otherwise than through the session (another edit, an
-    /// undo, a redo): the caret and the selection go back inside it, and a
-    /// digit no longer waits for a second one.
-    void songChanged(const Song& song);
+    /// undo, a redo): the caret, the selection and the track shown follow the
+    /// tracks and measures `changes` moved (ADR-0400) and go back inside it,
+    /// and a digit no longer waits for a second one.
+    void songChanged(const Song& song, const Changes& changes = {});
 
     // ---- The caret ----------------------------------------------------------
 
@@ -236,6 +237,14 @@ private:
     TypingMode typing_ = TypingMode::Overwrite;
     std::chrono::milliseconds twoDigitWindow_ = kTwoDigitWindow;
     std::optional<std::size_t> anchor_; ///< the measure the selection started at
+    /// Whether a removal took the caret's track, its measure or the track
+    /// shown, so that undoing it puts them back (IndexMove::followOrNext()).
+    struct Landed {
+        bool track = false;
+        bool measure = false;
+        bool shown = false;
+    };
+    Landed landed_;
     /// The measures copied, maybe shared with other songs' sessions.
     std::shared_ptr<Clipboard> clipboard_ = std::make_shared<Clipboard>();
 };

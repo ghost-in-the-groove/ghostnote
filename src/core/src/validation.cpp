@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/duration_split.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/validation.hpp>
@@ -57,31 +58,6 @@ std::vector<Duration> plainDurations(Tuplet tuplet = {}) {
     return durations;
 }
 
-// The plain and dotted values that add up to `length`, longest first; empty
-// when they cannot (off the 1/128 grid).
-std::vector<Duration> partsOf(Fraction length) {
-    // Dotted, then plain, value by value: 3/2, 1, 3/4, 1/2... longest first.
-    static const std::vector<Duration> kCandidates = [] {
-        std::vector<Duration> candidates;
-        for (const NoteValue value : kPlainValues) {
-            candidates.emplace_back(value, 1);
-            candidates.emplace_back(value, 0);
-        }
-        return candidates;
-    }();
-    std::vector<Duration> parts;
-    while (length > Fraction(0)) {
-        const auto fits = std::ranges::find_if(
-            kCandidates, [&](const Duration& candidate) { return candidate.length() <= length; });
-        if (fits == kCandidates.end()) {
-            return {};
-        }
-        parts.push_back(*fits);
-        length -= fits->length();
-    }
-    return parts;
-}
-
 // Whether splitting the beat into tied parts keeps how it sounds and reads.
 bool splits(const Beat& beat) {
     const BeatEffects& fx = beat.effects;
@@ -126,8 +102,8 @@ std::optional<BeatSplit> splitBeat(Voice& voice, std::size_t index, const Fracti
     if (!splits(beat)) {
         return std::nullopt;
     }
-    const std::vector<Duration> head = partsOf(offset);
-    const std::vector<Duration> tail = partsOf(beat.duration.length() - offset);
+    const std::vector<Duration> head = splitIntoPlainDurations(offset);
+    const std::vector<Duration> tail = splitIntoPlainDurations(beat.duration.length() - offset);
     if (head.empty() || tail.empty()) {
         return std::nullopt;
     }

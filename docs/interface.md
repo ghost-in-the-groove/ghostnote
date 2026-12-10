@@ -226,7 +226,7 @@ change never moves what is beside them.
 | Part | Use it for |
 |---|---|
 | `Icon` with a path from `Icons` | Every icon: one family of line drawings on a 24 grid, round ends, one width. Add a new one to `Icons.qml`; never write a path where it is used. A sign the page prints from the music font (note values, dynamics, articulations, ornaments, fermatas, the pedal, the ottavas, the pick strokes) is that glyph, through `MusicSymbol`, so that a tool looks like what it writes. |
-| `IconButton` | A tool with an icon and a tooltip. `keys: KeyMap.labels["file.open"]` names the keys of its command after the tip, the platform's way; `nightBar` on the command bar. The Tab key reaches it; a click leaves the keyboard where it was. |
+| `IconButton` | A tool with an icon and a tooltip. `keys: KeyMap.labels["file.open"]` names the keys of its command after the tip, the platform's way; `nightBar` on the command bar. The Tab key reaches it; a click leaves the keyboard where it was. It is made in numbers, so it is one `AbstractButton` whose `IconSurface` draws it and whose tooltip is made on the first hover: do not add children or bindings that every one pays for. |
 | `SegmentedControl` | A few choices of which one is always chosen. |
 | `Picker` | One choice from a list; `swatches` puts a dot of colour before each; `takesFocus: false` for one of the score, which Tab reaches but a click leaves the keyboard with the score. |
 | `Field`, `Stepper`, `Fader` | A line of text, a number, a slider (`centred` for a pan, `tint` for a track's hue). |

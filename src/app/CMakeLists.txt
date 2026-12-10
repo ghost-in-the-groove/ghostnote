@@ -124,6 +124,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/WelcomePane.qml
     qml/SegmentedControl.qml
     qml/IconButton.qml
+    qml/IconTip.qml
     qml/Icon.qml
     qml/Logo.qml
     qml/PublisherLogo.qml
@@ -170,6 +171,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/effect_chain_editor.cpp
     src/knob_dial_item.hpp
     src/knob_dial_item.cpp
+    src/icon_surface_item.hpp
+    src/icon_surface_item.cpp
     src/score_keys.hpp
     src/score_keys.cpp
     src/graphics_backend.hpp

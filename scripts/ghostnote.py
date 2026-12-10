@@ -762,10 +762,11 @@ def split_windows_command(command: str) -> list[str]:
 
 def clang_cl_command(clang_cl: str, entry: Mapping[str, str], warnings: Sequence[str]) -> list[str]:
     """clang-cl reading an entry of compile_commands.json without compiling it,
-    with `warnings` as errors."""
+    with `warnings` as errors. NDEBUG as in CI's release builds on Windows and
+    macOS, where a variable only an assert reads is unused."""
     kept = [arg for arg in split_windows_command(entry["command"])[1:] if arg.startswith(_CLANG_CL_KEEP)]
     return [clang_cl, "/nologo", "/Zs", "/std:c++latest", "/clang:-Werror",
-            *(f"/clang:{flag}" for flag in warnings), *kept, entry["file"]]
+            *(f"/clang:{flag}" for flag in warnings), *kept, "-DNDEBUG", entry["file"]]
 
 
 def _entry_path(entry: Mapping[str, str]) -> Path:

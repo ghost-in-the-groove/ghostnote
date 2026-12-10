@@ -428,7 +428,7 @@ class ClangStep(unittest.TestCase):
         self.assertEqual(ghostnote.clang_cl_command("clang-cl", entry, ["-Wall", "-Wshadow"]), [
             "clang-cl", "/nologo", "/Zs", "/std:c++latest", "/clang:-Werror", "/clang:-Wall", "/clang:-Wshadow",
             "/TP", "-DQT_CORE_LIB", '-DV="0.1"', r"-IC:\w\src\core\include", r"-external:IC:\Qt\include",
-            "/DWIN32", "/EHsc", "-MDd", "/utf-8", "-Zc:__cplusplus", "-permissive-",
+            "/DWIN32", "/EHsc", "-MDd", "/utf-8", "-Zc:__cplusplus", "-permissive-", "-DNDEBUG",
             "C:/w/src/core/src/song.cpp"])
 
     def test_the_changed_sources_and_the_includers_of_a_changed_header_are_read(self) -> None:

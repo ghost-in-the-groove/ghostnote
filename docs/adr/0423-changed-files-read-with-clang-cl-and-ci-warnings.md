@@ -31,7 +31,8 @@ with a script each wrote again.
   `clang-cl` (20 or later) reads each C++ file of `src/` and `tests/` the branch
   changes from `origin/main` (`/Zs`: parsed and checked, nothing compiled), with
   the `-W` flags of GhostnoteWarnings.cmake's GCC and Clang list and
-  `-Werror`. It takes each file's macros, include folders (third-party ones as
+  `-Werror`, and `NDEBUG` defined as in CI's release builds on Windows and
+  macOS (a variable that only an `assert` reads is unused there). It takes each file's macros, include folders (third-party ones as
   external, so their warnings stay quiet), exceptions and conformance switches
   from `compile_commands.json`, and leaves MSVC's own options out.
 - For a changed header it reads the file of the same name and those that

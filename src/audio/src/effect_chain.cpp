@@ -457,20 +457,8 @@ EffectChain::EffectChain(std::span<const core::Effect> effects, double sampleRat
         tempi_.assign(tempi.begin(), tempi.end());
         takeTempo(0, true);
     }
-    // Only the lanes of parameters these effects change, to values they
-    // allow: a sequence made from another song brings others.
     for (const EffectLane& lane : lanes) {
-        if (lane.effect >= effects.size()) {
-            continue;
-        }
-        const core::Effect& effect = effects[lane.effect];
-        const std::span<const core::EffectParameter> parameters =
-            core::effectParameters(effect.kind);
-        const bool changed =
-            std::ranges::contains(effect.changes, lane.parameter, &core::EffectChange::parameter);
-        if (changed && std::ranges::all_of(lane.points, [&](const MixPoint& point) {
-                return parameters[lane.parameter].allows(point.value);
-            })) {
+        if (keeps(effects, lane)) {
             lanes_.push_back(lane);
         }
     }
@@ -486,6 +474,21 @@ EffectChain::EffectChain(std::span<const core::Effect> effects, double sampleRat
     }
     // Where they stand at the start of the song, before it runs.
     takeLanes(0, true);
+}
+
+bool EffectChain::keeps(std::span<const core::Effect> effects, const EffectLane& lane) noexcept {
+    // Only the lanes of parameters these effects change, to values they
+    // allow: a sequence made from another song brings others.
+    if (lane.effect >= effects.size()) {
+        return false;
+    }
+    const core::Effect& effect = effects[lane.effect];
+    const std::span<const core::EffectParameter> parameters = core::effectParameters(effect.kind);
+    const bool changed =
+        std::ranges::contains(effect.changes, lane.parameter, &core::EffectChange::parameter);
+    return changed && std::ranges::all_of(lane.points, [&](const MixPoint& point) {
+               return parameters[lane.parameter].allows(point.value);
+           });
 }
 
 EffectChain::~EffectChain() = default;
@@ -514,6 +517,38 @@ bool EffectChain::update(std::span<const core::Effect> effects) noexcept {
         effects_[e]->set(effects[e]);
     }
     return true;
+}
+
+core::EffectKind EffectChain::kind(std::size_t effect) const noexcept {
+    return effects_[effect]->kind();
+}
+
+void EffectChain::set(std::size_t effect, const core::Effect& value) noexcept {
+    effects_[effect]->set(value);
+}
+
+bool EffectChain::carries(std::span<const core::Effect> effects, std::span<const EffectLane> lanes,
+                          std::span<const TempoPoint> tempi) const noexcept {
+    if (!fits(effects)) {
+        return false;
+    }
+    // The lanes it would keep, in order, are those it holds.
+    std::size_t kept = 0;
+    for (const EffectLane& lane : lanes) {
+        if (keeps(effects, lane)) {
+            if (kept == lanes_.size() || !(lanes_[kept] == lane)) {
+                return false;
+            }
+            ++kept;
+        }
+    }
+    if (kept != lanes_.size()) {
+        return false;
+    }
+    // A kind that follows the tempo was made for these tempi (a delay's
+    // room among them); the others never read them.
+    return std::ranges::none_of(effects_, &detail::EffectProcessor::followsTempo) ||
+           std::ranges::equal(tempi_, tempi);
 }
 
 std::int64_t EffectChain::latency() const noexcept {

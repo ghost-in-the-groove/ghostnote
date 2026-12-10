@@ -2,6 +2,7 @@
 // ghostnote-cli effects [FILE] (ADR-0340): the kinds of mixing effects and
 // their parameters, or a song's chains and sends; ghostnote-cli rigs FILE
 // (ADR-0410): a song's rigs.
+#include <ghostnote/audio/rig.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/rig.hpp>
@@ -436,11 +437,12 @@ void printRig(const core::Rig& rig, bool first) {
 // the identifier its next block gets, and its blocks, each with the cables
 // into it as they run ("from": the rig's input as "input", a block by its
 // identifier) and its place on the board when it has one.
-void writeRig(JsonWriter& out, const core::Rig& rig) {
+void writeRig(JsonWriter& out, const core::Rig& rig, bool first) {
     out.beginObject()
         .field("id", rig.id)
         .field("name", rig.name)
         .field("paths", core::rigPaths(rig))
+        .field("plays", first && audio::playsRig(rig))
         .field("nextId", rig.nextBlock)
         .key("blocks")
         .beginArray();
@@ -478,6 +480,7 @@ int runRigs(bool json, const std::string& file) {
         return fail(opened.error());
     }
     const core::Song& song = *opened;
+    warnUnplayedRigs(file, song);
     JsonWriter out;
     out.beginObject().key("tracks").beginArray();
     bool any = false;
@@ -495,8 +498,8 @@ int runRigs(bool json, const std::string& file) {
             continue;
         }
         out.beginObject().field("track", t).field("name", track.name()).key("rigs").beginArray();
-        for (const core::Rig& rig : track.rigs()) {
-            writeRig(out, rig);
+        for (std::size_t r = 0; r < track.rigs().size(); ++r) {
+            writeRig(out, track.rigs()[r], r == 0);
         }
         out.endArray().endObject();
     }
@@ -510,6 +513,18 @@ int runRigs(bool json, const std::string& file) {
 }
 
 } // namespace
+
+void warnUnplayedRigs(std::string_view file, const core::Song& song) {
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        const core::Track& track = song.track(t);
+        if (!track.rigs().empty() && !audio::playsRig(track.rigs().front())) {
+            const core::Rig& rig = track.rigs().front();
+            std::cerr << std::format("warning: {}: track {} {}: rig {} {} runs paths side by "
+                                     "side, not played yet: the track plays without it\n",
+                                     file, t, track.name(), rig.id, rig.name);
+        }
+    }
+}
 
 void addEffectCommands(CLI::App& app, Context& context) {
     auto file = std::make_shared<std::string>();

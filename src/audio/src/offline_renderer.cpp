@@ -140,16 +140,21 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
     for (std::size_t t = 0; t < tracks; ++t) {
         const core::Instrument& instrument = song.track(t).instrument();
         timbres_.push_back(timbreFor(instrument));
-        sounds_.push_back(bank->soundName(instrument));
+        // A track with a rig plays its sound undriven (ADR-0410).
+        sounds_.push_back(detail::playedRig(song.track(t)) != nullptr
+                              ? bank->undrivenSoundName(instrument)
+                              : bank->soundName(instrument));
     }
     // A stem's events alone (ADR-0253): the other tracks have nothing to
     // play, so no sound is made for them (a SoundFont's synthesizer each),
     // which matters with stems rendered side by side.
     detail::EngineTracks made =
         detail::makeTracks(song, sequence, {.sampleRate = rate, .only = options_.track},
-                           [&](std::size_t /*t*/, const core::Instrument& instrument,
+                           [&](std::size_t t, const core::Instrument& instrument,
                                const std::vector<int>& programs) -> std::shared_ptr<TrackSound> {
-                               return detail::soundFor(*bank, instrument, programs, rate);
+                               return detail::soundFor(*bank, instrument, programs, rate,
+                                                       detail::playedRig(song.track(t)) !=
+                                                           nullptr);
                            });
     buses_ = std::make_unique<detail::Buses>(song, sequence, rate, 0);
     // An export takes the time to sound its best (ADR-0344).
@@ -159,7 +164,10 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
     latency_ = options_.master ? std::max<std::int64_t>(buses_->latency(), 0) : 0;
     players_.reserve(made.tracks.size());
     for (detail::EngineTrack& engine : made.tracks) {
-        engine.chain.forExport();
+        if (engine.rig) {
+            engine.rig->forExport();
+        }
+        engine.chain->forExport();
         TrackPlayer& player = players_.emplace_back();
         if (!engine.metronome) {
             player.mix = song.track(engine.index).mix();

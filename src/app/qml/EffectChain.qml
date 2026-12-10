@@ -78,6 +78,19 @@ Item {
     Accessible.role: Accessible.List
     Accessible.name: qsTr("Effects")
 
+    // The wheel scrolls the cards when they do not fit; presses go through
+    // to them. Declared under the cards, so a knob on one takes the wheel
+    // first and only the turns nothing on a card takes come here.
+    MouseArea {
+        anchors.fill: cards
+        acceptedButtons: Qt.NoButton
+        onWheel: wheel => {
+            const delta = wheel.angleDelta.x !== 0 ? wheel.angleDelta.x : wheel.angleDelta.y;
+            const most = Math.max(0, cards.contentWidth - cards.width);
+            cards.contentX = Math.max(0, Math.min(most, cards.contentX - delta / 2));
+        }
+    }
+
     ListView {
         id: cards
 
@@ -392,18 +405,6 @@ Item {
             objectName: "effectView"
             editor: root.editor
             tint: root.tint
-        }
-    }
-
-    // The wheel scrolls the cards when they do not fit; presses go through
-    // to them.
-    MouseArea {
-        anchors.fill: cards
-        acceptedButtons: Qt.NoButton
-        onWheel: wheel => {
-            const delta = wheel.angleDelta.x !== 0 ? wheel.angleDelta.x : wheel.angleDelta.y;
-            const most = Math.max(0, cards.contentWidth - cards.width);
-            cards.contentX = Math.max(0, Math.min(most, cards.contentX - delta / 2));
         }
     }
 

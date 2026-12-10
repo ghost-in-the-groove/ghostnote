@@ -34,6 +34,36 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <vector>
+
+namespace {
+
+// What Player::updateEffects() takes from `song`, as one row of numbers in
+// `into`: each chain's length, then each effect's kind, bypass and values,
+// the tracks' chains with their sends first, then the buses'. Its changes
+// during the song are the sequence's, not counted here.
+void effectValues(const ghostnote::core::Song& song, std::vector<double>& into) {
+    into.clear();
+    const auto chain = [&into](const std::vector<ghostnote::core::Effect>& effects) {
+        into.push_back(static_cast<double>(effects.size()));
+        for (const ghostnote::core::Effect& effect : effects) {
+            into.push_back(static_cast<double>(effect.kind));
+            into.push_back(effect.bypassed ? 1.0 : 0.0);
+            into.insert(into.end(), effect.values.begin(), effect.values.end());
+        }
+    };
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        const ghostnote::core::Track& track = song.track(t);
+        chain(track.effects());
+        into.push_back(track.sends().reverb);
+        into.push_back(track.sends().delay);
+    }
+    for (const ghostnote::core::Bus bus : ghostnote::core::enumValues<ghostnote::core::Bus>()) {
+        chain(song.effects(ghostnote::core::ChainPlace::ofBus(bus)));
+    }
+}
+
+} // namespace
 
 struct AudioController::RecordingOpenResult {
     std::shared_ptr<ghostnote::audio::RecordingStream> stream;
@@ -105,6 +135,8 @@ void AudioController::setDocument(ghostnote::app::ScoreDocument* document) {
         connect(document_, &ghostnote::app::ScoreDocument::songChanged, this,
                 &AudioController::songEdited);
         connect(document_, &ghostnote::app::ScoreDocument::sequenceChanged, this,
+                &AudioController::songEdited);
+        connect(document_, &ghostnote::app::ScoreDocument::sequenceSongChanged, this,
                 &AudioController::songEdited);
         connect(document_, &ghostnote::app::ScoreDocument::mixPreviewed, this,
                 &AudioController::previewMix);
@@ -369,9 +401,10 @@ void AudioController::makePlayer() {
 }
 
 // The song was edited. When it plays as before (the document kept its
-// sequence: the mix or the song's info changed), playback carries on with the
-// new mix (ADR-0039); otherwise it plays the new sequence from where it is,
-// playing or paused as it was. Only another song goes back to the start
+// sequence: the mix, the chains of effects or the song's info changed),
+// playback carries on with the new mix (ADR-0039) and the new values of the
+// effects (takeEffects()); otherwise it plays the new sequence from where it
+// is, playing or paused as it was. Only another song goes back to the start
 // (loadSong()).
 void AudioController::songEdited() {
     if (!document_ || !document_->song() || !document_->sequence()) {
@@ -403,9 +436,34 @@ void AudioController::songEdited() {
     }
     if (document_->sequence() == loaded_) {
         player_->updateMix(*document_->song());
+        if (!takeEffects(*player_, false) && !preparing_.busy()) {
+            loadSequence();
+        }
         return;
     }
     loadSequence();
+}
+
+// Hands playback the values, bypasses and sends of the edited song's chains,
+// which it takes over its next block with no reload (ADR-0340, ADR-0413). A
+// chain whose effects were added, removed or moved cannot be taken so: the
+// song is to load again, once its sequence follows the edited song
+// (sequenceSongChanged()), so that what loads is the song edited. Returns
+// false when it is to load again now.
+bool AudioController::takeEffects(ghostnote::audio::Player& player, bool always) {
+    const ghostnote::core::Song& song = *document_->song();
+    effectValues(song, editedEffects_);
+    // An edit of the notes or of the mix leaves the chains as they were:
+    // playback is not handed them again.
+    if (!always && editedEffects_ == handedEffects_) {
+        return true;
+    }
+    if (player.updateEffects(song)) {
+        handedEffects_.swap(editedEffects_);
+        return true;
+    }
+    handedEffects_.clear();
+    return document_->sequenceSong() != document_->song();
 }
 
 // A fader moves: playback hears it at once.
@@ -469,6 +527,7 @@ void AudioController::publishSequence(
         emit positionChanged();
     }
     player_->updateMix(*document_->song());
+    const bool effectsTaken = takeEffects(*player_, true);
     if (activeRecordingStream_ && recordingController_) {
         if (!player_->hasRecording()) {
             attachRecordingToPlayer(player_.get());
@@ -479,6 +538,8 @@ void AudioController::publishSequence(
     applyLoop();
     if (document_->sequence() && document_->sequence() != sequence && !preparing_.busy()) {
         loadSequence(); // edited while it was prepared: the sounds are kept now
+    } else if (!effectsTaken && !preparing_.busy()) {
+        loadSequence(); // a chain was added to, cut or reordered while it was prepared
     }
     if (playWhenLoaded_) {
         playWhenLoaded_ = false;
@@ -676,6 +737,7 @@ void AudioController::followDeviceRate() {
             }
             next->publish(std::move(*prepared));
             next->updateMix(*document_->song());
+            const bool effectsTaken = takeEffects(*next, true);
             next->takeOver(*player_);
             // The trainer goes on counting passes in the new player.
             if (session_) {
@@ -693,6 +755,8 @@ void AudioController::followDeviceRate() {
             if (preparing_.busy()) {
                 preparing_.drop();
                 loadSequence();
+            } else if (!effectsTaken) {
+                loadSequence(); // a chain was added to, cut or reordered meanwhile
             }
         },
         [this](std::exception_ptr error) {

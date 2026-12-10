@@ -1125,6 +1125,13 @@ public:
     /// one undoable command named `commandName`.
     bool executeSongBatch(const core::Song& after, const std::string& commandName);
 
+    /// Runs `command`, one of core's edits of the song, as one undo step and
+    /// shows what it did; an edit that fails is told through editFailed().
+    /// Returns whether the song changed. For the editors of what the song
+    /// holds beside its measures, such as its chains of effects
+    /// (EffectChainEditor, ADR-0413).
+    bool executeEdit(std::unique_ptr<core::Command> command) { return execute(std::move(command)); }
+
     class RollSelectionScope {
     public:
         explicit RollSelectionScope(ScoreDocument* doc) noexcept
@@ -1162,6 +1169,10 @@ signals:
     /// The sequence playback plays changed: a song was opened, or an edit
     /// sounds different and its layout is done.
     void sequenceChanged();
+    /// sequenceSong() moved on to the song an edit left while sequence()
+    /// stayed as it was: the edit changed what playback takes from the song
+    /// beside its sequence, such as the mix or a chain of effects (ADR-0413).
+    void sequenceSongChanged();
     void measureStartsChanged();
     void trackChanged();
     void trackVisibilityChanged();

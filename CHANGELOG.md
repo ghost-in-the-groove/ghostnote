@@ -127,7 +127,11 @@ writes songs.
   its time in milliseconds or in note values (straight, dotted, triplet) that
   follow the song's tempo, feedback with a low and a high cut in the
   repeats, stereo or ping-pong, width and mix. A tempo change or a new time
-  moves the echoes without a click, and they keep their pitch.
+  moves the echoes without a click, and they keep their pitch. Its repeats
+  can go through a warm or tape character from the saturation, each driven
+  once more than the last and never louder, wobble as a worn tape's do
+  (wow), and a new time can glide as a tape's does, the echoes' pitch
+  bending while it moves.
 - A transient shaper, so far from `ghostnote-cli` and in saved songs, for any
   track: the attack and the sustain of each sound raised or lowered by up to
   24 dB, from how fast its level rises and falls, so that it does the same

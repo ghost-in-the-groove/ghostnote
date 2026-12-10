@@ -238,7 +238,12 @@ Four targets with different rules:
   line a side, echoes at a time in ms or in note values, each the
   feedback's share of the last through a low and a high cut in the loop,
   stereo or ping-pong, width and mix; a new time crossfaded from the old over
-  20 ms, never glided, so the echoes keep their pitch; its lines sized with
+  20 ms, so the echoes keep their pitch, or with a glide slid to, the read
+  head between samples (a cubic) and its pitch bending; a warm or tape
+  character, a `Colour` at its `Unity` level in the loop, coloured in pieces
+  of frames written before them and read its latency sooner, and wow, a
+  wobble of the read head from the frames run since reset (ADR-0412,
+  section 7); its lines sized with
   the chain for a whole note at the song's slowest tempo, up to 4 s; and the
   limiter (ADR-0348, `src/limiter.cpp`): a brickwall that looks 5 ms ahead,
   the least gain the peaks ask for over the lookahead held (a moving

@@ -29,8 +29,20 @@ public:
     /// settled on them.
     static constexpr std::size_t kFade = 64;
 
+    /// How loud it leaves the sound.
+    enum class Level : std::uint8_t {
+        /// As the saturation's level match leaves a sine at -12 dBFS
+        /// (ADR-0344): quieter sounds come out a little louder.
+        Matched,
+        /// Never louder: no gain where its curve is steepest, so quiet sounds
+        /// pass at their level and loud ones are held down, and no head
+        /// bump. For a feedback loop, whose repeats must never grow (the
+        /// delay's, ADR-0412, section 7).
+        Unity,
+    };
+
     /// At `sampleRate`. Not real-time safe.
-    explicit Colour(double sampleRate);
+    explicit Colour(double sampleRate, Level level = Level::Matched);
     ~Colour();
     Colour(const Colour&) = delete;
     Colour& operator=(const Colour&) = delete;
@@ -70,6 +82,7 @@ private:
     void cross(std::span<float> left, std::span<float> right) noexcept;
 
     std::unique_ptr<SaturationCore> core_;
+    Level level_;
     bool wantDirect_ = true; // off, as last set
     bool direct_ = true;     // the frames left as they came
     bool active_ = false;    // on at the last set() or the one before

@@ -731,7 +731,7 @@ TEST_CASE("mix effects: the delay's parameters, its modes and its time in note v
     using DelP = ghostnote::core::DelayParameter;
     using ghostnote::core::TempoSync;
     const auto parameters = effectParameters(EffectKind::Delay);
-    REQUIRE(parameters.size() == 8);
+    REQUIRE(parameters.size() == 12);
     CHECK(ghostnote::core::nameOf(EffectKind::Delay) == "delay");
     CHECK(parameters[DelP::kTime].unit == ParameterUnit::Milliseconds);
     CHECK(parameters[DelP::kTime].initial == 375.0);
@@ -749,11 +749,32 @@ TEST_CASE("mix effects: the delay's parameters, its modes and its time in note v
     CHECK(parameters[DelP::kFeedback].glides());
     CHECK_FALSE(parameters[DelP::kTimeNote].glides());
     CHECK_FALSE(parameters[DelP::kMode].glides());
+    // Its character, wow and glide (ADR-0412, section 7) at the end of the
+    // list, all off by default; each name fits the listing's column.
+    CHECK(parameters[DelP::kCharacter].choices.size() == 3);
+    CHECK(parameters[DelP::kCharacter].choices[2] == "tape");
+    CHECK(parameters[DelP::kCharacter].initial ==
+          static_cast<double>(ghostnote::core::DelayCharacter::Clean));
+    CHECK(parameters[DelP::kDrive].unit == ParameterUnit::Decibels);
+    CHECK(parameters[DelP::kDrive].max == 24.0);
+    CHECK(parameters[DelP::kWow].initial == 0.0);
+    CHECK(parameters[DelP::kGlide].unit == ParameterUnit::Milliseconds);
+    CHECK(parameters[DelP::kGlide].initial == 0.0);
+    CHECK(parameterIndex(EffectKind::Delay, "character") == DelP::kCharacter);
+    CHECK(parameterIndex(EffectKind::Delay, "glide") == DelP::kGlide);
+    CHECK(parameters[DelP::kDrive].glides());
+    CHECK(parameters[DelP::kWow].glides());
+    CHECK_FALSE(parameters[DelP::kCharacter].glides());
+    for (const auto& parameter : parameters) {
+        CHECK(parameter.name.size() <= 9);
+    }
 
-    // It changes the sound unless it is all dry.
+    // It changes the sound unless it is all dry, whatever its character.
     CHECK(changesSound(Effect::of(EffectKind::Delay)));
     Effect dry = Effect::of(EffectKind::Delay);
     dry.values[DelP::kMix] = 0.0;
+    dry.values[DelP::kCharacter] = static_cast<double>(ghostnote::core::DelayCharacter::Tape);
+    dry.values[DelP::kWow] = 50.0;
     CHECK_FALSE(changesSound(dry));
 }
 

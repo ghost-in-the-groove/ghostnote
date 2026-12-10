@@ -2073,6 +2073,56 @@ code with the editor handing every card an empty list.
   above grow by about a face's share); a screen of a real density and a
   release build.
 
+**2026-12-10, a cheaper knob (ADR-0413).** Each figure is made, then drawn
+once by `grabWindow()`, in a window of its own, offscreen (the software
+renderer): 16 knobs of a compressor's view in a row, 16 macro knobs (four
+faces' worth), the strip of four effects with faces (1280 by 260), and the
+EQ's and the multiband's full views (1280 by 300; the EQ's 24 bands folded).
+The median of 15 runs after three to warm up; the memory the private bytes
+ten kept add, divided by ten. Before and after are two builds run one after
+the other, three times each, the middle run shown; the Debug runs (`dev`)
+moved under 4 % between runs, the release ones under 5 % (one release
+"before" run of the 16 knobs at 6.9 ms left aside). "A turn" is 100 calls of
+the knob's `turn()` (a value previewed and its words written again) less
+the knobs alone, divided by 100. These windows are not the smoke run's, so
+the figures differ from the tables above; only the pairs compare.
+
+| Measured | Debug before | Debug after | Release before | Release after |
+|---|---|---|---|---|
+| 16 knobs made and drawn | 66.4 ms, 1.5 MiB | 38.2 ms, 0.7 MiB | 4.8 ms, 1.2 MiB | 2.7 ms, 0.6 MiB |
+| a knob | 4.2 ms, 96 KiB | 2.4 ms, 46 KiB | 0.30 ms, 74 KiB | 0.17 ms, 40 KiB |
+| 16 macro knobs | 69.4 ms, 1.2 MiB | 38.7 ms, 0.6 MiB | 4.8 ms | 2.7 ms |
+| the strip, 4 effects with faces | 120.6 ms, 1.8 MiB | 91.5 ms, 1.5 MiB | 8.8 ms | 6.8 ms |
+| the EQ's full view | 200.9 ms, 3.8 MiB | 141.6 ms, 2.8 MiB | 14.8 ms | 10.2 ms |
+| the multiband's full view | 83.4 ms, 0.7 MiB | 58.4 ms, 0.4 MiB | 6.3 ms | 4.3 ms |
+| a turn, before its frame | 0.32 ms | 0.26 ms | 16 µs | 12 µs |
+
+- **A knob is now five objects where it was thirteen**: the knob, its dial,
+  its two words and a timer. The dial (`KnobDial`, `knob_dial_item.cpp`)
+  draws its track, its arc, its pointer, the disc under the pointer and the
+  edge of the keyboard's focus as one node of coloured triangles, and takes
+  the drag, the wheel, the double click and the hover itself; before, an
+  item held two rectangles, the arc and four pointer handlers. Its words are
+  plain `Text` with one font of tabular figures shared from `Theme` (a
+  Material `Label` and its features set on each text cost a third of a
+  knob), and the field a value is typed in is made on the double click
+  (`KnobField.qml`), not held by a `Loader` in every knob.
+- **What a knob still costs, in Debug**: its two words about 1.1 ms (most
+  of it laying the text out, in Qt's Debug libraries), the dial about
+  0.5 ms, the knob itself and its bindings about 1 ms. A release build
+  makes one in under 0.2 ms.
+- **The EQ's view was its sections, not its knobs**: two knobs and four
+  macros, then 24 folded bands, each with two icon buttons. A section now
+  makes its reset button only while it is off its defaults: about 40 ms of the
+  59 ms the EQ's view gained in Debug. The fold button is the most of what
+  is left (about 2 ms a section in Debug).
+- **A turn is cheaper too**: the pointer is drawn with the arc, so its two
+  bindings (two calls into the editor a turn) are gone; the dial's mesh is
+  made in one buffer a render thread shares, so a view of many knobs keeps
+  only their nodes.
+- **Not measured**: a screen of a real density; the frame of a knob dragged
+  in the smoke run's window, measured at 1.7 to 2.5 ms before.
+
 ### Recording time-stretching
 
 **2026-12-09, recording time-stretching (ADR-0382).** Reference machine

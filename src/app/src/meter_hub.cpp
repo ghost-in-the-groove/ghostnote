@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "meter_hub.hpp"
+
+#include "audio_controller.hpp"
+#include <QStringView>
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace ghostnote::app {
+
+std::optional<audio::MeterPoint> meterPointOf(const QString& text) {
+    using audio::MeterPoint;
+    if (text == QLatin1StringView("master")) {
+        return MeterPoint::master();
+    }
+    if (text == QLatin1StringView("reverb")) {
+        return MeterPoint::ofBus(core::Bus::Reverb);
+    }
+    if (text == QLatin1StringView("delay")) {
+        return MeterPoint::ofBus(core::Bus::Delay);
+    }
+    static constexpr QLatin1StringView kTrack("track:");
+    if (text.startsWith(kTrack)) {
+        bool ok = false;
+        const int track = QStringView(text).sliced(kTrack.size()).toInt(&ok);
+        if (ok && track >= 0) {
+            return MeterPoint::ofTrack(static_cast<std::size_t>(track));
+        }
+    }
+    return std::nullopt;
+}
+
+std::size_t MeterLevels::reductionOf(core::EffectId id,
+                                     std::span<float, audio::kMeteredBands> bands) const noexcept {
+    const std::size_t effects = std::min(reading.effects, audio::kMeteredEffects);
+    for (std::size_t e = 0; e < effects; ++e) {
+        if (ids[e] == id && id != 0) {
+            const std::size_t count = std::min(reading.bands[e], audio::kMeteredBands);
+            std::copy_n(reading.bandReduction[e].begin(), count, bands.begin());
+            return count;
+        }
+    }
+    return 0;
+}
+
+MeterHub::MeterHub(QObject* parent) : QObject(parent) {
+    timer_.setInterval(kInterval);
+    connect(&timer_, &QTimer::timeout, this, &MeterHub::tick);
+}
+
+MeterHub::~MeterHub() = default;
+
+AudioController* MeterHub::audio() const noexcept {
+    return audio_;
+}
+
+void MeterHub::setAudio(AudioController* audio) {
+    if (audio == audio_) {
+        return;
+    }
+    if (audio_) {
+        disconnect(audio_, nullptr, this, nullptr);
+    }
+    stop();
+    for (Point& point : points_) {
+        point.meter.reset();
+    }
+    audio_ = audio;
+    tail_ = false;
+    if (audio_) {
+        connect(audio_, &AudioController::playingSongChanged, this, &MeterHub::playingChanged);
+        connect(audio_, &AudioController::playerChanged, this, &MeterHub::playerChanged);
+        connect(audio_, &QObject::destroyed, this, [this] {
+            stop();
+            for (Point& point : points_) {
+                point.meter.reset();
+            }
+        });
+    }
+    emit audioChanged();
+    follow();
+}
+
+MeterHub::Point* MeterHub::find(const audio::MeterPoint& point) noexcept {
+    const auto found =
+        std::ranges::find_if(points_, [&point](const Point& p) { return p.point == point; });
+    return found != points_.end() ? &*found : nullptr;
+}
+
+const MeterHub::Point* MeterHub::find(const audio::MeterPoint& point) const noexcept {
+    const auto found =
+        std::ranges::find_if(points_, [&point](const Point& p) { return p.point == point; });
+    return found != points_.end() ? &*found : nullptr;
+}
+
+void MeterHub::ask(const audio::MeterPoint& point) {
+    if (Point* asked = find(point)) {
+        ++asked->askers;
+        return;
+    }
+    Point& added = points_.emplace_back();
+    added.point = point;
+    added.askers = 1;
+    if (running() && audio_) {
+        added.meter = audio_->meter(point);
+    }
+    emit askedChanged();
+    follow();
+}
+
+void MeterHub::letGo(const audio::MeterPoint& point) {
+    Point* asked = find(point);
+    if (asked == nullptr) {
+        return;
+    }
+    if (--asked->askers > 0) {
+        return;
+    }
+    // The meter goes with it: the audio thread stops copying the point.
+    points_.erase(points_.begin() + (asked - points_.data()));
+    emit askedChanged();
+    follow();
+}
+
+int MeterHub::askers(const audio::MeterPoint& point) const noexcept {
+    const Point* asked = find(point);
+    return asked != nullptr ? asked->askers : 0;
+}
+
+int MeterHub::meters() const noexcept {
+    return static_cast<int>(
+        std::ranges::count_if(points_, [](const Point& p) { return p.meter.has_value(); }));
+}
+
+const MeterLevels* MeterHub::levels(const audio::MeterPoint& point) const noexcept {
+    const Point* asked = find(point);
+    return asked != nullptr ? &asked->levels : nullptr;
+}
+
+void MeterHub::playingChanged() {
+    // Paused, what still sounds (a reverb's tail, a delay's repeats) is read
+    // until it is silent.
+    tail_ = audio_ && !audio_->playingSong() && running();
+    follow();
+}
+
+void MeterHub::playerChanged() {
+    // The meters of the player that went read nothing more.
+    for (Point& point : points_) {
+        point.meter.reset();
+        point.reads = 0;
+        if (running() && audio_) {
+            point.meter = audio_->meter(point.point);
+        }
+    }
+}
+
+void MeterHub::follow() {
+    const bool wanted = !points_.empty() && audio_ && (audio_->playingSong() || tail_);
+    if (wanted == running()) {
+        return;
+    }
+    if (!wanted) {
+        stop();
+        return;
+    }
+    for (Point& point : points_) {
+        if (!point.meter) {
+            point.meter = audio_->meter(point.point);
+            point.reads = 0;
+        }
+    }
+    timer_.start();
+    emit runningChanged();
+}
+
+void MeterHub::stop() {
+    tail_ = false;
+    if (!running()) {
+        return;
+    }
+    timer_.stop();
+    // Paused and silent: no meter, so the audio thread copies nothing.
+    for (Point& point : points_) {
+        point.meter.reset();
+        point.levels.live = false;
+    }
+    emit ticked();
+    emit runningChanged();
+}
+
+void MeterHub::tick() {
+    QElapsedTimer clock;
+    clock.start();
+    ++ticks_;
+    bool sounding = false;
+    for (Point& point : points_) {
+        if (!point.meter && audio_ && running()) {
+            point.meter = audio_->meter(point.point); // a player made since, or a tap freed
+            point.reads = 0;
+        }
+        if (!point.meter) {
+            continue;
+        }
+        MeterLevels& levels = point.levels;
+        levels.reading = point.meter->read();
+        levels.ids.fill(0);
+        if (levels.reading.effects > 0 && audio_) {
+            static_cast<void>(audio_->effectIds(point.point.place(), levels.ids));
+        }
+        levels.live = true;
+        levels.tick = ticks_;
+        // A meter the audio thread has not served yet says nothing of
+        // silence, for its first few ticks.
+        const bool waiting = levels.reading.frames == 0 && ++point.reads <= kWaitTicks;
+        sounding = sounding || waiting ||
+                   std::max(levels.reading.peak, levels.reading.truePeak) > kSilence;
+    }
+    lastTick_ = std::chrono::nanoseconds(clock.nsecsElapsed());
+    longestTick_ = std::max(longestTick_, lastTick_);
+    emit ticked();
+    if (tail_ && !sounding) {
+        tail_ = false;
+        follow();
+    }
+}
+
+} // namespace ghostnote::app

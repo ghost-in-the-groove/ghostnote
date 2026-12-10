@@ -319,6 +319,13 @@ writes songs.
   The full view shows the same macros first, and pointing at one lights the
   knobs it moves. `ghostnote-cli edit` has `effect-macro`, and `effects`
   lists the macros of each kind and where each stands in a song.
+- Meters at the end of the Effects tab's strip, for the chain shown and the
+  master: the level with the true peak held, the momentary loudness and the
+  stereo correlation on the same decibel scale as the effects' views, with
+  the short-term loudness and the true peak in words. A compressor's, a
+  limiter's or a multiband's card shows how much gain it takes off, band by
+  band for the multiband. They read the sound only while they show and the
+  song plays or a tail still sounds; paused and silent, they cost nothing.
 - `ghostnote-cli` does from a terminal what the app does, with JSON output.
   `ghostnote-cli sequence --notes` lists the notes as played with where each is
   written: its measure, beat, note and string.

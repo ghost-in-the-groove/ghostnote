@@ -705,6 +705,15 @@ ApplicationWindow {
         }
     }
 
+    // The meters every display of a level reads, one meter a point
+    // (ADR-0413); it reads only while a display shows and the song plays.
+    MeterHub {
+        id: meterHub
+
+        objectName: "meterHub"
+        audio: audio
+    }
+
     AudioController {
         id: audio
 
@@ -2935,6 +2944,7 @@ ApplicationWindow {
                 document: score
                 lanes: lowerLanes
                 effects: effectChain
+                meters: meterHub
                 recordingController: recording
                 activeTab: lowerPanelState.tab
                 dimInactiveVoices: windowState.dimInactiveVoices

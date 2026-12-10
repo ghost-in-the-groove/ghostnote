@@ -20,6 +20,7 @@
 #include "keyboard_guide.hpp"
 #include "lower_panel.hpp"
 #include "measuring.hpp"
+#include "meter_hub.hpp"
 #include "mix_lane_item.hpp"
 #include "notes_lane_item.hpp"
 #include "qml_network.hpp"
@@ -209,6 +210,18 @@ QQuickItem* findItem(QQuickItem* item, const QString& name) {
         }
     }
     return nullptr;
+}
+
+// How many items named `name` are under `item`, searching the items it shows.
+int countItems(const QQuickItem* item, const QString& name) {
+    if (item == nullptr) {
+        return 0;
+    }
+    int found = item->objectName() == name ? 1 : 0;
+    for (const QQuickItem* child : item->childItems()) {
+        found += countItems(child, name);
+    }
+    return found;
 }
 
 // Lays out `item` and all it shows now, as the next frame would: twice, as a
@@ -2616,6 +2629,26 @@ void Startup::queueLowerPanel() {
               "its Effects tab has no card to add an effect");
         check(findItem(window_->contentItem(), QStringLiteral("effectOpen")) != nullptr,
               "its effect's card has no door to its full view");
+        // The meters at the strip's end, the chain's point and the master's,
+        // and the compressor's gain reduction on its card: asked of the
+        // window's hub while they show, read only while the song plays
+        // (ADR-0413).
+        auto* meterStrip = findItem(window_->contentItem(), QStringLiteral("effectMeters"));
+        auto* reduction = findItem(window_->contentItem(), QStringLiteral("effectReduction"));
+        if (meterStrip == nullptr || reduction == nullptr) {
+            again_ = true;
+            return false;
+        }
+        const auto* meterHub = window_->findChild<ghostnote::app::MeterHub*>(
+            QStringLiteral("meterHub"));
+        check(meterStrip->isVisible() && reduction->isVisible(),
+              "its Effects tab shows no meters, or no gain reduction on its compressor");
+        check(countItems(meterStrip, QStringLiteral("levelMeter")) == 2,
+              "its meters are not the track's and the master's");
+        check(meterHub != nullptr && meterHub->asked() == 2 &&
+                  meterHub->askers(ghostnote::audio::MeterPoint::ofTrack(0)) == 2 &&
+                  !meterHub->running() && meterHub->meters() == 0,
+              "its meters did not ask for their points, or read while the song is paused");
         // Its macros, while the strip has room for them (ADR-0417): one
         // turned from the keyboard is one "Change effect", and undone.
         const auto* stripRoot = findItem(window_->contentItem(), QStringLiteral("effectStrip"));
@@ -2689,6 +2722,9 @@ void Startup::queueLowerPanel() {
         }
         check(std::abs(view->height() - before->scoreHeight) < 1.0,
               "closed, it did not give the score its room back");
+        const auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        check(hub != nullptr && hub->asked() == 0,
+              "closed, its meters still ask for their points");
         return false;
     });
 }

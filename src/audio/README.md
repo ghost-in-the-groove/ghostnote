@@ -90,7 +90,10 @@ Four targets with different rules:
   loudness from `LoudnessMeter`, peaks and true peaks from `TruePeakMeter`,
   the sides' correlation over 400 ms, the gain reduction of each effect of
   the point's chain and of each band of a multiband one (ADR-0389), and on
-  request a spectrum in 31 third octaves;
+  request a spectrum in 31 third octaves. A reading names those effects by
+  their place in the chain; `Player::effectIds()` gives their identifiers
+  (ADR-0415) in the song last loaded, for the chain of `MeterPoint::place()`,
+  so that a display names an effect by its identifier (ADR-0413);
 - sound banks (ADR-0043): a `SoundBank` gives each track a `TrackSound`, the
   real-time-safe interface the renderer and the player strike notes on.
   `builtinBank()` wraps the built-in `Synth`; `RenderOptions::bank` and

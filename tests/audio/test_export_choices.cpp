@@ -31,6 +31,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -112,6 +113,15 @@ std::filesystem::path folder(const char* name) {
     auto path = in / name;
     std::filesystem::remove_all(path);
     std::filesystem::create_directories(path);
+    return path;
+}
+
+// Test the file-name component, independently of Windows' legacy full-path limit.
+std::filesystem::path longPathsFolder(const char* name) {
+    auto path = folder(name);
+#if defined(_WIN32)
+    path = std::filesystem::path(L"\\\\?\\" + path.native());
+#endif
     return path;
 }
 
@@ -757,4 +767,61 @@ TEST_CASE("export choices: a file held open for a moment is still replaced", "[a
     CHECK(namesIn(where) == std::vector<std::string>{"song.wav"});
     CHECK(std::ranges::equal(samplesOf(destination), reference));
     std::filesystem::remove_all(where);
+}
+
+TEST_CASE("Audio export accepts a valid destination with a long filename", "[audio][export]") {
+    const auto where = longPathsFolder("long-mix-name");
+    const auto target = where / (std::string(247, 'a') + ".wav");
+    const ghostnote::testing::RemovedAfter removed(target);
+    {
+        std::ofstream existing(target, std::ios::binary);
+        existing << "previous";
+        REQUIRE(existing.good());
+    }
+
+    const Song song = band(1, Dynamic::P);
+    const Sequence sequence(song);
+    auto files = exportFiles(song, sequence, target, false);
+    ExportProgress progress;
+    const auto written =
+        exportAudio(song, sequence, {.sampleRate = kRate, .tail = 0}, {}, files, floats, progress);
+    INFO((written ? std::string("ok") : written.error()));
+    REQUIRE(written.has_value());
+    CHECK(readWav(target).has_value());
+}
+
+TEST_CASE("Audio stems export tracks with long Unicode names", "[audio][export][stems]") {
+    const auto where = longPathsFolder("long-track-name");
+    const ghostnote::testing::RemovedAfter removed(where);
+    Song song;
+    std::string name = "Guitar ";
+    for (int i = 0; i < 300; ++i) {
+        name += "\xc3\xb1";
+    }
+    song.addTrack(track(name.c_str(), InstrumentKind::Fretted, 25));
+    song.appendMeasures(1);
+    song.track(0).staff(0).measure(0).voices[0].beats = {beat(NoteValue::Whole, {52}, Dynamic::P)};
+    const Sequence sequence(song);
+
+    auto files = exportFiles(song, sequence, where / "song.wav", true);
+    REQUIRE(files.size() == 1);
+    CHECK(files[0].name == name);
+    CHECK(files[0].path.parent_path() == where);
+    CHECK(files[0].path.extension() == ".wav");
+    const auto filename = files[0].path.filename().u8string();
+    const std::u8string_view prefix = u8"song-1-Guitar ";
+    REQUIRE(filename.starts_with(prefix));
+    const auto label =
+        std::u8string_view(filename).substr(prefix.size(), filename.size() - prefix.size() - 4);
+    CHECK_FALSE(label.empty());
+    CHECK(label.size() % 2 == 0);
+    for (std::size_t i = 0; i + 1 < label.size(); i += 2) {
+        REQUIRE(label.substr(i, 2) == u8"\u00f1");
+    }
+    ExportProgress progress;
+    const auto written =
+        exportAudio(song, sequence, {.sampleRate = kRate, .tail = 0}, {}, files, floats, progress);
+    INFO((written ? std::string("ok") : written.error()));
+    REQUIRE(written.has_value());
+    CHECK(readWav(files[0].path).has_value());
 }

@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <format>
 #include <thread>
@@ -33,8 +34,15 @@ std::filesystem::path temporaryBeside(const std::filesystem::path& target,
                                       std::string_view suffix) {
     static std::atomic<std::uint64_t> next{1};
     const std::uint64_t id = next.fetch_add(1, std::memory_order_relaxed);
-    std::filesystem::path name = target;
-    name += pathFromUtf8(std::format(".{}-{}{}", processId(), id, suffix)).native();
+    const std::string tag = std::format(".{}-{}{}", processId(), id, suffix);
+    const auto tail = pathFromUtf8(tag);
+    // Leave room for secondary suffixes such as the export's .f32 and .previous.
+    constexpr std::size_t kReadableName = 251;
+    if (target.filename().native().size() + tail.native().size() > kReadableName) {
+        return target.parent_path() / pathFromUtf8(".ghostnote" + tag);
+    }
+    auto name = target;
+    name += tail.native();
     return name;
 }
 

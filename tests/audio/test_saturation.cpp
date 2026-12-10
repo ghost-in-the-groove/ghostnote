@@ -525,6 +525,7 @@ TEST_CASE("saturation: the cuts and the dynamics move while it plays, smoothly",
             settled = std::max(settled, step);
         }
     }
-    INFO(std::format("steepest {:.4f} at frame {}, before any change {:.4f}", most, where, settled));
+    INFO(
+        std::format("steepest {:.4f} at frame {}, before any change {:.4f}", most, where, settled));
     CHECK(most < 2.0 * settled);
 }

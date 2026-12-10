@@ -1005,15 +1005,9 @@ TEST_CASE("RecordingController and ScoreDocument synchronize edits, undo/redo, p
     CHECK(controller.error().isEmpty());
 }
 
-TEST_CASE("RecordingController loads embedded and linked Guitar Pro recordings asynchronously",
-          "[app][recording_controller]") {
-    TempDir temp("gp_recording_controller");
-    const std::filesystem::path wavPath = temp.root / "linked-take.wav";
-    const std::array onsets{0.2, 0.8};
-    const auto samples = makeTransientStereoSamples(kTestSampleRate, 1.5, onsets);
-    writeTestAudioFile(wavPath, AudioFileFormat::Wav, kTestSampleRate, samples);
-    const std::string wavBytes = readRawBytes(wavPath);
+namespace {
 
+void writeEmbeddedRecordingGp(const std::filesystem::path& path, const std::string& wavBytes) {
     const std::string embeddedGpif = R"(<?xml version="1.0" encoding="utf-8"?>
 <GPIF>
   <Score><Title><![CDATA[Embedded GP]]></Title></Score>
@@ -1064,12 +1058,139 @@ TEST_CASE("RecordingController loads embedded and linked Guitar Pro recordings a
   <Rhythms><Rhythm id="0"><NoteValue>Whole</NoteValue></Rhythm></Rhythms>
 </GPIF>)";
 
-    const std::filesystem::path embeddedGp = temp.root / "embedded.gp";
     const std::array<std::pair<std::string, std::string>, 2> embeddedEntries = {{
         {"Content/score.gpif", embeddedGpif},
         {"Content/Assets/backing.wav", wavBytes},
     }};
-    writeStoredZipFile(embeddedGp, embeddedEntries);
+    writeStoredZipFile(path, embeddedEntries);
+}
+
+void saveScore(ScoreDocument& doc, const std::filesystem::path& path) {
+    std::optional<bool> result;
+    const auto connection = QObject::connect(&doc, &ScoreDocument::saveFinished,
+                                             [&result](const QUrl&, bool ok) { result = ok; });
+    doc.save(QUrl::fromLocalFile(pathToQString(path)));
+    const bool finished = settle([&] { return result.has_value(); });
+    QObject::disconnect(connection);
+    REQUIRE(finished);
+    REQUIRE(*result);
+}
+
+void openScore(ScoreDocument& doc, RecordingController& controller,
+               const std::filesystem::path& path) {
+    controller.setDocument(&doc);
+    const QUrl url = QUrl::fromLocalFile(pathToQString(path));
+    doc.open(url);
+    REQUIRE(settle([&] { return !doc.busy(); }));
+    REQUIRE(doc.source() == url);
+    REQUIRE(settle([&] { return !controller.loading(); }));
+}
+
+} // namespace
+
+TEST_CASE("Saving a Guitar Pro score preserves its embedded recording after reopening",
+          "[app][recording_controller]") {
+    TempDir temp("save_embedded_recording");
+    const auto wav = temp.root / "source.wav";
+    const std::array onsets{0.2, 0.8};
+    writeTestAudioFile(wav, AudioFileFormat::Wav, kTestSampleRate,
+                       makeTransientStereoSamples(kTestSampleRate, 1.5, onsets));
+    const auto gp = temp.root / "source.gp";
+    writeEmbeddedRecordingGp(gp, readRawBytes(wav));
+    REQUIRE(std::filesystem::remove(wav));
+    const auto saved = temp.root / "saved.ghost";
+    {
+        ScoreDocument doc;
+        RecordingController controller;
+        openScore(doc, controller, gp);
+        REQUIRE(controller.hasRecording());
+        controller.setVolume(0.35);
+        saveScore(doc, saved);
+    }
+    ScoreDocument doc;
+    RecordingController controller;
+    openScore(doc, controller, saved);
+    INFO(controller.error().toStdString());
+    REQUIRE(controller.hasRecording());
+    CHECK(controller.volume() == Approx(0.35));
+    CHECK(controller.syncPointCount() == 2);
+}
+
+TEST_CASE("An invalid replacement leaves the document's recording available",
+          "[app][recording_controller]") {
+    TempDir temp("rejected_recording_replacement");
+    const auto audio = temp.root / "good.wav";
+    const auto corrupt = temp.root / "bad.wav";
+    const std::array onsets{0.2, 0.8};
+    writeTestAudioFile(audio, AudioFileFormat::Wav, kTestSampleRate,
+                       makeTransientStereoSamples(kTestSampleRate, 1.5, onsets));
+    writeRawBytes(corrupt, "not a WAV");
+
+    ScoreDocument doc;
+    RecordingController controller;
+    controller.setDocument(&doc);
+    doc.newSong(QStringLiteral("acoustic-guitar"));
+    REQUIRE(settle([&] { return !doc.busy(); }));
+    controller.attachFile(pathToQString(audio));
+    REQUIRE(settle([&] { return !controller.loading(); }));
+    REQUIRE(controller.hasRecording());
+    controller.setVolume(0.35);
+    const auto previous = doc.songRecording();
+    REQUIRE(previous.has_value());
+
+    controller.attachFile(pathToQString(corrupt));
+    CHECK(controller.hasRecording());
+    REQUIRE(settle([&] { return !controller.loading(); }));
+    CHECK_FALSE(controller.error().isEmpty());
+    CHECK(controller.hasRecording());
+    CHECK(controller.resolvedPath() == pathToQString(audio));
+    CHECK(controller.volume() == Approx(0.35));
+    CHECK(doc.songRecording() == previous);
+}
+
+TEST_CASE("Removing a Guitar Pro recording is one undoable edit", "[app][recording_controller]") {
+    TempDir temp("undo_imported_recording_removal");
+    const auto wav = temp.root / "source.wav";
+    const std::array onsets{0.2, 0.8};
+    writeTestAudioFile(wav, AudioFileFormat::Wav, kTestSampleRate,
+                       makeTransientStereoSamples(kTestSampleRate, 1.5, onsets));
+    const auto gp = temp.root / "source.gp";
+    writeEmbeddedRecordingGp(gp, readRawBytes(wav));
+
+    ScoreDocument doc;
+    RecordingController controller;
+    openScore(doc, controller, gp);
+    REQUIRE(controller.hasRecording());
+    REQUIRE_FALSE(doc.modified());
+    REQUIRE_FALSE(doc.canUndo());
+
+    controller.clearRecording();
+    CHECK_FALSE(controller.hasRecording());
+    CHECK(doc.modified());
+    REQUIRE(doc.canUndo());
+
+    doc.undo();
+    REQUIRE(settle([&] { return !controller.loading(); }));
+    CHECK(controller.hasRecording());
+    CHECK(controller.volume() == Approx(0.6));
+    CHECK_FALSE(doc.modified());
+
+    doc.redo();
+    CHECK_FALSE(controller.hasRecording());
+    CHECK(doc.modified());
+}
+
+TEST_CASE("RecordingController loads embedded and linked Guitar Pro recordings asynchronously",
+          "[app][recording_controller]") {
+    TempDir temp("gp_recording_controller");
+    const std::filesystem::path wavPath = temp.root / "linked-take.wav";
+    const std::array onsets{0.2, 0.8};
+    const auto samples = makeTransientStereoSamples(kTestSampleRate, 1.5, onsets);
+    writeTestAudioFile(wavPath, AudioFileFormat::Wav, kTestSampleRate, samples);
+    const std::string wavBytes = readRawBytes(wavPath);
+
+    const std::filesystem::path embeddedGp = temp.root / "embedded.gp";
+    writeEmbeddedRecordingGp(embeddedGp, wavBytes);
 
     // 1. Opening a .gp with embedded audio auto-loads it into temp dir without dirtying the doc.
     ScoreDocument doc;

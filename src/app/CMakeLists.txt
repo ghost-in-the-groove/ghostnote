@@ -110,6 +110,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/AppDialog.qml
     qml/PlacesDialog.qml
     qml/Elevation.qml
+    qml/ToolTipStyle.qml
     qml/ScoreView.qml
     qml/EntryBar.qml
     qml/EffectsPalette.qml

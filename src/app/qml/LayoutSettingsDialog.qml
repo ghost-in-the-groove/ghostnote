@@ -101,7 +101,7 @@ AppDialog {
         }
         onValueModified: root.set(setting, value / unit / factor)
         ToolTip.visible: hovered
-        ToolTip.delay: 600
+        ToolTip.delay: Theme.tipDelay
     }
 
     GridLayout {

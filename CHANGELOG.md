@@ -271,6 +271,7 @@ writes songs.
   bar, folds and unfolds with a double click on its top edge, and can span the
   whole window (View ▸ Lower panel across the whole window), the palette and the
   right dock ending at its top; the choice is kept.
+- Every tool tip has one look in both themes (a raised surface with a hairline and a shadow, wrapping at a comfortable width), shows its keys as a keycap, and one delay of half a second for the app: while the pointer moves along a row of tools the next tip shows at once.
 - One window with menus naming every command and its keys, a song panel, a
   docked tuner, a home with the recent scores, light and dark themes with a
   dark page, English and Spanish.

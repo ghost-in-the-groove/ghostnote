@@ -100,6 +100,9 @@ ApplicationWindow {
     Material.theme: Theme.dark ? Material.Dark : Material.Light
     Material.accent: Theme.accent
 
+    // Dresses the shared tool tip: one look and one delay for the whole window.
+    ToolTipStyle {}
+
     Component.onCompleted: {
         KeyMap.remember = rememberSettings;
         commandItems = commandsOf(menuBar);
@@ -2778,7 +2781,7 @@ ApplicationWindow {
                         }
                     }
                     ToolTip.visible: hovered && !popup.visible
-                    ToolTip.delay: 600
+                    ToolTip.delay: Theme.tipDelay
                     ToolTip.text: qsTr("Track")
                 }
 

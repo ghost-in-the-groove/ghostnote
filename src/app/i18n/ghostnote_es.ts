@@ -792,10 +792,6 @@
         <translation>Semifusa</translation>
     </message>
     <message>
-        <source>%1 (%2)</source>
-        <translation>%1 (%2)</translation>
-    </message>
-    <message>
         <source>Voice %1</source>
         <translation>Voz %1</translation>
     </message>
@@ -933,13 +929,6 @@
     <message>
         <source>%1 %</source>
         <translation>%1 %</translation>
-    </message>
-</context>
-<context>
-    <name>IconButton</name>
-    <message>
-        <source>%1 (%2)</source>
-        <translation>%1 (%2)</translation>
     </message>
 </context>
 <context>
@@ -5346,10 +5335,6 @@
     <message>
         <source>%1 is AltGr on many keyboards, which types a character with it: choose other keys.</source>
         <translation>%1 es AltGr en muchos teclados, que escribe un carácter con ella: elige otras teclas.</translation>
-    </message>
-    <message>
-        <source>%1 (%2)</source>
-        <translation>%1 (%2)</translation>
     </message>
 </context>
 <context>

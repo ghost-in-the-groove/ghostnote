@@ -221,6 +221,29 @@ Figures that change (time, measure, tempo, zoom, cents) use tabular numerals
 and sit in a cell as wide as their widest value (`Readout.qml`), so that a
 change never moves what is beside them.
 
+## Tool tips
+
+One look and one timing for every tip of the window, set in `ToolTipStyle.qml`
+(placed once in `Main.qml`); a control writes `ToolTip.visible`,
+`ToolTip.text` and `ToolTip.delay: Theme.tipDelay`.
+
+- The surface of a floating thing: `Theme.surface`, a 1 px `Theme.line`
+  border, `Theme.radiusSmall`, the soft shadow of `Elevation`, padding 10 by 6,
+  `Theme.fontSmall` in `Theme.ink`, at most 280 px wide before the text wraps,
+  a fade of 120 ms.
+- Keys are a keycap at the right of the name, not words in brackets: write the
+  tip with `KeyMap.tip(name, keys)` (`IconButton` does it for its `tip` and
+  `keys`). The keycap is `Theme.bar` with `Theme.inkSoft` text.
+- It shows 500 ms after the pointer rests, under the control, or above it where
+  the window has no room below, so that it never covers what the pointer is
+  on. While the pointer moves along a row of controls the next tip shows at
+  once; after 600 ms without a tip the delay applies again (Qt keeps the delay per
+control, so `Theme.tipDelay` is that one value). A tip that must show at
+once, as the value under a pressed slider, sets its delay to 0.
+- A tip is for what a control is called and its keys, or for text that does not
+  fit; it never carries what the control needs to be used. Give a control a
+  tip only while it is not covered by the popup it belongs to.
+
 ## Parts
 
 | Part | Use it for |

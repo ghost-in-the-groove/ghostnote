@@ -237,7 +237,7 @@ Sheet {
                     value: root.tempo.bpm ?? 120
                     onValueModified: root.document.setTempoFrom(root.document.caretMeasure, value)
                     ToolTip.visible: hovered
-                    ToolTip.delay: 600
+                    ToolTip.delay: Theme.tipDelay
                     ToolTip.text: qsTr("Beats per minute from this measure on")
                 }
                 Chip {
@@ -356,7 +356,7 @@ Sheet {
                     currentIndex: root.editor.caretClef
                     onActivated: index => root.editor.setClef(index)
                     ToolTip.visible: hovered && !popup.visible
-                    ToolTip.delay: 600
+                    ToolTip.delay: Theme.tipDelay
                     ToolTip.text: qsTr("The clef of this staff from this measure on")
                 }
             }
@@ -399,7 +399,7 @@ Sheet {
                                                                           === preset));
                     }
                     ToolTip.visible: hovered && !popup.visible
-                    ToolTip.delay: 600
+                    ToolTip.delay: Theme.tipDelay
                     ToolTip.text: qsTr("The tuning of this staff from this measure on")
                 }
                 IconButton {
@@ -459,7 +459,7 @@ Sheet {
                     onActivated: index => root.document.setTripletFeelFrom(root.document.caretMeasure,
                                                                            index)
                     ToolTip.visible: hovered && !popup.visible
-                    ToolTip.delay: 600
+                    ToolTip.delay: Theme.tipDelay
                     ToolTip.text: qsTr("Play pairs of eighths or sixteenths long and short, as in a shuffle")
                 }
             }
@@ -482,7 +482,7 @@ Sheet {
                     currentIndex: root.editor.caretRepeat
                     onActivated: index => root.editor.setMeasureRepeat(index)
                     ToolTip.visible: hovered && !popup.visible
-                    ToolTip.delay: 600
+                    ToolTip.delay: Theme.tipDelay
                     ToolTip.text: qsTr("Play the measure, or the two measures, before this one: the sign takes the place of the music here")
                 }
             }
@@ -653,7 +653,7 @@ Sheet {
                     text: qsTr("Insert before")
                     onClicked: root.document.insertMeasure(false)
                     ToolTip.visible: hovered
-                    ToolTip.delay: 600
+                    ToolTip.delay: Theme.tipDelay
                     ToolTip.text: KeyMap.tip(qsTr("An empty measure before this one"),
                                              KeyMap.labels["edit.insertMeasure"] ?? "")
                 }
@@ -670,7 +670,7 @@ Sheet {
                     text: qsTr("Delete")
                     onClicked: root.document.removeMeasure()
                     ToolTip.visible: hovered
-                    ToolTip.delay: 600
+                    ToolTip.delay: Theme.tipDelay
                     ToolTip.text: KeyMap.tip(qsTr("Delete this measure from every track"),
                                              KeyMap.labels["edit.deleteMeasure"] ?? "")
                 }

@@ -95,7 +95,9 @@ ghostnote_source_warnings(backend_juce/src/system_audio.cpp backend_juce/src/mid
 # encoded as FLAC, MP3 (LAME) and Ogg Vorbis, and recordings decoded. Its
 # public header is plain C++; libsndfile stays in its source.
 find_package(SndFile CONFIG REQUIRED)
-add_library(ghostnote_audio_sndfile STATIC backend_sndfile/src/audio_files.cpp)
+add_library(ghostnote_audio_sndfile STATIC
+  backend_sndfile/src/audio_files.cpp
+  backend_sndfile/src/export_request.cpp)
 add_library(ghostnote::audio_sndfile ALIAS ghostnote_audio_sndfile)
 
 target_include_directories(ghostnote_audio_sndfile PUBLIC backend_sndfile/include)

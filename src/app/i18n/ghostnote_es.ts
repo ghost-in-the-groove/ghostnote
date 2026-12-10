@@ -6432,6 +6432,22 @@
         <translation>Una pista de batería toca su kit: su sonido es el del kit.</translation>
     </message>
     <message>
+        <source>The song has no loop named &quot;%1&quot;.</source>
+        <translation>La canción no tiene ningún bucle llamado &quot;%1&quot;.</translation>
+    </message>
+    <message>
+        <source>Measures %1 to %2 are never played.</source>
+        <translation>Los compases %1 a %2 nunca se tocan.</translation>
+    </message>
+    <message>
+        <source>The loop &quot;%1&quot; is never played.</source>
+        <translation>El bucle &quot;%1&quot; nunca se toca.</translation>
+    </message>
+    <message>
+        <source>There are no audible tracks to export.</source>
+        <translation>No hay pistas audibles que exportar.</translation>
+    </message>
+    <message>
         <source>%1 is being exported. Stop it first, or wait until it is written.</source>
         <translation>Se está exportando %1. Deténla antes, o espera a que se escriba.</translation>
     </message>

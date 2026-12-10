@@ -1,0 +1,396 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The window's meters (ADR-0413, section 4): one meter a point however many
+// displays show it, read on a timer that runs only while the song plays or a
+// tail sounds, and displays that ask for their point only while they show.
+#include <ghostnote/audio/audio_source.hpp>
+#include <ghostnote/audio/output_device.hpp>
+
+#include "audio_controller.hpp"
+#include "effect_chain_editor.hpp"
+#include "meter_bars_item.hpp"
+#include "meter_hub.hpp"
+#include "score_document.hpp"
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cmath>
+#include <cstddef>
+#include <memory>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace {
+
+using ghostnote::app::LevelMeterItem;
+using ghostnote::app::MeterHub;
+using ghostnote::app::meterPointOf;
+using ghostnote::app::ReductionMeterItem;
+using ghostnote::audio::MeterPoint;
+
+template <typename Done>
+bool settle(Done done) {
+    QElapsedTimer clock;
+    clock.start();
+    while (!done() && clock.elapsed() < 5000) {
+        QCoreApplication::processEvents();
+    }
+    return done();
+}
+
+// A device that plays its source only when told to, as the audio thread
+// would, a block at a time.
+class StillDevice final : public ghostnote::audio::OutputDevice {
+public:
+    void play(double seconds) {
+        if (source_ == nullptr) {
+            return;
+        }
+        auto frames = static_cast<std::size_t>(std::lround(seconds * 48000.0));
+        std::array<float, 256> left{};
+        std::array<float, 256> right{};
+        while (frames > 0) {
+            const std::size_t n = std::min(frames, left.size());
+            source_->render(std::span(left).first(n), std::span(right).first(n));
+            frames -= n;
+        }
+    }
+    [[nodiscard]] const ghostnote::audio::AudioSource* source() const { return source_; }
+    std::atomic<double> rate{48000.0};
+
+    std::expected<void, std::string>
+    open(const ghostnote::audio::OutputDeviceChoice& /*device*/) override {
+        open_ = true;
+        return {};
+    }
+    std::vector<ghostnote::audio::OutputDeviceInfo> outputDevices() override { return {}; }
+    [[nodiscard]] std::string deviceDescription() const override { return "Still"; }
+    [[nodiscard]] double sampleRate() const override { return open_ ? rate.load() : 0.0; }
+    void setSource(ghostnote::audio::AudioSource* source) override { source_ = source; }
+    void playTone(double /*frequencyHz*/, double /*seconds*/) noexcept override {}
+    void stop() noexcept override {}
+    [[nodiscard]] bool isPlaying() const noexcept override { return false; }
+    [[nodiscard]] ghostnote::audio::BlockTiming blockTiming() const override { return {}; }
+    void resetBlockTiming() noexcept override {}
+
+private:
+    bool open_ = false;
+    ghostnote::audio::AudioSource* source_ = nullptr;
+};
+
+// A song with a note on its first track, a transport on it and the hub.
+struct Rig {
+    std::unique_ptr<StillDevice> made = std::make_unique<StillDevice>();
+    StillDevice& device = *made;
+    ghostnote::app::ScoreDocument score;
+    AudioController audio;
+    MeterHub hub;
+
+    Rig() : audio([this] { return std::move(made); }) {
+        score.newSong(QStringLiteral("electric-guitar"));
+        audio.setDocument(&score);
+        hub.setTransport(&audio);
+    }
+
+    bool typeANote() {
+        if (!settle([this] { return !score.busy() && score.sequence() != nullptr; })) {
+            return false;
+        }
+        const auto before = score.sequence();
+        score.typeDigit(5);
+        return settle([this, &before] {
+            return !score.busy() && score.sequence() != before &&
+                   !score.sequence()->trackEvents(0).empty();
+        });
+    }
+    bool plays() {
+        audio.togglePlayback();
+        return settle([this] { return audio.playingSong(); });
+    }
+    // Plays a tick's worth of sound, then reads it as the timer would.
+    void tick(double seconds = 0.034) {
+        device.play(seconds);
+        QCoreApplication::processEvents();
+        hub.tick();
+    }
+};
+
+double loudest(const ghostnote::app::MeterLevels* levels) {
+    return levels != nullptr ? std::max(levels->reading.peak, levels->reading.truePeak) : -HUGE_VAL;
+}
+
+} // namespace
+
+TEST_CASE("Meter hub: a point as the window writes it", "[app][meters]") {
+    CHECK(meterPointOf(QStringLiteral("master")) == MeterPoint::master());
+    CHECK(meterPointOf(QStringLiteral("reverb")) ==
+          MeterPoint::ofBus(ghostnote::core::Bus::Reverb));
+    CHECK(meterPointOf(QStringLiteral("delay")) == MeterPoint::ofBus(ghostnote::core::Bus::Delay));
+    CHECK(meterPointOf(QStringLiteral("track:3")) == MeterPoint::ofTrack(3));
+    CHECK_FALSE(meterPointOf(QStringLiteral("track:-1")).has_value());
+    CHECK_FALSE(meterPointOf(QStringLiteral("track:")).has_value());
+    CHECK_FALSE(meterPointOf(QString()).has_value());
+    CHECK_FALSE(meterPointOf(QStringLiteral("tracks")).has_value());
+}
+
+TEST_CASE("Meter hub: one meter a point however many ask, let go with the last", "[app][meters]") {
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    // Paused: the points are counted, but nothing is read and no meter is
+    // held, so the audio thread copies nothing.
+    rig.hub.ask(MeterPoint::master());
+    rig.hub.ask(MeterPoint::master());
+    rig.hub.ask(MeterPoint::ofTrack(0));
+    CHECK(rig.hub.asked() == 2);
+    CHECK(rig.hub.askers(MeterPoint::master()) == 2);
+    CHECK(rig.hub.askers(MeterPoint::ofTrack(0)) == 1);
+    CHECK_FALSE(rig.hub.running());
+    CHECK(rig.hub.meters() == 0);
+
+    // Playing, a meter a point: two, not three.
+    REQUIRE(rig.plays());
+    CHECK(rig.hub.running());
+    CHECK(rig.hub.meters() == 2);
+    rig.tick();
+    rig.tick();
+    const auto* master = rig.hub.levels(MeterPoint::master());
+    REQUIRE(master != nullptr);
+    CHECK(master->live);
+    CHECK(master->reading.frames > 0);
+
+    // One of the master's two displays goes: its meter stays; the second
+    // goes, and the meter with it.
+    rig.hub.letGo(MeterPoint::master());
+    CHECK(rig.hub.askers(MeterPoint::master()) == 1);
+    CHECK(rig.hub.meters() == 2);
+    rig.hub.letGo(MeterPoint::master());
+    CHECK(rig.hub.asked() == 1);
+    CHECK(rig.hub.levels(MeterPoint::master()) == nullptr);
+    CHECK(rig.hub.meters() == 1);
+    // A point let go that nobody asked for changes nothing.
+    rig.hub.letGo(MeterPoint::master());
+    CHECK(rig.hub.asked() == 1);
+
+    // The last let go: no point, no timer, though the song plays.
+    rig.hub.letGo(MeterPoint::ofTrack(0));
+    CHECK(rig.hub.asked() == 0);
+    CHECK(rig.hub.meters() == 0);
+    CHECK_FALSE(rig.hub.running());
+    CHECK(rig.audio.playingSong());
+}
+
+TEST_CASE("Meter hub: paused, it reads the tail until silent, then stops", "[app][meters]") {
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    rig.hub.ask(MeterPoint::master());
+    REQUIRE(rig.plays());
+    REQUIRE(rig.hub.running());
+    for (int i = 0; i < 6; ++i) {
+        rig.tick();
+    }
+    CHECK(loudest(rig.hub.levels(MeterPoint::master())) > MeterHub::kSilence);
+
+    // Paused: what still sounds is read, and once nothing does, the timer
+    // stops and the meters go.
+    rig.audio.togglePlayback();
+    REQUIRE(settle([&rig] { return !rig.audio.playingSong(); }));
+    bool stopped = false;
+    for (int i = 0; i < 300 && !stopped; ++i) {
+        rig.tick(0.05);
+        stopped = !rig.hub.running();
+    }
+    CHECK(stopped);
+    CHECK(rig.hub.meters() == 0);
+    CHECK(rig.hub.asked() == 1);
+    const auto* master = rig.hub.levels(MeterPoint::master());
+    REQUIRE(master != nullptr);
+    CHECK_FALSE(master->live);
+    CHECK(loudest(master) <= MeterHub::kSilence);
+
+    // Played again, it reads again, from a meter made anew.
+    REQUIRE(rig.plays());
+    CHECK(rig.hub.running());
+    CHECK(rig.hub.meters() == 1);
+    rig.tick();
+    CHECK(rig.hub.levels(MeterPoint::master())->live);
+    CHECK(rig.hub.longestTick().count() > 0);
+}
+
+TEST_CASE("Meter hub: the timer ticks thirty times a second while it runs", "[app][meters]") {
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    rig.hub.ask(MeterPoint::master());
+    REQUIRE(rig.plays());
+    int ticks = 0;
+    QObject::connect(&rig.hub, &MeterHub::ticked, [&ticks] { ++ticks; });
+    QElapsedTimer clock;
+    clock.start();
+    while (clock.elapsed() < 400) {
+        rig.device.play(0.005);
+        QCoreApplication::processEvents();
+    }
+    // About twelve in 400 ms; the machine may be busy.
+    CHECK(ticks >= 4);
+    CHECK(ticks <= 14);
+}
+
+TEST_CASE("Meter hub: a gain reduction is named by its effect's identifier", "[app][meters]") {
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    ghostnote::app::EffectChainEditor chain;
+    chain.setDocument(&rig.score);
+    REQUIRE(chain.add(QStringLiteral("utility")));
+    REQUIRE(chain.add(QStringLiteral("limiter")));
+    chain.setValue(1, QStringLiteral("gain"), 24.0);
+    chain.setValue(1, QStringLiteral("ceiling"), -24.0);
+    REQUIRE(settle([&rig] { return !rig.score.busy(); }));
+    const auto utility = static_cast<ghostnote::core::EffectId>(
+        chain.data(chain.index(0), ghostnote::app::EffectChainEditor::EffectIdRole).toInt());
+    const auto limiter = static_cast<ghostnote::core::EffectId>(
+        chain.data(chain.index(1), ghostnote::app::EffectChainEditor::EffectIdRole).toInt());
+    REQUIRE(utility != limiter);
+
+    rig.hub.ask(MeterPoint::ofTrack(0));
+    REQUIRE(rig.plays());
+    std::array<float, ghostnote::audio::kMeteredBands> bands{};
+    bool reduced = false;
+    for (int i = 0; i < 60 && !reduced; ++i) {
+        rig.tick();
+        const auto* levels = rig.hub.levels(MeterPoint::ofTrack(0));
+        reduced = levels != nullptr && levels->reductionOf(limiter, bands) == 1 && bands[0] > 0.0f;
+    }
+    CHECK(reduced);
+    const auto* levels = rig.hub.levels(MeterPoint::ofTrack(0));
+    REQUIRE(levels != nullptr);
+    CHECK(levels->reductionOf(utility, bands) == 1);
+    CHECK(bands[0] == 0.0f);
+    CHECK(levels->reductionOf(99, bands) == 0);
+    CHECK(levels->reductionOf(0, bands) == 0);
+
+    // The limiter moved first: its reduction follows it, not its place.
+    // The song loads again with the chain in its new order; once it has,
+    // played from its note again.
+    chain.move(1, 0);
+    bool loaded = false;
+    for (int i = 0; i < 150 && !loaded; ++i) {
+        rig.tick();
+        const auto* moved = rig.hub.levels(MeterPoint::ofTrack(0));
+        loaded = moved != nullptr && moved->ids[0] == limiter && moved->ids[1] == utility;
+    }
+    REQUIRE(loaded);
+    rig.audio.seek(0.0);
+    if (!rig.audio.playingSong()) {
+        REQUIRE(rig.plays()); // it reached the song's end meanwhile
+    }
+    reduced = false;
+    for (int i = 0; i < 30 && !reduced; ++i) {
+        rig.tick();
+        const auto* moved = rig.hub.levels(MeterPoint::ofTrack(0));
+        reduced = moved->reductionOf(limiter, bands) == 1 && bands[0] > 0.0f &&
+                  moved->reading.gainReduction[0] > 0.0f;
+    }
+    CHECK(reduced);
+}
+
+TEST_CASE("Meter hub: a display asks only while it shows, and a hidden one costs nothing",
+          "[app][meters]") {
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    QQuickWindow window;
+    window.resize(200, 200);
+    QQuickItem panel(window.contentItem());
+    LevelMeterItem level(&panel);
+    level.setSize({24, 120});
+    level.setHub(&rig.hub);
+    level.setPoint(QStringLiteral("master"));
+    LevelMeterItem other(&panel);
+    other.setHub(&rig.hub);
+    other.setPoint(QStringLiteral("master"));
+    ReductionMeterItem reduction(&panel);
+    reduction.setHub(&rig.hub);
+    reduction.setPoint(QStringLiteral("track:0"));
+
+    // Not shown yet: nothing asked.
+    CHECK_FALSE(level.asking());
+    CHECK(rig.hub.asked() == 0);
+    window.show();
+    REQUIRE(settle([&window] { return window.isExposed() || window.isVisible(); }));
+    CHECK(level.asking());
+    CHECK(rig.hub.asked() == 2);
+    CHECK(rig.hub.askers(MeterPoint::master()) == 2);
+
+    // Played, each display reads its point.
+    REQUIRE(rig.plays());
+    for (int i = 0; i < 6; ++i) {
+        rig.tick();
+    }
+    CHECK(level.live());
+    CHECK(level.values().peak > -60.0);
+    CHECK(rig.hub.meters() == 2);
+
+    // Its panel hidden: neither display asks; the hub lets every point go
+    // and stops, though the song plays.
+    panel.setVisible(false);
+    CHECK_FALSE(level.asking());
+    CHECK_FALSE(reduction.asking());
+    CHECK(rig.hub.asked() == 0);
+    CHECK(rig.hub.meters() == 0);
+    CHECK_FALSE(rig.hub.running());
+    panel.setVisible(true);
+    CHECK(rig.hub.asked() == 2);
+    CHECK(rig.hub.running());
+
+    // Made inactive (a view folded), or another point: asked as it says.
+    other.setActive(false);
+    CHECK(rig.hub.askers(MeterPoint::master()) == 1);
+    level.setPoint(QStringLiteral("reverb"));
+    CHECK(rig.hub.askers(MeterPoint::master()) == 0);
+    CHECK(rig.hub.askers(MeterPoint::ofBus(ghostnote::core::Bus::Reverb)) == 1);
+    level.setPoint(QString());
+    CHECK_FALSE(level.asking());
+
+    // The window hidden: nothing asks.
+    window.hide();
+    REQUIRE(settle([&reduction] { return !reduction.asking(); }));
+    CHECK(rig.hub.asked() == 0);
+    CHECK_FALSE(rig.hub.running());
+}
+
+TEST_CASE("Meter hub: a display gone lets its point go", "[app][meters]") {
+    Rig rig;
+    QQuickWindow window;
+    window.show();
+    {
+        LevelMeterItem level(window.contentItem());
+        level.setHub(&rig.hub);
+        level.setPoint(QStringLiteral("track:0"));
+        REQUIRE(settle([&level] { return level.asking(); }));
+        CHECK(rig.hub.asked() == 1);
+    }
+    CHECK(rig.hub.asked() == 0);
+}
+
+TEST_CASE("Meter hub: another player made for a new rate is read in its place", "[app][meters]") {
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    rig.hub.ask(MeterPoint::master());
+    REQUIRE(rig.plays());
+    rig.tick();
+    const auto* before = rig.device.source();
+    rig.device.rate = 44100.0;
+    REQUIRE(settle([&rig, before] { return rig.device.source() != before; }));
+    rig.audio.seek(0.0);
+    CHECK(rig.hub.meters() == 1);
+    bool read = false;
+    for (int i = 0; i < 30 && !read; ++i) {
+        rig.tick();
+        read = loudest(rig.hub.levels(MeterPoint::master())) > MeterHub::kSilence;
+    }
+    CHECK(read);
+}

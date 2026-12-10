@@ -397,9 +397,12 @@ struct TransientShaperParameter {
     static constexpr std::size_t kSustain = 1; ///< dB, -24 to 24: what its tail gets
     static constexpr std::size_t kSpeed = 2;   ///< %, 25 to 400: how fast it listens
     static constexpr std::size_t kLink = 3;    ///< %, 0 to 100: how much the sides listen as one
-    static constexpr std::size_t kClip = 4;    ///< a switch: soft-limits what comes out
+    static constexpr std::size_t kClip = 4;    ///< a switch: clips what comes out (ADR-0412)
     static constexpr std::size_t kOutput = 5;  ///< dB, -24 to 24
     static constexpr std::size_t kMix = 6;     ///< %, 0 (dry) to 100 (all shaped)
+    /// Hz, 0 (none) to 500: the lows below it left as they are, only the
+    /// band above shaped (ADR-0412).
+    static constexpr std::size_t kLows = 7;
 };
 
 /// The limiter's parameters, by their place in its list (ADR-0348).

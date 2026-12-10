@@ -825,6 +825,11 @@ TEST_CASE("transient shaper benchmarks", "[benchmark][audio][player][effects][tr
     BENCHMARK("1 s of a transient shaper, its sides 40 % linked and clipping, over stereo plucks") {
         return pluckedSecond(apart, left, right);
     };
+    // Its lows left alone below 150 Hz (ADR-0412).
+    ghostnote::audio::EffectChain lows = chainOf(benchShaper({{P::kLows, 150.0}}));
+    BENCHMARK("1 s of a transient shaper, its lows left alone below 150 Hz, over stereo plucks") {
+        return pluckedSecond(lows, left, right);
+    };
     ghostnote::audio::EffectChain steady = chainOf(benchShaper());
     BENCHMARK("1 s of a transient shaper over a steady stereo sine (nothing to shape)") {
         return saturatedSecond(steady, left, right);

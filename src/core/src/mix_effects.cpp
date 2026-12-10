@@ -401,7 +401,10 @@ constexpr auto kTransientShaper = std::to_array<EffectParameter>({
     {.name = "clip", .unit = ParameterUnit::Switch, .min = 0.0, .max = 1.0, .initial = 0.0},
     {.name = "output", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0, .initial = 0.0},
     {.name = "mix", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 100.0},
+    {.name = "lows", .unit = ParameterUnit::Hertz, .min = 0.0, .max = 500.0, .initial = 0.0},
 });
+static_assert(kTransientShaper.size() == TsP::kLows + 1);
+static_assert(kTransientShaper[TsP::kLows].name == "lows");
 static_assert(kTransientShaper[TsP::kAttack].name == "attack");
 static_assert(kTransientShaper[TsP::kSustain].name == "sustain");
 static_assert(kTransientShaper[TsP::kSpeed].name == "speed");
@@ -409,7 +412,6 @@ static_assert(kTransientShaper[TsP::kLink].name == "link");
 static_assert(kTransientShaper[TsP::kClip].name == "clip");
 static_assert(kTransientShaper[TsP::kOutput].name == "output");
 static_assert(kTransientShaper[TsP::kMix].name == "mix");
-static_assert(kTransientShaper.size() == TsP::kMix + 1);
 
 // The limiter (ADR-0348).
 using LimP = LimiterParameter;
@@ -806,7 +808,8 @@ bool changesSound(const Effect& effect) noexcept {
         return effect.values[DelP::kMix] != 0.0;
     case EffectKind::TransientShaper:
         // The shaping is heard when it moves something and some of it is
-        // mixed in; the output gain and the clip, on what comes out.
+        // mixed in; the output gain and the clip, on what comes out. The
+        // lows left alone change nothing by themselves (ADR-0412).
         return ((effect.values[TsP::kAttack] != 0.0 || effect.values[TsP::kSustain] != 0.0) &&
                 effect.values[TsP::kMix] != 0.0) ||
                effect.values[TsP::kOutput] != 0.0 || effect.values[TsP::kClip] != 0.0;

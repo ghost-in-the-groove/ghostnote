@@ -176,6 +176,19 @@ struct CutState {
     }
 };
 
+/// The lowest frequency a crossover is tuned to: a lower one works there,
+/// so that the filters' tail stays short (ADR-0386).
+inline constexpr double kLowestCrossover = 10.0;
+
+/// The frames a Butterworth pair's ringing at `frequency` takes to fall to
+/// -100 dB (ADR-0340): its poles' decay, e^(-2 pi f t / sqrt 2), over 16 of
+/// their time constants, the doubled poles of the high-pass in two halves
+/// ringing a little longer than one.
+[[nodiscard]] inline std::int64_t crossoverTail(double frequency, double rate) noexcept {
+    const double decay = 2.0 * std::numbers::pi * frequency / std::numbers::sqrt2;
+    return static_cast<std::int64_t>(std::ceil(16.0 / decay * rate));
+}
+
 /// A Linkwitz-Riley crossover of the fourth order, on one signal: a
 /// Butterworth pair splits it, and each part goes through its own half
 /// again, so that the low and the high parts are each -6 dB at the

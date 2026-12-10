@@ -176,6 +176,9 @@ Song bandWithEffects() {
     shaper.values[TsP::kSustain] = -6.0;
     shaper.values[TsP::kLink] = 50.0;
     shaper.values[TsP::kOutput] = -1.0;
+    // Its lows left alone and its clip the saturation core's (ADR-0412).
+    shaper.values[TsP::kLows] = 150.0;
+    shaper.values[TsP::kClip] = 1.0;
     s.setEffects(ChainPlace::ofTrack(1),
                  {utility(3.0, 100.0),
                   eq({{.shape = EqShape::LowCut, .frequency = 60.0, .slope = EqSlope::TwentyFour},

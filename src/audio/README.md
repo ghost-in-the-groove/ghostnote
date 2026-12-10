@@ -257,7 +257,9 @@ Four targets with different rules:
   fast as the library's. The transient shaper (ADR-0349, `src/transient_shaper.cpp`): two
   followers of a sound's power, the second chasing the first, whose ratio in dB past a dead zone
   sets the gain of the attack (it is above) or the sustain (below), the same at any level, with no
-  lookahead and so no latency; its sides linked or not, a mix, an output gain and a soft limit;
+  lookahead and so no latency; its sides linked or not, a mix, an output gain and a clip (the
+  saturation core's at 2x, its latency reported, what rings past full scale held there, ADR-0412);
+  its lows left alone on demand below a Linkwitz-Riley crossover, only the band above shaped;
   it runs all the time when any of its values moves during the song, and its tail is four times
   its slow follower's. Multiband dynamics (ADR-0389, `src/multiband.cpp`): each side split in
   three by two of the utility's Linkwitz-Riley crossovers (`CrossoverState`), the lows through

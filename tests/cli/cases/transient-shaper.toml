@@ -7,7 +7,7 @@
 name = 'transient_shaper_kinds'
 run = 'effects'
 stdout = ['\ntransient-shaper\n  attack   -24 to 24 dB, 0\n  sustain  -24 to 24 dB, 0\n  speed    25 to 400 %, 100\n',
-          '\n  link     0 to 100 %, 100\n  clip     on or off, off\n  output   -24 to 24 dB, 0\n  mix      0 to 100 %, 100\n']
+          '\n  link     0 to 100 %, 100\n  clip     on or off, off\n  output   -24 to 24 dB, 0\n  mix      0 to 100 %, 100\n  lows     0 to 500 Hz, 0\n']
 
 [[case]]
 name = 'transient_shaper_kinds_json'
@@ -37,7 +37,7 @@ stdout = ['track 0 Electric Guitar\n  0 transient-shaper attack 9 dB, sustain -6
 name = 'transient_shaper_of_a_song_json'
 run = '--json effects {out}/cli-shaper.ghost'
 json_has = [
-  '{"attack":9,"sustain":-6,"speed":100,"link":100,"clip":1,"output":0,"mix":100}',
+  '{"attack":9,"sustain":-6,"speed":100,"link":100,"clip":1,"output":0,"mix":100,"lows":0}',
   '{"measure":1,"offset":"1/2","parameter":"attack","value":-4,"gradual":false}',
 ]
 
@@ -111,4 +111,41 @@ makes = 'cli-shaper-clipped.ghost'
 [[case]]
 name = 'transient_shaper_render_clipped_heard'
 run = '--json render-audio {out}/cli-shaper-clipped.ghost --tail 0 --no-master'
-stdout = '"peak":(1|0\.99[0-9]*),"rms":0\.06[0-9]*,'
+stdout = '"peak":1,"rms":0\.06[0-9]*,'
+
+# The lows left alone below a frequency (ADR-0412): set, listed, changed during
+# the song, and heard: the note's sustain lowered by 12 dB with its lows left
+# alone below 500 Hz keeps more of its tail than with none (an rms of 0.0096
+# against 0.0094), its peak moved by the crossover's phase.
+[[case]]
+name = 'transient_shaper_lows_edit'
+run = '--json edit --out {out}/cli-shaper-lows.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 transient-shaper" "effect-set 0 0 sustain -12" "effect-set 0 0 lows 500"'
+json_has = '{"undo":{"count":3,"next":"Change effect"}}'
+makes = 'cli-shaper-lows.ghost'
+
+[[case]]
+name = 'transient_shaper_lows_of_a_song'
+run = 'effects {out}/cli-shaper-lows.ghost'
+stdout = '\n  0 transient-shaper sustain -12 dB, lows 500 Hz\n'
+
+[[case]]
+name = 'transient_shaper_lows_render'
+run = '--json render-audio {out}/cli-shaper-lows.ghost --tail 0 --no-master'
+stdout = '"peak":0\.21[0-9]*,"rms":0\.0096[0-9]*,'
+
+[[case]]
+name = 'transient_shaper_lows_out_of_range'
+run = 'edit --in {out}/cli-shaper-lows.ghost "effect-set 0 0 lows 600"'
+exit = 1
+stderr = "transient-shaper's lows must be from 0 to 500"
+
+[[case]]
+name = 'transient_shaper_lows_changes'
+run = '--json edit --in {out}/cli-shaper-lows.ghost --out {out}/cli-shaper-lows-changes.ghost "effect-change 0 0 lows 0 0" "effect-change 0 0 lows 0 200 gradual at 1/2"'
+json_has = '{"undo":{"count":2,"next":"Change effect changes"}}'
+makes = 'cli-shaper-lows-changes.ghost'
+
+[[case]]
+name = 'transient_shaper_lows_changes_listed'
+run = 'effects {out}/cli-shaper-lows-changes.ghost'
+stdout = '\n    measure 0: lows 0 Hz\n    measure 0 at 1/2: lows 200 Hz, gradual\n'

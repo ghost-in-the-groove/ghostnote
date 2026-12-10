@@ -1540,7 +1540,7 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         with the chain (ADR-0346)
   - [x] A warm or tape character: saturation and wow in the repeats, a time
         that glides as a tape's does (ADR-0412, section 7)
-  - [ ] Ducking while the track plays
+  - [x] Ducking while the track plays (ADR-0412, section 8)
 - [ ] A limiter on the master
   - [x] Ceiling, gain and release (auto release in two stages), a lookahead of
         5 ms that cannot overshoot, the true peak held too, its latency the

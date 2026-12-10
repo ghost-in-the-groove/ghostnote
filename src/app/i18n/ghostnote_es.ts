@@ -2302,7 +2302,7 @@
     </message>
     <message>
         <source>&amp;Layout</source>
-        <translation>&amp;Maquetación</translation>
+        <translation>&amp;Formato</translation>
     </message>
     <message>
         <source>More room before the beat</source>
@@ -4450,7 +4450,7 @@
     </message>
     <message>
         <source>full</source>
-        <translation>completo</translation>
+        <translation>1</translation>
     </message>
     <message>
         <source>%1 cents</source>

@@ -131,7 +131,8 @@ writes songs.
   can go through a warm or tape character from the saturation, each driven
   once more than the last and never louder, wobble as a worn tape's do
   (wow), and a new time can glide as a tape's does, the echoes' pitch
-  bending while it moves.
+  bending while it moves. Its echoes can duck while the track plays and
+  come back as it stops.
 - A transient shaper, so far from `ghostnote-cli` and in saved songs, for any
   track: the attack and the sustain of each sound raised or lowered by up to
   24 dB, from how fast its level rises and falls, so that it does the same

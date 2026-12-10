@@ -6,7 +6,8 @@
 // the echoes keep their pitch. Its character (ADR-0412, section 7): the
 // saturation's core in the loop, so that each repeat is driven once more; the
 // read head wobbling (wow), and a new time slid to as a tape's is, its pitch
-// bending, read between the samples.
+// bending, read between the samples. Ducking (section 8): the echoes lowered
+// while the input plays, by a follower of its level.
 #include "colour.hpp"
 #include "effect_parts.hpp"
 #include "effect_processor.hpp"
@@ -52,6 +53,11 @@ constexpr std::int64_t kWobbleRenew = 256;
 constexpr double kMostSlide = 0.5;
 // A slide this close to its time stands there.
 constexpr double kLanded = 1e-3;
+// Ducking: the input's level followed this fast as it rises; at this level
+// (-30 dBFS) the echoes are lowered by half the duck's depth, nearer all of
+// it the louder the input.
+constexpr double kDuckAttackSeconds = 0.005;
+constexpr float kDuckHalf = 0.0316f;
 // The frames the loop is coloured in at most at a time.
 constexpr std::size_t kPiece = 256;
 // The nearest a read between samples goes, so that its four points are
@@ -256,6 +262,7 @@ public:
         length_ = mostDelay_ + static_cast<std::int32_t>(std::ceil(wowMost_)) + 4;
         memory_.assign(2 * static_cast<std::size_t>(length_), 0.0f);
         wobble_.tune(sampleRate);
+        duckRise_ = static_cast<float>(1.0 - std::exp(-1.0 / (kDuckAttackSeconds * sampleRate)));
         takeFirst();
         primed_ = true;
     }
@@ -286,6 +293,14 @@ protected:
         // own slowing down needs.
         slideStep_ = 1.0 - std::exp(-3.0 / ((glideOn_ ? glide : kFadeSeconds) * rate_));
         slideTurn_ = std::max(kMostSlide / (kFadeSeconds * rate_), slideStep_);
+        // The duck's depth as the share of the echoes it takes away.
+        const bool ducked = duck_.now != 0.0f || duck_.gliding();
+        duck_.retune(1.0 - std::pow(10.0, -values[DelP::kDuck] / 20.0), snap);
+        if (!ducked) {
+            level_ = 0.0f; // its follower starts afresh
+        }
+        duckFall_ =
+            static_cast<float>(1.0 - std::exp(-1.0 / (values[DelP::kRelease] / 1000.0 * rate_)));
         timeMs_ = values[DelP::kTime];
         syncWholes_ = syncWholes(values[DelP::kTimeNote]);
         retime(snap);
@@ -313,14 +328,17 @@ protected:
     void process(std::span<float> left, std::span<float> right) noexcept override {
         const bool between = sliding_ || wow_.now != 0.0f || wow_.gliding();
         const bool coloured = colour_.sounds();
+        const bool ducked = duck_.now != 0.0f || duck_.gliding();
         if (between) {
             if (coloured) {
-                runShaped<true, true>(left, right);
+                runShaped<true, true>(left, right, ducked);
             } else {
-                runShaped<true, false>(left, right);
+                runShaped<true, false>(left, right, ducked);
             }
         } else if (coloured) {
-            runShaped<false, true>(left, right);
+            runShaped<false, true>(left, right, ducked);
+        } else if (ducked) {
+            runShaped<false, false>(left, right, true);
         } else if (right.empty()) {
             runMono(left);
         } else if (pingPong_) {
@@ -347,6 +365,7 @@ protected:
         sliding_ = false;
         longest_ = fade_.to;
         colour_.reset();
+        level_ = 0.0f;
         ran_ = 0;
         wobble_ = {};
         wobble_.tune(rate_);
@@ -498,11 +517,11 @@ private:
     }
 
     // With the colour in the loop, or reading between the samples (a slide,
-    // the wow), or both: the run in pieces of at most kPiece frames when
-    // coloured, each piece's echoes read from frames written before it,
-    // coloured together and then written back.
+    // the wow), or `ducked`, or any of them: the run in pieces of at most
+    // kPiece frames when coloured, each piece's echoes read from frames
+    // written before it, coloured together and then written back.
     template <bool Between, bool Coloured>
-    void runShaped(std::span<float> left, std::span<float> right) noexcept {
+    void runShaped(std::span<float> left, std::span<float> right, bool ducked) noexcept {
         float* lineLeft = memory_.data();
         const std::int32_t length = length_;
         float* lineRight = lineLeft + length;
@@ -515,6 +534,10 @@ private:
         Glide& width = width_;
         Glide& mix = mix_;
         Glide& wow = wow_;
+        Glide& duck = duck_;
+        float level = level_;
+        const float rise = duckRise_;
+        const float fall = duckFall_;
         const double wowMost = wowMost_;
         const double farthest = static_cast<double>(length - 3);
         if constexpr (Between) {
@@ -576,6 +599,15 @@ private:
                 }
                 const float dryLeft = left[done + i];
                 const float m = mix.next();
+                // Ducked, the echoes heard are lowered as the input's level
+                // rises, those in the loop left as they are.
+                float heard = 1.0f;
+                if (ducked) {
+                    const float in = stereo ? std::max(std::abs(dryLeft), std::abs(right[done + i]))
+                                            : std::abs(dryLeft);
+                    level = flush(level + ((in > level ? rise : fall) * (in - level)));
+                    heard = 1.0f - (duck.next() * level / (level + kDuckHalf));
+                }
                 if (!stereo) {
                     const float written = cuts.run(dryLeft + (g * wetLeft), 0);
                     if constexpr (Coloured) {
@@ -584,7 +616,7 @@ private:
                         lineLeft[at] = written;
                     }
                     static_cast<void>(width.next());
-                    left[done + i] = dryLeft + (m * (wetLeft - dryLeft));
+                    left[done + i] = dryLeft + (m * ((heard * wetLeft) - dryLeft));
                 } else {
                     const float dryRight = right[done + i];
                     float writtenLeft = 0.0f;
@@ -603,8 +635,8 @@ private:
                         lineLeft[at] = writtenLeft;
                         lineRight[at] = writtenRight;
                     }
-                    const float mid = 0.5f * (wetLeft + wetRight);
-                    const float side = 0.5f * (wetLeft - wetRight) * width.next();
+                    const float mid = 0.5f * heard * (wetLeft + wetRight);
+                    const float side = 0.5f * heard * (wetLeft - wetRight) * width.next();
                     left[done + i] = dryLeft + (m * (mid + side - dryLeft));
                     right[done + i] = dryRight + (m * (mid - side - dryRight));
                 }
@@ -630,6 +662,7 @@ private:
             done += i;
         }
         at_ = at;
+        level_ = level;
     }
 
     // The read head a frame further on its slide: its speed a share of the
@@ -681,6 +714,11 @@ private:
     double slideStep_ = 1.0;
     double slideSpeed_ = 0.0; // frames a frame
     double slideTurn_ = 1.0;  // the most the speed changes in a frame
+    // Ducking (ADR-0412, section 8).
+    Glide duck_{};          // the share of the echoes it takes away at most
+    float level_ = 0.0f;    // the input's level followed
+    float duckRise_ = 1.0f; // its follower's step towards a louder input
+    float duckFall_ = 1.0f; // and towards a quieter one
 };
 
 } // namespace

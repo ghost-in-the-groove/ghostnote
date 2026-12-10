@@ -60,6 +60,7 @@ private:
     void queueEffectsPalette();
     void queueMadeOnFirstUse();
     void queueLowerPanel();
+    void queueLowerPanelEdges();
     [[nodiscard]] QVariant lowerPanel(const char* name) const;
     void setLowerPanel(const char* name, const QVariant& value);
     [[nodiscard]] QString renderSignalHops();
@@ -76,6 +77,7 @@ private:
     void typeText(const QString& text);
     void queueLayoutIssues();
     void queueLayoutSettings();
+    void queueDialogMargins();
     void queueLayoutMenu();
     void queueChosenKeys();
     void queueTabOrder();

@@ -124,11 +124,12 @@ Item {
                                                 : qsTr("Hide %1").arg(section.modelData.title)
                             onClicked: section.folded = !section.folded
                         }
-                        PlainLabel {
+                        Text {
                             anchors.verticalCenter: parent.verticalCenter
                             leftPadding: section.expert ? 0 : 6
                             rightPadding: 4
                             text: section.modelData.title
+                            textFormat: Text.PlainText
                             font.pixelSize: Theme.fontSmall
                             font.weight: Font.DemiBold
                             color: Theme.inkSoft
@@ -144,15 +145,20 @@ Item {
                             color: root.tint
                             Accessible.ignored: true
                         }
-                        IconButton {
-                            objectName: "effectSectionReset"
-                            visible: !section.atDefaults
+                        // Made only while there is something to reset: an
+                        // EQ's view has two dozen sections, most untouched.
+                        Loader {
+                            active: !section.atDefaults
+                            visible: active
                             anchors.verticalCenter: parent.verticalCenter
-                            implicitWidth: Theme.toolSmall
-                            implicitHeight: Theme.toolSmall
-                            iconPath: Icons.undo
-                            tip: qsTr("Reset %1").arg(section.modelData.title)
-                            onClicked: root.editor.resetSection(section.index)
+                            sourceComponent: IconButton {
+                                objectName: "effectSectionReset"
+                                implicitWidth: Theme.toolSmall
+                                implicitHeight: Theme.toolSmall
+                                iconPath: Icons.undo
+                                tip: qsTr("Reset %1").arg(section.modelData.title)
+                                onClicked: root.editor.resetSection(section.index)
+                            }
                         }
                     }
 

@@ -42,6 +42,8 @@ KindWidth kindWidth(core::EffectKind kind) noexcept {
     case core::EffectKind::Limiter:
     case core::EffectKind::Multiband:
         return KindWidth::Either;
+    case core::EffectKind::Amp:
+        return KindWidth::Mono;
     }
     return KindWidth::Either;
 }

@@ -173,7 +173,9 @@ writes songs.
   Guitar Pro's master equalizer, compressor and reverb, and the effects MIDI
   cannot write.
 - A metronome with count-in, an A-B loop, speeds from 25 to 200 %, and a tuner
-  that listens to the microphone.
+  that listens to the microphone. The tuner shows at once: the microphone
+  opens on a worker, which takes most of a second on some audio interfaces,
+  while the panel says it is opening the input.
 - `ghostnote-cli render-audio` exports a song as audio: WAV of 16 or 24 bits,
   dithered, or of 32-bit floats; the whole song, some measures or a saved
   loop; the mix or one file per track (stems). It writes the file as it

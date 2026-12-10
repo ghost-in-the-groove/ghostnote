@@ -7,15 +7,18 @@
 #include <ghostnote/core/pitch.hpp>
 #include <ghostnote/core/tuning.hpp>
 
+#include "score_common.hpp"
+#include "when_done.hpp"
 #include <QCoreApplication>
 #include <QSettings>
+#include <QtConcurrent/QtConcurrentRun>
 #include <QtGlobal>
 
 #include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
-#include <expected>
+#include <exception>
 #include <memory>
 #include <optional>
 #include <span>
@@ -84,39 +87,44 @@ std::unique_ptr<QSettings> openSettings(const QString& file) {
                           : std::make_unique<QSettings>(file, QSettings::IniFormat);
 }
 
-// The system's default input, opened.
-std::expected<std::unique_ptr<ghostnote::audio::MicrophoneSource>, std::string> openDefaultInput() {
-    auto input = std::make_unique<ghostnote::audio::MicrophoneInput>();
-    if (auto opened = input->open(); !opened) {
-        return std::unexpected(opened.error());
-    }
-    return input;
+// The system's default input, closed.
+std::unique_ptr<ghostnote::audio::MicrophoneSource> defaultInput() {
+    return std::make_unique<ghostnote::audio::MicrophoneInput>();
 }
 
 } // namespace
 
-TunerController::TunerController(QObject* parent) : TunerController(openDefaultInput, parent) {}
+TunerController::TunerController(QObject* parent) : TunerController(defaultInput, parent) {}
 
-TunerController::TunerController(InputOpener openInput, QObject* parent)
-    : QObject(parent), openInput_(std::move(openInput)) {
+TunerController::TunerController(InputMaker makeInput, QObject* parent)
+    : QObject(parent), makeInput_(std::move(makeInput)) {
     using namespace std::chrono_literals;
     pollTimer_.setInterval(30ms);
     connect(&pollTimer_, &QTimer::timeout, this, &TunerController::poll);
     applyOptions();
 }
 
-TunerController::~TunerController() = default;
+TunerController::~TunerController() {
+    try {
+        job_.waitForFinished(); // a device job uses input_ until it ends
+    } catch (...) {
+        // Qt rethrows a job's exception from waitForFinished(); here the
+        // worker only needs to have stopped.
+    }
+    // input_ closes as it goes, on this thread: the app is closing.
+}
 
 void TunerController::setActive(bool active) {
     if (active_ == active) {
         return;
     }
     active_ = active;
-    if (active_) {
-        start();
-    } else {
-        stop();
+    openWanted_ = active_;
+    setOpening(active_); // from now on, even while a closing job ends first
+    if (!active_) {
+        stopListening();
     }
+    settle();
     emit activeChanged();
 }
 
@@ -137,10 +145,6 @@ void TunerController::setRemember(bool remember) {
 
 void TunerController::setSettingsFile(const QString& file) {
     settingsFile_ = file;
-}
-
-bool TunerController::listening() const {
-    return input_ != nullptr;
 }
 
 QStringList TunerController::tuningLabels() const {
@@ -214,32 +218,105 @@ void TunerController::setA4(int hz) {
 }
 
 QString TunerController::deviceDescription() const {
-    return input_ ? QString::fromStdString(input_->deviceDescription()) : QString();
+    return listening() ? QString::fromStdString(input_->deviceDescription()) : QString();
 }
 
 void TunerController::retry() {
-    if (active_ && !listening()) {
-        start();
+    if (active_ && !listening() && !opening_) {
+        openWanted_ = true;
+        setOpening(true);
+        settle();
     }
 }
 
-void TunerController::start() {
-    auto opened = openInput_();
-    if (!opened) {
-        setErrorMessage(QString::fromStdString(opened.error()));
+void TunerController::settle() {
+    if (busy_) {
+        return; // settles again once the job ends
+    }
+    if (inputOpen_ && !listening()) {
+        closeInput();
         return;
     }
-    std::unique_ptr<ghostnote::audio::MicrophoneSource> input = std::move(*opened);
-    if (!input->isOpen()) {
+    if (dropInput_) {
+        dropInput_ = false;
+        input_.reset(); // closed: cheap on this thread
+    }
+    if (active_ && openWanted_ && !listening()) {
+        openInput();
+    }
+}
+
+void TunerController::openInput() {
+    openWanted_ = false;
+    if (!input_) {
+        input_ = makeInput_(); // on this thread, where the JUCE runtime lives
+    }
+    busy_ = true;
+    setErrorMessage({});
+    setOpening(true);
+    ghostnote::audio::MicrophoneSource* input =
+        input_.get(); // outlives the job: see ~TunerController()
+    job_ = QtConcurrent::run([input] {
+        auto result = input->open();
+        return result ? QString() : QString::fromStdString(result.error());
+    });
+    ghostnote::app::whenDone(
+        job_, this, [this](const QString& error) { opened(error); },
+        [this](const std::exception_ptr& failure) {
+            opened(ghostnote::app::workerError(failure));
+        });
+}
+
+void TunerController::opened(const QString& error) {
+    busy_ = false;
+    job_ = {};
+    if (error.isEmpty()) {
+        inputOpen_ = true;
+    } else {
+        dropInput_ = true; // made anew for the next try, which scans the devices again
+    }
+    if (active_) {
+        openWanted_ = false; // answered, even if the tuner closed and opened again meanwhile
+        if (error.isEmpty()) {
+            listen();
+        } else {
+            setErrorMessage(error);
+        }
+    }
+    setOpening(false);
+    settle();
+}
+
+void TunerController::closeInput() {
+    busy_ = true;
+    ghostnote::audio::MicrophoneSource* input = input_.get();
+    job_ = QtConcurrent::run([input] {
+        input->close();
+        return QString();
+    });
+    const auto closed = [this] {
+        busy_ = false;
+        job_ = {};
+        inputOpen_ = false;
+        settle();
+    };
+    ghostnote::app::whenDone(
+        job_, this, [closed](const QString&) { closed(); },
+        [closed](const std::exception_ptr&) { closed(); });
+}
+
+void TunerController::listen() {
+    if (!input_->isOpen()) {
+        dropInput_ = true;
         setErrorMessage(tr("The audio input was disconnected."));
         return;
     }
-    const double rate = input->sampleRate();
+    const double rate = input_->sampleRate();
     if (rate <= 2.0 * ghostnote::audio::PitchDetector::kMaxFrequency) {
+        dropInput_ = true;
         setErrorMessage(tr("The audio input's sample rate is too low for the tuner."));
         return;
     }
-    input_ = std::move(input);
     tuner_ = std::make_unique<ghostnote::audio::Tuner>(rate);
     block_.resize(8192);
     applyOptions();
@@ -248,10 +325,9 @@ void TunerController::start() {
     emit listeningChanged();
 }
 
-void TunerController::stop() {
+void TunerController::stopListening() {
     pollTimer_.stop();
     const bool wasListening = listening();
-    input_.reset();
     tuner_.reset();
     if (hasReading_) {
         hasReading_ = false;
@@ -266,17 +342,28 @@ void TunerController::stop() {
     }
 }
 
+void TunerController::setOpening(bool opening) {
+    if (opening_ != opening) {
+        opening_ = opening;
+        emit openingChanged();
+    }
+}
+
 void TunerController::poll() {
     const double rate = input_->sampleRate();
     if (!input_->isOpen() || rate <= 0.0) {
-        stop();
+        stopListening();
+        dropInput_ = true;
         setErrorMessage(tr("The audio input was disconnected."));
+        settle(); // closes it
         return;
     }
     if (rate != tuner_->sampleRate()) {
         if (rate <= 2.0 * ghostnote::audio::PitchDetector::kMaxFrequency) {
-            stop();
+            stopListening();
+            dropInput_ = true;
             setErrorMessage(tr("The audio input's sample rate is too low for the tuner."));
+            settle();
             return;
         }
         tuner_ = std::make_unique<ghostnote::audio::Tuner>(rate);

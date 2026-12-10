@@ -401,7 +401,9 @@ Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         y: gauge.arrowY - height / 2
                         visible: !tuner.hasReading && !root.failed
-                        text: qsTr("Play a note")
+                        // The input opens on a worker: a moment, longer for
+                        // a device that wakes up.
+                        text: tuner.opening ? qsTr("Opening the input…") : qsTr("Play a note")
                         font.pixelSize: root.sized(Theme.tunerWord)
                         font.weight: Font.DemiBold
                         color: Theme.inkSoft

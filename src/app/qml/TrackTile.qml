@@ -40,6 +40,6 @@ AbstractButton {
     }
 
     ToolTip.visible: hovered && !pressed
-    ToolTip.delay: 600
+    ToolTip.delay: Theme.tipDelay
     ToolTip.text: qsTr("Change colour")
 }

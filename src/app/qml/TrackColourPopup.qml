@@ -100,7 +100,7 @@ Sheet {
         }
 
         ToolTip.visible: hovered && !swatch.pressed
-        ToolTip.delay: 400
+        ToolTip.delay: Theme.tipDelay
         ToolTip.text: name.length > 0 ? qsTr("%1 · %2", "a colour's name and its code").arg(name).arg(stored)
                                       : stored
     }

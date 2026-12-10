@@ -650,5 +650,6 @@ TEST_CASE("Transient shaper: the lows left alone turned on, moved and off make n
     INFO(std::format("largest step {:.6f} against a sine's {:.6f}", largest, sineStep));
     CHECK(largest < 1.5 * sineStep);
     // Its level stays: the crossover's two parts add up to an allpass.
-    CHECK(std::abs(amplitudeAt(out, kFrequency, 1.2, 1.4) - kAmplitude) < 0.01);
+    CHECK(std::abs(amplitudeAt(out, kFrequency, 1.2, 1.4) - static_cast<double>(kAmplitude)) <
+          0.01);
 }

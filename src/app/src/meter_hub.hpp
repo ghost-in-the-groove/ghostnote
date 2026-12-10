@@ -73,7 +73,7 @@ class MeterHub : public QObject {
     QML_ELEMENT
     Q_MOC_INCLUDE("audio_controller.hpp")
     /// The transport whose player it reads.
-    Q_PROPERTY(AudioController* audio READ audio WRITE setAudio NOTIFY audioChanged)
+    Q_PROPERTY(AudioController* transport READ transport WRITE setTransport NOTIFY transportChanged)
     /// Whether its timer runs: a point is asked for, a player is there, and
     /// the song plays or a tail sounds.
     Q_PROPERTY(bool running READ running NOTIFY runningChanged)
@@ -94,8 +94,8 @@ public:
     MeterHub(MeterHub&&) = delete;
     MeterHub& operator=(MeterHub&&) = delete;
 
-    [[nodiscard]] AudioController* audio() const noexcept;
-    void setAudio(AudioController* audio);
+    [[nodiscard]] AudioController* transport() const noexcept;
+    void setTransport(AudioController* transport);
     [[nodiscard]] bool running() const noexcept { return timer_.isActive(); }
     [[nodiscard]] int asked() const noexcept { return static_cast<int>(points_.size()); }
 
@@ -119,7 +119,7 @@ public:
     [[nodiscard]] std::chrono::nanoseconds longestTick() const noexcept { return longestTick_; }
 
 signals:
-    void audioChanged();
+    void transportChanged();
     void runningChanged();
     void askedChanged();
     /// It read its points again: displays paint their new levels.
@@ -144,7 +144,7 @@ private:
     void follow();
     void stop();
 
-    QPointer<AudioController> audio_;
+    QPointer<AudioController> transport_;
     std::vector<Point> points_;
     QTimer timer_;
     bool tail_ = false; // paused, a tail may still sound

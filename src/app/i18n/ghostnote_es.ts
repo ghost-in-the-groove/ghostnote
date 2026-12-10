@@ -441,6 +441,10 @@
         <translation>Menú de %1</translation>
     </message>
     <message>
+        <source>%1 takes off %2 dB</source>
+        <translation>%1 quita %2 dB</translation>
+    </message>
+    <message>
         <source>Off: the sound goes past it</source>
         <translation>Anulado: el sonido pasa de largo</translation>
     </message>
@@ -490,6 +494,14 @@
     <message>
         <source>No effects on %1 yet. Add one to shape how it sounds: its sound goes through them from left to right.</source>
         <translation>Aún no hay efectos en %1. Añade uno para dar forma a su sonido: pasa por ellos de izquierda a derecha.</translation>
+    </message>
+    <message>
+        <source>Reverb</source>
+        <translation>Reverberación</translation>
+    </message>
+    <message>
+        <source>Delay</source>
+        <translation>Retardo</translation>
     </message>
     <message>
         <source>Turn on</source>
@@ -2890,6 +2902,33 @@
     <message>
         <source>Delete</source>
         <translation>Borrar</translation>
+    </message>
+</context>
+<context>
+    <name>MeterStrip</name>
+    <message>
+        <source>Master</source>
+        <translation>Máster</translation>
+    </message>
+    <message>
+        <source>Meters</source>
+        <translation>Medidores</translation>
+    </message>
+    <message>
+        <source>LUFS</source>
+        <translation>LUFS</translation>
+    </message>
+    <message>
+        <source>dBTP</source>
+        <translation>dBTP</translation>
+    </message>
+    <message>
+        <source>%1: silent</source>
+        <translation>%1: en silencio</translation>
+    </message>
+    <message>
+        <source>%1: short-term loudness %2 LUFS, true peak %3 dBTP, correlation %4</source>
+        <translation>%1: sonoridad a corto plazo %2 LUFS, pico real %3 dBTP, correlación %4</translation>
     </message>
 </context>
 <context>

@@ -52,34 +52,34 @@ MeterHub::MeterHub(QObject* parent) : QObject(parent) {
 
 MeterHub::~MeterHub() = default;
 
-AudioController* MeterHub::audio() const noexcept {
-    return audio_;
+AudioController* MeterHub::transport() const noexcept {
+    return transport_;
 }
 
-void MeterHub::setAudio(AudioController* audio) {
-    if (audio == audio_) {
+void MeterHub::setTransport(AudioController* transport) {
+    if (transport == transport_) {
         return;
     }
-    if (audio_) {
-        disconnect(audio_, nullptr, this, nullptr);
+    if (transport_) {
+        disconnect(transport_, nullptr, this, nullptr);
     }
     stop();
     for (Point& point : points_) {
         point.meter.reset();
     }
-    audio_ = audio;
+    transport_ = transport;
     tail_ = false;
-    if (audio_) {
-        connect(audio_, &AudioController::playingSongChanged, this, &MeterHub::playingChanged);
-        connect(audio_, &AudioController::playerChanged, this, &MeterHub::playerChanged);
-        connect(audio_, &QObject::destroyed, this, [this] {
+    if (transport_) {
+        connect(transport_, &AudioController::playingSongChanged, this, &MeterHub::playingChanged);
+        connect(transport_, &AudioController::playerChanged, this, &MeterHub::playerChanged);
+        connect(transport_, &QObject::destroyed, this, [this] {
             stop();
             for (Point& point : points_) {
                 point.meter.reset();
             }
         });
     }
-    emit audioChanged();
+    emit transportChanged();
     follow();
 }
 
@@ -103,8 +103,8 @@ void MeterHub::ask(const audio::MeterPoint& point) {
     Point& added = points_.emplace_back();
     added.point = point;
     added.askers = 1;
-    if (running() && audio_) {
-        added.meter = audio_->meter(point);
+    if (running() && transport_) {
+        added.meter = transport_->meter(point);
     }
     emit askedChanged();
     follow();
@@ -142,7 +142,7 @@ const MeterLevels* MeterHub::levels(const audio::MeterPoint& point) const noexce
 void MeterHub::playingChanged() {
     // Paused, what still sounds (a reverb's tail, a delay's repeats) is read
     // until it is silent.
-    tail_ = audio_ && !audio_->playingSong() && running();
+    tail_ = transport_ && !transport_->playingSong() && running();
     follow();
 }
 
@@ -151,14 +151,14 @@ void MeterHub::playerChanged() {
     for (Point& point : points_) {
         point.meter.reset();
         point.reads = 0;
-        if (running() && audio_) {
-            point.meter = audio_->meter(point.point);
+        if (running() && transport_) {
+            point.meter = transport_->meter(point.point);
         }
     }
 }
 
 void MeterHub::follow() {
-    const bool wanted = !points_.empty() && audio_ && (audio_->playingSong() || tail_);
+    const bool wanted = !points_.empty() && transport_ && (transport_->playingSong() || tail_);
     if (wanted == running()) {
         return;
     }
@@ -168,7 +168,7 @@ void MeterHub::follow() {
     }
     for (Point& point : points_) {
         if (!point.meter) {
-            point.meter = audio_->meter(point.point);
+            point.meter = transport_->meter(point.point);
             point.reads = 0;
         }
     }
@@ -197,8 +197,8 @@ void MeterHub::tick() {
     ++ticks_;
     bool sounding = false;
     for (Point& point : points_) {
-        if (!point.meter && audio_ && running()) {
-            point.meter = audio_->meter(point.point); // a player made since, or a tap freed
+        if (!point.meter && transport_ && running()) {
+            point.meter = transport_->meter(point.point); // a player made since, or a tap freed
             point.reads = 0;
         }
         if (!point.meter) {
@@ -207,8 +207,8 @@ void MeterHub::tick() {
         MeterLevels& levels = point.levels;
         levels.reading = point.meter->read();
         levels.ids.fill(0);
-        if (levels.reading.effects > 0 && audio_) {
-            static_cast<void>(audio_->effectIds(point.point.place(), levels.ids));
+        if (levels.reading.effects > 0 && transport_) {
+            static_cast<void>(transport_->effectIds(point.point.place(), levels.ids));
         }
         levels.live = true;
         levels.tick = ticks_;

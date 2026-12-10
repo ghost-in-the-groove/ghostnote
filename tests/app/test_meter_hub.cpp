@@ -95,7 +95,7 @@ struct Rig {
     Rig() : audio([this] { return std::move(made); }) {
         score.newSong(QStringLiteral("electric-guitar"));
         audio.setDocument(&score);
-        hub.setAudio(&audio);
+        hub.setTransport(&audio);
     }
 
     bool typeANote() {

@@ -711,7 +711,7 @@ ApplicationWindow {
         id: meterHub
 
         objectName: "meterHub"
-        audio: audio
+        transport: audio
     }
 
     AudioController {

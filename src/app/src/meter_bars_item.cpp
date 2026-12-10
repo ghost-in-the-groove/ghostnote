@@ -196,10 +196,10 @@ QSGNode* MeterItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/)
     };
     for (const MeterRect& rect : painted.shown()) {
         const QColor colour = colourOf(rect.ink);
-        const double alpha = colour.alphaF();
-        const unsigned char r = channel(colour.redF(), alpha);
-        const unsigned char g = channel(colour.greenF(), alpha);
-        const unsigned char b = channel(colour.blueF(), alpha);
+        const double alpha = static_cast<double>(colour.alphaF());
+        const unsigned char r = channel(static_cast<double>(colour.redF()), alpha);
+        const unsigned char g = channel(static_cast<double>(colour.greenF()), alpha);
+        const unsigned char b = channel(static_cast<double>(colour.blueF()), alpha);
         const unsigned char a = channel(1.0, alpha);
         (vertex++)->set(rect.left, rect.top, r, g, b, a);
         (vertex++)->set(rect.right, rect.top, r, g, b, a);

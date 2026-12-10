@@ -2645,7 +2645,7 @@ void Startup::queueLowerPanel() {
               "its Effects tab shows no meters, or no gain reduction on its compressor");
         check(countItems(meterStrip, QStringLiteral("levelMeter")) == 2,
               "its meters are not the track's and the master's");
-        check(meterHub != nullptr && meterHub->asked() == 2 &&
+        check(meterHub != nullptr && meterHub->transport() != nullptr && meterHub->asked() == 2 &&
                   meterHub->askers(ghostnote::audio::MeterPoint::ofTrack(0)) == 2 &&
                   !meterHub->running() && meterHub->meters() == 0,
               "its meters did not ask for their points, or read while the song is paused");

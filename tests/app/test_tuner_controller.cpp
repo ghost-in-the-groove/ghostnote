@@ -180,8 +180,8 @@ namespace {
 // An input whose device takes as long as the test likes to open, on the
 // thread the tuner opens it on.
 struct SlowInput final : ghostnote::audio::MicrophoneSource {
-    SlowInput(std::shared_future<void> opens, std::atomic<int>& left)
-        : gate(std::move(opens)), alive(left) {
+    SlowInput(std::shared_future<void> release, std::atomic<int>& left)
+        : gate(std::move(release)), alive(left) {
         ++alive;
     }
     ~SlowInput() override { --alive; }

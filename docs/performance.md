@@ -1481,6 +1481,33 @@ means, in ms.
 - **Memory.** Five more values in the song (40 bytes); in the player, the
   colour's core made with each compressor, about 3 KiB at 48 kHz.
 
+### The equaliser's warmth
+
+**2026-12-10, the equaliser's warmth from the saturation's core (ADR-0412).**
+Reference machine, `release` preset, loaded by another session's build:
+main's build and this one's "equaliser benchmarks" in turns, three rounds of
+40 samples; the median and the lowest of the rounds' means, in ms.
+
+| Benchmark | main | this |
+|---|---|---|
+| 1 s of an eq of 24 bells over sounding stereo frames | 2.99 / 2.98 | 3.15 / 2.99 |
+| 1 s of an eq of 24 cuts of 48 dB/oct (96 sections) | 11.90 / 11.44 | 12.30 / 11.26 |
+| 1 s of an eq of 6 bands | 1.08 / 1.02 | 1.02 / 1.02 |
+| 1 s of an eq of 24 bells, every band retuned each block | 6.03 / 6.00 | 6.07 / 6.06 |
+| 1 s of the large song playing, an eq of 6 bands on each of its 20 tracks | 29.9 / 28.6 | 29.0 / 28.8 |
+| render 10 s of the large song, those eqs, on every core | 34.8 / 33.3 | 34.2 / 33.2 |
+| 1 s of an eq of 6 bands warmed at 40 % | | 2.91 / 2.91 |
+
+- **Off, it costs nothing**: every row of main is within noise (the lowest
+  rounds agree; the medians move with the other build's load). Off, the
+  warmth is one comparison a block.
+- **On, it costs about 1.9 ms per second of stereo frames** (2.91 against
+  1.02 ms for the same 6 bands), the saturation core at 2x with the warm
+  style's emphasis and its dry share mixed at the high rate: a little more
+  than the compressor's tube colour.
+- **Memory.** One more value in the song (8 bytes); in the player, the
+  colour's core made with each equaliser, about 3 KiB at 48 kHz.
+
 ### The saturation
 
 **2026-12-08, the saturation (ADR-0344).** Reference machine, `release`

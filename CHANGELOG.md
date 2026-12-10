@@ -95,7 +95,8 @@ writes songs.
   songs: bells, low and high shelves, low and high cuts of 12 to 48 dB per
   octave and notches, whose curves keep to their analog shapes up to the top
   of the spectrum instead of narrowing there, moved while playing without
-  clicks or zipper noise, with no latency.
+  clicks or zipper noise, with no latency; and a warmth from the saturation,
+  off until asked, a little of it gentle, more of it driving the lows.
 - Every parameter of an effect can change during the song, at once or
   gradually, as a track's volume and pan do: so far from `ghostnote-cli`
   and in saved songs. Playback and exports hear the changes alike, sample

@@ -427,6 +427,13 @@ TEST_CASE("equaliser benchmarks", "[benchmark][audio][player][effects][eq]") {
     BENCHMARK("1 s of an eq of 6 bands over sounding stereo frames") {
         return chainSecond(typicalChain, left, right);
     };
+    // The same warmed by the saturation's core at 2x (ADR-0412).
+    std::vector<ghostnote::core::Effect> warm{typicalEq(0.0)};
+    warm[0].values[ghostnote::core::EqParameter::kWarmth] = 40.0;
+    ghostnote::audio::EffectChain warmChain(warm, 48000.0);
+    BENCHMARK("1 s of an eq of 6 bands warmed at 40 % over sounding stereo frames") {
+        return chainSecond(warmChain, left, right);
+    };
     // Its 24 bands moving every block, as a hand on the curve moves them.
     std::vector<ghostnote::core::Effect> moving{fullEq()};
     ghostnote::audio::EffectChain movingChain(moving, 48000.0);

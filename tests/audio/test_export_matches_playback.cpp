@@ -127,6 +127,11 @@ Song bandWithEffects() {
         }
         return effect;
     };
+    // An equaliser warmed by the saturation's core (ADR-0412).
+    const auto warm = [](Effect effect, double warmth) {
+        effect.values[ghostnote::core::EqParameter::kWarmth] = warmth;
+        return effect;
+    };
     using P = ghostnote::core::UtilityParameter;
     const auto utility = [](double gain, double width, bool phase = false) {
         Effect effect = Effect::of(EffectKind::Utility);
@@ -222,8 +227,9 @@ Song bandWithEffects() {
     s.setEffects(ChainPlace::ofBus(Bus::Delay), {utility(-6.0, 200.0, true), echo, multiband});
     s.setEffects(ChainPlace::ofBus(Bus::Master),
                  {utility(1.5, 120.0),
-                  eq({{.shape = EqShape::Notch, .frequency = 1000.0, .q = 2.0},
-                      {.shape = EqShape::HighCut, .frequency = 12000.0, .q = 1.5}}),
+                  warm(eq({{.shape = EqShape::Notch, .frequency = 1000.0, .q = 2.0},
+                           {.shape = EqShape::HighCut, .frequency = 12000.0, .q = 1.5}}),
+                       15.0),
                   compressor(0.0, 3.0, false)});
     // And they change during the song (ADR-0342): at once and gradually, on
     // a track, a bus and the master, a switch among them.
@@ -246,12 +252,16 @@ Song bandWithEffects() {
              {.measure = 2, .offset = Fraction(1, 2), .parameter = P::kWidth, .value = 40.0}});
     changed(ChainPlace::ofTrack(1), 1,
             {{.measure = 1, .parameter = EqP::of(1, EqP::kGain), .value = -9.0, .gradual = true},
+             // Its warmth turned on, growing, then off (ADR-0412).
+             {.measure = 1, .offset = Fraction(1, 4), .parameter = EqP::kWarmth, .value = 10.0},
+             {.measure = 2, .parameter = EqP::kWarmth, .value = 45.0, .gradual = true},
              {.measure = 2,
               .offset = Fraction(3, 8),
               .parameter = EqP::of(1, EqP::kFrequency),
               .value = 2500.0,
               .gradual = true},
-             {.measure = 3, .parameter = EqP::of(2, EqP::kBypass), .value = 1.0}});
+             {.measure = 3, .parameter = EqP::of(2, EqP::kBypass), .value = 1.0},
+             {.measure = 3, .offset = Fraction(1, 4), .parameter = EqP::kWarmth, .value = 0.0}});
     changed(ChainPlace::ofBus(Bus::Reverb), 0,
             {{.measure = 2, .parameter = P::kGain, .value = 0.0, .gradual = true}});
     // The reverb's decay and space gradually, its pre-delay note and type at
@@ -497,10 +507,11 @@ TEST_CASE("export matches playback: through tracks', buses' and the master's eff
     constexpr double kRate = 48000.0;
     const RenderOptions options{.sampleRate = kRate, .tail = 1.0};
     const std::vector<float> file = exported(s, sequence, options, false, "effects").at(0);
-    // The master's compressor looks 3 ms ahead: the player plays it that
-    // much later, the file where the song has it (ADR-0348).
+    // The master's compressor looks 3 ms ahead and its equaliser's warmth
+    // runs at 2x (ADR-0412): the player plays it that much later, the file
+    // where the song has it (ADR-0348).
     const std::int64_t latency = masterLatency(s, sequence, options);
-    CHECK(latency == 144);
+    CHECK(latency == 144 + 5);
     Player player(kRate);
     player.load(s, sequence);
     player.play();

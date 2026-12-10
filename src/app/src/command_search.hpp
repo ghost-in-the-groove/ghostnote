@@ -177,7 +177,7 @@ public:
 
     /// The commands to search: maps of `id`, `name`, `group`, `words`,
     /// `keys` (as shown), `enabled` (true when left out) and `chosen`. The
-    /// rows empty until the next `find`.
+    /// rows show them at their old places until the next `find`.
     Q_INVOKABLE void setCommands(const QVariantList& commands);
     /// Shows what `text` finds, best first; first `lead` when it is a map of
     /// `name`, `group`, `keys`, `enabled` and `chosen`: a command that what

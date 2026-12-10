@@ -648,10 +648,11 @@ QVariant CommandSearch::data(const QModelIndex& index, int role) const {
 }
 
 QHash<int, QByteArray> CommandSearch::roleNames() const {
-    return {
+    static const QHash<int, QByteArray> names{
         {HeadingRole, "heading"}, {MarkedRole, "marked"}, {GroupRole, "group"},
         {KeysRole, "keys"},       {RunsRole, "runs"},     {ChosenRole, "chosen"},
     };
+    return names;
 }
 
 void CommandSearch::setCommands(const QVariantList& commands) {
@@ -677,6 +678,13 @@ void CommandSearch::setCommands(const QVariantList& commands) {
     shown_ = std::move(shown);
     index_ = CommandIndex(commands_, recent_);
     forgetSteps();
+    // The rows still point at the places of the commands before: what they
+    // show changes until the next find.
+    if (!rows_.empty()) {
+        marked_.assign(rows_.size(), QString());
+        markedMade_.assign(rows_.size(), false);
+        emit dataChanged(index(0), index(count() - 1));
+    }
 }
 
 void CommandSearch::find(const QString& text, const QVariant& lead) {

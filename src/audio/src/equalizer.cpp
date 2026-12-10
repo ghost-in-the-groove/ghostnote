@@ -3,11 +3,11 @@
 // to four state-variable sections each, retuned without zipper noise, then a
 // warmth from the saturation's core (ADR-0412), the output with its auto gain
 // and a band heard alone while its node is held (ADR-0424).
-#include "colour.hpp"
-#include "effect_processor.hpp"
-
 #include <ghostnote/core/eq_design.hpp>
 #include <ghostnote/core/eq_response.hpp>
+
+#include "colour.hpp"
+#include "effect_processor.hpp"
 
 #include <algorithm>
 #include <array>
@@ -501,8 +501,8 @@ private:
         const double k = 1.0 / q;
         soloSection_.retune({.g = g, .k = k, .m0 = 0.0, .m1 = k, .m2 = 0.0}, kGlideFrames, snap);
         // It rings for 2 q / w0 seconds a neper.
-        soloSection_.tail = std::ceil(kSoloTailDepth * 2.0 * q * rate_ /
-                                      (2.0 * std::numbers::pi * frequency));
+        soloSection_.tail =
+            std::ceil(kSoloTailDepth * 2.0 * q * rate_ / (2.0 * std::numbers::pi * frequency));
     }
 
     // Runs each live section, in order, over `count` frames from `from`.

@@ -130,10 +130,11 @@ std::expected<MeterPoint, Failure> pointOf(std::string_view text, const core::So
         for (const core::Effect& e : effects) {
             ids.push_back(std::to_string(e.id));
         }
-        return std::unexpected(Failure{
-            .message = std::format("--at: the chain of {} has no effect {}", text.substr(0, colon), id),
-            .hint = "the identifiers are those effects lists",
-            .valid = std::move(ids)});
+        return std::unexpected(
+            Failure{.message = std::format("--at: the chain of {} has no effect {}",
+                                           text.substr(0, colon), id),
+                    .hint = "the identifiers are those effects lists",
+                    .valid = std::move(ids)});
     }
     return side == "before" ? MeterPoint::before(place, id) : MeterPoint::after(place, id);
 }

@@ -108,7 +108,8 @@ std::size_t appendEqCurve(std::vector<ArcVertex>& out, std::span<const float> de
         const double dx = after.x - before.x;
         const double dy = after.y - before.y;
         const double length = std::hypot(dx, dy);
-        return length > 0.0 ? Point{.x = -dy / length, .y = dx / length} : Point{.x = 0.0, .y = 1.0};
+        return length > 0.0 ? Point{.x = -dy / length, .y = dx / length}
+                            : Point{.x = 0.0, .y = 1.0};
     };
     // Three strips: the upper feather, the core, the lower feather, each
     // pair of vertices a point; the next strip joined by repeating the last

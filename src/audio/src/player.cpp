@@ -1140,8 +1140,8 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
         if (named == nullptr || named->chain == nullptr) {
             return detail::MeterTaps::ChainFound{};
         }
-        return detail::MeterTaps::ChainFound{
-            .chain = named->chain, .ids = std::span(named->ids).first(named->count)};
+        return detail::MeterTaps::ChainFound{.chain = named->chain,
+                                             .ids = std::span(named->ids).first(named->count)};
     });
     const Piece whole{.at = 0, .count = n, .frame = frame_, .held = true};
     const std::span<const Piece> songPieces = pieced

@@ -581,9 +581,9 @@ TEST_CASE("Meters: points inside a chain, before and after an effect, follow it"
     player.load(song, sequence);
     std::vector<Meter> meters;
     for (const MeterPoint point :
-         {MeterPoint::before(guitar, 3), MeterPoint::after(guitar, 3), MeterPoint::before(guitar, 8),
-          MeterPoint::after(guitar, 8), MeterPoint::ofTrack(1), MeterPoint::before(guitar, 5),
-          MeterPoint::before(ChainPlace::ofTrack(0), 3)}) {
+         {MeterPoint::before(guitar, 3), MeterPoint::after(guitar, 3),
+          MeterPoint::before(guitar, 8), MeterPoint::after(guitar, 8), MeterPoint::ofTrack(1),
+          MeterPoint::before(guitar, 5), MeterPoint::before(ChainPlace::ofTrack(0), 3)}) {
         std::optional<Meter> meter = player.meter(point);
         REQUIRE(meter.has_value());
         CHECK(meter->point() == point);
@@ -716,10 +716,9 @@ TEST_CASE("Meters: read on another thread while the audio thread plays",
     std::uint64_t counted = 0;
     std::size_t meters = 0;
     while (!done.load(std::memory_order_acquire)) {
-        const std::array<MeterPoint, 4> points{
-            MeterPoint::master(), MeterPoint::ofTrack(1),
-            MeterPoint::before(ChainPlace::ofTrack(1), id),
-            MeterPoint::after(ChainPlace::ofTrack(1), id)};
+        const std::array<MeterPoint, 4> points{MeterPoint::master(), MeterPoint::ofTrack(1),
+                                               MeterPoint::before(ChainPlace::ofTrack(1), id),
+                                               MeterPoint::after(ChainPlace::ofTrack(1), id)};
         std::optional<Meter> meter = player.meter(points[meters % points.size()]);
         REQUIRE(meter.has_value());
         std::array<float, kSpectrumBands> bands{};

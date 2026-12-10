@@ -225,8 +225,8 @@ public:
     [[nodiscard]] const core::Effect* openEffectNow() const { return openEffect(); }
     /// A core edit of the open effect: given the song, its chain's place and
     /// the effect's index there, the command.
-    using OpenEdit = std::function<std::unique_ptr<core::Command>(
-        const core::Song&, core::ChainPlace, std::size_t)>;
+    using OpenEdit = std::function<std::unique_ptr<core::Command>(const core::Song&,
+                                                                  core::ChainPlace, std::size_t)>;
     /// Runs `make` on the open effect as one undo step; an edit the song
     /// refuses is told through the document. Returns whether the song
     /// changed.

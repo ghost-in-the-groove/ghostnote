@@ -626,11 +626,11 @@ int runEqCurve(bool json, const EqCurveOptions& options) {
     const core::Song& song = *opened;
     const std::optional<core::ChainPlace> place = placeOf(options.at, song);
     if (!place) {
-        return usageError(Failure{
-            .message = std::format("eq-curve: not a chain: {}", options.at),
-            .hint = std::format("master, reverb, delay or a track from 0 to {}",
-                                song.trackCount() == 0 ? 0 : song.trackCount() - 1),
-            .valid = {"master", "reverb", "delay"}});
+        return usageError(
+            Failure{.message = std::format("eq-curve: not a chain: {}", options.at),
+                    .hint = std::format("master, reverb, delay or a track from 0 to {}",
+                                        song.trackCount() == 0 ? 0 : song.trackCount() - 1),
+                    .valid = {"master", "reverb", "delay"}});
     }
     const std::vector<Effect>& chain = song.effects(*place);
     const auto found =
@@ -642,10 +642,10 @@ int runEqCurve(bool json, const EqCurveOptions& options) {
                 ids.push_back(std::to_string(e.id));
             }
         }
-        return fail(Failure{.message = std::format("the chain of {} has no equaliser {}",
-                                                   options.at, options.id),
-                            .hint = "the identifiers are those effects lists",
-                            .valid = std::move(ids)});
+        return fail(Failure{
+            .message = std::format("the chain of {} has no equaliser {}", options.at, options.id),
+            .hint = "the identifiers are those effects lists",
+            .valid = std::move(ids)});
     }
     constexpr double kRate = 48000.0;
     using EqP = core::EqParameter;
@@ -715,16 +715,14 @@ void addEffectCommands(CLI::App& app, Context& context) {
     rigs->callback([&context, rigsFile] { context.exitCode = runRigs(context.json, *rigsFile); });
 
     auto curve = std::make_shared<EqCurveOptions>();
-    auto* eqCurve = app.add_subcommand(
-        "eq-curve", "An equaliser's response, as its view draws it");
+    auto* eqCurve = app.add_subcommand("eq-curve", "An equaliser's response, as its view draws it");
     addSongFile(*eqCurve, curve->file);
     eqCurve->add_option("at", curve->at, "Its chain: master, reverb, delay or a track's number")
         ->required();
     eqCurve->add_option("effect", curve->id, "Its identifier, as effects lists it")->required();
     eqCurve->add_option("--points", curve->points, "Frequencies from 20 Hz to 20 kHz (31)")
         ->check(CLI::Range(2, 2000));
-    eqCurve->callback(
-        [&context, curve] { context.exitCode = runEqCurve(context.json, *curve); });
+    eqCurve->callback([&context, curve] { context.exitCode = runEqCurve(context.json, *curve); });
 }
 
 } // namespace ghostnote::cli

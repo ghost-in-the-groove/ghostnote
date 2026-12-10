@@ -189,14 +189,15 @@ TEST_CASE("utility lows benchmarks", "[benchmark][audio][effects][meters]") {
 // curve worked out again when a band moves.
 TEST_CASE("eq view benchmarks", "[benchmark][audio][player][meters][eq]") {
     ghostnote::core::Song song = sentSong();
-    ghostnote::core::Effect eq = ghostnote::core::Effect::of(ghostnote::core::EffectKind::Equalizer);
+    ghostnote::core::Effect eq =
+        ghostnote::core::Effect::of(ghostnote::core::EffectKind::Equalizer);
     eq.id = 1;
-    ghostnote::core::setEqBand(eq.values, 4,
-                               {.shape = ghostnote::core::EqShape::Bell, .frequency = 800.0,
-                                .gain = -6.0, .q = 2.0});
-    ghostnote::core::setEqBand(eq.values, 5,
-                               {.shape = ghostnote::core::EqShape::HighShelf,
-                                .frequency = 6000.0, .gain = 3.0});
+    ghostnote::core::setEqBand(
+        eq.values, 4,
+        {.shape = ghostnote::core::EqShape::Bell, .frequency = 800.0, .gain = -6.0, .q = 2.0});
+    ghostnote::core::setEqBand(
+        eq.values, 5,
+        {.shape = ghostnote::core::EqShape::HighShelf, .frequency = 6000.0, .gain = 3.0});
     const auto place = ghostnote::core::ChainPlace::ofTrack(0);
     song.setEffects(place, {eq});
     const ghostnote::audio::Sequence sequence(song);
@@ -222,9 +223,8 @@ TEST_CASE("eq view benchmarks", "[benchmark][audio][player][meters][eq]") {
 
     const auto inside = playing(song, sequence);
     std::vector<ghostnote::audio::Meter> insideMeters;
-    for (const MeterPoint point :
-         {MeterPoint::ofTrack(0), MeterPoint::master(), MeterPoint::before(place, 1),
-          MeterPoint::after(place, 1)}) {
+    for (const MeterPoint point : {MeterPoint::ofTrack(0), MeterPoint::master(),
+                                   MeterPoint::before(place, 1), MeterPoint::after(place, 1)}) {
         insideMeters.push_back(*inside->meter(point));
     }
     BENCHMARK("1 s of the same, and before and after the eq metered (four points), read every "
@@ -256,8 +256,9 @@ TEST_CASE("eq view benchmarks", "[benchmark][audio][player][meters][eq]") {
     double gain = -6.0;
     BENCHMARK("the eq's curve worked out again for one band moved (481 points)") {
         gain = gain < 0.0 ? 5.0 : -6.0;
-        return curve.takeBand(4, {.shape = ghostnote::core::EqShape::Bell, .frequency = 800.0,
-                                  .gain = gain, .q = 2.0});
+        return curve.takeBand(
+            4,
+            {.shape = ghostnote::core::EqShape::Bell, .frequency = 800.0, .gain = gain, .q = 2.0});
     };
     BENCHMARK("the auto gain's estimate (61 points, two bands)") {
         return ghostnote::core::eqAutoGain(eq.values, 48000.0);

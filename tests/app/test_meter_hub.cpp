@@ -442,9 +442,8 @@ TEST_CASE("Meter hub: a spectrum is worked out only while a spectrum display sho
     bool heard = false;
     for (int i = 0; i < 30 && !heard; ++i) {
         rig.tick();
-        heard = std::ranges::any_of(spectrum.shown(), [](float db) {
-            return db > ghostnote::app::EqSpectrumItem::kFloor;
-        });
+        heard = std::ranges::any_of(
+            spectrum.shown(), [](float db) { return db > ghostnote::app::EqSpectrumItem::kFloor; });
     }
     CHECK(heard);
     const auto* inside = rig.hub.levels(before);

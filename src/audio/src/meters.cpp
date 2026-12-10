@@ -345,8 +345,9 @@ void MeterAnalysis::spectrum(std::span<float, kSpectrumBands> bands) {
 namespace detail {
 
 MeterTaps::MeterTaps(double sampleRate, std::size_t maxBlockFrames)
-    : rate_(sampleRate), capacity_(std::bit_ceil(std::max(
-                             static_cast<std::size_t>(sampleRate * 0.15), 2 * maxBlockFrames))),
+    : rate_(sampleRate),
+      capacity_(
+          std::bit_ceil(std::max(static_cast<std::size_t>(sampleRate * 0.15), 2 * maxBlockFrames))),
       blockFrames_(maxBlockFrames) {}
 
 namespace {

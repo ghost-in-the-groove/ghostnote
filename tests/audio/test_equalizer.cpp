@@ -888,8 +888,7 @@ TEST_CASE("Equalizer: auto gain keeps the level a boost raises", "[audio][effect
     // A wide boost of 9 dB, its output brought back by the estimate (ADR-0424):
     // pink-ish noise through it comes out near its level going in.
     const double rate = 48000.0;
-    Effect effect =
-        equalizer(EqBand{.shape = EqShape::LowShelf, .frequency = 2000.0, .gain = 9.0});
+    Effect effect = equalizer(EqBand{.shape = EqShape::LowShelf, .frequency = 2000.0, .gain = 9.0});
     effect.values[EqP::kAutoGain] = 1.0;
     const double estimate = ghostnote::core::eqAutoGain(effect.values, rate);
     CHECK(estimate < -2.0);
@@ -913,8 +912,8 @@ TEST_CASE("Equalizer: auto gain keeps the level a boost raises", "[audio][effect
     const std::array<double, 1> at{100.0};
     std::array<float, 1> boost{};
     ghostnote::core::eqBandResponse(ghostnote::core::eqBand(effect.values, 0), rate, at, boost);
-    CHECK(std::abs((20.0 * std::log10(peak / 0.1)) -
-                   (static_cast<double>(boost[0]) + estimate)) < 0.05);
+    CHECK(std::abs((20.0 * std::log10(peak / 0.1)) - (static_cast<double>(boost[0]) + estimate)) <
+          0.05);
     // Turned off, the output is the bands' alone.
     effects[0].values[EqP::kAutoGain] = 0.0;
     REQUIRE(chain.update(effects));

@@ -37,8 +37,8 @@ QtObject {
     readonly property string zoomOut: "M15.5 10 A5.5 5.5 0 1 1 4.5 10 A5.5 5.5 0 1 1 15.5 10 M14 14 L20 20 M7.5 10 L12.5 10"
     readonly property string zoomIn: "M15.5 10 A5.5 5.5 0 1 1 4.5 10 A5.5 5.5 0 1 1 15.5 10 M14 14 L20 20 M7.5 10 L12.5 10 M10 7.5 L10 12.5"
     readonly property string allTracks: "M4.5 5.5 L4.5 18.5 M7.5 6.5 L19.5 6.5 M7.5 12 L19.5 12 M7.5 17.5 L19.5 17.5"
-    readonly property string eye: "M2.5 12 Q12 4.5 21.5 12 Q12 19.5 2.5 12 Z M9.5 12 A2.5 2.5 0 1 0 14.5 12 A2.5 2.5 0 1 0 9.5 12"
-    readonly property string eyeOff: "M17.5 16.2 Q14.8 18 12 18 Q6.2 18 2.5 12 Q5 8 8.8 6.5 M11.5 6 Q17 6 21.5 12 Q20.1 14.2 18.8 15.2 M9.8 14.2 A2.5 2.5 0 0 1 14.2 9.8 M4 20 L20 4"
+    readonly property string eye: "M3.5 12 C6 7.8 9 6.2 12 6.2 C15 6.2 18 7.8 20.5 12 C18 16.2 15 17.8 12 17.8 C9 17.8 6 16.2 3.5 12 Z M9.3 12 A2.7 2.7 0 1 0 14.7 12 A2.7 2.7 0 1 0 9.3 12"
+    readonly property string eyeOff: "M3.5 12 C6 7.8 9 6.2 12 6.2 C15 6.2 18 7.8 20.5 12 C18 16.2 15 17.8 12 17.8 C9 17.8 6 16.2 3.5 12 Z M9.3 12 A2.7 2.7 0 1 0 14.7 12 A2.7 2.7 0 1 0 9.3 12 M5 19 L19 5"
 
     // Entry.
     readonly property string trash: "M5 7 L19 7 M10 7 L10 4.5 L14 4.5 L14 7 M7 7 L8 19.5 L16 19.5 L17 7 M10.5 10.5 L10.5 16 M13.5 10.5 L13.5 16"

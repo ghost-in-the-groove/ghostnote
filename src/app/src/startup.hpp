@@ -76,6 +76,7 @@ private:
     void typeText(const QString& text);
     void queueLayoutIssues();
     void queueLayoutSettings();
+    void queueDialogMargins();
     void queueLayoutMenu();
     void queueChosenKeys();
     void queueTabOrder();

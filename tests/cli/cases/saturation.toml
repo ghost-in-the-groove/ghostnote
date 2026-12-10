@@ -6,7 +6,7 @@
 [[case]]
 name = 'saturation_kinds'
 run = 'effects'
-stdout = ['\nsaturation\n  drive        0 to 48 dB, 12\n  style        tube, tape, warm, clip; tube\n',
+stdout = ['\nsaturation\n  drive        0 to 48 dB, 12\n  style        tube, tape, warm, clip, fuzz, fold, crush; tube\n',
           '\n  clean        none, lows, highs; none\n',
           '\n  match        on or off, on\n  oversampling 2x, 4x; 2x\n']
 
@@ -15,7 +15,7 @@ name = 'saturation_kinds_json'
 run = '--json effects'
 json_has = [
   '{"name":"drive","unit":"dB","min":0,"max":48,"default":12}',
-  '{"name":"style","unit":"choice","default":"tube","choices":["tube","tape","warm","clip"]}',
+  '{"name":"style","unit":"choice","default":"tube","choices":["tube","tape","warm","clip","fuzz","fold","crush"]}',
   '{"name":"oversampling","unit":"choice","default":"2x","choices":["2x","4x"]}',
 ]
 
@@ -48,9 +48,9 @@ json_has = '{"undo":{"count":0,"next":null},"redo":{"count":1,"next":"Change eff
 
 [[case]]
 name = 'saturation_step_bad_style'
-run = 'edit --in {out}/cli-saturation.ghost "effect-set 0 0 style fuzz"'
+run = 'edit --in {out}/cli-saturation.ghost "effect-set 0 0 style fuzzy"'
 exit = 2
-stderr = ['effect-set: not a style: fuzz', 'valid: tube, tape, warm, clip']
+stderr = ['effect-set: not a style: fuzzy', 'valid: tube, tape, warm, clip, fuzz, fold, crush']
 
 [[case]]
 name = 'saturation_step_bad_oversampling'

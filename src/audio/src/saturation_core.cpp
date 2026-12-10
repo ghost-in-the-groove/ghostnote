@@ -75,7 +75,17 @@ double softAt(double x) noexcept {
 }
 
 double curveOf(Curve curve, double x) noexcept {
-    return curve == Curve::Soft ? softAt(x) : std::clamp(x, -1.0, 1.0);
+    switch (curve) {
+    case Curve::Soft:
+        return softAt(x);
+    case Curve::Hard:
+        return std::clamp(x, -1.0, 1.0);
+    case Curve::Fold:
+        return std::sin(x);
+    case Curve::Steps:
+        return roundedStep(x);
+    }
+    return x;
 }
 
 template <class T>

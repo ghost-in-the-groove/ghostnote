@@ -359,6 +359,13 @@ constexpr std::array kChoiceNames = {
     Translation{"glue", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Glue")},
     Translation{"punch", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Punch")},
     Translation{"opto", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Opto")},
+    Translation{"tube", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Tube")},
+    Translation{"tape", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Tape")},
+    Translation{"warm", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Warm")},
+    Translation{"clip", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Clip")},
+    Translation{"fuzz", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Fuzz")},
+    Translation{"fold", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Fold")},
+    Translation{"crush", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Crush")},
 };
 
 QString translateChoice(std::string_view key) {

@@ -5894,6 +5894,30 @@
         <translation>Óptico</translation>
     </message>
     <message>
+        <source>Tube</source>
+        <translation>Válvula</translation>
+    </message>
+    <message>
+        <source>Tape</source>
+        <translation>Cinta</translation>
+    </message>
+    <message>
+        <source>Warm</source>
+        <translation>Cálido</translation>
+    </message>
+    <message>
+        <source>Clip</source>
+        <translation>Recorte</translation>
+    </message>
+    <message>
+        <source>Fold</source>
+        <translation>Plegado</translation>
+    </message>
+    <message>
+        <source>Crush</source>
+        <translation>Reducir bits</translation>
+    </message>
+    <message>
         <source>On</source>
         <translation>Activado</translation>
     </message>

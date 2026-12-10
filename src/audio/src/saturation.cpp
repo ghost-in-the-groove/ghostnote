@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <numbers>
 #include <span>
 
 namespace ghostnote::audio::detail {
@@ -44,7 +45,7 @@ struct Voicing {
     double bumpGain = 1.0;
 };
 
-constexpr std::array<Voicing, 4> kVoicings{{
+constexpr std::array<Voicing, 7> kVoicings{{
     // Tube: soft and biased, so that the second harmonic comes first.
     {.curve = Curve::Soft, .bias = 0.6},
     // Tape: gentler, the highs emphasised into the curve, then a tape's high
@@ -54,20 +55,71 @@ constexpr std::array<Voicing, 4> kVoicings{{
     {.curve = Curve::Soft, .bias = 0.2, .lowShelf = 2.0, .highLoss = 12000.0},
     // Clip: hard and symmetric, odd harmonics.
     {.curve = Curve::Hard},
+    // Fuzz: the fuzz pedal's own settings (ADR-0411), taken from it.
+    {.curve = Curve::Hard},
+    // Fold: a sine, so that full scale at 0 dB reaches its top and anything
+    // driven past it folds back; symmetric, odd harmonics reaching far up.
+    {.curve = Curve::Fold, .drive = std::numbers::pi / 2.0},
+    // Crush: a staircase whose steps the drive sets (crushBits()).
+    {.curve = Curve::Steps},
 }};
+static_assert(kVoicings.size() == core::kEnumCount<core::SaturationStyle>);
 
 constexpr double kCleanShelf = 0.25; // -12 dB into the curve, for the band kept clean
 constexpr double kBumpFrequency = 70.0;
+
+// The crush's bits for a drive of `driveDb`: 16 at 0 dB down to 2 at 48 dB,
+// a bit fewer every 3.4 dB.
+constexpr double kMostBits = 16.0;
+constexpr double kFewestBits = 2.0;
+constexpr double kMostDriveDb = 48.0;
+double crushBits(double driveDb) noexcept {
+    const double share = std::clamp(driveDb / kMostDriveDb, 0.0, 1.0);
+    return kMostBits - ((kMostBits - kFewestBits) * share);
+}
+
+// The most a crush's level match raises it above what its steps alone give:
+// with few bits a quiet sound rounds to almost nothing, and matching that
+// would shout.
+constexpr double kMostCrushLift = 4.0;
 
 } // namespace
 
 SaturationSettings saturationSettings(std::span<const double> values, bool exporting) noexcept {
     const auto style = static_cast<std::size_t>(values[P::kStyle]);
-    const Voicing& voicing = kVoicings[std::min(style, kVoicings.size() - 1)];
+    const auto named = static_cast<core::SaturationStyle>(std::min(style, kVoicings.size() - 1));
+    const Voicing& voicing = kVoicings[static_cast<std::size_t>(named)];
+    const bool match = values[P::kMatch] != 0.0;
     SaturationSettings settings;
-    settings.curve = voicing.curve;
-    settings.drive = gainOf(values[P::kDrive]) * voicing.drive;
-    settings.bias = voicing.bias;
+    if (named == core::SaturationStyle::Fuzz) {
+        // The pedal's voicing: its curve, push, starved bias, cut and roll-off
+        // (ADR-0411), at its default starve and tone, its level matched as
+        // the pedal matches it.
+        std::array<double, core::DrivePedalParameter::kStarve + 1> pedal{};
+        pedal[core::DrivePedalParameter::kDrive] = values[P::kDrive];
+        settings = drivePedalSettings(core::EffectKind::Fuzz, pedal, exporting);
+    } else {
+        settings.curve = voicing.curve;
+        settings.drive = gainOf(values[P::kDrive]) * voicing.drive;
+        settings.bias = voicing.bias;
+        settings.highLoss = voicing.highLoss;
+        settings.bumpGain = voicing.bumpGain;
+        settings.bumpFrequency = kBumpFrequency;
+        settings.makeup =
+            match ? matchedMakeup(settings.curve, settings.drive, settings.bias) : 1.0;
+    }
+    if (named == core::SaturationStyle::Crush) {
+        // The drive sets how many steps full scale holds, 2^(bits - 1) each
+        // way; the makeup brings a step back to its size, then matches.
+        settings.drive = std::exp2(crushBits(values[P::kDrive]) - 1.0);
+        const double plain = 1.0 / settings.drive;
+        settings.makeup =
+            match ? std::min(matchedMakeup(settings.curve, settings.drive, settings.bias),
+                             kMostCrushLift * plain)
+                  : plain;
+    } else if (!match) {
+        settings.makeup = 1.0;
+    }
     settings.lowShelf = voicing.lowShelf;
     settings.highShelf = voicing.highShelf;
     const auto clean = static_cast<core::SaturationClean>(static_cast<int>(values[P::kClean]));
@@ -76,15 +128,9 @@ SaturationSettings saturationSettings(std::span<const double> values, bool expor
     } else if (clean == core::SaturationClean::Highs) {
         settings.highShelf *= kCleanShelf;
     }
-    settings.highLoss = voicing.highLoss;
-    settings.bumpGain = voicing.bumpGain;
-    settings.bumpFrequency = kBumpFrequency;
     settings.tone = values[P::kTone] / 100.0;
     settings.mix = values[P::kMix] / 100.0;
     settings.output = gainOf(values[P::kOutput]);
-    settings.makeup = values[P::kMatch] != 0.0
-                          ? matchedMakeup(settings.curve, settings.drive, settings.bias)
-                          : 1.0;
     const bool four = static_cast<core::Oversampling>(static_cast<int>(values[P::kOversampling])) ==
                       core::Oversampling::FourTimes;
     // An export takes the time to raise the rate four times.

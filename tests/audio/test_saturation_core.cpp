@@ -149,8 +149,8 @@ TEST_CASE("saturation core: what the fold and the steps fold back at 2x and 4x",
         const double fold4 = aliasing(driven(Curve::Fold, 24.0, 4, true), bin, 0.5);
         const double steps2 = aliasing(driven(Curve::Steps, 24.0, 2, true), bin, 0.5);
         const double steps4 = aliasing(driven(Curve::Steps, 24.0, 4, true), bin, 0.5);
-        INFO(std::format("at {:.0f} Hz: fold 2x {:.1f}, 4x {:.1f}; steps 2x {:.1f}, 4x {:.1f} dB", f,
-                         fold2, fold4, steps2, steps4));
+        INFO(std::format("at {:.0f} Hz: fold 2x {:.1f}, 4x {:.1f}; steps 2x {:.1f}, 4x {:.1f} dB",
+                         f, fold2, fold4, steps2, steps4));
         if (f < 7000.0) {
             CHECK(fold2 < -60.0);
         }
@@ -336,8 +336,8 @@ TEST_CASE("saturation core: the fold and the steps antialiased are their curves'
     double worst = 0.0;
     for (int i = -20000; i <= 20000; ++i) {
         const float x = static_cast<float>(i) * 0.0123f;
-        worst = std::max(worst, std::abs(static_cast<double>(fastSin(x)) -
-                                         std::sin(static_cast<double>(x))));
+        worst = std::max(
+            worst, std::abs(static_cast<double>(fastSin(x)) - std::sin(static_cast<double>(x))));
     }
     CHECK(worst < 1e-6);
     // The mean of each curve between two inputs, (F(b) - F(a)) / (b - a),

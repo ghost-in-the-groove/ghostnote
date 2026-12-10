@@ -218,7 +218,9 @@ private:
             const double edge = 0.5 * (k1 + k0);
             return static_cast<float>(k0 + ((k1 - k0) * (a - edge) / (a - b)));
         }
-        const auto big = [](double x, double k) { return (k * x) - (0.5 * k * k); };
+        const auto big = [](double x, double k) {
+            return (k * x) - (0.5 * k * k);
+        };
         return static_cast<float>((big(a, k1) - big(b, k0)) / (a - b));
     }
 

@@ -4,6 +4,9 @@
 // types a value as the units are written ("-6 dB", "2k", "A4", "1/8.").
 // Turning it is heard at once without an undo step (the editor's preview);
 // letting go, or a pause in the wheel or the keys, is one "Change effect".
+// It also turns a macro of an effect's card (ADR-0417), whose parameter is the
+// macro's own map: it moves several parameters from 0 to 1 at once, and a
+// compact one fits four on a card.
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
@@ -19,6 +22,14 @@ FocusScope {
     required property real value
     /// What the arc is drawn in: the track's hue, or the accent on a bus.
     property color tint: Theme.accent
+    /// A macro's knob: its parameter's `macroPlace` and `effectId` say which.
+    readonly property bool isMacro: parameter.macroPlace !== undefined && parameter.macroPlace >= 0
+    /// Smaller, with its name (and its value while turned) under the dial.
+    property bool compact: false
+    /// A macro under the pointer moves this parameter: it is lit.
+    property bool lit: false
+    /// The pointer is over the dial.
+    readonly property bool hovered: hover.hovered
 
     readonly property int place: parameter.place
     /// A choice: whole values, a step a notch.
@@ -30,15 +41,25 @@ FocusScope {
     /// Where along its travel the drag is, from 0 to 1, unrounded.
     property real reach: 0
     property real lastY: 0
-    readonly property string valueText: editor.formatValue(place, shown)
+    readonly property string valueText: isMacro ? editor.macroText(parameter.effectId,
+                                                                   parameter.macroPlace, shown)
+                                                : editor.formatValue(place, shown)
     /// The pixels of a drag that turn it from end to end; Shift ten times as
     /// many.
     readonly property real travel: 200
     readonly property real fine: 10
 
+    /// Where `v` stands along its travel, from 0 to 1: a macro's is its own
+    /// position.
+    function shareOf(v: real): real {
+        return isMacro ? v : editor.share(place, v);
+    }
     /// The value at `share` of its travel, whole for a choice.
     function valueAtShare(share: real): real {
-        const v = editor.valueAt(place, Math.max(0, Math.min(1, share)));
+        const held = Math.max(0, Math.min(1, share));
+        if (isMacro)
+            return held;
+        const v = editor.valueAt(place, held);
         return stepped ? Math.round(v) : v;
     }
     /// Heard at once, kept in the song only once the gesture ends.
@@ -46,7 +67,10 @@ FocusScope {
         if (v === shown)
             return;
         shown = v;
-        editor.preview(place, v);
+        if (isMacro)
+            editor.previewMacro(parameter.effectId, parameter.macroPlace, v);
+        else
+            editor.preview(place, v);
     }
     /// Turns it by `notches` steps: a hundredth of its travel each (a
     /// thousandth with Shift), or one choice. Kept after a pause.
@@ -56,7 +80,7 @@ FocusScope {
             hear(Math.max(parameter.min, Math.min(parameter.max, Math.round(shown + notches))));
         } else {
             const step = fineStep ? 0.001 : 0.01;
-            hear(valueAtShare(editor.share(place, shown) + notches * step));
+            hear(valueAtShare(shareOf(shown) + notches * step));
         }
         settle.restart();
     }
@@ -73,17 +97,24 @@ FocusScope {
         if (!held)
             return;
         held = false;
-        editor.commit(place, shown);
+        if (isMacro)
+            editor.commitMacro(parameter.effectId, parameter.macroPlace, shown);
+        else
+            editor.commit(place, shown);
         shown = value;
     }
     function openTyping() {
+        // A macro has no unit to type in.
+        if (isMacro)
+            return;
         typing.active = true;
         typing.item.forceActiveFocus();
         typing.item.selectAll();
     }
 
-    implicitWidth: 76
-    implicitHeight: label.height + dial.height + readout.height + 4
+    implicitWidth: compact ? 52 : 76
+    implicitHeight: compact ? dial.height + label.height + 2
+                            : label.height + dial.height + readout.height + 4
     activeFocusOnTab: true
     onValueChanged: {
         if (!held)
@@ -91,8 +122,12 @@ FocusScope {
     }
     // Taken out mid-gesture (its view closed): playback hears the song again.
     Component.onDestruction: {
-        if (held)
-            editor.endPreview(place);
+        if (held) {
+            if (isMacro)
+                editor.endMacroPreview(parameter.effectId, parameter.macroPlace);
+            else
+                editor.endPreview(place);
+        }
     }
 
     Keys.onPressed: event => {
@@ -151,12 +186,19 @@ FocusScope {
     PlainLabel {
         id: label
 
+        y: root.compact ? dial.height + 2 : 0
         width: root.width
         horizontalAlignment: Text.AlignHCenter
-        text: root.parameter.name
+        // A compact knob has no line for its value: it takes the name's
+        // while it is turned, pointed at or focused.
+        text: root.compact && (root.held || root.hovered || root.activeFocus) ? root.valueText
+                                                                              : root.parameter.name
         elide: Text.ElideRight
         font.pixelSize: Theme.fontCaption
-        color: Theme.inkSoft
+        font.features: {
+            "tnum": 1
+        }
+        color: root.compact && root.held ? Theme.accentInk : Theme.inkSoft
     }
 
     Item {
@@ -166,37 +208,37 @@ FocusScope {
         // The knob itself is the control the keyboard and screen readers
         // reach: its name, its role and the Tab key.
         Accessible.ignored: true
-        y: label.height + 2
+        y: root.compact ? 0 : label.height + 2
         anchors.horizontalCenter: parent.horizontalCenter
-        width: 44
-        height: 44
+        width: root.compact ? 32 : 44
+        height: width
 
         Rectangle {
             anchors.fill: parent
             anchors.margins: -3
             radius: width / 2
-            color: drag.active || hover.hovered ? Theme.hover : "transparent"
-            border.width: root.activeFocus ? 2 : 0
-            border.color: Theme.accentInk
+            color: drag.active || hover.hovered || root.lit ? Theme.hover : "transparent"
+            border.width: root.activeFocus ? 2 : root.lit ? 1.5 : 0
+            border.color: root.activeFocus ? Theme.accentInk : root.tint
         }
         KnobArc {
             anchors.fill: parent
-            thickness: 3.5
+            thickness: root.compact ? 3 : 3.5
             track: Theme.faint
             colour: root.tint
-            // From the middle for a value that goes both ways, from its
-            // least for the others.
-            from: root.parameter.min < 0 && root.parameter.max > 0
-                  ? root.editor.share(root.place, 0) : 0
-            to: root.editor.share(root.place, root.shown)
+            // From the middle for a value that goes both ways (a macro's
+            // own middle), from its least for the others.
+            from: root.isMacro ? root.parameter.origin
+                               : root.parameter.min < 0 && root.parameter.max > 0
+                                 ? root.editor.share(root.place, 0) : 0
+            to: root.shareOf(root.shown)
         }
         // The pointer, at the value.
         Rectangle {
-            readonly property real angle: (135 + 270 * root.editor.share(root.place, root.shown))
-                                          * Math.PI / 180
+            readonly property real angle: (135 + 270 * root.shareOf(root.shown)) * Math.PI / 180
 
-            x: dial.width / 2 + Math.cos(angle) * 11 - width / 2
-            y: dial.height / 2 + Math.sin(angle) * 11 - height / 2
+            x: dial.width / 2 + Math.cos(angle) * dial.width / 4 - width / 2
+            y: dial.height / 2 + Math.sin(angle) * dial.width / 4 - height / 2
             width: 5
             height: 5
             radius: 2.5
@@ -217,7 +259,7 @@ FocusScope {
                 if (active) {
                     settle.stop();
                     root.held = true;
-                    root.reach = root.editor.share(root.place, root.shown);
+                    root.reach = root.shareOf(root.shown);
                     root.lastY = centroid.position.y;
                 } else {
                     root.keep();
@@ -253,7 +295,7 @@ FocusScope {
         y: dial.y + dial.height + 2
         width: root.width
         horizontalAlignment: Text.AlignHCenter
-        visible: !typing.active
+        visible: !root.compact && !typing.active
         text: root.valueText
         elide: Text.ElideRight
         font.pixelSize: Theme.fontSmall

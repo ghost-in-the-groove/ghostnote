@@ -141,6 +141,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/EffectChain.qml
     qml/EffectHeader.qml
     qml/EffectView.qml
+    qml/MacroKnobs.qml
     qml/Knob.qml
     qml/AddTrackMenu.qml
     qml/KeysDialog.qml

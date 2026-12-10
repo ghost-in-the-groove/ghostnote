@@ -53,6 +53,31 @@ Item {
             width: body.width - 20
             spacing: 10
 
+            // The macros of the card, here too: pointing at one lights the
+            // knobs it moves (ADR-0417).
+            Rectangle {
+                objectName: "effectViewMacros"
+                visible: root.editor.openMacros.length > 0
+                width: macroRow.width + 16
+                height: macroRow.height + 16
+                radius: Theme.radiusCard
+                color: "transparent"
+                border.width: 1
+                border.color: Theme.line
+                Accessible.role: Accessible.Grouping
+                Accessible.name: qsTr("Macros")
+
+                MacroKnobs {
+                    id: macroRow
+
+                    x: 8
+                    y: 8
+                    editor: root.editor
+                    macros: root.editor.openMacros
+                    tint: root.ink
+                }
+            }
+
             Repeater {
                 model: root.editor.openSections
 
@@ -163,6 +188,9 @@ Item {
                                             parameter: control.modelData
                                             value: root.editor.openValues[control.modelData.place] ?? 0
                                             tint: root.ink
+                                            // What the macro under the pointer on
+                                            // the card moves (ADR-0417).
+                                            lit: root.editor.lit.indexOf(control.modelData.place) >= 0
                                         }
                                     }
                                     Component {

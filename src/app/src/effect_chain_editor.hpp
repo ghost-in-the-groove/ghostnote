@@ -5,6 +5,7 @@
 #pragma once
 
 #include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 
 #include "score_document.hpp"
@@ -18,6 +19,8 @@
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
+#include <array>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -88,12 +91,18 @@ class EffectChainEditor : public QAbstractListModel {
     /// them.
     Q_PROPERTY(QVariantList openValues READ openValues NOTIFY openValuesChanged)
     Q_PROPERTY(bool openBypassed READ openBypassed NOTIFY openValuesChanged)
+    /// Its macros as a card's knobs read them (macrosOf()).
+    Q_PROPERTY(QVariantList openMacros READ openMacros NOTIFY openValuesChanged)
     /// Whether every one of its values is its default (core::effectAtDefaults()).
     Q_PROPERTY(bool openAtDefaults READ openAtDefaults NOTIFY openValuesChanged)
     /// The view kept from one run to the next: "<chain>:<identifier>" of the
     /// open effect ("track:3"), or empty for none. Setting it shows that
     /// chain and opens that effect.
     Q_PROPERTY(QString view READ view WRITE setView NOTIFY viewChanged)
+    /// The places (in the open effect's kind's parameters) of the parameters
+    /// the macro under the pointer moves, to light in the full view; empty
+    /// when none is (lightMacro()).
+    Q_PROPERTY(QVariantList lit READ lit NOTIFY litChanged)
 
 public:
     enum Role : int {
@@ -103,6 +112,8 @@ public:
         MovesRole,                   ///< some of its parameters change during the song
         AudibleRole,                 ///< it changes the sound (core::changesSound())
         EffectIdRole,                ///< its identifier in the chain (ADR-0415)
+        MacroCountRole,              ///< how many macros its card shows (ADR-0417)
+        MacrosRole,                  ///< those macros, see macrosOf()
     };
 
     explicit EffectChainEditor(QObject* parent = nullptr);
@@ -149,6 +160,7 @@ public:
     [[nodiscard]] QVariantList openSections() const { return openSections_; }
     [[nodiscard]] QVariantList openValues() const { return openValues_; }
     [[nodiscard]] bool openBypassed() const;
+    [[nodiscard]] QVariantList openMacros() const;
     [[nodiscard]] bool openAtDefaults() const;
     [[nodiscard]] QString view() const;
     void setView(const QString& view);
@@ -174,6 +186,29 @@ public:
     /// The knob let go, or a value typed: the open effect's parameter
     /// `parameter` is `value` (clamped into its range), one "Change effect".
     Q_INVOKABLE void commit(int parameter, double value);
+    // ---- Macros (ADR-0413, ADR-0417) ---------------------------------------
+    // A card's macros, addressed by the effect's identifier and the macro's
+    // place in core::effectMacros(): any effect of the chain, open or not.
+    // A macro keeps no value: its position is read from the song.
+
+    /// The macro as a knob shows it, written with the lead parameter's
+    /// value at `position`, 0 to 1; empty for none.
+    Q_INVOKABLE [[nodiscard]] QString macroText(int effectId, int macro, double position) const;
+    /// A macro knob being dragged: playback hears each parameter it moves at
+    /// once, each a store without an undo step and without touching the song
+    /// (ScoreDocument::previewEffect()). Returns whether it was handed over.
+    Q_INVOKABLE bool previewMacro(int effectId, int macro, double position);
+    /// The drag given up: playback hears the song's values again.
+    Q_INVOKABLE void endMacroPreview(int effectId, int macro);
+    /// The knob let go: the macro is at `position`, every parameter it moves
+    /// set as one "Change effect".
+    Q_INVOKABLE void commitMacro(int effectId, int macro, double position);
+    /// The pointer is over macro `macro` of effect `effectId`, or left it
+    /// (-1): `lit` names what it moves in the open view, when the effect is
+    /// the open one.
+    Q_INVOKABLE void lightMacro(int effectId, int macro);
+    [[nodiscard]] QVariantList lit() const;
+
     /// Turns the open effect off or on: one undo step.
     Q_INVOKABLE void setOpenBypassed(bool bypassed);
     /// Puts every value of the open effect back to its default: one "Reset
@@ -198,6 +233,7 @@ signals:
     void openChanged();
     void openValuesChanged();
     void viewChanged();
+    void litChanged();
 
 private:
     // What a card shows of an effect.
@@ -207,9 +243,23 @@ private:
         bool bypassed = false;
         bool moves = false;
         bool audible = false;
+        // The macros its card shows: their places in the kind's table and
+        // where each stands (core::faceMacros()).
+        std::uint8_t macroCount = 0;
+        std::array<std::uint8_t, core::kMostMacros> macros{};
+        std::array<float, core::kMostMacros> positions{};
 
         friend bool operator==(const Row&, const Row&) = default;
     };
+
+    /// The macros of row `row` as the card's knobs read them: a list of
+    /// maps of `name`, `place` (-1: not a parameter), `macroPlace`,
+    /// `effectId`, `position`, `initial`, `origin` (where its arc starts),
+    /// `text` (the lead's value), and the `min`, `max`, `steps`, `unit` and
+    /// `choices` of a knob.
+    [[nodiscard]] QVariantList macrosOf(const Row& row) const;
+    /// The effect of identifier `effectId` in the chain shown, and its row.
+    [[nodiscard]] const core::Effect* effectOf(int effectId) const;
 
     /// Reads the chain again and tells the views what changed, row by row,
     /// an effect moved as a row moved.
@@ -247,6 +297,7 @@ private:
     // The full view: the effect open, by its identifier, the kind its
     // sections were made for, and what the view reads.
     core::EffectId openId_ = 0;
+    QVariantList lit_;
     std::optional<core::EffectKind> openKind_;
     QVariantList openSections_;
     QVariantList openValues_;

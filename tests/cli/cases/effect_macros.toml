@@ -1,0 +1,76 @@
+# End-to-end cases of ghostnote-cli: an effect's macros (ADR-0413, ADR-0417):
+# listed with what they move, moved from the command line as one undo step
+# each, and read back from the parameters they move.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'macros_listed'
+run = 'effects'
+stdout = ['\n  macro amount: threshold 0 dB to -40 dB, ratio 2 to 10\n',
+          '\n  macro low: band0-gain -12 dB to 12 dB\n',
+          '\n  macro lows-in-mono: mono-below 0 Hz to 300 Hz\n']
+
+[[case]]
+name = 'macros_listed_json'
+run = '--json effects'
+json_has = [
+  '{"name":"amount","moves":[{"parameter":"threshold","from":0,"to":-40},{"parameter":"ratio","from":2,"to":10}]}',
+  '{"name":"high","moves":[{"parameter":"high-gain","from":-12,"to":12}],"needs":{"parameter":"bands","value":"three","equal":true}}',
+]
+
+# A compressor, an equaliser and a delay on one track, each macro moved as
+# one step; written as a position or a percent.
+[[case]]
+name = 'macros_edit'
+run = '--json edit --out {out}/cli-macros.ghost "add-track electric-guitar" "append-measures 1" "effect-add 0 compressor" "effect-add 0 eq" "effect-add 0 delay" "effect-macro 0 0 amount 1" "effect-macro 0 0 mix 50%" "effect-macro 0 1 low 1" "effect-macro 0 2 feedback 0.5"'
+json_has = '{"undo":{"count":9,"next":"Change effect"}}'
+makes = 'cli-macros.ghost'
+
+# Read back, each macro stands where it was put; the equaliser's first band
+# became a low shelf at 100 Hz as the macro took it.
+[[case]]
+name = 'macros_read_json'
+run = '--json effects {out}/cli-macros.ghost'
+json_has = [
+  '{"name":"amount","position":1}',
+  '{"name":"mix","position":0.5}',
+  '{"name":"low","position":1}',
+  '{"name":"feedback","position":0.5}',
+]
+
+[[case]]
+name = 'macros_read_text'
+run = 'effects {out}/cli-macros.ghost'
+stdout = ['\n  0 compressor threshold -40 dB, ratio 10, mix 50 %\n',
+          '\n  1 eq band0 shape low-shelf, frequency 100 Hz, gain 12 dB\n']
+
+# One macro, one undo step: two parameters back at once (a file opened
+# starts with no history).
+[[case]]
+name = 'macros_undo'
+run = '--json edit --in {out}/cli-macros.ghost "effect-macro 0 0 amount 0" undo'
+json_has = '{"undo":{"count":0,"next":null},"redo":{"count":1,"next":"Change effect"}}'
+
+# Moved to where it already stands changes nothing.
+[[case]]
+name = 'macros_same_place'
+run = '--json edit --in {out}/cli-macros.ghost "effect-macro 0 0 amount 1" "effect-macro 0 0 amount 1"'
+json_has = '{"undo":{"count":0,"next":null}}'
+
+[[case]]
+name = 'macros_not_a_macro'
+run = 'edit --in {out}/cli-macros.ghost "effect-macro 0 0 shine 1"'
+exit = 2
+stderr = 'not a macro of this compressor: shine'
+
+[[case]]
+name = 'macros_position_out_of_range'
+run = 'edit --in {out}/cli-macros.ghost "effect-macro 0 0 amount 2"'
+exit = 2
+stderr = 'a position is from 0 to 1'
+
+[[case]]
+name = 'macros_not_a_number'
+run = 'edit --in {out}/cli-macros.ghost "effect-macro 0 0 amount loud"'
+exit = 2
+stderr = 'not a position: loud'

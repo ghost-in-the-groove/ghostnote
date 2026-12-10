@@ -3,6 +3,7 @@
 
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/mix_changes.hpp>
+#include <ghostnote/core/parameter_scale.hpp>
 #include <ghostnote/core/signature.hpp>
 
 #include "score_common.hpp"
@@ -263,18 +264,6 @@ MixLaneGeometry buildAutomationGeometry(const PlayedTime& time, double height, d
     return geometry;
 }
 
-double ratioScale(const core::EffectParameter& spec) noexcept {
-    return (std::isfinite(spec.initial) && spec.initial > spec.min) ? (spec.initial - spec.min)
-                                                                    : 3.0;
-}
-
-bool usesLogScale(const core::EffectParameter& spec) noexcept {
-    return (spec.unit == core::ParameterUnit::Hertz || spec.unit == core::ParameterUnit::Quality ||
-            spec.unit == core::ParameterUnit::Milliseconds ||
-            spec.unit == core::ParameterUnit::Seconds) &&
-           spec.min > 0.0 && std::isfinite(spec.max) && spec.max > spec.min;
-}
-
 QString trimNumber(double value, int decimals) {
     QString text = QString::number(value, 'f', decimals);
     if (decimals > 0 && text.contains(QLatin1Char('.'))) {
@@ -485,46 +474,11 @@ MixLaneGeometry mixLaneGeometry(const PlayedTime& played, std::size_t track,
 }
 
 double effectShare(const core::EffectParameter& spec, double value) noexcept {
-    const double clean = std::isnan(value) ? spec.initial : value;
-    double share = 0.0;
-    if (std::isinf(spec.max) && spec.max > 0.0) {
-        if (std::isinf(clean) && clean > 0.0) {
-            share = 1.0;
-        } else {
-            const double v = std::max(clean, spec.min);
-            const double d = v - spec.min;
-            const double scale = ratioScale(spec);
-            share = d / (d + scale);
-        }
-    } else if (spec.max > spec.min) {
-        const double clamped = std::clamp(clean, spec.min, spec.max);
-        if (usesLogScale(spec)) {
-            share = std::log(clamped / spec.min) / std::log(spec.max / spec.min);
-        } else {
-            share = (clamped - spec.min) / (spec.max - spec.min);
-        }
-    }
-    return std::clamp(share, 0.0, 1.0);
+    return core::parameterShare(spec, value);
 }
 
 double effectValueAt(const core::EffectParameter& spec, double share) noexcept {
-    const double upShare = std::isnan(share) ? 0.0 : std::clamp(share, 0.0, 1.0);
-    if (std::isinf(spec.max) && spec.max > 0.0) {
-        if (upShare >= 1.0 - 1e-4) {
-            return spec.max;
-        }
-        return spec.min + (upShare * ratioScale(spec)) / (1.0 - upShare);
-    }
-    if (!(spec.max > spec.min)) {
-        return spec.min;
-    }
-    double value = spec.min;
-    if (usesLogScale(spec)) {
-        value = spec.min * std::exp(upShare * std::log(spec.max / spec.min));
-    } else {
-        value = spec.min + upShare * (spec.max - spec.min);
-    }
-    return effectLaneClampValue(spec, value);
+    return core::parameterValueAt(spec, share);
 }
 
 double effectLaneY(const core::EffectParameter& spec, double value, double height) noexcept {
@@ -544,23 +498,7 @@ double effectLaneValue(const core::EffectParameter& spec, double y, double heigh
 }
 
 double effectLaneClampValue(const core::EffectParameter& spec, double value) noexcept {
-    if (std::isnan(value)) {
-        return spec.initial;
-    }
-    if (std::isinf(spec.max) && spec.max > 0.0) {
-        if (std::isinf(value) && value > 0.0) {
-            return spec.max;
-        }
-        return std::max(value, spec.min);
-    }
-    double clamped = std::clamp(value, spec.min, spec.max);
-    if (spec.unit == core::ParameterUnit::Switch || spec.unit == core::ParameterUnit::Choice) {
-        clamped = std::clamp(std::round(clamped), spec.min, spec.max);
-    }
-    if (clamped == 0.0) {
-        clamped = 0.0;
-    }
-    return clamped;
+    return core::clampParameterValue(spec, value);
 }
 
 MixLaneGeometry effectLaneGeometry(const PlayedTime& played, std::size_t track,

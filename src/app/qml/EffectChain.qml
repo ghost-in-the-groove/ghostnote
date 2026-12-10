@@ -20,9 +20,20 @@ Item {
     readonly property bool viewing: editor.open >= 0
     /// The track's hue, or the accent on a bus.
     readonly property color tint: editor.track >= 0 ? Theme.trackHue(editor.track) : Theme.accent
-    readonly property int cardWidth: viewing ? 136 : 168
-    // From the strip's own height, not the list's, which follows it.
-    readonly property int cardHeight: viewing ? 40 : Math.min(height - 10 - 12, 104)
+    /// The strip's room for a card, from its own height, not the list's, which
+    /// follows it.
+    readonly property int cardRoom: height - 10 - 12
+    /// The card with its macros: four knobs along it and a row under them.
+    readonly property int faceWidth: 232
+    readonly property int faceHeight: 128
+    /// The cards grow into their faces (ADR-0413) while the strip is tall
+    /// enough and every card, with the one that adds, fits along it; with
+    /// many effects they stay small. Not while a full view is open, which
+    /// shows the macros itself.
+    readonly property bool faces: !viewing && cardRoom >= faceHeight
+                                  && (editor.count + 1) * (faceWidth + gap) - gap <= width - 20
+    readonly property int cardWidth: viewing ? 136 : faces ? faceWidth : 168
+    readonly property int cardHeight: viewing ? 40 : Math.min(cardRoom, faces ? faceHeight : 104)
     /// The room between two cards, where the line from one to the next runs.
     readonly property int gap: 20
     readonly property int pitch: cardWidth + gap
@@ -98,6 +109,7 @@ Item {
             required property bool audible
 
             required property int effectId
+            required property var macros
 
             readonly property bool current: root.editor.current === index
             readonly property bool opened: root.editor.openId === effectId
@@ -217,14 +229,25 @@ Item {
                 tip: qsTr("%1 menu").arg(card.name)
                 onClicked: card.openMenu()
             }
+            // The macros: up to four knobs, each moving several parameters
+            // (ADR-0417); made only while the cards have room for them.
+            MacroKnobs {
+                objectName: "effectMacros"
+                x: 8
+                y: 42
+                editor: root.editor
+                macros: root.faces ? card.macros : []
+                tint: root.tint
+                opacity: card.bypassed ? 0.55 : 1
+            }
             // What the card cannot show yet, in a word.
             PlainLabel {
                 visible: !root.viewing
-                x: 12
-                y: 44
-                width: card.width - 24
+                x: root.faces ? 30 : 12
+                y: root.faces ? card.height - height - 6 : 44
+                width: card.width - (root.faces ? 30 + 70 : 24)
                 wrapMode: Text.Wrap
-                maximumLineCount: 2
+                maximumLineCount: root.faces ? 1 : 2
                 elide: Text.ElideRight
                 text: card.bypassed ? qsTr("Off: the sound goes past it")
                                     : !card.audible ? qsTr("Changes nothing yet")

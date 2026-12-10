@@ -1017,8 +1017,9 @@ public:
     Q_INVOKABLE [[nodiscard]] QVariantList layoutMarks(int index) const;
     /// Where the short voices of the tracks shown leave a gap on page `index`
     /// (notation::gapMarks(), ADR-0021), for the marks the view draws over it:
-    /// each its measure and its box ({measure, x, y, width, height} in staff
-    /// spaces), from the free slot after the last beat to the barline.
+    /// each its track, staff, measure, voice (1 to 4) and box ({x, y, width,
+    /// height} in staff spaces, across the staff), from the free slot after
+    /// the voice's last beat to the barline.
     Q_INVOKABLE [[nodiscard]] QVariantList gapMarks(int index) const;
     /// Moves the caret `measures` measures on (back when negative), selecting
     /// from where it was.

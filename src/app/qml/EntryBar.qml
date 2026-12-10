@@ -77,8 +77,8 @@ Item {
         }
 
         ToolTip.visible: hovered && tip.length > 0
-        ToolTip.delay: 500
-        ToolTip.text: keys.length > 0 ? qsTr("%1 (%2)").arg(tip).arg(keys) : tip
+        ToolTip.delay: Theme.tipDelay
+        ToolTip.text: KeyMap.tip(tip, keys)
         Accessible.name: tip
     }
 
@@ -407,7 +407,7 @@ Item {
                                     }
 
                                     ToolTip.visible: hovered
-                                    ToolTip.delay: 500
+                                    ToolTip.delay: Theme.tipDelay
                                     ToolTip.text: qsTr("Voice %1 (%2)").arg(voiceNum)
                                                   .arg(KeyNames.native("Alt+" + voiceNum))
                                     Accessible.name: qsTr("Voice %1").arg(voiceNum)
@@ -418,6 +418,61 @@ Item {
                                                                   voiceStrip.height + 6)
                                     }
                                 }
+                            }
+
+                            // Every voice in full and in its colour, and every
+                            // short voice's gap as strong as the caret's.
+                            AbstractButton {
+                                id: allVoicesBtn
+
+                                readonly property bool on: !root.dimInactiveVoices
+
+                                objectName: "allVoicesBtn"
+                                implicitWidth: 22
+                                implicitHeight: Theme.toolSmall
+                                padding: 0
+                                focusPolicy: Qt.TabFocus
+                                hoverEnabled: true
+                                onClicked: root.dimInactiveVoicesToggled()
+                                Accessible.role: Accessible.CheckBox
+                                Accessible.name: qsTr("Show all voices")
+                                Accessible.checked: on
+
+                                background: Rectangle {
+                                    radius: Theme.radiusSmall
+                                    color: allVoicesBtn.pressed ? Theme.pressed
+                                           : allVoicesBtn.on ? Theme.accentWash
+                                           : allVoicesBtn.hovered ? Theme.hover : "transparent"
+                                    border.width: allVoicesBtn.visualFocus ? 2 : allVoicesBtn.on ? 1 : 0
+                                    border.color: allVoicesBtn.visualFocus ? Theme.accentInk
+                                                                          : Qt.alpha(Theme.accentInk, 0.5)
+                                }
+                                contentItem: Item {
+                                    Grid {
+                                        anchors.centerIn: parent
+                                        columns: 2
+                                        spacing: 2
+
+                                        Repeater {
+                                            model: 4
+
+                                            Rectangle {
+                                                required property int index
+
+                                                width: 5
+                                                height: 5
+                                                radius: 2.5
+                                                color: Theme.voiceHue(index + 1, false)
+                                                opacity: allVoicesBtn.on ? 1.0 : 0.45
+                                            }
+                                        }
+                                    }
+                                }
+
+                                ToolTip.visible: hovered
+                                ToolTip.delay: 500
+                                ToolTip.text: allVoicesBtn.on ? qsTr("Showing all voices: click to dim the others")
+                                                              : qsTr("Show all voices")
                             }
 
                             Rectangle {
@@ -456,7 +511,7 @@ Item {
                                 }
 
                                 ToolTip.visible: hovered
-                                ToolTip.delay: 500
+                                ToolTip.delay: Theme.tipDelay
                                 ToolTip.text: qsTr("Voice actions")
                                 Accessible.name: qsTr("Voice actions")
                             }
@@ -558,8 +613,8 @@ Item {
                         }
                         AppMenuSeparator {}
                         AppMenuItem {
-                            text: qsTr("Dim inactive voices")
-                            chosen: root.dimInactiveVoices
+                            text: qsTr("Show all voices")
+                            chosen: !root.dimInactiveVoices
                             onTriggered: root.dimInactiveVoicesToggled()
                         }
                     }

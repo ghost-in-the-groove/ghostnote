@@ -20,6 +20,7 @@
 #include "keyboard_guide.hpp"
 #include "lower_panel.hpp"
 #include "measuring.hpp"
+#include "meter_hub.hpp"
 #include "mix_lane_item.hpp"
 #include "notes_lane_item.hpp"
 #include "qml_network.hpp"
@@ -209,6 +210,18 @@ QQuickItem* findItem(QQuickItem* item, const QString& name) {
         }
     }
     return nullptr;
+}
+
+// How many items named `name` are under `item`, searching the items it shows.
+int countItems(const QQuickItem* item, const QString& name) {
+    if (item == nullptr) {
+        return 0;
+    }
+    int found = item->objectName() == name ? 1 : 0;
+    for (const QQuickItem* child : item->childItems()) {
+        found += countItems(child, name);
+    }
+    return found;
 }
 
 // Lays out `item` and all it shows now, as the next frame would: twice, as a
@@ -546,6 +559,14 @@ void Startup::queueSteps() {
         queueTunerWidens();
     }
     if (options_.smokeTest) {
+        // The tool tips wear the theme: the shared tip is dressed (ToolTipStyle.qml).
+        steps_.emplace_back([this] {
+            const auto* style = window_->findChild<QQuickItem*>(QStringLiteral("toolTipStyle"));
+            if (style == nullptr || !style->property("dressed").toBool()) {
+                failure_ = QStringLiteral("the tool tips are not dressed in the theme");
+            }
+            return false;
+        });
         // The song opened with its page across the view, at most at the
         // reading zoom (ADR-0133).
         steps_.emplace_back([this] {
@@ -2598,6 +2619,9 @@ void Startup::queueLowerPanel() {
         int dynamicsPaints = 0;
         int windowHeight = 0;
         int minimumHeight = 0;
+        qint64 wheelAt = -1;  // when the wheel turned a macro on a card
+        QString lastStep;     // what undo named before that
+        int extraEffects = 0; // effects added to make the chain too long
     };
     auto before = std::make_shared<Before>();
     const auto scoreView = [this] {
@@ -2733,7 +2757,7 @@ void Startup::queueLowerPanel() {
         }
         return true;
     });
-    steps_.emplace_back([this, check] {
+    steps_.emplace_back([this, check, before] {
         auto* strip = findItem(window_->contentItem(), QStringLiteral("effectCards"));
         auto* card = findItem(window_->contentItem(), QStringLiteral("effectCard"));
         if (strip == nullptr || card == nullptr) {
@@ -2747,6 +2771,26 @@ void Startup::queueLowerPanel() {
               "its Effects tab has no card to add an effect");
         check(findItem(window_->contentItem(), QStringLiteral("effectOpen")) != nullptr,
               "its effect's card has no door to its full view");
+        // The meters at the strip's end, the chain's point and the master's,
+        // and the compressor's gain reduction on its card: asked of the
+        // window's hub while they show, read only while the song plays
+        // (ADR-0413).
+        auto* meterStrip = findItem(window_->contentItem(), QStringLiteral("effectMeters"));
+        auto* reduction = findItem(window_->contentItem(), QStringLiteral("effectReduction"));
+        if (meterStrip == nullptr || reduction == nullptr) {
+            again_ = true;
+            return false;
+        }
+        const auto* meterHub =
+            window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        check(meterStrip->isVisible() && reduction->isVisible(),
+              "its Effects tab shows no meters, or no gain reduction on its compressor");
+        check(countItems(meterStrip, QStringLiteral("levelMeter")) == 2,
+              "its meters are not the track's and the master's");
+        check(meterHub != nullptr && meterHub->transport() != nullptr && meterHub->asked() == 2 &&
+                  meterHub->askers(ghostnote::audio::MeterPoint::ofTrack(0)) == 2 &&
+                  !meterHub->running() && meterHub->meters() == 0,
+              "its meters did not ask for their points, or read while the song is paused");
         // Its macros, while the strip has room for them (ADR-0417): one
         // turned from the keyboard is one "Change effect", and undone.
         const auto* stripRoot = findItem(window_->contentItem(), QStringLiteral("effectStrip"));
@@ -2766,9 +2810,83 @@ void Startup::queueLowerPanel() {
                   "a macro of its card turned changes nothing");
             score_->undo();
             check(score_->undoName() == lastMacro, "a macro turned was not one undo step");
+            // The wheel over it turns it too: the knob takes the wheel
+            // before the strip, which would scroll instead.
+            auto* dial = findItem(macro, QStringLiteral("knobDial"));
+            check(dial != nullptr, "a macro of its card has no dial");
+            if (dial != nullptr) {
+                const QPointF at = dial->mapToScene(QPointF(dial->width() / 2, dial->height() / 2));
+                QWheelEvent wheel(at, window_->mapToGlobal(at), QPoint(), QPoint(0, 120),
+                                  Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+                QCoreApplication::sendEvent(window_, &wheel);
+                check(macro->property("held").toBool(),
+                      "the wheel over a macro of its card did not turn it");
+                before->wheelAt = clock_.elapsed();
+                before->lastStep = lastMacro;
+            }
         }
+        return true;
+    });
+    // The wheel's turn is kept after its pause: one "Change effect". Then a
+    // chain too long for the strip, which the wheel over a gap between its
+    // cards scrolls.
+    steps_.emplace_back([this, check, before] {
+        if (before->wheelAt >= 0) {
+            const bool kept = score_->undoName() == ScoreDocument::tr("Change effect") &&
+                              score_->undoName() != before->lastStep;
+            if (!kept && clock_.elapsed() - before->wheelAt < 2000) {
+                again_ = true;
+                return false;
+            }
+            check(kept, "a macro the wheel turned was not kept after its pause");
+            if (kept) {
+                score_->undo();
+            }
+            before->wheelAt = -1;
+        }
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        const auto* strip = findItem(window_->contentItem(), QStringLiteral("effectStrip"));
+        auto* cards = findItem(window_->contentItem(), QStringLiteral("effectCards"));
+        if (chain == nullptr || strip == nullptr || cards == nullptr) {
+            check(false, "its Effects tab lost its strip");
+            return true;
+        }
+        const int pitch = std::max(1, strip->property("pitch").toInt());
+        const int more = static_cast<int>(cards->width()) / pitch + 2;
+        for (int i = 0; i < more; ++i) {
+            if (chain->add(QStringLiteral("compressor"))) {
+                ++before->extraEffects;
+            }
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check, before] {
+        auto* cards = findItem(window_->contentItem(), QStringLiteral("effectCards"));
+        const auto* strip = findItem(window_->contentItem(), QStringLiteral("effectStrip"));
+        auto* card = findItem(window_->contentItem(), QStringLiteral("effectCard"));
+        if (cards == nullptr || strip == nullptr || card == nullptr ||
+            cards->property("contentWidth").toDouble() <= cards->width()) {
+            again_ = true;
+            return false;
+        }
+        cards->setProperty("contentX", 0.0);
+        const double gap = strip->property("gap").toDouble();
+        const QPointF at = card->mapToScene(QPointF(card->width() + gap / 2, card->height() / 2));
+        QWheelEvent wheel(at, window_->mapToGlobal(at), QPoint(), QPoint(0, -120), Qt::NoButton,
+                          Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(window_, &wheel);
+        check(cards->property("contentX").toDouble() > 0.5,
+              "the wheel between the cards of a long chain did not scroll it");
+        cards->setProperty("contentX", 0.0);
+        for (; before->extraEffects > 0; --before->extraEffects) {
+            score_->undo();
+        }
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        check(chain != nullptr && chain->count() == 1,
+              "the effects added for a long chain were not undone");
         // Its full view opened, as "Open" on the card does (ADR-0413).
-        if (auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"))) {
+        if (chain != nullptr) {
+            chain->setCurrent(0);
             chain->setOpenId(chain->currentId());
         }
         return true;
@@ -2820,6 +2938,8 @@ void Startup::queueLowerPanel() {
         }
         check(std::abs(view->height() - before->scoreHeight) < 1.0,
               "closed, it did not give the score its room back");
+        const auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        check(hub != nullptr && hub->asked() == 0, "closed, its meters still ask for their points");
         return false;
     });
 }

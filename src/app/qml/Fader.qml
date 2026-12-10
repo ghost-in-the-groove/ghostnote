@@ -89,6 +89,6 @@ T.Slider {
     }
 
     ToolTip.visible: tip.length > 0 && (pressed || hovered)
-    ToolTip.delay: pressed ? 0 : 500
+    ToolTip.delay: pressed ? 0 : Theme.tipDelay
     ToolTip.text: tip
 }

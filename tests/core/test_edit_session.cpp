@@ -380,10 +380,13 @@ TEST_CASE("Session: two digits that change nothing leave the song as it was", "[
     Typing typing;
     typing.type(1);
     typing.type(2);
+    const auto historyBytes = typing.doc.historyBytes();
     typing.type(1, 5s); // fret 1 over 12
     // Fret 12 again: the first digit is undone, and there is nothing to enter.
     CHECK(typing.type(2));
     CHECK(typing.fret() == 12);
+    CHECK_FALSE(typing.doc.canRedo());
+    CHECK(typing.doc.historyBytes() == historyBytes);
     CHECK(typing.doc.undoCount() == 1);
 }
 

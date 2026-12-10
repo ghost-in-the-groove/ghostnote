@@ -1784,18 +1784,6 @@
         <translation>Fuente musical: Bravura (SIL OFL). Fuente de texto: Arimo (SIL OFL).</translation>
     </message>
     <message>
-        <source>Notation</source>
-        <translation>Notación</translation>
-    </message>
-    <message>
-        <source>Tablature</source>
-        <translation>Tablatura</translation>
-    </message>
-    <message>
-        <source>Both</source>
-        <translation>Ambas</translation>
-    </message>
-    <message>
         <source>Theme</source>
         <translation>Tema</translation>
     </message>
@@ -2282,6 +2270,18 @@
     <message>
         <source>&amp;View</source>
         <translation>&amp;Ver</translation>
+    </message>
+    <message>
+        <source>Every Track as Notation</source>
+        <translation>Todas las pistas en notación</translation>
+    </message>
+    <message>
+        <source>Every Track as Tablature</source>
+        <translation>Todas las pistas en tablatura</translation>
+    </message>
+    <message>
+        <source>Every Track as Notation and Tablature</source>
+        <translation>Todas las pistas en notación y tablatura</translation>
     </message>
     <message>
         <source>Page in light themes</source>
@@ -3594,6 +3594,26 @@
             <numerusform>%n compás</numerusform>
             <numerusform>%n compases</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Shown as</source>
+        <translation>Se muestra como</translation>
+    </message>
+    <message>
+        <source>Notation</source>
+        <translation>Notación</translation>
+    </message>
+    <message>
+        <source>Notation: at least one stays shown</source>
+        <translation>Notación: al menos una sigue a la vista</translation>
+    </message>
+    <message>
+        <source>Tablature</source>
+        <translation>Tablatura</translation>
+    </message>
+    <message>
+        <source>Tablature: at least one stays shown</source>
+        <translation>Tablatura: al menos una sigue a la vista</translation>
     </message>
     <message>
         <source>Sound</source>

@@ -106,7 +106,11 @@ class ScoreDocument : public QObject {
     Q_PROPERTY(int track READ track WRITE setTrack NOTIFY trackChanged)
     Q_PROPERTY(bool multiTrack READ multiTrack WRITE setMultiTrack NOTIFY trackChanged)
     Q_PROPERTY(int visibleTrackCount READ visibleTrackCount NOTIFY trackVisibilityChanged)
+    /// How every track shows: setting it sets each track's view (ADR-0418).
+    /// While the tracks with tablature differ, `mixedViews` is true and it
+    /// reads as the caret's track.
     Q_PROPERTY(View view READ view WRITE setView NOTIFY viewChanged)
+    Q_PROPERTY(bool mixedViews READ mixedViews NOTIFY viewChanged)
     Q_PROPERTY(bool hasTablature READ hasTablature NOTIFY layoutChanged)
     Q_PROPERTY(int pageCount READ pageCount NOTIFY layoutChanged)
     Q_PROPERTY(QSizeF pageSize READ pageSize NOTIFY layoutChanged)
@@ -233,7 +237,8 @@ class ScoreDocument : public QObject {
 public:
     enum class Status : quint8 { Empty, Loading, Ready, Error };
     Q_ENUM(Status)
-    /// How the shown tracks are drawn (notation::TrackView).
+    /// How a track is drawn (notation::TrackView): each track has its own
+    /// (ADR-0418).
     enum class View : quint8 { Standard, Tablature, Both };
     Q_ENUM(View)
     /// The caret's moves (core::CaretMove): the arrow keys.
@@ -319,8 +324,16 @@ public:
     Q_INVOKABLE void toggleTrackVisible(int track);
     Q_INVOKABLE void showAllTracks();
     Q_INVOKABLE void focusTrack(int track);
-    [[nodiscard]] View view() const { return view_; }
+    [[nodiscard]] View view() const;
+    /// Sets the view of every track of the song.
     void setView(View view);
+    [[nodiscard]] bool mixedViews() const;
+    /// How `track` is drawn: notation, tablature or both (ADR-0418). A track
+    /// without a tuning shows notation whatever its view. View state, kept
+    /// while the song is open, as which tracks are shown is.
+    Q_INVOKABLE [[nodiscard]] View trackView(int track) const;
+    /// Ignored for a track the song does not have.
+    Q_INVOKABLE void setTrackView(int track, View view);
     [[nodiscard]] std::vector<std::size_t> visibleTrackIndices(const core::Song& song) const;
     [[nodiscard]] bool hasTablature() const { return hasTablature_; }
     [[nodiscard]] int pageCount() const;
@@ -1434,7 +1447,9 @@ private:
     bool trackLanded_ = false;
     bool lastSingleLanded_ = false;
     std::vector<std::size_t> hiddenTracks_;
-    View view_ = View::Both;
+    /// How each track of the song shows, by index (ADR-0418); they follow
+    /// the tracks as they move (followMoves()).
+    std::vector<notation::TrackView> trackViews_;
     bool continuous_ = false;
     bool showsStrips_ = false;
     QList<qreal> pageTops_;

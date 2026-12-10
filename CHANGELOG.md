@@ -54,7 +54,8 @@ writes songs.
 
 ### Notation
 
-- Standard notation, tablature or both, on pages or as one continuous view,
+- Standard notation, tablature or both, chosen for each track in its panel
+  or for every track in the View menu, on pages or as one continuous view,
   for fretted instruments in any tuning and capo, drums on a percussion staff,
   and single-staff instruments, up to four voices per staff.
 - Time and key signatures, clefs, tempo changes and gradual tempos, triplet

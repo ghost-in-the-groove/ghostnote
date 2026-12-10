@@ -33,7 +33,7 @@ Item {
 
     implicitHeight: 220
     Accessible.role: Accessible.Grouping
-    Accessible.name: qsTr("Equaliser curve")
+    Accessible.name: qsTr("Equaliser")
 
     EqEditor {
         id: eq
@@ -103,6 +103,33 @@ Item {
         width: Math.max(0, root.width - x - 8)
         height: Math.max(0, root.height - y - root.pianoHeight - root.frequencyRoom - 2)
         clip: true
+        // From the keyboard, Enter adds a bell at 1 kHz, as a press on the
+        // curve adds one where it falls.
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Chart
+        Accessible.name: qsTr("Equaliser curve")
+        Accessible.description: qsTr("Enter adds a band")
+        Keys.onPressed: event => {
+            if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter
+                    && event.key !== Qt.Key_Insert)
+                return;
+            const band = eq.press(eq.xOf(1000), eq.yOf(0));
+            if (band >= 0)
+                eq.release(band);
+            event.accepted = true;
+        }
+
+        // The keyboard's focus on the curve.
+        Rectangle {
+            anchors.fill: parent
+            visible: plot.activeFocus
+            color: "transparent"
+            radius: Theme.radiusSmall
+            border.width: 2
+            border.color: Theme.accentInk
+            z: 5
+            Accessible.ignored: true
+        }
 
         EqSpectrum {
             objectName: "eqSpectrumBefore"

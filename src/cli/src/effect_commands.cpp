@@ -659,7 +659,9 @@ int runEqCurve(bool json, const EqCurveOptions& options) {
     const double lift = values[EqP::kOutput] + (autoGainOn ? autoGain : 0.0);
     std::size_t bands = 0;
     for (std::size_t b = 0; b < EqP::kBands; ++b) {
-        bands += core::eqBand(values, b).changesSound() ? 1 : 0;
+        if (core::eqBand(values, b).changesSound()) {
+            ++bands;
+        }
     }
     const auto dbAt = [&](std::size_t i) {
         return static_cast<double>(shown.bands()[i]) + lift;
@@ -714,8 +716,7 @@ void addEffectCommands(CLI::App& app, Context& context) {
 
     auto curve = std::make_shared<EqCurveOptions>();
     auto* eqCurve = app.add_subcommand(
-        "eq-curve", "An equaliser's response as its view draws it, output and auto gain included, "
-                    "and the auto gain's estimate");
+        "eq-curve", "An equaliser's response, as its view draws it");
     addSongFile(*eqCurve, curve->file);
     eqCurve->add_option("at", curve->at, "Its chain: master, reverb, delay or a track's number")
         ->required();

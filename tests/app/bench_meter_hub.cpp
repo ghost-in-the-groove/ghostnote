@@ -8,6 +8,7 @@
 #include <ghostnote/audio/output_device.hpp>
 
 #include "audio_controller.hpp"
+#include "effect_chain_editor.hpp"
 #include "meter_hub.hpp"
 #include "score_document.hpp"
 #include <QCoreApplication>
@@ -134,4 +135,63 @@ TEST_CASE("Meter hub benchmarks", "[!benchmark][app][meters][.]") {
         }
         CHECK(hub.meters() == 0);
     }
+}
+
+// The equaliser's view (ADR-0424): the Effects tab's two points (the chain's
+// and the master), then the same with the spectra before and after an
+// equaliser, the tick timed as above.
+TEST_CASE("Meter hub benchmarks: an equaliser's spectra", "[!benchmark][app][meters][eq][.]") {
+    auto made = std::make_unique<BenchDevice>();
+    BenchDevice& device = *made;
+    ghostnote::app::ScoreDocument score;
+    AudioController audio([&made] { return std::move(made); });
+    score.newSong(QStringLiteral("electric-guitar"));
+    audio.setDocument(&score);
+    REQUIRE(settle([&score] { return !score.busy() && score.sequence() != nullptr; }));
+    for (int measure = 0; measure < 4; ++measure) {
+        score.caretToMeasure(measure);
+        score.typeDigit(5);
+        REQUIRE(settle([&score] { return !score.busy(); }));
+    }
+    ghostnote::app::EffectChainEditor chain;
+    chain.setDocument(&score);
+    REQUIRE(chain.add(QStringLiteral("eq")));
+    REQUIRE(settle([&score] { return !score.busy(); }));
+    const auto id = static_cast<ghostnote::core::EffectId>(chain.currentId());
+    const auto place = ghostnote::core::ChainPlace::ofTrack(0);
+    ghostnote::app::MeterHub hub;
+    hub.setTransport(&audio);
+    audio.togglePlayback();
+    REQUIRE(settle([&audio] { return audio.playingSong(); }));
+
+    constexpr int kTicks = 240;
+    std::printf("\nMeter hub: one tick with an equaliser's view, %d ticks\n", kTicks);
+    const auto measure = [&](const char* what) {
+        std::vector<double> ticks;
+        for (int t = 0; t < kTicks; ++t) {
+            if (t % 60 == 0) {
+                audio.seek(0.0);
+                QCoreApplication::processEvents();
+            }
+            device.play(static_cast<double>(ghostnote::app::MeterHub::kInterval) / 1000.0);
+            hub.tick();
+            ticks.push_back(microseconds(hub.lastTick()));
+        }
+        std::ranges::sort(ticks);
+        const double mean =
+            std::accumulate(ticks.begin(), ticks.end(), 0.0) / static_cast<double>(ticks.size());
+        std::printf("  %s: median %.1f us, mean %.1f us, 95th %.1f us\n", what,
+                    ticks[ticks.size() / 2], mean, ticks[(ticks.size() * 95) / 100]);
+    };
+    hub.ask(MeterPoint::ofTrack(0));
+    hub.ask(MeterPoint::master());
+    measure("the chain's point and the master");
+    hub.ask(MeterPoint::before(place, id), true);
+    hub.ask(MeterPoint::after(place, id), true);
+    measure("the same and the spectra before and after the eq");
+    hub.letGo(MeterPoint::before(place, id), true);
+    hub.letGo(MeterPoint::after(place, id), true);
+    hub.letGo(MeterPoint::ofTrack(0));
+    hub.letGo(MeterPoint::master());
+    CHECK(hub.meters() == 0);
 }

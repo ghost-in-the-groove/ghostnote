@@ -10,6 +10,7 @@
 #include <ghostnote/audio/player.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
+#include <ghostnote/core/eq_response.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/song.hpp>
 
@@ -180,5 +181,85 @@ TEST_CASE("utility lows benchmarks", "[benchmark][audio][effects][meters]") {
             }
         }
         return left[0];
+    };
+}
+
+// The equaliser's view (ADR-0424): what a point inside a chain costs the
+// audio thread against the chain's own point, a band heard alone, and the
+// curve worked out again when a band moves.
+TEST_CASE("eq view benchmarks", "[benchmark][audio][player][meters][eq]") {
+    ghostnote::core::Song song = sentSong();
+    ghostnote::core::Effect eq = ghostnote::core::Effect::of(ghostnote::core::EffectKind::Equalizer);
+    eq.id = 1;
+    ghostnote::core::setEqBand(eq.values, 4,
+                               {.shape = ghostnote::core::EqShape::Bell, .frequency = 800.0,
+                                .gain = -6.0, .q = 2.0});
+    ghostnote::core::setEqBand(eq.values, 5,
+                               {.shape = ghostnote::core::EqShape::HighShelf,
+                                .frequency = 6000.0, .gain = 3.0});
+    const auto place = ghostnote::core::ChainPlace::ofTrack(0);
+    song.setEffects(place, {eq});
+    const ghostnote::audio::Sequence sequence(song);
+    std::vector<float> left(512);
+    std::vector<float> right(512);
+
+    const auto plain = playing(song, sequence);
+    BENCHMARK("1 s of the large song, an eq on track 0, no meter") {
+        return second(*plain, left, right, {});
+    };
+
+    // The view's meters as the Effects tab shows them: the chain's point
+    // and the master; then the same with the spectra before and after the
+    // eq, read as the hub reads them.
+    const auto ends = playing(song, sequence);
+    std::vector<ghostnote::audio::Meter> endMeters;
+    for (const MeterPoint point : {MeterPoint::ofTrack(0), MeterPoint::master()}) {
+        endMeters.push_back(*ends->meter(point));
+    }
+    BENCHMARK("1 s of the same, the track's point and the master metered, read every 100 ms") {
+        return second(*ends, left, right, endMeters);
+    };
+
+    const auto inside = playing(song, sequence);
+    std::vector<ghostnote::audio::Meter> insideMeters;
+    for (const MeterPoint point :
+         {MeterPoint::ofTrack(0), MeterPoint::master(), MeterPoint::before(place, 1),
+          MeterPoint::after(place, 1)}) {
+        insideMeters.push_back(*inside->meter(point));
+    }
+    BENCHMARK("1 s of the same, and before and after the eq metered (four points), read every "
+              "100 ms") {
+        return second(*inside, left, right, insideMeters);
+    };
+
+    const auto unread = playing(song, sequence);
+    std::vector<ghostnote::audio::Meter> idleInside;
+    for (const MeterPoint point : {MeterPoint::before(place, 1), MeterPoint::after(place, 1)}) {
+        idleInside.push_back(*unread->meter(point));
+    }
+    BENCHMARK("1 s of the same, before and after the eq metered, nobody reading (the taps alone)") {
+        return second(*unread, left, right, {});
+    };
+
+    const auto alone = playing(song, sequence);
+    REQUIRE(alone->soloEffect(place, 1, std::size_t{4}));
+    BENCHMARK("1 s of the same, band 4 of the eq heard alone") {
+        return second(*alone, left, right, {});
+    };
+
+    // The view's curve: 481 points, one band moved, then the auto gain.
+    std::vector<double> frequencies(481);
+    ghostnote::core::logFrequencies(ghostnote::core::kEqLowest, ghostnote::core::kEqHighest,
+                                    frequencies);
+    ghostnote::core::EqCurve curve(48000.0, frequencies);
+    static_cast<void>(curve.take(eq.values));
+    double gain = -6.0;
+    BENCHMARK("the eq's curve worked out again for one band moved (481 points)") {
+        gain = gain < 0.0 ? 5.0 : -6.0;
+        return curve.takeBand(4, {.shape = ghostnote::core::EqShape::Bell, .frequency = 800.0,
+                                  .gain = gain, .q = 2.0});
+    };
+    BENCHMARK("the auto gain's estimate (61 points, two bands)") {
+        return ghostnote::core::eqAutoGain(eq.values, 48000.0);
     };
 }

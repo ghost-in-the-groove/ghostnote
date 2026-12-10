@@ -263,6 +263,10 @@ writes songs.
 
 ### The app
 
+- The song panel has two tabs, Song and Track: the song's own values, and the
+  track under the caret alone (name, sound, tuning and capo, mix, its effects,
+  adding and removing a track), which follows the caret and the track picker.
+  The list of every track stays in the lower panel's Tracks tab.
 - One window with menus naming every command and its keys, a song panel, a
   docked tuner, a home with the recent scores, light and dark themes with a
   dark page, English and Spanish.

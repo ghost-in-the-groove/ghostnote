@@ -22,11 +22,13 @@ namespace ghostnote::audio::detail {
 /// The sound of a track of `instrument` that plays `programs` (programsOf()),
 /// from `bank` at `sampleRate`: the bank's own for one program; for more, a
 /// sound that holds one of the bank's for each, starting on the first.
-/// Not real-time safe, as SoundBank::sound().
+/// `undriven`, for a track with a rig, each without the bank's drive
+/// (SoundBank::undrivenSound(), ADR-0410). Not real-time safe, as
+/// SoundBank::sound().
 [[nodiscard]] std::unique_ptr<TrackSound> soundFor(const SoundBank& bank,
                                                    const core::Instrument& instrument,
-                                                   std::span<const int> programs,
-                                                   double sampleRate);
+                                                   std::span<const int> programs, double sampleRate,
+                                                   bool undriven = false);
 
 /// What makes the sound of each of `programs` for `instrument`, in order
 /// (SoundBank::source()): a player keeps a track's sound while they stay the

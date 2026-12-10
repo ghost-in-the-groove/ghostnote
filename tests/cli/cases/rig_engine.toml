@@ -1,0 +1,25 @@
+# End-to-end cases of ghostnote-cli: rigs as tracks play them (ADR-0410,
+# task 2). A rig in a row plays; one whose paths run side by side waits for
+# their engine (task 4): the track plays without it, and `rigs` and
+# `render-audio` say so.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+# Two guitars: the first's rig has a block on the rig's input beside the
+# first block, the second's runs in a row.
+[[case]]
+name = 'rig_engine_song'
+run = '--json edit --out {out}/cli-rig-engine.ghost "add-track electric-guitar" "add-track electric-guitar" "append-measures 1" "rig-add 0 Paths" "block-add 0 1 compressor" "block-add 0 1 eq" "cable-add 0 1 input 2" "rig-add 1 Row" "block-add 1 1 compressor" "block-add 1 1 reverb"'
+json_has = '{"undo":{"count":10}}'
+makes = 'cli-rig-engine.ghost'
+
+[[case]]
+name = 'rig_engine_rigs_warn'
+run = '--json rigs {out}/cli-rig-engine.ghost'
+json_has = '{"tracks":[{"track":0,"rigs":[{"id":1,"name":"Paths","paths":2,"plays":false}]},{"track":1,"rigs":[{"id":1,"name":"Row","paths":1,"plays":true}]}]}'
+stderr = 'warning: [^\n]*cli-rig-engine.ghost: track 0 [^\n]*: rig 1 Paths runs paths side by side, not played yet: the track plays without it\n'
+absent = 'track 1 [^\n]*: rig 1 Row runs paths'
+
+[[case]]
+name = 'rig_engine_render_warns'
+run = 'render-audio {out}/cli-rig-engine.ghost --tail 0'
+stderr = 'rig 1 Paths runs paths side by side, not played yet: the track plays without it'

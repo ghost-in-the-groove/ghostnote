@@ -2216,6 +2216,53 @@ the figures differ from the tables above; only the pairs compare.
 - **Not measured**: a screen of a real density; the frame of a knob dragged
   in the smoke run's window, measured at 1.7 to 2.5 ms before.
 
+**2026-12-10, the equaliser's own view (ADR-0424, ADR-0413 PR 5).** The
+view's figures are from the `dev` preset (Debug), offscreen, in the smoke
+run's window: two builds of the same branch, one with the view's `Loader`
+off (the EQ's full view as it was, knobs only) and one as it ships, run in
+turn four times each; each run is the median of 15 opens after three to warm
+up, timed from the view opened to a frame of the whole window drawn by the
+software renderer, and the private bytes that open added. A frame while
+dragging is a node moved, its value previewed, the curve worked out again
+and the window drawn: the median of 60 moves after 10. The audio figures are
+the `release` preset's `"eq view benchmarks"` rows in
+`tests/bench/bench_meters.cpp`, 100 samples, the mean; the hub's is
+`"Meter hub benchmarks: an equaliser's spectra"`, 240 ticks.
+
+| Measured | Without the view | With it |
+|---|---|---|
+| the EQ's full view opened (median of the four runs) | 171 ms, 2.7 MiB | 190 ms, 3.1 MiB |
+| a frame while a node is dragged (95th in brackets) | 0.93 ms idle (1.3 ms) | 0.97 ms (1.4 to 2.2 ms) |
+| the curve worked out again for one band moved (481 points) | | 11 µs |
+| the auto gain's estimate (61 points, two bands) | | 4 µs |
+| a hub tick: the chain's point and the master | 49 µs | |
+| the same and the spectra before and after the eq | | 248 µs |
+| 1 s of the large song, an eq on track 0, no meter | 11.62 ms | |
+| the same, before and after the eq tapped, nobody reading | | 11.66 ms |
+| the same, the track's point and the master metered | 13.12 ms | |
+| the same, and before and after the eq metered (four points) | | 14.72 ms |
+| the same, band 4 of the eq heard alone | | 11.75 ms |
+
+- **Opening the view costs about 19 ms and 420 KiB in Debug**: the curve,
+  two spectra, the piano and the gain and frequency labels. The nodes are
+  made only for the bands that sound.
+- **A drag is one frame away**: the curve is worked out again only for the
+  band that moved (11 µs; the 481 points of the others are kept) and drawn
+  as one scene-graph strip, so a frame while dragging costs no more than an
+  idle one within the noise.
+- **A tap costs the audio thread nothing while nobody reads it**: the point
+  is resolved by the effect's identifier at the start of each block and
+  copies frames only while a meter asks (11.66 against 11.62 ms a second,
+  within the noise). Metered, two points more cost 1.6 ms a second, as the
+  chain's own points do. The solo is a band-pass and a crossfade on one
+  effect: 0.13 ms a second.
+- **The spectra are the hub's cost**: two spectra add about 200 µs a tick
+  (ten ticks a second) on the control thread, and are worked out only while
+  the view shows and the song plays; hidden, nobody asks (`test_meter_hub`).
+- **Not measured**: against a separate build of main (the A build above is
+  this branch with the view's loader off, which is what main shows); a
+  release build of the app; a screen of a real density.
+
 ### Recording time-stretching
 
 **2026-12-09, recording time-stretching (ADR-0382).** Reference machine

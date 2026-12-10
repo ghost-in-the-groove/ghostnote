@@ -396,6 +396,10 @@ std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, doubl
         return makeLimiter(effect, sampleRate);
     case core::EffectKind::Multiband:
         return makeMultiband(effect, sampleRate);
+    case core::EffectKind::Overdrive:
+    case core::EffectKind::Distortion:
+    case core::EffectKind::Fuzz:
+        return makeDrivePedal(effect, sampleRate, false);
     }
     return std::make_unique<Utility>(core::Effect::of(core::EffectKind::Utility), sampleRate);
 }

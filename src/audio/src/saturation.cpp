@@ -108,7 +108,9 @@ public:
 
 protected:
     void take(std::span<const double> values, bool snap) noexcept override {
-        const SaturationSettings settings = saturationSettings(values, exporting_);
+        const SaturationSettings settings = kind() == core::EffectKind::Saturation
+                                                ? saturationSettings(values, exporting_)
+                                                : drivePedalSettings(kind(), values, exporting_);
         core_.set(settings, first_ || snap ? 0 : kGlide);
         wantDirect_ = settings.mix == 0.0;
         gainTo_ = static_cast<float>(settings.output);
@@ -231,6 +233,11 @@ private:
 } // namespace
 
 std::unique_ptr<EffectProcessor> makeSaturation(const core::Effect& effect, double sampleRate,
+                                                bool exporting) {
+    return std::make_unique<Saturation>(effect, sampleRate, exporting);
+}
+
+std::unique_ptr<EffectProcessor> makeDrivePedal(const core::Effect& effect, double sampleRate,
                                                 bool exporting) {
     return std::make_unique<Saturation>(effect, sampleRate, exporting);
 }

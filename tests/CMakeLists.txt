@@ -51,7 +51,7 @@ ghostnote_add_unit_tests(audio
           audio/test_track_engine.cpp audio/test_effect_chain.cpp audio/test_effect_changes.cpp
           audio/test_equalizer.cpp audio/test_compressor.cpp audio/test_reverb.cpp audio/test_delay.cpp audio/test_limiter.cpp
           audio/test_oversampler.cpp
-          audio/test_saturation_core.cpp audio/test_saturation.cpp audio/test_transient_shaper.cpp
+          audio/test_drive_pedals.cpp audio/test_saturation_core.cpp audio/test_saturation.cpp audio/test_transient_shaper.cpp
           audio/test_utility.cpp audio/test_meters.cpp audio/test_effect_conformance.cpp
           audio/test_multiband.cpp
   LIBRARIES ghostnote::audio ghostnote::audio_fluid ghostnote::audio_sndfile)

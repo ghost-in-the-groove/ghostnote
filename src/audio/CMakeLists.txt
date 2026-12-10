@@ -6,6 +6,7 @@ add_library(ghostnote_audio STATIC
   src/compressor.cpp
   src/delay.cpp
   src/drive.cpp
+  src/drive_pedals.cpp
   src/effect_chain.cpp
   src/eq_design.cpp
   src/equalizer.cpp

@@ -219,6 +219,29 @@ static_assert(kSaturation[SatP::kOutput].name == "output");
 static_assert(kSaturation[SatP::kMatch].name == "match");
 static_assert(kSaturation[SatP::kOversampling].name == "oversampling");
 
+// The drive pedals (ADR-0411).
+using PedalP = DrivePedalParameter;
+constexpr auto kOverdrive = std::to_array<EffectParameter>({
+    {.name = "drive", .unit = ParameterUnit::Decibels, .min = 0.0, .max = 48.0, .initial = 12.0},
+    {.name = "tone", .unit = ParameterUnit::Percent, .min = -100.0, .max = 100.0, .initial = 0.0},
+    {.name = "level", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0, .initial = 0.0},
+});
+constexpr auto kDistortion = std::to_array<EffectParameter>({
+    {.name = "drive", .unit = ParameterUnit::Decibels, .min = 0.0, .max = 48.0, .initial = 24.0},
+    {.name = "tone", .unit = ParameterUnit::Percent, .min = -100.0, .max = 100.0, .initial = 0.0},
+    {.name = "level", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0, .initial = 0.0},
+});
+constexpr auto kFuzz = std::to_array<EffectParameter>({
+    {.name = "drive", .unit = ParameterUnit::Decibels, .min = 0.0, .max = 48.0, .initial = 30.0},
+    {.name = "tone", .unit = ParameterUnit::Percent, .min = -100.0, .max = 100.0, .initial = 0.0},
+    {.name = "level", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0, .initial = 0.0},
+    {.name = "starve", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 0.0},
+});
+static_assert(kOverdrive[PedalP::kDrive].name == "drive");
+static_assert(kOverdrive[PedalP::kTone].name == "tone");
+static_assert(kOverdrive[PedalP::kLevel].name == "level");
+static_assert(kFuzz[PedalP::kStarve].name == "starve");
+
 // The reverb (ADR-0345).
 using RevP = ReverbParameter;
 constexpr auto kReverb = std::to_array<EffectParameter>({
@@ -542,6 +565,12 @@ std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept {
         return kLimiter;
     case EffectKind::Multiband:
         return kMultiband;
+    case EffectKind::Overdrive:
+        return kOverdrive;
+    case EffectKind::Distortion:
+        return kDistortion;
+    case EffectKind::Fuzz:
+        return kFuzz;
     }
     return {};
 }
@@ -725,6 +754,11 @@ bool changesSound(const Effect& effect) noexcept {
         }
         return false;
     }
+    case EffectKind::Overdrive:
+    case EffectKind::Distortion:
+    case EffectKind::Fuzz:
+        // A pedal always bends the sound it is given.
+        return true;
     }
     return true;
 }

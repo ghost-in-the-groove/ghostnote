@@ -5194,7 +5194,10 @@ QVariantList ScoreDocument::gapMarks(int index) const {
     }
     for (const notation::GapMark& gap : notation::gapMarks(
              *(*pages_)[static_cast<std::size_t>(index)], *pagesSong(), *measureIssues_, *font)) {
-        marks.append(QVariantMap{{QStringLiteral("measure"), static_cast<int>(gap.measure)},
+        marks.append(QVariantMap{{QStringLiteral("track"), static_cast<int>(gap.track)},
+                                 {QStringLiteral("staff"), static_cast<int>(gap.staff)},
+                                 {QStringLiteral("measure"), static_cast<int>(gap.measure)},
+                                 {QStringLiteral("voice"), static_cast<int>(gap.voice) + 1},
                                  {QStringLiteral("x"), gap.box.x},
                                  {QStringLiteral("y"), gap.box.y},
                                  {QStringLiteral("width"), gap.box.width},

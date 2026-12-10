@@ -269,6 +269,11 @@ writes songs.
 
 ### The app
 
+- A short voice's gap shows in the voice's colour, with its number, above or
+  under the staff, strong for the caret's voice and faint for the others,
+  instead of one amber band over every voice. Show all voices, four dots
+  after the voice buttons, paints every voice in full and voices 2 to 4 in
+  their colours.
 - The lower panel opens and closes from a chevron at the corner of the status
   bar, folds and unfolds with a double click on its top edge, and can span the
   whole window (View ▸ Lower panel across the whole window), the palette and the

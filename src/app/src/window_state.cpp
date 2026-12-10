@@ -46,7 +46,7 @@ bool knownFit(const QString& fit) {
 
 bool knownLowerTab(const QString& tab) {
     return tab == QStringLiteral("piano-roll") || tab == QStringLiteral("tracks") ||
-           tab == QStringLiteral("instrument");
+           tab == QStringLiteral("instrument") || tab == QStringLiteral("effects");
 }
 
 // What the window's light or dark may be; anything else read back is the default.

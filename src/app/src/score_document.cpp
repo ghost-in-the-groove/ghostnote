@@ -384,6 +384,14 @@ constexpr std::array kEditNames{
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change effect")},
     Translation{"Change effect changes",
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change effect changes")},
+    Translation{"Add effect", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Add effect")},
+    Translation{"Remove effect",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Remove effect")},
+    Translation{"Move effect", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Move effect")},
+    Translation{"Bypass effect",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Turn effect off")},
+    Translation{"Turn effect on",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Turn effect on")},
     Translation{"Change bend", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change bend")},
     Translation{"Change beat effects",
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change beat effects")},
@@ -1617,10 +1625,16 @@ void ScoreDocument::resequence() {
                             // The song and its sequence change together, so whoever hears
                             // sequenceChanged sees them as a pair: sequenceSong() is the song
                             // now while the edits made since changed no sound.
+                            const std::shared_ptr<const core::Song> heard = sequenceSong();
                             states_.made(SongStates::Follower::Sequence, state);
                             if (sequence != sequence_) {
                                 sequence_ = sequence;
                                 emit sequenceChanged();
+                            } else if (sequenceSong() != heard) {
+                                // The edit sounds different beside the sequence (a
+                                // chain added to): playback loads the song again
+                                // when its chains no longer fit (ADR-0413).
+                                emit sequenceSongChanged();
                             }
                         },
                         [this](std::exception_ptr error) {

@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Rigs in song.json (ADR-0410): written only when a track has some, blocks as
+// effects are with their identifiers, the cables written and their places on
+// the board, read back as they were; a block of a kind this Ghostnote does
+// not know left out with a warning and the cables through it joined.
+#include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/rig.hpp>
+#include <ghostnote/core/song.hpp>
+#include <ghostnote/io/native_format.hpp>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace core = ghostnote::core;
+using core::Effect;
+using core::EffectKind;
+using core::Rig;
+using core::RigBlock;
+using core::RigCable;
+using ghostnote::io::readSongJson;
+using ghostnote::io::songFromJson;
+using ghostnote::io::songToJson;
+
+namespace {
+
+core::Song oneTrack() {
+    core::Song song;
+    song.addTrack(core::Track::fromPreset(*core::findInstrumentPreset("electric-guitar")));
+    song.appendMeasures(1);
+    return song;
+}
+
+// A song.json of one guitar and one measure whose track holds `track`
+// besides, as written by hand.
+std::string withRigs(std::string_view track) {
+    std::string json = songToJson(oneTrack());
+    const std::string staves = R"("staves":)";
+    json.insert(json.find(staves), std::string(track));
+    return json;
+}
+
+} // namespace
+
+TEST_CASE("native rigs: a track's rigs survive a round trip", "[io][native][rig]") {
+    core::Song song = oneTrack();
+    Effect quiet = Effect::of(EffectKind::Utility);
+    quiet.values[core::UtilityParameter::kGain] = -6.0;
+    quiet.bypassed = true;
+    Rig clean{.id = 1, .name = "Clean"};
+    clean.blocks = {
+        RigBlock{.id = 1, .effect = quiet},
+        RigBlock{
+            .id = 3, .effect = Effect::of(EffectKind::Compressor), .from = {RigCable::ofInput()}},
+        RigBlock{.id = 4,
+                 .effect = Effect::of(EffectKind::Equalizer),
+                 .from = {RigCable::ofBlock(1), RigCable::ofBlock(3)},
+                 .at = core::BoardCell{.x = 2, .y = -1}},
+    };
+    // Block 2 was removed: its identifier is not given again.
+    clean.nextBlock = 6;
+    const Rig empty{.id = 2, .name = "Empty"};
+    song.setRigs(0, {clean, empty});
+
+    const std::string json = songToJson(song);
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == song);
+    CHECK(
+        json.find(
+            R"("rigs":[{"id":1,"name":"Clean","blocks":[{"id":1,"kind":"utility","bypassed":true,"gain":-6},{"id":3,"kind":"compressor","from":["input"]},{"id":4,"kind":"eq","from":[1,3],"at":[2,-1]}],"nextId":6},{"id":2,"name":"Empty"}])") !=
+        std::string::npos);
+    // The rig runs before the chain: it is written before it.
+    CHECK(json.find(R"("rigs":)") < json.find(R"("staves":)"));
+}
+
+TEST_CASE("native rigs: a song without rigs saves the same bytes", "[io][native][rig]") {
+    core::Song song = oneTrack();
+    // Rigs set and taken away again are none.
+    song.setRigs(0, {Rig{.id = 1, .name = "Clean"}});
+    song.setRigs(0, {});
+    const std::string json = songToJson(song);
+    CHECK(json.find("rigs") == std::string::npos);
+    CHECK(json.find("nextId") == std::string::npos);
+    CHECK(json == songToJson(oneTrack()));
+    // As main wrote it before rigs came: the track's keys in their order.
+    CHECK(json.find(R"("instrument":{)") != std::string::npos);
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(loaded->track(0).rigs().empty());
+}
+
+TEST_CASE("native rigs: a block this Ghostnote does not know is left out, its cables joined",
+          "[io][native][rig]") {
+    // Block 2 (a fuzz from a newer Ghostnote) feeds block 3 beside block 1.
+    const auto read = readSongJson(withRigs(
+        R"("rigs":[{"id":1,"name":"Lead","blocks":[{"id":1,"kind":"utility"},{"id":2,"kind":"fuzz","from":["input"],"gain":30},{"id":3,"kind":"eq","from":[1,2],"asset":"ab"}]}],)"));
+    REQUIRE(read.has_value());
+    const std::vector<Rig>& rigs = read->song.track(0).rigs();
+    REQUIRE(rigs.size() == 1);
+    REQUIRE(rigs[0].blocks.size() == 2);
+    CHECK(rigs[0].blocks[0].id == 1);
+    CHECK(rigs[0].blocks[1].id == 3);
+    CHECK(rigs[0].blocks[1].from == std::vector{RigCable::ofBlock(1), RigCable::ofInput()});
+    // Its identifier stays taken.
+    CHECK(rigs[0].nextBlock == 4);
+    REQUIRE(read->warnings.size() == 2);
+    CHECK(read->warnings[0] == "a block this Ghostnote does not know left out: fuzz");
+    CHECK(read->warnings[1] == "a eq parameter this Ghostnote does not know left out: asset");
+}
+
+TEST_CASE("native rigs: rigs that do not hold fail where they are", "[io][native][rig]") {
+    const auto failure = [](std::string_view track) {
+        const auto read = songFromJson(withRigs(track));
+        REQUIRE_FALSE(read.has_value());
+        return read.error().message;
+    };
+    CHECK(failure(R"("rigs":[{"name":"A"}],)") == R"(tracks[0].rigs[0]: missing "id")");
+    CHECK(failure(R"("rigs":[{"id":1}],)") == R"(tracks[0].rigs[0]: missing "name")");
+    CHECK(failure(R"("rigs":[{"id":1,"name":"A","blocks":[{"kind":"utility"}]}],)") ==
+          R"(tracks[0].rigs[0].blocks[0]: missing "id")");
+    CHECK(
+        failure(
+            R"("rigs":[{"id":1,"name":"A","blocks":[{"id":1,"kind":"utility","from":[2]},{"id":2,"kind":"utility"}]}],)") ==
+        "tracks[0].rigs: a cable into block 1 comes from block 2, which is not before it");
+    CHECK(
+        failure(
+            R"("rigs":[{"id":1,"name":"A","blocks":[{"id":1,"kind":"utility","from":["output"]}]}],)") ==
+        R"(tracks[0].rigs[0].blocks[0].from[0]: expected "input", a block or a cable)");
+    CHECK(
+        failure(R"("rigs":[{"id":1,"name":"A","blocks":[{"id":1,"kind":"utility","at":[1]}]}],)") ==
+        "tracks[0].rigs[0].blocks[0].at: expected [x, y]");
+    CHECK(failure(
+              R"("rigs":[{"id":1,"name":"A","blocks":[{"id":3,"kind":"utility"}],"nextId":2}],)") ==
+          "tracks[0].rigs[0].nextId: 2 is outside 4..2147483648");
+    CHECK(failure(R"("rigs":[{"id":1,"name":"A"},{"id":1,"name":"B"}],)") ==
+          "tracks[0].rigs: two rigs 1 on one track");
+}

@@ -1189,6 +1189,64 @@ MiB.
   state moved off the window, playback wakes it 125 times a second as before,
   and the smoke test checks the window's frame signals.
 
+## The guitar rig's convolution
+
+**2026-12-10, the cabinet's convolution against JUCE's (ADR-0410, section
+10).** Reference machine, `release` preset, `ghostnote.py bench --
+"[convolution]"`, under load from other work: the mean of 100 samples, each
+a second of mono noise at 48 kHz through a response of noise falling 60 dB
+over its length, in blocks of 64, 128 and 512 frames. Ghostnote's at
+partitions of 64, 128 and 256 frames (pffft in SSE, the first partition in
+SSE2 lanes); `juce::dsp::Convolution` at zero latency, its response loaded
+untrimmed and unnormalised and faded in before timing. The outputs differ by
+3.5e-6 at most.
+
+| Response, blocks | Ours, 64 | Ours, 128 | Ours, 256 | JUCE's |
+|---|---|---|---|---|
+| 20 ms, 64 | 0.78 ms | 0.88 ms | 1.56 ms | 5.42 ms |
+| 20 ms, 128 | 0.78 ms | 0.86 ms | 1.56 ms | 6.55 ms |
+| 20 ms, 512 | 0.77 ms | 0.87 ms | 1.58 ms | 5.26 ms |
+| 100 ms, 64 | 1.71 ms | 1.34 ms | 1.74 ms | 6.51 ms |
+| 100 ms, 128 | 1.84 ms | 1.27 ms | 1.76 ms | 7.02 ms |
+| 100 ms, 512 | 1.67 ms | 1.27 ms | 1.72 ms | 5.53 ms |
+| 500 ms, 64 | 6.46 ms | 3.52 ms | 2.73 ms | 12.82 ms |
+| 500 ms, 128 | 6.65 ms | 3.57 ms | 2.75 ms | 9.67 ms |
+| 500 ms, 512 | 6.55 ms | 3.40 ms | 2.76 ms | 6.67 ms |
+
+The slowest block of ten seconds, then the mean block, in µs:
+
+| Response, blocks | Ours, 128 | JUCE's |
+|---|---|---|
+| 20 ms, 64 | 16.5 / 1.18 | 53.5 / 7.29 |
+| 20 ms, 512 | 27.6 / 9.19 | 99.4 / 63.8 |
+| 100 ms, 64 | 14.4 / 1.74 | 28.6 / 9.24 |
+| 100 ms, 128 | 32.4 / 3.42 | 63.3 / 18.3 |
+| 100 ms, 512 | 48.4 / 13.8 | 108.2 / 65.7 |
+| 500 ms, 128 | 56.2 / 9.51 | 48.9 / 26.1 |
+| 500 ms, 512 | 57.3 / 36.3 | 141.4 / 96.1 |
+
+- **Ours clearly wins and is kept**: at partitions of 128, 6 to 7.6 times as
+  fast as JUCE's through 20 ms, 4.4 to 5.5 times through 100 ms and 2 to 3.6
+  times through 500 ms, the gap narrowing as JUCE's blocks, which are its
+  partitions, grow. Its cost does not depend on the caller's blocks: the
+  partitions are counted from its reset.
+- **128 frames is the default partition.** The direct first partition costs
+  its taps every frame (64 taps: 0.78 ms a second), the later ones a
+  product of spectra each per partition: 64 is best for short responses,
+  256 for long ones; 128 is within 30 % of the best everywhere and best at
+  the 100 ms of a usual cabinet.
+- **Evenness.** The products of the later partitions are spread over the
+  frames of the partition before; what is left at a partition's end (one
+  forward and one inverse transform of 256 frames, one product) makes the
+  slowest block 15 to 50 µs longer than the mean one, shorter than JUCE's
+  slowest in eight of the nine cases.
+- **Memory.** A prepared response holds its first partition's taps and a
+  spectrum of 256 floats per later partition, 1 KiB per 128 frames of
+  response (187 KiB for 500 ms), once, shared by every convolution that
+  plays it. A convolution holds a spectrum per later partition too, its
+  input's, and five buffers of 256 floats: 5 KiB plus 1 KiB per 128
+  frames of response, all allocated when it is made.
+
 ## Mixing effects
 
 The chain's first pull request (ADR-0340): a utility on tracks, buses and the
@@ -1772,6 +1830,46 @@ channel, four comparisons per mix table, one pass over the tracks and, for
 Guitar Pro 6-8, a look at the master chain's four effects. Memory: a track
 gains nothing (its `TrackSends` exists since ADR-0340); a source gains three
 small fields while a MIDI file is read.
+
+### The effects' strip and displays
+
+**2026-12-10, the Effects tab and how the displays will be painted
+(ADR-0413).** Reference machine, the `dev` preset (Debug, which slows QML
+and painting alike; a release build is several times faster), offscreen. The
+strip is made in a window of 1280 by 260 pixels, as the lower panel shows
+it: the median of 15 runs after three to warm up; its memory is the private
+bytes ten strips kept add, divided by ten. The displays are a frame of 960 by
+240 pixels holding a grid, a spectrum filled and an EQ curve of 481 points
+stroked two pixels wide with the area under it, made anew each frame; Catch2
+benchmarks of 50 samples, the mean.
+
+| Measured | Time | Memory |
+|---|---|---|
+| the strip made, an empty chain | 9.1 ms (11.9 ms drawn too) | 228 KiB |
+| the strip made, 4 effects | 30.7 ms (37.2 ms drawn too) | 838 KiB |
+| the strip made, 16 effects (about nine cards in view) | 48.5 ms (72.7 ms drawn too) | 1451 KiB |
+| a card turned off with 16 shown: the edit, the model and the frame | 2.3 ms | |
+| a display painted by QPainter into an image, 1x | 3.0 ms a frame | 900 KiB of texture a frame |
+| the same at 1.5x | 5.0 ms a frame | 2 MiB of texture a frame |
+| the same at 2x | 6.0 ms a frame | 3.5 MiB of texture a frame |
+| the same display as scene-graph geometry, any scale | 38 µs a frame | 51 KiB of vertices a frame |
+| the display's points worked out (both ways above) | 54 µs a frame | |
+
+- **The strip costs nothing while its tab is hidden.** Its `Loader`, the
+  tab row's chain picker and the strip's two menus are made only when shown
+  or first opened; before the menus waited, an empty strip took 51.5 ms and
+  1.2 MiB, most of it their thirteen items. With the tab shown, the editor
+  keeps one row per effect (kind, name and two flags) and reads the chain
+  again on an edit, a caret on another track or a chain picked.
+- **A card costs about 5 ms and 150 KiB** in this build, most of it its two
+  icon buttons; the list makes only the cards in view and a few around them,
+  so a full chain costs no more than nine cards.
+- **An edit is one frame away**: turning an effect off, with the strip of 16
+  shown, takes 2.3 ms from the command to the drawn frame.
+- **The displays will be scene-graph geometry** (ADR-0413): eighty times
+  cheaper a frame than a QPainter image, the same on any screen, with no
+  texture to upload; a QPainter image doubles its cost and quadruples its
+  upload on a screen of twice the density.
 
 ### Recording time-stretching
 

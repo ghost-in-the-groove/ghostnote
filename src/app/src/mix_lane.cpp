@@ -311,7 +311,16 @@ constexpr std::array kEffectKindNames = {
     Translation{"utility", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Utility")},
     Translation{"eq", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Equalizer")},
     Translation{"compressor", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Compressor")},
+    Translation{"saturation", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Saturation")},
+    Translation{"reverb", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Reverb")},
+    Translation{"delay", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Delay")},
+    Translation{"transient-shaper",
+                QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Transient shaper")},
+    Translation{"limiter", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Limiter")},
+    Translation{"multiband", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Multiband dynamics")},
 };
+static_assert(kEffectKindNames.size() == core::kEnumCount<core::EffectKind>,
+              "every kind of effect has a name in the window");
 
 constexpr std::array kEffectParamNames = {
     Translation{"gain", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Gain")},

@@ -22,6 +22,16 @@
     </message>
 </context>
 <context>
+    <name>EffectChain</name>
+    <message numerus="yes">
+        <source>%n effects at most</source>
+        <translation>
+            <numerusform>%n effect at most</numerusform>
+            <numerusform>%n effects at most</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>LowerPanel</name>
     <message numerus="yes">
         <source>%n tracks</source>
@@ -120,6 +130,16 @@
         <translation>
             <numerusform>No version is released yet. Main has %n change this build lacks, from %1:</numerusform>
             <numerusform>No version is released yet. Main has %n changes this build lacks, the newest from %1:</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::EffectChainEditor</name>
+    <message numerus="yes">
+        <source>A chain holds %n effects at most.</source>
+        <translation>
+            <numerusform>A chain holds %n effect at most.</numerusform>
+            <numerusform>A chain holds %n effects at most.</numerusform>
         </translation>
     </message>
 </context>

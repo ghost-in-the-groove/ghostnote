@@ -48,7 +48,7 @@ Build output: `build/dev/` (executables in `build/dev/bin/`). Toolchain setup:
    |---|---|---|
    | `src/core` | std | Qt, JUCE |
    | `src/files` | std | Qt, JUCE, FluidSynth, libsndfile |
-   | `src/audio` | std, core, files | Qt, JUCE, FluidSynth, libsndfile |
+   | `src/audio` | std, core, files, pffft | Qt, JUCE, FluidSynth, libsndfile; pffft in its public header |
    | `src/audio/backend_juce` | std, core, files, audio, JUCE | Qt; JUCE in its public header |
    | `src/audio/backend_fluid` | std, core, files, audio, FluidSynth | Qt, JUCE; FluidSynth in its public header |
    | `src/audio/backend_sndfile` | std, core, files, audio, libsndfile | Qt, JUCE, FluidSynth; libsndfile in its public header |

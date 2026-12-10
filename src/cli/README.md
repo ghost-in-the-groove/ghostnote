@@ -78,6 +78,12 @@ ghostnote-cli [--json] render <FILE> [--track 0] [--staff 0 | --tracks all|0,2] 
                            [--issues] [--marks] [--gaps]
 ```
 
+`play`, `render-audio` and `trainer` use the score's saved recording by
+default when playing or rendering the mix. A native project can reference an audio
+file or the Guitar Pro file that contains its recording. `--no-recording` disables the attachment and
+`--recording FILE` selects an explicit audio file. Relative recording paths in
+native projects are resolved from the project's folder.
+
 `pitch` accepts text (`F#3`, `Bb2`, `Cx4`) or a MIDI number and prints the
 spelling, MIDI number and equal-tempered frequency. `--tuning` takes a preset
 name from `tunings` or open strings from the lowest tab line, e.g.

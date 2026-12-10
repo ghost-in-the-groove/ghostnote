@@ -263,6 +263,10 @@ writes songs.
 
 ### The app
 
+- The lower panel opens and closes from a chevron at the corner of the status
+  bar, folds and unfolds with a double click on its top edge, and can span the
+  whole window (View ▸ Lower panel across the whole window), the palette and the
+  right dock ending at its top; the choice is kept.
 - Every tool tip has one look in both themes (a raised surface with a hairline and a shadow, wrapping at a comfortable width), shows its keys as a keycap, and one delay of half a second for the app: while the pointer moves along a row of tools the next tip shows at once.
 - One window with menus naming every command and its keys, a song panel, a
   docked tuner, a home with the recent scores, light and dark themes with a
@@ -343,5 +347,6 @@ writes songs.
   commands, and which need the window. `read`, `find` and
   `edit --changes` reply in pages of 4 KB that say how much more there is
   and where it starts (`--from`); `--max-bytes` asks for up to 32 KB.
+- Dialogs keep the same 20 px margin on every side, the buttons' row included; the voice buttons keep each digit on one line with its dot under it, and the show-or-hide eyes of a track are drawn as a pair in the family's style.
 - Installers for Windows (MSI) and Linux (AppImage), a disk image for macOS,
   and portable archives, with MuseScore General and a guitar SFZ instrument.

@@ -59,6 +59,9 @@ class WindowState : public QObject {
     Q_PROPERTY(bool lowerPanel READ lowerPanel WRITE setLowerPanel NOTIFY lowerPanelChanged)
     Q_PROPERTY(int lowerPanelHeight READ lowerPanelHeight WRITE setLowerPanelHeight NOTIFY
                    lowerPanelHeightChanged)
+    /// The lower panel spans the whole window, under the palette and the right
+    /// dock (they end at its top), instead of the score's width.
+    Q_PROPERTY(bool lowerPanelFullWidth MEMBER lowerPanelFullWidth_ NOTIFY stateChanged)
     Q_PROPERTY(QString lowerLanes MEMBER lowerLanes_ NOTIFY stateChanged)
     /// The effect whose full view the Effects tab showed (ADR-0413), as
     /// EffectChainEditor::view writes it ("track:3"); empty for none.
@@ -201,6 +204,7 @@ private:
     bool songPane_ = false;
     bool lowerPanel_ = false;
     int lowerPanelHeight_ = kLowerPanelHeight;
+    bool lowerPanelFullWidth_ = false;
     QString lowerLanes_;
     QString lowerEffect_;
     QString lowerTab_ = QStringLiteral("piano-roll");

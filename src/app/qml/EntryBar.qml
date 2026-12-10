@@ -385,18 +385,19 @@ Item {
                                     contentItem: Item {
                                         Label {
                                             anchors.centerIn: parent
-                                            anchors.verticalCenterOffset: occupied ? -2 : 0
+                                            anchors.verticalCenterOffset: -3
                                             text: voiceNum.toString()
                                             textFormat: Text.PlainText
                                             font.pixelSize: Theme.fontSmall
                                             font.weight: active ? Font.Bold : Font.Medium
+                                            font.features: {"tnum": 1}
                                             color: active ? hue : occupied ? root.ink : Theme.inkSoft
                                         }
 
                                         Rectangle {
                                             anchors.horizontalCenter: parent.horizontalCenter
                                             anchors.bottom: parent.bottom
-                                            anchors.bottomMargin: 2
+                                            anchors.bottomMargin: 5
                                             width: 4
                                             height: 4
                                             radius: 2

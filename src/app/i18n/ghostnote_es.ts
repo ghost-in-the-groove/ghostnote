@@ -1272,6 +1272,14 @@
         <translation>Mostrar</translation>
     </message>
     <message>
+        <source>Panel as wide as the score</source>
+        <translation>Panel del ancho de la partitura</translation>
+    </message>
+    <message>
+        <source>Panel across the whole window</source>
+        <translation>Panel a todo el ancho de la ventana</translation>
+    </message>
+    <message>
         <source>Close</source>
         <translation>Cerrar</translation>
     </message>
@@ -2276,6 +2284,10 @@
     <message>
         <source>Effects</source>
         <translation>Efectos</translation>
+    </message>
+    <message>
+        <source>Lower panel across the whole window</source>
+        <translation>Panel inferior a todo el ancho de la ventana</translation>
     </message>
     <message>
         <source>The whole song</source>
@@ -3612,6 +3624,14 @@
     <message>
         <source>Zoom in</source>
         <translation>Acercar</translation>
+    </message>
+    <message>
+        <source>Hide the lower panel</source>
+        <translation>Ocultar el panel inferior</translation>
+    </message>
+    <message>
+        <source>Show the lower panel</source>
+        <translation>Mostrar el panel inferior</translation>
     </message>
     <message>
         <source>Zoom: %1</source>

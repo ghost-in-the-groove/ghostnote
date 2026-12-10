@@ -112,11 +112,13 @@ target_link_libraries(ghostnote_benchmarks PRIVATE ghostnote::audio ghostnote::a
 target_compile_definitions(ghostnote_benchmarks PRIVATE GHOSTNOTE_FONT_DIR="${GHOSTNOTE_FONT_DIR}")
 ghostnote_target_warnings(ghostnote_benchmarks)
 
-# Ghostnote's oversampling against JUCE's (ADR-0344), built on demand by
-# `ghostnote.py bench`: the one benchmark that sees JUCE, its source kept in
-# src/audio/backend_juce (ADR-0002), JUCE's modules compiled into it.
+# Ghostnote's oversampling and convolution against JUCE's (ADR-0344,
+# ADR-0410), built on demand by `ghostnote.py bench`: the one benchmark program
+# that sees JUCE, its sources kept in src/audio/backend_juce (ADR-0002), JUCE's
+# modules compiled into it.
 add_executable(ghostnote_juce_benchmarks EXCLUDE_FROM_ALL
-  "${PROJECT_SOURCE_DIR}/src/audio/backend_juce/bench/bench_oversampling.cpp")
+  "${PROJECT_SOURCE_DIR}/src/audio/backend_juce/bench/bench_oversampling.cpp"
+  "${PROJECT_SOURCE_DIR}/src/audio/backend_juce/bench/bench_convolution.cpp")
 target_include_directories(ghostnote_juce_benchmarks PRIVATE "${PROJECT_SOURCE_DIR}/src/audio/src"
   "${CMAKE_CURRENT_SOURCE_DIR}/audio")
 target_link_libraries(ghostnote_juce_benchmarks PRIVATE ghostnote::audio juce::juce_dsp
@@ -129,7 +131,8 @@ target_compile_definitions(ghostnote_juce_benchmarks PRIVATE
   JUCE_MODAL_LOOPS_PERMITTED=0
   JUCE_DISABLE_JUCE_VERSION_PRINTING=1)
 target_compile_options(ghostnote_juce_benchmarks PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/bigobj>)
-ghostnote_source_warnings("${PROJECT_SOURCE_DIR}/src/audio/backend_juce/bench/bench_oversampling.cpp")
+ghostnote_source_warnings("${PROJECT_SOURCE_DIR}/src/audio/backend_juce/bench/bench_oversampling.cpp"
+  "${PROJECT_SOURCE_DIR}/src/audio/backend_juce/bench/bench_convolution.cpp")
 
 if(TARGET ghostnote)
   # The app's types come from the library of its QML module, compiled once for

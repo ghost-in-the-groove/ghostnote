@@ -108,6 +108,12 @@ Build output: `build/dev/` (executables in `build/dev/bin/`). Toolchain setup:
 - One branch and one pull request per roadmap task, with a test that proves it.
 - Commit messages: imperative subject line (`Add rational durations`), a body that
   says why when it is not obvious.
+- `windows` and `linux` are the required checks; `macos` runs on every pull
+  request but does not hold the merge (ADR-0422).
+- **When `main` is red, fix it first.** CI keeps an issue labelled `main-red` open
+  while `main` fails (`gh issue list --label main-red`). While it is open, queue
+  no merge but the one that fixes `main`: the change that broke it is fixed or
+  reverted first.
 
 ## Definition of done
 

@@ -112,7 +112,9 @@ writes songs.
   raising the threshold trades compression for saturation; and its side
   chain heard on demand, as its detector hears it.
 - A saturation, so far from `ghostnote-cli` and in saved songs: tube, tape,
-  warm and clip, a drive up to 48 dB, the lows or the highs kept clean, tone,
+  warm and clip; fuzz, the fuzz pedal's voice; fold, which folds the wave back
+  on itself past full scale; and crush, which keeps fewer bits the more it is
+  driven, from 16 down to 2; a drive up to 48 dB, the lows or the highs kept clean, tone,
   mix and output, the level matched by default. It runs at twice the rate
   (four times when asked, and in exports) with filters that keep the folded
   harmonics far down, and a mix of 0 leaves the sound untouched. Overdriven
@@ -269,6 +271,7 @@ writes songs.
 
 ### The app
 
+- The measure popup is laid out in one grid that never runs under its scroll bar, with a fixed header that names the measure and fixed insert and delete buttons; its parts are ordered by use, each folded one says in a line what it sets, and the signs and directions are two lists instead of seven buttons.
 - A short voice's gap shows in the voice's colour, with its number, above or
   under the staff, strong for the caret's voice and faint for the others,
   instead of one amber band over every voice. Show all voices, four dots
@@ -278,6 +281,10 @@ writes songs.
   bar, folds and unfolds with a double click on its top edge, and can span the
   whole window (View ▸ Lower panel across the whole window), the palette and the
   right dock ending at its top; the choice is kept.
+- The song panel has two tabs, Song and Track: the song's own values, and the
+  track under the caret alone (name, sound, tuning and capo, mix, its effects,
+  adding and removing a track), which follows the caret and the track picker.
+  The list of every track stays in the lower panel's Tracks tab.
 - Every tool tip has one look in both themes (a raised surface with a hairline and a shadow, wrapping at a comfortable width), shows its keys as a keycap, and one delay of half a second for the app: while the pointer moves along a row of tools the next tip shows at once.
 - One window with menus naming every command and its keys, a song panel, a
   docked tuner, a home with the recent scores, light and dark themes with a
@@ -289,6 +296,13 @@ writes songs.
   Dark or Black chosen for the light themes and for the dark ones, and the
   caret, the cursor and the other marks over it take its colours. The choice
   is kept for the next start, and `--theme` shows a theme at start.
+- A command palette (Ctrl+E, or the search field on the command bar) finds
+  any command by a few letters of its name, in Spanish or English, shows its
+  keys, goes to a measure by its number and sets a tempo or a time signature
+  typed into it. Its field on the command bar shows its keys and is lit while
+  it shows; the command Enter runs is marked, the keys that work in it and
+  how many commands were found are at its foot, and it answers each key at
+  once, searching only what the text before found.
 - A keyboard guide (Help ▸ Keyboard guide…, F1): how a song is moved through,
   typed and played from the keys, with the keys the player chose.
 - The window opens as it was closed: its place and size, its panels, its zoom,

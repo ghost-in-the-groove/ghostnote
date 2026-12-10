@@ -150,7 +150,7 @@ private:
     int gripMeasure_ = 0;               ///< the measure whose grips are dragged
     LaneWork gripWork_{};               ///< the layout lane before a grip's drag
     std::shared_ptr<const core::Song> gripSong_; ///< the song before a drag that Escape ends
-    QPointer<QObject> trackRow_;           ///< a row of the song panel, which a mix change keeps
+    QPointer<QObject> trackRow_;           ///< the song panel's Track tab, which a mix change keeps
     QString trackName_;                    ///< the first track's name before it was renamed
     int trackProgram_ = -1;                ///< the first track's program before it was changed
     QVariantMap tuningBefore_;             ///< the first track's tuning before it changed

@@ -485,8 +485,9 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         effect.values[CompP::kColourPlace] = std::fmod(character, 2.0);
         return effect;
     };
-    // A saturation of every style (ADR-0344), its drive, mix, style and
-    // oversampling changed while playing.
+    // A saturation of every style (ADR-0344; tube, clip, crush, warm and fold
+    // on the tracks, tape on the master, a fuzz while playing), its drive,
+    // mix, style and oversampling changed while playing.
     using SatP = ghostnote::core::SaturationParameter;
     const auto saturation = [](double style, double drive, double mix, double factor) {
         Effect effect = Effect::of(EffectKind::Saturation);
@@ -518,7 +519,7 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         song.setEffects(ChainPlace::ofTrack(t),
                         {utility(-1.0 - static_cast<double>(t), 120.0), utility(0.5, 80.0), eq(0.0),
                          compressor(static_cast<double>(t % 4), -30.0),
-                         saturation(static_cast<double>(t % 4), 18.0, 80.0, 0.0),
+                         saturation(static_cast<double>((t * 3) % 7), 18.0, 80.0, 0.0),
                          shaper(t % 2 == 0 ? 100.0 : 30.0)});
         song.track(t).setSends({.reverb = 0.5, .delay = 0.25});
     }
@@ -603,7 +604,7 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
     chain[3].values[CompP::kRatio] = std::numeric_limits<double>::infinity();
     chain[3].values[CompP::kListen] = 1.0;
     chain[3].values[CompP::kColour] = 0.0;
-    chain[4] = saturation(3.0, 36.0, 50.0, 1.0);
+    chain[4] = saturation(4.0, 36.0, 50.0, 1.0); // a fuzz
     changed.setEffects(ChainPlace::ofTrack(0), chain);
     std::vector<Effect> second = song.effects(ChainPlace::ofTrack(1));
     second[4].values[SatP::kMix] = 0.0;

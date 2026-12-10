@@ -116,6 +116,8 @@ qt_add_qml_module(ghostnote_app_qml
     qml/EntryBar.qml
     qml/EffectsPalette.qml
     qml/CommandPalette.qml
+    qml/CommandRow.qml
+    qml/KeyCap.qml
     qml/MeasurePopup.qml
     qml/MixPopup.qml
     qml/GripCard.qml

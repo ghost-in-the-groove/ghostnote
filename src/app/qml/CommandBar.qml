@@ -22,6 +22,9 @@ Rectangle {
 
     signal openRequested
     signal saveRequested
+    /// Whether the command palette shows: its button is lit.
+    property bool commandsShown: false
+
     /// The command palette's button (ADR-0135).
     signal commandsRequested
 
@@ -64,11 +67,18 @@ Rectangle {
     readonly property real togglesCost: hasScore ? practice.toggles : 0
     readonly property real timeCost: hasScore ? timeCell.implicitWidth + 1 : 0
     readonly property real tempoCost: hasScore ? tempoCell.implicitWidth + 1 : 0
+    // The palette's button: an icon in a narrow window, then a field with its
+    // name and its keys, which grows to read as a field when there is room.
     readonly property real compactSearchWidth: 30
-    readonly property real wideSearchWidth: Math.ceil(10 + 16 + 6 + searchLabelMetrics.advanceWidth
+    readonly property real wideSearchWidth: Math.ceil(10 + 16 + 8 + searchLabelMetrics.advanceWidth
                                                       + (commandKeys.length > 0
-                                                         ? 6 + searchKeyMetrics.advanceWidth : 0) + 10)
+                                                         ? 12 + searchKeyMetrics.advanceWidth + 10
+                                                         : 0) + 6)
+    readonly property real roomySearchWidth: Math.max(wideSearchWidth, 200)
     readonly property real panelsBaseWidth: compactSearchWidth
+    /// Room kept over what the parts measure, so that a font a little wider
+    /// than the one measured (Linux's) still leaves them inside the bar.
+    readonly property real fontSlack: 12
 
     // What always shows, plus an independent greedy budget so optional readouts
     // and file tools stay visible as long as they fit individually.
@@ -76,7 +86,7 @@ Rectangle {
                                                  + (hasScore ? transportCore.implicitWidth + practice.coreWidth + 2
                                                                + transport.spacing
                                                              : 0)
-                                                 + panelsBaseWidth + 8 + 4)
+                                                 + panelsBaseWidth + 8 + 4 + fontSlack)
     readonly property real budget0: Math.max(0, width - baseNeeded)
     readonly property bool showMeasure: hasScore && budget0 >= measureCost
     readonly property real budget1: showMeasure ? budget0 - measureCost : budget0
@@ -94,6 +104,7 @@ Rectangle {
     readonly property bool showOpenFile: budget5 >= openFileNeeded
     readonly property real budget6: showOpenFile ? budget5 - openFileNeeded : budget5
     readonly property bool showSearchLabel: budget6 >= Math.max(0, wideSearchWidth - compactSearchWidth)
+    readonly property bool roomySearch: budget6 >= roomySearchWidth - compactSearchWidth
 
     implicitHeight: 44
     color: Theme.night
@@ -102,7 +113,7 @@ Rectangle {
         id: searchLabelMetrics
 
         font.pixelSize: Theme.fontSmall
-        text: qsTr("Find…")
+        text: qsTr("Find a command")
     }
 
     TextMetrics {
@@ -358,9 +369,16 @@ Rectangle {
             AbstractButton {
                 id: commandsButton
 
+                // Whether the palette showed as the button was pressed: the
+                // press outside it closed it, and the click must not open it
+                // again.
+                property bool wasShown: false
+
                 objectName: "commandsButton"
                 anchors.verticalCenter: parent.verticalCenter
-                implicitWidth: root.showSearchLabel ? root.wideSearchWidth : root.compactSearchWidth
+                implicitWidth: root.roomySearch ? root.roomySearchWidth
+                                                : root.showSearchLabel ? root.wideSearchWidth
+                                                                       : root.compactSearchWidth
                 implicitHeight: root.showSearchLabel ? Theme.control : Theme.toolSmall
                 focusPolicy: Qt.TabFocus
                 hoverEnabled: true
@@ -368,43 +386,57 @@ Rectangle {
                 ToolTip.visible: hovered
                 ToolTip.delay: Theme.tipDelay
                 ToolTip.text: KeyMap.tip(qsTr("Find a command"), root.commandKeys)
-                onClicked: root.commandsRequested()
+                onPressed: wasShown = root.commandsShown
+                onClicked: {
+                    if (!wasShown)
+                        root.commandsRequested();
+                    wasShown = false;
+                }
 
-                contentItem: Row {
-                    anchors.centerIn: parent
-                    spacing: 6
-
+                contentItem: Item {
                     Icon {
+                        id: searchIcon
+
+                        x: root.showSearchLabel ? 10 : (parent.width - width) / 2
                         anchors.verticalCenter: parent.verticalCenter
                         width: 16
                         height: 16
                         path: Icons.search
-                        color: Theme.pearlSoft
+                        // Lit while the palette shows, as the panels' buttons are.
+                        color: root.commandsShown ? Theme.lilac
+                                                  : commandsButton.hovered ? Theme.pearl
+                                                                           : Theme.pearlSoft
                     }
                     Label {
+                        x: searchIcon.x + searchIcon.width + 8
+                        width: Math.max(0, (keyCap.visible ? keyCap.x - 12 : parent.width - 6) - x)
+                        anchors.verticalCenter: parent.verticalCenter
                         visible: root.showSearchLabel
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: qsTr("Find…")
+                        text: qsTr("Find a command")
                         textFormat: Text.PlainText
+                        elide: Text.ElideRight
                         font.pixelSize: Theme.fontSmall
-                        color: Theme.pearlSoft
+                        color: commandsButton.hovered || root.commandsShown ? Theme.pearl
+                                                                            : Theme.pearlSoft
                     }
-                    Label {
-                        visible: root.showSearchLabel && root.commandKeys.length > 0
+                    KeyCap {
+                        id: keyCap
+
+                        x: parent.width - width - 6
                         anchors.verticalCenter: parent.verticalCenter
-                        text: root.commandKeys
-                        textFormat: Text.PlainText
-                        font.pixelSize: Theme.fontCaption
-                        color: Theme.faint
+                        visible: root.showSearchLabel && root.commandKeys.length > 0
+                        night: true
+                        keys: root.commandKeys
                     }
                 }
 
                 background: Rectangle {
                     radius: Theme.radiusSmall
-                    color: commandsButton.down ? Theme.nightPressed
-                                               : commandsButton.hovered ? Theme.nightHover
-                                                                        : root.showSearchLabel
-                                                                          ? Theme.nightWell : "transparent"
+                    color: commandsButton.down || root.commandsShown
+                           ? Theme.nightPressed
+                           : commandsButton.hovered ? Theme.nightHover
+                                                    : root.showSearchLabel ? Theme.nightWell
+                                                                           : "transparent"
                     border.width: commandsButton.visualFocus ? 2 : root.showSearchLabel ? 1 : 0
                     border.color: commandsButton.visualFocus ? Theme.lilac : Theme.nightLine
                 }

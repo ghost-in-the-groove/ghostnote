@@ -171,7 +171,7 @@ ApplicationWindow {
     }
 
     /// What `loader` makes, made now if it has not been yet (START-1).
-    function made(loader: Loader) {
+    function made(loader: Loader): QtObject {
         loader.active = true;
         return loader.status === Loader.Ready ? loader.item : null;
     }
@@ -1257,6 +1257,7 @@ ApplicationWindow {
             document: score
             playback: audio
             hasScore: window.hasScore
+            commandsShown: commandPalette.visible
             onOpenRequested: window.openScore()
             onSaveRequested: window.save()
             onCommandsRequested: commandPalette.show("")
@@ -1971,7 +1972,7 @@ ApplicationWindow {
                     }
                     AppMenuItem {
                         command: "view.songAndTracks"
-                        text: qsTr("Song and tracks")
+                        text: qsTr("Song and track")
                         enabled: window.hasScore
                         chosen: window.hasScore && window.showSongPane
                         onTriggered: window.showSongPane = !window.showSongPane
@@ -3066,6 +3067,7 @@ ApplicationWindow {
                     width: fullWidth
                     document: score
                     onCloseRequested: window.showSongPane = false
+                    onEffectsRequested: effectChain.show()
                     onMixLaneRequested: (track, parameter, measure) => {
                         score.setCaretTrack(track);
                         lowerLanes.show(parameter, true);
@@ -3115,7 +3117,7 @@ ApplicationWindow {
                 implicitHeight: Theme.toolSmall
                 padding: 4
                 iconPath: Icons.panelRight
-                tip: qsTr("Song and tracks")
+                tip: qsTr("Song and track")
                 keys: KeyMap.labels["view.songAndTracks"] ?? ""
                 checked: window.showSongPane
                 onClicked: window.showSongPane = !window.showSongPane

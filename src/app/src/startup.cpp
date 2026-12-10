@@ -3022,9 +3022,9 @@ QObject* Startup::made(const QString& name) const {
     return window_->findChild<QObject*>(name);
 }
 
-// A row of the song panel (ADR-0039): a mix change, and its undo, change the
-// rows but must not make them again; a name typed in a row, as a double click
-// on it starts, goes to its track. The mix itself is checked in
+// The song panel's Track tab (ADR-0039): it shows the caret's track alone; a
+// mix change, and its undo, change it but must not make it again; a name typed
+// in it goes to its track. The mix itself is checked in
 // tests/app/test_score_editing.cpp (ADR-0181).
 void Startup::queueTrackRow() {
     const auto check = [this](bool ok, const char* what) {
@@ -3043,11 +3043,29 @@ void Startup::queueTrackRow() {
         window_->setProperty("showSongPane", shown);
         return false;
     });
+    // Its Song tab lists no track; its Track tab, made the first time it
+    // shows, shows the caret's track alone.
     steps_.emplace_back([this, check] {
-        check(window_->findChild<QObject*>(QStringLiteral("songPane")) != nullptr,
-              "the song panel is not kept once it closes");
-        trackRow_ = findItem(window_->contentItem(), QStringLiteral("trackRow"));
-        check(trackRow_ != nullptr, "the song panel lists no track");
+        auto* pane = window_->findChild<QObject*>(QStringLiteral("songPane"));
+        check(pane != nullptr, "the song panel is not kept once it closes");
+        // `--tuning` opens the song panel on the Track tab from the start.
+        check(findItem(window_->contentItem(), QStringLiteral("trackPanel")) == nullptr ||
+                  (pane != nullptr && pane->property("tab").toInt() == 1),
+              "the Track tab is made before it shows");
+        check(findItem(window_->contentItem(), QStringLiteral("trackRow")) == nullptr,
+              "the song panel still lists every track");
+        if (pane != nullptr) {
+            pane->setProperty("tab", 1);
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        trackRow_ = findItem(window_->contentItem(), QStringLiteral("trackPanel"));
+        check(trackRow_ != nullptr, "the Track tab shows no track");
+        if (trackRow_ != nullptr) {
+            check(trackRow_->property("index").toInt() == score_->caretTrack(),
+                  "the Track tab does not show the caret's track");
+        }
         score_->setTrackMix(0, 0.25, -0.5, false, true);
         return true;
     });
@@ -3056,17 +3074,16 @@ void Startup::queueTrackRow() {
         return true;
     });
     steps_.emplace_back([this, check] {
-        check(trackRow_ != nullptr, "a mix change made the song panel's rows again");
+        check(trackRow_ != nullptr, "a mix change made the Track tab again");
         if (trackRow_ == nullptr) {
             return false;
         }
-        // The track's name typed in its row, as a double click on it starts.
+        // The track's name typed in the Track tab.
         trackName_ = score_->trackNames().front();
-        check(QMetaObject::invokeMethod(trackRow_, "rename") &&
-                  trackRow_->property("renaming").toBool(),
-              "a track's row does not take another name");
+        check(QMetaObject::invokeMethod(trackRow_, "rename"),
+              "the Track tab does not take another name");
         auto* field = trackRow_->findChild<QObject*>(QStringLiteral("trackNameField"));
-        check(field != nullptr, "a track's row has no field for its name");
+        check(field != nullptr, "the Track tab has no field for the name");
         if (field == nullptr) {
             return false;
         }
@@ -3074,9 +3091,8 @@ void Startup::queueTrackRow() {
               "the field does not start with the track's name");
         field->setProperty("text", QStringLiteral("Renamed in the panel"));
         QMetaObject::invokeMethod(field, "editingFinished");
-        check(score_->trackNames().front() == QStringLiteral("Renamed in the panel") &&
-                  !trackRow_->property("renaming").toBool(),
-              "the name typed in the row was not given to the track");
+        check(score_->trackNames().front() == QStringLiteral("Renamed in the panel"),
+              "the name typed in the Track tab was not given to the track");
         check(score_->undoName() == ScoreDocument::tr("Rename track"),
               "renaming a track is not undoable");
         score_->undo();
@@ -3111,7 +3127,7 @@ void Startup::queueTrackRow() {
         // The row is out of sight while the song panel is closed.
         check(button->property("visible").toBool() ==
                   (program >= 0 && trackRow_->property("visible").toBool()),
-              "the row's sound button shows on a drum track, or hides on another");
+              "the Track tab's sound button shows on a drum track, or hides on another");
         check(soundMenu->property("enabled").toBool() == (program >= 0),
               "the Sound menu's sound of the track is off, or on for drums");
         if (program < 0) {

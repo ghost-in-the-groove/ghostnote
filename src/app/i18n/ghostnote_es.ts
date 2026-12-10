@@ -200,10 +200,6 @@
         <translation>Abrir una partitura</translation>
     </message>
     <message>
-        <source>Find…</source>
-        <translation>Buscar…</translation>
-    </message>
-    <message>
         <source>Save</source>
         <translation>Guardar</translation>
     </message>
@@ -398,20 +394,58 @@
         <translation>Todos los comandos</translation>
     </message>
     <message>
-        <source>Find a command, or type a measure number</source>
-        <translation>Busca un comando o escribe un número de compás</translation>
+        <source>Palm mute, 12, tempo 90, 3/4…</source>
+        <translation>Palm mute, 12, tempo 90, 3/4…</translation>
+    </message>
+    <message>
+        <source>choose</source>
+        <translation>elegir</translation>
+    </message>
+    <message>
+        <source>Enter</source>
+        <comment>a key</comment>
+        <translation>Intro</translation>
+    </message>
+    <message>
+        <source>run</source>
+        <translation>ejecutar</translation>
+    </message>
+    <message>
+        <source>Shift+Enter</source>
+        <comment>keys</comment>
+        <translation>Mayús+Intro</translation>
+    </message>
+    <message>
+        <source>run and stay</source>
+        <translation>ejecutar sin cerrar</translation>
+    </message>
+    <message>
+        <source>Esc</source>
+        <comment>a key</comment>
+        <translation>Esc</translation>
+    </message>
+    <message>
+        <source>close</source>
+        <translation>cerrar</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n command(s)</source>
+        <translation>
+            <numerusform>%n comando</numerusform>
+            <numerusform>%n comandos</numerusform>
+        </translation>
     </message>
     <message>
         <source>Find a command</source>
         <translation>Buscar un comando</translation>
     </message>
     <message>
-        <source>Nothing is called “%1”. Try another word, a measure number, a section’s name, “tempo 120” or “3/4”.</source>
-        <translation>Nada se llama «%1». Prueba otra palabra, un número de compás, el nombre de una sección, «tempo 120» o «3/4».</translation>
+        <source>Clear</source>
+        <translation>Borrar</translation>
     </message>
     <message>
-        <source>↑↓ to choose · Enter to run · Shift+Enter to run and stay · Esc to close</source>
-        <translation>↑↓ para elegir · Intro para ejecutar · Mayús+Intro para ejecutar sin cerrar · Esc para cerrar</translation>
+        <source>Nothing is called “%1”. Try another word, a measure number, a section’s name, “tempo 120” or “3/4”.</source>
+        <translation>Nada se llama «%1». Prueba otra palabra, un número de compás, el nombre de una sección, «tempo 120» o «3/4».</translation>
     </message>
 </context>
 <context>
@@ -2309,10 +2343,6 @@
         <translation>Efectos de nota</translation>
     </message>
     <message>
-        <source>Song and tracks</source>
-        <translation>Canción y pistas</translation>
-    </message>
-    <message>
         <source>Tuner</source>
         <translation>Afinador</translation>
     </message>
@@ -2323,6 +2353,10 @@
     <message>
         <source>Piano roll</source>
         <translation>Piano roll</translation>
+    </message>
+    <message>
+        <source>Song and track</source>
+        <translation>Canción y pista</translation>
     </message>
     <message>
         <source>Show all voices</source>
@@ -2784,6 +2818,10 @@
         <translation>Semicorcheas escocesas</translation>
     </message>
     <message>
+        <source>Swing and barline</source>
+        <translation>Swing y barra final</translation>
+    </message>
+    <message>
         <source>Play pairs of eighths or sixteenths long and short, as in a shuffle</source>
         <translation>Tocar los pares de corcheas o semicorcheas largo y corto, como en un shuffle</translation>
     </message>
@@ -2868,12 +2906,56 @@
         <translation>al Doble Coda</translation>
     </message>
     <message>
+        <source>%1 minor</source>
+        <translation>%1 menor</translation>
+    </message>
+    <message>
+        <source>%1 bpm</source>
+        <translation>%1 ppm</translation>
+    </message>
+    <message>
         <source>Start</source>
         <translation>Inicio</translation>
     </message>
     <message>
+        <source>End ×%1</source>
+        <translation>Fin ×%1</translation>
+    </message>
+    <message>
+        <source>Endings %1</source>
+        <translation>Casillas %1</translation>
+    </message>
+    <message>
+        <source>%1 clef</source>
+        <translation>Clave de %1</translation>
+    </message>
+    <message>
+        <source>Double barline</source>
+        <translation>Barra doble</translation>
+    </message>
+    <message>
+        <source>Measures %1–%2 are selected; only this one changes here.</source>
+        <translation>Los compases %1–%2 están seleccionados; aquí solo cambia este.</translation>
+    </message>
+    <message>
+        <source>Time, tempo and section</source>
+        <translation>Compás, tempo y sección</translation>
+    </message>
+    <message>
+        <source>Tempo change</source>
+        <translation>Cambio de tempo</translation>
+    </message>
+    <message>
+        <source>Repeats and endings</source>
+        <translation>Repeticiones y casillas</translation>
+    </message>
+    <message>
         <source>End</source>
         <translation>Fin</translation>
+    </message>
+    <message>
+        <source>Times</source>
+        <translation>Veces</translation>
     </message>
     <message>
         <source>How many times</source>
@@ -2884,20 +2966,24 @@
         <translation>%1 veces</translation>
     </message>
     <message>
+        <source>Signs and jumps</source>
+        <translation>Signos y saltos</translation>
+    </message>
+    <message>
+        <source>Sign</source>
+        <translation>Signo</translation>
+    </message>
+    <message>
+        <source>Direction</source>
+        <translation>Indicación</translation>
+    </message>
+    <message>
         <source>Clef and tuning</source>
         <translation>Clave y afinación</translation>
     </message>
     <message>
-        <source>Signs, jumps and swing</source>
-        <translation>Señales, saltos y swing</translation>
-    </message>
-    <message>
         <source>Measure repeat</source>
         <translation>Repetición de compás</translation>
-    </message>
-    <message>
-        <source>Endings and barline</source>
-        <translation>Casillas y barra</translation>
     </message>
     <message>
         <source>Endings</source>
@@ -3458,16 +3544,16 @@
         <translation>Panorama</translation>
     </message>
     <message>
-        <source>Song and tracks</source>
-        <translation>Canción y pistas</translation>
-    </message>
-    <message>
         <source>Close</source>
         <translation>Cerrar</translation>
     </message>
     <message>
         <source>Song</source>
         <translation>Canción</translation>
+    </message>
+    <message>
+        <source>Track</source>
+        <translation>Pista</translation>
     </message>
     <message>
         <source>Title</source>
@@ -3541,6 +3627,30 @@
         </translation>
     </message>
     <message>
+        <source>Sound</source>
+        <translation>Sonido</translation>
+    </message>
+    <message>
+        <source>Tuning</source>
+        <translation>Afinación</translation>
+    </message>
+    <message>
+        <source>Mix</source>
+        <translation>Mezcla</translation>
+    </message>
+    <message>
+        <source>Effects</source>
+        <translation>Efectos</translation>
+    </message>
+    <message>
+        <source>Open its effects</source>
+        <translation>Abrir sus efectos</translation>
+    </message>
+    <message>
+        <source>Open the effects of this track</source>
+        <translation>Abrir los efectos de esta pista</translation>
+    </message>
+    <message>
         <source>Tracks</source>
         <translation>Pistas</translation>
     </message>
@@ -3576,6 +3686,10 @@
         <source>M</source>
         <comment>mute</comment>
         <translation>M</translation>
+    </message>
+    <message>
+        <source>Song and track</source>
+        <translation>Canción y pista</translation>
     </message>
     <message>
         <source>Mute</source>
@@ -5892,6 +6006,30 @@
         <translation>Óptico</translation>
     </message>
     <message>
+        <source>Tube</source>
+        <translation>Válvula</translation>
+    </message>
+    <message>
+        <source>Tape</source>
+        <translation>Cinta</translation>
+    </message>
+    <message>
+        <source>Warm</source>
+        <translation>Cálido</translation>
+    </message>
+    <message>
+        <source>Clip</source>
+        <translation>Recorte</translation>
+    </message>
+    <message>
+        <source>Fold</source>
+        <translation>Plegado</translation>
+    </message>
+    <message>
+        <source>Crush</source>
+        <translation>Reducir bits</translation>
+    </message>
+    <message>
         <source>On</source>
         <translation>Activado</translation>
     </message>
@@ -6905,10 +7043,6 @@
         <translation>Abrir al inicio el panel inferior, el piano roll.</translation>
     </message>
     <message>
-        <source>Open the song and tracks panel at start.</source>
-        <translation>Abrir el panel de canción y pistas al iniciar.</translation>
-    </message>
-    <message>
         <source>Open the caret&apos;s measure at start.</source>
         <translation>Abrir el compás del cursor al iniciar.</translation>
     </message>
@@ -6943,6 +7077,10 @@
     <message>
         <source>Open the note effects panel at the caret at start.</source>
         <translation>Abrir el panel de efectos de nota en el cursor al iniciar.</translation>
+    </message>
+    <message>
+        <source>Open the song and track panel at start.</source>
+        <translation>Abrir el panel de canción y pista al iniciar.</translation>
     </message>
     <message>
         <source>Open the command palette at start.</source>

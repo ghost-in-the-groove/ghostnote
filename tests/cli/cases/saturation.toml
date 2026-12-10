@@ -6,7 +6,7 @@
 [[case]]
 name = 'saturation_kinds'
 run = 'effects'
-stdout = ['\nsaturation\n  drive        0 to 48 dB, 12\n  style        tube, tape, warm, clip; tube\n',
+stdout = ['\nsaturation\n  drive        0 to 48 dB, 12\n  style        tube, tape, warm, clip, fuzz, fold, crush; tube\n',
           '\n  clean        none, lows, highs; none\n',
           '\n  match        on or off, on\n  oversampling 2x, 4x; 2x\n']
 
@@ -15,7 +15,7 @@ name = 'saturation_kinds_json'
 run = '--json effects'
 json_has = [
   '{"name":"drive","unit":"dB","min":0,"max":48,"default":12}',
-  '{"name":"style","unit":"choice","default":"tube","choices":["tube","tape","warm","clip"]}',
+  '{"name":"style","unit":"choice","default":"tube","choices":["tube","tape","warm","clip","fuzz","fold","crush"]}',
   '{"name":"oversampling","unit":"choice","default":"2x","choices":["2x","4x"]}',
 ]
 
@@ -48,9 +48,9 @@ json_has = '{"undo":{"count":0,"next":null},"redo":{"count":1,"next":"Change eff
 
 [[case]]
 name = 'saturation_step_bad_style'
-run = 'edit --in {out}/cli-saturation.ghost "effect-set 0 0 style fuzz"'
+run = 'edit --in {out}/cli-saturation.ghost "effect-set 0 0 style fuzzy"'
 exit = 2
-stderr = ['effect-set: not a style: fuzz', 'valid: tube, tape, warm, clip']
+stderr = ['effect-set: not a style: fuzzy', 'valid: tube, tape, warm, clip, fuzz, fold, crush']
 
 [[case]]
 name = 'saturation_step_bad_oversampling'
@@ -99,3 +99,20 @@ makes = 'cli-saturation-changes.ghost'
 name = 'saturation_changes_listed'
 run = 'effects {out}/cli-saturation-changes.ghost'
 stdout = '\n  0 saturation\n    measure 1: drive 30 dB, gradual\n    measure 1 at 1/2: style clip\n'
+
+# The newer styles by name (ADR-0425): a fold, a crush from half way through
+# the measure, rendered.
+[[case]]
+name = 'saturation_styles'
+run = '--json edit --out {out}/cli-saturation-styles.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 saturation" "effect-set 0 0 style fold" "effect-set 0 0 drive 30" "effect-change 0 0 style 0 crush at 1/2"'
+makes = 'cli-saturation-styles.ghost'
+
+[[case]]
+name = 'saturation_styles_listed'
+run = 'effects {out}/cli-saturation-styles.ghost'
+stdout = '\n  0 saturation drive 30 dB, style fold\n    measure 0 at 1/2: style crush\n'
+
+[[case]]
+name = 'saturation_styles_heard'
+run = '--json render-audio {out}/cli-saturation-styles.ghost --tail 0 --no-master'
+stdout = '"rms":0\.0[0-9]+,'

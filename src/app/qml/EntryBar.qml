@@ -470,7 +470,7 @@ Item {
                                 }
 
                                 ToolTip.visible: hovered
-                                ToolTip.delay: 500
+                                ToolTip.delay: Theme.tipDelay
                                 ToolTip.text: allVoicesBtn.on ? qsTr("Showing all voices: click to dim the others")
                                                               : qsTr("Show all voices")
                             }

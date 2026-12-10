@@ -69,10 +69,10 @@ functions) in QML and asks `commandAt(row)` which one a row is.
 - Its field takes an example ("Palm mute, 12, tempo 90, 3/4…"), a button
   clears it for the pointer, and the magnifier darkens once something is
   typed. Its foot shows the keys that work there as key caps (the one that
-  runs and stays is the first to go when there is no room), how many commands were
-  found, or, in the ink of the text, what the chosen command waits for. A
-  screen reader hears the chosen command, its group and keys or what it waits
-  for as the field's description.
+  runs and stays is the first to go when there is no room), how many
+  commands were found, or, in the ink of the text, what the chosen command
+  waits for. A screen reader hears the chosen command, its group and keys or
+  what it waits for as the field's description.
 - It grows a little into place as it shows (98 % to full size with its fade,
   `quick`), and fades as it goes.
 

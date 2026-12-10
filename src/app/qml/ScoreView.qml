@@ -758,6 +758,20 @@ Item {
                 root.centre = root.pagesAt(contentY - originY + height / 2);
         }
         onHeightChanged: root.centre = root.pagesAt(contentY - originY + height / 2)
+
+        // Ctrl + wheel (or a pinch on a touchpad) zooms. The handler belongs
+        // to the pages, so it takes the wheel before they do: a Flickable
+        // scrolls with the wheel whatever keys are held, and lets it go on to
+        // the items under it only at the top or the bottom of the song.
+        WheelHandler {
+            objectName: "zoomWheel"
+            target: null
+            acceptedModifiers: Qt.ControlModifier
+            onWheel: event => {
+                root.fit = "";
+                root.setZoom(root.zoom * Math.pow(1.0015, event.angleDelta.y));
+            }
+        }
         // A drag, a flick or the wheel: scrolled by hand.
         onMovementStarted: root.scrolledByHand()
 
@@ -1730,15 +1744,6 @@ Item {
         }
     }
 
-    // Ctrl + wheel (or a pinch on a touchpad) zooms.
-    WheelHandler {
-        target: null
-        acceptedModifiers: Qt.ControlModifier
-        onWheel: event => {
-            root.fit = "";
-            root.setZoom(root.zoom * Math.pow(1.0015, event.angleDelta.y));
-        }
-    }
     PinchHandler {
         target: null
         property real startZoom: 1.0

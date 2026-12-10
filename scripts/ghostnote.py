@@ -32,6 +32,7 @@ import contextlib
 import datetime
 import functools
 import hashlib
+import json
 import os
 import platform
 import re
@@ -481,6 +482,12 @@ def cmd_doctor(_: argparse.Namespace) -> int:
 
     report(bool(which("clang-tidy")), "clang-tidy (optional)", "comes with LLVM", required=False)
 
+    if IS_WINDOWS:
+        clang_cl = find_clang_cl()
+        report(clang_cl is not None,
+               f"clang-cl {clang_cl[1] if clang_cl else 'not found'} (reads changed files with GCC's and Clang's warnings)",
+               f"install LLVM {CLANG_CL_MIN_MAJOR} or later (winget install LLVM.LLVM)", required=False)
+
     print("doctor: " + ("all required tools found" if failures == 0 else f"{failures} problem(s)"))
     return 0 if failures == 0 else 1
 
@@ -677,6 +684,192 @@ def cmd_format(args: argparse.Namespace) -> int:
     if args.check and status:
         log("formatting differs - run: python scripts/ghostnote.py format")
     return status
+
+
+# --------------------------------------------------------------------------- GCC's and Clang's warnings on Windows
+#
+# On Windows the gate builds with MSVC, while CI's Linux and macOS jobs compile
+# with GCC and Clang, which report warnings MSVC has no match for
+# (-Wdouble-promotion, -Wshadow, -Wsign-conversion, -Wswitch...) and reject some
+# code MSVC accepts. The `clang` step reads the C++ files a branch changes with
+# clang-cl, CI's warnings as errors, and builds nothing (ADR-0423).
+
+CLANG_CL_MIN_MAJOR = 20
+# What GCC's -Wshadow reports and Clang's leaves to a warning of its own: a
+# constructor's parameter named as a member.
+CLANG_EXTRA_WARNINGS = ("-Wshadow-field-in-constructor",)
+# The parts of an MSVC command line clang-cl reads the same way: macros,
+# include folders, exceptions, the runtime and the conformance switches. The
+# rest (optimisation, outputs, MSVC's own warnings) is left out.
+_CLANG_CL_KEEP = ("-D", "/D", "-U", "/U", "-I", "/I", "-external:I", "/external:I", "-EH", "/EH",
+                  "-GR", "/GR", "-MD", "/MD", "-MT", "/MT", "-Zc:", "/Zc:", "-permissive", "/permissive",
+                  "-utf-8", "/utf-8", "-TP", "/TP", "-FI", "/FI")
+# The changed headers' includers read at most, as a header many files include
+# would otherwise have the step read half the project.
+CLANG_HEADER_INCLUDERS = 24
+
+
+def gcc_warning_flags(cmake_text: str) -> list[str]:
+    """The warnings GCC and Clang build Ghostnote's code with: the -W flags of
+    the `set(flags ...)` holding -Wall in cmake/GhostnoteWarnings.cmake."""
+    for block in re.findall(r"set\(flags\s+([^)]*)\)", cmake_text):
+        flags = re.findall(r"-W[\w=+-]+", block)
+        if "-Wall" in flags:
+            return flags
+    return []
+
+
+def split_windows_command(command: str) -> list[str]:
+    """A Windows command line split as the C runtime splits it: blanks part
+    arguments outside quotes, and backslashes escape a quote, not one another
+    unless a quote follows."""
+    args: list[str] = []
+    current: list[str] = []
+    quoted = started = False
+    i = 0
+    while i < len(command):
+        char = command[i]
+        if char == "\\":
+            count = 0
+            while i < len(command) and command[i] == "\\":
+                count += 1
+                i += 1
+            if i < len(command) and command[i] == '"':
+                current.append("\\" * (count // 2))
+                if count % 2:
+                    current.append('"')
+                    i += 1
+            else:
+                current.append("\\" * count)
+            started = True
+        elif char == '"':
+            quoted = not quoted
+            started = True
+            i += 1
+        elif char in " \t" and not quoted:
+            if started:
+                args.append("".join(current))
+                current, started = [], False
+            i += 1
+        else:
+            current.append(char)
+            started = True
+            i += 1
+    if started:
+        args.append("".join(current))
+    return args
+
+
+def clang_cl_command(clang_cl: str, entry: Mapping[str, str], warnings: Sequence[str]) -> list[str]:
+    """clang-cl reading an entry of compile_commands.json without compiling it,
+    with `warnings` as errors. NDEBUG as in CI's release builds on Windows and
+    macOS, where a variable only an assert reads is unused."""
+    kept = [arg for arg in split_windows_command(entry["command"])[1:] if arg.startswith(_CLANG_CL_KEEP)]
+    return [clang_cl, "/nologo", "/Zs", "/std:c++latest", "/clang:-Werror",
+            *(f"/clang:{flag}" for flag in warnings), *kept, "-DNDEBUG", entry["file"]]
+
+
+def _entry_path(entry: Mapping[str, str]) -> Path:
+    path = Path(entry["file"])
+    return (path if path.is_absolute() else Path(entry["directory"]) / path).resolve()
+
+
+def clang_entries(paths: Iterable[str], database: Sequence[Mapping[str, str]],
+                  root: Path = ROOT) -> tuple[list[Mapping[str, str]], int]:
+    """The compile_commands.json entries the `clang` step reads for the changed
+    `paths`: the changed .cpp files of src/ and tests/, and for a changed header
+    the files of the same name and those that include it, at most
+    CLANG_HEADER_INCLUDERS. Also how many includers were left out."""
+    own = {}
+    for entry in database:
+        path = _entry_path(entry)
+        if path.suffix == ".cpp" and any(path.is_relative_to(root / top) for top in CPP_DIRS):
+            own.setdefault(path, entry)
+    chosen: dict[Path, Mapping[str, str]] = {}
+    headers = []
+    for name in paths:
+        path = (root / name).resolve()
+        if path in own:
+            chosen[path] = own[path]
+        elif path.suffix in (".hpp", ".h") and path.is_file() and any(
+                path.is_relative_to(root / top) for top in CPP_DIRS):
+            headers.append(path)
+    from_headers: dict[Path, Mapping[str, str]] = {}
+    texts: dict[Path, str] = {}
+    for header in headers:
+        include = re.compile(r'^\s*#\s*include\s*[<"](?:[^">]*/)?' + re.escape(header.name) + r'[">]', re.MULTILINE)
+        for path, entry in own.items():
+            if path in chosen or path in from_headers:
+                continue
+            if path.stem != header.stem and path not in texts:
+                texts[path] = path.read_text(encoding="utf-8", errors="replace")
+            if path.stem == header.stem or include.search(texts[path]):
+                from_headers[path] = entry
+    extra = sorted(from_headers, key=lambda p: (p.stem not in {h.stem for h in headers}, str(p)))
+    for path in extra[:CLANG_HEADER_INCLUDERS]:
+        chosen[path] = from_headers[path]
+    return [chosen[path] for path in sorted(chosen)], max(0, len(extra) - CLANG_HEADER_INCLUDERS)
+
+
+def find_clang_cl() -> tuple[str, str] | None:
+    """The first clang-cl on the build PATH of major version CLANG_CL_MIN_MAJOR
+    or later: LLVM's, not an older one Visual Studio puts ahead of it."""
+    seen: set[str] = set()
+    for folder in build_env().get("PATH", "").split(os.pathsep):
+        found = shutil.which("clang-cl", path=folder) if folder else None
+        if not found or found.lower() in seen:
+            continue
+        seen.add(found.lower())
+        version = clang_format_version(found)
+        if version and int(version.split(".")[0]) >= CLANG_CL_MIN_MAJOR:
+            return found, version
+    return None
+
+
+def cmd_clang(args: argparse.Namespace) -> int:
+    """Read the C++ files the branch changes with clang-cl and CI's warnings."""
+    if not IS_WINDOWS:
+        log("clang: nothing to do, this build's compiler reports CI's warnings itself")
+        return 0
+    chosen = find_clang_cl()
+    if not chosen:
+        log(f"clang: no clang-cl {CLANG_CL_MIN_MAJOR} or later (winget install LLVM.LLVM): "
+            "GCC's and Clang's warnings are left to CI")
+        return 0
+    database_path = build_dir(args.preset) / "compile_commands.json"
+    if not database_path.exists():
+        log(f"clang: no {database_path} (configure first)")
+        return 1
+    paths = changed_paths()
+    if paths is None:
+        log("clang: git cannot tell what changed from origin/main, nothing read")
+        return 0
+    database = json.loads(database_path.read_text(encoding="utf-8"))
+    entries, left_out = clang_entries(paths, database)
+    if not entries:
+        log("clang: no C++ file of src/ or tests/ changed")
+        return 0
+    warnings = [*gcc_warning_flags((ROOT / "cmake" / "GhostnoteWarnings.cmake").read_text(encoding="utf-8")),
+                *CLANG_EXTRA_WARNINGS]
+    log(f"clang: reading {len(entries)} file(s) with clang-cl {chosen[1]}, CI's warnings as errors"
+        + (f" ({left_out} more that include a changed header left to CI)" if left_out else ""))
+
+    def read(entry: Mapping[str, str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(clang_cl_command(chosen[0], entry, warnings), cwd=entry["directory"],
+                              capture_output=True, text=True, errors="replace", check=False)
+
+    jobs = int(os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL") or 0) or os.cpu_count() or 1
+    with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
+        results = list(pool.map(read, entries))
+    failed = 0
+    for result in results:
+        if result.returncode != 0:
+            failed += 1
+            sys.stdout.write(result.stdout)
+            sys.stderr.write(result.stderr)
+    if failed:
+        log(f"clang: {failed} file(s) with errors that CI's GCC or Clang would stop on")
+    return 1 if failed else 0
 
 
 def cmd_guard(_: argparse.Namespace) -> int:
@@ -1354,6 +1547,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         ("overlays", lambda: cmd_overlays(ns)),
         ("scripts", lambda: cmd_scripts(ns)),
         ("build", lambda: cmd_build(ns)),
+        ("clang", lambda: cmd_clang(ns)),
         ("benchmarks", lambda: build_benchmarks(args.preset)),
         ("test", lambda: cmd_test(ns) if run_tests else 0),
     ])
@@ -1391,12 +1585,14 @@ def main() -> int:
     test = add("test", cmd_test, "build, then run CTest")
     test.add_argument("-R", dest="regex", help="test name regex")
     test.add_argument("--no-build", action="store_true", help="run the existing binaries")
-    check = add("check", cmd_check, "fast gate: format check, guard, build, benchmarks built, tests")
+    check = add("check", cmd_check, "fast gate: format check, guard, build, GCC/Clang warnings on Windows, "
+                                     "benchmarks built, tests")
     check.add_argument("--changed", action="store_true",
                        help="run only the tests the branch's changes can reach (CI runs them all)")
     add("format", cmd_format, "clang-format C++ sources", preset=False).add_argument(
         "--check", action="store_true", help="only report differences")
     add("guard", cmd_guard, "verify module boundaries", preset=False)
+    add("clang", cmd_clang, "read the C++ files the branch changes with clang-cl and CI's GCC/Clang warnings (Windows)")
     add("adr", cmd_adr, "list the ADRs: number, status, title", preset=False)
     add("overlays", cmd_overlays, "verify overlay ports have not fallen behind vcpkg", preset=False)
     add("tidy", cmd_tidy, "clang-tidy changed or given files").add_argument("files", nargs="*")

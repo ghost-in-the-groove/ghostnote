@@ -270,6 +270,7 @@ writes songs.
 
 ### The app
 
+- The measure popup is laid out in one grid that never runs under its scroll bar, with a fixed header that names the measure and fixed insert and delete buttons; its parts are ordered by use, each folded one says in a line what it sets, and the signs and directions are two lists instead of seven buttons.
 - A short voice's gap shows in the voice's colour, with its number, above or
   under the staff, strong for the caret's voice and faint for the others,
   instead of one amber band over every voice. Show all voices, four dots

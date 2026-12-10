@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The guitar rig (ADR-0410): a track's blocks and the cables between them,
+// played after its sound and before its chain of mixing effects. Values only:
+// playback turns them into processors.
+#pragma once
+
+#include <ghostnote/core/mix_effects.hpp>
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace ghostnote::core {
+
+/// The most rigs a track holds.
+inline constexpr std::size_t kMaxRigs = 8;
+/// The most blocks a rig holds.
+inline constexpr std::size_t kMaxRigBlocks = 24;
+/// The most paths a rig runs side by side.
+inline constexpr std::size_t kMaxRigPaths = 4;
+/// The furthest a block may be put from the board's origin, either way, in
+/// the board's cells.
+inline constexpr std::int32_t kMaxBoardCell = 1000;
+
+/// A block's identifier: unique in its rig and never used again in it, from 1.
+using RigBlockId = std::uint32_t;
+/// A rig's identifier: unique in its track, from 1.
+using RigId = std::uint32_t;
+
+/// A cable into a block: from an output of a block earlier in the rig (or
+/// from the rig's input) to one of the block's inputs. Every kind has one
+/// input and one output until `split` and `mix` (ADR-0410, task 4): ports
+/// are 0.
+struct RigCable {
+    /// The block it comes from; none for the rig's input.
+    std::optional<RigBlockId> from{};
+    /// Which output of that block.
+    std::uint8_t fromPort = 0;
+    /// Which input of the block it goes into.
+    std::uint8_t toPort = 0;
+
+    /// A cable from the rig's input, or from block `block`'s first output.
+    [[nodiscard]] static RigCable ofInput() noexcept { return {}; }
+    [[nodiscard]] static RigCable ofBlock(RigBlockId block) noexcept { return {.from = block}; }
+
+    friend bool operator==(const RigCable&, const RigCable&) = default;
+};
+
+/// Where the player put a block on the board, in its cells.
+struct BoardCell {
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+
+    friend bool operator==(const BoardCell&, const BoardCell&) = default;
+};
+
+/// One block of a rig: its identifier, the effect it is (ADR-0410: a block is
+/// an effect placed in a rig), the cables into it and where it is on the
+/// board when the player moved it. With no cable written, a block takes the
+/// block before it in the rig (the first block, the rig's input); several
+/// cables into one input are summed. A block's parameters do not change
+/// during the song yet: its effect holds no changes (ADR-0410, task 18).
+struct RigBlock {
+    RigBlockId id = 0;
+    Effect effect{};
+    std::vector<RigCable> from{};
+    std::optional<BoardCell> at{};
+
+    friend bool operator==(const RigBlock&, const RigBlock&) = default;
+};
+
+/// A rig: its identifier, its name and its blocks. The list of blocks is the
+/// running order: cables only go forward, the rig's output is its last
+/// block's, and every block reaches it. A rig with no block passes its sound
+/// on as it comes.
+struct Rig {
+    RigId id = 0;
+    std::string name;
+    std::vector<RigBlock> blocks{};
+    /// The identifier the next block added gets: above every block's, and
+    /// above every block's the rig ever held, so none is used again.
+    RigBlockId nextBlock = 1;
+
+    /// The block whose identifier is `block`, or null.
+    [[nodiscard]] const RigBlock* find(RigBlockId block) const noexcept;
+    /// The place of the block whose identifier is `block` in the list, or
+    /// nothing.
+    [[nodiscard]] std::optional<std::size_t> indexOf(RigBlockId block) const noexcept;
+
+    friend bool operator==(const Rig&, const Rig&) = default;
+};
+
+/// The cables into block `index` of `rig` as they run: those written, or
+/// with none written one from the block before it (the first block's from
+/// the rig's input). Throws std::out_of_range for a missing block.
+[[nodiscard]] std::vector<RigCable> cablesInto(const Rig& rig, std::size_t index);
+
+/// The most paths `rig` runs side by side: at each point between two blocks
+/// of its list, how many outputs (and the rig's input) blocks after it
+/// still take. 1 for a rig in a row; 0 for a rig with no block.
+[[nodiscard]] std::size_t rigPaths(const Rig& rig);
+
+/// Throws std::invalid_argument unless `rig` is one a track may hold: an
+/// identifier from 1, a name, at most kMaxRigBlocks blocks, each with an
+/// identifier from 1, below nextBlock and unique in the rig, an effect as
+/// checkEffects() takes it with no changes during the song, cables only from
+/// the rig's input or a block before it, at most once each, ports its kinds
+/// have, a place on the board within kMaxBoardCell; every block reaching the
+/// output and at most kMaxRigPaths paths side by side.
+void checkRig(const Rig& rig);
+
+/// Throws std::invalid_argument unless `rigs` are those a track may hold: at
+/// most kMaxRigs, identifiers unique in the track, each as checkRig() takes
+/// it.
+void checkRigs(std::span<const Rig> rigs);
+
+/// The rig of `rigs` whose identifier is `rig`, or null.
+[[nodiscard]] const Rig* findRig(std::span<const Rig> rigs, RigId rig) noexcept;
+
+/// Takes block `index` out of `rig`, joining the cables through it: each
+/// block it fed takes what it took instead. Throws std::out_of_range for a
+/// missing block. The rig may then fail checkRig() (more paths side by side).
+void takeOutRigBlock(Rig& rig, std::size_t index);
+
+/// Writes `rig`'s cables as short as they can be: a block whose only cable
+/// is from the block right before it (or the first block's from the rig's
+/// input) holds none.
+void tidyRigCables(Rig& rig);
+
+} // namespace ghostnote::core

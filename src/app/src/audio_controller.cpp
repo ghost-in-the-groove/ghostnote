@@ -140,6 +140,8 @@ void AudioController::setDocument(ghostnote::app::ScoreDocument* document) {
                 &AudioController::songEdited);
         connect(document_, &ghostnote::app::ScoreDocument::mixPreviewed, this,
                 &AudioController::previewMix);
+        connect(document_, &ghostnote::app::ScoreDocument::effectPreviewed, this,
+                &AudioController::previewEffect);
     }
     loadSong();
     emit documentChanged();
@@ -470,6 +472,21 @@ bool AudioController::takeEffects(ghostnote::audio::Player& player, bool always)
 void AudioController::previewMix() {
     if (player_ && document_) {
         player_->updateMix(document_->previewMixes());
+    }
+}
+
+// A knob is dragged (ADR-0413): playback hears its value at once, the player
+// about to take over at a device's new rate too.
+void AudioController::previewEffect() {
+    if (!document_) {
+        return;
+    }
+    const ghostnote::app::ScoreDocument::EffectPreview& preview = document_->effectPreview();
+    for (ghostnote::audio::Player* player : {player_.get(), next_.get()}) {
+        if (player != nullptr) {
+            static_cast<void>(
+                player->previewEffect(preview.place, preview.id, preview.parameter, preview.value));
+        }
     }
 }
 

@@ -43,8 +43,12 @@ another effect, and every effect that colours its sound uses it:
   3 KiB at 2x), since an effect's values change on the audio thread, where
   nothing may be made.
 - **On and off cross over 64 frames**, from the frames as they came to the
-  core's and back, the core starting from a reset state; no jump in level,
-  nor of its few frames' latency. A colour turned on while the chain sleeps
+  core's and back, along a raised cosine, which leaves no corner where it
+  starts or ends; no jump in level, nor of its few frames' latency. Turned
+  on, the core starts from a reset state and hears 64 frames first while the
+  sound passes as it came, so that its filters have settled on the sound
+  before it is heard (a straight crossing from a cold core showed its
+  filters' start as a kink on a quiet sine; section 6). A colour turned on while the chain sleeps
   or after a jump stands there at once. A change of style is at once, as a
   choice's always is; a drive glides over the grid's 256 frames.
 - **Its tail and latency follow the values.** Each time its effect takes its
@@ -53,6 +57,8 @@ another effect, and every effect that colours its sound uses it:
   less than a grid block), else none. It counts as changing the sound on the
   same terms, so a chain never stops running it in the middle of a crossing
   that another split of the frames would have finished.
+- **The clip has no DC blocker.** Unbiased, it makes no offset of its own;
+  the blocker would only swing a sound clipped unevenly the other way.
 - The core's header stays inside `colour.cpp`: an effect that colours sees
   only `Colour`, and the core's `Curve` and `Oversampler` never meet the
   compressor's own.
@@ -137,14 +143,45 @@ glides, as a lane, both share and drive on the grid. Off, the equaliser has
 no latency and runs no core; on, it is 5 frames late at 48 kHz, as the
 compressor's colour.
 
+### 6. The transient shaper's clip and its lows left alone
+
+- **Its clip is the saturation core's** (clip, undriven, at 2x) instead of
+  the soft knee at 0.75 of ADR-0349: what is under full scale passes, but
+  for the core's few frames of latency (now reported while it clips) and
+  its filters' phase; what is over is clipped without the knee's colour
+  below it. A hard clip, band-limited, rings past full scale: on a guitar
+  note raised 24 dB the saturation itself peaks at 1.9. The shaper's clip
+  has promised never to go beyond full scale, so what still is after the
+  core is held there, a clamp on the frames that the core's antialiasing
+  leaves for the rare ringing. The switch keeps its name and place; saved
+  songs with it on now hear the core's clip.
+- **`lows`**, from 0 (none, the default) to 500 Hz, at the end of its list:
+  below it the sound is left as it is and only the band above is shaped,
+  split by the utility's Linkwitz-Riley crossover of the fourth order
+  (ADR-0386) on each side. The detector still listens to the whole sound, so
+  a kick's start still opens the attack of what is above. The output gain
+  and the mix apply to the lows as to the rest. Its frequency glides on the
+  state-variable filters and, turned on or off, it fades in or out over the
+  grid's 256 frames, as the utility's does. It adds no latency, and its
+  tail is the crossover's ringing at its frequency
+  (`crossoverTail()`, now in `effect_parts.hpp` for both).
+- Measured in `tests/audio/test_transient_shaper.cpp`: with the sustain
+  lowered 12 dB, a 50 Hz part's tail moves less than 0.2 dB with the lows
+  left alone below 200 Hz and 12 dB without, the 3 kHz part's 12 dB either
+  way; turned on, moved and off while a sine plays, no frame steps more than
+  1.5 times the sine's own step; the clip holds a pluck raised 24 dB at full
+  scale and leaves its tail within 0.05 dB; its output is the same whatever
+  the blocks, with its lows moving.
+
 ## Consequences
 
 - The compressor's items under the roadmap are done but for its interface:
   the side chain heard on demand and the character from the saturation's
   core.
 - The equaliser's warm character is done but for its interface (section 5).
-- The transient shaper's clip and the delay's warm or tape repeats are to use
-  `Colour`, each its own parameters at the end of its list.
+- The transient shaper's items are done but for its interface (section 6).
+- The delay's warm or tape repeats are to use `Colour`, its own parameters
+  at the end of its list.
 - A compressor holds 5 more values (40 bytes) in the model, and its processor
   the colour's core (about 3 KiB at 48 kHz) beside its own 10 KB.
 - Measured in `tests/audio/test_compressor.cpp`: with no colour and nothing
@@ -163,6 +200,9 @@ compressor's colour.
   its latency and crosses in and out without a jump; its output is the same
   whatever the blocks.
 - An equaliser holds 1 more value in the model, and its processor the
-  colour's core (about 3 KiB) beside its 24 bands.
+  colour's core (about 3 KiB) beside its 24 bands; a transient shaper 1
+  more value, and the core with its processor (a shaper is now made in
+  about 6 µs instead of a few hundred ns).
 - Costs are in `docs/performance.md` ("The compressor's colour and its side
-  chain heard", "The equaliser's warmth").
+  chain heard", "The equaliser's warmth", "The transient shaper's clip and
+  lows").

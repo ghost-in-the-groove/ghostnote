@@ -367,6 +367,12 @@ public:
     /// the audio thread (EffectChain::update()), when fits().
     void update(const core::Song& song) noexcept;
 
+    /// The chain of `bus`: its effects as the song held them when they were
+    /// made, none for a bus the song did not use.
+    [[nodiscard]] EffectChain& chain(core::Bus bus) noexcept {
+        return bus == core::Bus::Master ? master_ : buses_[static_cast<std::size_t>(bus)].chain;
+    }
+
 private:
     struct Bus {
         EffectChain chain{};

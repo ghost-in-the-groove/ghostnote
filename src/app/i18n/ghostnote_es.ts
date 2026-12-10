@@ -453,6 +453,14 @@
         <translation>Cambia durante la canción</translation>
     </message>
     <message>
+        <source>Open</source>
+        <translation>Abrir</translation>
+    </message>
+    <message>
+        <source>Open %1</source>
+        <translation>Abrir %1</translation>
+    </message>
+    <message>
         <source>Add effect</source>
         <translation>Añadir efecto</translation>
     </message>
@@ -502,6 +510,56 @@
     <message>
         <source>Remove</source>
         <translation>Quitar</translation>
+    </message>
+</context>
+<context>
+    <name>EffectHeader</name>
+    <message>
+        <source>%1 controls</source>
+        <translation>Controles de %1</translation>
+    </message>
+    <message>
+        <source>Turn %1 on</source>
+        <translation>Activar %1</translation>
+    </message>
+    <message>
+        <source>Turn %1 off</source>
+        <translation>Anular %1</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Restablecer</translation>
+    </message>
+    <message>
+        <source>Reset %1 to its defaults</source>
+        <translation>Restablecer %1 a sus valores predeterminados</translation>
+    </message>
+    <message>
+        <source>Put every value back to its default</source>
+        <translation>Devuelve cada valor a su valor predeterminado</translation>
+    </message>
+    <message>
+        <source>Close %1</source>
+        <translation>Cerrar %1</translation>
+    </message>
+</context>
+<context>
+    <name>EffectView</name>
+    <message>
+        <source>%1, all its values</source>
+        <translation>%1, todos sus valores</translation>
+    </message>
+    <message>
+        <source>Show %1</source>
+        <translation>Mostrar %1</translation>
+    </message>
+    <message>
+        <source>Hide %1</source>
+        <translation>Ocultar %1</translation>
+    </message>
+    <message>
+        <source>Reset %1</source>
+        <translation>Restablecer %1</translation>
     </message>
 </context>
 <context>
@@ -939,6 +997,13 @@
     <message>
         <source>Give it here</source>
         <translation>Darla aquí</translation>
+    </message>
+</context>
+<context>
+    <name>Knob</name>
+    <message>
+        <source>%1, type a value</source>
+        <translation>%1, escribe un valor</translation>
     </message>
 </context>
 <context>
@@ -4442,6 +4507,53 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::EffectView</name>
+    <message>
+        <source>Shape</source>
+        <translation>Forma</translation>
+    </message>
+    <message>
+        <source>Side chain</source>
+        <translation>Cadena lateral</translation>
+    </message>
+    <message>
+        <source>Colour</source>
+        <translation>Color</translation>
+    </message>
+    <message>
+        <source>Room</source>
+        <translation>Sala</translation>
+    </message>
+    <message>
+        <source>Decay by frequency</source>
+        <translation>Caída por frecuencia</translation>
+    </message>
+    <message>
+        <source>Low band</source>
+        <translation>Banda grave</translation>
+    </message>
+    <message>
+        <source>Middle band</source>
+        <translation>Banda media</translation>
+    </message>
+    <message>
+        <source>High band</source>
+        <translation>Banda aguda</translation>
+    </message>
+    <message>
+        <source>Timing</source>
+        <translation>Tiempos</translation>
+    </message>
+    <message>
+        <source>Band %1</source>
+        <translation>Banda %1</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Más</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::GeneralMidi</name>
     <message>
         <source>Acoustic Grand Piano</source>
@@ -5900,6 +6012,10 @@
     <message>
         <source>Turn effect on</source>
         <translation>Activar efecto</translation>
+    </message>
+    <message>
+        <source>Reset effect</source>
+        <translation>Restablecer efecto</translation>
     </message>
     <message>
         <source>Change bend</source>

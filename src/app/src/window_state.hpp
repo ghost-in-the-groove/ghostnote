@@ -60,6 +60,9 @@ class WindowState : public QObject {
     Q_PROPERTY(int lowerPanelHeight READ lowerPanelHeight WRITE setLowerPanelHeight NOTIFY
                    lowerPanelHeightChanged)
     Q_PROPERTY(QString lowerLanes MEMBER lowerLanes_ NOTIFY stateChanged)
+    /// The effect whose full view the Effects tab showed (ADR-0413), as
+    /// EffectChainEditor::view writes it ("track:3"); empty for none.
+    Q_PROPERTY(QString lowerEffect MEMBER lowerEffect_ NOTIFY stateChanged)
     Q_PROPERTY(QString lowerTab READ lowerTab WRITE setLowerTab NOTIFY lowerTabChanged)
     /// What the zoom follows: "page" (the page across the view up to the
     /// reading zoom, ADR-0133), "width", or "" for `zoom`, chosen by hand.
@@ -126,6 +129,7 @@ public:
     [[nodiscard]] int lowerPanelHeight() const noexcept { return lowerPanelHeight_; }
     void setLowerPanelHeight(int height);
     [[nodiscard]] QString lowerLanes() const { return lowerLanes_; }
+    [[nodiscard]] QString lowerEffect() const { return lowerEffect_; }
     [[nodiscard]] QString lowerTab() const { return lowerTab_; }
     void setLowerTab(const QString& tab);
     [[nodiscard]] QString zoomFit() const { return zoomFit_; }
@@ -198,6 +202,7 @@ private:
     bool lowerPanel_ = false;
     int lowerPanelHeight_ = kLowerPanelHeight;
     QString lowerLanes_;
+    QString lowerEffect_;
     QString lowerTab_ = QStringLiteral("piano-roll");
     QString zoomFit_ = QStringLiteral("page");
     double zoom_ = 1.0;

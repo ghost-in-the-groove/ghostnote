@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The full view of an effect (ADR-0413): its header, then its parameters as
+// knobs in the groups of its kind (effectSections()). The expert sections
+// are folded until opened, and made only then; a section not at its
+// defaults shows a mark and a reset, one undo step.
+import QtQuick
+import QtQuick.Controls
+import Ghostnote.App
+
+Item {
+    id: root
+
+    required property EffectChainEditor editor
+    /// The track's hue, or the accent on a bus.
+    property color tint: Theme.accent
+    /// What the knobs are drawn in: faint while the effect is off.
+    readonly property color ink: editor.openBypassed ? Theme.faint : tint
+
+    Accessible.role: Accessible.Pane
+    Accessible.name: qsTr("%1, all its values").arg(root.editor.openName)
+
+    EffectHeader {
+        id: header
+
+        objectName: "effectViewHeader"
+        width: parent.width
+        editor: root.editor
+        tint: root.tint
+    }
+
+    Flickable {
+        id: body
+
+        objectName: "effectViewBody"
+        y: header.height
+        width: parent.width
+        height: Math.max(0, parent.height - y)
+        contentWidth: width
+        contentHeight: sections.height + 16
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        // Drags turn knobs; the wheel over a knob turns it, elsewhere
+        // scrolls.
+        interactive: false
+
+        ScrollBar.vertical: Scroll {}
+
+        Flow {
+            id: sections
+
+            x: 10
+            y: 6
+            width: body.width - 20
+            spacing: 10
+
+            Repeater {
+                model: root.editor.openSections
+
+                delegate: Rectangle {
+                    id: section
+
+                    required property int index
+                    required property var modelData
+
+                    readonly property bool expert: modelData.expert
+                    property bool folded: expert
+                    readonly property bool atDefaults: {
+                        root.editor.openValues;
+                        return root.editor.sectionAtDefaults(index);
+                    }
+
+                    objectName: "effectSection"
+                    width: Math.max(titleRow.implicitWidth + 16, knobsLoader.width + 16)
+                    height: titleRow.height + (knobsLoader.active ? knobsLoader.height + 8 : 0) + 8
+                    radius: Theme.radiusCard
+                    color: "transparent"
+                    border.width: 1
+                    border.color: Theme.line
+                    Accessible.role: Accessible.Grouping
+                    Accessible.name: modelData.title.length > 0 ? modelData.title
+                                                                : root.editor.openName
+
+                    Row {
+                        id: titleRow
+
+                        x: 4
+                        y: 4
+                        height: 28
+                        spacing: 2
+
+                        IconButton {
+                            objectName: "effectSectionFold"
+                            visible: section.expert
+                            anchors.verticalCenter: parent.verticalCenter
+                            implicitWidth: Theme.toolSmall
+                            implicitHeight: Theme.toolSmall
+                            iconPath: section.folded ? Icons.chevronRight : Icons.chevronDown
+                            tip: section.folded ? qsTr("Show %1").arg(section.modelData.title)
+                                                : qsTr("Hide %1").arg(section.modelData.title)
+                            onClicked: section.folded = !section.folded
+                        }
+                        PlainLabel {
+                            anchors.verticalCenter: parent.verticalCenter
+                            leftPadding: section.expert ? 0 : 6
+                            rightPadding: 4
+                            text: section.modelData.title
+                            font.pixelSize: Theme.fontSmall
+                            font.weight: Font.DemiBold
+                            color: Theme.inkSoft
+                        }
+                        // The mark of values moved from their defaults.
+                        Rectangle {
+                            objectName: "effectSectionMark"
+                            visible: !section.atDefaults
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 6
+                            height: 6
+                            radius: 3
+                            color: root.tint
+                            Accessible.ignored: true
+                        }
+                        IconButton {
+                            objectName: "effectSectionReset"
+                            visible: !section.atDefaults
+                            anchors.verticalCenter: parent.verticalCenter
+                            implicitWidth: Theme.toolSmall
+                            implicitHeight: Theme.toolSmall
+                            iconPath: Icons.undo
+                            tip: qsTr("Reset %1").arg(section.modelData.title)
+                            onClicked: root.editor.resetSection(section.index)
+                        }
+                    }
+
+                    Loader {
+                        id: knobsLoader
+
+                        x: 8
+                        y: titleRow.y + titleRow.height + 4
+                        active: !section.folded
+                        visible: active
+                        sourceComponent: Grid {
+                            columns: Math.max(1, Math.min(6, section.modelData.parameters.length))
+                            columnSpacing: 6
+                            rowSpacing: 8
+
+                            Repeater {
+                                model: section.modelData.parameters
+
+                                delegate: Loader {
+                                    id: control
+
+                                    required property var modelData
+
+                                    sourceComponent: modelData.unit === "switch" ? switchControl
+                                                                                 : knobControl
+
+                                    Component {
+                                        id: knobControl
+
+                                        Knob {
+                                            objectName: "effectKnob"
+                                            editor: root.editor
+                                            parameter: control.modelData
+                                            value: root.editor.openValues[control.modelData.place] ?? 0
+                                            tint: root.ink
+                                        }
+                                    }
+                                    Component {
+                                        id: switchControl
+
+                                        Item {
+                                            readonly property bool on: (root.editor.openValues[control.modelData.place]
+                                                                        ?? 0) >= 0.5
+
+                                            implicitWidth: 76
+                                            implicitHeight: 82
+
+                                            Chip {
+                                                objectName: "effectSwitch"
+                                                anchors.centerIn: parent
+                                                width: Math.min(implicitWidth, parent.width)
+                                                text: control.modelData.name
+                                                on: parent.on
+                                                onClicked: root.editor.commit(control.modelData.place,
+                                                                              on ? 0 : 1)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // The wheel scrolls the view where no knob takes it.
+    WheelHandler {
+        target: null
+        onWheel: event => {
+            const most = Math.max(0, body.contentHeight - body.height);
+            body.contentY = Math.max(0, Math.min(most, body.contentY - event.angleDelta.y / 2));
+        }
+    }
+}

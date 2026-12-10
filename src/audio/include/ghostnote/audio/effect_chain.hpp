@@ -97,6 +97,14 @@ public:
     /// does for all of them.
     void set(std::size_t effect, const core::Effect& value) noexcept;
 
+    /// Control thread: hands `value` of parameter `parameter` (its place in
+    /// core::effectParameters()) of its effect `effect` to the audio thread,
+    /// which takes it at its next block as it takes update()'s values, the
+    /// other values and the bypass flag as they were: a knob being dragged,
+    /// heard (ADR-0413). Nothing for an effect or a parameter it lacks. An
+    /// atomic store: never allocates or waits.
+    void setValue(std::size_t effect, std::size_t parameter, double value) noexcept;
+
     /// Any thread, the audio thread running it or not: whether a chain made
     /// of `effects` along `lanes` and `tempi`, as the constructor makes it,
     /// would be this one at other values, so that this one may be kept in

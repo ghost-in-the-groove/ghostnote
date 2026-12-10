@@ -1508,6 +1508,35 @@ main's build and this one's "equaliser benchmarks" in turns, three rounds of
 - **Memory.** One more value in the song (8 bytes); in the player, the
   colour's core made with each equaliser, about 3 KiB at 48 kHz.
 
+### The transient shaper's clip and lows
+
+**2026-12-10, the transient shaper's clip from the saturation's core and its
+lows left alone (ADR-0412).** Reference machine, `release` preset: main's
+build and this one's "transient shaper benchmarks" in turns, three rounds
+of 40 samples; the median and the lowest of the rounds' means, in ms.
+
+| Benchmark | main | this |
+|---|---|---|
+| 1 s of a transient shaper over stereo plucks, shaping throughout | 0.558 / 0.557 | 0.548 / 0.547 |
+| the same, its sides 40 % linked and clipping | 1.04 / 1.04 | 2.16 / 2.15 |
+| the same, its lows left alone below 150 Hz | | 1.72 / 1.71 |
+| 1 s of a transient shaper over a steady stereo sine (nothing to shape) | 0.198 / 0.194 | 0.185 / 0.182 |
+| 1 s of a transient shaper over silence once its tail has run (asleep) | 0.034 / 0.033 | 0.033 / 0.033 |
+| 1 s of the large song playing, a transient shaper on each of its 20 tracks | 27.0 / 26.8 | 27.0 / 26.7 |
+| render 10 s of the large song, those shapers, on every core | 35.5 / 35.4 | 35.3 / 35.2 |
+| make a transient shaper at 48 kHz | 0.000 / 0.000 | 0.006 / 0.004 |
+
+- **Shaping alone costs what it did**: every row without the clip or the
+  lows is within noise.
+- **The clip costs about 1.1 ms per second of stereo frames** more than the
+  soft knee did (2.16 against 1.04 ms): the saturation core at 2x, where the
+  knee was one comparison a sample.
+- **The lows left alone cost about 1.2 ms per second** (1.72 against 0.55):
+  a Linkwitz-Riley crossover of three state-variable filters on each side.
+- **Memory and making.** One more value in the song (8 bytes); in the
+  player, the clip's core made with each shaper, about 3 KiB at 48 kHz, so
+  that making one takes about 6 µs instead of a few hundred ns.
+
 ### The saturation
 
 **2026-12-08, the saturation (ADR-0344).** Reference machine, `release`
@@ -1930,6 +1959,40 @@ benchmarks of 50 samples, the mean.
   cheaper a frame than a QPainter image, the same on any screen, with no
   texture to upload; a QPainter image doubles its cost and quadruples its
   upload on a screen of twice the density.
+
+**2026-12-10, the frame: knobs and a full view of every effect (ADR-0413,
+PR 2).** The view's figures are from the `dev` preset (Debug), offscreen, in
+the smoke run's window: the median of 15 opens after three to warm up, each
+timed from the view opened to a frame of the whole window drawn by the
+software renderer, its memory the private bytes that open added. The audio
+figures are the `release` preset's `"mixing effects benchmarks"` rows in
+`tests/bench/bench_audio.cpp`, 60 samples, the mean.
+
+| Measured | Time | Memory |
+|---|---|---|
+| the multiband's full view opened (its main knobs; bands folded) | 76.5 ms | 1260 KiB |
+| the EQ's full view opened (its main knobs; 24 bands folded) | 74.1 ms | 1108 KiB |
+| the compressor's full view opened | 74.3 ms | 1264 KiB |
+| the utility's full view opened | 44.6 ms | 600 KiB |
+| a knob turned, to the frame that shows it | 1.7 to 2.5 ms | |
+| 1 s of a chain of 16 utilities over sounding frames | 184 µs | |
+| the same, a knob dragged: a value previewed before every block | 230 µs | |
+| `Player::previewEffect()` on the large song playing (control thread) | 12 ns | |
+
+- **A drag costs the audio thread under half a microsecond a block**: the
+  value is one atomic store and a version bumped; the chain reads it at the
+  start of the next block and glides to it over 256 frames, as a lane does.
+  The 46 µs a second above is that glide, every block, on one effect of
+  sixteen. Nothing is allocated, locked or searched there (the realtime test
+  previews every parameter of every kind under RTSan's rules).
+- **The effect is found on the control thread** in a table of at most 16
+  identifiers a chain, made when the song is prepared: 12 ns, no song copied.
+- **A full view costs what its open knobs cost.** Expert sections are made
+  only when unfolded, so the multiband and the EQ open in the time of the
+  compressor; each knob is one scene-graph node of under two hundred
+  vertices, made again only when its value or size changes.
+- **A view open while hidden costs nothing**: the strip's `Loader` holds it,
+  and the tab's `Loader` holds the strip.
 
 ### Recording time-stretching
 

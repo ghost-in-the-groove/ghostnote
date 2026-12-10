@@ -2633,12 +2633,12 @@ void Startup::queueLowerPanel() {
         check(findItem(window_->contentItem(), QStringLiteral("effectViewHeader")) != nullptr,
               "its full view has no header");
         // A knob turned to its end from the keyboard: one "Change effect".
-        const QString before = score_->undoName();
+        const QString lastStep = score_->undoName();
         knob->forceActiveFocus(Qt::TabFocusReason);
         QKeyEvent press(QEvent::KeyPress, Qt::Key_End, Qt::NoModifier);
         QCoreApplication::sendEvent(knob, &press);
         check(score_->undoName() == ScoreDocument::tr("Change effect") &&
-                  score_->undoName() != before,
+                  score_->undoName() != lastStep,
               "a knob of its full view turned changes nothing");
         check(chain != nullptr && !chain->openAtDefaults(),
               "a knob of its full view turned left its effect at its defaults");

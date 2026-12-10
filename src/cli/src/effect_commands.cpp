@@ -256,18 +256,15 @@ std::string effectText(const Effect& effect) {
 void printChain(std::span<const Effect> chain, std::string_view indent) {
     for (std::size_t e = 0; e < chain.size(); ++e) {
         const Effect& effect = chain[e];
-        std::cout << std::format("{}{} {}
-", indent, e, effectText(effect));
+        std::cout << std::format("{}{} {}\n", indent, e, effectText(effect));
         const std::span<const EffectParameter> parameters = core::effectParameters(effect.kind);
         for (const core::EffectChange& change : effect.changes) {
             const EffectParameter& parameter = parameters[change.parameter];
-            std::cout << std::format("{}  measure {}{}: {} {}{}
-                                     ", indent, change.measure,
-                                         change.offset.isZero()
-                                         ? ""
-                                         : std::format(" at {}", change.offset.toString()),
-                                     parameter.name, valueText(parameter, change.value),
-                                     change.gradual ? ", gradual" : "");
+            std::cout << std::format(
+                "{}  measure {}{}: {} {}{}\n", indent, change.measure,
+                change.offset.isZero() ? "" : std::format(" at {}", change.offset.toString()),
+                parameter.name, valueText(parameter, change.value),
+                change.gradual ? ", gradual" : "");
         }
     }
 }
@@ -416,11 +413,9 @@ std::string cableText(const core::RigCable& cable) {
 // identifier and effectText(), the cables written into it and its place on
 // the board when it has them.
 void printRig(const core::Rig& rig, bool first) {
-    std::cout << std::format("  rig {} {}{}
-", rig.id, rig.name, first ? ", from the start" : "");
+    std::cout << std::format("  rig {} {}{}\n", rig.id, rig.name, first ? ", from the start" : "");
     if (rig.blocks.empty()) {
-        std::cout << "    no blocks
-";
+        std::cout << "    no blocks\n";
     }
     for (const core::RigBlock& block : rig.blocks) {
         std::string line = std::format("    {} {}", block.id, effectText(block.effect));
@@ -433,8 +428,7 @@ void printRig(const core::Rig& rig, bool first) {
         if (block.at) {
             line += std::format("; at {},{}", block.at->x, block.at->y);
         }
-        std::cout << line << '
-';
+        std::cout << line << '\n';
     }
 }
 
@@ -494,8 +488,7 @@ int runRigs(bool json, const std::string& file) {
         }
         any = true;
         if (!json) {
-            std::cout << std::format("track {} {}
-", t, track.name());
+            std::cout << std::format("track {} {}\n", t, track.name());
             for (std::size_t r = 0; r < track.rigs().size(); ++r) {
                 printRig(track.rigs()[r], r == 0);
             }
@@ -509,11 +502,9 @@ int runRigs(bool json, const std::string& file) {
     }
     if (json) {
         out.endArray().endObject();
-        std::cout << out.text() << '
-';
+        std::cout << out.text() << '\n';
     } else if (!any) {
-        std::cout << "no rigs
-                     ";
+        std::cout << "no rigs\n";
     }
     return kExitOk;
 }

@@ -103,12 +103,12 @@ QtObject {
     readonly property color shadow: Qt.rgba(0, 0, 0, dark ? 0.5 : 0.18)
     readonly property color scrim: Qt.rgba(0, 0, 0, dark ? 0.5 : 0.3)
 
-    /// A hue for each track, the same wherever the track shows. None is the
-    /// accent's, which says chosen or playing.
-    readonly property list<color> trackHues: colours.trackHues
+    /// Each track's colour, the same wherever the track shows: the one the
+    /// song keeps for it, brought to what reads in this theme (ADR-0419).
+    readonly property list<color> trackHues: Themes.trackColours
 
     function trackHue(index: int): color {
-        return trackHues[((index % trackHues.length) + trackHues.length) % trackHues.length];
+        return index >= 0 && index < trackHues.length ? trackHues[index] : accent;
     }
 
     /// Semantic hue for voices 1 to 4: voice 1 keeps the theme/page accent,

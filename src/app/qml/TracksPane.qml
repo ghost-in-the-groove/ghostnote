@@ -227,20 +227,14 @@ Item {
                     spacing: 8
                     opacity: row.hiddenFromScore ? 0.48 : (row.modelData.audible ? 1.0 : 0.65)
 
-                    Rectangle {
-                        Layout.preferredWidth: 24
-                        Layout.preferredHeight: 24
-                        radius: Theme.radiusSmall
-                        color: Qt.alpha(row.hue, Theme.dark ? 0.22 : 0.14)
+                    TrackTile {
+                        id: tile
 
-                        Icon {
-                            anchors.centerIn: parent
-                            width: 16
-                            height: 16
-                            solid: true
-                            path: Icons.instrument(row.modelData.icon ?? "")
-                            color: row.hue
-                        }
+                        objectName: "lowerTrackColourTile"
+                        hue: row.hue
+                        iconPath: Icons.instrument(row.modelData.icon ?? "")
+                        trackName: row.modelData.name
+                        onClicked: trackColours.openFor(row.index, tile)
                     }
 
                     PlainLabel {
@@ -458,6 +452,12 @@ Item {
 
     ProgramMenu {
         id: programMenu
+
+        document: root.document
+    }
+
+    TrackColourPopup {
+        id: trackColours
 
         document: root.document
     }

@@ -688,20 +688,15 @@ Rectangle {
                         spacing: 9
                         opacity: trackPanel.info.audible === false ? 0.45 : 1.0
 
-                        Rectangle {
-                            Layout.preferredWidth: 28
-                            Layout.preferredHeight: 28
-                            radius: Theme.radiusSmall
-                            color: Qt.alpha(trackPanel.hue, Theme.dark ? 0.24 : 0.16)
+                        TrackTile {
+                            id: trackTile
 
-                            Icon {
-                                anchors.centerIn: parent
-                                width: 18
-                                height: 18
-                                solid: true
-                                path: Icons.instrument(trackPanel.info.icon ?? "")
-                                color: trackPanel.hue
-                            }
+                            objectName: "trackColourTile"
+                            size: 28
+                            hue: trackPanel.hue
+                            iconPath: Icons.instrument(trackPanel.info.icon ?? "")
+                            trackName: trackPanel.info.name ?? ""
+                            onClicked: trackColours.openFor(trackPanel.index, trackTile)
                         }
 
                         ColumnLayout {
@@ -1037,5 +1032,11 @@ Rectangle {
         width: 1
         height: parent.height
         color: Theme.line
+    }
+
+    TrackColourPopup {
+        id: trackColours
+
+        document: root.document
     }
 }

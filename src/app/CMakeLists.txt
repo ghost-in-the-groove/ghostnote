@@ -35,6 +35,7 @@ add_library(ghostnote_app_view STATIC
   src/song_states.cpp
   src/text_readings.cpp
   src/themes.cpp
+  src/track_colours.cpp
   src/track_list.cpp
   src/updates.cpp
   src/window_state.cpp)
@@ -141,6 +142,8 @@ qt_add_qml_module(ghostnote_app_qml
     qml/PedalDialog.qml
     qml/ReadingOptionsDialog.qml
     qml/LowerPanel.qml
+    qml/TrackColourPopup.qml
+    qml/TrackTile.qml
     qml/TracksPane.qml
     qml/EffectChain.qml
     qml/EffectHeader.qml

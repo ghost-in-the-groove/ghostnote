@@ -478,6 +478,13 @@ ApplicationWindow {
         property: "secondDigitTime"
         value: window.secondDigit
     }
+    // The tracks show in the shown song's colours, as the theme brings them
+    // to its surfaces (ADR-0419).
+    Binding {
+        target: Themes
+        property: "songColours"
+        value: window.score ? window.score.trackColours : []
+    }
     Connections {
         target: window.score
 

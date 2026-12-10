@@ -30,6 +30,8 @@
 #include "song_states.hpp"
 #include "text_readings.hpp"
 #include "track_list.hpp"
+#include <QColor>
+#include <QList>
 #include <QObject>
 #include <QRectF>
 #include <QSizeF>
@@ -164,6 +166,9 @@ class ScoreDocument : public QObject {
     Q_PROPERTY(int keyFifths READ keyFifths NOTIFY songChanged)
     Q_PROPERTY(bool keyMinor READ keyMinor NOTIFY songChanged)
     Q_PROPERTY(QVariantList tracks READ tracks NOTIFY songChanged)
+    /// Each track's colour as the song keeps it (ADR-0419); Themes shows it
+    /// in the theme's terms.
+    Q_PROPERTY(QList<QColor> trackColours READ trackColours NOTIFY songChanged)
     Q_PROPERTY(QAbstractItemModel* trackList READ trackList CONSTANT)
     Q_PROPERTY(QVariantList instrumentPresets READ instrumentPresets CONSTANT)
     /// The General MIDI sounds by family, for the menus that change a
@@ -689,6 +694,9 @@ public:
     /// Gives a track another name, with the spaces round it taken off, as one
     /// undo step ("Rename track"). An empty name leaves the track without one.
     Q_INVOKABLE void setTrackName(int track, const QString& name);
+    /// Gives a track `colour`, one undo step; an invalid colour changes nothing.
+    Q_INVOKABLE void setTrackColour(int track, const QColor& colour);
+    [[nodiscard]] QList<QColor> trackColours() const;
     /// Gives a track another General MIDI program, the sound it plays with
     /// (ADR-0206), as one undo step ("Change sound"); its notes, staves and
     /// tuning stay. A drum track, which plays the kit, refuses it through

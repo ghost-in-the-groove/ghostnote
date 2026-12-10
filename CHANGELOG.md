@@ -286,6 +286,10 @@ writes songs.
   track under the caret alone (name, sound, tuning and capo, mix, its effects,
   adding and removing a track), which follows the caret and the track picker.
   The list of every track stays in the lower panel's Tracks tab.
+- A click on a track's instrument tile, in the song panel's Track tab or
+  the lower panel's Tracks tab, chooses its colour from six palettes, the song's other
+  tracks' colours or a `#rrggbb` code. Every theme shows the song's colours,
+  brought to what reads on its surfaces (ADR-0419).
 - Every tool tip has one look in both themes (a raised surface with a hairline and a shadow, wrapping at a comfortable width), shows its keys as a keycap, and one delay of half a second for the app: while the pointer moves along a row of tools the next tip shows at once.
 - One window with menus naming every command and its keys, a song panel, a
   docked tuner, a home with the recent scores, light and dark themes with a

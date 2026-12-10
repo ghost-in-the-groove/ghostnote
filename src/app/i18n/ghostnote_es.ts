@@ -3891,6 +3891,49 @@
     </message>
 </context>
 <context>
+    <name>TrackColourPopup</name>
+    <message>
+        <source>%1 · %2</source>
+        <comment>a colour&apos;s name and its code</comment>
+        <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>Colour of %1</source>
+        <translation>Color de %1</translation>
+    </message>
+    <message>
+        <source>Track colour</source>
+        <translation>Color de la pista</translation>
+    </message>
+    <message>
+        <source>In this song</source>
+        <translation>En esta canción</translation>
+    </message>
+    <message>
+        <source>Colour code</source>
+        <translation>Código de color</translation>
+    </message>
+    <message>
+        <source>Use</source>
+        <translation>Usar</translation>
+    </message>
+    <message>
+        <source>Colours are adjusted to the theme so they stay easy to read.</source>
+        <translation>Los colores se ajustan al tema para que se lean bien.</translation>
+    </message>
+</context>
+<context>
+    <name>TrackTile</name>
+    <message>
+        <source>Colour of %1</source>
+        <translation>Color de %1</translation>
+    </message>
+    <message>
+        <source>Change colour</source>
+        <translation>Cambiar color</translation>
+    </message>
+</context>
+<context>
     <name>TracksPane</name>
     <message>
         <source>Track</source>
@@ -6901,6 +6944,26 @@
     <message>
         <source>High contrast</source>
         <translation>Alto contraste</translation>
+    </message>
+    <message>
+        <source>Vivid</source>
+        <translation>Vivos</translation>
+    </message>
+    <message>
+        <source>Pastel</source>
+        <translation>Pastel</translation>
+    </message>
+    <message>
+        <source>Earth</source>
+        <translation>Tierra</translation>
+    </message>
+    <message>
+        <source>Neon</source>
+        <translation>Neón</translation>
+    </message>
+    <message>
+        <source>Colour-blind safe</source>
+        <translation>Para daltonismo</translation>
     </message>
 </context>
 <context>

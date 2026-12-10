@@ -39,17 +39,26 @@ nothing is kept for files or settings written before this change.
   tablature): their tracks take the added tracks' colours.
 - **`ghostnote-cli`**: the edit step `track-colour <i> <#rrggbb>`, and
   `"colour"` in each track of the JSON replies.
-- **The window shows the stored colour adapted to its theme** (the next
-  change): the same hue, its lightness and saturation brought to what reads
-  on the theme's surfaces, so one stored colour works in light, dark and high
-  contrast themes. The palettes to choose from are the window's; the file
-  keeps only the colour chosen.
+- **The window shows the stored colour adapted to its theme**: a colour that
+  reads at 3 to 1 on the theme's surface and under the text written on a
+  track's fill shows as it is; another keeps its hue and its OKLab lightness
+  moves to the nearest that reads, its chroma lowered only where sRGB cannot
+  hold it. One stored colour so works in the light, dark and high contrast
+  themes, and the themes give no track hues of their own any more.
+- **Choosing**: a click on the instrument tile at the head of a track's row,
+  in the song panel or in the lower panel's Tracks tab, opens the colours:
+  six palettes (the added tracks' twelve, vivid, pastel, earth, neon, and
+  Okabe and Ito's for colour blindness), the song's other tracks' colours,
+  to match one, and a `#rrggbb` code. Each swatch shows the colour as the
+  theme will. The palettes are the window's; the file keeps only the colour
+  chosen.
 
 ## Consequences
 
 - A track keeps its colour when it moves, and the colour travels with the
   file and with Guitar Pro files whose author chose colours.
-- The window has to adapt colours chosen anywhere (by another program, by
-  hand in a file) to its theme, rather than pick from hues made for it.
+- The window adapts colours chosen anywhere (by another program, by hand in
+  a file) to its theme, rather than pick from hues made for it; a pastel
+  shows darker in a light theme than in the palette's own terms.
 - A file opened from before this change shows its tracks in the added
   tracks' colours.

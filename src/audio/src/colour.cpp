@@ -23,8 +23,10 @@ constexpr std::size_t kSaturationValues = SatP::kOversampling + 1;
 
 // The core's settings for `colour` (not none) driven by `driveDb`, `mix` of
 // it wet: the saturation's own for that style at its defaults (no tone, its
-// level matched, 2x), so that a colour sounds as that style does.
-SaturationSettings settingsFor(core::EffectColour colour, double driveDb, double mix) noexcept {
+// level matched, 2x), so that a colour sounds as that style does; at `level`
+// Unity, never louder than it came.
+SaturationSettings settingsFor(core::EffectColour colour, double driveDb, double mix,
+                               Colour::Level level) noexcept {
     const std::span<const core::EffectParameter> parameters =
         core::effectParameters(core::EffectKind::Saturation);
     std::array<double, kSaturationValues> values{};
@@ -40,12 +42,21 @@ SaturationSettings settingsFor(core::EffectColour colour, double driveDb, double
         // only swing a sound clipped unevenly past full scale the other way.
         settings.dcCut = 0.0;
     }
+    if (level == Colour::Level::Unity) {
+        // The curve's slope is at most 1, where it crosses 0: undoing only
+        // the drive, no frame comes out steeper than it went in, whatever
+        // its level or bias, and with no bump no band is raised. In a loop
+        // whose feedback is under 1 the repeats then always fall.
+        settings.makeup = 1.0 / settings.drive;
+        settings.bumpGain = 1.0;
+    }
     return settings;
 }
 
 } // namespace
 
-Colour::Colour(double sampleRate) : core_(std::make_unique<SaturationCore>(sampleRate, 2)) {}
+Colour::Colour(double sampleRate, Level level)
+    : core_(std::make_unique<SaturationCore>(sampleRate, 2)), level_(level) {}
 
 Colour::~Colour() = default;
 
@@ -55,7 +66,7 @@ void Colour::set(core::EffectColour colour, double driveDb, bool snap, double mi
         // Not heard yet: it stands there at once, and the crossing starts it
         // from a reset state.
         const bool unheard = direct_ && wantDirect_;
-        core_->set(settingsFor(colour, driveDb, mix), snap || unheard ? 0 : kGlide);
+        core_->set(settingsFor(colour, driveDb, mix, level_), snap || unheard ? 0 : kGlide);
         latency_ = std::llround(core_->latency());
     } else {
         latency_ = 0;

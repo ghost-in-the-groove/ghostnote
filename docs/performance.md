@@ -1537,6 +1537,47 @@ of 40 samples; the median and the lowest of the rounds' means, in ms.
   player, the clip's core made with each shaper, about 3 KiB at 48 kHz, so
   that making one takes about 6 µs instead of a few hundred ns.
 
+### The delay's character, wow and glide
+
+**2026-12-10, the delay's warm or tape repeats, wow and a time that glides
+(ADR-0412, section 7).** Reference machine, `release` preset: main's build
+and this one's "delay benchmarks" in turns, three rounds of 40 samples; the
+median and the lowest of the rounds' means, in ms. Each delay is at its
+defaults (a dotted eighth, 35 % feedback, cuts at 200 Hz and 6 kHz) over a
+stereo sine in 512-frame blocks at 48 kHz.
+
+| Benchmark | main | this |
+|---|---|---|
+| 1 s of a stereo delay over a sounding stereo sine | 0.530 / 0.521 | 0.520 / 0.516 |
+| 1 s of a ping-pong delay | 0.546 / 0.543 | 0.530 / 0.529 |
+| 1 s of a stereo delay whose time always glides (always crossfading) | 0.768 / 0.734 | 0.736 / 0.733 |
+| the same slid to (glide 200 ms), the read head always between samples | | 1.370 / 1.364 |
+| 1 s of a stereo delay, its repeats through tape | | 2.765 / 2.751 |
+| 1 s of a stereo delay, its repeats wobbling (wow 50 %) | | 1.353 / 1.341 |
+| 1 s of a stereo delay, its repeats through tape and wobbling | | 3.480 / 3.465 |
+| 1 s of a stereo delay over silence once its tail has run (asleep) | 0.036 / 0.035 | 0.036 / 0.036 |
+| 1 s of the large song playing, every track sent to a delay on the delay bus | 12.50 / 12.04 | 12.30 / 11.99 |
+| render 10 s of the large song, that delay, on every core | 30.03 / 29.57 | 28.94 / 28.94 |
+| make a stereo delay at 48 kHz (its lines allocated) | 0.011 / 0.011 | 0.016 / 0.016 |
+
+- **Clean, it costs what it did**: with no character, no wow and no slide
+  the delay runs its old loop, and every row main has is within noise.
+- **Tape costs about 2.2 ms per second of stereo frames** more (2.77
+  against 0.52): the saturation's core at 2x in the loop, what a tape
+  saturation at 2x costs on its own (2.97 ms, below); coloured in pieces of
+  up to 256 frames, the pieces themselves cost nothing to see. The
+  memoryless curve with no oversampling the plan held in reserve would have
+  been cheaper, but it is not the saturation's core, and at 0.3 % of a core
+  for a bus effect the core stays.
+- **Reading between samples costs about 0.8 ms per second**: four points
+  and a cubic a side, while the wow moves or a slide runs (1.35 and 1.37
+  against 0.52); a slide that has landed and no wow go back to whole
+  samples.
+- **Memory and making.** Four more values in the song (32 bytes); in the
+  player the core (about 3 KiB) and the pieces (2 KiB) made with each
+  delay, which now takes 16 µs to make instead of 11, and its lines 78
+  frames longer each for the wow's swing.
+
 ### The saturation
 
 **2026-12-08, the saturation (ADR-0344).** Reference machine, `release`

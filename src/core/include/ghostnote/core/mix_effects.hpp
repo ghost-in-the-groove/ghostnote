@@ -379,6 +379,19 @@ struct EnumNames<DelayMode> {
 };
 static_assert(namesEnd(DelayMode::PingPong));
 
+/// What a delay's repeats pass through as they are written back (ADR-0412,
+/// section 7): nothing, or the saturation's core in its warm or tape style.
+enum class DelayCharacter : std::uint8_t {
+    Clean, ///< each repeat as the cuts leave it
+    Warm,  ///< the warm style: the lows driven most, the top softened
+    Tape,  ///< the tape style: the highs emphasised, a tape's high loss
+};
+template <>
+struct EnumNames<DelayCharacter> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"clean", "warm", "tape"});
+};
+static_assert(namesEnd(DelayCharacter::Tape));
+
 /// The delay's parameters, by their place in its list (ADR-0346).
 struct DelayParameter {
     static constexpr std::size_t kTime = 0;     ///< ms, 1 to 2000
@@ -389,6 +402,11 @@ struct DelayParameter {
     static constexpr std::size_t kHighCut = 5;  ///< Hz, 1000 to 20000 (none), in the echoes
     static constexpr std::size_t kWidth = 6;    ///< %, 0 (mono) to 100
     static constexpr std::size_t kMix = 7;      ///< %, 0 (dry) to 100 (all echoes)
+    // ADR-0412, section 7: a warm or tape character, wow, a time that glides.
+    static constexpr std::size_t kCharacter = 8; ///< a DelayCharacter; clean by default
+    static constexpr std::size_t kDrive = 9;     ///< dB, 0 to 24: how hard the repeats are driven
+    static constexpr std::size_t kWow = 10;      ///< %, 0 (none) to 100: the read head wobbling
+    static constexpr std::size_t kGlide = 11;    ///< ms, 0 (crossfaded) to 1000: a new time slid to
 };
 
 /// The transient shaper's parameters, by their place in its list (ADR-0349).

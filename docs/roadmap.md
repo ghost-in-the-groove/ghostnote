@@ -1538,8 +1538,8 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [x] A new time or tempo crossfaded without a click, the echoes kept at
         their pitch; its lines sized for the song's slowest tempo, allocated
         with the chain (ADR-0346)
-  - [ ] A warm or tape character: saturation and wow in the repeats, a time
-        that glides as a tape's does
+  - [x] A warm or tape character: saturation and wow in the repeats, a time
+        that glides as a tape's does (ADR-0412, section 7)
   - [ ] Ducking while the track plays
 - [ ] A limiter on the master
   - [x] Ceiling, gain and release (auto release in two stages), a lookahead of

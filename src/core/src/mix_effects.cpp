@@ -380,6 +380,19 @@ constexpr auto kDelay = std::to_array<EffectParameter>({
      .initial = 6000.0},
     {.name = "width", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 100.0},
     {.name = "mix", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 100.0},
+    {.name = "character",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<DelayCharacter> - 1),
+     .initial = static_cast<double>(DelayCharacter::Clean),
+     .choices = EnumNames<DelayCharacter>::kNames},
+    {.name = "drive", .unit = ParameterUnit::Decibels, .min = 0.0, .max = 24.0, .initial = 6.0},
+    {.name = "wow", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 0.0},
+    {.name = "glide",
+     .unit = ParameterUnit::Milliseconds,
+     .min = 0.0,
+     .max = 1000.0,
+     .initial = 0.0},
 });
 static_assert(kDelay[DelP::kTime].name == "time");
 static_assert(kDelay[DelP::kTimeNote].name == "time-note");
@@ -389,7 +402,11 @@ static_assert(kDelay[DelP::kLowCut].name == "low-cut");
 static_assert(kDelay[DelP::kHighCut].name == "high-cut");
 static_assert(kDelay[DelP::kWidth].name == "width");
 static_assert(kDelay[DelP::kMix].name == "mix");
-static_assert(kDelay.size() == DelP::kMix + 1);
+static_assert(kDelay[DelP::kCharacter].name == "character");
+static_assert(kDelay[DelP::kDrive].name == "drive");
+static_assert(kDelay[DelP::kWow].name == "wow");
+static_assert(kDelay[DelP::kGlide].name == "glide");
+static_assert(kDelay.size() == DelP::kGlide + 1);
 
 // The transient shaper (ADR-0349).
 using TsP = TransientShaperParameter;

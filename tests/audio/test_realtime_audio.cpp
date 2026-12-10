@@ -536,9 +536,14 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
     hall.changes.push_back(
         {.measure = 1, .parameter = RevP::kDecay, .value = 1.0, .gradual = true});
     song.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-6.0, 0.0), hall});
-    // A delay on the delay bus, its time a dotted eighth (ADR-0346).
+    // A delay on the delay bus, its time a dotted eighth (ADR-0346), its
+    // repeats through tape, wobbling and sliding to a new time (ADR-0412).
     Effect echo = Effect::of(EffectKind::Delay);
     echo.values[ghostnote::core::DelayParameter::kFeedback] = 70.0;
+    echo.values[ghostnote::core::DelayParameter::kCharacter] =
+        static_cast<double>(ghostnote::core::DelayCharacter::Tape);
+    echo.values[ghostnote::core::DelayParameter::kWow] = 40.0;
+    echo.values[ghostnote::core::DelayParameter::kGlide] = 120.0;
     echo.changes.push_back({.measure = 1,
                             .parameter = ghostnote::core::DelayParameter::kTime,
                             .value = 250.0,

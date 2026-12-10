@@ -219,6 +219,11 @@ Song bandWithEffects() {
     echo.values[DelP::kFeedback] = 55.0;
     echo.values[DelP::kMode] = static_cast<double>(ghostnote::core::DelayMode::PingPong);
     echo.values[DelP::kWidth] = 80.0;
+    // Its repeats through tape, wobbling, a new time slid to (ADR-0412).
+    echo.values[DelP::kCharacter] = static_cast<double>(ghostnote::core::DelayCharacter::Tape);
+    echo.values[DelP::kDrive] = 12.0;
+    echo.values[DelP::kWow] = 35.0;
+    echo.values[DelP::kGlide] = 150.0;
     // Multiband dynamics after the echo (ADR-0389).
     using MbP = ghostnote::core::MultibandParameter;
     Effect multiband = Effect::of(EffectKind::Multiband);
@@ -280,14 +285,20 @@ Song bandWithEffects() {
               .parameter = RevP::kPreDelayNote,
               .value = static_cast<double>(ghostnote::core::TempoSync::DottedEighth)},
              {.measure = 3, .parameter = RevP::kType, .value = 2.0}});
-    // The delay's feedback gradually, its note at once and then a time in ms.
+    // The delay's feedback and wow gradually, its character at once, its
+    // note slid to and then a time in ms crossfaded, the glide turned off.
     changed(ChainPlace::ofBus(Bus::Delay), 1,
             {{.measure = 1, .parameter = DelP::kFeedback, .value = 85.0, .gradual = true},
+             {.measure = 1, .parameter = DelP::kWow, .value = 80.0, .gradual = true},
+             {.measure = 2,
+              .parameter = DelP::kCharacter,
+              .value = static_cast<double>(ghostnote::core::DelayCharacter::Warm)},
              {.measure = 2,
               .offset = Fraction(1, 4),
               .parameter = DelP::kTimeNote,
               .value = static_cast<double>(ghostnote::core::TempoSync::DottedEighth)},
              {.measure = 3, .parameter = DelP::kTimeNote, .value = 0.0},
+             {.measure = 3, .parameter = DelP::kGlide, .value = 0.0},
              {.measure = 3,
               .offset = Fraction(1, 2),
               .parameter = DelP::kTime,

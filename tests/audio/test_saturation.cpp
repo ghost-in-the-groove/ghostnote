@@ -668,9 +668,13 @@ TEST_CASE("saturation: splits, mutes and solos move while it plays, smoothly",
         frames[i] = static_cast<float>(0.2 * std::sin(0.012 * t) + 0.1 * std::sin(0.15 * t) +
                                        0.05 * std::sin(0.9 * t));
     }
-    const auto steps = std::to_array<std::pair<std::size_t, double>>(
-        {{P::kLowSplit, 600.0}, {P::kHighMute, 1.0}, {P::kHighSplit, 6000.0}, {P::kSolo, 2.0},
-         {P::kSolo, 0.0}, {P::kHighMute, 0.0}, {P::kLowSplit, 120.0}});
+    const auto steps = std::to_array<std::pair<std::size_t, double>>({{P::kLowSplit, 600.0},
+                                                                      {P::kHighMute, 1.0},
+                                                                      {P::kHighSplit, 6000.0},
+                                                                      {P::kSolo, 2.0},
+                                                                      {P::kSolo, 0.0},
+                                                                      {P::kHighMute, 0.0},
+                                                                      {P::kLowSplit, 120.0}});
     std::size_t at = 0;
     for (std::size_t s = 0; s <= steps.size(); ++s) {
         for (std::size_t k = 0; k < 4; ++k, at += 512) {

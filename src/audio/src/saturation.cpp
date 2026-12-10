@@ -194,8 +194,7 @@ struct Splits {
 class Saturation final : public EffectProcessor {
 public:
     Saturation(const core::Effect& effect, double sampleRate, bool exporting)
-        : EffectProcessor(effect), rate_(sampleRate), core_(sampleRate, 4),
-          exporting_(exporting) {
+        : EffectProcessor(effect), rate_(sampleRate), core_(sampleRate, 4), exporting_(exporting) {
         // The bands' cores, for a saturation only: made now, since its bands
         // may change while it plays, and never on the audio thread.
         if (kind() == core::EffectKind::Saturation) {

@@ -511,6 +511,48 @@ TEST_CASE("Meters: a track before its fader, the buses' returns, silence where n
     CHECK(readings[4].peakHeld == -kInfinity);
 }
 
+TEST_CASE("Meters: a chain's identifiers name whose gain reduction a reading carries",
+          "[audio][meters]") {
+    // A utility then a driven limiter on the guitar, numbered 5 and 9
+    // (ADR-0415): the reading's second place is the limiter's, effect 9.
+    Song song = duo();
+    using L = ghostnote::core::LimiterParameter;
+    Effect utility = Effect::of(EffectKind::Utility);
+    utility.id = 5;
+    Effect limiter = Effect::of(EffectKind::Limiter);
+    limiter.id = 9;
+    limiter.values[L::kGain] = 18.0;
+    limiter.values[L::kCeiling] = -12.0;
+    song.setEffects(ChainPlace::ofTrack(1), {utility, limiter});
+    Player player(kRate, 256);
+    std::array<ghostnote::core::EffectId, ghostnote::audio::kMeteredEffects> ids{};
+    CHECK(player.effectIds(ChainPlace::ofTrack(1), ids) == 0); // nothing loaded
+    const Sequence sequence(song);
+    player.load(song, sequence);
+    REQUIRE(player.effectIds(ChainPlace::ofTrack(1), ids) == 2);
+    CHECK(ids[0] == 5);
+    CHECK(ids[1] == 9);
+    CHECK(MeterPoint::ofTrack(1).place() == ChainPlace::ofTrack(1));
+    CHECK(MeterPoint::ofBus(Bus::Delay).place() == ChainPlace::ofBus(Bus::Delay));
+    CHECK(MeterPoint::master().place() == ChainPlace::ofBus(Bus::Master));
+    // As far as the span goes; none for a chain the song has not, or one
+    // without effects.
+    std::array<ghostnote::core::EffectId, 1> one{};
+    CHECK(player.effectIds(ChainPlace::ofTrack(1), one) == 2);
+    CHECK(one[0] == 5);
+    CHECK(player.effectIds(ChainPlace::ofTrack(7), ids) == 0);
+    CHECK(player.effectIds(ChainPlace::ofBus(Bus::Master), ids) == 0);
+
+    std::vector<Meter> meters;
+    meters.push_back(*player.meter(MeterPoint::ofTrack(1)));
+    player.play();
+    static_cast<void>(play(player, 24000, 256, meters, 10));
+    const MeterReading reading = meters[0].read();
+    REQUIRE(reading.effects == 2);
+    CHECK(reading.gainReduction[0] == 0.0f);
+    CHECK(reading.gainReduction[1] > 0.0f);
+}
+
 TEST_CASE("Meters: a meter read too late misses frames and says how many", "[audio][meters]") {
     const Song song = duo();
     const Sequence sequence(song);

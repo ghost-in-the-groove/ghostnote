@@ -25,6 +25,7 @@
   "tracks": [
    {
     "name": "Rhythm Guitar",
+    "colour": "#1f9e93",
     "instrument": {
      "name": "Acoustic Guitar (steel)",
      "kind": "fretted",
@@ -122,6 +123,7 @@
    },
    {
     "name": "Drums",
+    "colour": "#e07b24",
     "instrument": {
      "name": "Drums",
      "kind": "percussion"

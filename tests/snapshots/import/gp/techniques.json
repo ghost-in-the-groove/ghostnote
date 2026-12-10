@@ -53,6 +53,7 @@
   "tracks": [
    {
     "name": "Lead Guitar",
+    "colour": "#1f9e93",
     "instrument": {
      "name": "Overdriven Guitar",
      "kind": "fretted",

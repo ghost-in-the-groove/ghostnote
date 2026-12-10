@@ -23,9 +23,10 @@ a long stretch. So:
    without reading anything, with defaults taken from the song, and keeps its
    full control one visible, named door away: a preset opens into everything
    it is made of and saves back. Both are views of the same data, never two
-   states; there is no global beginner switch and no third level; a folded
-   part that changes the result shows a mark. The study behind it is
-   `docs/depth-study.md`.
+   states; there is no third level; a folded part that changes the result
+   shows a mark. The study behind it is `docs/depth-study.md`. The one global
+   switch is the simple view planned for after 1.0, itself a view of the same
+   song with the same menus (`docs/simple-view-study.md`); there is no other.
 
 ## The window
 
@@ -140,8 +141,13 @@ stays in the status bar for as long as the song is open, and what the layout
 could not keep (ADR-0150) for as long as the pages have it, and the
 measures whose voices do not add up for as long as the song has them: a
 click lists them, and choosing a line takes the caret there, after the last
-beat of a short voice, where a light band marks the gap up to the barline,
-over the page and never printed. Edit ▸ Fill with rests (Ctrl+Shift+R) fills
+beat of a short voice. Each short voice's gap up to the barline is marked
+in the voice's colour, over the page and never printed: a bar with the
+voice's number above the staff for voices 1 and 3, under it for 2 and 4, a
+light wash across the staff for the caret's voice, and a faint outline for
+the others. Show all voices (the four dots after the voices, or the voice
+menu) paints every voice in full, voices 2 to 4 in their colours, and every
+gap as strong as the caret's. Edit ▸ Fill with rests (Ctrl+Shift+R) fills
 the short voices of the selected measures, or of the caret's. Edit ▸ Insert
 mode (Ctrl+Shift+I) makes a fret or a note name typed on a beat go on a new
 beat before it, pushing the rest of the measure on; the status bar says

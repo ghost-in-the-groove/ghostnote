@@ -21,6 +21,7 @@ add_library(ghostnote_app_view STATIC
   src/knob_geometry.cpp
   src/layout_memories.cpp
   src/lower_panel.cpp
+  src/meter_bars.cpp
   src/mix_changes.cpp
   src/mix_lane.cpp
   src/notes_lane.cpp
@@ -141,6 +142,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/TracksPane.qml
     qml/EffectChain.qml
     qml/EffectHeader.qml
+    qml/MeterStrip.qml
     qml/EffectView.qml
     qml/MacroKnobs.qml
     qml/Knob.qml
@@ -171,6 +173,10 @@ qt_add_qml_module(ghostnote_app_qml
     src/effect_chain_editor.cpp
     src/knob_dial_item.hpp
     src/knob_dial_item.cpp
+    src/meter_bars_item.hpp
+    src/meter_bars_item.cpp
+    src/meter_hub.hpp
+    src/meter_hub.cpp
     src/score_keys.hpp
     src/score_keys.cpp
     src/graphics_backend.hpp

@@ -2104,6 +2104,68 @@ code with the editor handing every card an empty list.
   above grow by about a face's share); a screen of a real density and a
   release build.
 
+**2026-12-10, the meters (ADR-0413, PR 4).** The tick is the `"Meter hub
+benchmarks"` case in `tests/app/bench_meter_hub.cpp`: a song plays through
+a device of the benchmark's own, a thirtieth of a second of sound between
+ticks, and each of 240 ticks reading 1, 2 or 4 points (the master, a track,
+both buses) is timed on its own with `MeterHub::lastTick()`. The audio
+figures are the `release` preset's `"meter benchmarks"` rows
+(`tests/bench/bench_meters.cpp`), 100 samples, the mean, from the same run.
+The strip is made in the smoke run's window, offscreen, `dev` preset: its
+panel 972 by 260 pixels, the tab switched from the piano roll to Effects and
+the events that follow processed, 15 times after three to warm up, with and
+without the meters one after the other in the same run (three runs).
+
+| Measured | `dev` (Debug) | `release` |
+|---|---|---|
+| a tick reading 1 point (median; 95th) | 1.16 ms; 1.21 ms | 24 µs; 27 µs |
+| a tick reading 2 points | 2.34 ms; 3.34 ms | 48 µs; 55 µs |
+| a tick reading 4 points | 4.67 ms; 6.98 ms | 91 µs; 97 µs |
+| 1 s of the large song, no meter | | 11.09 ms |
+| the same, four points metered and read every 100 ms | | 14.35 ms |
+| the same, four points metered that nobody reads | | 11.57 ms |
+| 1 s of frames through a meter's analysis | | 0.68 ms |
+
+| The strip made (median of the three runs' medians) | With its meters | Without |
+|---|---|---|
+| an empty chain | 42.3 ms | 42.5 ms |
+| 4 compressors, each with its gain reduction | 90.1 ms | 88.8 ms |
+
+- **A tick stays on the interface thread.** In the build a player runs, a
+  tick of the two points the Effects tab reads (the chain's and the
+  master's; the cards' reductions come from the chain's) takes 48 µs, 30
+  times a second: 1.4 ms a second, 0.14 % of the thread. Four points take
+  under 0.1 ms, twenty times under the 2 ms past which ADR-0413 moves the
+  analysis to a worker. A tick is almost all `Meter::read()`'s analysis (24
+  µs a point is the 0.68 ms a second of analysis above, divided by 30);
+  the hub's own work, the effects' identifiers copied and a signal, is lost
+  in it. In the Debug build the same analysis is fifty times slower, 1.2 ms a
+  point: a Debug tick of two points takes 2.3 ms, 7 % of the thread while
+  playing with the tab shown. That is the price of an unoptimised build, not
+  of a player's.
+- **The audio thread's part is unchanged by this pull request**: it copies a
+  point's frames into its ring as before (ADR-0386). Same run: four points
+  read cost 3.26 ms a second over none, of which 2.72 ms is their four
+  analyses on the reading thread; the rest, 0.54 ms a second, is the audio
+  thread's copying, about 2.8 ns a frame and a point (1.6 ns in the
+  measurement of 2026-12-09; the machine was busier). Rings nobody reads
+  cost 0.48 ms a second more than none here, within this run's noise (1 ms
+  of standard deviation).
+- **Nothing while hidden or silent**: a display asks for its point only while
+  it shows, so the hub holds no meter and runs no timer for a hidden tab, a
+  closed panel or a minimised window; paused, it reads the tail until every
+  point is under -100 dBFS, then lets every meter go. The tests count the
+  meters held (`tests/app/test_meter_hub.cpp`).
+- **The meters add about 1 ms to a strip made** (0 to 3 ms in the pairs; the
+  empty chain's difference is within the noise): two `LevelMeter`s, a scale
+  with its labels and a few words, and one `ReductionMeter` a dynamics card.
+  Each meter is one scene-graph node of 72 coloured vertices (864 bytes),
+  allocated once and rewritten each tick; its words change five times a
+  second, not thirty.
+- **Not measured**: the private bytes of a strip with meters (one node of
+  under a kilobyte a meter; a tap's ring is the player's, 64 KiB a point at
+  48 kHz, ADR-0386), a frame drawn on a real screen, and the release build's
+  strip.
 **2026-12-10, a cheaper knob (ADR-0413).** Each figure is made, then drawn
 once by `grabWindow()`, in a window of its own, offscreen (the software
 renderer): 16 knobs of a compressor's view in a row, 16 macro knobs (four

@@ -2,6 +2,7 @@
 add_library(ghostnote_core STATIC
   src/chord_name.cpp
   src/clipboard.cpp
+  src/colour.cpp
   src/commands.cpp
   src/document.cpp
   src/duration.cpp

@@ -35,6 +35,9 @@ struct MeterPoint {
     [[nodiscard]] static MeterPoint ofTrack(std::size_t track) noexcept {
         return {.kind = Kind::Track, .track = track};
     }
+    /// The chain the point comes after: its track's, its bus's or the
+    /// master's (the one whose effects a reading's gainReduction names).
+    [[nodiscard]] core::ChainPlace place() const noexcept;
 
     friend bool operator==(const MeterPoint&, const MeterPoint&) = default;
 };

@@ -441,6 +441,10 @@
         <translation>Menú de %1</translation>
     </message>
     <message>
+        <source>%1 takes off %2 dB</source>
+        <translation>%1 quita %2 dB</translation>
+    </message>
+    <message>
         <source>Off: the sound goes past it</source>
         <translation>Anulado: el sonido pasa de largo</translation>
     </message>
@@ -490,6 +494,14 @@
     <message>
         <source>No effects on %1 yet. Add one to shape how it sounds: its sound goes through them from left to right.</source>
         <translation>Aún no hay efectos en %1. Añade uno para dar forma a su sonido: pasa por ellos de izquierda a derecha.</translation>
+    </message>
+    <message>
+        <source>Reverb</source>
+        <translation>Reverberación</translation>
+    </message>
+    <message>
+        <source>Delay</source>
+        <translation>Retardo</translation>
     </message>
     <message>
         <source>Turn on</source>
@@ -796,6 +808,14 @@
         <translation>Tresillo (%1); clic derecho para otros grupos irregulares (%2 a %3)</translation>
     </message>
     <message>
+        <source>Show all voices</source>
+        <translation>Ver todas las voces</translation>
+    </message>
+    <message>
+        <source>Showing all voices: click to dim the others</source>
+        <translation>Se ven todas las voces: haz clic para atenuar las demás</translation>
+    </message>
+    <message>
         <source>Swap voices 1 and 2</source>
         <translation>Intercambiar voces 1 y 2</translation>
     </message>
@@ -822,10 +842,6 @@
     <message>
         <source>Clear voice %1</source>
         <translation>Vaciar voz %1</translation>
-    </message>
-    <message>
-        <source>Dim inactive voices</source>
-        <translation>Atenuar voces inactivas</translation>
     </message>
     <message>
         <source>Notes by click: a click on a staff of notation puts a note there, with Shift it joins the chord</source>
@@ -2270,16 +2286,16 @@
         <translation>Afinador</translation>
     </message>
     <message>
-        <source>Dim inactive voices</source>
-        <translation>Atenuar voces inactivas</translation>
-    </message>
-    <message>
         <source>Tracks</source>
         <translation>Pistas</translation>
     </message>
     <message>
         <source>Piano roll</source>
         <translation>Piano roll</translation>
+    </message>
+    <message>
+        <source>Show all voices</source>
+        <translation>Ver todas las voces</translation>
     </message>
     <message>
         <source>Effects</source>
@@ -2946,6 +2962,33 @@
     </message>
 </context>
 <context>
+    <name>MeterStrip</name>
+    <message>
+        <source>Master</source>
+        <translation>Máster</translation>
+    </message>
+    <message>
+        <source>Meters</source>
+        <translation>Medidores</translation>
+    </message>
+    <message>
+        <source>LUFS</source>
+        <translation>LUFS</translation>
+    </message>
+    <message>
+        <source>dBTP</source>
+        <translation>dBTP</translation>
+    </message>
+    <message>
+        <source>%1: silent</source>
+        <translation>%1: en silencio</translation>
+    </message>
+    <message>
+        <source>%1: short-term loudness %2 LUFS, true peak %3 dBTP, correlation %4</source>
+        <translation>%1: sonoridad a corto plazo %2 LUFS, pico real %3 dBTP, correlación %4</translation>
+    </message>
+</context>
+<context>
     <name>MixPopup</name>
     <message>
         <source>C</source>
@@ -3332,6 +3375,10 @@
     <message>
         <source>Score</source>
         <translation>Partitura</translation>
+    </message>
+    <message>
+        <source>Voice %1 does not fill this measure</source>
+        <translation>La voz %1 no llena este compás</translation>
     </message>
     <message>
         <source>V%1</source>
@@ -3958,6 +4005,10 @@
     <message>
         <source>Play a note</source>
         <translation>Toca una nota</translation>
+    </message>
+    <message>
+        <source>Opening the input…</source>
+        <translation>Abriendo la entrada…</translation>
     </message>
     <message>
         <source>cents</source>

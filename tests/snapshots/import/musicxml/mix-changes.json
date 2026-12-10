@@ -23,6 +23,7 @@
   "tracks": [
    {
     "name": "Guitar",
+    "colour": "#1f9e93",
     "instrument": {
      "name": "Guitar",
      "kind": "pitched",
@@ -209,6 +210,7 @@
    },
    {
     "name": "Drumset",
+    "colour": "#e07b24",
     "instrument": {
      "name": "Drumset",
      "kind": "percussion"

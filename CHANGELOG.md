@@ -173,7 +173,9 @@ writes songs.
   Guitar Pro's master equalizer, compressor and reverb, and the effects MIDI
   cannot write.
 - A metronome with count-in, an A-B loop, speeds from 25 to 200 %, and a tuner
-  that listens to the microphone.
+  that listens to the microphone. The tuner shows at once: the microphone
+  opens on a worker, which takes most of a second on some audio interfaces,
+  while the panel says it is opening the input.
 - `ghostnote-cli render-audio` exports a song as audio: WAV of 16 or 24 bits,
   dithered, or of 32-bit floats; the whole song, some measures or a saved
   loop; the mix or one file per track (stems). It writes the file as it
@@ -187,6 +189,10 @@ writes songs.
 
 ### Editing
 
+- Each track keeps a colour of its own, saved with the song: a track added
+  takes one no other track has, and keeps it when it moves. Guitar Pro files
+  give theirs when their tracks differ in colour, and `ghostnote-cli edit`
+  changes one with `track-colour` (ADR-0419).
 - Moving a note to another string from the tablature keeps its chord in
   string order, as the piano roll does; the two make every per-note edit
   (velocity, played timing, string) through the same code.
@@ -264,6 +270,11 @@ writes songs.
 ### The app
 
 - The measure popup is laid out in one grid that never runs under its scroll bar, with a fixed header that names the measure and fixed insert and delete buttons; its parts are ordered by use, each folded one says in a line what it sets, and the signs and directions are two lists instead of seven buttons.
+- A short voice's gap shows in the voice's colour, with its number, above or
+  under the staff, strong for the caret's voice and faint for the others,
+  instead of one amber band over every voice. Show all voices, four dots
+  after the voice buttons, paints every voice in full and voices 2 to 4 in
+  their colours.
 - The lower panel opens and closes from a chevron at the corner of the status
   bar, folds and unfolds with a double click on its top edge, and can span the
   whole window (View ▸ Lower panel across the whole window), the palette and the
@@ -326,6 +337,13 @@ writes songs.
   The full view shows the same macros first, and pointing at one lights the
   knobs it moves. `ghostnote-cli edit` has `effect-macro`, and `effects`
   lists the macros of each kind and where each stands in a song.
+- Meters at the end of the Effects tab's strip, for the chain shown and the
+  master: the level with the true peak held, the momentary loudness and the
+  stereo correlation on the same decibel scale as the effects' views, with
+  the short-term loudness and the true peak in words. A compressor's, a
+  limiter's or a multiband's card shows how much gain it takes off, band by
+  band for the multiband. They read the sound only while they show and the
+  song plays or a tail still sounds; paused and silent, they cost nothing.
 - An effect's knob costs about half the time and memory it did to make, so
   the cards' macros and an effect's full view show sooner; an equaliser's
   full view opens in about two thirds of the time, its untouched sections

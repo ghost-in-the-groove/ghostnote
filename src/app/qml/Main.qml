@@ -713,6 +713,15 @@ ApplicationWindow {
         }
     }
 
+    // The meters every display of a level reads, one meter a point
+    // (ADR-0413); it reads only while a display shows and the song plays.
+    MeterHub {
+        id: meterHub
+
+        objectName: "meterHub"
+        transport: audio
+    }
+
     AudioController {
         id: audio
 
@@ -1982,10 +1991,10 @@ ApplicationWindow {
                         onTriggered: score.multiTrack = !score.multiTrack
                     }
                     AppMenuItem {
-                        objectName: "dimInactiveVoicesItem"
-                        command: "view.dimInactiveVoices"
-                        text: qsTr("Dim inactive voices")
-                        chosen: windowState.dimInactiveVoices
+                        objectName: "allVoicesItem"
+                        command: "view.allVoices"
+                        text: qsTr("Show all voices")
+                        chosen: !windowState.dimInactiveVoices
                         onTriggered: windowState.dimInactiveVoices = !windowState.dimInactiveVoices
                     }
                     AppMenuItem {
@@ -2953,6 +2962,7 @@ ApplicationWindow {
                 document: score
                 lanes: lowerLanes
                 effects: effectChain
+                meters: meterHub
                 recordingController: recording
                 activeTab: lowerPanelState.tab
                 dimInactiveVoices: windowState.dimInactiveVoices

@@ -286,3 +286,46 @@ TEST_CASE("effects chain: the card chosen stays on its effect", "[app][effects]"
     chain.setCurrent(-1);
     CHECK(chain.currentName().isEmpty());
 }
+
+TEST_CASE("effects chain: the current card follows its effect through undo and redo",
+          "[app][effects]") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    REQUIRE(chain.add(QStringLiteral("utility")));
+    REQUIRE(chain.add(QStringLiteral("compressor")));
+    REQUIRE(chain.add(QStringLiteral("eq")));
+    // Each card names its effect by the identifier the song gave it (ADR-0415).
+    CHECK(chain.data(chain.index(0), EffectChainEditor::EffectIdRole).toUInt() == 1);
+    CHECK(chain.data(chain.index(2), EffectChainEditor::EffectIdRole).toUInt() == 3);
+    chain.setCurrent(1);
+    CHECK(chain.currentId() == 2);
+    int moved = 0;
+    int reset = 0;
+    QObject::connect(&chain, &EffectChainEditor::rowsMoved, [&moved] { ++moved; });
+    QObject::connect(&chain, &EffectChainEditor::modelReset, [&reset] { ++reset; });
+
+    // The eq moved first: told as a row moved, the compressor still current.
+    chain.move(2, 0);
+    CHECK(moved == 1);
+    CHECK(chain.current() == 2);
+    CHECK(chain.currentName() == QStringLiteral("Compressor"));
+
+    // Undone and redone, the move is a move again and the card stays on it.
+    score.undo();
+    CHECK(moved == 2);
+    CHECK(chain.current() == 1);
+    CHECK(chain.currentName() == QStringLiteral("Compressor"));
+    score.redo();
+    CHECK(chain.current() == 2);
+
+    // The utility before it removed, then put back by undo.
+    chain.remove(1);
+    CHECK(chain.current() == 1);
+    CHECK(chain.currentName() == QStringLiteral("Compressor"));
+    score.undo();
+    CHECK(chain.current() == 2);
+    CHECK(chain.currentName() == QStringLiteral("Compressor"));
+    CHECK(reset == 0);
+}

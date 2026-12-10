@@ -225,6 +225,21 @@ std::size_t rigPaths(const Rig& rig) {
     return most;
 }
 
+bool inARow(const Rig& rig) noexcept {
+    for (std::size_t i = 0; i < rig.blocks.size(); ++i) {
+        const std::vector<RigCable>& from = rig.blocks[i].from;
+        if (from.empty()) {
+            continue; // the block before it, as no cable written says
+        }
+        const RigCable before =
+            i == 0 ? RigCable::ofInput() : RigCable::ofBlock(rig.blocks[i - 1].id);
+        if (from.size() != 1 || from.front() != before) {
+            return false;
+        }
+    }
+    return true;
+}
+
 void checkRig(const Rig& rig) {
     if (rig.id == 0) {
         throw std::invalid_argument("a rig's identifier is from 1");

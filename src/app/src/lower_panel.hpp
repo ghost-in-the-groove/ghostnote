@@ -3,6 +3,8 @@
 // (ADR-0265), apart from QML so that they are tested.
 #pragma once
 
+#include <ghostnote/core/mix_effects.hpp>
+
 #include <QAbstractListModel>
 #include <QByteArray>
 #include <QHash>
@@ -314,9 +316,10 @@ public:
         SizeRole, ///< its height in pixels
         SmallestRole,
         HasPointsRole,   ///< whether the lane has automation points on the caret's track
-        EffectIndexRole, ///< -1 for built-ins, >= 0 for track effect lanes
+        EffectIndexRole, ///< -1 for built-ins; an effect lane's effect's place now, -1 if none
         EffectParamRole, ///< parameter name for effect lanes, empty for built-ins
         RemovableRole,   ///< true for removable effect lanes
+        EffectIdRole,    ///< 0 for built-ins; the effect's identifier (ADR-0415)
     };
     Q_ENUM(Role)
 
@@ -366,10 +369,14 @@ public:
     /// Synchronizes with a ScoreDocument* (defined in score_document.cpp so
     /// ghostnote_app_view stays independent of ScoreDocument).
     Q_INVOKABLE void syncWithDocument(QObject* document);
-    /// Opens an effect parameter lane if absent, or toggles its `shown` flag
-    /// if already present on the caret track.
-    Q_INVOKABLE void toggleEffectLane(int effectIndex, const QString& paramName);
-    /// Removes an effect lane (`fx:<index>:<param>`) from active and saved state.
+    /// Opens the lane of parameter `paramName` of the caret's track's effect
+    /// whose identifier is `effectId` (ADR-0415) if absent, or toggles its
+    /// `shown` flag if already present on the caret track.
+    Q_INVOKABLE void toggleEffectLane(int effectId, const QString& paramName);
+    /// Removes an effect lane (`effect:<id>:<param>`) from active and saved
+    /// state. A lane names its effect by identifier, so it follows the effect
+    /// when it moves or another is removed (ADR-0415); one saved as
+    /// `fx:<place>:<param>` reads as `effect:<place + 1>:<param>`.
     Q_INVOKABLE void removeEffectLane(const QString& laneId);
 
     Q_INVOKABLE [[nodiscard]] bool isShown(const QString& lane) const;
@@ -396,6 +403,7 @@ private:
     struct EffectLane {
         QString id;
         QString name;
+        core::EffectId effectId = 0;
         int effectIndex = -1;
         QString paramName;
         bool shown = false;
@@ -413,6 +421,7 @@ private:
         bool hasPoints = false;
     };
     struct TrackEffectCache {
+        core::EffectId id = 0;
         QString title;
         std::vector<TrackParamCache> params;
     };

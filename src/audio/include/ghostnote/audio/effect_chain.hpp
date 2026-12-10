@@ -89,6 +89,23 @@ public:
     /// caller makes a new chain then. Never waits for the audio thread.
     bool update(std::span<const core::Effect> effects) noexcept;
 
+    /// The kind of its effect `effect`, which it holds.
+    [[nodiscard]] core::EffectKind kind(std::size_t effect) const noexcept;
+
+    /// Control thread: hands the values and bypass flag of `value`, of the
+    /// kind of its effect `effect` (kind()), to that effect, as update()
+    /// does for all of them.
+    void set(std::size_t effect, const core::Effect& value) noexcept;
+
+    /// Any thread, the audio thread running it or not: whether a chain made
+    /// of `effects` along `lanes` and `tempi`, as the constructor makes it,
+    /// would be this one at other values, so that this one may be kept in
+    /// its place, its tail ringing on (ADR-0410): it fits() them, with the
+    /// same lanes and, when an effect follows the tempo, the same tempi.
+    [[nodiscard]] bool carries(std::span<const core::Effect> effects,
+                               std::span<const EffectLane> lanes,
+                               std::span<const TempoPoint> tempi) const noexcept;
+
     /// Audio thread: runs the chain over `left` and, for stereo frames,
     /// `right` (empty for mono frames, of the same size otherwise), in place.
     void process(std::span<float> left, std::span<float> right) noexcept;
@@ -155,6 +172,9 @@ public:
     [[nodiscard]] bool awake() const noexcept { return !asleep_; }
 
 private:
+    // Whether a chain of `effects` keeps `lane`: one of a parameter an
+    // effect changes, to values it allows.
+    static bool keeps(std::span<const core::Effect> effects, const EffectLane& lane) noexcept;
     // Runs the chain over the frames as its values stand.
     void run(std::span<float> left, std::span<float> right) noexcept;
     // Notes its latency from `left`'s first frame on, when it follows it.

@@ -1142,8 +1142,8 @@ Rectangle {
 
                             delegate: AppMenuItem {
                                 required property var modelData
-                                readonly property string fxId: "fx:"
-                                                             + fxMenu.effectData.effectIndex + ":"
+                                readonly property string fxId: "effect:"
+                                                             + fxMenu.effectData.effectId + ":"
                                                              + modelData.name
                                 readonly property bool laneShown: root.lanes !== null
                                                                   && root.lanes.isShown(fxId)
@@ -1152,7 +1152,7 @@ Rectangle {
                                 chosen: laneShown
                                 marked: !laneShown && modelData.hasPoints
                                 onTriggered: root.lanes.toggleEffectLane(
-                                                 fxMenu.effectData.effectIndex, modelData.name)
+                                                 fxMenu.effectData.effectId, modelData.name)
                             }
                             onObjectAdded: (index, object) => fxMenu.insertItem(index, object)
                             onObjectRemoved: (index, object) => fxMenu.removeItem(object)
@@ -1173,8 +1173,8 @@ Rectangle {
 
                                     delegate: AppMenuItem {
                                         required property var modelData
-                                        readonly property string fxId: "fx:"
-                                                                     + fxMenu.effectData.effectIndex
+                                        readonly property string fxId: "effect:"
+                                                                     + fxMenu.effectData.effectId
                                                                      + ":" + modelData.name
                                         readonly property bool laneShown: root.lanes !== null
                                                                           && root.lanes.isShown(fxId)
@@ -1183,7 +1183,7 @@ Rectangle {
                                         chosen: laneShown
                                         marked: !laneShown && modelData.hasPoints
                                         onTriggered: root.lanes.toggleEffectLane(
-                                                         fxMenu.effectData.effectIndex,
+                                                         fxMenu.effectData.effectId,
                                                          modelData.name)
                                     }
                                     onObjectAdded: (index, object) => moreBandsSubmenu.insertItem(
@@ -1598,7 +1598,7 @@ Rectangle {
                         required property bool shown
                         required property int size
                         required property bool hasPoints
-                        required property int effectIndex
+                        required property int effectId
                         required property string effectParam
                         required property bool removable
 
@@ -1971,7 +1971,7 @@ Rectangle {
                                 document: root.document
                                 parameter: laneRow.kind === "effect" ? laneRow.effectParam
                                                                      : laneRow.lane
-                                effectIndex: laneRow.effectIndex
+                                effectId: laneRow.effectId
                                 hue: Theme.trackHue(root.document ? root.document.caretTrack : 0)
                                 surface: Theme.surface
                                 lineColour: Theme.line

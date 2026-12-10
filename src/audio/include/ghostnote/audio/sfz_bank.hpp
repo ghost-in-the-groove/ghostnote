@@ -119,6 +119,12 @@ public:
     /// with its drive's for a track it drives ("Clean Guitar + distortion").
     [[nodiscard]] std::string soundName(const core::Instrument& instrument) const override;
 
+    /// As sound() and soundName(), without its drive: a track with a rig
+    /// plays the instrument clean (ADR-0410).
+    [[nodiscard]] std::unique_ptr<TrackSound> undrivenSound(const core::Instrument& instrument,
+                                                            double sampleRate) const override;
+    [[nodiscard]] std::string undrivenSoundName(const core::Instrument& instrument) const override;
+
     /// The drive it plays a track of `instrument` through (ADR-0203): the
     /// one an overdriven or distortion guitar's program asks for, unless the
     /// instrument's name says it is driven already; none for a track it leaves.

@@ -288,6 +288,11 @@ writes songs.
   a key-spelled keyboard or active drum kit header with on-demand folding, faint
   ghost bars from other tracks, and two-way caret/selection sync with the
   score (`ADR-0300`).
+- An effect's lanes in the lower panel and its card in the Effects tab stay
+  with the effect when it is moved or another before it is removed, through
+  undo and redo and in a saved song, instead of passing to whatever effect
+  takes its place. Lanes kept from an earlier run open on the effect they
+  showed.
 - `ghostnote-cli` does from a terminal what the app does, with JSON output.
   `ghostnote-cli sequence --notes` lists the notes as played with where each is
   written: its measure, beat, note and string.

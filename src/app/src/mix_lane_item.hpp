@@ -39,7 +39,10 @@ class MixLaneView : public QQuickPaintedItem {
     Q_PROPERTY(ghostnote::app::ScoreDocument* document READ document WRITE setDocument NOTIFY
                    documentChanged)
     Q_PROPERTY(QString parameter READ parameter WRITE setParameter NOTIFY parameterChanged)
-    Q_PROPERTY(int effectIndex READ effectIndex WRITE setEffectIndex NOTIFY effectIndexChanged)
+    /// The caret's track's effect whose parameter `parameter` names, by its
+    /// identifier (ADR-0415), so the lane follows it wherever its chain puts
+    /// it; 0 for a lane of the track's mix.
+    Q_PROPERTY(int effectId READ effectId WRITE setEffectId NOTIFY effectIdChanged)
     Q_PROPERTY(bool canGlide READ canGlide NOTIFY parameterChanged)
     Q_PROPERTY(QString minLabel READ minLabel NOTIFY parameterChanged)
     Q_PROPERTY(QString maxLabel READ maxLabel NOTIFY parameterChanged)
@@ -60,8 +63,8 @@ public:
     void setDocument(ScoreDocument* document);
     [[nodiscard]] QString parameter() const { return parameter_; }
     void setParameter(const QString& parameter);
-    [[nodiscard]] int effectIndex() const noexcept { return effectIndex_; }
-    void setEffectIndex(int effectIndex);
+    [[nodiscard]] int effectId() const noexcept { return effectId_; }
+    void setEffectId(int effectId);
     [[nodiscard]] bool canGlide() const;
     [[nodiscard]] QString minLabel() const;
     [[nodiscard]] QString maxLabel() const;
@@ -88,7 +91,7 @@ signals:
     void axisChanged();
     void documentChanged();
     void parameterChanged();
-    void effectIndexChanged();
+    void effectIdChanged();
     void coloursChanged();
     void painted();
     void draggingChanged();
@@ -116,6 +119,8 @@ private:
     struct Target {
         std::optional<core::MixParameter> mix{};
         std::optional<std::size_t> effectParam{};
+        /// The effect's place in its chain when the target was resolved.
+        std::size_t effectPlace = 0;
         core::EffectParameter spec{};
     };
 
@@ -159,7 +164,7 @@ private:
     QPointer<TimeAxis> axis_;
     QPointer<ScoreDocument> document_;
     QString parameter_;
-    int effectIndex_ = -1;
+    int effectId_ = 0;
     QColor hue_{Qt::cyan};
     QColor surface_{Qt::white};
     QColor lineColour_{Qt::gray};

@@ -52,8 +52,11 @@ class EffectChainEditor : public QAbstractListModel {
     /// The most effects a chain holds (core::kMaxEffects).
     Q_PROPERTY(int most READ most CONSTANT)
     /// The effect the menus' commands act on: the card chosen last; -1 for
-    /// none.
+    /// none. It stays on its effect, by its identifier, when others move or
+    /// go, through undo and redo too (ADR-0415).
     Q_PROPERTY(int current READ current WRITE setCurrent NOTIFY currentChanged)
+    /// The current effect's identifier in its chain (ADR-0415); 0 for none.
+    Q_PROPERTY(int currentId READ currentId NOTIFY currentChanged)
     /// Whether the current effect is bypassed.
     Q_PROPERTY(bool currentBypassed READ currentBypassed NOTIFY currentChanged)
     /// The current effect's kind as the window writes it; empty for none.
@@ -70,6 +73,7 @@ public:
         BypassedRole,                ///< heard as if it were not there
         MovesRole,                   ///< some of its parameters change during the song
         AudibleRole,                 ///< it changes the sound (core::changesSound())
+        EffectIdRole,                ///< its identifier in the chain (ADR-0415)
     };
 
     explicit EffectChainEditor(QObject* parent = nullptr);
@@ -85,6 +89,7 @@ public:
     [[nodiscard]] static int most() noexcept { return static_cast<int>(core::kMaxEffects); }
     [[nodiscard]] int current() const noexcept { return current_; }
     void setCurrent(int current);
+    [[nodiscard]] int currentId() const noexcept { return static_cast<int>(currentId_); }
     [[nodiscard]] bool currentBypassed() const noexcept;
     [[nodiscard]] QString currentName() const;
     [[nodiscard]] static QVariantList kinds();
@@ -122,6 +127,7 @@ signals:
 private:
     // What a card shows of an effect.
     struct Row {
+        core::EffectId id = 0;
         core::EffectKind kind = core::EffectKind::Utility;
         bool bypassed = false;
         bool moves = false;
@@ -130,8 +136,13 @@ private:
         friend bool operator==(const Row&, const Row&) = default;
     };
 
-    /// Reads the chain again and tells the views what changed, row by row.
+    /// Reads the chain again and tells the views what changed, row by row,
+    /// an effect moved as a row moved.
     void sync();
+    /// Tells the views of `rows`, the chain's effects in the same number as
+    /// now: a row moved when one effect alone moved, then the rows that
+    /// differ; the whole list again when more changed.
+    void syncSameCount(std::vector<Row> rows);
     /// What the current card shows; none without a current effect.
     [[nodiscard]] std::optional<Row> currentRow() const;
     /// The chain the editor shows, in the song being edited: none without one.
@@ -149,6 +160,7 @@ private:
     std::optional<core::ChainPlace> place_;
     std::vector<Row> rows_;
     int current_ = -1;
+    core::EffectId currentId_ = 0;
 };
 
 } // namespace ghostnote::app

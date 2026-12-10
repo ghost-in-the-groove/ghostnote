@@ -202,6 +202,26 @@ cables through it joined, as one of an unknown kind is when read.
   with the same identifier and kind swapped into the new rig when it is
   handed over, which allocates nothing).
 
+Settled by the second task (amended): a rig in a row is the blocks of each
+width as one chain of ADR-0340 (a section), so it runs in place in the
+track's frames; where the width turns, mono frames are widened half on each
+side, as a stereo sound's are (ADR-0207), and two sides are summed into the
+mono frames they add up to, so a turn there and back changes nothing. Of
+the kinds that exist, a delay and a reverb make two sides; none runs in mono
+yet. A rig that ends mono over a stereo sound gives its frames widened, so
+its track stays stereo. A track's first rig plays only when its blocks run
+in a row: until paths side by side have their engine (task 4), a first rig
+that has them is not played, the track plays as one without a rig (its
+drive too), and `rigs` (`"plays": false`) and `render-audio` warn of it. A
+track with a rig plays the sound `SoundBank::undrivenSound()` gives, which
+the player keeps apart from the driven one. A rig or chain is carried over
+when the track's sound is kept and it is made of the same kinds in the same
+order, with the same changes during the song and, where a kind follows the
+tempo, the same tempo map (`EffectChain::carries()`, `Rig::carries()`); the
+worker preparing the song hands it the new values through its atomics, and
+the audio thread, taking the song, silences the sounds but lets the rigs
+and chains ring on; a seek still puts them to sleep.
+
 ### 5. Rigs and snapshots during the song
 
 - A track prepares each rig its rig changes use, and only those. At a

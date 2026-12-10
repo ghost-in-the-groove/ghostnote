@@ -2030,3 +2030,43 @@ positions across 12 measure anchors.
   frames/bucket holds `45,000` `PeakPair` buckets (`90,000 B` / `87.89 KiB` in memory) and
   writes a `90,068 B` (`87.96 KiB`) `.gnpk` sidecar file (`68 B` `GNPK0001` header plus
   payload).
+
+## The guitar rig
+
+### The engine in a row
+
+**2026-12-10, a track's rig in a row (ADR-0410, task 2).** Reference
+machine, `release` preset, under load from other work: the player and
+render benchmarks built from this change and from its base on `main`, run
+alternately in rounds of 30 samples (four rounds each), the median of the
+rounds' means; the rig benchmarks in four rounds of this change alone.
+
+| Benchmark | Before | After |
+|---|---|---|
+| 1 s of the large song playing, all 20 tracks heard | 10.70 ms | 10.87 ms |
+| 1 s of the large song playing, 19 of its 20 tracks muted | 612 us | 636 us |
+| 1 s of a paused player of the large song, nothing ringing | 45.4 us | 47.8 us |
+| 1 s of a built-in synthesizer with no voice sounding (code not changed) | 7.1 us | 8.0 us |
+| load the large song's sequence into a player, its sounds kept | 2.85 ms | 2.56 ms |
+| render 10 s of the large song on one thread | 111.9 ms | 110.6 ms |
+| render 10 s of the large song on every core | 19.5 ms | 20.3 ms |
+
+| Benchmark | Rig | Chain |
+|---|---|---|
+| 1 s of the large song, 3 effects on each of its 20 tracks (compressor, eq, utility) | 29.8 ms | 28.4 ms |
+| 1 s of those 3 effects over sounding mono frames, 512-frame blocks | 1.17 ms | 1.16 ms |
+| 1 s of a rig of the 3 and a reverb, mono widened before the reverb | 6.25 ms | |
+
+A song without rigs plays and renders as before: every row moved by no more
+than the benchmark of the synthesizer, which the change does not touch. A
+track pays one test of its rig a block, and reaches its chain through a
+pointer, the chain now shared so that a reload keeps it; loading the song
+again keeps every chain instead of making it anew, and is faster. A rig in
+a row costs what its blocks cost in a chain (its sections are chains, run in
+place in the track's frames); on the large song the rigs and the chains
+differ by less than their rounds spread (rigs 28.4 to 31.1 ms, chains 27.9
+to 44.1 ms).
+Widening a mono rig before a reverb is one pass over the block. Memory: a
+track's engine holds two shared pointers where it held a chain, its chain
+and rig one allocation each with their control block; a kept sound holds the
+same two pointers and a flag.

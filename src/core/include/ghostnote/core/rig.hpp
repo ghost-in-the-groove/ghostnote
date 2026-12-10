@@ -121,6 +121,11 @@ struct Rig {
 /// still take. 1 for a rig in a row; 0 for a rig with no block.
 [[nodiscard]] std::size_t rigPaths(const Rig& rig);
 
+/// Whether `rig` runs in a row: each block takes the block before it alone
+/// (the first block, the rig's input), so that no path runs beside another.
+/// True for a rig with no block.
+[[nodiscard]] bool inARow(const Rig& rig) noexcept;
+
 /// Throws std::invalid_argument unless `rig` is one a track may hold: an
 /// identifier from 1, a name, at most kMaxRigBlocks blocks, each with an
 /// identifier from 1, below nextBlock and unique in the rig, an effect as

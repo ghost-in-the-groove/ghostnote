@@ -4271,10 +4271,9 @@ void ScoreDocument::removeMixPoint(int track, const QString& parameter, int meas
                             static_cast<std::size_t>(measure), *offset, *which, std::nullopt));
 }
 
-void ScoreDocument::setEffectPoint(int track, int effectIndex, const QString& paramName,
-                                   int measure, int offsetNum, int offsetDen, double value,
-                                   bool gradual) {
-    if (!document_ || track < 0 || effectIndex < 0 || std::isnan(value)) {
+void ScoreDocument::setEffectPoint(int track, int effectId, const QString& paramName, int measure,
+                                   int offsetNum, int offsetDen, double value, bool gradual) {
+    if (!document_ || track < 0 || effectId < 1 || std::isnan(value)) {
         return;
     }
     const core::Song& song = document_->song();
@@ -4283,10 +4282,12 @@ void ScoreDocument::setEffectPoint(int track, int effectIndex, const QString& pa
         return;
     }
     const std::span<const core::Effect> effects = song.track(t).effects();
-    const auto e = static_cast<std::size_t>(effectIndex);
-    if (e >= effects.size()) {
+    const std::optional<std::size_t> place =
+        core::effectIndexOf(effects, static_cast<core::EffectId>(effectId));
+    if (!place) {
         return;
     }
+    const std::size_t e = *place;
     const QByteArray utf8 = paramName.toUtf8();
     const std::optional<std::size_t> paramIndex = core::parameterIndex(
         effects[e].kind, std::string_view(utf8.constData(), static_cast<std::size_t>(utf8.size())));
@@ -4307,10 +4308,10 @@ void ScoreDocument::setEffectPoint(int track, int effectIndex, const QString& pa
                                spec.glides() && gradual));
 }
 
-void ScoreDocument::moveEffectPoint(int track, int effectIndex, const QString& paramName,
+void ScoreDocument::moveEffectPoint(int track, int effectId, const QString& paramName,
                                     int fromMeasure, int fromNum, int fromDen, int toMeasure,
                                     int toNum, int toDen, double value, bool gradual) {
-    if (!document_ || track < 0 || effectIndex < 0 || std::isnan(value)) {
+    if (!document_ || track < 0 || effectId < 1 || std::isnan(value)) {
         return;
     }
     const core::Song& song = document_->song();
@@ -4320,10 +4321,12 @@ void ScoreDocument::moveEffectPoint(int track, int effectIndex, const QString& p
     }
     const core::ChainPlace place = core::ChainPlace::ofTrack(t);
     const std::span<const core::Effect> currentEffects = song.effects(place);
-    const auto e = static_cast<std::size_t>(effectIndex);
-    if (e >= currentEffects.size()) {
+    const std::optional<std::size_t> found =
+        core::effectIndexOf(currentEffects, static_cast<core::EffectId>(effectId));
+    if (!found) {
         return;
     }
+    const std::size_t e = *found;
     const QByteArray utf8 = paramName.toUtf8();
     const std::optional<std::size_t> paramIndex = core::parameterIndex(
         currentEffects[e].kind,
@@ -4370,9 +4373,9 @@ void ScoreDocument::moveEffectPoint(int track, int effectIndex, const QString& p
     execute(std::make_unique<core::SetEffects>(place, std::move(updated), "Change effect changes"));
 }
 
-void ScoreDocument::removeEffectPoint(int track, int effectIndex, const QString& paramName,
+void ScoreDocument::removeEffectPoint(int track, int effectId, const QString& paramName,
                                       int measure, int offsetNum, int offsetDen) {
-    if (!document_ || track < 0 || effectIndex < 0) {
+    if (!document_ || track < 0 || effectId < 1) {
         return;
     }
     const core::Song& song = document_->song();
@@ -4381,10 +4384,12 @@ void ScoreDocument::removeEffectPoint(int track, int effectIndex, const QString&
         return;
     }
     const std::span<const core::Effect> effects = song.track(t).effects();
-    const auto e = static_cast<std::size_t>(effectIndex);
-    if (e >= effects.size()) {
+    const std::optional<std::size_t> place =
+        core::effectIndexOf(effects, static_cast<core::EffectId>(effectId));
+    if (!place) {
         return;
     }
+    const std::size_t e = *place;
     const QByteArray utf8 = paramName.toUtf8();
     const std::optional<std::size_t> paramIndex = core::parameterIndex(
         effects[e].kind, std::string_view(utf8.constData(), static_cast<std::size_t>(utf8.size())));
@@ -4480,6 +4485,7 @@ QVariantList ScoreDocument::trackEffectParameters(int track) const {
 
         QVariantMap fxMap;
         fxMap.insert(QStringLiteral("effectIndex"), static_cast<int>(e));
+        fxMap.insert(QStringLiteral("effectId"), static_cast<int>(effect.id));
         fxMap.insert(QStringLiteral("title"), title);
         fxMap.insert(QStringLiteral("bypassed"), effect.bypassed);
         fxMap.insert(QStringLiteral("parameters"), params);

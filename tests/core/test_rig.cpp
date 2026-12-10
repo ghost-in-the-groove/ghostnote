@@ -335,3 +335,17 @@ TEST_CASE("rig: a track holds at most eight rigs and a rig 24 blocks", "[core][r
     CHECK_THROWS_WITH(core::addRigBlock(song, 0, 1, EffectKind::Utility),
                       ContainsSubstring("at most 24 blocks"));
 }
+
+TEST_CASE("rig: a rig in a row takes the block before it alone", "[core][rig]") {
+    CHECK(core::inARow(rigOf({})));
+    CHECK(core::inARow(rigOf({block(1), block(2), block(3)})));
+    // Written out, the same row.
+    CHECK(core::inARow(rigOf({block(1, {RigCable::ofInput()}), block(2, {RigCable::ofBlock(1)}),
+                              block(3, {RigCable::ofBlock(2)})})));
+    // A block on the input beside the first, both into the last.
+    const Rig paths = rigOf({block(1), block(2, {RigCable::ofInput()}),
+                             block(3, {RigCable::ofBlock(1), RigCable::ofBlock(2)})});
+    core::checkRig(paths);
+    CHECK_FALSE(core::inARow(paths));
+    CHECK(core::rigPaths(paths) == 2);
+}

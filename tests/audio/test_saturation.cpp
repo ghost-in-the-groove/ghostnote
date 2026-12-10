@@ -451,8 +451,8 @@ TEST_CASE("saturation: the dynamics drive loud sounds harder, or quiet ones",
 
 TEST_CASE("saturation: the cuts and the dynamics keep silence silent and the split",
           "[audio][saturation]") {
-    const auto style = GENERATE(SaturationStyle::Tube, SaturationStyle::Clip,
-                                SaturationStyle::Fuzz, SaturationStyle::Crush);
+    const auto style = GENERATE(SaturationStyle::Tube, SaturationStyle::Clip, SaturationStyle::Fuzz,
+                                SaturationStyle::Crush);
     const double dynamics = GENERATE(-70.0, 60.0);
     Effect effect = saturation(style, 20.0);
     effect.values[P::kLowCut] = 150.0;
@@ -494,9 +494,13 @@ TEST_CASE("saturation: the cuts and the dynamics move while it plays, smoothly",
     std::vector<Effect> effects{saturation(SaturationStyle::Tube, 18.0)};
     EffectChain chain(effects, kRate);
     std::vector<float> frames = ghostnote::test::binSine(31, 1024, 16384, 0.3);
-    const auto steps = std::to_array<std::pair<std::size_t, double>>(
-        {{P::kDynamics, 80.0}, {P::kLowCut, 300.0}, {P::kHighCut, 5000.0}, {P::kLowCut, 600.0},
-         {P::kDynamics, -50.0}, {P::kHighCut, 2500.0}, {P::kDynamics, 0.0}});
+    const auto steps = std::to_array<std::pair<std::size_t, double>>({{P::kDynamics, 80.0},
+                                                                      {P::kLowCut, 300.0},
+                                                                      {P::kHighCut, 5000.0},
+                                                                      {P::kLowCut, 600.0},
+                                                                      {P::kDynamics, -50.0},
+                                                                      {P::kHighCut, 2500.0},
+                                                                      {P::kDynamics, 0.0}});
     std::size_t at = 0;
     for (std::size_t s = 0; s <= steps.size(); ++s) {
         for (std::size_t k = 0; k < 4; ++k, at += 512) {

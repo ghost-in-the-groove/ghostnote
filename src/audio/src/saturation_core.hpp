@@ -432,9 +432,7 @@ private:
     template <bool kExtras>
     void shape(Channel& channel, std::span<float> frames) noexcept;
     // Whether the cuts or the dynamics are on, or still on their way off.
-    [[nodiscard]] bool extras() const noexcept {
-        return lowCutOn_ || highCutOn_ || followsLevel();
-    }
+    [[nodiscard]] bool extras() const noexcept { return lowCutOn_ || highCutOn_ || followsLevel(); }
     [[nodiscard]] bool followsLevel() const noexcept {
         return settings_.dynamics != 0.0 || gainFrom_ != 1.0 || gainTo_ != 1.0 ||
                makeupFrom_ != 1.0 || makeupTo_ != 1.0;
@@ -473,7 +471,7 @@ private:
     Glide highTan_;
     bool lowCutOn_ = false;
     bool highCutOn_ = false;
-    double lowCutHz_ = 0.0;  // the last each was set to, for their tail
+    double lowCutHz_ = 0.0; // the last each was set to, for their tail
     double highCutHz_ = 0.0;
     // The dynamics: the peak level followed at the top rate, how fast it
     // rises and falls, and the factors on the gain into the shaper and on the

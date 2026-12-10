@@ -14,8 +14,8 @@ namespace {
 
 constexpr double kTwoPi = 2.0 * std::numbers::pi;
 constexpr double kTinyState = 1e-20; // below this a filter's memory is silence
-constexpr double kQuiet = 1e-5; // -100 dB: a tail's end
-constexpr double kBumpQ = 0.9;  // the head bump's width
+constexpr double kQuiet = 1e-5;      // -100 dB: a tail's end
+constexpr double kBumpQ = 0.9;       // the head bump's width
 constexpr std::size_t kGrid = Oversampler::kPiece;
 // The dynamics (ADR-0425): the level followed as a peak rising in 3 ms and
 // falling in 120 ms; the makeup for the drive it asks for estimated from 16
@@ -600,8 +600,8 @@ void SaturationCore::aim() noexcept {
     }
     const double levelDb = level_ > 0.0 ? std::max(kFloorDb, 20.0 * std::log10(level_)) : kFloorDb;
     const double referenceDb = 20.0 * std::log10(kDynamicsLevel);
-    const double shiftDb = std::clamp(settings_.dynamics * (levelDb - referenceDb), -kMostDynamicsDb,
-                                      kMostDynamicsDb);
+    const double shiftDb =
+        std::clamp(settings_.dynamics * (levelDb - referenceDb), -kMostDynamicsDb, kMostDynamicsDb);
     gainTo_ = std::pow(10.0, shiftDb / 20.0);
     makeupTo_ = makeupAt(settings_, settings_.drive * gainTo_, kDynamicsPoints) / baseMakeup_;
 }

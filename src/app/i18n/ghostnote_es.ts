@@ -415,6 +415,96 @@
     </message>
 </context>
 <context>
+    <name>EffectChain</name>
+    <message>
+        <source>Effects</source>
+        <translation>Efectos</translation>
+    </message>
+    <message>
+        <source>%1, effect %2 of %3, off</source>
+        <translation>%1, efecto %2 de %3, anulado</translation>
+    </message>
+    <message>
+        <source>%1, effect %2 of %3</source>
+        <translation>%1, efecto %2 de %3</translation>
+    </message>
+    <message>
+        <source>Turn %1 on</source>
+        <translation>Activar %1</translation>
+    </message>
+    <message>
+        <source>Turn %1 off</source>
+        <translation>Anular %1</translation>
+    </message>
+    <message>
+        <source>%1 menu</source>
+        <translation>Menú de %1</translation>
+    </message>
+    <message>
+        <source>Off: the sound goes past it</source>
+        <translation>Anulado: el sonido pasa de largo</translation>
+    </message>
+    <message>
+        <source>Changes nothing yet</source>
+        <translation>Aún no cambia nada</translation>
+    </message>
+    <message>
+        <source>Changes during the song</source>
+        <translation>Cambia durante la canción</translation>
+    </message>
+    <message>
+        <source>Add effect</source>
+        <translation>Añadir efecto</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n effects at most</source>
+        <translation>
+            <numerusform>%n efecto como máximo</numerusform>
+            <numerusform>%n efectos como máximo</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Put the caret on a track to see the effects its sound goes through.</source>
+        <translation>Pon el cursor de edición en una pista para ver los efectos por los que pasa su sonido.</translation>
+    </message>
+    <message>
+        <source>No effects on the reverb bus yet. What the tracks send to it goes through its effects from left to right.</source>
+        <translation>Aún no hay efectos en el bus de reverberación. Lo que le envían las pistas pasa por sus efectos de izquierda a derecha.</translation>
+    </message>
+    <message>
+        <source>No effects on the delay bus yet. What the tracks send to it goes through its effects from left to right.</source>
+        <translation>Aún no hay efectos en el bus de retardo. Lo que le envían las pistas pasa por sus efectos de izquierda a derecha.</translation>
+    </message>
+    <message>
+        <source>No effects on the master yet. The whole mix goes through its effects from left to right.</source>
+        <translation>Aún no hay efectos en el máster. Toda la mezcla pasa por sus efectos de izquierda a derecha.</translation>
+    </message>
+    <message>
+        <source>No effects on %1 yet. Add one to shape how it sounds: its sound goes through them from left to right.</source>
+        <translation>Aún no hay efectos en %1. Añade uno para dar forma a su sonido: pasa por ellos de izquierda a derecha.</translation>
+    </message>
+    <message>
+        <source>Turn on</source>
+        <translation>Activar</translation>
+    </message>
+    <message>
+        <source>Turn off</source>
+        <translation>Anular</translation>
+    </message>
+    <message>
+        <source>Move earlier</source>
+        <translation>Mover antes</translation>
+    </message>
+    <message>
+        <source>Move later</source>
+        <translation>Mover después</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Quitar</translation>
+    </message>
+</context>
+<context>
     <name>EffectsPalette</name>
     <message>
         <source>Note effects</source>
@@ -1058,6 +1148,30 @@
     <message>
         <source>Humanize options</source>
         <translation>Opciones de humanización</translation>
+    </message>
+    <message>
+        <source>Track</source>
+        <translation>Pista</translation>
+    </message>
+    <message>
+        <source>Effects</source>
+        <translation>Efectos</translation>
+    </message>
+    <message>
+        <source>Reverb bus</source>
+        <translation>Bus de reverberación</translation>
+    </message>
+    <message>
+        <source>Delay bus</source>
+        <translation>Bus de retardo</translation>
+    </message>
+    <message>
+        <source>Master</source>
+        <translation>Máster</translation>
+    </message>
+    <message>
+        <source>Chain of effects</source>
+        <translation>Cadena de efectos</translation>
     </message>
     <message>
         <source>Zoom out</source>
@@ -2102,6 +2216,10 @@
         <translation>Piano roll</translation>
     </message>
     <message>
+        <source>Effects</source>
+        <translation>Efectos</translation>
+    </message>
+    <message>
         <source>The whole song</source>
         <translation>Toda la canción</translation>
     </message>
@@ -2252,6 +2370,54 @@
     <message>
         <source>Remove the sound change here</source>
         <translation>Quitar el cambio de sonido de aquí</translation>
+    </message>
+    <message>
+        <source>Add effect</source>
+        <translation>Añadir efecto</translation>
+    </message>
+    <message>
+        <source>Turn the effect off</source>
+        <translation>Anular el efecto</translation>
+    </message>
+    <message>
+        <source>Turn %1 on</source>
+        <translation>Activar %1</translation>
+    </message>
+    <message>
+        <source>Turn %1 off</source>
+        <translation>Anular %1</translation>
+    </message>
+    <message>
+        <source>Move the effect earlier</source>
+        <translation>Mover el efecto antes</translation>
+    </message>
+    <message>
+        <source>Move the effect later</source>
+        <translation>Mover el efecto después</translation>
+    </message>
+    <message>
+        <source>Remove the effect</source>
+        <translation>Quitar el efecto</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Quitar %1</translation>
+    </message>
+    <message>
+        <source>The track&apos;s effects</source>
+        <translation>Los efectos de la pista</translation>
+    </message>
+    <message>
+        <source>The reverb bus&apos;s effects</source>
+        <translation>Los efectos del bus de reverberación</translation>
+    </message>
+    <message>
+        <source>The delay bus&apos;s effects</source>
+        <translation>Los efectos del bus de retardo</translation>
+    </message>
+    <message>
+        <source>The master&apos;s effects</source>
+        <translation>Los efectos del máster</translation>
     </message>
     <message>
         <source>Soundbank</source>
@@ -4266,6 +4432,16 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::EffectChainEditor</name>
+    <message numerus="yes">
+        <source>A chain holds %n effects at most.</source>
+        <translation>
+            <numerusform>Una cadena tiene como máximo %n efecto.</numerusform>
+            <numerusform>Una cadena tiene como máximo %n efectos.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::GeneralMidi</name>
     <message>
         <source>Acoustic Grand Piano</source>
@@ -5187,6 +5363,42 @@
         <translation>Compresor</translation>
     </message>
     <message>
+        <source>Saturation</source>
+        <translation>Saturación</translation>
+    </message>
+    <message>
+        <source>Reverb</source>
+        <translation>Reverberación</translation>
+    </message>
+    <message>
+        <source>Delay</source>
+        <translation>Retardo</translation>
+    </message>
+    <message>
+        <source>Transient shaper</source>
+        <translation>Modelador de transitorios</translation>
+    </message>
+    <message>
+        <source>Limiter</source>
+        <translation>Limitador</translation>
+    </message>
+    <message>
+        <source>Multiband dynamics</source>
+        <translation>Dinámica multibanda</translation>
+    </message>
+    <message>
+        <source>Overdrive</source>
+        <translation>Saturación suave</translation>
+    </message>
+    <message>
+        <source>Distortion</source>
+        <translation>Distorsión</translation>
+    </message>
+    <message>
+        <source>Fuzz</source>
+        <translation>Fuzz</translation>
+    </message>
+    <message>
         <source>Gain</source>
         <translation>Ganancia</translation>
     </message>
@@ -5670,6 +5882,26 @@
         <translation>Cambiar automatización del efecto</translation>
     </message>
     <message>
+        <source>Add effect</source>
+        <translation>Añadir efecto</translation>
+    </message>
+    <message>
+        <source>Remove effect</source>
+        <translation>Quitar efecto</translation>
+    </message>
+    <message>
+        <source>Move effect</source>
+        <translation>Mover efecto</translation>
+    </message>
+    <message>
+        <source>Turn effect off</source>
+        <translation>Anular efecto</translation>
+    </message>
+    <message>
+        <source>Turn effect on</source>
+        <translation>Activar efecto</translation>
+    </message>
+    <message>
         <source>Change bend</source>
         <translation>Cambiar bend</translation>
     </message>
@@ -6082,6 +6314,22 @@
     <message>
         <source>A drum track plays the kit: its sound is the kit&apos;s.</source>
         <translation>Una pista de batería toca su kit: su sonido es el del kit.</translation>
+    </message>
+    <message>
+        <source>The song has no loop named &quot;%1&quot;.</source>
+        <translation>La canción no tiene ningún bucle llamado &quot;%1&quot;.</translation>
+    </message>
+    <message>
+        <source>Measures %1 to %2 are never played.</source>
+        <translation>Los compases %1 a %2 nunca se tocan.</translation>
+    </message>
+    <message>
+        <source>The loop &quot;%1&quot; is never played.</source>
+        <translation>El bucle &quot;%1&quot; nunca se toca.</translation>
+    </message>
+    <message>
+        <source>There are no audible tracks to export.</source>
+        <translation>No hay pistas audibles que exportar.</translation>
     </message>
     <message>
         <source>%1 is being exported. Stop it first, or wait until it is written.</source>

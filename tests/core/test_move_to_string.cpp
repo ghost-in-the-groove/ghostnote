@@ -134,7 +134,8 @@ TEST_CASE("Move to string: the notes tied to it go along, across the barline",
     CHECK(run(doc, std::move(entry)) == at(1, 0, 6));
     CHECK(places(doc.song(), 0, 3) == "6/12");
     CHECK(places(doc.song(), 1, 0) == "6/12");
-    CHECK(places(doc.song(), 2, 0) == "6/12 4/5");
+    // The chord keeps its notes from the highest string down.
+    CHECK(places(doc.song(), 2, 0) == "4/5 6/12");
     CHECK(places(doc.song(), 2, 1) == "5/7"); // picked again: not tied
     CHECK(doc.song()
               .track(0)

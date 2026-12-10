@@ -144,6 +144,10 @@ base speaks one vocabulary. American terms follow MusicXML.
 | mezcla de pista | track mix | `TrackMix` | Volume (fader position 0..1), pan (-1..1), mute, solo; `Song::audible()` (ADR-0020) |
 | cambio de mezcla (automatización) | mix change | `MixChange`, `Track::mixChanges()` | The volume or pan of a track changing at a place in the song, at once or gradually to the next change; `TrackMix` holds before the first one (ADR-0191). Also its General MIDI program, at once: a sound change (ADR-0208) |
 | efecto (de mezcla) | mixing effect | `Effect`, `EffectKind` | What changes a track's or the mix's sound after it is played: a kind, its values by parameter and a bypass flag (ADR-0340). Not a note's technique (`NoteEffects`) |
+| identificador de efecto | effect id | `EffectId`, `Effect::id` | What names an effect in its chain wherever it is moved or another is removed: unique in the chain, from 1, given by the song; lanes, cards and previews name an effect by it, not by its place (ADR-0415) |
+| rig, equipo | rig | `Rig` | A track's pedals, amp and cabinet as blocks joined by cables, played after its sound and before its chain; a track holds up to 8, the first its sound from the start (ADR-0410) |
+| bloque | block | `RigBlock` | An effect placed in a rig, named by an identifier unique in it and never used again; with no cable written it takes the block before it (ADR-0410) |
+| cable | cable | `RigCable` | What joins an output of a block (or the rig's input) to an input of a later block; several into one input are summed (ADR-0410) |
 | utilidad | utility | `EffectKind::Utility` | The simplest effect: gain, polarity, mono and stereo width (ADR-0340) |
 | ecualizador | equaliser, eq | `EffectKind::Equalizer` | An effect of up to 24 bands and an output gain (ADR-0341) |
 | cambio de efecto (automatización) | effect change | `EffectChange`, `Effect::changes` | A parameter of an effect changing at a place in the song, at once or gradually to the next change, as a mix change does; the effect's own value holds before the first one (ADR-0342) |
@@ -156,6 +160,9 @@ base speaks one vocabulary. American terms follow MusicXML.
 | ping-pong | ping-pong | `DelayMode::PingPong` | A delay whose echoes go from one side to the other (ADR-0346) |
 | ataque (de un sonido), sostenido | attack, sustain (of a sound) | `EffectKind::TransientShaper` | What a transient shaper raises or lowers: the start of a sound, while its level is still rising faster than it has been, and its tail, while it falls faster than it has been (ADR-0349) |
 | dinámica multibanda | multiband dynamics | `EffectKind::Multiband` | An effect that splits the sound in two or three bands by Linkwitz-Riley crossovers that add up flat, compresses each on its own and sets each band's gain; one depth scales what every band takes off (ADR-0389) |
+| pedal de saturación suave | overdrive | `EffectKind::Overdrive` | A drive pedal: a soft, slightly asymmetric curve with the lows cut before it and a mid hump after it; drive, tone and level (ADR-0411) |
+| pedal de distorsión | distortion | `EffectKind::Distortion` | A drive pedal harder than the overdrive: a hard curve, more gain, a tighter low cut; drive, tone and level (ADR-0411) |
+| pedal de fuzz | fuzz | `EffectKind::Fuzz` | A drive pedal with a hard, lopsided curve that gates quiet sounds when starved; drive, tone, level and starve (ADR-0411) |
 | limitador | limiter | `EffectKind::Limiter` | An effect that holds the sound under a ceiling, looking ahead so that the gain is down before each peak; at the end of the master it takes the soft limiter's place (ADR-0348) |
 | pico real | true peak | `TruePeakMeter`, `RenderedAudio::truePeak` | The peak of the sound between its samples, as a converter rebuilds it, found four times oversampled (ITU-R BS.1770-4); in dBTP (ADR-0348) |
 | sobremuestreo | oversampling | `detail::Oversampler` | Running a shaper at 2x, 4x or 8x the rate, so that the harmonics it makes above the Nyquist frequency are filtered off instead of folding back as aliasing (ADR-0344) |

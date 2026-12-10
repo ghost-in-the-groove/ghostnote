@@ -2,6 +2,7 @@
 #include "audio_controller.hpp"
 
 #include <ghostnote/audio/audio_files.hpp>
+#include <ghostnote/audio/export_request.hpp>
 #include <ghostnote/audio/player.hpp>
 #include <ghostnote/audio/recording_stream.hpp>
 #include <ghostnote/audio/recording_sync.hpp>
@@ -11,7 +12,6 @@
 #include <ghostnote/audio/sound_font.hpp>
 #include <ghostnote/audio/system_audio.hpp>
 
-#include "audio_file_export.hpp"
 #include "included_sound.hpp"
 #include "recording_controller.hpp"
 #include "recording_lane_item.hpp"
@@ -34,6 +34,36 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <vector>
+
+namespace {
+
+// What Player::updateEffects() takes from `song`, as one row of numbers in
+// `into`: each chain's length, then each effect's kind, bypass and values,
+// the tracks' chains with their sends first, then the buses'. Its changes
+// during the song are the sequence's, not counted here.
+void effectValues(const ghostnote::core::Song& song, std::vector<double>& into) {
+    into.clear();
+    const auto chain = [&into](const std::vector<ghostnote::core::Effect>& effects) {
+        into.push_back(static_cast<double>(effects.size()));
+        for (const ghostnote::core::Effect& effect : effects) {
+            into.push_back(static_cast<double>(effect.kind));
+            into.push_back(effect.bypassed ? 1.0 : 0.0);
+            into.insert(into.end(), effect.values.begin(), effect.values.end());
+        }
+    };
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        const ghostnote::core::Track& track = song.track(t);
+        chain(track.effects());
+        into.push_back(track.sends().reverb);
+        into.push_back(track.sends().delay);
+    }
+    for (const ghostnote::core::Bus bus : ghostnote::core::enumValues<ghostnote::core::Bus>()) {
+        chain(song.effects(ghostnote::core::ChainPlace::ofBus(bus)));
+    }
+}
+
+} // namespace
 
 struct AudioController::RecordingOpenResult {
     std::shared_ptr<ghostnote::audio::RecordingStream> stream;
@@ -105,6 +135,8 @@ void AudioController::setDocument(ghostnote::app::ScoreDocument* document) {
         connect(document_, &ghostnote::app::ScoreDocument::songChanged, this,
                 &AudioController::songEdited);
         connect(document_, &ghostnote::app::ScoreDocument::sequenceChanged, this,
+                &AudioController::songEdited);
+        connect(document_, &ghostnote::app::ScoreDocument::sequenceSongChanged, this,
                 &AudioController::songEdited);
         connect(document_, &ghostnote::app::ScoreDocument::mixPreviewed, this,
                 &AudioController::previewMix);
@@ -291,13 +323,13 @@ void AudioController::attachRecordingToPlayer(ghostnote::audio::Player* target) 
                          settings.muted, settings.referenceA4Hz);
 }
 
-void AudioController::applyRecordingExportChoice(ghostnote::app::AudioExportChoice& choice) const {
-    if (choice.stems || !recordingController_ || !recordingController_->hasRecording() ||
+void AudioController::applyRecordingExportChoice(ghostnote::audio::ExportRequest& request) const {
+    if (request.stems || !recordingController_ || !recordingController_->hasRecording() ||
         recordingController_->resolvedPath().isEmpty()) {
         return;
     }
     const auto& settings = recordingController_->settings();
-    choice.recording = ghostnote::app::RecordingExportChoice{
+    request.recording = ghostnote::audio::ExportRecording{
         .path = std::filesystem::path(recordingController_->resolvedPath().toStdU16String()),
         .syncPoints = settings.syncPoints,
         .volume = settings.volume,
@@ -369,9 +401,10 @@ void AudioController::makePlayer() {
 }
 
 // The song was edited. When it plays as before (the document kept its
-// sequence: the mix or the song's info changed), playback carries on with the
-// new mix (ADR-0039); otherwise it plays the new sequence from where it is,
-// playing or paused as it was. Only another song goes back to the start
+// sequence: the mix, the chains of effects or the song's info changed),
+// playback carries on with the new mix (ADR-0039) and the new values of the
+// effects (takeEffects()); otherwise it plays the new sequence from where it
+// is, playing or paused as it was. Only another song goes back to the start
 // (loadSong()).
 void AudioController::songEdited() {
     if (!document_ || !document_->song() || !document_->sequence()) {
@@ -403,9 +436,34 @@ void AudioController::songEdited() {
     }
     if (document_->sequence() == loaded_) {
         player_->updateMix(*document_->song());
+        if (!takeEffects(*player_, false) && !preparing_.busy()) {
+            loadSequence();
+        }
         return;
     }
     loadSequence();
+}
+
+// Hands playback the values, bypasses and sends of the edited song's chains,
+// which it takes over its next block with no reload (ADR-0340, ADR-0413). A
+// chain whose effects were added, removed or moved cannot be taken so: the
+// song is to load again, once its sequence follows the edited song
+// (sequenceSongChanged()), so that what loads is the song edited. Returns
+// false when it is to load again now.
+bool AudioController::takeEffects(ghostnote::audio::Player& player, bool always) {
+    const ghostnote::core::Song& song = *document_->song();
+    effectValues(song, editedEffects_);
+    // An edit of the notes or of the mix leaves the chains as they were:
+    // playback is not handed them again.
+    if (!always && editedEffects_ == handedEffects_) {
+        return true;
+    }
+    if (player.updateEffects(song)) {
+        handedEffects_.swap(editedEffects_);
+        return true;
+    }
+    handedEffects_.clear();
+    return document_->sequenceSong() != document_->song();
 }
 
 // A fader moves: playback hears it at once.
@@ -469,6 +527,7 @@ void AudioController::publishSequence(
         emit positionChanged();
     }
     player_->updateMix(*document_->song());
+    const bool effectsTaken = takeEffects(*player_, true);
     if (activeRecordingStream_ && recordingController_) {
         if (!player_->hasRecording()) {
             attachRecordingToPlayer(player_.get());
@@ -479,6 +538,8 @@ void AudioController::publishSequence(
     applyLoop();
     if (document_->sequence() && document_->sequence() != sequence && !preparing_.busy()) {
         loadSequence(); // edited while it was prepared: the sounds are kept now
+    } else if (!effectsTaken && !preparing_.busy()) {
+        loadSequence(); // a chain was added to, cut or reordered while it was prepared
     }
     if (playWhenLoaded_) {
         playWhenLoaded_ = false;
@@ -607,7 +668,6 @@ void AudioController::pollTransport() {
     device_.checkDisconnected();
     followDeviceRate();
     player_->tidy();
-    player_->serviceRecordingSeek();
     if (activeRecordingStream_ && activeRecordingStream_->hasError() && !recordingErrorReported_) {
         if (const auto err = activeRecordingStream_->error()) {
             setErrorMessage(QString::fromStdString(*err));
@@ -677,6 +737,7 @@ void AudioController::followDeviceRate() {
             }
             next->publish(std::move(*prepared));
             next->updateMix(*document_->song());
+            const bool effectsTaken = takeEffects(*next, true);
             next->takeOver(*player_);
             // The trainer goes on counting passes in the new player.
             if (session_) {
@@ -694,6 +755,8 @@ void AudioController::followDeviceRate() {
             if (preparing_.busy()) {
                 preparing_.drop();
                 loadSequence();
+            } else if (!effectsTaken) {
+                loadSequence(); // a chain was added to, cut or reordered meanwhile
             }
         },
         [this](std::exception_ptr error) {
@@ -1169,9 +1232,9 @@ QString AudioController::trackSound(int track) const {
 
 void AudioController::exportAudio(const QUrl& file) {
     if (document_) {
-        ghostnote::app::AudioExportChoice choice;
-        applyRecordingExportChoice(choice);
-        document_->exportAudio(file, bank_, std::move(choice));
+        ghostnote::audio::ExportRequest request{.bank = bank_};
+        applyRecordingExportChoice(request);
+        document_->exportAudio(file, std::move(request));
     }
 }
 
@@ -1190,11 +1253,11 @@ void AudioController::exportAudioNow() {
     if (!document_) {
         return;
     }
-    ghostnote::app::AudioExportChoice choice{.format = audioFormat_.toStdString()};
-    applyRecordingExportChoice(choice);
+    ghostnote::audio::ExportRequest request{.format = audioFormat_.toStdString(), .bank = bank_};
+    applyRecordingExportChoice(request);
     const QUrl file =
-        document_->exportFile(QString::fromLatin1(ghostnote::app::audioSuffix(choice.format)));
-    document_->exportAudio(file, bank_, std::move(choice));
+        document_->exportFile(QString::fromLatin1(ghostnote::audio::formatSuffix(request.format)));
+    document_->exportAudio(file, std::move(request));
 }
 
 void AudioController::exportAudioAs(const QUrl& file, const QVariantMap& choices) {
@@ -1211,47 +1274,43 @@ void AudioController::exportAudioAs(const QUrl& file, const QVariantMap& choices
     if (const QString format = text("format", ""); knownAudioFormat(format)) {
         setAudioFormat(format);
     }
-    ghostnote::app::AudioExportChoice choice{.format = audioFormat_.toStdString()};
+    ghostnote::audio::ExportRequest request{.format = audioFormat_.toStdString(), .bank = bank_};
     if (const QVariant quality = choices.value(QStringLiteral("quality"));
         quality.isValid() && !quality.isNull()) {
-        choice.quality = std::clamp(quality.toDouble(), 0.0, 1.0);
+        request.quality = std::clamp(quality.toDouble(), 0.0, 1.0);
     }
     const auto rate =
         static_cast<std::uint32_t>(number("sampleRate", ghostnote::audio::kDefaultSampleRate));
     if (std::ranges::contains(std::array{44100U, 48000U, 88200U, 96000U}, rate)) {
-        choice.sampleRate = rate;
+        request.sampleRate = rate;
     }
     const QString range = text("range", "song");
     if (range == QStringLiteral("selection") && document_->hasSelection()) {
-        choice.measures = std::pair{static_cast<std::size_t>(document_->selectionFirst()),
-                                    static_cast<std::size_t>(document_->selectionLast())};
+        request.range =
+            ghostnote::audio::WrittenMeasures{static_cast<std::size_t>(document_->selectionFirst()),
+                                              static_cast<std::size_t>(document_->selectionLast())};
     } else if (range == QStringLiteral("loop") && looping()) {
         // In what plays, at the practice speed: carried to the song as
         // written by the export.
-        choice.seconds = std::pair{loopFrom_, loopTo_};
-        choice.playing = placed_ ? placed_ : document_->sequence();
+        request.range = ghostnote::audio::PlayedSeconds{
+            .from = loopFrom_, .to = loopTo_, .playing = placed_ ? placed_ : document_->sequence()};
     } else if (range == QStringLiteral("named")) {
-        const std::string name = text("loop", "").toStdString();
-        if (const auto song = document_->song()) {
-            for (const ghostnote::core::NamedLoop& loop : song->loops()) {
-                if (loop.name == name) {
-                    choice.measures = std::pair{loop.first, loop.last};
-                }
-            }
-        }
+        // A name the song has none of is refused by the export, with the
+        // wording the command line gives (ADR-0401).
+        request.range = ghostnote::audio::LoopNamed{text("loop", "").toStdString()};
     }
-    choice.stems = choices.value(QStringLiteral("stems"), false).toBool();
-    choice.master = choices.value(QStringLiteral("master"), true).toBool();
+    request.stems = choices.value(QStringLiteral("stems"), false).toBool();
+    request.master = choices.value(QStringLiteral("master"), true).toBool();
     const QString normalise = text("normalise", "off");
     if (normalise == QStringLiteral("peak")) {
-        choice.normalisation = {.kind = Normalisation::Kind::Peak,
-                                .target = std::clamp(number("peak", -1.0), -70.0, 0.0)};
+        request.normalisation = {.kind = Normalisation::Kind::Peak,
+                                 .target = std::clamp(number("peak", -1.0), -70.0, 0.0)};
     } else if (normalise == QStringLiteral("loudness")) {
-        choice.normalisation = {.kind = Normalisation::Kind::Loudness,
-                                .target = std::clamp(number("loudness", -14.0), -70.0, 0.0)};
+        request.normalisation = {.kind = Normalisation::Kind::Loudness,
+                                 .target = std::clamp(number("loudness", -14.0), -70.0, 0.0)};
     }
-    applyRecordingExportChoice(choice);
-    document_->exportAudio(file, bank_, std::move(choice));
+    applyRecordingExportChoice(request);
+    document_->exportAudio(file, std::move(request));
 }
 
 // `part` plays through `bank`, from `file`, from now on.

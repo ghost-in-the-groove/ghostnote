@@ -1405,13 +1405,15 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [ ] One look across every effect, in the app's theme and the track's hue:
         one header (bypass, preset, A/B, reset), one decibel scale shared by the
         displays and the meters, one set of knobs; every control named for what
-        is heard; windows that scale
+        is heard; windows that scale (the frame, its pull requests and how the
+        displays get their data and are painted: ADR-0413)
   - [ ] The display is the interface: the controls float over it, a value typed
         with a double click, the fine step with a modifier
-  - [ ] The caret's track's chain in the lower panel, beside the piano roll, left
-        to right: effects added, removed, reordered and bypassed there; each
-        track's card in the song panel with a small EQ curve, a gain-reduction
-        meter and its sends
+  - [x] The caret's track's chain in the lower panel, beside the piano roll, left
+        to right: effects added, removed, reordered and bypassed there, each
+        edit heard as it is made (ADR-0413)
+  - [ ] Each track's card in the song panel with a small EQ curve, a
+        gain-reduction meter and its sends (ADR-0413, its eleventh pull request)
   - [ ] The song keeps them: settings in the model and the native format
         (ADR-0139), each gesture one undo step, presets of Ghostnote's and the
         player's; FabFilter's names, style names and look not used
@@ -1465,8 +1467,8 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         typed as "2k" or "A4"
   - [ ] A band heard alone while its node is held; output gain, and an auto
         gain called an estimate
-  - [ ] A warm character from the saturation's core, off until asked, its
-        amount a control of its own
+  - [x] A warm character from the saturation's core, off until asked, its
+        amount a control of its own (ADR-0412)
   - [ ] Then: proportional Q, a band on the left, right, mid or side, dynamic
         bands, the other tracks' spectra to see where they clash
 - [ ] The compressor, working as Pro-C does
@@ -1477,15 +1479,15 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [ ] The input, output and gain reduction scrolling under the controls; the
         transfer curve with the live level on it; one scale for both and the
         meters
-  - [ ] A release that follows the music; a side-chain high-pass, heard on
-        demand; stereo link (all but the side chain heard on demand: ADR-0343)
+  - [x] A release that follows the music; a side-chain high-pass, heard on
+        demand; stereo link (ADR-0343; heard on demand: ADR-0412)
   - [x] Three or four characters of Ghostnote's own (clean, glue, punch, opto),
         each changing the curve it draws, none sounding like another (ADR-0343)
   - [x] Hold, a short lookahead and 2x oversampling, off until asked, their
         latency reported (ADR-0343)
-  - [ ] A character from the saturation's core, before or after the
+  - [x] A character from the saturation's core, before or after the
         compression, its drive linked in reverse to the threshold so that one
-        move trades compression for saturation
+        move trades compression for saturation (ADR-0412)
 - [ ] The saturation, on one core shared with the compressor's and the EQ's
       characters, the drive and the amp
   - [x] The core: an emphasis filter before the shaper and its inverse after,
@@ -1721,7 +1723,7 @@ the pull requests: ADR-0410.
       trimmed to what is heard (a cabinet is mostly in its first 10-20 ms),
       convolved outside the oversampling; a few of Ghostnote's own included, one
       made for the included clean guitar; each one's author and licence shown
-  - [ ] A convolution of Ghostnote's own, compared with `juce::dsp::Convolution`
+  - [x] A convolution of Ghostnote's own, compared with `juce::dsp::Convolution`
         before it is written: the first partition direct, in SIMD, with no
         latency, the rest in FFT partitions; a fast FFT whose licence fits
         (pffft, BSD-like, in `THIRD_PARTY_NOTICES.md`), as JUCE's own FFT is

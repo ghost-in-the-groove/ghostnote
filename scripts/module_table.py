@@ -47,7 +47,8 @@ class Module:
 MODULES: dict[str, Module] = {
     "core": Module("core", never=("Qt", "JUCE")),
     "files": Module("files", never=("Qt", "JUCE", "FluidSynth", "libsndfile")),
-    "audio": Module("audio", uses=("core", "files"), never=("Qt", "JUCE", "FluidSynth", "libsndfile")),
+    "audio": Module("audio", uses=("core", "files"), third_party=("pffft",),
+                    never=("Qt", "JUCE", "FluidSynth", "libsndfile"), never_public=("pffft",)),
     "audio_juce": Module("audio/backend_juce", uses=("audio",), third_party=("JUCE",), never=("Qt",),
                          never_public=("JUCE",)),
     "audio_fluid": Module("audio/backend_fluid", uses=("audio", "files"), third_party=("FluidSynth",),
@@ -145,7 +146,7 @@ def tests_reached_by_tests_dir(directory: str) -> set[str] | None:
 # --- CMake is the truth: reading it ---------------------------------------------------
 
 _CALL = re.compile(r"\b(target_link_libraries|ghostnote_add_unit_tests|add_test)\(([^)]*)\)", re.DOTALL)
-_KEYWORDS = {"PUBLIC", "PRIVATE", "INTERFACE", "SOURCES", "LIBRARIES"}
+_KEYWORDS = {"PUBLIC", "PRIVATE", "INTERFACE", "SOURCES", "LIBRARIES", "MAIN", "DL_PATHS"}
 
 
 def _calls(path: Path) -> list[tuple[str, list[str]]]:

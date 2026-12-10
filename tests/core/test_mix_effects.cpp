@@ -249,8 +249,12 @@ TEST_CASE("mix effects: the eq's output and 24 bands of six parameters each",
     using EqP = ghostnote::core::EqParameter;
     using ghostnote::core::EqShape;
     const auto parameters = effectParameters(EffectKind::Equalizer);
-    REQUIRE(parameters.size() == 1 + (24 * 6));
+    REQUIRE(parameters.size() == 1 + (24 * 6) + 1);
     CHECK(parameters[EqP::kOutput].name == "output");
+    CHECK(parameters[EqP::kWarmth].name == "warmth");
+    CHECK(parameters[EqP::kWarmth].unit == ParameterUnit::Percent);
+    CHECK(parameters[EqP::kWarmth].initial == 0.0);
+    CHECK(parameterIndex(EffectKind::Equalizer, "warmth") == EqP::kWarmth);
     CHECK(parameters[EqP::of(0, EqP::kShape)].name == "band0-shape");
     CHECK(parameters[EqP::of(0, EqP::kShape)].unit == ParameterUnit::Choice);
     CHECK(parameters[EqP::of(0, EqP::kShape)].choices.size() == 7);
@@ -287,6 +291,10 @@ TEST_CASE("mix effects: the eq's output and 24 bands of six parameters each",
     Effect louder = Effect::of(EffectKind::Equalizer);
     louder.values[EqP::kOutput] = 3.0;
     CHECK(changesSound(louder));
+    // Its warmth bends the sound whatever the bands do (ADR-0412).
+    Effect warm = Effect::of(EffectKind::Equalizer);
+    warm.values[EqP::kWarmth] = 10.0;
+    CHECK(changesSound(warm));
 }
 
 TEST_CASE("mix effects: bands added, changed and removed, each one undo step",
@@ -381,7 +389,7 @@ TEST_CASE("mix effects: the compressor's parameters, a ratio up to infinity and 
           "[core][effects][compressor]") {
     using CompP = ghostnote::core::CompressorParameter;
     const auto parameters = effectParameters(EffectKind::Compressor);
-    REQUIRE(parameters.size() == 16);
+    REQUIRE(parameters.size() == 21);
     CHECK(ghostnote::core::nameOf(EffectKind::Compressor) == "compressor");
     CHECK(parameters[CompP::kThreshold].name == "threshold");
     CHECK(parameters[CompP::kThreshold].initial == -18.0);
@@ -391,6 +399,16 @@ TEST_CASE("mix effects: the compressor's parameters, a ratio up to infinity and 
     CHECK(parameters[CompP::kCharacter].choices[3] == "opto");
     CHECK(parameterIndex(EffectKind::Compressor, "sidechain-hp") == CompP::kSidechainHp);
     CHECK(parameterIndex(EffectKind::Compressor, "oversample") == CompP::kOversample);
+    // ADR-0412: a colour and the side chain heard, added at the end.
+    CHECK(parameterIndex(EffectKind::Compressor, "colour") == CompP::kColour);
+    CHECK(parameters[CompP::kColour].choices.size() == 5);
+    CHECK(parameters[CompP::kColour].choices[4] == "clip");
+    CHECK(parameters[CompP::kColourDrive].initial == 6.0);
+    CHECK(parameters[CompP::kColourPlace].choices[1] == "before");
+    CHECK(parameters[CompP::kColourLink].glides());
+    CHECK_FALSE(parameters[CompP::kListen].glides());
+    CHECK(parameterIndex(EffectKind::Compressor, "listen") == CompP::kListen);
+    CHECK(parameters.size() == CompP::kListen + 1);
     CHECK(ghostnote::core::repeatedParameters(EffectKind::Compressor).count == 0);
 
     // A ratio of infinity is a limiter's, allowed; nothing beyond a number.
@@ -419,6 +437,13 @@ TEST_CASE("mix effects: the compressor's parameters, a ratio up to infinity and 
     CHECK(changesSound(lifted));
     lifted.values[CompP::kMix] = 0.0;
     CHECK_FALSE(changesSound(lifted));
+    // A colour or the side chain heard changes it whatever the mix.
+    Effect coloured = with(CompP::kMix, 0.0);
+    coloured.values[CompP::kColour] = 2.0;
+    CHECK(changesSound(coloured));
+    Effect listening = with(CompP::kMix, 0.0);
+    listening.values[CompP::kListen] = 1.0;
+    CHECK(changesSound(listening));
 }
 
 TEST_CASE("mix effects: a compressor's edits are one undo step each",

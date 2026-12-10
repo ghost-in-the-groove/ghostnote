@@ -6,6 +6,7 @@
 #pragma once
 
 #include <ghostnote/audio/effect_chain.hpp>
+#include <ghostnote/audio/rig.hpp>
 #include <ghostnote/audio/sample_rate.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
@@ -73,6 +74,10 @@ struct SongPiece {
 void runChain(EffectChain& chain, std::span<float> left, std::span<float> right,
               std::span<const SongPiece> pieces) noexcept;
 
+/// Runs `rig` over a track's frames as runChain() runs a chain.
+void runRig(Rig& rig, std::span<float> left, std::span<float> right,
+            std::span<const SongPiece> pieces) noexcept;
+
 /// One track as playback and the offline render play it.
 struct EngineTrack {
     /// Its place in the song, which its mix and its stem have, also after
@@ -86,10 +91,16 @@ struct EngineTrack {
     /// lets every note go there (play()).
     std::size_t stop = std::numeric_limits<std::size_t>::max();
     ProgramChanges programs{};
-    MixCurve curve{};            ///< how its volume and pan change (ADR-0191)
-    EffectChain chain{};         ///< its effects, before its fader (ADR-0340)
+    MixCurve curve{}; ///< how its volume and pan change (ADR-0191)
+    /// The rig its sound plays through (ADR-0410), null for none, then its
+    /// effects before its fader (ADR-0340): shared with the next load that
+    /// keeps them, so that their tails ring on.
+    std::shared_ptr<Rig> rig{};
+    std::shared_ptr<EffectChain> chain{};
     std::vector<float> buffer{}; ///< its frames of the block
-    std::vector<float> right{};  ///< a stereo sound's right channel (ADR-0207), empty for mono
+    /// The right channel of a stereo track (ADR-0207): a stereo sound's, or
+    /// a rig's that makes two sides; empty for mono.
+    std::vector<float> right{};
 
     /// Points it at its first event at or after `frame`, its sound on the
     /// program in force there, as a seek does. Returns that program, or
@@ -120,18 +131,18 @@ struct EngineTrack {
             std::span<const FrameEvent>(events).first(std::min(stop, events.size()));
         const std::int64_t end = from + static_cast<std::int64_t>(count);
         if (releaseAt < from || releaseAt >= end) {
-            playTrack(*sound, playable, next, from, slice(buffer, at, count),
-                      slice(right, at, count), dispatched);
+            playTrack(*sound, playable, next, from, slice(buffer, at, count), soundRight(at, count),
+                      dispatched);
             return;
         }
         const auto before = static_cast<std::size_t>(releaseAt - from);
         if (before > 0) {
             playTrack(*sound, playable, next, from, slice(buffer, at, before),
-                      slice(right, at, before), dispatched);
+                      soundRight(at, before), dispatched);
         }
         sound->releaseAll();
         playTrack(*sound, playable, next, releaseAt, slice(buffer, at + before, count - before),
-                  slice(right, at + before, count - before), dispatched);
+                  soundRight(at + before, count - before), dispatched);
     }
 
     /// Goes past its events before the song's frame `end` without playing
@@ -150,17 +161,31 @@ struct EngineTrack {
     /// rings.
     void run(std::size_t at, std::size_t count) noexcept;
 
-    /// Runs its effects over the first `count` frames of its buffers, as
-    /// they go to its fader (ADR-0340), where `pieces` say they are in the
-    /// song (ADR-0342).
+    /// Runs its rig (ADR-0410), then its effects, over the first `count`
+    /// frames of its buffers, as they go to its fader (ADR-0340), where
+    /// `pieces` say they are in the song (ADR-0342).
     void runEffects(std::size_t count, std::span<const SongPiece> pieces) noexcept {
-        runChain(chain, slice(buffer, 0, count), slice(right, 0, count), pieces);
+        if (rig) {
+            runRig(*rig, slice(buffer, 0, count), slice(right, 0, count), pieces);
+        }
+        runChain(*chain, slice(buffer, 0, count), slice(right, 0, count), pieces);
     }
 
-    /// Whether its sound or its effects still sound.
+    /// Whether its sound, its rig or its effects still sound.
     [[nodiscard]] bool ringing() const noexcept {
-        return sound->activeVoices() > 0 || chain.awake();
+        return sound->activeVoices() > 0 || chain->awake() || (rig && rig->awake());
     }
+
+    /// Forgets what its rig and its effects were running, as after a seek.
+    void sleepEffects() noexcept {
+        if (rig) {
+            rig->sleep();
+        }
+        chain->sleep();
+    }
+
+    /// Whether its frames have two sides: its sound's, or its rig's.
+    [[nodiscard]] bool stereo() const noexcept { return sound->stereo() || (rig && rig->stereo()); }
 
     /// Its frames of the block: `count` from `at`, and those of the right
     /// channel, none for a mono sound.
@@ -177,6 +202,12 @@ private:
     static std::span<float> slice(std::vector<float>& frames, std::size_t at,
                                   std::size_t count) noexcept {
         return frames.empty() ? std::span<float>() : std::span<float>(frames).subspan(at, count);
+    }
+
+    // Where its sound renders its right channel: none for a mono sound, whose
+    // frames a rig may widen later.
+    std::span<float> soundRight(std::size_t at, std::size_t count) noexcept {
+        return sound->stereo() ? slice(right, at, count) : std::span<float>();
     }
 };
 
@@ -197,6 +228,22 @@ struct EngineOptions {
 using SoundOf = std::function<std::shared_ptr<TrackSound>(
     std::size_t t, const core::Instrument& instrument, const std::vector<int>& programs)>;
 
+/// A track's rig and chain kept from the song played before (ADR-0410),
+/// either null for one made anew.
+struct KeptEffects {
+    std::shared_ptr<Rig> rig{};
+    std::shared_ptr<EffectChain> chain{};
+};
+
+/// The rig and chain the player keeps for the song's track `t`, whose sound
+/// is `sound` (KeptEffects); none when nothing is kept.
+using KeepEffects = std::function<KeptEffects(std::size_t t, const TrackSound& sound)>;
+
+/// The rig a track plays through (ADR-0410): its first, when it plays
+/// (playsRig()); null for none. A track with one plays its sound undriven
+/// (SoundBank::undrivenSound()).
+[[nodiscard]] const core::Rig* playedRig(const core::Track& track) noexcept;
+
 /// The tracks of a song as a sequence plays them.
 struct EngineTracks {
     /// The song's tracks with something to play, in order, then the
@@ -210,12 +257,14 @@ struct EngineTracks {
 
 /// Makes the tracks of `song` as `sequence` plays them, at the start of the
 /// song: their events in frames, each on its program, its curve of volume and
-/// pan, and buffers for `options.blockFrames`. A track with nothing to play
-/// gets no sound: it is left out, silent in the mix. `soundOf` gives each
-/// other its sound; the metronome clicks on the built-in drums. Not
-/// real-time safe.
+/// pan, its rig and its chain, and buffers for `options.blockFrames`. A track
+/// with nothing to play gets no sound: it is left out, silent in the mix.
+/// `soundOf` gives each other its sound, and `keep` the rig and chain kept
+/// for it, made anew where it gives none; the metronome clicks on the
+/// built-in drums. Not real-time safe.
 [[nodiscard]] EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
-                                      const EngineOptions& options, const SoundOf& soundOf);
+                                      const EngineOptions& options, const SoundOf& soundOf,
+                                      const KeepEffects& keep = {});
 
 /// The soft limiter at the end of the master (ADR-0252) over a block of the
 /// mix, in place, sample by sample (limit()).

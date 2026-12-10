@@ -685,7 +685,7 @@ TEST_CASE("MixLaneView: effect lane paints, clicks, drags, nudges Up/Down, and e
     view.setSize(QSizeF(400.0, 100.0));
     view.setAxis(&axis);
     view.setDocument(&doc);
-    view.setEffectIndex(0);
+    view.setEffectId(1); // the first effect, numbered 1 by the song (ADR-0415)
     view.setParameter(QStringLiteral("gain"));
     view.setHue(QColor(0x2e, 0x86, 0xde));
     view.setSurface(QColor(Qt::white));

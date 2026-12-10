@@ -14,6 +14,7 @@
 #include "audio_controller.hpp"
 #include "caret_editor.hpp"
 #include "dynamics_lane_item.hpp"
+#include "effect_chain_editor.hpp"
 #include "graphics_backend.hpp"
 #include "key_map.hpp"
 #include "keyboard_guide.hpp"
@@ -2447,7 +2448,9 @@ void Startup::queueMadeOnFirstUse() {
 // its room from the score, marks the measures in its grid and paints its
 // ruler, zooms and scrolls on its own and shows, resizes and hides a lane. In a
 // short window it gives way to the score, still open, and comes back as the
-// window grows; closed, it gives the score its room back.
+// window grows. Its Effects tab shows the caret's track's chain, an effect
+// added there as a card that its undo takes away (ADR-0413). Closed, it gives
+// the score its room back.
 void Startup::queueLowerPanel() {
     const auto check = [this](bool ok, const char* what) {
         if (!ok && failure_.isEmpty()) {
@@ -2588,6 +2591,32 @@ void Startup::queueLowerPanel() {
             return false;
         }
         check(lowerPanel("shown").toBool(), "it did not come back as the window grew");
+        // The Effects tab, and an effect added as Sound > Effects adds it.
+        setLowerPanel("tab", QStringLiteral("effects"));
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        check(chain != nullptr && chain->ready() && chain->count() == 0,
+              "its Effects tab has no chain, or not an empty one");
+        if (chain != nullptr) {
+            check(chain->add(QStringLiteral("compressor")), "its Effects tab added no effect");
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* strip = findItem(window_->contentItem(), QStringLiteral("effectCards"));
+        auto* card = findItem(window_->contentItem(), QStringLiteral("effectCard"));
+        if (strip == nullptr || card == nullptr) {
+            again_ = true;
+            return false;
+        }
+        check(strip->isVisible() && card->isVisible() &&
+                  card->property("kind").toString() == QStringLiteral("compressor"),
+              "its Effects tab shows no card for the effect added");
+        check(findItem(window_->contentItem(), QStringLiteral("effectAdd")) != nullptr,
+              "its Effects tab has no card to add an effect");
+        score_->undo();
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        check(chain != nullptr && chain->count() == 0, "the effect added was not undone");
+        setLowerPanel("tab", QStringLiteral("piano-roll"));
         setLowerPanel("open", false);
         return true;
     });

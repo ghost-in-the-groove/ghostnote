@@ -1189,6 +1189,64 @@ MiB.
   state moved off the window, playback wakes it 125 times a second as before,
   and the smoke test checks the window's frame signals.
 
+## The guitar rig's convolution
+
+**2026-12-10, the cabinet's convolution against JUCE's (ADR-0410, section
+10).** Reference machine, `release` preset, `ghostnote.py bench --
+"[convolution]"`, under load from other work: the mean of 100 samples, each
+a second of mono noise at 48 kHz through a response of noise falling 60 dB
+over its length, in blocks of 64, 128 and 512 frames. Ghostnote's at
+partitions of 64, 128 and 256 frames (pffft in SSE, the first partition in
+SSE2 lanes); `juce::dsp::Convolution` at zero latency, its response loaded
+untrimmed and unnormalised and faded in before timing. The outputs differ by
+3.5e-6 at most.
+
+| Response, blocks | Ours, 64 | Ours, 128 | Ours, 256 | JUCE's |
+|---|---|---|---|---|
+| 20 ms, 64 | 0.78 ms | 0.88 ms | 1.56 ms | 5.42 ms |
+| 20 ms, 128 | 0.78 ms | 0.86 ms | 1.56 ms | 6.55 ms |
+| 20 ms, 512 | 0.77 ms | 0.87 ms | 1.58 ms | 5.26 ms |
+| 100 ms, 64 | 1.71 ms | 1.34 ms | 1.74 ms | 6.51 ms |
+| 100 ms, 128 | 1.84 ms | 1.27 ms | 1.76 ms | 7.02 ms |
+| 100 ms, 512 | 1.67 ms | 1.27 ms | 1.72 ms | 5.53 ms |
+| 500 ms, 64 | 6.46 ms | 3.52 ms | 2.73 ms | 12.82 ms |
+| 500 ms, 128 | 6.65 ms | 3.57 ms | 2.75 ms | 9.67 ms |
+| 500 ms, 512 | 6.55 ms | 3.40 ms | 2.76 ms | 6.67 ms |
+
+The slowest block of ten seconds, then the mean block, in µs:
+
+| Response, blocks | Ours, 128 | JUCE's |
+|---|---|---|
+| 20 ms, 64 | 16.5 / 1.18 | 53.5 / 7.29 |
+| 20 ms, 512 | 27.6 / 9.19 | 99.4 / 63.8 |
+| 100 ms, 64 | 14.4 / 1.74 | 28.6 / 9.24 |
+| 100 ms, 128 | 32.4 / 3.42 | 63.3 / 18.3 |
+| 100 ms, 512 | 48.4 / 13.8 | 108.2 / 65.7 |
+| 500 ms, 128 | 56.2 / 9.51 | 48.9 / 26.1 |
+| 500 ms, 512 | 57.3 / 36.3 | 141.4 / 96.1 |
+
+- **Ours clearly wins and is kept**: at partitions of 128, 6 to 7.6 times as
+  fast as JUCE's through 20 ms, 4.4 to 5.5 times through 100 ms and 2 to 3.6
+  times through 500 ms, the gap narrowing as JUCE's blocks, which are its
+  partitions, grow. Its cost does not depend on the caller's blocks: the
+  partitions are counted from its reset.
+- **128 frames is the default partition.** The direct first partition costs
+  its taps every frame (64 taps: 0.78 ms a second), the later ones a
+  product of spectra each per partition: 64 is best for short responses,
+  256 for long ones; 128 is within 30 % of the best everywhere and best at
+  the 100 ms of a usual cabinet.
+- **Evenness.** The products of the later partitions are spread over the
+  frames of the partition before; what is left at a partition's end (one
+  forward and one inverse transform of 256 frames, one product) makes the
+  slowest block 15 to 50 µs longer than the mean one, shorter than JUCE's
+  slowest in eight of the nine cases.
+- **Memory.** A prepared response holds its first partition's taps and a
+  spectrum of 256 floats per later partition, 1 KiB per 128 frames of
+  response (187 KiB for 500 ms), once, shared by every convolution that
+  plays it. A convolution holds a spectrum per later partition too, its
+  input's, and five buffers of 256 floats: 5 KiB plus 1 KiB per 128
+  frames of response, all allocated when it is made.
+
 ## Mixing effects
 
 The chain's first pull request (ADR-0340): a utility on tracks, buses and the
@@ -1390,6 +1448,66 @@ effects" above.
   lookahead at twice the rate, 7.7 KiB at 48 kHz, allocated when the chain is
   built, never on the audio thread.
 
+### The compressor's colour and its side chain heard
+
+**2026-12-10, the compressor's colour from the saturation's core and its
+side chain heard (ADR-0412).** Reference machine, `release` preset, loaded
+by other work: main's build and this one's "compressor benchmarks" in
+turns, three rounds of 40 samples; the median and the lowest of the rounds'
+means, in ms.
+
+| Benchmark | main | this |
+|---|---|---|
+| 1 s of a compressor over stereo noise, compressing throughout | 1.29 / 1.28 | 1.28 / 1.27 |
+| the same, glue, its side chain high-passed | 1.40 / 1.40 | 1.37 / 1.37 |
+| the same, its sides half linked, its release following the music | 2.23 / 2.13 | 2.17 / 2.14 |
+| the same, looking ahead 5 ms, oversampled 2x | 4.89 / 4.73 | 4.72 / 4.71 |
+| 1 s of a compressor over stereo frames below its threshold | 0.23 / 0.23 | 0.22 / 0.21 |
+| 1 s of the large song playing, a compressor on each track, bus and the master | 31.9 / 31.6 | 31.4 / 31.3 |
+| render 10 s of the large song, those compressors, on every core | 60.2 / 60.0 | 59.8 / 59.7 |
+| 1 s of a compressor coloured tube after it, over stereo noise | | 2.57 / 2.55 |
+| 1 s of a compressor taking nothing off, coloured tape, over stereo noise | | 2.48 / 2.42 |
+| 1 s of a compressor's side chain heard through its high-pass | | 1.39 / 1.39 |
+
+- **Off, it costs nothing**: with no colour and its side chain not heard, a
+  compressor runs as it did (every row of main within noise; the colour is
+  one comparison a block, the listening a template parameter).
+- **A colour costs about 1.3 ms per second of stereo frames** (tube after a
+  compressor: 2.57 against 1.28 ms), the saturation core at 2x; tape, with
+  its emphasis, high loss and head bump, about 2.4 ms alone (the compressor
+  taking nothing off is skipped, so the row is the colour's).
+- **Listening costs what compressing does**: the detector runs, the gain is
+  not applied.
+- **Memory.** Five more values in the song (40 bytes); in the player, the
+  colour's core made with each compressor, about 3 KiB at 48 kHz.
+
+### The equaliser's warmth
+
+**2026-12-10, the equaliser's warmth from the saturation's core (ADR-0412).**
+Reference machine, `release` preset, loaded by another session's build:
+main's build and this one's "equaliser benchmarks" in turns, three rounds of
+40 samples; the median and the lowest of the rounds' means, in ms.
+
+| Benchmark | main | this |
+|---|---|---|
+| 1 s of an eq of 24 bells over sounding stereo frames | 2.99 / 2.98 | 3.15 / 2.99 |
+| 1 s of an eq of 24 cuts of 48 dB/oct (96 sections) | 11.90 / 11.44 | 12.30 / 11.26 |
+| 1 s of an eq of 6 bands | 1.08 / 1.02 | 1.02 / 1.02 |
+| 1 s of an eq of 24 bells, every band retuned each block | 6.03 / 6.00 | 6.07 / 6.06 |
+| 1 s of the large song playing, an eq of 6 bands on each of its 20 tracks | 29.9 / 28.6 | 29.0 / 28.8 |
+| render 10 s of the large song, those eqs, on every core | 34.8 / 33.3 | 34.2 / 33.2 |
+| 1 s of an eq of 6 bands warmed at 40 % | | 2.91 / 2.91 |
+
+- **Off, it costs nothing**: every row of main is within noise (the lowest
+  rounds agree; the medians move with the other build's load). Off, the
+  warmth is one comparison a block.
+- **On, it costs about 1.9 ms per second of stereo frames** (2.91 against
+  1.02 ms for the same 6 bands), the saturation core at 2x with the warm
+  style's emphasis and its dry share mixed at the high rate: a little more
+  than the compressor's tube colour.
+- **Memory.** One more value in the song (8 bytes); in the player, the
+  colour's core made with each equaliser, about 3 KiB at 48 kHz.
+
 ### The saturation
 
 **2026-12-08, the saturation (ADR-0344).** Reference machine, `release`
@@ -1436,6 +1554,27 @@ comparison with JUCE's oversampling is in ADR-0344.
   adds about 6 KiB, 4 KiB of them the buffers its frames are raised into
   (sized for 4x, so that moving it to 4x while playing allocates nothing),
   allocated when the chain is built, never on the audio thread.
+
+### The drive pedals
+
+**2026-12-10, the drive pedals (ADR-0411).** Reference machine, `release`
+preset, under load from other work: the "drive pedal benchmarks", 100 samples,
+the mean. A stereo sine of 220 Hz at -6 dBFS at 48 kHz in 512-frame blocks,
+each pedal at its default values.
+
+| Benchmark | Mean |
+|---|---|
+| 1 s of an overdrive at 2x | 2.04 ms |
+| 1 s of a distortion at 2x | 1.73 ms |
+| 1 s of a fuzz at 2x | 2.04 ms |
+| 1 s of an overdrive at 4x (an export) | 5.24 ms |
+| 1 s of a fuzz at 4x (an export) | 2.92 ms |
+
+- A pedal at 2x takes about 0.2 % of a core, as the saturation's tube style
+  does with the low cut and the bell added; the 4x rows are the export's cost
+  (the overdrive's was measured while other work ran, so its 4x figure is
+  high). A pedal adds about 6 KiB in the player, as the saturation does, all of
+  it allocated when the chain is built.
 
 ### The reverb
 
@@ -1752,6 +1891,46 @@ Guitar Pro 6-8, a look at the master chain's four effects. Memory: a track
 gains nothing (its `TrackSends` exists since ADR-0340); a source gains three
 small fields while a MIDI file is read.
 
+### The effects' strip and displays
+
+**2026-12-10, the Effects tab and how the displays will be painted
+(ADR-0413).** Reference machine, the `dev` preset (Debug, which slows QML
+and painting alike; a release build is several times faster), offscreen. The
+strip is made in a window of 1280 by 260 pixels, as the lower panel shows
+it: the median of 15 runs after three to warm up; its memory is the private
+bytes ten strips kept add, divided by ten. The displays are a frame of 960 by
+240 pixels holding a grid, a spectrum filled and an EQ curve of 481 points
+stroked two pixels wide with the area under it, made anew each frame; Catch2
+benchmarks of 50 samples, the mean.
+
+| Measured | Time | Memory |
+|---|---|---|
+| the strip made, an empty chain | 9.1 ms (11.9 ms drawn too) | 228 KiB |
+| the strip made, 4 effects | 30.7 ms (37.2 ms drawn too) | 838 KiB |
+| the strip made, 16 effects (about nine cards in view) | 48.5 ms (72.7 ms drawn too) | 1451 KiB |
+| a card turned off with 16 shown: the edit, the model and the frame | 2.3 ms | |
+| a display painted by QPainter into an image, 1x | 3.0 ms a frame | 900 KiB of texture a frame |
+| the same at 1.5x | 5.0 ms a frame | 2 MiB of texture a frame |
+| the same at 2x | 6.0 ms a frame | 3.5 MiB of texture a frame |
+| the same display as scene-graph geometry, any scale | 38 µs a frame | 51 KiB of vertices a frame |
+| the display's points worked out (both ways above) | 54 µs a frame | |
+
+- **The strip costs nothing while its tab is hidden.** Its `Loader`, the
+  tab row's chain picker and the strip's two menus are made only when shown
+  or first opened; before the menus waited, an empty strip took 51.5 ms and
+  1.2 MiB, most of it their thirteen items. With the tab shown, the editor
+  keeps one row per effect (kind, name and two flags) and reads the chain
+  again on an edit, a caret on another track or a chain picked.
+- **A card costs about 5 ms and 150 KiB** in this build, most of it its two
+  icon buttons; the list makes only the cards in view and a few around them,
+  so a full chain costs no more than nine cards.
+- **An edit is one frame away**: turning an effect off, with the strip of 16
+  shown, takes 2.3 ms from the command to the drawn frame.
+- **The displays will be scene-graph geometry** (ADR-0413): eighty times
+  cheaper a frame than a QPainter image, the same on any screen, with no
+  texture to upload; a QPainter image doubles its cost and quadruples its
+  upload on a screen of twice the density.
+
 ### Recording time-stretching
 
 **2026-12-09, recording time-stretching (ADR-0382).** Reference machine
@@ -1826,3 +2005,43 @@ positions across 12 measure anchors.
   frames/bucket holds `45,000` `PeakPair` buckets (`90,000 B` / `87.89 KiB` in memory) and
   writes a `90,068 B` (`87.96 KiB`) `.gnpk` sidecar file (`68 B` `GNPK0001` header plus
   payload).
+
+## The guitar rig
+
+### The engine in a row
+
+**2026-12-10, a track's rig in a row (ADR-0410, task 2).** Reference
+machine, `release` preset, under load from other work: the player and
+render benchmarks built from this change and from its base on `main`, run
+alternately in rounds of 30 samples (four rounds each), the median of the
+rounds' means; the rig benchmarks in four rounds of this change alone.
+
+| Benchmark | Before | After |
+|---|---|---|
+| 1 s of the large song playing, all 20 tracks heard | 10.70 ms | 10.87 ms |
+| 1 s of the large song playing, 19 of its 20 tracks muted | 612 us | 636 us |
+| 1 s of a paused player of the large song, nothing ringing | 45.4 us | 47.8 us |
+| 1 s of a built-in synthesizer with no voice sounding (code not changed) | 7.1 us | 8.0 us |
+| load the large song's sequence into a player, its sounds kept | 2.85 ms | 2.56 ms |
+| render 10 s of the large song on one thread | 111.9 ms | 110.6 ms |
+| render 10 s of the large song on every core | 19.5 ms | 20.3 ms |
+
+| Benchmark | Rig | Chain |
+|---|---|---|
+| 1 s of the large song, 3 effects on each of its 20 tracks (compressor, eq, utility) | 29.8 ms | 28.4 ms |
+| 1 s of those 3 effects over sounding mono frames, 512-frame blocks | 1.17 ms | 1.16 ms |
+| 1 s of a rig of the 3 and a reverb, mono widened before the reverb | 6.25 ms | |
+
+A song without rigs plays and renders as before: every row moved by no more
+than the benchmark of the synthesizer, which the change does not touch. A
+track pays one test of its rig a block, and reaches its chain through a
+pointer, the chain now shared so that a reload keeps it; loading the song
+again keeps every chain instead of making it anew, and is faster. A rig in
+a row costs what its blocks cost in a chain (its sections are chains, run in
+place in the track's frames); on the large song the rigs and the chains
+differ by less than their rounds spread (rigs 28.4 to 31.1 ms, chains 27.9
+to 44.1 ms).
+Widening a mono rig before a reverb is one pass over the block. Memory: a
+track's engine holds two shared pointers where it held a chain, its chain
+and rig one allocation each with their control block; a kept sound holds the
+same two pointers and a flag.

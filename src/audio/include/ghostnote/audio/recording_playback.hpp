@@ -13,7 +13,6 @@
 #include <cstdint>
 #include <expected>
 #include <mutex>
-#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -51,11 +50,11 @@ struct RecordingPlaybackConfig {
 /// with click-free gain/mute smoothing and discontinuity handling.
 ///
 /// Threading contract:
-/// - Control thread: constructor, destructor, `configure()`, `setSyncMap()`,
-///   `servicePendingSeek()`, and `seekStream()`.
+/// - Control thread: constructor, destructor, `configure()`, and `setSyncMap()`.
 /// - Audio thread (live mode): `renderLiveBlock()`, `reset()`, `setVolume()`,
-///   `setMuted()`, `setReferenceA4Hz()`, `pendingSeekFrame()`, and read-only
-///   queries are `noexcept` and perform zero heap allocations, locks, or I/O.
+///   `setMuted()`, `setReferenceA4Hz()`, and read-only queries are `noexcept`
+///   and perform zero heap allocations, locks, waits, or I/O. A jump or a loop
+///   wrap posts its seek to the stream, whose worker serves it (ADR-0409).
 /// - Offline mode: `renderOfflineBlock()` pulls deterministically from a
 ///   `RecordingReader` through the identical sync, stretch, and gain pipeline.
 class RecordingPlayback {
@@ -79,7 +78,7 @@ public:
     void setSyncMap(RecordingSyncMap syncMap);
 
     /// Audio thread (`noexcept`, RTSan-safe): clears playback continuity, phase,
-    /// stretcher STFT history, and pending seek flags without reallocating.
+    /// stretcher STFT history, and the seek it awaits without reallocating.
     void reset() noexcept;
 
     /// Any thread (`noexcept`, lock-free): sets playback volume clamped to [0.0, 2.0].
@@ -97,8 +96,9 @@ public:
     /// `sequenceSeconds` are the song's at its written tempo, as the sync map is
     /// asked (ADR-0392): a player at speed `s` passes its own seconds times `s`,
     /// and the song moves `s` seconds per output second through the block.
-    /// When a jump or A-B loop wrap requires seeking `stream`, publishes an atomic
-    /// `pendingSeekFrame()` for `servicePendingSeek()` on the control thread.
+    /// When a jump or an A-B loop wrap needs `stream` elsewhere, posts the seek
+    /// to it (`RecordingStream::seek()`) and renders silence until its worker
+    /// has served it (ADR-0409).
     void renderLiveBlock(RecordingStream& stream, double sequenceSeconds, double playbackSpeed,
                          std::span<float> outLeft, std::span<float> outRight) noexcept;
 
@@ -108,19 +108,6 @@ public:
     [[nodiscard]] std::expected<void, std::string>
     renderOfflineBlock(RecordingReader& reader, double sequenceSeconds, double playbackSpeed,
                        std::span<float> outLeft, std::span<float> outRight);
-
-    /// Any thread (`noexcept`, lock-free): returns the source frame requested by
-    /// the audio thread when a live seek is pending, if any.
-    [[nodiscard]] std::optional<std::uint64_t> pendingSeekFrame() const noexcept;
-
-    /// Control thread: if `renderLiveBlock()` requested a seek due to a jump or
-    /// loop wrap, dispatches `stream.seek()` and returns `true`.
-    bool servicePendingSeek(RecordingStream& stream) noexcept;
-
-    /// Control thread: seeks `stream` to the recording frame matching
-    /// `sequenceSeconds` (or `0` during pre-roll) without blocking the audio thread.
-    void seekStream(RecordingStream& stream, double sequenceSeconds,
-                    double playbackSpeed = 1.0) noexcept;
 
     [[nodiscard]] const Config& config() const noexcept { return config_; }
     [[nodiscard]] double volume() const noexcept;
@@ -174,7 +161,8 @@ private:
                              double startRecSeconds, double stretchRate,
                              double recordingDurationSeconds, float targetGain) noexcept;
     void resetResamplerState() noexcept;
-    void requestLiveSeek(std::uint64_t targetFrame) noexcept;
+    template <typename Source>
+    void requestLiveSeek(Source& source, std::uint64_t targetFrame) noexcept;
 
     Config config_{};
     double effectiveOutputRate_ = static_cast<double>(kDefaultSampleRate);
@@ -212,9 +200,6 @@ private:
     std::atomic<double> referenceA4Hz_{440.0};
     std::atomic<bool> referenceA4Overridden_{false};
     std::atomic<bool> active_{false};
-
-    std::atomic<std::uint64_t> pendingSeekFrame_{0};
-    std::atomic<bool> pendingSeekPending_{false};
 
     PrimeStage primeStage_ = PrimeStage::None;
     std::size_t primeAccumFrames_ = 0;

@@ -1,0 +1,66 @@
+# End-to-end cases of ghostnote-cli: the drive pedals (ADR-0411): an overdrive,
+# a distortion and a fuzz, their parameters listed, set by name, kept by the
+# native format, and render-audio hearing each.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'drive_pedals_kinds'
+run = 'effects'
+stdout = ['\noverdrive\n  drive    0 to 48 dB, 12\n  tone     -100 to 100 %, 0\n  level    -24 to 24 dB, 0\n',
+          '\ndistortion\n  drive    0 to 48 dB, 24\n',
+          '\nfuzz\n  drive    0 to 48 dB, 30\n  tone     -100 to 100 %, 0\n  level    -24 to 24 dB, 0\n  starve   0 to 100 %, 0\n']
+
+[[case]]
+name = 'drive_pedals_kinds_json'
+run = '--json effects'
+json_has = [
+  '{"name":"drive","unit":"dB","min":0,"max":48,"default":24}',
+  '{"name":"starve","unit":"%","min":0,"max":100,"default":0}',
+]
+
+[[case]]
+name = 'drive_pedals_edit'
+run = '--json edit --out {out}/cli-drive-pedals.ghost "add-track electric-guitar" "append-measures 1" "note 0 0 3 2 1" "effect-add 0 overdrive" "effect-set 0 0 drive 20" "effect-add 0 fuzz" "effect-set 0 1 starve 35" "effect-add master distortion"'
+json_has = '{"undo":{"count":8,"next":"Add effect"}}'
+makes = 'cli-drive-pedals.ghost'
+
+[[case]]
+name = 'drive_pedals_of_a_song'
+run = 'effects {out}/cli-drive-pedals.ghost'
+stdout = ['\n  0 overdrive drive 20 dB\n', '\n  1 fuzz starve 35 %\n', '\nmaster\n  0 distortion\n']
+
+[[case]]
+name = 'drive_pedals_step_out_of_range'
+run = 'edit --in {out}/cli-drive-pedals.ghost "effect-set 0 1 starve 120"'
+exit = 1
+stderr = "fuzz's starve must be from 0 to 100"
+
+[[case]]
+name = 'drive_pedals_render_overdrive'
+run = '--json edit --out {out}/cli-drive-overdrive.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 overdrive"'
+makes = 'cli-drive-overdrive.ghost'
+
+[[case]]
+name = 'drive_pedals_render_overdrive_heard'
+run = '--json render-audio {out}/cli-drive-overdrive.ghost --tail 0 --no-master'
+stdout = '"rms":0\.01[3-9][0-9]*,'
+
+[[case]]
+name = 'drive_pedals_render_distortion'
+run = '--json edit --out {out}/cli-drive-distortion.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 distortion"'
+makes = 'cli-drive-distortion.ghost'
+
+[[case]]
+name = 'drive_pedals_render_distortion_heard'
+run = '--json render-audio {out}/cli-drive-distortion.ghost --tail 0 --no-master'
+stdout = '"rms":0\.0[34][0-9]*,'
+
+[[case]]
+name = 'drive_pedals_render_fuzz'
+run = '--json edit --out {out}/cli-drive-fuzz.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 fuzz"'
+makes = 'cli-drive-fuzz.ghost'
+
+[[case]]
+name = 'drive_pedals_render_fuzz_heard'
+run = '--json render-audio {out}/cli-drive-fuzz.ghost --tail 0 --no-master'
+stdout = '"rms":0\.02[0-9]*,'

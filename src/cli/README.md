@@ -23,6 +23,7 @@ ghostnote-cli [--json] tunings
 ghostnote-cli [--json] instruments                     # presets a track starts from, the drum kit's pieces
 ghostnote-cli [--json] keys                            # every key, as --key and the key step take them
 ghostnote-cli [--json] effects [FILE]                  # the kinds of mixing effects, or a song's chains and sends
+ghostnote-cli [--json] rigs FILE                        # a song's rigs: their blocks and cables
 ghostnote-cli [--json] meters FILE [--at master|reverb|delay|<track>]... [--from S] [--length S] [--every S] [--block N] [--timeline] [--spectrum]
 ghostnote-cli [--json] key <KEY>                       # e.g. "D major", "Bb minor"
 ghostnote-cli [--json] spell <MIDI> [--key "C major"]
@@ -102,9 +103,11 @@ names are listed elsewhere says where when it fails.
 a chain or sends, its effects numbered in the order the sound goes through
 them with the values not at their defaults, then the reverb bus's, the delay
 bus's and the master's chains. With `--json`: `{"tracks": [{"track", "name",
-"effects": [{"kind", "bypassed", "values": {name: value}}], "sends":
+"effects": [{"id", "kind", "bypassed", "values": {name: value}}], "sends":
 {"reverb", "delay"}}], "buses": {"reverb", "delay", "master"}}`, every value
-by name, a choice by its name; an eq's bands that are not at their defaults
+by name, a choice by its name, each effect's `"id"` the one it keeps in its
+chain when it moves or another is removed (ADR-0415; the steps still name an
+effect by its place); an eq's bands that are not at their defaults
 come under `"bands": [{"band", "shape", "frequency", "gain", "q", "slope",
 "bypass"}]` (in text, `band0 shape bell, frequency 300 Hz, ...`). A
 compressor's ratio of infinity, a limiter's, is `inf` in the steps, the
@@ -342,12 +345,26 @@ measures and pages from 1, or `gaps: none`.
 history, saves the result to `--out FILE` if given, and prints the song, its
 validation issues and the undo/redo state:
 
+`rigs FILE` lists a song's rigs (ADR-0410): each track that has some, its
+rigs by identifier and name (the first is its sound from the start), each
+block by identifier with its kind and the values not at their defaults, the
+cables written into it and its place on the board when it has them. With
+`--json`: `{"tracks": [{"track", "name", "rigs": [{"id", "name", "paths",
+"plays", "nextId", "blocks": [{"id", "kind", "bypassed", "values": {name: value},
+"from": ["input" | block], "at": {"x", "y"}}]}]}]}`, where `from` holds the
+cables as they run, a block with none written taking the one before it, and
+`plays` says whether the track plays the rig: its first, when its blocks run
+in a row. Playback and `render-audio` play a track's sound through that rig,
+undriven, then its chain (ADR-0410); a first rig whose paths run side by side
+is not played yet, the track playing as one without a rig, and `rigs` and
+`render-audio` warn of it on standard error.
+
 ```text
 ghostnote-cli --json edit "add-track electric-guitar" "append-measures 4" \n    "time 2 6/8" "note 0 0 6 3 4" "fill 0 0" undo redo save
 ```
 
 `edit --help` names the sections of the steps (ADR-0232), each with what its
-steps do and their verbs: `song`, `effects`, `measures`, `layout`, `notes`, `caret`,
+steps do and their verbs: `song`, `effects`, `rigs`, `measures`, `layout`, `notes`, `caret`,
 `techniques`, `history`, and `notation`, the measure `write` takes;
 `edit --help SECTION` prints a section's forms, one a line, and how its steps
 count, and a step's verb shows its section (`edit --help tempo-from`). With
@@ -415,7 +432,20 @@ cut's, in dB per octave),
 (the band's place freed, its values back to their defaults), `send
 <track> reverb|delay <0..1>` (how much of the track, after its fader and pan,
 goes to the bus; the gain is the level squared): each one undo step, refused
-when a value is out of its range; `mix-change <track> <m> <volume|pan|program>
+when a value is out of its range; a track's rigs (ADR-0410), named by
+identifier and never by place: `rig-add <track> <name>`,
+`rig-copy <track> <rig> <name>`, `rig-rename <track> <rig> <name>`,
+`rig-remove <track> <rig>`, `block-add <track> <rig> <kind> [before <block>|last]`
+(a block at its defaults in front of `<block>`, taking what it took, or
+last), `block-remove <track> <rig> <block>` (the cables through it joined),
+`block-move <track> <rig> <block> before <block>|last`,
+`block-set <track> <rig> <block> <parameter> <value|on|off>`,
+`block-bypass <track> <rig> <block> on|off`,
+`cable-add <track> <rig> input|<block> <block>` and
+`cable-remove <track> <rig> input|<block> <block>` (a cable from the rig's
+input or a block before it, summed with what the block takes), each one undo
+step, refused when a cable would run backwards, a block would reach no
+output or more than 4 paths would run side by side; `mix-change <track> <m> <volume|pan|program>
 <value|none> [at <n/d>] [gradual]` (sets or removes a change of the volume or
 pan at that place, `at` whole notes into the measure, ADR-0191, or of the
 General MIDI program 0 to 127 the track plays from there, never gradual and

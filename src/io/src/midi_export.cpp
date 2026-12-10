@@ -1313,8 +1313,12 @@ ExportResult exportMidi(const Song& song, const MidiOptions& options) {
         // MIDI holds how much goes to the reverb, not what the reverb is: the
         // one at its defaults that an import adds for the sends says nothing.
         const std::vector<core::Effect>& chain = song.effects(core::ChainPlace::ofBus(bus));
-        const bool importedReverb = bus == core::Bus::Reverb && chain.size() == 1 &&
-                                    chain.front() == core::Effect::of(core::EffectKind::Reverb);
+        // Its identifier (ADR-0415) says where it is, not what it does.
+        const core::Effect defaults = core::Effect::of(core::EffectKind::Reverb);
+        const bool importedReverb =
+            bus == core::Bus::Reverb && chain.size() == 1 && chain.front().kind == defaults.kind &&
+            !chain.front().bypassed && chain.front().values == defaults.values &&
+            chain.front().changes.empty();
         if (!importedReverb && std::ranges::any_of(chain, core::changesSound)) {
             warnings.add("", std::format("{} effects dropped", core::nameOf(bus)));
         }

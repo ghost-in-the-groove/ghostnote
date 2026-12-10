@@ -135,6 +135,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/ReadingOptionsDialog.qml
     qml/LowerPanel.qml
     qml/TracksPane.qml
+    qml/EffectChain.qml
     qml/AddTrackMenu.qml
     qml/KeysDialog.qml
     qml/AudioExportDialog.qml
@@ -147,8 +148,6 @@ qt_add_qml_module(ghostnote_app_qml
     src/accessible_controls.cpp
     src/audio_controller.hpp
     src/audio_controller.cpp
-    src/audio_file_export.hpp
-    src/audio_file_export.cpp
     src/key_names.hpp
     src/qml_network.hpp
     src/qml_network.cpp
@@ -157,6 +156,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/quit_as_crash.cpp
     src/caret_editor.hpp
     src/caret_editor.cpp
+    src/effect_chain_editor.hpp
+    src/effect_chain_editor.cpp
     src/score_keys.hpp
     src/score_keys.cpp
     src/graphics_backend.hpp

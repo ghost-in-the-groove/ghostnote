@@ -3,6 +3,7 @@
 // (ADR-0015).
 #pragma once
 
+#include <ghostnote/audio/export_request.hpp>
 #include <ghostnote/audio/recording_sync.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
@@ -20,7 +21,6 @@
 #include <ghostnote/notation/layout_issues.hpp>
 #include <ghostnote/notation/page_layout.hpp>
 
-#include "audio_file_export.hpp"
 #include "job_lane.hpp"
 #include "layout_memories.hpp"
 #include "notes_lane.hpp"
@@ -767,23 +767,25 @@ public:
     Q_INVOKABLE void removeMixPoint(int track, const QString& parameter, int measure, int offsetNum,
                                     int offsetDen);
     /// Sets an effect parameter automation change at (`measure`,
-    /// `offsetNum`/`offsetDen`) on `track`'s effect `effectIndex` as one undo
-    /// step ("Change effect changes"); nothing when unchanged.
-    Q_INVOKABLE void setEffectPoint(int track, int effectIndex, const QString& paramName,
-                                    int measure, int offsetNum, int offsetDen, double value,
-                                    bool gradual);
+    /// `offsetNum`/`offsetDen`) on `track`'s effect whose identifier is
+    /// `effectId` (ADR-0415), wherever its chain puts it, as one undo step
+    /// ("Change effect changes"); nothing when unchanged or it has no such
+    /// effect. So do moveEffectPoint() and removeEffectPoint().
+    Q_INVOKABLE void setEffectPoint(int track, int effectId, const QString& paramName, int measure,
+                                    int offsetNum, int offsetDen, double value, bool gradual);
     /// Atomically moves an effect parameter automation change from
     /// (`fromMeasure`, `fromNum`/`fromDen`) to (`toMeasure`, `toNum`/`toDen`)
     /// with `value` and `gradual` as one undo step; nothing when unchanged.
-    Q_INVOKABLE void moveEffectPoint(int track, int effectIndex, const QString& paramName,
+    Q_INVOKABLE void moveEffectPoint(int track, int effectId, const QString& paramName,
                                      int fromMeasure, int fromNum, int fromDen, int toMeasure,
                                      int toNum, int toDen, double value, bool gradual);
     /// Removes the effect parameter automation change at (`measure`,
     /// `offsetNum`/`offsetDen`) as one undo step; nothing when absent.
-    Q_INVOKABLE void removeEffectPoint(int track, int effectIndex, const QString& paramName,
+    Q_INVOKABLE void removeEffectPoint(int track, int effectId, const QString& paramName,
                                        int measure, int offsetNum, int offsetDen);
     /// Effect chains and automatable parameter descriptors for `track`,
-    /// marking active vs inactive repeated groups and existing automation.
+    /// marking active vs inactive repeated groups and existing automation;
+    /// each effect's `effectIndex` (its place now) and `effectId` (ADR-0415).
     Q_INVOKABLE [[nodiscard]] QVariantList trackEffectParameters(int track) const;
     /// Moves the caret to `track`, switching the shown track when viewing a single
     /// other track and keeping all tracks shown otherwise.
@@ -837,19 +839,19 @@ public:
     /// "mid"): the song's file with that extension, or the song's title (or
     /// "Untitled") in the documents folder for a song without a file.
     Q_INVOKABLE [[nodiscard]] QUrl exportFile(const QString& extension) const;
-    /// Renders the song into `file` (the extension of `choice`'s format is
-    /// added when it names none), as writeSongAudio() does: as written, its
-    /// tracks as the mixer has them, through `bank` (the built-in
-    /// synthesizer when null), as `choice` says (ADR-0252). On the export
-    /// queue's worker a second at a time (ADR-0210, ADR-0250), the window
-    /// going on: audioExportProgress() tells how far it got, and
-    /// stopAudioExport() stops it, leaving no file. report() when it is
-    /// written, with each file a track and the gain normalising took,
-    /// notice() when stopped, editFailed() when it could not be, then
+    /// Renders the song into `file` (the extension of `request`'s format is
+    /// added when it names none), as audio::runExport() does: as written, its
+    /// tracks as the mixer has them, through `request.bank` (the built-in
+    /// synthesizer when null), as `request` says (ADR-0252, ADR-0401;
+    /// `request.out` is `file`'s). On the export queue's worker a second at
+    /// a time (ADR-0210, ADR-0250), the window going on: audioExportProgress()
+    /// tells how far it got, and stopAudioExport() stops it, leaving no
+    /// file. report() when it is written, with each file a track and the gain
+    /// normalising took, notice() when stopped, editFailed() when it was
+    /// refused (a loop the song has not) or could not be written, then
     /// exportFinished(). One at a time: another asked for while one is
     /// rendered fails.
-    void exportAudio(const QUrl& file, std::shared_ptr<const audio::SoundBank> bank = {},
-                     AudioExportChoice choice = {});
+    void exportAudio(const QUrl& file, audio::ExportRequest request = {});
     /// Stops the audio export being rendered, after the second it is on, or
     /// before it starts when it waits behind another export.
     Q_INVOKABLE void stopAudioExport();
@@ -1125,6 +1127,13 @@ public:
     /// one undoable command named `commandName`.
     bool executeSongBatch(const core::Song& after, const std::string& commandName);
 
+    /// Runs `command`, one of core's edits of the song, as one undo step and
+    /// shows what it did; an edit that fails is told through editFailed().
+    /// Returns whether the song changed. For the editors of what the song
+    /// holds beside its measures, such as its chains of effects
+    /// (EffectChainEditor, ADR-0413).
+    bool executeEdit(std::unique_ptr<core::Command> command) { return execute(std::move(command)); }
+
     class RollSelectionScope {
     public:
         explicit RollSelectionScope(ScoreDocument* doc) noexcept
@@ -1162,6 +1171,10 @@ signals:
     /// The sequence playback plays changed: a song was opened, or an edit
     /// sounds different and its layout is done.
     void sequenceChanged();
+    /// sequenceSong() moved on to the song an edit left while sequence()
+    /// stayed as it was: the edit changed what playback takes from the song
+    /// beside its sequence, such as the mix or a chain of effects (ADR-0413).
+    void sequenceSongChanged();
     void measureStartsChanged();
     void trackChanged();
     void trackVisibilityChanged();
@@ -1247,7 +1260,7 @@ private:
     void reportExport(const QString& local, const std::vector<std::string>& warnings,
                       const QString& format);
     /// Tells what the audio export into `name` wrote.
-    void reportAudio(const QString& name, const WrittenAudio& written);
+    void reportAudio(const QString& name, const audio::ExportResult& written);
     void setImportWarnings(const QStringList& warnings);
     /// A song just opened: read from `text` when it is text tablature.
     void startReading(std::shared_ptr<const std::string> text);
@@ -1433,7 +1446,7 @@ private:
     int saving_ = 0;                  ///< saves being written
     /// The audio export rendered or waiting, shared with its worker; null
     /// when there is none.
-    std::shared_ptr<AudioExportProgress> audioExport_;
+    std::shared_ptr<audio::ExportProgress> audioExport_;
     QString audioExportName_; ///< audioExportName()
     double audioExportShown_ = 0.0;
     bool audioExportStopShown_ = false; ///< the progress last told

@@ -1,6 +1,6 @@
 # 0260. Test sources are found by their names, our sources' warnings from their targets
 
-- Status: Accepted
+- Status: Accepted; the audio and app tests found by their names too since 0408
 - Date: 2026-12-02
 
 ## Context

@@ -95,7 +95,8 @@ writes songs.
   songs: bells, low and high shelves, low and high cuts of 12 to 48 dB per
   octave and notches, whose curves keep to their analog shapes up to the top
   of the spectrum instead of narrowing there, moved while playing without
-  clicks or zipper noise, with no latency.
+  clicks or zipper noise, with no latency; and a warmth from the saturation,
+  off until asked, a little of it gentle, more of it driving the lows.
 - Every parameter of an effect can change during the song, at once or
   gradually, as a track's volume and pan do: so far from `ghostnote-cli`
   and in saved songs. Playback and exports hear the changes alike, sample
@@ -106,7 +107,10 @@ writes songs.
   side-chain high-pass, a release that follows the music, and four
   characters of its own (clean, glue, punch, opto); hold, a lookahead and 2x
   oversampling when asked, their latency reported. It reports how much it
-  takes off for the meters to come.
+  takes off for the meters to come. A colour from the saturation, tube, tape,
+  warm or clip, before or after it, its drive following the threshold so that
+  raising the threshold trades compression for saturation; and its side
+  chain heard on demand, as its detector hears it.
 - A saturation, so far from `ghostnote-cli` and in saved songs: tube, tape,
   warm and clip, a drive up to 48 dB, the lows or the highs kept clean, tone,
   mix and output, the level matched by default. It runs at twice the rate
@@ -176,6 +180,9 @@ writes songs.
 
 ### Editing
 
+- Moving a note to another string from the tablature keeps its chord in
+  string order, as the piano roll does; the two make every per-note edit
+  (velocity, played timing, string) through the same code.
 - Quantize and Humanize controls in the piano roll tool row (`Quantize` and
   `Humanize` split buttons with `Grid`, `Strength`, `Swing`, and `Amount`
   popups persisted across runs), `Edit ▸ Piano roll` menu items, context menu
@@ -281,6 +288,11 @@ writes songs.
   a key-spelled keyboard or active drum kit header with on-demand folding, faint
   ghost bars from other tracks, and two-way caret/selection sync with the
   score (`ADR-0300`).
+- An effect's lanes in the lower panel and its card in the Effects tab stay
+  with the effect when it is moved or another before it is removed, through
+  undo and redo and in a saved song, instead of passing to whatever effect
+  takes its place. Lanes kept from an earlier run open on the effect they
+  showed.
 - `ghostnote-cli` does from a terminal what the app does, with JSON output.
   `ghostnote-cli sequence --notes` lists the notes as played with where each is
   written: its measure, beat, note and string.

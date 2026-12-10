@@ -540,3 +540,52 @@ TEST_CASE("native effects: a limiter on the master survives a round trip",
     REQUIRE_FALSE(failed.has_value());
     CHECK(failed.error().message == "buses.master[0].ceiling: 1 is outside -24..0");
 }
+
+TEST_CASE(
+    "native effects: an effect's identifier survives a round trip, written only off its place",
+    "[io][native][effects]") {
+    core::Song song = oneTrack();
+    // Numbered 1, 2, 3 by the song; then the third moved first and the
+    // second taken out, as the chain's edits leave them (ADR-0415).
+    song.setEffects(ChainPlace::ofTrack(0),
+                    {utility(-1.0), Effect::of(EffectKind::Compressor), utility(-3.0)});
+    std::vector<Effect> chain = song.track(0).effects();
+    chain = {chain[2], chain[0]};
+    song.setEffects(ChainPlace::ofTrack(0), chain);
+    song.setEffects(ChainPlace::ofBus(Bus::Master), {utility(2.0)});
+    REQUIRE(song.track(0).effects()[0].id == 3);
+    REQUIRE(song.track(0).effects()[1].id == 1);
+
+    const std::string json = songToJson(song);
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == song);
+    CHECK(loaded->track(0).effects()[0].id == 3);
+    CHECK(loaded->track(0).effects()[1].id == 1);
+    CHECK(
+        json.find(R"("effects":[{"id":3,"kind":"utility","gain":-3},{"id":1,"kind":"utility",)") !=
+        std::string::npos);
+    // An effect at its own place (the master's only one) writes no id.
+    CHECK(json.find(R"("master":[{"kind":"utility","gain":2}])") != std::string::npos);
+}
+
+TEST_CASE("native effects: a file without identifiers numbers its effects by place",
+          "[io][native][effects]") {
+    const auto read = songFromJson(withEffects(
+        R"("effects":[{"kind":"utility"},{"id":5,"kind":"compressor"},{"kind":"eq"}],)"));
+    REQUIRE(read.has_value());
+    const std::vector<Effect>& chain = read->track(0).effects();
+    REQUIRE(chain.size() == 3);
+    CHECK(chain[0].id == 1);
+    CHECK(chain[1].id == 5);
+    CHECK(chain[2].id == 3);
+
+    // One identifier twice in a chain, or one out of range, is refused.
+    const auto twice =
+        songFromJson(withEffects(R"("effects":[{"id":2,"kind":"utility"},{"kind":"utility"}],)"));
+    REQUIRE_FALSE(twice.has_value());
+    CHECK(twice.error().message.find("tracks[0].effects") != std::string::npos);
+    const auto zero = songFromJson(withEffects(R"("effects":[{"id":0,"kind":"utility"}],)"));
+    REQUIRE_FALSE(zero.has_value());
+    CHECK(zero.error().message.starts_with("tracks[0].effects[0].id"));
+}

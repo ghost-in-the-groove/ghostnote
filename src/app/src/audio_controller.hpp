@@ -21,19 +21,20 @@
 #include <memory>
 #include <optional>
 #include <utility>
+#include <vector>
 
 namespace ghostnote::audio {
 class Player;
 class PreparedSong;
 class RecordingStream;
 class RecordingSyncMap;
+struct ExportRequest;
 class SoundBank;
 class Sequence;
 } // namespace ghostnote::audio
 
 namespace ghostnote::app {
 class RecordingController;
-struct AudioExportChoice;
 } // namespace ghostnote::app
 
 /// QML bridge to the system audio device: the transport that plays the open
@@ -331,6 +332,7 @@ private:
                          ghostnote::audio::PreparedSong prepared);
     void playLoaded();
     void songEdited();
+    [[nodiscard]] bool takeEffects(ghostnote::audio::Player& player, bool always);
     void previewMix();
     void setPlaying(bool playing);
     void setErrorMessage(const QString& message);
@@ -370,7 +372,7 @@ private:
     void clearActiveRecording();
     void attachRecordingToPlayer(ghostnote::audio::Player* target);
     [[nodiscard]] ghostnote::audio::RecordingSyncMap buildRecordingSyncMap() const;
-    void applyRecordingExportChoice(ghostnote::app::AudioExportChoice& choice) const;
+    void applyRecordingExportChoice(ghostnote::audio::ExportRequest& request) const;
 
     QPointer<ghostnote::app::ScoreDocument> document_;
     QPointer<ghostnote::app::RecordingController> recordingController_;
@@ -386,6 +388,11 @@ private:
     std::unique_ptr<ghostnote::audio::Player> next_;
     ghostnote::app::JobLane<std::shared_ptr<ghostnote::audio::PreparedSong>> switching_{this};
     std::shared_ptr<const ghostnote::audio::Sequence> loaded_; // what player_ plays
+    /// The values of the chains and the sends last handed to player_
+    /// (takeEffects()), and the song's now, to hand them only when they
+    /// changed.
+    std::vector<double> handedEffects_;
+    std::vector<double> editedEffects_;
     std::shared_ptr<const ghostnote::audio::Sequence> placed_; // what position_ counts in
     QTimer pollTimer_;
     QTimer transportTimer_;

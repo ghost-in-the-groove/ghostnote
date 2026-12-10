@@ -321,7 +321,9 @@ Four targets with different rules:
   a chunked seekable recording decoder; `RecordingStream`, which reads a
   `RecordingReader` on a dedicated worker into a preallocated three-slot
   lock-free stereo ring buffer with generation-tagged seeks so the audio thread
-  never allocates, locks, waits on condition variables or does I/O;
+  never allocates, locks, waits on condition variables or does I/O; any thread
+  posts a seek, the audio thread included, and the worker serves the latest
+  (ADR-0409);
   `recordingFileSha256()` (streaming 64 KiB SHA-256 content hash),
   `computeRecordingPeaks()`, `writeRecordingPeaks()`/`readRecordingPeaks()`
   (`GNPK0001` compact 2-byte/bucket binary sidecar), and
@@ -348,7 +350,7 @@ Four targets with different rules:
   `RecordingReader` (offline) with `RecordingSyncMap`, `RecordingStretcher`, and
   `RecordingStretchDriver` across sample rates, Speed Trainer tempos, fine
   tuning, pre-downbeat count-in silence, EOF tails, discontinuous seeks or A-B
-  loop wraps (via lock-free `pendingSeekFrame()` / `servicePendingSeek()`), and
+  loop wraps (posted to the stream, whose worker serves them, ADR-0409), and
   click-free 5 ms gain/mute smoothing;
 - the slot handover (`slot_handover.hpp`, ADR-0403): `detail::SlotHandover`,
   three preallocated payloads that one writer fills and publishes and the

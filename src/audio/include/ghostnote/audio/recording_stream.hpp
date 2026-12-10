@@ -64,8 +64,10 @@ public:
 /// preallocated stereo ring buffer so the audio thread reads frames without
 /// allocations, locks, condition-variable waits/signals, or I/O.
 ///
-/// Two caller roles:
-/// - Control thread: constructs/destroys, calls seek() and error().
+/// Caller roles:
+/// - Control thread: constructs/destroys, calls error().
+/// - Any thread, the audio thread included: seek(), which posts a request the
+///   worker serves (ADR-0409).
 /// - Audio thread (consumer): calls readStereo(), framePosition(),
 ///   endOfStream(), ready(), available(), underruns(), and hasError().
 class RecordingStream {
@@ -86,8 +88,11 @@ public:
     [[nodiscard]] RecordingInfo info() const noexcept { return info_; }
     [[nodiscard]] std::size_t capacityFrames() const noexcept { return capacity_; }
 
-    /// Control thread: seeks to `frame` (clamped to the recording length) on the
-    /// worker thread using a lock-free generation handover.
+    /// Any thread, the audio thread included (lock-free, never waits): asks the
+    /// worker to refill from `frame` (clamped to the recording length). The
+    /// worker serves the latest request within about a millisecond; requests
+    /// posted before it serves one coalesce. Until it has, ready() is false and
+    /// framePosition() is `frame` (ADR-0409).
     void seek(std::uint64_t frame) noexcept;
 
     /// Audio thread: copies up to `min(left.size(), right.size())` stereo frames
@@ -153,8 +158,8 @@ private:
     Slots slots_;
     std::vector<float> scratch_{};
 
-    // Control -> worker seek state (serialized on control thread by controlMutex_).
-    std::mutex controlMutex_;
+    // Seek requests to the worker: the target, then the generation that
+    // announces it (ADR-0409).
     std::atomic<std::uint64_t> seekTarget_{0};
     std::atomic<std::uint64_t> requestedGen_{0};
     std::atomic<bool> stopRequested_{false};
@@ -171,7 +176,8 @@ private:
     mutable std::mutex errorMutex_;
     std::string errorMessage_;
 
-    // Control/worker wakeup synchronization (never touched by audio thread).
+    // The worker's sleep between looks for work, which the destructor cuts
+    // short (never touched by the audio thread).
     std::mutex wakeMutex_;
     std::condition_variable wakeCv_;
 

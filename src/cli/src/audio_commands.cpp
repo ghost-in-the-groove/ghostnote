@@ -1461,7 +1461,6 @@ int runPlay(bool json, const PlayOptions& options) {
     };
     bool moved = false;
     while (player.isPlaying() && elapsed() < counting + length + 2.0) {
-        player.serviceRecordingSeek();
         moved = moved || player.position() != from;
         if (inLoop ? elapsed() >= counting + length : player.position() >= from + length) {
             break;
@@ -1630,20 +1629,18 @@ int runTrainer(bool json, const TrainerOptions& options) {
     std::vector<float> left(kBlock);
     std::vector<float> right(kBlock);
     std::uint64_t ended = player.loopPasses(); // the passes ended before this one
-    // The first block takes the song and the seek: the pass starts at A.
+    // The first block takes the song and the seek: the pass starts at A. The
+    // recording's stream serves the seeks blocks post (the start, each loop
+    // wrap) on its own; rendering faster than a device, this waits for it.
     player.render(left, right);
-    if (player.serviceRecordingSeek()) {
-        waitRecordingReady();
-    }
+    waitRecordingReady();
     double position = player.position();
     pass.played = position - pass.from;
     pass.peak = audio::peakLevel(left);
     handOver();
     while (player.isPlaying()) {
         player.render(left, right);
-        if (player.serviceRecordingSeek()) {
-            waitRecordingReady();
-        }
+        waitRecordingReady();
         const double now = player.position();
         if (player.loopPasses() == ended) {
             pass.played += now - position;

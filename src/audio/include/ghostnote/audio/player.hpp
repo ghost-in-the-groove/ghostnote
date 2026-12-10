@@ -159,18 +159,17 @@ public:
     /// its stream or stretcher.
     void setRecordingSyncMap(RecordingSyncMap syncMap);
 
-    /// Control/any thread: updates the attached recording's mix level [0.0, 2.0].
+    /// Control thread (lock-free, never waits): sets the attached recording's
+    /// mix level, clamped to [0.0, 2.0], on its playback (ADR-0409).
     void setRecordingVolume(double volume) noexcept;
 
-    /// Control/any thread: mutes or unmutes the attached recording smoothly.
+    /// Control thread (lock-free, never waits): mutes or unmutes the attached
+    /// recording smoothly.
     void setRecordingMuted(bool muted) noexcept;
 
-    /// Control/any thread: updates the attached recording's A4 tuning reference (Hz).
+    /// Control thread (lock-free, never waits): sets the attached recording's
+    /// A4 tuning reference (Hz).
     void setRecordingReferenceA4Hz(double hz) noexcept;
-
-    /// Control thread: services any pending seek requested by the audio thread
-    /// for the attached recording stream; returns true if a seek was dispatched.
-    bool serviceRecordingSeek() noexcept;
 
     /// True while a recording is attached on the control thread.
     [[nodiscard]] bool hasRecording() const noexcept;
@@ -280,12 +279,7 @@ private:
     std::atomic<RecordingSlot*> pendingRecording_{nullptr};
     std::atomic<RecordingSlot*> retiredRecording_{nullptr};
     std::atomic<bool> hasRecording_{false};
-    std::atomic<double> recVolume_{0.8};
-    std::atomic<bool> recMuted_{false};
-    std::atomic<double> recReferenceA4Hz_{440.0};
-    std::atomic<std::uint64_t> recReferenceA4Gen_{0};
     RecordingSlot* currentRecording_ = nullptr; // audio thread
-    std::uint64_t currentRecordingA4Gen_ = 0;   // audio thread
     std::int64_t frame_ = 0;
     bool wasPlaying_ = false;
     std::uint64_t startGeneration_ = 0;

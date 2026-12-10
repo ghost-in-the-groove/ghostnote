@@ -1283,6 +1283,10 @@
         <translation>Mostrar</translation>
     </message>
     <message>
+        <source>In a window of its own</source>
+        <translation>En una ventana propia</translation>
+    </message>
+    <message>
         <source>Panel as wide as the score</source>
         <translation>Panel del ancho de la partitura</translation>
     </message>
@@ -2293,12 +2297,24 @@
         <translation>Piano roll</translation>
     </message>
     <message>
+        <source>Instrument</source>
+        <translation>Instrumento</translation>
+    </message>
+    <message>
         <source>Effects</source>
         <translation>Efectos</translation>
     </message>
     <message>
         <source>Lower panel across the whole window</source>
         <translation>Panel inferior a todo el ancho de la ventana</translation>
+    </message>
+    <message>
+        <source>Panels</source>
+        <translation>Paneles</translation>
+    </message>
+    <message>
+        <source>Put every panel back</source>
+        <translation>Devolver cada panel a su sitio</translation>
     </message>
     <message>
         <source>The whole song</source>
@@ -2968,6 +2984,86 @@
     <message>
         <source>This beat starts past the end of its measure: put the caret on an earlier one.</source>
         <translation>Este tiempo empieza pasado el final de su compás: pon el cursor en uno anterior.</translation>
+    </message>
+</context>
+<context>
+    <name>PanelMenu</name>
+    <message>
+        <source>Hide</source>
+        <translation>Ocultar</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Mostrar</translation>
+    </message>
+    <message>
+        <source>In a window of its own</source>
+        <translation>En una ventana propia</translation>
+    </message>
+    <message>
+        <source>Put every panel back</source>
+        <translation>Devolver cada panel a su sitio</translation>
+    </message>
+</context>
+<context>
+    <name>PanelNames</name>
+    <message>
+        <source>Note effects</source>
+        <translation>Efectos de nota</translation>
+    </message>
+    <message>
+        <source>Song and tracks</source>
+        <translation>Canción y pistas</translation>
+    </message>
+    <message>
+        <source>Tuner</source>
+        <translation>Afinador</translation>
+    </message>
+    <message>
+        <source>Tracks</source>
+        <translation>Pistas</translation>
+    </message>
+    <message>
+        <source>Piano roll</source>
+        <translation>Piano roll</translation>
+    </message>
+    <message>
+        <source>Instrument</source>
+        <translation>Instrumento</translation>
+    </message>
+    <message>
+        <source>Effects</source>
+        <translation>Efectos</translation>
+    </message>
+    <message>
+        <source>At the left</source>
+        <translation>A la izquierda</translation>
+    </message>
+    <message>
+        <source>At the right</source>
+        <translation>A la derecha</translation>
+    </message>
+    <message>
+        <source>At the bottom</source>
+        <translation>Abajo</translation>
+    </message>
+</context>
+<context>
+    <name>PanelRail</name>
+    <message>
+        <source>%1 (in a window of its own)</source>
+        <translation>%1 (en una ventana propia)</translation>
+    </message>
+</context>
+<context>
+    <name>PanelWindow</name>
+    <message>
+        <source>%1 — Ghostnote</source>
+        <translation>%1 — Ghostnote</translation>
+    </message>
+    <message>
+        <source>Back in the main window</source>
+        <translation>Volver a la ventana principal</translation>
     </message>
 </context>
 <context>

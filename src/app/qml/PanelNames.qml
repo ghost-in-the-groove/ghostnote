@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// What each panel of PanelLayout is called, its icon and the command that
+// shows it (ADR-0421): the same on its rail button, in its menus and on its
+// window.
+pragma Singleton
+import QtQuick
+
+QtObject {
+    /// The panels that show in the lower panel: their tabs are its tabs.
+    readonly property var lowerPanels: ["tracks", "piano-roll", "instrument", "effects"]
+
+    function title(name: string): string {
+        switch (name) {
+        case "note-effects":
+            return qsTr("Note effects");
+        case "song":
+            return qsTr("Song and tracks");
+        case "tuner":
+            return qsTr("Tuner");
+        case "tracks":
+            return qsTr("Tracks");
+        case "piano-roll":
+            return qsTr("Piano roll");
+        case "instrument":
+            return qsTr("Instrument");
+        case "effects":
+            return qsTr("Effects");
+        }
+        return name;
+    }
+
+    function icon(name: string): string {
+        switch (name) {
+        case "note-effects":
+            return Icons.vibrato;
+        case "song":
+            return Icons.allTracks;
+        case "tuner":
+            return Icons.tuner;
+        case "tracks":
+            return Icons.lanes;
+        case "piano-roll":
+            return Icons.pianoRoll;
+        case "instrument":
+            return Icons.fretboard;
+        case "effects":
+            return Icons.knob;
+        }
+        return "";
+    }
+
+    /// The command of the View menu that shows and hides it, for its keys.
+    function command(name: string): string {
+        switch (name) {
+        case "note-effects":
+            return "view.noteEffects";
+        case "song":
+            return "view.songAndTracks";
+        case "tuner":
+            return "view.tuner";
+        case "tracks":
+            return "view.tracks";
+        case "piano-roll":
+            return "view.pianoRoll";
+        case "instrument":
+            return "view.instrument";
+        case "effects":
+            return "view.effects";
+        }
+        return "";
+    }
+
+    /// The edge's name, as a menu says where a panel goes.
+    function placeTitle(place: string): string {
+        switch (place) {
+        case "left":
+            return qsTr("At the left");
+        case "right":
+            return qsTr("At the right");
+        case "bottom":
+            return qsTr("At the bottom");
+        }
+        return place;
+    }
+
+    function isLower(name: string): bool {
+        return lowerPanels.includes(name);
+    }
+}

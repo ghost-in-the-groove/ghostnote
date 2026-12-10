@@ -181,6 +181,10 @@ base speaks one vocabulary. American terms follow MusicXML.
 | macro | macro | `Rig::macros` | One named control on a rig's face that moves up to 8 parameters, each within a range; 8 slots a rig (ADR-0410) |
 | macro (de un efecto) | effect macro | `core::Macro` | One of up to four knobs on an effect's card that move several of its parameters together, each within a range its kind's table gives; keeps no value, its position is read from its lead parameter (ADR-0417) |
 | cara (de un efecto) | face | `EffectChain.qml` | An effect's card in the lower panel's strip, grown while the chain has room to show its macros; the full view is the other side of it (ADR-0413) |
+| disposición de los paneles | panel layout | `PanelLayout` | Where each panel docks, which one each edge shows and which are in a window of their own (ADR-0421) |
+| borde (donde se acopla un panel) | edge | `PanelPlace` | The left, the right or the bottom of the score: its panels in order, showing one at a time or none (ADR-0421) |
+| ventana propia | window of its own | `PanelWindow`, `PanelEntry::detached` | A panel taken out of the main window; closed, it goes back to its edge, hidden (ADR-0421) |
+| raíl | rail | `PanelRail.qml` | The strip at the left or the right of the window with a button for each panel docked at that edge (ADR-0421) |
 | instantánea (de un rig) | snapshot | `Rig::snapshots` | A named set of the values and switches that differ from the rig as it stands, switched during the song without a gap; 8 slots a rig (ADR-0410) |
 | cambio de rig | rig change | `RigChange`, `Track::rigChanges()` | A track changing to another rig, or to another snapshot of its rig, at a place in the song (ADR-0410) |
 | captura (de un amplificador) | capture | `EffectKind::Capture`, `audio::Capture` | A small neural network that copies what an amplifier or pedal at fixed settings does to a guitar's signal, read from a `.nam` file (ADR-0212, ADR-0410) |

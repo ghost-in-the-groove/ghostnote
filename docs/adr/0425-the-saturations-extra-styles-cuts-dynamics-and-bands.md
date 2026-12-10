@@ -65,7 +65,30 @@ they are.
 - **Aliasing**, as ADR-0344's table measures it (a sine at -6 dBFS driven
   24 dB, what folds back below 20 kHz against the harmonics, dB):
 
-  ALIASING_TABLE
+  | | | 1x | 2x | 4x | 8x |
+  |---|---|---|---|---|---|
+  | fold, antialiased | 1 kHz | -122.8 | -117.5 | -108.6 | -110.9 |
+  | | 3.9 kHz | -6.9 | -101.1 | -100.2 | -97.2 |
+  | | 6.1 kHz | -4.5 | -67.9 | -99.9 | -99.7 |
+  | | 9.5 kHz | -4.9 | -26.2 | -102.8 | -104.3 |
+  | | 15 kHz | -0.6 | 7.2 | -52.5 | -96.8 |
+  | steps, antialiased | 1 kHz | -37.8 | -51.4 | -62.5 | -78.1 |
+  | | 3.9 kHz | -37.8 | -48.0 | -54.5 | -68.4 |
+  | | 6.1 kHz | -40.6 | -47.4 | -56.9 | -75.2 |
+  | | 9.5 kHz | -41.8 | -42.1 | -56.3 | -67.4 |
+  | | 15 kHz | -39.5 | -42.9 | -45.7 | -63.1 |
+  | hard, antialiased (ADR-0344) | 1 kHz | -45.5 | -67.7 | -84.2 | -103.3 |
+  | | 6.1 kHz | -21.7 | -44.3 | -66.9 | -76.9 |
+  | | 15 kHz | -18.5 | -28.8 | -44.0 | -93.7 |
+
+  The fold's harmonics at this drive end near the tenth: while they stay
+  below the high rate it folds back almost nothing, far less than the clip
+  (-68 against -44 dB at 6 kHz, 2x); from about 9 kHz at 2x and 15 kHz at 4x
+  they reach past it, and then more than the clip. The steps' edges have
+  harmonics without end, so it folds back a little more than the clip below
+  4 kHz (-51 against -68 dB at 1 kHz, 2x) and less above. Either is set to
+  4x as any style is (`oversampling`), and exports run at 4x. The tests hold
+  the limits with a margin (`tests/audio/test_saturation_core.cpp`).
 
 - **Costs** are in `docs/performance.md` ("The saturation").
 - The compressor's, the equaliser's and the delay's colours (ADR-0412) keep

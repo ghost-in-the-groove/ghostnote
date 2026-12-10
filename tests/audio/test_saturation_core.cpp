@@ -135,6 +135,37 @@ TEST_CASE("saturation core: the aliasing a sweep leaves at 2x and 4x against an 
     }
 }
 
+TEST_CASE("saturation core: what the fold and the steps fold back at 2x and 4x",
+          "[audio][saturation]") {
+    // As above, the measures of ADR-0425 with a few dB to spare. The fold's
+    // harmonics end near the 10th at this drive: far below a clip's
+    // aliasing while they stay under the high rate, above it from 9 kHz.
+    // The steps' edges reach up without end: a little more than the clip
+    // below 4 kHz, less above; each time 4x folds back less than 2x.
+    for (const std::size_t bin : sweepBins()) {
+        const double f = static_cast<double>(bin) * kRate / kN;
+        const double fold2 = aliasing(driven(Curve::Fold, 24.0, 2, true), bin, 0.5);
+        const double fold4 = aliasing(driven(Curve::Fold, 24.0, 4, true), bin, 0.5);
+        const double steps2 = aliasing(driven(Curve::Steps, 24.0, 2, true), bin, 0.5);
+        const double steps4 = aliasing(driven(Curve::Steps, 24.0, 4, true), bin, 0.5);
+        INFO(std::format("at {:.0f} Hz: fold 2x {:.1f}, 4x {:.1f}; steps 2x {:.1f}, 4x {:.1f} dB", f,
+                         fold2, fold4, steps2, steps4));
+        if (f < 7000.0) {
+            CHECK(fold2 < -60.0);
+        }
+        if (f < 10000.0) {
+            CHECK(fold4 < -75.0);
+        }
+        CHECK(fold4 < -45.0);
+        if (f > 3000.0) {
+            CHECK(fold4 < fold2);
+        }
+        CHECK(steps2 < -38.0);
+        CHECK(steps4 < -42.0);
+        CHECK(steps4 < steps2);
+    }
+}
+
 TEST_CASE("saturation core: the DC a bias leaves is taken off", "[audio][saturation]") {
     SaturationSettings settings = driven(Curve::Soft, 12.0, 2, true);
     settings.bias = 0.6;
@@ -324,9 +355,13 @@ TEST_CASE("saturation core: the fold and the steps antialiased are their curves'
         for (const auto& [a, b] : {std::pair{0.1, 0.3}, std::pair{-2.7, 4.2}, std::pair{0.45, 0.55},
                                    std::pair{3.0, -9.5}, std::pair{12.4, 12.6},
                                    std::pair{0.4999, 0.5001}, std::pair{-30.2, -31.7}}) {
-            const float y = Shaper::at(curve, static_cast<float>(b), static_cast<float>(a));
+            const auto from = static_cast<float>(a);
+            const auto to = static_cast<float>(b);
+            const float y = Shaper::at(curve, to, from);
             INFO(std::format("{} from {} to {}", curveName(curve), a, b));
-            CHECK(static_cast<double>(y) == Catch::Approx(mean(curve, a, b)).margin(2e-5));
+            CHECK(static_cast<double>(y) ==
+                  Catch::Approx(mean(curve, static_cast<double>(from), static_cast<double>(to)))
+                      .margin(2e-5));
         }
         CHECK(Shaper::at(curve, 0.7f, 0.7f) ==
               Catch::Approx(curve == Curve::Fold ? std::sin(0.7) : 1.0).margin(1e-6));

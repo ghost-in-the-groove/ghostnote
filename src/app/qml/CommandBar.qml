@@ -53,6 +53,8 @@ Rectangle {
         nightBar: true
     }
 
+    /// Where the mark ends, from the bar's left edge.
+    readonly property real markRight: 10 + mark.Layout.preferredWidth
     readonly property string commandKeys: KeyMap.labels["help.findCommand"] ?? ""
     readonly property real wellEdge: 2
     readonly property real fileHeaderCost: 13
@@ -70,7 +72,7 @@ Rectangle {
 
     // What always shows, plus an independent greedy budget so optional readouts
     // and file tools stay visible as long as they fit individually.
-    readonly property real baseNeeded: Math.ceil(10 + mark.Layout.preferredWidth + 8 + menuSlot.implicitWidth + 16
+    readonly property real baseNeeded: Math.ceil(markRight + 8 + menuSlot.implicitWidth + 16
                                                  + (hasScore ? transportCore.implicitWidth + practice.coreWidth + 2
                                                                + transport.spacing
                                                              : 0)

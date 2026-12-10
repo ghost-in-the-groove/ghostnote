@@ -35,7 +35,7 @@ a long stretch. So:
 |              |< (play) [ measure | time | tempo ]  loop metro count 100% |  command bar
 |=====[12]=======o==========================o==============================|  song string
 | note values . 3 V1 | rest delete effects chord text lyrics measure       |
-|                                                    [track] [Not|Tab|Both]|  tool row
+|                                                     [all tracks] [track] |  tool row
 | [Riff]  [• Ballad  x]  [Etude]                                           |  song tabs
 +-----------+----------------------------------------------+---------------+
 | note      |                                              | song and      |
@@ -52,7 +52,7 @@ a long stretch. So:
 |---|---|---|
 | Command bar | `CommandBar.qml` | The mark, the menus, the file tools, the transport with its readings and the practice controls, the button of the command palette, and the buttons of the effects palette, the song panel and the tuner, each lit while its panel shows. Dark in every theme. |
 | Song string | `SongString.qml` | The lower edge of the command bar: the song as one line with a tick where measures start, lit as far as it has played, the measure at the position riding it (outlined at the start, filled once playback has moved), a taller tick at the caret's measure, the A-B loop as a band, the sections as inlays. Click or drag to move playback. |
-| Tool row | in `Main.qml`, `EntryBar.qml` | What typing uses at the left; the track and the staff view at the right. |
+| Tool row | in `Main.qml`, `EntryBar.qml` | What typing uses at the left; the track at the right. Each track's notation and tablature are chosen in its panel, and the View menu sets every track at once (ADR-0418). |
 | Song tabs | `SongTabs.qml` | A tab for each song open, while there are two or more (ADR-0160): its title, a dot while it has unsaved changes, a cross that closes it (Ctrl+W, or a middle click). Ctrl+Tab and Ctrl+Shift+Tab show the next and the previous. |
 | Note effects | `EffectsPalette.qml` | Every technique, articulation, dynamic and line the caret's note or beat can take, in named groups that fold (F2, ADR-0109). A tile is lit while the caret has what it sets. |
 | Score | `ScoreView.qml` | The pages on the desk, the caret, the playback cursor, the shaded measure, the A-B loop's band over its measures (ADR-0172), the measure playback goes to after a repeat or a sign outlined while the one before it plays (ADR-0198), the popups the caret opens. With playback stopped the caret marks where it starts and the cursor hides once the score is touched; while it plays the view follows its system (ADR-0170). The caret's cell is a frame round the fret number or the note, never over it, and what is drawn over the page takes the page's colours, its accent lighter on a dark page (ADR-0173, ADR-0289). |
@@ -113,7 +113,7 @@ that type keys.
 Narrow windows drop what is offered elsewhere, never overlap: the command bar
 gives up the file tools, then the tempo and the time readings, then the
 metronome and the count-in, which the Sound menu has, and the measure reading
-last; the tool row gives up the view switch. Under 1040 px the score keeps a
+last. Under 1040 px the score keeps a
 panel at one side only: opening the palette closes the panel at the right, and
 opening that one closes the palette. The page keeps fitting the room between
 the panels until its zoom is chosen by hand.

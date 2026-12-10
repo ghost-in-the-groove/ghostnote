@@ -100,7 +100,7 @@ LayoutMemories::layOut(std::shared_ptr<const core::Song> song, const View& view,
     try {
         const auto tracks = shownTracks(*song, view.track, view.hiddenTracks);
         result->hasTablature = notation::hasTablature(*song, tracks);
-        const auto staves = notation::selectTracks(*song, tracks, view.view);
+        const auto staves = notation::selectTracks(*song, tracks, viewsOf(tracks, view.views));
         notation::ViewPages laidOut = memory.layout.layout(
             song, staves, font, song->layoutSettings(),
             {.flow = view.continuous ? notation::Flow::Strips : notation::Flow::Pages});
@@ -176,6 +176,16 @@ std::vector<std::size_t> shownTracks(const core::Song& song, int track,
         tracks.push_back(static_cast<std::size_t>(track));
     }
     return tracks;
+}
+
+std::vector<notation::TrackView> viewsOf(std::span<const std::size_t> tracks,
+                                         std::span<const notation::TrackView> views) {
+    std::vector<notation::TrackView> shown;
+    shown.reserve(tracks.size());
+    for (const std::size_t t : tracks) {
+        shown.push_back(t < views.size() ? views[t] : notation::TrackView::Both);
+    }
+    return shown;
 }
 
 } // namespace ghostnote::app

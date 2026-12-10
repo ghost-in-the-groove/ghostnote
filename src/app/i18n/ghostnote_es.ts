@@ -1737,18 +1737,6 @@
         <translation>Fuente musical: Bravura (SIL OFL). Fuente de texto: Arimo (SIL OFL).</translation>
     </message>
     <message>
-        <source>Notation</source>
-        <translation>Notación</translation>
-    </message>
-    <message>
-        <source>Tablature</source>
-        <translation>Tablatura</translation>
-    </message>
-    <message>
-        <source>Both</source>
-        <translation>Ambas</translation>
-    </message>
-    <message>
         <source>Theme</source>
         <translation>Tema</translation>
     </message>
@@ -2235,6 +2223,18 @@
     <message>
         <source>&amp;View</source>
         <translation>&amp;Ver</translation>
+    </message>
+    <message>
+        <source>Every Track as Notation</source>
+        <translation>Todas las pistas en notación</translation>
+    </message>
+    <message>
+        <source>Every Track as Tablature</source>
+        <translation>Todas las pistas en tablatura</translation>
+    </message>
+    <message>
+        <source>Every Track as Notation and Tablature</source>
+        <translation>Todas las pistas en notación y tablatura</translation>
     </message>
     <message>
         <source>Page in light themes</source>

@@ -23,6 +23,7 @@
 #include "common.hpp"
 #include <CLI/CLI.hpp>
 
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <cmath>
@@ -56,6 +57,8 @@ struct RenderOptions {
     std::size_t first = 0;
     std::size_t count = notation::kAllMeasures;
     std::string view = "standard";
+    // TRACK=VIEW: a track of `tracks` shown another way than `view` (ADR-0418).
+    std::vector<std::string> trackViews;
     std::string layout = "line";
     // The song's layout settings unless given (ADR-0153).
     std::optional<std::string> paper;
@@ -559,6 +562,9 @@ selectStaves(const core::Song& song, const RenderOptions& options) {
     const bool standard = options.view != "tab";
     const bool tablature = options.view != "standard";
     std::vector<notation::StaffSelection> selection;
+    if (options.tracks.empty() && !options.trackViews.empty()) {
+        return std::unexpected(std::string("--track-view needs --tracks"));
+    }
     if (options.tracks.empty()) {
         if (options.track >= song.trackCount()) {
             return std::unexpected(
@@ -605,10 +611,32 @@ selectStaves(const core::Song& song, const RenderOptions& options) {
         }
         tracks.push_back(index);
     }
-    const notation::TrackView view = !tablature  ? notation::TrackView::Standard
-                                     : !standard ? notation::TrackView::Tablature
-                                                 : notation::TrackView::Both;
-    return notation::selectTracks(song, tracks, view);
+    const auto viewNamed = [](std::string_view name) {
+        return name == "standard" ? notation::TrackView::Standard
+               : name == "tab"    ? notation::TrackView::Tablature
+                                  : notation::TrackView::Both;
+    };
+    std::vector<notation::TrackView> views(tracks.size(), viewNamed(options.view));
+    for (const std::string& text : options.trackViews) {
+        const std::size_t equals = text.find('=');
+        const std::string_view name = equals == std::string::npos
+                                          ? std::string_view{}
+                                          : std::string_view(text).substr(equals + 1);
+        std::size_t index = 0;
+        const auto [end, error] = std::from_chars(text.data(), text.data() + equals, index);
+        if (equals == std::string::npos || error != std::errc{} || end != text.data() + equals ||
+            (name != "standard" && name != "tab" && name != "both")) {
+            return std::unexpected(std::format(
+                "--track-view: not TRACK=VIEW with a view of standard, tab or both: {}", text));
+        }
+        const auto at = std::ranges::find(tracks, index);
+        if (at == tracks.end()) {
+            return std::unexpected(
+                std::format("--track-view: track {} is not one of --tracks", index));
+        }
+        views[static_cast<std::size_t>(at - tracks.begin())] = viewNamed(name);
+    }
+    return notation::selectTracks(song, tracks, views);
 }
 
 // The song's layout settings, with what the options give instead (ADR-0153).
@@ -914,6 +942,11 @@ void addRenderCommands(CLI::App& app, Context& context) {
                      "standard, tab (tablature of a fretted staff) or both, notation above tab")
         ->check(CLI::IsMember({"standard", "tab", "both"}))
         ->capture_default_str();
+    render
+        ->add_option("--track-view", options->trackViews,
+                     "TRACK=VIEW: a track of --tracks shown as standard, tab or both instead of "
+                     "--view, as each track of the app shows its own way (repeatable)")
+        ->delimiter(',');
     render
         ->add_option("--layout", options->layout,
                      "line (one line, natural spacing), page (systems on pages), scroll (systems "

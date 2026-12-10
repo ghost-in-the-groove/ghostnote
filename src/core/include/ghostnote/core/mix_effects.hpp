@@ -176,6 +176,33 @@ struct EnumNames<CompressorCharacter> {
 };
 static_assert(namesEnd(CompressorCharacter::Opto));
 
+/// A colour from the saturation's core that another effect may give its sound
+/// (ADR-0412): none, or one of the saturation's styles.
+enum class EffectColour : std::uint8_t {
+    None, ///< the sound as the effect makes it
+    Tube, ///< soft and biased: the second harmonic first
+    Tape, ///< soft, the highs emphasised, a high loss and a head bump
+    Warm, ///< soft, the lows driven most
+    Clip, ///< hard and symmetric: odd harmonics
+};
+template <>
+struct EnumNames<EffectColour> {
+    static constexpr auto kNames =
+        std::to_array<std::string_view>({"none", "tube", "tape", "warm", "clip"});
+};
+static_assert(namesEnd(EffectColour::Clip));
+
+/// Where a compressor's colour bends the sound (ADR-0412).
+enum class ColourPlace : std::uint8_t {
+    After,  ///< what comes out, its mix and makeup included
+    Before, ///< what goes in, so that the detector hears it coloured
+};
+template <>
+struct EnumNames<ColourPlace> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"after", "before"});
+};
+static_assert(namesEnd(ColourPlace::Before));
+
 /// The compressor's parameters, by their place in its list (ADR-0343).
 struct CompressorParameter {
     static constexpr std::size_t kThreshold = 0;    ///< dB, -60 to 0
@@ -194,6 +221,15 @@ struct CompressorParameter {
     static constexpr std::size_t kHold = 13;        ///< ms, 0 to 500, before it releases
     static constexpr std::size_t kLookahead = 14;   ///< ms, 0 to 10; as much latency
     static constexpr std::size_t kOversample = 15;  ///< at twice the rate; adds latency
+    // ADR-0412: a colour from the saturation's core and the side chain heard.
+    static constexpr std::size_t kColour = 16;          ///< an EffectColour; none by default
+    static constexpr std::size_t kColourDrive = 17;     ///< dB, 0 to 24, at a threshold of -18
+    static constexpr std::size_t kColourPlace = 18;     ///< a ColourPlace
+    static constexpr std::size_t kColourLink = 19;      ///< %, the threshold's moves in the drive
+    static constexpr std::size_t kListen = 20; ///< what the detector hears, heard
+    /// The threshold at which the colour's drive is the drive set; each dB
+    /// above it adds the link's share of a dB of drive, each below takes it off.
+    static constexpr double kColourThreshold = -18.0;
 };
 
 /// How a saturation bends the sound (ADR-0344).

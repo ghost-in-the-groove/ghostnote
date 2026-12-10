@@ -1,6 +1,7 @@
 # End-to-end cases of ghostnote-cli: the compressor (ADR-0343): its parameters
 # listed, a ratio of infinity and a character set by name, each edit one undo
-# step, the native format keeping them, and render-audio hearing it.
+# step, the native format keeping them, and render-audio hearing it; its
+# colour from the saturation's core and its side chain heard (ADR-0412).
 # One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
 
 [[case]]
@@ -50,7 +51,7 @@ stdout = ['^track 0 [^\n]*\n  0 compressor threshold -40 dB, ratio inf, attack 0
 name = 'compressor_of_a_song_json'
 run = '--json effects {out}/cli-compressor-more.ghost'
 json_has = [
-  '{"kind":"compressor","bypassed":false,"values":{"threshold":-40,"ratio":"inf","attack":0,"release":150,"knee":0,"range":60,"mix":100,"makeup":12,"auto-makeup":0,"link":100,"sidechain-hp":0,"auto-release":0,"character":"punch","hold":0,"lookahead":3,"oversample":1}}',
+  '{"kind":"compressor","bypassed":false,"values":{"threshold":-40,"ratio":"inf","attack":0,"release":150,"knee":0,"range":60,"mix":100,"makeup":12,"auto-makeup":0,"link":100,"sidechain-hp":0,"auto-release":0,"character":"punch","hold":0,"lookahead":3,"oversample":1,"colour":"none","colour-drive":6,"colour-place":"after","colour-link":100,"listen":0}}',
 ]
 
 # Made up by 12 dB after it, the limited note comes out at about 0.04.
@@ -111,3 +112,72 @@ name = 'compressor_change_ratio_gradual'
 run = 'edit --in {out}/cli-compressor.ghost "effect-change 0 0 ratio 0 8 gradual"'
 exit = 1
 stderr = "compressor's ratio changes at once, not gradually"
+
+# ADR-0412: a colour from the saturation's core, its drive linked to the
+# threshold, before or after, and the side chain heard on demand.
+[[case]]
+name = 'compressor_colour_kinds'
+run = 'effects'
+stdout = '\n  oversample   on or off, off\n  colour       none, tube, tape, warm, clip; none\n  colour-drive 0 to 24 dB, 6\n  colour-place after, before; after\n  colour-link  0 to 100 %, 100\n  listen       on or off, off\n'
+
+[[case]]
+name = 'compressor_colour_kinds_json'
+run = '--json effects'
+json_has = [
+  '{"name":"colour","unit":"choice","min":0,"max":4,"default":"none","choices":["none","tube","tape","warm","clip"]}',
+  '{"name":"colour-place","unit":"choice","min":0,"max":1,"default":"after","choices":["after","before"]}',
+  '{"name":"listen","unit":"switch","min":0,"max":1,"default":0}',
+]
+
+# Taking nothing off (a ratio of 1), a hard clip driven 24 dB, its level
+# matched, before the compression: each edit one undo step.
+[[case]]
+name = 'compressor_colour_edit'
+run = '--json edit --out {out}/cli-compressor-colour.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 compressor" "effect-set 0 0 ratio 1" "effect-set 0 0 colour clip" "effect-set 0 0 colour-drive 24" "effect-set 0 0 colour-place before" "effect-set 0 0 colour-link 0"'
+json_has = '{"undo":{"count":6,"next":"Change effect"}}'
+makes = 'cli-compressor-colour.ghost'
+
+[[case]]
+name = 'compressor_colour_of_a_song'
+run = 'effects {out}/cli-compressor-colour.ghost'
+stdout = '^track 0 [^\n]*\n  0 compressor ratio 1, colour clip, colour-drive 24 dB, colour-place before, colour-link 0 %\n'
+
+# Clipped, the note's peak of 0.2 comes out lower than it went in, its RMS
+# kept near.
+[[case]]
+name = 'compressor_colour_render'
+run = '--json render-audio {out}/cli-compressor-colour.ghost --tail 0 --no-master'
+stdout = '"peak":0\.1[0-9]*,'
+
+[[case]]
+name = 'compressor_colour_bad_choice'
+run = 'edit --in {out}/cli-compressor-colour.ghost "effect-set 0 0 colour fuzz"'
+exit = 2
+stderr = ['effect-set: not a colour: fuzz', 'valid: none, tube, tape, warm, clip']
+
+# Listening through a side-chain high-pass at 1 kHz: the note's lows are not
+# heard, and nothing is taken off.
+[[case]]
+name = 'compressor_listen_edit'
+run = '--json edit --out {out}/cli-compressor-listen.ghost --in {out}/cli-compressor.ghost "effect-set 0 0 listen on" "effect-set 0 0 sidechain-hp 1000"'
+json_has = '{"undo":{"count":2,"next":"Change effect"}}'
+makes = 'cli-compressor-listen.ghost'
+
+[[case]]
+name = 'compressor_listen_render'
+run = '--json render-audio {out}/cli-compressor-listen.ghost --tail 0 --no-master'
+stdout = '"peak":0\.0[0-9]*,'
+
+# During the song the colour turns on at once and its link glides; the side
+# chain is heard at once, never gradually.
+[[case]]
+name = 'compressor_colour_changes'
+run = '--json edit --in {out}/cli-compressor.ghost --out {out}/cli-compressor-colour-changes.ghost "effect-change 0 0 colour 0 tape" "effect-change 0 0 colour-link 0 40 gradual" "effect-change 0 0 listen 0 on at 1/2"'
+json_has = '{"undo":{"count":3,"next":"Change effect changes"}}'
+makes = 'cli-compressor-colour-changes.ghost'
+
+[[case]]
+name = 'compressor_listen_gradual'
+run = 'edit --in {out}/cli-compressor.ghost "effect-change 0 0 listen 0 on gradual"'
+exit = 1
+stderr = "compressor's listen changes at once, not gradually"

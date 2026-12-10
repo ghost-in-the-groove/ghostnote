@@ -1477,15 +1477,15 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [ ] The input, output and gain reduction scrolling under the controls; the
         transfer curve with the live level on it; one scale for both and the
         meters
-  - [ ] A release that follows the music; a side-chain high-pass, heard on
-        demand; stereo link (all but the side chain heard on demand: ADR-0343)
+  - [x] A release that follows the music; a side-chain high-pass, heard on
+        demand; stereo link (ADR-0343; heard on demand: ADR-0412)
   - [x] Three or four characters of Ghostnote's own (clean, glue, punch, opto),
         each changing the curve it draws, none sounding like another (ADR-0343)
   - [x] Hold, a short lookahead and 2x oversampling, off until asked, their
         latency reported (ADR-0343)
-  - [ ] A character from the saturation's core, before or after the
+  - [x] A character from the saturation's core, before or after the
         compression, its drive linked in reverse to the threshold so that one
-        move trades compression for saturation
+        move trades compression for saturation (ADR-0412)
 - [ ] The saturation, on one core shared with the compressor's and the EQ's
       characters, the drive and the amp
   - [x] The core: an emphasis filter before the shaper and its inverse after,

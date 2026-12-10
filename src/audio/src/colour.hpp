@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// A colour from the saturation's core inside another effect (ADR-0412): the
+// core in one of the saturation's styles, off until asked, crossing between
+// the core and the frames as they came when it turns on or off.
+#pragma once
+
+#include <ghostnote/core/mix_effects.hpp>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <span>
+
+namespace ghostnote::audio::detail {
+
+class SaturationCore;
+
+/// The saturation's core (ADR-0344) as a character of another effect, at 2x
+/// in playback and export alike. Made on the control thread; everything else
+/// runs on the audio thread and never allocates, locks or throws. Its tail
+/// and latency follow the values it was given, never its state, so that a
+/// render sounds as playback does (ADR-0342).
+class Colour {
+public:
+    /// Frames over which it crosses between the core and the frames as they
+    /// came: the core is a few frames late.
+    static constexpr std::size_t kFade = 64;
+
+    /// At `sampleRate`. Not real-time safe.
+    explicit Colour(double sampleRate);
+    ~Colour();
+    Colour(const Colour&) = delete;
+    Colour& operator=(const Colour&) = delete;
+    Colour(Colour&&) = delete;
+    Colour& operator=(Colour&&) = delete;
+
+    /// Audio thread, where its effect takes its values: bends the sound in
+    /// `colour` (none: not at all) driven by `driveDb`, its level matched
+    /// (ADR-0344); the drive glides over kGlideFrames frames, at once with
+    /// `snap`. Turning on or off crosses over kFade frames from the next
+    /// process().
+    void set(core::EffectColour colour, double driveDb, bool snap) noexcept;
+
+    /// Whether process() may change the frames: on at this set() or the one
+    /// before (a crossing out lasts until the next), or crossing.
+    [[nodiscard]] bool sounds() const noexcept {
+        return active_ || fade_ > 0 || direct_ != wantDirect_;
+    }
+
+    /// The frames it may still sound for once its input is silent, as its
+    /// values stand.
+    [[nodiscard]] std::int64_t tailFrames() const noexcept { return tail_; }
+
+    /// The frames by which it delays the sound while on: the core's latency
+    /// to the nearest frame.
+    [[nodiscard]] std::int64_t latencyFrames() const noexcept { return latency_; }
+
+    /// Audio thread: runs `left` and `right` (empty for mono) in place.
+    void process(std::span<float> left, std::span<float> right) noexcept;
+
+    /// Audio thread: forgets the sound before, and stands where it is to be.
+    void reset() noexcept;
+
+private:
+    std::unique_ptr<SaturationCore> core_;
+    bool wantDirect_ = true; // off, as last set
+    bool direct_ = true;     // the frames left as they came
+    bool active_ = false;    // on at the last set() or the one before
+    std::size_t fade_ = 0;   // frames of a crossing still to come
+    std::int64_t tail_ = 0;
+    std::int64_t latency_ = 0;
+    std::array<float, kFade> dryLeft_{};
+    std::array<float, kFade> dryRight_{};
+};
+
+} // namespace ghostnote::audio::detail

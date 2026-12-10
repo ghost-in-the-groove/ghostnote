@@ -381,7 +381,7 @@ TEST_CASE("mix effects: the compressor's parameters, a ratio up to infinity and 
           "[core][effects][compressor]") {
     using CompP = ghostnote::core::CompressorParameter;
     const auto parameters = effectParameters(EffectKind::Compressor);
-    REQUIRE(parameters.size() == 16);
+    REQUIRE(parameters.size() == 21);
     CHECK(ghostnote::core::nameOf(EffectKind::Compressor) == "compressor");
     CHECK(parameters[CompP::kThreshold].name == "threshold");
     CHECK(parameters[CompP::kThreshold].initial == -18.0);
@@ -391,6 +391,16 @@ TEST_CASE("mix effects: the compressor's parameters, a ratio up to infinity and 
     CHECK(parameters[CompP::kCharacter].choices[3] == "opto");
     CHECK(parameterIndex(EffectKind::Compressor, "sidechain-hp") == CompP::kSidechainHp);
     CHECK(parameterIndex(EffectKind::Compressor, "oversample") == CompP::kOversample);
+    // ADR-0412: a colour and the side chain heard, added at the end.
+    CHECK(parameterIndex(EffectKind::Compressor, "colour") == CompP::kColour);
+    CHECK(parameters[CompP::kColour].choices.size() == 5);
+    CHECK(parameters[CompP::kColour].choices[4] == "clip");
+    CHECK(parameters[CompP::kColourDrive].initial == 6.0);
+    CHECK(parameters[CompP::kColourPlace].choices[1] == "before");
+    CHECK(parameters[CompP::kColourLink].glides());
+    CHECK_FALSE(parameters[CompP::kListen].glides());
+    CHECK(parameterIndex(EffectKind::Compressor, "listen") == CompP::kListen);
+    CHECK(parameters.size() == CompP::kListen + 1);
     CHECK(ghostnote::core::repeatedParameters(EffectKind::Compressor).count == 0);
 
     // A ratio of infinity is a limiter's, allowed; nothing beyond a number.
@@ -419,6 +429,13 @@ TEST_CASE("mix effects: the compressor's parameters, a ratio up to infinity and 
     CHECK(changesSound(lifted));
     lifted.values[CompP::kMix] = 0.0;
     CHECK_FALSE(changesSound(lifted));
+    // A colour or the side chain heard changes it whatever the mix.
+    Effect coloured = with(CompP::kMix, 0.0);
+    coloured.values[CompP::kColour] = 2.0;
+    CHECK(changesSound(coloured));
+    Effect listening = with(CompP::kMix, 0.0);
+    listening.values[CompP::kListen] = 1.0;
+    CHECK(changesSound(listening));
 }
 
 TEST_CASE("mix effects: a compressor's edits are one undo step each",

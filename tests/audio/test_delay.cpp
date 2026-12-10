@@ -930,13 +930,13 @@ TEST_CASE("Delay: ducked, its echoes are lowered while the input plays, then com
     CHECK(after < 1.0 + 1e-9);
 }
 
-TEST_CASE("Delay: ducked, it sleeps on the same frame as without", "[audio][effects][delay][duck]") {
+TEST_CASE("Delay: ducked, it sleeps on the same frame as without",
+          "[audio][effects][delay][duck]") {
     const auto sleeps = [](double duck) {
-        EffectChain chain(std::vector{delay({{P::kTime, 30.0},
-                                             {P::kFeedback, 70.0},
-                                             {P::kDuck, duck},
-                                             {P::kRelease, 2000.0}})},
-                          kRate);
+        EffectChain chain(
+            std::vector{delay(
+                {{P::kTime, 30.0}, {P::kFeedback, 70.0}, {P::kDuck, duck}, {P::kRelease, 2000.0}})},
+            kRate);
         Frames out = silence(static_cast<std::size_t>(3.0 * kRate));
         for (std::size_t i = 0; i < 4800; ++i) {
             out.left[i] = 0.5f;

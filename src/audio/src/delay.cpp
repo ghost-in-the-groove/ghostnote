@@ -299,7 +299,8 @@ protected:
         if (!ducked) {
             level_ = 0.0f; // its follower starts afresh
         }
-        duckFall_ = static_cast<float>(1.0 - std::exp(-1.0 / (values[DelP::kRelease] / 1000.0 * rate_)));
+        duckFall_ =
+            static_cast<float>(1.0 - std::exp(-1.0 / (values[DelP::kRelease] / 1000.0 * rate_)));
         timeMs_ = values[DelP::kTime];
         syncWholes_ = syncWholes(values[DelP::kTimeNote]);
         retime(snap);
@@ -602,9 +603,8 @@ private:
                 // rises, those in the loop left as they are.
                 float heard = 1.0f;
                 if (ducked) {
-                    const float in =
-                        stereo ? std::max(std::abs(dryLeft), std::abs(right[done + i]))
-                               : std::abs(dryLeft);
+                    const float in = stereo ? std::max(std::abs(dryLeft), std::abs(right[done + i]))
+                                            : std::abs(dryLeft);
                     level = flush(level + ((in > level ? rise : fall) * (in - level)));
                     heard = 1.0f - (duck.next() * level / (level + kDuckHalf));
                 }
@@ -715,10 +715,10 @@ private:
     double slideSpeed_ = 0.0; // frames a frame
     double slideTurn_ = 1.0;  // the most the speed changes in a frame
     // Ducking (ADR-0412, section 8).
-    Glide duck_{};           // the share of the echoes it takes away at most
-    float level_ = 0.0f;     // the input's level followed
-    float duckRise_ = 1.0f;  // its follower's step towards a louder input
-    float duckFall_ = 1.0f;  // and towards a quieter one
+    Glide duck_{};          // the share of the echoes it takes away at most
+    float level_ = 0.0f;    // the input's level followed
+    float duckRise_ = 1.0f; // its follower's step towards a louder input
+    float duckFall_ = 1.0f; // and towards a quieter one
 };
 
 } // namespace

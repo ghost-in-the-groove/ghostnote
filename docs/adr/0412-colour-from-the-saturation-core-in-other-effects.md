@@ -100,6 +100,23 @@ show what it would do. A colour before it is heard, as the detector hears
 it; a colour after it is not. It is a switch, at once, during the song as by
 hand.
 
+### 4. What goes past the master follows its latency on the grid
+
+The metronome's clicks, and any sound the master must not colour, go past
+its chain delayed by the chain's latency (ADR-0348). That latency was read
+once a block, after the chain ran: a latency that changes during the song
+(a colour turned on, a lookahead moved, a compressor's mix gliding to 0)
+then moved the clicks on the first frame of the next block, which is not
+the same frame in playback and in a render. The colour made that happen
+for the first time in a test, so this pull request mends it:
+
+- the master's chain notes, for each piece it runs (pieces end on the grid
+  of its changes, ADR-0342), its latency once its effects have taken their
+  values there (`EffectChain::followLatency()`, `latencySteps()`), into
+  room made with it for 256 changes a block;
+- the clicks are delayed by the latency where each frame's piece took its
+  values, so they move on the same frame in playback and the render.
+
 ## Consequences
 
 - The compressor's items under the roadmap are done but for its interface:

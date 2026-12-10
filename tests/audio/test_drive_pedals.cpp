@@ -66,7 +66,8 @@ double rms(const Effect& effect, std::size_t bin, double amplitude) {
     run(effect, frames);
     double sum = 0.0;
     for (std::size_t i = kN; i < frames.size(); ++i) {
-        sum += static_cast<double>(frames[i]) * frames[i];
+        const auto sample = static_cast<double>(frames[i]);
+        sum += sample * sample;
     }
     return std::sqrt(sum / static_cast<double>(kN));
 }

@@ -309,6 +309,16 @@ writes songs.
   step. The window remembers from one run to the next which view was open.
   `ghostnote-cli edit` takes the same written values in `effect-set`, and
   `effect-reset` puts an effect's values back to their defaults.
+- Each effect's card in the Effects tab shows its macros while the strip has
+  room: up to four knobs (an equaliser's low, middle, high and air; a
+  compressor's amount, speed, output and mix; and so on for every effect and
+  the drive pedals), each moving several of its values together. Dragging one
+  is heard as it turns, and letting it go is one undo step that a single undo
+  takes back. A macro keeps no value of its own: it stands where the values
+  it moves say, so the card follows the full view, the command line and undo.
+  The full view shows the same macros first, and pointing at one lights the
+  knobs it moves. `ghostnote-cli edit` has `effect-macro`, and `effects`
+  lists the macros of each kind and where each stands in a song.
 - `ghostnote-cli` does from a terminal what the app does, with JSON output.
   `ghostnote-cli sequence --notes` lists the notes as played with where each is
   written: its measure, beat, note and string.

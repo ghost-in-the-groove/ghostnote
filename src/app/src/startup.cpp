@@ -2616,6 +2616,26 @@ void Startup::queueLowerPanel() {
               "its Effects tab has no card to add an effect");
         check(findItem(window_->contentItem(), QStringLiteral("effectOpen")) != nullptr,
               "its effect's card has no door to its full view");
+        // Its macros, while the strip has room for them (ADR-0417): one
+        // turned from the keyboard is one "Change effect", and undone.
+        const auto* stripRoot = findItem(window_->contentItem(), QStringLiteral("effectStrip"));
+        auto* macro = findItem(window_->contentItem(), QStringLiteral("effectMacro"));
+        const bool faces = stripRoot != nullptr && stripRoot->property("faces").toBool();
+        if (faces && (macro == nullptr || !macro->isVisible())) {
+            again_ = true;
+            return false;
+        }
+        if (faces) {
+            const QString lastMacro = score_->undoName();
+            macro->forceActiveFocus(Qt::TabFocusReason);
+            QKeyEvent end(QEvent::KeyPress, Qt::Key_End, Qt::NoModifier);
+            QCoreApplication::sendEvent(macro, &end);
+            check(score_->undoName() == ScoreDocument::tr("Change effect") &&
+                      score_->undoName() != lastMacro,
+                  "a macro of its card turned changes nothing");
+            score_->undo();
+            check(score_->undoName() == lastMacro, "a macro turned was not one undo step");
+        }
         // Its full view opened, as "Open" on the card does (ADR-0413).
         if (auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"))) {
             chain->setOpenId(chain->currentId());
@@ -2632,6 +2652,17 @@ void Startup::queueLowerPanel() {
         auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
         check(findItem(window_->contentItem(), QStringLiteral("effectViewHeader")) != nullptr,
               "its full view has no header");
+        // Its macros are the view's first section; pointing at one lights
+        // what it moves (ADR-0417).
+        check(findItem(window_->contentItem(), QStringLiteral("effectViewMacros")) != nullptr &&
+                  findItem(window_->contentItem(), QStringLiteral("effectMacro")) != nullptr,
+              "its full view shows no macros");
+        if (chain != nullptr) {
+            chain->lightMacro(chain->openId(), 0);
+            check(!chain->lit().isEmpty(), "a macro pointed at lit nothing in its full view");
+            chain->lightMacro(chain->openId(), -1);
+            check(chain->lit().isEmpty(), "a macro left did not put its lights out");
+        }
         // A knob turned to its end from the keyboard: one "Change effect".
         const QString lastStep = score_->undoName();
         knob->forceActiveFocus(Qt::TabFocusReason);

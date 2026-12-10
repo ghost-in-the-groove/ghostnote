@@ -2035,6 +2035,44 @@ figures are the `release` preset's `"mixing effects benchmarks"` rows in
 - **A view open while hidden costs nothing**: the strip's `Loader` holds it,
   and the tab's `Loader` holds the strip.
 
+**2026-12-10, the faces: macros on the cards (ADR-0413, ADR-0417, PR 3).**
+The `dev` preset (Debug), offscreen, the strip made in a window of 1280 pixels
+wide as above and 260 high (a card has its face from a strip 150 high, so 260
+and the panel's 300 alike) or 140 high (no faces); the median of 15 runs after
+three to warm up, the memory the private bytes ten strips kept add, divided by
+ten. The machine was shared with other builds: the figures compare the same
+run, one after the other (three runs, the middle one shown; the times moved
+under 3 % between them, the memory under 10 %). "Without macros" is the same
+code with the editor handing every card an empty list.
+
+| Measured | Time | Memory |
+|---|---|---|
+| the strip made, an empty chain | 9.6 ms (9.1 before, the strip of PR 1) | 0.9 to 1.3 MiB |
+| 4 effects, cards without faces (140 high) | 54 ms | 1.9 MiB |
+| 4 effects, faces without macros | 53 ms | 2.3 MiB |
+| 4 effects, faces with their 16 macro knobs | 125 ms | 4.0 MiB |
+| 16 effects (cards too many for faces), with or without macros | 108 to 109 ms | 2.7 to 3.5 MiB |
+
+- **The empty strip costs what it did**: the macros are made only for a card
+  with a face, and the faces of an empty chain are none.
+- **A face costs about 18 ms and 430 KiB a card** here, four compact knobs
+  each (4.5 ms a knob in Debug, each a dial, a label and three handlers). It
+  is paid once, when the tab shows the strip or the chain changes length; a
+  knob turned costs a frame as in the full view.
+- **A long chain pays nothing for them**: past the cards the strip's width
+  holds with faces (four effects at 1280 pixels), or with the strip shorter than 150
+  pixels, the cards fall back to their small size and make no macro knob; the
+  editor still builds the up to four small maps of each row (a name, a place
+  and a position), and 16 effects measure the same with and without them.
+- **A macro dragged allocates nothing**: its values are a fixed array of eight
+  that goes through `Player::previewEffect()` as a knob's does. The position
+  of a macro is read from the one parameter that leads it, so the rows hold
+  four floats and a face follows an edit in the full view in the same frame.
+- **Not measured**: the full view now opens with its macros as a first
+  section (four more knobs; the 600 to 1260 KiB and 45 to 77 ms of the rows
+  above grow by about a face's share); a screen of a real density and a
+  release build.
+
 ### Recording time-stretching
 
 **2026-12-09, recording time-stretching (ADR-0382).** Reference machine

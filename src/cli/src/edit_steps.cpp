@@ -9,6 +9,7 @@
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/edit_session.hpp>
 #include <ghostnote/core/effect_defaults.hpp>
+#include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/fretting.hpp>
 #include <ghostnote/core/instrument.hpp>
@@ -693,6 +694,46 @@ std::unique_ptr<Command> effectResetStep(const Song& song, const Step& step) {
     // At its defaults already, nothing changes and no undo step is added, as
     // a value set to the one there.
     return resetEffect(song, place, index, parameters);
+}
+
+// effect-macro <chain> <n> <macro> <position>: a macro of the effect's card
+// moved to a position from 0 to 1, or written as a percent, every parameter
+// it moves set at once, one step (ADR-0417).
+std::unique_ptr<Command> effectMacroStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const std::size_t index = step.index(2);
+    const Effect& effect = effectAt(song, place, index);
+    const std::string_view name = step.word(3);
+    const std::optional<std::size_t> macro = findMacro(effect, name);
+    if (!macro) {
+        std::vector<std::string> names;
+        const FaceMacros face = faceMacros(effect);
+        for (std::size_t i = 0; i < face.count; ++i) {
+            names.emplace_back(effectMacros(effect.kind)[face.places[i]].name);
+        }
+        throw StepSyntaxError(
+            std::format("{}: not a macro of this {}: {}", step.verb(), nameOf(effect.kind), name),
+            std::move(names), std::string(kEffectsListed));
+    }
+    std::string text(step.word(4));
+    const bool percent = !text.empty() && text.back() == '%';
+    if (percent) {
+        text.pop_back();
+    }
+    char* end = nullptr;
+    double position = std::strtod(text.c_str(), &end);
+    if (text.empty() || end != text.c_str() + text.size() || !std::isfinite(position)) {
+        throw StepSyntaxError(std::format("{}: not a position: {}", step.verb(), step.word(4)));
+    }
+    position = percent ? position / 100.0 : position;
+    if (position < 0.0 || position > 1.0) {
+        throw StepSyntaxError(std::format("{}: a position is from 0 to 1 (or 0% to 100%), not {}",
+                                          step.verb(), step.word(4)));
+    }
+    if (step.has(5)) {
+        throw StepSyntaxError(std::format("effect-macro: one position, not {}", step.rest(4)));
+    }
+    return setEffectMacro(song, place, index, *macro, position);
 }
 
 // effect-change <chain> <n> <parameter> <m> <value|none> [at <n/d>] [gradual]
@@ -2572,6 +2613,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Effects,
      .forms = {"effect-reset <track|reverb|delay|master> <n> [parameter...]"},
      .run = &effectResetStep},
+    {.verb = "effect-macro",
+     .section = Section::Effects,
+     .forms = {"effect-macro <track|reverb|delay|master> <n> <macro> <position 0..1|0%..100%>"},
+     .run = &effectMacroStep},
     {.verb = "effect-change",
      .section = Section::Effects,
      .forms = {"effect-change <track|reverb|delay|master> <n> <parameter> <m> <value|none> "

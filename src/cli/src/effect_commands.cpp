@@ -3,6 +3,7 @@
 // their parameters, or a song's chains and sends; ghostnote-cli rigs FILE
 // (ADR-0410): a song's rigs.
 #include <ghostnote/audio/rig.hpp>
+#include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/rig.hpp>
@@ -137,8 +138,54 @@ void writeParameter(JsonWriter& out, const EffectParameter& parameter, std::stri
     out.endObject();
 }
 
+// One value as JSON: a choice by its name, the rest as numbers.
+void writeValue(JsonWriter& out, const EffectParameter& parameter, std::string_view name,
+                double value);
+
+// A kind's macros as `effects` lists them (ADR-0417), one a line: its name
+// and each parameter it moves, from where to where.
+void printMacros(core::EffectKind kind) {
+    const std::span<const EffectParameter> parameters = core::effectParameters(kind);
+    for (const core::Macro& macro : core::effectMacros(kind)) {
+        std::string moves;
+        for (const core::MacroMove& move : macro.moves) {
+            const EffectParameter& parameter = parameters[move.parameter];
+            moves += std::format("{}{} {} to {}", moves.empty() ? "" : ", ", parameter.name,
+                                 valueText(parameter, move.from), valueText(parameter, move.to));
+        }
+        std::cout << std::format("  macro {}: {}\n", macro.name, moves);
+    }
+}
+
+// A kind's macros as JSON: each a name, what it moves (parameter, from and
+// to its values) and, when it only applies to an effect in a state, that
+// parameter and value.
+void writeMacros(JsonWriter& out, core::EffectKind kind) {
+    const std::span<const EffectParameter> parameters = core::effectParameters(kind);
+    out.key("macros").beginArray();
+    for (const core::Macro& macro : core::effectMacros(kind)) {
+        out.beginObject().field("name", macro.name).key("moves").beginArray();
+        for (const core::MacroMove& move : macro.moves) {
+            const EffectParameter& parameter = parameters[move.parameter];
+            out.beginObject().field("parameter", parameter.name);
+            writeValue(out, parameter, "from", move.from);
+            writeValue(out, parameter, "to", move.to);
+            out.endObject();
+        }
+        out.endArray();
+        if (macro.need) {
+            const EffectParameter& parameter = parameters[macro.need->parameter];
+            out.key("needs").beginObject().field("parameter", parameter.name);
+            writeValue(out, parameter, "value", macro.need->value);
+            out.field("equal", macro.need->equal).endObject();
+        }
+        out.endObject();
+    }
+    out.endArray();
+}
+
 // effects: each kind, then each of its parameters' unit, range and default;
-// those it repeats once, with how many times.
+// those it repeats once, with how many times; then its macros.
 int runKinds(bool json) {
     JsonWriter out;
     out.beginObject().key("kinds").beginArray();
@@ -169,6 +216,7 @@ int runKinds(bool json) {
                 std::cout << std::format("  {}<n>: n from 0 to {}\n", repeated.prefix,
                                          repeated.count - 1);
             }
+            printMacros(kind);
             continue;
         }
         out.beginObject().field("kind", core::nameOf(kind)).key("parameters").beginArray();
@@ -191,6 +239,7 @@ int runKinds(bool json) {
             }
             out.endArray().endObject();
         }
+        writeMacros(out, kind);
         out.endObject();
     }
     if (json) {
@@ -324,6 +373,17 @@ void writeChain(JsonWriter& out, std::span<const Effect> chain) {
     for (const Effect& effect : chain) {
         out.beginObject().field("id", effect.id);
         writeEffectFields(out, effect);
+        // Where each macro of its card stands (ADR-0417).
+        const core::FaceMacros face = core::faceMacros(effect);
+        out.key("macros").beginArray();
+        for (std::size_t m = 0; m < face.count; ++m) {
+            const core::Macro& macro = core::effectMacros(effect.kind)[face.places[m]];
+            out.beginObject()
+                .field("name", macro.name)
+                .field("position", core::macroPosition(effect, macro))
+                .endObject();
+        }
+        out.endArray();
         const std::span<const EffectParameter> parameters = core::effectParameters(effect.kind);
         if (!effect.changes.empty()) {
             out.key("changes").beginArray();

@@ -179,6 +179,8 @@ base speaks one vocabulary. American terms follow MusicXML.
 | bloque (de un rig) | block | `RigBlock` | An effect placed in a rig: a pedal, an amp, a capture, a cabinet, a split or a mix, known by an identifier that never changes; at most 24 a rig (ADR-0410) |
 | cable (de un rig) | cable | `RigBlock::from` | What carries the sound from one block's output to a later block's input; a rig in a row holds none (ADR-0410) |
 | macro | macro | `Rig::macros` | One named control on a rig's face that moves up to 8 parameters, each within a range; 8 slots a rig (ADR-0410) |
+| macro (de un efecto) | effect macro | `core::Macro` | One of up to four knobs on an effect's card that move several of its parameters together, each within a range its kind's table gives; keeps no value, its position is read from its lead parameter (ADR-0417) |
+| cara (de un efecto) | face | `EffectChain.qml` | An effect's card in the lower panel's strip, grown while the chain has room to show its macros; the full view is the other side of it (ADR-0413) |
 | instantánea (de un rig) | snapshot | `Rig::snapshots` | A named set of the values and switches that differ from the rig as it stands, switched during the song without a gap; 8 slots a rig (ADR-0410) |
 | cambio de rig | rig change | `RigChange`, `Track::rigChanges()` | A track changing to another rig, or to another snapshot of its rig, at a place in the song (ADR-0410) |
 | captura (de un amplificador) | capture | `EffectKind::Capture`, `audio::Capture` | A small neural network that copies what an amplifier or pedal at fixed settings does to a guitar's signal, read from a `.nam` file (ADR-0212, ADR-0410) |

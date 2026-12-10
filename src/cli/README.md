@@ -424,7 +424,11 @@ by its name; a value as a number or written in its unit as the app takes it:
 `-6dB`, `2k`, a frequency as a note `A4`, a time as a note value `1/8.` at the
 song's tempo, ADR-0413), `effect-reset <track|reverb|delay|master> <n> [parameter...]`
 (every value of effect `<n>` back to its default, or those of the parameters
-named, one undo step; at its defaults it changes nothing), `effect-change <track|reverb|delay|master> <n> <parameter> <m> <value|none> [at <n/d>] [gradual]`
+named, one undo step; at its defaults it changes nothing), `effect-macro <track|reverb|delay|master> <n> <macro> <position 0..1|0%..100%>`
+(a macro of effect `<n>`'s card moved to a position from 0 to 1 or `0%` to `100%`,
+every parameter it moves set at once, one undo step; `effects` lists each kind's
+macros and what they move, and `effects FILE --json` says where each stands,
+ADR-0417), `effect-change <track|reverb|delay|master> <n> <parameter> <m> <value|none> [at <n/d>] [gradual]`
 (sets or removes a change of effect `<n>`'s parameter in measure `<m>`, `at`
 whole notes into it, ADR-0342; gradual glides from the value before, which a
 switch or a choice never does), `eq-band-add <track|reverb|delay|master> <n> <shape> <frequency> [gain <dB>] [q <q>] [slope <12|24|36|48>]`

@@ -9,6 +9,7 @@
 #include <QString>
 
 #include <cstddef>
+#include <string_view>
 #include <vector>
 
 namespace ghostnote::app {
@@ -34,5 +35,9 @@ struct EffectSection {
 /// names (a parameter added to a kind later lands there). Every parameter is
 /// in exactly one section; a section without parameters is left out.
 [[nodiscard]] std::vector<EffectSection> effectSections(core::EffectKind kind);
+
+/// A macro as the window names it (core::Macro::name is the native
+/// format's), translated: "Lows in mono" for "lows-in-mono".
+[[nodiscard]] QString formatEffectMacroName(std::string_view name);
 
 } // namespace ghostnote::app

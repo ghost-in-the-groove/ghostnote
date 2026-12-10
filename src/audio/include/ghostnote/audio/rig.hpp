@@ -25,8 +25,8 @@ enum class KindWidth : std::uint8_t {
     Mono,     ///< runs in mono: two sides reaching it are summed first
 };
 
-/// The width of `kind`'s blocks: a delay and a reverb make two sides; no kind
-/// runs in mono yet (gates, drives, the amp, captures and cabinets will).
+/// The width of `kind`'s blocks: a delay and a reverb make two sides; the
+/// drives run in mono (and gates, the amp, captures and cabinets will).
 [[nodiscard]] KindWidth kindWidth(core::EffectKind kind) noexcept;
 
 /// Whether a track plays `rig`: one in a row (core::inARow()). Rigs whose

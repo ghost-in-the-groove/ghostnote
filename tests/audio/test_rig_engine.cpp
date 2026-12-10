@@ -205,6 +205,8 @@ TEST_CASE("Rig: mono until a block that makes two sides, widened half on each", 
     CHECK(ghostnote::audio::kindWidth(EffectKind::Reverb) == KindWidth::TwoSides);
     CHECK(ghostnote::audio::kindWidth(EffectKind::Delay) == KindWidth::TwoSides);
     CHECK(ghostnote::audio::kindWidth(EffectKind::Compressor) == KindWidth::Either);
+    CHECK(ghostnote::audio::kindWidth(EffectKind::Overdrive) == KindWidth::Mono);
+    CHECK(ghostnote::audio::kindWidth(EffectKind::Fuzz) == KindWidth::Mono);
     const CoreRig rig = rigOf({compressor(), reverb(), utility(-2.0)});
 
     AudioRig mono(rig, kRate, false);

@@ -939,13 +939,12 @@ void addRenderCommands(CLI::App& app, Context& context) {
     render->add_option("--count", options->count, "Number of measures (default: to the end)");
     render
         ->add_option("--view", options->view,
-                     "standard, tab (tablature of a fretted staff) or both, notation above tab")
+                     "standard, tab (fretted staves only) or both, notation above tab")
         ->check(CLI::IsMember({"standard", "tab", "both"}))
         ->capture_default_str();
     render
         ->add_option("--track-view", options->trackViews,
-                     "TRACK=VIEW: a track of --tracks shown as standard, tab or both instead of "
-                     "--view, as each track of the app shows its own way (repeatable)")
+                     "TRACK=VIEW: a track of --tracks shown another way than --view")
         ->delimiter(',');
     render
         ->add_option("--layout", options->layout,
@@ -981,7 +980,7 @@ void addRenderCommands(CLI::App& app, Context& context) {
                        "Measures in every system (default: as many as space evenly)");
     render
         ->add_option("--cursor-at", options->cursorAt,
-                     "Report where the playback cursor stands this many seconds into the song")
+                     "Report where the playback cursor stands this many seconds in")
         ->check(CLI::NonNegativeNumber);
     render
         ->add_option("--time-at", options->timeAt,
@@ -1007,8 +1006,7 @@ void addRenderCommands(CLI::App& app, Context& context) {
                      "Report where the layout is adjusted (room, spacing, breaks, measures "
                      "kept together), as an editor marks it");
     render->add_flag("--gaps", options->gaps,
-                     "Report the gaps short voices leave after their last beat, as an editor "
-                     "marks them");
+                     "Report the gaps short voices leave after their last beat");
     render->add_option("--svg", options->svg,
                        "Also write SVG; with --layout page or strips and several pages or "
                        "strips, one file each (name-1.svg, ...)");

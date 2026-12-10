@@ -168,7 +168,7 @@ ApplicationWindow {
     }
 
     /// What `loader` makes, made now if it has not been yet (START-1).
-    function made(loader: Loader) {
+    function made(loader: Loader): QtObject {
         loader.active = true;
         return loader.status === Loader.Ready ? loader.item : null;
     }

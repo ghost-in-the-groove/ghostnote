@@ -338,5 +338,6 @@ writes songs.
   commands, and which need the window. `read`, `find` and
   `edit --changes` reply in pages of 4 KB that say how much more there is
   and where it starts (`--from`); `--max-bytes` asks for up to 32 KB.
+- Dialogs keep the same 20 px margin on every side, the buttons' row included; the voice buttons keep each digit on one line with its dot under it, and the show-or-hide eyes of a track are drawn as a pair in the family's style.
 - Installers for Windows (MSI) and Linux (AppImage), a disk image for macOS,
   and portable archives, with MuseScore General and a guitar SFZ instrument.

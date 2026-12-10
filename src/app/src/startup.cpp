@@ -527,6 +527,7 @@ void Startup::queueSteps() {
         queueEffectsPalette();
         queueCommands();
         queueLayoutSettings();
+        queueDialogMargins();
         queueLayoutMenu();
         queueLayoutIssues();
         queueChosenKeys();
@@ -754,6 +755,44 @@ void Startup::queueLayoutSettings() {
         check(onPaper(210.0, 297.0), "undo did not bring A4 back");
         return false;
     });
+}
+
+// A dialog on AppDialog keeps its buttons clear of its bottom edge, as clear as
+// its sides: the lowest button's bottom is at least 16 logical pixels from the
+// dialog's edge (20 is drawn; the check leaves room for rounding).
+void Startup::queueDialogMargins() {
+    static constexpr std::array kDialogs{
+        "unsavedDialog", "aboutDialog",          "layoutSettingsDialog", "keyboardGuide",
+        "keysDialog",    "readingOptionsDialog", "pedalDialog",
+    };
+    for (const char* name : kDialogs) {
+        steps_.emplace_back([this, name] {
+            if (auto* dialog = made(QString::fromLatin1(name))) {
+                QMetaObject::invokeMethod(dialog, "open");
+            }
+            return true;
+        });
+        steps_.emplace_back([this, name] {
+            auto* dialog = window_->findChild<QObject*>(QLatin1StringView(name));
+            if (dialog == nullptr || !dialog->property("visible").toBool()) {
+                if (failure_.isEmpty()) {
+                    failure_ = QStringLiteral("dialog margins: %1 did not open")
+                                   .arg(QLatin1StringView(name));
+                }
+                return false;
+            }
+            QVariant gap;
+            QMetaObject::invokeMethod(dialog, "buttonsBottomGap", Q_RETURN_ARG(QVariant, gap));
+            if (gap.toDouble() >= 0.0 && gap.toDouble() < 16.0 && failure_.isEmpty()) {
+                failure_ = QStringLiteral("dialog margins: the buttons of %1 are %2 px from the "
+                                          "bottom edge, under 16")
+                               .arg(QLatin1StringView(name))
+                               .arg(gap.toDouble());
+            }
+            QMetaObject::invokeMethod(dialog, "close");
+            return true;
+        });
+    }
 }
 
 // Each command of the Layout menu (ADR-0152) from its item makes one edit at

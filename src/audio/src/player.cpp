@@ -599,9 +599,6 @@ void Player::setRecording(std::shared_ptr<RecordingStream> stream, RecordingSync
     slot->left.assign(maxBlockFrames_, 0.0f);
     slot->right.assign(maxBlockFrames_, 0.0f);
 
-    recVolume_.store(slot->playback->volume(), std::memory_order_relaxed);
-    recMuted_.store(slot->playback->muted(), std::memory_order_relaxed);
-    recReferenceA4Hz_.store(slot->playback->referenceA4Hz(), std::memory_order_relaxed);
     latestRecording_ = slot.get();
     hasRecording_.store(true, std::memory_order_release);
 
@@ -628,29 +625,26 @@ void Player::setRecordingSyncMap(RecordingSyncMap syncMap) {
     }
 }
 
+// The playback's setters are lock-free from any thread, and the slot attached
+// last stays alive while the control thread points at it: they are reached
+// directly, at once, whether or not the audio thread has taken the slot yet
+// (ADR-0409).
 void Player::setRecordingVolume(double volume) noexcept {
-    const double clamped = std::isfinite(volume) ? std::clamp(volume, kMinRecordingPlaybackVolume,
-                                                              kMaxRecordingPlaybackVolume)
-                                                 : 0.0;
-    recVolume_.store(clamped, std::memory_order_relaxed);
+    if (latestRecording_ != nullptr) {
+        latestRecording_->playback->setVolume(volume);
+    }
 }
 
 void Player::setRecordingMuted(bool muted) noexcept {
-    recMuted_.store(muted, std::memory_order_relaxed);
+    if (latestRecording_ != nullptr) {
+        latestRecording_->playback->setMuted(muted);
+    }
 }
 
 void Player::setRecordingReferenceA4Hz(double hz) noexcept {
-    const double clamped =
-        std::isnan(hz) ? 440.0 : std::clamp(hz, kMinReferenceA4Hz, kMaxReferenceA4Hz);
-    recReferenceA4Hz_.store(clamped, std::memory_order_relaxed);
-    recReferenceA4Gen_.fetch_add(1, std::memory_order_release);
-}
-
-bool Player::serviceRecordingSeek() noexcept {
-    if (latestRecording_ == nullptr || !latestRecording_->stream || !latestRecording_->playback) {
-        return false;
+    if (latestRecording_ != nullptr) {
+        latestRecording_->playback->setReferenceA4Hz(hz);
     }
-    return latestRecording_->playback->servicePendingSeek(*latestRecording_->stream);
 }
 
 bool Player::hasRecording() const noexcept {
@@ -727,18 +721,7 @@ void Player::render(std::span<float> left, std::span<float> right) noexcept {
             currentRecording_ = nextRec == clearRecordingSentinel() ? nullptr : nextRec;
             if (currentRecording_ != nullptr) {
                 currentRecording_->playback->reset();
-                currentRecordingA4Gen_ = recReferenceA4Gen_.load(std::memory_order_acquire);
             }
-        }
-    }
-    if (currentRecording_ != nullptr) {
-        currentRecording_->playback->setVolume(recVolume_.load(std::memory_order_relaxed));
-        currentRecording_->playback->setMuted(recMuted_.load(std::memory_order_relaxed));
-        const std::uint64_t a4Gen = recReferenceA4Gen_.load(std::memory_order_acquire);
-        if (a4Gen != currentRecordingA4Gen_) {
-            currentRecording_->playback->setReferenceA4Hz(
-                recReferenceA4Hz_.load(std::memory_order_relaxed));
-            currentRecordingA4Gen_ = a4Gen;
         }
     }
     if (const std::int64_t asked = seekTo_.load(std::memory_order_acquire); asked >= 0) {
@@ -886,6 +869,18 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
         pieces[pieceCount++] = {.at = at, .count = count, .frame = frame_, .held = held};
     };
 
+    // The recording holds still and silent while the song does not play
+    // (stopped, counting in): it starts afresh where the song starts.
+    const auto holdRecording = [&](std::size_t at, std::size_t count) {
+        if (currentRecording_ != nullptr) {
+            currentRecording_->playback->reset();
+            std::fill_n(currentRecording_->left.begin() + static_cast<std::ptrdiff_t>(at), count,
+                        0.0f);
+            std::fill_n(currentRecording_->right.begin() + static_cast<std::ptrdiff_t>(at), count,
+                        0.0f);
+        }
+    };
+
     // The block in pieces: the count-in, the song up to the end of the loop,
     // the song again from its start... A song handed over for the loop's next
     // pass ends the block where that pass starts.
@@ -896,13 +891,7 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             mark(done, rest, true);
             ring(done, rest);
             current_->countIn.render(slice(current_->countInBuffer, done, rest));
-            if (currentRecording_ != nullptr) {
-                currentRecording_->playback->reset();
-                std::fill_n(currentRecording_->left.begin() + static_cast<std::ptrdiff_t>(done),
-                            rest, 0.0f);
-                std::fill_n(currentRecording_->right.begin() + static_cast<std::ptrdiff_t>(done),
-                            rest, 0.0f);
-            }
+            holdRecording(done, rest);
             break;
         }
         if (countedIn_ < countInEnd_) {
@@ -912,13 +901,7 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             ring(done, count);
             renderClicks(current_->countIn, countedIn_, slice(current_->countInBuffer, done, count),
                          interval_, clicks_);
-            if (currentRecording_ != nullptr) {
-                currentRecording_->playback->reset();
-                std::fill_n(currentRecording_->left.begin() + static_cast<std::ptrdiff_t>(done),
-                            count, 0.0f);
-                std::fill_n(currentRecording_->right.begin() + static_cast<std::ptrdiff_t>(done),
-                            count, 0.0f);
-            }
+            holdRecording(done, count);
             countedIn_ += static_cast<std::int64_t>(count);
             done += count;
             continue;

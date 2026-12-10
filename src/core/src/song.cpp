@@ -399,6 +399,12 @@ void Song::swapEffects(ChainPlace place, std::vector<Effect>& effects) {
             }
         }
     }
+    // Each effect not numbered yet takes the next identifier (ADR-0415).
+    for (Effect& effect : effects) {
+        if (effect.id == 0) {
+            effect.id = nextEffectId(effects);
+        }
+    }
     chain.swap(effects);
 }
 

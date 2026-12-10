@@ -83,6 +83,7 @@ int EffectChainEditor::track() const noexcept {
 
 void EffectChainEditor::setCurrent(int current) {
     const int chosen = rows_.empty() ? -1 : std::clamp(current, -1, count() - 1);
+    currentId_ = chosen < 0 ? 0 : rows_[static_cast<std::size_t>(chosen)].id;
     if (current_ != chosen) {
         current_ = chosen;
         emit currentChanged();
@@ -146,7 +147,8 @@ void EffectChainEditor::sync() {
         const std::vector<core::Effect>& chain = song.effects(*place);
         rows.reserve(chain.size());
         for (const core::Effect& effect : chain) {
-            rows.push_back(Row{.kind = effect.kind,
+            rows.push_back(Row{.id = effect.id,
+                               .kind = effect.kind,
                                .bypassed = effect.bypassed,
                                .moves = !effect.changes.empty(),
                                .audible = core::changesSound(effect)});
@@ -155,6 +157,7 @@ void EffectChainEditor::sync() {
     const bool placeMoved = place != place_;
     const bool countMoved = rows.size() != rows_.size();
     const std::optional<Row> currentWas = currentRow();
+    const int currentAt = current_;
     if (placeMoved) {
         // Another chain: its cards are made afresh.
         beginResetModel();
@@ -162,6 +165,7 @@ void EffectChainEditor::sync() {
         rows_ = std::move(rows);
         endResetModel();
         current_ = -1;
+        currentId_ = 0;
         emit placeChanged();
         emit currentChanged();
     } else if (rows.size() == rows_.size() + 1 || rows.size() + 1 == rows_.size()) {
@@ -196,23 +200,76 @@ void EffectChainEditor::sync() {
         rows_ = std::move(rows);
         endResetModel();
     } else {
-        // The same number of effects: only the rows that differ change.
-        for (std::size_t r = 0; r < rows.size(); ++r) {
-            if (rows[r] != rows_[r]) {
-                rows_[r] = rows[r];
-                const QModelIndex changed = index(static_cast<int>(r));
-                emit dataChanged(changed, changed);
-            }
-        }
+        syncSameCount(std::move(rows));
     }
     if (countMoved) {
         emit countChanged();
     }
-    if (current_ >= count()) {
-        current_ = count() - 1;
-        emit currentChanged();
-    } else if (!placeMoved && currentRow() != currentWas) {
-        emit currentChanged(); // its effect turned off or on, or another took its place
+    if (placeMoved) {
+        return;
+    }
+    // The current card stays on its effect wherever it went (ADR-0415); with
+    // its effect gone, on the one that took its place, or the last.
+    const auto found = std::ranges::find(rows_, currentId_, &Row::id);
+    if (currentId_ != 0 && found != rows_.end()) {
+        current_ = static_cast<int>(found - rows_.begin());
+    } else {
+        current_ = std::min(current_, count() - 1);
+        currentId_ = current_ < 0 ? 0 : rows_[static_cast<std::size_t>(current_)].id;
+    }
+    if (current_ != currentAt || currentRow() != currentWas) {
+        emit currentChanged(); // it moved, turned off or on, or another took its place
+    }
+}
+
+void EffectChainEditor::syncSameCount(std::vector<Row> rows) {
+    // One effect moved, as a move, its undo or its redo does: the rows
+    // between its two places shift by one.
+    std::size_t first = 0;
+    while (first < rows.size() && rows[first].id == rows_[first].id) {
+        ++first;
+    }
+    if (first < rows.size()) {
+        std::size_t last = rows.size() - 1;
+        while (rows[last].id == rows_[last].id) {
+            --last;
+        }
+        const auto sameIds = [](auto a, auto b, auto end) {
+            return std::equal(a, end, b, [](const Row& x, const Row& y) { return x.id == y.id; });
+        };
+        const auto begin = rows_.begin();
+        const auto at = rows.begin();
+        const auto from = static_cast<std::ptrdiff_t>(first);
+        const auto to = static_cast<std::ptrdiff_t>(last);
+        // Moved later: the old first now last; moved earlier: the old last now first.
+        const bool later = rows[last].id == rows_[first].id &&
+                           sameIds(begin + from + 1, at + from, begin + to + 1);
+        const bool earlier =
+            rows[first].id == rows_[last].id && sameIds(begin + from, at + from + 1, begin + to);
+        if (later || earlier) {
+            const int source = static_cast<int>(later ? first : last);
+            const int destination = static_cast<int>(later ? last + 1 : first);
+            beginMoveRows({}, source, source, {}, destination);
+            if (later) {
+                std::rotate(begin + from, begin + from + 1, begin + to + 1);
+            } else {
+                std::rotate(begin + from, begin + to, begin + to + 1);
+            }
+            endMoveRows();
+        } else {
+            beginResetModel();
+            rows_ = std::move(rows);
+            endResetModel();
+            return;
+        }
+    }
+    // The rows that differ otherwise (turned off or on, a value) change alone.
+    for (std::size_t r = 0; r < rows.size(); ++r) {
+        if (rows[r] != rows_[r]) {
+            rows_[r] = rows[r];
+            const QModelIndex changed = index(static_cast<int>(r));
+            emit dataChanged(changed, changed);
+        }
     }
 }
 
@@ -259,36 +316,23 @@ void EffectChainEditor::remove(int index) {
     if (index < 0 || index >= count()) {
         return;
     }
-    const int was = current_;
-    const bool removed = edit([&](const core::Song& song, core::ChainPlace place) {
+    // The current card stays on its effect (sync()); the one taken out
+    // leaves the effect after it current, or the one before at the end.
+    edit([&](const core::Song& song, core::ChainPlace place) {
         return core::removeEffect(song, place, static_cast<std::size_t>(index));
     });
-    // The current card stays on its effect; the one taken out leaves the
-    // effect after it current, or the one before at the end.
-    if (removed && was > index) {
-        setCurrent(was - 1);
-    }
 }
 
 void EffectChainEditor::move(int from, int to) {
     if (from < 0 || from >= count() || to < 0 || to >= count() || from == to) {
         return;
     }
-    const bool moved = edit([&](const core::Song& song, core::ChainPlace place) {
+    // The current card stays on its effect, wherever the move leaves it
+    // (sync()).
+    edit([&](const core::Song& song, core::ChainPlace place) {
         return core::moveEffect(song, place, static_cast<std::size_t>(from),
                                 static_cast<std::size_t>(to));
     });
-    // The current card stays on its effect, wherever the move leaves it.
-    if (!moved || current_ < 0) {
-        return;
-    }
-    if (current_ == from) {
-        setCurrent(to);
-    } else if (from < current_ && current_ <= to) {
-        setCurrent(current_ - 1);
-    } else if (to <= current_ && current_ < from) {
-        setCurrent(current_ + 1);
-    }
 }
 
 void EffectChainEditor::setBypassed(int index, bool bypassed) {
@@ -336,6 +380,8 @@ QVariant EffectChainEditor::data(const QModelIndex& index, int role) const {
         return row.moves;
     case AudibleRole:
         return row.audible;
+    case EffectIdRole:
+        return static_cast<int>(row.id);
     default:
         return {};
     }
@@ -344,7 +390,7 @@ QVariant EffectChainEditor::data(const QModelIndex& index, int role) const {
 QHash<int, QByteArray> EffectChainEditor::roleNames() const {
     return {
         {KindRole, "kind"},   {NameRole, "name"},       {BypassedRole, "bypassed"},
-        {MovesRole, "moves"}, {AudibleRole, "audible"},
+        {MovesRole, "moves"}, {AudibleRole, "audible"}, {EffectIdRole, "effectId"},
     };
 }
 

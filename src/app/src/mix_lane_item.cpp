@@ -80,7 +80,7 @@ void MixLaneView::setDocument(ScoreDocument* document) {
             }
             syncSelectionWithSong();
             invalidateGeometry();
-            if (effectIndex_ >= 0) {
+            if (effectId_ > 0) {
                 emit parameterChanged();
             }
         });
@@ -91,7 +91,7 @@ void MixLaneView::setDocument(ScoreDocument* document) {
                 selected_.reset();
                 cancelDrag();
                 invalidateGeometry();
-                if (effectIndex_ >= 0) {
+                if (effectId_ > 0) {
                     emit parameterChanged();
                 }
             }
@@ -115,15 +115,16 @@ void MixLaneView::setParameter(const QString& parameter) {
     emit parameterChanged();
 }
 
-void MixLaneView::setEffectIndex(int effectIndex) {
-    if (effectIndex == effectIndex_) {
+void MixLaneView::setEffectId(int effectId) {
+    const int known = std::max(effectId, 0);
+    if (known == effectId_) {
         return;
     }
-    effectIndex_ = effectIndex;
+    effectId_ = known;
     selected_.reset();
     cancelDrag();
     invalidateGeometry();
-    emit effectIndexChanged();
+    emit effectIdChanged();
     emit parameterChanged();
 }
 
@@ -212,7 +213,7 @@ int MixLaneView::currentTrack() const noexcept {
 }
 
 std::optional<MixLaneView::Target> MixLaneView::resolvedTarget() const {
-    if (effectIndex_ >= 0) {
+    if (effectId_ > 0) {
         const int track = currentTrack();
         if (document_ == nullptr || !document_->song() || track < 0) {
             return std::nullopt;
@@ -223,10 +224,12 @@ std::optional<MixLaneView::Target> MixLaneView::resolvedTarget() const {
             return std::nullopt;
         }
         const std::span<const core::Effect> effects = song.track(t).effects();
-        const auto e = static_cast<std::size_t>(effectIndex_);
-        if (e >= effects.size()) {
+        const std::optional<std::size_t> place =
+            core::effectIndexOf(effects, static_cast<core::EffectId>(effectId_));
+        if (!place) {
             return std::nullopt;
         }
+        const std::size_t e = *place;
         const QByteArray utf8 = parameter_.toUtf8();
         const std::optional<std::size_t> p = core::parameterIndex(
             effects[e].kind,
@@ -234,7 +237,9 @@ std::optional<MixLaneView::Target> MixLaneView::resolvedTarget() const {
         if (!p) {
             return std::nullopt;
         }
-        return Target{.effectParam = *p, .spec = core::effectParameters(effects[e].kind)[*p]};
+        return Target{.effectParam = *p,
+                      .effectPlace = e,
+                      .spec = core::effectParameters(effects[e].kind)[*p]};
     }
     if (const std::optional<core::MixParameter> param = laneParameter(parameter_)) {
         return Target{.mix = *param};
@@ -330,9 +335,8 @@ MixLaneView::pointStateAt(const Target& target, std::size_t measure,
         }
         return std::nullopt;
     }
-    if (target.effectParam && effectIndex_ >= 0 &&
-        static_cast<std::size_t>(effectIndex_) < of.effects().size()) {
-        const core::Effect& effect = of.effects()[static_cast<std::size_t>(effectIndex_)];
+    if (target.effectParam && target.effectPlace < of.effects().size()) {
+        const core::Effect& effect = of.effects()[target.effectPlace];
         for (const core::EffectChange& change : effect.changes) {
             if (change.measure == measure && change.offset == offset &&
                 change.parameter == *target.effectParam) {
@@ -353,7 +357,7 @@ void MixLaneView::commitSetPoint(const Target& target, int track, std::size_t me
                                static_cast<int>(offset.numerator()),
                                static_cast<int>(offset.denominator()), value, gradual);
     } else {
-        document_->setEffectPoint(track, effectIndex_, parameter_, static_cast<int>(measure),
+        document_->setEffectPoint(track, effectId_, parameter_, static_cast<int>(measure),
                                   static_cast<int>(offset.numerator()),
                                   static_cast<int>(offset.denominator()), value, gradual);
     }
@@ -372,7 +376,7 @@ void MixLaneView::commitMovePoint(const Target& target, int track, const MixLane
             static_cast<int>(commit.toOffset.denominator()), commit.value, commit.gradual);
     } else {
         document_->moveEffectPoint(
-            track, effectIndex_, parameter_, static_cast<int>(commit.fromMeasure),
+            track, effectId_, parameter_, static_cast<int>(commit.fromMeasure),
             static_cast<int>(commit.fromOffset.numerator()),
             static_cast<int>(commit.fromOffset.denominator()), static_cast<int>(commit.toMeasure),
             static_cast<int>(commit.toOffset.numerator()),
@@ -390,7 +394,7 @@ void MixLaneView::commitRemovePoint(const Target& target, int track, std::size_t
                                   static_cast<int>(offset.numerator()),
                                   static_cast<int>(offset.denominator()));
     } else {
-        document_->removeEffectPoint(track, effectIndex_, parameter_, static_cast<int>(measure),
+        document_->removeEffectPoint(track, effectId_, parameter_, static_cast<int>(measure),
                                      static_cast<int>(offset.numerator()),
                                      static_cast<int>(offset.denominator()));
     }
@@ -419,10 +423,9 @@ void MixLaneView::ensureGeometry() const {
     if (target->mix) {
         geometry_ =
             mixLaneGeometry(*played(), t, *target->mix, height(), dragging_ ? &drag_ : nullptr);
-    } else if (target->effectParam && effectIndex_ >= 0) {
-        geometry_ =
-            effectLaneGeometry(*played(), t, static_cast<std::size_t>(effectIndex_),
-                               *target->effectParam, height(), dragging_ ? &drag_ : nullptr);
+    } else if (target->effectParam) {
+        geometry_ = effectLaneGeometry(*played(), t, target->effectPlace, *target->effectParam,
+                                       height(), dragging_ ? &drag_ : nullptr);
     }
 }
 

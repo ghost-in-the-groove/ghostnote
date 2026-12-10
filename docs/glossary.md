@@ -144,6 +144,7 @@ base speaks one vocabulary. American terms follow MusicXML.
 | mezcla de pista | track mix | `TrackMix` | Volume (fader position 0..1), pan (-1..1), mute, solo; `Song::audible()` (ADR-0020) |
 | cambio de mezcla (automatización) | mix change | `MixChange`, `Track::mixChanges()` | The volume or pan of a track changing at a place in the song, at once or gradually to the next change; `TrackMix` holds before the first one (ADR-0191). Also its General MIDI program, at once: a sound change (ADR-0208) |
 | efecto (de mezcla) | mixing effect | `Effect`, `EffectKind` | What changes a track's or the mix's sound after it is played: a kind, its values by parameter and a bypass flag (ADR-0340). Not a note's technique (`NoteEffects`) |
+| identificador de efecto | effect id | `EffectId`, `Effect::id` | What names an effect in its chain wherever it is moved or another is removed: unique in the chain, from 1, given by the song; lanes, cards and previews name an effect by it, not by its place (ADR-0415) |
 | rig, equipo | rig | `Rig` | A track's pedals, amp and cabinet as blocks joined by cables, played after its sound and before its chain; a track holds up to 8, the first its sound from the start (ADR-0410) |
 | bloque | block | `RigBlock` | An effect placed in a rig, named by an identifier unique in it and never used again; with no cable written it takes the block before it (ADR-0410) |
 | cable | cable | `RigCable` | What joins an output of a block (or the rig's input) to an input of a later block; several into one input are summed (ADR-0410) |

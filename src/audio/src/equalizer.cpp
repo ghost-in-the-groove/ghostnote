@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The equaliser as the audio thread runs it (ADR-0341): up to 24 bands of one
-// to four state-variable sections each, retuned without zipper noise.
+// to four state-variable sections each, retuned without zipper noise, then a
+// warmth from the saturation's core (ADR-0412).
+#include "colour.hpp"
 #include "effect_processor.hpp"
 #include "eq_design.hpp"
 
@@ -252,13 +254,14 @@ struct Glide {
     }
 };
 
-// An equaliser: each band's sections in band order, then the output gain.
+// An equaliser: each band's sections in band order, its warmth, then the
+// output gain.
 // Only the bands whose values moved are designed again, at the start of the
 // block that takes them; a band that changes nothing runs nothing.
 class Equalizer final : public EffectProcessor {
 public:
     Equalizer(const core::Effect& effect, double sampleRate)
-        : EffectProcessor(effect), rate_(sampleRate) {
+        : EffectProcessor(effect), rate_(sampleRate), warmth_(sampleRate) {
         takeFirst();
         primed_ = true;
     }
@@ -267,6 +270,11 @@ protected:
     void take(std::span<const double> values, bool snapping) noexcept override {
         const bool snap = snapping || !primed_;
         output_.retune(std::pow(10.0, values[EqP::kOutput] / 20.0), snap);
+        // The amount opens the warm sound's share and drives it alike, so
+        // that a little is gentle (ADR-0412).
+        const double warmth = values[EqP::kWarmth] / 100.0;
+        warmth_.set(warmth > 0.0 ? core::EffectColour::Warm : core::EffectColour::None,
+                    warmth * EqP::kMostWarmthDrive, snap, warmth);
         for (std::size_t b = 0; b < EqP::kBands; ++b) {
             const core::EqBand band = core::eqBand(values, b);
             if (primed_ && band == bands_[b]) {
@@ -291,7 +299,7 @@ protected:
     }
 
     [[nodiscard]] bool changes() const noexcept override {
-        if (!output_.unity()) {
+        if (!output_.unity() || warmth_.sounds()) {
             return true;
         }
         for (const std::array<Section, kMaxSections>& band : sections_) {
@@ -314,7 +322,11 @@ protected:
                 }
             }
         }
-        return static_cast<std::int64_t>(frames);
+        return static_cast<std::int64_t>(frames) + warmth_.tailFrames();
+    }
+
+    [[nodiscard]] std::int64_t latencyFrames() const noexcept override {
+        return warmth_.latencyFrames();
     }
 
     void process(std::span<float> left, std::span<float> right) noexcept override {
@@ -338,6 +350,7 @@ protected:
             }
             at += count;
         }
+        warmth_.process(left, right);
         output_.apply(left, right);
     }
 
@@ -349,6 +362,7 @@ protected:
             }
         }
         sinceFlush_ = 0;
+        warmth_.reset();
     }
 
 private:
@@ -379,6 +393,7 @@ private:
     std::size_t sinceFlush_ = 0;
     bool primed_ = false;
     Glide output_{};
+    Colour warmth_;
     std::array<core::EqBand, EqP::kBands> bands_{};
     std::array<std::array<Section, kMaxSections>, EqP::kBands> sections_{};
 };

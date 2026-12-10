@@ -103,9 +103,11 @@ names are listed elsewhere says where when it fails.
 a chain or sends, its effects numbered in the order the sound goes through
 them with the values not at their defaults, then the reverb bus's, the delay
 bus's and the master's chains. With `--json`: `{"tracks": [{"track", "name",
-"effects": [{"kind", "bypassed", "values": {name: value}}], "sends":
+"effects": [{"id", "kind", "bypassed", "values": {name: value}}], "sends":
 {"reverb", "delay"}}], "buses": {"reverb", "delay", "master"}}`, every value
-by name, a choice by its name; an eq's bands that are not at their defaults
+by name, a choice by its name, each effect's `"id"` the one it keeps in its
+chain when it moves or another is removed (ADR-0415; the steps still name an
+effect by its place); an eq's bands that are not at their defaults
 come under `"bands": [{"band", "shape", "frequency", "gain", "q", "slope",
 "bypass"}]` (in text, `band0 shape bell, frequency 300 Hz, ...`). A
 compressor's ratio of infinity, a limiter's, is `inf` in the steps, the
@@ -348,11 +350,14 @@ rigs by identifier and name (the first is its sound from the start), each
 block by identifier with its kind and the values not at their defaults, the
 cables written into it and its place on the board when it has them. With
 `--json`: `{"tracks": [{"track", "name", "rigs": [{"id", "name", "paths",
-"nextId", "blocks": [{"id", "kind", "bypassed", "values": {name: value},
+"plays", "nextId", "blocks": [{"id", "kind", "bypassed", "values": {name: value},
 "from": ["input" | block], "at": {"x", "y"}}]}]}]}`, where `from` holds the
-cables as they run, a block with none written taking the one before it.
-Rigs are not heard yet: playback and `render-audio` play a track's chain
-alone until the rig's engine comes (ADR-0410, task 2).
+cables as they run, a block with none written taking the one before it, and
+`plays` says whether the track plays the rig: its first, when its blocks run
+in a row. Playback and `render-audio` play a track's sound through that rig,
+undriven, then its chain (ADR-0410); a first rig whose paths run side by side
+is not played yet, the track playing as one without a rig, and `rigs` and
+`render-audio` warn of it on standard error.
 
 ```text
 ghostnote-cli --json edit "add-track electric-guitar" "append-measures 4" \n    "time 2 6/8" "note 0 0 6 3 4" "fill 0 0" undo redo save

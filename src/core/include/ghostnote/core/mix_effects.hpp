@@ -152,7 +152,7 @@ static_assert(namesEnd(EqSlope::FortyEight));
 
 /// The equaliser's parameters, by their place in its list: its output, then
 /// kBands bands of kPerBand parameters each, named "band<n>-<name>" with n
-/// from 0 (band0-shape, band0-frequency...).
+/// from 0 (band0-shape, band0-frequency...), then its warmth.
 struct EqParameter {
     static constexpr std::size_t kOutput = 0; ///< dB, -24 to +24
     static constexpr std::size_t kBands = 24;
@@ -170,6 +170,13 @@ struct EqParameter {
     [[nodiscard]] static constexpr std::size_t of(std::size_t band, std::size_t field) noexcept {
         return kFirstBand + (band * kPerBand) + field;
     }
+
+    /// %, 0 (off) to 100: a warm character from the saturation's core after
+    /// the bands, the amount both its share of the sound and its drive
+    /// (ADR-0412).
+    static constexpr std::size_t kWarmth = kFirstBand + (kBands * kPerBand);
+    /// The drive in dB into the warm character at a warmth of 100 %.
+    static constexpr double kMostWarmthDrive = 12.0;
 };
 
 /// How a compressor works (ADR-0343): each character its own curve and
@@ -523,15 +530,26 @@ struct EffectChange {
 /// measure, offset, then parameter.
 [[nodiscard]] bool effectChangeBefore(const EffectChange& a, const EffectChange& b) noexcept;
 
+/// An effect's identifier (ADR-0415): unique in its chain, from 1, it names
+/// the effect wherever the chain puts it. 0 for an effect no chain has
+/// numbered yet: Song::setEffects() gives it one.
+using EffectId = std::uint32_t;
+/// The highest identifier an effect may have.
+inline constexpr EffectId kMaxEffectId = 0x7fffffff;
+
 /// One effect of a chain: its kind, whether it is bypassed (heard as if it
-/// were not there), one value per parameter of its kind, in order, and how
-/// those values change during the song (ADR-0342), in order
-/// (effectChangeBefore()), at most one per place and parameter. The changes
-/// go with the effect when its chain is reordered or it is removed, and move
-/// with their measures.
+/// were not there), its identifier in its chain (ADR-0415), one value per
+/// parameter of its kind, in order, and how those values change during the
+/// song (ADR-0342), in order (effectChangeBefore()), at most one per place
+/// and parameter. The identifier and the changes go with the effect when its
+/// chain is reordered or another is removed, and the changes move with their
+/// measures.
 struct Effect {
     EffectKind kind = EffectKind::Utility;
     bool bypassed = false;
+    /// Its identifier in its chain; 0 until a song numbers it. It fills the
+    /// padding after the flag: an effect is no larger for it.
+    EffectId id = 0;
     std::vector<double> values{};
     std::vector<EffectChange> changes{};
 
@@ -571,8 +589,18 @@ void setEqBand(std::span<double> values, std::size_t band, const EqBand& value) 
 /// The most effects one chain holds.
 inline constexpr std::size_t kMaxEffects = 16;
 
+/// The identifier the next effect put into `chain` takes (ADR-0415): one
+/// above its highest, or the smallest free one when that is kMaxEffectId.
+[[nodiscard]] EffectId nextEffectId(std::span<const Effect> chain) noexcept;
+
+/// The place in `chain` of the effect whose identifier is `id`; none for 0
+/// or an identifier it does not hold.
+[[nodiscard]] std::optional<std::size_t> effectIndexOf(std::span<const Effect> chain,
+                                                       EffectId id) noexcept;
+
 /// Throws std::invalid_argument unless `chain` is one a song may hold: at most
-/// kMaxEffects effects, each of a known kind with a value for each of its
+/// kMaxEffects effects, no two with one identifier (ADR-0415), none above
+/// kMaxEffectId (0 is "not numbered yet"), each of a known kind with a value for each of its
 /// parameters, each allowed (EffectParameter::allows()), and changes of its
 /// parameters (ADR-0342) in order, at most one per place and parameter, each
 /// value allowed, a switch's or a choice's never gradual. Where the changes

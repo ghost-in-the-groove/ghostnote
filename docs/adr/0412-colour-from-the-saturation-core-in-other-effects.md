@@ -117,14 +117,34 @@ for the first time in a test, so this pull request mends it:
 - the clicks are delayed by the latency where each frame's piece took its
   values, so they move on the same frame in playback and the render.
 
+### 5. The equaliser's warmth
+
+The equaliser gets one control, `warmth`, from 0 (off, the default) to
+100 %, at the end of its list after the 24 bands. The warmth is the
+saturation's warm style (the lows driven most) after the bands and before
+the output gain, and the amount moves two things at once:
+
+- its share of the sound, the rest as it came, mixed inside the core's
+  oversampling so that the two stay in phase (`Colour::set` takes a mix);
+- its drive, up to 12 dB (`EqParameter::kMostWarmthDrive`) at 100 %.
+
+A drive alone was too coarse for an equaliser: the warm style is already
+-18 dB of distortion on a sine at -12 dBFS and 100 Hz at a quarter of a
+24 dB drive, and its level match falls 5.5 dB short at the top. Moving the
+share with it, a little is gentle: at 25 %, 50 % and 100 % that sine shows
+-33, -25 and -13 dB of distortion, its level within 0.2, 0.6 and 3 dB. It
+glides, as a lane, both share and drive on the grid. Off, the equaliser has
+no latency and runs no core; on, it is 5 frames late at 48 kHz, as the
+compressor's colour.
+
 ## Consequences
 
 - The compressor's items under the roadmap are done but for its interface:
   the side chain heard on demand and the character from the saturation's
   core.
-- The equaliser's warm character, the transient shaper's clip and the
-  delay's warm or tape repeats are to use `Colour`, each its own parameters
-  at the end of its list.
+- The equaliser's warm character is done but for its interface (section 5).
+- The transient shaper's clip and the delay's warm or tape repeats are to use
+  `Colour`, each its own parameters at the end of its list.
 - A compressor holds 5 more values (40 bytes) in the model, and its processor
   the colour's core (about 3 KiB at 48 kHz) beside its own 10 KB.
 - Measured in `tests/audio/test_compressor.cpp`: with no colour and nothing
@@ -138,5 +158,11 @@ for the first time in a test, so this pull request mends it:
   listening through a high-pass at 300 Hz takes 40 Hz down by more than 30 dB
   and leaves 3 kHz within 0.1 dB; its output is the same whatever the blocks,
   coloured before or after, listening or not.
+- Measured in `tests/audio/test_equalizer.cpp`: the warmth's distortion grows
+  with it and is larger at 100 Hz than at 2 kHz, its level kept; it reports
+  its latency and crosses in and out without a jump; its output is the same
+  whatever the blocks.
+- An equaliser holds 1 more value in the model, and its processor the
+  colour's core (about 3 KiB) beside its 24 bands.
 - Costs are in `docs/performance.md` ("The compressor's colour and its side
-  chain heard").
+  chain heard", "The equaliser's warmth").

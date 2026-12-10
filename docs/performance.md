@@ -1481,6 +1481,33 @@ means, in ms.
 - **Memory.** Five more values in the song (40 bytes); in the player, the
   colour's core made with each compressor, about 3 KiB at 48 kHz.
 
+### The equaliser's warmth
+
+**2026-12-10, the equaliser's warmth from the saturation's core (ADR-0412).**
+Reference machine, `release` preset, loaded by another session's build:
+main's build and this one's "equaliser benchmarks" in turns, three rounds of
+40 samples; the median and the lowest of the rounds' means, in ms.
+
+| Benchmark | main | this |
+|---|---|---|
+| 1 s of an eq of 24 bells over sounding stereo frames | 2.99 / 2.98 | 3.15 / 2.99 |
+| 1 s of an eq of 24 cuts of 48 dB/oct (96 sections) | 11.90 / 11.44 | 12.30 / 11.26 |
+| 1 s of an eq of 6 bands | 1.08 / 1.02 | 1.02 / 1.02 |
+| 1 s of an eq of 24 bells, every band retuned each block | 6.03 / 6.00 | 6.07 / 6.06 |
+| 1 s of the large song playing, an eq of 6 bands on each of its 20 tracks | 29.9 / 28.6 | 29.0 / 28.8 |
+| render 10 s of the large song, those eqs, on every core | 34.8 / 33.3 | 34.2 / 33.2 |
+| 1 s of an eq of 6 bands warmed at 40 % | | 2.91 / 2.91 |
+
+- **Off, it costs nothing**: every row of main is within noise (the lowest
+  rounds agree; the medians move with the other build's load). Off, the
+  warmth is one comparison a block.
+- **On, it costs about 1.9 ms per second of stereo frames** (2.91 against
+  1.02 ms for the same 6 bands), the saturation core at 2x with the warm
+  style's emphasis and its dry share mixed at the high rate: a little more
+  than the compressor's tube colour.
+- **Memory.** One more value in the song (8 bytes); in the player, the
+  colour's core made with each equaliser, about 3 KiB at 48 kHz.
+
 ### The saturation
 
 **2026-12-08, the saturation (ADR-0344).** Reference machine, `release`
@@ -1978,3 +2005,43 @@ positions across 12 measure anchors.
   frames/bucket holds `45,000` `PeakPair` buckets (`90,000 B` / `87.89 KiB` in memory) and
   writes a `90,068 B` (`87.96 KiB`) `.gnpk` sidecar file (`68 B` `GNPK0001` header plus
   payload).
+
+## The guitar rig
+
+### The engine in a row
+
+**2026-12-10, a track's rig in a row (ADR-0410, task 2).** Reference
+machine, `release` preset, under load from other work: the player and
+render benchmarks built from this change and from its base on `main`, run
+alternately in rounds of 30 samples (four rounds each), the median of the
+rounds' means; the rig benchmarks in four rounds of this change alone.
+
+| Benchmark | Before | After |
+|---|---|---|
+| 1 s of the large song playing, all 20 tracks heard | 10.70 ms | 10.87 ms |
+| 1 s of the large song playing, 19 of its 20 tracks muted | 612 us | 636 us |
+| 1 s of a paused player of the large song, nothing ringing | 45.4 us | 47.8 us |
+| 1 s of a built-in synthesizer with no voice sounding (code not changed) | 7.1 us | 8.0 us |
+| load the large song's sequence into a player, its sounds kept | 2.85 ms | 2.56 ms |
+| render 10 s of the large song on one thread | 111.9 ms | 110.6 ms |
+| render 10 s of the large song on every core | 19.5 ms | 20.3 ms |
+
+| Benchmark | Rig | Chain |
+|---|---|---|
+| 1 s of the large song, 3 effects on each of its 20 tracks (compressor, eq, utility) | 29.8 ms | 28.4 ms |
+| 1 s of those 3 effects over sounding mono frames, 512-frame blocks | 1.17 ms | 1.16 ms |
+| 1 s of a rig of the 3 and a reverb, mono widened before the reverb | 6.25 ms | |
+
+A song without rigs plays and renders as before: every row moved by no more
+than the benchmark of the synthesizer, which the change does not touch. A
+track pays one test of its rig a block, and reaches its chain through a
+pointer, the chain now shared so that a reload keeps it; loading the song
+again keeps every chain instead of making it anew, and is faster. A rig in
+a row costs what its blocks cost in a chain (its sections are chains, run in
+place in the track's frames); on the large song the rigs and the chains
+differ by less than their rounds spread (rigs 28.4 to 31.1 ms, chains 27.9
+to 44.1 ms).
+Widening a mono rig before a reverb is one pass over the block. Memory: a
+track's engine holds two shared pointers where it held a chain, its chain
+and rig one allocation each with their control block; a kept sound holds the
+same two pointers and a flag.

@@ -1721,7 +1721,7 @@ the pull requests: ADR-0410.
       trimmed to what is heard (a cabinet is mostly in its first 10-20 ms),
       convolved outside the oversampling; a few of Ghostnote's own included, one
       made for the included clean guitar; each one's author and licence shown
-  - [ ] A convolution of Ghostnote's own, compared with `juce::dsp::Convolution`
+  - [x] A convolution of Ghostnote's own, compared with `juce::dsp::Convolution`
         before it is written: the first partition direct, in SIMD, with no
         latency, the rest in FFT partitions; a fast FFT whose licence fits
         (pffft, BSD-like, in `THIRD_PARTY_NOTICES.md`), as JUCE's own FFT is

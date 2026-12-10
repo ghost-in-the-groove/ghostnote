@@ -642,10 +642,49 @@ Effect Effect::of(EffectKind kind) {
     return effect;
 }
 
+EffectId nextEffectId(std::span<const Effect> chain) noexcept {
+    EffectId highest = 0;
+    for (const Effect& effect : chain) {
+        highest = std::max(highest, effect.id);
+    }
+    if (highest < kMaxEffectId) {
+        return highest + 1;
+    }
+    // Every identifier up to the highest taken: the smallest free one, among
+    // at most kMaxEffects + 1.
+    EffectId free = 1;
+    while (std::ranges::find(chain, free, &Effect::id) != chain.end()) {
+        ++free;
+    }
+    return free;
+}
+
+std::optional<std::size_t> effectIndexOf(std::span<const Effect> chain, EffectId id) noexcept {
+    if (id == 0) {
+        return std::nullopt;
+    }
+    const auto found = std::ranges::find(chain, id, &Effect::id);
+    if (found == chain.end()) {
+        return std::nullopt;
+    }
+    return static_cast<std::size_t>(found - chain.begin());
+}
+
 void checkEffects(std::span<const Effect> chain) {
     if (chain.size() > kMaxEffects) {
         throw std::invalid_argument(
             std::format("a chain holds at most {} effects, not {}", kMaxEffects, chain.size()));
+    }
+    for (std::size_t e = 0; e < chain.size(); ++e) {
+        const EffectId id = chain[e].id;
+        if (id > kMaxEffectId) {
+            throw std::invalid_argument(
+                std::format("an effect's id must be from 1 to {}, not {}", kMaxEffectId, id));
+        }
+        const std::span<const Effect> earlier = chain.first(e);
+        if (id != 0 && std::ranges::find(earlier, id, &Effect::id) != earlier.end()) {
+            throw std::invalid_argument(std::format("two effects with id {} in one chain", id));
+        }
     }
     for (const Effect& effect : chain) {
         if (static_cast<std::size_t>(effect.kind) >= kEnumCount<EffectKind>) {
@@ -839,7 +878,9 @@ std::unique_ptr<Command> addEffect(const Song& song, ChainPlace place, EffectKin
         throw std::invalid_argument(std::format("a chain holds at most {} effects", kMaxEffects));
     }
     const auto before = static_cast<std::ptrdiff_t>(at.value_or(chain.size()));
-    chain.insert(chain.begin() + before, Effect::of(kind));
+    Effect added = Effect::of(kind);
+    added.id = nextEffectId(chain);
+    chain.insert(chain.begin() + before, std::move(added));
     return edited(place, std::move(chain), "Add effect");
 }
 

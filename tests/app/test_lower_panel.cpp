@@ -10,6 +10,7 @@
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/io/native_format.hpp>
 
+#include "effect_chain_editor.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
 #include <QCoreApplication>
@@ -670,8 +671,9 @@ TEST_CASE("Lower panel: dynamic effect lanes sync, persist, and mark folded lane
     REQUIRE(folded.size() == 2);
     CHECK(folded[0].toMap().value(QStringLiteral("lane")).toString() == QStringLiteral("volume"));
     CHECK(folded[1].toMap().value(QStringLiteral("lane")).toString() ==
-          QStringLiteral("fx:1:band0-frequency"));
+          QStringLiteral("effect:2:band0-frequency"));
     CHECK(lanes.data(lanes.index(5), LowerLanes::EffectIndexRole).toInt() == 1);
+    CHECK(lanes.data(lanes.index(5), LowerLanes::EffectIdRole).toInt() == 2);
     CHECK(lanes.data(lanes.index(5), LowerLanes::EffectParamRole).toString() ==
           QStringLiteral("band0-frequency"));
     CHECK(lanes.data(lanes.index(5), LowerLanes::RemovableRole).toBool());
@@ -680,43 +682,43 @@ TEST_CASE("Lower panel: dynamic effect lanes sync, persist, and mark folded lane
     // Opening volume clears its folded point entry; EQ band remains.
     lanes.show(QStringLiteral("volume"), true);
     CHECK(lanes.foldedLanesWithPoints().size() == 1);
-    lanes.show(QStringLiteral("fx:1:band0-frequency"), true);
+    lanes.show(QStringLiteral("effect:2:band0-frequency"), true);
     CHECK_FALSE(lanes.hasHiddenWithPoints());
 
     // Toggling and resizing a track effect lane persists through state().
-    lanes.toggleEffectLane(0, QStringLiteral("gain"));
+    lanes.toggleEffectLane(1, QStringLiteral("gain"));
     REQUIRE(lanes.rowCount() == 7);
-    CHECK(lanes.isShown(QStringLiteral("fx:0:gain")));
-    lanes.resize(QStringLiteral("fx:0:gain"), 96);
-    CHECK(lanes.height(QStringLiteral("fx:0:gain")) == 96);
-    lanes.toggleEffectLane(0, QStringLiteral("gain"));
-    CHECK_FALSE(lanes.isShown(QStringLiteral("fx:0:gain")));
+    CHECK(lanes.isShown(QStringLiteral("effect:1:gain")));
+    lanes.resize(QStringLiteral("effect:1:gain"), 96);
+    CHECK(lanes.height(QStringLiteral("effect:1:gain")) == 96);
+    lanes.toggleEffectLane(1, QStringLiteral("gain"));
+    CHECK_FALSE(lanes.isShown(QStringLiteral("effect:1:gain")));
 
     const QString saved = lanes.state();
-    CHECK(saved.contains(QStringLiteral("fx:0:gain 0 96")));
+    CHECK(saved.contains(QStringLiteral("effect:1:gain 0 96")));
 
     // Invalid tokens are still ignored when restoring.
     LowerLanes restored;
-    restored.setState(saved + QStringLiteral(",ghost 1 50,fx:-1:bad 1 64"));
+    restored.setState(saved + QStringLiteral(",ghost 1 50,effect:0:bad 1 64,fx:-1:bad 1 64"));
     restored.syncWithSong(&song, 0);
     CHECK(restored.rowCount() == 7);
-    CHECK(restored.height(QStringLiteral("fx:0:gain")) == 96);
-    CHECK_FALSE(restored.isShown(QStringLiteral("fx:0:gain")));
-    CHECK(restored.isShown(QStringLiteral("fx:1:band0-frequency")));
+    CHECK(restored.height(QStringLiteral("effect:1:gain")) == 96);
+    CHECK_FALSE(restored.isShown(QStringLiteral("effect:1:gain")));
+    CHECK(restored.isShown(QStringLiteral("effect:2:band0-frequency")));
     CHECK_FALSE(restored.state().contains(QStringLiteral("ghost")));
 
     // Switching to track 1 hides track 0's effect lanes while keeping saved state intact.
     restored.syncWithSong(&song, 1);
     CHECK(restored.rowCount() == 5);
     CHECK_FALSE(restored.hasHiddenWithPoints());
-    CHECK(restored.state().contains(QStringLiteral("fx:0:gain 0 96")));
+    CHECK(restored.state().contains(QStringLiteral("effect:1:gain 0 96")));
 
-    // Switching back to track 0 restores them; removeEffectLane clears fx:0:gain.
+    // Switching back to track 0 restores them; removeEffectLane clears effect:1:gain.
     restored.syncWithSong(&song, 0);
     CHECK(restored.rowCount() == 7);
-    restored.removeEffectLane(QStringLiteral("fx:0:gain"));
+    restored.removeEffectLane(QStringLiteral("effect:1:gain"));
     CHECK(restored.rowCount() == 6);
-    CHECK_FALSE(restored.state().contains(QStringLiteral("fx:0:gain")));
+    CHECK_FALSE(restored.state().contains(QStringLiteral("effect:1:gain")));
 
     // syncWithDocument bridges cleanly via ScoreDocument*.
     QTemporaryDir dir;
@@ -781,4 +783,97 @@ TEST_CASE("Lower panel: instrumentOptions persists through state() and ignores i
     CHECK(restored.instrumentOptions().isEmpty());
     CHECK(restoredOptSignals == 1);
     CHECK(restored.state() == defaultState);
+}
+
+TEST_CASE("Lower panel: an effect's lane follows it when moved, when one before it goes, and "
+          "on undo",
+          "[app][lower][effects]") {
+    using ghostnote::app::EffectChainEditor;
+    using ghostnote::core::ChainPlace;
+    using ghostnote::core::EffectKind;
+
+    ghostnote::app::testing::SongToEdit edited("new");
+    ghostnote::app::ScoreDocument& score = edited.score;
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    REQUIRE(chain.add(QStringLiteral("utility")));
+    REQUIRE(chain.add(QStringLiteral("compressor")));
+    REQUIRE(chain.add(QStringLiteral("eq")));
+    const int track = score.caretTrack();
+    const auto effects = [&] {
+        return score.song()->effects(ChainPlace::ofTrack(static_cast<std::size_t>(track)));
+    };
+
+    LowerLanes lanes;
+    lanes.syncWithDocument(&score);
+    // The compressor's threshold lane (the compressor is effect 2), shown and
+    // made taller.
+    lanes.toggleEffectLane(2, QStringLiteral("threshold"));
+    const QString lane = QStringLiteral("effect:2:threshold");
+    REQUIRE(lanes.isShown(lane));
+    lanes.resize(lane, 120);
+    const auto row = [&lanes, &lane] {
+        for (int r = 0; r < lanes.rowCount(); ++r) {
+            if (lanes.data(lanes.index(r), LowerLanes::LaneRole).toString() == lane) {
+                return r;
+            }
+        }
+        return -1;
+    };
+    const auto placeOf = [&] {
+        const int r = row();
+        return r < 0 ? -1 : lanes.data(lanes.index(r), LowerLanes::EffectIndexRole).toInt();
+    };
+    const auto nameOf = [&] {
+        const int r = row();
+        return r < 0 ? QString() : lanes.data(lanes.index(r), LowerLanes::NameRole).toString();
+    };
+    REQUIRE(row() >= 0);
+    CHECK(placeOf() == 1);
+    CHECK(nameOf().startsWith(QStringLiteral("Compressor")));
+
+    // The utility before it removed: the lane stays on the compressor.
+    chain.remove(0);
+    lanes.syncWithDocument(&score);
+    REQUIRE(effects()[0].kind == EffectKind::Compressor);
+    CHECK(placeOf() == 0);
+    CHECK(lanes.isShown(lane));
+    CHECK(lanes.height(lane) == 120);
+    CHECK(nameOf().startsWith(QStringLiteral("Compressor")));
+
+    // The compressor moved after the eq: the lane goes with it, and a point
+    // drawn on it lands on the compressor.
+    chain.move(0, 1);
+    lanes.syncWithDocument(&score);
+    REQUIRE(effects()[1].kind == EffectKind::Compressor);
+    CHECK(placeOf() == 1);
+    score.setEffectPoint(track, 2, QStringLiteral("threshold"), 0, 0, 1, -30.0, false);
+    REQUIRE(effects()[1].changes.size() == 1);
+    CHECK(effects()[0].changes.empty());
+    lanes.syncWithDocument(&score);
+    CHECK(lanes.data(lanes.index(row()), LowerLanes::HasPointsRole).toBool());
+
+    // Undone step by step, the lane is back on the compressor at each place.
+    score.undo();
+    score.undo();
+    lanes.syncWithDocument(&score);
+    CHECK(placeOf() == 0);
+    score.undo();
+    lanes.syncWithDocument(&score);
+    REQUIRE(effects().size() == 3);
+    CHECK(placeOf() == 1);
+    CHECK(lanes.height(lane) == 120);
+    CHECK(nameOf().startsWith(QStringLiteral("Compressor")));
+}
+
+TEST_CASE("Lower panel: lanes saved by an effect's place read as its identifier",
+          "[app][lower][effects]") {
+    // Before ADR-0415 a lane named its effect by place, from 0; a song saved
+    // then numbers its effects by place, from 1.
+    LowerLanes lanes;
+    lanes.setState(QStringLiteral("notes 1 200,fx:0:gain 1 96,fx:2:threshold 0 64"));
+    const QString state = lanes.state();
+    CHECK(state.contains(QStringLiteral("effect:1:gain 1 96")));
+    CHECK(state.contains(QStringLiteral("effect:3:threshold 0 64")));
+    CHECK_FALSE(state.contains(QStringLiteral("fx:")));
 }

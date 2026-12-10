@@ -1528,6 +1528,27 @@ comparison with JUCE's oversampling is in ADR-0344.
   (sized for 4x, so that moving it to 4x while playing allocates nothing),
   allocated when the chain is built, never on the audio thread.
 
+### The drive pedals
+
+**2026-12-10, the drive pedals (ADR-0411).** Reference machine, `release`
+preset, under load from other work: the "drive pedal benchmarks", 100 samples,
+the mean. A stereo sine of 220 Hz at -6 dBFS at 48 kHz in 512-frame blocks,
+each pedal at its default values.
+
+| Benchmark | Mean |
+|---|---|
+| 1 s of an overdrive at 2x | 2.04 ms |
+| 1 s of a distortion at 2x | 1.73 ms |
+| 1 s of a fuzz at 2x | 2.04 ms |
+| 1 s of an overdrive at 4x (an export) | 5.24 ms |
+| 1 s of a fuzz at 4x (an export) | 2.92 ms |
+
+- A pedal at 2x takes about 0.2 % of a core, as the saturation's tube style
+  does with the low cut and the bell added; the 4x rows are the export's cost
+  (the overdrive's was measured while other work ran, so its 4x figure is
+  high). A pedal adds about 6 KiB in the player, as the saturation does, all of
+  it allocated when the chain is built.
+
 ### The reverb
 
 **2026-12-09, the reverb (ADR-0345).** Reference machine, `release` preset:

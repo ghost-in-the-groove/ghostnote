@@ -43,14 +43,21 @@ enum class EffectKind : std::uint8_t {
     /// Multiband dynamics: two or three bands split by crossovers that sum
     /// flat, each compressed on its own, one depth for all (ADR-0389).
     Multiband,
+    /// An overdrive pedal: soft and asymmetric, a mid hump, the lows cut
+    /// before the curve (ADR-0411).
+    Overdrive,
+    /// A distortion pedal: harder, more gain, a tighter low cut (ADR-0411).
+    Distortion,
+    /// A fuzz pedal: hard and asymmetric, gating when starved (ADR-0411).
+    Fuzz,
 };
 template <>
 struct EnumNames<EffectKind> {
-    static constexpr auto kNames =
-        std::to_array<std::string_view>({"utility", "eq", "compressor", "saturation", "reverb",
-                                         "delay", "transient-shaper", "limiter", "multiband"});
+    static constexpr auto kNames = std::to_array<std::string_view>(
+        {"utility", "eq", "compressor", "saturation", "reverb", "delay", "transient-shaper",
+         "limiter", "multiband", "overdrive", "distortion", "fuzz"});
 };
-static_assert(namesEnd(EffectKind::Multiband));
+static_assert(namesEnd(EffectKind::Fuzz));
 
 /// How a parameter's value reads.
 enum class ParameterUnit : std::uint8_t {
@@ -279,6 +286,15 @@ struct SaturationParameter {
     static constexpr std::size_t kOutput = 5;       ///< dB, -24 to +24
     static constexpr std::size_t kMatch = 6;        ///< the level matched (an estimate)
     static constexpr std::size_t kOversampling = 7; ///< an Oversampling; 4x when exporting
+};
+
+/// The drive pedals' parameters (ADR-0411), by their place in their lists: an
+/// overdrive and a distortion have the first three, a fuzz all four.
+struct DrivePedalParameter {
+    static constexpr std::size_t kDrive = 0;  ///< dB, 0 to +48: how hard it is pushed
+    static constexpr std::size_t kTone = 1;   ///< %, -100 (dark) to 100 (bright)
+    static constexpr std::size_t kLevel = 2;  ///< dB, -24 to +24: how loud it comes out
+    static constexpr std::size_t kStarve = 3; ///< a fuzz's: %, 0 to 100, how it sputters
 };
 
 /// What a reverb's tail is shaped like (ADR-0345).

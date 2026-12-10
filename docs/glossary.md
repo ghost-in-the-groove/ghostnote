@@ -159,6 +159,9 @@ base speaks one vocabulary. American terms follow MusicXML.
 | ping-pong | ping-pong | `DelayMode::PingPong` | A delay whose echoes go from one side to the other (ADR-0346) |
 | ataque (de un sonido), sostenido | attack, sustain (of a sound) | `EffectKind::TransientShaper` | What a transient shaper raises or lowers: the start of a sound, while its level is still rising faster than it has been, and its tail, while it falls faster than it has been (ADR-0349) |
 | dinámica multibanda | multiband dynamics | `EffectKind::Multiband` | An effect that splits the sound in two or three bands by Linkwitz-Riley crossovers that add up flat, compresses each on its own and sets each band's gain; one depth scales what every band takes off (ADR-0389) |
+| pedal de saturación suave | overdrive | `EffectKind::Overdrive` | A drive pedal: a soft, slightly asymmetric curve with the lows cut before it and a mid hump after it; drive, tone and level (ADR-0411) |
+| pedal de distorsión | distortion | `EffectKind::Distortion` | A drive pedal harder than the overdrive: a hard curve, more gain, a tighter low cut; drive, tone and level (ADR-0411) |
+| pedal de fuzz | fuzz | `EffectKind::Fuzz` | A drive pedal with a hard, lopsided curve that gates quiet sounds when starved; drive, tone, level and starve (ADR-0411) |
 | limitador | limiter | `EffectKind::Limiter` | An effect that holds the sound under a ceiling, looking ahead so that the gain is down before each peak; at the end of the master it takes the soft limiter's place (ADR-0348) |
 | pico real | true peak | `TruePeakMeter`, `RenderedAudio::truePeak` | The peak of the sound between its samples, as a converter rebuilds it, found four times oversampled (ITU-R BS.1770-4); in dBTP (ADR-0348) |
 | sobremuestreo | oversampling | `detail::Oversampler` | Running a shaper at 2x, 4x or 8x the rate, so that the harmonics it makes above the Nyquist frequency are filtered off instead of folding back as aliasing (ADR-0344) |

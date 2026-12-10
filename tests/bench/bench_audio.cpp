@@ -516,6 +516,28 @@ float saturatedSecond(ghostnote::audio::EffectChain& chain, std::vector<float>& 
 
 } // namespace
 
+TEST_CASE("drive pedal benchmarks", "[benchmark][audio][player][effects][drive-pedals]") {
+    std::vector<float> left(512);
+    std::vector<float> right(512);
+    const auto second = [&](const char* name, ghostnote::core::EffectKind kind, bool exporting) {
+        const std::vector<ghostnote::core::Effect> one{ghostnote::core::Effect::of(kind)};
+        ghostnote::audio::EffectChain chain(one, 48000.0);
+        if (exporting) {
+            chain.forExport();
+        }
+        BENCHMARK(name) {
+            return saturatedSecond(chain, left, right);
+        };
+    };
+    using K = ghostnote::core::EffectKind;
+    second("1 s of an overdrive at 2x over a sounding stereo sine (512-frame blocks)", K::Overdrive,
+           false);
+    second("1 s of a distortion at 2x over a sounding stereo sine", K::Distortion, false);
+    second("1 s of a fuzz at 2x over a sounding stereo sine", K::Fuzz, false);
+    second("1 s of an overdrive at 4x (as an export runs it)", K::Overdrive, true);
+    second("1 s of a fuzz at 4x (as an export runs it)", K::Fuzz, true);
+}
+
 TEST_CASE("saturation benchmarks", "[benchmark][audio][player][effects][saturation]") {
     std::vector<float> left(512);
     std::vector<float> right(512);

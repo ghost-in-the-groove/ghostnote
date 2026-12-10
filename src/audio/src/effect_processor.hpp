@@ -193,6 +193,11 @@ makeProcessor(const core::Effect& effect, double sampleRate, std::span<const Tem
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeSaturation(const core::Effect& effect,
                                                               double sampleRate, bool exporting);
 
+/// A drive pedal (ADR-0411): an overdrive, a distortion or a fuzz, by
+/// `effect`'s kind, run as a saturation core; 4x while `exporting`.
+[[nodiscard]] std::unique_ptr<EffectProcessor> makeDrivePedal(const core::Effect& effect,
+                                                              double sampleRate, bool exporting);
+
 /// A reverb (ADR-0345) of `effect`'s values at `sampleRate`.
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeReverb(const core::Effect& effect,
                                                           double sampleRate);

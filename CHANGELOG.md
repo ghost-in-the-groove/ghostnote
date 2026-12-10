@@ -343,6 +343,19 @@ writes songs.
   limiter's or a multiband's card shows how much gain it takes off, band by
   band for the multiband. They read the sound only while they show and the
   song plays or a tail still sounds; paused and silent, they cost nothing.
+- An equaliser's full view shows its curve: the bands as nodes on it, the
+  spectrum before and after it filled behind, and a piano along the bottom. A
+  press on the curve adds a band where it falls (a cut at either end, a shelf
+  when a cut is dragged away from its end, a bell elsewhere), drawn faintly
+  under the pointer first; a node is dragged for its frequency and gain,
+  turned with the wheel for its width, typed to as "2k" or "A4", and taken out
+  with Delete, each one undo step, heard as it moves. Held with Alt or the
+  right button, a band is heard alone, in playback only. Its auto gain keeps
+  the level as the bands change it, an estimate from pink noise that playback
+  and exports hear alike. `ghostnote-cli eq-curve` prints the curve, and
+  `ghostnote-cli meters --at 0:before:3` meters what reaches an effect, and
+  `:after:3` what leaves it. A band added takes the first free one past the
+  four the equaliser's macros use.
 - An effect's knob costs about half the time and memory it did to make, so
   the cards' macros and an effect's full view show sooner; an equaliser's
   full view opens in about two thirds of the time, its untouched sections

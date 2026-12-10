@@ -1452,21 +1452,21 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         equalizer, compressor and reverb mapped once their scales can be
         checked, and a Guitar Pro writer for them (ADR-0347)
 - [ ] The equaliser, working as Pro-Q does
-  - [ ] Bands added on the curve: a faint preview of the band a click adds, its
+  - [x] Bands added on the curve: a faint preview of the band a click adds, its
         kind chosen by where the click falls (a cut at either end, a shelf
         dragged from an end, a bell elsewhere); a drag for frequency and gain,
-        the wheel for width; a small panel beside the selected node
+        the wheel for width; a small panel beside the selected node (ADR-0424)
   - [x] Bell, low and high shelf, low and high cut from 12 to 48 dB/oct, notch;
         up to 24 bands (ADR-0341; from `ghostnote-cli` until the chain's
         interface)
   - [x] Filters matched to the analog response so they do not cramp near the
         top of the spectrum (Vicanek), on state-variable filters retuned sample
         by sample without zipper noise; minimum phase, zero latency (ADR-0341)
-  - [ ] The spectrum before and after, while shown; a range that grows while
+  - [x] The spectrum before and after, while shown; a range that grows while
         dragging; a piano and note names along the frequency axis, a frequency
-        typed as "2k" or "A4"
-  - [ ] A band heard alone while its node is held; output gain, and an auto
-        gain called an estimate
+        typed as "2k" or "A4" (ADR-0424)
+  - [x] A band heard alone while its node is held; output gain, and an auto
+        gain called an estimate (ADR-0424)
   - [x] A warm character from the saturation's core, off until asked, its
         amount a control of its own (ADR-0412)
   - [ ] Then: proportional Q, a band on the left, right, mid or side, dynamic

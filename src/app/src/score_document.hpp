@@ -728,6 +728,18 @@ public:
     /// What previewEffect() handed last.
     [[nodiscard]] const EffectPreview& effectPreview() const noexcept { return effectPreview_; }
 
+    /// One part of one effect heard alone (an equaliser's band while its
+    /// node is held, ADR-0424), or none.
+    struct EffectSolo {
+        core::ChainPlace place{};
+        core::EffectId id = 0;
+        std::optional<std::size_t> part;
+    };
+    /// Hands `solo` to playback at once, never to the song: effectSoloed()
+    /// tells it; effectSolo() holds it.
+    void soloEffect(const EffectSolo& solo);
+    [[nodiscard]] const EffectSolo& effectSolo() const noexcept { return effectSolo_; }
+
     // ---- Volume and pan during the song at the caret (ADR-0191, ADR-0193) ----
 
     /// The volume and pan at the caret's beat, of the caret's track: "track"
@@ -1231,6 +1243,8 @@ signals:
     void mixPreviewed();
     /// previewEffect() moved a knob: effectPreview() holds what to hear.
     void effectPreviewed();
+    /// soloEffect() chose a part to hear alone, or none: effectSolo().
+    void effectSoloed();
     void practiceChanged();
     void recoveryFolderChanged();
     void viewCentreChanged();
@@ -1371,6 +1385,7 @@ private:
     audio::SequenceOptions practice_;                 ///< speed() and metronome()
     std::vector<core::TrackMix> previewMixes_;        // previewTrackMix()
     EffectPreview effectPreview_;                     // previewEffect()
+    EffectSolo effectSolo_;                           // soloEffect()
     TrackList trackList_{this};                       ///< tracks(), kept up to date
     mutable QVariantList tracks_;                     ///< tracks() of tracksOf_
     /// The song tracks_ was built for.

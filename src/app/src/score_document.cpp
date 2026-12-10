@@ -384,6 +384,9 @@ constexpr std::array kEditNames{
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change effect")},
     Translation{"Change effect changes",
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change effect changes")},
+    Translation{"Add band", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Add band")},
+    Translation{"Change band", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change band")},
+    Translation{"Remove band", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Remove band")},
     Translation{"Add effect", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Add effect")},
     Translation{"Remove effect",
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Remove effect")},
@@ -4105,6 +4108,14 @@ void ScoreDocument::previewEffect(const EffectPreview& preview) {
     }
     effectPreview_ = preview;
     emit effectPreviewed();
+}
+
+void ScoreDocument::soloEffect(const EffectSolo& solo) {
+    if (!states_.song()) {
+        return;
+    }
+    effectSolo_ = solo;
+    emit effectSoloed();
 }
 
 QVariantMap ScoreDocument::caretMix() const {

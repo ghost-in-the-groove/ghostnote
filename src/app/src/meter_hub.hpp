@@ -28,8 +28,10 @@ class AudioController;
 namespace ghostnote::app {
 
 /// A point as the window writes it: "master", "reverb", "delay" or
-/// "track:<n>" (the song's track n, from 0); none for anything else, an empty
-/// text included.
+/// "track:<n>" (the song's track n, from 0), after its chain; any of those
+/// followed by ":before:<id>" or ":after:<id>", before or after the effect
+/// whose identifier is id in that chain (ADR-0424); none for anything else,
+/// an empty text included.
 [[nodiscard]] std::optional<audio::MeterPoint> meterPointOf(const QString& text);
 
 /// What the hub read of a point at its last tick.
@@ -44,6 +46,10 @@ struct MeterLevels {
     /// Ticks the hub has made since it began; a display paints again when it
     /// changes.
     std::uint64_t tick = 0;
+    /// The point's spectrum at that tick (audio::Meter::spectrum()), while a
+    /// display asks for it (`spectral`); worked out for no point else.
+    std::array<float, audio::kSpectrumBands> spectrum{};
+    bool spectral = false;
 
     /// The most effect `id` took off since the tick before, in dB, band by
     /// band (one band for an effect without), written to `bands`; how many it
@@ -66,8 +72,8 @@ struct MeterLevels {
 ///
 /// The readings are worked out on this thread, in Meter::read() (ADR-0413:
 /// a tick of four points with spectra was measured under 2 ms; past that,
-/// the analysis moves to a worker). It reads no spectrum yet: no display
-/// shows one before the equaliser's view.
+/// the analysis moves to a worker). A point's spectrum is worked out only
+/// while a display asks for it too, counted as the askers are (ADR-0424).
 class MeterHub : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -99,12 +105,15 @@ public:
     [[nodiscard]] bool running() const noexcept { return timer_.isActive(); }
     [[nodiscard]] int asked() const noexcept { return static_cast<int>(points_.size()); }
 
-    /// One more display shows `point`.
-    void ask(const audio::MeterPoint& point);
-    /// One display of `point` less; the point is let go with the last.
-    void letGo(const audio::MeterPoint& point);
-    /// How many displays ask for `point`.
+    /// One more display shows `point`, and with `spectrum` its spectrum.
+    void ask(const audio::MeterPoint& point, bool spectrum = false);
+    /// One display of `point` less, as it asked (`spectrum` too or not); the
+    /// point is let go with the last, its spectrum with the last that asked
+    /// for it.
+    void letGo(const audio::MeterPoint& point, bool spectrum = false);
+    /// How many displays ask for `point`, and for its spectrum.
     [[nodiscard]] int askers(const audio::MeterPoint& point) const noexcept;
+    [[nodiscard]] int spectrumAskers(const audio::MeterPoint& point) const noexcept;
     /// How many meters of the player it holds now.
     [[nodiscard]] int meters() const noexcept;
     /// What it read of `point` last; none while no display asks for it.
@@ -129,6 +138,7 @@ private:
     struct Point {
         audio::MeterPoint point;
         int askers = 0;
+        int spectra = 0; // of the askers, those that want its spectrum
         std::optional<audio::Meter> meter;
         MeterLevels levels;
         int reads = 0; // of the meter, while the audio thread has not served it

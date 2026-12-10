@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ghostnote-cli effects [FILE] (ADR-0340): the kinds of mixing effects and
 // their parameters, or a song's chains and sends; ghostnote-cli rigs FILE
-// (ADR-0410): a song's rigs.
+// (ADR-0410): a song's rigs; ghostnote-cli eq-curve FILE AT ID (ADR-0424):
+// an equaliser's response as its view draws it.
 #include <ghostnote/audio/rig.hpp>
 #include <ghostnote/core/effect_macros.hpp>
+#include <ghostnote/core/eq_response.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/rig.hpp>
@@ -14,14 +16,17 @@
 #include <CLI/CLI.hpp>
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <format>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 namespace ghostnote::cli {
@@ -587,6 +592,111 @@ void warnUnplayedRigs(std::string_view file, const core::Song& song) {
     }
 }
 
+// eq-curve's options.
+struct EqCurveOptions {
+    std::string file;
+    std::string at;
+    core::EffectId id = 0;
+    std::size_t points = 31;
+};
+
+// A chain named as meters names it: master, reverb, delay or a track's number.
+std::optional<core::ChainPlace> placeOf(std::string_view text, const core::Song& song) {
+    for (const core::Bus bus : core::enumValues<core::Bus>()) {
+        if (text == core::nameOf(bus)) {
+            return core::ChainPlace::ofBus(bus);
+        }
+    }
+    std::size_t track = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), track);
+    if (error != std::errc{} || end != text.data() + text.size() || track >= song.trackCount()) {
+        return std::nullopt;
+    }
+    return core::ChainPlace::ofTrack(track);
+}
+
+// eq-curve FILE AT ID: the response of equaliser ID of chain AT, its output
+// and auto gain included, at POINTS frequencies from 20 Hz to 20 kHz, as the
+// app's view works it out (core::EqCurve), and the auto gain's estimate.
+int runEqCurve(bool json, const EqCurveOptions& options) {
+    const auto opened = openSong(options.file);
+    if (!opened) {
+        return fail(opened.error());
+    }
+    const core::Song& song = *opened;
+    const std::optional<core::ChainPlace> place = placeOf(options.at, song);
+    if (!place) {
+        return usageError(Failure{
+            .message = std::format("eq-curve: not a chain: {}", options.at),
+            .hint = std::format("master, reverb, delay or a track from 0 to {}",
+                                song.trackCount() == 0 ? 0 : song.trackCount() - 1),
+            .valid = {"master", "reverb", "delay"}});
+    }
+    const std::vector<Effect>& chain = song.effects(*place);
+    const auto found =
+        std::ranges::find_if(chain, [&](const Effect& e) { return e.id == options.id; });
+    if (found == chain.end() || found->kind != core::EffectKind::Equalizer) {
+        std::vector<std::string> ids;
+        for (const Effect& e : chain) {
+            if (e.kind == core::EffectKind::Equalizer) {
+                ids.push_back(std::to_string(e.id));
+            }
+        }
+        return fail(Failure{.message = std::format("the chain of {} has no equaliser {}",
+                                                   options.at, options.id),
+                            .hint = "the identifiers are those effects lists",
+                            .valid = std::move(ids)});
+    }
+    constexpr double kRate = 48000.0;
+    using EqP = core::EqParameter;
+    const std::span<const double> values = found->values;
+    std::vector<double> frequencies(options.points);
+    core::logFrequencies(core::kEqLowest, core::kEqHighest, frequencies);
+    core::EqCurve shown(kRate, frequencies);
+    static_cast<void>(shown.take(values));
+    const bool autoGainOn = values[EqP::kAutoGain] != 0.0;
+    const double autoGain = core::eqAutoGain(values, kRate);
+    const double lift = values[EqP::kOutput] + (autoGainOn ? autoGain : 0.0);
+    std::size_t bands = 0;
+    for (std::size_t b = 0; b < EqP::kBands; ++b) {
+        bands += core::eqBand(values, b).changesSound() ? 1 : 0;
+    }
+    const auto dbAt = [&](std::size_t i) {
+        return static_cast<double>(shown.bands()[i]) + lift;
+    };
+    if (!json) {
+        std::cout << std::format("eq {} of {}: {} band{} sounding, output {} dB, auto gain {} "
+                                 "dB ({})\n",
+                                 options.id, options.at, bands, bands == 1 ? "" : "s",
+                                 values[EqP::kOutput], std::round(autoGain * 10.0) / 10.0,
+                                 autoGainOn ? "on" : "off");
+        for (std::size_t i = 0; i < frequencies.size(); ++i) {
+            std::cout << std::format("  {:>8.1f} Hz {:>6.1f} dB\n", frequencies[i], dbAt(i));
+        }
+        return kExitOk;
+    }
+    JsonWriter out;
+    out.beginObject()
+        .field("file", options.file)
+        .field("at", options.at)
+        .field("effect", options.id)
+        .field("bands", bands)
+        .field("output", values[EqP::kOutput])
+        .key("autoGain")
+        .beginObject()
+        .field("on", autoGainOn)
+        .field("db", autoGain)
+        .endObject()
+        .key("curve")
+        .beginArray();
+    for (std::size_t i = 0; i < frequencies.size(); ++i) {
+        out.beginObject().field("hz", frequencies[i]).field("db", dbAt(i)).endObject();
+    }
+    out.endArray().endObject();
+    std::cout << out.text() << '\n';
+    return kExitOk;
+}
+
 void addEffectCommands(CLI::App& app, Context& context) {
     auto file = std::make_shared<std::string>();
     auto* command = app.add_subcommand(
@@ -601,6 +711,19 @@ void addEffectCommands(CLI::App& app, Context& context) {
     auto* rigs = app.add_subcommand("rigs", "List a song's rigs: their blocks and cables");
     rigs->add_option("file", *rigsFile, "A .ghost file or any file import reads")->required();
     rigs->callback([&context, rigsFile] { context.exitCode = runRigs(context.json, *rigsFile); });
+
+    auto curve = std::make_shared<EqCurveOptions>();
+    auto* eqCurve = app.add_subcommand(
+        "eq-curve", "An equaliser's response as its view draws it, output and auto gain included, "
+                    "and the auto gain's estimate");
+    addSongFile(*eqCurve, curve->file);
+    eqCurve->add_option("at", curve->at, "Its chain: master, reverb, delay or a track's number")
+        ->required();
+    eqCurve->add_option("effect", curve->id, "Its identifier, as effects lists it")->required();
+    eqCurve->add_option("--points", curve->points, "Frequencies from 20 Hz to 20 kHz (31)")
+        ->check(CLI::Range(2, 2000));
+    eqCurve->callback(
+        [&context, curve] { context.exitCode = runEqCurve(context.json, *curve); });
 }
 
 } // namespace ghostnote::cli

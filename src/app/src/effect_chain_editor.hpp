@@ -21,6 +21,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -218,6 +219,21 @@ public:
     /// defaults, and puts them back to them: one "Reset effect".
     Q_INVOKABLE [[nodiscard]] bool sectionAtDefaults(int section) const;
     Q_INVOKABLE void resetSection(int section);
+
+    // ---- For a kind's own display (C++, ADR-0424) ----------------------------
+    /// The open effect as the song holds it now; none while none shows.
+    [[nodiscard]] const core::Effect* openEffectNow() const { return openEffect(); }
+    /// A core edit of the open effect: given the song, its chain's place and
+    /// the effect's index there, the command.
+    using OpenEdit = std::function<std::unique_ptr<core::Command>(
+        const core::Song&, core::ChainPlace, std::size_t)>;
+    /// Runs `make` on the open effect as one undo step; an edit the song
+    /// refuses is told through the document. Returns whether the song
+    /// changed.
+    bool editOpen(const OpenEdit& make);
+    /// Part `part` of the open effect heard alone (an equaliser's band), or
+    /// none, through the player only (ScoreDocument::soloEffect()).
+    void soloOpen(std::optional<std::size_t> part);
 
     // ---- QAbstractListModel ---------------------------------------------------
     [[nodiscard]] int rowCount(const QModelIndex& parent = QModelIndex()) const override;

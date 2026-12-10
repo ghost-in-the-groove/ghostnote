@@ -5896,6 +5896,10 @@
         <translation>Sobremuestreo</translation>
     </message>
     <message>
+        <source>Dynamics</source>
+        <translation>Dinámica</translation>
+    </message>
+    <message>
         <source>Off</source>
         <translation>Desactivado</translation>
     </message>

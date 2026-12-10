@@ -60,6 +60,54 @@ they are.
   1e-7 of `std::sin`, several times as fast, and the same in every build.
   The fold takes two a frame at the high rate.
 
+### 2. Low and high cuts, and a drive that follows the level
+
+Three parameters at the end of the list:
+
+| Parameter | Unit | Range | Default |
+|---|---|---|---|
+| `low-cut` | Hz | 0 (none) to 1000 | 0 |
+| `high-cut` | Hz | 1000 to 20000 (none) | 20000 |
+| `dynamics` | % | -100 to 100 | 0 |
+
+- **The cuts are on the shaped sound only**, the dry left as it came: the low
+  cut is a 12 dB/octave high-pass on what goes into the curve, so that the
+  lows do not drive it (no mud, no flubbing), the high cut a 12 dB/octave
+  low-pass on what comes out of it, so that the fizz it adds stays out. Both
+  are the Butterworth state-variable filters the other effects use
+  (`effect_parts.hpp`'s `Cut`), at the high rate, inside the oversampled
+  stage where dry and wet are mixed. All wet, they cut the whole sound;
+  half wet, the dry half keeps what they took.
+- **They glide in and out.** Turned on, the low cut starts at 0 Hz, where it
+  passes everything, and the high cut at the highest it may sit (0.45 of the
+  high rate), its state started on the first sample it hears, and each glides
+  to its frequency over the grid's 256 frames; turned off, each glides back
+  there before it stops. A frequency that moves glides as the drive does.
+  Their ringing is added to the tail while they are on, at the last frequency
+  each was set to.
+- **`dynamics` is the drive following the level.** A peak follower on the
+  louder side, rising in 3 ms and falling in 120 ms, measures what goes in at
+  the high rate; at each 64-frame grid point the gain into the curve moves by
+  `dynamics` % of a dB for each dB that level is above -12 dBFS (the level
+  match's reference: a sine at -12 dBFS meets the drive set), at most 24 dB
+  either way, and the gain moves in a straight line from one grid point's
+  value to the next's. Positive, loud passages are driven harder and quiet
+  ones cleaner, an expander of distortion; negative, the reverse, quiet notes
+  and tails gaining grit as they die away. The crush follows in bits (its
+  drive is bits, section 1): a dB of drive is 0.29 of a bit.
+- **The level match follows it**: at each grid point the makeup for the drive
+  reached is estimated again, from 16 points of the sine instead of 64, and
+  divided by the same estimate for the drive set, so that the level stays
+  where the match put it (`makeupAt()`: the fuzz's makeup held to 16 and the
+  crush's to 4 steps, as in section 1). With the match off, nothing follows
+  but the crush's step size.
+- Turned off, the gain and the makeup glide back over the next grid piece;
+  turned on, the follower starts afresh. Both depend on the frames since a
+  reset and the grid, never on how the frames are split.
+- With no cut and no dynamics, the core runs its loop as before them (a
+  template parameter): the drive pedals, the colours (ADR-0412) and a plain
+  saturation take not one instruction more.
+
 ## Consequences
 
 - **Aliasing**, as ADR-0344's table measures it (a sine at -6 dBFS driven

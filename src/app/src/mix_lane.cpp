@@ -341,6 +341,9 @@ constexpr std::array kEffectParamNames = {
     Translation{"hold", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Hold")},
     Translation{"lookahead", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Lookahead")},
     Translation{"oversample", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Oversample")},
+    Translation{"low-cut", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low cut")},
+    Translation{"high-cut", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High cut")},
+    Translation{"dynamics", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Dynamics")},
 };
 
 constexpr std::array kChoiceNames = {

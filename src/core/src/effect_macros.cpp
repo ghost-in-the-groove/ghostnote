@@ -208,7 +208,7 @@ consteval bool tableHolds(std::span<const Macro> macros, std::size_t parameters)
 }
 static_assert(tableHolds(kEqMacros, Eq::kWarmth + 1));
 static_assert(tableHolds(kCompressorMacros, Comp::kListen + 1));
-static_assert(tableHolds(kSaturationMacros, Sat::kOversampling + 1));
+static_assert(tableHolds(kSaturationMacros, Sat::kCount));
 static_assert(tableHolds(kReverbMacros, Rev::kMix + 1));
 static_assert(tableHolds(kDelayMacros, Del::kMix + 1));
 static_assert(tableHolds(kTransientMacros, Tra::kLows + 1));

@@ -1515,8 +1515,8 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [x] Fuzz, fold and bit crushing after them (ADR-0425)
   - [x] Tone after the shaper; before it, which band saturates (keep the lows,
         neutral, keep the highs) (ADR-0344)
-  - [ ] Low and high cuts; a dynamics control for a drive that follows the
-        level
+  - [x] Low and high cuts; a dynamics control for a drive that follows the
+        level (ADR-0425)
   - [ ] The curve with the live input on it and the harmonics it adds; the curve
         dragged to change the amount
   - [ ] Then: up to three bands, their crossovers dragged on the spectrum, each

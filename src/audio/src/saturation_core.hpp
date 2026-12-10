@@ -9,6 +9,7 @@
 
 #include <ghostnote/core/mix_effects.hpp>
 
+#include "effect_parts.hpp"
 #include "oversampler.hpp"
 
 #include <array>
@@ -250,6 +251,24 @@ struct SaturationSettings {
     double output = 1.0;     ///< on all of it
     std::size_t factor = 2;  ///< the oversampling: 2 or 4 (8 for a reference)
     bool antialiased = true; ///< off only to measure what antialiasing saves
+    /// A 12 dB/octave high-pass on what goes into the shaper, the dry left
+    /// alone (ADR-0425); 0 for none.
+    double wetLowCut = 0.0;
+    /// A 12 dB/octave low-pass on the shaped sound, the dry left alone; 0 for
+    /// none.
+    double wetHighCut = 0.0;
+    /// dB the gain into the shaper moves for each dB the level going in is
+    /// above kDynamicsLevel, at most kMostDynamicsDb either way: the drive
+    /// following the level (ADR-0425); 0 for a drive that does not.
+    double dynamics = 0.0;
+    /// What the makeup is for another drive, when the dynamics move it
+    /// (makeupAt()): the level match's estimate, or else 1 / drive with
+    /// perDrive, or else the makeup as it is; held to mostMakeup and to
+    /// mostLift / drive (0: unbounded).
+    bool matched = false;
+    bool perDrive = false;
+    double mostMakeup = 0.0;
+    double mostLift = 0.0;
 };
 
 /// The emphasis shelves' corners.
@@ -264,9 +283,24 @@ inline constexpr double kTonePivot = 1500.0;
 /// and the filters, move it.
 inline constexpr double kMatchedLevel = 0.25;
 
+/// The points of a sine's period the level match takes.
+inline constexpr int kMatchPoints = 64;
+
 /// What `settings` make the shaped sound's gain at kMatchedLevel: the makeup
-/// that keeps its level.
-[[nodiscard]] double matchedMakeup(Curve curve, double drive, double bias) noexcept;
+/// that keeps its level, from `points` points of a sine.
+[[nodiscard]] double matchedMakeup(Curve curve, double drive, double bias,
+                                   int points = kMatchPoints) noexcept;
+
+/// The makeup `settings` ask for at `drive`, as their matched, perDrive,
+/// mostMakeup and mostLift say, the level match from `points` points.
+[[nodiscard]] double makeupAt(const SaturationSettings& settings, double drive,
+                              int points = kMatchPoints) noexcept;
+
+/// The dynamics' reference: at this peak level (-12 dBFS, the level match's
+/// sine) the drive is the one set.
+inline constexpr double kDynamicsLevel = kMatchedLevel;
+/// The most the dynamics move the gain into the shaper, either way, in dB.
+inline constexpr double kMostDynamicsDb = 24.0;
 
 /// The core's settings for a saturation effect's `values` (ADR-0344): its
 /// style's curve, bias and filters, the band kept clean, its drive, tone,
@@ -388,10 +422,30 @@ private:
         Biquad bump;
         double toneIn = 0.0;
         double toneOut = 0.0;
+        CutState wetLow;        // the high-pass into the shaper
+        CutState wetHigh;       // the low-pass out of it
+        bool primeHigh = false; // its state to start on the next sample
     };
 
-    // The shaped and mixed piece at the top rate, one channel.
+    // The shaped and mixed piece at the top rate, one channel; with the
+    // extras (a cut, the dynamics) or without, as plain as before them.
+    template <bool kExtras>
     void shape(Channel& channel, std::span<float> frames) noexcept;
+    // Whether the cuts or the dynamics are on, or still on their way off.
+    [[nodiscard]] bool extras() const noexcept {
+        return lowCutOn_ || highCutOn_ || followsLevel();
+    }
+    [[nodiscard]] bool followsLevel() const noexcept {
+        return settings_.dynamics != 0.0 || gainFrom_ != 1.0 || gainTo_ != 1.0 ||
+               makeupFrom_ != 1.0 || makeupTo_ != 1.0;
+    }
+    // The level of the piece `left` and `right` at the top rate.
+    void follow(std::span<const float> left, std::span<const float> right) noexcept;
+    // At a grid point: where the dynamics take the gain and the makeup by the
+    // next.
+    void aim() noexcept;
+    // Turns off a cut asked off once it has glided out.
+    void settleCuts() noexcept;
     void design() noexcept;
     void flush() noexcept;
 
@@ -414,6 +468,24 @@ private:
     bool bump_ = false;
     std::int64_t tail_ = 0;
     std::size_t sinceFlush_ = 0;
+    // The wet cuts (ADR-0425): their tan(pi f / top rate), gliding.
+    Glide lowTan_;
+    Glide highTan_;
+    bool lowCutOn_ = false;
+    bool highCutOn_ = false;
+    double lowCutHz_ = 0.0;  // the last each was set to, for their tail
+    double highCutHz_ = 0.0;
+    // The dynamics: the peak level followed at the top rate, how fast it
+    // rises and falls, and the factors on the gain into the shaper and on the
+    // makeup, moving straight from one grid point's to the next's.
+    double level_ = 0.0;
+    double levelRise_ = 0.0;
+    double levelFall_ = 0.0;
+    double gainFrom_ = 1.0;
+    double gainTo_ = 1.0;
+    double makeupFrom_ = 1.0;
+    double makeupTo_ = 1.0;
+    double baseMakeup_ = 1.0; // makeupAt() of the drive set, from kDynamicsPoints
 };
 
 } // namespace ghostnote::audio::detail

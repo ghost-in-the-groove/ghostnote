@@ -13,10 +13,21 @@ namespace ghostnote::audio::detail {
 namespace {
 
 constexpr double kTwoPi = 2.0 * std::numbers::pi;
-constexpr double kTiny = 1e-20; // below this a filter's memory is silence
+constexpr double kTinyState = 1e-20; // below this a filter's memory is silence
 constexpr double kQuiet = 1e-5; // -100 dB: a tail's end
 constexpr double kBumpQ = 0.9;  // the head bump's width
 constexpr std::size_t kGrid = Oversampler::kPiece;
+// The dynamics (ADR-0425): the level followed as a peak rising in 3 ms and
+// falling in 120 ms; the makeup for the drive it asks for estimated from 16
+// points of a sine at each grid point.
+constexpr double kLevelRise = 0.003;
+constexpr double kLevelFall = 0.120;
+constexpr int kDynamicsPoints = 16;
+constexpr double kFloorDb = -120.0;
+// The highest a wet cut may sit, as a share of the top rate; the lowest
+// frequency a low cut's ringing is counted at.
+constexpr double kHighestCut = 0.45;
+constexpr double kLowestCut = 10.0;
 // The correction of the shaper's roll-off: the taps -a, 1 + 2a, -a.
 constexpr float kLiftSide = 0.125f;
 constexpr float kLift = 1.0f + (2.0f * kLiftSide);
@@ -90,30 +101,48 @@ double curveOf(Curve curve, double x) noexcept {
 
 template <class T>
 void flushed(T& value) noexcept {
-    if (std::abs(value) < static_cast<T>(kTiny)) {
+    if (std::abs(value) < static_cast<T>(kTinyState)) {
         value = T{};
     }
 }
 
 } // namespace
 
-double matchedMakeup(Curve curve, double drive, double bias) noexcept {
+double matchedMakeup(Curve curve, double drive, double bias, int points) noexcept {
     // The RMS of the curve's output, its mean taken off (as the DC blocker
     // does), against the input's, for one period of a sine.
-    constexpr int kPoints = 64;
     const double rest = curveOf(curve, bias);
+    const double count = static_cast<double>(points);
     double sum = 0.0;
     double squares = 0.0;
-    for (int i = 0; i < kPoints; ++i) {
-        const double x = kMatchedLevel * std::sin(kTwoPi * i / kPoints);
+    for (int i = 0; i < points; ++i) {
+        const double x = kMatchedLevel * std::sin(kTwoPi * static_cast<double>(i) / count);
         const double y = curveOf(curve, (drive * x) + bias) - rest;
         sum += y;
         squares += y * y;
     }
-    const double mean = sum / kPoints;
-    const double out = std::sqrt(std::max(0.0, (squares / kPoints) - (mean * mean)));
+    const double mean = sum / count;
+    const double out = std::sqrt(std::max(0.0, (squares / count) - (mean * mean)));
     const double in = kMatchedLevel / std::numbers::sqrt2;
     return out > 1e-9 ? in / out : 1.0;
+}
+
+double makeupAt(const SaturationSettings& settings, double drive, int points) noexcept {
+    double makeup = settings.makeup;
+    if (settings.matched) {
+        makeup = matchedMakeup(settings.curve, drive, settings.bias, points);
+    } else if (settings.perDrive) {
+        makeup = 1.0 / drive;
+    } else {
+        return makeup;
+    }
+    if (settings.mostMakeup > 0.0) {
+        makeup = std::min(makeup, settings.mostMakeup);
+    }
+    if (settings.mostLift > 0.0) {
+        makeup = std::min(makeup, settings.mostLift / drive);
+    }
+    return makeup;
 }
 
 void SaturationCore::Glide::go(double target, std::size_t frames) noexcept {
@@ -152,6 +181,7 @@ SaturationCore::SaturationCore(double sampleRate, std::size_t mostFactor)
 }
 
 void SaturationCore::set(const SaturationSettings& settings, std::size_t glide) noexcept {
+    const bool followed = followsLevel();
     const bool newFactor = settings.factor != settings_.factor;
     const bool newRest = settings.curve != settings_.curve || settings.bias != settings_.bias;
     const auto shift = static_cast<float>(settings.bias - settings_.bias);
@@ -178,10 +208,66 @@ void SaturationCore::set(const SaturationSettings& settings, std::size_t glide) 
     wet_.go(settings.mix * settings.makeup, high);
     dry_.go(1.0 - settings.mix, high);
     output_.go(settings.output, glide);
-    const FirstOrder tone = tilt(settings.tone, rate_ * static_cast<double>(settings_.factor));
+    const double top = rate_ * static_cast<double>(settings_.factor);
+    const FirstOrder tone = tilt(settings.tone, top);
     tone_[0].go(tone.b0, high);
     tone_[1].go(tone.b1, high);
     tone_[2].go(tone.a1, high);
+    // The wet cuts glide in from where they cut nothing and out to there
+    // before they stop: the low cut from 0 Hz, where it passes everything
+    // from a reset state, the high cut from the highest it may sit, its
+    // state started on the sound it first hears. A glide of 0 (the first
+    // values, a seek) sets them at once.
+    const double topTan = std::tan(std::numbers::pi * kHighestCut);
+    const auto cutTan = [&](double frequency) {
+        return std::tan(std::numbers::pi * std::min(frequency, kHighestCut * top) / top);
+    };
+    const std::size_t cutGlide = glide == 0 ? 0 : std::max<std::size_t>(high, kGrid);
+    if (settings.wetLowCut > 0.0) {
+        if (!lowCutOn_) {
+            lowCutOn_ = true;
+            lowTan_.go(0.0, 0);
+            for (Channel& channel : channels_) {
+                channel.wetLow = {};
+            }
+        }
+        lowTan_.go(cutTan(settings.wetLowCut), cutGlide);
+        lowCutHz_ = settings.wetLowCut;
+    } else if (lowCutOn_) {
+        lowTan_.go(0.0, cutGlide);
+    }
+    if (settings.wetHighCut > 0.0) {
+        if (!highCutOn_) {
+            highCutOn_ = true;
+            highTan_.go(topTan, 0);
+            for (Channel& channel : channels_) {
+                channel.wetHigh = {};
+                channel.primeHigh = true;
+            }
+        }
+        highTan_.go(cutTan(settings.wetHighCut), cutGlide);
+        highCutHz_ = settings.wetHighCut;
+    } else if (highCutOn_) {
+        highTan_.go(topTan, cutGlide);
+    }
+    settleCuts();
+    // The cuts' ringing, at the last frequency each was set to: gliding out,
+    // they ring as they did.
+    if (lowCutOn_) {
+        tail_ += crossoverTail(std::max(kLowestCut, lowCutHz_), rate_);
+    }
+    if (highCutOn_) {
+        tail_ += crossoverTail(highCutHz_, rate_);
+    }
+    // The dynamics: the level followed afresh when they turn on.
+    if (settings.dynamics != 0.0) {
+        if (!followed) {
+            level_ = 0.0;
+        }
+        levelRise_ = 1.0 - std::exp(-1.0 / (kLevelRise * top));
+        levelFall_ = 1.0 - std::exp(-1.0 / (kLevelFall * top));
+        baseMakeup_ = makeupAt(settings_, settings_.drive, kDynamicsPoints);
+    }
     if (newFactor) {
         reset();
     }
@@ -266,8 +352,14 @@ void SaturationCore::reset() noexcept {
         channel.loss.fill(0.0f);
         channel.bump.clear();
         channel.toneIn = channel.toneOut = 0.0;
+        channel.wetLow = {};
+        channel.wetHigh = {};
+        channel.primeHigh = highCutOn_;
     }
     sinceFlush_ = 0;
+    level_ = 0.0;
+    gainFrom_ = gainTo_ = 1.0;
+    makeupFrom_ = makeupTo_ = 1.0;
 }
 
 double SaturationCore::latency() const noexcept {
@@ -284,6 +376,7 @@ double SaturationCore::curve(const SaturationSettings& settings, double x) noexc
     return settings.output * ((settings.mix * wet) + ((1.0 - settings.mix) * x));
 }
 
+template <bool kExtras>
 void SaturationCore::shape(Channel& channel, std::span<float> frames) noexcept {
     const auto bias = static_cast<float>(settings_.bias);
     const float offset = offset_;
@@ -306,17 +399,43 @@ void SaturationCore::shape(Channel& channel, std::span<float> frames) noexcept {
     float loss1 = channel.loss[1];
     double toneIn = channel.toneIn;
     double toneOut = channel.toneOut;
+    // The extras (ADR-0425): the cuts' coefficients, and where in the grid's
+    // piece the dynamics' factors stand.
+    [[maybe_unused]] const bool lowOn = lowCutOn_;
+    [[maybe_unused]] const bool highOn = highCutOn_;
+    [[maybe_unused]] const bool cutsMoving = lowTan_.moving() || highTan_.moving();
+    [[maybe_unused]] Cut lowCut = Cut::at(lowTan_.to);
+    [[maybe_unused]] Cut highCut = Cut::at(highTan_.to);
+    [[maybe_unused]] const bool follows = followsLevel();
+    [[maybe_unused]] const double span = static_cast<double>(kGrid * settings_.factor);
+    [[maybe_unused]] const double start = static_cast<double>(sinceFlush_ * settings_.factor);
     for (std::size_t i = 0; i < frames.size(); ++i) {
         if (moving) {
             drive = static_cast<float>(drive_.at(i));
             wet = static_cast<float>(wet_.at(i));
             dry = static_cast<float>(dry_.at(i));
         }
-        const float u = frames[i];
+        float u = frames[i];
         // The dry, half a sample late as the shaper is.
         const float late = 0.5f * (u + dryBefore);
         dryBefore = u;
-        const float shaped = channel.shaper.run((drive * u) + bias) - offset;
+        float gain = drive;
+        float share = wet;
+        if constexpr (kExtras) {
+            if (cutsMoving) {
+                lowCut = Cut::at(lowTan_.at(i));
+                highCut = Cut::at(highTan_.at(i));
+            }
+            if (lowOn) {
+                u = channel.wetLow.high(lowCut, u);
+            }
+            if (follows) {
+                const double t = (start + static_cast<double>(i + 1)) / span;
+                gain *= static_cast<float>(gainFrom_ + ((gainTo_ - gainFrom_) * t));
+                share *= static_cast<float>(makeupFrom_ + ((makeupTo_ - makeupFrom_) * t));
+            }
+        }
+        const float shaped = channel.shaper.run((gain * u) + bias) - offset;
         // The DC blocker: y = p (y' + x - x').
         float y = dcPass * (dcOut + shaped - dcIn);
         dcIn = shaped;
@@ -339,10 +458,21 @@ void SaturationCore::shape(Channel& channel, std::span<float> frames) noexcept {
             toneOut = t;
             y = static_cast<float>(t);
         }
+        if constexpr (kExtras) {
+            if (highOn) {
+                if (channel.primeHigh) {
+                    // As if it had always heard this sample: no dip.
+                    channel.wetHigh.ic1 = 0.0f;
+                    channel.wetHigh.ic2 = y;
+                    channel.primeHigh = false;
+                }
+                y = channel.wetHigh.low(highCut, y);
+            }
+        }
         // The mean of two samples rolls the highs off as cos(w / 2): a short
         // symmetric filter, 1 + 2a - 2a cos w with a = 1/8, gives most of it
         // back below 20 kHz, a sample later.
-        const float mixed = (wet * y) + (dry * late);
+        const float mixed = (share * y) + (dry * late);
         frames[i] = (kLift * mixed1) - (kLiftSide * (mixed0 + mixed));
         mixed0 = mixed1;
         mixed1 = mixed;
@@ -376,9 +506,19 @@ void SaturationCore::process(std::span<float> left, std::span<float> right) noex
         }
     }
     oversampler_.process(left, right, [&](std::span<float> l, std::span<float> r) {
-        shape(channels_[0], l);
-        if (!r.empty()) {
-            shape(channels_[1], r);
+        if (extras()) {
+            if (settings_.dynamics != 0.0) {
+                follow(l, r);
+            }
+            shape<true>(channels_[0], l);
+            if (!r.empty()) {
+                shape<true>(channels_[1], r);
+            }
+        } else {
+            shape<false>(channels_[0], l);
+            if (!r.empty()) {
+                shape<false>(channels_[1], r);
+            }
         }
         const std::size_t high = l.size();
         drive_.advance(high);
@@ -387,9 +527,15 @@ void SaturationCore::process(std::span<float> left, std::span<float> right) noex
         for (Glide& glide : tone_) {
             glide.advance(high);
         }
+        lowTan_.advance(high);
+        highTan_.advance(high);
+        settleCuts();
         sinceFlush_ += high / settings_.factor;
         if (sinceFlush_ >= kGrid) {
             sinceFlush_ = 0;
+            if (followsLevel()) {
+                aim();
+            }
             flush();
         }
     });
@@ -415,6 +561,49 @@ void SaturationCore::process(std::span<float> left, std::span<float> right) noex
         }
     }
     output_.advance(left.size());
+}
+
+void SaturationCore::settleCuts() noexcept {
+    // A cut asked off stops once it has glided to where it cuts nothing.
+    if (lowCutOn_ && settings_.wetLowCut <= 0.0 && !lowTan_.moving()) {
+        lowCutOn_ = false;
+    }
+    if (highCutOn_ && settings_.wetHighCut <= 0.0 && !highTan_.moving()) {
+        highCutOn_ = false;
+    }
+}
+
+void SaturationCore::follow(std::span<const float> left, std::span<const float> right) noexcept {
+    // The louder side's peak, rising fast and falling slowly.
+    double level = level_;
+    const double rise = levelRise_;
+    const double fall = levelFall_;
+    for (std::size_t i = 0; i < left.size(); ++i) {
+        float peak = std::abs(left[i]);
+        if (!right.empty()) {
+            peak = std::max(peak, std::abs(right[i]));
+        }
+        const auto x = static_cast<double>(peak);
+        level += (x > level ? rise : fall) * (x - level);
+    }
+    level_ = level < kTinyState ? 0.0 : level;
+}
+
+void SaturationCore::aim() noexcept {
+    gainFrom_ = gainTo_;
+    makeupFrom_ = makeupTo_;
+    if (settings_.dynamics == 0.0) {
+        // Back to the drive set, over the next piece.
+        gainTo_ = 1.0;
+        makeupTo_ = 1.0;
+        return;
+    }
+    const double levelDb = level_ > 0.0 ? std::max(kFloorDb, 20.0 * std::log10(level_)) : kFloorDb;
+    const double referenceDb = 20.0 * std::log10(kDynamicsLevel);
+    const double shiftDb = std::clamp(settings_.dynamics * (levelDb - referenceDb), -kMostDynamicsDb,
+                                      kMostDynamicsDb);
+    gainTo_ = std::pow(10.0, shiftDb / 20.0);
+    makeupTo_ = makeupAt(settings_, settings_.drive * gainTo_, kDynamicsPoints) / baseMakeup_;
 }
 
 void SaturationCore::flush() noexcept {

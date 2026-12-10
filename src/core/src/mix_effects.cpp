@@ -239,6 +239,18 @@ constexpr auto kSaturation = std::to_array<EffectParameter>({
      .min = 0.0,
      .max = static_cast<double>(kEnumCount<Oversampling> - 1),
      .choices = EnumNames<Oversampling>::kNames},
+    // ADR-0425.
+    {.name = "low-cut", .unit = ParameterUnit::Hertz, .min = 0.0, .max = 1000.0, .initial = 0.0},
+    {.name = "high-cut",
+     .unit = ParameterUnit::Hertz,
+     .min = 1000.0,
+     .max = SatP::kNoHighCut,
+     .initial = SatP::kNoHighCut},
+    {.name = "dynamics",
+     .unit = ParameterUnit::Percent,
+     .min = -100.0,
+     .max = 100.0,
+     .initial = 0.0},
 });
 static_assert(kSaturation[SatP::kDrive].name == "drive");
 static_assert(kSaturation[SatP::kStyle].name == "style");
@@ -248,6 +260,10 @@ static_assert(kSaturation[SatP::kMix].name == "mix");
 static_assert(kSaturation[SatP::kOutput].name == "output");
 static_assert(kSaturation[SatP::kMatch].name == "match");
 static_assert(kSaturation[SatP::kOversampling].name == "oversampling");
+static_assert(kSaturation[SatP::kLowCut].name == "low-cut");
+static_assert(kSaturation[SatP::kHighCut].name == "high-cut");
+static_assert(kSaturation[SatP::kDynamics].name == "dynamics");
+static_assert(kSaturation.size() == SatP::kCount);
 
 // The drive pedals (ADR-0411).
 using PedalP = DrivePedalParameter;

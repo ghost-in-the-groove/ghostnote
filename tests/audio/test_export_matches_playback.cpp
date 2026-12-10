@@ -334,16 +334,22 @@ Song bandWithEffects() {
               .parameter = CompP::kRatio,
               .value = std::numeric_limits<double>::infinity()},
              {.measure = 3, .parameter = CompP::kMix, .value = 40.0, .gradual = true}});
-    // The saturation's drive and mix gradually, its style (clip, fold, fuzz,
-    // crush) and mix 0 at once.
+    // The saturation's drive, mix and cuts gradually, its style (clip, fold,
+    // fuzz, crush), its dynamics and mix 0 at once (ADR-0425).
     changed(ChainPlace::ofTrack(2), 2,
             {{.measure = 1, .parameter = S::kDrive, .value = 30.0, .gradual = true},
+             {.measure = 1, .parameter = S::kLowCut, .value = 300.0, .gradual = true},
              {.measure = 1, .offset = Fraction(1, 2), .parameter = S::kStyle, .value = 3.0},
+             {.measure = 1, .offset = Fraction(1, 2), .parameter = S::kDynamics, .value = 70.0},
              {.measure = 1, .offset = Fraction(3, 4), .parameter = S::kStyle, .value = 5.0},
              {.measure = 2, .parameter = S::kMix, .value = 0.0},
+             {.measure = 2, .parameter = S::kHighCut, .value = 4000.0},
              {.measure = 3, .parameter = S::kMix, .value = 90.0, .gradual = true},
+             {.measure = 3, .parameter = S::kDynamics, .value = -60.0},
              {.measure = 3, .offset = Fraction(1, 4), .parameter = S::kStyle, .value = 4.0},
-             {.measure = 3, .offset = Fraction(1, 2), .parameter = S::kStyle, .value = 6.0}});
+             {.measure = 3, .offset = Fraction(1, 2), .parameter = S::kStyle, .value = 6.0},
+             {.measure = 3, .offset = Fraction(1, 2), .parameter = S::kLowCut, .value = 0.0},
+             {.measure = 3, .offset = Fraction(3, 4), .parameter = S::kHighCut, .value = 20000.0}});
     return s;
 }
 

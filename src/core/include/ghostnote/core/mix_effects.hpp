@@ -248,17 +248,20 @@ struct CompressorParameter {
 
 /// How a saturation bends the sound (ADR-0344).
 enum class SaturationStyle : std::uint8_t {
-    Tube, ///< soft and biased: the second harmonic first
-    Tape, ///< soft, the highs emphasised, a high loss and a head bump
-    Warm, ///< soft, the lows driven most
-    Clip, ///< hard and symmetric: odd harmonics
+    Tube,  ///< soft and biased: the second harmonic first
+    Tape,  ///< soft, the highs emphasised, a high loss and a head bump
+    Warm,  ///< soft, the lows driven most
+    Clip,  ///< hard and symmetric: odd harmonics
+    Fuzz,  ///< the fuzz pedal's voicing (ADR-0411): hard, pushed further, lopsided
+    Fold,  ///< folded back on itself past full scale: harmonics far up
+    Crush, ///< kept with fewer bits the more it is driven: 16 to 2
 };
 template <>
 struct EnumNames<SaturationStyle> {
     static constexpr auto kNames =
-        std::to_array<std::string_view>({"tube", "tape", "warm", "clip"});
+        std::to_array<std::string_view>({"tube", "tape", "warm", "clip", "fuzz", "fold", "crush"});
 };
-static_assert(namesEnd(SaturationStyle::Clip));
+static_assert(namesEnd(SaturationStyle::Crush));
 
 /// Which band a saturation keeps clean, driving the rest more.
 enum class SaturationClean : std::uint8_t {

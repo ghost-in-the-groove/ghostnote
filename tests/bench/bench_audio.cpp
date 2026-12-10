@@ -594,6 +594,9 @@ TEST_CASE("saturation benchmarks", "[benchmark][audio][player][effects][saturati
            0.0);
     second("1 s of a tape saturation at 2x over a sounding stereo sine", 1.0, 0.0);
     second("1 s of a clip saturation at 2x over a sounding stereo sine", 3.0, 0.0);
+    second("1 s of a fuzz saturation at 2x over a sounding stereo sine", 4.0, 0.0);
+    second("1 s of a fold saturation at 2x over a sounding stereo sine", 5.0, 0.0);
+    second("1 s of a crush saturation at 2x over a sounding stereo sine", 6.0, 0.0);
     second("1 s of a tube saturation at 4x over a sounding stereo sine", 0.0, 1.0);
     second("1 s of a tape saturation at 4x over a sounding stereo sine", 1.0, 1.0);
     second("1 s of a tube saturation at 2x, mixed at 50 %", 0.0, 0.0, 50.0);

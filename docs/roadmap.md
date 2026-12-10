@@ -1512,7 +1512,7 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [x] Four styles that differ and draw different curves: tube (soft, biased,
         the second harmonic), tape (emphasis, high loss, a head bump), warm (the
         lows driven most), clip (hard, odd harmonics) (ADR-0344)
-  - [ ] Fuzz, fold and bit crushing after them
+  - [x] Fuzz, fold and bit crushing after them (ADR-0425)
   - [x] Tone after the shaper; before it, which band saturates (keep the lows,
         neutral, keep the highs) (ADR-0344)
   - [ ] Low and high cuts; a dynamics control for a drive that follows the

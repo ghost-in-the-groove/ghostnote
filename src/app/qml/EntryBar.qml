@@ -77,8 +77,8 @@ Item {
         }
 
         ToolTip.visible: hovered && tip.length > 0
-        ToolTip.delay: 500
-        ToolTip.text: keys.length > 0 ? qsTr("%1 (%2)").arg(tip).arg(keys) : tip
+        ToolTip.delay: Theme.tipDelay
+        ToolTip.text: KeyMap.tip(tip, keys)
         Accessible.name: tip
     }
 
@@ -406,7 +406,7 @@ Item {
                                     }
 
                                     ToolTip.visible: hovered
-                                    ToolTip.delay: 500
+                                    ToolTip.delay: Theme.tipDelay
                                     ToolTip.text: qsTr("Voice %1 (%2)").arg(voiceNum)
                                                   .arg(KeyNames.native("Alt+" + voiceNum))
                                     Accessible.name: qsTr("Voice %1").arg(voiceNum)
@@ -455,7 +455,7 @@ Item {
                                 }
 
                                 ToolTip.visible: hovered
-                                ToolTip.delay: 500
+                                ToolTip.delay: Theme.tipDelay
                                 ToolTip.text: qsTr("Voice actions")
                                 Accessible.name: qsTr("Voice actions")
                             }

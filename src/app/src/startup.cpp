@@ -544,6 +544,14 @@ void Startup::queueSteps() {
         queueTunerWidens();
     }
     if (options_.smokeTest) {
+        // The tool tips wear the theme: the shared tip is dressed (ToolTipStyle.qml).
+        steps_.emplace_back([this] {
+            const auto* style = window_->findChild<QQuickItem*>(QStringLiteral("toolTipStyle"));
+            if (style == nullptr || !style->property("dressed").toBool()) {
+                failure_ = QStringLiteral("the tool tips are not dressed in the theme");
+            }
+            return false;
+        });
         // The song opened with its page across the view, at most at the
         // reading zoom (ADR-0133).
         steps_.emplace_back([this] {

@@ -317,7 +317,7 @@ Rectangle {
                 }
 
                 ToolTip.visible: hovered && !splitGroup.popupOpened
-                ToolTip.delay: 600
+                ToolTip.delay: Theme.tipDelay
                 ToolTip.text: splitGroup.actionTip
             }
 
@@ -366,7 +366,7 @@ Rectangle {
                 }
 
                 ToolTip.visible: hovered && !splitGroup.popupOpened
-                ToolTip.delay: 600
+                ToolTip.delay: Theme.tipDelay
                 ToolTip.text: splitGroup.optionsTip
             }
         }
@@ -696,7 +696,7 @@ Rectangle {
                             }
 
                             ToolTip.visible: hovered
-                            ToolTip.delay: 600
+                            ToolTip.delay: Theme.tipDelay
                             ToolTip.text: KeyMap.tip(qsTr("Edit written notes and rhythm"),
                                                      KeyMap.labels["roll.togglePlayedMode"] ?? "")
                         }
@@ -743,7 +743,7 @@ Rectangle {
                             }
 
                             ToolTip.visible: hovered
-                            ToolTip.delay: 600
+                            ToolTip.delay: Theme.tipDelay
                             ToolTip.text: KeyMap.tip(qsTr("Edit played start and length"),
                                                      KeyMap.labels["roll.togglePlayedMode"] ?? "")
                         }

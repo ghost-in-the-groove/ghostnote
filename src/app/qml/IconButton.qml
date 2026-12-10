@@ -57,7 +57,7 @@ ToolButton {
     }
 
     ToolTip.visible: hovered && tip.length > 0
-    ToolTip.delay: 600
-    ToolTip.text: keys.length > 0 ? qsTr("%1 (%2)").arg(tip).arg(keys) : tip
+    ToolTip.delay: Theme.tipDelay
+    ToolTip.text: KeyMap.tip(tip, keys)
     Accessible.name: tip
 }

@@ -228,7 +228,7 @@ Rectangle {
                     focusPolicy: Qt.TabFocus
                     Accessible.name: root.playback.playingSong ? qsTr("Pause") : qsTr("Play")
                     ToolTip.visible: hovered
-                    ToolTip.delay: 600
+                    ToolTip.delay: Theme.tipDelay
                     ToolTip.text: KeyMap.tip(root.playback.playingSong ? qsTr("Pause") : qsTr("Play"),
                                              KeyMap.labels["sound.play"] ?? "")
                     onClicked: root.playback.togglePlayback()
@@ -366,7 +366,7 @@ Rectangle {
                 hoverEnabled: true
                 Accessible.name: qsTr("Find a command")
                 ToolTip.visible: hovered
-                ToolTip.delay: 600
+                ToolTip.delay: Theme.tipDelay
                 ToolTip.text: KeyMap.tip(qsTr("Find a command"), root.commandKeys)
                 onClicked: root.commandsRequested()
 

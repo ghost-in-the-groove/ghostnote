@@ -276,7 +276,7 @@ Rectangle {
                 text: Math.round(root.view.zoom * 100) + "%"
                 Accessible.name: qsTr("Zoom: %1").arg(text)
                 ToolTip.visible: hovered
-                ToolTip.delay: 600
+                ToolTip.delay: Theme.tipDelay
                 ToolTip.text: KeyMap.tip(qsTr("Fit the page width"), KeyMap.labels["view.fitWidth"] ?? "")
                 onClicked: root.view.fitWidth()
 

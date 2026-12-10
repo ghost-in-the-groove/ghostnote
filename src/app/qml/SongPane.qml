@@ -271,7 +271,7 @@ Rectangle {
                     Accessible.role: Accessible.Button
                     Accessible.name: lane.describe(modelData)
                     ToolTip.visible: dotPointer.containsMouse || activeFocus
-                    ToolTip.delay: 300
+                    ToolTip.delay: Theme.tipDelay
                     ToolTip.text: lane.describe(modelData)
 
                     Rectangle {
@@ -312,7 +312,7 @@ Rectangle {
         Accessible.name: tip
         Accessible.checked: checked
         ToolTip.visible: hovered
-        ToolTip.delay: 500
+        ToolTip.delay: Theme.tipDelay
         ToolTip.text: tip
 
         background: Rectangle {
@@ -485,7 +485,7 @@ Rectangle {
                         valueFromText: (text, locale) => parseInt(text.replace(/[^0-9]/g, ""))
                         onValueModified: root.document.setTempo(value)
                         ToolTip.visible: hovered
-                        ToolTip.delay: 600
+                        ToolTip.delay: Theme.tipDelay
                         ToolTip.text: qsTr("Quarter notes per minute")
                     }
                 }

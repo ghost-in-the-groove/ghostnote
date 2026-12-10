@@ -183,4 +183,8 @@ QtObject {
     /// State changes: under the pointer, and what slides or opens.
     readonly property int quick: 120
     readonly property int calm: 180
+    /// The wait before a tool tip shows, in ms: the same for every control
+    /// (`ToolTip.delay: Theme.tipDelay`), and 0 while the pointer moves along a
+    /// row of controls whose tips show. ToolTipStyle.qml writes it.
+    property int tipDelay: 500
 }

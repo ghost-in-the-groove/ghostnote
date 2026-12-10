@@ -249,8 +249,12 @@ TEST_CASE("mix effects: the eq's output and 24 bands of six parameters each",
     using EqP = ghostnote::core::EqParameter;
     using ghostnote::core::EqShape;
     const auto parameters = effectParameters(EffectKind::Equalizer);
-    REQUIRE(parameters.size() == 1 + (24 * 6));
+    REQUIRE(parameters.size() == 1 + (24 * 6) + 1);
     CHECK(parameters[EqP::kOutput].name == "output");
+    CHECK(parameters[EqP::kWarmth].name == "warmth");
+    CHECK(parameters[EqP::kWarmth].unit == ParameterUnit::Percent);
+    CHECK(parameters[EqP::kWarmth].initial == 0.0);
+    CHECK(parameterIndex(EffectKind::Equalizer, "warmth") == EqP::kWarmth);
     CHECK(parameters[EqP::of(0, EqP::kShape)].name == "band0-shape");
     CHECK(parameters[EqP::of(0, EqP::kShape)].unit == ParameterUnit::Choice);
     CHECK(parameters[EqP::of(0, EqP::kShape)].choices.size() == 7);
@@ -287,6 +291,10 @@ TEST_CASE("mix effects: the eq's output and 24 bands of six parameters each",
     Effect louder = Effect::of(EffectKind::Equalizer);
     louder.values[EqP::kOutput] = 3.0;
     CHECK(changesSound(louder));
+    // Its warmth bends the sound whatever the bands do (ADR-0412).
+    Effect warm = Effect::of(EffectKind::Equalizer);
+    warm.values[EqP::kWarmth] = 10.0;
+    CHECK(changesSound(warm));
 }
 
 TEST_CASE("mix effects: bands added, changed and removed, each one undo step",

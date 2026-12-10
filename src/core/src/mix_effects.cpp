@@ -42,9 +42,9 @@ static_assert(kUtility[UtilityParameter::kSwap].name == "swap");
 static_assert(kUtility[UtilityParameter::kMonoBelow].name == "mono-below");
 
 // The equaliser (ADR-0341): its output, then each band's parameters, named
-// "band<n>-<name>".
+// "band<n>-<name>", then its warmth (ADR-0412).
 using EqP = EqParameter;
-constexpr std::size_t kEqSize = EqP::kFirstBand + (EqP::kBands * EqP::kPerBand);
+constexpr std::size_t kEqSize = EqP::kWarmth + 1;
 constexpr auto kBandFields =
     std::to_array<std::string_view>({"shape", "frequency", "gain", "q", "slope", "bypass"});
 static_assert(kBandFields.size() == EqP::kPerBand);
@@ -121,12 +121,15 @@ consteval std::array<EffectParameter, kEqSize> makeEqualizer() {
                            .choices = slopes};
         at(EqP::kBypass) = {.name = named(EqP::kBypass), .unit = ParameterUnit::Switch};
     }
+    parameters[EqP::kWarmth] = {
+        .name = "warmth", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0};
     return parameters;
 }
 constexpr std::array<EffectParameter, kEqSize> kEqualizer = makeEqualizer();
 static_assert(kEqualizer[EqP::of(23, EqP::kFrequency)].name == "band23-frequency");
 static_assert(kEqualizer[EqP::of(0, EqP::kShape)].name == "band0-shape");
 static_assert(kEqualizer[EqP::kOutput].name == "output");
+static_assert(kEqualizer[EqP::kWarmth].name == "warmth");
 
 // The compressor (ADR-0343).
 using CompP = CompressorParameter;
@@ -701,7 +704,7 @@ bool changesSound(const Effect& effect) noexcept {
         // Its defaults leave the sound as it is.
         return !std::ranges::equal(effect.values, parameters, {}, {}, &EffectParameter::initial);
     case EffectKind::Equalizer: {
-        if (effect.values[EqP::kOutput] != 0.0) {
+        if (effect.values[EqP::kOutput] != 0.0 || effect.values[EqP::kWarmth] != 0.0) {
             return true;
         }
         for (std::size_t band = 0; band < EqP::kBands; ++band) {

@@ -141,7 +141,7 @@ static_assert(namesEnd(EqSlope::FortyEight));
 
 /// The equaliser's parameters, by their place in its list: its output, then
 /// kBands bands of kPerBand parameters each, named "band<n>-<name>" with n
-/// from 0 (band0-shape, band0-frequency...).
+/// from 0 (band0-shape, band0-frequency...), then its warmth.
 struct EqParameter {
     static constexpr std::size_t kOutput = 0; ///< dB, -24 to +24
     static constexpr std::size_t kBands = 24;
@@ -159,6 +159,13 @@ struct EqParameter {
     [[nodiscard]] static constexpr std::size_t of(std::size_t band, std::size_t field) noexcept {
         return kFirstBand + (band * kPerBand) + field;
     }
+
+    /// %, 0 (off) to 100: a warm character from the saturation's core after
+    /// the bands, the amount both its share of the sound and its drive
+    /// (ADR-0412).
+    static constexpr std::size_t kWarmth = kFirstBand + (kBands * kPerBand);
+    /// The drive in dB into the warm character at a warmth of 100 %.
+    static constexpr double kMostWarmthDrive = 12.0;
 };
 
 /// How a compressor works (ADR-0343): each character its own curve and

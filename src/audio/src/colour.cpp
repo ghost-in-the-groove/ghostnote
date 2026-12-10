@@ -20,10 +20,10 @@ using SatP = core::SaturationParameter;
 constexpr auto kGlide = static_cast<std::size_t>(kGlideFrames);
 constexpr std::size_t kSaturationValues = SatP::kOversampling + 1;
 
-// The core's settings for `colour` (not none) driven by `driveDb`: the
-// saturation's own for that style at its defaults (all of it wet, no tone,
-// its level matched, 2x), so that a colour sounds as that style does.
-SaturationSettings settingsFor(core::EffectColour colour, double driveDb) noexcept {
+// The core's settings for `colour` (not none) driven by `driveDb`, `mix` of
+// it wet: the saturation's own for that style at its defaults (no tone, its
+// level matched, 2x), so that a colour sounds as that style does.
+SaturationSettings settingsFor(core::EffectColour colour, double driveDb, double mix) noexcept {
     const std::span<const core::EffectParameter> parameters =
         core::effectParameters(core::EffectKind::Saturation);
     std::array<double, kSaturationValues> values{};
@@ -32,6 +32,7 @@ SaturationSettings settingsFor(core::EffectColour colour, double driveDb) noexce
     }
     values[SatP::kDrive] = driveDb;
     values[SatP::kStyle] = static_cast<double>(static_cast<int>(colour) - 1);
+    values[SatP::kMix] = mix * 100.0;
     return saturationSettings(values, false);
 }
 
@@ -41,13 +42,13 @@ Colour::Colour(double sampleRate) : core_(std::make_unique<SaturationCore>(sampl
 
 Colour::~Colour() = default;
 
-void Colour::set(core::EffectColour colour, double driveDb, bool snap) noexcept {
+void Colour::set(core::EffectColour colour, double driveDb, bool snap, double mix) noexcept {
     const bool on = colour != core::EffectColour::None;
     if (on) {
         // Not heard yet: it stands there at once, and the crossing starts it
         // from a reset state.
         const bool unheard = direct_ && wantDirect_;
-        core_->set(settingsFor(colour, driveDb), snap || unheard ? 0 : kGlide);
+        core_->set(settingsFor(colour, driveDb, mix), snap || unheard ? 0 : kGlide);
         latency_ = std::llround(core_->latency());
     } else {
         latency_ = 0;

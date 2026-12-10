@@ -25,7 +25,8 @@ constexpr std::array kMenuOrder{
     core::EffectKind::Equalizer,       core::EffectKind::Compressor, core::EffectKind::Saturation,
     core::EffectKind::Reverb,          core::EffectKind::Delay,      core::EffectKind::Limiter,
     core::EffectKind::TransientShaper, core::EffectKind::Multiband,  core::EffectKind::Overdrive,
-    core::EffectKind::Distortion,      core::EffectKind::Fuzz,       core::EffectKind::Utility,
+    core::EffectKind::Distortion,      core::EffectKind::Fuzz,       core::EffectKind::Amp,
+    core::EffectKind::Utility,
 };
 static_assert(kMenuOrder.size() == core::kEnumCount<core::EffectKind>,
               "every kind of effect is offered");

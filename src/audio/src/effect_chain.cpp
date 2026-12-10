@@ -400,6 +400,8 @@ std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, doubl
     case core::EffectKind::Distortion:
     case core::EffectKind::Fuzz:
         return makeDrivePedal(effect, sampleRate, false);
+    case core::EffectKind::Amp:
+        return makeAmp(effect, sampleRate, false);
     }
     return std::make_unique<Utility>(core::Effect::of(core::EffectKind::Utility), sampleRate);
 }

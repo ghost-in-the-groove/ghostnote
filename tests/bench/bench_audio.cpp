@@ -508,7 +508,9 @@ float saturatedSecond(ghostnote::audio::EffectChain& chain, std::vector<float>& 
     const std::vector<float>& sine = benchSine();
     for (std::size_t at = 0; at < sine.size(); at += left.size()) {
         std::copy_n(sine.begin() + static_cast<std::ptrdiff_t>(at), left.size(), left.begin());
-        std::ranges::copy(left, right.begin());
+        if (!right.empty()) {
+            std::ranges::copy(left, right.begin());
+        }
         chain.process(left, right);
     }
     return left[0];
@@ -536,6 +538,33 @@ TEST_CASE("drive pedal benchmarks", "[benchmark][audio][player][effects][drive-p
     second("1 s of a fuzz at 2x over a sounding stereo sine", K::Fuzz, false);
     second("1 s of an overdrive at 4x (as an export runs it)", K::Overdrive, true);
     second("1 s of a fuzz at 4x (as an export runs it)", K::Fuzz, true);
+}
+
+TEST_CASE("amp benchmarks", "[benchmark][audio][player][effects][amp]") {
+    std::vector<float> left(512);
+    std::vector<float> right(512);
+    using V = ghostnote::core::AmpVoicing;
+    const auto second = [&](const char* name, V voicing, bool exporting, bool stereo) {
+        ghostnote::core::Effect effect =
+            ghostnote::core::Effect::of(ghostnote::core::EffectKind::Amp);
+        effect.values[ghostnote::core::AmpParameter::kVoicing] = static_cast<double>(voicing);
+        effect.values[ghostnote::core::AmpParameter::kGain] = 70.0;
+        const std::vector<ghostnote::core::Effect> one{effect};
+        ghostnote::audio::EffectChain chain(one, 48000.0);
+        if (exporting) {
+            chain.forExport();
+        }
+        std::vector<float> none;
+        BENCHMARK(name) {
+            return stereo ? saturatedSecond(chain, left, right)
+                          : saturatedSecond(chain, left, none);
+        };
+    };
+    second("1 s of a mono clean amp at 4x (512-frame blocks)", V::Clean, false, false);
+    second("1 s of a mono crunch amp at 4x", V::Crunch, false, false);
+    second("1 s of a mono lead amp at 4x (three stages)", V::Lead, false, false);
+    second("1 s of a stereo crunch amp at 4x", V::Crunch, false, true);
+    second("1 s of a mono lead amp at 8x (as an export runs it)", V::Lead, true, false);
 }
 
 TEST_CASE("saturation benchmarks", "[benchmark][audio][player][effects][saturation]") {

@@ -269,6 +269,30 @@ static_assert(kOverdrive[PedalP::kTone].name == "tone");
 static_assert(kOverdrive[PedalP::kLevel].name == "level");
 static_assert(kFuzz[PedalP::kStarve].name == "starve");
 
+// The amp (ADR-0416).
+using AmpP = AmpParameter;
+constexpr auto kAmp = std::to_array<EffectParameter>({
+    {.name = "gain", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 50.0},
+    {.name = "bass", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 50.0},
+    {.name = "middle", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 50.0},
+    {.name = "treble", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 50.0},
+    {.name = "presence", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 30.0},
+    {.name = "master", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0, .initial = 0.0},
+    {.name = "voicing",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<AmpVoicing> - 1),
+     .initial = static_cast<double>(AmpVoicing::Crunch),
+     .choices = EnumNames<AmpVoicing>::kNames},
+});
+static_assert(kAmp[AmpP::kGain].name == "gain");
+static_assert(kAmp[AmpP::kBass].name == "bass");
+static_assert(kAmp[AmpP::kMiddle].name == "middle");
+static_assert(kAmp[AmpP::kTreble].name == "treble");
+static_assert(kAmp[AmpP::kPresence].name == "presence");
+static_assert(kAmp[AmpP::kMaster].name == "master");
+static_assert(kAmp[AmpP::kVoicing].name == "voicing");
+
 // The reverb (ADR-0345).
 using RevP = ReverbParameter;
 constexpr auto kReverb = std::to_array<EffectParameter>({
@@ -598,6 +622,8 @@ std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept {
         return kDistortion;
     case EffectKind::Fuzz:
         return kFuzz;
+    case EffectKind::Amp:
+        return kAmp;
     }
     return {};
 }
@@ -789,7 +815,8 @@ bool changesSound(const Effect& effect) noexcept {
     case EffectKind::Overdrive:
     case EffectKind::Distortion:
     case EffectKind::Fuzz:
-        // A pedal always bends the sound it is given.
+    case EffectKind::Amp:
+        // A pedal or an amp always bends the sound it is given.
         return true;
     }
     return true;

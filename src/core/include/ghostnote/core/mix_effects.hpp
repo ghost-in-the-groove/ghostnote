@@ -50,14 +50,18 @@ enum class EffectKind : std::uint8_t {
     Distortion,
     /// A fuzz pedal: hard and asymmetric, gating when starved (ADR-0411).
     Fuzz,
+    /// A guitar amp of Ghostnote's own: two or three driven stages with
+    /// filters between them in one oversampled section, a passive tone stack,
+    /// a presence shelf and a master level (ADR-0416).
+    Amp,
 };
 template <>
 struct EnumNames<EffectKind> {
     static constexpr auto kNames = std::to_array<std::string_view>(
         {"utility", "eq", "compressor", "saturation", "reverb", "delay", "transient-shaper",
-         "limiter", "multiband", "overdrive", "distortion", "fuzz"});
+         "limiter", "multiband", "overdrive", "distortion", "fuzz", "amp"});
 };
-static_assert(namesEnd(EffectKind::Fuzz));
+static_assert(namesEnd(EffectKind::Amp));
 
 /// How a parameter's value reads.
 enum class ParameterUnit : std::uint8_t {
@@ -295,6 +299,29 @@ struct DrivePedalParameter {
     static constexpr std::size_t kTone = 1;   ///< %, -100 (dark) to 100 (bright)
     static constexpr std::size_t kLevel = 2;  ///< dB, -24 to +24: how loud it comes out
     static constexpr std::size_t kStarve = 3; ///< a fuzz's: %, 0 to 100, how it sputters
+};
+
+/// How an amp is voiced: how many stages it drives and how hard (ADR-0416).
+enum class AmpVoicing : std::uint8_t {
+    Clean,  ///< two soft stages: bright and open, breaking up only when pushed
+    Crunch, ///< two stages pushed into each other: the edge of breakup
+    Lead,   ///< three stages, the last one hard: tight, compressed, singing
+};
+template <>
+struct EnumNames<AmpVoicing> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"clean", "crunch", "lead"});
+};
+static_assert(namesEnd(AmpVoicing::Lead));
+
+/// The amp's parameters, by their place in its list (ADR-0416).
+struct AmpParameter {
+    static constexpr std::size_t kGain = 0;     ///< %, 0 to 100: how hard the stages are driven
+    static constexpr std::size_t kBass = 1;     ///< %, 0 to 100, on the tone stack
+    static constexpr std::size_t kMiddle = 2;   ///< %, 0 to 100, on the tone stack
+    static constexpr std::size_t kTreble = 3;   ///< %, 0 to 100, on the tone stack
+    static constexpr std::size_t kPresence = 4; ///< %, 0 to 100: the top lifted after the stack
+    static constexpr std::size_t kMaster = 5;   ///< dB, -24 to +24: how loud it comes out
+    static constexpr std::size_t kVoicing = 6;  ///< an AmpVoicing
 };
 
 /// What a reverb's tail is shaped like (ADR-0345).

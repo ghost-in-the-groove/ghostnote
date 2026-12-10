@@ -1,0 +1,74 @@
+# End-to-end cases of ghostnote-cli: the amp (ADR-0416): its parameters listed,
+# set by name, kept by the native format, and render-audio hearing each
+# voicing. One [[case]] per test; the keys are described in
+# tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'amp_kinds'
+run = 'effects'
+stdout = ['\namp\n  gain     0 to 100 %, 50\n  bass     0 to 100 %, 50\n  middle   0 to 100 %, 50\n  treble   0 to 100 %, 50\n  presence 0 to 100 %, 30\n  master   -24 to 24 dB, 0\n  voicing  clean, crunch, lead; crunch\n']
+
+[[case]]
+name = 'amp_kinds_json'
+run = '--json effects'
+json_has = [
+  '{"name":"presence","unit":"%","min":0,"max":100,"default":30}',
+  '{"name":"voicing","unit":"choice","default":"crunch","choices":["clean","crunch","lead"]}',
+]
+
+[[case]]
+name = 'amp_edit'
+run = '--json edit --out {out}/cli-amp.ghost "add-track electric-guitar" "append-measures 1" "note 0 0 3 2 1" "effect-add 0 amp" "effect-set 0 0 gain 70" "effect-set 0 0 voicing lead" "effect-set 0 0 treble 80"'
+json_has = '{"undo":{"count":7,"next":"Change effect"}}'
+makes = 'cli-amp.ghost'
+
+[[case]]
+name = 'amp_of_a_song'
+run = 'effects {out}/cli-amp.ghost'
+stdout = '\n  0 amp gain 70 %, treble 80 %, voicing lead\n'
+
+[[case]]
+name = 'amp_step_bad_voicing'
+run = 'edit --in {out}/cli-amp.ghost "effect-set 0 0 voicing acoustic"'
+exit = 2
+stderr = ['valid: clean, crunch, lead']
+
+[[case]]
+name = 'amp_step_out_of_range'
+run = 'edit --in {out}/cli-amp.ghost "effect-set 0 0 gain 120"'
+exit = 1
+stderr = "amp's gain must be from 0 to 100"
+
+# render-audio hears each voicing: the guitar note as it sounds dry
+# (tests/cli/cases/effects.toml: peak 0.2, RMS 0.0118) is left clean, pushed
+# into the edge of breakup and driven hard.
+
+[[case]]
+name = 'amp_render_clean'
+run = '--json edit --out {out}/cli-amp-clean.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 amp" "effect-set 0 0 voicing clean"'
+makes = 'cli-amp-clean.ghost'
+
+[[case]]
+name = 'amp_render_clean_heard'
+run = '--json render-audio {out}/cli-amp-clean.ghost --tail 0 --no-master'
+stdout = '"rms":0\.01[0-9]*,'
+
+[[case]]
+name = 'amp_render_crunch'
+run = '--json edit --out {out}/cli-amp-crunch.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 amp" "effect-set 0 0 voicing crunch"'
+makes = 'cli-amp-crunch.ghost'
+
+[[case]]
+name = 'amp_render_crunch_heard'
+run = '--json render-audio {out}/cli-amp-crunch.ghost --tail 0 --no-master'
+stdout = '"rms":0\.0[5-7][0-9]*,'
+
+[[case]]
+name = 'amp_render_lead'
+run = '--json edit --out {out}/cli-amp-lead.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 amp" "effect-set 0 0 voicing lead"'
+makes = 'cli-amp-lead.ghost'
+
+[[case]]
+name = 'amp_render_lead_heard'
+run = '--json render-audio {out}/cli-amp-lead.ghost --tail 0 --no-master'
+stdout = '"rms":0\.1[2-5][0-9]*,'

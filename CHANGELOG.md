@@ -176,6 +176,9 @@ writes songs.
 
 ### Editing
 
+- Moving a note to another string from the tablature keeps its chord in
+  string order, as the piano roll does; the two make every per-note edit
+  (velocity, played timing, string) through the same code.
 - Quantize and Humanize controls in the piano roll tool row (`Quantize` and
   `Humanize` split buttons with `Grid`, `Strength`, `Swing`, and `Amount`
   popups persisted across runs), `Edit ▸ Piano roll` menu items, context menu

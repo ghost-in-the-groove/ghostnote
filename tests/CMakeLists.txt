@@ -36,6 +36,7 @@ endfunction()
 
 ghostnote_add_unit_tests(core LIBRARIES ghostnote::core)
 target_compile_definitions(ghostnote_core_tests PRIVATE GHOSTNOTE_EXPECTED_VERSION="${PROJECT_VERSION}")
+target_include_directories(ghostnote_core_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/core/src")
 
 # Skip global operator new/delete fault injection under ThreadSanitizer and
 # RealtimeSanitizer: check_measure_faults overrides global allocator symbols that

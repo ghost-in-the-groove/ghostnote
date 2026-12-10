@@ -1004,7 +1004,7 @@
     </message>
 </context>
 <context>
-    <name>Knob</name>
+    <name>KnobField</name>
     <message>
         <source>%1, type a value</source>
         <translation>%1, escribe un valor</translation>

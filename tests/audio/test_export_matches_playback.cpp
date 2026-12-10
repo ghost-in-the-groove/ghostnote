@@ -224,6 +224,7 @@ Song bandWithEffects() {
     echo.values[DelP::kDrive] = 12.0;
     echo.values[DelP::kWow] = 35.0;
     echo.values[DelP::kGlide] = 150.0;
+    echo.values[DelP::kDuck] = 6.0; // ducked while the track plays
     // Multiband dynamics after the echo (ADR-0389).
     using MbP = ghostnote::core::MultibandParameter;
     Effect multiband = Effect::of(EffectKind::Multiband);
@@ -299,6 +300,7 @@ Song bandWithEffects() {
               .value = static_cast<double>(ghostnote::core::TempoSync::DottedEighth)},
              {.measure = 3, .parameter = DelP::kTimeNote, .value = 0.0},
              {.measure = 3, .parameter = DelP::kGlide, .value = 0.0},
+             {.measure = 3, .parameter = DelP::kDuck, .value = 15.0, .gradual = true},
              {.measure = 3,
               .offset = Fraction(1, 2),
               .parameter = DelP::kTime,

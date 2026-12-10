@@ -745,6 +745,7 @@ TEST_CASE("delay benchmarks", "[benchmark][audio][player][effects][delay]") {
     shaped("1 s of a stereo delay, its repeats wobbling (wow 50 %)", {{P::kWow, 50.0}});
     shaped("1 s of a stereo delay, its repeats through tape and wobbling",
            {{P::kCharacter, tape}, {P::kWow, 50.0}});
+    shaped("1 s of a stereo delay, its echoes ducked (duck 12 dB)", {{P::kDuck, 12.0}});
     // Its time in ms gliding for ten minutes: a new time every grid block,
     // so that it always crossfades between two taps.
     {

@@ -407,6 +407,9 @@ struct DelayParameter {
     static constexpr std::size_t kDrive = 9;     ///< dB, 0 to 24: how hard the repeats are driven
     static constexpr std::size_t kWow = 10;      ///< %, 0 (none) to 100: the read head wobbling
     static constexpr std::size_t kGlide = 11;    ///< ms, 0 (crossfaded) to 1000: a new time slid to
+    // ADR-0412, section 8: the echoes ducked while the input plays.
+    static constexpr std::size_t kDuck = 12;    ///< dB, 0 (none) to 24: the echoes lowered
+    static constexpr std::size_t kRelease = 13; ///< ms, 10 to 2000: how fast they come back
 };
 
 /// The transient shaper's parameters, by their place in its list (ADR-0349).

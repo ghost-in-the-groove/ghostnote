@@ -731,7 +731,7 @@ TEST_CASE("mix effects: the delay's parameters, its modes and its time in note v
     using DelP = ghostnote::core::DelayParameter;
     using ghostnote::core::TempoSync;
     const auto parameters = effectParameters(EffectKind::Delay);
-    REQUIRE(parameters.size() == 12);
+    REQUIRE(parameters.size() == 14);
     CHECK(ghostnote::core::nameOf(EffectKind::Delay) == "delay");
     CHECK(parameters[DelP::kTime].unit == ParameterUnit::Milliseconds);
     CHECK(parameters[DelP::kTime].initial == 375.0);
@@ -762,6 +762,11 @@ TEST_CASE("mix effects: the delay's parameters, its modes and its time in note v
     CHECK(parameters[DelP::kGlide].initial == 0.0);
     CHECK(parameterIndex(EffectKind::Delay, "character") == DelP::kCharacter);
     CHECK(parameterIndex(EffectKind::Delay, "glide") == DelP::kGlide);
+    // Its duck (section 8), off by default.
+    CHECK(parameters[DelP::kDuck].initial == 0.0);
+    CHECK(parameters[DelP::kDuck].unit == ParameterUnit::Decibels);
+    CHECK(parameters[DelP::kRelease].initial == 250.0);
+    CHECK(parameterIndex(EffectKind::Delay, "duck") == DelP::kDuck);
     CHECK(parameters[DelP::kDrive].glides());
     CHECK(parameters[DelP::kWow].glides());
     CHECK_FALSE(parameters[DelP::kCharacter].glides());
@@ -775,6 +780,7 @@ TEST_CASE("mix effects: the delay's parameters, its modes and its time in note v
     dry.values[DelP::kMix] = 0.0;
     dry.values[DelP::kCharacter] = static_cast<double>(ghostnote::core::DelayCharacter::Tape);
     dry.values[DelP::kWow] = 50.0;
+    dry.values[DelP::kDuck] = 12.0;
     CHECK_FALSE(changesSound(dry));
 }
 

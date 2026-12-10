@@ -1578,6 +1578,37 @@ stereo sine in 512-frame blocks at 48 kHz.
   delay, which now takes 16 µs to make instead of 11, and its lines 78
   frames longer each for the wow's swing.
 
+### The delay's ducking
+
+**2026-12-10, the delay's echoes ducked while its input plays (ADR-0412,
+section 8).** Reference machine, `release` preset: main's build (with the
+character, wow and glide) and this one's "delay benchmarks" in turns, three
+rounds of 40 samples; the median and the lowest of the rounds' means, in
+ms, as above.
+
+| Benchmark | main | this |
+|---|---|---|
+| 1 s of a stereo delay over a sounding stereo sine | 0.526 / 0.493 | 0.506 / 0.506 |
+| 1 s of a ping-pong delay | 0.541 / 0.507 | 0.539 / 0.526 |
+| 1 s of a stereo delay, its echoes ducked (duck 12 dB) | | 0.662 / 0.609 |
+| 1 s of a stereo delay, its repeats through tape | 2.840 / 2.667 | 2.821 / 2.753 |
+| 1 s of a stereo delay, its repeats wobbling (wow 50 %) | 1.392 / 1.312 | 1.423 / 1.332 |
+| 1 s of a stereo delay, its repeats through tape and wobbling | 3.327 / 3.282 | 3.450 / 3.427 |
+| 1 s of a stereo delay whose time always glides, slid to | 1.350 / 1.307 | 1.327 / 1.317 |
+| 1 s of a stereo delay over silence once its tail has run (asleep) | 0.034 / 0.034 | 0.034 / 0.034 |
+| 1 s of the large song playing, every track sent to a delay on the delay bus | 11.80 / 11.72 | 13.12 / 11.52 |
+| render 10 s of the large song, that delay, on every core | 28.64 / 27.90 | 29.43 / 28.28 |
+| make a stereo delay at 48 kHz | 0.018 / 0.016 | 0.017 / 0.016 |
+
+- **A duck costs about 0.15 ms per second of stereo frames** (0.66 against
+  0.51): a level follower and a gain a frame, on the delay's whole-sample
+  path with no character.
+- **Off, nothing**: a duck of 0 is not run; the rows without one are within
+  the machine's noise (the tape-and-wow row 4 % apart, the large song's
+  medians 11 % apart while their lowest are 2 % the other way).
+- **Memory**: two more values in the song (16 bytes), five floats in the
+  player.
+
 ### The saturation
 
 **2026-12-08, the saturation (ADR-0344).** Reference machine, `release`

@@ -393,6 +393,12 @@ constexpr auto kDelay = std::to_array<EffectParameter>({
      .min = 0.0,
      .max = 1000.0,
      .initial = 0.0},
+    {.name = "duck", .unit = ParameterUnit::Decibels, .min = 0.0, .max = 24.0, .initial = 0.0},
+    {.name = "release",
+     .unit = ParameterUnit::Milliseconds,
+     .min = 10.0,
+     .max = 2000.0,
+     .initial = 250.0},
 });
 static_assert(kDelay[DelP::kTime].name == "time");
 static_assert(kDelay[DelP::kTimeNote].name == "time-note");
@@ -406,7 +412,9 @@ static_assert(kDelay[DelP::kCharacter].name == "character");
 static_assert(kDelay[DelP::kDrive].name == "drive");
 static_assert(kDelay[DelP::kWow].name == "wow");
 static_assert(kDelay[DelP::kGlide].name == "glide");
-static_assert(kDelay.size() == DelP::kGlide + 1);
+static_assert(kDelay[DelP::kDuck].name == "duck");
+static_assert(kDelay[DelP::kRelease].name == "release");
+static_assert(kDelay.size() == DelP::kRelease + 1);
 
 // The transient shaper (ADR-0349).
 using TsP = TransientShaperParameter;

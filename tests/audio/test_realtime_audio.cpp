@@ -544,6 +544,7 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         static_cast<double>(ghostnote::core::DelayCharacter::Tape);
     echo.values[ghostnote::core::DelayParameter::kWow] = 40.0;
     echo.values[ghostnote::core::DelayParameter::kGlide] = 120.0;
+    echo.values[ghostnote::core::DelayParameter::kDuck] = 9.0;
     echo.changes.push_back({.measure = 1,
                             .parameter = ghostnote::core::DelayParameter::kTime,
                             .value = 250.0,

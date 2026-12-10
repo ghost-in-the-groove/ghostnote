@@ -23,8 +23,9 @@ QT = re.compile(r"^(Q[A-Za-z]|Qt[A-Za-z]*/|qqml)")
 JUCE = re.compile(r"^juce_")
 FLUID = re.compile(r"^fluidsynth")
 SNDFILE = re.compile(r"^sndfile")
+PFFFT = re.compile(r"^pffft")
 
-THIRD_PARTY = {"Qt": QT, "JUCE": JUCE, "FluidSynth": FLUID, "libsndfile": SNDFILE}
+THIRD_PARTY = {"Qt": QT, "JUCE": JUCE, "FluidSynth": FLUID, "libsndfile": SNDFILE, "pffft": PFFFT}
 
 # (path prefix relative to src/, allowed Ghostnote modules, forbidden third-party patterns),
 # from the module table (module_table.py). The first matching prefix wins, so

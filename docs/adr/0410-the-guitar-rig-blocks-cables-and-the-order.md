@@ -307,6 +307,21 @@ be. No other track is delayed and the playhead does not move.
   win, JUCE's is used behind an interface of Ghostnote's own (ADR-0002).
   Checked sample by sample against direct convolution at every partition
   and block size.
+- **Measured (2026-12-10, task 10's first pull request).** Ours clearly
+  wins, so it is kept and JUCE's is not used: at partitions of 128 frames,
+  a second of mono frames at 48 kHz takes 0.87 ms through a 20 ms response,
+  1.3 ms through 100 ms and 3.5 ms through 500 ms, in blocks of 64, 128 or
+  512, where JUCE's at zero latency takes 5.3 to 6.6 ms, 5.5 to 7.0 ms and
+  6.7 to 12.8 ms (6 to 7.6, 4.4 to 5.5 and 2 to 3.6 times as long), and its
+  slowest block is shorter than JUCE's in eight of the nine cases. Partitions
+  of 64 are 11 % faster for 20 ms and nearly twice as slow for 500 ms;
+  partitions of 256 are 20 % faster for 500 ms and nearly twice as slow for
+  20 ms: 128, best for the 100 ms of a usual cabinet, is the default. Figures in
+  `docs/performance.md`.
+- **pffft comes from its maintained fork** (github.com/marton78/pffft, the
+  same code and licence): vcpkg's port downloads the original from
+  Bitbucket, which no longer serves it, so an overlay port builds the fork's
+  single-precision transforms only.
 - An impulse response is prepared on the worker: read (any rate, any
   length), its microphones summed into one, resampled to the song's rate by
   a windowed-sinc resampler of Ghostnote's own, the silence before it and

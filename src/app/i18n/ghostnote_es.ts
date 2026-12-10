@@ -200,10 +200,6 @@
         <translation>Abrir una partitura</translation>
     </message>
     <message>
-        <source>Find…</source>
-        <translation>Buscar…</translation>
-    </message>
-    <message>
         <source>Save</source>
         <translation>Guardar</translation>
     </message>
@@ -398,20 +394,58 @@
         <translation>Todos los comandos</translation>
     </message>
     <message>
-        <source>Find a command, or type a measure number</source>
-        <translation>Busca un comando o escribe un número de compás</translation>
+        <source>Palm mute, 12, tempo 90, 3/4…</source>
+        <translation>Palm mute, 12, tempo 90, 3/4…</translation>
+    </message>
+    <message>
+        <source>choose</source>
+        <translation>elegir</translation>
+    </message>
+    <message>
+        <source>Enter</source>
+        <comment>a key</comment>
+        <translation>Intro</translation>
+    </message>
+    <message>
+        <source>run</source>
+        <translation>ejecutar</translation>
+    </message>
+    <message>
+        <source>Shift+Enter</source>
+        <comment>keys</comment>
+        <translation>Mayús+Intro</translation>
+    </message>
+    <message>
+        <source>run and stay</source>
+        <translation>ejecutar sin cerrar</translation>
+    </message>
+    <message>
+        <source>Esc</source>
+        <comment>a key</comment>
+        <translation>Esc</translation>
+    </message>
+    <message>
+        <source>close</source>
+        <translation>cerrar</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n command(s)</source>
+        <translation>
+            <numerusform>%n comando</numerusform>
+            <numerusform>%n comandos</numerusform>
+        </translation>
     </message>
     <message>
         <source>Find a command</source>
         <translation>Buscar un comando</translation>
     </message>
     <message>
-        <source>Nothing is called “%1”. Try another word, a measure number, a section’s name, “tempo 120” or “3/4”.</source>
-        <translation>Nada se llama «%1». Prueba otra palabra, un número de compás, el nombre de una sección, «tempo 120» o «3/4».</translation>
+        <source>Clear</source>
+        <translation>Borrar</translation>
     </message>
     <message>
-        <source>↑↓ to choose · Enter to run · Shift+Enter to run and stay · Esc to close</source>
-        <translation>↑↓ para elegir · Intro para ejecutar · Mayús+Intro para ejecutar sin cerrar · Esc para cerrar</translation>
+        <source>Nothing is called “%1”. Try another word, a measure number, a section’s name, “tempo 120” or “3/4”.</source>
+        <translation>Nada se llama «%1». Prueba otra palabra, un número de compás, el nombre de una sección, «tempo 120» o «3/4».</translation>
     </message>
 </context>
 <context>

@@ -1257,6 +1257,7 @@ ApplicationWindow {
             document: score
             playback: audio
             hasScore: window.hasScore
+            commandsShown: commandPalette.visible
             onOpenRequested: window.openScore()
             onSaveRequested: window.save()
             onCommandsRequested: commandPalette.show("")

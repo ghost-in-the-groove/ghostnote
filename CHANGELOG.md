@@ -294,6 +294,13 @@ writes songs.
   Dark or Black chosen for the light themes and for the dark ones, and the
   caret, the cursor and the other marks over it take its colours. The choice
   is kept for the next start, and `--theme` shows a theme at start.
+- A command palette (Ctrl+E, or the search field on the command bar) finds
+  any command by a few letters of its name, in Spanish or English, shows its
+  keys, goes to a measure by its number and sets a tempo or a time signature
+  typed into it. Its field on the command bar shows its keys and is lit while
+  it shows; the command Enter runs is marked, the keys that work in it and
+  how many commands were found are at its foot, and it answers each key at
+  once, searching only what the text before found.
 - A keyboard guide (Help ▸ Keyboard guide…, F1): how a song is moved through,
   typed and played from the keys, with the keys the player chose.
 - The window opens as it was closed: its place and size, its panels, its zoom,

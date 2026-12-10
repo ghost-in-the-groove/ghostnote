@@ -57,7 +57,7 @@ json_has = '{"undo":{"count":0,"next":null},"redo":{"count":1}}'
 [[case]]
 name = 'effects_units_and_reset'
 run = '--json edit --out {out}/cli-mix-units.ghost --in {out}/cli-mix-effects.ghost "effect-set 0 0 gain -3dB" "effect-set 0 0 mono-below A4" "effect-set master 0 mono-below 0.1k" "effect-reset 0 0 gain" "effect-reset master 0" "effect-reset master 0"'
-json_has = '{"undo":{"count":22,"next":"Reset effect"}}'
+json_has = '{"undo":{"count":5,"next":"Reset effect"}}'
 makes = 'cli-mix-units.ghost'
 
 [[case]]

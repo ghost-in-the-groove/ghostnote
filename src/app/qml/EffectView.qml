@@ -77,7 +77,8 @@ Item {
                     border.width: 1
                     border.color: Theme.line
                     Accessible.role: Accessible.Grouping
-                    Accessible.name: modelData.title
+                    Accessible.name: modelData.title.length > 0 ? modelData.title
+                                                                : root.editor.openName
 
                     Row {
                         id: titleRow

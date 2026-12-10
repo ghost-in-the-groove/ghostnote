@@ -124,8 +124,12 @@ TEST_CASE("effect values: each kind's view shows every parameter once", "[app][e
         REQUIRE_FALSE(sections.empty());
         // The first section is the one always open.
         CHECK_FALSE(sections.front().expert);
+        // Only the first, under the header, goes untitled.
+        CHECK(sections.front().title.isEmpty());
+        for (std::size_t i = 1; i < sections.size(); ++i) {
+            CHECK_FALSE(sections[i].title.isEmpty());
+        }
         for (const auto& section : sections) {
-            CHECK_FALSE(section.title.isEmpty());
             CHECK_FALSE(section.parameters.empty());
             for (const std::size_t place : section.parameters) {
                 REQUIRE(place < count);

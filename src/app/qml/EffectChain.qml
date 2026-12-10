@@ -21,7 +21,8 @@ Item {
     /// The track's hue, or the accent on a bus.
     readonly property color tint: editor.track >= 0 ? Theme.trackHue(editor.track) : Theme.accent
     readonly property int cardWidth: viewing ? 136 : 168
-    readonly property int cardHeight: viewing ? 40 : Math.min(cards.height - 12, 104)
+    // From the strip's own height, not the list's, which follows it.
+    readonly property int cardHeight: viewing ? 40 : Math.min(height - 10 - 12, 104)
     /// The room between two cards, where the line from one to the next runs.
     readonly property int gap: 20
     readonly property int pitch: cardWidth + gap

@@ -326,6 +326,38 @@ TEST_CASE("mixing effects benchmarks", "[benchmark][audio][player][effects]") {
         }
         return chainLeft[0];
     };
+    // A knob dragged (ADR-0413): a value handed to the chain before every
+    // block, which picks it up and glides to it there.
+    double dragged = -1.0;
+    BENCHMARK("1 s of the same chain, a knob dragged: a value previewed before every block") {
+        for (int b = 0; b < 94; ++b) {
+            dragged = dragged < -11.0 ? -1.0 : dragged - 0.1;
+            chain.setValue(0, 0, dragged);
+            for (std::size_t i = 0; i < chainLeft.size(); ++i) {
+                chainLeft[i] = 0.25f;
+                chainRight[i] = -0.25f;
+            }
+            chain.process(chainLeft, chainRight);
+        }
+        return chainLeft[0];
+    };
+    // What the control thread pays to hand one over: the effect found by its
+    // identifier in the playing song's last chain.
+    ghostnote::core::Song named = song;
+    {
+        using ghostnote::core::ChainPlace;
+        std::vector<ghostnote::core::Effect> last = named.effects(ChainPlace::ofTrack(19));
+        last.front().id = 1;
+        named.setEffects(ChainPlace::ofTrack(19), std::move(last));
+    }
+    const auto previewing =
+        playingPlayer(named, sequence, ghostnote::audio::builtinBank(), false);
+    const auto lastTrack = ghostnote::core::ChainPlace::ofTrack(19);
+    CHECK(previewing->previewEffect(lastTrack, 1, 0, -2.0));
+    BENCHMARK("Player::previewEffect() on the large song playing, the last track's effect") {
+        dragged = dragged < -11.0 ? -1.0 : dragged - 0.1;
+        return previewing->previewEffect(lastTrack, 1, 0, dragged);
+    };
     BENCHMARK("1 s of the same chain over silence (asleep)") {
         for (int b = 0; b < 94; ++b) {
             std::ranges::fill(chainLeft, 0.0f);

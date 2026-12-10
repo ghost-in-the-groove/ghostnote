@@ -155,9 +155,9 @@ TEST_CASE("Effect preview: a bus's and the master's effects are found by their i
     const std::vector<float> after = played(player, 40 * kBlock);
     Song changed = s;
     changed.setEffects(ChainPlace::ofBus(Bus::Master), {utility(1, kHalf)});
+    const std::vector<float> file = rendered(changed);
     const std::span<const float> settled = std::span(after).subspan(2 * kBlock);
-    CHECK(differing(settled,
-                    std::span(rendered(changed)).subspan(2 * 11 * kBlock, settled.size())) == 0);
+    CHECK(differing(settled, std::span(file).subspan(2 * 11 * kBlock, settled.size())) == 0);
 }
 
 TEST_CASE("Effect preview: nothing is handed over for an effect, a parameter or a value not there",
@@ -187,23 +187,22 @@ TEST_CASE("Effect preview: nothing is handed over for an effect, a parameter or 
 TEST_CASE("Effect preview: a drag committed renders as it plays", "[audio][effects][player]") {
     // A knob dragged through several values, each heard at once, then let
     // go: the song with the last value is handed over as every edit is.
-    // Played again from the start, playback equals the render of that song:
-    // what the drag left on the audio thread is the song's value, taken on
-    // the same grid.
+    // Playback goes on as the render of that song plays: what the drag left
+    // on the audio thread is the song's value, with no glide left over.
     const Song s = duo();
     const Sequence sequence(s);
     Player player(kRate, 512);
     player.load(s, sequence);
     player.play();
+    constexpr std::size_t kStep = (3 * kBlock) + 17;
     for (const double gain : {-1.0, -4.5, -9.0, kHalf}) {
         REQUIRE(player.previewEffect(ChainPlace::ofTrack(0), 2, P::kGain, gain));
-        static_cast<void>(played(player, 3 * kBlock + 17));
+        static_cast<void>(played(player, kStep));
     }
     Song committed = s;
     committed.setEffects(ChainPlace::ofTrack(0), {utility(5), utility(2, kHalf)});
     REQUIRE(player.updateEffects(committed));
-    player.seek(0.0);
+    const std::vector<float> after = played(player, 40 * kBlock);
     const std::vector<float> file = rendered(committed);
-    const std::vector<float> again = played(player, file.size() / 2);
-    CHECK(differing(again, file) == 0);
+    CHECK(differing(after, std::span(file).subspan(2 * 4 * kStep, after.size())) == 0);
 }

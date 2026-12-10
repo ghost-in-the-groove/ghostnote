@@ -163,6 +163,9 @@ FocusScope {
         id: dial
 
         objectName: "knobDial"
+        // The knob itself is the control the keyboard and screen readers
+        // reach: its name, its role and the Tab key.
+        Accessible.ignored: true
         y: label.height + 2
         anchors.horizontalCenter: parent.horizontalCenter
         width: 44

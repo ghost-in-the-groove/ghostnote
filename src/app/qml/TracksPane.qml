@@ -16,7 +16,7 @@ Item {
     /// A mix automation indicator was clicked: open Piano roll on that track
     /// and lane ("volume" or "pan").
     signal mixLaneRequested(int track, string parameter)
-    /// The tuning button was clicked: open Song and tracks on that track's tuning.
+    /// The tuning button was clicked: open Song and track on that track's tuning.
     signal tuningRequested(int track)
 
     readonly property bool showPan: width >= 540

@@ -22,6 +22,11 @@ Rectangle {
     signal layoutIssuesRequested
     /// A click on the count of measures that do not add up asks to list them.
     signal measureIssuesRequested
+    /// The chevron at the right edge opens or closes the lower panel.
+    signal lowerPanelToggled
+
+    /// The lower panel is open: the chevron points down to close it.
+    property bool lowerPanelOpen: false
 
     component Dot: Rectangle {
         implicitWidth: 3
@@ -301,6 +306,15 @@ Rectangle {
                 keys: KeyMap.labels["view.zoomIn"] ?? ""
                 onClicked: root.view.zoomIn()
             }
+        }
+
+        // Always at the corner: the lower panel, opened and closed.
+        SmallTool {
+            objectName: "lowerPanelChevron"
+            iconPath: root.lowerPanelOpen ? Icons.chevronDown : Icons.chevronUp
+            tip: root.lowerPanelOpen ? qsTr("Hide the lower panel") : qsTr("Show the lower panel")
+            keys: KeyMap.labels["view.pianoRoll"] ?? ""
+            onClicked: root.lowerPanelToggled()
         }
     }
 }

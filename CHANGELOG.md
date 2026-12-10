@@ -267,8 +267,16 @@ writes songs.
 
 ### The app
 
-- A click on a track's instrument tile, in the song panel or the lower
-  panel's Tracks tab, chooses its colour from six palettes, the song's other
+- The lower panel opens and closes from a chevron at the corner of the status
+  bar, folds and unfolds with a double click on its top edge, and can span the
+  whole window (View ▸ Lower panel across the whole window), the palette and the
+  right dock ending at its top; the choice is kept.
+- The song panel has two tabs, Song and Track: the song's own values, and the
+  track under the caret alone (name, sound, tuning and capo, mix, its effects,
+  adding and removing a track), which follows the caret and the track picker.
+  The list of every track stays in the lower panel's Tracks tab.
+- A click on a track's instrument tile, in the song panel's Track tab or
+  the lower panel's Tracks tab, chooses its colour from six palettes, the song's other
   tracks' colours or a `#rrggbb` code. Every theme shows the song's colours,
   brought to what reads on its surfaces (ADR-0419).
 - One window with menus naming every command and its keys, a song panel, a
@@ -350,5 +358,6 @@ writes songs.
   commands, and which need the window. `read`, `find` and
   `edit --changes` reply in pages of 4 KB that say how much more there is
   and where it starts (`--from`); `--max-bytes` asks for up to 32 KB.
+- Dialogs keep the same 20 px margin on every side, the buttons' row included; the voice buttons keep each digit on one line with its dot under it, and the show-or-hide eyes of a track are drawn as a pair in the family's style.
 - Installers for Windows (MSI) and Linux (AppImage), a disk image for macOS,
   and portable archives, with MuseScore General and a guitar SFZ instrument.

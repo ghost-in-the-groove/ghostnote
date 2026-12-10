@@ -246,7 +246,8 @@ Four targets with different rules:
   character, a `Colour` at its `Unity` level in the loop, coloured in pieces
   of frames written before them and read its latency sooner, and wow, a
   wobble of the read head from the frames run since reset (ADR-0412,
-  section 7); its lines sized with
+  section 7); the echoes heard ducked by a follower of its input's level,
+  the loop left as it is (section 8); its lines sized with
   the chain for a whole note at the song's slowest tempo, up to 4 s; and the
   limiter (ADR-0348, `src/limiter.cpp`): a brickwall that looks 5 ms ahead,
   the least gain the peaks ask for over the lookahead held (a moving

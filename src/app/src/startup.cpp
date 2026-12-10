@@ -4528,6 +4528,46 @@ void Startup::queueFollow() {
         }
         return false;
     });
+    // Ctrl + wheel zooms wherever the view is scrolled: in the middle of the
+    // song, where the pages could scroll either way, and not only at its top
+    // or bottom. Zoomed in and back out, the view is left at its zoom.
+    steps_.emplace_back([this, view, pages] {
+        QQuickItem* list = pages();
+        const double top =
+            list->property("originY").toDouble() - list->property("topMargin").toDouble();
+        const double bottom = list->property("originY").toDouble() +
+                              list->property("contentHeight").toDouble() +
+                              list->property("bottomMargin").toDouble() - list->height();
+        if (bottom - top < list->height()) {
+            failure_ = QStringLiteral("the song scrolls %1 px, too little to zoom in its middle")
+                           .arg(bottom - top);
+            return false;
+        }
+        list->setProperty("contentY", (top + bottom) / 2.0);
+        const QString fit = view()->property("fit").toString();
+        const QPointF at = view()->mapToScene(QPointF(view()->width() / 2, view()->height() / 2));
+        // Each turn of the wheel at its own time, as a mouse sends them: a
+        // Flickable lets go of a turn that comes at the time of the last.
+        auto wheel = [this, at, turns = quint64{0}](int delta) mutable {
+            QWheelEvent event(at, window_->mapToGlobal(at), QPoint(), QPoint(0, delta),
+                              Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
+            event.setTimestamp(static_cast<quint64>(clock_.elapsed()) + ++turns);
+            QCoreApplication::sendEvent(window_, &event);
+        };
+        const double before = view()->property("zoom").toDouble();
+        wheel(120);
+        const double zoomed = view()->property("zoom").toDouble();
+        if (std::abs(zoomed - before * std::pow(1.0015, 120)) > 1e-6) {
+            failure_ = QStringLiteral("Ctrl + wheel in the middle of the song took the zoom from "
+                                      "%1 % to %2 %; the pages scrolled to %3 px instead")
+                           .arg(before * 100.0)
+                           .arg(zoomed * 100.0)
+                           .arg(list->property("contentY").toDouble());
+        }
+        wheel(-120);
+        view()->setProperty("fit", fit);
+        return false;
+    });
     queueLoopOnScore();
 }
 

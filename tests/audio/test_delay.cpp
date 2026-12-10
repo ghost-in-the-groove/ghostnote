@@ -6,7 +6,8 @@
 // bounded, no denormal numbers and no NaN, silence after its tail, and its
 // output whatever the blocks; its warm or tape character keeping the echoes
 // on time and never raising a repeat, the wow's wobble and a glide's slide
-// (ADR-0412, section 7).
+// (ADR-0412, section 7); and its echoes ducked while the input plays, the
+// loop and the tail left as they are (section 8).
 #include <ghostnote/audio/effect_chain.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/mix_effects.hpp>
@@ -809,8 +810,11 @@ TEST_CASE("Delay: with a character, wow and a glide, its output does not depend 
                            {P::kMix, 60.0},
                            {P::kDrive, 12.0},
                            {P::kWow, 30.0},
-                           {P::kGlide, 150.0}});
+                           {P::kGlide, 150.0},
+                           {P::kDuck, 9.0},
+                           {P::kRelease, 120.0}});
     effect.changes.push_back({.parameter = P::kCharacter, .value = 0.0});
+    effect.changes.push_back({.parameter = P::kDuck, .value = 9.0});
     effect.changes.push_back({.parameter = P::kWow, .value = 30.0});
     effect.changes.push_back({.parameter = P::kGlide, .value = 150.0});
     const std::vector<EffectLane> lanes{
@@ -821,7 +825,10 @@ TEST_CASE("Delay: with a character, wow and a glide, its output does not depend 
         {.effect = 0,
          .parameter = P::kWow,
          .points = {{.time = 0.9, .value = 30.0, .gradual = true}, {.time = 1.4, .value = 90.0}}},
-        {.effect = 0, .parameter = P::kGlide, .points = {{.time = 2.0, .value = 0.0}}}};
+        {.effect = 0, .parameter = P::kGlide, .points = {{.time = 2.0, .value = 0.0}}},
+        {.effect = 0,
+         .parameter = P::kDuck,
+         .points = {{.time = 1.1, .value = 0.0}, {.time = 1.8, .value = 18.0}}}};
     const std::vector<TempoPoint> song = tempi(150.0, 8, 1, 70.0);
     const auto frames = static_cast<std::size_t>(3.0 * kRate);
     Frames in = silence(frames);
@@ -877,4 +884,95 @@ TEST_CASE("Delay: on a mono chain its character, wow and slide are a stereo dela
                         std::abs(static_cast<double>(left[i]) - static_cast<double>(in.left[i])));
     }
     CHECK(most < 1e-6);
+}
+
+// ADR-0412, section 8: ducking.
+
+TEST_CASE("Delay: ducked, its echoes are lowered while the input plays, then come back",
+          "[audio][effects][delay][duck]") {
+    const auto mode = GENERATE(DelayMode::Stereo, DelayMode::PingPong);
+    constexpr double kMs = 100.0;
+    const auto through = [&](double duck) {
+        EffectChain chain(std::vector{delay({{P::kTime, kMs},
+                                             {P::kFeedback, 60.0},
+                                             {P::kMode, static_cast<double>(mode)},
+                                             {P::kDuck, duck},
+                                             {P::kRelease, 100.0}})},
+                          kRate);
+        // A sine for half a second, then silence: all echoes out (mix 100 %).
+        Frames out = sine(static_cast<std::size_t>(1.6 * kRate), 1000.0, 0.25f);
+        const auto stop = static_cast<std::size_t>(0.5 * kRate);
+        std::fill(out.left.begin() + static_cast<std::ptrdiff_t>(stop), out.left.end(), 0.0f);
+        std::fill(out.right.begin() + static_cast<std::ptrdiff_t>(stop), out.right.end(), 0.0f);
+        run(chain, out, 300);
+        return out;
+    };
+    const Frames plain = through(0.0);
+    const Frames ducked = through(12.0);
+    const auto at = [](double seconds) {
+        return static_cast<std::size_t>(seconds * kRate);
+    };
+    const auto share = [&](double from, double to) {
+        const double a = rms(ducked.left, at(from), at(to)) + rms(ducked.right, at(from), at(to));
+        const double b = rms(plain.left, at(from), at(to)) + rms(plain.right, at(from), at(to));
+        return a / b;
+    };
+    // While the sine plays at -12 dBFS, 12 dB of duck takes about 9.5 dB off
+    // (its level well above -30 dBFS); once it stops and five releases have
+    // passed, the echoes, which the loop kept, are back.
+    const double during = share(0.3, 0.45);
+    const double after = share(1.2, 1.5);
+    INFO(std::format("{}: during {:.3f}, after {:.4f}", ghostnote::core::nameOf(mode), during,
+                     after));
+    CHECK(during > 0.3);
+    CHECK(during < 0.4);
+    CHECK(after > 0.99);
+    CHECK(after < 1.0 + 1e-9);
+}
+
+TEST_CASE("Delay: ducked, it sleeps on the same frame as without",
+          "[audio][effects][delay][duck]") {
+    const auto sleeps = [](double duck) {
+        EffectChain chain(
+            std::vector{delay(
+                {{P::kTime, 30.0}, {P::kFeedback, 70.0}, {P::kDuck, duck}, {P::kRelease, 2000.0}})},
+            kRate);
+        Frames out = silence(static_cast<std::size_t>(3.0 * kRate));
+        for (std::size_t i = 0; i < 4800; ++i) {
+            out.left[i] = 0.5f;
+        }
+        for (std::size_t at = 0; at < out.left.size(); at += 256) {
+            const std::size_t n = std::min<std::size_t>(256, out.left.size() - at);
+            chain.process(std::span(out.left).subspan(at, n), std::span(out.right).subspan(at, n),
+                          static_cast<std::int64_t>(at), false);
+            if (!chain.awake()) {
+                return at + n;
+            }
+        }
+        return out.left.size();
+    };
+    const std::size_t plain = sleeps(0.0);
+    CHECK(plain < static_cast<std::size_t>(3.0 * kRate));
+    CHECK(sleeps(24.0) == plain);
+}
+
+TEST_CASE("Delay: the duck turned on and off while a sine plays makes no click",
+          "[audio][effects][delay][duck]") {
+    Effect effect = delay({{P::kTime, 150.0}, {P::kFeedback, 40.0}, {P::kRelease, 50.0}});
+    effect.changes.push_back({.parameter = P::kDuck, .value = 0.0});
+    const std::vector<EffectLane> lanes{
+        {.effect = 0,
+         .parameter = P::kDuck,
+         .points = {{.time = 0.7, .value = 18.0}, {.time = 1.6, .value = 0.0}}}};
+    EffectChain chain(std::vector{effect}, kRate, lanes);
+    constexpr double kFrequency = 330.0;
+    constexpr float kAmplitude = 0.25f;
+    Frames out = sine(static_cast<std::size_t>(2.5 * kRate), kFrequency, kAmplitude);
+    run(chain, out, 441);
+    const double w = 2.0 * std::numbers::pi * kFrequency / kRate;
+    const double smooth = static_cast<double>(kAmplitude) / 0.6 * w * w;
+    const double rough =
+        roughness(out.left, static_cast<std::size_t>(0.5 * kRate), out.left.size());
+    INFO(std::format("{:.6f} against a sine's {:.6f}", rough, smooth));
+    CHECK(rough < 1.5 * smooth);
 }

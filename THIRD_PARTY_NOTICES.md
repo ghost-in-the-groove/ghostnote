@@ -25,7 +25,7 @@ and be listed here before it is merged.
 | [mpg123](https://www.mpg123.de) | 1.33.7 | LGPL-2.1-or-later | MP3 decoding (through libsndfile, ADR-0251); its player and synthesizer libraries are left out of the packages | vcpkg |
 | [libogg](https://xiph.org/ogg/), [libvorbis](https://xiph.org/vorbis/) | 1.3.6, 1.3.7 | BSD-3-Clause | The compressed samples of SF3 SoundFonts and Ogg Vorbis audio files, encoded and decoded (through libsndfile) | vcpkg |
 | [libFLAC](https://xiph.org/flac/), [Opus](https://opus-codec.org) | 1.5.0, 1.6.1 | BSD-3-Clause | Linked by libsndfile, which encodes and decodes FLAC audio files with libFLAC (ADR-0251); libFLAC also encodes the FLAC test files (ADR-0067) | vcpkg |
-| [PFFFT](https://bitbucket.org/jpommier/pffft/) | 1.0.0 | FFTPACK licence (BSD-like; notice below) | The FFT behind the convolution (`ghostnote_audio`, behind `detail::Fft`; ADR-0410) | vcpkg, linked statically |
+| [PFFFT](https://github.com/marton78/pffft) (the maintained fork of Julien Pommier's) | 1.3.2 | FFTPACK licence (BSD-like; notice below) | The FFT behind the convolution (`ghostnote_audio`, behind `detail::Fft`; ADR-0410) | vcpkg, through the overlay port in `cmake/vcpkg-ports/pffft` (based on vcpkg's port, MIT), which builds its single-precision transforms only; linked statically |
 | [gcem](https://github.com/kthohr/gcem) | 1.18.0 | Apache-2.0 | Compile-time maths inside FluidSynth | vcpkg |
 | [FreePats FSBS Electric Guitar Clean](https://freepats.zenvoid.org/ElectricGuitar/clean-electric-guitar.html) | 2026-08-07, small bridge set | CC0 1.0 (FreePats) | The guitar SFZ instrument the packages come with (ADR-0072) | Downloaded by `ghostnote.py package` from the library's repository at a pinned commit, pinned SHA-256 for every file, and installed with its licence (`LICENSE.txt`) next to it, the instrument renamed `FreePats Clean Guitar.sfz`; not in the repository |
 | [MuseScore General](https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/) | 0.2 | MIT (FluidR3 by Frank Wen, FluidR3Mono by Michael Cowgill, adapted by S. Christian Collins) | The SoundFont the packages come with and the app plays through by default (ADR-0069) | Downloaded by `ghostnote.py package` from MuseScore's mirror, pinned SHA-256, and installed with its licence (`MuseScore_General_License.md`) next to it; not in the repository |
@@ -37,11 +37,9 @@ from its formulas; no HIIR code is copied or linked.
 
 PFFFT's licence asks that its notice travel with the binaries:
 
-> Copyright (c) 2013 Julien Pommier (pommier@modartt.com). Based on original
-> Fortran 77 code from FFTPACKv4 from NETLIB (http://www.netlib.org/fftpack),
-> authored by Dr Paul Swarztrauber of NCAR, in 1985. As confirmed by the NCAR
-> fftpack software curators, the following FFTPACKv5 license applies to
-> FFTPACKv4 sources. My changes are released under the same terms.
+> Copyright (c) 2020 Dario Mambro (dario.mambro@gmail.com)
+> Copyright (c) 2019 Hayati Ayguen (h_ayguen@web.de)
+> Copyright (c) 2013 Julien Pommier (pommier@modartt.com)
 >
 > Copyright (c) 2004 the University Corporation for Atmospheric Research
 > ("UCAR"). All rights reserved. Developed by NCAR's Computational and

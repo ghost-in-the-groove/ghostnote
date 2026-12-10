@@ -4,6 +4,7 @@
 // (fretted/keyboard add, replace, remove, tie cleanup, percussion no-op, undo/redo)
 // (ADR-0378).
 #include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/core/edit_session.hpp>
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/measure.hpp>
@@ -32,7 +33,9 @@
 #include <QVariantList>
 #include <catch2/catch_test_macros.hpp>
 
+#include <chrono>
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -166,20 +169,20 @@ TEST_CASE("InstrumentView: snapshot equality skips repaints on unchanged playbac
 
     // Entering playback at t=0.05 (inside beat 0's quarter note [0.0, 0.5)) repaints once.
     view.setPlaying(true);
-    view.setPlaySeconds(0.05);
+    axis.setPosition(0.05);
     REQUIRE(settle([&] { return InstrumentView::paints() > settledEmpty; }));
     const int settledPlay = InstrumentView::paints();
 
-    // Advancing playSeconds within the same sounding note does NOT repaint.
+    // Advancing the cursor within the same sounding note does NOT repaint.
     for (const double t : {0.10, 0.18, 0.25, 0.35, 0.42}) {
-        view.setPlaySeconds(t);
+        axis.setPosition(t);
         QCoreApplication::processEvents();
     }
     pump(60);
     CHECK(InstrumentView::paints() == settledPlay);
 
     // Crossing the beat boundary into beat 1's note (t=0.55) DOES repaint!
-    view.setPlaySeconds(0.55);
+    axis.setPosition(0.55);
     REQUIRE(settle([&] { return InstrumentView::paints() > settledPlay; }));
 
     // Toggling Show options (including left-handed orientation, labels, scale overlay) updates.
@@ -189,7 +192,7 @@ TEST_CASE("InstrumentView: snapshot equality skips repaints on unchanged playbac
 
     // Dark-theme paint check on keyboard track and percussion track.
     view.setPlaying(false);
-    view.setPlaySeconds(-1.0);
+    axis.setPosition(-1.0);
     view.setSurface(QColor(0x1c, 0x1b, 0x20));
     view.setBar(QColor(0x14, 0x13, 0x18));
     view.setInk(QColor(0xf2, 0xf0, 0xeb));
@@ -385,4 +388,61 @@ TEST_CASE("InstrumentView & CaretEditor::toggleInstrumentNote: clicks edit in 1 
     const ghostnote::core::Song beforeDrum = *doc.song();
     editor.toggleInstrumentNote(1, 0, 38);
     CHECK(*doc.song() == beforeDrum);
+}
+
+TEST_CASE("InstrumentView: playing, the notes under the cursor whatever speed each sequence plays",
+          "[app][instrument_view]") {
+    // Another speed was asked for: the axis marks the sequence made at it
+    // while playback still plays, and counts its position in, the one before
+    // (ADR-0286). The view shows the notes where the cursor stands, not those
+    // at the same seconds of the other sequence.
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    const auto typedAt = ghostnote::core::EditSession::Clock::now();
+    doc.typeDigit(3, typedAt); // beat 0, a quarter: half a second at full speed
+    REQUIRE(loaded.laidOut());
+    doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
+    doc.typeDigit(5, typedAt + std::chrono::seconds(10)); // beat 1
+    REQUIRE(loaded.laidOut());
+
+    const std::shared_ptr<const ghostnote::audio::Sequence> full = doc.sequence();
+    doc.setSpeed(50);
+    REQUIRE(settle([&] { return doc.sequence() != full && !doc.busy(); }));
+    REQUIRE(doc.sequence()->speed() == 0.5);
+
+    QQuickWindow window;
+    TimeAxis axis; // marks the half-speed sequence
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    InstrumentView view(window.contentItem());
+    view.setSize(QSizeF(720.0, 200.0));
+    view.setAxis(&axis);
+    view.setDocument(&doc);
+    view.setPlaying(true);
+
+    const auto fretsPlayed = [&view] {
+        std::vector<int> frets;
+        for (const auto& note : view.snapshot().active) {
+            frets.push_back(note.fret);
+        }
+        return frets;
+    };
+    // 0.55 s into the full-speed sequence that still plays: beat 1. The same
+    // seconds of the half-speed sequence are still beat 0.
+    axis.setPositionSpeed(1.0);
+    axis.setPosition(0.55);
+    CHECK(fretsPlayed() == std::vector<int>{5});
+    // Counted in the half-speed sequence once it plays: the same place.
+    axis.setPositionSpeed(0.5);
+    axis.setPosition(1.1);
+    CHECK(fretsPlayed() == std::vector<int>{5});
+
+    // An edit that changes the sound: until the axis has its sequence, the
+    // notes played are read in the song the axis's sequence was built from.
+    doc.typeDigit(7, typedAt + std::chrono::seconds(20));
+    REQUIRE(loaded.laidOut());
+    REQUIRE(doc.sequenceSong() != axis.song());
+    axis.setPosition(1.2);
+    CHECK(fretsPlayed() == std::vector<int>{5});
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    CHECK(fretsPlayed() == std::vector<int>{7});
 }

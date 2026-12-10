@@ -238,6 +238,13 @@ std::size_t approximateBytes(const Track& track) noexcept {
     for (const Effect& effect : track.effects()) {
         bytes += detail::heapBytes(effect.values) + detail::heapBytes(effect.changes);
     }
+    bytes += detail::heapBytes(track.rigs());
+    for (const Rig& rig : track.rigs()) {
+        bytes += detail::heapBytes(rig.name) + detail::heapBytes(rig.blocks);
+        for (const RigBlock& block : rig.blocks) {
+            bytes += detail::heapBytes(block.effect.values) + detail::heapBytes(block.from);
+        }
+    }
     return bytes + detail::heapBytes(track.mixChanges()) + detail::heapBytes(track.effects()) +
            detail::sharedBytes(track.measureLayouts());
 }
@@ -392,7 +399,23 @@ void Song::swapEffects(ChainPlace place, std::vector<Effect>& effects) {
             }
         }
     }
+    // Each effect not numbered yet takes the next identifier (ADR-0415).
+    for (Effect& effect : effects) {
+        if (effect.id == 0) {
+            effect.id = nextEffectId(effects);
+        }
+    }
     chain.swap(effects);
+}
+
+void Song::setRigs(std::size_t index, std::vector<Rig> rigs) {
+    swapRigs(index, rigs);
+}
+
+void Song::swapRigs(std::size_t index, std::vector<Rig>& rigs) {
+    Track& target = track(index);
+    checkRigs(rigs);
+    target.rigs_.swap(rigs);
 }
 
 void Song::swapMixChanges(std::size_t index, std::vector<MixChange>& changes) {

@@ -1345,6 +1345,22 @@ std::unique_ptr<TrackSound> SfzBank::sound(const core::Instrument& instrument,
     return sound;
 }
 
+std::unique_ptr<TrackSound> SfzBank::undrivenSound(const core::Instrument& instrument,
+                                                   double sampleRate) const {
+    if (!plays(instrument)) {
+        return others_->undrivenSound(instrument, sampleRate);
+    }
+    return std::make_unique<SfzSound>(data_, clampSampleRate(sampleRate),
+                                      instrument.kind == core::InstrumentKind::Fretted);
+}
+
+std::string SfzBank::undrivenSoundName(const core::Instrument& instrument) const {
+    if (!plays(instrument)) {
+        return others_->undrivenSoundName(instrument);
+    }
+    return data_->name;
+}
+
 std::string SfzBank::soundName(const core::Instrument& instrument) const {
     if (!plays(instrument)) {
         return others_->soundName(instrument);

@@ -8,6 +8,7 @@
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/pitch.hpp>
+#include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/shared_value.hpp>
 #include <ghostnote/core/signature.hpp>
 #include <ghostnote/core/tempo.hpp>
@@ -191,6 +192,10 @@ public:
     /// in order. Song::setEffects() sets them.
     [[nodiscard]] const std::vector<Effect>& effects() const noexcept { return effects_; }
 
+    /// Its rigs (ADR-0410), at most kMaxRigs: the first is its sound from
+    /// the start. Song::setRigs() sets them.
+    [[nodiscard]] const std::vector<Rig>& rigs() const noexcept { return rigs_; }
+
     /// How much of it goes to the song's reverb and delay buses (ADR-0340).
     [[nodiscard]] const TrackSends& sends() const noexcept { return sends_; }
     /// Throws std::invalid_argument as checkSends() does; the track keeps its
@@ -220,6 +225,7 @@ private:
     MeasureLayouts layouts_;
     std::vector<Effect> effects_;
     TrackSends sends_;
+    std::vector<Rig> rigs_;
 };
 
 /// Where a jump sends the music back to (ADR-0049).
@@ -612,10 +618,17 @@ public:
     /// Throws std::out_of_range for a missing track.
     [[nodiscard]] const std::vector<Effect>& effects(ChainPlace place) const;
 
-    /// Replaces the chain at `place`. Throws std::out_of_range for a missing
-    /// track and std::invalid_argument as checkEffects() does; the chain stays
-    /// as it was then.
+    /// Replaces the chain at `place`, each effect with no identifier yet
+    /// given the next one, in order (nextEffectId(), ADR-0415): every effect
+    /// a song holds has one. Throws std::out_of_range for a missing track and
+    /// std::invalid_argument as checkEffects() does; the chain stays as it
+    /// was then.
     void setEffects(ChainPlace place, std::vector<Effect> effects);
+
+    /// Replaces the rigs of track `index` (ADR-0410). Throws std::out_of_range
+    /// for a missing track and std::invalid_argument as checkRigs() does; the
+    /// track keeps its rigs then.
+    void setRigs(std::size_t index, std::vector<Rig> rigs);
 
     /// Inserts `count` empty measures before measure `at` (at == measureCount()
     /// appends) in every staff. Their headers continue the measure before them
@@ -747,11 +760,13 @@ public:
 private:
     friend class SetMixChanges;
     friend class SetEffects;
+    friend class SetRigs;
     friend class SetRecording;
 
     // Share validation with the setter; the edit gets the old list by swap.
     void swapMixChanges(std::size_t index, std::vector<MixChange>& changes);
     void swapEffects(ChainPlace place, std::vector<Effect>& effects);
+    void swapRigs(std::size_t index, std::vector<Rig>& rigs);
     void swapRecording(std::optional<RecordingAttachment>& recording);
     [[nodiscard]] std::vector<Effect>& chainAt(ChainPlace place);
 

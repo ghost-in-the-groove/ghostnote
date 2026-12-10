@@ -135,6 +135,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/ReadingOptionsDialog.qml
     qml/LowerPanel.qml
     qml/TracksPane.qml
+    qml/EffectChain.qml
     qml/AddTrackMenu.qml
     qml/KeysDialog.qml
     qml/AudioExportDialog.qml
@@ -155,6 +156,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/quit_as_crash.cpp
     src/caret_editor.hpp
     src/caret_editor.cpp
+    src/effect_chain_editor.hpp
+    src/effect_chain_editor.cpp
     src/score_keys.hpp
     src/score_keys.cpp
     src/graphics_backend.hpp

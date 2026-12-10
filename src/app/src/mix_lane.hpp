@@ -41,14 +41,13 @@ struct MixLanePlace {
     friend bool operator==(const MixLanePlace&, const MixLanePlace&) = default;
 };
 
-/// Maps `x` pixels in `window` to a played measure in `sequence` and snaps
-/// within that measure to a zoom-aware musical subdivision (pulseLength(),
-/// halving down to 1/16 while the grid step is at least 24 pixels), clamped
-/// strictly below the measure's length and >= 0. Returns std::nullopt when
-/// `sequence` has no measures, `x < 0` or `x` falls past the end of the song.
-[[nodiscard]] std::optional<MixLanePlace> mixLanePlaceAt(const audio::Sequence& sequence,
-                                                         const core::Song& song,
-                                                         const TimeWindow& window, double x);
+/// Maps `x` pixels in `played`'s window to a played measure of its sequence
+/// and snaps within that measure to a zoom-aware musical subdivision
+/// (pulseLength(), halving down to 1/16 while the grid step is at least 24
+/// pixels), clamped strictly below the measure's length and >= 0. Returns
+/// std::nullopt when the sequence has no measures, `x < 0` or `x` falls past
+/// the end of the song.
+[[nodiscard]] std::optional<MixLanePlace> mixLanePlaceAt(const PlayedTime& played, double x);
 
 /// A visible change dot in a mix lane.
 struct MixLanePoint {
@@ -83,14 +82,12 @@ struct MixLaneGeometry {
 };
 
 /// Works out the clipped polyline and visible points for `parameter` of
-/// `track` in `window` of `sequence` (built from `song`), `height` pixels
-/// tall, optionally applying `drag` without copying the song. Only the played
-/// measures in `window` (and at most the incoming/outgoing boundary changes)
-/// are visited.
-[[nodiscard]] MixLaneGeometry mixLaneGeometry(const audio::Sequence& sequence,
-                                              const core::Song& song, std::size_t track,
-                                              core::MixParameter parameter,
-                                              const TimeWindow& window, double height,
+/// `track` as `played` shows it (the changes of the song its sequence was
+/// built from), `height` pixels tall, optionally applying `drag` without
+/// copying the song. Only the played measures in the window (and at most the
+/// incoming/outgoing boundary changes) are visited.
+[[nodiscard]] MixLaneGeometry mixLaneGeometry(const PlayedTime& played, std::size_t track,
+                                              core::MixParameter parameter, double height,
                                               const MixLaneDrag* drag = nullptr);
 
 /// Index in `geometry.points` of the closest point within `radius` pixels of
@@ -116,14 +113,11 @@ struct MixLaneGeometry {
 [[nodiscard]] double effectLaneClampValue(const core::EffectParameter& spec, double value) noexcept;
 
 /// Works out the clipped polyline and visible points for parameter `paramIndex`
-/// of effect `effectIndex` on `track` in `window` of `sequence` (built from
-/// `song`), `height` pixels tall, optionally applying `drag` without copying
-/// the song.
-[[nodiscard]] MixLaneGeometry effectLaneGeometry(const audio::Sequence& sequence,
-                                                 const core::Song& song, std::size_t track,
+/// of effect `effectIndex` on `track` as `played` shows it, `height` pixels
+/// tall, optionally applying `drag` without copying the song.
+[[nodiscard]] MixLaneGeometry effectLaneGeometry(const PlayedTime& played, std::size_t track,
                                                  std::size_t effectIndex, std::size_t paramIndex,
-                                                 const TimeWindow& window, double height,
-                                                 const MixLaneDrag* drag = nullptr);
+                                                 double height, const MixLaneDrag* drag = nullptr);
 
 /// Human-readable text for `value` according to `spec`'s unit and choices.
 [[nodiscard]] QString formatEffectValue(const core::EffectParameter& spec, double value);

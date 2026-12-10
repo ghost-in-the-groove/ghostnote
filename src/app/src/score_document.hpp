@@ -767,23 +767,25 @@ public:
     Q_INVOKABLE void removeMixPoint(int track, const QString& parameter, int measure, int offsetNum,
                                     int offsetDen);
     /// Sets an effect parameter automation change at (`measure`,
-    /// `offsetNum`/`offsetDen`) on `track`'s effect `effectIndex` as one undo
-    /// step ("Change effect changes"); nothing when unchanged.
-    Q_INVOKABLE void setEffectPoint(int track, int effectIndex, const QString& paramName,
-                                    int measure, int offsetNum, int offsetDen, double value,
-                                    bool gradual);
+    /// `offsetNum`/`offsetDen`) on `track`'s effect whose identifier is
+    /// `effectId` (ADR-0415), wherever its chain puts it, as one undo step
+    /// ("Change effect changes"); nothing when unchanged or it has no such
+    /// effect. So do moveEffectPoint() and removeEffectPoint().
+    Q_INVOKABLE void setEffectPoint(int track, int effectId, const QString& paramName, int measure,
+                                    int offsetNum, int offsetDen, double value, bool gradual);
     /// Atomically moves an effect parameter automation change from
     /// (`fromMeasure`, `fromNum`/`fromDen`) to (`toMeasure`, `toNum`/`toDen`)
     /// with `value` and `gradual` as one undo step; nothing when unchanged.
-    Q_INVOKABLE void moveEffectPoint(int track, int effectIndex, const QString& paramName,
+    Q_INVOKABLE void moveEffectPoint(int track, int effectId, const QString& paramName,
                                      int fromMeasure, int fromNum, int fromDen, int toMeasure,
                                      int toNum, int toDen, double value, bool gradual);
     /// Removes the effect parameter automation change at (`measure`,
     /// `offsetNum`/`offsetDen`) as one undo step; nothing when absent.
-    Q_INVOKABLE void removeEffectPoint(int track, int effectIndex, const QString& paramName,
+    Q_INVOKABLE void removeEffectPoint(int track, int effectId, const QString& paramName,
                                        int measure, int offsetNum, int offsetDen);
     /// Effect chains and automatable parameter descriptors for `track`,
-    /// marking active vs inactive repeated groups and existing automation.
+    /// marking active vs inactive repeated groups and existing automation;
+    /// each effect's `effectIndex` (its place now) and `effectId` (ADR-0415).
     Q_INVOKABLE [[nodiscard]] QVariantList trackEffectParameters(int track) const;
     /// Moves the caret to `track`, switching the shown track when viewing a single
     /// other track and keeping all tracks shown otherwise.
@@ -1125,6 +1127,13 @@ public:
     /// one undoable command named `commandName`.
     bool executeSongBatch(const core::Song& after, const std::string& commandName);
 
+    /// Runs `command`, one of core's edits of the song, as one undo step and
+    /// shows what it did; an edit that fails is told through editFailed().
+    /// Returns whether the song changed. For the editors of what the song
+    /// holds beside its measures, such as its chains of effects
+    /// (EffectChainEditor, ADR-0413).
+    bool executeEdit(std::unique_ptr<core::Command> command) { return execute(std::move(command)); }
+
     class RollSelectionScope {
     public:
         explicit RollSelectionScope(ScoreDocument* doc) noexcept
@@ -1162,6 +1171,10 @@ signals:
     /// The sequence playback plays changed: a song was opened, or an edit
     /// sounds different and its layout is done.
     void sequenceChanged();
+    /// sequenceSong() moved on to the song an edit left while sequence()
+    /// stayed as it was: the edit changed what playback takes from the song
+    /// beside its sequence, such as the mix or a chain of effects (ADR-0413).
+    void sequenceSongChanged();
     void measureStartsChanged();
     void trackChanged();
     void trackVisibilityChanged();

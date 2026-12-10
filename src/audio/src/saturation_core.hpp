@@ -7,6 +7,8 @@
 // the equaliser's characters and the amp are to be.
 #pragma once
 
+#include <ghostnote/core/mix_effects.hpp>
+
 #include "oversampler.hpp"
 
 #include <array>
@@ -169,6 +171,12 @@ inline constexpr double kMatchedLevel = 0.25;
 /// mix, output and level match; 4x when its values ask or `exporting`.
 [[nodiscard]] SaturationSettings saturationSettings(std::span<const double> values,
                                                     bool exporting) noexcept;
+
+/// The core's settings for a drive pedal's `values` (ADR-0411): the voicing
+/// of its kind, drive, tone, level, and for a fuzz its starve. Which kind is
+/// told by `kind`; 4x when `exporting`, else 2x.
+[[nodiscard]] SaturationSettings
+drivePedalSettings(core::EffectKind kind, std::span<const double> values, bool exporting) noexcept;
 
 /// A first-order section y = b0 x + b1 x' - a1 y' in double precision.
 struct FirstOrder {

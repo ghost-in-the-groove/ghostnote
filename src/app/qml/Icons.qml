@@ -110,6 +110,10 @@ QtObject {
     readonly property string search: "M10.5 4 A6.5 6.5 0 1 0 10.5 17 A6.5 6.5 0 1 0 10.5 4 Z M15.25 15.25 L20 20"
     readonly property string chevronDown: "M7 10 L12 15 L17 10"
     readonly property string chevronRight: "M10 7 L15 12 L10 17"
+    /// On and off: an effect heard, or passed by (ADR-0413).
+    readonly property string power: "M12 3.5 L12 11 M7.05 8.05 A7 7 0 1 0 16.95 8.05"
+    /// What else an item does, in a menu: three dots.
+    readonly property string more: "M4.5 12 A1.5 1.5 0 1 0 7.5 12 A1.5 1.5 0 1 0 4.5 12 Z M10.5 12 A1.5 1.5 0 1 0 13.5 12 A1.5 1.5 0 1 0 10.5 12 Z M16.5 12 A1.5 1.5 0 1 0 19.5 12 A1.5 1.5 0 1 0 16.5 12 Z"
 
     /// A microphone struck through: no audio input.
     readonly property string noInput: "M9.5 6.5 A2.5 2.5 0 0 1 14.5 6.5 L14.5 11 A2.5 2.5 0 0 1 9.5 11 Z M6.5 11 A5.5 5.5 0 0 0 17.5 11 M12 16.5 L12 20 M9 20 L15 20 M4.5 4 L19.5 19"

@@ -234,6 +234,27 @@ private:
     std::string name_;
 };
 
+/// Replaces a track's rigs (ADR-0410; see Song::setRigs), as an undo step of
+/// the given name ("Add rig", "Change block"...).
+class SetRigs final : public Command {
+public:
+    SetRigs(std::size_t track, std::vector<Rig> rigs, std::string name)
+        : track_(track), rigs_(std::move(rigs)), name_(std::move(name)) {}
+    void apply(Song& song) override { song.swapRigs(track_, rigs_); }
+    void revert(Song& song) override { song.swapRigs(track_, rigs_); }
+    [[nodiscard]] std::string_view name() const noexcept override { return name_; }
+    /// Not drawn; what playback plays.
+    [[nodiscard]] Changes changes() const noexcept override {
+        return {.notation = false, .sound = true};
+    }
+    [[nodiscard]] std::size_t heldBytes() const noexcept override;
+
+private:
+    std::size_t track_;
+    std::vector<Rig> rigs_;
+    std::string name_;
+};
+
 /// Changes how much of a track goes to the reverb and delay buses (ADR-0340).
 class SetTrackSends final : public Command {
 public:
@@ -709,6 +730,73 @@ struct RestFill {
 /// std::invalid_argument as checkSends() does.
 [[nodiscard]] std::unique_ptr<Command> changeTrackSends(const Song& song, std::size_t track,
                                                         const TrackSends& sends);
+
+// A track's rigs (ADR-0410), an edit at a time: each is one SetRigs named as
+// below, null when nothing would change. Rigs and blocks are named by their
+// identifiers, never by place. Each throws std::out_of_range for a missing
+// track, rig or block, and std::invalid_argument for what Song::setRigs()
+// rejects.
+
+/// Adds a rig named `name`, with no block, after the track's others: "Add
+/// rig". Its identifier is one above the track's highest.
+[[nodiscard]] std::unique_ptr<Command> addRig(const Song& song, std::size_t track,
+                                              std::string name);
+
+/// Adds a copy of rig `rig` named `name` after it, with a new identifier and
+/// its blocks' as they are: "Copy rig".
+[[nodiscard]] std::unique_ptr<Command> copyRig(const Song& song, std::size_t track, RigId rig,
+                                               std::string name);
+
+/// Names rig `rig` `name`: "Rename rig"; null when it has that name.
+[[nodiscard]] std::unique_ptr<Command> renameRig(const Song& song, std::size_t track, RigId rig,
+                                                 std::string name);
+
+/// Takes rig `rig` off the track: "Remove rig".
+[[nodiscard]] std::unique_ptr<Command> removeRig(const Song& song, std::size_t track, RigId rig);
+
+/// Adds a block of `kind`, every parameter at its default, to rig `rig`:
+/// in front of block `before`, taking what it took while it takes the new
+/// block, or with none after the last block: "Add block". Its identifier is
+/// the rig's nextBlock.
+[[nodiscard]] std::unique_ptr<Command> addRigBlock(const Song& song, std::size_t track, RigId rig,
+                                                   EffectKind kind,
+                                                   std::optional<RigBlockId> before = std::nullopt);
+
+/// Takes block `block` out of rig `rig`, each block it fed taking what it
+/// took: "Remove block".
+[[nodiscard]] std::unique_ptr<Command> removeRigBlock(const Song& song, std::size_t track,
+                                                      RigId rig, RigBlockId block);
+
+/// Takes block `block` out of its place as removeRigBlock() does and puts it
+/// in front of block `before` as addRigBlock() does, or with none after the
+/// last block: "Move block"; null when it is there already.
+[[nodiscard]] std::unique_ptr<Command> moveRigBlock(const Song& song, std::size_t track, RigId rig,
+                                                    RigBlockId block,
+                                                    std::optional<RigBlockId> before);
+
+/// Sets parameter `parameter` (its place in effectParameters()) of block
+/// `block` to `value`: "Change block"; null when it has that value. Throws
+/// std::out_of_range for a parameter its kind lacks.
+[[nodiscard]] std::unique_ptr<Command> setRigBlockParameter(const Song& song, std::size_t track,
+                                                            RigId rig, RigBlockId block,
+                                                            std::size_t parameter, double value);
+
+/// Bypasses block `block`, or turns it on again: "Bypass block" or "Turn
+/// block on"; null when it is so already.
+[[nodiscard]] std::unique_ptr<Command> bypassRigBlock(const Song& song, std::size_t track,
+                                                      RigId rig, RigBlockId block, bool bypassed);
+
+/// Adds `cable` into block `block`, besides what it takes already (summed):
+/// "Add cable"; null when it takes it already.
+[[nodiscard]] std::unique_ptr<Command> addRigCable(const Song& song, std::size_t track, RigId rig,
+                                                   RigBlockId block, const RigCable& cable);
+
+/// Takes `cable` away from block `block`: "Remove cable". Throws
+/// std::invalid_argument when the block does not take it, or takes nothing
+/// else.
+[[nodiscard]] std::unique_ptr<Command> removeRigCable(const Song& song, std::size_t track,
+                                                      RigId rig, RigBlockId block,
+                                                      const RigCable& cable);
 
 /// Inserts `count` empty measures before measure `at` (`at == measureCount()`
 /// appends) in every staff, as one undo step, "Insert measures"; null when

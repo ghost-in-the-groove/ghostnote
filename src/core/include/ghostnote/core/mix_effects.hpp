@@ -43,14 +43,21 @@ enum class EffectKind : std::uint8_t {
     /// Multiband dynamics: two or three bands split by crossovers that sum
     /// flat, each compressed on its own, one depth for all (ADR-0389).
     Multiband,
+    /// An overdrive pedal: soft and asymmetric, a mid hump, the lows cut
+    /// before the curve (ADR-0411).
+    Overdrive,
+    /// A distortion pedal: harder, more gain, a tighter low cut (ADR-0411).
+    Distortion,
+    /// A fuzz pedal: hard and asymmetric, gating when starved (ADR-0411).
+    Fuzz,
 };
 template <>
 struct EnumNames<EffectKind> {
-    static constexpr auto kNames =
-        std::to_array<std::string_view>({"utility", "eq", "compressor", "saturation", "reverb",
-                                         "delay", "transient-shaper", "limiter", "multiband"});
+    static constexpr auto kNames = std::to_array<std::string_view>(
+        {"utility", "eq", "compressor", "saturation", "reverb", "delay", "transient-shaper",
+         "limiter", "multiband", "overdrive", "distortion", "fuzz"});
 };
-static_assert(namesEnd(EffectKind::Multiband));
+static_assert(namesEnd(EffectKind::Fuzz));
 
 /// How a parameter's value reads.
 enum class ParameterUnit : std::uint8_t {
@@ -141,7 +148,7 @@ static_assert(namesEnd(EqSlope::FortyEight));
 
 /// The equaliser's parameters, by their place in its list: its output, then
 /// kBands bands of kPerBand parameters each, named "band<n>-<name>" with n
-/// from 0 (band0-shape, band0-frequency...).
+/// from 0 (band0-shape, band0-frequency...), then its warmth.
 struct EqParameter {
     static constexpr std::size_t kOutput = 0; ///< dB, -24 to +24
     static constexpr std::size_t kBands = 24;
@@ -159,6 +166,13 @@ struct EqParameter {
     [[nodiscard]] static constexpr std::size_t of(std::size_t band, std::size_t field) noexcept {
         return kFirstBand + (band * kPerBand) + field;
     }
+
+    /// %, 0 (off) to 100: a warm character from the saturation's core after
+    /// the bands, the amount both its share of the sound and its drive
+    /// (ADR-0412).
+    static constexpr std::size_t kWarmth = kFirstBand + (kBands * kPerBand);
+    /// The drive in dB into the warm character at a warmth of 100 %.
+    static constexpr double kMostWarmthDrive = 12.0;
 };
 
 /// How a compressor works (ADR-0343): each character its own curve and
@@ -175,6 +189,33 @@ struct EnumNames<CompressorCharacter> {
         std::to_array<std::string_view>({"clean", "glue", "punch", "opto"});
 };
 static_assert(namesEnd(CompressorCharacter::Opto));
+
+/// A colour from the saturation's core that another effect may give its sound
+/// (ADR-0412): none, or one of the saturation's styles.
+enum class EffectColour : std::uint8_t {
+    None, ///< the sound as the effect makes it
+    Tube, ///< soft and biased: the second harmonic first
+    Tape, ///< soft, the highs emphasised, a high loss and a head bump
+    Warm, ///< soft, the lows driven most
+    Clip, ///< hard and symmetric: odd harmonics
+};
+template <>
+struct EnumNames<EffectColour> {
+    static constexpr auto kNames =
+        std::to_array<std::string_view>({"none", "tube", "tape", "warm", "clip"});
+};
+static_assert(namesEnd(EffectColour::Clip));
+
+/// Where a compressor's colour bends the sound (ADR-0412).
+enum class ColourPlace : std::uint8_t {
+    After,  ///< what comes out, its mix and makeup included
+    Before, ///< what goes in, so that the detector hears it coloured
+};
+template <>
+struct EnumNames<ColourPlace> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"after", "before"});
+};
+static_assert(namesEnd(ColourPlace::Before));
 
 /// The compressor's parameters, by their place in its list (ADR-0343).
 struct CompressorParameter {
@@ -194,6 +235,15 @@ struct CompressorParameter {
     static constexpr std::size_t kHold = 13;        ///< ms, 0 to 500, before it releases
     static constexpr std::size_t kLookahead = 14;   ///< ms, 0 to 10; as much latency
     static constexpr std::size_t kOversample = 15;  ///< at twice the rate; adds latency
+    // ADR-0412: a colour from the saturation's core and the side chain heard.
+    static constexpr std::size_t kColour = 16;      ///< an EffectColour; none by default
+    static constexpr std::size_t kColourDrive = 17; ///< dB, 0 to 24, at a threshold of -18
+    static constexpr std::size_t kColourPlace = 18; ///< a ColourPlace
+    static constexpr std::size_t kColourLink = 19;  ///< %, the threshold's moves in the drive
+    static constexpr std::size_t kListen = 20;      ///< what the detector hears, heard
+    /// The threshold at which the colour's drive is the drive set; each dB
+    /// above it adds the link's share of a dB of drive, each below takes it off.
+    static constexpr double kColourThreshold = -18.0;
 };
 
 /// How a saturation bends the sound (ADR-0344).
@@ -243,6 +293,15 @@ struct SaturationParameter {
     static constexpr std::size_t kOutput = 5;       ///< dB, -24 to +24
     static constexpr std::size_t kMatch = 6;        ///< the level matched (an estimate)
     static constexpr std::size_t kOversampling = 7; ///< an Oversampling; 4x when exporting
+};
+
+/// The drive pedals' parameters (ADR-0411), by their place in their lists: an
+/// overdrive and a distortion have the first three, a fuzz all four.
+struct DrivePedalParameter {
+    static constexpr std::size_t kDrive = 0;  ///< dB, 0 to +48: how hard it is pushed
+    static constexpr std::size_t kTone = 1;   ///< %, -100 (dark) to 100 (bright)
+    static constexpr std::size_t kLevel = 2;  ///< dB, -24 to +24: how loud it comes out
+    static constexpr std::size_t kStarve = 3; ///< a fuzz's: %, 0 to 100, how it sputters
 };
 
 /// What a reverb's tail is shaped like (ADR-0345).
@@ -444,15 +503,26 @@ struct EffectChange {
 /// measure, offset, then parameter.
 [[nodiscard]] bool effectChangeBefore(const EffectChange& a, const EffectChange& b) noexcept;
 
+/// An effect's identifier (ADR-0415): unique in its chain, from 1, it names
+/// the effect wherever the chain puts it. 0 for an effect no chain has
+/// numbered yet: Song::setEffects() gives it one.
+using EffectId = std::uint32_t;
+/// The highest identifier an effect may have.
+inline constexpr EffectId kMaxEffectId = 0x7fffffff;
+
 /// One effect of a chain: its kind, whether it is bypassed (heard as if it
-/// were not there), one value per parameter of its kind, in order, and how
-/// those values change during the song (ADR-0342), in order
-/// (effectChangeBefore()), at most one per place and parameter. The changes
-/// go with the effect when its chain is reordered or it is removed, and move
-/// with their measures.
+/// were not there), its identifier in its chain (ADR-0415), one value per
+/// parameter of its kind, in order, and how those values change during the
+/// song (ADR-0342), in order (effectChangeBefore()), at most one per place
+/// and parameter. The identifier and the changes go with the effect when its
+/// chain is reordered or another is removed, and the changes move with their
+/// measures.
 struct Effect {
     EffectKind kind = EffectKind::Utility;
     bool bypassed = false;
+    /// Its identifier in its chain; 0 until a song numbers it. It fills the
+    /// padding after the flag: an effect is no larger for it.
+    EffectId id = 0;
     std::vector<double> values{};
     std::vector<EffectChange> changes{};
 
@@ -492,8 +562,18 @@ void setEqBand(std::span<double> values, std::size_t band, const EqBand& value) 
 /// The most effects one chain holds.
 inline constexpr std::size_t kMaxEffects = 16;
 
+/// The identifier the next effect put into `chain` takes (ADR-0415): one
+/// above its highest, or the smallest free one when that is kMaxEffectId.
+[[nodiscard]] EffectId nextEffectId(std::span<const Effect> chain) noexcept;
+
+/// The place in `chain` of the effect whose identifier is `id`; none for 0
+/// or an identifier it does not hold.
+[[nodiscard]] std::optional<std::size_t> effectIndexOf(std::span<const Effect> chain,
+                                                       EffectId id) noexcept;
+
 /// Throws std::invalid_argument unless `chain` is one a song may hold: at most
-/// kMaxEffects effects, each of a known kind with a value for each of its
+/// kMaxEffects effects, no two with one identifier (ADR-0415), none above
+/// kMaxEffectId (0 is "not numbered yet"), each of a known kind with a value for each of its
 /// parameters, each allowed (EffectParameter::allows()), and changes of its
 /// parameters (ADR-0342) in order, at most one per place and parameter, each
 /// value allowed, a switch's or a choice's never gradual. Where the changes

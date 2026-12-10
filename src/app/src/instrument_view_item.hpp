@@ -34,7 +34,9 @@ class TimeAxis;
 /// Interactive painted fretboard or keyboard view in the lower panel.
 /// Repaints only when `InstrumentSnapshot`, geometry, colours, font,
 /// left-handed orientation, or hover target changes — never on playback ticks
-/// within the same sounding state.
+/// within the same sounding state. While playing it shows what the axis's
+/// sequence plays where the axis's cursor stands, read in the song that
+/// sequence was built from; stopped, what is at the caret.
 class InstrumentView : public QQuickPaintedItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(InstrumentView)
@@ -42,7 +44,6 @@ class InstrumentView : public QQuickPaintedItem {
                    documentChanged)
     Q_PROPERTY(ghostnote::app::CaretEditor* editor READ editor WRITE setEditor NOTIFY editorChanged)
     Q_PROPERTY(ghostnote::app::TimeAxis* axis READ axis WRITE setAxis NOTIFY axisChanged)
-    Q_PROPERTY(double playSeconds READ playSeconds WRITE setPlaySeconds NOTIFY playSecondsChanged)
     Q_PROPERTY(bool playing READ playing WRITE setPlaying NOTIFY playingChanged)
     Q_PROPERTY(
         QString optionsState READ optionsState WRITE setOptionsState NOTIFY optionsStateChanged)
@@ -70,9 +71,6 @@ public:
 
     [[nodiscard]] TimeAxis* axis() const { return axis_; }
     void setAxis(TimeAxis* axis);
-
-    [[nodiscard]] double playSeconds() const noexcept { return playSeconds_; }
-    void setPlaySeconds(double seconds);
 
     [[nodiscard]] bool playing() const noexcept { return playing_; }
     void setPlaying(bool playing);
@@ -123,7 +121,6 @@ signals:
     void documentChanged();
     void editorChanged();
     void axisChanged();
-    void playSecondsChanged();
     void playingChanged();
     void optionsStateChanged();
     void coloursChanged();
@@ -152,7 +149,6 @@ private:
     QPointer<ScoreDocument> document_;
     QPointer<CaretEditor> editor_;
     QPointer<TimeAxis> axis_;
-    double playSeconds_ = -1.0;
     bool playing_ = false;
     QString optionsState_;
     InstrumentViewOptions options_{};

@@ -121,7 +121,9 @@ private:
     };
 
     [[nodiscard]] bool hasSongAndSequence() const noexcept;
-    [[nodiscard]] TimeWindow timeWindow() const noexcept;
+    // The song as the axis's sequence plays it across this lane, with the song
+    // it was built from: what the lane draws and places gestures by.
+    [[nodiscard]] std::optional<PlayedTime> played() const;
     [[nodiscard]] int currentTrack() const noexcept;
     [[nodiscard]] double stalkTop() const noexcept;
     [[nodiscard]] double stalkBottom() const noexcept;

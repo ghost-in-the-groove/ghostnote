@@ -3,6 +3,7 @@
 // item tests for the piano roll notes lane.
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/duration.hpp>
+#include <ghostnote/core/edit_session.hpp>
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/instrument.hpp>
@@ -35,6 +36,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <optional>
 #include <utility>
@@ -62,6 +64,7 @@ using ghostnote::app::notesLaneRows;
 using ghostnote::app::NotesLaneView;
 using ghostnote::app::PitchHeaderView;
 using ghostnote::app::PitchRow;
+using ghostnote::app::PlayedTime;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::TimeAxis;
 using ghostnote::app::TimeWindow;
@@ -347,9 +350,9 @@ TEST_CASE("Notes lane geometry: ties, staccato/let-ring, frets, ghosts, culling,
         // Full window across [0.0, 4.0s] at 100 px/s.
         const TimeWindow fullWin{.start = 0.0, .pixelsPerSecond = 100.0, .width = 500.0};
         const Caret caret{.track = 0, .staff = 0, .measure = 0, .voice = 0, .beat = 2, .string = 2};
-        const NotesLaneGeometry geom =
-            notesLaneGeometry(seq, song, 0, caret, std::pair{std::size_t{0}, std::size_t{0}}, rows,
-                              fullWin, 14.0, 0.0, static_cast<double>(rows.size()) * 14.0, maxDur);
+        const NotesLaneGeometry geom = notesLaneGeometry(
+            PlayedTime(seq, song, fullWin), 0, caret, std::pair{std::size_t{0}, std::size_t{0}},
+            rows, 14.0, 0.0, static_cast<double>(rows.size()) * 14.0, maxDur);
         const std::vector<NoteBar>& bars = geom.bars;
 
         REQUIRE(bars.size() == 4);
@@ -395,8 +398,8 @@ TEST_CASE("Notes lane geometry: ties, staccato/let-ring, frets, ghosts, culling,
         // 2.5s) and letRing (2.5..4.0s), excluding earlier notes.
         const TimeWindow clipWin{.start = 2.2, .pixelsPerSecond = 100.0, .width = 200.0};
         const NotesLaneGeometry clippedGeom =
-            notesLaneGeometry(seq, song, 0, caret, std::nullopt, rows, clipWin, 14.0, 0.0,
-                              static_cast<double>(rows.size()) * 14.0, maxDur);
+            notesLaneGeometry(PlayedTime(seq, song, clipWin), 0, caret, std::nullopt, rows, 14.0,
+                              0.0, static_cast<double>(rows.size()) * 14.0, maxDur);
         const std::vector<NoteBar>& clipped = clippedGeom.bars;
         REQUIRE(clipped.size() == 2);
         CHECK(clipped[0].measure == 0);
@@ -427,8 +430,9 @@ TEST_CASE("Notes lane geometry: ties, staccato/let-ring, frets, ghosts, culling,
             notesLaneRows(seq, song, 0, KeySignature{}, true); // only C4 (60)
         REQUIRE(rows.size() == 1);
         const TimeWindow win{.start = 0.0, .pixelsPerSecond = 100.0, .width = 200.0};
-        const NotesLaneGeometry geom = notesLaneGeometry(
-            seq, song, 0, Caret{}, std::nullopt, rows, win, 14.0, 0.0, 40.0, maxNoteDuration(seq));
+        const NotesLaneGeometry geom =
+            notesLaneGeometry(PlayedTime(seq, song, win), 0, Caret{}, std::nullopt, rows, 14.0, 0.0,
+                              40.0, maxNoteDuration(seq));
         const std::vector<NoteBar>& bars = geom.bars;
         // Drum note excluded; Pad (ghost) placed before Lead (primary).
         REQUIRE(bars.size() == 2);
@@ -721,8 +725,8 @@ TEST_CASE("Notes lane techniques: pitch lines, tremolo/trill, legato joins, and 
         const Sequence seq(song);
         const std::vector<PitchRow> rows = notesLaneRows(seq, song, 0, KeySignature{}, false);
         const NotesLaneGeometry geom =
-            notesLaneGeometry(seq, song, 0, Caret{}, std::nullopt, rows, fullWin, kRowH, 0.0,
-                              static_cast<double>(rows.size()) * kRowH, maxNoteDuration(seq));
+            notesLaneGeometry(PlayedTime(seq, song, fullWin), 0, Caret{}, std::nullopt, rows, kRowH,
+                              0.0, static_cast<double>(rows.size()) * kRowH, maxNoteDuration(seq));
 
         // 1 ghost bar + 7 primary bars.
         REQUIRE(geom.bars.size() == 8);
@@ -799,7 +803,7 @@ TEST_CASE("Notes lane techniques: pitch lines, tremolo/trill, legato joins, and 
 
         // Non-zero scrollY must keep pitchPoints and joins in un-scrolled content coordinates.
         const NotesLaneGeometry scrolledGeom = notesLaneGeometry(
-            seq, song, 0, Caret{}, std::nullopt, rows, fullWin, kRowH, 10.0 * kRowH,
+            PlayedTime(seq, song, fullWin), 0, Caret{}, std::nullopt, rows, kRowH, 10.0 * kRowH,
             static_cast<double>(rows.size()) * kRowH, maxNoteDuration(seq));
         for (const NoteBar& sb : scrolledGeom.bars) {
             if (sb.measure == bendBar.measure && sb.beat == bendBar.beat && !sb.ghost) {
@@ -839,8 +843,8 @@ TEST_CASE("Notes lane techniques: pitch lines, tremolo/trill, legato joins, and 
         const Sequence seq(song);
         const std::vector<PitchRow> rows = notesLaneRows(seq, song, 0, KeySignature{}, false);
         const NotesLaneGeometry geom =
-            notesLaneGeometry(seq, song, 0, Caret{}, std::nullopt, rows, fullWin, kRowH, 0.0,
-                              static_cast<double>(rows.size()) * kRowH, maxNoteDuration(seq));
+            notesLaneGeometry(PlayedTime(seq, song, fullWin), 0, Caret{}, std::nullopt, rows, kRowH,
+                              0.0, static_cast<double>(rows.size()) * kRowH, maxNoteDuration(seq));
 
         REQUIRE(geom.bars.size() == 8);
         // Strokes 0..3: tremolo with firstStroke true only on stroke 0, continuous bend across all
@@ -908,8 +912,8 @@ TEST_CASE("Notes lane techniques: pitch lines, tremolo/trill, legato joins, and 
         const Sequence seq(song);
         const std::vector<PitchRow> rows = notesLaneRows(seq, song, 0, KeySignature{}, false);
         const NotesLaneGeometry geom =
-            notesLaneGeometry(seq, song, 0, Caret{}, std::nullopt, rows, fullWin, kRowH, 0.0,
-                              static_cast<double>(rows.size()) * kRowH, maxNoteDuration(seq));
+            notesLaneGeometry(PlayedTime(seq, song, fullWin), 0, Caret{}, std::nullopt, rows, kRowH,
+                              0.0, static_cast<double>(rows.size()) * kRowH, maxNoteDuration(seq));
 
         REQUIRE(geom.bars.size() == 6);
         CHECK_FALSE(geom.bars[0].legato);
@@ -1084,8 +1088,8 @@ TEST_CASE("notesLane pure geometry: cell snapping, hit zones, drag preview, and 
         // 1 measure (2s) = 120 px -> beat = 30px, 1/8 = 15px (< 24px), so step = 1/4.
         const TimeWindow narrow{.start = 0.0, .pixelsPerSecond = 60.0, .width = 400.0};
         const int row60 = rowOf(60);
-        const auto c0 =
-            notesLaneCellAt(seq, song, rows, narrow, rowH, 0.0, 5.0, (row60 + 0.5) * rowH, 0, 0);
+        const auto c0 = notesLaneCellAt(PlayedTime(seq, song, narrow), rows, rowH, 0.0, 5.0,
+                                        (row60 + 0.5) * rowH, 0, 0);
         REQUIRE(c0.has_value());
         CHECK(c0->measure == 0);
         CHECK(c0->offset == Fraction(0, 1));
@@ -1093,24 +1097,28 @@ TEST_CASE("notesLane pure geometry: cell snapping, hit zones, drag preview, and 
         CHECK(c0->key == 60);
 
         // Repeat measure 1 (starts at 2.0s = x=120px) resolves sourceMeasure to 0 via repeatSource.
-        const auto cRep =
-            notesLaneCellAt(seq, song, rows, narrow, rowH, 0.0, 125.0, (row60 + 0.5) * rowH, 0, 0);
+        const auto cRep = notesLaneCellAt(PlayedTime(seq, song, narrow), rows, rowH, 0.0, 125.0,
+                                          (row60 + 0.5) * rowH, 0, 0);
         REQUIRE(cRep.has_value());
         CHECK(cRep->measure == 0);
 
         // Wide zoom: 1 measure (2s) = 480px -> 1/4 = 120px, 1/8 = 60px, 1/16 = 30px >= 24px!
         const TimeWindow wide{.start = 0.0, .pixelsPerSecond = 240.0, .width = 1600.0};
-        const auto c16 =
-            notesLaneCellAt(seq, song, rows, wide, rowH, 0.0, 35.0, (row60 + 0.5) * rowH, 0, 0);
+        const auto c16 = notesLaneCellAt(PlayedTime(seq, song, wide), rows, rowH, 0.0, 35.0,
+                                         (row60 + 0.5) * rowH, 0, 0);
         REQUIRE(c16.has_value());
         CHECK(c16->step == Fraction(1, 16));
         CHECK(c16->offset == Fraction(1, 16));
 
         // Invalid / out of bounds -> nullopt.
-        CHECK_FALSE(notesLaneCellAt(seq, song, rows, narrow, rowH, 0.0, -1.0, 5.0).has_value());
-        CHECK_FALSE(notesLaneCellAt(seq, song, rows, narrow, rowH, 0.0, 410.0, 5.0).has_value());
-        CHECK_FALSE(notesLaneCellAt(seq, song, rows, narrow, rowH, 0.0, 5.0, -2.0).has_value());
-        CHECK_FALSE(notesLaneCellAt(seq, song, rows, narrow, rowH, 0.0, 380.0, 5.0).has_value());
+        CHECK_FALSE(
+            notesLaneCellAt(PlayedTime(seq, song, narrow), rows, rowH, 0.0, -1.0, 5.0).has_value());
+        CHECK_FALSE(notesLaneCellAt(PlayedTime(seq, song, narrow), rows, rowH, 0.0, 410.0, 5.0)
+                        .has_value());
+        CHECK_FALSE(
+            notesLaneCellAt(PlayedTime(seq, song, narrow), rows, rowH, 0.0, 5.0, -2.0).has_value());
+        CHECK_FALSE(notesLaneCellAt(PlayedTime(seq, song, narrow), rows, rowH, 0.0, 380.0, 5.0)
+                        .has_value());
     }
 
     SECTION("NoteBar::ref(), selectedNotes, drag preview, and hitNoteBarZone") {
@@ -1122,8 +1130,9 @@ TEST_CASE("notesLane pure geometry: cell snapping, hit zones, drag preview, and 
             .track = 0, .staff = 0, .measure = 0, .voice = 0, .beat = 0, .note = 1};
         const std::vector<RollNoteRef> sel{e4};
 
-        const NotesLaneGeometry geom = notesLaneGeometry(seq, song, 0, caret, std::nullopt, rows,
-                                                         win, rowH, 0.0, viewH, 2.0, sel, nullptr);
+        const NotesLaneGeometry geom =
+            notesLaneGeometry(PlayedTime(seq, song, win), 0, caret, std::nullopt, rows, rowH, 0.0,
+                              viewH, 2.0, sel, nullptr);
         const auto e4It =
             std::ranges::find_if(geom.bars, [&](const NoteBar& b) { return b.ref() == e4; });
         REQUIRE(e4It != geom.bars.end());
@@ -1159,8 +1168,9 @@ TEST_CASE("notesLane pure geometry: cell snapping, hit zones, drag preview, and 
                                      .deltaX = 48.0,
                                      .deltaRow = -2,
                                      .targets = {c4, e4}};
-        const NotesLaneGeometry movedGeom = notesLaneGeometry(
-            seq, song, 0, caret, std::nullopt, rows, win, rowH, 0.0, viewH, 2.0, sel, &moveDrag);
+        const NotesLaneGeometry movedGeom =
+            notesLaneGeometry(PlayedTime(seq, song, win), 0, caret, std::nullopt, rows, rowH, 0.0,
+                              viewH, 2.0, sel, &moveDrag);
         const auto movedC4 =
             std::ranges::find_if(movedGeom.bars, [&](const NoteBar& b) { return b.ref() == c4; });
         const auto movedE4 =
@@ -1175,8 +1185,9 @@ TEST_CASE("notesLane pure geometry: cell snapping, hit zones, drag preview, and 
         // Drag resize preview updates target width.
         const NotesLaneDrag resizeDrag{
             .kind = NotesLaneDragKind::Resize, .anchor = e4, .deltaWidth = 30.0, .targets = {e4}};
-        const NotesLaneGeometry resizedGeom = notesLaneGeometry(
-            seq, song, 0, caret, std::nullopt, rows, win, rowH, 0.0, viewH, 2.0, sel, &resizeDrag);
+        const NotesLaneGeometry resizedGeom =
+            notesLaneGeometry(PlayedTime(seq, song, win), 0, caret, std::nullopt, rows, rowH, 0.0,
+                              viewH, 2.0, sel, &resizeDrag);
         const auto resizedE4 =
             std::ranges::find_if(resizedGeom.bars, [&](const NoteBar& b) { return b.ref() == e4; });
         REQUIRE(resizedE4 != resizedGeom.bars.end());
@@ -1444,7 +1455,7 @@ TEST_CASE("Notes lane played timing: writtenX/width, PlayedStart/Length preview,
         const TimeWindow win{.start = 0.0, .pixelsPerSecond = 120.0, .width = 600.0};
         const double rowH = 12.0;
         const NotesLaneGeometry geom =
-            notesLaneGeometry(seq, song, 0, Caret{}, std::nullopt, rows, win, rowH, 0.0,
+            notesLaneGeometry(PlayedTime(seq, song, win), 0, Caret{}, std::nullopt, rows, rowH, 0.0,
                               static_cast<double>(rows.size()) * rowH, maxNoteDuration(seq));
 
         REQUIRE(geom.bars.size() == 2);
@@ -1479,7 +1490,7 @@ TEST_CASE("Notes lane played timing: writtenX/width, PlayedStart/Length preview,
             .targets = {firstBar.ref(), secondBar.ref()},
         };
         const NotesLaneGeometry startPreview = notesLaneGeometry(
-            seq, song, 0, Caret{}, std::nullopt, rows, win, rowH, 0.0,
+            PlayedTime(seq, song, win), 0, Caret{}, std::nullopt, rows, rowH, 0.0,
             static_cast<double>(rows.size()) * rowH, maxNoteDuration(seq), {}, &playedStartDrag);
         REQUIRE(startPreview.bars.size() == 2);
         CHECK(static_cast<double>(startPreview.bars[0].x) == Approx(48.0));
@@ -1498,7 +1509,7 @@ TEST_CASE("Notes lane played timing: writtenX/width, PlayedStart/Length preview,
             .targets = {firstBar.ref()},
         };
         const NotesLaneGeometry lenPreview = notesLaneGeometry(
-            seq, song, 0, Caret{}, std::nullopt, rows, win, rowH, 0.0,
+            PlayedTime(seq, song, win), 0, Caret{}, std::nullopt, rows, rowH, 0.0,
             static_cast<double>(rows.size()) * rowH, maxNoteDuration(seq), {}, &playedLenDrag);
         REQUIRE(lenPreview.bars.size() == 2);
         CHECK(static_cast<double>(lenPreview.bars[0].width) == Approx(54.0));
@@ -1731,4 +1742,49 @@ TEST_CASE("Notes lane played timing: writtenX/width, PlayedStart/Length preview,
     CHECK(doc.song()->track(0).staff(0).measure(0).voices[0].beats[1].isRest());
     CHECK(doc.song()->track(0).staff(0).measure(0).voices[0].beats[2].notes[0].pitch.midiNumber() ==
           beat1KeyBefore);
+}
+
+TEST_CASE("NotesLaneView reads the notes a sequence plays in the song it was built from",
+          "[app][lower]") {
+    // After an edit that changes the sound, the sequence that plays it is
+    // built on a worker (ADR-0111). Until the axis has it, the lane draws the
+    // sequence the axis holds with the song that sequence was built from: a
+    // played note's fret is never looked up in the newer song.
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    const auto typedAt = ghostnote::core::EditSession::Clock::now();
+    doc.typeDigit(3, typedAt);
+    REQUIRE(loaded.laidOut());
+
+    QQuickWindow window;
+    TimeAxis axis; // handed no sequence but this one, as before a worker delivers
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    axis.setWidth(500.0);
+    axis.showWholeSong();
+    NotesLaneView lane(window.contentItem());
+    lane.setSize(QSizeF(500.0, 180.0));
+    lane.setAxis(&axis);
+    lane.setDocument(&doc);
+
+    const auto fretPlayedFirst = [&lane] {
+        QImage image(500, 180, QImage::Format_ARGB32_Premultiplied);
+        {
+            QPainter painter(&image);
+            lane.paint(&painter);
+        }
+        const auto bar = std::ranges::find_if(lane.bars(), [](const NoteBar& b) {
+            return !b.ghost && b.measure == 0 && b.beat == 0;
+        });
+        return bar != lane.bars().end() ? bar->fret : -2;
+    };
+    REQUIRE(fretPlayedFirst() == 3);
+
+    // Fret 5 instead, typed long after the 3 so that it is no second digit.
+    doc.typeDigit(5, typedAt + std::chrono::seconds(10));
+    REQUIRE(loaded.laidOut());
+    REQUIRE(doc.sequenceSong() != axis.song());
+    CHECK(fretPlayedFirst() == 3);
+
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    CHECK(fretPlayedFirst() == 5);
 }

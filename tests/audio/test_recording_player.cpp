@@ -290,9 +290,6 @@ RenderedStereo playPlayer(Player& player, RecordingStream* stream, double second
         }
         renderRealtime(player, std::span<float>(out.left).subspan(done, n),
                        std::span<float>(out.right).subspan(done, n));
-        if (player.serviceRecordingSeek() && stream != nullptr) {
-            waitUntilReady(*stream, 4096);
-        }
     }
     return out;
 }
@@ -403,7 +400,8 @@ TEST_CASE("Player recording: silent during count-in clicks then enters sample-ac
     CHECK(std::abs(medianDetectedFrequency(beat1Body, kRate) - 660.0) < 4.0);
 }
 
-TEST_CASE("Player recording: A-B loop wrap services seek and Speed Trainer changes tempo",
+TEST_CASE("Player recording: an A-B loop wrap reaches the stream with no one polling, and Speed "
+          "Trainer changes tempo",
           "[audio][recording_player]") {
     const Song song = silentSong(4, 120.0); // 2.0 s per measure at 1.0x
     const Sequence seq1x(song);
@@ -422,44 +420,31 @@ TEST_CASE("Player recording: A-B loop wrap services seek and Speed Trainer chang
     };
     const RecordingSyncMap syncMap1x(song, anchors);
 
-    SECTION("A-B loop wrap seeks stream cleanly") {
+    SECTION("A-B loop wrap: the stream serves the seek it asks for") {
         Player player(kRate, kBlock);
         player.load(song, seq1x);
         player.setRecording(stream, syncMap1x, 0.8, false, 440.0);
         player.setLoop(0.0, 2.0);
         player.play();
 
-        std::size_t seekCount = 0;
-        std::vector<float> pass1;
-        std::vector<float> pass2;
-        std::vector<float> left(kBlock, 0.0f);
-        std::vector<float> right(kBlock, 0.0f);
+        // Only the stream is waited for, as a device's block period lets its
+        // worker run: nothing else serves the seek the wrap asks for.
+        const auto out = playPlayer(player, stream.get(), 3.8);
+        CHECK(player.loopPasses() == 1);
+        const auto wrap = static_cast<std::size_t>(2.0 * kRate);
+        const std::span<const float> pass1 = std::span<const float>(out.left).first(wrap);
+        const std::span<const float> pass2 = std::span<const float>(out.left).subspan(wrap);
 
-        while (player.loopPasses() == 0) {
-            renderRealtime(player, left, right);
-            if (player.serviceRecordingSeek()) {
-                ++seekCount;
-                waitUntilReady(*stream, 4096);
-            }
-            pass1.insert(pass1.end(), left.begin(), left.end());
-            REQUIRE(pass1.size() < static_cast<std::size_t>(3.0 * kRate));
-        }
-        for (std::size_t i = 0; i < static_cast<std::size_t>(1.8 * kRate) / kBlock; ++i) {
-            renderRealtime(player, left, right);
-            if (player.serviceRecordingSeek()) {
-                ++seekCount;
-                waitUntilReady(*stream, 4096);
-            }
-            pass2.insert(pass2.end(), left.begin(), left.end());
-        }
+        // The recording sounds again within a few blocks of the wrap.
+        const auto sounding =
+            std::ranges::find_if(pass2, [](float sample) { return std::abs(sample) > 0.05f; });
+        REQUIRE(sounding != pass2.end());
+        CHECK(sounding - pass2.begin() < static_cast<std::ptrdiff_t>(0.1 * kRate));
 
-        CHECK(seekCount >= 1);
-        const std::span<const float> p1Body(pass1.data() + static_cast<std::size_t>(0.25 * kRate),
-                                            static_cast<std::size_t>(1.2 * kRate));
-        const std::span<const float> p2Body(pass2.data() + static_cast<std::size_t>(0.25 * kRate),
-                                            static_cast<std::size_t>(1.2 * kRate));
-        CHECK(std::abs(medianDetectedFrequency(p1Body, kRate) - 220.0) < 4.0);
-        CHECK(std::abs(medianDetectedFrequency(p2Body, kRate) - 220.0) < 4.0);
+        const auto at = static_cast<std::size_t>(0.25 * kRate);
+        const auto length = static_cast<std::size_t>(1.2 * kRate);
+        CHECK(std::abs(medianDetectedFrequency(pass1.subspan(at, length), kRate) - 220.0) < 4.0);
+        CHECK(std::abs(medianDetectedFrequency(pass2.subspan(at, length), kRate) - 220.0) < 4.0);
     }
 
     SECTION("Speed Trainer publishAtLoop transitions 0.5x -> 1.0x preserving pitch") {
@@ -472,23 +457,21 @@ TEST_CASE("Player recording: A-B loop wrap services seek and Speed Trainer chang
         player.seek(4.0);
         player.play();
 
-        // Prime initial seek to measure 1 (2.0 s into recording).
-        std::vector<float> left(kBlock, 0.0f);
-        std::vector<float> right(kBlock, 0.0f);
-        renderRealtime(player, left, right);
-        if (player.serviceRecordingSeek()) {
-            waitUntilReady(*stream, 4096);
-        }
+        // One block, the stream waited for as playPlayer() does.
+        const double blockSeconds = static_cast<double>(kBlock) / kRate;
+        const auto renderBlock = [&] {
+            return playPlayer(player, stream.get(), blockSeconds);
+        };
+
+        // The first block asks the stream for measure 1 (2.0 s into the recording).
+        static_cast<void>(renderBlock());
 
         REQUIRE(player.publishAtLoop(player.preparer()(song, seq1x), 2.0, 4.0));
 
         std::vector<float> halfSpeedAudio;
         while (player.loopPasses() == 0) {
-            renderRealtime(player, left, right);
-            if (player.serviceRecordingSeek()) {
-                waitUntilReady(*stream, 4096);
-            }
-            halfSpeedAudio.insert(halfSpeedAudio.end(), left.begin(), left.end());
+            const RenderedStereo block = renderBlock();
+            halfSpeedAudio.insert(halfSpeedAudio.end(), block.left.begin(), block.left.end());
             REQUIRE(halfSpeedAudio.size() < static_cast<std::size_t>(5.0 * kRate));
         }
         CHECK(player.atLoop() == Player::AtLoop::Taken);
@@ -496,11 +479,8 @@ TEST_CASE("Player recording: A-B loop wrap services seek and Speed Trainer chang
 
         std::vector<float> fullSpeedAudio;
         while (player.loopPasses() == 1) {
-            renderRealtime(player, left, right);
-            if (player.serviceRecordingSeek()) {
-                waitUntilReady(*stream, 4096);
-            }
-            fullSpeedAudio.insert(fullSpeedAudio.end(), left.begin(), left.end());
+            const RenderedStereo block = renderBlock();
+            fullSpeedAudio.insert(fullSpeedAudio.end(), block.left.begin(), block.left.end());
             REQUIRE(fullSpeedAudio.size() < static_cast<std::size_t>(3.0 * kRate));
         }
 

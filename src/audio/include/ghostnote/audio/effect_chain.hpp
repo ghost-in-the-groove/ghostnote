@@ -17,6 +17,13 @@ namespace detail {
 class EffectProcessor;
 }
 
+/// Where a chain's latency stood over the frames of a block (ADR-0412): from
+/// frame `from` of the block on, `frames` frames.
+struct LatencyStep {
+    std::size_t from = 0;
+    std::int64_t frames = 0;
+};
+
 /// The effects of one chain of a song (a track's, a bus's or the master's,
 /// ADR-0340), made into processors that run over blocks of frames in place.
 ///
@@ -82,6 +89,23 @@ public:
     /// caller makes a new chain then. Never waits for the audio thread.
     bool update(std::span<const core::Effect> effects) noexcept;
 
+    /// The kind of its effect `effect`, which it holds.
+    [[nodiscard]] core::EffectKind kind(std::size_t effect) const noexcept;
+
+    /// Control thread: hands the values and bypass flag of `value`, of the
+    /// kind of its effect `effect` (kind()), to that effect, as update()
+    /// does for all of them.
+    void set(std::size_t effect, const core::Effect& value) noexcept;
+
+    /// Any thread, the audio thread running it or not: whether a chain made
+    /// of `effects` along `lanes` and `tempi`, as the constructor makes it,
+    /// would be this one at other values, so that this one may be kept in
+    /// its place, its tail ringing on (ADR-0410): it fits() them, with the
+    /// same lanes and, when an effect follows the tempo, the same tempi.
+    [[nodiscard]] bool carries(std::span<const core::Effect> effects,
+                               std::span<const EffectLane> lanes,
+                               std::span<const TempoPoint> tempi) const noexcept;
+
     /// Audio thread: runs the chain over `left` and, for stereo frames,
     /// `right` (empty for mono frames, of the same size otherwise), in place.
     void process(std::span<float> left, std::span<float> right) noexcept;
@@ -103,6 +127,23 @@ public:
     /// ADR-0344; a limiter's lookahead, ADR-0348). The render makes up for
     /// the master's (ADR-0348).
     [[nodiscard]] std::int64_t latency() const noexcept;
+
+    /// Control thread, before it runs: it is to note where its latency
+    /// changes within each block (latencySteps()), so that what goes past it
+    /// can be delayed as it delays the sound frame by frame, the same however
+    /// the frames are split (ADR-0412).
+    void followLatency();
+
+    /// Audio thread, before the pieces of a block run: they start at
+    /// `start`, the block's first left frame, from which latencySteps()
+    /// counts; the steps before are forgotten.
+    void startBlock(const float* start) noexcept;
+
+    /// Audio thread, after a block ran: its latency from where each of its
+    /// pieces took its values on (on the grid of its changes), the first
+    /// from frame 0; empty when it does not follow its latency or nothing
+    /// ran.
+    [[nodiscard]] std::span<const LatencyStep> latencySteps() const noexcept;
 
     /// Audio thread, after a block ran: whether the last effect that runs is
     /// a limiter, so that what comes out stays under its ceiling (ADR-0348).
@@ -131,8 +172,13 @@ public:
     [[nodiscard]] bool awake() const noexcept { return !asleep_; }
 
 private:
+    // Whether a chain of `effects` keeps `lane`: one of a parameter an
+    // effect changes, to values it allows.
+    static bool keeps(std::span<const core::Effect> effects, const EffectLane& lane) noexcept;
     // Runs the chain over the frames as its values stand.
     void run(std::span<float> left, std::span<float> right) noexcept;
+    // Notes its latency from `left`'s first frame on, when it follows it.
+    void noteLatency(const float* left) noexcept;
     // Gives each effect that changes during the song its values at the
     // song's `frame`, gliding to them or, with `snap`, at once.
     void takeLanes(std::int64_t frame, bool snap) noexcept;
@@ -151,6 +197,9 @@ private:
     std::int64_t next_ = -1; // the song's frame after the last it ran, or -1
     std::int64_t quiet_ = 0; // silent frames at the end of the input so far
     bool asleep_ = true;
+    // Where its latency changed in the block running (followLatency()).
+    std::vector<LatencyStep> steps_;
+    const float* blockStart_ = nullptr;
 };
 
 } // namespace ghostnote::audio

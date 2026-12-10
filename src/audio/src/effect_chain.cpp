@@ -396,6 +396,10 @@ std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, doubl
         return makeLimiter(effect, sampleRate);
     case core::EffectKind::Multiband:
         return makeMultiband(effect, sampleRate);
+    case core::EffectKind::Overdrive:
+    case core::EffectKind::Distortion:
+    case core::EffectKind::Fuzz:
+        return makeDrivePedal(effect, sampleRate, false);
     }
     return std::make_unique<Utility>(core::Effect::of(core::EffectKind::Utility), sampleRate);
 }
@@ -457,20 +461,8 @@ EffectChain::EffectChain(std::span<const core::Effect> effects, double sampleRat
         tempi_.assign(tempi.begin(), tempi.end());
         takeTempo(0, true);
     }
-    // Only the lanes of parameters these effects change, to values they
-    // allow: a sequence made from another song brings others.
     for (const EffectLane& lane : lanes) {
-        if (lane.effect >= effects.size()) {
-            continue;
-        }
-        const core::Effect& effect = effects[lane.effect];
-        const std::span<const core::EffectParameter> parameters =
-            core::effectParameters(effect.kind);
-        const bool changed =
-            std::ranges::contains(effect.changes, lane.parameter, &core::EffectChange::parameter);
-        if (changed && std::ranges::all_of(lane.points, [&](const MixPoint& point) {
-                return parameters[lane.parameter].allows(point.value);
-            })) {
+        if (keeps(effects, lane)) {
             lanes_.push_back(lane);
         }
     }
@@ -486,6 +478,21 @@ EffectChain::EffectChain(std::span<const core::Effect> effects, double sampleRat
     }
     // Where they stand at the start of the song, before it runs.
     takeLanes(0, true);
+}
+
+bool EffectChain::keeps(std::span<const core::Effect> effects, const EffectLane& lane) noexcept {
+    // Only the lanes of parameters these effects change, to values they
+    // allow: a sequence made from another song brings others.
+    if (lane.effect >= effects.size()) {
+        return false;
+    }
+    const core::Effect& effect = effects[lane.effect];
+    const std::span<const core::EffectParameter> parameters = core::effectParameters(effect.kind);
+    const bool changed =
+        std::ranges::contains(effect.changes, lane.parameter, &core::EffectChange::parameter);
+    return changed && std::ranges::all_of(lane.points, [&](const MixPoint& point) {
+               return parameters[lane.parameter].allows(point.value);
+           });
 }
 
 EffectChain::~EffectChain() = default;
@@ -516,12 +523,81 @@ bool EffectChain::update(std::span<const core::Effect> effects) noexcept {
     return true;
 }
 
+core::EffectKind EffectChain::kind(std::size_t effect) const noexcept {
+    return effects_[effect]->kind();
+}
+
+void EffectChain::set(std::size_t effect, const core::Effect& value) noexcept {
+    effects_[effect]->set(value);
+}
+
+bool EffectChain::carries(std::span<const core::Effect> effects, std::span<const EffectLane> lanes,
+                          std::span<const TempoPoint> tempi) const noexcept {
+    if (!fits(effects)) {
+        return false;
+    }
+    // The lanes it would keep, in order, are those it holds.
+    std::size_t kept = 0;
+    for (const EffectLane& lane : lanes) {
+        if (keeps(effects, lane)) {
+            if (kept == lanes_.size() || !(lanes_[kept] == lane)) {
+                return false;
+            }
+            ++kept;
+        }
+    }
+    if (kept != lanes_.size()) {
+        return false;
+    }
+    // A kind that follows the tempo was made for these tempi (a delay's
+    // room among them); the others never read them.
+    return std::ranges::none_of(effects_, &detail::EffectProcessor::followsTempo) ||
+           std::ranges::equal(tempi_, tempi);
+}
+
 std::int64_t EffectChain::latency() const noexcept {
     std::int64_t frames = 0;
     for (const std::unique_ptr<detail::EffectProcessor>& effect : effects_) {
         frames += effect->latency();
     }
     return frames;
+}
+
+namespace {
+
+// The most places a chain's latency may change within one block before the
+// last is moved instead (a block of a second holds 188 grid points).
+constexpr std::size_t kMostLatencySteps = 256;
+
+} // namespace
+
+void EffectChain::followLatency() {
+    steps_.reserve(kMostLatencySteps);
+}
+
+void EffectChain::startBlock(const float* start) noexcept {
+    steps_.clear();
+    blockStart_ = start;
+}
+
+std::span<const LatencyStep> EffectChain::latencySteps() const noexcept {
+    return steps_;
+}
+
+void EffectChain::noteLatency(const float* left) noexcept {
+    if (blockStart_ == nullptr || steps_.capacity() == 0) {
+        return;
+    }
+    const std::int64_t frames = latency();
+    if (!steps_.empty() && steps_.back().frames == frames) {
+        return;
+    }
+    const auto from = static_cast<std::size_t>(left - blockStart_);
+    if (steps_.size() == steps_.capacity()) {
+        steps_.back() = {.from = from, .frames = frames}; // never allocates
+        return;
+    }
+    steps_.push_back({.from = from, .frames = frames});
 }
 
 bool EffectChain::limits() const noexcept {
@@ -632,6 +708,7 @@ void EffectChain::run(std::span<float> left, std::span<float> right) noexcept {
             tail += effect->tail();
         }
     }
+    noteLatency(left.data());
     if (!any) {
         // Nothing to compute: the frames go through as they are, and an
         // effect turned on later starts from a reset state.

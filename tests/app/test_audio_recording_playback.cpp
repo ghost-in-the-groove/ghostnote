@@ -404,7 +404,7 @@ TEST_CASE("AudioController streams RecordingController audio, tracks mix/tuning/
     CHECK(controllerChangedCount == 2);
 }
 
-TEST_CASE("AudioController seek and A-B loop service recording seeks via pollTransport",
+TEST_CASE("AudioController seek and A-B loop reach the recording, its stream serving the seeks",
           "[app][audio_recording_playback]") {
     TempDir tmp("gn-app-rec-seek");
     const std::filesystem::path recPath = tmp.root / "seek_tones.wav";
@@ -425,7 +425,7 @@ TEST_CASE("AudioController seek and A-B loop service recording seeks via pollTra
         medianDetectedFrequency(std::span<const float>(startChunk).subspan(startChunk.size() / 2U),
                                 kDefaultRate) == Approx(330.0).margin(8.0));
 
-    // Seek forward into the 660 Hz half; pollTransport() dispatches serviceRecordingSeek().
+    // Seek forward into the 660 Hz half; the recording stream serves the seek playback asks for.
     rig.audio.seek(2.5);
     const std::vector<float> soughtChunk = rig.playAlong(0.6);
     const std::span<const float> soughtTail =

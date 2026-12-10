@@ -10,6 +10,7 @@
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/io/native_format.hpp>
 
+#include "effect_chain_editor.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
 #include <QCoreApplication>
@@ -36,6 +37,7 @@
 
 using Catch::Approx;
 using ghostnote::app::LowerLanes;
+using ghostnote::app::PlayedTime;
 using ghostnote::app::TimeAxis;
 using ghostnote::app::TimeMark;
 using ghostnote::app::timeMarks;
@@ -103,7 +105,7 @@ TEST_CASE("Lower panel: the ruler marks the measures as they play, their beats a
     // 20 pixels a second: a measure 40 pixels, a beat 10.
     const TimeWindow window{.start = 0.0, .pixelsPerSecond = 20.0, .width = 1000.0};
     SECTION("every measure numbered, the beats while they stand 8 pixels apart") {
-        const auto found = timeMarks(sequence, song, window, 8.0, 30.0);
+        const auto found = timeMarks(PlayedTime(sequence, song, window), 8.0, 30.0);
         CHECK(marks(found, song) ==
               "M1|Intro b b b M2 b b b M1|Intro b b b M2 b b b M3|Verse b b b "
               "M4 b b b");
@@ -112,21 +114,21 @@ TEST_CASE("Lower panel: the ruler marks the measures as they play, their beats a
         CHECK(found[5].x == 50.0f);
     }
     SECTION("numbers every two measures, from the first, and no beats when they crowd") {
-        const auto found = timeMarks(sequence, song, window, 12.0, 50.0);
+        const auto found = timeMarks(PlayedTime(sequence, song, window), 12.0, 50.0);
         CHECK(marks(found, song) == "M1|Intro m2 M1|Intro m2 M3|Verse m4");
     }
     SECTION("only what the window shows, a measure begun before it by its beats") {
         // 3 to 8 seconds: the second half of measure 2, measures 1 and 2 again.
         const TimeWindow part{.start = 3.0, .pixelsPerSecond = 20.0, .width = 100.0};
-        const auto found = timeMarks(sequence, song, part, 8.0, 30.0);
+        const auto found = timeMarks(PlayedTime(sequence, song, part), 8.0, 30.0);
         CHECK(marks(found, song) == "b b M1|Intro b b b M2 b b b");
         CHECK(xs(found) == std::vector<float>{0.0f, 10.0f, 20.0f, 30.0f, 40.0f, 50.0f, 60.0f, 70.0f,
                                               80.0f, 90.0f});
     }
     SECTION("the practice speed does not stretch it: times are at the written tempo") {
         const Sequence slower(song, SequenceOptions{.speed = 0.5});
-        CHECK(timeMarks(slower, song, window, 8.0, 30.0) ==
-              timeMarks(sequence, song, window, 8.0, 30.0));
+        CHECK(timeMarks(PlayedTime(slower, song, window), 8.0, 30.0) ==
+              timeMarks(PlayedTime(sequence, song, window), 8.0, 30.0));
     }
     SECTION("a compound meter's beats are its pulses") {
         Song compound = repeatedSong();
@@ -136,13 +138,15 @@ TEST_CASE("Lower panel: the ruler marks the measures as they play, their beats a
         const Sequence played(compound);
         const TimeWindow first{.start = 0.0, .pixelsPerSecond = 20.0, .width = 31.0};
         // A measure of 6/8 at quarter = 120 is 1.5 seconds, two pulses.
-        CHECK(marks(timeMarks(played, compound, first, 8.0, 30.0), compound) == "M1|Intro b M2");
+        CHECK(marks(timeMarks(PlayedTime(played, compound, first), 8.0, 30.0), compound) ==
+              "M1|Intro b M2");
     }
     SECTION("nothing before a song plays or in an empty window") {
         const Song empty;
-        CHECK(timeMarks(Sequence(empty), empty, window, 8.0, 30.0).empty());
+        CHECK(timeMarks(PlayedTime(Sequence(empty), empty, window), 8.0, 30.0).empty());
         CHECK(
-            timeMarks(sequence, song, TimeWindow{.start = 0.0, .pixelsPerSecond = 20.0}, 8.0, 30.0)
+            timeMarks(PlayedTime(sequence, song, TimeWindow{.start = 0.0, .pixelsPerSecond = 20.0}),
+                      8.0, 30.0)
                 .empty());
     }
 }
@@ -190,7 +194,8 @@ TEST_CASE("Lower panel: the axis marks once what the ruler and the grid draw", "
     CHECK(at.axis.pixelsPerSecond() == TimeAxis::kFirstPixelsPerSecond);
     CHECK(at.axis.duration() == Approx(12.0));
     const TimeWindow window{.start = 0.0, .pixelsPerSecond = 60.0, .width = 1000.0};
-    CHECK(at.axis.marks() == timeMarks(*at.sequence, *at.song, window, TimeAxis::kBeatRoom, 30.0));
+    CHECK(at.axis.marks() ==
+          timeMarks(PlayedTime(*at.sequence, *at.song, window), TimeAxis::kBeatRoom, 30.0));
     CHECK(at.measureMark(2) == 240.0f);
     CHECK(marks(at.axis.marks(), *at.song).starts_with("M1|Intro b b b M2"));
 }
@@ -224,6 +229,46 @@ TEST_CASE("Lower panel: the cursor stands on its measure's mark whatever speed p
 
     at.axis.setPosition(-1.0);
     CHECK_FALSE(at.axis.cursorShown());
+}
+
+TEST_CASE("Lower panel: the axis hands the lanes its sequence with the song it was built from",
+          "[app][lower]") {
+    Axis at(300.0); // five seconds show
+    REQUIRE_FALSE(TimeAxis().played(300.0));
+
+    // A newer song beside, as after an edit whose sequence is still being
+    // made: the lanes are handed the pair the axis holds, never the newer one.
+    const std::shared_ptr<const Song> older = at.song;
+    const auto half = std::make_shared<const Sequence>(*older, SequenceOptions{.speed = 0.5});
+    at.axis.setSequence(half, older);
+    at.axis.scrollTo(3.0);
+    const std::optional<PlayedTime> played = at.axis.played(150.0);
+    REQUIRE(played);
+    CHECK(&played->song() == older.get());
+    CHECK(&played->sequence() == half.get());
+    CHECK(played->width() == 150.0);
+
+    // Every conversion in the sequence's own seconds: 3 seconds at the
+    // written tempo are 6 of the half-speed sequence.
+    CHECK(played->from() == Approx(6.0));
+    CHECK(played->x(6.0) == Approx(0.0));
+    CHECK(played->x(8.0) == Approx(60.0));
+    CHECK(played->seconds(60.0) == Approx(8.0));
+    CHECK(played->pixelsPerSecond() == Approx(30.0));
+    // 3 to 5.5 seconds in view: the second and third measures played (each
+    // two seconds at the written tempo, from 2 and 4).
+    REQUIRE(played->measuresInView().size() == 2);
+    CHECK(played->firstInView() == 1);
+    CHECK(played->measuresInView().front().start == Approx(4.0));
+
+    // The cursor in the sequence's own seconds, whatever speed the sequence
+    // that plays counts its position at.
+    CHECK(at.axis.cursorSeconds() < 0.0);
+    at.axis.setPosition(4.0); // 4 seconds into a full-speed sequence
+    CHECK(at.axis.cursorSeconds() == Approx(8.0));
+    at.axis.setPositionSpeed(0.5);
+    at.axis.setPosition(8.0);
+    CHECK(at.axis.cursorSeconds() == Approx(8.0));
 }
 
 TEST_CASE("Lower panel: the view follows playback out of view, unless a scroll by hand holds it",
@@ -626,8 +671,9 @@ TEST_CASE("Lower panel: dynamic effect lanes sync, persist, and mark folded lane
     REQUIRE(folded.size() == 2);
     CHECK(folded[0].toMap().value(QStringLiteral("lane")).toString() == QStringLiteral("volume"));
     CHECK(folded[1].toMap().value(QStringLiteral("lane")).toString() ==
-          QStringLiteral("fx:1:band0-frequency"));
+          QStringLiteral("effect:2:band0-frequency"));
     CHECK(lanes.data(lanes.index(5), LowerLanes::EffectIndexRole).toInt() == 1);
+    CHECK(lanes.data(lanes.index(5), LowerLanes::EffectIdRole).toInt() == 2);
     CHECK(lanes.data(lanes.index(5), LowerLanes::EffectParamRole).toString() ==
           QStringLiteral("band0-frequency"));
     CHECK(lanes.data(lanes.index(5), LowerLanes::RemovableRole).toBool());
@@ -636,43 +682,43 @@ TEST_CASE("Lower panel: dynamic effect lanes sync, persist, and mark folded lane
     // Opening volume clears its folded point entry; EQ band remains.
     lanes.show(QStringLiteral("volume"), true);
     CHECK(lanes.foldedLanesWithPoints().size() == 1);
-    lanes.show(QStringLiteral("fx:1:band0-frequency"), true);
+    lanes.show(QStringLiteral("effect:2:band0-frequency"), true);
     CHECK_FALSE(lanes.hasHiddenWithPoints());
 
     // Toggling and resizing a track effect lane persists through state().
-    lanes.toggleEffectLane(0, QStringLiteral("gain"));
+    lanes.toggleEffectLane(1, QStringLiteral("gain"));
     REQUIRE(lanes.rowCount() == 7);
-    CHECK(lanes.isShown(QStringLiteral("fx:0:gain")));
-    lanes.resize(QStringLiteral("fx:0:gain"), 96);
-    CHECK(lanes.height(QStringLiteral("fx:0:gain")) == 96);
-    lanes.toggleEffectLane(0, QStringLiteral("gain"));
-    CHECK_FALSE(lanes.isShown(QStringLiteral("fx:0:gain")));
+    CHECK(lanes.isShown(QStringLiteral("effect:1:gain")));
+    lanes.resize(QStringLiteral("effect:1:gain"), 96);
+    CHECK(lanes.height(QStringLiteral("effect:1:gain")) == 96);
+    lanes.toggleEffectLane(1, QStringLiteral("gain"));
+    CHECK_FALSE(lanes.isShown(QStringLiteral("effect:1:gain")));
 
     const QString saved = lanes.state();
-    CHECK(saved.contains(QStringLiteral("fx:0:gain 0 96")));
+    CHECK(saved.contains(QStringLiteral("effect:1:gain 0 96")));
 
     // Invalid tokens are still ignored when restoring.
     LowerLanes restored;
-    restored.setState(saved + QStringLiteral(",ghost 1 50,fx:-1:bad 1 64"));
+    restored.setState(saved + QStringLiteral(",ghost 1 50,effect:0:bad 1 64,fx:-1:bad 1 64"));
     restored.syncWithSong(&song, 0);
     CHECK(restored.rowCount() == 7);
-    CHECK(restored.height(QStringLiteral("fx:0:gain")) == 96);
-    CHECK_FALSE(restored.isShown(QStringLiteral("fx:0:gain")));
-    CHECK(restored.isShown(QStringLiteral("fx:1:band0-frequency")));
+    CHECK(restored.height(QStringLiteral("effect:1:gain")) == 96);
+    CHECK_FALSE(restored.isShown(QStringLiteral("effect:1:gain")));
+    CHECK(restored.isShown(QStringLiteral("effect:2:band0-frequency")));
     CHECK_FALSE(restored.state().contains(QStringLiteral("ghost")));
 
     // Switching to track 1 hides track 0's effect lanes while keeping saved state intact.
     restored.syncWithSong(&song, 1);
     CHECK(restored.rowCount() == 5);
     CHECK_FALSE(restored.hasHiddenWithPoints());
-    CHECK(restored.state().contains(QStringLiteral("fx:0:gain 0 96")));
+    CHECK(restored.state().contains(QStringLiteral("effect:1:gain 0 96")));
 
-    // Switching back to track 0 restores them; removeEffectLane clears fx:0:gain.
+    // Switching back to track 0 restores them; removeEffectLane clears effect:1:gain.
     restored.syncWithSong(&song, 0);
     CHECK(restored.rowCount() == 7);
-    restored.removeEffectLane(QStringLiteral("fx:0:gain"));
+    restored.removeEffectLane(QStringLiteral("effect:1:gain"));
     CHECK(restored.rowCount() == 6);
-    CHECK_FALSE(restored.state().contains(QStringLiteral("fx:0:gain")));
+    CHECK_FALSE(restored.state().contains(QStringLiteral("effect:1:gain")));
 
     // syncWithDocument bridges cleanly via ScoreDocument*.
     QTemporaryDir dir;
@@ -737,4 +783,97 @@ TEST_CASE("Lower panel: instrumentOptions persists through state() and ignores i
     CHECK(restored.instrumentOptions().isEmpty());
     CHECK(restoredOptSignals == 1);
     CHECK(restored.state() == defaultState);
+}
+
+TEST_CASE("Lower panel: an effect's lane follows it when moved, when one before it goes, and "
+          "on undo",
+          "[app][lower][effects]") {
+    using ghostnote::app::EffectChainEditor;
+    using ghostnote::core::ChainPlace;
+    using ghostnote::core::EffectKind;
+
+    ghostnote::app::testing::SongToEdit edited("new");
+    ghostnote::app::ScoreDocument& score = edited.score;
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    REQUIRE(chain.add(QStringLiteral("utility")));
+    REQUIRE(chain.add(QStringLiteral("compressor")));
+    REQUIRE(chain.add(QStringLiteral("eq")));
+    const int track = score.caretTrack();
+    const auto effects = [&] {
+        return score.song()->effects(ChainPlace::ofTrack(static_cast<std::size_t>(track)));
+    };
+
+    LowerLanes lanes;
+    lanes.syncWithDocument(&score);
+    // The compressor's threshold lane (the compressor is effect 2), shown and
+    // made taller.
+    lanes.toggleEffectLane(2, QStringLiteral("threshold"));
+    const QString lane = QStringLiteral("effect:2:threshold");
+    REQUIRE(lanes.isShown(lane));
+    lanes.resize(lane, 120);
+    const auto row = [&lanes, &lane] {
+        for (int r = 0; r < lanes.rowCount(); ++r) {
+            if (lanes.data(lanes.index(r), LowerLanes::LaneRole).toString() == lane) {
+                return r;
+            }
+        }
+        return -1;
+    };
+    const auto placeOf = [&] {
+        const int r = row();
+        return r < 0 ? -1 : lanes.data(lanes.index(r), LowerLanes::EffectIndexRole).toInt();
+    };
+    const auto nameOf = [&] {
+        const int r = row();
+        return r < 0 ? QString() : lanes.data(lanes.index(r), LowerLanes::NameRole).toString();
+    };
+    REQUIRE(row() >= 0);
+    CHECK(placeOf() == 1);
+    CHECK(nameOf().startsWith(QStringLiteral("Compressor")));
+
+    // The utility before it removed: the lane stays on the compressor.
+    chain.remove(0);
+    lanes.syncWithDocument(&score);
+    REQUIRE(effects()[0].kind == EffectKind::Compressor);
+    CHECK(placeOf() == 0);
+    CHECK(lanes.isShown(lane));
+    CHECK(lanes.height(lane) == 120);
+    CHECK(nameOf().startsWith(QStringLiteral("Compressor")));
+
+    // The compressor moved after the eq: the lane goes with it, and a point
+    // drawn on it lands on the compressor.
+    chain.move(0, 1);
+    lanes.syncWithDocument(&score);
+    REQUIRE(effects()[1].kind == EffectKind::Compressor);
+    CHECK(placeOf() == 1);
+    score.setEffectPoint(track, 2, QStringLiteral("threshold"), 0, 0, 1, -30.0, false);
+    REQUIRE(effects()[1].changes.size() == 1);
+    CHECK(effects()[0].changes.empty());
+    lanes.syncWithDocument(&score);
+    CHECK(lanes.data(lanes.index(row()), LowerLanes::HasPointsRole).toBool());
+
+    // Undone step by step, the lane is back on the compressor at each place.
+    score.undo();
+    score.undo();
+    lanes.syncWithDocument(&score);
+    CHECK(placeOf() == 0);
+    score.undo();
+    lanes.syncWithDocument(&score);
+    REQUIRE(effects().size() == 3);
+    CHECK(placeOf() == 1);
+    CHECK(lanes.height(lane) == 120);
+    CHECK(nameOf().startsWith(QStringLiteral("Compressor")));
+}
+
+TEST_CASE("Lower panel: lanes saved by an effect's place read as its identifier",
+          "[app][lower][effects]") {
+    // Before ADR-0415 a lane named its effect by place, from 0; a song saved
+    // then numbers its effects by place, from 1.
+    LowerLanes lanes;
+    lanes.setState(QStringLiteral("notes 1 200,fx:0:gain 1 96,fx:2:threshold 0 64"));
+    const QString state = lanes.state();
+    CHECK(state.contains(QStringLiteral("effect:1:gain 1 96")));
+    CHECK(state.contains(QStringLiteral("effect:3:threshold 0 64")));
+    CHECK_FALSE(state.contains(QStringLiteral("fx:")));
 }

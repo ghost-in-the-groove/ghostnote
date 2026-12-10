@@ -53,6 +53,7 @@ using ghostnote::app::MixLanePoint;
 using ghostnote::app::mixLaneValue;
 using ghostnote::app::MixLaneView;
 using ghostnote::app::mixLaneY;
+using ghostnote::app::PlayedTime;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::TimeAxis;
 using ghostnote::app::TimeWindow;
@@ -146,17 +147,17 @@ TEST_CASE("Mix lane math: value/Y mapping and zoom-aware grid placement", "[app]
     const Song empty;
     const Sequence emptySeq(empty);
     const TimeWindow defaultWin{.start = 0.0, .pixelsPerSecond = 60.0, .width = 400.0};
-    CHECK_FALSE(mixLanePlaceAt(emptySeq, empty, defaultWin, 20.0).has_value());
+    CHECK_FALSE(mixLanePlaceAt(PlayedTime(emptySeq, empty, defaultWin), 20.0).has_value());
 
     const Song song = plainSong(2); // 4/4 at 120 BPM => 2.0s per measure, beat = 1/4 (0.5s)
     const Sequence sequence(song);
-    CHECK_FALSE(mixLanePlaceAt(sequence, song, defaultWin, -1.0).has_value());
-    CHECK_FALSE(mixLanePlaceAt(sequence, song, defaultWin, 500.0).has_value());
+    CHECK_FALSE(mixLanePlaceAt(PlayedTime(sequence, song, defaultWin), -1.0).has_value());
+    CHECK_FALSE(mixLanePlaceAt(PlayedTime(sequence, song, defaultWin), 500.0).has_value());
 
     // Coarse zoom: beat step = 0.5s * 30 px/s = 15 px (< 24 px) -> snaps to beat (1/4).
     const TimeWindow coarse{.start = 0.0, .pixelsPerSecond = 30.0, .width = 200.0};
     const auto beatSnap =
-        mixLanePlaceAt(sequence, song, coarse, 16.0); // 16 / 30 = 0.533s (~1 beat)
+        mixLanePlaceAt(PlayedTime(sequence, song, coarse), 16.0); // 16 / 30 = 0.533s (~1 beat)
     REQUIRE(beatSnap.has_value());
     CHECK(beatSnap->measure == 0);
     CHECK(beatSnap->offset == Fraction{1, 4});
@@ -165,7 +166,7 @@ TEST_CASE("Mix lane math: value/Y mapping and zoom-aware grid placement", "[app]
     // 1/8.
     const TimeWindow medium{.start = 0.0, .pixelsPerSecond = 120.0, .width = 600.0};
     const auto eighthSnap =
-        mixLanePlaceAt(sequence, song, medium, 29.0); // 29 / 120 = 0.2417s -> 1/8
+        mixLanePlaceAt(PlayedTime(sequence, song, medium), 29.0); // 29 / 120 = 0.2417s -> 1/8
     REQUIRE(eighthSnap.has_value());
     CHECK(eighthSnap->measure == 0);
     CHECK(eighthSnap->offset == Fraction{1, 8});
@@ -173,8 +174,8 @@ TEST_CASE("Mix lane math: value/Y mapping and zoom-aware grid placement", "[app]
     // Fine zoom: 1/16 step = 0.125s * 240 px/s = 30 px >= 24 -> snaps to 1/16, clamped <
     // measureLength.
     const TimeWindow fine{.start = 0.0, .pixelsPerSecond = 240.0, .width = 1200.0};
-    const auto sixteenthSnap =
-        mixLanePlaceAt(sequence, song, fine, 479.0); // end of measure 0 (2.0s * 240 = 480 px)
+    const auto sixteenthSnap = mixLanePlaceAt(PlayedTime(sequence, song, fine),
+                                              479.0); // end of measure 0 (2.0s * 240 = 480 px)
     REQUIRE(sixteenthSnap.has_value());
     CHECK(sixteenthSnap->measure == 0);
     CHECK(sixteenthSnap->offset == Fraction{15, 16});
@@ -191,7 +192,7 @@ TEST_CASE("Mix lane geometry: stepped, gradual, clipped viewport, repeats, and d
         const TimeWindow window{.start = 0.0, .pixelsPerSecond = 50.0, .width = 300.0};
 
         const MixLaneGeometry vol =
-            mixLaneGeometry(sequence, song, 0, MixParameter::Volume, window, kHeight);
+            mixLaneGeometry(PlayedTime(sequence, song, window), 0, MixParameter::Volume, kHeight);
         CHECK(vol.points.empty());
         REQUIRE(vol.line.size() == 2);
         CHECK(vol.line.front().x() == Approx(0.0));
@@ -221,7 +222,7 @@ TEST_CASE("Mix lane geometry: stepped, gradual, clipped viewport, repeats, and d
         const TimeWindow window{.start = 0.0, .pixelsPerSecond = 100.0, .width = 900.0};
 
         const MixLaneGeometry geom =
-            mixLaneGeometry(sequence, song, 0, MixParameter::Volume, window, kHeight);
+            mixLaneGeometry(PlayedTime(sequence, song, window), 0, MixParameter::Volume, kHeight);
         REQUIRE(geom.points.size() == 3);
         CHECK(geom.points[0].pos.x() == Approx(100.0)); // m0 1/2 = 1.0s
         CHECK(geom.points[0].gradual);
@@ -244,8 +245,8 @@ TEST_CASE("Mix lane geometry: stepped, gradual, clipped viewport, repeats, and d
         // Viewport strictly inside the ramp [1.5s, 2.5s] has ZERO visible dots yet still
         // interpolates the ramp cleanly from incoming boundary scan + outgoing boundary scan!
         const TimeWindow insideRamp{.start = 1.5, .pixelsPerSecond = 100.0, .width = 100.0};
-        const MixLaneGeometry clipped =
-            mixLaneGeometry(sequence, song, 0, MixParameter::Volume, insideRamp, kHeight);
+        const MixLaneGeometry clipped = mixLaneGeometry(PlayedTime(sequence, song, insideRamp), 0,
+                                                        MixParameter::Volume, kHeight);
         CHECK(clipped.points.empty());
         REQUIRE(clipped.line.size() == 2);
         // At 1.5s (1/4 through [1s, 3s] 0.2 -> 1.0): 0.4; at 2.5s (3/4): 0.8.
@@ -274,7 +275,7 @@ TEST_CASE("Mix lane geometry: stepped, gradual, clipped viewport, repeats, and d
         const TimeWindow window{.start = 0.0, .pixelsPerSecond = 20.0, .width = 300.0};
 
         const MixLaneGeometry base =
-            mixLaneGeometry(sequence, song, 0, MixParameter::Pan, window, kHeight);
+            mixLaneGeometry(PlayedTime(sequence, song, window), 0, MixParameter::Pan, kHeight);
         REQUIRE(base.points.size() == 2);
         CHECK(base.points[0].pass == 0);
         CHECK(base.points[1].pass == 2);
@@ -288,8 +289,8 @@ TEST_CASE("Mix lane geometry: stepped, gradual, clipped viewport, repeats, and d
                                    .toOffset = Fraction{1, 2},
                                    .value = 0.5,
                                    .gradual = false};
-        const MixLaneGeometry moved =
-            mixLaneGeometry(sequence, song, 0, MixParameter::Pan, window, kHeight, &moveDrag);
+        const MixLaneGeometry moved = mixLaneGeometry(PlayedTime(sequence, song, window), 0,
+                                                      MixParameter::Pan, kHeight, &moveDrag);
         REQUIRE(moved.points.size() == 2);
         CHECK(moved.points[0].offset == Fraction{1, 2});
         CHECK(moved.points[0].value == Approx(0.5));
@@ -303,8 +304,8 @@ TEST_CASE("Mix lane geometry: stepped, gradual, clipped viewport, repeats, and d
                                      .toOffset = Fraction{0, 1},
                                      .value = 0.25,
                                      .gradual = false};
-        const MixLaneGeometry created =
-            mixLaneGeometry(sequence, song, 0, MixParameter::Pan, window, kHeight, &createDrag);
+        const MixLaneGeometry created = mixLaneGeometry(PlayedTime(sequence, song, window), 0,
+                                                        MixParameter::Pan, kHeight, &createDrag);
         REQUIRE(created.points.size() == 3);
         CHECK(created.points[2].measure == 2);
         CHECK(created.points[2].value == Approx(0.25));
@@ -398,8 +399,8 @@ TEST_CASE("MixLaneView: paints, click adds, drag commits 1 undo step, Escape/key
 
     const TimeWindow win{
         .start = axis.start(), .pixelsPerSecond = axis.pixelsPerSecond(), .width = view.width()};
-    const MixLaneGeometry beforeDrag =
-        mixLaneGeometry(*doc.sequence(), *doc.song(), 0, MixParameter::Volume, win, view.height());
+    const MixLaneGeometry beforeDrag = mixLaneGeometry(
+        PlayedTime(*doc.sequence(), *doc.song(), win), 0, MixParameter::Volume, view.height());
     REQUIRE(!beforeDrag.points.empty());
     const QPointF dotPos = beforeDrag.points.front().pos;
     const MixChange snapshot = *suddenIt;
@@ -456,8 +457,8 @@ TEST_CASE("MixLaneView: paints, click adds, drag commits 1 undo step, Escape/key
                      [&](qreal x, qreal y, bool onPoint, bool gradual) {
                          menuCalls.push_back({x, y, onPoint, gradual});
                      });
-    const MixLaneGeometry nowGeom =
-        mixLaneGeometry(*doc.sequence(), *doc.song(), 0, MixParameter::Volume, win, view.height());
+    const MixLaneGeometry nowGeom = mixLaneGeometry(PlayedTime(*doc.sequence(), *doc.song(), win),
+                                                    0, MixParameter::Volume, view.height());
     REQUIRE(!nowGeom.points.empty());
     REQUIRE(sendMousePress(view, nowGeom.points.front().pos, Qt::RightButton));
     REQUIRE(menuCalls.size() == 1);
@@ -607,7 +608,8 @@ TEST_CASE("Mix lane geometry: effect parameter holds initial value, ramps, clamp
     const double h = 100.0;
     const auto& gainSpec = effectParameters(EffectKind::Utility)[UtilityParameter::kGain];
 
-    const MixLaneGeometry g = effectLaneGeometry(seq, song, 0, 0, UtilityParameter::kGain, win, h);
+    const MixLaneGeometry g =
+        effectLaneGeometry(PlayedTime(seq, song, win), 0, 0, UtilityParameter::kGain, h);
     REQUIRE(g.points.size() == 2);
     CHECK(g.points[0].value == Approx(3.0));
     CHECK(g.points[0].gradual);
@@ -622,8 +624,8 @@ TEST_CASE("Mix lane geometry: effect parameter holds initial value, ramps, clamp
                                 .toOffset = Fraction{1, 2},
                                 .value = 1.0,
                                 .gradual = true};
-    const MixLaneGeometry phaseGeom =
-        effectLaneGeometry(seq, song, 0, 0, UtilityParameter::kPhase, win, h, &phaseDrag);
+    const MixLaneGeometry phaseGeom = effectLaneGeometry(PlayedTime(seq, song, win), 0, 0,
+                                                         UtilityParameter::kPhase, h, &phaseDrag);
     REQUIRE(phaseGeom.points.size() == 1);
     CHECK_FALSE(phaseGeom.points[0].gradual);
 
@@ -635,7 +637,7 @@ TEST_CASE("Mix lane geometry: effect parameter holds initial value, ramps, clamp
                            .value = 12.0,
                            .gradual = true};
     const MixLaneGeometry dragged =
-        effectLaneGeometry(seq, song, 0, 0, UtilityParameter::kGain, win, h, &drag);
+        effectLaneGeometry(PlayedTime(seq, song, win), 0, 0, UtilityParameter::kGain, h, &drag);
     REQUIRE(dragged.points.size() == 2);
     CHECK(dragged.points[0].offset == Fraction{3, 4});
     CHECK(dragged.points[0].value == Approx(12.0));
@@ -683,7 +685,7 @@ TEST_CASE("MixLaneView: effect lane paints, clicks, drags, nudges Up/Down, and e
     view.setSize(QSizeF(400.0, 100.0));
     view.setAxis(&axis);
     view.setDocument(&doc);
-    view.setEffectIndex(0);
+    view.setEffectId(1); // the first effect, numbered 1 by the song (ADR-0415)
     view.setParameter(QStringLiteral("gain"));
     view.setHue(QColor(0x2e, 0x86, 0xde));
     view.setSurface(QColor(Qt::white));

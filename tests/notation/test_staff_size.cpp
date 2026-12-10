@@ -339,6 +339,49 @@ TEST_CASE("View layout: an edit elsewhere keeps the narrowed staff space and lay
     CHECK(third.staffSpace == 1.75);
 }
 
+TEST_CASE("View layout: the narrowed staff space grows back when the widest measure narrows",
+          "[notation]") {
+    // ADR-0176: the size a view was narrowed to is kept only while the
+    // measure that needed it lays out as wide as it did. Its spacing, the
+    // density and the clef the next measure changes to all set its width
+    // without changing the measure itself.
+    // Quarter notes are as wide as their spacing makes them, sixteenths with
+    // two-digit frets as wide as their ink.
+    Song quarters = guitars(1, 3);
+    quarters.measureHeader(1).timeSignature = TimeSignature(32, 4);
+    auto& beats = quarters.track(0).staff(0).measure(1).voices[0].beats;
+    beats.resize(32, beats.front());
+    for (const int what : {0, 1, 2}) {
+        CAPTURE(what);
+        const Song wide = what < 2 ? quarters : wideMeasure(48);
+        const auto staves = both(wide);
+        Song song = wide;
+        LayoutSettings settings;
+        if (what == 0) {
+            settings.density = 200;
+        } else if (what == 1) {
+            std::vector<ghostnote::core::MeasureLayout> layouts(song.measureCount());
+            layouts[1].spacing = 200;
+            song.setMeasureLayouts(ghostnote::notation::layoutScope(staves),
+                                   ghostnote::core::MeasureLayouts(std::move(layouts)));
+        } else {
+            song.track(0).staff(0).measure(2).clef = Clef::Bass;
+        }
+        const auto before = std::make_shared<const Song>(song);
+        ViewLayout view;
+        const ViewPages first = view.layout(before, staves, bravura(), settings);
+        CHECK(first.staffSpace < 1.75); // narrowed
+        Song edited = wide;             // the measure as narrow as it lays out
+        const LayoutSettings now;
+        const auto after = std::make_shared<const Song>(std::move(edited));
+        const FittedPages fresh = layoutView(*after, staves, bravura(), now, {});
+        CHECK(fresh.staffSpace > first.staffSpace); // the case shows what it should
+        const ViewPages again = view.layout(after, staves, bravura(), now);
+        CHECK(again.staffSpace == fresh.staffSpace);
+        CHECK(values(again.pages) == fresh.pages);
+    }
+}
+
 // One entry lays out a view (ADR-0243): the paper, the options, the fitting,
 // the endless page and the strips worked out from the song's layout settings.
 TEST_CASE("A view on pages: the paper and options of the settings, the staff space fitted",

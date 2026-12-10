@@ -14,6 +14,7 @@
 #include <ghostnote/audio/sound_bank.hpp>
 
 #include "audio_controller.hpp"
+#include "effect_chain_editor.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
 #include "start_times.hpp"
@@ -1200,6 +1201,55 @@ TEST_CASE("A mix point edited during playback updates audio without stopping", "
     pump(15);
     const float restoredPeak = rig.device.play(0.2);
     CHECK(restoredPeak > 0.01f);
+    CHECK(rig.audio.playingSong());
+}
+
+TEST_CASE("A chain of effects edited during playback is heard without stopping", "[app][effects]") {
+    // A utility added to the track, its gain lowered, turned off and on, and
+    // each undone: the player hears each edit, the song playing on. Only the
+    // effect added loads the song again; the others are handed to the player
+    // as they are (ADR-0413).
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    const auto peak = [&rig] {
+        rig.audio.seek(0.0);
+        return rig.device.play(0.15);
+    };
+    const float open = peak();
+    REQUIRE(open > 0.01f);
+    const auto quiet = [&peak, open] {
+        return peak() < open * 0.05f;
+    };
+    const auto loud = [&peak, open] {
+        return peak() > open * 0.5f;
+    };
+
+    ghostnote::app::EffectChainEditor chain;
+    chain.setDocument(&rig.score);
+    REQUIRE(chain.add(QStringLiteral("utility")));
+    chain.setValue(0, QStringLiteral("gain"), -48.0);
+    REQUIRE(settle(quiet));
+    CHECK(rig.audio.playingSong());
+
+    // Turned off and on: the sound goes past it, then through it again.
+    chain.setBypassed(0, true);
+    REQUIRE(settle(loud));
+    chain.setBypassed(0, false);
+    REQUIRE(settle(quiet));
+
+    // Undone: on, off, the gain as it was, no utility at all.
+    rig.score.undo();
+    REQUIRE(settle(loud));
+    rig.score.undo();
+    REQUIRE(settle(quiet));
+    rig.score.undo();
+    REQUIRE(settle(loud));
+    rig.score.undo();
+    REQUIRE(settle([&rig] { return !rig.score.busy(); }));
+    CHECK(chain.count() == 0);
+    CHECK(loud());
     CHECK(rig.audio.playingSong());
 }
 

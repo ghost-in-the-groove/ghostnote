@@ -266,7 +266,6 @@ void exerciseRealtimeControls(RecordingPlayback& playback, RecordingStream& stre
     static_cast<void>(playback.muted());
     static_cast<void>(playback.referenceA4Hz());
     static_cast<void>(playback.isActive());
-    static_cast<void>(playback.pendingSeekFrame());
 }
 
 void resetRealtimePlayback(RecordingPlayback& playback) noexcept GHOSTNOTE_NONBLOCKING {
@@ -797,12 +796,10 @@ TEST_CASE("RecordingPlayback realtime: live playback is nonblocking across pre-r
     const double afterASec = 45.0 * static_cast<double>(kBlockFrames) / kOutRate;
     exerciseRealtimeControls(playback, stream, afterASec, outLeft, outRight);
 
-    // 4. Discontinuous forward jump to section B (1.8 s) inside [[clang::nonblocking]].
+    // 4. Discontinuous forward jump to section B (1.8 s) inside [[clang::nonblocking]]: the
+    //    block posts the seek to the stream, whose worker serves it with no one else calling.
     runRealtimeBlock(playback, stream, 1.8, 1.0, outLeft, outRight);
-    // Service any pending seek on control thread if needed, then verify section B renders cleanly.
-    if (playback.servicePendingSeek(stream)) {
-        waitUntilReady(stream, 32768U);
-    }
+    waitUntilReady(stream, 32768U);
     std::vector<float> accumB;
     for (int b = 0; b < 45; ++b) {
         const double seqSec =
@@ -815,14 +812,12 @@ TEST_CASE("RecordingPlayback realtime: live playback is nonblocking across pre-r
         kOutRate);
     CHECK(std::abs(pitchB - 660.0) < 6.0);
 
-    // 5. Backward A-B loop wrap back to 0.2 s (330 Hz) inside [[clang::nonblocking]].
+    // 5. Backward A-B loop wrap back to 0.2 s (330 Hz) inside [[clang::nonblocking]]: the
+    //    stream is asked for 0.2 s, read from no slot yet whether or not its worker served it.
     runRealtimeBlock(playback, stream, 0.2, 1.0, outLeft, outRight);
-    CHECK(playback.pendingSeekFrame().has_value());
-    // Exercise mid-seek waiting path inside [[clang::nonblocking]] BEFORE servicing the seek
-    // so the worker cannot race ahead of this block and advance cursorFrame() prematurely.
+    CHECK(stream.framePosition() == static_cast<std::uint64_t>(0.2 * kOutRate));
+    // The block after the wrap waits for the stream or starts priming from it.
     runRealtimeBlock(playback, stream, 0.2, 1.0, outLeft, outRight);
-    CHECK(playback.pendingSeekFrame().has_value());
-    REQUIRE(playback.servicePendingSeek(stream));
     waitUntilReady(stream, 32768U);
 
     std::vector<float> accumLoopBack;
@@ -888,8 +883,8 @@ TEST_CASE("RecordingPlayback: latency compensation aligns burst timing and concu
     CHECK(peakAbs(std::span<const float>(out.left).first(earlyEnd)) < 0.02);
     CHECK(rmsLevel(std::span<const float>(out.left).subspan(onsetStart)) > 0.25);
 
-    // Concurrent control updates (setSyncMap, setVolume, setMuted, setReferenceA4Hz,
-    // servicePendingSeek) while audio thread renders live blocks.
+    // Concurrent control updates (setSyncMap, setVolume, setMuted, setReferenceA4Hz) while the
+    // audio thread renders live blocks, its loop wraps posting seeks the stream's worker serves.
     auto liveReader = std::make_unique<MemoryRecordingReader>(info, rec);
     RecordingStream stream(std::move(liveReader));
     waitUntilReady(stream);
@@ -925,7 +920,6 @@ TEST_CASE("RecordingPlayback: latency compensation aligns burst timing and concu
         livePlayback.setMuted((step % 5) == 0);
         livePlayback.setReferenceA4Hz(step % 2 == 0 ? 440.0 : 442.0);
         livePlayback.setSyncMap(syncMap);
-        static_cast<void>(livePlayback.servicePendingSeek(stream));
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     stopAudio.store(true, std::memory_order_release);

@@ -2,6 +2,7 @@
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/version.hpp>
 #include <ghostnote/core/well_formed.hpp>
 #include <ghostnote/io/native_format.hpp>
@@ -327,28 +328,114 @@ private:
     // effect names its kind, says when it is bypassed and gives only the
     // parameters away from their default, by name; a choice by the name of
     // what it chooses (ADR-0341); and how they change during the song as
-    // "changes" (ADR-0342), only when they do.
+    // "changes" (ADR-0342), only when they do. Its "id" (ADR-0415) comes
+    // first, only when it is not its place in the chain plus one: what a
+    // reader gives an effect without one.
     void effects(std::string_view key, const std::vector<Effect>& chain) {
         if (chain.empty()) {
             return;
         }
         out_.key(key);
         out_.beginArray();
-        for (const Effect& effect : chain) {
+        for (std::size_t e = 0; e < chain.size(); ++e) {
+            const Effect& effect = chain[e];
             out_.beginObject();
-            text("kind", nameOf(effect.kind));
-            flag("bypassed", effect.bypassed);
-            const std::span<const EffectParameter> parameters = effectParameters(effect.kind);
-            for (std::size_t p = 0; p < parameters.size(); ++p) {
-                if (effect.values[p] == parameters[p].initial) {
-                    continue;
-                }
-                parameterValue(parameters[p].name, parameters[p], effect.values[p]);
+            if (effect.id != e + 1) {
+                integer("id", effect.id);
             }
-            effectChanges(effect.changes, parameters);
+            effectFields(effect);
+            effectChanges(effect.changes, effectParameters(effect.kind));
             out_.endObject();
         }
         out_.endArray();
+    }
+
+    // An effect's kind, "bypassed" when it is and its parameters away from
+    // their defaults, by name, into the object being written.
+    void effectFields(const Effect& effect) {
+        text("kind", nameOf(effect.kind));
+        flag("bypassed", effect.bypassed);
+        const std::span<const EffectParameter> parameters = effectParameters(effect.kind);
+        for (std::size_t p = 0; p < parameters.size(); ++p) {
+            if (effect.values[p] != parameters[p].initial) {
+                parameterValue(parameters[p].name, parameters[p], effect.values[p]);
+            }
+        }
+    }
+
+    // A track's rigs (ADR-0410) as "rigs"; nothing when it has none. A rig
+    // gives its "id", "name", its "blocks" when it has some, and "nextId"
+    // only when a block removed would otherwise give its identifier again.
+    // A block is written as an effect is, with its "id", "from" only where
+    // a cable is written and "at" only when the player put it on the board.
+    void rigs(const std::vector<Rig>& value) {
+        if (value.empty()) {
+            return;
+        }
+        out_.key("rigs");
+        out_.beginArray();
+        for (const Rig& rig : value) {
+            out_.beginObject();
+            integer("id", rig.id);
+            text("name", rig.name);
+            RigBlockId highest = 0;
+            if (!rig.blocks.empty()) {
+                out_.key("blocks");
+                out_.beginArray();
+                for (const RigBlock& block : rig.blocks) {
+                    highest = std::max(highest, block.id);
+                    rigBlock(block);
+                }
+                out_.endArray();
+            }
+            if (rig.nextBlock != highest + 1) {
+                integer("nextId", rig.nextBlock);
+            }
+            out_.endObject();
+        }
+        out_.endArray();
+    }
+
+    void rigBlock(const RigBlock& block) {
+        out_.beginObject();
+        integer("id", block.id);
+        effectFields(block.effect);
+        if (!block.from.empty()) {
+            // A block by its identifier, the rig's input as "input"; a cable
+            // to or from another port than the first as an object.
+            out_.key("from");
+            out_.beginArray();
+            for (const RigCable& cable : block.from) {
+                if (cable.fromPort == 0 && cable.toPort == 0) {
+                    if (cable.from) {
+                        out_.integer(*cable.from);
+                    } else {
+                        out_.string("input");
+                    }
+                    continue;
+                }
+                out_.beginObject();
+                if (cable.from) {
+                    integer("block", *cable.from);
+                }
+                if (cable.fromPort != 0) {
+                    integer("port", cable.fromPort);
+                }
+                if (cable.toPort != 0) {
+                    integer("into", cable.toPort);
+                }
+                out_.endObject();
+            }
+            out_.endArray();
+        }
+        if (block.at) {
+            out_.key("at");
+            out_.beginArray();
+            out_.integer(block.at->x);
+            out_.integer(block.at->y);
+            out_.endArray();
+        }
+        out_.endObject();
     }
 
     // `value` of `parameter` as `key`: a choice by the name of what it
@@ -619,6 +706,7 @@ private:
             out_.endObject();
         }
         mixChanges(value.mixChanges());
+        rigs(value.rigs());
         effects("effects", value.effects());
         sends(value.sends());
         layouts(value.measureLayouts());
@@ -952,6 +1040,14 @@ public:
 private:
     std::vector<Segment> segments_;
 };
+
+// The keys of an effect in a chain that are not its parameters, and of a
+// block of a rig (ADR-0410).
+constexpr auto kEffectKeys = std::to_array<std::string_view>({"kind", "bypassed", "changes", "id"});
+constexpr auto kBlockKeys =
+    std::to_array<std::string_view>({"kind", "bypassed", "changes", "id", "from", "at"});
+// The highest identifier of a rig or a block song.json holds.
+constexpr std::int64_t kMaxRigIdentifier = std::numeric_limits<std::int32_t>::max();
 
 class Reader {
 public:
@@ -1402,6 +1498,7 @@ private:
         Track& track = song.track(index);
         track.setMix(mix);
         readMixChanges(object, song, index);
+        readRigs(object, song, index);
         readEffects(object, "effects", song, ChainPlace::ofTrack(index));
         if (yyjson_val* sendsJson = optionalObject(object, "sends")) {
             Scope scope(*this, "sends");
@@ -1420,6 +1517,125 @@ private:
         });
     }
 
+    // A track's rigs (ADR-0410) from "rigs". A block of a kind this
+    // Ghostnote does not know is left out with a warning and the cables
+    // through it joined, so the rest of the rig plays (ADR-0139).
+    void readRigs(yyjson_val* object, Song& song, std::size_t track) {
+        yyjson_val* entries = optionalArray(object, "rigs");
+        if (entries == nullptr) {
+            return;
+        }
+        Scope where(*this, "rigs");
+        if (yyjson_arr_size(entries) > kMaxRigs) {
+            fail(std::format("a track holds at most {} rigs", kMaxRigs));
+        }
+        std::vector<Rig> rigs;
+        rigs.reserve(yyjson_arr_size(entries));
+        forEach(entries, [&](std::size_t, yyjson_val* entry) {
+            if (!yyjson_is_obj(entry)) {
+                fail("expected an object");
+            }
+            rigs.push_back(readRig(entry));
+        });
+        guarded([&] { song.setRigs(track, std::move(rigs)); });
+    }
+
+    Rig readRig(yyjson_val* entry) {
+        Rig rig;
+        rig.id = static_cast<RigId>(integer(entry, "id", 1, kMaxRigIdentifier));
+        rig.name = std::string(requiredText(entry, "name"));
+        RigBlockId highest = 0;
+        std::vector<std::size_t> unknown;
+        if (yyjson_val* blocks = optionalArray(entry, "blocks")) {
+            Scope scope(*this, "blocks");
+            if (yyjson_arr_size(blocks) > kMaxRigBlocks) {
+                fail(std::format("a rig holds at most {} blocks", kMaxRigBlocks));
+            }
+            rig.blocks.reserve(yyjson_arr_size(blocks));
+            forEach(blocks, [&](std::size_t, yyjson_val* blockJson) {
+                if (!yyjson_is_obj(blockJson)) {
+                    fail("expected an object");
+                }
+                RigBlock block;
+                block.id = static_cast<RigBlockId>(integer(blockJson, "id", 1, kMaxRigIdentifier));
+                highest = std::max(highest, block.id);
+                std::optional<Effect> effect = readEffect(blockJson, kBlockKeys, "a block");
+                if (yyjson_obj_get(blockJson, "changes") != nullptr) {
+                    warnings_.push_back("a block's changes during the song left out");
+                }
+                block.from = readCables(blockJson);
+                block.at = readBoardCell(blockJson);
+                if (effect) {
+                    block.effect = std::move(*effect);
+                } else {
+                    unknown.push_back(rig.blocks.size());
+                }
+                rig.blocks.push_back(std::move(block));
+            });
+        }
+        rig.nextBlock = static_cast<RigBlockId>(
+            optionalInteger(entry, "nextId", highest + 1, kMaxRigIdentifier + 1)
+                .value_or(highest + 1));
+        // The blocks it does not know out, the last first, the cables
+        // through them joined.
+        for (auto at = unknown.rbegin(); at != unknown.rend(); ++at) {
+            takeOutRigBlock(rig, *at);
+        }
+        return rig;
+    }
+
+    // The cables written into a block, from its "from": a block by its
+    // identifier, the rig's input as "input", or an object with "block"
+    // (none for the rig's input), "port" and "into".
+    std::vector<RigCable> readCables(yyjson_val* block) {
+        yyjson_val* entries = optionalArray(block, "from");
+        if (entries == nullptr) {
+            return {};
+        }
+        Scope scope(*this, "from");
+        if (yyjson_arr_size(entries) > kMaxRigBlocks) {
+            fail(std::format("a block takes at most {} cables", kMaxRigBlocks));
+        }
+        std::vector<RigCable> cables;
+        cables.reserve(yyjson_arr_size(entries));
+        forEach(entries, [&](std::size_t, yyjson_val* entry) {
+            RigCable cable;
+            if (yyjson_is_str(entry)) {
+                if (keyOf(entry) != "input") {
+                    fail("expected \"input\", a block or a cable");
+                }
+            } else if (yyjson_is_obj(entry)) {
+                if (const auto from = optionalInteger(entry, "block", 1, kMaxRigIdentifier)) {
+                    cable.from = static_cast<RigBlockId>(*from);
+                }
+                cable.fromPort =
+                    static_cast<std::uint8_t>(optionalInteger(entry, "port", 0, 255).value_or(0));
+                cable.toPort =
+                    static_cast<std::uint8_t>(optionalInteger(entry, "into", 0, 255).value_or(0));
+            } else {
+                cable.from = static_cast<RigBlockId>(integerValue(entry, 1, kMaxRigIdentifier));
+            }
+            cables.push_back(cable);
+        });
+        return cables;
+    }
+
+    // Where the player put a block on the board, from its "at": [x, y].
+    std::optional<BoardCell> readBoardCell(yyjson_val* block) {
+        yyjson_val* at = optionalArray(block, "at");
+        if (at == nullptr) {
+            return std::nullopt;
+        }
+        Scope scope(*this, "at");
+        if (yyjson_arr_size(at) != 2) {
+            fail("expected [x, y]");
+        }
+        return BoardCell{.x = static_cast<std::int32_t>(
+                             integerValue(yyjson_arr_get(at, 0), -kMaxBoardCell, kMaxBoardCell)),
+                         .y = static_cast<std::int32_t>(
+                             integerValue(yyjson_arr_get(at, 1), -kMaxBoardCell, kMaxBoardCell))};
+    }
+
     // The chain of effects under `key` (ADR-0340), into the chain at `place`.
     // An effect of a kind this Ghostnote does not know, or a parameter of one
     // it does not know, is left out with a warning: a newer Ghostnote may
@@ -1436,75 +1652,92 @@ private:
         }
         std::vector<Effect> chain;
         chain.reserve(yyjson_arr_size(entries));
-        forEach(entries, [&](std::size_t, yyjson_val* entry) {
-            if (!yyjson_is_obj(entry)) {
-                fail("expected an object");
+        forEach(entries, [&](std::size_t at, yyjson_val* entry) {
+            std::optional<Effect> effect = readEffect(entry, kEffectKeys);
+            if (effect) {
+                // Its identifier (ADR-0415), or its place plus one, as the
+                // writer leaves it out and as a file before ids reads.
+                effect->id =
+                    static_cast<EffectId>(optionalInteger(entry, "id", 1, kMaxEffectId)
+                                              .value_or(static_cast<std::int64_t>(at) + 1));
+                readEffectChanges(entry, requiredText(entry, "kind"), song, *effect);
+                chain.push_back(std::move(*effect));
             }
-            const std::string_view kindName = requiredText(entry, "kind");
-            const std::optional<EffectKind> kind = parseName<EffectKind>(kindName);
-            if (!kind) {
-                warnings_.push_back(
-                    std::format("an effect this Ghostnote does not know left out: {}", kindName));
-                return;
-            }
-            Effect effect = Effect::of(*kind);
-            effect.bypassed = flag(entry, "bypassed");
-            yyjson_obj_iter keys = yyjson_obj_iter_with(entry);
-            while (yyjson_val* keyJson = yyjson_obj_iter_next(&keys)) {
-                const std::string_view field = keyOf(keyJson);
-                if (field == "kind" || field == "bypassed" || field == "changes") {
-                    continue;
-                }
-                const std::optional<std::size_t> p = parameterIndex(*kind, field);
-                if (!p) {
-                    warnings_.push_back(
-                        std::format("a {} parameter this Ghostnote does not know left out: {}",
-                                    kindName, field));
-                    continue;
-                }
-                const EffectParameter& parameter = effectParameters(*kind)[*p];
-                yyjson_val* value = yyjson_obj_iter_get_val(keyJson);
-                const std::string fieldName(field);
-                Scope scope(*this, fieldName.c_str());
-                if (parameter.unit == ParameterUnit::Choice) {
-                    // A choice by its name; one a newer Ghostnote added is
-                    // left at its default with a warning.
-                    if (!yyjson_is_str(value)) {
-                        fail("expected a name");
-                    }
-                    const std::string_view chosen = keyOf(value);
-                    const auto found = std::ranges::find(parameter.choices, chosen);
-                    if (found == parameter.choices.end()) {
-                        warnings_.push_back(std::format(
-                            "a choice this Ghostnote does not know left at its default: {} {} {}",
-                            kindName, field, chosen));
-                        continue;
-                    }
-                    effect.values[*p] = static_cast<double>(found - parameter.choices.begin());
-                    continue;
-                }
-                if (yyjson_is_str(value) && keyOf(value) == "inf" && std::isinf(parameter.max)) {
-                    // A ratio of infinity, written as a word (ADR-0343).
-                    effect.values[*p] = parameter.max;
-                    continue;
-                }
-                if (!yyjson_is_num(value)) {
-                    fail(std::isinf(parameter.max) ? "expected a number or \"inf\""
-                                                   : "expected a number");
-                }
-                const double number = yyjson_get_num(value);
-                if (!parameter.allows(number)) {
-                    fail(parameter.unit == ParameterUnit::Switch
-                             ? std::format("{} is not 0 or 1", number)
-                             : std::format("{} is outside {}..{}", number, parameter.min,
-                                           parameter.max));
-                }
-                effect.values[*p] = number;
-            }
-            readEffectChanges(entry, kindName, song, effect);
-            chain.push_back(std::move(effect));
         });
         guarded([&] { song.setEffects(place, std::move(chain)); });
+    }
+
+    // One effect (or `what` it is) from `entry`, its keys but `keys` its
+    // parameters by name,
+    // without its changes; nothing for a kind this Ghostnote does not know,
+    // left out with a warning, and a parameter or a choice it does not know
+    // is left at its default with a warning (ADR-0139).
+    std::optional<Effect> readEffect(yyjson_val* entry, std::span<const std::string_view> keys,
+                                     std::string_view what = "an effect") {
+        if (!yyjson_is_obj(entry)) {
+            fail("expected an object");
+        }
+        const std::string_view kindName = requiredText(entry, "kind");
+        const std::optional<EffectKind> kind = parseName<EffectKind>(kindName);
+        if (!kind) {
+            warnings_.push_back(
+                std::format("{} this Ghostnote does not know left out: {}", what, kindName));
+            return std::nullopt;
+        }
+        Effect effect = Effect::of(*kind);
+        effect.bypassed = flag(entry, "bypassed");
+        yyjson_obj_iter fields = yyjson_obj_iter_with(entry);
+        while (yyjson_val* keyJson = yyjson_obj_iter_next(&fields)) {
+            const std::string_view field = keyOf(keyJson);
+            if (std::ranges::find(keys, field) != keys.end()) {
+                continue;
+            }
+            const std::optional<std::size_t> p = parameterIndex(*kind, field);
+            if (!p) {
+                warnings_.push_back(std::format(
+                    "a {} parameter this Ghostnote does not know left out: {}", kindName, field));
+                continue;
+            }
+            const EffectParameter& parameter = effectParameters(*kind)[*p];
+            yyjson_val* value = yyjson_obj_iter_get_val(keyJson);
+            const std::string fieldName(field);
+            Scope scope(*this, fieldName.c_str());
+            if (parameter.unit == ParameterUnit::Choice) {
+                // A choice by its name; one a newer Ghostnote added is
+                // left at its default with a warning.
+                if (!yyjson_is_str(value)) {
+                    fail("expected a name");
+                }
+                const std::string_view chosen = keyOf(value);
+                const auto found = std::ranges::find(parameter.choices, chosen);
+                if (found == parameter.choices.end()) {
+                    warnings_.push_back(std::format(
+                        "a choice this Ghostnote does not know left at its default: {} {} {}",
+                        kindName, field, chosen));
+                    continue;
+                }
+                effect.values[*p] = static_cast<double>(found - parameter.choices.begin());
+                continue;
+            }
+            if (yyjson_is_str(value) && keyOf(value) == "inf" && std::isinf(parameter.max)) {
+                // A ratio of infinity, written as a word (ADR-0343).
+                effect.values[*p] = parameter.max;
+                continue;
+            }
+            if (!yyjson_is_num(value)) {
+                fail(std::isinf(parameter.max) ? "expected a number or \"inf\""
+                                               : "expected a number");
+            }
+            const double number = yyjson_get_num(value);
+            if (!parameter.allows(number)) {
+                fail(parameter.unit == ParameterUnit::Switch
+                         ? std::format("{} is not 0 or 1", number)
+                         : std::format("{} is outside {}..{}", number, parameter.min,
+                                       parameter.max));
+            }
+            effect.values[*p] = number;
+        }
+        return effect;
     }
 
     // How `effect`'s parameters change during the song (ADR-0342), from

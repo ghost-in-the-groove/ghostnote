@@ -23,6 +23,7 @@
   "tracks": [
    {
     "name": "Violin",
+    "colour": "#1f9e93",
     "instrument": {
      "name": "Violin",
      "kind": "pitched"

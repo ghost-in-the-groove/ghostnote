@@ -88,8 +88,10 @@ public:
     Q_INVOKABLE [[nodiscard]] QString portable(int key, int modifiers) const;
     /// `key` (portable text) as the platform writes it ("⌘O" on macOS).
     Q_INVOKABLE [[nodiscard]] QString label(const QString& key) const;
-    /// A tooltip: `text`, then `keys` (a label) in brackets when there are
-    /// some: `KeyMap.tip(qsTr("Close song"), KeyMap.labels["file.close"])`.
+    /// A tooltip: `text`, then `keys` (a label) when there are some, joined
+    /// by a unit separator: the tip draws them as a keycap at its right
+    /// (ToolTipStyle.qml). `KeyMap.tip(qsTr("Close song"),
+    /// KeyMap.labels["file.close"])`.
     Q_INVOKABLE [[nodiscard]] QString tip(const QString& text, const QString& keys) const;
     /// The keyboard guide (keyboardGuide(), ADR-0205) as Help ▸ Keyboard
     /// guide shows it: [{title, effects, lines: [{keys, through, what}]}],

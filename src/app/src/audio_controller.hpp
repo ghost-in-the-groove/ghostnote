@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include <ghostnote/audio/meters.hpp>
 #include <ghostnote/audio/output_device.hpp>
 #include <ghostnote/audio/speed_trainer.hpp>
 #include <ghostnote/audio/trainer_session.hpp>
@@ -20,6 +21,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -295,6 +297,15 @@ public:
     /// to "peak" dBFS, or "loudness" to "loudness" LUFS).
     Q_INVOKABLE void exportAudioAs(const QUrl& file, const QVariantMap& choices);
 
+    /// A meter of `point` of the player's mix (ADR-0386), for MeterHub;
+    /// none until the device has opened, or when 16 meters read already. It
+    /// reads nothing more once playerChanged() says another player plays.
+    [[nodiscard]] std::optional<ghostnote::audio::Meter> meter(ghostnote::audio::MeterPoint point);
+    /// The identifiers of the effects of the chain at `place` in the
+    /// player's song, in order (Player::effectIds()); 0 without a player.
+    std::size_t effectIds(const ghostnote::core::ChainPlace& place,
+                          std::span<ghostnote::core::EffectId> ids) const noexcept;
+
     Q_INVOKABLE void playTestTone(double frequencyHz = 440.0, double seconds = 1.5);
     /// Plays a brief audition tone for `midiKey` (`0..127`) when stopped
     /// without altering the test-tone `playing` state or timer.
@@ -321,6 +332,9 @@ signals:
     void loadingSoundFontChanged();
     void rememberSoundChanged();
     void audioFormatChanged();
+    /// Another player plays (the first, or one made at the device's new
+    /// rate): meters of the one before read nothing more.
+    void playerChanged();
 
 private:
     void deviceOpened(const QString& error);

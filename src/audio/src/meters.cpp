@@ -63,6 +63,20 @@ MeterPoint MeterPoint::ofBus(core::Bus bus) noexcept {
     return master();
 }
 
+core::ChainPlace MeterPoint::place() const noexcept {
+    switch (kind) {
+    case Kind::Reverb:
+        return core::ChainPlace::ofBus(core::Bus::Reverb);
+    case Kind::Delay:
+        return core::ChainPlace::ofBus(core::Bus::Delay);
+    case Kind::Track:
+        return core::ChainPlace::ofTrack(track);
+    case Kind::Master:
+        break;
+    }
+    return core::ChainPlace::ofBus(core::Bus::Master);
+}
+
 double spectrumCentre(std::size_t band) noexcept {
     return 1000.0 * std::exp2((static_cast<double>(band) - 17.0) / 3.0);
 }

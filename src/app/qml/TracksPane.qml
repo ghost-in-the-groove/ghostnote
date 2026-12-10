@@ -48,7 +48,7 @@ Item {
         Accessible.name: tip
         Accessible.checked: checked
         ToolTip.visible: hovered
-        ToolTip.delay: 500
+        ToolTip.delay: Theme.tipDelay
         ToolTip.text: tip
 
         background: Rectangle {
@@ -80,7 +80,7 @@ Item {
         Accessible.role: Accessible.Button
         Accessible.name: tip
         ToolTip.visible: hovered || visualFocus
-        ToolTip.delay: 400
+        ToolTip.delay: Theme.tipDelay
         ToolTip.text: tip
 
         background: Rectangle {

@@ -698,8 +698,8 @@ Guitar Pro, MuseScore and Dorico lay out the same job.
         data, and switching changes and drops nothing (tested)
   - [ ] Two levels at most, behind a door named for what it opens and visible
         on the panel, never only in a context menu; each panel remembers from
-        one run to the next whether it was open (ADR-0137); no global beginner
-        switch
+        one run to the next whether it was open (ADR-0137); no global switch
+        but the simple view (Milestone 12)
   - [ ] Hidden is never silent: a folded section, lane or setting that changes
         the result shows a mark where it is folded, and a reset
   - [ ] Presets are open objects everywhere they exist: picked from a short
@@ -1936,3 +1936,48 @@ ones do not cover. Every task keeps to the limits of Milestone 8's first two.
       the app does
 - [ ] Their processor and memory shown per plugin and recorded in
       `docs/performance.md`
+
+## Milestone 11 - Lessons in the app (after 1.0)
+
+An interactive tutorial in levels, from the fundamentals to the advanced: each
+lesson asks for one thing at a time on a practice song, with a card beside what
+to touch, and moves on when the app sees it done (`docs/tutorial-study.md`).
+
+- [ ] The lesson files and `ghostnote-cli lessons`, which lists them and runs
+      every lesson from its practice song, each goal reached by its own Show me
+      and not before; one sample lesson (an ADR)
+- [ ] The lessons in the app: the card and the spotlight, Help ▸ Tutorial and
+      Continue lesson, "Learn Ghostnote" on the welcome pane, progress kept from
+      run to run, one signal for a command that ran; Level 0; nothing loaded
+      while no lesson is open (`ghostnote.py usage`)
+- [ ] The map of levels; hints, Show me, Skip and Put it back; the end of a
+      lesson and of a level; a challenge closing each level
+- [ ] Levels 1 to 9, one pull request each, every text in Spanish too, every
+      control a lesson points at found by a test
+- [ ] Doors to the lessons from the panels, the keyboard guide and the
+      command palette
+- [ ] The map and the card checked with a screen reader on each system
+
+## Milestone 12 - The simple view (after 1.0)
+
+Two views of the same song, chosen in the band under the command bar: a simple
+view to write tablature with as much done by itself as it can, and the advanced
+view, the window as it is; switching loses nothing
+(`docs/simple-view-study.md`).
+
+- [ ] What the simple view edits, one list in the model; `ghostnote-cli find
+      --beyond-simple` and `edit --view simple`; a switch that changes nothing
+      and simple edits that keep what they do not show, tested (an ADR
+      amending interface principle 6)
+- [ ] The selector and View ▸ Simple view / Advanced view, kept from run to
+      run; the simple window: one track's tablature with its rhythm, the
+      continuous view, a short tool row; the caret kept on a switch, a layout
+      per view
+- [ ] What the simple view does not edit drawn or marked, a line in the status
+      bar, doors to the advanced view at the same place
+- [ ] Done by itself: measures added and filled with rests, a note carried tied
+      into the next measure, a new song from one card
+- [ ] The first start asks which view on the welcome pane; the lessons' Levels
+      0 and 1 taught in the simple view
+- [ ] The switch and the simple window measured (`bench`, `usage`) and checked
+      with a screen reader

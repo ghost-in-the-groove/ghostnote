@@ -675,6 +675,17 @@ bool Player::previewEffect(const core::ChainPlace& place, core::EffectId id, std
     return heard;
 }
 
+std::size_t Player::effectIds(const core::ChainPlace& place,
+                              std::span<core::EffectId> ids) const noexcept {
+    const Loaded::NamedChain* named = latest_ != nullptr ? latest_->chainAt(place) : nullptr;
+    if (named == nullptr) {
+        return 0;
+    }
+    const std::size_t given = std::min(named->count, ids.size());
+    std::copy_n(named->ids.begin(), given, ids.begin());
+    return named->count;
+}
+
 void Player::play() noexcept {
     start(0, 0);
 }

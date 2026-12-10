@@ -413,6 +413,16 @@ std::unique_ptr<Command> renameTrackStep(const Song& song, const Step& step) {
     return changeTrackName(song, track, step.has(2) ? step.rest(2) : std::string());
 }
 
+// track-colour <track> <#rrggbb>: the colour it shows in (ADR-0419)
+std::unique_ptr<Command> trackColourStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const std::optional<Colour> colour = Colour::parse(step.word(2));
+    if (!colour || step.has(3)) {
+        throw StepSyntaxError("track-colour: a track and a colour as #rrggbb, e.g. #e07b24");
+    }
+    return changeTrackColour(song, track, *colour);
+}
+
 // program <track> <0..127>: its sound (ADR-0206)
 std::unique_ptr<Command> programStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
@@ -2563,6 +2573,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Song,
      .forms = {"rename-track <i> [name]"},
      .run = &renameTrackStep},
+    {.verb = "track-colour",
+     .section = Section::Song,
+     .forms = {"track-colour <i> <#rrggbb>"},
+     .run = &trackColourStep},
     {.verb = "program",
      .section = Section::Song,
      .forms = {"program <track> <0..127>"},

@@ -7,6 +7,7 @@
 #include "score_painter.hpp"
 #include <QColor>
 #include <QImage>
+#include <QList>
 #include <QPointer>
 #include <QQuickItem>
 #include <QTimer>
@@ -42,6 +43,9 @@ class ScorePage : public QQuickItem {
     /// When 1..4, dims inactive voices (1..4) in painting; 0 paints all voices
     /// in full ink.
     Q_PROPERTY(int activeVoice READ activeVoice WRITE setActiveVoice NOTIFY coloursChanged)
+    /// The inks of voices 2 to 4 while no voice is dimmed (ScoreColours::
+    /// voiceInks); fewer leave the others in the ink.
+    Q_PROPERTY(QList<QColor> voiceInks READ voiceInks WRITE setVoiceInks NOTIFY coloursChanged)
 
 public:
     explicit ScorePage(QQuickItem* parent = nullptr);
@@ -67,6 +71,8 @@ public:
     void setStaff(const QColor& staff);
     [[nodiscard]] int activeVoice() const { return colours_.activeVoice; }
     void setActiveVoice(int voice);
+    [[nodiscard]] QList<QColor> voiceInks() const;
+    void setVoiceInks(const QList<QColor>& inks);
 
     /// Pages and bands of pages painted since the program started (for
     /// `ghostnote --smoke-test`).

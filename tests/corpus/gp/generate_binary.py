@@ -414,7 +414,7 @@ def write_track(w: Writer, index: int, t: dict) -> None:
     w.i32(t["channel"])  # effect channel
     w.i32(24)  # frets
     w.i32(t.get("capo", 0))
-    w.out += bytes([255, 0, 0, 0])  # colour
+    w.out += bytes([*t.get("colour", (255, 0, 0)), 0])  # colour
     if w.version >= 500:
         w.i16(0)
         w.u8(0)  # auto accentuation
@@ -580,7 +580,7 @@ def techniques_gp5() -> dict:
 
 def quartet_gp4() -> dict:
     bass = {
-        "name": "Bass", "channel": 2, "program": 33, "strings": [43, 38, 33, 28],
+        "name": "Bass", "channel": 2, "colour": (40, 120, 200), "program": 33, "strings": [43, 38, 33, 28],
         "volume": 12, "balance": 4,
         "content": [
             [[beat(0, [note(3, 3)], effects={"slap": 2}),
@@ -591,14 +591,14 @@ def quartet_gp4() -> dict:
         ],
     }
     piano = {
-        "name": "Piano", "channel": 1, "program": 0, "strings": STANDARD,
+        "name": "Piano", "channel": 1, "colour": (230, 160, 40), "program": 0, "strings": STANDARD,
         "content": [
             [[beat(-1, [note(3, 5), note(2, 5), note(1, 3)]), rest(-1)]],
             [[beat(-2, [note(1, 8, accent=True)])]],
         ],
     }
     drums = {
-        "name": "Drums", "channel": 10, "drums": True, "strings": [0, 0, 0, 0, 0, 0],
+        "name": "Drums", "channel": 10, "colour": (200, 60, 60), "drums": True, "strings": [0, 0, 0, 0, 0, 0],
         "volume": 16,
         "content": [
             [[beat(0, [note(5, 36), note(1, 42)]), beat(0, [note(3, 38), note(1, 42)]),
@@ -609,7 +609,7 @@ def quartet_gp4() -> dict:
         ],
     }
     melody = {
-        "name": "Melody", "channel": 3, "program": 73, "strings": STANDARD,
+        "name": "Melody", "channel": 3, "colour": (80, 170, 90), "program": 73, "strings": STANDARD,
         "content": [
             # A chord diagram in the newer format, with a string not played.
             [[beat(0, [note(1, 5)], chord=("D/F#", True, 1, [2, 3, 2, 0, -1, 2])),

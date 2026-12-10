@@ -24,6 +24,7 @@
   "tracks": [
    {
     "name": "Guitar",
+    "colour": "#1f9e93",
     "instrument": {
      "name": "Electric Guitar",
      "kind": "fretted",
@@ -121,6 +122,7 @@
    },
    {
     "name": "Bass",
+    "colour": "#e07b24",
     "instrument": {
      "name": "Electric Bass",
      "kind": "fretted",

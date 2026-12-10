@@ -97,7 +97,7 @@ Rectangle {
         }
 
         ToolTip.visible: hovered && tip.length > 0
-        ToolTip.delay: 500
+        ToolTip.delay: Theme.tipDelay
         ToolTip.text: tip
     }
 

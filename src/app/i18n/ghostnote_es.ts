@@ -441,6 +441,10 @@
         <translation>Menú de %1</translation>
     </message>
     <message>
+        <source>%1 takes off %2 dB</source>
+        <translation>%1 quita %2 dB</translation>
+    </message>
+    <message>
         <source>Off: the sound goes past it</source>
         <translation>Anulado: el sonido pasa de largo</translation>
     </message>
@@ -490,6 +494,14 @@
     <message>
         <source>No effects on %1 yet. Add one to shape how it sounds: its sound goes through them from left to right.</source>
         <translation>Aún no hay efectos en %1. Añade uno para dar forma a su sonido: pasa por ellos de izquierda a derecha.</translation>
+    </message>
+    <message>
+        <source>Reverb</source>
+        <translation>Reverberación</translation>
+    </message>
+    <message>
+        <source>Delay</source>
+        <translation>Retardo</translation>
     </message>
     <message>
         <source>Turn on</source>
@@ -780,10 +792,6 @@
         <translation>Semifusa</translation>
     </message>
     <message>
-        <source>%1 (%2)</source>
-        <translation>%1 (%2)</translation>
-    </message>
-    <message>
         <source>Voice %1</source>
         <translation>Voz %1</translation>
     </message>
@@ -798,6 +806,14 @@
     <message>
         <source>Triplet (%1); a right click for other tuplets (%2 to %3)</source>
         <translation>Tresillo (%1); clic derecho para otros grupos irregulares (%2 a %3)</translation>
+    </message>
+    <message>
+        <source>Show all voices</source>
+        <translation>Ver todas las voces</translation>
+    </message>
+    <message>
+        <source>Showing all voices: click to dim the others</source>
+        <translation>Se ven todas las voces: haz clic para atenuar las demás</translation>
     </message>
     <message>
         <source>Swap voices 1 and 2</source>
@@ -826,10 +842,6 @@
     <message>
         <source>Clear voice %1</source>
         <translation>Vaciar voz %1</translation>
-    </message>
-    <message>
-        <source>Dim inactive voices</source>
-        <translation>Atenuar voces inactivas</translation>
     </message>
     <message>
         <source>Notes by click: a click on a staff of notation puts a note there, with Shift it joins the chord</source>
@@ -921,13 +933,6 @@
     <message>
         <source>%1 %</source>
         <translation>%1 %</translation>
-    </message>
-</context>
-<context>
-    <name>IconButton</name>
-    <message>
-        <source>%1 (%2)</source>
-        <translation>%1 (%2)</translation>
     </message>
 </context>
 <context>
@@ -2277,10 +2282,6 @@
         <translation>Afinador</translation>
     </message>
     <message>
-        <source>Dim inactive voices</source>
-        <translation>Atenuar voces inactivas</translation>
-    </message>
-    <message>
         <source>Tracks</source>
         <translation>Pistas</translation>
     </message>
@@ -2291,6 +2292,10 @@
     <message>
         <source>Song and track</source>
         <translation>Canción y pista</translation>
+    </message>
+    <message>
+        <source>Show all voices</source>
+        <translation>Ver todas las voces</translation>
     </message>
     <message>
         <source>Effects</source>
@@ -2748,6 +2753,10 @@
         <translation>Semicorcheas escocesas</translation>
     </message>
     <message>
+        <source>Swing and barline</source>
+        <translation>Swing y barra final</translation>
+    </message>
+    <message>
         <source>Play pairs of eighths or sixteenths long and short, as in a shuffle</source>
         <translation>Tocar los pares de corcheas o semicorcheas largo y corto, como en un shuffle</translation>
     </message>
@@ -2832,12 +2841,56 @@
         <translation>al Doble Coda</translation>
     </message>
     <message>
+        <source>%1 minor</source>
+        <translation>%1 menor</translation>
+    </message>
+    <message>
+        <source>%1 bpm</source>
+        <translation>%1 ppm</translation>
+    </message>
+    <message>
         <source>Start</source>
         <translation>Inicio</translation>
     </message>
     <message>
+        <source>End ×%1</source>
+        <translation>Fin ×%1</translation>
+    </message>
+    <message>
+        <source>Endings %1</source>
+        <translation>Casillas %1</translation>
+    </message>
+    <message>
+        <source>%1 clef</source>
+        <translation>Clave de %1</translation>
+    </message>
+    <message>
+        <source>Double barline</source>
+        <translation>Barra doble</translation>
+    </message>
+    <message>
+        <source>Measures %1–%2 are selected; only this one changes here.</source>
+        <translation>Los compases %1–%2 están seleccionados; aquí solo cambia este.</translation>
+    </message>
+    <message>
+        <source>Time, tempo and section</source>
+        <translation>Compás, tempo y sección</translation>
+    </message>
+    <message>
+        <source>Tempo change</source>
+        <translation>Cambio de tempo</translation>
+    </message>
+    <message>
+        <source>Repeats and endings</source>
+        <translation>Repeticiones y casillas</translation>
+    </message>
+    <message>
         <source>End</source>
         <translation>Fin</translation>
+    </message>
+    <message>
+        <source>Times</source>
+        <translation>Veces</translation>
     </message>
     <message>
         <source>How many times</source>
@@ -2848,20 +2901,24 @@
         <translation>%1 veces</translation>
     </message>
     <message>
+        <source>Signs and jumps</source>
+        <translation>Signos y saltos</translation>
+    </message>
+    <message>
+        <source>Sign</source>
+        <translation>Signo</translation>
+    </message>
+    <message>
+        <source>Direction</source>
+        <translation>Indicación</translation>
+    </message>
+    <message>
         <source>Clef and tuning</source>
         <translation>Clave y afinación</translation>
     </message>
     <message>
-        <source>Signs, jumps and swing</source>
-        <translation>Señales, saltos y swing</translation>
-    </message>
-    <message>
         <source>Measure repeat</source>
         <translation>Repetición de compás</translation>
-    </message>
-    <message>
-        <source>Endings and barline</source>
-        <translation>Casillas y barra</translation>
     </message>
     <message>
         <source>Endings</source>
@@ -2902,6 +2959,33 @@
     <message>
         <source>Delete</source>
         <translation>Borrar</translation>
+    </message>
+</context>
+<context>
+    <name>MeterStrip</name>
+    <message>
+        <source>Master</source>
+        <translation>Máster</translation>
+    </message>
+    <message>
+        <source>Meters</source>
+        <translation>Medidores</translation>
+    </message>
+    <message>
+        <source>LUFS</source>
+        <translation>LUFS</translation>
+    </message>
+    <message>
+        <source>dBTP</source>
+        <translation>dBTP</translation>
+    </message>
+    <message>
+        <source>%1: silent</source>
+        <translation>%1: en silencio</translation>
+    </message>
+    <message>
+        <source>%1: short-term loudness %2 LUFS, true peak %3 dBTP, correlation %4</source>
+        <translation>%1: sonoridad a corto plazo %2 LUFS, pico real %3 dBTP, correlación %4</translation>
     </message>
 </context>
 <context>
@@ -3291,6 +3375,10 @@
     <message>
         <source>Score</source>
         <translation>Partitura</translation>
+    </message>
+    <message>
+        <source>Voice %1 does not fill this measure</source>
+        <translation>La voz %1 no llena este compás</translation>
     </message>
     <message>
         <source>V%1</source>
@@ -3945,6 +4033,10 @@
     <message>
         <source>Play a note</source>
         <translation>Toca una nota</translation>
+    </message>
+    <message>
+        <source>Opening the input…</source>
+        <translation>Abriendo la entrada…</translation>
     </message>
     <message>
         <source>cents</source>
@@ -5335,10 +5427,6 @@
     <message>
         <source>%1 is AltGr on many keyboards, which types a character with it: choose other keys.</source>
         <translation>%1 es AltGr en muchos teclados, que escribe un carácter con ella: elige otras teclas.</translation>
-    </message>
-    <message>
-        <source>%1 (%2)</source>
-        <translation>%1 (%2)</translation>
     </message>
 </context>
 <context>

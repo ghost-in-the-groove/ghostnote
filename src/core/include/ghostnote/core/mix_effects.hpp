@@ -222,11 +222,11 @@ struct CompressorParameter {
     static constexpr std::size_t kLookahead = 14;   ///< ms, 0 to 10; as much latency
     static constexpr std::size_t kOversample = 15;  ///< at twice the rate; adds latency
     // ADR-0412: a colour from the saturation's core and the side chain heard.
-    static constexpr std::size_t kColour = 16;          ///< an EffectColour; none by default
-    static constexpr std::size_t kColourDrive = 17;     ///< dB, 0 to 24, at a threshold of -18
-    static constexpr std::size_t kColourPlace = 18;     ///< a ColourPlace
-    static constexpr std::size_t kColourLink = 19;      ///< %, the threshold's moves in the drive
-    static constexpr std::size_t kListen = 20; ///< what the detector hears, heard
+    static constexpr std::size_t kColour = 16;      ///< an EffectColour; none by default
+    static constexpr std::size_t kColourDrive = 17; ///< dB, 0 to 24, at a threshold of -18
+    static constexpr std::size_t kColourPlace = 18; ///< a ColourPlace
+    static constexpr std::size_t kColourLink = 19;  ///< %, the threshold's moves in the drive
+    static constexpr std::size_t kListen = 20;      ///< what the detector hears, heard
     /// The threshold at which the colour's drive is the drive set; each dB
     /// above it adds the link's share of a dB of drive, each below takes it off.
     static constexpr double kColourThreshold = -18.0;

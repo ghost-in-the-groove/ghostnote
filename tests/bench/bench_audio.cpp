@@ -1074,8 +1074,8 @@ TEST_CASE("compressor benchmarks", "[benchmark][audio][player][effects][compress
     BENCHMARK("1 s of a compressor coloured tube after it, over stereo noise") {
         return noisySecond(coloured, left, right, state);
     };
-    ghostnote::audio::EffectChain colourAlone = oneSecond(
-        benchCompressor({{CompP::kRatio, 1.0}, {CompP::kColour, 2.0}, {CompP::kColourDrive, 12.0}}));
+    ghostnote::audio::EffectChain colourAlone = oneSecond(benchCompressor(
+        {{CompP::kRatio, 1.0}, {CompP::kColour, 2.0}, {CompP::kColourDrive, 12.0}}));
     BENCHMARK("1 s of a compressor taking nothing off, coloured tape, over stereo noise") {
         return noisySecond(colourAlone, left, right, state);
     };

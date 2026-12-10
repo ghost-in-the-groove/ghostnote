@@ -720,9 +720,8 @@ Heard heard(const Effect& effect, std::size_t harmonic, double amplitude = 0.5) 
         const double a = amplitudeAt(settled, 1000.0 * h, kRate);
         harmonics += a * a;
     }
-    return {.harmonicDb =
-                toDb(amplitudeAt(settled, 1000.0 * static_cast<double>(harmonic), kRate) /
-                     fundamental),
+    return {.harmonicDb = toDb(amplitudeAt(settled, 1000.0 * static_cast<double>(harmonic), kRate) /
+                               fundamental),
             .reductionDb = static_cast<double>(chain.gainReduction(0)),
             .levelDb = toDb(fundamental / amplitude),
             .distortionDb = toDb(std::sqrt(harmonics) / fundamental)};
@@ -774,9 +773,10 @@ TEST_CASE("Compressor: its colour bends the sound in the saturation's style, its
     const Heard tube3 = heard(with(EffectColour::Tube), 3, kMatched);
     const Heard clip2 = heard(with(EffectColour::Clip), 2, kMatched);
     const Heard clip3 = heard(with(EffectColour::Clip), 3, kMatched);
-    INFO(std::format("none 2nd {} dB; tube 2nd {} 3rd {}, level {} dB; clip 2nd {} 3rd {}, level {} dB",
-                     none.harmonicDb, tube.harmonicDb, tube3.harmonicDb, tube.levelDb,
-                     clip2.harmonicDb, clip3.harmonicDb, clip3.levelDb));
+    INFO(std::format(
+        "none 2nd {} dB; tube 2nd {} 3rd {}, level {} dB; clip 2nd {} 3rd {}, level {} dB",
+        none.harmonicDb, tube.harmonicDb, tube3.harmonicDb, tube.levelDb, clip2.harmonicDb,
+        clip3.harmonicDb, clip3.levelDb));
     CHECK(none.harmonicDb < -120.0);
     // The tube's bias brings the second harmonic first; the clip is
     // symmetric, odd harmonics only.
@@ -884,7 +884,8 @@ TEST_CASE("Compressor: its colour reports its latency and crosses in and out wit
 
 TEST_CASE("Compressor: listening, what its detector hears comes out instead of the sound",
           "[audio][effects][compressor][colour]") {
-    const auto with = [](double highPass, double lookahead, EffectColour colour, ColourPlace place) {
+    const auto with = [](double highPass, double lookahead, EffectColour colour,
+                         ColourPlace place) {
         return compressor({{P::kThreshold, -30.0},
                            {P::kRatio, 4.0},
                            {P::kKnee, 0.0},
@@ -932,7 +933,8 @@ TEST_CASE("Compressor: listening, what its detector hears comes out instead of t
     // it.
     const Heard after = heard(with(0.0, 0.0, EffectColour::Clip, ColourPlace::After), 3);
     const Heard before = heard(with(0.0, 0.0, EffectColour::Clip, ColourPlace::Before), 3);
-    INFO(std::format("3rd harmonic {} dB after, {} dB before", after.harmonicDb, before.harmonicDb));
+    INFO(
+        std::format("3rd harmonic {} dB after, {} dB before", after.harmonicDb, before.harmonicDb));
     CHECK(after.harmonicDb < -100.0);
     CHECK(before.harmonicDb > -30.0);
 }

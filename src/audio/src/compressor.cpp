@@ -281,8 +281,9 @@ protected:
             values[CompP::kColourDrive] + (values[CompP::kColourLink] / 100.0 *
                                            (values[CompP::kThreshold] - CompP::kColourThreshold));
         colour_.set(colour, std::clamp(drive, 0.0, kMostColourDrive), snap);
-        colourBefore_ = static_cast<core::ColourPlace>(static_cast<int>(
-                            values[CompP::kColourPlace])) == core::ColourPlace::Before;
+        colourBefore_ =
+            static_cast<core::ColourPlace>(static_cast<int>(values[CompP::kColourPlace])) ==
+            core::ColourPlace::Before;
         listen_ = values[CompP::kListen] != 0.0;
         if (!detects()) {
             tail_ = 0; // its gain is not heard

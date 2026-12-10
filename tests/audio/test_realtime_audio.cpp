@@ -661,10 +661,9 @@ TEST_CASE("Player realtime: an effect's values previewed while playing, without 
                 ghostnote::core::effectParameters(effect.kind);
             for (std::size_t p = 0; p < parameters.size(); ++p) {
                 const EffectParameter& parameter = parameters[p];
-                const double value =
-                    std::isinf(parameter.max)
-                        ? parameter.max
-                        : std::round((parameter.min + parameter.max) / 2.0);
+                const double value = std::isinf(parameter.max)
+                                         ? parameter.max
+                                         : std::round((parameter.min + parameter.max) / 2.0);
                 if (previewRealtime(player, place, effect.id, p, value)) {
                     ++previewed;
                 }

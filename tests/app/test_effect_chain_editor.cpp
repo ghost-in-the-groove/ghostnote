@@ -397,14 +397,14 @@ TEST_CASE("effects view: a value typed as its unit is written", "[app][effects]"
     CHECK(chain.parseValue(gain, QStringLiteral("-6 dB")) == -6.0);
     CHECK(chain.parseValue(below, QStringLiteral("A4")) == 440.0);
     CHECK(std::isnan(chain.parseValue(gain, QStringLiteral("loud"))));
-    CHECK(chain.formatValue(gain, -6.0) == ghostnote::app::formatEffectValue(
-                                               ghostnote::core::effectParameters(
-                                                   EffectKind::Utility)[static_cast<std::size_t>(gain)],
-                                               -6.0));
+    CHECK(
+        chain.formatValue(gain, -6.0) ==
+        ghostnote::app::formatEffectValue(
+            ghostnote::core::effectParameters(EffectKind::Utility)[static_cast<std::size_t>(gain)],
+            -6.0));
 }
 
-TEST_CASE("effects view: the header's switch and reset are one undo step each",
-          "[app][effects]") {
+TEST_CASE("effects view: the header's switch and reset are one undo step each", "[app][effects]") {
     SongToEdit song("new");
     ScoreDocument& score = song.score;
     EffectChainEditor chain;
@@ -443,7 +443,8 @@ TEST_CASE("effects view: the header's switch and reset are one undo step each",
     REQUIRE_FALSE(sections.isEmpty());
     int holding = -1;
     for (int s = 0; s < sections.size(); ++s) {
-        for (const QVariant& parameter : sections[s].toMap()[QStringLiteral("parameters")].toList()) {
+        for (const QVariant& parameter :
+             sections[s].toMap()[QStringLiteral("parameters")].toList()) {
             if (parameter.toMap()[QStringLiteral("place")].toInt() == static_cast<int>(threshold)) {
                 holding = s;
             }

@@ -648,8 +648,8 @@ bool Player::updateEffects(const core::Song& song) noexcept {
     return true;
 }
 
-bool Player::previewEffect(const core::ChainPlace& place, core::EffectId id,
-                           std::size_t parameter, double value) noexcept {
+bool Player::previewEffect(const core::ChainPlace& place, core::EffectId id, std::size_t parameter,
+                           double value) noexcept {
     bool heard = false;
     // The song handed over for the loop's next pass hears it too.
     for (Loaded* loaded : {latest_, atLoopLatest_}) {
@@ -659,7 +659,8 @@ bool Player::previewEffect(const core::ChainPlace& place, core::EffectId id,
         }
         const auto ids = std::span(named->ids).first(named->count);
         const auto found = std::ranges::find(ids, id);
-        if (found == ids.end() || static_cast<std::size_t>(found - ids.begin()) >= named->chain->size()) {
+        if (found == ids.end() ||
+            static_cast<std::size_t>(found - ids.begin()) >= named->chain->size()) {
             continue;
         }
         const auto effect = static_cast<std::size_t>(found - ids.begin());

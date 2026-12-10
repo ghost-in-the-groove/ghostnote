@@ -7,8 +7,8 @@
 #include <ghostnote/core/clipboard.hpp>
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/document.hpp>
-#include <ghostnote/core/effect_defaults.hpp>
 #include <ghostnote/core/edit_session.hpp>
+#include <ghostnote/core/effect_defaults.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/fretting.hpp>
 #include <ghostnote/core/instrument.hpp>

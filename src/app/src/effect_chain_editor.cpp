@@ -18,10 +18,10 @@
 #include <exception>
 #include <limits>
 #include <span>
-#include <vector>
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace ghostnote::app {
 
@@ -523,8 +523,9 @@ double EffectChainEditor::parseValue(int parameter, const QString& text) const {
     core::ValueReading reading;
     if (const core::Song* song = document_ ? document_->editedSong() : nullptr;
         song != nullptr && song->measureCount() > 0) {
-        const auto measure = std::min(static_cast<std::size_t>(std::max(0, document_->caretMeasure())),
-                                      song->measureCount() - 1);
+        const auto measure =
+            std::min(static_cast<std::size_t>(std::max(0, document_->caretMeasure())),
+                     song->measureCount() - 1);
         reading.secondsPerWhole = song->tempoAt(measure).secondsFor(core::Fraction(1));
     }
     const std::optional<double> read = parseEffectValue(*spec, text, reading);

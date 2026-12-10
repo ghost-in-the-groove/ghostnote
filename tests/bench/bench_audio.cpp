@@ -350,8 +350,7 @@ TEST_CASE("mixing effects benchmarks", "[benchmark][audio][player][effects]") {
         last.front().id = 1;
         named.setEffects(ChainPlace::ofTrack(19), std::move(last));
     }
-    const auto previewing =
-        playingPlayer(named, sequence, ghostnote::audio::builtinBank(), false);
+    const auto previewing = playingPlayer(named, sequence, ghostnote::audio::builtinBank(), false);
     const auto lastTrack = ghostnote::core::ChainPlace::ofTrack(19);
     CHECK(previewing->previewEffect(lastTrack, 1, 0, -2.0));
     BENCHMARK("Player::previewEffect() on the large song playing, the last track's effect") {

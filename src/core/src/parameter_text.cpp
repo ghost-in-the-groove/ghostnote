@@ -249,8 +249,7 @@ std::optional<double> parseParameterValue(const EffectParameter& parameter, std:
         if (const std::optional<double> note = noteFrequency(word, reading.a4)) {
             return note;
         }
-        static constexpr std::array kUnits = {Unit{"", 1.0}, Unit{"hz", 1.0},
-                                              Unit{"k", 1000.0},
+        static constexpr std::array kUnits = {Unit{"", 1.0}, Unit{"hz", 1.0}, Unit{"k", 1000.0},
                                               Unit{"khz", 1000.0}};
         return numberIn(word, kUnits);
     }
@@ -265,10 +264,9 @@ std::optional<double> parseParameterValue(const EffectParameter& parameter, std:
         if (const std::optional<double> whole = noteValue(word)) {
             return *whole * reading.secondsPerWhole * (inMs ? 1000.0 : 1.0);
         }
-        const std::array units = inMs ? std::array{Unit{"", 1.0}, Unit{"ms", 1.0},
-                                                   Unit{"s", 1000.0}}
-                                      : std::array{Unit{"", 1.0}, Unit{"s", 1.0},
-                                                   Unit{"ms", 0.001}};
+        const std::array units = inMs
+                                     ? std::array{Unit{"", 1.0}, Unit{"ms", 1.0}, Unit{"s", 1000.0}}
+                                     : std::array{Unit{"", 1.0}, Unit{"s", 1.0}, Unit{"ms", 0.001}};
         return numberIn(word, units);
     }
     case ParameterUnit::Ratio: {

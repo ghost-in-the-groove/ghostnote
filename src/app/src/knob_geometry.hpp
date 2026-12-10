@@ -36,8 +36,8 @@ struct KnobSweep {
 
     /// Appends to `mesh` the arc from `from` to `to` (shares of the sweep, 0
     /// to 1, in either order) of a knob `size` pixels across, its core
-    /// `thickness` pixels wide, its outer feather touching the knob's edge. Nothing for an arc of no length or a size or thickness under
-    /// one pixel.
+    /// `thickness` pixels wide, its outer feather touching the knob's edge. Nothing for an arc of
+    /// no length or a size or thickness under one pixel.
     static void appendArc(ArcMesh& mesh, double size, double thickness, double from, double to);
 };
 

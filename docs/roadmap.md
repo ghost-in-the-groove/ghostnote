@@ -1590,7 +1590,8 @@ pedals, an amp and a cabinet in each track's chain, saved as the track's sound
 and changed during the song (`docs/effects-study.md`). Picked by name in a quick
 view, opened as a board of pedals and cables as MOD Desktop's pedalboards are
 (`docs/depth-study.md`). Built on Milestone 8's chain and saturation core, every
-task keeps to the limits of its first two.
+task keeps to the limits of its first two. What a rig is, where it runs and the order of
+the pull requests: ADR-0410.
 
 - [ ] As light as a rig can be, on top of Milestone 8's limits
   - [ ] Only the tracks whose rig has an amp or a pedal run one; a rig asleep

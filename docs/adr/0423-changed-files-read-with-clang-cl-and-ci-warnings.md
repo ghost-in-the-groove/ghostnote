@@ -45,8 +45,12 @@ with a script each wrote again.
 
 ## Consequences
 
-- A check before a push catches what most often failed CI after one. Calibrated
-  on `main` (see the pull request), every own source of the project reads clean.
+- A check before a push catches what most often failed CI after one. Of the
+  480 sources of `main` read on 2026-12-10, one header gave an error CI does not:
+  a nested class's constructor parameter named as a field of the class around
+  it, which `-Wshadow-field-in-constructor` reports and GCC's `-Wshadow` does
+  not (`tests/audio/counting_bank.hpp`, renamed). The same warning found
+  the real `-Wshadow` failure of `test_tuner_controller.cpp`, so it stays.
 - clang-cl parses against MSVC's standard library, not libstdc++ or libc++ (it
   does reject the `std::span` above), and code under `#ifdef` for Linux or macOS
   is not read. GCC also reports a few warnings Clang does not (a `size_t +=` of

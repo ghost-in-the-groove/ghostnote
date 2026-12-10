@@ -1687,6 +1687,31 @@ lowest of the rounds' means, driven as above.
   edge, a division.
 - **Memory**: nothing more; the styles are values of the core.
 
+**2026-12-10, the cuts and the dynamics (ADR-0425).** Measured as above,
+against the styles' change.
+
+| Benchmark | Before | After |
+|---|---|---|
+| 1 s of a tube saturation at 2x | 1.27 ms (lowest 1.25) | 1.27 ms (1.26) |
+| 1 s of a clip saturation at 2x | 1.28 ms (1.26) | 1.33 ms (1.32) |
+| 1 s of a tape saturation at 4x | 4.01 ms (3.98) | 4.08 ms (4.02) |
+| 1 s of a tube saturation at 2x, its low and high cuts on | | 2.38 ms (2.36) |
+| 1 s of a tube saturation at 2x, its drive following the level | | 2.31 ms (2.28) |
+| 1 s of a tube saturation at 2x, both | | 3.69 ms (3.36) |
+| 1 s of the large song playing, a saturation at 2x on each track | 31.04 ms (30.99) | 31.25 ms (30.77) |
+| render 10 s of the large song, a saturation at 2x on each track | 61.95 ms (61.10) | 64.25 ms (61.11) |
+
+- **Off, nothing**: with no cut and no dynamics the core runs the loop it
+  ran before (a template parameter); the rows without them are within the
+  machine's noise (0 to 5 %, the lowest of the large song's equal).
+- **The cuts cost about 1.1 ms a second** at 2x: two state-variable filters
+  a side at the high rate, in double precision.
+- **The dynamics cost about 1 ms a second**: the follower at the high rate,
+  and at each 64-frame grid point a makeup estimated from 16 points of the
+  curve and a power; both together 2.4 ms more, about 0.25 % of a core.
+- **Memory**: three more values in the song (24 bytes); in the player two
+  filter states a side and a dozen numbers, under 200 bytes.
+
 ### The drive pedals
 
 **2026-12-10, the drive pedals (ADR-0411).** Reference machine, `release`

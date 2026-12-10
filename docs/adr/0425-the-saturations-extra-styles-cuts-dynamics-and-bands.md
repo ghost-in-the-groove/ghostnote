@@ -102,7 +102,8 @@ Three parameters at the end of the list:
   crush's to 4 steps, as in section 1). With the match off, nothing follows
   but the crush's step size.
 - Turned off, the gain and the makeup glide back over the next grid piece;
-  turned on, the follower starts afresh. Both depend on the frames since a
+  turned on, and after silence, the follower starts at the reference, where
+  the drive is the one set, and the level pulls it from there. Both depend on the frames since a
   reset and the grid, never on how the frames are split.
 - With no cut and no dynamics, the core runs its loop as before them (a
   template parameter): the drive pedals, the colours (ADR-0412) and a plain

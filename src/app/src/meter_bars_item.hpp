@@ -101,7 +101,7 @@ private:
     QMetaObject::Connection tickedConnection_;
     QMetaObject::Connection windowConnection_;
     QPointer<QQuickWindow> watched_; // the window whose visibility it follows
-    int ticks_ = 0; // since the words last followed
+    int ticks_ = 0;                  // since the words last followed
     QColor track_{0x80, 0x80, 0x80, 0x40};
     QColor colour_{Qt::darkGreen};
     QColor hot_{Qt::red};

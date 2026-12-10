@@ -2639,8 +2639,8 @@ void Startup::queueLowerPanel() {
             again_ = true;
             return false;
         }
-        const auto* meterHub = window_->findChild<ghostnote::app::MeterHub*>(
-            QStringLiteral("meterHub"));
+        const auto* meterHub =
+            window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
         check(meterStrip->isVisible() && reduction->isVisible(),
               "its Effects tab shows no meters, or no gain reduction on its compressor");
         check(countItems(meterStrip, QStringLiteral("levelMeter")) == 2,
@@ -2723,8 +2723,7 @@ void Startup::queueLowerPanel() {
         check(std::abs(view->height() - before->scoreHeight) < 1.0,
               "closed, it did not give the score its room back");
         const auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
-        check(hub != nullptr && hub->asked() == 0,
-              "closed, its meters still ask for their points");
+        check(hub != nullptr && hub->asked() == 0, "closed, its meters still ask for their points");
         return false;
     });
 }

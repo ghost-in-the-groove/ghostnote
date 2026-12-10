@@ -403,8 +403,7 @@ void AudioController::makePlayer() {
     emit playerChanged();
 }
 
-std::optional<ghostnote::audio::Meter>
-AudioController::meter(ghostnote::audio::MeterPoint point) {
+std::optional<ghostnote::audio::Meter> AudioController::meter(ghostnote::audio::MeterPoint point) {
     return player_ ? player_->meter(point) : std::nullopt;
 }
 

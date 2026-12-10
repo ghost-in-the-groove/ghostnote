@@ -77,7 +77,7 @@ TEST_CASE("layout memories: the views used longest ago go once those kept hold m
 TEST_CASE("layout memories: the view shown last stays, however large") {
     LayoutMemories memories(10 * kMiB);
     const View pages{.track = 0};
-    const View score{.track = -1, .view = ghostnote::notation::TrackView::Standard};
+    const View score{.track = -1, .views = {ghostnote::notation::TrackView::Standard}};
     layOut(memories, pages, 3 * kMiB);
     layOut(memories, score, 30 * kMiB);
     CHECK(memories.size() == 1);
@@ -286,6 +286,29 @@ TEST_CASE("layout memories: multitrack visibility subsets are cached separately"
     REQUIRE(againAll.has_value());
     CHECK(againAll->kept);
     CHECK(againAll->pages == firstAll->pages);
+}
+
+TEST_CASE("layout memories: each track's view keeps a memory of its own (ADR-0418)") {
+    using ghostnote::notation::TrackView;
+    const std::array<TrackView, 2> views{TrackView::Tablature, TrackView::Standard};
+    const std::array<std::size_t, 3> tracks{1, 0, 4};
+    // A track past the views given shows both.
+    CHECK(ghostnote::app::viewsOf(tracks, views) ==
+          std::vector<TrackView>{TrackView::Standard, TrackView::Tablature, TrackView::Both});
+
+    const auto song = std::make_shared<const ghostnote::core::Song>(songWithAWideMeasure(4));
+    LayoutMemories memories;
+    const View both{.track = LayoutMemories::kAllTracks};
+    const View tablature{.track = LayoutMemories::kAllTracks, .views = {TrackView::Tablature}};
+    REQUIRE(memories.layOut(song, both, bravura()).has_value());
+    const auto first = memories.layOut(song, tablature, bravura());
+    REQUIRE(first.has_value());
+    CHECK_FALSE(first->kept);
+    CHECK(memories.keeps(both));
+    CHECK(memories.keeps(tablature));
+    const auto again = memories.layOut(song, tablature, bravura());
+    REQUIRE(again.has_value());
+    CHECK(again->kept);
 }
 
 TEST_CASE("Layout memories benchmarks", "[!benchmark][app][.]") {

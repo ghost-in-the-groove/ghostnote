@@ -69,7 +69,8 @@ ghostnote-cli [--json] trainer <FILE> (--loop FROM TO | --loop-named NAME) [--sp
 ghostnote-cli [--json] soundfont <FILE.sf2>                       # a SoundFont's presets
 ghostnote-cli [--json] sfz <FILE.sfz>                             # what Ghostnote plays of an SFZ
 ghostnote-cli [--json] render <FILE> [--track 0] [--staff 0 | --tracks all|0,2] [--first 0]
-                           [--count N] [--view standard|tab|both] [--layout line|page|scroll|strips]
+                           [--count N] [--view standard|tab|both] [--track-view TRACK=VIEW,...]
+                           [--layout line|page|scroll|strips]
                            [--paper a4|letter] [--staff-space 1.75] [--fit-staves] [--margin 15]
                            [--width W] [--strip-height H] [--measures-per-system N] [--no-credits]
                            [--svg OUT] [--pdf OUT] [--metadata FILE]
@@ -263,7 +264,8 @@ as the notation engine does (ADR-0012, ADR-0013), from measure `--first`
 (0-based) for `--count` measures: in standard notation, as tablature
 (`--view tab`, fretted staves only) or both, notation above tablature.
 `--tracks` takes whole tracks instead (every staff of each, tablature only where
-a staff has a tuning). `--layout line` (the default) puts the measures on one
+a staff has a tuning); `--track-view 0=tab,2=both` shows some of them another
+way than `--view`, as each track of the app shows its own way (ADR-0418). `--layout line` (the default) puts the measures on one
 line at their natural spacing; `--layout page` breaks them into systems on
 pages of the song's layout settings (ADR-0153), or of `--paper` with staff
 spaces `--staff-space` mm apart and `--margin` mm margins where those are

@@ -334,12 +334,16 @@ Song bandWithEffects() {
               .parameter = CompP::kRatio,
               .value = std::numeric_limits<double>::infinity()},
              {.measure = 3, .parameter = CompP::kMix, .value = 40.0, .gradual = true}});
-    // The saturation's drive and mix gradually, its style and mix 0 at once.
+    // The saturation's drive and mix gradually, its style (clip, fold, fuzz,
+    // crush) and mix 0 at once.
     changed(ChainPlace::ofTrack(2), 2,
             {{.measure = 1, .parameter = S::kDrive, .value = 30.0, .gradual = true},
              {.measure = 1, .offset = Fraction(1, 2), .parameter = S::kStyle, .value = 3.0},
+             {.measure = 1, .offset = Fraction(3, 4), .parameter = S::kStyle, .value = 5.0},
              {.measure = 2, .parameter = S::kMix, .value = 0.0},
-             {.measure = 3, .parameter = S::kMix, .value = 90.0, .gradual = true}});
+             {.measure = 3, .parameter = S::kMix, .value = 90.0, .gradual = true},
+             {.measure = 3, .offset = Fraction(1, 4), .parameter = S::kStyle, .value = 4.0},
+             {.measure = 3, .offset = Fraction(1, 2), .parameter = S::kStyle, .value = 6.0}});
     return s;
 }
 

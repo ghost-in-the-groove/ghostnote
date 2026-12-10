@@ -113,21 +113,23 @@ TEST_CASE("saturation: a tube adds even harmonics first, a clip odd ones", "[aud
     CHECK(warm.even > 100.0 * tape.even);
 }
 
-TEST_CASE("saturation: the four styles draw four curves", "[audio][saturation]") {
+TEST_CASE("saturation: the seven styles draw seven curves", "[audio][saturation]") {
     using ghostnote::audio::detail::SaturationCore;
     using ghostnote::audio::detail::saturationSettings;
     std::vector<std::vector<double>> curves;
-    for (const SaturationStyle style : {SaturationStyle::Tube, SaturationStyle::Tape,
-                                        SaturationStyle::Warm, SaturationStyle::Clip}) {
+    for (const SaturationStyle style :
+         {SaturationStyle::Tube, SaturationStyle::Tape, SaturationStyle::Warm,
+          SaturationStyle::Clip, SaturationStyle::Fuzz, SaturationStyle::Fold,
+          SaturationStyle::Crush}) {
         const Effect effect = saturation(style, 18.0);
         const auto settings = saturationSettings(effect.values, false);
         std::vector<double> curve;
         for (int i = -10; i <= 10; ++i) {
             curve.push_back(SaturationCore::curve(settings, i / 10.0));
         }
-        // Each passes through the origin, rises, and stays within reach.
+        // Each passes through the origin, and all but the fold rise.
         CHECK(curve[10] == Catch::Approx(0.0).margin(1e-12));
-        CHECK(std::ranges::is_sorted(curve));
+        CHECK(std::ranges::is_sorted(curve) == (style != SaturationStyle::Fold));
         curves.push_back(curve);
     }
     for (std::size_t a = 0; a < curves.size(); ++a) {
@@ -243,7 +245,8 @@ TEST_CASE("saturation: the chain reports its latency, which the sound shows",
 TEST_CASE("saturation: silent in, silent out, and the split does not matter",
           "[audio][saturation]") {
     const auto style = GENERATE(SaturationStyle::Tube, SaturationStyle::Tape, SaturationStyle::Warm,
-                                SaturationStyle::Clip);
+                                SaturationStyle::Clip, SaturationStyle::Fuzz, SaturationStyle::Fold,
+                                SaturationStyle::Crush);
     Effect effect = saturation(style, 20.0);
     effect.values[P::kTone] = -40.0;
     effect.values[P::kMix] = 80.0;
@@ -275,7 +278,8 @@ TEST_CASE("saturation: silent in, silent out, and the split does not matter",
 
 TEST_CASE("saturation: the level is matched by default, an estimate", "[audio][saturation]") {
     const auto style = GENERATE(SaturationStyle::Tube, SaturationStyle::Tape, SaturationStyle::Warm,
-                                SaturationStyle::Clip);
+                                SaturationStyle::Clip, SaturationStyle::Fuzz, SaturationStyle::Fold,
+                                SaturationStyle::Crush);
     for (const double drive : {0.0, 12.0, 30.0}) {
         // A 1 kHz sine at -12 dBFS.
         std::vector<float> frames = ghostnote::test::binSine(93, 4096, 16384, 0.25);
@@ -288,5 +292,58 @@ TEST_CASE("saturation: the level is matched by default, an estimate", "[audio][s
         INFO(std::format("style {} drive {}", static_cast<int>(style), drive));
         // Within 2 dB: the emphasis and the style's filters move it.
         CHECK(std::abs(20.0 * std::log10(rms / (0.25 / std::numbers::sqrt2))) < 2.0);
+    }
+}
+
+TEST_CASE("saturation: a fuzz is lopsided, a fold reaches high, a crush keeps fewer bits",
+          "[audio][saturation]") {
+    // A 441 Hz sine at -6 dBFS.
+    constexpr std::size_t bin = 82;
+    const EvenOdd clip = harmonics(saturation(SaturationStyle::Clip, 18.0), bin, 0.5);
+    const EvenOdd fuzz = harmonics(saturation(SaturationStyle::Fuzz, 18.0), bin, 0.5);
+    INFO(std::format("clip even {:.1f} odd {:.1f}; fuzz even {:.1f} odd {:.1f} dB",
+                     ghostnote::test::powerDb(clip.even), ghostnote::test::powerDb(clip.odd),
+                     ghostnote::test::powerDb(fuzz.even), ghostnote::test::powerDb(fuzz.odd)));
+    // The fuzz's bias makes even harmonics a clip has none of.
+    CHECK(ghostnote::test::powerDb(fuzz.even / fuzz.odd) > -20.0);
+    CHECK(fuzz.even > 1e4 * clip.even);
+
+    // The harmonics' mean order: the fold puts its power further up than a
+    // clip driven as hard, and further still the harder it is driven.
+    const auto meanOrder = [&](const Effect& effect) {
+        constexpr std::size_t n = 8192;
+        std::vector<float> frames = ghostnote::test::binSine(bin, n, 2 * n, 0.5);
+        run(effect, frames);
+        const std::vector<double> power =
+            ghostnote::test::powers(std::span<const float>(frames).subspan(n));
+        const ghostnote::test::SineSpectrum spectrum = ghostnote::test::sineSpectrum(power, bin);
+        double weighted = 0.0;
+        double total = 0.0;
+        for (std::size_t h = 1; h < spectrum.harmonics.size(); ++h) {
+            weighted += static_cast<double>(h + 1) * spectrum.harmonics[h];
+            total += spectrum.harmonics[h];
+        }
+        return weighted / total;
+    };
+    const double clipOrder = meanOrder(saturation(SaturationStyle::Clip, 24.0));
+    const double foldOrder = meanOrder(saturation(SaturationStyle::Fold, 24.0));
+    const double harderFold = meanOrder(saturation(SaturationStyle::Fold, 36.0));
+    INFO(std::format("mean order: clip {:.1f}, fold {:.1f}, fold at 36 dB {:.1f}", clipOrder,
+                     foldOrder, harderFold));
+    CHECK(foldOrder > clipOrder);
+    CHECK(harderFold > foldOrder + 2.0);
+
+    // The crush: as good as clean at 0 dB (16 bits), then the more drive the
+    // fewer bits and the more of the sine turned into steps.
+    double before = -400.0;
+    for (const double drive : {0.0, 16.0, 32.0, 48.0}) {
+        const EvenOdd crushed = harmonics(saturation(SaturationStyle::Crush, drive), bin, 0.5);
+        const double distortion = ghostnote::test::powerDb((crushed.even + crushed.odd) / 0.125);
+        INFO(std::format("crush at {} dB: {:.1f} dB", drive, distortion));
+        if (drive == 0.0) {
+            CHECK(distortion < -80.0);
+        }
+        CHECK(distortion > before + 10.0);
+        before = distortion;
     }
 }

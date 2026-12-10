@@ -221,10 +221,10 @@ Four targets with different rules:
   (ADR-0412: `detail::Colour`, `src/colour.hpp`, the core in one of the
   saturation's styles at 2x, crossing in and out over 64 frames, shared by
   the effects that colour their sound);
-  and the saturation (ADR-0344, `src/saturation.cpp`): four styles voiced on
+  and the saturation (ADR-0344, `src/saturation.cpp`): seven styles voiced on
   `detail::SaturationCore` (`src/saturation_core.hpp`: an emphasis and its
-  inverse, gain and bias into a smooth or hard shaper with antiderivative
-  antialiasing, a DC blocker, high loss, head bump and tone, dry and wet
+  inverse, gain and bias into a smooth, hard, folding or stepped shaper with
+  antiderivative antialiasing; the fuzz the fuzz pedal's voicing, ADR-0425, a DC blocker, high loss, head bump and tone, dry and wet
   mixed in phase at the high rate), run inside `detail::Oversampler`
   (`src/oversampler.hpp`: polyphase half-band allpasses in SIMD lanes, 2x,
   4x or 8x in stages of two, its latency reported); a mix of 0 leaves the

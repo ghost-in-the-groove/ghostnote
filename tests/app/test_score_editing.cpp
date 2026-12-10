@@ -483,6 +483,66 @@ TEST_CASE("editing: the hidden tracks stay hidden when a track before them goes"
     CHECK_FALSE(editing.score.trackVisible(1));
 }
 
+TEST_CASE("editing: each track shows as notation, tablature or both of its own (ADR-0418)") {
+    using View = ScoreDocument::View;
+    Editing editing;
+    nameThreeTracks(editing); // a guitar, a bass and a guitar, all with tablature
+    ScoreDocument& score = editing.score;
+    score.setTrack(ScoreDocument::kAllTracks);
+    REQUIRE(score.trackView(0) == View::Both);
+    CHECK(score.view() == View::Both);
+    CHECK_FALSE(score.mixedViews());
+
+    // One track as tablature: the others keep theirs, and the views differ.
+    int changes = 0;
+    QObject::connect(&score, &ScoreDocument::viewChanged, [&changes] { ++changes; });
+    score.setTrackView(1, View::Tablature);
+    CHECK(changes == 1);
+    CHECK(score.trackView(0) == View::Both);
+    CHECK(score.trackView(1) == View::Tablature);
+    CHECK(score.trackView(2) == View::Both);
+    CHECK(score.mixedViews());
+    score.setTrackView(1, View::Tablature); // no change, no signal
+    score.setTrackView(7, View::Standard);  // no such track
+    CHECK(changes == 1);
+    CHECK(score.trackView(7) == View::Both);
+
+    // Each view follows its track when a track before it goes, and comes
+    // back with the undo.
+    score.removeTrack(0);
+    CHECK(score.trackView(0) == View::Tablature);
+    CHECK(score.trackView(1) == View::Both);
+    score.undo();
+    REQUIRE(trackName(editing, 1) == "B");
+    CHECK(score.trackView(1) == View::Tablature);
+    CHECK(score.trackView(0) == View::Both); // put back as a track just added shows
+
+    // A track added shows as a new song's would.
+    score.addTrack(QStringLiteral("electric-guitar"));
+    CHECK(score.trackView(3) == View::Both);
+
+    // The View menu's choice sets every track.
+    score.setView(View::Standard);
+    for (int track = 0; track < 4; ++track) {
+        CHECK(score.trackView(track) == View::Standard);
+    }
+    CHECK(score.view() == View::Standard);
+    CHECK_FALSE(score.mixedViews());
+}
+
+TEST_CASE("editing: a track without tablature does not make the views differ (ADR-0418)") {
+    using View = ScoreDocument::View;
+    Editing editing;
+    editing.score.addTrack(QStringLiteral("piano"));
+    REQUIRE(editing.score.song()->trackCount() == 2);
+    ScoreDocument& score = editing.score;
+    // The piano opens as notation, the guitar as both.
+    CHECK(score.trackView(0) == View::Both);
+    CHECK(score.trackView(1) == View::Standard);
+    CHECK_FALSE(score.mixedViews());
+    CHECK(score.view() == View::Both);
+}
+
 TEST_CASE("editing: notes selected in the roll stay the same notes when a track before them goes") {
     Editing editing;
     nameThreeTracks(editing);

@@ -54,7 +54,8 @@ writes songs.
 
 ### Notation
 
-- Standard notation, tablature or both, on pages or as one continuous view,
+- Standard notation, tablature or both, chosen for each track in its panel
+  or for every track in the View menu, on pages or as one continuous view,
   for fretted instruments in any tuning and capo, drums on a percussion staff,
   and single-staff instruments, up to four voices per staff.
 - Time and key signatures, clefs, tempo changes and gradual tempos, triplet
@@ -112,7 +113,9 @@ writes songs.
   raising the threshold trades compression for saturation; and its side
   chain heard on demand, as its detector hears it.
 - A saturation, so far from `ghostnote-cli` and in saved songs: tube, tape,
-  warm and clip, a drive up to 48 dB, the lows or the highs kept clean, tone,
+  warm and clip; fuzz, the fuzz pedal's voice; fold, which folds the wave back
+  on itself past full scale; and crush, which keeps fewer bits the more it is
+  driven, from 16 down to 2; a drive up to 48 dB, the lows or the highs kept clean, tone,
   mix and output, the level matched by default. It runs at twice the rate
   (four times when asked, and in exports) with filters that keep the folded
   harmonics far down, and a mix of 0 leaves the sound untouched. Overdriven

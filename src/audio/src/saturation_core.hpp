@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <span>
 
 namespace ghostnote::audio::detail {
@@ -26,12 +27,66 @@ enum class Curve : std::uint8_t {
     Soft,
     /// Clipped at -1 and 1.
     Hard,
+    /// sin x: rises to 1 at pi/2, then folds back down, again and again the
+    /// harder it is driven; its antiderivative -cos x.
+    Fold,
+    /// x rounded to the nearest whole number: a staircase, the steps of a
+    /// sound kept with few bits.
+    Steps,
 };
+
+/// sin x for any finite x, within 1e-7: the turn taken off in double
+/// precision, then the odd Taylor series to x^13 over a quarter turn. Several
+/// times as fast as std::sin, and the same in every build.
+[[nodiscard]] inline float fastSin(float x) noexcept {
+    constexpr double kTurn = 0.5 / std::numbers::pi;
+    const double turns = static_cast<double>(x) * kTurn;
+    // The nearest whole turn, without the library's rounding: the cast
+    // truncates towards 0.
+    const double shifted = turns + 0.5;
+    auto whole = static_cast<double>(static_cast<std::int64_t>(shifted));
+    if (whole > shifted) {
+        whole -= 1.0;
+    }
+    auto t = static_cast<float>(turns - whole); // -1/2 to 1/2 of a turn
+    // sin(pi - a) = sin a: within a quarter turn either way.
+    if (t > 0.25f) {
+        t = 0.5f - t;
+    } else if (t < -0.25f) {
+        t = -0.5f - t;
+    }
+    const float s = 2.0f * std::numbers::pi_v<float> * t;
+    const float s2 = s * s;
+    float series = 1.0f - (s2 / 156.0f);
+    series = 1.0f - (s2 / 110.0f * series);
+    series = 1.0f - (s2 / 72.0f * series);
+    series = 1.0f - (s2 / 42.0f * series);
+    series = 1.0f - (s2 / 20.0f * series);
+    series = 1.0f - (s2 / 6.0f * series);
+    return s * series;
+}
+
+/// x rounded to the nearest whole number, halves away from 0, for |x| below
+/// 2^62.
+[[nodiscard]] inline double roundedStep(double x) noexcept {
+    const double up = std::fabs(x) + 0.5;
+    const auto whole = static_cast<double>(static_cast<std::int64_t>(up));
+    return x < 0.0 ? -whole : whole;
+}
 
 /// The curve at `x`.
 [[nodiscard]] inline float curveAt(Curve curve, float x) noexcept {
-    return curve == Curve::Soft ? x / std::sqrt(1.0f + (x * x))
-                                : std::fmax(-1.0f, std::fmin(1.0f, x));
+    switch (curve) {
+    case Curve::Soft:
+        return x / std::sqrt(1.0f + (x * x));
+    case Curve::Hard:
+        return std::fmax(-1.0f, std::fmin(1.0f, x));
+    case Curve::Fold:
+        return fastSin(x);
+    case Curve::Steps:
+        return static_cast<float>(roundedStep(static_cast<double>(x)));
+    }
+    return x;
 }
 
 /// A curve antialiased by its antiderivative (Parker, Zavalishin and Le
@@ -83,7 +138,19 @@ public:
             rootBefore_ = root;
             return y;
         }
-        const float y = hard(x, before_);
+        float y = 0.0f;
+        switch (curve_) {
+        case Curve::Soft:
+        case Curve::Hard:
+            y = hard(x, before_);
+            break;
+        case Curve::Fold:
+            y = fold(x, before_);
+            break;
+        case Curve::Steps:
+            y = steps(x, before_);
+            break;
+        }
         before_ = x;
         return y;
     }
@@ -120,6 +187,41 @@ private:
             return std::fabs(x) <= 1.0 ? 0.5 * x * x : std::fabs(x) - 0.5;
         };
         return static_cast<float>((big(a) - big(b)) / d);
+    }
+
+    // The fold's mean between `x0` and `x1`: (cos x0 - cos x1) / (x1 - x0),
+    // written as sin m sin h / h about their middle m and half their
+    // distance h, which has no cancellation.
+    [[nodiscard]] static float fold(float x1, float x0) noexcept {
+        const float middle = 0.5f * (x1 + x0);
+        const float half = 0.5f * (x1 - x0);
+        // sin h / h to within 1e-9 below 1e-3.
+        const float sinc =
+            std::fabs(half) < 1e-3f ? 1.0f - (half * half / 6.0f) : fastSin(half) / half;
+        return fastSin(middle) * sinc;
+    }
+
+    // The staircase's mean between `x0` and `x1`, F = k x - k^2 / 2 for k the
+    // step at x: the step itself when both are on it; across one edge, the
+    // two steps weighed by how much of the way lies on each, which has no
+    // cancellation however close the two are; across more, from F in double
+    // precision, the two then at least a step apart.
+    [[nodiscard]] static float steps(float x1, float x0) noexcept {
+        const auto a = static_cast<double>(x1);
+        const auto b = static_cast<double>(x0);
+        const double k1 = roundedStep(a);
+        const double k0 = roundedStep(b);
+        if (k1 == k0) {
+            return static_cast<float>(k1);
+        }
+        if (std::fabs(k1 - k0) == 1.0) {
+            const double edge = 0.5 * (k1 + k0);
+            return static_cast<float>(k0 + ((k1 - k0) * (a - edge) / (a - b)));
+        }
+        const auto big = [](double x, double k) {
+            return (k * x) - (0.5 * k * k);
+        };
+        return static_cast<float>((big(a, k1) - big(b, k0)) / (a - b));
     }
 
     Curve curve_ = Curve::Soft;

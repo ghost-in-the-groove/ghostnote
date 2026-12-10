@@ -1979,10 +1979,10 @@ ApplicationWindow {
                         onTriggered: score.multiTrack = !score.multiTrack
                     }
                     AppMenuItem {
-                        objectName: "dimInactiveVoicesItem"
-                        command: "view.dimInactiveVoices"
-                        text: qsTr("Dim inactive voices")
-                        chosen: windowState.dimInactiveVoices
+                        objectName: "allVoicesItem"
+                        command: "view.allVoices"
+                        text: qsTr("Show all voices")
+                        chosen: !windowState.dimInactiveVoices
                         onTriggered: windowState.dimInactiveVoices = !windowState.dimInactiveVoices
                     }
                     AppMenuItem {

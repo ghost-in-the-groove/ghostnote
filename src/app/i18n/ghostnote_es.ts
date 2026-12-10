@@ -800,6 +800,14 @@
         <translation>Tresillo (%1); clic derecho para otros grupos irregulares (%2 a %3)</translation>
     </message>
     <message>
+        <source>Show all voices</source>
+        <translation>Ver todas las voces</translation>
+    </message>
+    <message>
+        <source>Showing all voices: click to dim the others</source>
+        <translation>Se ven todas las voces: haz clic para atenuar las demás</translation>
+    </message>
+    <message>
         <source>Swap voices 1 and 2</source>
         <translation>Intercambiar voces 1 y 2</translation>
     </message>
@@ -826,10 +834,6 @@
     <message>
         <source>Clear voice %1</source>
         <translation>Vaciar voz %1</translation>
-    </message>
-    <message>
-        <source>Dim inactive voices</source>
-        <translation>Atenuar voces inactivas</translation>
     </message>
     <message>
         <source>Notes by click: a click on a staff of notation puts a note there, with Shift it joins the chord</source>
@@ -2281,16 +2285,16 @@
         <translation>Afinador</translation>
     </message>
     <message>
-        <source>Dim inactive voices</source>
-        <translation>Atenuar voces inactivas</translation>
-    </message>
-    <message>
         <source>Tracks</source>
         <translation>Pistas</translation>
     </message>
     <message>
         <source>Piano roll</source>
         <translation>Piano roll</translation>
+    </message>
+    <message>
+        <source>Show all voices</source>
+        <translation>Ver todas las voces</translation>
     </message>
     <message>
         <source>Effects</source>
@@ -3291,6 +3295,10 @@
     <message>
         <source>Score</source>
         <translation>Partitura</translation>
+    </message>
+    <message>
+        <source>Voice %1 does not fill this measure</source>
+        <translation>La voz %1 no llena este compás</translation>
     </message>
     <message>
         <source>V%1</source>

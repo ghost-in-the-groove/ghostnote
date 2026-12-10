@@ -91,7 +91,7 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     inWindow("view.noteEffects", "view"),
     inWindow("view.songAndTracks", "view"),
     inWindow("view.allTracks", "view"),
-    inWindow("view.dimInactiveVoices", "view"),
+    inWindow("view.allVoices", "view"),
     inWindow("view.tuner", "view", "listen"),
     inWindow("view.tracks", "view"),
     inWindow("view.pianoRoll", "view", "sequence --notes"),

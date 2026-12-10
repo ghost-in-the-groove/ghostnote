@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/notation/staff_size.hpp>
 
+#include "measure_context.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <memory>
@@ -163,26 +165,6 @@ double staffSpaceOf(const core::Song& song, std::span<const StaffSelection> stav
                    : fit.staffSpace;
 }
 
-// Whether measure `m` is in `now` as it was in `before`: its header and what
-// each of `staves` plays in it.
-bool sameMeasure(const core::Song& before, const core::Song& now,
-                 std::span<const StaffSelection> staves, std::size_t m) {
-    if (m >= before.measureCount() || m >= now.measureCount() ||
-        before.measureHeader(m) != now.measureHeader(m)) {
-        return false;
-    }
-    return std::ranges::all_of(staves, [&](const StaffSelection& shown) {
-        if (shown.track >= before.trackCount() ||
-            shown.staff >= before.track(shown.track).staffCount() ||
-            shown.track >= now.trackCount() || shown.staff >= now.track(shown.track).staffCount()) {
-            return false;
-        }
-        const core::Measure& was = before.track(shown.track).staff(shown.staff).measure(m);
-        const core::Measure& is = now.track(shown.track).staff(shown.staff).measure(m);
-        return &was == &is || was == is;
-    });
-}
-
 // The paper and the page options of `settings` for `view`: one endless page
 // for strips and a scroll, as wide as asked.
 std::pair<PaperFit, PageLayoutOptions> viewPaper(const core::LayoutSettings& settings,
@@ -256,8 +238,12 @@ ViewPages ViewLayout::layout(std::shared_ptr<const core::Song> song,
     song_.reset();
     const double byStaves = staffSpaceOf(*song, staves, fit);
     double start = byStaves;
-    if (narrowed_ > 0.0 && narrowed_ < byStaves && before && fit == fit_ &&
-        std::ranges::equal(staves, staves_) && sameMeasure(*before, *song, staves, narrowedBy_)) {
+    // The narrowed size holds while the measure that needed it is as wide as
+    // it was: laid out with the same options, it and what it reads of other
+    // measures as they were (ADR-0396).
+    if (narrowed_ > 0.0 && narrowed_ < byStaves && before && fit == fit_ && rest == rest_ &&
+        std::ranges::equal(staves, staves_) &&
+        !detail::LayoutChanges(*before, *song, staves).measureAgain(narrowedBy_)) {
         start = narrowed_;
     }
     ViewPages result = fitPages<ViewPages>(
@@ -269,6 +255,7 @@ ViewPages ViewLayout::layout(std::shared_ptr<const core::Song> song,
     narrowed_ = result.staffSpace < byStaves ? result.staffSpace : 0.0;
     staves_.assign(staves.begin(), staves.end());
     fit_ = fit;
+    rest_ = rest;
     song_ = std::move(song);
     return result;
 }

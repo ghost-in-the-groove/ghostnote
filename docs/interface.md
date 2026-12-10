@@ -32,8 +32,8 @@ a long stretch. So:
 
 ```
 +--------------------------------------------------------------------------+
-| mark  File Edit View Sound Help   open save undo redo                    |
-|              |< (play) [ measure | time | tempo ]  loop metro count 100% |  command bar
+| File  Edit  View  Layout  Sound  Help                                    |  menus
+| mark name  open save undo redo  |< (play) [m|t|tempo]  loop 100% [Find]  |  command bar
 |=====[12]=======o==========================o==============================|  song string
 | note values . 3 V1 | rest delete effects chord text lyrics measure       |
 |                                                    [track] [Not|Tab|Both]|  tool row
@@ -51,7 +51,7 @@ a long stretch. So:
 
 | Part | File | What it holds |
 |---|---|---|
-| Command bar | `CommandBar.qml` | The mark, the menus, the file tools, the transport with its readings and the practice controls, the button of the command palette, and the buttons of the effects palette, the song panel and the tuner, each lit while its panel shows. Dark in every theme. |
+| Command bar | `CommandBar.qml` | Two rows, dark in every theme. The upper one, thin, holds the menus alone. The lower one holds the mark and the name with the file tools (open, save, undo, redo) at the left; the transport (back to the start, play) in the middle of the window, with the readings of the measure, the time and the tempo in one pill beside it; and the practice controls (loop, metronome, count-in, speed) and the button of the command palette at the right. Tab reads the menus, then the lower row from the left. |
 | Song string | `SongString.qml` | The lower edge of the command bar: the song as one line with a tick where measures start, lit as far as it has played, the measure at the position riding it (outlined at the start, filled once playback has moved), a taller tick at the caret's measure, the A-B loop as a band, the sections as inlays. Click or drag to move playback. |
 | Tool row | in `Main.qml`, `EntryBar.qml` | What typing uses at the left; the track and the staff view at the right. |
 | Song tabs | `SongTabs.qml` | A tab for each song open, while there are two or more (ADR-0160): its title, a dot while it has unsaved changes, a cross that closes it (Ctrl+W, or a middle click). Ctrl+Tab and Ctrl+Shift+Tab show the next and the previous. |
@@ -111,10 +111,11 @@ plugged into, then for play or pause, next page and previous page, Learn and a
 press of the pedal. Page Down and Page Up turn the pages too, for the pedals
 that type keys.
 
-Narrow windows drop what is offered elsewhere, never overlap: the command bar
-gives up the file tools, then the tempo and the time readings, then the
-metronome and the count-in, which the Sound menu has, and the measure reading
-last; the tool row gives up the view switch. Under 1040 px the score keeps a
+Narrow windows drop what is offered elsewhere, never overlap: the command bar's
+lower row gives up the save, undo and redo tools, then the metronome and the
+count-in, which the Sound menu has, then the time and the tempo readings, the
+name after the mark and the label of the palette's button, and the measure
+reading last; the tool row gives up the view switch. Under 1040 px the score keeps a
 panel at one side only: opening the palette closes the panel at the right, and
 opening that one closes the palette. The page keeps fitting the room between
 the panels until its zoom is chosen by hand.

@@ -269,6 +269,12 @@ writes songs.
 
 ### The app
 
+- The command bar is laid out in two rows: a thin one with the menus, and under
+  it the mark and the name with the file tools at the left, the transport in the
+  middle of the window with the measure, time and tempo readings in one pill
+  beside it, and the practice controls and the command palette's button at the
+  right. The menus no longer share a row with the rest, so the bar has room in a
+  narrow window; the song string still runs along its lower edge.
 - The measure popup is laid out in one grid that never runs under its scroll bar, with a fixed header that names the measure and fixed insert and delete buttons; its parts are ordered by use, each folded one says in a line what it sets, and the signs and directions are two lists instead of seven buttons.
 - A short voice's gap shows in the voice's colour, with its number, above or
   under the staff, strong for the caret's voice and faint for the others,

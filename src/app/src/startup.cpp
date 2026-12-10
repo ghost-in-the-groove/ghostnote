@@ -522,6 +522,7 @@ void Startup::queueSteps() {
         queueAudioExport();
         queueTrackRow();
         queueLowerPanel();
+        queueLowerPanelEdges();
         queueSymbols();
         queueLyricsPopup();
         queueEffectsPalette();
@@ -2481,6 +2482,97 @@ void Startup::queueMadeOnFirstUse() {
             }
         }
         return false;
+    });
+}
+
+// The lower panel's other ways in: the chevron at the corner of the status bar
+// opens and closes it, a double click on its top edge folds and unfolds it, and
+// "across the whole window" makes it as wide as the window with the right dock
+// above it.
+void Startup::queueLowerPanelEdges() {
+    const auto check = [this](bool ok, const char* what) {
+        if (!ok && failure_.isEmpty()) {
+            failure_ = QStringLiteral("lower panel edges: %1").arg(QLatin1StringView(what));
+        }
+    };
+    const auto panel = [this] {
+        return window_->findChild<QQuickItem*>(QStringLiteral("lowerPanel"));
+    };
+    const auto click = [this](const char* name) {
+        if (auto* item = findItem(window_->contentItem(), QLatin1StringView(name))) {
+            QMetaObject::invokeMethod(item, "clicked");
+            return true;
+        }
+        return false;
+    };
+    auto openHeight = std::make_shared<double>(0.0);
+    steps_.emplace_back([this, check, click] {
+        const auto* state = window_->findChild<QObject*>(QStringLiteral("lowerPanelState"));
+        check(state != nullptr && !state->property("open").toBool(), "it was open before");
+        check(click("lowerPanelChevron"), "the status bar has no chevron");
+        return true;
+    });
+    steps_.emplace_back([this, check, panel, openHeight] {
+        auto* shown = panel();
+        const auto* state = window_->findChild<QObject*>(QStringLiteral("lowerPanelState"));
+        check(state != nullptr && state->property("open").toBool(), "the chevron did not open it");
+        if (shown == nullptr || !shown->isVisible() || shown->height() <= 0.0) {
+            again_ = true;
+            return false;
+        }
+        *openHeight = shown->height();
+        QMetaObject::invokeMethod(shown, "toggleFold"); // the edge's double click
+        return true;
+    });
+    steps_.emplace_back([panel, openHeight] {
+        auto* shown = panel();
+        if (shown == nullptr || shown->height() >= *openHeight - 1.0) {
+            return false;
+        }
+        QMetaObject::invokeMethod(shown, "toggleFold");
+        return true;
+    });
+    steps_.emplace_back([this, check, panel, openHeight, click] {
+        auto* shown = panel();
+        if (shown == nullptr || std::abs(shown->height() - *openHeight) > 1.0) {
+            again_ = true;
+            return false;
+        }
+        check(click("lowerFullWidth"), "the panel has no full width button");
+        return true;
+    });
+    steps_.emplace_back([this, check, panel] {
+        auto* shown = panel();
+        auto* content = window_->contentItem();
+        auto* dock = window_->findChild<QQuickItem*>(QStringLiteral("rightDock"));
+        auto* palette = window_->findChild<QQuickItem*>(QStringLiteral("effectsPanel"));
+        if (shown == nullptr || dock == nullptr || palette == nullptr) {
+            check(false, "the panel, the dock or the palette is missing");
+            return false;
+        }
+        if (std::abs(shown->width() - content->width()) > 1.0) {
+            again_ = true;
+            return false;
+        }
+        const double top = shown->mapToItem(content, QPointF(0, 0)).y();
+        check(dock->mapToItem(content, QPointF(0, dock->height())).y() <= top + 1.0,
+              "the right dock reaches under the full width panel");
+        check(palette->mapToItem(content, QPointF(0, palette->height())).y() <= top + 1.0,
+              "the palette reaches under the full width panel");
+        const auto* state = window_->findChild<QObject*>(QStringLiteral("lowerPanelState"));
+        check(state != nullptr && state->property("fullWidth").toBool(),
+              "the choice is not kept in the window's state");
+        setLowerPanel("fullWidth", false);
+        return true;
+    });
+    steps_.emplace_back([this, panel] {
+        auto* shown = panel();
+        if (shown == nullptr || shown->width() >= window_->contentItem()->width() - 1.0) {
+            again_ = true;
+            return false;
+        }
+        setLowerPanel("open", false);
+        return true;
     });
 }
 

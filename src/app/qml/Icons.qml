@@ -109,6 +109,9 @@ QtObject {
     readonly property string check: "M5.5 12.5 L10 17 L18.5 7.5"
     readonly property string search: "M10.5 4 A6.5 6.5 0 1 0 10.5 17 A6.5 6.5 0 1 0 10.5 4 Z M15.25 15.25 L20 20"
     readonly property string chevronDown: "M7 10 L12 15 L17 10"
+    readonly property string chevronUp: "M7 14 L12 9 L17 14"
+    /// A double-headed arrow across: the panel as wide as the window.
+    readonly property string expandWidth: "M4 12 L20 12 M7.5 8.5 L4 12 L7.5 15.5 M16.5 8.5 L20 12 L16.5 15.5"
     readonly property string chevronRight: "M10 7 L15 12 L10 17"
     /// On and off: an effect heard, or passed by (ADR-0413).
     readonly property string power: "M12 3.5 L12 11 M7.05 8.05 A7 7 0 1 0 16.95 8.05"

@@ -96,6 +96,7 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     inWindow("view.tracks", "view"),
     inWindow("view.pianoRoll", "view", "sequence --notes"),
     inWindow("view.effects", "view", "effects"),
+    inWindow("view.lowerPanelFullWidth", "view"),
     inWindow("panel.zoomIn", "view"),
     inWindow("panel.zoomOut", "view"),
     inWindow("panel.wholeSong", "view"),

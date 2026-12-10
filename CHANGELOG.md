@@ -263,6 +263,10 @@ writes songs.
 
 ### The app
 
+- The lower panel opens and closes from a chevron at the corner of the status
+  bar, folds and unfolds with a double click on its top edge, and can span the
+  whole window (View ▸ Lower panel across the whole window), the palette and the
+  right dock ending at its top; the choice is kept.
 - One window with menus naming every command and its keys, a song panel, a
   docked tuner, a home with the recent scores, light and dark themes with a
   dark page, English and Spanish.

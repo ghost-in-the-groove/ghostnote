@@ -1931,6 +1931,40 @@ benchmarks of 50 samples, the mean.
   texture to upload; a QPainter image doubles its cost and quadruples its
   upload on a screen of twice the density.
 
+**2026-12-10, the frame: knobs and a full view of every effect (ADR-0413,
+PR 2).** The view's figures are from the `dev` preset (Debug), offscreen, in
+the smoke run's window: the median of 15 opens after three to warm up, each
+timed from the view opened to a frame of the whole window drawn by the
+software renderer, its memory the private bytes that open added. The audio
+figures are the `release` preset's `"mixing effects benchmarks"` rows in
+`tests/bench/bench_audio.cpp`, 60 samples, the mean.
+
+| Measured | Time | Memory |
+|---|---|---|
+| the multiband's full view opened (its main knobs; bands folded) | 76.5 ms | 1260 KiB |
+| the EQ's full view opened (its main knobs; 24 bands folded) | 74.1 ms | 1108 KiB |
+| the compressor's full view opened | 74.3 ms | 1264 KiB |
+| the utility's full view opened | 44.6 ms | 600 KiB |
+| a knob turned, to the frame that shows it | 1.7 to 2.5 ms | |
+| 1 s of a chain of 16 utilities over sounding frames | 184 µs | |
+| the same, a knob dragged: a value previewed before every block | 230 µs | |
+| `Player::previewEffect()` on the large song playing (control thread) | 12 ns | |
+
+- **A drag costs the audio thread under half a microsecond a block**: the
+  value is one atomic store and a version bumped; the chain reads it at the
+  start of the next block and glides to it over 256 frames, as a lane does.
+  The 46 µs a second above is that glide, every block, on one effect of
+  sixteen. Nothing is allocated, locked or searched there (the realtime test
+  previews every parameter of every kind under RTSan's rules).
+- **The effect is found on the control thread** in a table of at most 16
+  identifiers a chain, made when the song is prepared: 12 ns, no song copied.
+- **A full view costs what its open knobs cost.** Expert sections are made
+  only when unfolded, so the multiband and the EQ open in the time of the
+  compressor; each knob is one scene-graph node of under two hundred
+  vertices, made again only when its value or size changes.
+- **A view open while hidden costs nothing**: the strip's `Loader` holds it,
+  and the tab's `Loader` holds the strip.
+
 ### Recording time-stretching
 
 **2026-12-09, recording time-stretching (ADR-0382).** Reference machine

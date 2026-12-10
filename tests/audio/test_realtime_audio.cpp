@@ -501,6 +501,11 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         effect.values[SatP::kLowCut] = 80.0 * style;
         effect.values[SatP::kHighCut] = 18000.0 - (2000.0 * style);
         effect.values[SatP::kDynamics] = 30.0 * (style - 3.0);
+        // Split into bands on some tracks, a band muted on one (ADR-0425).
+        effect.values[SatP::kBands] = std::fmod(style, 3.0);
+        effect.values[SatP::kLowStyle] = std::fmod(style + 2.0, 7.0);
+        effect.values[SatP::kHighStyle] = std::fmod(style + 5.0, 7.0);
+        effect.values[SatP::kHighMute] = style == 5.0 ? 1.0 : 0.0;
         return effect;
     };
     // A transient shaper, its sides linked or not, its values moved while

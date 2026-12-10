@@ -5963,6 +5963,50 @@
         <translation>Dinámica</translation>
     </message>
     <message>
+        <source>Bands</source>
+        <translation>Bandas</translation>
+    </message>
+    <message>
+        <source>Low split</source>
+        <translation>Cruce grave</translation>
+    </message>
+    <message>
+        <source>High split</source>
+        <translation>Cruce agudo</translation>
+    </message>
+    <message>
+        <source>Low drive</source>
+        <translation>Drive grave</translation>
+    </message>
+    <message>
+        <source>Low style</source>
+        <translation>Estilo grave</translation>
+    </message>
+    <message>
+        <source>High drive</source>
+        <translation>Drive agudo</translation>
+    </message>
+    <message>
+        <source>High style</source>
+        <translation>Estilo agudo</translation>
+    </message>
+    <message>
+        <source>Solo</source>
+        <translation>Solo</translation>
+    </message>
+    <message>
+        <source>Low mute</source>
+        <translation>Silencio grave</translation>
+    </message>
+    <message>
+        <source>Mid mute</source>
+        <translation>Silencio medio</translation>
+    </message>
+    <message>
+        <source>High mute</source>
+        <translation>Silencio agudo</translation>
+    </message>
+    <message>
         <source>Off</source>
         <translation>Desactivado</translation>
     </message>
@@ -6045,6 +6089,30 @@
     <message>
         <source>Crush</source>
         <translation>Reducir bits</translation>
+    </message>
+    <message>
+        <source>One</source>
+        <translation>Una</translation>
+    </message>
+    <message>
+        <source>Two</source>
+        <translation>Dos</translation>
+    </message>
+    <message>
+        <source>Three</source>
+        <translation>Tres</translation>
+    </message>
+    <message>
+        <source>Low</source>
+        <translation>Graves</translation>
+    </message>
+    <message>
+        <source>Mid</source>
+        <translation>Medios</translation>
+    </message>
+    <message>
+        <source>High</source>
+        <translation>Agudos</translation>
     </message>
     <message>
         <source>On</source>

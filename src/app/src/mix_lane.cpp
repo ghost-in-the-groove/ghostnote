@@ -344,6 +344,17 @@ constexpr std::array kEffectParamNames = {
     Translation{"low-cut", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low cut")},
     Translation{"high-cut", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High cut")},
     Translation{"dynamics", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Dynamics")},
+    Translation{"bands", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Bands")},
+    Translation{"low-split", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low split")},
+    Translation{"high-split", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High split")},
+    Translation{"low-drive", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low drive")},
+    Translation{"low-style", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low style")},
+    Translation{"high-drive", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High drive")},
+    Translation{"high-style", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High style")},
+    Translation{"solo", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Solo")},
+    Translation{"low-mute", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low mute")},
+    Translation{"mid-mute", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Mid mute")},
+    Translation{"high-mute", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High mute")},
 };
 
 constexpr std::array kChoiceNames = {
@@ -369,6 +380,12 @@ constexpr std::array kChoiceNames = {
     Translation{"fuzz", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Fuzz")},
     Translation{"fold", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Fold")},
     Translation{"crush", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Crush")},
+    Translation{"one", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "One")},
+    Translation{"two", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Two")},
+    Translation{"three", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Three")},
+    Translation{"low", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low")},
+    Translation{"mid", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Mid")},
+    Translation{"high", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High")},
 };
 
 QString translateChoice(std::string_view key) {

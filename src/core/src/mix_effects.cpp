@@ -251,6 +251,49 @@ constexpr auto kSaturation = std::to_array<EffectParameter>({
      .min = -100.0,
      .max = 100.0,
      .initial = 0.0},
+    {.name = "bands",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<SaturationBands> - 1),
+     .choices = EnumNames<SaturationBands>::kNames},
+    {.name = "low-split",
+     .unit = ParameterUnit::Hertz,
+     .min = 40.0,
+     .max = 1000.0,
+     .initial = 250.0},
+    {.name = "high-split",
+     .unit = ParameterUnit::Hertz,
+     .min = 1000.0,
+     .max = 12000.0,
+     .initial = 3000.0},
+    {.name = "low-drive",
+     .unit = ParameterUnit::Decibels,
+     .min = 0.0,
+     .max = 48.0,
+     .initial = 12.0},
+    {.name = "low-style",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<SaturationStyle> - 1),
+     .choices = EnumNames<SaturationStyle>::kNames},
+    {.name = "high-drive",
+     .unit = ParameterUnit::Decibels,
+     .min = 0.0,
+     .max = 48.0,
+     .initial = 12.0},
+    {.name = "high-style",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<SaturationStyle> - 1),
+     .choices = EnumNames<SaturationStyle>::kNames},
+    {.name = "solo",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<SaturationSolo> - 1),
+     .choices = EnumNames<SaturationSolo>::kNames},
+    {.name = "low-mute", .unit = ParameterUnit::Switch},
+    {.name = "mid-mute", .unit = ParameterUnit::Switch},
+    {.name = "high-mute", .unit = ParameterUnit::Switch},
 });
 static_assert(kSaturation[SatP::kDrive].name == "drive");
 static_assert(kSaturation[SatP::kStyle].name == "style");
@@ -263,6 +306,17 @@ static_assert(kSaturation[SatP::kOversampling].name == "oversampling");
 static_assert(kSaturation[SatP::kLowCut].name == "low-cut");
 static_assert(kSaturation[SatP::kHighCut].name == "high-cut");
 static_assert(kSaturation[SatP::kDynamics].name == "dynamics");
+static_assert(kSaturation[SatP::kBands].name == "bands");
+static_assert(kSaturation[SatP::kLowSplit].name == "low-split");
+static_assert(kSaturation[SatP::kHighSplit].name == "high-split");
+static_assert(kSaturation[SatP::kLowDrive].name == "low-drive");
+static_assert(kSaturation[SatP::kLowStyle].name == "low-style");
+static_assert(kSaturation[SatP::kHighDrive].name == "high-drive");
+static_assert(kSaturation[SatP::kHighStyle].name == "high-style");
+static_assert(kSaturation[SatP::kSolo].name == "solo");
+static_assert(kSaturation[SatP::kLowMute].name == "low-mute");
+static_assert(kSaturation[SatP::kMidMute].name == "mid-mute");
+static_assert(kSaturation[SatP::kHighMute].name == "high-mute");
 static_assert(kSaturation.size() == SatP::kCount);
 
 // The drive pedals (ADR-0411).
@@ -674,6 +728,23 @@ bool EqBand::changesSound() const noexcept {
     return false;
 }
 
+std::size_t saturationBands(std::span<const double> values) noexcept {
+    return static_cast<std::size_t>(values[SatP::kBands]) + 1;
+}
+
+bool saturationSilences(std::span<const double> values) noexcept {
+    const std::size_t bands = saturationBands(values);
+    if (bands == 1) {
+        return false;
+    }
+    const auto solo = static_cast<std::size_t>(values[SatP::kSolo]);
+    if (solo != 0 && solo <= bands) {
+        return true;
+    }
+    return values[SatP::kLowMute] != 0.0 || values[SatP::kMidMute] != 0.0 ||
+           (bands == 3 && values[SatP::kHighMute] != 0.0);
+}
+
 std::size_t multibandBands(std::span<const double> values) noexcept {
     return values[MbP::kBands] == static_cast<double>(MultibandBands::Three) ? 3 : 2;
 }
@@ -840,8 +911,10 @@ bool changesSound(const Effect& effect) noexcept {
         return (v[CompP::kRatio] > 1.0 && v[CompP::kRange] > 0.0) || v[CompP::kMakeup] != 0.0;
     }
     case EffectKind::Saturation:
-        // All dry at 0 dB, it is as if it were not there.
-        return effect.values[SatP::kMix] != 0.0 || effect.values[SatP::kOutput] != 0.0;
+        // All dry at 0 dB, it is as if it were not there, unless a band it
+        // splits off is soloed or muted (ADR-0425).
+        return effect.values[SatP::kMix] != 0.0 || effect.values[SatP::kOutput] != 0.0 ||
+               saturationSilences(effect.values);
     case EffectKind::Reverb:
         // All dry, it is not heard.
         return effect.values[RevP::kMix] != 0.0;

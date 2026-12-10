@@ -19,7 +19,6 @@ Item {
     required property string keys
     required property bool runs
     required property bool chosen
-    required property int command
 
     /// Whether Enter runs this row.
     property bool current: false

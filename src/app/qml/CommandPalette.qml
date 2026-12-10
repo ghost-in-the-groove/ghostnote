@@ -886,8 +886,6 @@ Popup {
                                                 + stayKey.implicitWidth
 
             Label {
-                id: hint
-
                 objectName: "commandHint"
                 x: 16
                 width: foot.room

@@ -118,9 +118,9 @@ private:
 ///
 /// As a list model, each row is a heading (`heading`, with nothing typed) or
 /// a command: `marked` (its name as rich text, what matched in bold, made only
-/// for the rows a view asks for), `group`, `keys`, `runs`, `chosen` and
-/// `command` (its index in the commands set, `Lead` for the lead). A new text
-/// changes the rows in place, so that a view keeps the items it made.
+/// for the rows a view asks for), `group`, `keys`, `runs` and `chosen`;
+/// `commandAt` says which command a row is. A new text changes the rows in
+/// place, so that a view keeps the items it made.
 class CommandSearch : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(bool remember READ remember WRITE setRemember NOTIFY rememberChanged)
@@ -150,7 +150,6 @@ public:
         KeysRole,
         RunsRole,
         ChosenRole,
-        CommandRole,
     };
     Q_ENUM(Role)
 

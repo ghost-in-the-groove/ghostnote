@@ -642,8 +642,6 @@ QVariant CommandSearch::data(const QModelIndex& index, int role) const {
         return command != nullptr && command->enabled;
     case ChosenRole:
         return shown != nullptr && shown->chosen;
-    case CommandRole:
-        return command != nullptr ? row.command : NoCommand;
     default:
         return {};
     }
@@ -653,7 +651,6 @@ QHash<int, QByteArray> CommandSearch::roleNames() const {
     return {
         {HeadingRole, "heading"}, {MarkedRole, "marked"}, {GroupRole, "group"},
         {KeysRole, "keys"},       {RunsRole, "runs"},     {ChosenRole, "chosen"},
-        {CommandRole, "command"},
     };
 }
 

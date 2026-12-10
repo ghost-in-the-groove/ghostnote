@@ -476,7 +476,7 @@ private:
     // The dynamics: the peak level followed at the top rate, how fast it
     // rises and falls, and the factors on the gain into the shaper and on the
     // makeup, moving straight from one grid point's to the next's.
-    double level_ = 0.0;
+    double level_ = kDynamicsLevel;
     double levelRise_ = 0.0;
     double levelFall_ = 0.0;
     double gainFrom_ = 1.0;

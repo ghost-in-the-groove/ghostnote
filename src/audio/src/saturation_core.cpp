@@ -259,10 +259,11 @@ void SaturationCore::set(const SaturationSettings& settings, std::size_t glide) 
     if (highCutOn_) {
         tail_ += crossoverTail(highCutHz_, rate_);
     }
-    // The dynamics: the level followed afresh when they turn on.
+    // The dynamics: the level followed afresh when they turn on, from the
+    // reference, where they leave the drive as it is set.
     if (settings.dynamics != 0.0) {
         if (!followed) {
-            level_ = 0.0;
+            level_ = kDynamicsLevel;
         }
         levelRise_ = 1.0 - std::exp(-1.0 / (kLevelRise * top));
         levelFall_ = 1.0 - std::exp(-1.0 / (kLevelFall * top));
@@ -357,7 +358,7 @@ void SaturationCore::reset() noexcept {
         channel.primeHigh = highCutOn_;
     }
     sinceFlush_ = 0;
-    level_ = 0.0;
+    level_ = kDynamicsLevel;
     gainFrom_ = gainTo_ = 1.0;
     makeupFrom_ = makeupTo_ = 1.0;
 }

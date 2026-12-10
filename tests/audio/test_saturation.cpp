@@ -422,16 +422,17 @@ TEST_CASE("saturation: the high cut takes the shaped highs off", "[audio][satura
 
 TEST_CASE("saturation: the dynamics drive loud sounds harder, or quiet ones",
           "[audio][saturation]") {
-    // A 441 Hz sine 15 dB above and below the reference (-12 dBFS) through a
-    // tube at 12 dB of drive.
+    // A 441 Hz sine 15 dB below and 6 dB above the reference (-12 dBFS)
+    // through a tube at no drive, where its distortion still grows with the
+    // level all the way (driven harder, it hardly grows near full scale).
     constexpr std::size_t bin = 82;
     const auto distortion = [&](double dynamics, double amplitude) {
-        Effect effect = saturation(SaturationStyle::Tube, 12.0);
+        Effect effect = saturation(SaturationStyle::Tube, 0.0);
         effect.values[P::kDynamics] = dynamics;
         return distortionDb(effect, bin, amplitude);
     };
     const double quiet = 0.25 * std::pow(10.0, -15.0 / 20.0);
-    const double loud = 0.25 * std::pow(10.0, 9.0 / 20.0);
+    const double loud = 0.25 * std::pow(10.0, 6.0 / 20.0);
     const double quietPlain = distortion(0.0, quiet);
     const double loudPlain = distortion(0.0, loud);
     const double quietUp = distortion(100.0, quiet);
@@ -512,14 +513,18 @@ TEST_CASE("saturation: the cuts and the dynamics move while it plays, smoothly",
         }
     }
     double most = 0.0;
+    std::size_t where = 0;
     double settled = 0.0;
     for (std::size_t i = 1025; i < at; ++i) {
         const double step = std::abs(static_cast<double>(frames[i] - frames[i - 1]));
-        most = std::max(most, step);
+        if (step > most) {
+            most = step;
+            where = i;
+        }
         if (i < 2048) {
             settled = std::max(settled, step);
         }
     }
-    INFO(std::format("steepest {:.4f}, before any change {:.4f}", most, settled));
+    INFO(std::format("steepest {:.4f} at frame {}, before any change {:.4f}", most, where, settled));
     CHECK(most < 2.0 * settled);
 }

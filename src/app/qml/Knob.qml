@@ -7,8 +7,11 @@
 // It also turns a macro of an effect's card (ADR-0417), whose parameter is the
 // macro's own map: it moves several parameters from 0 to 1 at once, and a
 // compact one fits four on a card.
+//
+// Views hold many of them, so it is kept light: its dial is one item that
+// draws itself and takes the pointer (KnobDial), its words are plain Text,
+// and the field to type in is made only when a value is typed.
 import QtQuick
-import QtQuick.Controls
 import Ghostnote.App
 
 FocusScope {
@@ -29,7 +32,7 @@ FocusScope {
     /// A macro under the pointer moves this parameter: it is lit.
     property bool lit: false
     /// The pointer is over the dial.
-    readonly property bool hovered: hover.hovered
+    readonly property bool hovered: dial.hovered
 
     readonly property int place: parameter.place
     /// A choice: whole values, a step a notch.
@@ -40,7 +43,8 @@ FocusScope {
     property bool held: false
     /// Where along its travel the drag is, from 0 to 1, unrounded.
     property real reach: 0
-    property real lastY: 0
+    /// The field a value is typed in, while it is open.
+    property Item field: null
     readonly property string valueText: isMacro ? editor.macroText(parameter.effectId,
                                                                    parameter.macroPlace, shown)
                                                 : editor.formatValue(place, shown)
@@ -105,11 +109,30 @@ FocusScope {
     }
     function openTyping() {
         // A macro has no unit to type in.
-        if (isMacro)
+        if (isMacro || field !== null)
             return;
-        typing.active = true;
-        typing.item.forceActiveFocus();
-        typing.item.selectAll();
+        // Made only now: most knobs are never typed in.
+        field = Qt.createComponent("Ghostnote.App", "KnobField").createObject(root, {
+            knob: root,
+            y: readout.y - 4,
+            x: -4,
+            width: root.width + 8
+        });
+        field.forceActiveFocus();
+        field.selectAll();
+    }
+    /// The field goes, kept or left; `refocus` gives the keyboard back to
+    /// the knob.
+    function closeTyping(refocus: bool) {
+        const typed = field;
+        if (typed === null)
+            return;
+        field = null;
+        // Out of the knob first, so that the knob's focus is not the field's.
+        typed.parent = null;
+        typed.destroy();
+        if (refocus)
+            root.forceActiveFocus();
     }
 
     implicitWidth: compact ? 52 : 76
@@ -183,7 +206,7 @@ FocusScope {
         onTriggered: root.keep()
     }
 
-    PlainLabel {
+    Text {
         id: label
 
         y: root.compact ? dial.height + 2 : 0
@@ -193,157 +216,66 @@ FocusScope {
         // while it is turned, pointed at or focused.
         text: root.compact && (root.held || root.hovered || root.activeFocus) ? root.valueText
                                                                               : root.parameter.name
+        textFormat: Text.PlainText
         elide: Text.ElideRight
-        font.pixelSize: Theme.fontCaption
-        font.features: {
-            "tnum": 1
-        }
+        font: Theme.figuresCaption
         color: root.compact && root.held ? Theme.accentInk : Theme.inkSoft
     }
 
-    Item {
+    // The knob itself is the control the keyboard and screen readers reach:
+    // its name, its role and the Tab key. The dial is what it shows and what
+    // the pointer turns.
+    KnobDial {
         id: dial
 
         objectName: "knobDial"
-        // The knob itself is the control the keyboard and screen readers
-        // reach: its name, its role and the Tab key.
-        Accessible.ignored: true
         y: root.compact ? 0 : label.height + 2
-        anchors.horizontalCenter: parent.horizontalCenter
+        x: (root.width - width) / 2
         width: root.compact ? 32 : 44
         height: width
+        thickness: root.compact ? 3 : 3.5
+        track: Theme.faint
+        colour: root.tint
+        pointer: Theme.ink
+        halo: dragging || hovered || root.lit ? Theme.hover : "transparent"
+        edgeWidth: root.activeFocus ? 2 : root.lit ? 1.5 : 0
+        edge: root.activeFocus ? Theme.accentInk : root.tint
+        // From the middle for a value that goes both ways (a macro's own
+        // middle), from its least for the others.
+        from: root.isMacro ? root.parameter.origin
+                           : root.parameter.min < 0 && root.parameter.max > 0
+                             ? root.editor.share(root.place, 0) : 0
+        to: root.shareOf(root.shown)
 
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -3
-            radius: width / 2
-            color: drag.active || hover.hovered || root.lit ? Theme.hover : "transparent"
-            border.width: root.activeFocus ? 2 : root.lit ? 1.5 : 0
-            border.color: root.activeFocus ? Theme.accentInk : root.tint
-        }
-        KnobArc {
-            anchors.fill: parent
-            thickness: root.compact ? 3 : 3.5
-            track: Theme.faint
-            colour: root.tint
-            // From the middle for a value that goes both ways (a macro's
-            // own middle), from its least for the others.
-            from: root.isMacro ? root.parameter.origin
-                               : root.parameter.min < 0 && root.parameter.max > 0
-                                 ? root.editor.share(root.place, 0) : 0
-            to: root.shareOf(root.shown)
-        }
-        // The pointer, at the value.
-        Rectangle {
-            readonly property real angle: (135 + 270 * root.shareOf(root.shown)) * Math.PI / 180
-
-            x: dial.width / 2 + Math.cos(angle) * dial.width / 4 - width / 2
-            y: dial.height / 2 + Math.sin(angle) * dial.width / 4 - height / 2
-            width: 5
-            height: 5
-            radius: 2.5
-            color: Theme.ink
-        }
-
-        HoverHandler {
-            id: hover
-
-            cursorShape: Qt.SizeVerCursor
-        }
-        DragHandler {
-            id: drag
-
-            target: null
-            dragThreshold: 2
-            onActiveChanged: {
-                if (active) {
-                    settle.stop();
-                    root.held = true;
-                    root.reach = root.shareOf(root.shown);
-                    root.lastY = centroid.position.y;
-                } else {
-                    root.keep();
-                }
-            }
-            onCentroidChanged: {
-                if (!active)
-                    return;
-                const y = centroid.position.y;
-                const fineStep = (centroid.modifiers & Qt.ShiftModifier) !== 0;
-                root.reach = Math.max(0, Math.min(1, root.reach - (y - root.lastY)
-                                                  / (root.travel * (fineStep ? root.fine : 1))));
-                root.lastY = y;
-                root.hear(root.valueAtShare(root.reach));
+        onDraggingChanged: {
+            if (dragging) {
+                settle.stop();
+                root.held = true;
+                root.reach = root.shareOf(root.shown);
+            } else {
+                root.keep();
             }
         }
-        TapHandler {
-            onDoubleTapped: root.openTyping()
+        onDragged: (rise, fine) => {
+            root.reach = Math.max(0, Math.min(1, root.reach + rise / (root.travel * (fine ? root.fine : 1))));
+            root.hear(root.valueAtShare(root.reach));
         }
-        WheelHandler {
-            target: null
-            onWheel: event => {
-                const notches = (event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x) / 120;
-                root.turn(notches, (event.modifiers & Qt.ShiftModifier) !== 0);
-            }
-        }
+        onWheeled: (notches, fine) => root.turn(notches, fine)
+        onDoubleClicked: root.openTyping()
     }
 
-    PlainLabel {
+    Text {
         id: readout
 
         objectName: "knobValue"
         y: dial.y + dial.height + 2
         width: root.width
         horizontalAlignment: Text.AlignHCenter
-        visible: !root.compact && !typing.active
-        text: root.valueText
+        visible: !root.compact && root.field === null
+        text: root.compact ? "" : root.valueText
+        textFormat: Text.PlainText
         elide: Text.ElideRight
-        font.pixelSize: Theme.fontSmall
-        font.features: {
-            "tnum": 1
-        }
+        font: Theme.figuresSmall
         color: root.held ? Theme.accentInk : Theme.ink
-    }
-
-    // The value typed: made on a double click, gone once kept or left.
-    Loader {
-        id: typing
-
-        y: readout.y - 4
-        x: -4
-        width: root.width + 8
-        active: false
-        sourceComponent: Field {
-            id: field
-
-            property bool wrong: false
-
-            objectName: "knobField"
-            implicitHeight: 24
-            font.pixelSize: Theme.fontSmall
-            horizontalAlignment: TextInput.AlignHCenter
-            text: root.valueText
-            color: wrong ? Theme.dangerInk : Theme.ink
-            Accessible.name: qsTr("%1, type a value").arg(root.parameter.name)
-            onTextEdited: wrong = false
-            onAccepted: {
-                const v = root.editor.parseValue(root.place, text);
-                if (isNaN(v)) {
-                    wrong = true;
-                    return;
-                }
-                root.editor.commit(root.place, v);
-                typing.active = false;
-                root.forceActiveFocus();
-            }
-            onActiveFocusChanged: {
-                if (!activeFocus)
-                    typing.active = false;
-            }
-            Keys.onEscapePressed: {
-                typing.active = false;
-                root.forceActiveFocus();
-            }
-        }
     }
 }

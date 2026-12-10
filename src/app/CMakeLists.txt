@@ -145,6 +145,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/EffectView.qml
     qml/MacroKnobs.qml
     qml/Knob.qml
+    qml/KnobField.qml
     qml/AddTrackMenu.qml
     qml/KeysDialog.qml
     qml/AudioExportDialog.qml
@@ -169,8 +170,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/decibel_scale_item.cpp
     src/effect_chain_editor.hpp
     src/effect_chain_editor.cpp
-    src/knob_arc_item.hpp
-    src/knob_arc_item.cpp
+    src/knob_dial_item.hpp
+    src/knob_dial_item.cpp
     src/meter_bars_item.hpp
     src/meter_bars_item.cpp
     src/meter_hub.hpp

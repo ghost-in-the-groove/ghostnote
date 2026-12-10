@@ -263,6 +263,10 @@ writes songs.
 
 ### The app
 
+- The lower panel opens and closes from a chevron at the corner of the status
+  bar, folds and unfolds with a double click on its top edge, and can span the
+  whole window (View ▸ Lower panel across the whole window), the palette and the
+  right dock ending at its top; the choice is kept.
 - One window with menus naming every command and its keys, a song panel, a
   docked tuner, a home with the recent scores, light and dark themes with a
   dark page, English and Spanish.
@@ -327,6 +331,10 @@ writes songs.
   limiter's or a multiband's card shows how much gain it takes off, band by
   band for the multiband. They read the sound only while they show and the
   song plays or a tail still sounds; paused and silent, they cost nothing.
+- An effect's knob costs about half the time and memory it did to make, so
+  the cards' macros and an effect's full view show sooner; an equaliser's
+  full view opens in about two thirds of the time, its untouched sections
+  making their reset buttons only once there is something to reset.
 - `ghostnote-cli` does from a terminal what the app does, with JSON output.
   `ghostnote-cli sequence --notes` lists the notes as played with where each is
   written: its measure, beat, note and string.
@@ -345,5 +353,6 @@ writes songs.
   commands, and which need the window. `read`, `find` and
   `edit --changes` reply in pages of 4 KB that say how much more there is
   and where it starts (`--from`); `--max-bytes` asks for up to 32 KB.
+- Dialogs keep the same 20 px margin on every side, the buttons' row included; the voice buttons keep each digit on one line with its dot under it, and the show-or-hide eyes of a track are drawn as a pair in the family's style.
 - Installers for Windows (MSI) and Linux (AppImage), a disk image for macOS,
   and portable archives, with MuseScore General and a guitar SFZ instrument.

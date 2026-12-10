@@ -23,9 +23,10 @@ a long stretch. So:
    without reading anything, with defaults taken from the song, and keeps its
    full control one visible, named door away: a preset opens into everything
    it is made of and saves back. Both are views of the same data, never two
-   states; there is no global beginner switch and no third level; a folded
-   part that changes the result shows a mark. The study behind it is
-   `docs/depth-study.md`.
+   states; there is no third level; a folded part that changes the result
+   shows a mark. The study behind it is `docs/depth-study.md`. The one global
+   switch is the simple view planned for after 1.0, itself a view of the same
+   song with the same menus (`docs/simple-view-study.md`); there is no other.
 
 ## The window
 

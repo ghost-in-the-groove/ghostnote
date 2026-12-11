@@ -295,6 +295,10 @@ void checkRig(const Rig& rig) {
     if (rig.name.empty()) {
         throw std::invalid_argument(std::format("rig {} has no name", rig.id));
     }
+    if (!(std::abs(rig.trim) <= kMaxRigTrim)) {
+        throw std::invalid_argument(std::format("rig {}'s trim is from {} to {} dB, not {}", rig.id,
+                                                -kMaxRigTrim, kMaxRigTrim, rig.trim));
+    }
     if (rig.blocks.size() > kMaxRigBlocks) {
         throw std::invalid_argument(
             std::format("a rig holds at most {} blocks, not {}", kMaxRigBlocks, rig.blocks.size()));
@@ -449,6 +453,19 @@ std::unique_ptr<Command> renameRig(const Song& song, std::size_t track, RigId ri
     }
     found.rig().name = std::move(name);
     return edited(track, std::move(found.rigs), "Rename rig");
+}
+
+std::unique_ptr<Command> trimRig(const Song& song, std::size_t track, RigId rig, double decibels) {
+    if (!(std::abs(decibels) <= kMaxRigTrim)) {
+        throw std::invalid_argument(
+            std::format("a trim is from {} to {} dB, not {}", -kMaxRigTrim, kMaxRigTrim, decibels));
+    }
+    FoundRig found = rigsWith(song, track, rig);
+    if (found.rig().trim == decibels) {
+        return nullptr;
+    }
+    found.rig().trim = decibels;
+    return edited(track, std::move(found.rigs), "Trim rig");
 }
 
 std::unique_ptr<Command> removeRig(const Song& song, std::size_t track, RigId rig) {

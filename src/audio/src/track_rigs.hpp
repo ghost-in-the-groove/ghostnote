@@ -95,6 +95,14 @@ public:
     /// Control thread, before it runs: its rigs are to be exported.
     void forExport() noexcept;
 
+    /// Any thread: the samples that clipped at the inputs of its rigs, and
+    /// at their captures, summed (Rig::inputClips()). Each rig counts on
+    /// the share of the sound it was given, after its own gain: across a
+    /// change, what clips is what reaches a block above full scale, never
+    /// the sum of two rigs' inputs, which no block sees.
+    [[nodiscard]] std::uint64_t inputClips() const noexcept;
+    [[nodiscard]] std::uint64_t captureClips() const noexcept;
+
     /// How many of its rigs ran in the block before: the others slept.
     [[nodiscard]] std::size_t running() const noexcept { return running_; }
 

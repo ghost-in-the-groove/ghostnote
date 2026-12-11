@@ -69,7 +69,22 @@ track engine holds a track's rigs together (`detail::TrackRigs`):
 - A mono rig on a track another rig makes stereo puts half its frames on
   each side, which add up to its frames as a stereo sound's do (ADR-0207).
 
-### 4. Latency: the latest rig, the others put in step
+### 4. The level into each rig, and its clips
+
+The probe of ADR-0410 section 12 measures the track's instrument, so it is
+asked once a track, and every rig the track plays takes its gain; each rig
+adds its own trim (`core::Rig::trim`), so a lead rig can be set hotter than
+the clean one it replaces. A rig kept across a load glides to a new level as
+before; one made for the load stands at it.
+
+Clips are counted where a block meets the sound: at each rig's input, after
+its gain, on the share of the sound it was given, and before its captures.
+The sum of two rigs' inputs across a change is never counted, since no block
+sees it; a sample clips at the rig whose share of it is over full scale.
+`rigs --clips` and `render-audio` report a track's clips as the sum over its
+rigs.
+
+### 5. Latency: the latest rig, the others put in step
 
 A track's latency L is that of the latest rig it plays, plus its chain's.
 Each other rig is delayed by the difference after it (a short line of its
@@ -83,7 +98,7 @@ two rigs would play different moments of the score at once. The cost is a few
 frames of delay for the shorter rigs (a lookahead's milliseconds at most)
 and a reload when any of them is late by other frames.
 
-### 5. The predicted cost: two rigs at once
+### 6. The predicted cost: two rigs at once
 
 Of the rigs a track plays, only the rig in force and the one it replaced,
 ringing on, can run at the same time; a third only while two changes fall
@@ -94,7 +109,7 @@ order of play, and the choice of capture sizes and the `rigs` command use it.
 Section 12's budget of half a core keeps room for the rare third rig, as for
 a block's time on a busy machine.
 
-### 6. `ghostnote-cli`
+### 7. `ghostnote-cli`
 
 `edit` step `rig-change <track> <m> <rig|none> [at <n/d>]`; `rigs --json`
 gives each track's `"changes"` (measure, offset, rig, name, snapshot) and the

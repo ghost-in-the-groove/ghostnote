@@ -1326,6 +1326,13 @@ else was building. The resamplers around a capture at 44.1 kHz cost
 expected. A sleeping capture costs nothing: the chain stops calling it
 after its settle time of silence.
 
+## The probe of the level into a rig
+
+When a song is prepared, each instrument a rig plays is probed once (ADR-0410,
+section 12): four notes of half a second rendered and measured. The built-in
+guitar takes 0.42 ms on a release build (`bench -- "[rigcost]"`); a rig counts
+clips with one comparison per sample and one atomic add per block.
+
 ## What a rig's blocks cost
 
 **2026-12-11, the predicted costs (ADR-0410 section 12).** Reference machine,

@@ -411,7 +411,8 @@ private:
     }
 
     // A track's rigs (ADR-0410) as "rigs"; nothing when it has none. A rig
-    // gives its "id", "name", its "blocks" when it has some, and "nextId"
+    // gives its "id", "name", its "trim" in dB when not 0, its "blocks" when
+    // it has some, and "nextId"
     // only when a block removed would otherwise give its identifier again.
     // A block is written as an effect is, with its "id", "from" only where
     // a cable is written and "at" only when the player put it on the board.
@@ -431,6 +432,9 @@ private:
         out_.beginObject();
         integer("id", value.id);
         text("name", value.name);
+        if (value.trim != 0.0) {
+            number("trim", value.trim);
+        }
         RigBlockId highest = 0;
         if (!value.blocks.empty()) {
             out_.key("blocks");
@@ -1728,6 +1732,7 @@ private:
         Rig rig;
         rig.id = static_cast<RigId>(integer(entry, "id", 1, kMaxRigIdentifier));
         rig.name = std::string(requiredText(entry, "name"));
+        rig.trim = optionalNumberIn(entry, "trim", -kMaxRigTrim, kMaxRigTrim).value_or(0.0);
         RigBlockId highest = 0;
         std::vector<std::size_t> unknown;
         if (yyjson_val* blocks = optionalArray(entry, "blocks")) {

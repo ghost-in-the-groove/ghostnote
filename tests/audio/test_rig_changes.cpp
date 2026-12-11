@@ -17,6 +17,7 @@
 
 #include "track_engine.hpp"
 #include "track_rigs.hpp"
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
@@ -406,4 +407,51 @@ TEST_CASE("rig changes: the same samples each time round a loop across a change"
     // Cut otherwise, the same samples.
     CHECK(once == pass(300));
     CHECK(once == pass(64));
+}
+
+TEST_CASE("rig changes: each rig takes the probe's level and its own trim, and counts its clips",
+          "[audio][rig][changes]") {
+    Song s = organ(3);
+    CoreRig quieter = rigOf(2, {});
+    quieter.trim = -6.0;
+    s.setRigs(0, {rigOf(1, {}), quieter});
+    s.setRigChanges(0, {RigChange{.measure = 1, .rig = 2}});
+    const Sequence sequence(s);
+    detail::EngineTracks made = detail::makeTracks(
+        s, sequence,
+        {.sampleRate = kRate,
+         .blockFrames = 512,
+         .inputGain = [](const core::Instrument&, const std::vector<int>&) { return 0.5; }},
+        [](std::size_t, const core::Instrument& instrument, const std::vector<int>&) {
+            return std::shared_ptr<audio::TrackSound>(
+                audio::builtinBank()->sound(instrument, kRate));
+        });
+    REQUIRE(made.tracks.size() == 1);
+    detail::TrackRigs& rigs = *made.tracks[0].rigs;
+    REQUIRE(rigs.rigs().size() == 2);
+    CHECK(rigs.rigs()[0].rig->inputGain() == Catch::Approx(0.5));
+    CHECK(rigs.rigs()[1].rig->inputGain() == Catch::Approx(0.5 * std::pow(10.0, -6.0 / 20.0)));
+
+    // A sound twice full scale through the probe's 0.5 and no trim reaches
+    // the first rig at full scale, clipping nowhere; the second, 6 dB down,
+    // neither. At four times, each clips on all it is given but in the 64
+    // frames where its share is small: never on the two rigs' sum.
+    const std::int64_t change = frameAt(s, 1, 0.0);
+    std::vector<float> left(512);
+    std::vector<float> right(512);
+    std::uint64_t frames = 0;
+    for (std::int64_t at = change - 2048; at < change + 2048; at += 512) {
+        std::ranges::fill(left, 4.0f);
+        std::ranges::fill(right, 4.0f);
+        const detail::SongPiece piece{.at = 0, .count = 512, .frame = at};
+        rigs.process(left, rigs.stereo() ? std::span<float>(right) : std::span<float>(),
+                     std::span(&piece, 1));
+        frames += 512;
+    }
+    const std::uint64_t clips = rigs.inputClips();
+    CHECK(clips == rigs.rigs()[0].rig->inputClips() + rigs.rigs()[1].rig->inputClips());
+    CHECK(clips <= frames);
+    CHECK(clips >= frames - 64);
+    CHECK(rigs.rigs()[0].rig->inputClips() > 0);
+    CHECK(rigs.rigs()[1].rig->inputClips() > 0);
 }

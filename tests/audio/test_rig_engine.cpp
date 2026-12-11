@@ -4,6 +4,7 @@
 // hearing it alike, its values live, the drive left out, and a reload keeping
 // the rigs and chains of the tracks it left alone.
 #include <ghostnote/audio/effect_chain.hpp>
+#include <ghostnote/audio/input_level.hpp>
 #include <ghostnote/audio/offline_renderer.hpp>
 #include <ghostnote/audio/player.hpp>
 #include <ghostnote/audio/rig.hpp>
@@ -83,6 +84,30 @@ CoreRig rigOf(const std::vector<Effect>& effects) {
         rig.blocks.push_back({.id = rig.nextBlock++, .effect = effect});
     }
     return rig;
+}
+
+// Sets the trim of track `track`'s first rig to undo the gain the probe of its
+// sound puts into it (ADR-0410, section 12), so that the rig plays the sound
+// as it is, to compare with a chain.
+void unlevel(Song& song, std::size_t track, const ghostnote::audio::SoundBank& bank) {
+    const auto levels = ghostnote::audio::songInputLevels(song, Sequence(song), bank);
+    REQUIRE(levels[track].has_value());
+    CoreRig rig = song.track(track).rigs().front();
+    rig.trim = -20.0 * std::log10(levels[track]->gain);
+    song.setRigs(track, {rig});
+}
+
+// Whether `a` and `b` are the same samples to within float rounding.
+bool near(const std::vector<float>& a, const std::vector<float>& b, float tolerance = 1.0e-4f) {
+    if (a.size() != b.size()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        if (std::abs(a[i] - b[i]) > tolerance) {
+            return false;
+        }
+    }
+    return true;
 }
 
 // Frames that sound, with stretches of silence.
@@ -333,7 +358,8 @@ TEST_CASE("Rig engine: a rig in a row sounds as the same effects in its chain", 
     rigged.setRigs(0, {rigOf(effects)});
     Song chained = duo();
     chained.setEffects(ChainPlace::ofTrack(0), effects);
-    CHECK(rendered(rigged) == rendered(chained));
+    unlevel(rigged, 0, *ghostnote::audio::builtinBank());
+    CHECK(near(rendered(rigged), rendered(chained)));
 }
 
 TEST_CASE("Rig engine: a rig whose paths run side by side plays", "[audio][rig]") {
@@ -441,8 +467,9 @@ TEST_CASE("Rig engine: a track with a rig plays its sound without the bank's dri
     Song driven = duo(30);
     Song rigged = driven;
     rigged.setRigs(1, {rigOf({})}); // passes its sound on as it comes
+    unlevel(rigged, 1, *bank);
     const std::vector<float> clean = rendered(duo(25), bank);
-    CHECK(rendered(rigged, bank) == clean);
+    CHECK(near(rendered(rigged, bank), clean));
     CHECK(rendered(driven, bank) != clean);
     const Sequence sequence(rigged);
     OfflineRenderer renderer(rigged, sequence, RenderOptions{.sampleRate = kRate, .bank = bank});
@@ -454,5 +481,5 @@ TEST_CASE("Rig engine: a track with a rig plays its sound without the bank's dri
     player.load(driven, Sequence(driven));
     player.load(rigged, Sequence(rigged));
     player.play();
-    CHECK(played(player, clean.size() / 2, 1024) == clean);
+    CHECK(near(played(player, clean.size() / 2, 1024), clean));
 }

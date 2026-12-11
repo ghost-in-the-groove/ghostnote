@@ -161,6 +161,8 @@ public:
     /// for the thread that makes its rig to hand it its capture
     /// (detail::CaptureBlock::hold()); null for any other kind.
     [[nodiscard]] detail::CaptureBlock* capture(std::size_t effect) noexcept;
+    /// As capture(), to read from any thread.
+    [[nodiscard]] const detail::CaptureBlock* captureOf(std::size_t effect) const noexcept;
 
     /// Control thread: hands the values and bypass flag of `value`, of the
     /// kind of its effect `effect` (kind()), to that effect, as update()

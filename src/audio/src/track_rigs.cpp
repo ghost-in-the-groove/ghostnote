@@ -227,6 +227,22 @@ void TrackRigs::forExport() noexcept {
     }
 }
 
+std::uint64_t TrackRigs::inputClips() const noexcept {
+    std::uint64_t clips = 0;
+    for (const PlayedRig& played : played_) {
+        clips += played.rig->inputClips();
+    }
+    return clips;
+}
+
+std::uint64_t TrackRigs::captureClips() const noexcept {
+    std::uint64_t clips = 0;
+    for (const PlayedRig& played : played_) {
+        clips += played.rig->captureClips();
+    }
+    return clips;
+}
+
 bool TrackRigs::sameRigs(const core::Track& track, std::span<const PlayedRig> played) noexcept {
     std::size_t next = 0;
     const std::vector<core::Rig>& rigs = track.rigs();

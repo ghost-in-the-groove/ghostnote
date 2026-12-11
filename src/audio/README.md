@@ -563,6 +563,19 @@ false when even the smallest choices pass the budget. `RigLanes::sizes` hands
 the choice to each rig, and a rig carries over from the song before only when
 it is still the same.
 
+### The level into a rig
+
+`input_level.hpp` (ADR-0410, section 12) sets the gain into each rig. When a
+song is prepared, `probeInputLevel()` renders four loud notes of the track's
+instrument off the audio thread and measures them; the gain that brings them
+to `kRigReferenceDb` (-18 dB, what a capture's output is brought to) is
+kept by `InputLevels` by bank and program, so that a second track or song with
+the same instrument does not probe again. `Rig::setInputLevel()` holds that
+gain times the player's trim (`core::Rig::trim`), fixed, so that playback and
+a render agree. The rig counts the samples that clip at its input and before
+each capture (`inputClips()`, `captureClips()`) with atomics any thread reads;
+`Player::rigClips()` and `OfflineRenderer::rigClips()` give a song's.
+
 ## Real-time rule
 
 Code that runs inside the audio callback (`ToneGenerator`, `fadeGain`,

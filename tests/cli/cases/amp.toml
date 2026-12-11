@@ -61,7 +61,7 @@ makes = 'cli-amp-crunch.ghost'
 [[case]]
 name = 'amp_render_crunch_heard'
 run = '--json render-audio {out}/cli-amp-crunch.ghost --tail 0 --no-master'
-stdout = '"rms":0\.0[5-7][0-9]*,'
+stdout = '"rms":0\.0[2-3][0-9]*,'
 
 [[case]]
 name = 'amp_render_lead'
@@ -71,4 +71,4 @@ makes = 'cli-amp-lead.ghost'
 [[case]]
 name = 'amp_render_lead_heard'
 run = '--json render-audio {out}/cli-amp-lead.ghost --tail 0 --no-master'
-stdout = '"rms":0\.1[2-5][0-9]*,'
+stdout = '"rms":0\.0[3-4][0-9]*,'

@@ -124,25 +124,30 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
         std::shared_ptr<TrackSound> sound = soundOf(t, instrument, programsOf(instrument, changes));
         KeptEffects effects = keep ? keep(t, *sound) : KeptEffects{};
         const std::int64_t early = latencyOf(track, rate, options.exporting, options.captures);
-        // Each rig it plays (ADR-0432), kept or made anew.
+        // Each rig it plays (ADR-0432), kept or made anew, its level from the
+        // probe of the track's instrument, asked once, and its own trim.
         std::shared_ptr<TrackRigs> rigs;
         if (!track.rigs().empty()) {
+            const double probe =
+                options.inputGain ? options.inputGain(instrument, programsOf(instrument, changes))
+                                  : 1.0;
             std::vector<PlayedRig> played;
             for (const std::size_t r : core::usedRigs(track.rigs(), track.rigChanges())) {
                 const core::Rig& rig = track.rigs()[r];
                 const auto kept = std::ranges::find(effects.rigs, rig.id, &PlayedRig::id);
+                const bool fresh = kept == effects.rigs.end();
                 std::shared_ptr<Rig> engine =
-                    kept != effects.rigs.end()
-                        ? kept->rig
-                        : std::make_shared<Rig>(
-                              rig, rate, sound->stereo(), sequence.tempi(), kindWidth,
-                              options.exporting, options.captures,
-                              RigLanes{.notes = sequence.scoreLane(t, core::LaneSource::Notes),
-                                       .wah = sequence.scoreLane(t, core::LaneSource::Wah),
-                                       .early = early,
-                                       .sizes = options.captureChoices != nullptr
-                                                    ? options.captureChoices->of(t, r)
-                                                    : std::span<const CaptureSize>()});
+                    !fresh ? kept->rig
+                           : std::make_shared<Rig>(
+                                 rig, rate, sound->stereo(), sequence.tempi(), kindWidth,
+                                 options.exporting, options.captures,
+                                 RigLanes{.notes = sequence.scoreLane(t, core::LaneSource::Notes),
+                                          .wah = sequence.scoreLane(t, core::LaneSource::Wah),
+                                          .early = early,
+                                          .sizes = options.captureChoices != nullptr
+                                                       ? options.captureChoices->of(t, r)
+                                                       : std::span<const CaptureSize>()});
+                engine->setInputLevel(probe, rig.trim, fresh);
                 played.push_back(
                     {.id = rig.id,
                      .rig = std::move(engine),

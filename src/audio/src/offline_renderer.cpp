@@ -151,18 +151,26 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
     // which matters with stems rendered side by side.
     // A render to a file has no budget: every automatic capture plays Full.
     const CaptureChoices choices = chooseCaptureSizes(song, rate, nullptr, 0.0, true);
-    detail::EngineTracks made =
-        detail::makeTracks(song, sequence,
-                           {.sampleRate = rate,
-                            .only = options_.track,
-                            .exporting = true,
-                            .captures = options_.captures.get(),
-                            .captureChoices = &choices},
-                           [&](std::size_t t, const core::Instrument& instrument,
-                               const std::vector<int>& programs) -> std::shared_ptr<TrackSound> {
-                               return detail::soundFor(*bank, instrument, programs, rate,
-                                                       detail::playedRig(song.track(t)) != nullptr);
-                           });
+    // The probes of the instruments the rigs play: kept by the caller across
+    // renders, or for this one.
+    const std::shared_ptr<InputLevels> levels =
+        options_.levels ? options_.levels : std::make_shared<InputLevels>();
+    detail::EngineTracks made = detail::makeTracks(
+        song, sequence,
+        {.sampleRate = rate,
+         .only = options_.track,
+         .exporting = true,
+         .captures = options_.captures.get(),
+         .captureChoices = &choices,
+         .inputGain =
+             [&](const core::Instrument& instrument, const std::vector<int>& programs) {
+                 return levels->of(*bank, instrument, programs).gain;
+             }},
+        [&](std::size_t t, const core::Instrument& instrument,
+            const std::vector<int>& programs) -> std::shared_ptr<TrackSound> {
+            return detail::soundFor(*bank, instrument, programs, rate,
+                                    detail::playedRig(song.track(t)) != nullptr);
+        });
     buses_ = std::make_unique<detail::Buses>(song, sequence, rate, 0);
     // An export takes the time to sound its best (ADR-0344).
     buses_->forExport();
@@ -423,6 +431,18 @@ void OfflineRenderer::prepareRecording(std::size_t count) {
         recording_->playback.reset();
     }
     recording_->blockFrames = activeFrames;
+}
+
+std::vector<RigClips> OfflineRenderer::rigClips() const {
+    std::vector<RigClips> out;
+    for (const TrackPlayer& player : players_) {
+        if (player.engine.rigs) {
+            out.push_back({.track = player.engine.index,
+                           .input = player.engine.rigs->inputClips(),
+                           .captures = player.engine.rigs->captureClips()});
+        }
+    }
+    return out;
 }
 
 std::size_t OfflineRenderer::eventCount() const noexcept {

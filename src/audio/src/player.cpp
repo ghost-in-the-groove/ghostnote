@@ -403,6 +403,25 @@ void Player::setSoundBank(std::shared_ptr<const SoundBank> bank) {
     // The sounds kept stay: the next load keeps those the new bank makes
     // the same (SoundBank::source()).
     bank_ = bank ? std::move(bank) : builtinBank();
+    // A probe is of the bank it asked.
+    levels_->forget();
+}
+
+std::vector<RigClips> Player::rigClips() const {
+    std::vector<RigClips> out;
+    for (std::size_t t = 0; t < kept_.size(); ++t) {
+        // A track's rigs, summed: each counts on the share it was given
+        // (TrackRigs::inputClips()).
+        if (!kept_[t].rigs.empty()) {
+            RigClips clips{.track = t};
+            for (const detail::PlayedRig& played : kept_[t].rigs) {
+                clips.input += played.rig->inputClips();
+                clips.captures += played.rig->captureClips();
+            }
+            out.push_back(clips);
+        }
+    }
+    return out;
 }
 
 void Player::setCostStore(std::shared_ptr<const CostStore> costs, double budget) {
@@ -474,8 +493,9 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
                                 const std::shared_ptr<const SoundBank>& bank,
                                 const std::shared_ptr<const CaptureSource>& captures,
                                 const std::shared_ptr<const CostStore>& costs, double rigBudget,
-                                double sampleRate, std::size_t maxBlockFrames,
-                                const core::Song& song, const Sequence& sequence) {
+                                const std::shared_ptr<InputLevels>& levels, double sampleRate,
+                                std::size_t maxBlockFrames, const core::Song& song,
+                                const Sequence& sequence) {
     const std::size_t tracks = song.trackCount();
     auto loaded = std::make_unique<Player::Loaded>(tracks, sampleRate, maxBlockFrames);
     // Each song track's, empty for one with nothing to play: its sound is
@@ -493,7 +513,11 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
         {.sampleRate = sampleRate,
          .blockFrames = maxBlockFrames,
          .captures = captures.get(),
-         .captureChoices = &choices},
+         .captureChoices = &choices,
+         .inputGain =
+             [&](const core::Instrument& instrument, const std::vector<int>& programs) {
+                 return levels->of(*bank, instrument, programs).gain;
+             }},
         [&](std::size_t t, const core::Instrument& instrument, const std::vector<int>& programs) {
             std::vector<const void*> sources = detail::sourcesOf(*bank, instrument, programs);
             const bool undriven = detail::playedRig(song.track(t)) != nullptr;
@@ -623,18 +647,19 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
 
 void Player::load(const core::Song& song, const Sequence& sequence) {
     publish(PreparedSong(std::make_unique<PreparedSong::Parts>(
-        prepareSong(kept_, bank_, captures_, costs_, rigBudget_, sampleRate_, maxBlockFrames_, song,
-                    sequence))));
+        prepareSong(kept_, bank_, captures_, costs_, rigBudget_, levels_, sampleRate_,
+                    maxBlockFrames_, song, sequence))));
 }
 
 std::function<PreparedSong(const core::Song&, const Sequence&)> Player::preparer() const {
     // Copies of what the player holds now: the sounds are shared, never
     // changed by the worker.
     return [kept = kept_, bank = bank_, captures = captures_, costs = costs_, budget = rigBudget_,
-            sampleRate = sampleRate_,
+            levels = levels_, sampleRate = sampleRate_,
             maxBlockFrames = maxBlockFrames_](const core::Song& song, const Sequence& sequence) {
-        return PreparedSong(std::make_unique<PreparedSong::Parts>(prepareSong(
-            kept, bank, captures, costs, budget, sampleRate, maxBlockFrames, song, sequence)));
+        return PreparedSong(std::make_unique<PreparedSong::Parts>(
+            prepareSong(kept, bank, captures, costs, budget, levels, sampleRate, maxBlockFrames,
+                        song, sequence)));
     };
 }
 

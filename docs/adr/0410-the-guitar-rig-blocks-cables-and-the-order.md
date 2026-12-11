@@ -519,6 +519,47 @@ named for what is heard. No maker's name, model's name or look is used.
   program. It is a fixed gain: nothing pumps, and playback and the render
   agree. A trim of the player's own adds to it. The rig counts clips at its
   input and before each capture, for the app and `ghostnote-cli`.
+- **Settled by task 19 (2026-12-11).**
+  - **The probe.** `probeInputLevel()` plays four loud notes (velocity 110)
+    of the instrument's range: E2, E3, E4, E5 for a fretted one, the
+    kick, snare, hi-hat and crash for a kit, C3 to C6 otherwise. Each note
+    is rendered for half a second at 48 kHz (whatever the song's rate, so
+    that a render at another rate agrees), without the bank's drive. It
+    measures the RMS of all of it and sets the gain that brings it to
+    **-18 dB**, within 30 dB either way; a silent sound gets 1.
+  - **The reference** is `kCaptureLoudness`, what a capture brings its own
+    output to (its maker's plugin does the same), so that what goes into a
+    rig and what comes out of a capture are one level, and an amp's input
+    is the level the amp's voicings were tuned at (below).
+  - **The cache** (`InputLevels`) keeps each probe by bank, the instrument's
+    kind, the programs it plays and what makes each sound (`SoundBank::source()`).
+    The player keeps one across songs and forgets it when its bank
+    changes; a render makes its own, or shares `RenderOptions::levels`. A
+    probe is about 0.4 ms on a release build for the built-in guitar
+    (`bench -- "[rigcost]"`), so that it runs once, off the audio thread,
+    when a song is prepared; a SoundFont or SFZ costs what rendering two
+    seconds of it does.
+  - **A fixed gain.** `Rig::setInputLevel(probeGain, trimDb)` sets one gain
+    at the rig's input; a new rig stands at it from its first frame, so
+    playback and the render give the same samples whatever the block size,
+    and a change (the player's trim moving) glides over the next block. The
+    player's trim is `core::Rig::trim`, in dB within 24 either way, kept in
+    `song.json` as `"trim"` when not 0, set by `trimRig()` ("Trim rig") and
+    `rig-trim`; the gain is the probe's times the trim's.
+  - **Clips.** The rig counts the samples above full scale after its input
+    gain, and before each capture block (after the capture's own input),
+    with relaxed atomics added once per block; `Rig::inputClips()` and
+    `captureClips()` read them from any thread, `Player::rigClips()` and
+    `OfflineRenderer::rigClips()` for a song. `ghostnote-cli rigs --clips`
+    renders the song and reports them, `render-audio` reports them for each
+    track that plays a rig, and `rigs` shows each rig's trim and what the
+    probe measured and the gain it set.
+  - **The amp's makeup** was tuned on one note. At the reference level a
+    guitar through the amp, measured as the same notes through a block that
+    leaves them alone, came out 1.6 dB under for clean, and 7.3 and 11 dB
+    over for crunch and lead, which saturate. The voicings now carry a
+    makeup (1.2, 0.43, 0.28) that brings each within 0.1 dB of the level
+    that went in; the master knob still moves it from there.
 - **Costs.** Predicted: each heavy kind timed once on the player's machine
   while the app is idle, as ADR-0212 times captures, kept with the settings,
   shown in the browser and used to say that a block will not fit. Measured:

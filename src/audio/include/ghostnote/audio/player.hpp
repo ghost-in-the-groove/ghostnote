@@ -3,6 +3,7 @@
 #pragma once
 
 #include <ghostnote/audio/audio_source.hpp>
+#include <ghostnote/audio/input_level.hpp>
 #include <ghostnote/audio/meters.hpp>
 #include <ghostnote/audio/recording_sync.hpp>
 #include <ghostnote/audio/rig_cost.hpp>
@@ -109,6 +110,12 @@ public:
     /// from the song before keeps the sizes it plays unless an edit changes
     /// its captures.
     void setCostStore(std::shared_ptr<const CostStore> costs, double budget = kRigBudget);
+
+    /// Control thread: what the rigs of the song loaded last have clipped so
+    /// far, at their input and before their captures (ADR-0410, section 12),
+    /// read from atomics the audio thread adds to. One for each track that
+    /// plays a rig.
+    [[nodiscard]] std::vector<RigClips> rigClips() const;
 
     /// Starts or resumes playback; from the start when it stopped at the end.
     void play() noexcept;
@@ -309,7 +316,11 @@ private:
     std::shared_ptr<const CaptureSource> captures_{}; // control thread
     std::shared_ptr<const CostStore> costs_{};        // control thread
     double rigBudget_ = kRigBudget;                   // control thread
-    std::vector<KeptSound> kept_;                     // control thread: each track's sound
+    // The probes of the instruments the rigs play, kept by bank and program
+    // across songs (ADR-0410, section 12); shared with the workers that
+    // prepare songs.
+    std::shared_ptr<InputLevels> levels_ = std::make_shared<InputLevels>();
+    std::vector<KeptSound> kept_; // control thread: each track's sound
 
     Loaded* latest_ = nullptr;              // control thread: the song last loaded
     Loaded* atLoopLatest_ = nullptr;        // control thread: handed over for the loop

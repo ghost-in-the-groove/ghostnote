@@ -91,6 +91,7 @@ struct ExportFile {
     std::vector<LoggedEvent> log{};     ///< those events, when RenderOptions::logEvents
     std::vector<std::string> sounds{};  ///< what each track played through
     std::vector<Timbre> timbres{};      ///< the built-in timbre of each track
+    std::vector<RigClips> rigClips{};   ///< what each rig clipped (ADR-0410, section 12)
 };
 
 /// The files an export of `song` writes: the mix at `mix`; or, with `stems`,

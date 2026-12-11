@@ -1,0 +1,47 @@
+# End-to-end cases of ghostnote-cli: the level into a rig (ADR-0410, section
+# 12): the player's trim as an edit step and in the file, what the probe of
+# the track's sound found, and the clips a rig counts, in rigs --clips and in
+# a render. One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'rig_input_level_song'
+run = '--json edit --out {out}/cli-rig-level.ghost "add-track electric-guitar" "append-measures 1" "note 0 0 3 2 1" "rig-add 0 Amp" "block-add 0 1 utility" "rig-trim 0 1 -4"'
+json_has = '{"undo":{"count":6,"next":"Trim rig"}}'
+makes = 'cli-rig-level.ghost'
+
+# The trim is in the file and in the listing, with what the probe found of the
+# guitar's sound.
+[[case]]
+name = 'rig_input_level_listed'
+run = '--json rigs {out}/cli-rig-level.ghost'
+json_has = '{"tracks":[{"rigs":[{"trim":-4}]}]}'
+
+[[case]]
+name = 'rig_input_level_listed_text'
+run = 'rigs {out}/cli-rig-level.ghost'
+stdout = ['level into the rig: the sound measures -?[0-9.]+ dB, brought to the reference by [-+][0-9.]+ dB; trim -4.0 dB']
+
+# --clips renders the song and says what its rig clipped: at the reference
+# level a single guitar stays inside full scale.
+[[case]]
+name = 'rig_input_level_clips'
+run = '--json rigs {out}/cli-rig-level.ghost --clips'
+json_has = '{"clips":{"input":0,"captures":0}}'
+
+[[case]]
+name = 'rig_input_level_clips_text'
+run = 'rigs {out}/cli-rig-level.ghost --clips'
+stdout = ['clips: 0 at the input, 0 before its captures']
+
+# A render reports them for each track that plays a rig.
+[[case]]
+name = 'rig_input_level_render'
+run = '--json render-audio {out}/cli-rig-level.ghost --tail 0'
+stdout = ['"rigClips":\{"input":0,"captures":0\}']
+
+# Up to 24 dB either way.
+[[case]]
+name = 'rig_input_level_trim_out_of_range'
+run = 'edit --in {out}/cli-rig-level.ghost "rig-trim 0 1 30"'
+exit = 1
+stderr = 'a trim is from -24 to 24 dB'

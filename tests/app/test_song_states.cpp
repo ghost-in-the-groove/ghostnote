@@ -149,7 +149,7 @@ TEST_CASE("song states: nothing made of the song before follows another song") {
 TEST_CASE("song states: the recovery copy holds the state written, which undo can return to") {
     SongStates states;
     states.replace(state(), 0);
-    CHECK_FALSE(states.hasCopy());
+    CHECK_FALSE(states.copyMayExist());
     states.edit(state(), 1, kNotation);
     const SongStates::State written = states.startCopy();
     CHECK(states.copyHoldsNow());
@@ -163,10 +163,10 @@ TEST_CASE("song states: the recovery copy holds the state written, which undo ca
     // Another song, whose revisions start again: the copy holds the song
     // before until it is removed.
     states.replace(state(), 1);
-    CHECK(states.hasCopy());
+    CHECK(states.copyMayExist());
     CHECK_FALSE(states.copyHoldsNow());
     states.copyRemoved();
-    CHECK_FALSE(states.hasCopy());
+    CHECK_FALSE(states.copyMayExist());
 }
 
 TEST_CASE("song states: a written recovery copy releases its song snapshot") {
@@ -182,22 +182,23 @@ TEST_CASE("song states: a written recovery copy releases its song snapshot") {
     }
 
     CHECK(snapshot.expired());
-    CHECK(states.hasCopy());
+    CHECK(states.copyMayExist());
     CHECK_FALSE(states.copyHoldsNow());
     states.edit(state(), 1, kBoth); // undo to the saved revision
     CHECK(states.copyHoldsNow());
 }
 
-TEST_CASE("song states: a copy that failed holds nothing, nor one removed while written") {
+TEST_CASE("song states: a failed copy may still need removal; a removed copy is dropped") {
     SongStates states;
     states.replace(state(), 0);
     states.edit(state(), 1, kBoth);
     const SongStates::State failed = states.startCopy();
     CHECK_FALSE(states.copyEnded(failed, false));
-    CHECK_FALSE(states.hasCopy());
+    CHECK_FALSE(states.copyHoldsNow());
+    CHECK(states.copyMayExist());
 
     const SongStates::State removed = states.startCopy();
     states.copyRemoved();
     CHECK_FALSE(states.copyEnded(removed, true));
-    CHECK_FALSE(states.hasCopy());
+    CHECK_FALSE(states.copyMayExist());
 }

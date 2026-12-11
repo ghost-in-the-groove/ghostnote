@@ -453,3 +453,103 @@ TEST_CASE("MIDI export and re-import round-trip played timing across tracks and 
     CHECK(backGuitar[1].notes[0].effects.timing ==
           NoteTiming{.startOffset = -12, .playedLength = 900});
 }
+
+TEST_CASE("MIDI import preserves an attack that snaps to the final barline", "[io][midi][timing]") {
+    const std::vector<MidiEvent> events{noteOn(0, 0, 60), noteOff(480, 0, 60), noteOn(1910, 0, 67),
+                                        noteOff(1920, 0, 67)};
+    const auto imported = importMidi(bytesOf(encodeSingleTrack(480, events, 1920)));
+    REQUIRE(imported.has_value());
+    REQUIRE(imported->song.measureCount() == 1);
+
+    const MidiFile exported = parseSmf(exportMidi(imported->song).data);
+    REQUIRE(exported.tracks.size() == 2);
+    const auto spans = noteSpansOf(exported.tracks[1]);
+    REQUIRE(spans.size() == 2);
+    CHECK(spans[1].key == 67);
+    CHECK(spans[1].start * 480 == 1910 * exported.division);
+    CHECK(spans[1].end * 480 == 1920 * exported.division);
+}
+
+TEST_CASE("MIDI string channels reset bends when played timing changes note order",
+          "[io][midi][timing]") {
+    Song song;
+    song.appendMeasures(1);
+    song.addTrack(presetTrack("electric-guitar"));
+    Staff& guitar = song.track(0).staff(0);
+    Note plain = guitar.frettedNote(3, 5);
+    plain.effects.timing = {.startOffset = 960, .playedLength = 120};
+    Note bent = guitar.frettedNote(3, 7);
+    bent.effects.bend = ghostnote::core::BendCurve::preBend(200);
+
+    guitar.measure(0).voices[0].beats = {
+        Beat{.duration = Duration(NoteValue::Quarter), .notes = {plain}},
+        Beat{.duration = Duration(NoteValue::Quarter), .notes = {bent}},
+    };
+    const MidiFile exported = parseSmf(exportMidi(song, MidiOptions{.stringChannels = true}).data);
+    REQUIRE(exported.tracks.size() == 2);
+
+    int bend = 8192;
+    bool heardBent = false;
+    bool heardPlain = false;
+    for (const MidiEvent& event : exported.tracks[1].events) {
+        if (event.channel() != 2 || !event.isChannelMessage()) {
+            continue;
+        }
+        if (event.kind() == ghostnote::io::detail::kPitchBend) {
+            bend = event.data[0] + 128 * event.data[1];
+        }
+        if (event.kind() == ghostnote::io::detail::kNoteOn && event.data[1] > 0) {
+            if (event.data[0] == 62) {
+                heardBent = true;
+                CHECK(bend == 8875);
+            } else if (event.data[0] == 60) {
+                heardPlain = true;
+                CHECK(heardBent);
+                CHECK(bend == 8192);
+            }
+        }
+    }
+    CHECK(heardBent);
+    CHECK(heardPlain);
+}
+
+TEST_CASE("MIDI exports swing after applying the written note's played timing",
+          "[io][midi][timing]") {
+    Song song = pianoSong(1);
+    song.measureHeader(0).tripletFeel = ghostnote::core::TripletFeel::Eighth;
+    Staff& piano = song.track(0).staff(0);
+    Beat second = noteBeat(Duration(NoteValue::Eighth), 62);
+    second.notes[0].effects.timing.startOffset = 120;
+    piano.measure(0).voices[0].beats = {noteBeat(Duration(NoteValue::Eighth), 60), second};
+
+    const MidiFile exported = parseSmf(exportMidi(song).data);
+    REQUIRE(exported.tracks.size() == 2);
+    const auto spans = noteSpansOf(exported.tracks[1]);
+    REQUIRE(spans.size() == 2);
+    CHECK(spans[1].key == 62);
+    // Written 240 + 120 is 360. Swing places 360 at 400 and the end at 640.
+    CHECK(spans[1].start * 480 == 400 * exported.division);
+    CHECK(spans[1].end * 480 == 640 * exported.division);
+}
+
+TEST_CASE("MIDI played timing crosses into the preceding played measure at a repeat",
+          "[io][midi][timing]") {
+    Song song = pianoSong(2);
+    song.measureHeader(0).repeatStart = true;
+    song.measureHeader(0).tripletFeel = ghostnote::core::TripletFeel::Eighth;
+    song.measureHeader(1).repeatTimes = 2;
+    Beat attack = noteBeat(Duration(NoteValue::Quarter), 60);
+    attack.notes[0].effects.timing = {.startOffset = -120, .playedLength = 360};
+    song.track(0).staff(0).measure(0).voices[0].beats = {attack};
+
+    const MidiFile exported = parseSmf(exportMidi(song).data);
+    REQUIRE(exported.tracks.size() == 2);
+    const auto spans = noteSpansOf(exported.tracks[1]);
+    REQUIRE(spans.size() == 2);
+    // The first pass clamps at the beginning. On repeat, the attack starts
+    // 120 ticks before the jump, in the preceding straight measure.
+    CHECK(spans[0].start == 0);
+    CHECK(spans[0].end * 480 == 400 * exported.division);
+    CHECK(spans[1].start * 480 == 3720 * exported.division);
+    CHECK(spans[1].end * 480 == 4160 * exported.division);
+}

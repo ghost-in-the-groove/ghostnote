@@ -1290,6 +1290,7 @@ signals:
 private:
     /// Opens `file`, recovered from `recovered` when it is a recovery copy.
     void load(const QUrl& file, std::optional<RecoveryStore::Copy> recovered);
+    [[nodiscard]] static QString nativeSavePath(const QUrl& file);
     /// Reports work on `file` that could not start: editFailed() with
     /// `problem`, then `finished` saying it failed, once the caller returns.
     void failLater(void (ScoreDocument::*finished)(const QUrl&, bool), const QString& file,

@@ -163,7 +163,9 @@ private:
     /// being read from text pasted.
     struct Entry {
         ScoreDocument* document = nullptr; // a child of this set
-        QUrl opening;
+        QUrl opening{};
+        QUrl recoveringSource{};
+        std::vector<QUrl> saveDestinations{};
         bool pasting = false;
         bool closeAfterSave = false;
         bool quitAfterClose = false;
@@ -182,7 +184,7 @@ private:
     /// Continues or prompts closing `entry`; emits promptUnsaved() if modified.
     void proceedClose(Entry& entry, bool quitAfter);
     /// Handles save completion for a document with a deferred close.
-    void onSaveFinished(ScoreDocument* document, bool saved);
+    void onSaveFinished(ScoreDocument* document, const QUrl& file, bool saved);
     /// Tells unsavedChanged() when unsaved() is no longer what it was.
     void updateUnsaved();
 

@@ -52,10 +52,7 @@ void Document::execute(std::unique_ptr<Command> command) {
     lastChanges_ = checked(command->changes(), before, song_);
     const std::size_t bytes = command->heldBytes();
     done_.back() = Step{.command = std::move(command), .revision = next_++, .bytes = bytes};
-    for (const Step& step : undone_) {
-        historyBytes_ -= step.bytes;
-    }
-    undone_.clear();
+    discardRedo();
     historyBytes_ += bytes;
     // The newest step stays however much it holds: the last edit can always
     // be undone.
@@ -64,6 +61,13 @@ void Document::execute(std::unique_ptr<Command> command) {
         historyBytes_ -= done_.front().bytes;
         done_.pop_front();
     }
+}
+
+void Document::discardRedo() noexcept {
+    for (const Step& step : undone_) {
+        historyBytes_ -= step.bytes;
+    }
+    undone_.clear();
 }
 
 void Document::remeasure(Step& step) noexcept {

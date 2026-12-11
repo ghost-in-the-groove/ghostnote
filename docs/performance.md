@@ -1273,6 +1273,30 @@ the copies of the song that undo keeps share them (`AssetRef`), and opening a
 file with assets keeps the archive's bytes only until its blocks' files are
 read. A song without assets writes and reads the same bytes as before.
 
+## The cabinet
+
+**2026-12-11, the cabinet block (ADR-0410, section 10).** Reference machine,
+`release` preset, `ghostnote.py bench -- "[cabinet]"`, under load from other
+work: the mean of 100 samples.
+
+| What | Time |
+|---|---|
+| Resample a second of mono noise from 44.1 to 48 kHz | 12.2 ms |
+| Resample a second from 96 to 48 kHz (making the noise included) | 24.9 ms |
+| Prepare a cabinet of two 1 s responses at 44.1 kHz for 48 kHz: read, trim, resample, level, blend, transform | 11.1 ms |
+| The same, kept: a second track playing the same cabinet | 20 ns |
+| A cabinet over a second of 48 kHz frames in blocks of 128 (a 300 ms response, 14,421 frames) | 2.72 ms |
+
+Preparing runs on the thread that prepares the song, never on the audio
+thread, and only when a cabinet's files or blend change; a response is kept
+once by hash, blend and rate, so twenty tracks playing one cabinet prepare it
+once and hold its spectra once (about 113 KiB for 300 ms at 48 kHz). The
+trimming keeps what is heard: the two noisy 1 s responses lose two thirds of
+their length, which the convolution would otherwise pay for on every block. A
+cabinet costs its convolution (between the 1.3 ms of a 100 ms response and the
+3.5 ms of a 500 ms one, above) and little else: two convolutions run only
+during the 64 frames of a crossfade.
+
 ## Mixing effects
 
 The chain's first pull request (ADR-0340): a utility on tracks, buses and the

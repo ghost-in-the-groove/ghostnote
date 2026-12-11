@@ -939,7 +939,7 @@ std::unique_ptr<Command> removeRigBlock(const Song& song, std::size_t track, Rig
     // values and switches.
     for (RigMacro& macro : target.macros) {
         std::erase_if(macro.targets,
-                      [block](const MacroTarget& target) { return target.block == block; });
+                      [block](const MacroTarget& held) { return held.block == block; });
     }
     for (RigSnapshot& snapshot : target.snapshots) {
         std::erase_if(snapshot.values,

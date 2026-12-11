@@ -2881,3 +2881,28 @@ The keyed gate's gain is found a chunk of 256 frames at a time from the
 spans, and skipped where it is fully open, so it costs 16 % more than a
 utility and nothing where it does nothing; the threshold gate follows the
 level a sample at a time and costs twice as much.
+
+### Rig changes
+
+**2026-12-11, several rigs on a track, measured (ADR-0432, ADR-0410 task
+17).** Reference machine, `release` preset, 48 kHz in blocks of 512, under
+load from other work: `rig change benchmarks`, 100 samples, the mean. Eight
+guitars of 200 measures (eight eighth notes a measure), each with four rigs
+of an overdrive, an amp and a reverb, alike but for their level. One song
+plays each track's first rig throughout; the other changes between the
+first three every eight measures (24 changes a track, each track a
+sixteenth after the one before); the fourth rig is named by no change.
+
+| Per prepared song | One rig each | Changing between three | Difference |
+|---|---|---|---|
+| sequenced (the rig lanes built) | 5.7 ms | 5.0 ms | none measured |
+| loaded into a player | 1.8 ms | 3.1 ms | the two more rigs a track made |
+| private memory of the loaded player | 10.3 MB | 27.0 MB | 1.0 MB a rig, its reverb's lines most |
+| 1 s played | 86.4 ms | 92.3 ms | +7 % (+11 % in a second run, 79.4 against 88.2 ms) |
+
+A track prepares only the rigs it plays: the fourth costs nothing. A rig
+asleep holds its memory and costs no time; the time added is the rig before
+a change ringing on until its reverb's tail ends (the spread of the changing
+song's seconds, 17 ms against 7, is that tail landing in some seconds and not
+others), and the 64 frames in which both rigs are fed. The predicted cost
+counts a track's two dearest rigs, which bounds this.

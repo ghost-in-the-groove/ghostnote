@@ -1047,6 +1047,25 @@ std::unique_ptr<Command> rigRemoveStep(const Song& song, const Step& step) {
     return removeRig(song, track, rigOf(step, 2));
 }
 
+// rig-change <track> <m> <rig|none> [at <n/d>] (ADR-0410, section 5): sets
+// or removes the change of rig at a place.
+std::unique_ptr<Command> rigChangeStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const std::size_t measure = step.index(2);
+    const std::optional<RigId> rig =
+        step.word(3) == "none" ? std::nullopt : std::optional<RigId>(rigOf(step, 3));
+    Fraction offset;
+    for (std::size_t i = 4; step.has(i); ++i) {
+        if (step.word(i) == "at" && step.has(i + 1)) {
+            offset = wholeNotes(step.word(++i));
+        } else {
+            throw StepSyntaxError(std::format("rig-change: not at <n/d>: {}", step.word(i)),
+                                  wordsOf({"at"}));
+        }
+    }
+    return changeRig(song, track, measure, offset, rig);
+}
+
 // block-add <track> <rig> <kind> [before <block>|last]
 std::unique_ptr<Command> blockAddStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
@@ -2666,7 +2685,8 @@ constexpr std::array<SectionText, 10> kSectionTexts{{
               "reverb or delay bus: 0 to 1."},
     {.name = "rigs",
      .about = "a track's rigs: their blocks and the cables between them",
-     .notes = "A track holds up to 8 rigs, the first its sound from the start. Rigs and "
+     .notes = "A track holds up to 8 rigs, the first its sound from the start; rig-change "
+              "plays another from a place on (none takes the change away). Rigs and "
               "blocks are named by their identifiers, as ghostnote-cli rigs lists them, never "
               "by place. A block is an effect: <kind> and its parameters as ghostnote-cli "
               "effects lists them. The blocks run in their order: a block with no cable "
@@ -2859,6 +2879,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Rigs,
      .forms = {"rig-remove <track> <rig>"},
      .run = &rigRemoveStep},
+    {.verb = "rig-change",
+     .section = Section::Rigs,
+     .forms = {"rig-change <track> <m> <rig|none> [at <n/d>]"},
+     .run = &rigChangeStep},
     {.verb = "block-add",
      .section = Section::Rigs,
      .forms = {"block-add <track> <rig> <kind> [before <block>|last]"},

@@ -1,0 +1,61 @@
+# End-to-end cases of ghostnote-cli: several rigs on a track and the changes
+# between them (ADR-0410, section 5; ADR-0432): set by an edit step, kept by
+# the native format, listed by `rigs`, drawn above the track's first staff
+# by the rig's name, and played.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+# A guitar with three rigs, changing to the third in measure 1 and back to
+# the first half way through measure 2: the second is never played.
+[[case]]
+name = 'rig_changes_song'
+run = '--json edit --out {out}/cli-rig-changes.ghost "add-track electric-guitar" "append-measures 3" "fret 5" "rig-add 0 Clean" "rig-add 0 Crunch" "rig-add 0 Lead" "block-add 0 3 reverb" "rig-change 0 1 3" "rig-change 0 2 1 at 1/2"'
+json_has = '{"undo":{"count":9,"next":"Change rig changes"}}'
+makes = 'cli-rig-changes.ghost'
+
+[[case]]
+name = 'rig_changes_rigs'
+run = '--json rigs {out}/cli-rig-changes.ghost'
+json_has = '{"tracks":[{"track":0,"changes":[{"measure":1,"offset":"0","rig":3,"name":"Lead"},{"measure":2,"offset":"1/2","rig":1,"name":"Clean"}],"plays":[1,3]}]}'
+
+[[case]]
+name = 'rig_changes_rigs_text'
+run = 'rigs {out}/cli-rig-changes.ghost'
+stdout = ['  measure 1: rig 3 Lead\n', '  measure 2 at 1/2: rig 1 Clean\n']
+
+# Drawn above the first staff by the rig's name, once over both views.
+[[case]]
+name = 'rig_changes_render'
+run = '--json render {out}/cli-rig-changes.ghost --view both'
+json_has = [
+  '{"sound":0,"rig":2}',
+  '{"text":"Lead","role":"rig","measure":1}',
+  '{"text":"Clean","role":"rig","measure":2}',
+]
+
+[[case]]
+name = 'rig_changes_play'
+run = 'render-audio {out}/cli-rig-changes.ghost --tail 0'
+absent = 'not played'
+
+# Removing a rig takes the changes to it with it, as one undo step.
+[[case]]
+name = 'rig_changes_remove_rig'
+run = '--json edit --in {out}/cli-rig-changes.ghost "rig-remove 0 3"'
+json_has = '{"undo":{"count":1,"next":"Remove rig"}}'
+
+[[case]]
+name = 'rig_changes_taken_away'
+run = '--json edit --in {out}/cli-rig-changes.ghost "rig-change 0 1 none" "rig-change 0 1 none"'
+json_has = '{"undo":{"count":1,"next":"Change rig changes"}}'
+
+[[case]]
+name = 'rig_changes_unknown_rig'
+run = 'edit --in {out}/cli-rig-changes.ghost "rig-change 0 1 7"'
+exit = 1
+stderr = 'no rig 7 on track 0'
+
+[[case]]
+name = 'rig_changes_by_the_word'
+run = 'edit --in {out}/cli-rig-changes.ghost "rig-change 0 1 3 from 1/4"'
+exit = 2
+stderr = 'rig-change: not at <n/d>: from'

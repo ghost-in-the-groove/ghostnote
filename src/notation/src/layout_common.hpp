@@ -452,11 +452,18 @@ inline constexpr double kTuningStringSpace = 0.8; // between two retuned strings
 /// between the columns.
 class AboveRow {
 public:
-    /// `diagrams`: the staff has frets, so diagrams show. `mix`: the mix
-    /// changes of the staff's track when the row writes its sound changes
-    /// (ADR-0208), above the track's first staff; none otherwise.
-    AboveRow(const EngravingFont& font, bool diagrams, std::span<const core::MixChange> mix = {})
-        : font_(font), diagrams_(diagrams), mix_(mix) {}
+    /// `diagrams`: the staff has frets, so diagrams show. `track`: the
+    /// staff's track when the row writes its sound changes (ADR-0208) and
+    /// its rig changes (ADR-0410, section 5), above the track's first staff;
+    /// null otherwise.
+    AboveRow(const EngravingFont& font, bool diagrams, const core::Track* track = nullptr)
+        : font_(font), diagrams_(diagrams) {
+        if (track != nullptr) {
+            mix_ = track->mixChanges();
+            rigs_ = track->rigs();
+            rigChanges_ = track->rigChanges();
+        }
+    }
 
     /// Reads the chord symbols and texts of measure `m` of `staff`, one of
     /// each per start (the first voice's), the strings its tuning change
@@ -488,7 +495,8 @@ private:
         core::Fraction length; // of its beat; 0 for a sound change between beats
         const core::ChordSymbol* symbol = nullptr;
         const std::string* text = nullptr;
-        int program = -1; // a sound change's General MIDI program; -1 for none
+        int program = -1;                 // a sound change's General MIDI program; -1 for none
+        const std::string* rig = nullptr; // a rig change's rig's name
     };
 
     struct Mark {
@@ -518,12 +526,14 @@ private:
         std::size_t measure = 0;
     };
 
-    // A sound change: the program's name from its column (ADR-0208).
+    // A sound change: the program's name from its column (ADR-0208); or a
+    // rig change, the rig's name (ADR-0410, section 5).
     struct SoundMark {
         std::string_view name;
         double left = 0.0;
         std::size_t measure = 0;
         SymbolNumber number = 0;
+        Role role = Role::Sound;
     };
 
     // Places the line's texts, tuning and sound changes above `top`, rows
@@ -549,13 +559,15 @@ private:
 
     const EngravingFont& font_;
     bool diagrams_;
-    std::span<const core::MixChange> mix_; // the track's, by measure (ADR-0208)
-    std::vector<Read> read_;               // of the measure read last
-    std::vector<Retuned> retuned_;         // of the measure read last
-    std::vector<Mark> marks_;              // of the line
-    std::vector<TextMark> texts_;          // of the line
-    std::vector<TuningMark> tunings_;      // of the line
-    std::vector<SoundMark> sounds_;        // of the line
+    std::span<const core::MixChange> mix_;        // the track's, by measure (ADR-0208)
+    std::span<const core::Rig> rigs_;             // the track's (ADR-0410)
+    std::span<const core::RigChange> rigChanges_; // the track's, by measure
+    std::vector<Read> read_;                      // of the measure read last
+    std::vector<Retuned> retuned_;                // of the measure read last
+    std::vector<Mark> marks_;                     // of the line
+    std::vector<TextMark> texts_;                 // of the line
+    std::vector<TuningMark> tunings_;             // of the line
+    std::vector<SoundMark> sounds_;               // of the line
 };
 
 // ---- Lyrics (ADR-0084) -----------------------------------------------------------------

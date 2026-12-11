@@ -297,6 +297,19 @@ section's filter down would have taken off. The figures are in
   change is named (ADR-0208), by the rig's name and the snapshot's when it
   has one; a change of snapshot alone is drawn lighter.
 
+Settled by the seventeenth task (ADR-0432, 2026-12-11): the changes are
+`core::RigChange`s, kept in `song.json` under `"rigChanges"`; the sequencer
+gives each rig a track plays a lane into it (`Sequence::rigLanes()`), and
+the track engine sums the rigs fed or still ringing (`detail::TrackRigs`).
+**Latency** is the latest rig's (section 8), the shorter ones delayed into
+step with it, as the parallel paths of a rig are: the sound is then made
+early by one amount for the whole track, so a change neither moves the sound
+in time nor crossfades two rigs playing different moments of the score,
+which a latency taken per rig would do at each change. **The predicted
+cost** (section 12) counts, of a track's rigs, its two dearest: the rig in
+force and the one it replaced, ringing on, are all that run at once but for
+the rare moment two changes fall within one tail.
+
 ### 6. What the score moves
 
 The sequencer also gives each track lanes read from the score, in seconds
@@ -381,6 +394,10 @@ with no latency and no artefact, which no pitch shifter of audio gives.
     or going, or a lane that changed makes a new sound at the next load, as
     a rig's structure does. The ADR-0342 automation of rig blocks waits for
     task 18.
+  - **Several rigs (ADR-0432).** The layers are those of the track's first
+    rig, the one it plays from the start, for the whole song. A later rig's
+    octaver or whammy passes the sound through and makes no layer: the sound
+    switching its layers with the rig is left for later.
   - **Smooth and split-free.** The sound learns the song's frame before each
     block (`TrackSound::position()`, which the engine calls with the frame
     the sound renders, `early` included) and moves the whammy on a grid of

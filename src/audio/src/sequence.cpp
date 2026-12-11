@@ -659,6 +659,40 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
             });
     }
 
+    // Each track's rig changes every time their measure is played (ADR-0410,
+    // section 5), timed as mix changes are: the rig in force from each
+    // time, then a lane into each rig the track plays.
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        const core::Track& track = song.track(t);
+        if (track.rigChanges().empty() || track.rigs().empty()) {
+            continue;
+        }
+        std::vector<std::pair<double, core::RigId>> inForce{{0.0, track.rigs().front().id}};
+        core::forEachPlayedChange(std::span<const core::RigChange>(track.rigChanges()), order,
+                                  [&](std::size_t k, const core::RigChange& change) {
+                                      const PlayedMeasure& played = measures_[k];
+                                      const double time =
+                                          played.start + secondsInto(played.measure, change.offset);
+                                      if (time <= inForce.back().first) {
+                                          // At the very start: the track starts on it.
+                                          inForce.back().second = change.rig;
+                                      } else if (change.rig != inForce.back().second) {
+                                          inForce.emplace_back(time, change.rig);
+                                      }
+                                  });
+        rigLanes_.resize(song.trackCount());
+        for (const std::size_t r : core::usedRigs(track.rigs(), track.rigChanges())) {
+            RigLane lane{.rig = track.rigs()[r].id};
+            for (const auto& [time, rig] : inForce) {
+                const double value = rig == lane.rig ? 1.0 : 0.0;
+                if (lane.points.empty() || lane.points.back().value != value) {
+                    lane.points.push_back({.time = time, .value = value});
+                }
+            }
+            rigLanes_[t].push_back(std::move(lane));
+        }
+    }
+
     // Each effect's changes every time their measure is played (ADR-0342),
     // timed as mix changes are, a lane for each parameter.
     const auto lanesOf = [&](const std::vector<core::Effect>& chain) {
@@ -1162,6 +1196,11 @@ Sequence::scoreLane(std::size_t track, core::LaneSource source) const noexcept {
         return std::span<const MixPoint>(*lanes[track]);
     }
     return std::nullopt;
+}
+
+std::span<const RigLane> Sequence::rigLanes(std::size_t track) const noexcept {
+    return track < rigLanes_.size() ? std::span<const RigLane>(rigLanes_[track])
+                                    : std::span<const RigLane>();
 }
 
 std::span<const MixPoint> Sequence::mixPoints(std::size_t track,

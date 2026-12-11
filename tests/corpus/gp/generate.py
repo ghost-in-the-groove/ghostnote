@@ -116,7 +116,8 @@ def channel_strip(volume: float, pan: float, automations=()) -> str:
 class Track:
     def __init__(self, name, *, set_type, set_name, program, staves, transpose=(0, 0),
                  articulations=(), lyrics="", volume=0.795, pan=0.5, state="Default",
-                 automations=(), sounds=(), sound_changes=(), colour=(200, 100, 100)):
+                 automations=(), sounds=(), sound_changes=(), colour=(200, 100, 100),
+                 chain=()):
         self.name, self.set_type, self.set_name = name, set_type, set_name
         self.colour = colour
         self.program, self.staves, self.transpose = program, staves, transpose
@@ -126,6 +127,8 @@ class Track:
         # More sounds after the instrument set's, as (name, program), and the
         # Sound automations that choose one, as (bar, position, sound name).
         self.sounds, self.sound_changes = list(sounds), list(sound_changes)
+        # The first sound's effect chain, as (effect id, values, bypassed).
+        self.chain = list(chain)
 
     def xml(self, track_id: int) -> str:
         elements = "".join(
@@ -147,10 +150,18 @@ class Track:
                 props.append(diagrams(staff["diagrams"]))
             staves.append("<Staff><Properties>" + "".join(props) + "</Properties></Staff>")
         chromatic, octave = self.transpose
+        effects = "".join(
+            f'<Effect id="{effect}">{"<ByPass />" if bypassed else ""}'
+            f'<Parameters>{" ".join(str(v) for v in values)}</Parameters></Effect>'
+            for effect, values, bypassed in self.chain)
+        rse = (f"<RSE><SoundbankPatch>Corpus</SoundbankPatch><EffectChain>{effects}</EffectChain>"
+               "</RSE>") if self.chain else ""
         sounds = "".join(
             f"<Sound><Name>{cdata(name)}</Name><Label>{cdata(name)}</Label><Path>Corpus</Path>"
             f"<Role>Factory</Role><MIDI><LSB>0</LSB><MSB>0</MSB><Program>{program}</Program>"
-            f"</MIDI></Sound>" for name, program in [(self.set_name, self.program)] + self.sounds)
+            f"</MIDI>{rse if number == 0 else ''}</Sound>"
+            for number, (name, program) in enumerate(
+                [(self.set_name, self.program)] + self.sounds))
         changes = "".join(
             f"<Automation><Type>Sound</Type><Linear>false</Linear><Bar>{bar}</Bar>"
             f"<Position>{position}</Position><Visible>true</Visible>"
@@ -865,6 +876,52 @@ def sound_change() -> str:
                      for _ in range(3)])
 
 
+# ---- rig-chain.gp -----------------------------------------------------------------
+
+def rig_chain() -> str:
+    """A guitar whose sound holds an effect chain (ADR-0433): a drive pedal, an amp
+    (its cabinet follows), a graphic equaliser with a band moved, a bypassed wah, a
+    chorus, a reverb, the input's volume and pan, and a pedal with no counterpart; a
+    bass whose chain is only the input's volume and pan and a flat equaliser, which
+    gets no rig; and a guitar of clean amp and a seven-band pedal equaliser moved."""
+    riff = [[Beat("Quarter", [Note(string=1, fret=f, midi=GUITAR[1] + f)]) for f in (3, 5, 7, 5)]]
+    guitar = Track("Guitar", set_type="electricGuitar", set_name="Overdriven Guitar", program=29,
+                   transpose=(0, -1), staves=[{"tuning": GUITAR}],
+                   chain=[("I01_VolumeAndPan", [0.76, 0.5], False),
+                          ("E03_OverdriveScreamer", [0.85, 0, 0.67], False),
+                          ("A10_StackClassic", [0.45, 0, 0, 0.63, 0.37, 0.39, 0.39, 0.71], False),
+                          ("M08_GraphicEQ10Band",
+                           [0, 0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.75, 0.5, 0.5, 0.5, 0.5, 0.5], False),
+                          ("E12_WahCry", [0.5, 0.5], True),
+                          ("M13_ModulationDigitalChorus", [0.28, 0.5, 0.5, 0.64], False),
+                          ("E99_PitchOctaver", [0.5, 0.5], False),
+                          ("M04_StudioReverbRoomAmbience", [1, 0.3, 0.4, 0.5, 0.2], False)])
+    bass = Track("Bass", set_type="electricGuitar", set_name="Clean Bass", program=33,
+                 staves=[{"tuning": GUITAR}],
+                 chain=[("I01_VolumeAndPan", [0.76, 0.5], False),
+                        ("E30_EqGEq", [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.685714], False),
+                        ("M06_DynamicAnalogDynamic", [0, 0, 0.8, 0, 0.4, 0.6, 0.5, 0.5], True)])
+    clean = Track("Clean", set_type="electricGuitar", set_name="Clean Guitar", program=27,
+                  staves=[{"tuning": GUITAR}],
+                  chain=[("A02_ComboAmericanClean", [0.73, 0.54, 0.58, 0.29, 0, 0, 0], False),
+                         ("E30_EqGEq", [0.5, 0.5, 0.5, 0.5, 0.5, 0.9, 0.5, 0.3], False),
+                         ("E31_EqBEq", [0.65, 0.6, 0.6, 0.67, 0.33, 0.61, 0.7, 0.63], False),
+                         ("E23_TremoloOpto", [0.64285, 0.13329], False)])
+    studio = Track("Studio", set_type="electricGuitar", set_name="Studio Guitar", program=27,
+                   staves=[{"tuning": GUITAR}],
+                   chain=[("M08_GraphicEQ10Band",
+                           [0, 0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.75, 0.5, 0.5, 0.5, 0.5, 0.5], False),
+                          ("M07_DynamicClassicDynamic", [0.38571, 0.2238, 0.54761], False),
+                          ("M04_StudioReverbRoomAmbience", [1, 0.3, 0.4, 0.5, 0.2], False)])
+    plain = Track("Plain", set_type="electricGuitar", set_name="Plain Guitar", program=27,
+                  staves=[{"tuning": GUITAR}])
+    return score(
+        info={"Title": "Corpus Rig Chain", "Artist": "Ghost in the Groove",
+              "Copyright": "CC0 1.0", "Tabber": "Ghostnote contributors"},
+        tempos=[(0, 0, "120 2", False)], tracks=[guitar, bass, clean, studio, plain],
+        master_bars=[{"time": "4/4", "bars": [("G2", riff)] * 5}])
+
+
 # ---- reported-losses.gp ------------------------------------------------------------
 
 def reported_losses() -> str:
@@ -1054,6 +1111,7 @@ FILES = {
     "slurs.gp": lambda: gp_file(slurs()),
     "harmonic-case.gp": lambda: gp_file(harmonic_case()),
     "sound-change.gp": lambda: gp_file(sound_change()),
+    "rig-chain.gp": lambda: gp_file(rig_chain()),
         "band.gp": lambda: gp_file(band(), part_configuration(BAND_PARTS)),
     "duet.gpx": duet,
     "pitched-v6.gpx": pitched_v6,

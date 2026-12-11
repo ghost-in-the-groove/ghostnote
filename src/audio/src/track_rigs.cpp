@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "track_rigs.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace ghostnote::audio::detail {
+
+void runRig(Rig& rig, std::span<float> left, std::span<float> right,
+            std::span<const SongPiece> pieces) noexcept {
+    if (!rig.moves()) {
+        rig.process(left, right);
+        return;
+    }
+    for (const SongPiece& piece : pieces) {
+        rig.process(left.subspan(piece.at, piece.count),
+                    right.empty() ? right : right.subspan(piece.at, piece.count), piece.frame,
+                    piece.held);
+    }
+}
+
+TrackRigs::TrackRigs(std::vector<PlayedRig> rigs, std::span<const RigLane> lanes,
+                     std::int64_t early, double rate, bool stereoIn, std::size_t frames)
+    : played_(std::move(rigs)), stereoIn_(stereoIn) {
+    stereo_ = stereoIn || std::ranges::any_of(played_, [](const PlayedRig& played) {
+                  return played.rig->stereo();
+              });
+    single_ = played_.size() <= 1;
+    if (single_) {
+        return;
+    }
+    // Each in step with the latest (ADR-0410, section 8): the track's sound
+    // is made ahead by that much, so a change of rig does not move in time.
+    std::int64_t latest = 0;
+    for (const PlayedRig& played : played_) {
+        latest = std::max(latest, played.latency);
+    }
+    slots_.resize(played_.size());
+    for (std::size_t r = 0; r < played_.size(); ++r) {
+        Slot& slot = slots_[r];
+        const auto lane = std::ranges::find(lanes, played_[r].id, &RigLane::rig);
+        slot.start = lane == lanes.end() && r == 0 ? 1.0f : 0.0f;
+        if (lane != lanes.end()) {
+            for (const MixPoint& point : lane->points) {
+                if (point.time <= 0.0) {
+                    slot.start = static_cast<float>(point.value);
+                    continue;
+                }
+                // The sound of the score at a change is made `early` frames
+                // before the song gets there.
+                slot.frames.push_back(std::llround(point.time * rate) - early);
+                slot.values.push_back(static_cast<float>(point.value));
+            }
+        }
+        slot.delay = latest - played_[r].latency;
+        if (slot.delay > 0) {
+            const auto length = static_cast<std::size_t>(slot.delay);
+            slot.lineLeft.assign(length, 0.0f);
+            if (stereo_) {
+                slot.lineRight.assign(length, 0.0f);
+            }
+        }
+    }
+    fit(frames);
+}
+
+void TrackRigs::fit(std::size_t frames) {
+    if (single_ || inLeft_.size() >= frames) {
+        return;
+    }
+    inLeft_.resize(frames);
+    inRight_.resize(frames);
+    sumLeft_.resize(frames);
+    if (stereo_) {
+        sumRight_.resize(frames);
+    }
+}
+
+float TrackRigs::shareAt(const Slot& slot, std::int64_t frame) noexcept {
+    const auto after = std::ranges::upper_bound(slot.frames, frame);
+    if (after == slot.frames.begin()) {
+        return slot.start;
+    }
+    const auto k = static_cast<std::size_t>(after - slot.frames.begin() - 1);
+    const float to = slot.values[k];
+    const std::int64_t into = frame - slot.frames[k];
+    if (into >= kRigFadeFrames) {
+        return to;
+    }
+    // In a straight line over kRigFadeFrames from the share before: the two
+    // rigs' shares add up to the whole sound all along.
+    const float from = k > 0 ? slot.values[k - 1] : slot.start;
+    return from + ((to - from) * (static_cast<float>(into) / static_cast<float>(kRigFadeFrames)));
+}
+
+bool TrackRigs::steady(const Slot& slot, std::int64_t frame, std::size_t count,
+                       float& share) noexcept {
+    share = shareAt(slot, frame);
+    // A change moves the share from where it starts for kRigFadeFrames: the
+    // first change whose move ends after `frame` must start at the last of
+    // the frames or later.
+    const auto first = std::ranges::upper_bound(slot.frames, frame - kRigFadeFrames);
+    return first == slot.frames.end() || *first >= frame + static_cast<std::int64_t>(count) - 1;
+}
+
+bool TrackRigs::fed(const Slot& slot, std::span<const SongPiece> pieces) noexcept {
+    return std::ranges::any_of(pieces, [&slot](const SongPiece& piece) {
+        float share = 0.0f;
+        return !steady(slot, piece.frame, piece.held ? 1 : piece.count, share) || share != 0.0f;
+    });
+}
+
+void TrackRigs::delay(Slot& slot, std::span<float> left, std::span<float> right) noexcept {
+    if (slot.delay <= 0) {
+        return;
+    }
+    const std::size_t length = slot.lineLeft.size();
+    std::size_t at = slot.lineAt;
+    for (std::size_t i = 0; i < left.size(); ++i) {
+        std::swap(left[i], slot.lineLeft[at]);
+        if (!right.empty()) {
+            std::swap(right[i], slot.lineRight[at]);
+        }
+        at = at + 1 == length ? 0 : at + 1;
+    }
+    slot.lineAt = at;
+}
+
+void TrackRigs::process(std::span<float> left, std::span<float> right,
+                        std::span<const SongPiece> pieces) noexcept {
+    if (single_) {
+        if (!played_.empty()) {
+            runRig(*played_.front().rig, left, right, pieces);
+            running_ = 1;
+        }
+        return;
+    }
+    const std::size_t n = left.size();
+    const std::span<float> sumLeft = std::span(sumLeft_).first(n);
+    const std::span<float> sumRight = stereo_ ? std::span(sumRight_).first(n) : std::span<float>();
+    std::ranges::fill(sumLeft, 0.0f);
+    std::ranges::fill(sumRight, 0.0f);
+    running_ = 0;
+    for (std::size_t r = 0; r < slots_.size(); ++r) {
+        Slot& slot = slots_[r];
+        Rig& rig = *played_[r].rig;
+        const bool feeds = fed(slot, pieces);
+        if (!feeds && !rig.awake() && slot.held <= 0) {
+            continue; // asleep: silence in, silence out
+        }
+        ++running_;
+        const bool wide = rig.stereo() || rig.stereoIn();
+        const std::span<float> inLeft = std::span(inLeft_).first(n);
+        const std::span<float> inRight = wide ? std::span(inRight_).first(n) : std::span<float>();
+        std::ranges::fill(inLeft, 0.0f);
+        std::ranges::fill(inRight, 0.0f);
+        if (feeds) {
+            for (const SongPiece& piece : pieces) {
+                float share = 0.0f;
+                const bool even = steady(slot, piece.frame, piece.held ? 1 : piece.count, share);
+                for (std::size_t i = piece.at; i < piece.at + piece.count; ++i) {
+                    const float gain =
+                        even ? share
+                             : shareAt(slot, piece.frame + static_cast<std::int64_t>(i - piece.at));
+                    inLeft[i] = left[i] * gain;
+                    if (stereoIn_ && wide) {
+                        inRight[i] = right[i] * gain;
+                    }
+                }
+            }
+        }
+        runRig(rig, inLeft, inRight, pieces);
+        const bool out = rig.stereo();
+        delay(slot, inLeft, out ? inRight : std::span<float>());
+        // Its delay holds sound while the rig gives any.
+        slot.held = feeds || rig.awake() ? slot.delay
+                                         : std::max<std::int64_t>(0, slot.held - std::ssize(left));
+        if (!stereo_) {
+            for (std::size_t i = 0; i < n; ++i) {
+                sumLeft[i] += inLeft[i];
+            }
+        } else if (out) {
+            for (std::size_t i = 0; i < n; ++i) {
+                sumLeft[i] += inLeft[i];
+                sumRight[i] += inRight[i];
+            }
+        } else {
+            // A mono rig on a stereo track: half on each side, which add up
+            // to its frames as a stereo sound's do (ADR-0207).
+            for (std::size_t i = 0; i < n; ++i) {
+                sumLeft[i] += 0.5f * inLeft[i];
+                sumRight[i] += 0.5f * inLeft[i];
+            }
+        }
+    }
+    std::ranges::copy(sumLeft, left.begin());
+    if (!right.empty()) {
+        std::ranges::copy(sumRight, right.begin());
+    }
+}
+
+bool TrackRigs::awake() const noexcept {
+    for (std::size_t r = 0; r < played_.size(); ++r) {
+        if (played_[r].rig->awake() || (!single_ && slots_[r].held > 0)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void TrackRigs::sleep() noexcept {
+    for (const PlayedRig& played : played_) {
+        played.rig->sleep();
+    }
+    for (Slot& slot : slots_) {
+        std::ranges::fill(slot.lineLeft, 0.0f);
+        std::ranges::fill(slot.lineRight, 0.0f);
+        slot.lineAt = 0;
+        slot.held = 0;
+    }
+}
+
+void TrackRigs::forExport() noexcept {
+    for (const PlayedRig& played : played_) {
+        played.rig->forExport();
+    }
+}
+
+std::uint64_t TrackRigs::inputClips() const noexcept {
+    std::uint64_t clips = 0;
+    for (const PlayedRig& played : played_) {
+        clips += played.rig->inputClips();
+    }
+    return clips;
+}
+
+std::uint64_t TrackRigs::captureClips() const noexcept {
+    std::uint64_t clips = 0;
+    for (const PlayedRig& played : played_) {
+        clips += played.rig->captureClips();
+    }
+    return clips;
+}
+
+bool TrackRigs::sameRigs(const core::Track& track, std::span<const PlayedRig> played) noexcept {
+    std::size_t next = 0;
+    const std::vector<core::Rig>& rigs = track.rigs();
+    for (std::size_t r = 0; r < rigs.size(); ++r) {
+        const bool used =
+            r == 0 || std::ranges::any_of(track.rigChanges(), [&](const core::RigChange& change) {
+                return change.rig == rigs[r].id;
+            });
+        if (!used) {
+            continue;
+        }
+        if (next == played.size() || played[next].id != rigs[r].id) {
+            return false;
+        }
+        ++next;
+    }
+    return next == played.size();
+}
+
+bool TrackRigs::fits(const core::Track& track) const noexcept {
+    if (!sameRigs(track, played_)) {
+        return false;
+    }
+    return std::ranges::all_of(played_, [&track](const PlayedRig& played) {
+        const core::Rig* rig = core::findRig(track.rigs(), played.id);
+        return rig != nullptr && played.rig->fits(*rig);
+    });
+}
+
+void TrackRigs::update(const core::Track& track) noexcept {
+    for (const PlayedRig& played : played_) {
+        if (const core::Rig* rig = core::findRig(track.rigs(), played.id)) {
+            static_cast<void>(played.rig->update(*rig));
+        }
+    }
+}
+
+} // namespace ghostnote::audio::detail

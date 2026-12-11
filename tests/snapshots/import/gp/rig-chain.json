@@ -1,0 +1,415 @@
+{
+ "format": "guitarpro",
+ "out": null,
+ "warnings": [
+  "Guitar: effect E99_PitchOctaver dropped",
+  "Clean: effect E31_EqBEq dropped"
+ ],
+ "song": {
+  "format": "ghostnote",
+  "formatVersion": 1,
+  "generator": "Ghostnote",
+  "info": {
+   "title": "Corpus Rig Chain",
+   "artist": "Ghost in the Groove",
+   "copyright": "CC0 1.0",
+   "transcriber": "Ghostnote contributors"
+  },
+  "tempo": {
+   "bpm": 120
+  },
+  "measures": [
+   {}
+  ],
+  "tracks": [
+   {
+    "name": "Guitar",
+    "colour": "#1f9e93",
+    "instrument": {
+     "name": "Overdriven Guitar",
+     "kind": "fretted",
+     "midiProgram": 29,
+     "writtenOffset": 12
+    },
+    "mix": {
+     "volume": 0.795
+    },
+    "rigs": [
+     {
+      "id": 1,
+      "name": "Overdriven Guitar",
+      "blocks": [
+       {
+        "id": 1,
+        "kind": "overdrive",
+        "drive": 40.8
+       },
+       {
+        "id": 2,
+        "kind": "amp",
+        "gain": 45
+       },
+       {
+        "id": 3,
+        "kind": "cabinet"
+       },
+       {
+        "id": 4,
+        "kind": "eq",
+        "band0-shape": "bell",
+        "band0-gain": 6
+       },
+       {
+        "id": 5,
+        "kind": "chorus"
+       },
+       {
+        "id": 6,
+        "kind": "reverb"
+       }
+      ]
+     }
+    ],
+    "staves": [
+     {
+      "clef": "treble-8vb",
+      "tuning": "E2 A2 D3 G3 B3 E4",
+      "measures": [
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Bass",
+    "colour": "#e07b24",
+    "instrument": {
+     "name": "Clean Bass",
+     "kind": "fretted",
+     "midiProgram": 33
+    },
+    "mix": {
+     "volume": 0.795
+    },
+    "staves": [
+     {
+      "clef": "treble",
+      "tuning": "E2 A2 D3 G3 B3 E4",
+      "measures": [
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Clean",
+    "colour": "#d6558f",
+    "instrument": {
+     "name": "Clean Guitar",
+     "kind": "fretted",
+     "midiProgram": 27
+    },
+    "mix": {
+     "volume": 0.795
+    },
+    "rigs": [
+     {
+      "id": 1,
+      "name": "Clean Guitar",
+      "blocks": [
+       {
+        "id": 1,
+        "kind": "amp",
+        "gain": 73,
+        "voicing": "clean"
+       },
+       {
+        "id": 2,
+        "kind": "cabinet"
+       },
+       {
+        "id": 3,
+        "kind": "eq",
+        "band0-shape": "bell",
+        "band0-frequency": 3200,
+        "band0-gain": 12
+       },
+       {
+        "id": 4,
+        "kind": "tremolo"
+       }
+      ]
+     }
+    ],
+    "staves": [
+     {
+      "clef": "treble",
+      "tuning": "E2 A2 D3 G3 B3 E4",
+      "measures": [
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Studio",
+    "colour": "#5c9e2e",
+    "instrument": {
+     "name": "Studio Guitar",
+     "kind": "fretted",
+     "midiProgram": 27
+    },
+    "mix": {
+     "volume": 0.795
+    },
+    "staves": [
+     {
+      "clef": "treble",
+      "tuning": "E2 A2 D3 G3 B3 E4",
+      "measures": [
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Plain",
+    "colour": "#2f7fd0",
+    "instrument": {
+     "name": "Plain Guitar",
+     "kind": "fretted",
+     "midiProgram": 27
+    },
+    "mix": {
+     "volume": 0.795
+    },
+    "staves": [
+     {
+      "clef": "treble",
+      "tuning": "E2 A2 D3 G3 B3 E4",
+      "measures": [
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "durationSeconds": 2,
+ "issues": []
+}

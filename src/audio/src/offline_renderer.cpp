@@ -162,7 +162,7 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
          .only = options_.track,
          .exporting = true,
          .captures = options_.captures.get(),
-         .captureSizes = &choices.sizes,
+         .captureChoices = &choices,
          .inputGain =
              [&](const core::Instrument& instrument, const std::vector<int>& programs) {
                  return levels->of(*bank, instrument, programs).gain;
@@ -182,8 +182,8 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
     latency_ = options_.master ? std::max<std::int64_t>(buses_->latency(), 0) : 0;
     players_.reserve(made.tracks.size());
     for (detail::EngineTrack& engine : made.tracks) {
-        if (engine.rig) {
-            engine.rig->forExport();
+        if (engine.rigs) {
+            engine.rigs->forExport();
         }
         engine.chain->forExport();
         TrackPlayer& player = players_.emplace_back();
@@ -439,10 +439,10 @@ void OfflineRenderer::prepareRecording(std::size_t count) {
 std::vector<RigClips> OfflineRenderer::rigClips() const {
     std::vector<RigClips> out;
     for (const TrackPlayer& player : players_) {
-        if (player.engine.rig) {
+        if (player.engine.rigs) {
             out.push_back({.track = player.engine.index,
-                           .input = player.engine.rig->inputClips(),
-                           .captures = player.engine.rig->captureClips()});
+                           .input = player.engine.rigs->inputClips(),
+                           .captures = player.engine.rigs->captureClips()});
         }
     }
     return out;

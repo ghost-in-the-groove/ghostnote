@@ -7,6 +7,7 @@
 
 #include <ghostnote/audio/effect_chain.hpp>
 #include <ghostnote/audio/rig.hpp>
+#include <ghostnote/audio/rig_cost.hpp>
 #include <ghostnote/audio/sample_rate.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
@@ -14,6 +15,7 @@
 
 #include "meter_taps.hpp"
 #include "playback.hpp"
+#include "track_rigs.hpp"
 
 #include <algorithm>
 #include <array>
@@ -52,16 +54,6 @@ private:
     int first_ = 0;
 };
 
-/// Where frames of a block are in the song: `count` frames from `at` in the
-/// block, the song's from `frame` on, or all `held` at `frame` (counting in,
-/// paused, past the end).
-struct SongPiece {
-    std::size_t at = 0;
-    std::size_t count = 0;
-    std::int64_t frame = 0;
-    bool held = false;
-};
-
 /// The pieces of a block of `count` frames from the song's `frame`, those at
 /// or after `holdAt` held there: one or two, written to `pieces`. Returns how
 /// many.
@@ -73,10 +65,6 @@ struct SongPiece {
 /// at once otherwise.
 void runChain(EffectChain& chain, std::span<float> left, std::span<float> right,
               std::span<const SongPiece> pieces) noexcept;
-
-/// Runs `rig` over a track's frames as runChain() runs a chain.
-void runRig(Rig& rig, std::span<float> left, std::span<float> right,
-            std::span<const SongPiece> pieces) noexcept;
 
 /// One track as playback and the offline render play it.
 struct EngineTrack {
@@ -96,10 +84,10 @@ struct EngineTrack {
     std::int64_t early = 0;
     ProgramChanges programs{};
     MixCurve curve{}; ///< how its volume and pan change (ADR-0191)
-    /// The rig its sound plays through (ADR-0410), null for none, then its
-    /// effects before its fader (ADR-0340): shared with the next load that
-    /// keeps them, so that their tails ring on.
-    std::shared_ptr<Rig> rig{};
+    /// The rigs its sound plays through (ADR-0410), null for none, then its
+    /// effects before its fader (ADR-0340): each rig and the chain shared
+    /// with the next load that keeps them, so that their tails ring on.
+    std::shared_ptr<TrackRigs> rigs{};
     std::shared_ptr<EffectChain> chain{};
     std::vector<float> buffer{}; ///< its frames of the block
     /// The right channel of a stereo track (ADR-0207): a stereo sound's, or
@@ -171,31 +159,33 @@ struct EngineTrack {
     /// rings.
     void run(std::size_t at, std::size_t count) noexcept;
 
-    /// Runs its rig (ADR-0410), then its effects, over the first `count`
+    /// Runs its rigs (ADR-0410), then its effects, over the first `count`
     /// frames of its buffers, as they go to its fader (ADR-0340), where
     /// `pieces` say they are in the song (ADR-0342).
     void runEffects(std::size_t count, std::span<const SongPiece> pieces) noexcept {
-        if (rig) {
-            runRig(*rig, slice(buffer, 0, count), slice(right, 0, count), pieces);
+        if (rigs) {
+            rigs->process(slice(buffer, 0, count), slice(right, 0, count), pieces);
         }
         runChain(*chain, slice(buffer, 0, count), slice(right, 0, count), pieces);
     }
 
     /// Whether its sound, its rig or its effects still sound.
     [[nodiscard]] bool ringing() const noexcept {
-        return sound->activeVoices() > 0 || chain->awake() || (rig && rig->awake());
+        return sound->activeVoices() > 0 || chain->awake() || (rigs && rigs->awake());
     }
 
     /// Forgets what its rig and its effects were running, as after a seek.
     void sleepEffects() noexcept {
-        if (rig) {
-            rig->sleep();
+        if (rigs) {
+            rigs->sleep();
         }
         chain->sleep();
     }
 
-    /// Whether its frames have two sides: its sound's, or its rig's.
-    [[nodiscard]] bool stereo() const noexcept { return sound->stereo() || (rig && rig->stereo()); }
+    /// Whether its frames have two sides: its sound's, or a rig's.
+    [[nodiscard]] bool stereo() const noexcept {
+        return sound->stereo() || (rigs && rigs->stereo());
+    }
 
     /// Its frames of the block: `count` from `at`, and those of the right
     /// channel, none for a mono sound.
@@ -236,9 +226,9 @@ struct EngineOptions {
     /// Where the rigs' capture blocks get their captures (ADR-0410, section
     /// 9); none, and they pass the sound through.
     const CaptureSource* captures = nullptr;
-    /// The size each automatic capture plays, by track and block
-    /// (CaptureChoices::sizes); none, and they play Light.
-    const std::vector<std::vector<CaptureSize>>* captureSizes = nullptr;
+    /// The size each automatic capture plays (chooseCaptureSizes()); none,
+    /// and they play Light.
+    const CaptureChoices* captureChoices = nullptr;
     /// The probe's gain into the rig of a track of `instrument` playing
     /// `programs` (InputLevel::gain, ADR-0410 section 12), asked once for each
     /// track that plays a rig, off the audio thread; none, and 1.
@@ -252,10 +242,11 @@ struct EngineOptions {
 using SoundOf = std::function<std::shared_ptr<TrackSound>(
     std::size_t t, const core::Instrument& instrument, const std::vector<int>& programs)>;
 
-/// A track's rig and chain kept from the song played before (ADR-0410),
-/// either null for one made anew.
+/// A track's rigs and chain kept from the song played before (ADR-0410):
+/// the rigs kept, by identifier, those missing made anew; the chain, null
+/// for one made anew.
 struct KeptEffects {
-    std::shared_ptr<Rig> rig{};
+    std::vector<PlayedRig> rigs{};
     std::shared_ptr<EffectChain> chain{};
 };
 
@@ -267,9 +258,11 @@ using KeepEffects = std::function<KeptEffects(std::size_t t, const TrackSound& s
 /// sound undriven (SoundBank::undrivenSound()).
 [[nodiscard]] const core::Rig* playedRig(const core::Track& track) noexcept;
 
-/// The frames `track`'s rig and chain at `sampleRate` are late by once their
-/// values have settled, `exporting` or not (EffectChain::latencyOf()): what
-/// it plays early (EngineTrack::early). Not real-time safe.
+/// The frames `track`'s rigs and chain at `sampleRate` are late by once
+/// their values have settled, `exporting` or not (EffectChain::latencyOf()):
+/// what it plays early (EngineTrack::early). Of the rigs it plays, the
+/// latest counts, the others put in step with it (ADR-0432). Not real-time
+/// safe.
 [[nodiscard]] std::int64_t latencyOf(const core::Track& track, double sampleRate,
                                      bool exporting = false,
                                      const CaptureSource* captures = nullptr);

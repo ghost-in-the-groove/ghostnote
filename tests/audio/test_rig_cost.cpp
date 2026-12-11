@@ -18,6 +18,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -236,8 +237,8 @@ TEST_CASE("Rig cost: the size of an automatic capture is the largest that fits t
     CHECK(some.fits);
     CHECK(some.choices[0].share == 0.15);
     CHECK(some.choices[2].share == 0.05);
-    CHECK(some.of(0).front() == Size::Full);
-    CHECK(some.of(3).front() == Size::Light);
+    CHECK(some.of(0, 0).front() == Size::Full);
+    CHECK(some.of(3, 0).front() == Size::Light);
 
     // A larger budget never takes a size away: the fallback is one capture at
     // a time, from the last.
@@ -446,4 +447,35 @@ TEST_CASE("Rig cost: the predicted cost is near the cost measured", "[audio][rig
     INFO("predicted " << predicted << ", measured " << measured);
     CHECK(predicted > measured / 8.0);
     CHECK(predicted < measured * 8.0);
+}
+
+TEST_CASE("Rig cost: of a track's rigs, the two that can sound at once count",
+          "[audio][rig-cost]") {
+    // One guitar with four rigs of one capture each, every capture on Light:
+    // 0.05, 0.1, 0.2 and 0.4 of a core.
+    core::Song song = songOf({"A"}, Quality::Light);
+    std::vector<core::Rig> rigs;
+    audio::MemoryCostStore store;
+    const std::array<double, 4> shares{0.05, 0.1, 0.2, 0.4};
+    for (std::size_t r = 0; r < shares.size(); ++r) {
+        core::Rig rig = rigOf({captureBlock(1, std::format("R{}", r), Quality::Light)});
+        rig.id = static_cast<core::RigId>(r + 1);
+        store.put(audio::costKey(rig.blocks[0], kRate, Size::Light), shares[r]);
+        rigs.push_back(std::move(rig));
+    }
+    song.setRigs(0, rigs);
+
+    // Its first alone: that one.
+    CHECK(audio::chooseCaptureSizes(song, kRate, &store, 1.0, false).share == Catch::Approx(0.05));
+    // Changing to the second and the third: the dearest two of the three
+    // played, the rig in force and the one before it ringing on; the fourth,
+    // never played, is not counted nor given a size.
+    song.setRigChanges(0,
+                       {core::RigChange{.measure = 0, .offset = core::Fraction(1, 4), .rig = 2},
+                        core::RigChange{.measure = 0, .offset = core::Fraction(1, 2), .rig = 3}});
+    const audio::CaptureChoices three = audio::chooseCaptureSizes(song, kRate, &store, 1.0, false);
+    CHECK(three.share == Catch::Approx(0.3));
+    CHECK(three.choices.size() == 3);
+    CHECK(three.of(0, 3).empty());
+    CHECK(three.of(0, 2).size() == 1);
 }

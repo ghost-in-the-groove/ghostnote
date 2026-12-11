@@ -402,6 +402,12 @@ std::vector<std::unique_ptr<Command>> fitToHeaders(const Song& song, NewHeaders&
         if (kept) {
             steps.push_back(std::make_unique<SetMixChanges>(t, std::move(*kept)));
         }
+        // The rig changes the same way (ADR-0410, section 5).
+        std::optional<std::vector<RigChange>> rigs = keptInsideMeasures(
+            std::span<const RigChange>(song.track(t).rigChanges()), count, isPast, rigChangeBefore);
+        if (rigs) {
+            steps.push_back(std::make_unique<SetRigChanges>(t, std::move(*rigs)));
+        }
     }
     // The effects' changes the same way (ADR-0342), each chain as one step.
     const auto fitChain = [&](ChainPlace place) {

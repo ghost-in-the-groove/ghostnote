@@ -42,3 +42,24 @@ stdout = [
 name = 'gp_rig_plain_tracks_have_none'
 run = '--json rigs {out}/cli-gp-rig.ghost'
 absent = ['"name":"Bass","rigs"', '"name":"Studio","rigs"', '"name":"Plain","rigs"']
+
+# The sounds a track switches to are its rigs, changed to at their places
+# (ADR-0435): the plain sound is a rig with no block, and a switch to the sound
+# already playing is no change.
+[[case]]
+name = 'gp_rig_changes_listed'
+run = '--json rigs {out}/cli-gp-rig.ghost'
+json_has = [
+  '{"track":5,"name":"Switch","rigs":[{"id":1,"name":"Clean Guitar"},{"id":2,"name":"Crunch Guitar"},{"id":3,"name":"Plain Guitar"}]}',
+]
+
+[[case]]
+name = 'gp_rig_changes_listed_text'
+run = 'rigs {out}/cli-gp-rig.ghost'
+stdout = '  measure 1: rig 2 Crunch Guitar\n  measure 2 at 1/2: rig 3 Plain Guitar\n  measure 3: rig 2 Crunch Guitar\n'
+
+[[case]]
+name = 'gp_rig_changes_beyond_the_most_are_told'
+run = 'import {corpus}/gp/rig-chain.gp --out {out}/cli-gp-rig-again.ghost --force'
+stdout = 'Many: sounds beyond the 8th rig dropped'
+makes = 'cli-gp-rig-again.ghost'

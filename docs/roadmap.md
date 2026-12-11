@@ -1677,7 +1677,8 @@ the pull requests: ADR-0410.
   - [x] Wah marks, open and closed, in the model and kept by the native format,
         drawn, set at the caret, read from Guitar Pro files and MusicXML, and
         a lane for a rig's parameters (ADR-0429)
-  - [ ] A wah moved by those marks or by hand; an auto-wah opened by each note
+  - [x] A wah moved by those marks or by hand; an auto-wah opened by each note
+        or by the level (ADR-0431)
 - [ ] Pitch made note by note, without latency or artefacts on chords: an octave
       below, and a whammy pedal the score's whammy bar can move
 - [ ] A volume pedal moved during the song, and a compressor pedal among the

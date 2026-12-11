@@ -86,6 +86,10 @@ enum class EffectKind : std::uint8_t {
     /// A rotary speaker: a horn and a drum apart, each its own rotor with
     /// its Doppler and its swell, two mics (ADR-0428).
     Rotary,
+    /// A wah: one resonant band-pass swept by a position from 0 (heel,
+    /// closed) to 1 (toe, open), set by hand, followed from the wah marks or
+    /// the notes, or opened by the level (ADR-0431).
+    Wah,
 };
 template <>
 struct EnumNames<EffectKind> {
@@ -93,9 +97,9 @@ struct EnumNames<EffectKind> {
         {"utility",          "eq",      "compressor", "saturation", "reverb",     "delay",
          "transient-shaper", "limiter", "multiband",  "overdrive",  "distortion", "fuzz",
          "cabinet",          "amp",     "split",      "mix",        "chorus",     "flanger",
-         "phaser",           "tremolo", "capture",    "gate",       "rotary"});
+         "phaser",           "tremolo", "capture",    "gate",       "rotary",     "wah"});
 };
-static_assert(namesEnd(EffectKind::Rotary));
+static_assert(namesEnd(EffectKind::Wah));
 
 /// Whether a kind sits only in a rig (ADR-0410, section 2): it needs a file,
 /// a cable or the track's notes, which a chain of mixing effects has not.
@@ -502,6 +506,33 @@ struct RotaryParameter {
     static constexpr std::size_t kBalance = 6;   ///< dB, the horn over the drum
     static constexpr std::size_t kWidth = 7;     ///< %, how far apart the two mics stand
     static constexpr std::size_t kMix = 8;       ///< %
+};
+
+/// What moves a wah's position (ADR-0431).
+enum class WahMode : std::uint8_t {
+    Pedal,    ///< the position as it is set, by hand or by a lane it follows
+    Notes,    ///< in a rig, the position follows the track's notes lane: each
+              ///< note opens it as hard as it is struck, and it falls between
+    Envelope, ///< the level of the sound opens it, from the position set
+};
+template <>
+struct EnumNames<WahMode> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"pedal", "notes", "envelope"});
+};
+static_assert(namesEnd(WahMode::Envelope));
+
+/// A wah's parameters, by their place in its list (ADR-0431).
+struct WahParameter {
+    static constexpr std::size_t kMode = 0;        ///< a WahMode
+    static constexpr std::size_t kPosition = 1;    ///< %, 0 heel (closed) to 100 toe (open)
+    static constexpr std::size_t kLow = 2;         ///< Hz, the band's centre at the heel
+    static constexpr std::size_t kHigh = 3;        ///< Hz, and at the toe
+    static constexpr std::size_t kResonance = 4;   ///< Q of the band
+    static constexpr std::size_t kSensitivity = 5; ///< %, how far the level opens it
+    static constexpr std::size_t kAttack = 6;      ///< ms, how fast the level is followed up
+    static constexpr std::size_t kRelease = 7;     ///< ms, and down
+    static constexpr std::size_t kLag = 8;         ///< ms, how long the position takes to move
+    static constexpr std::size_t kMix = 9;         ///< %
 };
 
 /// What a reverb's tail is shaped like (ADR-0345).

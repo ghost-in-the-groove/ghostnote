@@ -63,6 +63,22 @@ Turned turnOf(KindWidth width, bool wide) noexcept {
     return {.widen = false, .sum = false, .out = wide};
 }
 
+// The parameters of `block` that follow a lane: those it was given, and a
+// wah in its notes mode follows the notes lane with its position (ADR-0431).
+std::vector<core::RigFollow> followsOf(const core::RigBlock& block) {
+    std::vector<core::RigFollow> follows = block.follows;
+    if (block.effect.kind == core::EffectKind::Wah &&
+        static_cast<core::WahMode>(block.effect.values[core::WahParameter::kMode]) ==
+            core::WahMode::Notes &&
+        std::ranges::none_of(follows, [](const core::RigFollow& follow) {
+            return follow.parameter == core::WahParameter::kPosition;
+        })) {
+        follows.push_back(
+            {.parameter = core::WahParameter::kPosition, .source = core::LaneSource::Notes});
+    }
+    return follows;
+}
+
 } // namespace
 
 KindWidth kindWidth(core::EffectKind kind) noexcept {
@@ -84,6 +100,8 @@ KindWidth kindWidth(core::EffectKind kind) noexcept {
     // (ADR-0426); a chorus and a flanger make two sides of one.
     case core::EffectKind::Phaser:
     case core::EffectKind::Tremolo:
+    // A wah filters each side the same way.
+    case core::EffectKind::Wah:
         return KindWidth::Either;
     case core::EffectKind::Chorus:
     case core::EffectKind::Flanger:
@@ -203,7 +221,7 @@ Rig::Rig(const core::Rig& rig, double sampleRate, bool stereoIn, std::span<const
         }
         kinds_.push_back(rig.blocks[b].effect.kind);
         cables_.push_back(rig.blocks[b].from);
-        follows_.push_back(rig.blocks[b].follows);
+        follows_.push_back(followsOf(rig.blocks[b]));
     }
     outKey_ = n == 0 ? 0 : outputKey(n - 1, 0);
     ++users[outKey_];
@@ -421,7 +439,7 @@ void Rig::readScore(const core::Rig& rig, const RigLanes& lanes, bool exporting)
         return block.effect.kind == core::EffectKind::Gate;
     });
     const bool follows = std::ranges::any_of(
-        rig.blocks, [](const core::RigBlock& block) { return !block.follows.empty(); });
+        rig.blocks, [](const core::RigBlock& block) { return !followsOf(block).empty(); });
     scored_ = gates || follows;
     if (!scored_) {
         return;
@@ -429,7 +447,7 @@ void Rig::readScore(const core::Rig& rig, const RigLanes& lanes, bool exporting)
     early_ = lanes.early;
     read_[std::to_underlying(core::LaneSource::Notes)] = gates;
     for (const core::RigBlock& block : rig.blocks) {
-        for (const core::RigFollow& follow : block.follows) {
+        for (const core::RigFollow& follow : followsOf(block)) {
             read_[std::to_underlying(follow.source)] = true;
             followed_[std::to_underlying(follow.source)] = true;
         }
@@ -444,7 +462,7 @@ void Rig::readScore(const core::Rig& rig, const RigLanes& lanes, bool exporting)
         spans_ = detail::noteSpansOf(*lanes.notes, sampleRate_);
     }
     for (const core::RigBlock& block : rig.blocks) {
-        for (const core::RigFollow& follow : block.follows) {
+        for (const core::RigFollow& follow : followsOf(block)) {
             const std::size_t s = std::to_underlying(follow.source);
             if (given_[s] && held_[s].empty()) {
                 held_[s].assign(lanes.of(follow.source)->begin(), lanes.of(follow.source)->end());
@@ -498,7 +516,7 @@ void Rig::readScore(const core::Rig& rig, const RigLanes& lanes, bool exporting)
             if (block.effect.kind == core::EffectKind::Gate && spans_) {
                 step.chain.keyTo(b - step.first, spans_, lead);
             }
-            for (const core::RigFollow& follow : block.follows) {
+            for (const core::RigFollow& follow : followsOf(block)) {
                 const std::size_t s = std::to_underlying(follow.source);
                 if (!given_[s] || held_[s].empty()) {
                     continue; // no lane, or one with no points
@@ -648,7 +666,7 @@ bool Rig::holdsKinds(const core::Rig& rig) const noexcept {
     }
     for (std::size_t b = 0; b < blocks_; ++b) {
         if (rig.blocks[b].effect.kind != kinds_[b] || rig.blocks[b].from != cables_[b] ||
-            rig.blocks[b].follows != follows_[b]) {
+            followsOf(rig.blocks[b]) != follows_[b]) {
             return false;
         }
     }

@@ -37,7 +37,7 @@ constexpr std::array kMenuOrder{
     core::EffectKind::TransientShaper, core::EffectKind::Multiband,  core::EffectKind::Overdrive,
     core::EffectKind::Distortion,      core::EffectKind::Fuzz,       core::EffectKind::Amp,
     core::EffectKind::Chorus,          core::EffectKind::Flanger,    core::EffectKind::Phaser,
-    core::EffectKind::Tremolo,         core::EffectKind::Utility,
+    core::EffectKind::Tremolo,         core::EffectKind::Rotary,     core::EffectKind::Utility,
 };
 // A cabinet, a split and a mix sit only in a rig (core::onlyInRig()), never
 // in a chain.

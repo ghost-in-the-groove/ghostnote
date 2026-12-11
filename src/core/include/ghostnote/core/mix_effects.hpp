@@ -76,6 +76,9 @@ enum class EffectKind : std::uint8_t {
     /// A tremolo: the level swung by a slow wave of a chosen shape
     /// (ADR-0426).
     Tremolo,
+    /// A rotary speaker: a horn and a drum apart, each its own rotor with
+    /// its Doppler and its swell, two mics (ADR-0428).
+    Rotary,
 };
 template <>
 struct EnumNames<EffectKind> {
@@ -83,9 +86,9 @@ struct EnumNames<EffectKind> {
         {"utility",          "eq",      "compressor", "saturation", "reverb",     "delay",
          "transient-shaper", "limiter", "multiband",  "overdrive",  "distortion", "fuzz",
          "cabinet",          "amp",     "split",      "mix",        "chorus",     "flanger",
-         "phaser",           "tremolo"});
+         "phaser",           "tremolo", "rotary"});
 };
-static_assert(namesEnd(EffectKind::Tremolo));
+static_assert(namesEnd(EffectKind::Rotary));
 
 /// Whether a kind sits only in a rig (ADR-0410, section 2): it needs a file,
 /// a cable or the track's notes, which a chain of mixing effects has not.
@@ -471,6 +474,27 @@ struct TremoloParameter {
     static constexpr std::size_t kDepth = 2; ///< %
     static constexpr std::size_t kShape = 3; ///< a TremoloShape
     static constexpr std::size_t kWidth = 4; ///< %, how far apart the two sides' waves are
+};
+
+/// The speed a rotary speaker's rotors turn at, or are going to (ADR-0428).
+enum class RotarySpeed : std::uint8_t { Slow, Fast };
+template <>
+struct EnumNames<RotarySpeed> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"slow", "fast"});
+};
+static_assert(namesEnd(RotarySpeed::Fast));
+
+/// A rotary speaker's parameters, by their place in its list (ADR-0428).
+struct RotaryParameter {
+    static constexpr std::size_t kSpeed = 0;     ///< a RotarySpeed: where the rotors head
+    static constexpr std::size_t kSlow = 1;      ///< Hz, the horn's slow turns a second
+    static constexpr std::size_t kFast = 2;      ///< Hz, the horn's fast turns a second
+    static constexpr std::size_t kRamp = 3;      ///< s, the horn's time to move between them
+    static constexpr std::size_t kCrossover = 4; ///< Hz, between the drum and the horn
+    static constexpr std::size_t kDepth = 5;     ///< %, the Doppler and the swell
+    static constexpr std::size_t kBalance = 6;   ///< dB, the horn over the drum
+    static constexpr std::size_t kWidth = 7;     ///< %, how far apart the two mics stand
+    static constexpr std::size_t kMix = 8;       ///< %
 };
 
 /// What a reverb's tail is shaped like (ADR-0345).

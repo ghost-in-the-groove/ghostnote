@@ -461,6 +461,8 @@ Item {
             objectName: "effectView"
             editor: root.editor
             tint: root.tint
+            meters: root.meters
+            chainPoint: root.chainPoint
         }
     }
 

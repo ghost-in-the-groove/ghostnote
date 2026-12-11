@@ -2,6 +2,7 @@
 #include "meter_hub.hpp"
 
 #include "audio_controller.hpp"
+#include <QList>
 #include <QStringView>
 
 #include <algorithm>
@@ -12,22 +13,40 @@ namespace ghostnote::app {
 
 std::optional<audio::MeterPoint> meterPointOf(const QString& text) {
     using audio::MeterPoint;
-    if (text == QLatin1StringView("master")) {
-        return MeterPoint::master();
-    }
-    if (text == QLatin1StringView("reverb")) {
-        return MeterPoint::ofBus(core::Bus::Reverb);
-    }
-    if (text == QLatin1StringView("delay")) {
-        return MeterPoint::ofBus(core::Bus::Delay);
-    }
-    static constexpr QLatin1StringView kTrack("track:");
-    if (text.startsWith(kTrack)) {
+    const QList<QStringView> parts = QStringView(text).split(u':');
+    std::optional<MeterPoint> chain;
+    qsizetype used = 1;
+    if (parts.front() == QLatin1StringView("master")) {
+        chain = MeterPoint::master();
+    } else if (parts.front() == QLatin1StringView("reverb")) {
+        chain = MeterPoint::ofBus(core::Bus::Reverb);
+    } else if (parts.front() == QLatin1StringView("delay")) {
+        chain = MeterPoint::ofBus(core::Bus::Delay);
+    } else if (parts.front() == QLatin1StringView("track") && parts.size() >= 2) {
         bool ok = false;
-        const int track = QStringView(text).sliced(kTrack.size()).toInt(&ok);
+        const int track = parts[1].toInt(&ok);
         if (ok && track >= 0) {
-            return MeterPoint::ofTrack(static_cast<std::size_t>(track));
+            chain = MeterPoint::ofTrack(static_cast<std::size_t>(track));
+            used = 2;
         }
+    }
+    if (!chain || parts.size() == used) {
+        return chain;
+    }
+    // Inside the chain: ":before:<id>" or ":after:<id>".
+    if (parts.size() != used + 2) {
+        return std::nullopt;
+    }
+    bool ok = false;
+    const uint id = parts[used + 1].toUInt(&ok);
+    if (!ok || id == 0 || id > core::kMaxEffectId) {
+        return std::nullopt;
+    }
+    if (parts[used] == QLatin1StringView("before")) {
+        return MeterPoint::before(chain->place(), static_cast<core::EffectId>(id));
+    }
+    if (parts[used] == QLatin1StringView("after")) {
+        return MeterPoint::after(chain->place(), static_cast<core::EffectId>(id));
     }
     return std::nullopt;
 }
@@ -95,14 +114,16 @@ const MeterHub::Point* MeterHub::find(const audio::MeterPoint& point) const noex
     return found != points_.end() ? &*found : nullptr;
 }
 
-void MeterHub::ask(const audio::MeterPoint& point) {
+void MeterHub::ask(const audio::MeterPoint& point, bool spectrum) {
     if (Point* asked = find(point)) {
         ++asked->askers;
+        asked->spectra += spectrum ? 1 : 0;
         return;
     }
     Point& added = points_.emplace_back();
     added.point = point;
     added.askers = 1;
+    added.spectra = spectrum ? 1 : 0;
     if (running() && transport_) {
         added.meter = transport_->meter(point);
     }
@@ -110,10 +131,14 @@ void MeterHub::ask(const audio::MeterPoint& point) {
     follow();
 }
 
-void MeterHub::letGo(const audio::MeterPoint& point) {
+void MeterHub::letGo(const audio::MeterPoint& point, bool spectrum) {
     Point* asked = find(point);
     if (asked == nullptr) {
         return;
+    }
+    if (spectrum && asked->spectra > 0) {
+        --asked->spectra;
+        asked->levels.spectral = asked->spectra > 0 && asked->levels.spectral;
     }
     if (--asked->askers > 0) {
         return;
@@ -127,6 +152,11 @@ void MeterHub::letGo(const audio::MeterPoint& point) {
 int MeterHub::askers(const audio::MeterPoint& point) const noexcept {
     const Point* asked = find(point);
     return asked != nullptr ? asked->askers : 0;
+}
+
+int MeterHub::spectrumAskers(const audio::MeterPoint& point) const noexcept {
+    const Point* asked = find(point);
+    return asked != nullptr ? asked->spectra : 0;
 }
 
 int MeterHub::meters() const noexcept {
@@ -212,6 +242,11 @@ void MeterHub::tick() {
         }
         levels.live = true;
         levels.tick = ticks_;
+        // A spectrum only where a display shows it (72 us in release, ADR-0386).
+        levels.spectral = point.spectra > 0;
+        if (levels.spectral) {
+            point.meter->spectrum(levels.spectrum);
+        }
         // A meter the audio thread has not served yet says nothing of
         // silence, for its first few ticks.
         const bool waiting = levels.reading.frames == 0 && ++point.reads <= kWaitTicks;

@@ -675,6 +675,26 @@ bool Player::previewEffect(const core::ChainPlace& place, core::EffectId id, std
     return heard;
 }
 
+bool Player::soloEffect(const core::ChainPlace& place, core::EffectId id,
+                        std::optional<std::size_t> part) noexcept {
+    bool heard = false;
+    for (Loaded* loaded : {latest_, atLoopLatest_}) {
+        const Loaded::NamedChain* named = loaded != nullptr ? loaded->chainAt(place) : nullptr;
+        if (named == nullptr || named->chain == nullptr || id == 0) {
+            continue;
+        }
+        const auto ids = std::span(named->ids).first(named->count);
+        const auto found = std::ranges::find(ids, id);
+        const auto effect = static_cast<std::size_t>(found - ids.begin());
+        if (found == ids.end() || effect >= named->chain->size()) {
+            continue;
+        }
+        named->chain->solo(effect, part.value_or(EffectChain::kNoSolo));
+        heard = true;
+    }
+    return heard;
+}
+
 std::size_t Player::effectIds(const core::ChainPlace& place,
                               std::span<core::EffectId> ids) const noexcept {
     const Loaded::NamedChain* named = latest_ != nullptr ? latest_->chainAt(place) : nullptr;
@@ -1114,6 +1134,15 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
         }
     }
 
+    // The points inside a chain (ADR-0424), on the chains of the song playing.
+    meters.hook([this](const core::ChainPlace& place) {
+        const Loaded::NamedChain* named = current_->chainAt(place);
+        if (named == nullptr || named->chain == nullptr) {
+            return detail::MeterTaps::ChainFound{};
+        }
+        return detail::MeterTaps::ChainFound{.chain = named->chain,
+                                             .ids = std::span(named->ids).first(named->count)};
+    });
     const Piece whole{.at = 0, .count = n, .frame = frame_, .held = true};
     const std::span<const Piece> songPieces = pieced
                                                   ? std::span<const Piece>(pieces).first(pieceCount)

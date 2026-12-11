@@ -173,6 +173,13 @@ struct EqParameter {
     static constexpr std::size_t kWarmth = kFirstBand + (kBands * kPerBand);
     /// The drive in dB into the warm character at a warmth of 100 %.
     static constexpr double kMostWarmthDrive = 12.0;
+    /// A switch: the output raised or lowered by an estimate of how much
+    /// louder or softer the bands make the sound (eqAutoGain(), ADR-0424),
+    /// so that a change is heard at the same loudness.
+    static constexpr std::size_t kAutoGain = kWarmth + 1;
+    /// The bands the equaliser's macros set up when free (ADR-0417): a band
+    /// added goes past them while another is free (firstFreeEqBand()).
+    static constexpr std::size_t kMacroBands = 4;
 };
 
 /// How a compressor works (ADR-0343): each character its own curve and
@@ -593,6 +600,11 @@ struct EqBand {
 
 /// Writes `value` as band `band` into an equaliser's `values`.
 void setEqBand(std::span<double> values, std::size_t band, const EqBand& value) noexcept;
+
+/// The band of an equaliser whose values are `values` that a band added takes
+/// (ADR-0424): the first free one past the macros' (EqParameter::kMacroBands),
+/// then the first free one of theirs; none when every band is taken.
+[[nodiscard]] std::optional<std::size_t> firstFreeEqBand(std::span<const double> values) noexcept;
 
 /// The most effects one chain holds.
 inline constexpr std::size_t kMaxEffects = 16;

@@ -12,6 +12,7 @@ add_library(ghostnote_app_view STATIC
   src/decibel_scale.cpp
   src/dynamics_lane.cpp
   src/effect_view.cpp
+  src/eq_geometry.cpp
   src/general_midi.cpp
   src/included_sound.cpp
   src/instrument_view.cpp
@@ -149,6 +150,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/EffectHeader.qml
     qml/MeterStrip.qml
     qml/EffectView.qml
+    qml/EqView.qml
     qml/MacroKnobs.qml
     qml/Knob.qml
     qml/KnobField.qml
@@ -176,6 +178,10 @@ qt_add_qml_module(ghostnote_app_qml
     src/decibel_scale_item.cpp
     src/effect_chain_editor.hpp
     src/effect_chain_editor.cpp
+    src/eq_editor.hpp
+    src/eq_editor.cpp
+    src/eq_items.hpp
+    src/eq_items.cpp
     src/knob_dial_item.hpp
     src/knob_dial_item.cpp
     src/meter_bars_item.hpp

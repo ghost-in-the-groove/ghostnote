@@ -12,6 +12,8 @@ add_library(ghostnote_core STATIC
   src/effects.cpp
   src/duration_split.cpp
   src/entry.cpp
+  src/eq_design.cpp
+  src/eq_response.cpp
   src/fraction.cpp
   src/fret_placement.cpp
   src/fretting.cpp

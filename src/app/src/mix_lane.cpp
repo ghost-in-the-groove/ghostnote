@@ -334,6 +334,7 @@ constexpr std::array kEffectParamNames = {
     Translation{"mix", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Mix")},
     Translation{"makeup", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Makeup")},
     Translation{"auto-makeup", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Auto makeup")},
+    Translation{"auto-gain", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Auto gain")},
     Translation{"link", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Link")},
     Translation{"sidechain-hp", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Sidechain HP")},
     Translation{"auto-release", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Auto release")},

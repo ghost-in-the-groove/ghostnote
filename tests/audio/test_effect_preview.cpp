@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -205,4 +206,56 @@ TEST_CASE("Effect preview: a drag committed renders as it plays", "[audio][effec
     const std::vector<float> after = played(player, 40 * kBlock);
     const std::vector<float> file = rendered(committed);
     CHECK(differing(after, std::span(file).subspan(2 * 4 * kStep, after.size())) == 0);
+}
+
+TEST_CASE("Effect preview: a band heard alone while its node is held, never rendered",
+          "[audio][effects][player][eq]") {
+    // An equaliser on the organ with a bell at 2 kHz (ADR-0424): heard alone,
+    // the organ's lows go and what is near 2 kHz stays; let go, it plays as
+    // the song renders again. The render never hears a band alone.
+    Song s = duo();
+    Effect eq = Effect::of(EffectKind::Equalizer);
+    eq.id = 7;
+    ghostnote::core::setEqBand(
+        eq.values, 4,
+        {.shape = ghostnote::core::EqShape::Bell, .frequency = 2000.0, .gain = 3.0, .q = 4.0});
+    s.setEffects(ChainPlace::ofTrack(0), {eq});
+    s.setEffects(ChainPlace::ofTrack(1), {});
+    s.track(1).setMix(TrackMix{.volume = 0.0});
+    const Sequence sequence(s);
+    Player player(kRate, 512);
+    CHECK_FALSE(player.soloEffect(ChainPlace::ofTrack(0), 7, 4)); // nothing loaded
+    player.load(s, sequence);
+    CHECK_FALSE(player.soloEffect(ChainPlace::ofTrack(0), 3, 4)); // no effect 3
+    CHECK_FALSE(player.soloEffect(ChainPlace::ofTrack(1), 7, 4)); // not that chain
+    player.play();
+    const std::vector<float> file = rendered(s);
+    const std::vector<float> plain = played(player, 20 * kBlock);
+    CHECK(differing(plain, std::span(file).first(plain.size())) == 0);
+
+    REQUIRE(player.soloEffect(ChainPlace::ofTrack(0), 7, 4));
+    static_cast<void>(played(player, 2 * kBlock)); // faded in
+    const std::vector<float> alone = played(player, 20 * kBlock);
+    const auto energy = [](std::span<const float> frames) {
+        double sum = 0.0;
+        for (const float x : frames) {
+            sum += static_cast<double>(x) * static_cast<double>(x);
+        }
+        return sum;
+    };
+    const std::span<const float> same = std::span(file).subspan(2 * 22 * kBlock, alone.size());
+    // The organ's notes are under 600 Hz: a band-pass at 2 kHz leaves far less.
+    CHECK(energy(alone) < 0.2 * energy(same));
+    CHECK(energy(alone) > 0.0);
+
+    REQUIRE(player.soloEffect(ChainPlace::ofTrack(0), 7, std::nullopt));
+    static_cast<void>(played(player, 2 * kBlock)); // faded out
+    const std::vector<float> back = played(player, 20 * kBlock);
+    const std::span<const float> after = std::span(file).subspan(2 * 44 * kBlock, back.size());
+    double most = 0.0;
+    for (std::size_t i = 0; i < back.size(); ++i) {
+        most = std::max(most, std::abs(static_cast<double>(back[i] - after[i])));
+    }
+    // The band-pass's tail faded out with it; the bells' state is the song's.
+    CHECK(most < 1e-6);
 }

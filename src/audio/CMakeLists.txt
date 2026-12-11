@@ -10,7 +10,6 @@ add_library(ghostnote_audio STATIC
   src/drive.cpp
   src/drive_pedals.cpp
   src/effect_chain.cpp
-  src/eq_design.cpp
   src/fft.cpp
   src/equalizer.cpp
   src/limiter.cpp

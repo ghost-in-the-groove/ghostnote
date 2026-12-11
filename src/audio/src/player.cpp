@@ -236,8 +236,8 @@ struct Player::Loaded {
             for (std::size_t e = 0; e < count; ++e) {
                 const core::Effect& effect = e < blocks ? rig->blocks[e].effect : chain[e - blocks];
                 if (track.lateBy[e] < 0 || track.lateFor[e] != effect) {
-                    track.lateBy[e] =
-                        EffectChain::latencyOf(std::span<const core::Effect>(&effect, 1), sampleRate);
+                    track.lateBy[e] = EffectChain::latencyOf(
+                        std::span<const core::Effect>(&effect, 1), sampleRate);
                     track.lateFor[e] = effect;
                 }
                 frames += track.lateBy[e];

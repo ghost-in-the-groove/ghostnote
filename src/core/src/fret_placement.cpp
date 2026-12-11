@@ -21,6 +21,10 @@ void placeBeat(std::vector<Note>& notes, const Tuning& tuning, int capo, Followe
     const auto validString = [&](int string) {
         return string >= 1 && string <= tuning.stringCount();
     };
+    // A continuation names the original string, which need not exist in the target tuning.
+    const auto sourceString = [](int string) {
+        return string >= 1 && string <= Tuning::kMaxStrings;
+    };
     std::array<bool, Tuning::kMaxStrings + 1> taken{};
     std::vector<std::size_t> homeless;
     std::vector<int> before(notes.size(), 0); // each note's string as given
@@ -36,7 +40,7 @@ void placeBeat(std::vector<Note>& notes, const Tuning& tuning, int capo, Followe
         const int string = note.position->string;
         before[i] = string;
         const bool joined = note.effects.tiedFromPrevious || note.effects.legatoFromPrevious;
-        const bool follows = joined && validString(string) &&
+        const bool follows = joined && sourceString(string) &&
                              followed[static_cast<std::size_t>(string)] != 0 &&
                              followed[static_cast<std::size_t>(string)] != string;
         const bool natural = note.effects.harmonic.kind == HarmonicKind::Natural;
@@ -58,7 +62,7 @@ void placeBeat(std::vector<Note>& notes, const Tuning& tuning, int capo, Followe
         const int node = note.position->fret;
         const bool joined = note.effects.tiedFromPrevious || note.effects.legatoFromPrevious;
         const int preferred =
-            joined && validString(string) ? followed[static_cast<std::size_t>(string)] : 0;
+            joined && sourceString(string) ? followed[static_cast<std::size_t>(string)] : 0;
         const auto place = [&](bool keepFret) {
             const auto fits = [&](int candidate) {
                 if (!validString(candidate) || taken[static_cast<std::size_t>(candidate)]) {
@@ -101,7 +105,7 @@ void placeBeat(std::vector<Note>& notes, const Tuning& tuning, int capo, Followe
     }
 
     for (std::size_t i = 0; i < notes.size(); ++i) {
-        if (validString(before[i])) {
+        if (sourceString(before[i])) {
             followed[static_cast<std::size_t>(before[i])] = notes[i].position->string;
         }
     }

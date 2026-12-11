@@ -488,6 +488,9 @@ identifier and never by place: `rig-add <track> <name>`,
 last), `block-remove <track> <rig> <block>` (the cables through it joined),
 `block-move <track> <rig> <block> before <block>|last`,
 `block-set <track> <rig> <block> <parameter> <value|on|off>`,
+`block-follow <track> <rig> <block> <parameter> notes|none` (the parameter
+follows the track's notes, 0 for its minimum between them and its maximum
+while one sounds, or stops following, ADR-0427),
 `block-bypass <track> <rig> <block> on|off`,
 `block-file <track> <rig> <block> 1|2 <path>|none` (a file the block plays in
 that place, at most 8 MiB, named after it; `none` takes it away, ADR-0414),

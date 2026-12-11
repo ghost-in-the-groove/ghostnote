@@ -64,15 +64,18 @@ enum class EffectKind : std::uint8_t {
     /// A mix (ADR-0410, section 2): up to four inputs, each at its level and
     /// pan, made one stereo output. Only in a rig.
     Mix,
+    /// A noise gate (ADR-0410, section 6 and ADR-0427): keyed by the track's
+    /// notes, or by a threshold on the level. Only in a rig.
+    Gate,
 };
 template <>
 struct EnumNames<EffectKind> {
     static constexpr auto kNames = std::to_array<std::string_view>(
         {"utility", "eq", "compressor", "saturation", "reverb", "delay", "transient-shaper",
          "limiter", "multiband", "overdrive", "distortion", "fuzz", "cabinet", "amp", "split",
-         "mix"});
+         "mix", "gate"});
 };
-static_assert(namesEnd(EffectKind::Mix));
+static_assert(namesEnd(EffectKind::Gate));
 
 /// Whether a kind sits only in a rig (ADR-0410, section 2): it needs a file,
 /// a cable or the track's notes, which a chain of mixing effects has not.
@@ -587,6 +590,34 @@ struct MixBlockParameter {
     [[nodiscard]] static constexpr std::size_t pan(std::size_t input) noexcept {
         return (2 * input) + 1;
     }
+};
+
+/// What opens a gate (ADR-0427).
+enum class GateMode : std::uint8_t {
+    Notes, ///< the track's notes: open just before each one, shut after its release
+    Level, ///< the level of the sound: a threshold with hysteresis and hold
+};
+template <>
+struct EnumNames<GateMode> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"notes", "level"});
+};
+static_assert(namesEnd(GateMode::Level));
+
+/// A gate's parameters (ADR-0427), by their place in their list. Both modes
+/// take the times and the range; the threshold and the hysteresis are heard
+/// with GateMode::Level.
+struct GateParameter {
+    static constexpr std::size_t kMode = 0;       ///< a GateMode
+    static constexpr std::size_t kThreshold = 1;  ///< dB, -80 to 0: opens above it
+    static constexpr std::size_t kHysteresis = 2; ///< dB, 0 to 24: shuts this far below it
+    /// ms, 0.1 to 50: how long it takes to open; with GateMode::Notes it opens
+    /// this long before each note, fully open as the note starts.
+    static constexpr std::size_t kAttack = 3;
+    /// ms, 0 to 500: how long it stays open after the sound falls below the
+    /// threshold, or after a note ends.
+    static constexpr std::size_t kHold = 4;
+    static constexpr std::size_t kRelease = 5; ///< ms, 5 to 2000: how long it takes to shut
+    static constexpr std::size_t kRange = 6;   ///< dB, -90 to 0: how far down it shuts
 };
 
 /// A cabinet's parameters (ADR-0410), by their place in their list.

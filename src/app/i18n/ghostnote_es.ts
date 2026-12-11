@@ -6017,6 +6017,10 @@
         <translation>División</translation>
     </message>
     <message>
+        <source>Gate</source>
+        <translation>Puerta de ruido</translation>
+    </message>
+    <message>
         <source>Gain</source>
         <translation>Ganancia</translation>
     </message>
@@ -6123,6 +6127,10 @@
     <message>
         <source>Hold</source>
         <translation>Retención</translation>
+    </message>
+    <message>
+        <source>Hysteresis</source>
+        <translation>Histéresis</translation>
     </message>
     <message>
         <source>Lookahead</source>
@@ -6311,6 +6319,10 @@
     <message>
         <source>Both</source>
         <translation>Ambas</translation>
+    </message>
+    <message>
+        <source>Notes</source>
+        <translation>Notas</translation>
     </message>
     <message>
         <source>On</source>

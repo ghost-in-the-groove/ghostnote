@@ -249,7 +249,7 @@ TEST_CASE("effects chain: a chain of 16 takes no more, and says why", "[app][eff
     // cabinet, the split and the mix, which sit only in a rig), each with a
     // name.
     const QVariantList kinds = EffectChainEditor::kinds();
-    CHECK(kinds.size() == static_cast<qsizetype>(ghostnote::core::kEnumCount<EffectKind>) - 3);
+    CHECK(kinds.size() == static_cast<qsizetype>(ghostnote::core::kEnumCount<EffectKind>) - 4);
     for (const QVariant& kind : kinds) {
         CHECK(kind.toMap().value(QStringLiteral("kind")).toString() != QStringLiteral("cabinet"));
     }

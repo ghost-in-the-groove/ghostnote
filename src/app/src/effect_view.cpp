@@ -142,6 +142,11 @@ std::vector<Named> namedSections(core::EffectKind kind) {
                  .expert = false,
                  .names = {"level-1", "pan-1", "level-2", "pan-2", "level-3", "pan-3", "level-4",
                            "pan-4"}}};
+    case K::Gate:
+        return {
+            {.title = nullptr,
+             .expert = false,
+             .names = {"mode", "threshold", "hysteresis", "attack", "hold", "release", "range"}}};
     }
     return {};
 }

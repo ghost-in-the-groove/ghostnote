@@ -16,6 +16,28 @@ namespace ghostnote::audio {
 namespace detail {
 class Cabinet;
 class EffectProcessor;
+
+/// A stretch of the song, in frames, in which a note of a track sounds
+/// (ADR-0427): from the frame its first note starts to the frame the last of
+/// those that overlap is let go.
+struct NoteSpan {
+    std::int64_t on = 0;
+    std::int64_t off = 0;
+
+    friend bool operator==(const NoteSpan&, const NoteSpan&) = default;
+};
+using NoteSpans = std::vector<NoteSpan>;
+
+/// The spans the notes lane `lane` (Sequence::scoreLane()) makes at `rate`,
+/// ordered and apart; a note still sounding at the end of the lane ends at
+/// the largest frame.
+[[nodiscard]] std::shared_ptr<const NoteSpans> noteSpansOf(std::span<const MixPoint> lane,
+                                                           double rate);
+
+/// Whether `spans` are those `lane` makes at `rate` (noteSpansOf()), without
+/// making them.
+[[nodiscard]] bool sameNoteSpans(const NoteSpans& spans, std::span<const MixPoint> lane,
+                                 double rate) noexcept;
 } // namespace detail
 
 /// Where a chain's latency stood over the frames of a block (ADR-0412): from
@@ -94,7 +116,27 @@ public:
     /// Whether its effects' parameters change during the song, or one
     /// follows the tempo, so that it runs on the song's frames (process()
     /// with a frame).
-    [[nodiscard]] bool moves() const noexcept { return !lanes_.empty() || !tempi_.empty(); }
+    [[nodiscard]] bool moves() const noexcept {
+        return !lanes_.empty() || !tempi_.empty() || keyed_;
+    }
+
+    /// Control thread, before it runs: its effect `effect` (a gate) opens
+    /// with the notes in `spans` (ADR-0427). The sound it is given at the
+    /// song's frame F is that of the song's frame F + `lead`, a sound made
+    /// early (EngineTrack::early). With no spans it leaves the sound as it
+    /// is. Nothing for an effect that is not keyed by notes.
+    void keyTo(std::size_t effect, std::shared_ptr<const detail::NoteSpans> spans,
+               std::int64_t lead);
+
+    /// Control thread, before it runs: parameter `parameter` of its effect
+    /// `effect` follows `lane`, a lane from 0 to 1 over the song
+    /// (Sequence::scoreLane()): its value is `low` at 0 and `high` at 1, in a
+    /// straight line between (ADR-0427). The frames it is given are those of
+    /// the song `lead` frames on. It takes its values on the grid of
+    /// kGlideFrames frames, as a change during the song does. No lane
+    /// before the first point stands at 0.
+    void follow(std::size_t effect, std::size_t parameter, std::span<const MixPoint> lane,
+                std::int64_t lead, double low, double high);
 
     /// Whether it holds `effects`' kinds in the same order, with the same
     /// changes during the song, so that update() takes their values.
@@ -255,6 +297,20 @@ private:
     // How its effects change during the song, by effect then parameter, and
     // the changes they come from (fits()); empty when none changes.
     std::vector<EffectLane> lanes_;
+    // The lanes are those a rig's blocks follow (follow()), which the rig
+    // compares itself.
+    bool followed_ = false;
+    // An effect is keyed by notes: it is told where it is in the song
+    // (keyTo()).
+    bool keyed_ = false;
+    // The song's frame of the first frame being run, when the chain was
+    // given one (framed_); held at one frame, the frames run since it was
+    // (heldFrames_) go on from it for what is keyed by notes, which the
+    // song's end does not hold still.
+    std::int64_t pieceFrame_ = 0;
+    std::int64_t heldAt_ = 0;
+    std::int64_t heldFrames_ = 0;
+    bool framed_ = false;
     std::vector<std::vector<core::EffectChange>> changes_;
     // The song's tempo, when an effect follows it; empty otherwise.
     std::vector<TempoPoint> tempi_;

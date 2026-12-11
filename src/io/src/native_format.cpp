@@ -486,6 +486,19 @@ private:
             out_.integer(block.at->y);
             out_.endArray();
         }
+        if (!block.follows.empty()) {
+            // The parameters that follow a score lane (ADR-0427), each by name.
+            out_.key("follows");
+            out_.beginArray();
+            const std::span<const EffectParameter> parameters = effectParameters(block.effect.kind);
+            for (const RigFollow& follow : block.follows) {
+                out_.beginObject();
+                text("parameter", parameters[follow.parameter].name);
+                text("lane", nameOf(follow.source));
+                out_.endObject();
+            }
+            out_.endArray();
+        }
         if (!block.files.empty()) {
             // Its files by their hashes, listed in the song's "assets".
             out_.key("assets");
@@ -1111,8 +1124,8 @@ private:
 // The keys of an effect in a chain that are not its parameters, and of a
 // block of a rig (ADR-0410).
 constexpr auto kEffectKeys = std::to_array<std::string_view>({"kind", "bypassed", "changes", "id"});
-constexpr auto kBlockKeys =
-    std::to_array<std::string_view>({"kind", "bypassed", "changes", "id", "from", "at", "assets"});
+constexpr auto kBlockKeys = std::to_array<std::string_view>(
+    {"kind", "bypassed", "changes", "id", "from", "at", "follows", "assets"});
 // The highest identifier of a rig or a block song.json holds.
 constexpr std::int64_t kMaxRigIdentifier = std::numeric_limits<std::int32_t>::max();
 
@@ -1684,6 +1697,7 @@ private:
                 const bool lost = readBlockFiles(blockJson, block);
                 if (effect) {
                     block.effect = std::move(*effect);
+                    block.follows = readFollows(blockJson, block.effect.kind);
                     if (lost) {
                         block.effect.bypassed = true;
                     }
@@ -1856,6 +1870,35 @@ private:
             cables.push_back(cable);
         });
         return cables;
+    }
+
+    // The parameters of a block of `kind` that follow a score lane, from its
+    // "follows": objects with "parameter" and "lane". A parameter or a lane
+    // this Ghostnote does not know is left out with a warning (ADR-0139).
+    std::vector<RigFollow> readFollows(yyjson_val* block, EffectKind kind) {
+        yyjson_val* entries = optionalArray(block, "follows");
+        if (entries == nullptr) {
+            return {};
+        }
+        Scope scope(*this, "follows");
+        std::vector<RigFollow> follows;
+        forEach(entries, [&](std::size_t, yyjson_val* entry) {
+            if (!yyjson_is_obj(entry)) {
+                fail("expected an object");
+            }
+            const std::string_view parameterName = requiredText(entry, "parameter");
+            const std::string_view laneName = requiredText(entry, "lane");
+            const std::optional<std::size_t> parameter = parameterIndex(kind, parameterName);
+            const std::optional<LaneSource> lane = parseName<LaneSource>(laneName);
+            if (!parameter || !lane) {
+                warnings_.push_back(
+                    std::format("a lane this Ghostnote does not know left out: {} {}",
+                                parameterName, laneName));
+                return;
+            }
+            follows.push_back({.parameter = *parameter, .source = *lane});
+        });
+        return follows;
     }
 
     // Where the player put a block on the board, from its "at": [x, y].

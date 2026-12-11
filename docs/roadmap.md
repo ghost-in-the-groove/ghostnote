@@ -1701,12 +1701,13 @@ the pull requests: ADR-0410.
   - [ ] Measured again on an idle machine and on the reference machine (the
         first figures were taken under other builds' load, good to about
         20 %), then inside Ghostnote's chain on its own songs
-  - [ ] Light first (ADR-0212): A2-Lite by default; one door deeper a single
+  - [x] Light first (ADR-0212): A2-Lite by default; one door deeper a single
         "Quality" control (Automatic, Light, Full), Automatic playing Full on
         as many tracks as a processor budget timed once on the player's
-        machine allows; Full when exporting; a choice the player makes kept
-        with the song; a capture asleep in silence; run only on the tracks
-        whose rig has one
+        machine allows (headless: `rig-probe`, `rigs --costs`; the app's door
+        and its idle timing are the interface's); Full when exporting; a
+        choice the player makes kept with the song; a capture asleep in
+        silence; run only on the tracks whose rig has one
   - [x] Off the audio thread: a capture loaded, prepared for the largest
         block and given its size on a worker and handed over ready, the old
         one freed there; the audio thread only calls `process()`; files that

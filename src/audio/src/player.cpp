@@ -381,6 +381,11 @@ void Player::setSoundBank(std::shared_ptr<const SoundBank> bank) {
     bank_ = bank ? std::move(bank) : builtinBank();
 }
 
+void Player::setCostStore(std::shared_ptr<const CostStore> costs, double budget) {
+    costs_ = std::move(costs);
+    rigBudget_ = budget;
+}
+
 void Player::setCaptureSource(std::shared_ptr<const CaptureSource> captures) {
     captures_ = std::move(captures);
 }
@@ -444,6 +449,7 @@ namespace {
 PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore,
                                 const std::shared_ptr<const SoundBank>& bank,
                                 const std::shared_ptr<const CaptureSource>& captures,
+                                const std::shared_ptr<const CostStore>& costs, double rigBudget,
                                 double sampleRate, std::size_t maxBlockFrames,
                                 const core::Song& song, const Sequence& sequence) {
     const std::size_t tracks = song.trackCount();
@@ -454,9 +460,16 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
     // Whether each song track kept its sound, and with it may keep its rig
     // and chain (ADR-0410).
     std::vector<bool> keptSound(tracks, false);
+    // The size each automatic capture plays, decided here, with the song,
+    // never on the audio thread (ADR-0410, section 12).
+    const CaptureChoices choices =
+        chooseCaptureSizes(song, sampleRate, costs.get(), rigBudget, false);
     detail::EngineTracks made = detail::makeTracks(
         song, sequence,
-        {.sampleRate = sampleRate, .blockFrames = maxBlockFrames, .captures = captures.get()},
+        {.sampleRate = sampleRate,
+         .blockFrames = maxBlockFrames,
+         .captures = captures.get(),
+         .captureSizes = &choices.sizes},
         [&](std::size_t t, const core::Instrument& instrument, const std::vector<int>& programs) {
             std::vector<const void*> sources = detail::sourcesOf(*bank, instrument, programs);
             const bool undriven = detail::playedRig(song.track(t)) != nullptr;
@@ -497,7 +510,8 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
                 before.rig->carries(
                     *rig, sound.stereo(), sequence.tempi(),
                     {.notes = sequence.scoreLane(t, core::LaneSource::Notes),
-                     .early = detail::latencyOf(track, sampleRate, false, captures.get())})) {
+                     .early = detail::latencyOf(track, sampleRate, false, captures.get()),
+                     .sizes = choices.of(t)})) {
                 // Its cabinets take the responses their files now make,
                 // crossfaded in (ADR-0410, section 10).
                 before.rig->offerResponses(*rig);
@@ -573,16 +587,18 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
 
 void Player::load(const core::Song& song, const Sequence& sequence) {
     publish(PreparedSong(std::make_unique<PreparedSong::Parts>(
-        prepareSong(kept_, bank_, captures_, sampleRate_, maxBlockFrames_, song, sequence))));
+        prepareSong(kept_, bank_, captures_, costs_, rigBudget_, sampleRate_, maxBlockFrames_, song,
+                    sequence))));
 }
 
 std::function<PreparedSong(const core::Song&, const Sequence&)> Player::preparer() const {
     // Copies of what the player holds now: the sounds are shared, never
     // changed by the worker.
-    return [kept = kept_, bank = bank_, captures = captures_, sampleRate = sampleRate_,
+    return [kept = kept_, bank = bank_, captures = captures_, costs = costs_, budget = rigBudget_,
+            sampleRate = sampleRate_,
             maxBlockFrames = maxBlockFrames_](const core::Song& song, const Sequence& sequence) {
-        return PreparedSong(std::make_unique<PreparedSong::Parts>(
-            prepareSong(kept, bank, captures, sampleRate, maxBlockFrames, song, sequence)));
+        return PreparedSong(std::make_unique<PreparedSong::Parts>(prepareSong(
+            kept, bank, captures, costs, budget, sampleRate, maxBlockFrames, song, sequence)));
     };
 }
 

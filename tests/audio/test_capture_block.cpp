@@ -368,7 +368,11 @@ core::Song captureSong() {
         song.track(0).staff(0).measure(m).voices[0].beats = {
             beat, core::Beat{.duration = core::Duration(core::NoteValue::Half)}};
     }
-    song.setRigs(0, {captureRig({fileOf("capture")})});
+    // Light, as the player and the render both play it: an automatic quality
+    // plays Full in a render to a file (ADR-0410, section 12).
+    core::Effect effect = captureEffect();
+    effect.values[CapP::kQuality] = static_cast<double>(core::CaptureQuality::Light);
+    song.setRigs(0, {captureRig({fileOf("capture")}, effect)});
     return song;
 }
 

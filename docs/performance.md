@@ -1326,6 +1326,35 @@ else was building. The resamplers around a capture at 44.1 kHz cost
 expected. A sleeping capture costs nothing: the chain stops calling it
 after its settle time of silence.
 
+## What a rig's blocks cost
+
+**2026-12-11, the predicted costs (ADR-0410 section 12).** Reference machine,
+`release` preset, `ghostnote.py bench -- "[rigcost]"`, holding the build slot:
+each kind of block alone in a rig, timed by the probe `rig-probe` and the app
+use (the shortest of three runs over a quarter of a second of a guitar-like
+sound, in blocks of 128 at 48 kHz), as a share of one core.
+
+| Block | Share of a core | Kept (0.2 % or more) |
+|---|---|---|
+| reverb (room, hall and plate alike) | 0.51 to 0.53 % | yes |
+| multiband | 0.27 % | yes |
+| amp (clean, crunch, lead) | 0.24, 0.24, 0.29 % | yes, by voicing |
+| compressor, oversampled | 0.23 % | yes |
+| chorus | 0.14 % | no |
+| flanger | 0.12 % | no |
+| distortion, overdrive, fuzz | 0.12, 0.12, 0.10 % | no |
+| limiter, saturation | 0.08 % | no |
+| phaser, compressor | 0.07, 0.06 % | no |
+| delay, tremolo | 0.06, 0.05 % | no |
+| eq, gate, utility, transient shaper | 0.005 % or less | no |
+
+The captures (1.6 to 6.7 %, above) and the cabinets (by the length of the
+response) are kept too. The probe takes about three quarters of a second
+a block timed (a warm-up and three runs of a quarter of a second), so a
+song of a capture at both sizes, an amp and a reverb takes about three
+seconds; it is run when the machine is idle, once per rate and block size,
+and kept.
+
 ## Mixing effects
 
 The chain's first pull request (ADR-0340): a utility on tracks, buses and the

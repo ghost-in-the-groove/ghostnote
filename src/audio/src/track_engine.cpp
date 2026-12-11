@@ -111,11 +111,17 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
         KeptEffects effects = keep ? keep(t, *sound) : KeptEffects{};
         const core::Rig* rig = playedRig(track);
         const std::int64_t early = latencyOf(track, rate, options.exporting, options.captures);
+        const std::span<const CaptureSize> sizes =
+            options.captureSizes != nullptr && t < options.captureSizes->size()
+                ? std::span<const CaptureSize>((*options.captureSizes)[t])
+                : std::span<const CaptureSize>();
         if (rig != nullptr && !effects.rig) {
             effects.rig = std::make_shared<Rig>(
                 *rig, rate, sound->stereo(), sequence.tempi(), kindWidth, options.exporting,
                 options.captures,
-                RigLanes{.notes = sequence.scoreLane(t, core::LaneSource::Notes), .early = early});
+                RigLanes{.notes = sequence.scoreLane(t, core::LaneSource::Notes),
+                         .early = early,
+                         .sizes = sizes});
         } else if (rig == nullptr) {
             effects.rig = nullptr;
         }

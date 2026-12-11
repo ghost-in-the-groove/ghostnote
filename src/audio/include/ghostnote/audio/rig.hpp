@@ -48,6 +48,10 @@ struct RigLanes {
     std::optional<std::span<const MixPoint>> notes{};
     /// The frames by which the track's sound is made ahead of the song.
     std::int64_t early = 0;
+    /// The size each block's capture plays when its quality is automatic,
+    /// one per block (chooseCaptureSizes(), ADR-0410 section 12); a block
+    /// past the end, or with none given, plays Light.
+    std::span<const CaptureSize> sizes{};
 };
 
 /// What happens to the width at a block of a rig (ADR-0410, section 4), as
@@ -291,16 +295,22 @@ private:
         bool operator==(const CabinetKey&) const = default;
     };
     [[nodiscard]] static CabinetKey cabinetKey(const core::RigBlock& block);
-    // The file and size a capture block plays: none for another kind or a
-    // capture without a file.
+    // The file, quality and size a capture block plays: none for another
+    // kind or a capture without a file. An automatic quality plays the size
+    // chosen for it (RigLanes::sizes).
     struct CaptureKey {
         std::optional<core::Sha256> file;
+        core::CaptureQuality quality = core::CaptureQuality::Automatic;
         CaptureSize size = CaptureSize::Light;
         bool operator==(const CaptureKey&) const = default;
     };
-    [[nodiscard]] static CaptureKey captureKey(const core::RigBlock& block);
+    [[nodiscard]] static CaptureKey captureKey(const core::RigBlock& block, CaptureSize chosen);
     // Hands each capture block of `rig` the capture `captures` prepares.
-    void prepareCaptures(const core::Rig& rig, const CaptureSource* captures);
+    void prepareCaptures(const core::Rig& rig, const CaptureSource* captures,
+                         std::span<const CaptureSize> sizes);
+    // Whether `held` is the file and quality `key` asks for, at any size an
+    // automatic quality is given.
+    [[nodiscard]] static bool sameCapture(const CaptureKey& held, const CaptureKey& key) noexcept;
     // Whether it holds `rig`'s blocks' kinds in the same order, with the
     // same cables.
     [[nodiscard]] bool holdsKinds(const core::Rig& rig) const noexcept;

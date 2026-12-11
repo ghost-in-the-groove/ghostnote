@@ -165,7 +165,8 @@ bool silent(const Frames& frames) {
 
 TEST_CASE("Effect conformance: every kind is listed", "[audio][effects]") {
     // A new kind joins kinds() above, which checks it against every promise.
-    CHECK(kinds().size() == static_cast<std::size_t>(EffectKind::Amp) + 1);
+    // A cabinet sits only in a rig, never in a chain.
+    CHECK(kinds().size() == static_cast<std::size_t>(EffectKind::Amp));
     for (const Kind& kind : kinds()) {
         INFO(kind.name);
         CHECK(changesSound(kind.sounding));

@@ -1,6 +1,6 @@
 # 0134. Where CI's time goes
 
-- Status: Accepted; Apple Silicon decided again in 0285
+- Status: Accepted; Apple Silicon decided again in 0285; macOS no longer a required check since 0422
 - Date: 2026-11-27
 
 ## Context

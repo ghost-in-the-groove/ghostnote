@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Guitar Pro 7-8 recording track, embedded assets, and sync points import (ADR-0385).
+#include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/gp_recording.hpp>
 
 #include "archive.hpp"
@@ -192,11 +193,6 @@ bool isWindowsReservedStem(std::string_view stem) noexcept {
         "LPT2", "LPT3", "LPT4", "LPT5", "LPT6",   "LPT7",    "LPT8", "LPT9"};
     return std::ranges::any_of(
         kReserved, [stem](std::string_view name) { return asciiEqualsIgnoreCase(stem, name); });
-}
-
-std::filesystem::path pathFromUtf8(std::string_view utf8) {
-    return std::filesystem::path(
-        std::u8string_view(reinterpret_cast<const char8_t*>(utf8.data()), utf8.size()));
 }
 
 /// Validates and normalizes a zip-relative asset path. Rejects NUL bytes, control
@@ -953,7 +949,7 @@ writeGpRecordingAudioFile(const GpRecordingInfo& info, const std::filesystem::pa
                        : (!info.originalFilePath.empty() ? std::string_view(info.originalFilePath)
                                                          : std::string_view(info.name)));
         const std::string safeName = sanitizeRecordingFilename(rawCandidate);
-        const std::filesystem::path safeLeaf = pathFromUtf8(safeName);
+        const std::filesystem::path safeLeaf = files::pathFromUtf8(safeName);
         if (safeLeaf.empty() || safeLeaf.is_absolute() || safeLeaf.has_root_path() ||
             safeLeaf.has_parent_path() || safeLeaf.filename() != safeLeaf) {
             return std::unexpected(FormatError{"Guitar Pro: unsafe target recording filename"});

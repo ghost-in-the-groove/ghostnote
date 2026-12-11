@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The native .ghost format (ADR-0006): a zip archive holding song.json.
+// The native .ghost format (ADR-0006): a zip archive holding song.json and
+// the files its rigs carry (ADR-0414); and a rig's own file, .ghostrig.
 #pragma once
 
 #include <ghostnote/core/song.hpp>
@@ -18,6 +19,9 @@ namespace ghostnote::io {
 inline constexpr int kNativeFormatVersion = 1;
 inline constexpr std::string_view kNativeMimeType = "application/vnd.ghostnote.song+zip";
 inline constexpr std::string_view kNativeExtension = ".ghost";
+/// A rig file (ADR-0414): the same archive holding rig.json and its assets.
+inline constexpr std::string_view kRigMimeType = "application/vnd.ghostnote.rig+zip";
+inline constexpr std::string_view kRigExtension = ".ghostrig";
 
 /// The song as the song.json text of a native file (compact JSON).
 [[nodiscard]] std::string songToJson(const core::Song& song);
@@ -32,7 +36,11 @@ inline constexpr std::string_view kNativeExtension = ".ghost";
 /// since what that version added is not read and saving here leaves it out.
 [[nodiscard]] std::expected<ImportResult, FormatError> readSongJson(std::string_view json);
 
-/// The bytes of a native file: a zip archive with "mimetype" and "song.json".
+/// The bytes of a native file: a zip archive with "mimetype", "song.json" and
+/// each asset a block plays, once, as "assets/<hash>.<type>" (ADR-0414).
+/// Reading checks each asset against its hash and the reader's budgets: one
+/// that is missing, damaged, too large or does not match leaves its block
+/// switched off, with a warning.
 [[nodiscard]] std::vector<std::uint8_t> encodeNative(const core::Song& song);
 [[nodiscard]] std::expected<core::Song, FormatError>
 decodeNative(std::span<const std::uint8_t> bytes);
@@ -47,5 +55,22 @@ void saveNative(const core::Song& song, const std::filesystem::path& path);
 /// A native file's song with readSongJson()'s warnings: what openFile() gives for a .ghost file.
 [[nodiscard]] std::expected<ImportResult, FormatError>
 openNative(const std::filesystem::path& path);
+
+/// A rig read from a rig file, with what could not be kept of it (an
+/// unknown kind of block, a file that could not be read).
+struct RigImport {
+    core::Rig rig{};
+    std::vector<std::string> warnings{};
+};
+
+/// The bytes of a rig file: "mimetype", "rig.json" (the rig as song.json
+/// writes one, and the assets it plays) and its assets, as a native file
+/// holds them. Throws std::invalid_argument for a rig checkRig() refuses.
+[[nodiscard]] std::vector<std::uint8_t> encodeRigFile(const core::Rig& rig);
+[[nodiscard]] std::expected<RigImport, FormatError>
+readRigFile(std::span<const std::uint8_t> bytes);
+/// Writes a rig file atomically, as saveNative() does.
+void saveRigFile(const core::Rig& rig, const std::filesystem::path& path);
+[[nodiscard]] std::expected<RigImport, FormatError> openRigFile(const std::filesystem::path& path);
 
 } // namespace ghostnote::io

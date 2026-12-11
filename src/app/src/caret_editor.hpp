@@ -42,6 +42,10 @@ class CaretEditor : public QObject {
     Q_PROPERTY(int effectCount READ effectCount CONSTANT)
     Q_PROPERTY(int caretBendForm READ caretBendForm NOTIFY caretChanged)
     Q_PROPERTY(int caretBendCents READ caretBendCents NOTIFY caretChanged)
+    /// How far the next bend or dive goes when the caret has none: the amounts
+    /// chosen last, in cents.
+    Q_PROPERTY(int bendCents READ bendCents NOTIFY amountsChanged)
+    Q_PROPERTY(int whammyCents READ whammyCents NOTIFY amountsChanged)
     Q_PROPERTY(int caretStrum READ caretStrum NOTIFY caretChanged)
     Q_PROPERTY(int caretHairpin READ caretHairpin NOTIFY caretChanged)
     Q_PROPERTY(int caretFermata READ caretFermata NOTIFY caretChanged)
@@ -132,6 +136,9 @@ public:
     /// An effect's name, translated, and the key that toggles it.
     Q_INVOKABLE QString effectName(int effect) const;
     Q_INVOKABLE QString effectKey(int effect) const;
+    /// The English words that also find an effect in the command palette,
+    /// whatever the language of its name.
+    Q_INVOKABLE QString effectWords(int effect) const;
     /// The effect a typed character toggles, or -1.
     Q_INVOKABLE int effectForKey(const QString& text) const;
     /// Whether an effect is a technique of strings, which goes only on a
@@ -140,6 +147,19 @@ public:
     /// Sets the bend of the caret's notes (ADR-0055): `form` numbered as
     /// core::BendForm (0 takes the bend off), going up by `cents`.
     Q_INVOKABLE void setBend(int form, int cents);
+    /// What the effects palette and the command palette choose alike
+    /// (ADR-0055, ADR-0060): bend form `form` (a core::BendForm) on the
+    /// caret's notes, going as far as their bend does, or as far as the amount
+    /// chosen last (a full step at first) when they have none, and off again
+    /// when they have it; an amount `cents` on the bend they have, or on a
+    /// plain bend up, and the amount chosen next time. The same for the
+    /// whammy bar, a dive of 200 cents at first.
+    [[nodiscard]] int bendCents() const noexcept { return bendCents_; }
+    [[nodiscard]] int whammyCents() const noexcept { return whammyCents_; }
+    Q_INVOKABLE void chooseBendForm(int form);
+    Q_INVOKABLE void chooseBendAmount(int cents);
+    Q_INVOKABLE void chooseWhammyForm(int form);
+    Q_INVOKABLE void chooseWhammyAmount(int cents);
     /// The form of the bend of the caret's first note, as core::BendForm, and
     /// how far it goes up in cents (0 without a bend).
     [[nodiscard]] int caretBendForm() const;
@@ -302,11 +322,16 @@ public:
     /// what it played (ADR-0102).
     Q_INVOKABLE void setMeasureRepeat(int measures);
 signals:
+    void amountsChanged();
     void documentChanged();
     /// The caret moved, or what is at it changed.
     void caretChanged();
 
 private:
+    /// How far the next bend goes when the caret's note has none, and the
+    /// next dive when its beat has none: the amounts chosen last.
+    int bendCents_ = 200;
+    int whammyCents_ = -200;
     /// The song being edited; null without a document or before a song is open.
     [[nodiscard]] const core::Song* editedSong() const {
         return document_ ? document_->editedSong() : nullptr;

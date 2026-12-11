@@ -4,10 +4,13 @@
 // as an undoable edit.
 #include "edit_steps.hpp"
 
+#include <ghostnote/core/asset.hpp>
 #include <ghostnote/core/clipboard.hpp>
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/edit_session.hpp>
+#include <ghostnote/core/effect_defaults.hpp>
+#include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/fretting.hpp>
 #include <ghostnote/core/instrument.hpp>
@@ -15,11 +18,14 @@
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/parameter_text.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/refusal.hpp>
 #include <ghostnote/core/retune.hpp>
 #include <ghostnote/core/transpose.hpp>
 #include <ghostnote/core/validation.hpp>
+#include <ghostnote/files/file_name.hpp>
+#include <ghostnote/io/native_format.hpp>
 #include <ghostnote/notation/page_layout.hpp>
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
@@ -38,6 +44,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <initializer_list>
 #include <iostream>
 #include <limits>
@@ -410,6 +417,16 @@ std::unique_ptr<Command> renameTrackStep(const Song& song, const Step& step) {
     return changeTrackName(song, track, step.has(2) ? step.rest(2) : std::string());
 }
 
+// track-colour <track> <#rrggbb>: the colour it shows in (ADR-0419)
+std::unique_ptr<Command> trackColourStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const std::optional<Colour> colour = Colour::parse(step.word(2));
+    if (!colour || step.has(3)) {
+        throw StepSyntaxError("track-colour: a track and a colour as #rrggbb, e.g. #e07b24");
+    }
+    return changeTrackColour(song, track, *colour);
+}
+
 // program <track> <0..127>: its sound (ADR-0206)
 std::unique_ptr<Command> programStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
@@ -634,14 +651,31 @@ std::size_t parameterOf(const Step& step, std::size_t i, EffectKind kind) {
     return *parameter;
 }
 
+// How a value is read in measure `measure` of `song`: a note value at its
+// tempo there.
+ValueReading readingAt(const Song& song, std::size_t measure) {
+    ValueReading reading;
+    if (song.measureCount() > 0) {
+        reading.secondsPerWhole =
+            song.tempoAt(std::min(measure, song.measureCount() - 1)).secondsFor(Fraction(1));
+    }
+    return reading;
+}
+
 // The value of `parameter` word `i` gives: on or off for a switch, a choice's
-// name, a number for the others.
-double parameterValueOf(const Step& step, std::size_t i, const EffectParameter& parameter) {
+// name, for the others a number, or one written in its unit as the window
+// takes it ("-6dB", "2k", "A4", "1/8.", ADR-0413). Unclamped: the edit
+// refuses a value out of range.
+double parameterValueOf(const Step& step, std::size_t i, const EffectParameter& parameter,
+                        const ValueReading& reading) {
     if (parameter.unit == ParameterUnit::Switch) {
         return onOrOff(step, i) ? 1.0 : 0.0;
     }
     if (parameter.unit == ParameterUnit::Choice) {
         return static_cast<double>(choiceOf(step, i, parameter));
+    }
+    if (const std::optional<double> value = parseParameterValue(parameter, step.word(i), reading)) {
+        return *value;
     }
     return step.decimal(i);
 }
@@ -653,11 +687,67 @@ std::unique_ptr<Command> effectSetStep(const Song& song, const Step& step) {
     const std::size_t index = step.index(2);
     const EffectKind kind = effectAt(song, place, index).kind;
     const std::size_t parameter = parameterOf(step, 3, kind);
-    const double value = parameterValueOf(step, 4, effectParameters(kind)[parameter]);
+    const double value =
+        parameterValueOf(step, 4, effectParameters(kind)[parameter], readingAt(song, 0));
     if (step.has(5)) {
         throw StepSyntaxError(std::format("effect-set: one value, not {}", step.rest(4)));
     }
     return setEffectParameter(song, place, index, parameter, value);
+}
+
+// effect-reset <chain> <n> [parameter...]: every value of an effect back to
+// its default, or those of the parameters named (ADR-0413).
+std::unique_ptr<Command> effectResetStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const std::size_t index = step.index(2);
+    const EffectKind kind = effectAt(song, place, index).kind;
+    std::vector<std::size_t> parameters;
+    for (std::size_t i = 3; step.has(i); ++i) {
+        parameters.push_back(parameterOf(step, i, kind));
+    }
+    // At its defaults already, nothing changes and no undo step is added, as
+    // a value set to the one there.
+    return resetEffect(song, place, index, parameters);
+}
+
+// effect-macro <chain> <n> <macro> <position>: a macro of the effect's card
+// moved to a position from 0 to 1, or written as a percent, every parameter
+// it moves set at once, one step (ADR-0417).
+std::unique_ptr<Command> effectMacroStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const std::size_t index = step.index(2);
+    const Effect& effect = effectAt(song, place, index);
+    const std::string_view name = step.word(3);
+    const std::optional<std::size_t> macro = findMacro(effect, name);
+    if (!macro) {
+        std::vector<std::string> names;
+        const FaceMacros face = faceMacros(effect);
+        for (std::size_t i = 0; i < face.count; ++i) {
+            names.emplace_back(effectMacros(effect.kind)[face.places[i]].name);
+        }
+        throw StepSyntaxError(
+            std::format("{}: not a macro of this {}: {}", step.verb(), nameOf(effect.kind), name),
+            std::move(names), std::string(kEffectsListed));
+    }
+    std::string text(step.word(4));
+    const bool percent = !text.empty() && text.back() == '%';
+    if (percent) {
+        text.pop_back();
+    }
+    char* end = nullptr;
+    double position = std::strtod(text.c_str(), &end);
+    if (text.empty() || end != text.c_str() + text.size() || !std::isfinite(position)) {
+        throw StepSyntaxError(std::format("{}: not a position: {}", step.verb(), step.word(4)));
+    }
+    position = percent ? position / 100.0 : position;
+    if (position < 0.0 || position > 1.0) {
+        throw StepSyntaxError(std::format("{}: a position is from 0 to 1 (or 0% to 100%), not {}",
+                                          step.verb(), step.word(4)));
+    }
+    if (step.has(5)) {
+        throw StepSyntaxError(std::format("effect-macro: one position, not {}", step.rest(4)));
+    }
+    return setEffectMacro(song, place, index, *macro, position);
 }
 
 // effect-change <chain> <n> <parameter> <m> <value|none> [at <n/d>] [gradual]
@@ -669,7 +759,9 @@ std::unique_ptr<Command> effectChangeStep(const Song& song, const Step& step) {
     const std::size_t parameter = parameterOf(step, 3, kind);
     const std::size_t measure = step.index(4);
     const bool none = step.word(5) == "none";
-    const double value = none ? 0.0 : parameterValueOf(step, 5, effectParameters(kind)[parameter]);
+    const double value = none ? 0.0
+                              : parameterValueOf(step, 5, effectParameters(kind)[parameter],
+                                                 readingAt(song, measure));
     Fraction offset;
     bool gradual = false;
     for (std::size_t i = 6; step.has(i); ++i) {
@@ -798,6 +890,231 @@ std::unique_ptr<Command> sendStep(const Song& song, const Step& step) {
     return changeTrackSends(song, track, sends);
 }
 
+// ---- Rigs (ADR-0410) -----------------------------------------------------------
+// Rigs and blocks are named by their identifiers (ghostnote-cli rigs lists
+// them), never by their place.
+
+// Where rigs and blocks are listed.
+constexpr std::string_view kRigsListed = "ghostnote-cli rigs lists a song's rigs and blocks";
+
+RigId rigOf(const Step& step, std::size_t i) {
+    return step.number<RigId>(i);
+}
+
+RigBlockId blockOf(const Step& step, std::size_t i) {
+    return step.number<RigBlockId>(i);
+}
+
+// The name from word `i` on, which a rig must have.
+std::string rigNameOf(const Step& step, std::size_t i) {
+    if (!step.has(i)) {
+        throw StepSyntaxError(std::format("{}: a rig needs a name", step.verb()));
+    }
+    return step.rest(i);
+}
+
+// before <block>, or last: where block-add and block-move put a block.
+std::optional<RigBlockId> placeOf(const Step& step, std::size_t i) {
+    if (!step.has(i) || (step.word(i) == "last" && !step.has(i + 1))) {
+        return std::nullopt;
+    }
+    if (step.word(i) == "before" && step.has(i + 1) && !step.has(i + 2)) {
+        return blockOf(step, i + 1);
+    }
+    throw StepSyntaxError(
+        std::format("{}: not before <block> or last: {}", step.verb(), step.rest(i)),
+        wordsOf({"before", "last"}));
+}
+
+// The block of `rig` whose identifier is `block`, as core's edits refuse
+// one that is not there.
+const RigBlock& rigBlockAt(const Song& song, std::size_t track, RigId rig, RigBlockId block) {
+    const Rig* found = findRig(song.track(track).rigs(), rig);
+    if (found == nullptr) {
+        throw std::out_of_range(std::format("no rig {} on track {}", rig, track));
+    }
+    const RigBlock* at = found->find(block);
+    if (at == nullptr) {
+        throw std::out_of_range(std::format("no block {} in rig {}", block, rig));
+    }
+    return *at;
+}
+
+// A cable's start, word `i`: input, or a block's identifier.
+RigCable cableFrom(const Step& step, std::size_t i) {
+    if (step.word(i) == "input") {
+        return RigCable::ofInput();
+    }
+    const std::string_view word = step.word(i);
+    if (!word.empty() && std::ranges::all_of(word, [](char c) { return c >= '0' && c <= '9'; })) {
+        return RigCable::ofBlock(blockOf(step, i));
+    }
+    throw StepSyntaxError(std::format("{}: input or a block, not {}", step.verb(), word),
+                          wordsOf({"input"}), std::string(kRigsListed));
+}
+
+// rig-add <track> <name>
+std::unique_ptr<Command> rigAddStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    return addRig(song, track, rigNameOf(step, 2));
+}
+
+// rig-copy <track> <rig> <name>
+std::unique_ptr<Command> rigCopyStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    return copyRig(song, track, rig, rigNameOf(step, 3));
+}
+
+// rig-rename <track> <rig> <name>
+std::unique_ptr<Command> rigRenameStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    return renameRig(song, track, rig, rigNameOf(step, 3));
+}
+
+// rig-remove <track> <rig>
+std::unique_ptr<Command> rigRemoveStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    return removeRig(song, track, rigOf(step, 2));
+}
+
+// block-add <track> <rig> <kind> [before <block>|last]
+std::unique_ptr<Command> blockAddStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const EffectKind kind = effectKindOf(step, 3);
+    return addRigBlock(song, track, rig, kind, placeOf(step, 4));
+}
+
+// block-remove <track> <rig> <block>
+std::unique_ptr<Command> blockRemoveStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    return removeRigBlock(song, track, rig, blockOf(step, 3));
+}
+
+// block-move <track> <rig> <block> before <block>|last
+std::unique_ptr<Command> blockMoveStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const RigBlockId block = blockOf(step, 3);
+    (void)step.word(4);
+    return moveRigBlock(song, track, rig, block, placeOf(step, 4));
+}
+
+// block-set <track> <rig> <block> <parameter> <value|on|off>
+std::unique_ptr<Command> blockSetStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const RigBlockId block = blockOf(step, 3);
+    const EffectKind kind = rigBlockAt(song, track, rig, block).effect.kind;
+    const std::size_t parameter = parameterOf(step, 4, kind);
+    const double value =
+        parameterValueOf(step, 5, effectParameters(kind)[parameter], readingAt(song, 0));
+    if (step.has(6)) {
+        throw StepSyntaxError(std::format("block-set: one value, not {}", step.rest(5)));
+    }
+    return setRigBlockParameter(song, track, rig, block, parameter, value);
+}
+
+// block-bypass <track> <rig> <block> on|off
+std::unique_ptr<Command> blockBypassStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const RigBlockId block = blockOf(step, 3);
+    return bypassRigBlock(song, track, rig, block, onOrOff(step, 4));
+}
+
+// The bytes of the file at `path`, which a block plays: at most an asset's
+// size.
+std::vector<std::uint8_t> assetBytesOf(const std::filesystem::path& path) {
+    std::error_code error;
+    const auto size = std::filesystem::file_size(path, error);
+    if (error) {
+        throw std::runtime_error(
+            std::format("cannot read {}: {}", ghostnote::files::utf8(path), error.message()));
+    }
+    if (size > kMaxAssetBytes) {
+        throw std::runtime_error(std::format("{} is larger than a block's file may be ({} MiB)",
+                                             ghostnote::files::utf8(path), kMaxAssetBytes >> 20U));
+    }
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
+    std::ifstream in(path, std::ios::binary);
+    if (!in.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size))) {
+        throw std::runtime_error(std::format("cannot read {}", ghostnote::files::utf8(path)));
+    }
+    return bytes;
+}
+
+// block-file <track> <rig> <block> 1|2 <path>|none (ADR-0414): the file a
+// block plays in that place, named after the file; none takes it away.
+std::unique_ptr<Command> blockFileStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const RigBlockId block = blockOf(step, 3);
+    const EffectKind kind = rigBlockAt(song, track, rig, block).effect.kind;
+    const BlockFiles plays = blockFiles(kind);
+    if (plays.most == 0) {
+        throw StepSyntaxError(std::format("block-file: {} blocks play no file", nameOf(kind)));
+    }
+    const auto place = step.number<std::size_t>(4);
+    if (place < 1 || place > plays.most) {
+        throw StepSyntaxError(std::format("block-file: {} blocks play files 1 to {}, not {}",
+                                          nameOf(kind), plays.most, place));
+    }
+    if (step.word(5) == "none" && !step.has(6)) {
+        return setRigBlockFile(song, track, rig, block, place - 1, nullptr);
+    }
+    const std::filesystem::path path = ghostnote::files::pathFromUtf8(step.rawRest(5));
+    std::string extension = ghostnote::files::utf8(path.extension());
+    if (!extension.empty()) {
+        extension.erase(0, 1);
+    }
+    std::ranges::transform(extension, extension.begin(), [](char c) {
+        return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+    });
+    std::shared_ptr<const Asset> file =
+        Asset::make(assetBytesOf(path), {.kind = plays.kind,
+                                         .extension = std::move(extension),
+                                         .name = ghostnote::files::utf8(path.stem()),
+                                         .author = {},
+                                         .licence = {}});
+    return setRigBlockFile(song, track, rig, block, place - 1, std::move(file));
+}
+
+// rig-load <track> <path> (ADR-0414): a rig file's rig, last of the track's;
+// its blocks whose files could not be read are switched off.
+std::unique_ptr<Command> rigLoadStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const std::filesystem::path path = ghostnote::files::pathFromUtf8(step.rawRest(2));
+    auto read = ghostnote::io::openRigFile(path);
+    if (!read) {
+        throw std::runtime_error(
+            std::format("{}: {}", ghostnote::files::utf8(path), read.error().message));
+    }
+    for (const std::string& warning : read->warnings) {
+        std::cerr << std::format("warning: rig-load: {}\n", warning);
+    }
+    return loadRig(song, track, std::move(read->rig));
+}
+
+// cable-add <track> <rig> input|<block> <block>
+std::unique_ptr<Command> cableAddStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const RigCable cable = cableFrom(step, 3);
+    return addRigCable(song, track, rig, blockOf(step, 4), cable);
+}
+
+// cable-remove <track> <rig> input|<block> <block>
+std::unique_ptr<Command> cableRemoveStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const RigCable cable = cableFrom(step, 3);
+    return removeRigCable(song, track, rig, blockOf(step, 4), cable);
+}
+
 // tempo <bpm> [beat <d>]: what the first measure plays, as tempo-from 0
 // (ADR-0042), counted in the beat it counts in or the one named (ADR-0231)
 std::unique_ptr<Command> tempoStep(const Song& song, const Step& step) {
@@ -821,8 +1138,7 @@ std::unique_ptr<Command> tempoFromStep(const Song& song, const Step& step) {
     std::optional<double> bpm;
     if (step.word(2) != "none") {
         const int value = step.number<int>(2);
-        if (static_cast<double>(value) < Tempo::kMinBpm ||
-            static_cast<double>(value) > Tempo::kMaxBpm) {
+        if (!Tempo::inRange(value)) {
             throw StepSyntaxError(std::format("tempo-from: {} to {} beats per minute, not {}",
                                               Tempo::kMinBpm, Tempo::kMaxBpm, value));
         }
@@ -1964,7 +2280,7 @@ Entry trillStep(const Song& song, const EditSession& session, const Step& step) 
         return setTrillToNextStep(song, session.caret(), speed);
     }
     const int semitones = step.number<int>(1);
-    if (semitones == 0 || std::abs(semitones) > Trill::kMaxSemitones) {
+    if (semitones == 0 || !Trill::inRange(semitones)) {
         throw StepSyntaxError(std::format("trill: on, none or 1 to {} semitones up or down, not {}",
                                           Trill::kMaxSemitones, what));
     }
@@ -2006,7 +2322,7 @@ Entry roomStep(const Song& song, const EditSession& session, const Step& step) {
     if (step.word(1) != "none") {
         const double spaces = step.decimal(1);
         const double scaled = spaces * 4.0;
-        if (std::trunc(scaled) != scaled || scaled < Beat::kMinRoom || scaled > Beat::kMaxRoom) {
+        if (std::trunc(scaled) != scaled || !Beat::roomInRange(scaled)) {
             throw StepSyntaxError(
                 std::format("room: a multiple of 0.25 from {} to {}, or none, not {}",
                             Beat::kMinRoom / 4.0, Beat::kMaxRoom / 4.0, step.word(1)));
@@ -2215,6 +2531,7 @@ enum class Section : std::uint8_t {
     None,
     Song,
     Effects,
+    Rigs,
     Measures,
     Layout,
     Notes,
@@ -2231,7 +2548,7 @@ struct SectionText {
     std::string_view notes;
 };
 
-constexpr std::array<SectionText, 9> kSectionTexts{{
+constexpr std::array<SectionText, 10> kSectionTexts{{
     {.name = "song",
      .about = "the tracks, their sound and tuning, the credits",
      .notes = "Tracks count from 0. <preset> is a name ghostnote-cli instruments lists; "
@@ -2246,6 +2563,19 @@ constexpr std::array<SectionText, 9> kSectionTexts{{
               "choice its name. An eq's bands count from 0 to 23; eq-band-add takes the first "
               "free one. A send is how much of the track, after its fader and pan, goes to the "
               "reverb or delay bus: 0 to 1."},
+    {.name = "rigs",
+     .about = "a track's rigs: their blocks and the cables between them",
+     .notes = "A track holds up to 8 rigs, the first its sound from the start. Rigs and "
+              "blocks are named by their identifiers, as ghostnote-cli rigs lists them, never "
+              "by place. A block is an effect: <kind> and its parameters as ghostnote-cli "
+              "effects lists them. The blocks run in their order: a block with no cable "
+              "written takes the block before it (the first, the rig's input), cables only go "
+              "forward, several into one block are summed, the last block's output is the "
+              "rig's, every block reaches it and at most 4 paths run side by side. block-add "
+              "and block-move put a block in front of <block>, taking what it took, or last; "
+              "removing a block joins the cables through it. block-file reads a cabinet's "
+              "impulse response from <path> (8 MiB at most); rig-load adds a rig file's rig, "
+              "as ghostnote-cli rig-save writes one."},
     {.name = "measures",
      .about = "measures, their time, key and tempo, repeats, endings, signs, sections, loops",
      .notes = "Measures count from 0. <key> as ghostnote-cli keys lists it (\"D major\"); "
@@ -2322,6 +2652,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Song,
      .forms = {"rename-track <i> [name]"},
      .run = &renameTrackStep},
+    {.verb = "track-colour",
+     .section = Section::Song,
+     .forms = {"track-colour <i> <#rrggbb>"},
+     .run = &trackColourStep},
     {.verb = "program",
      .section = Section::Song,
      .forms = {"program <track> <0..127>"},
@@ -2368,6 +2702,14 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Effects,
      .forms = {"effect-set <track|reverb|delay|master> <n> <parameter> <value|on|off>"},
      .run = &effectSetStep},
+    {.verb = "effect-reset",
+     .section = Section::Effects,
+     .forms = {"effect-reset <track|reverb|delay|master> <n> [parameter...]"},
+     .run = &effectResetStep},
+    {.verb = "effect-macro",
+     .section = Section::Effects,
+     .forms = {"effect-macro <track|reverb|delay|master> <n> <macro> <position 0..1|0%..100%>"},
+     .run = &effectMacroStep},
     {.verb = "effect-change",
      .section = Section::Effects,
      .forms = {"effect-change <track|reverb|delay|master> <n> <parameter> <m> <value|none> "
@@ -2391,6 +2733,58 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Effects,
      .forms = {"send <track> reverb|delay <0..1>"},
      .run = &sendStep},
+    {.verb = "rig-add",
+     .section = Section::Rigs,
+     .forms = {"rig-add <track> <name>"},
+     .run = &rigAddStep},
+    {.verb = "rig-copy",
+     .section = Section::Rigs,
+     .forms = {"rig-copy <track> <rig> <name>"},
+     .run = &rigCopyStep},
+    {.verb = "rig-rename",
+     .section = Section::Rigs,
+     .forms = {"rig-rename <track> <rig> <name>"},
+     .run = &rigRenameStep},
+    {.verb = "rig-remove",
+     .section = Section::Rigs,
+     .forms = {"rig-remove <track> <rig>"},
+     .run = &rigRemoveStep},
+    {.verb = "block-add",
+     .section = Section::Rigs,
+     .forms = {"block-add <track> <rig> <kind> [before <block>|last]"},
+     .run = &blockAddStep},
+    {.verb = "block-remove",
+     .section = Section::Rigs,
+     .forms = {"block-remove <track> <rig> <block>"},
+     .run = &blockRemoveStep},
+    {.verb = "block-move",
+     .section = Section::Rigs,
+     .forms = {"block-move <track> <rig> <block> before <block>|last"},
+     .run = &blockMoveStep},
+    {.verb = "block-set",
+     .section = Section::Rigs,
+     .forms = {"block-set <track> <rig> <block> <parameter> <value|on|off>"},
+     .run = &blockSetStep},
+    {.verb = "block-bypass",
+     .section = Section::Rigs,
+     .forms = {"block-bypass <track> <rig> <block> on|off"},
+     .run = &blockBypassStep},
+    {.verb = "block-file",
+     .section = Section::Rigs,
+     .forms = {"block-file <track> <rig> <block> 1|2 <path>|none"},
+     .run = &blockFileStep},
+    {.verb = "rig-load",
+     .section = Section::Rigs,
+     .forms = {"rig-load <track> <path>"},
+     .run = &rigLoadStep},
+    {.verb = "cable-add",
+     .section = Section::Rigs,
+     .forms = {"cable-add <track> <rig> input|<block> <block>"},
+     .run = &cableAddStep},
+    {.verb = "cable-remove",
+     .section = Section::Rigs,
+     .forms = {"cable-remove <track> <rig> input|<block> <block>"},
+     .run = &cableRemoveStep},
     {.verb = "tempo",
      .section = Section::Measures,
      .forms = {"tempo <bpm> [beat <d>]"},

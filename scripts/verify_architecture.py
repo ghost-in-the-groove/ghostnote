@@ -4,7 +4,8 @@
 
 The rules mirror docs/architecture.md. CMake target links enforce the same
 boundaries at link time; this guard catches header-only leaks early and gives
-a precise file:line message. Add a rule here when you add a module.
+a precise file:line message. The rules come from scripts/module_table.py,
+which it also checks against CMake and the files built from it.
 """
 
 from __future__ import annotations
@@ -13,6 +14,8 @@ import re
 import sys
 from pathlib import Path
 
+import module_table
+
 ROOT = Path(__file__).resolve().parent.parent
 INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]')
 
@@ -20,28 +23,30 @@ QT = re.compile(r"^(Q[A-Za-z]|Qt[A-Za-z]*/|qqml)")
 JUCE = re.compile(r"^juce_")
 FLUID = re.compile(r"^fluidsynth")
 SNDFILE = re.compile(r"^sndfile")
+PFFFT = re.compile(r"^pffft")
 
-# (path prefix relative to src/, allowed Ghostnote modules, forbidden third-party patterns)
-# The first matching prefix wins, so list sub-directories before their parents.
+THIRD_PARTY = {"Qt": QT, "JUCE": JUCE, "FluidSynth": FLUID, "libsndfile": SNDFILE, "pffft": PFFFT}
+
+# (path prefix relative to src/, allowed Ghostnote modules, forbidden third-party patterns),
+# from the module table (module_table.py). The first matching prefix wins, so
+# sub-directories come before their parents.
 RULES: list[tuple[str, set[str], list[tuple[str, re.Pattern[str]]]]] = [
-    ("audio/backend_juce/", {"core", "audio"}, [("Qt", QT)]),
-    ("audio/backend_fluid/", {"core", "audio"}, [("Qt", QT), ("JUCE", JUCE)]),
-    ("audio/backend_sndfile/", {"core", "audio"}, [("Qt", QT), ("JUCE", JUCE), ("FluidSynth", FLUID)]),
-    ("core/", set(), [("Qt", QT), ("JUCE", JUCE)]),
-    ("audio/", {"core"}, [("Qt", QT), ("JUCE", JUCE), ("FluidSynth", FLUID), ("libsndfile", SNDFILE)]),
-    ("io/", {"core"}, [("Qt", QT), ("JUCE", JUCE)]),
-    ("notation/", {"core"}, [("Qt", QT), ("JUCE", JUCE)]),
-    ("update/", {"core"}, [("Qt", QT), ("JUCE", JUCE), ("FluidSynth", FLUID)]),
-    ("cli/", {"core", "audio", "io", "notation", "update"}, [("Qt", QT), ("JUCE", JUCE), ("FluidSynth", FLUID)]),
-    ("app/", {"core", "audio", "io", "notation", "update"}, [("JUCE", JUCE), ("FluidSynth", FLUID)]),
+    (f"{m.path}/", module_table.allowed_includes(name), [(label, THIRD_PARTY[label]) for label in m.never])
+    for name, m in sorted(module_table.MODULES.items(), key=lambda item: -len(item[1].path))
 ]
 
 # Public headers of the backends stay free of the library their sources use.
 PUBLIC_HEADER_EXTRA = {
-    "audio/backend_juce/include/": [("JUCE", JUCE)],
-    "audio/backend_fluid/include/": [("FluidSynth", FLUID)],
-    "audio/backend_sndfile/include/": [("libsndfile", SNDFILE)],
+    f"{m.path}/include/": [(label, THIRD_PARTY[label]) for label in m.never_public]
+    for m in module_table.MODULES.values()
+    if m.never_public
 }
+
+
+# A path turned into narrow text: on Windows it goes through the ANSI code page
+# and throws or garbles a name outside it. ghostnote::files::utf8() says it in
+# UTF-8 on every system (ADR-0391).
+NARROW_PATH = re.compile(r"\.(generic_)?string\(\)")
 
 
 def module_of(include: str) -> str | None:
@@ -67,6 +72,9 @@ def main() -> int:
         extra = next((v for k, v in PUBLIC_HEADER_EXTRA.items() if rel.startswith(k)), [])
         checked += 1
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if NARROW_PATH.search(line.split("//", 1)[0]):
+                violations.append(f"src/{rel}:{number}: a path as narrow text "
+                                  "(.string(), .generic_string()); use ghostnote::files::utf8()")
             match = INCLUDE.match(line)
             if not match:
                 continue
@@ -79,6 +87,7 @@ def main() -> int:
                 if pattern.match(target):
                     violations.append(f"src/{rel}:{number}: {label} include <{target}> "
                                       f"is not allowed in src/{prefix}")
+    violations += module_table.problems(ROOT)
     for violation in violations:
         print(violation)
     print(f"guard: {checked} files checked, {len(violations)} violation(s)")

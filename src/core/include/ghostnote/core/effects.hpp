@@ -202,6 +202,12 @@ struct OrnamentSteps {
 struct Trill {
     static constexpr int kMaxSemitones = 12;
 
+    /// Whether a trill may hold `semitones`: up to an octave either way, 0
+    /// being no trill. A trill itself needs a non-zero one as well.
+    [[nodiscard]] static constexpr bool inRange(int semitones) noexcept {
+        return semitones >= -kMaxSemitones && semitones <= kMaxSemitones;
+    }
+
     std::int8_t semitones = 0; // 0: no trill
     NoteValue speed = NoteValue::ThirtySecond;
 

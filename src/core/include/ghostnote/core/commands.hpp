@@ -3,6 +3,7 @@
 // measure that holds them; structure has its own commands.
 #pragma once
 
+#include <ghostnote/core/colour.hpp>
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/shared_value.hpp>
 #include <ghostnote/core/tuning.hpp>
@@ -25,6 +26,9 @@ public:
     void apply(Song& song) override;
     void revert(Song& song) override;
     [[nodiscard]] std::string_view name() const noexcept override { return "Insert measures"; }
+    [[nodiscard]] Changes changes() const noexcept override {
+        return {.measures = IndexMove::inserted(at_, count_)};
+    }
 
 private:
     std::size_t at_;
@@ -38,6 +42,9 @@ public:
     void apply(Song& song) override;
     void revert(Song& song) override;
     [[nodiscard]] std::string_view name() const noexcept override { return "Remove measures"; }
+    [[nodiscard]] Changes changes() const noexcept override {
+        return {.measures = IndexMove::removed(at_, count_)};
+    }
     [[nodiscard]] std::size_t heldBytes() const noexcept override;
 
 private:
@@ -53,6 +60,9 @@ public:
     void apply(Song& song) override;
     void revert(Song& song) override;
     [[nodiscard]] std::string_view name() const noexcept override { return "Add track"; }
+    [[nodiscard]] Changes changes() const noexcept override {
+        return {.tracks = IndexMove::inserted(at_, 1)};
+    }
     [[nodiscard]] std::size_t heldBytes() const noexcept override;
 
 private:
@@ -67,6 +77,9 @@ public:
     void apply(Song& song) override;
     void revert(Song& song) override;
     [[nodiscard]] std::string_view name() const noexcept override { return "Remove track"; }
+    [[nodiscard]] Changes changes() const noexcept override {
+        return {.tracks = IndexMove::removed(index_, 1)};
+    }
     [[nodiscard]] std::size_t heldBytes() const noexcept override;
 
 private:
@@ -222,6 +235,27 @@ private:
     std::string name_;
 };
 
+/// Replaces a track's rigs (ADR-0410; see Song::setRigs), as an undo step of
+/// the given name ("Add rig", "Change block"...).
+class SetRigs final : public Command {
+public:
+    SetRigs(std::size_t track, std::vector<Rig> rigs, std::string name)
+        : track_(track), rigs_(std::move(rigs)), name_(std::move(name)) {}
+    void apply(Song& song) override { song.swapRigs(track_, rigs_); }
+    void revert(Song& song) override { song.swapRigs(track_, rigs_); }
+    [[nodiscard]] std::string_view name() const noexcept override { return name_; }
+    /// Not drawn; what playback plays.
+    [[nodiscard]] Changes changes() const noexcept override {
+        return {.notation = false, .sound = true};
+    }
+    [[nodiscard]] std::size_t heldBytes() const noexcept override;
+
+private:
+    std::size_t track_;
+    std::vector<Rig> rigs_;
+    std::string name_;
+};
+
 /// Changes how much of a track goes to the reverb and delay buses (ADR-0340).
 class SetTrackSends final : public Command {
 public:
@@ -263,6 +297,30 @@ private:
     std::string name_;
 };
 
+/// Replaces or clears the song's attached recording (see Song::setRecording()),
+/// as an undo step of the given name.
+class SetRecording final : public Command {
+public:
+    explicit SetRecording(std::optional<RecordingAttachment> recording,
+                          std::string name = "Change recording")
+        : recording_(std::move(recording)),
+          name_(name.empty() ? std::string("Change recording") : std::move(name)) {}
+    void apply(Song& song) override { swapWith(song); }
+    void revert(Song& song) override { swapWith(song); }
+    [[nodiscard]] std::string_view name() const noexcept override { return name_; }
+    /// Neither drawn nor part of the sequence: the player applies the recording.
+    [[nodiscard]] Changes changes() const noexcept override {
+        return {.notation = false, .sound = false};
+    }
+    [[nodiscard]] std::size_t heldBytes() const noexcept override;
+
+private:
+    void swapWith(Song& song);
+
+    std::optional<RecordingAttachment> recording_;
+    std::string name_;
+};
+
 /// Gives a track another name, as it is written left of its staves and in
 /// the lists of tracks. An empty name leaves the track without one.
 class SetTrackName final : public Command {
@@ -281,6 +339,25 @@ private:
 
     std::size_t track_;
     std::string name_;
+};
+
+/// Gives a track another colour (ADR-0419).
+class SetTrackColour final : public Command {
+public:
+    SetTrackColour(std::size_t track, Colour colour) : track_(track), colour_(colour) {}
+    void apply(Song& song) override { swapWith(song); }
+    void revert(Song& song) override { swapWith(song); }
+    [[nodiscard]] std::string_view name() const noexcept override { return "Change track colour"; }
+    /// The colour shows in the window only: not on the page, not in the sound.
+    [[nodiscard]] Changes changes() const noexcept override {
+        return {.notation = false, .sound = false};
+    }
+
+private:
+    void swapWith(Song& song);
+
+    std::size_t track_;
+    Colour colour_;
 };
 
 /// Gives a track another General MIDI program, the sound it plays with
@@ -374,6 +451,9 @@ public:
     void apply(Song& song) override;
     void revert(Song& song) override;
     [[nodiscard]] std::string_view name() const noexcept override { return name_; }
+    [[nodiscard]] Changes changes() const noexcept override {
+        return {.tracks = IndexMove::unknown(), .measures = IndexMove::unknown()};
+    }
     [[nodiscard]] std::size_t heldBytes() const noexcept override;
 
 private:
@@ -464,6 +544,13 @@ private:
 /// Takes away the named loop `name` (ADR-0197), "Remove loop"; null when the
 /// song has none of that name.
 [[nodiscard]] std::unique_ptr<Command> removeLoop(const Song& song, std::string_view name);
+
+/// Replaces or clears the song's attached recording (see Song::setRecording()),
+/// as one undo step; null when nothing would change. Throws std::invalid_argument
+/// as checkRecordingAttachment() does before returning a command.
+[[nodiscard]] std::unique_ptr<Command> changeRecording(const Song& song,
+                                                       std::optional<RecordingAttachment> recording,
+                                                       std::string name = {});
 
 /// Sets the change of `parameter` at `offset` whole notes into `measure` of
 /// track `track` to `value`, sudden or `gradual`, or with no `value` takes it
@@ -575,6 +662,12 @@ struct RestFill {
 [[nodiscard]] std::unique_ptr<Command> changeTrackName(const Song& song, std::size_t track,
                                                        std::string name);
 
+/// Gives track `track` the colour `colour` (ADR-0419), as one undo step,
+/// "Change track colour"; null when it has that colour already. Throws
+/// std::out_of_range for a missing track.
+[[nodiscard]] std::unique_ptr<Command> changeTrackColour(const Song& song, std::size_t track,
+                                                         Colour colour);
+
 /// Gives track `track` the General MIDI program `program` (0 to 127,
 /// ADR-0206), as one undo step, "Change sound"; null when it already plays
 /// that program. Throws std::out_of_range for a missing track and
@@ -636,7 +729,7 @@ struct RestFill {
                                                     std::optional<double> value,
                                                     bool gradual = false);
 
-/// Puts `band` into the first free band of the equaliser `index` of the chain
+/// Puts `band` into a free band (firstFreeEqBand()) of the equaliser `index` of the chain
 /// at `place` (ADR-0341): "Add band". Throws std::invalid_argument when the
 /// effect is not an equaliser, every band is taken, `band` has no shape or
 /// one of its values is out of range.
@@ -663,6 +756,87 @@ struct RestFill {
 /// std::invalid_argument as checkSends() does.
 [[nodiscard]] std::unique_ptr<Command> changeTrackSends(const Song& song, std::size_t track,
                                                         const TrackSends& sends);
+
+// A track's rigs (ADR-0410), an edit at a time: each is one SetRigs named as
+// below, null when nothing would change. Rigs and blocks are named by their
+// identifiers, never by place. Each throws std::out_of_range for a missing
+// track, rig or block, and std::invalid_argument for what Song::setRigs()
+// rejects.
+
+/// Adds a rig named `name`, with no block, after the track's others: "Add
+/// rig". Its identifier is one above the track's highest.
+[[nodiscard]] std::unique_ptr<Command> addRig(const Song& song, std::size_t track,
+                                              std::string name);
+
+/// Adds a copy of rig `rig` named `name` after it, with a new identifier and
+/// its blocks' as they are: "Copy rig".
+[[nodiscard]] std::unique_ptr<Command> copyRig(const Song& song, std::size_t track, RigId rig,
+                                               std::string name);
+
+/// Names rig `rig` `name`: "Rename rig"; null when it has that name.
+[[nodiscard]] std::unique_ptr<Command> renameRig(const Song& song, std::size_t track, RigId rig,
+                                                 std::string name);
+
+/// Takes rig `rig` off the track: "Remove rig".
+[[nodiscard]] std::unique_ptr<Command> removeRig(const Song& song, std::size_t track, RigId rig);
+
+/// Adds a block of `kind`, every parameter at its default, to rig `rig`:
+/// in front of block `before`, taking what it took while it takes the new
+/// block, or with none after the last block: "Add block". Its identifier is
+/// the rig's nextBlock.
+[[nodiscard]] std::unique_ptr<Command> addRigBlock(const Song& song, std::size_t track, RigId rig,
+                                                   EffectKind kind,
+                                                   std::optional<RigBlockId> before = std::nullopt);
+
+/// Takes block `block` out of rig `rig`, each block it fed taking what it
+/// took: "Remove block".
+[[nodiscard]] std::unique_ptr<Command> removeRigBlock(const Song& song, std::size_t track,
+                                                      RigId rig, RigBlockId block);
+
+/// Takes block `block` out of its place as removeRigBlock() does and puts it
+/// in front of block `before` as addRigBlock() does, or with none after the
+/// last block: "Move block"; null when it is there already.
+[[nodiscard]] std::unique_ptr<Command> moveRigBlock(const Song& song, std::size_t track, RigId rig,
+                                                    RigBlockId block,
+                                                    std::optional<RigBlockId> before);
+
+/// Sets parameter `parameter` (its place in effectParameters()) of block
+/// `block` to `value`: "Change block"; null when it has that value. Throws
+/// std::out_of_range for a parameter its kind lacks.
+[[nodiscard]] std::unique_ptr<Command> setRigBlockParameter(const Song& song, std::size_t track,
+                                                            RigId rig, RigBlockId block,
+                                                            std::size_t parameter, double value);
+
+/// Bypasses block `block`, or turns it on again: "Bypass block" or "Turn
+/// block on"; null when it is so already.
+[[nodiscard]] std::unique_ptr<Command> bypassRigBlock(const Song& song, std::size_t track,
+                                                      RigId rig, RigBlockId block, bool bypassed);
+
+/// Sets file `slot` (0 for the first) of block `block` to `file`, or with
+/// no file takes it away, the files after it moving up: "Set block file" or
+/// "Remove block file"; null when nothing would change. A slot one past the
+/// block's last file adds one. Throws std::invalid_argument for a slot
+/// further on, or a file its kind does not play (blockFiles()).
+[[nodiscard]] std::unique_ptr<Command> setRigBlockFile(const Song& song, std::size_t track,
+                                                       RigId rig, RigBlockId block,
+                                                       std::size_t slot,
+                                                       std::shared_ptr<const Asset> file);
+
+/// Adds `rig`, as a rig file holds it, after the track's others with a new
+/// identifier, its blocks and files as they are: "Load rig".
+[[nodiscard]] std::unique_ptr<Command> loadRig(const Song& song, std::size_t track, Rig rig);
+
+/// Adds `cable` into block `block`, besides what it takes already (summed):
+/// "Add cable"; null when it takes it already.
+[[nodiscard]] std::unique_ptr<Command> addRigCable(const Song& song, std::size_t track, RigId rig,
+                                                   RigBlockId block, const RigCable& cable);
+
+/// Takes `cable` away from block `block`: "Remove cable". Throws
+/// std::invalid_argument when the block does not take it, or takes nothing
+/// else.
+[[nodiscard]] std::unique_ptr<Command> removeRigCable(const Song& song, std::size_t track,
+                                                      RigId rig, RigBlockId block,
+                                                      const RigCable& cable);
 
 /// Inserts `count` empty measures before measure `at` (`at == measureCount()`
 /// appends) in every staff, as one undo step, "Insert measures"; null when

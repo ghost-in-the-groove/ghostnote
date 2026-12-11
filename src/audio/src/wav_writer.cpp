@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/audio/wav_writer.hpp>
+#include <ghostnote/files/file_name.hpp>
 
 #include <algorithm>
 #include <bit>
@@ -177,12 +178,12 @@ std::expected<void, std::string> writeWavPcm16(const std::filesystem::path& path
     const auto bytes = encodeWavPcm16(interleaved, format);
     std::ofstream file(path, std::ios::binary | std::ios::trunc);
     if (!file) {
-        return std::unexpected("cannot open " + path.string() + " for writing");
+        return std::unexpected("cannot open " + files::utf8(path) + " for writing");
     }
     file.write(reinterpret_cast<const char*>(bytes.data()),
                static_cast<std::streamsize>(bytes.size()));
     if (!file) {
-        return std::unexpected("failed to write " + path.string());
+        return std::unexpected("failed to write " + files::utf8(path));
     }
     return {};
 }
@@ -199,14 +200,14 @@ std::expected<WavFileWriter, std::string> WavFileWriter::create(const std::files
     }
     std::ofstream file(path, std::ios::binary | std::ios::trunc);
     if (!file) {
-        return std::unexpected("cannot open " + path.string() + " for writing");
+        return std::unexpected("cannot open " + files::utf8(path) + " for writing");
     }
     std::vector<std::byte> header;
     appendHeader(header, format, static_cast<std::uint32_t>(dataBytes));
     file.write(reinterpret_cast<const char*>(header.data()),
                static_cast<std::streamsize>(header.size()));
     if (!file) {
-        return std::unexpected("failed to write " + path.string());
+        return std::unexpected("failed to write " + files::utf8(path));
     }
     return WavFileWriter(std::move(file), path, samples, format.encoding, dither);
 }
@@ -218,7 +219,8 @@ WavFileWriter::WavFileWriter(std::ofstream file, std::filesystem::path path, std
 
 std::expected<void, std::string> WavFileWriter::write(std::span<const float> interleaved) {
     if (interleaved.size() > samplesLeft_) {
-        return std::unexpected("more samples than the header of " + path_.string() + " announces");
+        return std::unexpected("more samples than the header of " + files::utf8(path_) +
+                               " announces");
     }
     bytes_.clear();
     appendSamples(bytes_, interleaved, encoding_,
@@ -226,7 +228,7 @@ std::expected<void, std::string> WavFileWriter::write(std::span<const float> int
     file_.write(reinterpret_cast<const char*>(bytes_.data()),
                 static_cast<std::streamsize>(bytes_.size()));
     if (!file_) {
-        return std::unexpected("failed to write " + path_.string());
+        return std::unexpected("failed to write " + files::utf8(path_));
     }
     samplesLeft_ -= interleaved.size();
     return {};
@@ -235,11 +237,11 @@ std::expected<void, std::string> WavFileWriter::write(std::span<const float> int
 std::expected<void, std::string> WavFileWriter::finish() {
     file_.flush();
     if (!file_) {
-        return std::unexpected("failed to write " + path_.string());
+        return std::unexpected("failed to write " + files::utf8(path_));
     }
     if (samplesLeft_ > 0) {
         return std::unexpected(std::to_string(samplesLeft_) + " samples missing from " +
-                               path_.string());
+                               files::utf8(path_));
     }
     return {};
 }

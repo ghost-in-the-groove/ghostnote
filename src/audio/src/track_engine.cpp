@@ -50,7 +50,7 @@ void EngineTrack::fit(std::size_t frames) {
     if (buffer.size() < frames) {
         buffer.resize(frames);
     }
-    if (sound->stereo() && right.size() < frames) {
+    if (stereo() && right.size() < frames) {
         right.resize(frames);
     }
 }
@@ -61,15 +61,23 @@ void EngineTrack::clear(std::size_t frames) noexcept {
 }
 
 void EngineTrack::run(std::size_t at, std::size_t count) noexcept {
-    if (right.empty()) {
+    if (!sound->stereo()) {
         sound->render(slice(buffer, at, count));
     } else {
         sound->renderStereo(slice(buffer, at, count), slice(right, at, count));
     }
 }
 
+const core::Rig* playedRig(const core::Track& track) noexcept {
+    if (track.rigs().empty() || !playsRig(track.rigs().front())) {
+        return nullptr;
+    }
+    return &track.rigs().front();
+}
+
 EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
-                        const EngineOptions& options, const SoundOf& soundOf) {
+                        const EngineOptions& options, const SoundOf& soundOf,
+                        const KeepEffects& keep) {
     const double rate = options.sampleRate;
     const std::size_t tracks = song.trackCount();
     // The metronome's events are the last list (Sequence::metronomeTrack()).
@@ -78,9 +86,10 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
                       .endFrame = std::llround(sequence.duration() * rate)};
     made.tracks.reserve(tracks + 1);
     const auto add = [&](EngineTrack track) {
-        // A stereo sound renders its right channel apart (ADR-0207).
+        // A stereo sound renders its right channel apart (ADR-0207), and a
+        // rig that makes two sides writes one (ADR-0410).
         track.buffer.assign(options.blockFrames, 0.0f);
-        track.right.assign(track.sound->stereo() ? options.blockFrames : 0, 0.0f);
+        track.right.assign(track.stereo() ? options.blockFrames : 0, 0.0f);
         made.tracks.push_back(std::move(track));
     };
     for (std::size_t t = 0; t < tracks; ++t) {
@@ -90,23 +99,37 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
             // silent in the mix.
             continue;
         }
-        const core::Instrument& instrument = song.track(t).instrument();
+        const core::Track& track = song.track(t);
+        const core::Instrument& instrument = track.instrument();
         const std::span<const MixPoint> changes =
             sequence.mixPoints(t, core::MixParameter::Program);
+        std::shared_ptr<TrackSound> sound = soundOf(t, instrument, programsOf(instrument, changes));
+        KeptEffects effects = keep ? keep(t, *sound) : KeptEffects{};
+        const core::Rig* rig = playedRig(track);
+        if (rig != nullptr && !effects.rig) {
+            effects.rig = std::make_shared<Rig>(*rig, rate, sound->stereo(), sequence.tempi());
+        } else if (rig == nullptr) {
+            effects.rig = nullptr;
+        }
+        if (!effects.chain) {
+            effects.chain = std::make_shared<EffectChain>(
+                track.effects(), rate, sequence.effectLanes(core::ChainPlace::ofTrack(t)),
+                sequence.tempi());
+        }
         add({.index = t,
-             .sound = soundOf(t, instrument, programsOf(instrument, changes)),
+             .sound = std::move(sound),
              .events = std::move(events[t]),
              .programs = ProgramChanges(instrument.midiProgram, changes, rate),
              .curve = MixCurve::of(sequence, t),
-             .chain = EffectChain(song.track(t).effects(), rate,
-                                  sequence.effectLanes(core::ChainPlace::ofTrack(t)),
-                                  sequence.tempi())});
+             .rig = std::move(effects.rig),
+             .chain = std::move(effects.chain)});
     }
     if (!events[tracks].empty()) {
         add({.index = tracks,
              .metronome = true,
              .sound = builtinBank()->sound({.kind = core::InstrumentKind::Percussion}, rate),
-             .events = std::move(events[tracks])});
+             .events = std::move(events[tracks]),
+             .chain = std::make_shared<EffectChain>()});
     }
     return made;
 }
@@ -125,6 +148,19 @@ std::size_t piecesOf(std::int64_t frame, std::size_t count, std::int64_t holdAt,
     }
     pieces[1] = {.at = before, .count = count - before, .frame = holdAt, .held = true};
     return 2;
+}
+
+void runRig(Rig& rig, std::span<float> left, std::span<float> right,
+            std::span<const SongPiece> pieces) noexcept {
+    if (!rig.moves()) {
+        rig.process(left, right);
+        return;
+    }
+    for (const SongPiece& piece : pieces) {
+        rig.process(left.subspan(piece.at, piece.count),
+                    right.empty() ? right : right.subspan(piece.at, piece.count), piece.frame,
+                    piece.held);
+    }
 }
 
 void runChain(EffectChain& chain, std::span<float> left, std::span<float> right,
@@ -200,6 +236,7 @@ Buses::Buses(const core::Song& song, const Sequence& sequence, double rate, std:
         }
     }
     if (!master_.empty()) {
+        master_.followLatency();
         const std::size_t line =
             std::bit_ceil(static_cast<std::size_t>(std::ceil(kMostClickDelay * rate)));
         for (std::size_t side = 0; side < 2; ++side) {
@@ -232,12 +269,24 @@ Buses::Frames Buses::clickFrames(std::size_t n) noexcept {
 
 void Buses::addDelayedClicks(std::span<float> left, std::span<float> right) noexcept {
     const std::size_t mask = clickLine_[0].size() - 1;
-    const auto delay = static_cast<std::size_t>(
-        std::clamp<std::int64_t>(master_.latency(), 0, static_cast<std::int64_t>(mask)));
+    const auto delayOf = [mask](std::int64_t frames) {
+        return static_cast<std::size_t>(
+            std::clamp<std::int64_t>(frames, 0, static_cast<std::int64_t>(mask)));
+    };
+    // The master's latency where each of its pieces took its values, so that
+    // the clicks move with it on the same frame in playback and the render
+    // (ADR-0412).
+    const std::span<const LatencyStep> steps = master_.latencySteps();
+    std::size_t step = 0;
+    std::size_t delay = delayOf(steps.empty() ? master_.latency() : steps[0].frames);
     float* const lineLeft = clickLine_[0].data();
     float* const lineRight = clickLine_[1].data();
     std::size_t at = clickAt_;
     for (std::size_t i = 0; i < left.size(); ++i) {
+        while (step + 1 < steps.size() && steps[step + 1].from <= i) {
+            ++step;
+            delay = delayOf(steps[step].frames);
+        }
         lineLeft[at] = clicks_[0][i];
         lineRight[at] = clicks_[1][i];
         const std::size_t out = (at - delay) & mask;
@@ -290,6 +339,7 @@ void Buses::finish(std::span<float> left, std::span<float> right, std::span<cons
         bus.fed = false;
     }
     if (masterChain) {
+        master_.startBlock(left.data());
         runChain(master_, left, right, pieces);
     }
     if (meters != nullptr) {

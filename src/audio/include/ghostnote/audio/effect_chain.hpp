@@ -17,6 +17,29 @@ namespace detail {
 class EffectProcessor;
 }
 
+/// Where a chain's latency stood over the frames of a block (ADR-0412): from
+/// frame `from` of the block on, `frames` frames.
+struct LatencyStep {
+    std::size_t from = 0;
+    std::int64_t frames = 0;
+};
+
+/// Where a chain copies the frames around one of its effects for a meter
+/// (ADR-0424): before effect `effect` (its place in the chain) runs over them,
+/// or after. The chain writes each frame of the blocks it runs, in order,
+/// from `frames` on, into `left` and `right` (the left frames there too for a
+/// mono sound), as long as they have room; frames it runs no effect over (it
+/// sleeps, nothing in it changes the sound) are copied as they came. Taps go
+/// in a list through `next`, owned by whoever hooks them (EffectChain::tap()).
+struct EffectTap {
+    std::size_t effect = 0;
+    bool after = false;
+    std::span<float> left;
+    std::span<float> right;
+    std::size_t frames = 0;
+    EffectTap* next = nullptr;
+};
+
 /// The effects of one chain of a song (a track's, a bus's or the master's,
 /// ADR-0340), made into processors that run over blocks of frames in place.
 ///
@@ -82,6 +105,50 @@ public:
     /// caller makes a new chain then. Never waits for the audio thread.
     bool update(std::span<const core::Effect> effects) noexcept;
 
+    /// The kind of its effect `effect`, which it holds.
+    [[nodiscard]] core::EffectKind kind(std::size_t effect) const noexcept;
+
+    /// Control thread: hands the values and bypass flag of `value`, of the
+    /// kind of its effect `effect` (kind()), to that effect, as update()
+    /// does for all of them.
+    void set(std::size_t effect, const core::Effect& value) noexcept;
+
+    /// Control thread: hands `value` of parameter `parameter` (its place in
+    /// core::effectParameters()) of its effect `effect` to the audio thread,
+    /// which takes it at its next block as it takes update()'s values, the
+    /// other values and the bypass flag as they were: a knob being dragged,
+    /// heard (ADR-0413). Nothing for an effect or a parameter it lacks. An
+    /// atomic store: never allocates or waits.
+    void setValue(std::size_t effect, std::size_t parameter, double value) noexcept;
+
+    /// Control thread: part `part` of its effect `effect` heard alone from
+    /// its next block on (an equaliser's band, ADR-0424), the rest of the
+    /// chain as it is; none with EffectChain::kNoSolo. Never in the song, so
+    /// an offline render never hears it. An atomic store: never allocates or
+    /// waits. Nothing for an effect it lacks.
+    void solo(std::size_t effect, std::size_t part) noexcept;
+    static constexpr std::size_t kNoSolo = SIZE_MAX;
+
+    /// Audio thread: the blocks it runs from now on are copied into `tap`
+    /// too (EffectTap), until untap(); a tap of an effect it lacks gets the
+    /// frames after its last. The taps are the caller's and must outlive
+    /// untap().
+    void tap(EffectTap* tap) noexcept {
+        tap->next = taps_;
+        taps_ = tap;
+    }
+    /// Audio thread: copies into no tap any more.
+    void untap() noexcept { taps_ = nullptr; }
+
+    /// Any thread, the audio thread running it or not: whether a chain made
+    /// of `effects` along `lanes` and `tempi`, as the constructor makes it,
+    /// would be this one at other values, so that this one may be kept in
+    /// its place, its tail ringing on (ADR-0410): it fits() them, with the
+    /// same lanes and, when an effect follows the tempo, the same tempi.
+    [[nodiscard]] bool carries(std::span<const core::Effect> effects,
+                               std::span<const EffectLane> lanes,
+                               std::span<const TempoPoint> tempi) const noexcept;
+
     /// Audio thread: runs the chain over `left` and, for stereo frames,
     /// `right` (empty for mono frames, of the same size otherwise), in place.
     void process(std::span<float> left, std::span<float> right) noexcept;
@@ -104,6 +171,23 @@ public:
     /// the master's (ADR-0348).
     [[nodiscard]] std::int64_t latency() const noexcept;
 
+    /// Control thread, before it runs: it is to note where its latency
+    /// changes within each block (latencySteps()), so that what goes past it
+    /// can be delayed as it delays the sound frame by frame, the same however
+    /// the frames are split (ADR-0412).
+    void followLatency();
+
+    /// Audio thread, before the pieces of a block run: they start at
+    /// `start`, the block's first left frame, from which latencySteps()
+    /// counts; the steps before are forgotten.
+    void startBlock(const float* start) noexcept;
+
+    /// Audio thread, after a block ran: its latency from where each of its
+    /// pieces took its values on (on the grid of its changes), the first
+    /// from frame 0; empty when it does not follow its latency or nothing
+    /// ran.
+    [[nodiscard]] std::span<const LatencyStep> latencySteps() const noexcept;
+
     /// Audio thread, after a block ran: whether the last effect that runs is
     /// a limiter, so that what comes out stays under its ceiling (ADR-0348).
     [[nodiscard]] bool limits() const noexcept;
@@ -112,6 +196,15 @@ public:
     /// block it ran, in dB, for the meters (ADR-0343): 0 for an effect that
     /// takes nothing off, or for none. Never waits for the audio thread.
     [[nodiscard]] float gainReduction(std::size_t effect) const noexcept;
+
+    /// Any thread: how many bands effect `effect` compresses each on its own
+    /// (multiband dynamics, ADR-0389): 1 for another kind, 0 for none.
+    [[nodiscard]] std::size_t bands(std::size_t effect) const noexcept;
+
+    /// Any thread: the most effect `effect` took off its band `band` in the
+    /// last block it ran, in dB; for a kind without bands, gainReduction()
+    /// as band 0.
+    [[nodiscard]] float bandReduction(std::size_t effect, std::size_t band) const noexcept;
 
     /// Control thread, before it runs: its effects are to be exported, each
     /// taking the time to sound its best (a saturation at 4x, ADR-0344).
@@ -122,8 +215,20 @@ public:
     [[nodiscard]] bool awake() const noexcept { return !asleep_; }
 
 private:
-    // Runs the chain over the frames as its values stand.
+    // Whether a chain of `effects` keeps `lane`: one of a parameter an
+    // effect changes, to values it allows.
+    static bool keeps(std::span<const core::Effect> effects, const EffectLane& lane) noexcept;
+    // Runs the chain over the frames as its values stand, copying them into
+    // its taps.
     void run(std::span<float> left, std::span<float> right) noexcept;
+    // The same without the taps.
+    void runEffects(std::span<float> left, std::span<float> right) noexcept;
+    // Copies frames `at` to `at + count` of `left` and `right` into the taps
+    // of effect `effect` before (`after` false) or after it ran.
+    void copyToTaps(std::size_t effect, bool after, std::span<const float> left,
+                    std::span<const float> right, std::size_t at, std::size_t count) noexcept;
+    // Notes its latency from `left`'s first frame on, when it follows it.
+    void noteLatency(const float* left) noexcept;
     // Gives each effect that changes during the song its values at the
     // song's `frame`, gliding to them or, with `snap`, at once.
     void takeLanes(std::int64_t frame, bool snap) noexcept;
@@ -142,6 +247,11 @@ private:
     std::int64_t next_ = -1; // the song's frame after the last it ran, or -1
     std::int64_t quiet_ = 0; // silent frames at the end of the input so far
     bool asleep_ = true;
+    // Where its latency changed in the block running (followLatency()).
+    std::vector<LatencyStep> steps_;
+    const float* blockStart_ = nullptr;
+    // Where it copies the frames for the meters (tap()); none mostly.
+    EffectTap* taps_ = nullptr;
 };
 
 } // namespace ghostnote::audio

@@ -1,6 +1,9 @@
 # End-to-end cases of ghostnote-cli: the equaliser (ADR-0341): its parameters
 # listed, its bands added, set and removed, each one undo step, the bands listed,
-# and render-audio hearing them.
+# and render-audio hearing them; its warmth (ADR-0412).
+# New bands take the first free one past the four the macros set up (band 4
+# on, ADR-0424); its response and auto gain (eq-curve) and the meters before
+# and after it, at the end.
 # One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
 
 [[case]]
@@ -9,13 +12,14 @@ run = 'effects'
 stdout = ['\neq\n  output            -24 to 24 dB, 0\n',
           '\n  band<n>-shape     none, bell, low-shelf, high-shelf, low-cut, high-cut, notch; none\n',
           '\n  band<n>-slope     12, 24, 36, 48; 12\n',
+          '\n  band<n>-bypass    on or off, off\n  warmth            0 to 100 %, 0\n  auto-gain         on or off, off\n',
           '\n  band<n>: n from 0 to 23\n']
 
 [[case]]
 name = 'eq_kinds_json'
 run = '--json effects'
 json_has = [
-  '{"kind":"eq","parameters":[{"name":"output","unit":"dB","min":-24,"max":24,"default":0}],"repeated":{"prefix":"band","count":24}}',
+  '{"kind":"eq","parameters":[{"name":"output","unit":"dB","min":-24,"max":24,"default":0},{"name":"warmth","unit":"%","min":0,"max":100,"default":0},{"name":"auto-gain","unit":"switch","min":0,"max":1,"default":0}],"repeated":{"prefix":"band","count":24}}',
   '{"name":"shape","unit":"choice","default":"none","choices":["none","bell","low-shelf","high-shelf","low-cut","high-cut","notch"]}',
   '{"name":"frequency","unit":"Hz","min":10,"max":22000,"default":1000}',
   '{"name":"q","unit":"Q","min":0.1,"max":40,"default":0.707}',
@@ -25,22 +29,22 @@ json_has = [
 # place, set, removed; each edit one undo step, named.
 [[case]]
 name = 'eq_edit'
-run = '--json edit --out {out}/cli-eq.ghost "add-track electric-guitar" "append-measures 1" "note 0 0 3 2 1" "effect-add 0 eq" "eq-band-add 0 0 bell 250 gain -4 q 2" "eq-band-add 0 0 low-cut 80 slope 24" "eq-band-set 0 0 0 frequency 300 gain -6" "effect-set 0 0 band5-shape notch" "effect-set 0 0 output -1.5" "eq-band-remove 0 0 1" "effect-add master eq" "eq-band-add master 0 high-shelf 9000 gain 2 bypass on"'
+run = '--json edit --out {out}/cli-eq.ghost "add-track electric-guitar" "append-measures 1" "note 0 0 3 2 1" "effect-add 0 eq" "eq-band-add 0 0 bell 250 gain -4 q 2" "eq-band-add 0 0 low-cut 80 slope 24" "eq-band-set 0 0 4 frequency 300 gain -6" "effect-set 0 0 band6-shape notch" "effect-set 0 0 output -1.5" "eq-band-remove 0 0 5" "effect-add master eq" "eq-band-add master 0 high-shelf 9000 gain 2 bypass on"'
 json_has = '{"undo":{"count":12,"next":"Add band"}}'
 makes = 'cli-eq.ghost'
 
 [[case]]
 name = 'eq_of_a_song'
 run = 'effects {out}/cli-eq.ghost'
-stdout = ['^track 0 [^\n]*\n  0 eq output -1\.5 dB; band0 shape bell, frequency 300 Hz, gain -6 dB, q 2; band5 shape notch\n',
-          '\nmaster\n  0 eq band0 shape high-shelf, frequency 9000 Hz, gain 2 dB, bypass on\n$']
+stdout = ['^track 0 [^\n]*\n  0 eq output -1\.5 dB; band4 shape bell, frequency 300 Hz, gain -6 dB, q 2; band6 shape notch\n',
+          '\nmaster\n  0 eq band4 shape high-shelf, frequency 9000 Hz, gain 2 dB, bypass on\n$']
 
 [[case]]
 name = 'eq_of_a_song_json'
 run = '--json effects {out}/cli-eq.ghost'
 json_has = [
-  '{"kind":"eq","bypassed":false,"values":{"output":-1.5},"bands":[{"band":0,"shape":"bell","frequency":300,"gain":-6,"q":2,"slope":"12","bypass":0},{"band":5,"shape":"notch","frequency":1000}]}',
-  '{"master":[{"kind":"eq","bands":[{"band":0,"shape":"high-shelf","bypass":1}]}]}',
+  '{"kind":"eq","bypassed":false,"values":{"output":-1.5,"warmth":0},"bands":[{"band":4,"shape":"bell","frequency":300,"gain":-6,"q":2,"slope":"12","bypass":0},{"band":6,"shape":"notch","frequency":1000}]}',
+  '{"master":[{"kind":"eq","bands":[{"band":4,"shape":"high-shelf","bypass":1}]}]}',
 ]
 
 # The band freed by eq-band-remove is the next one added.
@@ -52,11 +56,11 @@ makes = 'cli-eq-refilled.ghost'
 [[case]]
 name = 'eq_band_freed_listed'
 run = 'effects {out}/cli-eq-refilled.ghost'
-stdout = '; band1 shape high-cut, frequency 12000 Hz, q 1, slope 48;'
+stdout = '; band5 shape high-cut, frequency 12000 Hz, q 1, slope 48;'
 
 [[case]]
 name = 'eq_undo'
-run = '--json edit --in {out}/cli-eq.ghost "eq-band-remove 0 0 0" undo "eq-band-set 0 0 0 gain -6"'
+run = '--json edit --in {out}/cli-eq.ghost "eq-band-remove 0 0 4" undo "eq-band-set 0 0 4 gain -6"'
 json_has = '{"undo":{"count":0,"next":null},"redo":{"count":1,"next":"Remove band"}}'
 
 [[case]]
@@ -79,9 +83,9 @@ stderr = ["eq-band-set: not a band's parameter: width", 'valid: shape, frequency
 
 [[case]]
 name = 'eq_step_out_of_range'
-run = 'edit --in {out}/cli-eq.ghost "eq-band-set 0 0 0 frequency 5"'
+run = 'edit --in {out}/cli-eq.ghost "eq-band-set 0 0 4 frequency 5"'
 exit = 1
-stderr = "eq's band0-frequency must be from 10 to 22000"
+stderr = "eq's band4-frequency must be from 10 to 22000"
 
 [[case]]
 name = 'eq_step_not_an_eq'
@@ -111,7 +115,7 @@ stderr = ['effect-set: not a band0-shape: 2', 'valid: none, bell, low-shelf, hig
 name = 'eq_step_bad_parameter'
 run = '--json edit --in {out}/cli-eq.ghost "effect-set 0 0 band0-width 3"'
 exit = 2
-stdout = '"valid":\["output","band<n>-shape","band<n>-frequency","band<n>-gain","band<n>-q","band<n>-slope","band<n>-bypass"\]'
+stdout = '"valid":\["output","band<n>-shape","band<n>-frequency","band<n>-gain","band<n>-q","band<n>-slope","band<n>-bypass","warmth","auto-gain"\]'
 
 # render-audio hears it. A guitar note as it sounds dry (tests/cli/cases/
 # effects.toml); a 48 dB/oct high cut at 20 Hz leaves next to nothing; a
@@ -145,3 +149,100 @@ makes = 'cli-eq-flat.ghost'
 name = 'eq_render_flat_heard'
 run = '--json render-audio {out}/cli-eq-flat.ghost --tail 0 --no-master'
 stdout = '"peak":0\.[1-9][0-9]*,"rms":0\.011[0-9]*,'
+
+# Its warmth: the saturation's warm style after the bands, the amount both its
+# share and its drive (ADR-0412): set, listed, heard, and changed during the
+# song.
+[[case]]
+name = 'eq_warmth_edit'
+run = '--json edit --out {out}/cli-eq-warm.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 eq" "eq-band-add 0 0 bell 200 gain 6 q 0.7" "effect-set 0 0 warmth 100"'
+json_has = '{"undo":{"count":3,"next":"Change effect"}}'
+makes = 'cli-eq-warm.ghost'
+
+[[case]]
+name = 'eq_warmth_of_a_song'
+run = 'effects {out}/cli-eq-warm.ghost'
+stdout = '^track 0 [^\n]*\n  0 eq warmth 100 %; band4 shape bell, frequency 200 Hz, gain 6 dB, q 0\.7\n'
+
+# Its level matched for a sine at -12 dBFS, the quieter note comes out a
+# little louder than through the bell alone: a peak of 0.26 against 0.21, an
+# rms of 0.014 against 0.012.
+[[case]]
+name = 'eq_warmth_render'
+run = '--json render-audio {out}/cli-eq-warm.ghost --tail 0 --no-master'
+stdout = '"peak":0\.26[0-9]*,"rms":0\.014[0-9]*,'
+
+[[case]]
+name = 'eq_warmth_out_of_range'
+run = 'edit --in {out}/cli-eq-warm.ghost "effect-set 0 0 warmth 120"'
+exit = 1
+stderr = "eq's warmth must be from 0 to 100"
+
+[[case]]
+name = 'eq_warmth_changes'
+run = '--json edit --in {out}/cli-eq-warm.ghost --out {out}/cli-eq-warm-changes.ghost "effect-change 0 0 warmth 0 0" "effect-change 0 0 warmth 0 60 gradual at 1/2"'
+json_has = '{"undo":{"count":2,"next":"Change effect changes"}}'
+makes = 'cli-eq-warm-changes.ghost'
+
+[[case]]
+name = 'eq_warmth_changes_listed'
+run = 'effects {out}/cli-eq-warm-changes.ghost'
+stdout = '\n    measure 0: warmth 0 %\n    measure 0 at 1/2: warmth 60 %, gradual\n'
+
+# Its response as its view draws it (ADR-0424): far below its bands, only
+# its output; its bands cut, so its auto gain would raise it, though it is
+# off.
+[[case]]
+name = 'eq_curve'
+run = 'eq-curve {out}/cli-eq.ghost 0 1'
+stdout = ['^eq 1 of 0: 2 bands sounding, output -1\.5 dB, auto gain [0-9]+(\.[0-9])? dB \(off\)\n',
+          '\n      20\.0 Hz   -1\.5 dB\n']
+
+[[case]]
+name = 'eq_curve_json'
+run = '--json eq-curve {out}/cli-eq.ghost master 1 --points 3'
+json_has = '{"at":"master","effect":1,"bands":0,"output":0,"autoGain":{"on":false,"db":0}}'
+stdout = '"curve":\[\{"hz":20,"db":0\},\{"hz":632\.[0-9]+,"db":0\},\{"hz":20000,"db":0\}\]'
+
+# Its auto gain on: the curve raised by its estimate, as the processor hears it.
+[[case]]
+name = 'eq_auto_gain_edit'
+run = '--json edit --in {out}/cli-eq.ghost --out {out}/cli-eq-auto.ghost "effect-set 0 0 auto-gain on"'
+json_has = '{"undo":{"count":1,"next":"Change effect"}}'
+makes = 'cli-eq-auto.ghost'
+
+[[case]]
+name = 'eq_auto_gain_curve'
+run = '--json eq-curve {out}/cli-eq-auto.ghost 0 1 --points 2'
+json_has = '{"autoGain":{"on":true}}'
+stdout = '"autoGain":\{"on":true,"db":[0-9]+\.[0-9]+\}'
+
+[[case]]
+name = 'eq_curve_no_eq'
+run = 'eq-curve {out}/cli-eq.ghost 0 7'
+exit = 1
+stderr = ['the chain of 0 has no equaliser 7', 'valid: 1']
+
+[[case]]
+name = 'eq_curve_no_chain'
+run = 'eq-curve {out}/cli-eq.ghost bus 1'
+exit = 2
+stderr = ['eq-curve: not a chain: bus', 'valid: master, reverb, delay']
+
+# The meters before and after it, by its identifier, every frame of each.
+[[case]]
+name = 'eq_meters_inside'
+run = '--json meters {out}/cli-eq.ghost --at 0:before:1 --at 0:after:1 --at 0 --length 1 --spectrum'
+json_has = '{"meters":[{"at":"0:before:1","frames":48000,"missed":0},{"at":"0:after:1","frames":48000,"missed":0},{"at":"0","frames":48000,"missed":0}]}'
+
+[[case]]
+name = 'eq_meters_no_effect'
+run = 'meters {out}/cli-eq.ghost --at 0:before:9'
+exit = 2
+stderr = ['--at: the chain of 0 has no effect 9', 'valid: 1']
+
+[[case]]
+name = 'eq_meters_not_inside'
+run = 'meters {out}/cli-eq.ghost --at 0:within:1'
+exit = 2
+stderr = ['--at: not a point inside a chain: 0:within:1', 'valid: before, after']

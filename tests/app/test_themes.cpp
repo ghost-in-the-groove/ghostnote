@@ -62,14 +62,9 @@ void checkEveryColour(const Colours& colours) {
         const QMetaProperty property = meta.property(at);
         INFO(property.name());
         const QVariant value = property.readOnGadget(&colours);
-        if (property.metaType() == QMetaType::fromType<QColor>()) {
-            CHECK(value.value<QColor>().isValid());
-            CHECK(value.value<QColor>().alpha() == 255);
-        } else {
-            const auto hues = value.value<QList<QColor>>();
-            CHECK(hues.size() == ghostnote::app::kThemeTrackHues);
-            CHECK(std::ranges::all_of(hues, [](const QColor& hue) { return hue.isValid(); }));
-        }
+        REQUIRE(property.metaType() == QMetaType::fromType<QColor>());
+        CHECK(value.value<QColor>().isValid());
+        CHECK(value.value<QColor>().alpha() == 255);
     }
 }
 
@@ -172,11 +167,6 @@ TEST_CASE("Themes: each theme's colours read against what they lie on", "[app][t
             INFO(std::string(pair.text) + " on " + pair.ground);
             CHECK(contrast(colour(theme.colours, pair.text), colour(theme.colours, pair.ground)) >=
                   pair.least);
-        }
-        for (const QColor& hue : theme.colours.trackHues) {
-            INFO(hue.name().toStdString());
-            CHECK(contrast(hue, theme.colours.surface) >= 3.0);
-            CHECK(contrast(theme.colours.tintText, hue) >= 3.0);
         }
         // The tuner's arc and ticks, Theme.gauge: inkSoft at 70 per cent, a
         // scale to be read from a metre at 3 to 1 on the panel it is in.

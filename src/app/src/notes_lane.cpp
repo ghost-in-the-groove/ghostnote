@@ -11,6 +11,7 @@
 #include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/pitch.hpp>
 #include <ghostnote/core/pitch_line.hpp>
+#include <ghostnote/core/tie_chain.hpp>
 
 #include <QCoreApplication>
 
@@ -144,9 +145,7 @@ WrittenNoteContext resolveWrittenNote(const core::Song& song,
 std::optional<double> computeTiedWrittenEndSeconds(const audio::Sequence& sequence,
                                                    const core::Song& song, const core::Staff& staff,
                                                    const audio::PlayedNote& played,
-                                                   const core::Voice& startVoice,
-                                                   const core::Beat& startBeat,
-                                                   const core::Note& startNote) {
+                                                   const core::Voice& startVoice) {
     const std::span<const audio::PlayedMeasure> measures = sequence.measures();
     if (played.pass >= measures.size()) {
         return std::nullopt;
@@ -155,76 +154,15 @@ std::optional<double> computeTiedWrittenEndSeconds(const audio::Sequence& sequen
     if (startPlayedMeasure >= song.measureCount()) {
         return std::nullopt;
     }
-
-    core::Fraction curBeatEnd = startVoice.startOf(played.beat) + startBeat.duration.length();
-    std::size_t curWrittenMeasure = startPlayedMeasure;
-    core::Fraction curMeasureOrigin{};
-    core::Fraction curMeasureLen =
-        song.measureHeader(curWrittenMeasure).timeSignature.measureLength();
-    std::size_t curBeatIdx = played.beat;
-    const core::Voice* curVoice = &startVoice;
-    const int matchKey = startNote.pitch.midiNumber();
-    int matchString = startNote.position ? startNote.position->string : 0;
-
-    while (true) {
-        if (curBeatIdx + 1 < curVoice->beats.size()) {
-            ++curBeatIdx;
-            const core::Beat& nextBeat = curVoice->beats[curBeatIdx];
-            const auto tiedIt =
-                std::ranges::find_if(nextBeat.notes, [&](const core::Note& candidate) {
-                    if (!candidate.effects.tiedFromPrevious ||
-                        candidate.pitch.midiNumber() != matchKey) {
-                        return false;
-                    }
-                    const int candidateString = candidate.position ? candidate.position->string : 0;
-                    return matchString == 0 || candidateString == 0 ||
-                           candidateString == matchString;
-                });
-            if (tiedIt == nextBeat.notes.end()) {
-                break;
-            }
-            curBeatEnd += nextBeat.duration.length();
-            if (matchString == 0 && tiedIt->position) {
-                matchString = tiedIt->position->string;
-            }
-            continue;
-        }
-        if (curBeatEnd != curMeasureLen || curWrittenMeasure + 1 >= staff.measureCount() ||
-            curWrittenMeasure + 1 >= song.measureCount()) {
-            break;
-        }
-        const std::size_t nextMeasure = curWrittenMeasure + 1;
-        const std::size_t nextSource = core::repeatSource(song, staff, nextMeasure);
-        if (nextSource >= staff.measureCount()) {
-            break;
-        }
-        const core::Voice& nextVoice = staff.measure(nextSource).voices[played.voice];
-        if (nextVoice.beats.empty()) {
-            break;
-        }
-        const core::Beat& nextBeat = nextVoice.beats.front();
-        const auto tiedIt = std::ranges::find_if(nextBeat.notes, [&](const core::Note& candidate) {
-            if (!candidate.effects.tiedFromPrevious || candidate.pitch.midiNumber() != matchKey) {
-                return false;
-            }
-            const int candidateString = candidate.position ? candidate.position->string : 0;
-            return matchString == 0 || candidateString == 0 || candidateString == matchString;
-        });
-        if (tiedIt == nextBeat.notes.end()) {
-            break;
-        }
-        curMeasureOrigin += curMeasureLen;
-        curWrittenMeasure = nextMeasure;
-        curMeasureLen = song.measureHeader(curWrittenMeasure).timeSignature.measureLength();
-        curVoice = &nextVoice;
-        curBeatIdx = 0;
-        curBeatEnd = nextBeat.duration.length();
-        if (matchString == 0 && tiedIt->position) {
-            matchString = tiedIt->position->string;
-        }
+    // The note's tie chain as it sounds (core::TieChains, ADR-0394): its notes
+    // follow one another, so it ends its written length after the note starts.
+    const core::Fraction chainLength =
+        core::TieChains(song, staff, played.voice, core::TieReading::Sounding)
+            .lengthFrom({.measure = startPlayedMeasure, .beat = played.beat, .note = played.note});
+    if (!(chainLength > core::Fraction{})) {
+        return std::nullopt;
     }
-
-    const core::Fraction totalWrittenEnd = curMeasureOrigin + curBeatEnd;
+    const core::Fraction totalWrittenEnd = startVoice.startOf(played.beat) + chainLength;
     std::size_t endPass = played.pass;
     core::Fraction into = totalWrittenEnd;
     while (endPass + 1 < measures.size()) {
@@ -464,7 +402,8 @@ struct OrderedBeatNote {
     return beat.notes[ref.note].pitch.midiNumber();
 }
 
-core::Fraction snapStepForPlayedMeasure(double measureSeconds, double speed, double pixelsPerSecond,
+// `pixelsPerSecond`: the pixels a second of the sequence spans.
+core::Fraction snapStepForPlayedMeasure(double measureSeconds, double pixelsPerSecond,
                                         const core::TimeSignature& sig) noexcept {
     const core::Fraction measureLength = sig.measureLength();
     if (!(measureLength > core::Fraction{})) {
@@ -472,10 +411,10 @@ core::Fraction snapStepForPlayedMeasure(double measureSeconds, double speed, dou
     }
     core::Fraction step = sig.pulseLength();
     const core::Fraction minStep(1, kMinSnapDenominator);
-    if (!(speed > 0.0) || !(pixelsPerSecond > 0.0) || !(measureSeconds > 0.0)) {
+    if (!(pixelsPerSecond > 0.0) || !(measureSeconds > 0.0)) {
         return step;
     }
-    const double measurePixels = measureSeconds * speed * pixelsPerSecond;
+    const double measurePixels = measureSeconds * pixelsPerSecond;
     double stepPixels = measurePixels * (step / measureLength).toDouble();
     while (step / core::Fraction(2) >= minStep && stepPixels * 0.5 >= kSnapStepMinPixels) {
         step /= core::Fraction(2);
@@ -648,27 +587,24 @@ double maxNoteDuration(const audio::Sequence& sequence) noexcept {
     return maxDur;
 }
 
-NotesLaneGeometry notesLaneGeometry(const audio::Sequence& sequence, const core::Song& song,
-                                    std::size_t caretTrack, const core::Caret& caret,
+NotesLaneGeometry notesLaneGeometry(const PlayedTime& played, std::size_t caretTrack,
+                                    const core::Caret& caret,
                                     std::optional<std::pair<std::size_t, std::size_t>> selection,
-                                    std::span<const PitchRow> rows, const TimeWindow& window,
-                                    double rowHeight, double scrollY, double viewHeight,
-                                    double maxNoteDur,
+                                    std::span<const PitchRow> rows, double rowHeight,
+                                    double scrollY, double viewHeight, double maxNoteDur,
                                     std::span<const core::RollNoteRef> selectedNotes,
                                     const NotesLaneDrag* drag) {
     NotesLaneGeometry geometry;
+    const audio::Sequence& sequence = played.sequence();
+    const core::Song& song = played.song();
     const std::vector<audio::PlayedNote>& notes = sequence.notes();
-    if (notes.empty() || caretTrack >= song.trackCount() || rows.empty() || !(window.width > 0.0) ||
-        !(window.pixelsPerSecond > 0.0) || !(rowHeight > 0.0) || !(viewHeight > 0.0)) {
+    if (notes.empty() || caretTrack >= song.trackCount() || rows.empty() || !played.shows() ||
+        !(rowHeight > 0.0) || !(viewHeight > 0.0)) {
         return geometry;
     }
 
-    const double speed = sequence.speed();
-    if (!(speed > 0.0)) {
-        return geometry;
-    }
-    const double fromSeq = window.start / speed;
-    const double toSeq = window.end() / speed;
+    const double fromSeq = played.from();
+    const double toSeq = played.to();
     if (!(toSeq > fromSeq)) {
         return geometry;
     }
@@ -685,7 +621,7 @@ NotesLaneGeometry notesLaneGeometry(const audio::Sequence& sequence, const core:
     const std::array<int, 128> keyToRow = buildKeyToRow(rows);
     const bool caretPercussion =
         song.track(caretTrack).instrument().kind == core::InstrumentKind::Percussion;
-    const double scale = speed * window.pixelsPerSecond;
+    const double scale = played.pixelsPerSecond();
     const double viewBottom = scrollY + viewHeight;
     const std::span<const audio::PlayedMeasure> measures = sequence.measures();
 
@@ -718,7 +654,7 @@ NotesLaneGeometry notesLaneGeometry(const audio::Sequence& sequence, const core:
 
         const bool isGhost = static_cast<std::size_t>(note.track) != caretTrack;
         NoteBar bar{};
-        bar.x = static_cast<float>(window.x(note.start * speed));
+        bar.x = static_cast<float>(played.x(note.start));
         bar.width = static_cast<float>(std::max(0.0, note.end - note.start) * scale);
         bar.row = row;
         bar.track = note.track;
@@ -781,12 +717,11 @@ NotesLaneGeometry notesLaneGeometry(const audio::Sequence& sequence, const core:
                             startLen > core::Fraction{} ? (swungStart / startLen).toDouble() : 0.0;
                         writtenStartSeq =
                             startPm.start + startShare * (startPm.end - startPm.start);
-                        bar.writtenX = static_cast<float>(window.x(writtenStartSeq * speed));
+                        bar.writtenX = static_cast<float>(played.x(writtenStartSeq));
                     }
                 }
-                tiedWrittenEndSeq =
-                    computeTiedWrittenEndSeconds(sequence, song, *written.staff, note,
-                                                 *written.voice, *written.beat, *written.note);
+                tiedWrittenEndSeq = computeTiedWrittenEndSeconds(sequence, song, *written.staff,
+                                                                 note, *written.voice);
                 if (tiedWrittenEndSeq && *tiedWrittenEndSeq > writtenStartSeq) {
                     bar.writtenWidth =
                         static_cast<float>((*tiedWrittenEndSeq - writtenStartSeq) * scale);
@@ -823,7 +758,7 @@ NotesLaneGeometry notesLaneGeometry(const audio::Sequence& sequence, const core:
                     const int prevRow = keyToRow[static_cast<std::size_t>(prev.key)];
                     if (prevRow >= 0) {
                         geometry.joins.push_back({
-                            .fromX = static_cast<float>(window.x(prev.end * speed)),
+                            .fromX = static_cast<float>(played.x(prev.end)),
                             .fromY = static_cast<float>((static_cast<double>(prevRow) + 0.5) *
                                                         rowHeight),
                             .toX = bar.x,
@@ -909,34 +844,35 @@ hitNoteBarZone(std::span<const NoteBar> bars, double x, double y, double rowHeig
     return std::pair{*hit, NoteBarHitZone::Body};
 }
 
-core::Fraction notesLaneSnapStep(const audio::Sequence& sequence, const core::Song& song,
-                                 std::size_t sourceMeasure, const TimeWindow& window) noexcept {
+core::Fraction notesLaneSnapStep(const PlayedTime& played, std::size_t sourceMeasure) noexcept {
+    const core::Song& song = played.song();
     if (sourceMeasure >= song.measureCount()) {
         return {};
     }
     const core::TimeSignature& sig = song.measureHeader(sourceMeasure).timeSignature;
-    const std::span<const audio::PlayedMeasure> played = sequence.measures();
-    for (const audio::PlayedMeasure& pm : played) {
+    const std::span<const audio::PlayedMeasure> measures = played.sequence().measures();
+    for (const audio::PlayedMeasure& pm : measures) {
         if (pm.measure == sourceMeasure) {
-            return snapStepForPlayedMeasure(pm.end - pm.start, sequence.speed(),
-                                            window.pixelsPerSecond, sig);
+            return snapStepForPlayedMeasure(pm.end - pm.start, played.pixelsPerSecond(), sig);
         }
     }
-    if (!played.empty()) {
-        return snapStepForPlayedMeasure(played.front().end - played.front().start, sequence.speed(),
-                                        window.pixelsPerSecond, sig);
+    if (!measures.empty()) {
+        return snapStepForPlayedMeasure(measures.front().end - measures.front().start,
+                                        played.pixelsPerSecond(), sig);
     }
     return sig.pulseLength();
 }
 
-std::optional<NotesLanePlace>
-notesLaneCellAt(const audio::Sequence& sequence, const core::Song& song,
-                std::span<const PitchRow> rows, const TimeWindow& window, double rowHeight,
-                double scrollY, double x, double y, std::size_t track, std::size_t staff) {
+std::optional<NotesLanePlace> notesLaneCellAt(const PlayedTime& time,
+                                              std::span<const PitchRow> rows, double rowHeight,
+                                              double scrollY, double x, double y, std::size_t track,
+                                              std::size_t staff) {
+    const audio::Sequence& sequence = time.sequence();
+    const core::Song& song = time.song();
     const std::span<const audio::PlayedMeasure> played = sequence.measures();
-    if (played.empty() || song.measureCount() == 0 || rows.empty() || !(window.width > 0.0) ||
-        !(window.pixelsPerSecond > 0.0) || !(rowHeight > 0.0) || !std::isfinite(x) ||
-        !std::isfinite(y) || !std::isfinite(scrollY) || x < 0.0 || x >= window.width || y < 0.0) {
+    if (played.empty() || song.measureCount() == 0 || rows.empty() || !time.shows() ||
+        !(rowHeight > 0.0) || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(scrollY) ||
+        x < 0.0 || x >= time.width() || y < 0.0) {
         return std::nullopt;
     }
     const double worldY = y + scrollY;
@@ -947,11 +883,7 @@ notesLaneCellAt(const audio::Sequence& sequence, const core::Song& song,
     if (row < 0 || static_cast<std::size_t>(row) >= rows.size()) {
         return std::nullopt;
     }
-    const double speed = sequence.speed();
-    if (!(speed > 0.0)) {
-        return std::nullopt;
-    }
-    const double seqSeconds = window.seconds(x) / speed;
+    const double seqSeconds = time.seconds(x);
     if (!std::isfinite(seqSeconds) || seqSeconds < played.front().start ||
         seqSeconds >= played.back().end) {
         return std::nullopt;
@@ -980,7 +912,7 @@ notesLaneCellAt(const audio::Sequence& sequence, const core::Song& song,
         return std::nullopt;
     }
     const core::Fraction step = snapStepForPlayedMeasure(playedMeasure.end - playedMeasure.start,
-                                                         speed, window.pixelsPerSecond, sig);
+                                                         time.pixelsPerSecond(), sig);
     const double length = playedMeasure.end - playedMeasure.start;
     const double share =
         length > 0.0 ? std::clamp((seqSeconds - playedMeasure.start) / length, 0.0, 1.0) : 0.0;

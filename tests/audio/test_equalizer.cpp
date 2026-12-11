@@ -4,12 +4,14 @@
 // 20 kHz at 44.1 and 48 kHz; no zipper noise while a band moves; stable at
 // its extremes; nothing computed for a band that changes nothing.
 #include <ghostnote/audio/effect_chain.hpp>
+#include <ghostnote/core/eq_response.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <complex>
 #include <cstddef>
@@ -19,6 +21,7 @@
 #include <numbers>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 using ghostnote::audio::EffectChain;
@@ -671,4 +674,259 @@ TEST_CASE("Equalizer: silence in is silence out, and it sleeps once its tail rin
     // to -100 dB: asleep after it, not long after.
     CHECK(blocks > 5);
     CHECK(blocks < 60);
+}
+
+// ---- Its warmth (ADR-0412) ---------------------------------------------------
+
+namespace {
+
+constexpr double kRate = 48000.0;
+
+// An equaliser with no band, its warmth at `warmth` %.
+Effect warmEq(double warmth) {
+    Effect effect = Effect::of(EffectKind::Equalizer);
+    effect.values[EqP::kWarmth] = warmth;
+    return effect;
+}
+
+std::vector<float> sineOf(std::size_t frames, double frequency, double amplitude) {
+    std::vector<float> out(frames);
+    for (std::size_t i = 0; i < frames; ++i) {
+        out[i] = static_cast<float>(amplitude * std::sin(2.0 * std::numbers::pi * frequency *
+                                                         static_cast<double>(i) / kRate));
+    }
+    return out;
+}
+
+std::vector<float> noiseOf(std::size_t frames, double amplitude, std::uint32_t seed) {
+    std::vector<float> out(frames);
+    std::uint32_t state = seed;
+    for (float& sample : out) {
+        state = (state * 1664525U) + 1013904223U;
+        const double unit = (static_cast<double>(state >> 8) / 8388608.0) - 1.0;
+        sample = static_cast<float>(unit * amplitude);
+    }
+    return out;
+}
+
+// The amplitude of a sine at `frequency` in `frames`, from a Goertzel filter.
+double amplitudeAt(std::span<const float> frames, double frequency) {
+    const double c = 2.0 * std::cos(2.0 * std::numbers::pi * frequency / kRate);
+    double s1 = 0.0;
+    double s2 = 0.0;
+    for (const float x : frames) {
+        const double s = static_cast<double>(x) + (c * s1) - s2;
+        s2 = s1;
+        s1 = s;
+    }
+    return 2.0 * std::sqrt((s1 * s1) + (s2 * s2) - (c * s1 * s2)) /
+           static_cast<double>(frames.size());
+}
+
+void runIn(EffectChain& chain, std::span<float> left, std::span<float> right,
+           std::size_t block = 512) {
+    for (std::size_t at = 0; at < left.size(); at += block) {
+        const std::size_t n = std::min(block, left.size() - at);
+        chain.process(left.subspan(at, n), right.empty() ? right : right.subspan(at, n));
+    }
+}
+
+struct Warmed {
+    double levelDb = 0.0;      // the fundamental's, against the sine's
+    double distortionDb = 0.0; // harmonics 2 to 10 together, against the fundamental
+};
+
+// A sine at `f` Hz of `amplitude` through `effect`, over its last half second.
+Warmed warmed(const Effect& effect, double f, double amplitude) {
+    const std::vector<Effect> effects{effect};
+    EffectChain chain(effects, kRate);
+    std::vector<float> frames = sineOf(48000, f, amplitude);
+    runIn(chain, frames, {});
+    const std::span<const float> settled = std::span<const float>(frames).subspan(24000);
+    const double fundamental = amplitudeAt(settled, f);
+    double harmonics = 0.0;
+    for (int h = 2; h <= 10; ++h) {
+        const double a = amplitudeAt(settled, f * h);
+        harmonics += a * a;
+    }
+    return {.levelDb = 20.0 * std::log10(fundamental / amplitude),
+            .distortionDb = 20.0 * std::log10(std::sqrt(harmonics) / fundamental)};
+}
+
+} // namespace
+
+TEST_CASE("Equalizer: its warmth bends the sound more as it grows, the lows most, its level kept",
+          "[audio][effects][eq][colour]") {
+    // A sine at the level the match is worked out for (ADR-0344).
+    constexpr double kMatched = 0.25;
+    const Warmed none = warmed(warmEq(0.0), 100.0, kMatched);
+    const Warmed some = warmed(warmEq(25.0), 100.0, kMatched);
+    const Warmed half = warmed(warmEq(50.0), 100.0, kMatched);
+    const Warmed full = warmed(warmEq(100.0), 100.0, kMatched);
+    const Warmed highs = warmed(warmEq(50.0), 2000.0, kMatched);
+    INFO(std::format("distortion at 100 Hz: {} / {} / {} / {} dB; at 2 kHz {} dB; levels {} / {} "
+                     "/ {} dB",
+                     none.distortionDb, some.distortionDb, half.distortionDb, full.distortionDb,
+                     highs.distortionDb, some.levelDb, half.levelDb, full.levelDb));
+    CHECK(none.distortionDb < -100.0);
+    CHECK(some.distortionDb > -80.0);
+    CHECK(half.distortionDb > some.distortionDb + 3.0);
+    CHECK(full.distortionDb > half.distortionDb + 3.0);
+    CHECK(half.distortionDb > highs.distortionDb);
+    CHECK(std::abs(none.levelDb) < 0.01);
+    for (const Warmed& w : {some, half, full}) {
+        CHECK(std::abs(w.levelDb) < 4.0);
+    }
+}
+
+TEST_CASE("Equalizer: its warmth reports its latency and crosses in and out without a jump",
+          "[audio][effects][eq][colour]") {
+    {
+        const std::vector<Effect> effects{warmEq(30.0)};
+        EffectChain chain(effects, kRate);
+        std::vector<float> frames = sineOf(4800, 100.0, 0.3);
+        runIn(chain, frames, {});
+        // The core's at 2x to the nearest frame (ADR-0412): 5 at 48 kHz.
+        CHECK(chain.latency() == 5);
+    }
+    {
+        // With no warmth, none, whatever the bands.
+        const std::vector<Effect> effects{
+            equalizer(EqBand{.shape = EqShape::Bell, .frequency = 300.0, .gain = 6.0, .q = 1.0})};
+        EffectChain chain(effects, kRate);
+        std::vector<float> frames = sineOf(4800, 100.0, 0.3);
+        runIn(chain, frames, {});
+        CHECK(chain.latency() == 0);
+    }
+    // Off, then on, then off again while a low sine plays: the largest step
+    // from one frame to the next stays near the sine's own.
+    std::vector<Effect> effects{warmEq(0.0), Effect::of(EffectKind::Utility)};
+    effects[1].values[ghostnote::core::UtilityParameter::kGain] = 0.5; // keeps the chain awake
+    EffectChain chain(effects, kRate);
+    const std::vector<float> in = sineOf(14400, 100.0, 0.3);
+    std::vector<float> out = in;
+    const std::span<float> all(out);
+    runIn(chain, all.first(4800), {});
+    effects[0].values[EqP::kWarmth] = 20.0;
+    REQUIRE(chain.update(effects));
+    runIn(chain, all.subspan(4800, 4800), {});
+    effects[0].values[EqP::kWarmth] = 0.0;
+    REQUIRE(chain.update(effects));
+    runIn(chain, all.subspan(9600), {});
+    double largest = 0.0;
+    double sineLargest = 0.0;
+    for (std::size_t i = 1; i < out.size(); ++i) {
+        largest = std::max(largest, std::abs(static_cast<double>(out[i] - out[i - 1])));
+        sineLargest = std::max(sineLargest, std::abs(static_cast<double>(in[i] - in[i - 1])));
+    }
+    INFO(std::format("largest step {} against the sine's {}", largest, sineLargest));
+    CHECK(largest < 2.0 * sineLargest * 1.06); // the utility's 0.5 dB on top
+}
+
+TEST_CASE("Equalizer: warm, its output does not depend on the blocks, and silence in is silence "
+          "out",
+          "[audio][effects][eq][colour]") {
+    std::vector<EqBand> bands{
+        EqBand{.shape = EqShape::LowCut, .frequency = 60.0, .slope = EqSlope::TwentyFour},
+        EqBand{.shape = EqShape::Bell, .frequency = 900.0, .gain = 5.0, .q = 2.0}};
+    Effect effect = equalizer(bands, -2.0);
+    effect.values[EqP::kWarmth] = 60.0;
+    std::vector<float> left = noiseOf(30000, 0.8, 31);
+    std::vector<float> right = noiseOf(30000, 0.5, 37);
+    for (std::size_t i = 8000; i < 20000; ++i) {
+        left[i] = 0.0f;
+        right[i] = 0.0f;
+    }
+    const auto split = [&](std::size_t block) {
+        const std::vector<Effect> effects{effect};
+        EffectChain chain(effects, kRate);
+        std::vector<float> l = left;
+        std::vector<float> r = right;
+        runIn(chain, l, r, block);
+        return std::pair{l, r};
+    };
+    const auto whole = split(30000);
+    for (const std::size_t block : {1U, 37U, 512U}) {
+        const auto pieces = split(block);
+        CHECK(whole.first == pieces.first);
+        CHECK(whole.second == pieces.second);
+    }
+    const std::vector<Effect> effects{warmEq(60.0)};
+    EffectChain chain(effects, kRate);
+    std::vector<float> silence(4800, 0.0f);
+    std::vector<float> silenceRight(4800, 0.0f);
+    runIn(chain, silence, silenceRight);
+    CHECK(std::ranges::all_of(silence, [](float x) { return x == 0.0f; }));
+    CHECK_FALSE(chain.awake());
+}
+
+TEST_CASE("Equalizer: the response drawn is the one heard", "[audio][effects][eq]") {
+    // core::eqBandResponse() works the sections' own transfer function out:
+    // it matches the impulse response the chain renders, at every shape.
+    const double rate = 48000.0;
+    std::vector<EqBand> bands = bells();
+    for (const std::vector<EqBand>& more : {shelves(), cuts(), notches()}) {
+        bands.insert(bands.end(), more.begin(), more.end());
+    }
+    for (std::size_t i = 0; i < bands.size(); i += 7) {
+        const EqBand& band = bands[i];
+        const std::vector<float> h = impulseResponse(equalizer(band), rate);
+        const std::vector<double> frequencies = probes();
+        std::vector<float> drawn(frequencies.size());
+        ghostnote::core::eqBandResponse(band, rate, frequencies, drawn);
+        for (std::size_t f = 0; f < frequencies.size(); ++f) {
+            // Deeper than 50 dB down, the float frames are too coarse to tell.
+            const double heard = std::max(digitalDb(h, frequencies[f], rate), -50.0);
+            const double shown = std::max(static_cast<double>(drawn[f]), -50.0);
+            INFO(describe(band, rate) << " at " << frequencies[f] << " Hz");
+            CHECK(std::abs(heard - shown) < 0.1);
+        }
+    }
+}
+
+TEST_CASE("Equalizer: auto gain keeps the level a boost raises", "[audio][effects][eq]") {
+    // A wide boost of 9 dB, its output brought back by the estimate (ADR-0424):
+    // pink-ish noise through it comes out near its level going in.
+    const double rate = 48000.0;
+    Effect effect = equalizer(EqBand{.shape = EqShape::LowShelf, .frequency = 2000.0, .gain = 9.0});
+    effect.values[EqP::kAutoGain] = 1.0;
+    const double estimate = ghostnote::core::eqAutoGain(effect.values, rate);
+    CHECK(estimate < -2.0);
+    // A sine at 100 Hz is boosted 9 dB and brought down by the estimate.
+    std::vector<Effect> effects{effect};
+    EffectChain chain(effects, rate);
+    std::vector<float> left(512);
+    double peak = 0.0;
+    for (std::size_t block = 0; block < 100; ++block) {
+        for (std::size_t i = 0; i < left.size(); ++i) {
+            const double t = static_cast<double>((block * left.size()) + i) / rate;
+            left[i] = static_cast<float>(0.1 * std::sin(2.0 * std::numbers::pi * 100.0 * t));
+        }
+        chain.process(left, {});
+        if (block >= 50) {
+            for (const float x : left) {
+                peak = std::max(peak, static_cast<double>(std::abs(x)));
+            }
+        }
+    }
+    const std::array<double, 1> at{100.0};
+    std::array<float, 1> boost{};
+    ghostnote::core::eqBandResponse(ghostnote::core::eqBand(effect.values, 0), rate, at, boost);
+    CHECK(std::abs((20.0 * std::log10(peak / 0.1)) - (static_cast<double>(boost[0]) + estimate)) <
+          0.05);
+    // Turned off, the output is the bands' alone.
+    effects[0].values[EqP::kAutoGain] = 0.0;
+    REQUIRE(chain.update(effects));
+    for (std::size_t block = 0; block < 40; ++block) {
+        for (std::size_t i = 0; i < left.size(); ++i) {
+            const double t = static_cast<double>(((block + 100) * left.size()) + i) / rate;
+            left[i] = static_cast<float>(0.1 * std::sin(2.0 * std::numbers::pi * 100.0 * t));
+        }
+        chain.process(left, {});
+    }
+    peak = 0.0;
+    for (const float x : left) {
+        peak = std::max(peak, static_cast<double>(std::abs(x)));
+    }
+    CHECK(std::abs((20.0 * std::log10(peak / 0.1)) - static_cast<double>(boost[0])) < 0.05);
 }

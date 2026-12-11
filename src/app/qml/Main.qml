@@ -11,10 +11,11 @@ ApplicationWindow {
 
     /// Files to open at start, each in a tab of its own (from the command line).
     property list<url> initialFiles
-    /// Open the tuner at start (from the command line).
+    /// The tuner shows (from the command line at start). The panels' layout
+    /// holds whether it does (ADR-0421): this follows it, and setting it shows
+    /// or hides the tuner.
     property bool showTuner: false
-    /// The song panel at the right of the score, where the tuner also docks:
-    /// one of the two at a time.
+    /// The song panel shows, as `showTuner` is.
     property bool showSongPane: false
     /// Open the caret's measure once the score is laid out (from the command line).
     property bool showMeasure: false
@@ -59,7 +60,7 @@ ApplicationWindow {
     readonly property bool atCaret: hasScore && score.caretPage >= 0
     /// Pages or one continuous scroll (ADR-0057): the window's choice, which
     /// every song shown takes.
-    property bool continuous: false
+    property alias continuous: windowState.continuous
     /// A theme to show at start, by id (`--theme`, ADR-0288).
     property string initialTheme
     /// Wide enough for a panel at each side of the score. Narrower, opening
@@ -68,10 +69,10 @@ ApplicationWindow {
     readonly property bool roomy: width >= 1120
     /// The marks where the layout is adjusted (ADR-0152), over the pages of
     /// every song shown.
-    property bool layoutMarks: false
+    property alias layoutMarks: windowState.layoutMarks
     /// How long after a digit a second one makes a two-digit fret, in
     /// milliseconds; 0 until another key. Given to the song shown.
-    property int secondDigit: 700
+    property alias secondDigit: windowState.secondDigit
     /// Whether a click on a staff of notation puts a note (ADR-0200), in every
     /// song shown; off, a click places the caret. Not kept from one run to
     /// the next: a way of working turned on for a while.
@@ -83,9 +84,41 @@ ApplicationWindow {
             showSongPane = true;
             window.songPane().openTuning(0);
         }
-        keepOneSide(true);
     }
     property bool closing: false
+
+    // The inner edge of a side dock that shows one of the lower panel's
+    // tabs, dragged to give that tab its width there (ADR-0421).
+    component SideEdge: MouseArea {
+        /// The dock it sizes, with its `held` panel.
+        required property Item dock
+        /// 1 when dragging it to the right widens the dock, -1 when to the
+        /// left.
+        required property int grows
+        property real pressedAt: 0
+        property real widthAtPress: 0
+
+        z: 2
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        width: 5
+        visible: PanelNames.isLower(dock.held)
+        cursorShape: Qt.SizeHorCursor
+        // A pointer's handle, like the lower panel's top edge.
+        Accessible.ignored: true
+        onPressed: mouse => {
+            pressedAt = mapToItem(null, mouse.x, mouse.y).x;
+            widthAtPress = dock.width;
+        }
+        onPositionChanged: mouse => {
+            if (!pressed)
+                return;
+            const entry = panelLayout.panel(dock.held);
+            if (entry)
+                entry.width = Math.round(widthAtPress + grows * (mapToItem(null, mouse.x, mouse.y).x
+                                                                - pressedAt));
+        }
+    }
 
     width: 1280
     height: 860
@@ -100,11 +133,23 @@ ApplicationWindow {
     Material.theme: Theme.dark ? Material.Dark : Material.Light
     Material.accent: Theme.accent
 
+    // Dresses the shared tool tip: one look and one delay for the whole window.
+    ToolTipStyle {}
+
     Component.onCompleted: {
         KeyMap.remember = rememberSettings;
         commandItems = commandsOf(menuBar);
+        // What the command line opened stays open over the layout read back;
+        // the tuner always starts closed otherwise.
+        const songPaneAsked = showSongPane;
+        const tunerAsked = showTuner;
         windowState.remember = rememberSettings || windowStateFile.length > 0;
         restoreWindowState();
+        if (songPaneAsked)
+            panelLayout.song.open = true;
+        panelLayout.tuner.open = tunerAsked;
+        showSongPane = panelLayout.song.open;
+        showTuner = panelLayout.tuner.open;
         lowerLanes.syncWithDocument(score);
         if (initialTheme.length > 0)
             Themes.choose(initialTheme);
@@ -163,25 +208,188 @@ ApplicationWindow {
     }
 
     /// What `loader` makes, made now if it has not been yet (START-1).
-    function made(loader: Loader) {
+    function made(loader: Loader): QtObject {
         loader.active = true;
         return loader.status === Loader.Ready ? loader.item : null;
     }
 
-    /// The lower panel, made now if it has not been yet (START-1).
+    /// The lower panel that shows the piano roll, wherever it is, made now if
+    /// it has not been yet (START-1); null while its window is being made.
     function lowerPanel(): LowerPanel {
-        return made(lowerPanelLoader) as LowerPanel;
+        const roll = panelLayout.pianoRoll;
+        if (roll.detached)
+            return panelHosts.rollInWindow;
+        return made(window.lowerLoaderAt(roll.place)) as LowerPanel;
     }
 
-    /// Shows or hides lane `lane` of the lower panel; a lane shown opens the
-    /// panel on the piano roll tab.
+    /// The loader of the lower panel docked at edge `place`.
+    function lowerLoaderAt(place: string): PanelLoader {
+        return place === "left" ? leftLowerLoader : place === "right" ? rightLowerLoader
+                                                                      : lowerPanelLoader;
+    }
+
+    /// The notes lane of the piano roll, if it has been made.
+    function notesLane() {
+        const panel = panelHosts.roll;
+        return panel ? panel.notesLaneItem : null;
+    }
+
+    /// Shows or hides panel `name` (ADR-0421); one docked under the score in
+    /// a window too short for it says so.
+    function togglePanel(name: string) {
+        const entry = panelLayout.panel(name);
+        if (!entry)
+            return;
+        const opening = !entry.open;
+        panelLayout.toggle(name);
+        if (opening && entry.docked && entry.place === "bottom" && !lowerPanelState.roomFor)
+            toast.show(qsTr("Make the window taller to show the lower panel."));
+    }
+
+    /// A rail button was clicked: its panel shows or hides, and one in a
+    /// window of its own comes back to its edge, shown.
+    function railClicked(name: string) {
+        const entry = panelLayout.panel(name);
+        if (entry && entry.detached)
+            panelLayout.dock(name);
+        else
+            togglePanel(name);
+    }
+
+    /// Shows the menu of panel `name` by `button`: where it docks, its window.
+    function openPanelMenu(name: string, button: Item) {
+        panelMenu.panel = name;
+        panelMenu.popup(button, 0, button.height);
+    }
+
+    /// Shows or hides lane `lane` of the lower panel; a lane shown shows the
+    /// piano roll.
     function toggleLane(lane: string) {
         const on = !lowerLanes.shownLanes.includes(lane);
         lowerLanes.show(lane, on);
-        if (on) {
-            lowerPanelState.tab = "piano-roll";
-            lowerPanelState.open = true;
+        if (on)
+            panelLayout.show("piano-roll");
+    }
+
+    /// `name` if its panel can show now: with a song, or the tuner; "" otherwise.
+    function dockable(name: string): string {
+        return name.length > 0 && (hasScore || name === "tuner") ? name : "";
+    }
+
+    /// How wide panel `name` is at the left or the right of the score.
+    function sideWidth(name: string): real {
+        switch (name) {
+        case "":
+            return 0;
+        case "note-effects":
+            return palette.fullWidth;
+        case "song":
+            return rightDock.songWidth;
+        case "tuner":
+            // Read from a metre, it is wider in a wide window (ADR-0290):
+            // 320 up to a window 1280 wide, 440 from 1600, and in proportion
+            // between.
+            return Math.round(Math.max(320, Math.min(440, 320 + (window.width - 1280)
+                                                     * (440 - 320) / (1600 - 1280))));
         }
+        const entry = panelLayout.panel(name);
+        return entry && entry.width > 0 ? entry.width : 440;
+    }
+
+    /// The size of panel `name`'s window the first time it has one.
+    function panelWindowSize(name: string): size {
+        if (PanelNames.isLower(name))
+            return Qt.size(760, 400);
+        if (name === "tuner")
+            return Qt.size(440, 600);
+        if (name === "song")
+            return Qt.size(rightDock.songWidth + 20, 680);
+        return Qt.size(Math.round(palette.fullWidth) + 20, 640);
+    }
+
+    /// Where the item of panel `name` goes (the note effects, the song panel
+    /// and the tuner are made once and move): its window's slot, or its
+    /// edge's.
+    function slotFor(name: string): Item {
+        const entry = panelLayout.panel(name);
+        if (entry.detached) {
+            const host = name === "note-effects" ? panelHosts.noteEffects
+                                                 : name === "song" ? panelHosts.song
+                                                                   : panelHosts.tuner;
+            if (host)
+                return host;
+        }
+        return entry.place === "left" ? leftSlot : entry.place === "right" ? rightSlot
+                                                                           : bottomSlot;
+    }
+
+    /// Whether the item of panel `name` shows where it is: in its window, or
+    /// at its edge while the edge holds it.
+    function panelVisible(name: string): bool {
+        const entry = panelLayout.panel(name);
+        if (entry.detached)
+            return slotFor(name).objectName === "panelWindowSlot";
+        const dock = entry.place === "left" ? leftDock : entry.place === "right" ? rightDock
+                                                                                 : bottomDock;
+        return dock.held === name;
+    }
+
+    /// The lower panel's tabs docked at `place`, in their order.
+    function lowerTabsAt(place: PanelPlace): var {
+        return place.panels.filter(name => PanelNames.isLower(name)
+                                   && !panelLayout.panel(name).detached);
+    }
+
+    /// Takes panel `name` into a window of its own, its title bar at
+    /// `centre` (a point on the desktop) when given.
+    function detachPanel(name: string, centre) {
+        const entry = panelLayout.panel(name);
+        if (!entry || entry.detached)
+            return;
+        if (centre) {
+            const kept = entry.windowGeometry;
+            const size = kept.width > 0 ? Qt.size(kept.width, kept.height) : panelWindowSize(name);
+            entry.windowGeometry = Qt.rect(Math.round(centre.x - size.width / 2),
+                                           Math.round(centre.y - 16), size.width, size.height);
+        }
+        panelLayout.detach(name);
+    }
+
+    /// A rail button of panel `name` is dragged to `scenePoint`: the button
+    /// follows the pointer and the rails mark where it would go.
+    function panelDragged(name: string, scenePoint: point) {
+        const at = content.mapFromItem(null, scenePoint.x, scenePoint.y);
+        dragGhost.x = at.x - dragGhost.width / 2;
+        dragGhost.y = at.y - dragGhost.height / 2;
+        dragGhost.panel = name;
+        leftPanelRail.showDrop(name, scenePoint);
+        rightPanelRail.showDrop(name, scenePoint);
+    }
+
+    /// Dropped on a rail, the panel docks there; anywhere else, it goes into
+    /// a window of its own there.
+    function panelDropped(name: string, scenePoint: point) {
+        dragGhost.panel = "";
+        leftPanelRail.clearDrop();
+        rightPanelRail.clearDrop();
+        const drop = leftPanelRail.dropAt(name, scenePoint) ?? rightPanelRail.dropAt(name,
+                                                                                   scenePoint);
+        if (drop) {
+            panelLayout.moveTo(name, drop.place, drop.index);
+            return;
+        }
+        const at = content.mapFromItem(null, scenePoint.x, scenePoint.y);
+        detachPanel(name, content.mapToGlobal(at.x, at.y));
+    }
+
+    /// Makes what panel `name` shows the first time it shows (START-1): the
+    /// song panel, or the lower panel of `lower`, the loader of the edge or
+    /// the window that shows it.
+    function makePanel(name: string, lower: PanelLoader) {
+        if (name === "song")
+            made(songPaneLoader);
+        else if (PanelNames.isLower(name) && lower)
+            made(lower);
     }
 
     /// The song panel, made now if it has not been yet (START-1).
@@ -190,80 +398,44 @@ ApplicationWindow {
     }
 
     function toggleTuner() {
-        showTuner = !showTuner;
+        togglePanel("tuner");
     }
 
-    /// Opens the panels and sets the zoom, the page and the view as they were
-    /// when the app last quit (ADR-0137); what the command line asked for
-    /// stays. Then keeps them in `windowState` as they change.
+    /// Puts back what other modules own and decide: the panels' layout, the
+    /// lanes, the themes and the zoom (ADR-0137, ADR-0406, ADR-0421), then
+    /// keeps them in `windowState` as they change. The view's choices live in
+    /// `windowState` itself and are bound to it where they show.
     function restoreWindowState() {
         if (windowState.restored) {
-            palette.opened = windowState.effects;
-            if (!showTuner)
-                showSongPane = showSongPane || windowState.songPane;
-            lowerPanelState.open = lowerPanelState.open || windowState.lowerPanel;
-            lowerPanelState.height = windowState.lowerPanelHeight;
-            lowerPanelState.tab = windowState.lowerTab;
+            panelLayout.state = windowState.panels;
             lowerLanes.state = windowState.lowerLanes;
+            effectChain.view = windowState.lowerEffect;
             Themes.lightTheme = windowState.lightTheme;
             Themes.darkTheme = windowState.darkTheme;
             Themes.appearance = windowState.appearance;
             Themes.lightThemePage = windowState.lightThemePage;
             Themes.darkThemePage = windowState.darkThemePage;
-            continuous = windowState.continuous;
-            layoutMarks = windowState.layoutMarks;
-            secondDigit = windowState.secondDigit;
-            viewPrefs.dimInactiveVoices = windowState.dimInactiveVoices;
             scoreView.fit = windowState.zoomFit;
             if (windowState.zoomFit.length === 0)
                 scoreView.putZoom(windowState.zoom);
         }
-        windowState.effects = Qt.binding(() => palette.opened);
-        windowState.songPane = Qt.binding(() => window.showSongPane);
-        windowState.lowerPanel = Qt.binding(() => lowerPanelState.open);
-        windowState.lowerPanelHeight = Qt.binding(() => lowerPanelState.height);
-        windowState.lowerTab = Qt.binding(() => lowerPanelState.tab);
+        windowState.panels = Qt.binding(() => panelLayout.state);
         windowState.lowerLanes = Qt.binding(() => lowerLanes.state);
+        windowState.lowerEffect = Qt.binding(() => effectChain.view);
         windowState.appearance = Qt.binding(() => Themes.appearance);
         windowState.lightTheme = Qt.binding(() => Themes.lightTheme);
         windowState.darkTheme = Qt.binding(() => Themes.darkTheme);
         windowState.lightThemePage = Qt.binding(() => Themes.lightThemePage);
         windowState.darkThemePage = Qt.binding(() => Themes.darkThemePage);
-        windowState.continuous = Qt.binding(() => window.continuous);
-        windowState.layoutMarks = Qt.binding(() => window.layoutMarks);
-        windowState.secondDigit = Qt.binding(() => window.secondDigit);
-        windowState.dimInactiveVoices = Qt.binding(() => viewPrefs.dimInactiveVoices);
         windowState.zoomFit = Qt.binding(() => scoreView.fit);
         windowState.zoom = Qt.binding(() => scoreView.zoom);
     }
 
-    /// In a window without room for both sides, closes the palette when
-    /// `right` is the side to keep, and the right panel otherwise.
-    function keepOneSide(right: bool) {
-        if (roomy || !hasScore || !palette.opened || !(showTuner || showSongPane))
-            return;
-        if (right) {
-            palette.opened = false;
-        } else {
-            showSongPane = false;
-            showTuner = false;
-        }
-    }
-
-    // The song panel and the tuner share the right of the score.
-    onShowSongPaneChanged: {
-        if (!showSongPane)
-            return;
-        showTuner = false;
-        keepOneSide(true);
-    }
-    onShowTunerChanged: {
-        if (!showTuner)
-            return;
-        showSongPane = false;
-        keepOneSide(true);
-    }
-    onRoomyChanged: keepOneSide(true)
+    // The song panel and the tuner show as the panels' layout has them
+    // (ADR-0421), which keeps one at each edge and, in a narrow window, one
+    // side only.
+    onShowSongPaneChanged: panelLayout.song.open = showSongPane
+    onShowTunerChanged: panelLayout.tuner.open = showTuner
 
     /// Asks for scores to open, each in a tab of its own beside the songs
     /// open (ADR-0160).
@@ -484,6 +656,13 @@ ApplicationWindow {
         property: "secondDigitTime"
         value: window.secondDigit
     }
+    // The tracks show in the shown song's colours, as the theme brings them
+    // to its surfaces (ADR-0419).
+    Binding {
+        target: Themes
+        property: "songColours"
+        value: window.score ? window.score.trackColours : []
+    }
     Connections {
         target: window.score
 
@@ -570,50 +749,108 @@ ApplicationWindow {
         settingsFile: window.windowStateFile
     }
 
-    // The lower panel (ADR-0265): whether it is open (View > Piano roll,
-    // `--lower-panel`), the height the player gave it and whether it shows.
-    // Kept here and not as properties of the window: QML marks the window's
-    // signals it is bound to in a mask of 64 bits, and one more signal on the
-    // window can share a bit with one the render thread emits each frame, which
-    // would then wake the interface thread every frame (the smoke test checks).
-    QtObject {
-        id: viewPrefs
+    // Where the panels dock, which ones show and which are in a window of
+    // their own (ADR-0421), kept with the window's state. Not properties of
+    // the window: QML marks the window's signals it is bound to in a mask of
+    // 64 bits, and one more signal on the window can share a bit with one the
+    // render thread emits each frame, which would then wake the interface
+    // thread every frame (the smoke test checks).
+    PanelLayout {
+        id: panelLayout
 
-        property bool dimInactiveVoices: true
+        objectName: "panelLayout"
+        roomy: window.roomy
     }
 
+    // The song panel and the tuner follow the layout (`showSongPane`,
+    // `showTuner`), and so does the palette's own `opened`.
+    Connections {
+        target: panelLayout.song
+
+        function onOpenChanged() {
+            window.showSongPane = panelLayout.song.open;
+        }
+    }
+    Connections {
+        target: panelLayout.tuner
+
+        function onOpenChanged() {
+            window.showTuner = panelLayout.tuner.open;
+        }
+    }
+    Connections {
+        target: panelLayout.noteEffects
+
+        function onOpenChanged() {
+            palette.opened = panelLayout.noteEffects.open;
+        }
+    }
+
+    // Where the panels made once (the note effects, the song panel, the
+    // tuner) are while in a window of their own, and the lower panel the
+    // piano roll shows in (ADR-0421).
+    QtObject {
+        id: panelHosts
+
+        property Item noteEffects: null
+        property Item song: null
+        property Item tuner: null
+        property LowerPanel rollInWindow: null
+        /// The lower panel showing the piano roll, wherever it is; null while
+        /// none has been made there.
+        readonly property LowerPanel roll: panelLayout.pianoRoll.detached
+                                           ? rollInWindow
+                                           : window.lowerLoaderAt(panelLayout.pianoRoll.place).item as LowerPanel
+        /// The piano roll shows.
+        readonly property bool rollShown: roll !== null && panelLayout.pianoRoll.open
+                                          && (panelLayout.pianoRoll.detached
+                                              || panelLayout.pianoRoll.place !== "bottom"
+                                              || lowerPanelState.shown)
+
+        /// Where panel `name` goes in a window of its own: `slot`, or nothing.
+        function take(name: string, slot: Item) {
+            if (name === "note-effects") {
+                noteEffects = slot;
+            } else if (name === "song") {
+                song = slot;
+                if (slot)
+                    window.makePanel(name, null);
+            } else if (name === "tuner") {
+                tuner = slot;
+            }
+        }
+    }
+
+    // The edge under the score (ADR-0265, ADR-0421): whether it shows a
+    // panel (View > Piano roll, `--lower-panel`), the height the player gave
+    // it and whether it spans the window.
     QtObject {
         id: lowerPanelState
 
         objectName: "lowerPanelState"
 
-        property bool open: false
-        property int height: 300
-        property string tab: "piano-roll"
-        /// It is open, there is a song, and the score keeps Theme.scoreRoom
-        /// over it: in a short window it gives way to the score.
-        readonly property bool shown: open && window.hasScore
-                                      && content.height - Theme.scoreRoom >= Theme.panelRow
-                                      + Theme.ruler + 56
+        /// It shows a panel, or would with room and a song.
+        readonly property bool open: panelLayout.bottom.open
+        /// The panel it shows, or shows when it opens.
+        readonly property string tab: panelLayout.bottom.chosen
+        property alias height: windowState.lowerPanelHeight
+        /// It spans the window, under the side panels (they end at its top).
+        property alias fullWidth: windowState.lowerPanelFullWidth
+        /// The score keeps Theme.scoreRoom over it: in a short window it gives
+        /// way to the score.
+        readonly property bool roomFor: content.height - Theme.scoreRoom >= Theme.panelRow
+                                        + Theme.ruler + 56
+        /// It is open, on a panel there is a song for, with room.
+        readonly property bool shown: open && (window.hasScore || tab === "tuner") && roomFor
+        /// It is shown and spans the window: the side panels and the rails
+        /// end at its top.
+        readonly property bool full: shown && fullWidth
 
         function toggle() {
             const opening = !open;
-            open = opening;
-            if (opening && !shown)
+            panelLayout.bottom.open = opening;
+            if (opening && !roomFor)
                 toast.show(qsTr("Make the window taller to show the lower panel."));
-        }
-
-        function toggleTab(target: string) {
-            if (!open) {
-                tab = target;
-                open = true;
-                if (!shown)
-                    toast.show(qsTr("Make the window taller to show the lower panel."));
-            } else if (tab !== target) {
-                tab = target;
-            } else {
-                open = false;
-            }
         }
     }
 
@@ -623,6 +860,22 @@ ApplicationWindow {
         id: lowerLanes
 
         objectName: "laneSet"
+    }
+
+    // The chain of effects the Effects tab and Sound > Effects edit
+    // (ADR-0413), kept with the window whether the panel has been made or
+    // not; Main's QtObjects keep it off the window's signals.
+    EffectChainEditor {
+        id: effectChain
+
+        objectName: "effectChain"
+        document: score
+
+        /// Shows the chain: the Effects panel, wherever it is.
+        function show() {
+            if (!panelLayout.effects.open)
+                window.togglePanel("effects");
+        }
     }
 
     onScoreChanged: lowerLanes.syncWithDocument(score)
@@ -693,10 +946,30 @@ ApplicationWindow {
         }
     }
 
+    RecordingController {
+        id: recording
+
+        document: score
+        onErrorChanged: {
+            if (error.length > 0)
+                toast.show(error);
+        }
+    }
+
+    // The meters every display of a level reads, one meter a point
+    // (ADR-0413); it reads only while a display shows and the song plays.
+    MeterHub {
+        id: meterHub
+
+        objectName: "meterHub"
+        transport: audio
+    }
+
     AudioController {
         id: audio
 
         document: score
+        recordingController: recording
         onErrorMessageChanged: {
             if (errorMessage.length > 0)
                 toast.show(errorMessage);
@@ -863,35 +1136,10 @@ ApplicationWindow {
 
         objectName: "detailsDialogLoader"
         active: false
-        sourceComponent: AppDialog {
-            id: detailsDialog
-
-            property var lines: []
-
+        sourceComponent: PlacesDialog {
             objectName: "detailsDialog"
-            parent: window.contentItem
-            anchors.centerIn: parent
-            width: Math.min(560, window.width - 48)
-            modal: true
-            standardButtons: Dialog.Close
-
-            ListView {
-                implicitHeight: Math.min(contentHeight, window.height * 0.5)
-                width: detailsDialog.availableWidth
-                clip: true
-                spacing: 6
-                model: detailsDialog.lines
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar {}
-                delegate: PlainLabel {
-                    required property string modelData
-
-                    width: ListView.view.width
-                    text: "• " + modelData
-                    wrapMode: Text.Wrap
-                    color: Theme.ink
-                }
-            }
+            host: window
+            choosable: false
         }
     }
 
@@ -903,77 +1151,11 @@ ApplicationWindow {
 
         objectName: "measureIssuesDialogLoader"
         active: false
-        sourceComponent: AppDialog {
-            id: measureIssuesDialog
-
-            property var lines: []
-
+        sourceComponent: PlacesDialog {
             objectName: "measureIssuesDialog"
-            parent: window.contentItem
-            anchors.centerIn: parent
-            width: Math.min(560, window.width - 48)
-            modal: true
+            host: window
             title: qsTr("Measures that do not add up")
-            standardButtons: Dialog.Close
-
-            ListView {
-                implicitHeight: Math.min(contentHeight, window.height * 0.5)
-                width: measureIssuesDialog.availableWidth
-                clip: true
-                model: measureIssuesDialog.lines
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: Scroll {}
-                delegate: Item {
-                    id: measureIssueRow
-
-                    required property string modelData
-                    required property int index
-
-                    width: ListView.view.width
-                    implicitHeight: measureIssueLabel.implicitHeight + 12
-                    // Tab reaches each line, and Space or Enter shows it (ADR-0235).
-                    activeFocusOnTab: true
-                    Keys.onSpacePressed: window.showMeasureIssue(measureIssueRow.index)
-                    Keys.onReturnPressed: window.showMeasureIssue(measureIssueRow.index)
-                    Keys.onEnterPressed: window.showMeasureIssue(measureIssueRow.index)
-                    onActiveFocusChanged: {
-                        if (activeFocus)
-                            ListView.view.positionViewAtIndex(index, ListView.Contain);
-                    }
-                    Accessible.role: Accessible.Button
-                    Accessible.name: modelData
-
-                    HoverHandler {
-                        id: measureIssueHover
-
-                        cursorShape: Qt.PointingHandCursor
-                    }
-
-                    TapHandler {
-                        onTapped: window.showMeasureIssue(measureIssueRow.index)
-                    }
-
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: Theme.radiusSmall
-                        color: measureIssueHover.hovered ? Theme.hover : "transparent"
-                        border.width: measureIssueRow.activeFocus ? 2 : 0
-                        border.color: Theme.accentInk
-                    }
-
-                    PlainLabel {
-                        id: measureIssueLabel
-
-                        anchors.verticalCenter: parent.verticalCenter
-                        x: 8
-                        width: parent.width - 16
-                        text: measureIssueRow.modelData
-                        wrapMode: Text.Wrap
-                        font.pixelSize: Theme.fontBody
-                        color: Theme.ink
-                    }
-                }
-            }
+            onChosen: index => window.showMeasureIssue(index)
         }
     }
 
@@ -1034,79 +1216,11 @@ ApplicationWindow {
 
         objectName: "layoutIssuesDialogLoader"
         active: false
-        sourceComponent: AppDialog {
-            id: layoutIssuesDialog
-
-            property var lines: []
-
+        sourceComponent: PlacesDialog {
             objectName: "layoutIssuesDialog"
-            parent: window.contentItem
-            anchors.centerIn: parent
-            width: Math.min(560, window.width - 48)
-            modal: true
+            host: window
             title: qsTr("What the layout could not keep")
-            standardButtons: Dialog.Close
-
-            ListView {
-                id: layoutIssueList
-
-                implicitHeight: Math.min(contentHeight, window.height * 0.5)
-                width: layoutIssuesDialog.availableWidth
-                clip: true
-                model: layoutIssuesDialog.lines
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: Scroll {}
-                delegate: Item {
-                    id: issueRow
-
-                    required property string modelData
-                    required property int index
-
-                    width: ListView.view.width
-                    implicitHeight: issueLabel.implicitHeight + 12
-                    // Tab reaches each line, and Space or Enter shows it (ADR-0235).
-                    activeFocusOnTab: true
-                    Keys.onSpacePressed: window.showLayoutIssue(issueRow.index)
-                    Keys.onReturnPressed: window.showLayoutIssue(issueRow.index)
-                    Keys.onEnterPressed: window.showLayoutIssue(issueRow.index)
-                    onActiveFocusChanged: {
-                        if (activeFocus)
-                            ListView.view.positionViewAtIndex(index, ListView.Contain);
-                    }
-                    Accessible.role: Accessible.Button
-                    Accessible.name: modelData
-
-                    HoverHandler {
-                        id: issueHover
-
-                        cursorShape: Qt.PointingHandCursor
-                    }
-
-                    TapHandler {
-                        onTapped: window.showLayoutIssue(issueRow.index)
-                    }
-
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: Theme.radiusSmall
-                        color: issueHover.hovered ? Theme.hover : "transparent"
-                        border.width: issueRow.activeFocus ? 2 : 0
-                        border.color: Theme.accentInk
-                    }
-
-                    PlainLabel {
-                        id: issueLabel
-
-                        anchors.verticalCenter: parent.verticalCenter
-                        x: 8
-                        width: parent.width - 16
-                        text: issueRow.modelData
-                        wrapMode: Text.Wrap
-                        font.pixelSize: Theme.fontBody
-                        color: Theme.ink
-                    }
-                }
-            }
+            onChosen: index => window.showLayoutIssue(index)
         }
     }
 
@@ -1386,6 +1500,7 @@ ApplicationWindow {
             document: score
             playback: audio
             hasScore: window.hasScore
+            commandsShown: commandPalette.visible
             onOpenRequested: window.openScore()
             onSaveRequested: window.save()
             onCommandsRequested: commandPalette.show("")
@@ -1750,8 +1865,7 @@ ApplicationWindow {
                             text: qsTr("Move earlier")
                             enabled: window.hasScore
                             onTriggered: window.edit(() => {
-                                const lane = lowerPanelLoader.item
-                                    ? lowerPanelLoader.item.notesLaneItem : null;
+                                const lane = window.notesLane();
                                 if (lane)
                                     lane.moveSelectionByGrid(-1);
                                 else
@@ -1763,8 +1877,7 @@ ApplicationWindow {
                             text: qsTr("Move later")
                             enabled: window.hasScore
                             onTriggered: window.edit(() => {
-                                const lane = lowerPanelLoader.item
-                                    ? lowerPanelLoader.item.notesLaneItem : null;
+                                const lane = window.notesLane();
                                 if (lane)
                                     lane.moveSelectionByGrid(1);
                                 else
@@ -1776,8 +1889,7 @@ ApplicationWindow {
                             text: qsTr("Shorten note")
                             enabled: window.hasScore
                             onTriggered: window.edit(() => {
-                                const lane = lowerPanelLoader.item
-                                    ? lowerPanelLoader.item.notesLaneItem : null;
+                                const lane = window.notesLane();
                                 if (lane)
                                     lane.resizeSelectionByGrid(-1);
                                 else
@@ -1789,8 +1901,7 @@ ApplicationWindow {
                             text: qsTr("Lengthen note")
                             enabled: window.hasScore
                             onTriggered: window.edit(() => {
-                                const lane = lowerPanelLoader.item
-                                    ? lowerPanelLoader.item.notesLaneItem : null;
+                                const lane = window.notesLane();
                                 if (lane)
                                     lane.resizeSelectionByGrid(1);
                                 else
@@ -1901,26 +2012,30 @@ ApplicationWindow {
                     objectName: "viewMenu"
                     title: qsTr("&View")
 
+                    // Each track shows its own way, chosen in its panel
+                    // (ADR-0418); these set every track at once, and show
+                    // which while the tracks agree.
                     AppMenuItem {
                         command: "view.notation"
-                        text: qsTr("Notation")
+                        text: qsTr("Every Track as Notation")
                         enabled: window.hasScore
-                        chosen: window.hasScore && (score.view === ScoreDocument.Standard
-                                                    || !score.hasTablature)
+                        chosen: window.hasScore && (!score.hasTablature
+                                                    || !score.mixedViews
+                                                       && score.view === ScoreDocument.Standard)
                         onTriggered: score.view = ScoreDocument.Standard
                     }
                     AppMenuItem {
                         command: "view.tablature"
-                        text: qsTr("Tablature")
+                        text: qsTr("Every Track as Tablature")
                         enabled: window.hasScore && score.hasTablature
-                        chosen: enabled && score.view === ScoreDocument.Tablature
+                        chosen: enabled && !score.mixedViews && score.view === ScoreDocument.Tablature
                         onTriggered: score.view = ScoreDocument.Tablature
                     }
                     AppMenuItem {
                         command: "view.both"
-                        text: qsTr("Both")
+                        text: qsTr("Every Track as Notation and Tablature")
                         enabled: window.hasScore && score.hasTablature
-                        chosen: enabled && score.view === ScoreDocument.Both
+                        chosen: enabled && !score.mixedViews && score.view === ScoreDocument.Both
                         onTriggered: score.view = ScoreDocument.Both
                     }
                     AppMenuSeparator {}
@@ -2095,15 +2210,15 @@ ApplicationWindow {
                         command: "view.noteEffects"
                         text: qsTr("Note effects")
                         enabled: window.hasScore
-                        chosen: window.hasScore && palette.opened
-                        onTriggered: palette.opened = !palette.opened
+                        chosen: window.hasScore && panelLayout.noteEffects.open
+                        onTriggered: window.togglePanel("note-effects")
                     }
                     AppMenuItem {
                         command: "view.songAndTracks"
-                        text: qsTr("Song and tracks")
+                        text: qsTr("Song and track")
                         enabled: window.hasScore
-                        chosen: window.hasScore && window.showSongPane
-                        onTriggered: window.showSongPane = !window.showSongPane
+                        chosen: window.hasScore && panelLayout.song.open
+                        onTriggered: window.togglePanel("song")
                     }
                     AppMenuItem {
                         command: "view.tuner"
@@ -2120,26 +2235,78 @@ ApplicationWindow {
                         onTriggered: score.multiTrack = !score.multiTrack
                     }
                     AppMenuItem {
-                        objectName: "dimInactiveVoicesItem"
-                        command: "view.dimInactiveVoices"
-                        text: qsTr("Dim inactive voices")
-                        chosen: viewPrefs.dimInactiveVoices
-                        onTriggered: viewPrefs.dimInactiveVoices = !viewPrefs.dimInactiveVoices
+                        objectName: "allVoicesItem"
+                        command: "view.allVoices"
+                        text: qsTr("Show all voices")
+                        chosen: !windowState.dimInactiveVoices
+                        onTriggered: windowState.dimInactiveVoices = !windowState.dimInactiveVoices
                     }
                     AppMenuItem {
                         objectName: "tracksTabMenuItem"
                         command: "view.tracks"
                         text: qsTr("Tracks")
                         enabled: window.hasScore
-                        chosen: lowerPanelState.shown && lowerPanelState.tab === "tracks"
-                        onTriggered: lowerPanelState.toggleTab("tracks")
+                        chosen: panelLayout.tracks.open
+                        onTriggered: window.togglePanel("tracks")
                     }
                     AppMenuItem {
                         command: "view.pianoRoll"
                         text: qsTr("Piano roll")
                         enabled: window.hasScore
-                        chosen: lowerPanelState.shown && lowerPanelState.tab === "piano-roll"
-                        onTriggered: lowerPanelState.toggleTab("piano-roll")
+                        chosen: panelLayout.pianoRoll.open
+                        onTriggered: window.togglePanel("piano-roll")
+                    }
+                    AppMenuItem {
+                        objectName: "instrumentTabMenuItem"
+                        command: "view.instrument"
+                        text: qsTr("Instrument")
+                        enabled: window.hasScore
+                        chosen: panelLayout.instrument.open
+                        onTriggered: window.togglePanel("instrument")
+                    }
+                    AppMenuItem {
+                        objectName: "effectsTabMenuItem"
+                        command: "view.effects"
+                        text: qsTr("Effects")
+                        enabled: window.hasScore
+                        chosen: panelLayout.effects.open
+                        onTriggered: window.togglePanel("effects")
+                    }
+                    AppMenuItem {
+                        objectName: "lowerPanelFullWidthMenuItem"
+                        command: "view.lowerPanelFullWidth"
+                        text: qsTr("Lower panel across the whole window")
+                        enabled: window.hasScore
+                        chosen: lowerPanelState.fullWidth
+                        onTriggered: lowerPanelState.fullWidth = !lowerPanelState.fullWidth
+                    }
+                    // Where each panel docks, and its window (ADR-0421).
+                    AppMenu {
+                        id: panelsMenu
+
+                        objectName: "panelsMenu"
+                        title: qsTr("Panels")
+
+                        Instantiator {
+                            model: panelLayout.names
+
+                            delegate: PanelMenu {
+                                required property string modelData
+
+                                layout: panelLayout
+                                panel: modelData
+                                offersReset: false
+                            }
+                            onObjectAdded: (index, object) => panelsMenu.insertMenu(index, object)
+                            onObjectRemoved: (index, object) => panelsMenu.removeMenu(object)
+                        }
+                        AppMenuSeparator {}
+                        AppMenuItem {
+                            objectName: "panelsResetItem"
+                            command: "view.resetPanels"
+                            text: qsTr("Put every panel back")
+                            onTriggered: panelLayout.reset()
+                        }
                     }
                     // The lower panel's view and lanes (ADR-0265).
                     AppMenu {
@@ -2151,20 +2318,20 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "panel.zoomIn"
                             text: qsTr("Zoom in")
-                            enabled: lowerPanelState.shown && window.lowerPanel().axis.canZoomIn
-                            onTriggered: window.lowerPanel().axis.zoomIn()
+                            enabled: panelHosts.rollShown && panelHosts.roll.axis.canZoomIn
+                            onTriggered: panelHosts.roll.axis.zoomIn()
                         }
                         AppMenuItem {
                             command: "panel.zoomOut"
                             text: qsTr("Zoom out")
-                            enabled: lowerPanelState.shown && window.lowerPanel().axis.canZoomOut
-                            onTriggered: window.lowerPanel().axis.zoomOut()
+                            enabled: panelHosts.rollShown && panelHosts.roll.axis.canZoomOut
+                            onTriggered: panelHosts.roll.axis.zoomOut()
                         }
                         AppMenuItem {
                             command: "panel.wholeSong"
                             text: qsTr("The whole song")
-                            enabled: lowerPanelState.shown
-                            onTriggered: window.lowerPanel().axis.showWholeSong()
+                            enabled: panelHosts.rollShown
+                            onTriggered: panelHosts.roll.axis.showWholeSong()
                         }
                         AppMenuSeparator {}
                         Instantiator {
@@ -2477,6 +2644,113 @@ ApplicationWindow {
                         enabled: score.caretPage >= 0 && (score.caretMix.program?.here ?? false)
                         onTriggered: score.removeCaretSound()
                     }
+                    // The chain of effects the Effects tab shows (ADR-0413):
+                    // its commands act on the card chosen last.
+                    AppMenu {
+                        id: effectsMenu
+
+                        objectName: "effectsMenu"
+                        title: qsTr("Effects")
+                        enabled: window.hasScore
+
+                        AppMenu {
+                            id: addEffectMenu
+
+                            objectName: "addEffectMenu"
+                            title: qsTr("Add effect")
+                            enabled: effectChain.ready && !effectChain.full
+
+                            Instantiator {
+                                model: effectChain.kinds
+
+                                delegate: AppMenuItem {
+                                    required property var modelData
+
+                                    command: "effects.add." + modelData.kind
+                                    text: modelData.name
+                                    onTriggered: {
+                                        if (effectChain.add(modelData.kind))
+                                            effectChain.show();
+                                    }
+                                }
+                                onObjectAdded: (index, object) => addEffectMenu.insertItem(index,
+                                                                                           object)
+                                onObjectRemoved: (index, object) => addEffectMenu.removeItem(object)
+                            }
+                        }
+                        AppMenuItem {
+                            objectName: "bypassEffectItem"
+                            command: "effects.bypass"
+                            text: effectChain.current < 0
+                                  ? qsTr("Turn the effect off")
+                                  : effectChain.currentBypassed
+                                    ? qsTr("Turn %1 on").arg(effectChain.currentName)
+                                    : qsTr("Turn %1 off").arg(effectChain.currentName)
+                            enabled: effectChain.current >= 0
+                            onTriggered: effectChain.setBypassed(effectChain.current,
+                                                                 !effectChain.currentBypassed)
+                        }
+                        AppMenuItem {
+                            command: "effects.moveEarlier"
+                            text: qsTr("Move the effect earlier")
+                            enabled: effectChain.current > 0
+                            onTriggered: effectChain.move(effectChain.current,
+                                                          effectChain.current - 1)
+                        }
+                        AppMenuItem {
+                            command: "effects.moveLater"
+                            text: qsTr("Move the effect later")
+                            enabled: effectChain.current >= 0
+                                     && effectChain.current < effectChain.count - 1
+                            onTriggered: effectChain.move(effectChain.current,
+                                                          effectChain.current + 1)
+                        }
+                        AppMenuItem {
+                            command: "effects.remove"
+                            text: effectChain.current < 0
+                                  ? qsTr("Remove the effect")
+                                  : qsTr("Remove %1").arg(effectChain.currentName)
+                            enabled: effectChain.current >= 0
+                            onTriggered: effectChain.remove(effectChain.current)
+                        }
+                        AppMenuSeparator {}
+                        AppMenuItem {
+                            command: "effects.trackChain"
+                            text: qsTr("The track's effects")
+                            chosen: effectChain.chain === "track"
+                            onTriggered: {
+                                effectChain.chain = "track";
+                                effectChain.show();
+                            }
+                        }
+                        AppMenuItem {
+                            command: "effects.reverbChain"
+                            text: qsTr("The reverb bus's effects")
+                            chosen: effectChain.chain === "reverb"
+                            onTriggered: {
+                                effectChain.chain = "reverb";
+                                effectChain.show();
+                            }
+                        }
+                        AppMenuItem {
+                            command: "effects.delayChain"
+                            text: qsTr("The delay bus's effects")
+                            chosen: effectChain.chain === "delay"
+                            onTriggered: {
+                                effectChain.chain = "delay";
+                                effectChain.show();
+                            }
+                        }
+                        AppMenuItem {
+                            command: "effects.masterChain"
+                            text: qsTr("The master's effects")
+                            chosen: effectChain.chain === "master"
+                            onTriggered: {
+                                effectChain.chain = "master";
+                                effectChain.show();
+                            }
+                        }
+                    }
                     AppMenu {
                         objectName: "soundbankMenu"
                         title: qsTr("Soundbank")
@@ -2649,6 +2923,8 @@ ApplicationWindow {
             width: parent.width
             // Its line is the last two pixels of the command bar.
             y: commandBar.height - height / 2 - 1
+            // The song starts to the right of the mark, not under it.
+            startClear: commandBar.markRight
             enabled: window.hasScore
             position: audio.position
             duration: score.duration
@@ -2675,11 +2951,10 @@ ApplicationWindow {
 
             objectName: "toolRow"
 
-            /// What is left for the track picker once the tools and the view
-            /// switch have their room.
+            /// What is left for the track picker once the tools have their
+            /// room.
             readonly property real spare: width - entryBar.implicitWidth - 44
                                           - (allTracksToggle.visible ? allTracksToggle.implicitWidth + 8 : 0)
-                                          - (viewSwitch.visible ? viewSwitch.implicitWidth + 8 : 0)
 
             y: commandBar.height
             width: parent.width
@@ -2698,8 +2973,8 @@ ApplicationWindow {
                 editor: caretEditor
                 notesByClick: window.notesByClick
                 compactVoices: toolRow.width < 920
-                dimInactiveVoices: viewPrefs.dimInactiveVoices
-                onDimInactiveVoicesToggled: viewPrefs.dimInactiveVoices = !viewPrefs.dimInactiveVoices
+                dimInactiveVoices: windowState.dimInactiveVoices
+                onDimInactiveVoicesToggled: windowState.dimInactiveVoices = !windowState.dimInactiveVoices
                 onNotesByClickRequested: window.notesByClick = !window.notesByClick
                 // Tools for the caret: there is none before a staff is shown.
                 enabled: score.caretPage >= 0
@@ -2785,26 +3060,8 @@ ApplicationWindow {
                         }
                     }
                     ToolTip.visible: hovered && !popup.visible
-                    ToolTip.delay: 600
+                    ToolTip.delay: Theme.tipDelay
                     ToolTip.text: qsTr("Track")
-                }
-
-                SegmentedControl {
-                    id: viewSwitch
-
-                    objectName: "viewSwitch"
-                    // In a narrow window the View menu has the same choices.
-                    visible: toolRow.width >= entryBar.implicitWidth + implicitWidth + 44
-                                              + (trackPicker.visible
-                                                 ? 96 + (allTracksToggle.visible ? allTracksToggle.implicitWidth + 8 : 0)
-                                                 : 0)
-                    labels: [qsTr("Notation"), qsTr("Tablature"), qsTr("Both")]
-                    enabledChoices: [true, score.hasTablature, score.hasTablature]
-                    currentIndex: !score.hasTablature ? 0 : score.view === ScoreDocument.Standard ? 0
-                                  : score.view === ScoreDocument.Tablature ? 1 : 2
-                    onActivated: index => score.view = [ScoreDocument.Standard,
-                                                        ScoreDocument.Tablature,
-                                                        ScoreDocument.Both][index]
                 }
             }
 
@@ -2837,8 +3094,9 @@ ApplicationWindow {
 
         WelcomePane {
             anchors.fill: parent
-            anchors.leftMargin: leftPanelRail.visible ? leftPanelRail.width : 0
-            anchors.rightMargin: rightDock.width + rightPanelRail.width
+            anchors.leftMargin: (leftPanelRail.visible ? leftPanelRail.width : 0) + leftDock.width
+            anchors.rightMargin: rightDock.width + (rightPanelRail.visible ? rightPanelRail.width : 0)
+            anchors.bottomMargin: bottomDock.height
             opacity: window.hasScore ? 0.0 : 1.0
             visible: opacity > 0
             recentScores: recent.scores
@@ -2856,7 +3114,8 @@ ApplicationWindow {
             }
         }
 
-        // The left edge strip: toggles panels that dock on the left.
+        // The left edge strip: a button for each panel docked at the left
+        // (ADR-0421).
         PanelRail {
             id: leftPanelRail
 
@@ -2864,52 +3123,95 @@ ApplicationWindow {
             side: "left"
             z: 2
             anchors.top: parent.top
-            anchors.bottom: parent.bottom
+            anchors.bottom: lowerPanelState.full ? bottomDock.top : parent.bottom
             anchors.left: parent.left
-            visible: window.hasScore
-
-            IconButton {
-                objectName: "effectsRailButton"
-                implicitWidth: Theme.toolSmall
-                implicitHeight: Theme.toolSmall
-                padding: 4
-                iconPath: Icons.panelLeft
-                tip: qsTr("Note effects")
-                keys: KeyMap.labels["view.noteEffects"] ?? ""
-                checked: palette.opened
-                onClicked: palette.opened = !palette.opened
-            }
+            visible: window.hasScore || panelLayout.left.panels.includes("tuner")
+            layout: panelLayout
+            place: panelLayout.left
+            hasScore: window.hasScore
+            onToggleRequested: panel => window.railClicked(panel)
+            onMenuRequested: (panel, button) => window.openPanelMenu(panel, button)
+            onDragMoved: (panel, point) => window.panelDragged(panel, point)
+            onDropped: (panel, point) => window.panelDropped(panel, point)
         }
 
-        // The note effects (ADR-0109): slides in from the left; the score
-        // makes room for it.
-        EffectsPalette {
-            id: palette
+        // The left of the score: the panel docked there that shows, at first
+        // the note effects (ADR-0109). It slides in and the score makes room
+        // for it; it is as wide as the panel it shows. Before the score for
+        // the Tab key, as a person reads them, and drawn over it as it slides
+        // (ADR-0235).
+        Item {
+            id: leftDock
 
-            objectName: "effectsPanel"
-            // Before the score for the Tab key, as a person reads them, and
-            // drawn over it as it slides (ADR-0235).
-            z: 1
+            objectName: "leftDock"
+            /// The panel it shows, or "".
+            readonly property string panel: window.dockable(panelLayout.left.shown)
+            /// The one it showed last, which stays in it while it closes.
+            property string held
+            readonly property real fullWidth: window.sideWidth(held)
+            /// How far it has slid in, from 0 to 1.
+            property real slid: panel.length > 0 ? 1 : 0
 
-            readonly property bool shown: opened && window.hasScore
-
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            anchors.left: leftPanelRail.right
-            width: shown ? fullWidth : 0
-            visible: width > 0
-            document: score
-            editor: caretEditor
-            onOpenedChanged: {
-                if (opened)
-                    window.keepOneSide(false);
+            onPanelChanged: {
+                if (panel.length > 0)
+                    held = panel;
             }
+            onHeldChanged: window.makePanel(held, leftLowerLoader)
+            Component.onCompleted: held = panel
 
-            Behavior on width {
+            z: 1
+            anchors.top: parent.top
+            anchors.bottom: lowerPanelState.full ? bottomDock.top : parent.bottom
+            anchors.left: leftPanelRail.visible ? leftPanelRail.right : parent.left
+            width: Math.round(slid * fullWidth)
+            visible: width > 0
+            clip: true
+
+            Behavior on slid {
                 NumberAnimation {
                     duration: Theme.calm
                     easing.type: Easing.OutCubic
                 }
+            }
+
+            Item {
+                id: leftSlot
+
+                objectName: "leftSlot"
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                width: leftDock.fullWidth
+
+                // The note effects (ADR-0109), wherever they dock.
+                EffectsPalette {
+                    id: palette
+
+                    objectName: "effectsPanel"
+                    parent: window.slotFor("note-effects")
+                    anchors.fill: parent
+                    visible: window.panelVisible("note-effects")
+                    document: score
+                    editor: caretEditor
+                    onOpenedChanged: panelLayout.noteEffects.open = opened
+                }
+
+                PanelLoader {
+                    id: leftLowerLoader
+
+                    objectName: "leftLowerLoader"
+                    anchors.fill: parent
+                    tabs: window.lowerTabsAt(panelLayout.left)
+                    panel: PanelNames.isLower(leftDock.held) ? leftDock.held : ""
+                    visible: PanelNames.isLower(leftDock.held)
+                    sourceComponent: lowerPanelComponent
+                }
+            }
+
+            SideEdge {
+                anchors.right: parent.right
+                dock: leftDock
+                grows: 1
             }
         }
 
@@ -2919,13 +3221,13 @@ ApplicationWindow {
             objectName: "scoreView"
             layoutMarks: window.layoutMarks
             anchors.top: parent.top
-            anchors.bottom: lowerPanelLoader.top
-            anchors.left: palette.right
+            anchors.bottom: bottomDock.top
+            anchors.left: leftDock.right
             anchors.right: rightDock.left
             document: score
             editor: caretEditor
             notesByClick: window.notesByClick
-            dimInactiveVoices: viewPrefs.dimInactiveVoices
+            dimInactiveVoices: windowState.dimInactiveVoices
             // The cursor shows while playing and where playback stopped, until
             // the score is touched: then the caret marks the place (ADR-0173).
             cursorSeconds: audio.playingSong || audio.position > 0 ? audio.position : -1
@@ -2947,78 +3249,108 @@ ApplicationWindow {
             }
         }
 
-        // Under the score, between the palette and the right dock (ADR-0265):
-        // made the first time it shows (START-1), then kept. It takes the
-        // height the player gave it, leaving the score Theme.scoreRoom.
-        Loader {
-            id: lowerPanelLoader
+        // The lower panel: the tabs docked under the score (tracks, piano
+        // roll, instrument, effects; ADR-0265), or the panel moved there. It
+        // takes the height the player gave it, leaving the score
+        // Theme.scoreRoom.
+        Item {
+            id: bottomDock
 
-            objectName: "lowerPanelLoader"
+            objectName: "bottomDock"
+            readonly property string panel: lowerPanelState.shown ? panelLayout.bottom.chosen : ""
+            property string held
+
+            onPanelChanged: {
+                if (panel.length > 0)
+                    held = panel;
+            }
+            onHeldChanged: window.makePanel(held, lowerPanelLoader)
+            Component.onCompleted: held = panel
+
             anchors.bottom: parent.bottom
-            anchors.left: palette.right
-            anchors.right: rightDock.left
+            anchors.left: lowerPanelState.full ? parent.left : leftDock.right
+            anchors.right: lowerPanelState.full ? parent.right : rightDock.left
             height: lowerPanelState.shown ? Math.min(lowerPanelState.height,
                                                      content.height - Theme.scoreRoom) : 0
             visible: lowerPanelState.shown
-            active: false
-            sourceComponent: LowerPanel {
-                objectName: "lowerPanel"
-                document: score
-                lanes: lowerLanes
-                activeTab: lowerPanelState.tab
-                dimInactiveVoices: viewPrefs.dimInactiveVoices
-                cursorSeconds: audio.playingSong || audio.position > 0 ? audio.position : -1
-                cursorSpeed: audio.positionSpeed
-                playing: audio.playingSong
-                onTabRequested: tab => lowerPanelState.tab = tab
-                onTuningRequested: track => {
-                    window.showSongPane = true;
-                    const pane = window.songPane();
-                    if (pane)
-                        pane.openTuning(track);
+
+            // Made the first time it shows (START-1), then kept.
+            PanelLoader {
+                id: lowerPanelLoader
+
+                objectName: "lowerPanelLoader"
+                anchors.fill: parent
+                atBottom: true
+                tabs: window.lowerTabsAt(panelLayout.bottom)
+                panel: PanelNames.isLower(bottomDock.held) ? bottomDock.held : "piano-roll"
+                visible: PanelNames.isLower(bottomDock.held)
+                sourceComponent: lowerPanelComponent
+            }
+
+            // Another panel moved under the score, under an edge of its own.
+            Item {
+                id: bottomSlot
+
+                objectName: "bottomSlot"
+                anchors.fill: parent
+                anchors.topMargin: 1
+                visible: !PanelNames.isLower(bottomDock.held)
+            }
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: Theme.line
+                visible: bottomSlot.visible
+            }
+            MouseArea {
+                property real pressedAt: 0
+                property real heightAtPress: 0
+
+                z: 2
+                width: parent.width
+                height: 5
+                visible: bottomSlot.visible
+                cursorShape: Qt.SizeVerCursor
+                onPressed: mouse => {
+                    pressedAt = mapToItem(null, mouse.x, mouse.y).y;
+                    heightAtPress = bottomDock.height;
                 }
-                onSeekRequested: seconds => audio.seek(seconds)
-                onCloseRequested: lowerPanelState.open = false
-                onHeightChosen: height => lowerPanelState.height = Math.max(smallest, Math.min(
-                    height, content.height - Theme.scoreRoom))
+                onPositionChanged: mouse => {
+                    if (pressed)
+                        lowerPanelState.height = Math.max(WindowState.kLowestPanel, Math.min(
+                            Math.round(heightAtPress - (mapToItem(null, mouse.x, mouse.y).y
+                                                        - pressedAt)),
+                            content.height - Theme.scoreRoom));
+                }
             }
         }
         Connections {
             target: lowerPanelState
 
             function onOpenChanged() {
-                if (lowerPanelState.open && lowerPanelState.shown) {
-                    const panel = window.lowerPanel();
+                if (lowerPanelState.open && lowerPanelState.shown
+                        && PanelNames.isLower(lowerPanelState.tab)) {
+                    const panel = window.made(lowerPanelLoader);
                     if (panel)
                         panel.focusCaret();
                 }
             }
-            function onShownChanged() {
-                if (lowerPanelState.shown)
-                    window.made(lowerPanelLoader);
-            }
         }
 
-        // The right of the score: the song panel or the tuner, one at a
-        // time. It slides in and the score makes room for it; it is as wide
-        // as the panel it shows.
+        // The right of the score: the panel docked there that shows, at
+        // first the song panel or the tuner. It slides in and the score makes
+        // room for it; it is as wide as the panel it shows.
         Item {
             id: rightDock
 
             objectName: "rightDock"
-            /// The panel it shows: "song", "tuner" or none.
-            readonly property string panel: window.showTuner ? "tuner"
-                                            : window.showSongPane && window.hasScore ? "song" : ""
+            /// The panel it shows, or "".
+            readonly property string panel: window.dockable(panelLayout.right.shown)
             /// The one it showed last, which stays in it while it closes.
             property string held
-
             /// The song panel is this wide once in.
-            readonly property real fullWidth: 320
-            /// The tuner, read from a metre, is wider in a wide window
-            /// (ADR-0290): 320 up to a window 1280 wide, 440 from 1600, and
-            /// in proportion between.
-            readonly property real tunerWidth: Math.round(Math.max(fullWidth, Math.min(440,
-                fullWidth + (window.width - 1280) * (440 - fullWidth) / (1600 - 1280))))
+            readonly property real songWidth: 320
+            readonly property real fullWidth: window.sideWidth(held)
             /// How far it has slid in, from 0 to 1. Only opening and closing
             /// slide: a change of the window's width changes the tuner's at
             /// once, so that it follows the window's edge.
@@ -3028,17 +3360,14 @@ ApplicationWindow {
                 if (panel.length > 0)
                     held = panel;
             }
-            onHeldChanged: {
-                if (held === "song")
-                    window.made(songPaneLoader);
-            }
+            onHeldChanged: window.makePanel(held, rightLowerLoader)
             Component.onCompleted: held = panel
 
             z: 1
             anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            anchors.right: rightPanelRail.left
-            width: Math.round(slid * (held === "tuner" ? tunerWidth : fullWidth))
+            anchors.bottom: lowerPanelState.full ? bottomDock.top : parent.bottom
+            anchors.right: rightPanelRail.visible ? rightPanelRail.left : parent.right
+            width: Math.round(slid * fullWidth)
             visible: width > 0
             clip: true
 
@@ -3049,54 +3378,78 @@ ApplicationWindow {
                 }
             }
 
-            // Made the first time it shows, then kept: the welcome pane
-            // never shows it (START-1, ADR-0247).
-            Loader {
-                id: songPaneLoader
+            Item {
+                id: rightSlot
 
-                objectName: "songPaneLoader"
+                objectName: "rightSlot"
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
                 anchors.right: parent.right
-                active: false
-                visible: rightDock.held === "song"
-                sourceComponent: SongPane {
-                    objectName: "songPane"
-                    width: fullWidth
-                    document: score
-                    onCloseRequested: window.showSongPane = false
-                    onMixLaneRequested: (track, parameter, measure) => {
-                        score.setCaretTrack(track);
-                        lowerLanes.show(parameter, true);
-                        lowerPanelState.tab = "piano-roll";
-                        lowerPanelState.open = true;
-                        if (measure >= 0 && lowerPanelState.shown) {
-                            const panel = window.lowerPanel();
-                            if (panel)
-                                Qt.callLater(() => panel.axis.showMeasure(measure));
+                width: rightDock.fullWidth
+
+                // Made the first time it shows, then kept: the welcome pane
+                // never shows it (START-1, ADR-0247).
+                Loader {
+                    id: songPaneLoader
+
+                    objectName: "songPaneLoader"
+                    parent: window.slotFor("song")
+                    anchors.fill: parent
+                    active: false
+                    visible: window.panelVisible("song")
+                    sourceComponent: SongPane {
+                        objectName: "songPane"
+                        document: score
+                        onCloseRequested: window.showSongPane = false
+                        onEffectsRequested: effectChain.show()
+                        onMixLaneRequested: (track, parameter, measure) => {
+                            score.setCaretTrack(track);
+                            lowerLanes.show(parameter, true);
+                            panelLayout.show("piano-roll");
+                            if (measure >= 0 && panelHosts.rollShown) {
+                                const panel = window.lowerPanel();
+                                if (panel)
+                                    Qt.callLater(() => panel.axis.showMeasure(measure));
+                            }
                         }
                     }
                 }
+
+                TunerPane {
+                    id: tunerPane
+
+                    objectName: "tunerPane"
+                    parent: window.slotFor("tuner")
+                    anchors.fill: parent
+                    visible: window.panelVisible("tuner")
+                    opened: window.showTuner
+                    remember: window.rememberSettings
+                    document: score
+                    onCloseRequested: window.showTuner = false
+                }
+
+                PanelLoader {
+                    id: rightLowerLoader
+
+                    objectName: "rightLowerLoader"
+                    anchors.fill: parent
+                    tabs: window.lowerTabsAt(panelLayout.right)
+                    panel: PanelNames.isLower(rightDock.held) ? rightDock.held : ""
+                    visible: PanelNames.isLower(rightDock.held)
+                    sourceComponent: lowerPanelComponent
+                }
             }
 
-            TunerPane {
-                id: tunerPane
-
-                objectName: "tunerPane"
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                anchors.right: parent.right
-                width: rightDock.tunerWidth
-                visible: rightDock.held === "tuner"
-                opened: window.showTuner
-                remember: window.rememberSettings
-                document: score
-                onCloseRequested: window.showTuner = false
+            SideEdge {
+                anchors.left: parent.left
+                dock: rightDock
+                grows: -1
             }
         }
 
-        // The right edge strip: panels that dock at the right edge at the top,
-        // and lower panel views at the bottom.
+        // The right edge strip: a button for each panel docked at the right,
+        // at its top, and for each one docked under the score, at its bottom
+        // (ADR-0421).
         PanelRail {
             id: rightPanelRail
 
@@ -3104,45 +3457,123 @@ ApplicationWindow {
             side: "right"
             z: 2
             anchors.top: parent.top
-            anchors.bottom: parent.bottom
+            anchors.bottom: lowerPanelState.full ? bottomDock.top : parent.bottom
             anchors.right: parent.right
+            visible: window.hasScore || panelLayout.right.panels.includes("tuner")
+                     || panelLayout.bottom.panels.includes("tuner")
+            layout: panelLayout
+            place: panelLayout.right
+            lowerPlace: panelLayout.bottom
+            hasScore: window.hasScore
+            onToggleRequested: panel => window.railClicked(panel)
+            onMenuRequested: (panel, button) => window.openPanelMenu(panel, button)
+            onDragMoved: (panel, point) => window.panelDragged(panel, point)
+            onDropped: (panel, point) => window.panelDropped(panel, point)
+        }
 
-            IconButton {
-                objectName: "songPaneRailButton"
-                visible: window.hasScore
-                implicitWidth: Theme.toolSmall
-                implicitHeight: Theme.toolSmall
-                padding: 4
-                iconPath: Icons.panelRight
-                tip: qsTr("Song and tracks")
-                keys: KeyMap.labels["view.songAndTracks"] ?? ""
-                checked: window.showSongPane
-                onClicked: window.showSongPane = !window.showSongPane
-            }
-            IconButton {
-                objectName: "tunerRailButton"
-                implicitWidth: Theme.toolSmall
-                implicitHeight: Theme.toolSmall
-                padding: 4
-                iconPath: Icons.tuner
-                tip: qsTr("Tuner")
-                keys: KeyMap.labels["view.tuner"] ?? ""
-                checked: window.showTuner
-                onClicked: window.toggleTuner()
-            }
+        // A rail button being dragged, under the pointer.
+        Rectangle {
+            id: dragGhost
 
-            bottomTools: IconButton {
-                objectName: "pianoRollRailButton"
-                visible: window.hasScore
-                implicitWidth: Theme.toolSmall
-                implicitHeight: Theme.toolSmall
-                padding: 4
-                iconPath: Icons.panelBottom
-                tip: lowerPanelState.tab === "tracks" ? qsTr("Tracks") : qsTr("Piano roll")
-                keys: KeyMap.labels["view.pianoRoll"] ?? ""
-                checked: lowerPanelState.shown
-                onClicked: lowerPanelState.toggle()
+            property string panel
+
+            z: 10
+            width: Theme.toolSmall + 8
+            height: Theme.toolSmall + 8
+            radius: Theme.radiusSmall
+            color: Theme.bar
+            border.color: Theme.accentInk
+            border.width: 1
+            visible: panel.length > 0
+
+            Icon {
+                anchors.centerIn: parent
+                path: PanelNames.icon(dragGhost.panel)
+                color: Theme.accentInk
             }
+        }
+
+        // The lower panel, made for each edge and each window of its own
+        // that holds one of its tabs (ADR-0421): the tabs docked there, the
+        // one shown, and whether it is under the score.
+        Component {
+            id: lowerPanelComponent
+
+            LowerPanel {
+                readonly property PanelLoader host: parent as PanelLoader
+
+                objectName: host && host.atBottom ? "lowerPanel" : "lowerPanelElsewhere"
+                tabs: host ? host.tabs : []
+                activeTab: host ? host.panel : ""
+                atBottom: host !== null && host.atBottom
+                docked: host === null || host.docked
+                document: score
+                lanes: lowerLanes
+                effects: effectChain
+                meters: meterHub
+                recordingController: recording
+                dimInactiveVoices: windowState.dimInactiveVoices
+                cursorSeconds: audio.playingSong || audio.position > 0 ? audio.position : -1
+                cursorSpeed: audio.positionSpeed
+                playing: audio.playingSong
+                onTabRequested: tab => panelLayout.show(tab)
+                onTuningRequested: track => {
+                    window.showSongPane = true;
+                    const pane = window.songPane();
+                    if (pane)
+                        pane.openTuning(track);
+                }
+                onSeekRequested: seconds => audio.seek(seconds)
+                onCloseRequested: panelLayout.hide(activeTab)
+                onDetachRequested: window.detachPanel(activeTab, null)
+                onTabMenuRequested: (tab, button) => window.openPanelMenu(tab, button)
+                fullWidth: lowerPanelState.fullWidth
+                onFullWidthToggled: lowerPanelState.fullWidth = !lowerPanelState.fullWidth
+                onHeightChosen: height => lowerPanelState.height = Math.max(smallest, Math.min(
+                    height, content.height - Theme.scoreRoom))
+            }
+        }
+
+        // A window of its own for each panel taken into one (ADR-0421): made
+        // as it goes into it, let go as it comes back.
+        Instantiator {
+            objectName: "panelWindows"
+            model: panelLayout.names
+
+            delegate: Instantiator {
+                id: windowMaker
+
+                required property string modelData
+
+                active: panelLayout.panel(modelData).detached
+
+                delegate: PanelWindow {
+                    panel: windowMaker.modelData
+                    layout: panelLayout
+                    transientParent: window
+                    commands: window.commandItems
+                    lowerComponent: lowerPanelComponent
+                    firstSize: window.panelWindowSize(windowMaker.modelData)
+                    firstCentre: content.mapToGlobal(content.width / 2, content.height / 2)
+                    onLowerMade: panel => {
+                        if (windowMaker.modelData === "piano-roll")
+                            panelHosts.rollInWindow = panel as LowerPanel;
+                    }
+                    Component.onCompleted: panelHosts.take(windowMaker.modelData, slot)
+                    Component.onDestruction: {
+                        panelHosts.take(windowMaker.modelData, null);
+                        if (windowMaker.modelData === "piano-roll")
+                            panelHosts.rollInWindow = null;
+                    }
+                }
+            }
+        }
+
+        PanelMenu {
+            id: panelMenu
+
+            objectName: "panelMenu"
+            layout: panelLayout
         }
 
         // Work on the workers that goes on long enough to be waited for. Most
@@ -3358,6 +3789,8 @@ ApplicationWindow {
         }
         onLayoutIssuesRequested: window.showLayoutIssues()
         onMeasureIssuesRequested: window.showMeasureIssues()
+        lowerPanelOpen: lowerPanelState.open
+        onLowerPanelToggled: lowerPanelState.toggle()
     }
 
     // The keys of every command (ADR-0202): a Shortcut for each menu item

@@ -1,6 +1,6 @@
 # 0176. Nothing runs past the right margin
 
-- Status: Accepted
+- Status: Accepted; amended by ADR-0396 (the narrowed staff space is kept while its measure is as wide, not merely unchanged)
 - Date: 2026-11-28
 
 ## Context

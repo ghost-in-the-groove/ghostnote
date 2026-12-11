@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/audio/recording_stream.hpp>
+#include <ghostnote/files/file_name.hpp>
+#include <ghostnote/files/publication.hpp>
 
 #include <algorithm>
 #include <array>
@@ -24,12 +26,6 @@
 #include <utility>
 #include <vector>
 
-#if defined(_WIN32)
-#include <process.h>
-#else
-#include <unistd.h>
-#endif
-
 namespace ghostnote::audio {
 
 namespace {
@@ -41,18 +37,6 @@ static_assert(std::atomic<bool>::is_always_lock_free);
 constexpr std::array<char, 8> kPeaksMagic{'G', 'N', 'P', 'K', '0', '0', '0', '1'};
 constexpr std::uint32_t kPeaksVersion = 1;
 constexpr std::size_t kPeaksHeaderBytes = 68;
-
-struct SlotPinGuard {
-    std::atomic<std::size_t>& slotRef;
-    std::size_t resetValue;
-
-    SlotPinGuard(std::atomic<std::size_t>& ref, std::size_t reset) noexcept
-        : slotRef(ref), resetValue(reset) {}
-    ~SlotPinGuard() { slotRef.store(resetValue, std::memory_order_seq_cst); }
-
-    SlotPinGuard(const SlotPinGuard&) = delete;
-    SlotPinGuard& operator=(const SlotPinGuard&) = delete;
-};
 
 void downmixStereoFrame(std::span<const float> frameSamples, float& outLeft,
                         float& outRight) noexcept {
@@ -113,38 +97,6 @@ std::uint64_t readLeU64(std::span<const char> src, std::size_t at) noexcept {
         value |= (byte << (i * 8U));
     }
     return value;
-}
-
-std::uint64_t currentProcessId() noexcept {
-#if defined(_WIN32)
-    return static_cast<std::uint64_t>(_getpid());
-#else
-    return static_cast<std::uint64_t>(::getpid());
-#endif
-}
-
-std::filesystem::path nextTempPeakPath(const std::filesystem::path& target) {
-    static std::atomic<std::uint64_t> counter{1};
-    const std::uint64_t id = counter.fetch_add(1, std::memory_order_relaxed);
-    std::filesystem::path temp = target;
-    temp += ".tmp." + std::to_string(currentProcessId()) + "." + std::to_string(id);
-    return temp;
-}
-
-std::error_code renameOver(const std::filesystem::path& from, const std::filesystem::path& to) {
-    std::error_code error;
-    std::filesystem::rename(from, to, error);
-#if defined(_WIN32)
-    constexpr auto kRenameWait = std::chrono::seconds(2);
-    constexpr auto kLookAgain = std::chrono::milliseconds(10);
-    const auto until = std::chrono::steady_clock::now() + kRenameWait;
-    while (error == std::errc::permission_denied && std::chrono::steady_clock::now() < until) {
-        std::this_thread::sleep_for(kLookAgain);
-        error.clear();
-        std::filesystem::rename(from, to, error);
-    }
-#endif
-    return error;
 }
 
 // Self-contained FIPS 180-4 SHA-256 implementation for constant-memory file
@@ -288,7 +240,8 @@ RecordingStream::RecordingStream(std::unique_ptr<RecordingReader> reader, std::s
       mask_(capacity_ - 1), chunkFrames_(std::min<std::size_t>(4096, capacity_ / 2)),
       prefillFrames_(
           std::min<std::size_t>(capacity_ / 2, std::max<std::size_t>(chunkFrames_ * 4, 8192))) {
-    for (Slot& slot : slots_) {
+    for (std::size_t index = 0; index < Slots::kSlotCount; ++index) {
+        Slot& slot = slots_.slot(index);
         slot.left.assign(capacity_, 0.0f);
         slot.right.assign(capacity_, 0.0f);
     }
@@ -297,8 +250,8 @@ RecordingStream::RecordingStream(std::unique_ptr<RecordingReader> reader, std::s
         recordError("null recording reader");
         requestedGen_.store(1, std::memory_order_relaxed);
         publishedEmptyEofGen_.store(1, std::memory_order_relaxed);
-        slots_[0].eof.store(true, std::memory_order_relaxed);
-        published_.store(std::uint64_t{1} << 2U, std::memory_order_release);
+        slots_.slot(0).eof.store(true, std::memory_order_relaxed);
+        slots_.publish(0, 1);
         return;
     }
 
@@ -306,8 +259,8 @@ RecordingStream::RecordingStream(std::unique_ptr<RecordingReader> reader, std::s
         recordError(valid.error());
         requestedGen_.store(1, std::memory_order_relaxed);
         publishedEmptyEofGen_.store(1, std::memory_order_relaxed);
-        slots_[0].eof.store(true, std::memory_order_relaxed);
-        published_.store(std::uint64_t{1} << 2U, std::memory_order_release);
+        slots_.slot(0).eof.store(true, std::memory_order_relaxed);
+        slots_.publish(0, 1);
         return;
     }
 
@@ -328,41 +281,13 @@ RecordingStream::~RecordingStream() {
 }
 
 void RecordingStream::seek(std::uint64_t frame) noexcept {
-    if (info_.frames > 0) {
-        frame = std::min(frame, info_.frames);
-    } else {
-        frame = 0;
-    }
-    {
-        std::lock_guard controlLock(controlMutex_);
-        seekTarget_.store(frame, std::memory_order_release);
-        requestedGen_.fetch_add(1, std::memory_order_acq_rel);
-    }
-    {
-        std::lock_guard wakeLock(wakeMutex_);
-    }
-    wakeCv_.notify_one();
-}
-
-std::optional<RecordingStream::AcquiredSlot> RecordingStream::acquireAudioSlot() const noexcept {
-    std::uint64_t pub = published_.load(std::memory_order_acquire);
-    for (int attempt = 0; attempt < 4; ++attempt) {
-        const std::uint64_t gen = pub >> 2U;
-        if (gen == 0) {
-            return std::nullopt;
-        }
-        const auto idx = static_cast<std::size_t>(pub & 3U);
-        if (idx >= kSlotCount) {
-            return std::nullopt;
-        }
-        audioSlot_.store(idx, std::memory_order_seq_cst);
-        const std::uint64_t confirmed = published_.load(std::memory_order_seq_cst);
-        if (confirmed == pub) {
-            return AcquiredSlot{.generation = gen, .index = idx};
-        }
-        pub = confirmed;
-    }
-    return std::nullopt;
+    frame = info_.frames > 0 ? std::min(frame, info_.frames) : 0;
+    // The target before the generation that announces it: a worker that reads
+    // a generation then reads its target or a later one, so the latest target
+    // is served under the latest generation. Nothing wakes the worker, which
+    // looks for requests every millisecond (ADR-0409).
+    seekTarget_.store(frame, std::memory_order_release);
+    requestedGen_.fetch_add(1, std::memory_order_acq_rel);
 }
 
 std::size_t RecordingStream::readStereo(std::span<float> left, std::span<float> right) noexcept {
@@ -376,14 +301,13 @@ std::size_t RecordingStream::readStereo(std::span<float> left, std::span<float> 
         }
     };
 
-    SlotPinGuard pin(audioSlot_, kNoSlot);
-    const std::optional<AcquiredSlot> acquired = acquireAudioSlot();
-    if (!acquired) {
+    const Slots::Pin pin = slots_.pin();
+    if (!pin) {
         zeroUnfilled(0);
         return 0;
     }
 
-    Slot& slot = slots_[acquired->index];
+    Slot& slot = *pin;
     // Load eof before writePos so any observed EOF sees the final writePos.
     const bool eof = slot.eof.load(std::memory_order_acquire);
     const std::size_t writePos = slot.writePos.load(std::memory_order_acquire);
@@ -407,11 +331,11 @@ std::size_t RecordingStream::readStereo(std::span<float> left, std::span<float> 
 
     const std::size_t newReadPos = readPos + taken;
     const std::uint64_t latestReq = requestedGen_.load(std::memory_order_acquire);
-    if (latestReq == acquired->generation) {
+    if (latestReq == pin.generation()) {
         audioFrame_.store(slot.startFrame + newReadPos, std::memory_order_relaxed);
-        audioFrameGen_.store(acquired->generation, std::memory_order_release);
+        audioFrameGen_.store(pin.generation(), std::memory_order_release);
         if (eof && newReadPos >= writePos) {
-            audioEofGen_.store(acquired->generation, std::memory_order_release);
+            audioEofGen_.store(pin.generation(), std::memory_order_release);
         } else if (taken < requestedFrames && !eof) {
             underruns_.fetch_add(1, std::memory_order_relaxed);
         }
@@ -421,7 +345,7 @@ std::size_t RecordingStream::readStereo(std::span<float> left, std::span<float> 
 
 std::uint64_t RecordingStream::framePosition() const noexcept {
     const std::uint64_t req = requestedGen_.load(std::memory_order_acquire);
-    const std::uint64_t pub = published_.load(std::memory_order_acquire) >> 2U;
+    const std::uint64_t pub = slots_.generation();
     const std::uint64_t aGen = audioFrameGen_.load(std::memory_order_acquire);
     if (req == pub && aGen == pub) {
         return audioFrame_.load(std::memory_order_acquire);
@@ -431,7 +355,7 @@ std::uint64_t RecordingStream::framePosition() const noexcept {
 
 bool RecordingStream::endOfStream() const noexcept {
     const std::uint64_t req = requestedGen_.load(std::memory_order_acquire);
-    const std::uint64_t pub = published_.load(std::memory_order_acquire) >> 2U;
+    const std::uint64_t pub = slots_.generation();
     if (pub == 0 || req != pub) {
         return false;
     }
@@ -441,19 +365,17 @@ bool RecordingStream::endOfStream() const noexcept {
 
 bool RecordingStream::ready() const noexcept {
     const std::uint64_t req = requestedGen_.load(std::memory_order_acquire);
-    const std::uint64_t pub = published_.load(std::memory_order_acquire) >> 2U;
+    const std::uint64_t pub = slots_.generation();
     return pub != 0 && pub == req;
 }
 
 std::size_t RecordingStream::available() const noexcept {
-    SlotPinGuard pin(audioSlot_, kNoSlot);
-    const std::optional<AcquiredSlot> acquired = acquireAudioSlot();
-    if (!acquired) {
+    const Slots::ConstPin pin = slots_.pin();
+    if (!pin) {
         return 0;
     }
-    const Slot& slot = slots_[acquired->index];
-    const std::size_t writePos = slot.writePos.load(std::memory_order_acquire);
-    const std::size_t readPos = slot.readPos.load(std::memory_order_relaxed);
+    const std::size_t writePos = pin->writePos.load(std::memory_order_acquire);
+    const std::size_t readPos = pin->readPos.load(std::memory_order_relaxed);
     return writePos >= readPos ? writePos - readPos : 0;
 }
 
@@ -473,20 +395,9 @@ void RecordingStream::recordError(std::string message) {
     hasError_.store(true, std::memory_order_release);
 }
 
-std::size_t RecordingStream::pickFreeSlot(std::size_t activeSlot) const noexcept {
-    const std::size_t pinned = audioSlot_.load(std::memory_order_seq_cst);
-    for (std::size_t idx = 0; idx < kSlotCount; ++idx) {
-        if (idx != activeSlot && idx != pinned) {
-            return idx;
-        }
-    }
-    return 0;
-}
-
 void RecordingStream::workerLoop() noexcept {
     std::uint64_t activeGen = 0;
     std::size_t activeSlot = 0;
-    bool slotHasPublished = false;
     bool slotEof = false;
     std::size_t writePos = 0;
 
@@ -519,8 +430,8 @@ void RecordingStream::workerLoop() noexcept {
             if (requestedGen_.load(std::memory_order_acquire) != reqGen) {
                 continue;
             }
-            const std::size_t nextSlot = pickFreeSlot(slotHasPublished ? activeSlot : kNoSlot);
-            Slot& slot = slots_[nextSlot];
+            const std::size_t nextSlot = slots_.freeSlot();
+            Slot& slot = slots_.slot(nextSlot);
             slot.writePos.store(0, std::memory_order_relaxed);
             slot.readPos.store(0, std::memory_order_relaxed);
             slot.eof.store(false, std::memory_order_relaxed);
@@ -563,13 +474,11 @@ void RecordingStream::workerLoop() noexcept {
             }
             activeGen = reqGen;
             activeSlot = nextSlot;
-            slotHasPublished = true;
-            published_.store((reqGen << 2U) | static_cast<std::uint64_t>(nextSlot),
-                             std::memory_order_seq_cst);
+            slots_.publish(nextSlot, reqGen);
             continue;
         }
 
-        Slot& slot = slots_[activeSlot];
+        Slot& slot = slots_.slot(activeSlot);
         const std::size_t readPos = slot.readPos.load(std::memory_order_acquire);
         const std::size_t buffered = writePos >= readPos ? writePos - readPos : 0;
         const std::size_t free = capacity_ - buffered;
@@ -586,18 +495,14 @@ void RecordingStream::workerLoop() noexcept {
             continue;
         }
 
+        // Seeks are posted without a signal (the audio thread posts them), so
+        // the worker looks for one every millisecond, at the end of the
+        // recording too (ADR-0409).
         std::unique_lock lock(wakeMutex_);
-        if (slotEof) {
-            wakeCv_.wait(lock, [&] {
-                return stopRequested_.load(std::memory_order_acquire) ||
-                       requestedGen_.load(std::memory_order_acquire) != activeGen;
-            });
-        } else {
-            wakeCv_.wait_for(lock, std::chrono::milliseconds(1), [&] {
-                return stopRequested_.load(std::memory_order_acquire) ||
-                       requestedGen_.load(std::memory_order_acquire) != activeGen;
-            });
-        }
+        wakeCv_.wait_for(lock, std::chrono::milliseconds(1), [&] {
+            return stopRequested_.load(std::memory_order_acquire) ||
+                   requestedGen_.load(std::memory_order_acquire) != activeGen;
+        });
     }
 }
 
@@ -605,11 +510,11 @@ std::expected<std::array<std::uint8_t, 32>, std::string>
 recordingFileSha256(const std::filesystem::path& path) {
     std::error_code ec;
     if (!std::filesystem::is_regular_file(path, ec)) {
-        return std::unexpected("cannot hash " + path.string() + ": not a regular file");
+        return std::unexpected("cannot hash " + files::utf8(path) + ": not a regular file");
     }
     std::ifstream file(path, std::ios::binary);
     if (!file.is_open()) {
-        return std::unexpected("cannot open " + path.string() + " for hashing");
+        return std::unexpected("cannot open " + files::utf8(path) + " for hashing");
     }
 
     constexpr std::size_t kBufferBytes = 65536;
@@ -628,7 +533,7 @@ recordingFileSha256(const std::filesystem::path& path) {
         }
     }
     if (file.bad()) {
-        return std::unexpected("failed reading " + path.string() + " for hashing");
+        return std::unexpected("failed reading " + files::utf8(path) + " for hashing");
     }
     return hasher.finish();
 }
@@ -728,7 +633,7 @@ std::expected<void, std::string> writeRecordingPeaks(const std::filesystem::path
         return std::unexpected(std::string("recording peaks bucket count exceeds budget"));
     }
 
-    const std::filesystem::path tempPath = nextTempPeakPath(path);
+    const std::filesystem::path tempPath = files::temporaryBeside(path, ".tmp");
     const auto removeTemp = [&]() {
         std::error_code ignored;
         std::filesystem::remove(tempPath, ignored);
@@ -737,7 +642,7 @@ std::expected<void, std::string> writeRecordingPeaks(const std::filesystem::path
     {
         std::ofstream out(tempPath, std::ios::binary | std::ios::trunc);
         if (!out.is_open()) {
-            return std::unexpected("cannot write recording peaks to " + path.string());
+            return std::unexpected("cannot write recording peaks to " + files::utf8(path));
         }
 
         std::array<char, kPeaksHeaderBytes> header{};
@@ -768,13 +673,13 @@ std::expected<void, std::string> writeRecordingPeaks(const std::filesystem::path
         out.flush();
         if (!out.good()) {
             removeTemp();
-            return std::unexpected("failed writing recording peaks to " + path.string());
+            return std::unexpected("failed writing recording peaks to " + files::utf8(path));
         }
     }
 
-    if (const std::error_code ec = renameOver(tempPath, path)) {
+    if (const std::error_code ec = files::renameOver(tempPath, path)) {
         removeTemp();
-        return std::unexpected("cannot replace recording peaks " + path.string() + ": " +
+        return std::unexpected("cannot replace recording peaks " + files::utf8(path) + ": " +
                                ec.message());
     }
     return {};
@@ -783,27 +688,27 @@ std::expected<void, std::string> writeRecordingPeaks(const std::filesystem::path
 std::expected<RecordingPeaks, std::string> readRecordingPeaks(const std::filesystem::path& path) {
     std::error_code ec;
     if (!std::filesystem::is_regular_file(path, ec)) {
-        return std::unexpected("cannot read recording peaks " + path.string() +
+        return std::unexpected("cannot read recording peaks " + files::utf8(path) +
                                ": not a regular file");
     }
     const std::uintmax_t fileBytes = std::filesystem::file_size(path, ec);
     if (ec || fileBytes < kPeaksHeaderBytes) {
-        return std::unexpected("truncated recording peaks header in " + path.string());
+        return std::unexpected("truncated recording peaks header in " + files::utf8(path));
     }
 
     std::ifstream in(path, std::ios::binary);
     if (!in.is_open()) {
-        return std::unexpected("cannot open recording peaks " + path.string());
+        return std::unexpected("cannot open recording peaks " + files::utf8(path));
     }
 
     std::array<char, kPeaksHeaderBytes> header{};
     if (!in.read(header.data(), static_cast<std::streamsize>(header.size())) ||
         in.gcount() != static_cast<std::streamsize>(header.size())) {
-        return std::unexpected("truncated recording peaks header in " + path.string());
+        return std::unexpected("truncated recording peaks header in " + files::utf8(path));
     }
 
     if (!std::equal(kPeaksMagic.begin(), kPeaksMagic.end(), header.begin())) {
-        return std::unexpected("invalid recording peaks magic in " + path.string());
+        return std::unexpected("invalid recording peaks magic in " + files::utf8(path));
     }
     const std::uint32_t version = readLeU32(header, 8U);
     if (version != kPeaksVersion) {
@@ -820,17 +725,19 @@ std::expected<RecordingPeaks, std::string> readRecordingPeaks(const std::filesys
     const std::uint64_t bucketCount = readLeU64(header, 60U);
 
     if (peaks.sampleRate < kMinRecordingSampleRate || peaks.sampleRate > kMaxRecordingSampleRate) {
-        return std::unexpected("invalid recording peaks sample rate in " + path.string());
+        return std::unexpected("invalid recording peaks sample rate in " + files::utf8(path));
     }
     if (peaks.framesPerBucket == 0) {
-        return std::unexpected("invalid recording peaks bucket width in " + path.string());
+        return std::unexpected("invalid recording peaks bucket width in " + files::utf8(path));
     }
     if (bucketCount > kMaxPeakBuckets) {
-        return std::unexpected("recording peaks bucket count exceeds limit in " + path.string());
+        return std::unexpected("recording peaks bucket count exceeds limit in " +
+                               files::utf8(path));
     }
     const std::uint64_t expectedBytes = kPeaksHeaderBytes + (bucketCount * 2U);
     if (fileBytes != expectedBytes) {
-        return std::unexpected("corrupt or truncated recording peaks payload in " + path.string());
+        return std::unexpected("corrupt or truncated recording peaks payload in " +
+                               files::utf8(path));
     }
 
     peaks.buckets.resize(static_cast<std::size_t>(bucketCount));
@@ -842,7 +749,7 @@ std::expected<RecordingPeaks, std::string> readRecordingPeaks(const std::filesys
         const std::size_t wantBytes = wantBuckets * 2U;
         if (!in.read(chunk.data(), static_cast<std::streamsize>(wantBytes)) ||
             in.gcount() != static_cast<std::streamsize>(wantBytes)) {
-            return std::unexpected("truncated recording peaks payload in " + path.string());
+            return std::unexpected("truncated recording peaks payload in " + files::utf8(path));
         }
         for (std::size_t i = 0; i < wantBuckets; ++i) {
             peaks.buckets[filled + i] = PeakPair{

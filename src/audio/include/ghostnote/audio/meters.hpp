@@ -26,8 +26,21 @@ struct MeterPoint {
         Delay,  ///< what the delay bus returns into the mix
         Track,  ///< a track after its chain, before its fader and pan
     };
+    /// Where in the chain of its kind it listens (ADR-0424): after the whole
+    /// chain, as each kind says, or before or after one of its effects.
+    enum class Inside : std::uint8_t {
+        No,     ///< after the chain
+        Before, ///< before effect `effect` runs
+        After,  ///< after effect `effect` ran, before the next
+    };
     Kind kind = Kind::Master;
     std::size_t track = 0; ///< the song's track, for Kind::Track
+    Inside inside = Inside::No;
+    /// The effect it listens around, by its identifier in the chain
+    /// (ADR-0415), for Inside::Before and Inside::After; 0 otherwise. The
+    /// player finds its place in the song it plays, block by block, so that
+    /// the point follows the effect when the chain changes.
+    core::EffectId effect = 0;
 
     [[nodiscard]] static MeterPoint master() noexcept { return {}; }
     /// The reverb's or the delay's bus; the master for core::Bus::Master.
@@ -35,6 +48,19 @@ struct MeterPoint {
     [[nodiscard]] static MeterPoint ofTrack(std::size_t track) noexcept {
         return {.kind = Kind::Track, .track = track};
     }
+    /// After the chain at `place`: its track's or its bus's point.
+    [[nodiscard]] static MeterPoint of(const core::ChainPlace& place) noexcept;
+    /// Before or after effect `effect` of the chain at `place`.
+    [[nodiscard]] static MeterPoint before(const core::ChainPlace& place,
+                                           core::EffectId effect) noexcept;
+    [[nodiscard]] static MeterPoint after(const core::ChainPlace& place,
+                                          core::EffectId effect) noexcept;
+    /// Whether it listens inside its chain.
+    [[nodiscard]] bool insideChain() const noexcept { return inside != Inside::No; }
+    /// The chain the point comes after, or inside: its track's, its bus's
+    /// or the master's (the one whose effects a reading's gainReduction
+    /// names).
+    [[nodiscard]] core::ChainPlace place() const noexcept;
 
     friend bool operator==(const MeterPoint&, const MeterPoint&) = default;
 };
@@ -42,6 +68,10 @@ struct MeterPoint {
 /// The most effects of a chain whose gain reduction a reading carries
 /// (core's longest chain).
 inline constexpr std::size_t kMeteredEffects = 16;
+
+/// The most bands of an effect whose gain reduction a reading carries one by
+/// one (multiband dynamics, ADR-0389).
+inline constexpr std::size_t kMeteredBands = 3;
 
 /// What a meter reads. Levels in dB (LUFS for loudness, dBFS for the sample
 /// peak, dBTP for the true peak); -inf where there is nothing to measure.
@@ -60,10 +90,15 @@ struct MeterReading {
     std::uint64_t dropped = 0; ///< frames it missed because it read too late
     /// The most each effect of the point's chain took off since the last
     /// reading, in dB (EffectChain::gainReduction()), for the first
-    /// `effects` of them;
-    /// none for a point with no chain of its own.
+    /// `effects` of them; none for a point with no chain of its own, or one
+    /// inside a chain.
     std::array<float, kMeteredEffects> gainReduction{};
     std::size_t effects = 0;
+    /// The same band by band, for the first `bands[e]` bands of effect e
+    /// (EffectChain::bandReduction()): an effect without bands has one, its
+    /// gainReduction; multiband dynamics two or three (ADR-0389).
+    std::array<std::array<float, kMeteredBands>, kMeteredEffects> bandReduction{};
+    std::array<std::size_t, kMeteredEffects> bands{};
 };
 
 /// The bands of a spectrum: third octaves (IEC 61260) centred from 20 Hz to

@@ -26,7 +26,7 @@ namespace {
 
 constexpr std::size_t kParallelFrames = 8192; // frames x tracks worth starting threads for
 constexpr std::size_t kMixPiece = 2048;       // frames mixed by every track at a time
-constexpr std::size_t kRecordingPiece = 2048; // <= safeMaxOut so any playbackSpeed stays in sync
+constexpr std::size_t kRecordingPiece = 2048; // frames of the recording mixed at a time
 // The frames a render of `sequence` covers with `options`: from the range's
 // start, the range's end (-1 without one), and the end of its tail.
 struct RenderSpan {
@@ -140,16 +140,20 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
     for (std::size_t t = 0; t < tracks; ++t) {
         const core::Instrument& instrument = song.track(t).instrument();
         timbres_.push_back(timbreFor(instrument));
-        sounds_.push_back(bank->soundName(instrument));
+        // A track with a rig plays its sound undriven (ADR-0410).
+        sounds_.push_back(detail::playedRig(song.track(t)) != nullptr
+                              ? bank->undrivenSoundName(instrument)
+                              : bank->soundName(instrument));
     }
     // A stem's events alone (ADR-0253): the other tracks have nothing to
     // play, so no sound is made for them (a SoundFont's synthesizer each),
     // which matters with stems rendered side by side.
     detail::EngineTracks made =
         detail::makeTracks(song, sequence, {.sampleRate = rate, .only = options_.track},
-                           [&](std::size_t /*t*/, const core::Instrument& instrument,
+                           [&](std::size_t t, const core::Instrument& instrument,
                                const std::vector<int>& programs) -> std::shared_ptr<TrackSound> {
-                               return detail::soundFor(*bank, instrument, programs, rate);
+                               return detail::soundFor(*bank, instrument, programs, rate,
+                                                       detail::playedRig(song.track(t)) != nullptr);
                            });
     buses_ = std::make_unique<detail::Buses>(song, sequence, rate, 0);
     // An export takes the time to sound its best (ADR-0344).
@@ -159,7 +163,10 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
     latency_ = options_.master ? std::max<std::int64_t>(buses_->latency(), 0) : 0;
     players_.reserve(made.tracks.size());
     for (detail::EngineTrack& engine : made.tracks) {
-        engine.chain.forExport();
+        if (engine.rig) {
+            engine.rig->forExport();
+        }
+        engine.chain->forExport();
         TrackPlayer& player = players_.emplace_back();
         if (!engine.metronome) {
             player.mix = song.track(engine.index).mix();
@@ -197,12 +204,7 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
                 const std::uint16_t sourceChannels =
                     (info.channels >= 1 && info.channels <= kMaxRecordingChannels) ? info.channels
                                                                                    : 2;
-                std::optional<Sequence> unscaled;
-                if (sequenceSpeed_ != 1.0) {
-                    unscaled.emplace(song, SequenceOptions{.metronome = false});
-                }
-                const Sequence& syncSeq = unscaled ? *unscaled : sequence;
-                RecordingSyncMap syncMap(song, syncSeq, options_.recording->syncPoints,
+                RecordingSyncMap syncMap(song, options_.recording->syncPoints,
                                          options_.recording->referenceA4Hz);
                 const RecordingPlaybackConfig config{
                     .outputSampleRate = rate,

@@ -249,8 +249,16 @@ TEST_CASE("mix effects: the eq's output and 24 bands of six parameters each",
     using EqP = ghostnote::core::EqParameter;
     using ghostnote::core::EqShape;
     const auto parameters = effectParameters(EffectKind::Equalizer);
-    REQUIRE(parameters.size() == 1 + (24 * 6));
+    REQUIRE(parameters.size() == 1 + (24 * 6) + 2);
     CHECK(parameters[EqP::kOutput].name == "output");
+    CHECK(parameters[EqP::kWarmth].name == "warmth");
+    CHECK(parameters[EqP::kWarmth].unit == ParameterUnit::Percent);
+    CHECK(parameters[EqP::kWarmth].initial == 0.0);
+    CHECK(parameterIndex(EffectKind::Equalizer, "warmth") == EqP::kWarmth);
+    CHECK(parameters[EqP::kAutoGain].name == "auto-gain");
+    CHECK(parameters[EqP::kAutoGain].unit == ParameterUnit::Switch);
+    CHECK(parameters[EqP::kAutoGain].initial == 0.0);
+    CHECK(parameters.size() == EqP::kAutoGain + 1);
     CHECK(parameters[EqP::of(0, EqP::kShape)].name == "band0-shape");
     CHECK(parameters[EqP::of(0, EqP::kShape)].unit == ParameterUnit::Choice);
     CHECK(parameters[EqP::of(0, EqP::kShape)].choices.size() == 7);
@@ -287,6 +295,10 @@ TEST_CASE("mix effects: the eq's output and 24 bands of six parameters each",
     Effect louder = Effect::of(EffectKind::Equalizer);
     louder.values[EqP::kOutput] = 3.0;
     CHECK(changesSound(louder));
+    // Its warmth bends the sound whatever the bands do (ADR-0412).
+    Effect warm = Effect::of(EffectKind::Equalizer);
+    warm.values[EqP::kWarmth] = 10.0;
+    CHECK(changesSound(warm));
 }
 
 TEST_CASE("mix effects: bands added, changed and removed, each one undo step",
@@ -311,32 +323,34 @@ TEST_CASE("mix effects: bands added, changed and removed, each one undo step",
     doc.execute(std::move(added));
     const EqBand cut{.shape = EqShape::LowCut, .frequency = 80.0, .slope = EqSlope::TwentyFour};
     doc.execute(ghostnote::core::addEqBand(doc.song(), guitar, 1, cut));
-    CHECK(band(0) == bell);
-    CHECK(band(1) == cut);
+    // Past the four bands the macros set up (ADR-0417, ADR-0424).
+    CHECK(band(0) == EqBand{});
+    CHECK(band(4) == bell);
+    CHECK(band(5) == cut);
 
     // Removed, a band frees its place, which the next band takes.
-    auto removed = ghostnote::core::removeEqBand(doc.song(), guitar, 1, 0);
+    auto removed = ghostnote::core::removeEqBand(doc.song(), guitar, 1, 4);
     REQUIRE(removed != nullptr);
     CHECK(removed->name() == "Remove band");
     doc.execute(std::move(removed));
-    CHECK(band(0) == EqBand{});
-    CHECK(band(1) == cut);
+    CHECK(band(4) == EqBand{});
+    CHECK(band(5) == cut);
     const EqBand shelf{.shape = EqShape::HighShelf, .frequency = 8000.0, .gain = 3.0};
     doc.execute(ghostnote::core::addEqBand(doc.song(), guitar, 1, shelf));
-    CHECK(band(0) == shelf);
+    CHECK(band(4) == shelf);
 
     EqBand moved = cut;
     moved.frequency = 100.0;
-    auto changed = ghostnote::core::changeEqBand(doc.song(), guitar, 1, 1, moved);
+    auto changed = ghostnote::core::changeEqBand(doc.song(), guitar, 1, 5, moved);
     REQUIRE(changed != nullptr);
     CHECK(changed->name() == "Change band");
     doc.execute(std::move(changed));
-    CHECK(band(1).frequency == 100.0);
-    CHECK(ghostnote::core::changeEqBand(doc.song(), guitar, 1, 1, moved) == nullptr);
+    CHECK(band(5).frequency == 100.0);
+    CHECK(ghostnote::core::changeEqBand(doc.song(), guitar, 1, 5, moved) == nullptr);
 
     CHECK(doc.undoCount() == 7);
     doc.undo();
-    CHECK(band(1).frequency == 80.0);
+    CHECK(band(5).frequency == 80.0);
 
     // What is refused.
     const Song& song = doc.song();
@@ -345,17 +359,23 @@ TEST_CASE("mix effects: bands added, changed and removed, each one undo step",
     EqBand loud = bell;
     loud.gain = 31.0;
     CHECK_THROWS_AS(ghostnote::core::addEqBand(song, guitar, 1, loud), std::invalid_argument);
-    CHECK_THROWS_AS(ghostnote::core::removeEqBand(song, guitar, 1, 5), std::invalid_argument);
+    CHECK_THROWS_AS(ghostnote::core::removeEqBand(song, guitar, 1, 0), std::invalid_argument);
     CHECK_THROWS_AS(ghostnote::core::removeEqBand(song, guitar, 1, 24), std::out_of_range);
     CHECK_THROWS_AS(ghostnote::core::changeEqBand(song, guitar, 1, 30, bell), std::out_of_range);
     CHECK_THROWS_AS(ghostnote::core::addEqBand(song, guitar, 2, bell), std::out_of_range);
 
-    // Full at 24.
+    // Full at 24: the macros' bands taken last.
     Song full = doc.song();
     for (std::size_t b = 2; b < 24; ++b) {
+        if (b == 20) {
+            CHECK(ghostnote::core::eqBand(full.track(0).effects()[1].values, 0).shape ==
+                  EqShape::None);
+        }
         auto command = ghostnote::core::addEqBand(full, guitar, 1, bell);
         command->apply(full);
     }
+    CHECK(ghostnote::core::eqBand(full.track(0).effects()[1].values, 3).shape == EqShape::Bell);
+    CHECK_FALSE(ghostnote::core::firstFreeEqBand(full.track(0).effects()[1].values));
     CHECK_THROWS_AS(ghostnote::core::addEqBand(full, guitar, 1, bell), std::invalid_argument);
 }
 
@@ -381,7 +401,7 @@ TEST_CASE("mix effects: the compressor's parameters, a ratio up to infinity and 
           "[core][effects][compressor]") {
     using CompP = ghostnote::core::CompressorParameter;
     const auto parameters = effectParameters(EffectKind::Compressor);
-    REQUIRE(parameters.size() == 16);
+    REQUIRE(parameters.size() == 21);
     CHECK(ghostnote::core::nameOf(EffectKind::Compressor) == "compressor");
     CHECK(parameters[CompP::kThreshold].name == "threshold");
     CHECK(parameters[CompP::kThreshold].initial == -18.0);
@@ -391,6 +411,16 @@ TEST_CASE("mix effects: the compressor's parameters, a ratio up to infinity and 
     CHECK(parameters[CompP::kCharacter].choices[3] == "opto");
     CHECK(parameterIndex(EffectKind::Compressor, "sidechain-hp") == CompP::kSidechainHp);
     CHECK(parameterIndex(EffectKind::Compressor, "oversample") == CompP::kOversample);
+    // ADR-0412: a colour and the side chain heard, added at the end.
+    CHECK(parameterIndex(EffectKind::Compressor, "colour") == CompP::kColour);
+    CHECK(parameters[CompP::kColour].choices.size() == 5);
+    CHECK(parameters[CompP::kColour].choices[4] == "clip");
+    CHECK(parameters[CompP::kColourDrive].initial == 6.0);
+    CHECK(parameters[CompP::kColourPlace].choices[1] == "before");
+    CHECK(parameters[CompP::kColourLink].glides());
+    CHECK_FALSE(parameters[CompP::kListen].glides());
+    CHECK(parameterIndex(EffectKind::Compressor, "listen") == CompP::kListen);
+    CHECK(parameters.size() == CompP::kListen + 1);
     CHECK(ghostnote::core::repeatedParameters(EffectKind::Compressor).count == 0);
 
     // A ratio of infinity is a limiter's, allowed; nothing beyond a number.
@@ -419,6 +449,13 @@ TEST_CASE("mix effects: the compressor's parameters, a ratio up to infinity and 
     CHECK(changesSound(lifted));
     lifted.values[CompP::kMix] = 0.0;
     CHECK_FALSE(changesSound(lifted));
+    // A colour or the side chain heard changes it whatever the mix.
+    Effect coloured = with(CompP::kMix, 0.0);
+    coloured.values[CompP::kColour] = 2.0;
+    CHECK(changesSound(coloured));
+    Effect listening = with(CompP::kMix, 0.0);
+    listening.values[CompP::kListen] = 1.0;
+    CHECK(changesSound(listening));
 }
 
 TEST_CASE("mix effects: a compressor's edits are one undo step each",
@@ -706,7 +743,7 @@ TEST_CASE("mix effects: the delay's parameters, its modes and its time in note v
     using DelP = ghostnote::core::DelayParameter;
     using ghostnote::core::TempoSync;
     const auto parameters = effectParameters(EffectKind::Delay);
-    REQUIRE(parameters.size() == 8);
+    REQUIRE(parameters.size() == 14);
     CHECK(ghostnote::core::nameOf(EffectKind::Delay) == "delay");
     CHECK(parameters[DelP::kTime].unit == ParameterUnit::Milliseconds);
     CHECK(parameters[DelP::kTime].initial == 375.0);
@@ -724,11 +761,38 @@ TEST_CASE("mix effects: the delay's parameters, its modes and its time in note v
     CHECK(parameters[DelP::kFeedback].glides());
     CHECK_FALSE(parameters[DelP::kTimeNote].glides());
     CHECK_FALSE(parameters[DelP::kMode].glides());
+    // Its character, wow and glide (ADR-0412, section 7) at the end of the
+    // list, all off by default; each name fits the listing's column.
+    CHECK(parameters[DelP::kCharacter].choices.size() == 3);
+    CHECK(parameters[DelP::kCharacter].choices[2] == "tape");
+    CHECK(parameters[DelP::kCharacter].initial ==
+          static_cast<double>(ghostnote::core::DelayCharacter::Clean));
+    CHECK(parameters[DelP::kDrive].unit == ParameterUnit::Decibels);
+    CHECK(parameters[DelP::kDrive].max == 24.0);
+    CHECK(parameters[DelP::kWow].initial == 0.0);
+    CHECK(parameters[DelP::kGlide].unit == ParameterUnit::Milliseconds);
+    CHECK(parameters[DelP::kGlide].initial == 0.0);
+    CHECK(parameterIndex(EffectKind::Delay, "character") == DelP::kCharacter);
+    CHECK(parameterIndex(EffectKind::Delay, "glide") == DelP::kGlide);
+    // Its duck (section 8), off by default.
+    CHECK(parameters[DelP::kDuck].initial == 0.0);
+    CHECK(parameters[DelP::kDuck].unit == ParameterUnit::Decibels);
+    CHECK(parameters[DelP::kRelease].initial == 250.0);
+    CHECK(parameterIndex(EffectKind::Delay, "duck") == DelP::kDuck);
+    CHECK(parameters[DelP::kDrive].glides());
+    CHECK(parameters[DelP::kWow].glides());
+    CHECK_FALSE(parameters[DelP::kCharacter].glides());
+    for (const auto& parameter : parameters) {
+        CHECK(parameter.name.size() <= 9);
+    }
 
-    // It changes the sound unless it is all dry.
+    // It changes the sound unless it is all dry, whatever its character.
     CHECK(changesSound(Effect::of(EffectKind::Delay)));
     Effect dry = Effect::of(EffectKind::Delay);
     dry.values[DelP::kMix] = 0.0;
+    dry.values[DelP::kCharacter] = static_cast<double>(ghostnote::core::DelayCharacter::Tape);
+    dry.values[DelP::kWow] = 50.0;
+    dry.values[DelP::kDuck] = 12.0;
     CHECK_FALSE(changesSound(dry));
 }
 
@@ -756,8 +820,12 @@ TEST_CASE("mix effects: the transient shaper's parameters and when it changes th
           "[core][effects][transient-shaper]") {
     using TsP = ghostnote::core::TransientShaperParameter;
     const auto parameters = effectParameters(EffectKind::TransientShaper);
-    REQUIRE(parameters.size() == 7);
+    REQUIRE(parameters.size() == 8);
     CHECK(ghostnote::core::nameOf(EffectKind::TransientShaper) == "transient-shaper");
+    CHECK(parameters[TsP::kLows].name == "lows");
+    CHECK(parameters[TsP::kLows].unit == ParameterUnit::Hertz);
+    CHECK(parameters[TsP::kLows].initial == 0.0);
+    CHECK(parameters[TsP::kLows].glides());
     CHECK(parameters[TsP::kAttack].unit == ParameterUnit::Decibels);
     CHECK(parameters[TsP::kAttack].min == -24.0);
     CHECK(parameters[TsP::kSustain].max == 24.0);
@@ -802,6 +870,50 @@ TEST_CASE("mix effects: a transient shaper's edits are one undo step each",
                     std::invalid_argument);
     CHECK_THROWS_AS(setEffectParameter(doc.song(), track, 0, TsP::kSpeed, 10.0),
                     std::invalid_argument);
+}
+
+TEST_CASE("mix effects: multiband dynamics' parameters and when they change the sound",
+          "[core][effects][multiband]") {
+    using MbP = ghostnote::core::MultibandParameter;
+    const auto parameters = effectParameters(EffectKind::Multiband);
+    REQUIRE(parameters.size() == 16);
+    CHECK(ghostnote::core::nameOf(EffectKind::Multiband) == "multiband");
+    CHECK(parameters[MbP::kBands].unit == ParameterUnit::Choice);
+    CHECK(parameters[MbP::kBands].initial == 1.0); // three
+    CHECK(parameters[MbP::kLowCrossover].unit == ParameterUnit::Hertz);
+    CHECK(parameters[MbP::kLowCrossover].max == parameters[MbP::kHighCrossover].min);
+    CHECK(parameters[MbP::kDepth].initial == 50.0);
+    CHECK(std::isinf(parameters[MbP::ratio(2)].max));
+    CHECK(parameterIndex(EffectKind::Multiband, "low-crossover") == MbP::kLowCrossover);
+    CHECK(parameterIndex(EffectKind::Multiband, "mid-threshold") == MbP::threshold(1));
+    CHECK(parameterIndex(EffectKind::Multiband, "high-gain") == MbP::gain(2));
+    CHECK(parameterIndex(EffectKind::Multiband, "mix") == MbP::kMix);
+    // Everything glides during the song but the number of bands.
+    CHECK_FALSE(parameters[MbP::kBands].glides());
+    CHECK(parameters[MbP::kHighCrossover].glides());
+    CHECK(parameters[MbP::gain(0)].glides());
+    CHECK(ghostnote::core::multibandBands(Effect::of(EffectKind::Multiband).values) == 3);
+
+    // At its defaults it compresses; with no depth it changes nothing until a
+    // band has a gain, and the high band's settings go unheard with two.
+    Effect effect = Effect::of(EffectKind::Multiband);
+    CHECK(changesSound(effect));
+    effect.values[MbP::kDepth] = 0.0;
+    CHECK_FALSE(changesSound(effect));
+    effect.values[MbP::kHighGain] = 4.0;
+    CHECK(changesSound(effect));
+    effect.values[MbP::kBands] = 0.0;
+    CHECK(ghostnote::core::multibandBands(effect.values) == 2);
+    CHECK_FALSE(changesSound(effect));
+    effect.values[MbP::kDepth] = 50.0;
+    for (std::size_t band = 0; band < MbP::kMostBands; ++band) {
+        effect.values[MbP::ratio(band)] = 1.0;
+    }
+    CHECK_FALSE(changesSound(effect));
+    effect.values[MbP::kLowGain] = -2.0;
+    CHECK(changesSound(effect));
+    effect.values[MbP::kMix] = 0.0;
+    CHECK_FALSE(changesSound(effect));
 }
 
 TEST_CASE("mix effects: the limiter's parameters", "[core][effects][limiter]") {

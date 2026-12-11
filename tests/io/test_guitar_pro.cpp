@@ -849,6 +849,33 @@ TEST_CASE("Guitar Pro: a linear tempo point moves to the next one", "[io][guitar
     CHECK(started->song.measureHeader(0).tempoChanges[0].gradual);
 }
 
+TEST_CASE("Guitar Pro: a tempo out of range is clamped, as every format does", "[io][guitarpro]") {
+    // ADR-0393: clamped to 10-999 bpm and said, no longer dropped; one that is
+    // no speed is dropped. A linear point read after a sudden one at the start
+    // makes the start gradual, at the last tempo read there.
+    const std::string beat = R"(<Beat id="0"><Rhythm ref="0"/></Beat>)";
+    const std::string whole = R"(<Rhythm id="0"><NoteValue>Whole</NoteValue></Rhythm>)";
+    const std::string tempos =
+        "<Automation><Type>Tempo</Type><Linear>false</Linear><Bar>0</Bar><Position>0</Position>"
+        "<Value>80 2</Value></Automation><Automation><Type>Tempo</Type><Linear>true</Linear>"
+        "<Bar>0</Bar><Position>0</Position><Value>5 2</Value></Automation>"
+        "<Automation><Type>Tempo</Type><Bar>0</Bar><Position>0.5</Position>"
+        "<Value>1500 2</Value></Automation><Automation><Type>Tempo</Type><Bar>0</Bar>"
+        "<Position>0.75</Position><Value>0 2</Value></Automation>";
+    const auto imported = importGpif(guitarScore(0, "0", beat, whole, tempos));
+    REQUIRE(imported.has_value());
+    CHECK(
+        imported->warnings ==
+        std::vector<std::string>{"tempos outside 10-999 bpm clamped (2 times, first in measure 1)",
+                                 "tempos without a speed dropped (measure 1)"});
+    CHECK(imported->song.startTempo() == core::Tempo(core::Tempo::kMinBpm));
+    CHECK(
+        imported->song.measureHeader(0).tempoChanges ==
+        std::vector{core::TempoChange{.tempo = core::Tempo(core::Tempo::kMinBpm), .gradual = true},
+                    core::TempoChange{.offset = core::Fraction(1, 2),
+                                      .tempo = core::Tempo(core::Tempo::kMaxBpm)}});
+}
+
 TEST_CASE("Guitar Pro: other versions and damaged files are errors with a reason",
           "[io][guitarpro]") {
     const auto error = [](std::span<const std::uint8_t> bytes) {

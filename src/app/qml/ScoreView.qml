@@ -31,8 +31,13 @@ Item {
     property real cursorSeconds: -1
     /// Whether playback plays: the cursor then shows wherever it is.
     property bool playing: false
-    /// Dim notes belonging to voices other than the caret's active voice.
+    /// Dim notes belonging to voices other than the caret's active voice;
+    /// off, every voice shows in full, voices 2 to 4 in their colours.
     property bool dimInactiveVoices: true
+    readonly property list<color> voiceInks: dimInactiveVoices
+                                             ? []
+                                             : [Theme.voiceHue(2, true), Theme.voiceHue(3, true),
+                                                Theme.voiceHue(4, true)]
     /// Set while playback is stopped once the score was touched: the caret
     /// put somewhere by a click or the keys, which take playback with them,
     /// or the song edited. The caret then marks the place and the cursor
@@ -527,118 +532,24 @@ Item {
     Accessible.role: Accessible.Pane
     Accessible.name: qsTr("Score")
 
+    // The score's keys are ScoreKeys' (ADR-0032, ADR-0050): the view lets go of
+    // a grip with Escape, and brings the caret into view after what they did.
     Keys.onPressed: event => {
         if (gripDragging && event.key === Qt.Key_Escape) {
             cancelGrip();
             event.accepted = true;
-            return;
-        }
-        const control = (event.modifiers & Qt.ControlModifier) !== 0;
-        const alt = (event.modifiers & Qt.AltModifier) !== 0;
-        const shift = (event.modifiers & Qt.ShiftModifier) !== 0;
-        if (document.pageCount === 0)
-            return;
-        // Page Down and Page Up turn the pages, as a page-turner pedal that
-        // types them does (ADR-0199).
-        if (!control && !alt && !shift
-                && (event.key === Qt.Key_PageDown || event.key === Qt.Key_PageUp)) {
-            turnPage(event.key === Qt.Key_PageDown ? 1 : -1);
+        } else if (scoreKeys.press(event.key, event.modifiers, event.text)) {
             event.accepted = true;
-            return;
         }
-        // Alt with 1 to 4 picks the voice typing goes into.
-        if (alt && !control && event.key >= Qt.Key_1 && event.key <= Qt.Key_4) {
-            document.setCaretVoice(event.key - Qt.Key_0);
-            event.accepted = true;
-            reveal();
-            return;
-        }
-        // Alt with Up or Down moves the pitch a semitone, or transposes the
-        // selected measures; with Ctrl an octave.
-        if (alt) {
-            if (event.key !== Qt.Key_Up && event.key !== Qt.Key_Down)
-                return;
-            const semitones = (event.key === Qt.Key_Up ? 1 : -1) * (control ? 12 : 1);
-            if (document.hasSelection)
-                document.transposeSelection(semitones);
-            else
-                editor.shiftPitch(semitones);
-            event.accepted = true;
-            reveal();
-            return;
-        }
-        // Measures: Shift with Left or Right selects, Escape lets go. The
-        // window's keys select every measure, copy and paste (ADR-0202).
-        let measures = true;
-        if (shift && !control && event.key === Qt.Key_Right)
-            document.extendSelection(1);
-        else if (shift && !control && event.key === Qt.Key_Left)
-            document.extendSelection(-1);
-        else if (event.key === Qt.Key_Escape && document.hasSelection)
-            document.clearSelection();
-        else
-            measures = false;
-        if (measures) {
-            event.accepted = true;
-            reveal();
-            return;
-        }
-        // A to G type note names; with Shift they join the beat's chord.
-        const letter = "CDEFGAB".indexOf(event.text.toUpperCase());
-        if (!control && event.text.length === 1 && letter >= 0) {
-            editor.typeNoteName(letter, shift);
-            event.accepted = true;
-            reveal();
-            return;
-        }
-        // Note effects: T tie, H hammer-on or pull-off, S slide, U bend,
-        // V vibrato, P palm mute, X dead note, L let ring, N harmonic,
-        // O ghost note, > accent, ' staccato, _ tenuto, " staccatissimo.
-        const effect = control ? -1 : editor.effectForKey(event.text);
-        if (effect >= 0) {
-            editor.toggleEffect(effect);
-            event.accepted = true;
-            reveal();
-            return;
-        }
-        // The popups at the caret and the measures inserted or deleted are
-        // the window's commands, with the keys the player gives them.
-        if (!control && event.key >= Qt.Key_0 && event.key <= Qt.Key_9) {
-            document.typeDigit(event.key - Qt.Key_0);
-        } else if (control && event.key >= Qt.Key_2 && event.key <= Qt.Key_9 && event.key !== Qt.Key_8) {
-            // Ctrl and a digit: that tuplet, or none when the input has it (ADR-0050).
-            document.setInputTuplet(event.key - Qt.Key_0);
-        } else if (event.key === Qt.Key_Right) {
-            document.moveCaret(control ? ScoreDocument.NextMeasure : ScoreDocument.NextBeat);
-        } else if (event.key === Qt.Key_Left) {
-            document.moveCaret(control ? ScoreDocument.PreviousMeasure : ScoreDocument.PreviousBeat);
-        } else if (event.key === Qt.Key_Up && !control) {
-            document.moveCaret(ScoreDocument.StringUp);
-        } else if (event.key === Qt.Key_Down && !control) {
-            document.moveCaret(ScoreDocument.StringDown);
-        } else if (control && !shift && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) {
-            // Ctrl with Up or Down moves the note to the string above or below.
-            editor.moveToString(event.key === Qt.Key_Up);
-        } else if (event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) {
-            if (control)
-                editor.deleteBeat();
-            else
-                editor.deleteAtCaret();
-        } else if (event.key === Qt.Key_Insert && !control) {
-            editor.insertRest();
-        } else if (!control && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
-            editor.toggleDrum();
-        } else if (!control && event.key === Qt.Key_Plus) {
-            document.longerDuration();
-        } else if (!control && event.key === Qt.Key_Minus) {
-            document.shorterDuration();
-        } else if (!control && event.key === Qt.Key_Period) {
-            document.toggleDot();
-        } else {
-            return;
-        }
-        event.accepted = true;
-        reveal();
+    }
+
+    ScoreKeys {
+        id: scoreKeys
+
+        document: root.document
+        editor: root.editor
+        onCaretMoved: root.reveal()
+        onPageTurned: step => root.turnPage(step)
     }
 
     Connections {
@@ -852,6 +763,20 @@ Item {
                 root.centre = root.pagesAt(contentY - originY + height / 2);
         }
         onHeightChanged: root.centre = root.pagesAt(contentY - originY + height / 2)
+
+        // Ctrl + wheel (or a pinch on a touchpad) zooms. The handler belongs
+        // to the pages, so it takes the wheel before they do: a Flickable
+        // scrolls with the wheel whatever keys are held, and lets it go on to
+        // the items under it only at the top or the bottom of the song.
+        WheelHandler {
+            objectName: "zoomWheel"
+            target: null
+            acceptedModifiers: Qt.ControlModifier
+            onWheel: event => {
+                root.fit = "";
+                root.setZoom(root.zoom * Math.pow(1.0015, event.angleDelta.y));
+            }
+        }
         // A drag, a flick or the wheel: scrolled by hand.
         onMovementStarted: root.scrolledByHand()
 
@@ -1015,6 +940,7 @@ Item {
                                             staff: root.staffInk
                                             activeVoice: root.dimInactiveVoices && root.document
                                                          ? root.document.caretVoice : 0
+                                            voiceInks: root.voiceInks
                                             opacity: painted ? 1.0 : 0.0
 
                                             Behavior on opacity {
@@ -1162,28 +1088,92 @@ Item {
                                 }
                             }
 
-                            // The gaps of the short voices (ADR-0021): a light band
-                            // from after the last beat to the barline, across the
-                            // staff, where the missing time goes. Over the page and
-                            // never in it, so never printed.
+                            // The gaps of the short voices (ADR-0021), each in its
+                            // voice's colour, from after its last beat to the
+                            // barline: a bar with the voice's number above the
+                            // staff for voices 1 and 3, under it for 2 and 4, and
+                            // for the caret's voice a light wash across the staff
+                            // too. Another voice's gap is a faint outline, as
+                            // strong as the caret's while every voice shows. Over
+                            // the page and never in it, so never printed.
                             Repeater {
                                 model: root.document.pageCount > 0
                                        && root.document.measureIssueCount > 0
                                        ? root.document.gapMarks(sheet.index) : []
 
-                                delegate: Rectangle {
+                                delegate: Item {
+                                    id: gap
+
                                     required property var modelData
                                     readonly property real scale: root.unit * root.shownZoom
+                                    readonly property int voice: modelData.voice
+                                    readonly property color hue: Theme.voiceHue(voice, true)
+                                    readonly property bool caretVoice: root.document.caretVoice === voice
+                                    readonly property bool strong: caretVoice || !root.dimInactiveVoices
+                                    readonly property bool above: voice % 2 === 1
+                                    readonly property real thickness: Math.max(3, 0.45 * scale)
+                                    readonly property real badgeSize: Math.max(12, Math.min(18, 1.3 * scale))
+                                    // Voices 1 and 2 nearest the staff, 3 and 4 a
+                                    // badge further, so that gaps starting together
+                                    // stay apart.
+                                    readonly property real reach: Math.max(4, 0.6 * scale)
+                                                                  + (voice > 2 ? badgeSize + 3 : 0)
+                                                                  + badgeSize / 2
 
                                     objectName: "gapMark"
                                     x: modelData.x * scale
                                     y: modelData.y * scale
                                     width: modelData.width * scale
                                     height: modelData.height * scale
-                                    radius: 3
-                                    color: Qt.alpha(Theme.pageWarning, Theme.pageDark ? 0.24 : 0.12)
-                                    border.color: Qt.alpha(Theme.pageWarning, 0.4)
-                                    border.width: 1
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        visible: gap.caretVoice
+                                        radius: 3
+                                        color: Qt.alpha(gap.hue, Theme.pageDark ? 0.16 : 0.08)
+                                    }
+                                    Rectangle {
+                                        id: line
+
+                                        objectName: "gapLine"
+                                        x: badge.width / 2
+                                        width: Math.max(gap.thickness, parent.width - x)
+                                        height: gap.thickness
+                                        y: gap.above ? -gap.reach - height / 2
+                                                     : parent.height + gap.reach - height / 2
+                                        radius: height / 2
+                                        color: gap.strong ? gap.hue : "transparent"
+                                        border.width: gap.strong ? 0 : 1
+                                        border.color: Qt.alpha(gap.hue, 0.6)
+                                        opacity: gap.strong ? 0.9 : 0.75
+                                    }
+                                    Rectangle {
+                                        id: badge
+
+                                        width: gap.badgeSize
+                                        height: width
+                                        radius: width / 2
+                                        y: line.y + line.height / 2 - height / 2
+                                        color: gap.strong ? gap.hue : Theme.page
+                                        border.width: gap.strong ? 0 : 1
+                                        border.color: gap.hue
+                                        opacity: gap.strong ? 1.0 : 0.75
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: gap.voice
+                                            font.pixelSize: Math.round(parent.height * 0.62)
+                                            font.weight: Font.DemiBold
+                                            color: gap.strong ? Theme.voiceBadgeText(gap.voice) : gap.hue
+                                        }
+                                    }
+                                    HoverHandler {
+                                        id: gapHover
+                                    }
+
+                                    ToolTip.visible: gapHover.hovered
+                                    ToolTip.delay: Theme.tipDelay
+                                    ToolTip.text: qsTr("Voice %1 does not fill this measure").arg(gap.voice)
                                 }
                             }
 
@@ -1824,15 +1814,6 @@ Item {
         }
     }
 
-    // Ctrl + wheel (or a pinch on a touchpad) zooms.
-    WheelHandler {
-        target: null
-        acceptedModifiers: Qt.ControlModifier
-        onWheel: event => {
-            root.fit = "";
-            root.setZoom(root.zoom * Math.pow(1.0015, event.angleDelta.y));
-        }
-    }
     PinchHandler {
         target: null
         property real startZoom: 1.0

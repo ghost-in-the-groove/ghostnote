@@ -225,12 +225,8 @@ struct WrittenNoteInfo {
             const std::size_t tuningMeasure =
                 played.measure < written.staff->measureCount() ? played.measure : activeMeasure;
             if (const core::Tuning* tuning = tuningForMeasure(*written.staff, tuningMeasure);
-                tuning != nullptr && string <= tuning->stringCount()) {
-                const int computed =
-                    played.key - (tuning->openString(string).midiNumber() + written.staff->capo());
-                if (computed >= 0 && computed <= core::Tuning::kMaxFret) {
-                    fret = computed;
-                }
+                tuning != nullptr) {
+                fret = tuning->fretFor(string, played.key, written.staff->capo()).value_or(-1);
             }
         }
     }

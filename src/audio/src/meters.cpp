@@ -63,6 +63,38 @@ MeterPoint MeterPoint::ofBus(core::Bus bus) noexcept {
     return master();
 }
 
+MeterPoint MeterPoint::of(const core::ChainPlace& place) noexcept {
+    return place.track ? ofTrack(*place.track) : ofBus(place.bus);
+}
+
+MeterPoint MeterPoint::before(const core::ChainPlace& place, core::EffectId effect) noexcept {
+    MeterPoint point = of(place);
+    point.inside = Inside::Before;
+    point.effect = effect;
+    return point;
+}
+
+MeterPoint MeterPoint::after(const core::ChainPlace& place, core::EffectId effect) noexcept {
+    MeterPoint point = of(place);
+    point.inside = Inside::After;
+    point.effect = effect;
+    return point;
+}
+
+core::ChainPlace MeterPoint::place() const noexcept {
+    switch (kind) {
+    case Kind::Reverb:
+        return core::ChainPlace::ofBus(core::Bus::Reverb);
+    case Kind::Delay:
+        return core::ChainPlace::ofBus(core::Bus::Delay);
+    case Kind::Track:
+        return core::ChainPlace::ofTrack(track);
+    case Kind::Master:
+        break;
+    }
+    return core::ChainPlace::ofBus(core::Bus::Master);
+}
+
 double spectrumCentre(std::size_t band) noexcept {
     return 1000.0 * std::exp2((static_cast<double>(band) - 17.0) / 3.0);
 }
@@ -313,11 +345,32 @@ void MeterAnalysis::spectrum(std::span<float, kSpectrumBands> bands) {
 namespace detail {
 
 MeterTaps::MeterTaps(double sampleRate, std::size_t maxBlockFrames)
-    : rate_(sampleRate), capacity_(std::bit_ceil(std::max(
-                             static_cast<std::size_t>(sampleRate * 0.15), 2 * maxBlockFrames))) {}
+    : rate_(sampleRate),
+      capacity_(
+          std::bit_ceil(std::max(static_cast<std::size_t>(sampleRate * 0.15), 2 * maxBlockFrames))),
+      blockFrames_(maxBlockFrames) {}
+
+namespace {
+
+// A point as a key holds it, the effect it listens around aside: its kind in
+// the low four bits of a byte, where in its chain in the next two.
+constexpr std::uint64_t kInsideShift = 4;
+
+MeterPoint pointFrom(std::uint64_t key, core::EffectId effect) noexcept {
+    const auto byte = static_cast<std::uint8_t>((key >> 32U) & 0xFFU);
+    MeterPoint point;
+    point.kind = static_cast<MeterPoint::Kind>(byte & 0x0FU);
+    point.inside = static_cast<MeterPoint::Inside>((byte >> kInsideShift) & 0x03U);
+    point.track = static_cast<std::size_t>(key & 0xFFFF'FFFFU);
+    point.effect = point.insideChain() ? effect : 0;
+    return point;
+}
+
+} // namespace
 
 std::uint64_t MeterTaps::key(MeterPoint point, std::uint32_t generation) noexcept {
-    const auto kind = static_cast<std::uint64_t>(point.kind);
+    const auto kind = static_cast<std::uint64_t>(point.kind) |
+                      (static_cast<std::uint64_t>(point.inside) << kInsideShift);
     const auto track = static_cast<std::uint64_t>(point.track & 0xFFFF'FFFFU);
     // A generation of 24 bits that skips 0, so that a key is never 0.
     const std::uint64_t turn = (generation & 0xFF'FFFFU) == 0 ? 1 : (generation & 0xFF'FFFFU);
@@ -336,6 +389,13 @@ std::optional<Meter> MeterTaps::meter(const std::shared_ptr<MeterTaps>& taps, Me
         // Asked for before the tap's bit is set, so that the audio thread
         // never sees the bit without the point.
         Tap& tap = *taps->taps_[t];
+        if (point.insideChain() && tap.insideLeft.empty()) {
+            // Made once and never moved: a block of the audio thread's may
+            // still be copying into them for a meter gone before.
+            tap.insideLeft.assign(taps->blockFrames_, 0.0f);
+            tap.insideRight.assign(taps->blockFrames_, 0.0f);
+        }
+        tap.effect.store(point.effect, std::memory_order_relaxed);
         ++tap.generation;
         const std::uint64_t want = key(point, tap.generation);
         const std::size_t dropped = tap.ring.dropped();
@@ -373,15 +433,41 @@ MeterTaps::Block MeterTaps::begin() noexcept {
             // A meter that has just taken the tap: its frames start here.
             tap.served = want;
             tap.point = pointOf(want);
+            tap.inside = pointFrom(want, tap.effect.load(std::memory_order_relaxed));
             tap.since.store(tap.ring.written(), std::memory_order_relaxed);
-            for (std::atomic<float>& reduction : tap.reduction) {
-                reduction.store(0.0f, std::memory_order_relaxed);
+            for (std::array<std::atomic<float>, kMeteredBands>& effect : tap.reduction) {
+                for (std::atomic<float>& reduction : effect) {
+                    reduction.store(0.0f, std::memory_order_relaxed);
+                }
             }
             tap.serving.store(want, std::memory_order_release);
         }
         block.reading_ |= 1U << t;
+        if (tap.inside.insideChain()) {
+            block.inside_ |= 1U << t;
+        }
     }
     return block;
+}
+
+void MeterTaps::Block::hookOn(Tap& tap, const ChainFound& found) noexcept {
+    tap.hooked = nullptr;
+    if (found.chain == nullptr || tap.inside.effect == 0) {
+        return;
+    }
+    const auto at = std::ranges::find(found.ids, tap.inside.effect);
+    const auto place = static_cast<std::size_t>(at - found.ids.begin());
+    if (at == found.ids.end() || place >= found.chain->size()) {
+        return; // not in the chain the song plays: silence
+    }
+    tap.link = {.effect = place,
+                .after = tap.inside.inside == MeterPoint::Inside::After,
+                .left = std::span(tap.insideLeft),
+                .right = std::span(tap.insideRight),
+                .frames = 0,
+                .next = nullptr};
+    found.chain->tap(&tap.link);
+    tap.hooked = found.chain;
 }
 
 void MeterTaps::Block::feed(MeterPoint point, std::span<const float> left,
@@ -398,11 +484,16 @@ void MeterTaps::Block::feed(MeterPoint point, std::span<const float> left,
         // The deepest since the meter last read it: the reader only ever
         // puts 0 back, so this gives up after at most one more try.
         for (std::size_t e = 0; e < effects; ++e) {
-            const float reduction = chain.gainReduction(e);
-            float held = tap.reduction[e].load(std::memory_order_relaxed);
-            while (reduction > held && !tap.reduction[e].compare_exchange_strong(
-                                           held, reduction, std::memory_order_relaxed)) {
+            const std::size_t bands = std::min(chain.bands(e), kMeteredBands);
+            for (std::size_t b = 0; b < bands; ++b) {
+                const float reduction = chain.bandReduction(e, b);
+                std::atomic<float>& deepest = tap.reduction[e][b];
+                float held = deepest.load(std::memory_order_relaxed);
+                while (reduction > held && !deepest.compare_exchange_strong(
+                                               held, reduction, std::memory_order_relaxed)) {
+                }
             }
+            tap.bands[e].store(bands, std::memory_order_relaxed);
         }
         tap.effects.store(effects, std::memory_order_relaxed);
         fed_ |= 1U << t;
@@ -410,6 +501,23 @@ void MeterTaps::Block::feed(MeterPoint point, std::span<const float> left,
 }
 
 void MeterTaps::Block::end(std::size_t frames) noexcept {
+    for (std::uint32_t rest = inside_; rest != 0; rest &= rest - 1) {
+        const auto t = static_cast<std::size_t>(std::countr_zero(rest));
+        Tap& tap = *taps_->taps_[t];
+        std::size_t copied = 0;
+        if (tap.hooked != nullptr) {
+            tap.hooked->untap();
+            tap.hooked = nullptr;
+            copied = std::min(tap.link.frames, frames);
+            tap.ring.writeFrames(std::span(tap.insideLeft).first(copied),
+                                 std::span(tap.insideRight).first(copied), copied);
+        }
+        if (copied < frames) {
+            tap.ring.writeFrames({}, {}, frames - copied);
+        }
+        tap.effects.store(0, std::memory_order_relaxed);
+        fed_ |= 1U << t;
+    }
     for (std::uint32_t rest = reading_ & ~fed_; rest != 0; rest &= rest - 1) {
         const auto t = static_cast<std::size_t>(std::countr_zero(rest));
         Tap& tap = *taps_->taps_[t];
@@ -477,7 +585,14 @@ MeterReading Meter::read() {
     MeterReading reading = analysis_->take();
     reading.effects = tap.effects.load(std::memory_order_relaxed);
     for (std::size_t e = 0; e < reading.effects; ++e) {
-        reading.gainReduction[e] = tap.reduction[e].exchange(0.0f, std::memory_order_relaxed);
+        reading.bands[e] = tap.bands[e].load(std::memory_order_relaxed);
+        float deepest = 0.0f;
+        for (std::size_t b = 0; b < reading.bands[e]; ++b) {
+            const float taken = tap.reduction[e][b].exchange(0.0f, std::memory_order_relaxed);
+            reading.bandReduction[e][b] = taken;
+            deepest = std::max(deepest, taken);
+        }
+        reading.gainReduction[e] = deepest;
     }
     return reading;
 }

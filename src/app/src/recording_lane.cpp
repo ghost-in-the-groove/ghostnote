@@ -8,7 +8,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
-#include <numeric>
 #include <ranges>
 #include <span>
 #include <utility>
@@ -109,10 +108,10 @@ bool hasContiguousMeasures(const audio::Sequence& sequence, std::size_t playedCo
     return true;
 }
 
-void appendAttacksInSegment(std::span<const double> attackSeconds, const TimeWindow& window,
-                            double speed, double recordingDurationSeconds,
-                            const RecordingLaneDrag* drag, double segSeqStart, double segSeqEnd,
-                            double segRecStart, double segRecEnd, bool includeEnd,
+void appendAttacksInSegment(std::span<const double> attackSeconds, const PlayedTime& time,
+                            double recordingDurationSeconds, const RecordingLaneDrag* drag,
+                            double segSeqStart, double segSeqEnd, double segRecStart,
+                            double segRecEnd, bool includeEnd,
                             std::vector<RecordingAttackTick>& out) {
     const double segSeqDuration = segSeqEnd - segSeqStart;
     const double segRecDuration = segRecEnd - segRecStart;
@@ -134,8 +133,8 @@ void appendAttacksInSegment(std::span<const double> attackSeconds, const TimeWin
         }
         const double seqSec =
             segSeqStart + (((recSec - segRecStart) / segRecDuration) * segSeqDuration);
-        const double tickX = window.x(seqSec * speed);
-        if (tickX < -kBoundaryEps || tickX >= window.width) {
+        const double tickX = time.x(seqSec);
+        if (tickX < -kBoundaryEps || tickX >= time.width()) {
             continue;
         }
         const double clampedX = tickX < 0.0 ? 0.0 : tickX;
@@ -151,13 +150,14 @@ void appendAttacksInSegment(std::span<const double> attackSeconds, const TimeWin
     }
 }
 
-void appendWaveformColumns(const audio::Sequence& sequence, const audio::RecordingPeaks& peaks,
-                           const audio::RecordingSyncMap& syncMap, const TimeWindow& window,
-                           double speed, double height, double centerY,
+void appendWaveformColumns(const PlayedTime& time, const audio::RecordingPeaks& peaks,
+                           const audio::RecordingSyncMap& syncMap, double height, double centerY,
                            double recordingDurationSeconds, std::vector<RecordingWaveColumn>& out) {
     if (peaks.buckets.empty() || peaks.sampleRate == 0 || peaks.framesPerBucket == 0) {
         return;
     }
+    const audio::Sequence& sequence = time.sequence();
+    const TimeWindow& window = time.window();
     const std::span<const audio::PlayedMeasure> played = sequence.measures();
     const double bucketsPerSecond =
         static_cast<double>(peaks.sampleRate) / static_cast<double>(peaks.framesPerBucket);
@@ -172,16 +172,20 @@ void appendWaveformColumns(const audio::Sequence& sequence, const audio::Recordi
 
     for (std::size_t col = 0; col < columnCount; ++col) {
         const double px = static_cast<double>(col) * step;
-        const double seqSec = window.seconds(px) / speed;
-        const audio::RecordingPosition pos = syncMap.at(seqSec, 1.0, recordingDurationSeconds);
+        // The map is asked at the axis's seconds, the written tempo's (ADR-0392);
+        // the sequence's played measures at the sequence's own.
+        const double songSec = window.seconds(px);
+        const double seqSec = time.seconds(px);
+        const audio::RecordingPosition pos = syncMap.at(songSec, 1.0, recordingDurationSeconds);
         if (!pos.active) {
             continue;
         }
 
         const double nextPx = std::min(window.width, px + step);
-        const double seqSecNext = window.seconds(nextPx) / speed;
+        const double songSecNext = window.seconds(nextPx);
+        const double seqSecNext = time.seconds(nextPx);
         const audio::RecordingPosition posNext =
-            syncMap.at(seqSecNext, 1.0, recordingDurationSeconds);
+            syncMap.at(songSecNext, 1.0, recordingDurationSeconds);
 
         const std::size_t idx = sequence.playedMeasureAt(seqSec);
         const std::size_t idxNext = sequence.playedMeasureAt(seqSecNext);
@@ -191,8 +195,8 @@ void appendWaveformColumns(const audio::Sequence& sequence, const audio::Recordi
         if (contiguous && posNext.recordingSeconds >= pos.recordingSeconds) {
             recEnd = posNext.recordingSeconds;
         } else {
-            const double spanSeq = std::max(0.0, seqSecNext - seqSec);
-            recEnd = pos.recordingSeconds + (spanSeq * pos.stretchRate);
+            const double span = std::max(0.0, songSecNext - songSec);
+            recEnd = pos.recordingSeconds + (span * pos.stretchRate);
         }
         if (recordingDurationSeconds > 0.0) {
             recEnd = std::min(recEnd, recordingDurationSeconds);
@@ -236,32 +240,26 @@ void appendWaveformColumns(const audio::Sequence& sequence, const audio::Recordi
     }
 }
 
-void appendMarkersAndAttacks(const core::Song& song, const audio::Sequence& sequence,
-                             const audio::RecordingSyncMap& syncMap,
+void appendMarkersAndAttacks(const PlayedTime& time, const audio::RecordingSyncMap& syncMap,
                              std::span<const audio::RecordingSyncPoint> anchors,
-                             std::span<const double> attackSeconds, const TimeWindow& window,
-                             double speed, double recordingDurationSeconds,
+                             std::span<const double> attackSeconds, double recordingDurationSeconds,
                              const RecordingLaneDrag* drag, RecordingLaneGeometry& geometry) {
+    const core::Song& song = time.song();
+    const audio::Sequence& sequence = time.sequence();
+    const TimeWindow& window = time.window();
     const std::span<const audio::PlayedMeasure> played = sequence.measures();
-    const double from = window.start / speed;
-    const double to = window.end() / speed;
-    const auto firstIt = std::ranges::partition_point(
-        played, [from](const audio::PlayedMeasure& m) { return m.end <= from; });
-    const auto lastIt =
-        std::ranges::partition_point(std::ranges::subrange(firstIt, played.end()),
-                                     [to](const audio::PlayedMeasure& m) { return m.start < to; });
-    const auto firstIdx = static_cast<std::size_t>(firstIt - played.begin());
-    const auto lastIdx = static_cast<std::size_t>(lastIt - played.begin());
+    const double from = time.from();
+    const std::size_t firstIdx = time.firstInView();
+    const std::size_t lastIdx = firstIdx + time.measuresInView().size();
 
     if (!attackSeconds.empty() && firstIdx == 0 && from < played.front().start) {
         const double preSeqStart = from;
         const double preSeqEnd = played.front().start;
-        const double preRecStart = syncMap.at(preSeqStart, 1.0, 0.0).recordingSeconds;
-        const double preRecEnd = syncMap.at(preSeqEnd, 1.0, 0.0).recordingSeconds;
+        const double preRecStart = syncMap.at(window.start).recordingSeconds;
+        const double preRecEnd = syncMap.measure(0).start;
         if (preRecEnd > preRecStart) {
-            appendAttacksInSegment(attackSeconds, window, speed, recordingDurationSeconds, drag,
-                                   preSeqStart, preSeqEnd, preRecStart, preRecEnd, false,
-                                   geometry.attacks);
+            appendAttacksInSegment(attackSeconds, time, recordingDurationSeconds, drag, preSeqStart,
+                                   preSeqEnd, preRecStart, preRecEnd, false, geometry.attacks);
         }
     }
 
@@ -270,8 +268,11 @@ void appendMarkersAndAttacks(const core::Song& song, const audio::Sequence& sequ
         if (pm.measure >= song.measureCount()) {
             continue;
         }
-        const double startRec = syncMap.at(pm.start, 1.0, 0.0).recordingSeconds;
-        const double markerX = window.x(pm.start * speed);
+        // Read whole by its pass: at a repeat or a jump, the recording's time
+        // changes right at the measure's start.
+        const audio::RecordingMeasure inRecording = syncMap.measure(pass);
+        const double startRec = inRecording.start;
+        const double markerX = time.x(pm.start);
         if (markerX >= -kBoundaryEps && markerX < window.width) {
             geometry.markers.push_back(RecordingSyncMarker{
                 .measure = pm.measure,
@@ -284,25 +285,20 @@ void appendMarkersAndAttacks(const core::Song& song, const audio::Sequence& sequ
         }
 
         if (!attackSeconds.empty() && pm.end > pm.start) {
-            const double midSeq = std::midpoint(pm.start, pm.end);
-            const double midRec = syncMap.at(midSeq, 1.0, 0.0).recordingSeconds;
-            const double recDuration = 2.0 * (midRec - startRec);
-            const double endRec = startRec + recDuration;
+            const double endRec = inRecording.end;
             bool seamlessNext = false;
             if (pass + 1 < played.size() && !sequence.jumpAfter(pass).has_value()) {
-                const double nextRecStart =
-                    syncMap.at(played[pass + 1].start, 1.0, 0.0).recordingSeconds;
+                const double nextRecStart = syncMap.measure(pass + 1).start;
                 seamlessNext = std::abs(nextRecStart - endRec) <= kBoundaryEps;
             }
-            appendAttacksInSegment(attackSeconds, window, speed, recordingDurationSeconds, drag,
-                                   pm.start, pm.end, startRec, endRec, !seamlessNext,
-                                   geometry.attacks);
+            appendAttacksInSegment(attackSeconds, time, recordingDurationSeconds, drag, pm.start,
+                                   pm.end, startRec, endRec, !seamlessNext, geometry.attacks);
         }
     }
 
     if (lastIdx == played.size() && isMeasurePinned(anchors, song.measureCount())) {
         const double endSeq = played.back().end;
-        const double endX = window.x(endSeq * speed);
+        const double endX = time.x(endSeq);
         if (endX >= -kBoundaryEps && endX <= window.width + kBoundaryEps) {
             geometry.markers.push_back(RecordingSyncMarker{
                 .measure = song.measureCount(),
@@ -318,39 +314,38 @@ void appendMarkersAndAttacks(const core::Song& song, const audio::Sequence& sequ
 
 } // namespace
 
-RecordingLaneGeometry recordingLaneGeometry(const core::Song& song, const audio::Sequence& sequence,
+RecordingLaneGeometry recordingLaneGeometry(const PlayedTime& time,
                                             const audio::RecordingPeaks& peaks,
                                             std::span<const audio::RecordingSyncPoint> syncPoints,
-                                            std::span<const double> attackSeconds,
-                                            const TimeWindow& window, double height,
+                                            std::span<const double> attackSeconds, double height,
                                             double referenceA4Hz, const RecordingLaneDrag* drag) {
     RecordingLaneGeometry geometry;
+    const core::Song& song = time.song();
+    const TimeWindow& window = time.window();
     if (!std::isfinite(height) || !(height > 0.0)) {
         return geometry;
     }
     geometry.centerY = height * 0.5;
 
-    const std::span<const audio::PlayedMeasure> played = sequence.measures();
+    const std::span<const audio::PlayedMeasure> played = time.sequence().measures();
     if (played.empty() || song.measureCount() == 0 || !std::isfinite(window.width) ||
         !(window.width > 0.0) || !std::isfinite(window.pixelsPerSecond) ||
         !(window.pixelsPerSecond > 0.0) || !std::isfinite(window.start)) {
         return geometry;
     }
 
-    const double speed =
-        (sequence.speed() > 0.0 && std::isfinite(sequence.speed())) ? sequence.speed() : 1.0;
     const std::vector<audio::RecordingSyncPoint> anchors =
         buildNormalizedAnchors(syncPoints, drag, song.measureCount());
-    const audio::RecordingSyncMap syncMap(song, sequence, anchors, referenceA4Hz);
+    const audio::RecordingSyncMap syncMap(song, anchors, referenceA4Hz);
     if (syncMap.segmentCount() == 0) {
         return geometry;
     }
 
     const double recordingDurationSeconds = recordingDurationFromPeaks(peaks);
-    appendWaveformColumns(sequence, peaks, syncMap, window, speed, height, geometry.centerY,
-                          recordingDurationSeconds, geometry.columns);
-    appendMarkersAndAttacks(song, sequence, syncMap, anchors, attackSeconds, window, speed,
-                            recordingDurationSeconds, drag, geometry);
+    appendWaveformColumns(time, peaks, syncMap, height, geometry.centerY, recordingDurationSeconds,
+                          geometry.columns);
+    appendMarkersAndAttacks(time, syncMap, anchors, attackSeconds, recordingDurationSeconds, drag,
+                            geometry);
     return geometry;
 }
 
@@ -379,32 +374,29 @@ std::optional<std::size_t> hitRecordingSyncMarker(const RecordingLaneGeometry& g
     return best;
 }
 
-std::optional<double>
-snapRecordingTargetSeconds(const audio::Sequence& sequence, const audio::RecordingSyncMap& syncMap,
-                           std::span<const double> attackSeconds, const TimeWindow& window,
-                           double dragRecordingSeconds, double snapRadiusPx) noexcept {
-    if (attackSeconds.empty() || sequence.measures().empty() || syncMap.segmentCount() == 0 ||
+std::optional<double> snapRecordingTargetSeconds(const audio::RecordingSyncMap& syncMap,
+                                                 std::span<const double> attackSeconds,
+                                                 const TimeWindow& window,
+                                                 double dragRecordingSeconds,
+                                                 double snapRadiusPx) noexcept {
+    if (attackSeconds.empty() || syncMap.segmentCount() == 0 ||
         !std::isfinite(dragRecordingSeconds) || !std::isfinite(snapRadiusPx) ||
         snapRadiusPx < 0.0 || !std::isfinite(window.pixelsPerSecond) ||
         !(window.pixelsPerSecond > 0.0)) {
         return std::nullopt;
     }
 
-    const double speed =
-        (sequence.speed() > 0.0 && std::isfinite(sequence.speed())) ? sequence.speed() : 1.0;
-    const double invSpeed = 1.0 / speed;
-
+    // Recording seconds a second of the axis takes there: the axis is in
+    // written-tempo seconds, as the map is asked.
     double localStretchRate = 1.0;
-    if (const std::optional<double> seqSec = syncMap.sequenceSecondsFor(dragRecordingSeconds);
-        seqSec.has_value()) {
-        localStretchRate = syncMap.at(*seqSec, invSpeed).stretchRate;
+    if (const std::optional<double> seconds = syncMap.secondsFor(dragRecordingSeconds);
+        seconds.has_value()) {
+        localStretchRate = syncMap.at(*seconds).stretchRate;
     } else {
-        const auto firstPos = syncMap.at(sequence.measures().front().start, invSpeed);
-        if (dragRecordingSeconds <= firstPos.recordingSeconds) {
-            localStretchRate = firstPos.stretchRate;
-        } else {
-            localStretchRate = syncMap.at(sequence.measures().back().start, invSpeed).stretchRate;
-        }
+        const audio::RecordingMeasure first = syncMap.measure(0);
+        localStretchRate = dragRecordingSeconds <= first.start
+                               ? first.stretchRate
+                               : syncMap.measure(syncMap.segmentCount() - 1).stretchRate;
     }
 
     const double maxDeltaSeconds = (snapRadiusPx / window.pixelsPerSecond) * localStretchRate;

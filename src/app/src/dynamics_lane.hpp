@@ -131,12 +131,13 @@ struct VelocityLineDraft {
 [[nodiscard]] int dynamicsVelocityAtY(double y, double top, double bottom) noexcept;
 
 /// Computes the visible velocity stalks, written dynamic marks, and hairpin
-/// wedges for `caretTrack` in `window` of `sequence` (built from `song`) in
-/// O(log N + visible), resolving measure repeats via core::repeatSource().
-[[nodiscard]] DynamicsLaneGeometry dynamicsLaneGeometry(
-    const audio::Sequence& sequence, const core::Song& song, std::size_t caretTrack,
-    const core::Caret& caret, std::optional<std::pair<std::size_t, std::size_t>> selection,
-    const TimeWindow& window, std::span<const core::RollNoteRef> selectedNotes = {});
+/// wedges for `caretTrack` as `played` shows them (its sequence's notes read in
+/// the song it was built from) in O(log N + visible), resolving measure
+/// repeats via core::repeatSource().
+[[nodiscard]] DynamicsLaneGeometry
+dynamicsLaneGeometry(const PlayedTime& played, std::size_t caretTrack, const core::Caret& caret,
+                     std::optional<std::pair<std::size_t, std::size_t>> selection,
+                     std::span<const core::RollNoteRef> selectedNotes = {});
 
 /// Index in `stalks` of the closest velocity stalk hit near `(x, y)` (head dot
 /// within `radius`, or vertical stem between head and `bottom` within `radius`),

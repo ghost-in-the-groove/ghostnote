@@ -511,13 +511,10 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
     // The measures as played.
     const std::vector<std::size_t> order = song.playOrder();
     measures_.reserve(order.size());
-    double seconds = 0.0;
-    for (const std::size_t m : order) {
-        const double end = seconds + tempo.secondsInto(m, lengths[m].toDouble());
-        measures_.push_back(PlayedMeasure{.measure = m, .start = seconds, .end = end});
-        seconds = end;
-    }
-    duration_ = seconds;
+    duration_ =
+        tempo.forEachPlayedMeasure(song, order, [&](std::size_t m, double start, double end) {
+            measures_.push_back(PlayedMeasure{.measure = m, .start = start, .end = end});
+        });
     if (measures_.empty()) {
         return;
     }
@@ -1100,6 +1097,12 @@ double carriedPosition(const Sequence& from, double seconds, const Sequence& to)
     }
     if (seconds >= from.duration()) {
         return to.duration();
+    }
+    // A note's played length can extend the sequence past its last measure.
+    if (seconds > before.back().end) {
+        const double tail = from.duration() - before.back().end;
+        const double share = (seconds - before.back().end) / tail;
+        return std::lerp(after.back().end, to.duration(), share);
     }
     const std::size_t played = from.playedMeasureAt(std::max(seconds, 0.0));
     const PlayedMeasure& was = before[played];

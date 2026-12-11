@@ -351,8 +351,9 @@ TEST_CASE("Edit steps: the help by sections holds every step once, in the table'
             at = found;
         }
     }
-    CHECK(names == std::vector<std::string_view>{"song", "effects", "measures", "layout", "notes",
-                                                 "caret", "techniques", "history", "notation"});
+    CHECK(names == std::vector<std::string_view>{"song", "effects", "rigs", "measures", "layout",
+                                                 "notes", "caret", "techniques", "history",
+                                                 "notation"});
     std::ranges::sort(forms);
     std::vector<std::string_view> all(stepForms().begin(), stepForms().end());
     std::ranges::sort(all);
@@ -421,7 +422,7 @@ TEST_CASE("Edit steps: each verb with no words after it fails or runs as it alwa
     for (const std::string_view form : stepForms()) {
         verbs.insert(form.substr(0, form.find(' ')));
     }
-    CHECK(verbs.size() == 112);
+    CHECK(verbs.size() == 128);
     for (const std::string_view verb : verbs) {
         CAPTURE(verb);
         Run song = runSteps({"add-track electric-guitar", "append-measures 2", "caret 0 0 0"});

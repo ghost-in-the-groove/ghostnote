@@ -16,6 +16,7 @@
       ]
     },
     "miniz",
+    "pffft",
     "pugixml",
     "yyjson"
   ],

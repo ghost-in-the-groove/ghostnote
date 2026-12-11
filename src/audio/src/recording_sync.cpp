@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/audio/recording_stream.hpp>
 #include <ghostnote/audio/recording_sync.hpp>
-#include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/fraction.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tempo.hpp>
@@ -186,17 +185,19 @@ void RecordingSettings::normalizeSyncPoints() {
     normalizeSyncPointList(syncPoints, std::nullopt);
 }
 
-RecordingSyncMap::RecordingSyncMap(const core::Song& song, const Sequence& sequence,
+RecordingSyncMap::RecordingSyncMap(const core::Song& song,
                                    std::span<const RecordingSyncPoint> syncPoints,
                                    double referenceA4Hz)
     : pitchSemitones_(semitonesForReferenceA4Hz(referenceA4Hz)) {
     const std::size_t measureCount = song.measureCount();
-    const std::vector<PlayedMeasure>& playedMeasures = sequence.measures();
-    if (measureCount == 0 || playedMeasures.empty()) {
+    const std::vector<std::size_t> order = song.playOrder();
+    if (measureCount == 0 || order.empty()) {
         return;
     }
 
-    const std::vector<double> written = core::TempoMap(song).measureStarts(song);
+    // At the written tempo: the speed is applied when the map is asked.
+    const core::TempoMap tempo(song);
+    const std::vector<double> written = tempo.measureStarts(song);
     std::vector<RecordingSyncPoint> anchors(syncPoints.begin(), syncPoints.end());
     normalizeSyncPointList(anchors, measureCount);
 
@@ -242,28 +243,26 @@ RecordingSyncMap::RecordingSyncMap(const core::Song& song, const Sequence& seque
         }
     }
 
-    segments_.reserve(playedMeasures.size());
-    for (const PlayedMeasure& pm : playedMeasures) {
-        if (pm.measure >= measureCount) {
-            continue;
-        }
-        const double seqDuration = pm.end - pm.start;
-        const double writtenDuration = written[pm.measure + 1] - written[pm.measure];
-        const double recDuration = writtenDuration * scaleOfMeasure[pm.measure];
+    // The played measures, in play order: their starts never go back, so a
+    // segment's index is its pass.
+    segments_.reserve(order.size());
+    const auto project = [&](std::size_t m, double start, double end) {
+        const double seqDuration = end - start;
+        const double recDuration = (written[m + 1] - written[m]) * scaleOfMeasure[m];
         const double baseRate = seqDuration > 0.0 ? (recDuration / seqDuration) : 1.0;
-        segments_.push_back(Segment{.seqStart = pm.start,
-                                    .seqEnd = pm.end,
-                                    .recStart = recordingBoundaries[pm.measure],
+        segments_.push_back(Segment{.seqStart = start,
+                                    .seqEnd = end,
+                                    .recStart = recordingBoundaries[m],
                                     .recDuration = recDuration,
                                     .baseRate = baseRate});
-    }
-    std::ranges::stable_sort(segments_, {}, &Segment::seqStart);
+    };
+    tempo.forEachPlayedMeasure(song, order, project);
 }
 
-RecordingPosition RecordingSyncMap::at(double sequenceSeconds, double playbackSpeed,
+RecordingPosition RecordingSyncMap::at(double seconds, double speed,
                                        double recordingDurationSeconds) const noexcept {
-    const double speedMul = std::isnan(playbackSpeed) ? 1.0 : playbackSpeed;
-    if (segments_.empty() || !std::isfinite(sequenceSeconds)) {
+    const double speedMul = std::isnan(speed) ? 1.0 : speed;
+    if (segments_.empty() || !std::isfinite(seconds)) {
         return RecordingPosition{.recordingSeconds = 0.0,
                                  .stretchRate = clampStretchRate(speedMul),
                                  .pitchSemitones = pitchSemitones_,
@@ -271,9 +270,8 @@ RecordingPosition RecordingSyncMap::at(double sequenceSeconds, double playbackSp
     }
 
     const Segment& first = segments_.front();
-    if (sequenceSeconds < first.seqStart) {
-        const double recSeconds =
-            first.recStart + (sequenceSeconds - first.seqStart) * first.baseRate;
+    if (seconds < first.seqStart) {
+        const double recSeconds = first.recStart + (seconds - first.seqStart) * first.baseRate;
         const double stretchRate = clampStretchRate(first.baseRate * speedMul);
         return RecordingPosition{
             .recordingSeconds = recSeconds,
@@ -283,7 +281,7 @@ RecordingPosition RecordingSyncMap::at(double sequenceSeconds, double playbackSp
     }
 
     const Segment& last = segments_.back();
-    if (sequenceSeconds >= last.seqEnd) {
+    if (seconds >= last.seqEnd) {
         const double stretchRate = clampStretchRate(last.baseRate * speedMul);
         return RecordingPosition{.recordingSeconds = last.recStart + last.recDuration,
                                  .stretchRate = stretchRate,
@@ -291,14 +289,13 @@ RecordingPosition RecordingSyncMap::at(double sequenceSeconds, double playbackSp
                                  .active = false};
     }
 
-    const auto it = std::ranges::upper_bound(segments_, sequenceSeconds, {}, &Segment::seqStart);
+    const auto it = std::ranges::upper_bound(segments_, seconds, {}, &Segment::seqStart);
     const std::size_t idx =
         it == segments_.begin() ? 0 : static_cast<std::size_t>(it - segments_.begin()) - 1;
     const Segment& seg = segments_[idx];
     const double seqDuration = seg.seqEnd - seg.seqStart;
     const double fraction =
-        seqDuration > 0.0 ? std::clamp((sequenceSeconds - seg.seqStart) / seqDuration, 0.0, 1.0)
-                          : 0.0;
+        seqDuration > 0.0 ? std::clamp((seconds - seg.seqStart) / seqDuration, 0.0, 1.0) : 0.0;
     const double recSeconds = seg.recStart + fraction * seg.recDuration;
     const double stretchRate = clampStretchRate(seg.baseRate * speedMul);
     return RecordingPosition{.recordingSeconds = recSeconds,
@@ -308,7 +305,7 @@ RecordingPosition RecordingSyncMap::at(double sequenceSeconds, double playbackSp
                                  isWithinRecordingDuration(recSeconds, recordingDurationSeconds)};
 }
 
-std::optional<double> RecordingSyncMap::sequenceSecondsFor(double recordingSeconds) const noexcept {
+std::optional<double> RecordingSyncMap::secondsFor(double recordingSeconds) const noexcept {
     if (!std::isfinite(recordingSeconds) || recordingSeconds < 0.0 || segments_.empty()) {
         return std::nullopt;
     }
@@ -325,6 +322,16 @@ std::optional<double> RecordingSyncMap::sequenceSecondsFor(double recordingSecon
         }
     }
     return std::nullopt;
+}
+
+RecordingMeasure RecordingSyncMap::measure(std::size_t pass) const noexcept {
+    if (segments_.empty()) {
+        return RecordingMeasure{};
+    }
+    const Segment& seg = segments_[std::min(pass, segments_.size() - 1)];
+    return RecordingMeasure{.start = seg.recStart,
+                            .end = seg.recStart + seg.recDuration,
+                            .stretchRate = clampStretchRate(seg.baseRate)};
 }
 
 std::optional<std::filesystem::path> findRecordingFile(

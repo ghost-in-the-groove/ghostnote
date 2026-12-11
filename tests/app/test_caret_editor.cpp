@@ -621,6 +621,59 @@ TEST_CASE("caret editor: a bend of any form goes on the caret's note, replaced o
     CHECK(song.unchanged());
 }
 
+TEST_CASE("caret editor: the bend and dive chosen from either palette use the amount chosen last") {
+    const char* source = GENERATE(from_range(kSongsToEdit));
+    INFO(source);
+    SongToEdit song(source);
+    CaretEditor& editor = song.editor;
+    typeNote(song);
+
+    // A bend on a bare note goes up a full step until another amount is chosen.
+    editor.chooseBendForm(1);
+    CHECK(editor.caretBendForm() == 1);
+    CHECK(editor.caretBendCents() == 200);
+    editor.chooseBendForm(1); // again takes it off
+    CHECK(editor.caretBendForm() == 0);
+    // An amount chosen with no bend makes a bend up, and is the next one's.
+    editor.chooseBendAmount(300);
+    CHECK(editor.caretBendForm() == 1);
+    CHECK(editor.caretBendCents() == 300);
+    editor.setBend(0, 0);
+    editor.chooseBendForm(2);
+    CHECK(editor.caretBendForm() == 2);
+    CHECK(editor.caretBendCents() == 300);
+    // With a bend, a form keeps its amount and an amount keeps its form.
+    editor.chooseBendAmount(100);
+    CHECK(editor.caretBendForm() == 2);
+    CHECK(editor.caretBendCents() == 100);
+    editor.chooseBendForm(3);
+    CHECK(editor.caretBendForm() == 3);
+    CHECK(editor.caretBendCents() == 100);
+
+    // The same for the whammy bar.
+    editor.chooseWhammyForm(1);
+    CHECK(editor.caretWhammyForm() == 1);
+    CHECK(editor.caretWhammyCents() == -200);
+    editor.chooseWhammyAmount(-400);
+    CHECK(editor.caretWhammyForm() == 1);
+    CHECK(editor.caretWhammyCents() == -400);
+    editor.chooseWhammyForm(1);
+    CHECK(editor.caretWhammyForm() == 0);
+    editor.chooseWhammyForm(2);
+    CHECK(editor.caretWhammyForm() == 2);
+    CHECK(editor.caretWhammyCents() == -400);
+}
+
+TEST_CASE("caret editor: every effect has words that find it in any language") {
+    const CaretEditor editor;
+    for (int effect = 0; effect < editor.effectCount(); ++effect) {
+        INFO(effect);
+        CHECK_FALSE(editor.effectWords(effect).isEmpty());
+    }
+    CHECK(editor.effectWords(-1).isEmpty());
+    CHECK(editor.effectWords(editor.effectCount()).isEmpty());
+}
+
 TEST_CASE("caret editor: the beat's own effects join each other, and each goes on its own") {
     using namespace ghostnote::core;
     constexpr int kDip = static_cast<int>(BendForm::BendRelease);

@@ -14,6 +14,7 @@
 #include <ghostnote/core/song.hpp>
 
 #include "../temporary_path.hpp"
+#include "convolution.hpp"
 #include "test_soundfont.hpp"
 #include <catch2/catch_test_macros.hpp>
 
@@ -89,6 +90,16 @@ constexpr std::size_t kMaxBlockFrames = 256;
 void renderRealtime(Player& player, std::span<float> left,
                     std::span<float> right) noexcept GHOSTNOTE_NONBLOCKING {
     player.render(left, right);
+}
+
+// Enters the real-time context only around Convolution::process(), and
+// around reset() when `reset` is set.
+void convolveRealtime(ghostnote::audio::detail::Convolution& convolution, std::span<float> frames,
+                      bool reset = false) noexcept GHOSTNOTE_NONBLOCKING {
+    convolution.process(frames);
+    if (reset) {
+        convolution.reset();
+    }
 }
 
 // Renders `frames` frames in chunks of `blockFrames` using preallocated buffers
@@ -437,7 +448,8 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         effect.values[P::kWidth] = width;
         return effect;
     };
-    // An equaliser of every shape, its bands retuned while playing (ADR-0341).
+    // An equaliser of every shape, its bands retuned while playing (ADR-0341),
+    // its warmth turned on (ADR-0412).
     using EqP = ghostnote::core::EqParameter;
     const auto eq = [](double shift) {
         Effect effect = Effect::of(EffectKind::Equalizer);
@@ -450,10 +462,12 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
                                         .slope = static_cast<ghostnote::core::EqSlope>(b % 4)});
         }
         effect.values[EqP::kOutput] = -3.0;
+        effect.values[EqP::kWarmth] = shift > 0.0 ? 30.0 : 0.0;
         return effect;
     };
     // A compressor in each character, looking ahead and oversampled, its
-    // values moved while playing (ADR-0343).
+    // values moved while playing (ADR-0343), each coloured in a style of the
+    // saturation's core, before or after (ADR-0412).
     using CompP = ghostnote::core::CompressorParameter;
     const auto compressor = [](double character, double threshold) {
         Effect effect = Effect::of(EffectKind::Compressor);
@@ -467,10 +481,13 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         effect.values[CompP::kOversample] = 1.0;
         effect.values[CompP::kAutoMakeup] = 1.0;
         effect.values[CompP::kMix] = 70.0;
+        effect.values[CompP::kColour] = character + 1.0;
+        effect.values[CompP::kColourPlace] = std::fmod(character, 2.0);
         return effect;
     };
-    // A saturation of every style (ADR-0344), its drive, mix, style and
-    // oversampling changed while playing.
+    // A saturation of every style (ADR-0344; tube, clip, crush, warm and fold
+    // on the tracks, tape on the master, a fuzz while playing), its drive,
+    // mix, style and oversampling changed while playing.
     using SatP = ghostnote::core::SaturationParameter;
     const auto saturation = [](double style, double drive, double mix, double factor) {
         Effect effect = Effect::of(EffectKind::Saturation);
@@ -480,6 +497,15 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         effect.values[SatP::kClean] = static_cast<double>(static_cast<int>(style) % 3);
         effect.values[SatP::kTone] = 40.0;
         effect.values[SatP::kOversampling] = factor;
+        // Its cuts and its drive following the level (ADR-0425).
+        effect.values[SatP::kLowCut] = 80.0 * style;
+        effect.values[SatP::kHighCut] = 18000.0 - (2000.0 * style);
+        effect.values[SatP::kDynamics] = 30.0 * (style - 3.0);
+        // Split into bands on some tracks, a band muted on one (ADR-0425).
+        effect.values[SatP::kBands] = std::fmod(style, 3.0);
+        effect.values[SatP::kLowStyle] = std::fmod(style + 2.0, 7.0);
+        effect.values[SatP::kHighStyle] = std::fmod(style + 5.0, 7.0);
+        effect.values[SatP::kHighMute] = style == 5.0 ? 1.0 : 0.0;
         return effect;
     };
     // A transient shaper, its sides linked or not, its values moved while
@@ -502,7 +528,7 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         song.setEffects(ChainPlace::ofTrack(t),
                         {utility(-1.0 - static_cast<double>(t), 120.0), utility(0.5, 80.0), eq(0.0),
                          compressor(static_cast<double>(t % 4), -30.0),
-                         saturation(static_cast<double>(t % 4), 18.0, 80.0, 0.0),
+                         saturation(static_cast<double>((t * 3) % 7), 18.0, 80.0, 0.0),
                          shaper(t % 2 == 0 ? 100.0 : 30.0)});
         song.track(t).setSends({.reverb = 0.5, .delay = 0.25});
     }
@@ -520,9 +546,15 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
     hall.changes.push_back(
         {.measure = 1, .parameter = RevP::kDecay, .value = 1.0, .gradual = true});
     song.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-6.0, 0.0), hall});
-    // A delay on the delay bus, its time a dotted eighth (ADR-0346).
+    // A delay on the delay bus, its time a dotted eighth (ADR-0346), its
+    // repeats through tape, wobbling and sliding to a new time (ADR-0412).
     Effect echo = Effect::of(EffectKind::Delay);
     echo.values[ghostnote::core::DelayParameter::kFeedback] = 70.0;
+    echo.values[ghostnote::core::DelayParameter::kCharacter] =
+        static_cast<double>(ghostnote::core::DelayCharacter::Tape);
+    echo.values[ghostnote::core::DelayParameter::kWow] = 40.0;
+    echo.values[ghostnote::core::DelayParameter::kGlide] = 120.0;
+    echo.values[ghostnote::core::DelayParameter::kDuck] = 9.0;
     echo.changes.push_back({.measure = 1,
                             .parameter = ghostnote::core::DelayParameter::kTime,
                             .value = 250.0,
@@ -542,8 +574,20 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         }
     }
     master.changes.push_back({.measure = 2, .parameter = P::kMono, .value = 1.0});
+    // Multiband dynamics on the master, its crossovers, depth and bands
+    // changing during the song (ADR-0389).
+    using MbP = ghostnote::core::MultibandParameter;
+    Effect multiband = Effect::of(EffectKind::Multiband);
+    multiband.values[MbP::kDepth] = 100.0;
+    multiband.values[MbP::kLowThreshold] = -40.0;
+    multiband.values[MbP::kMidThreshold] = -40.0;
+    multiband.values[MbP::kHighGain] = 3.0;
+    multiband.changes = {
+        {.measure = 1, .parameter = MbP::kLowCrossover, .value = 400.0, .gradual = true},
+        {.measure = 1, .parameter = MbP::kDepth, .value = 30.0, .gradual = true},
+        {.measure = 2, .parameter = MbP::kBands, .value = 0.0}};
     song.setEffects(ChainPlace::ofBus(Bus::Master),
-                    {master, compressor(1.0, -20.0), saturation(1.0, 6.0, 100.0, 1.0)});
+                    {master, compressor(1.0, -20.0), saturation(1.0, 6.0, 100.0, 1.0), multiband});
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         std::vector<Effect> chain = song.effects(ChainPlace::ofTrack(t));
         chain[1].changes = {
@@ -567,7 +611,9 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
     chain[3] = compressor(3.0, -40.0);
     chain[3].values[CompP::kOversample] = 0.0;
     chain[3].values[CompP::kRatio] = std::numeric_limits<double>::infinity();
-    chain[4] = saturation(3.0, 36.0, 50.0, 1.0);
+    chain[3].values[CompP::kListen] = 1.0;
+    chain[3].values[CompP::kColour] = 0.0;
+    chain[4] = saturation(4.0, 36.0, 50.0, 1.0); // a fuzz
     changed.setEffects(ChainPlace::ofTrack(0), chain);
     std::vector<Effect> second = song.effects(ChainPlace::ofTrack(1));
     second[4].values[SatP::kMix] = 0.0;
@@ -578,6 +624,10 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
     Effect plate = reverb(2.0, 4.0);
     plate.changes = hall.changes;
     changed.setEffects(ChainPlace::ofBus(Bus::Reverb), {utility(-6.0, 0.0), plate});
+    std::vector<Effect> masterChain = song.effects(ChainPlace::ofBus(Bus::Master));
+    masterChain[3].values[MbP::kHighCrossover] = 6000.0;
+    masterChain[3].values[MbP::kMix] = 50.0;
+    changed.setEffects(ChainPlace::ofBus(Bus::Master), masterChain);
     REQUIRE(player.updateEffects(changed));
     peak = std::max(peak, renderBlocksRealtime(player, left, right, 24000, 512));
     REQUIRE(player.updateEffects(song));
@@ -585,6 +635,92 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
     CHECK(peak > 0.01f);
 
     exercisePlayerPlayback(player, song, sequence, trainerSequence);
+}
+
+// A knob being dragged (ADR-0413): previewEffect() is called on the control
+// thread while the audio thread plays, and must not wait for it either: the
+// same context checks that it never allocates or locks.
+bool previewRealtime(Player& player, const ghostnote::core::ChainPlace& place,
+                     ghostnote::core::EffectId id, std::size_t parameter,
+                     double value) noexcept GHOSTNOTE_NONBLOCKING {
+    return player.previewEffect(place, id, parameter, value);
+}
+
+// A node held (ADR-0424): soloEffect() is called on the control thread while
+// the audio thread plays, and must not wait either.
+bool soloRealtime(Player& player, const ghostnote::core::ChainPlace& place,
+                  ghostnote::core::EffectId id,
+                  std::optional<std::size_t> part) noexcept GHOSTNOTE_NONBLOCKING {
+    return player.soloEffect(place, id, part);
+}
+
+TEST_CASE("Player realtime: an effect's values previewed while playing, without allocations or "
+          "locks",
+          "[audio][realtime][player][effects]") {
+    // One effect of every kind on the first track and on the master; every
+    // parameter of every one moved while playing, as knobs dragged.
+    using ghostnote::core::Bus;
+    using ghostnote::core::ChainPlace;
+    using ghostnote::core::Effect;
+    using ghostnote::core::EffectKind;
+    using ghostnote::core::EffectParameter;
+    Song song = builtinSong();
+    std::vector<Effect> every;
+    for (std::size_t k = 0; k < ghostnote::core::kEnumCount<EffectKind>; ++k) {
+        // A kind that sits only in a rig (a cabinet) has no place in a chain.
+        if (!ghostnote::core::onlyInRig(static_cast<EffectKind>(k))) {
+            every.push_back(Effect::of(static_cast<EffectKind>(k)));
+        }
+    }
+    song.setEffects(ChainPlace::ofTrack(0), every);
+    song.setEffects(ChainPlace::ofBus(Bus::Master), every);
+    const Sequence sequence(song);
+    Player player(kRate, kMaxBlockFrames);
+    player.load(song, sequence);
+    std::vector<float> left(1024, 0.0f);
+    std::vector<float> right(1024, 0.0f);
+    player.play();
+    float peak = renderBlocksRealtime(player, left, right, 4800, 256);
+    std::size_t previewed = 0;
+    for (const ChainPlace place : {ChainPlace::ofTrack(0), ChainPlace::ofBus(Bus::Master)}) {
+        for (const Effect& effect : song.effects(place)) {
+            const std::span<const EffectParameter> parameters =
+                ghostnote::core::effectParameters(effect.kind);
+            for (std::size_t p = 0; p < parameters.size(); ++p) {
+                const EffectParameter& parameter = parameters[p];
+                const double value = std::isinf(parameter.max)
+                                         ? parameter.max
+                                         : std::round((parameter.min + parameter.max) / 2.0);
+                if (previewRealtime(player, place, effect.id, p, value)) {
+                    ++previewed;
+                }
+                if (p % 8 == 0) {
+                    peak = std::max(peak, renderBlocksRealtime(player, left, right, 256, 256));
+                }
+            }
+        }
+    }
+    // Each equaliser's band heard alone, then none, as nodes held and let go.
+    std::size_t soloed = 0;
+    for (const ChainPlace place : {ChainPlace::ofTrack(0), ChainPlace::ofBus(Bus::Master)}) {
+        for (const Effect& effect : song.effects(place)) {
+            if (effect.kind != EffectKind::Equalizer) {
+                continue;
+            }
+            for (const std::optional<std::size_t> band :
+                 {std::optional<std::size_t>(0), std::optional<std::size_t>(5),
+                  std::optional<std::size_t>()}) {
+                if (soloRealtime(player, place, effect.id, band)) {
+                    ++soloed;
+                }
+                peak = std::max(peak, renderBlocksRealtime(player, left, right, 1024, 256));
+            }
+        }
+    }
+    peak = std::max(peak, renderBlocksRealtime(player, left, right, 9600, 512));
+    CHECK(soloed == 6);
+    CHECK(previewed > 100);
+    CHECK(peak > 0.0f);
 }
 
 TEST_CASE("Player realtime: meters fill their rings, and the utility's lows move, without "
@@ -617,9 +753,17 @@ TEST_CASE("Player realtime: meters fill their rings, and the utility's lows move
     std::optional<Meter> master = player.meter(MeterPoint::master());
     std::optional<Meter> reverb = player.meter(MeterPoint::ofBus(Bus::Reverb));
     std::optional<Meter> track = player.meter(MeterPoint::ofTrack(1));
+    // Before and after the master's utility, inside its chain (ADR-0424).
+    const ghostnote::core::EffectId lowsId = song.effects(ChainPlace::ofBus(Bus::Master))[0].id;
+    std::optional<Meter> before =
+        player.meter(MeterPoint::before(ChainPlace::ofBus(Bus::Master), lowsId));
+    std::optional<Meter> after =
+        player.meter(MeterPoint::after(ChainPlace::ofBus(Bus::Master), lowsId));
     REQUIRE(master.has_value());
     REQUIRE(reverb.has_value());
     REQUIRE(track.has_value());
+    REQUIRE(before.has_value());
+    REQUIRE(after.has_value());
 
     std::vector<float> left(1024, 0.0f);
     std::vector<float> right(1024, 0.0f);
@@ -629,6 +773,8 @@ TEST_CASE("Player realtime: meters fill their rings, and the utility's lows move
         peak = std::max(peak, renderBlocksRealtime(player, left, right, 2400, 256));
         static_cast<void>(master->read());
         static_cast<void>(reverb->read());
+        static_cast<void>(before->read());
+        static_cast<void>(after->read());
         if (round == 10) {
             track.reset();
             track = player.meter(MeterPoint::ofTrack(3));
@@ -646,4 +792,37 @@ TEST_CASE("Player realtime: meters fill their rings, and the utility's lows move
     }
     CHECK(peak > 0.01f);
     CHECK(master->read().frames == 40 * 2400);
+    CHECK(after->read().frames == 40 * 2400);
+}
+
+TEST_CASE("Convolution realtime: runs and resets without allocations or locks",
+          "[audio][realtime][convolution]") {
+    // A cabinet-sized response at each partition, in blocks of odd sizes and
+    // larger than a partition (ADR-0410).
+    using ghostnote::audio::detail::Convolution;
+    using ghostnote::audio::detail::ConvolutionResponse;
+    std::vector<float> response(4800);
+    for (std::size_t i = 0; i < response.size(); ++i) {
+        response[i] =
+            std::exp(-0.001f * static_cast<float>(i)) * std::sin(0.37f * static_cast<float>(i));
+    }
+    std::vector<float> frames(1024);
+    for (const std::size_t partition : {std::size_t{64}, std::size_t{128}, std::size_t{256}}) {
+        Convolution convolution(ConvolutionResponse::make(response, partition));
+        float peak = 0.0f;
+        std::size_t phase = 0;
+        for (const std::size_t block : {std::size_t{1}, std::size_t{37}, std::size_t{128},
+                                        std::size_t{300}, std::size_t{1024}}) {
+            for (int round = 0; round < 40; ++round) {
+                const std::span<float> piece = std::span<float>(frames).first(block);
+                for (float& x : piece) {
+                    x = std::sin(0.05f * static_cast<float>(phase++));
+                }
+                convolveRealtime(convolution, piece);
+                peak = std::max(peak, peakLevel(piece));
+            }
+        }
+        convolveRealtime(convolution, std::span<float>(frames).first(1), true);
+        CHECK(peak > 0.01f);
+    }
 }

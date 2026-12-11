@@ -31,20 +31,21 @@ Popup {
     /// `group`, `words`, `keys`, `enabled`, `chosen`, `needs` (what it waits
     /// for, when it cannot run), `atCaret` and `run`.
     property var commands: []
-    /// The rows shown: a heading (`heading`) or a command (`command`, with its
-    /// name as rich text in `marked`).
-    property var rows: []
-    /// The row chosen, which Enter runs.
+    /// What the text says beyond the names (a measure, a tempo, a time
+    /// signature), shown first, or null.
+    property var typedCommand: null
+    /// The row chosen, which Enter runs. The rows are `search`'s.
     property int current: -1
+    /// How wide the column of the keys is: the widest keys it offers.
+    property real keysWidth: 0
 
     readonly property bool hasScore: document.pageCount > 0
     readonly property bool hasCaret: document.caretPage >= 0
-    readonly property var chosenCommand: current >= 0 && current < rows.length
-                                         ? rows[current].command ?? null : null
+    readonly property var chosenCommand: search.revision >= 0 ? commandOf(current) : null
     // For the checks: the chosen command's id, how many it offers and shows.
     readonly property string chosenId: chosenCommand ? chosenCommand.id : ""
     readonly property int commandCount: commands.length
-    readonly property int rowCount: rows.length
+    readonly property int rowCount: search.count
 
     /// Opens it with `text` typed and the best command chosen: with nothing
     /// typed, the one used last.
@@ -80,27 +81,47 @@ Popup {
         });
     }
 
+    /// The command at `row`, or null for a heading.
+    function commandOf(row: int): var {
+        const at = search.commandAt(row);
+        return at === CommandSearch.Lead ? typedCommand : at >= 0 ? commands[at] : null;
+    }
+
+    function isHeading(row: int): bool {
+        return search.commandAt(row) === CommandSearch.NoCommand;
+    }
+
     /// Moves the choice `step` rows, over the headings.
     function choose(step: int) {
-        if (rows.length === 0)
+        const count = search.count;
+        if (count === 0)
             return;
         let at = current;
         let left = Math.abs(step);
         const direction = step > 0 ? 1 : -1;
         while (left > 0) {
             let next = at + direction;
-            while (next >= 0 && next < rows.length && rows[next].heading !== undefined)
+            while (next >= 0 && next < count && isHeading(next))
                 next += direction;
-            if (next < 0 || next >= rows.length)
+            if (next < 0 || next >= count)
                 break;
             at = next;
             --left;
         }
         current = at;
         // A heading over the row chosen shows with it.
-        if (current > 0 && rows[current - 1].heading !== undefined)
+        if (current > 0 && isHeading(current - 1))
             list.positionViewAtIndex(current - 1, ListView.Contain);
         list.positionViewAtIndex(current, ListView.Contain);
+    }
+
+    /// The first row that is a command, or -1.
+    function firstCommandRow(): int {
+        for (let row = 0; row < search.count; ++row) {
+            if (!isHeading(row))
+                return row;
+        }
+        return -1;
     }
 
     // ---- What it offers ----------------------------------------------------
@@ -179,11 +200,6 @@ Popup {
             playback.seek(seconds);
     }
 
-    // The English words that also find the keyed note effects, in the order
-    // of core::NoteEffect: a translated name is still found by them.
-    readonly property var effectWords: ["tie", "hammer-on pull-off H/P legato", "slide", "bend",
-        "vibrato", "palm mute P.M.", "dead note muted x", "let ring", "natural harmonic N.H.",
-        "ghost note parentheses", "accent", "staccato", "tenuto", "staccatissimo"]
     readonly property var dynamicWords: ({
             "ppp": "pianississimo", "pp": "pianissimo", "p": "piano", "mp": "mezzo-piano",
             "mf": "mezzo-forte", "f": "forte", "ff": "fortissimo", "fff": "fortississimo"
@@ -213,13 +229,23 @@ Popup {
             seen.add(key);
             return true;
         });
-        search.setCommands(commands.map(command => ({
-                                            id: command.id,
-                                            name: command.name,
-                                            group: command.group,
-                                            words: command.words,
-                                            enabled: command.enabled
-                                        })));
+        // What the search needs of each, without the function that runs it.
+        let widestKeys = "";
+        search.setCommands(commands.map(command => {
+            if (command.keys.length > widestKeys.length)
+                widestKeys = command.keys;
+            return {
+                id: command.id,
+                name: command.name,
+                group: command.group,
+                words: command.words,
+                keys: command.keys,
+                enabled: command.enabled,
+                chosen: command.chosen
+            };
+        }));
+        keysMetrics.text = widestKeys;
+        keysWidth = widestKeys.length > 0 ? Math.ceil(keysMetrics.advanceWidth) + 12 : 0;
     }
 
     /// The entry tools: the note values, the dot, the tuplets, the voices,
@@ -311,7 +337,7 @@ Popup {
             into.push(atCaret("effect." + effect, group, editor.effectName(effect),
                               () => editor.toggleEffect(which), {
                                   shownKeys: editor.effectKey(effect),
-                                  words: effectWords[effect] ?? "",
+                                  words: editor.effectWords(effect),
                                   strings: editor.effectNeedsStrings(effect),
                                   chosen: (editor.caretEffects & (1 << effect)) !== 0
                               }));
@@ -322,19 +348,16 @@ Popup {
                            fx("Pre-bend and release")];
         bendForms.forEach((name, index) => {
             const form = index + 1;
-            const on = editor.caretBendForm === form;
-            into.push(atCaret("bend.form." + form, group, name, () => {
-                if (on)
-                    editor.setBend(0, 0);
-                else
-                    editor.setBend(form, editor.caretBendCents > 0 ? editor.caretBendCents : 200);
-            }, { strings: true, chosen: on, words: "bend" }));
+            into.push(atCaret("bend.form." + form, group, name,
+                              () => editor.chooseBendForm(form),
+                              { strings: true, chosen: editor.caretBendForm === form,
+                                words: "bend" }));
         });
         for (const cents of [50, 100, 200, 300, 400]) {
             const form = editor.caretBendForm;
             into.push(atCaret("bend.amount." + cents, group,
                               qsTr("Bend %1").arg(editor.bendAmount(cents)),
-                              () => editor.setBend(form > 0 && form < 5 ? form : 1, cents), {
+                              () => editor.chooseBendAmount(cents), {
                                   strings: true, words: "bend amount",
                                   chosen: form > 0 && editor.caretBendCents === cents
                               }));
@@ -464,18 +487,18 @@ Popup {
 
         group = fx("Whammy bar");
         const diving = editor.caretWhammyCents < 0;
-        const depth = diving ? editor.caretWhammyCents : -200;
+        const depth = diving ? editor.caretWhammyCents : editor.whammyCents;
         for (const form of [1, 2, 3, 4]) {
             const on = diving && editor.caretWhammyForm === form;
             into.push(atCaret("whammy.form." + form, group, editor.whammyName(form, depth),
-                              () => editor.setWhammy(on ? 0 : form, on ? 0 : depth),
+                              () => editor.chooseWhammyForm(form),
                               { strings: true, chosen: on, words: "whammy bar tremolo arm dive" }));
         }
         for (const cents of [-100, -200, -300, -400, -600]) {
             const form = editor.caretWhammyForm;
             into.push(atCaret("whammy.amount." + cents, group,
                               qsTr("Whammy bar %1").arg(editor.whammyAmount(cents)),
-                              () => editor.setWhammy(form > 0 && form < 5 ? form : 1, cents), {
+                              () => editor.chooseWhammyAmount(cents), {
                                   strings: true, words: "whammy bar dive depth",
                                   chosen: form > 0 && editor.caretWhammyCents === cents
                               }));
@@ -521,104 +544,134 @@ Popup {
     }
 
     /// What the text says beyond the commands' names: a measure number, a
-    /// tempo, a time signature. Each a command, or none.
-    function typedCommands(text: string): var {
+    /// tempo, a time signature, as CommandSearch reads them with core's
+    /// limits. A command, or null.
+    function typedCommandOf(text: string): var {
         const typed = [];
-        const goTo = qsTr("Go to");
-        const measure = text.match(/^\s*[mbc]?\s*(\d{1,4})\s*$/i);
-        if (measure) {
-            const number = parseInt(measure[1]);
+        const value = search.typed(text);
+        if (value.kind === "measure") {
+            const number = value.number;
             const inSong = number >= 1 && number <= document.measureCount;
-            typed.push(entry("typed.measure", goTo, qsTr("Measure %1").arg(number),
+            typed.push(entry("typed.measure", qsTr("Go to"), qsTr("Measure %1").arg(number),
                              () => goToMeasure(number - 1), {
                                  enabled: hasScore && inSong, atCaret: true,
                                  needs: !hasScore ? qsTr("Open or start a song first.")
                                         : qsTr("The song has %n measure(s).", "",
                                                document.measureCount)
                              }));
-        }
-        const tempo = text.match(/^\s*(?:tempo|bpm|q\s*=)\s*(\d{1,3})\s*$/i)
-                      ?? text.match(/^\s*(\d{1,3})\s*bpm\s*$/i);
-        if (tempo) {
-            const bpm = parseInt(tempo[1]);
+        } else if (value.kind === "tempo") {
+            const bpm = value.bpm;
             const from = document.caretMeasure;
             const needs = caretNeeds(false);
             typed.push(entry("typed.tempo", qsTr("Measure"),
                              qsTr("Tempo %1 from measure %2").arg(bpm).arg(from + 1),
                              () => document.setTempoFrom(from, bpm), {
-                                 enabled: needs.length === 0 && bpm >= 10 && bpm <= 999,
+                                 enabled: needs.length === 0 && value.valid,
                                  needs: needs.length > 0 ? needs
-                                        : qsTr("A tempo is 10 to 999 beats a minute."),
+                                        : qsTr("A tempo is %1 to %2 beats a minute.")
+                                              .arg(value.minBpm).arg(value.maxBpm),
                                  atCaret: true
                              }));
-        }
-        const time = text.match(/^\s*(\d{1,2})\s*\/\s*(\d{1,2})\s*$/);
-        if (time) {
-            const numerator = parseInt(time[1]);
-            const denominator = parseInt(time[2]);
+        } else if (value.kind === "timeSignature") {
+            const numerator = value.numerator;
+            const denominator = value.denominator;
             const from = document.caretMeasure;
             const needs = caretNeeds(false);
-            const valid = numerator >= 1 && numerator <= 32
-                          && [1, 2, 4, 8, 16, 32].includes(denominator);
             typed.push(entry("typed.time", qsTr("Measure"),
                              qsTr("Time signature %1/%2 from measure %3")
                                  .arg(numerator).arg(denominator).arg(from + 1),
                              () => document.setTimeSignatureFrom(from, numerator, denominator), {
-                                 enabled: needs.length === 0 && valid,
+                                 enabled: needs.length === 0 && value.valid,
                                  needs: needs.length > 0 ? needs
-                                        : qsTr("%1/%2 is not a time signature.")
+                                        : qsTranslate("ghostnote::app::ScoreDocument",
+                                                      "%1/%2 is not a time signature.")
                                               .arg(numerator).arg(denominator),
                                  atCaret: true
                              }));
         }
-        return typed;
+        return typed.length > 0 ? typed[0] : null;
     }
 
-    /// The rows for the text typed, the best command chosen.
+    /// The rows for the text typed, the best command chosen. CommandSearch
+    /// searches only what the text before found while it grows, and changes
+    /// the rows in place, so that the list keeps its items.
     function refresh() {
         const text = field.text;
-        const shown = [];
-        for (const command of typedCommands(text))
-            shown.push({ command: command, marked: escaped(command.name) });
-        const found = search.search(text);
-        const empty = text.trim().length === 0;
-        let headed = "";
-        for (const match of found) {
-            if (empty) {
-                const heading = match.recent ? qsTr("Used last") : qsTr("All commands");
-                if (heading !== headed) {
-                    shown.push({ heading: heading });
-                    headed = heading;
-                }
-            }
-            shown.push({ command: commands[match.index], marked: match.marked });
-        }
-        rows = shown;
-        current = shown.findIndex(row => row.heading === undefined);
+        const typed = typedCommandOf(text);
+        typedCommand = typed;
+        search.find(text, typed ? {
+                                      name: typed.name,
+                                      group: typed.group,
+                                      keys: typed.keys,
+                                      enabled: typed.enabled,
+                                      chosen: typed.chosen
+                                  } : null);
+        current = firstCommandRow();
         list.positionViewAtBeginning();
-    }
-
-    function escaped(text: string): string {
-        return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     }
 
     // ---- How it looks ------------------------------------------------------
 
+    /// Whether the command chosen cannot run, and says what it waits for.
+    readonly property bool waiting: !!chosenCommand && !chosenCommand.enabled
+                                    && chosenCommand.needs.length > 0
+    /// The command chosen in words, for a screen reader: its name, group and
+    /// keys, or what it waits for.
+    readonly property string chosenSummary: {
+        const command = chosenCommand;
+        if (!command)
+            return "";
+        const parts = [command.name, command.group, command.keys,
+                       command.enabled ? "" : command.needs];
+        return parts.filter(part => part.length > 0).join(", ");
+    }
+
+    /// A key of the palette's foot and what it does there.
+    component LegendKey: Row {
+        property alias keys: cap.keys
+        property alias text: word.text
+
+        spacing: 5
+
+        KeyCap {
+            id: cap
+
+            anchors.verticalCenter: parent.verticalCenter
+        }
+        Label {
+            id: word
+
+            anchors.verticalCenter: parent.verticalCenter
+            textFormat: Text.PlainText
+            font.pixelSize: Theme.fontCaption
+            color: Theme.inkSoft
+        }
+    }
+
     parent: Overlay.overlay
     x: Math.round((parent.width - width) / 2)
     y: Math.round(Math.min(top, parent.height * 0.2))
-    width: Math.min(620, parent.width - 32)
+    width: Math.min(640, parent.width - 32)
     padding: 0
     modal: false
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
+    // It grows a little into place as it shows, and fades as it goes.
     enter: Transition {
         NumberAnimation {
             property: "opacity"
             from: 0
             to: 1
             duration: Theme.quick
+            easing.type: Easing.OutCubic
+        }
+        NumberAnimation {
+            property: "scale"
+            from: 0.98
+            to: 1
+            duration: Theme.quick
+            easing.type: Easing.OutCubic
         }
     }
     exit: Transition {
@@ -626,6 +679,7 @@ Popup {
             property: "opacity"
             to: 0
             duration: 80
+            easing.type: Easing.InCubic
         }
     }
 
@@ -647,6 +701,15 @@ Popup {
 
     CommandSearch {
         id: search
+
+        recentHeading: qsTr("Used last")
+        otherHeading: qsTr("All commands")
+    }
+
+    TextMetrics {
+        id: keysMetrics
+
+        font.pixelSize: Theme.fontCaption
     }
 
     // While it shows, the window's shortcuts are held (it closes on Escape),
@@ -679,33 +742,38 @@ Popup {
             const kept = root.current;
             root.gather();
             root.refresh();
-            root.current = Math.min(kept, root.rows.length - 1);
+            const row = Math.min(kept, search.count - 1);
+            root.current = row >= 0 && root.isHeading(row) ? root.firstCommandRow() : row;
         }
     }
 
     contentItem: Column {
         Item {
             width: parent.width
-            height: 48
+            height: 52
 
             Icon {
-                x: 14
+                x: 16
                 anchors.verticalCenter: parent.verticalCenter
                 path: Icons.search
-                color: Theme.inkSoft
+                color: field.length > 0 ? Theme.ink : Theme.inkSoft
             }
             Field {
                 id: field
 
                 objectName: "commandField"
-                x: 40
-                width: parent.width - x - 10
+                x: 44
+                width: parent.width - x - (clearButton.visible ? clearButton.width + 14 : 12)
                 anchors.verticalCenter: parent.verticalCenter
                 implicitHeight: 36
+                leftPadding: 0
                 font.pixelSize: Theme.fontTitle
-                placeholderText: qsTr("Find a command, or type a measure number")
+                // An example of what it takes; the icon and the name say what
+                // it is for.
+                placeholderText: qsTr("Palm mute, 12, tempo 90, 3/4…")
                 background: Item {}
                 Accessible.name: qsTr("Find a command")
+                Accessible.description: root.chosenSummary
                 onTextEdited: root.refresh()
 
                 Keys.onPressed: event => {
@@ -726,6 +794,28 @@ Popup {
                     event.accepted = true;
                 }
             }
+            // The pointer's way to start again; the keyboard selects what was
+            // typed and deletes it.
+            IconButton {
+                id: clearButton
+
+                anchors.right: parent.right
+                anchors.rightMargin: 12
+                anchors.verticalCenter: parent.verticalCenter
+                implicitWidth: Theme.toolSmall
+                implicitHeight: Theme.toolSmall
+                padding: 6
+                visible: field.length > 0
+                iconPath: Icons.close
+                tip: qsTr("Clear")
+                focusPolicy: Qt.NoFocus
+                Accessible.ignored: true
+                onClicked: {
+                    field.clear();
+                    root.refresh();
+                    field.forceActiveFocus();
+                }
+            }
         }
 
         Rectangle {
@@ -739,125 +829,23 @@ Popup {
 
             objectName: "commandList"
             width: parent.width
-            height: Math.min(contentHeight, 10 * 32 + 26) + (count > 0 ? 12 : 0)
+            height: Math.min(contentHeight, 10 * 32 + 28) + (count > 0 ? 12 : 0)
             topMargin: count > 0 ? 6 : 0
             bottomMargin: count > 0 ? 6 : 0
             clip: true
-            model: root.rows
+            model: search
+            // A new text changes the rows in place; rows that go wait to be
+            // used again rather than be made anew.
+            reuseItems: true
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: Scroll {}
 
-            delegate: Item {
-                id: row
-
-                required property var modelData
-                required property int index
-
-                readonly property var command: modelData.command ?? null
-                readonly property bool isCurrent: index === root.current
-
-                width: ListView.view.width
-                height: command ? 32 : 26
-
-                // A heading: "Used last", "All commands".
-                Label {
-                    x: 16
-                    anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 4
-                    visible: !row.command
-                    text: row.modelData.heading ?? ""
-                    font.pixelSize: Theme.fontCaption
-                    font.weight: Font.DemiBold
-                    color: Theme.inkSoft
-                }
-
-                Rectangle {
-                    anchors.fill: parent
-                    anchors.leftMargin: 6
-                    anchors.rightMargin: 6
-                    visible: !!row.command && (row.isCurrent || rowArea.containsMouse)
-                    radius: Theme.radiusSmall
-                    color: row.isCurrent ? Theme.hover : Qt.alpha(Theme.ink, 0.04)
-                }
-
-                Icon {
-                    x: 16
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 16
-                    height: 16
-                    visible: !!row.command && row.command.chosen
-                    path: Icons.check
-                    lineWidth: 2.2
-                    color: Theme.accentInk
-                }
-
-                Label {
-                    id: nameLabel
-
-                    x: 40
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(implicitWidth, row.width - x - detail.implicitWidth - 32)
-                    visible: !!row.command
-                    text: row.modelData.marked ?? ""
-                    textFormat: Text.StyledText
-                    elide: Text.ElideRight
-                    font.pixelSize: Theme.fontBody
-                    color: Theme.ink
-                    opacity: row.command && row.command.enabled ? 1.0 : 0.38
-                }
-
-                // Where it belongs, then its keys.
-                Row {
-                    id: detail
-
-                    anchors.right: parent.right
-                    anchors.rightMargin: 16
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: !!row.command
-                    spacing: 12
-                    opacity: row.command && row.command.enabled ? 1.0 : 0.38
-
-                    Label {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Math.min(implicitWidth, 200)
-                        text: row.command ? row.command.group : ""
-                        elide: Text.ElideMiddle
-                        font.pixelSize: Theme.fontSmall
-                        color: Theme.inkSoft
-                    }
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: !!row.command && row.command.keys.length > 0
-                        width: keysLabel.implicitWidth + 12
-                        height: 20
-                        radius: 4
-                        color: "transparent"
-                        border.color: Theme.line
-
-                        Label {
-                            id: keysLabel
-
-                            anchors.centerIn: parent
-                            text: row.command ? row.command.keys : ""
-                            font.pixelSize: Theme.fontCaption
-                            color: Theme.inkSoft
-                        }
-                    }
-                }
-
-                // The field steps through the rows with the arrows and runs one
-                // with Enter: the click is the pointer's way (ADR-0235).
-                MouseArea {
-                    id: rowArea
-
-                    anchors.fill: parent
-                    enabled: !!row.command
-                    hoverEnabled: true
-                    Accessible.ignored: true
-                    onClicked: {
-                        root.current = row.index;
-                        root.runChosen(false);
-                    }
+            delegate: CommandRow {
+                current: index === root.current
+                keysWidth: root.keysWidth
+                onActivated: row => {
+                    root.current = row;
+                    root.runChosen(false);
                 }
             }
         }
@@ -865,9 +853,9 @@ Popup {
         // Nothing found: what it can find.
         PlainLabel {
             width: parent.width
-            visible: root.rows.length === 0
-            topPadding: 14
-            bottomPadding: 14
+            visible: search.count === 0
+            topPadding: 16
+            bottomPadding: 16
             leftPadding: 16
             rightPadding: 16
             text: qsTr("Nothing is called “%1”. Try another word, a measure number, a section’s name, “tempo 120” or “3/4”.")
@@ -883,22 +871,80 @@ Popup {
             color: Theme.line
         }
 
-        // What the command chosen waits for, or how to use the palette.
-        Label {
-            id: hint
+        // What the command chosen waits for, or the keys that work here; and
+        // how many commands what was typed found.
+        Item {
+            id: foot
 
-            objectName: "commandHint"
             width: parent.width
-            leftPadding: 16
-            rightPadding: 16
-            topPadding: 7
-            bottomPadding: 8
-            text: root.chosenCommand && !root.chosenCommand.enabled && root.chosenCommand.needs.length > 0
-                  ? root.chosenCommand.needs
-                  : qsTr("↑↓ to choose · Enter to run · Shift+Enter to run and stay · Esc to close")
-            elide: Text.ElideRight
-            font.pixelSize: Theme.fontCaption
-            color: Theme.inkSoft
+            height: 34
+
+            readonly property real room: width - 32 - countLabel.implicitWidth - 16
+            readonly property real baseLegend: arrowsKey.implicitWidth + runKey.implicitWidth
+                                               + closeKey.implicitWidth + 2 * legend.spacing
+            readonly property bool roomForStay: room >= baseLegend + legend.spacing
+                                                + stayKey.implicitWidth
+
+            Label {
+                objectName: "commandHint"
+                x: 16
+                width: foot.room
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.waiting
+                text: root.waiting ? root.chosenCommand.needs : ""
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                font.pixelSize: Theme.fontSmall
+                color: Theme.ink
+            }
+
+            Row {
+                id: legend
+
+                x: 16
+                anchors.verticalCenter: parent.verticalCenter
+                visible: !root.waiting
+                spacing: 14
+
+                LegendKey {
+                    id: arrowsKey
+
+                    keys: "↑↓"
+                    text: qsTr("choose")
+                }
+                LegendKey {
+                    id: runKey
+
+                    keys: qsTr("Enter", "a key")
+                    text: qsTr("run")
+                }
+                LegendKey {
+                    id: stayKey
+
+                    visible: foot.roomForStay
+                    keys: qsTr("Shift+Enter", "keys")
+                    text: qsTr("run and stay")
+                }
+                LegendKey {
+                    id: closeKey
+
+                    keys: qsTr("Esc", "a key")
+                    text: qsTr("close")
+                }
+            }
+
+            Label {
+                id: countLabel
+
+                anchors.right: parent.right
+                anchors.rightMargin: 16
+                anchors.verticalCenter: parent.verticalCenter
+                visible: search.found > 0
+                text: qsTr("%n command(s)", "", search.found)
+                textFormat: Text.PlainText
+                font: Theme.figuresCaption
+                color: Theme.inkSoft
+            }
         }
     }
 }

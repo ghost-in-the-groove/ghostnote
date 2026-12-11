@@ -43,6 +43,21 @@ void EffectProcessor::set(const core::Effect& effect) noexcept {
     version_.fetch_add(1, std::memory_order_release);
 }
 
+void EffectProcessor::setValue(std::size_t parameter, double value) noexcept {
+    if (parameter >= core::effectParameters(kind_).size()) {
+        return;
+    }
+    values_[parameter].store(value, std::memory_order_relaxed);
+    // Published as set() publishes: the next block reads this value.
+    version_.fetch_add(1, std::memory_order_release);
+}
+
+void EffectProcessor::solo(std::size_t part) noexcept {
+    solo_.store(part, std::memory_order_relaxed);
+    // Published as setValue() publishes: the next block takes it.
+    version_.fetch_add(1, std::memory_order_release);
+}
+
 void EffectProcessor::prepare() noexcept {
     const std::uint32_t version = version_.load(std::memory_order_acquire);
     if (version == seen_) {
@@ -63,6 +78,11 @@ void EffectProcessor::prepare() noexcept {
         }
     }
     take(taken_, false);
+    const std::size_t solo = solo_.load(std::memory_order_relaxed);
+    if (solo != soloTaken_) {
+        soloTaken_ = solo;
+        takeSolo(solo);
+    }
     const bool off = bypassed_.load(std::memory_order_relaxed);
     if (off != off_) {
         off_ = off;
@@ -154,18 +174,8 @@ struct Matrix {
 };
 constexpr Matrix kUnity{};
 
-// The lowest frequency the lows are kept mono below: a lower one works
-// there, so that the filters' tail stays short (ADR-0386).
-constexpr double kLowestMonoBelow = 10.0;
-
-// The frames a Butterworth pair's ringing at `frequency` takes to fall to
-// -100 dB (ADR-0340): its poles' decay, e^(-2 pi f t / sqrt 2), over 16 of
-// their time constants, the doubled poles of the high-pass in two halves
-// ringing a little longer than one.
-std::int64_t monoBelowTail(double frequency, double rate) noexcept {
-    const double decay = 2.0 * std::numbers::pi * frequency / std::numbers::sqrt2;
-    return static_cast<std::int64_t>(std::ceil(16.0 / decay * rate));
-}
+// The lowest frequency the lows are kept mono below (ADR-0386).
+constexpr double kLowestMonoBelow = kLowestCrossover;
 
 // Gain, polarity, mono, width and swap: a 2 x 2 matrix on stereo frames,
 // from the sum and the difference of the sides (mid and side), and a gain on
@@ -228,7 +238,7 @@ protected:
     // The lows' filters ring at their frequency while they run; a utility
     // without them holds no sound.
     [[nodiscard]] std::int64_t tailFrames() const noexcept override {
-        return lows() ? monoBelowTail(lowsAt_, rate_) : 0;
+        return lows() ? crossoverTail(lowsAt_, rate_) : 0;
     }
 
     void process(std::span<float> left, std::span<float> right) noexcept override {
@@ -279,21 +289,10 @@ protected:
     void clear() noexcept override { lowsState_ = {}; }
 
 private:
-    // The coefficients of the lows' filters (a Butterworth pair) at `g`,
-    // the frequency's tan(pi f / rate).
-    struct LowsTuning {
-        float a1 = 1.0f;
-        float a2 = 0.0f;
-        float a3 = 0.0f;
-
-        static LowsTuning at(float g) noexcept {
-            const float a1 = 1.0f / (1.0f + (g * (g + std::numbers::sqrt2_v<float>)));
-            return {.a1 = a1, .a2 = g * a1, .a3 = g * g * a1};
-        }
-    };
     // What the lows' three filters remember: the mid's allpass and the
-    // side's two high-passes, each a state variable filter's two states.
-    using LowsState = std::array<float, 6>;
+    // side's two high-passes, the high part of a Linkwitz-Riley crossover
+    // (CrossoverState, which also works out the low part, not needed here).
+    using LowsState = std::array<CutState, 3>;
 
     // Whether the lows are kept mono, or fading in or out.
     [[nodiscard]] bool lows() const noexcept { return amount_.to > 0.0f || amount_.now > 0.0f; }
@@ -325,36 +324,19 @@ private:
 
     // The lows kept mono over stereo frames, in place.
     void monoLows(std::span<float> left, std::span<float> right) noexcept {
-        constexpr float k = std::numbers::sqrt2_v<float>;
-        // A state variable filter's step: `x` in, its band (v1) and its low
-        // (v2) out.
-        const auto svf = [](const LowsTuning& t, float& ic1, float& ic2, float x, float& v1,
-                            float& v2) noexcept {
-            const float v3 = x - ic2;
-            v1 = (t.a1 * ic1) + (t.a2 * v3);
-            v2 = ic2 + (t.a2 * ic1) + (t.a3 * v3);
-            ic1 = flush((2.0f * v1) - ic1);
-            ic2 = flush((2.0f * v2) - ic2);
-        };
         LowsState s = lowsState_;
         Glide g = g_;
         Glide amount = amount_;
-        LowsTuning tuning = LowsTuning::at(g.now);
+        Cut tuning = Cut::at(static_cast<double>(g.now));
         for (std::size_t i = 0; i < left.size(); ++i) {
             if (g.gliding()) {
-                tuning = LowsTuning::at(g.next());
+                tuning = Cut::at(static_cast<double>(g.next()));
             }
             const float a = amount.next();
             const float mid = 0.5f * (left[i] + right[i]);
             const float side = 0.5f * (left[i] - right[i]);
-            float v1 = 0.0f;
-            float v2 = 0.0f;
-            svf(tuning, s[0], s[1], mid, v1, v2);
-            const float allpass = mid - (2.0f * k * v1);
-            svf(tuning, s[2], s[3], side, v1, v2);
-            const float high = side - (k * v1) - v2;
-            svf(tuning, s[4], s[5], high, v1, v2);
-            const float higher = high - (k * v1) - v2;
+            const float allpass = s[0].allpass(tuning, mid);
+            const float higher = s[2].high(tuning, s[1].high(tuning, side));
             const float m = mid + (a * (allpass - mid));
             const float d = side + (a * (higher - side));
             left[i] = m + d;
@@ -422,6 +404,16 @@ std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, doubl
         return makeTransientShaper(effect, sampleRate);
     case core::EffectKind::Limiter:
         return makeLimiter(effect, sampleRate);
+    case core::EffectKind::Multiband:
+        return makeMultiband(effect, sampleRate);
+    case core::EffectKind::Overdrive:
+    case core::EffectKind::Distortion:
+    case core::EffectKind::Fuzz:
+        return makeDrivePedal(effect, sampleRate, false);
+    case core::EffectKind::Cabinet:
+        // Only in a rig, which gives it its files (ADR-0410); until it
+        // plays them, it passes the sound on as a utility at rest does.
+        break;
     }
     return std::make_unique<Utility>(core::Effect::of(core::EffectKind::Utility), sampleRate);
 }
@@ -483,20 +475,8 @@ EffectChain::EffectChain(std::span<const core::Effect> effects, double sampleRat
         tempi_.assign(tempi.begin(), tempi.end());
         takeTempo(0, true);
     }
-    // Only the lanes of parameters these effects change, to values they
-    // allow: a sequence made from another song brings others.
     for (const EffectLane& lane : lanes) {
-        if (lane.effect >= effects.size()) {
-            continue;
-        }
-        const core::Effect& effect = effects[lane.effect];
-        const std::span<const core::EffectParameter> parameters =
-            core::effectParameters(effect.kind);
-        const bool changed =
-            std::ranges::contains(effect.changes, lane.parameter, &core::EffectChange::parameter);
-        if (changed && std::ranges::all_of(lane.points, [&](const MixPoint& point) {
-                return parameters[lane.parameter].allows(point.value);
-            })) {
+        if (keeps(effects, lane)) {
             lanes_.push_back(lane);
         }
     }
@@ -512,6 +492,21 @@ EffectChain::EffectChain(std::span<const core::Effect> effects, double sampleRat
     }
     // Where they stand at the start of the song, before it runs.
     takeLanes(0, true);
+}
+
+bool EffectChain::keeps(std::span<const core::Effect> effects, const EffectLane& lane) noexcept {
+    // Only the lanes of parameters these effects change, to values they
+    // allow: a sequence made from another song brings others.
+    if (lane.effect >= effects.size()) {
+        return false;
+    }
+    const core::Effect& effect = effects[lane.effect];
+    const std::span<const core::EffectParameter> parameters = core::effectParameters(effect.kind);
+    const bool changed =
+        std::ranges::contains(effect.changes, lane.parameter, &core::EffectChange::parameter);
+    return changed && std::ranges::all_of(lane.points, [&](const MixPoint& point) {
+               return parameters[lane.parameter].allows(point.value);
+           });
 }
 
 EffectChain::~EffectChain() = default;
@@ -542,12 +537,93 @@ bool EffectChain::update(std::span<const core::Effect> effects) noexcept {
     return true;
 }
 
+core::EffectKind EffectChain::kind(std::size_t effect) const noexcept {
+    return effects_[effect]->kind();
+}
+
+void EffectChain::set(std::size_t effect, const core::Effect& value) noexcept {
+    effects_[effect]->set(value);
+}
+
+void EffectChain::setValue(std::size_t effect, std::size_t parameter, double value) noexcept {
+    if (effect < effects_.size()) {
+        effects_[effect]->setValue(parameter, value);
+    }
+}
+
+void EffectChain::solo(std::size_t effect, std::size_t part) noexcept {
+    if (effect < effects_.size()) {
+        effects_[effect]->solo(part);
+    }
+}
+
+bool EffectChain::carries(std::span<const core::Effect> effects, std::span<const EffectLane> lanes,
+                          std::span<const TempoPoint> tempi) const noexcept {
+    if (!fits(effects)) {
+        return false;
+    }
+    // The lanes it would keep, in order, are those it holds.
+    std::size_t kept = 0;
+    for (const EffectLane& lane : lanes) {
+        if (keeps(effects, lane)) {
+            if (kept == lanes_.size() || !(lanes_[kept] == lane)) {
+                return false;
+            }
+            ++kept;
+        }
+    }
+    if (kept != lanes_.size()) {
+        return false;
+    }
+    // A kind that follows the tempo was made for these tempi (a delay's
+    // room among them); the others never read them.
+    return std::ranges::none_of(effects_, &detail::EffectProcessor::followsTempo) ||
+           std::ranges::equal(tempi_, tempi);
+}
+
 std::int64_t EffectChain::latency() const noexcept {
     std::int64_t frames = 0;
     for (const std::unique_ptr<detail::EffectProcessor>& effect : effects_) {
         frames += effect->latency();
     }
     return frames;
+}
+
+namespace {
+
+// The most places a chain's latency may change within one block before the
+// last is moved instead (a block of a second holds 188 grid points).
+constexpr std::size_t kMostLatencySteps = 256;
+
+} // namespace
+
+void EffectChain::followLatency() {
+    steps_.reserve(kMostLatencySteps);
+}
+
+void EffectChain::startBlock(const float* start) noexcept {
+    steps_.clear();
+    blockStart_ = start;
+}
+
+std::span<const LatencyStep> EffectChain::latencySteps() const noexcept {
+    return steps_;
+}
+
+void EffectChain::noteLatency(const float* left) noexcept {
+    if (blockStart_ == nullptr || steps_.capacity() == 0) {
+        return;
+    }
+    const std::int64_t frames = latency();
+    if (!steps_.empty() && steps_.back().frames == frames) {
+        return;
+    }
+    const auto from = static_cast<std::size_t>(left - blockStart_);
+    if (steps_.size() == steps_.capacity()) {
+        steps_.back() = {.from = from, .frames = frames}; // never allocates
+        return;
+    }
+    steps_.push_back({.from = from, .frames = frames});
 }
 
 bool EffectChain::limits() const noexcept {
@@ -561,6 +637,14 @@ bool EffectChain::limits() const noexcept {
 
 float EffectChain::gainReduction(std::size_t effect) const noexcept {
     return effect < effects_.size() ? effects_[effect]->gainReduction() : 0.0f;
+}
+
+std::size_t EffectChain::bands(std::size_t effect) const noexcept {
+    return effect < effects_.size() ? effects_[effect]->bands() : 0;
+}
+
+float EffectChain::bandReduction(std::size_t effect, std::size_t band) const noexcept {
+    return effect < effects_.size() ? effects_[effect]->bandReduction(band) : 0.0f;
 }
 
 void EffectChain::sleep() noexcept {
@@ -637,7 +721,47 @@ void EffectChain::process(std::span<float> left, std::span<float> right, std::in
     }
 }
 
+void EffectChain::copyToTaps(std::size_t effect, bool after, std::span<const float> left,
+                             std::span<const float> right, std::size_t at,
+                             std::size_t count) noexcept {
+    for (EffectTap* tap = taps_; tap != nullptr; tap = tap->next) {
+        // A tap of an effect past the last copies what the chain gives.
+        const std::size_t place = std::min(tap->effect, effects_.size() - 1);
+        const bool afterIt = tap->after || tap->effect >= effects_.size();
+        if (place != effect || afterIt != after) {
+            continue;
+        }
+        const std::size_t from = tap->frames + at;
+        if (from >= tap->left.size()) {
+            continue;
+        }
+        const std::size_t n = std::min(count, tap->left.size() - from);
+        std::copy_n(left.begin() + static_cast<std::ptrdiff_t>(at), n,
+                    tap->left.begin() + static_cast<std::ptrdiff_t>(from));
+        const std::span<const float> side = right.empty() ? left : right;
+        std::copy_n(side.begin() + static_cast<std::ptrdiff_t>(at), n,
+                    tap->right.begin() + static_cast<std::ptrdiff_t>(from));
+    }
+}
+
 void EffectChain::run(std::span<float> left, std::span<float> right) noexcept {
+    if (taps_ == nullptr || effects_.empty()) {
+        runEffects(left, right);
+        return;
+    }
+    // The frames as they come: what every tap holds of a frame no effect
+    // runs over. The frames effects run over are copied again as they run.
+    for (std::size_t e = 0; e < effects_.size(); ++e) {
+        copyToTaps(e, false, left, right, 0, left.size());
+        copyToTaps(e, true, left, right, 0, left.size());
+    }
+    runEffects(left, right);
+    for (EffectTap* tap = taps_; tap != nullptr; tap = tap->next) {
+        tap->frames += left.size();
+    }
+}
+
+void EffectChain::runEffects(std::span<float> left, std::span<float> right) noexcept {
     if (effects_.empty()) {
         return;
     }
@@ -650,6 +774,7 @@ void EffectChain::run(std::span<float> left, std::span<float> right) noexcept {
             tail += effect->tail();
         }
     }
+    noteLatency(left.data());
     if (!any) {
         // Nothing to compute: the frames go through as they are, and an
         // effect turned on later starts from a reset state.
@@ -708,8 +833,14 @@ void EffectChain::run(std::span<float> left, std::span<float> right) noexcept {
         if (end > at) {
             const std::size_t count = end - at;
             const std::span<float> runRight = stereo ? right.subspan(at, count) : right;
-            for (const std::unique_ptr<detail::EffectProcessor>& effect : effects_) {
-                effect->run(left.subspan(at, count), runRight);
+            for (std::size_t e = 0; e < effects_.size(); ++e) {
+                if (taps_ != nullptr) {
+                    copyToTaps(e, false, left, right, at, count);
+                }
+                effects_[e]->run(left.subspan(at, count), runRight);
+                if (taps_ != nullptr) {
+                    copyToTaps(e, true, left, right, at, count);
+                }
             }
         }
         quiet_ = quiet;

@@ -16,7 +16,8 @@ Always go through the task runner (use `py` instead of `python` on Windows):
 | Command | What it does |
 |---|---|
 | `python scripts/ghostnote.py doctor` | Check the toolchain; run first if anything fails to configure |
-| `python scripts/ghostnote.py check` | **The gate.** Format check, architecture guard, the scripts' tests and version, build, the benchmarks built (not run), all tests |
+| `python scripts/ghostnote.py check` | **The gate.** Format check, architecture guard, the scripts' tests and version, build, on Windows the changed C++ files read with clang-cl and CI's GCC/Clang warnings, the benchmarks built (not run), all tests |
+| `python scripts/ghostnote.py clang` | On Windows, read the C++ files the branch changes (and up to 24 files that include a changed header) with clang-cl and the warnings CI's GCC and Clang build with, as errors, without building (ADR-0423) |
 | `python scripts/ghostnote.py check --changed` | The gate with only the tests the branch's changes can reach, from where it left `origin/main` (all of them when it touches `src/core`, the build files or anything unknown). Enough before a push: CI runs the whole gate on three systems, and nothing merges without it |
 | `python scripts/ghostnote.py build` | Configure (first time) and build the `dev` preset |
 | `python scripts/ghostnote.py test -R audio` | Build, then run tests whose name matches a regex |
@@ -42,21 +43,29 @@ Build output: `build/dev/` (executables in `build/dev/bin/`). Toolchain setup:
 
 1. **One musical model.** Tablature, notation, piano roll and timeline are views of
    `ghostnote_core`. Never store musical data in UI or audio code.
-2. **Module boundaries** (enforced by `scripts/verify_architecture.py` and CMake):
+2. **Module boundaries** (declared in `scripts/module_table.py`, enforced by `scripts/verify_architecture.py` and CMake):
 
    | Module | May use | Never |
    |---|---|---|
-   | `src/core` | std | Qt, JUCE, other modules |
-   | `src/audio` (`ghostnote_audio`) | std, core | Qt, JUCE |
-   | `src/audio/backend_juce` | std, core, audio, JUCE | Qt; JUCE in its public header |
-   | `src/audio/backend_fluid` | std, core, audio, FluidSynth | Qt, JUCE; FluidSynth in its public header |
-   | `src/io` (`ghostnote_io`) | std, core, miniz, pugixml, yyjson | Qt, JUCE |
-   | `src/notation` (`ghostnote_notation`) | std, core, yyjson | Qt, JUCE, other modules |
-   | `src/update` (`ghostnote_update`) | std, core, yyjson | Qt, JUCE, other modules |
-   | `src/cli` | all modules but app | Qt, JUCE |
-   | `src/app` | Qt, all modules | JUCE |
+   | `src/core` | std | Qt, JUCE |
+   | `src/files` | std | Qt, JUCE, FluidSynth, libsndfile |
+   | `src/audio` | std, core, files, pffft | Qt, JUCE, FluidSynth, libsndfile; pffft in its public header |
+   | `src/audio/backend_juce` | std, core, files, audio, JUCE | Qt; JUCE in its public header |
+   | `src/audio/backend_fluid` | std, core, files, audio, FluidSynth | Qt, JUCE; FluidSynth in its public header |
+   | `src/audio/backend_sndfile` | std, core, files, audio, libsndfile | Qt, JUCE, FluidSynth; libsndfile in its public header |
+   | `src/io` | std, core, files, miniz, pugixml, yyjson | Qt, JUCE |
+   | `src/notation` | std, core, files, yyjson | Qt, JUCE |
+   | `src/update` | std, core, yyjson | Qt, JUCE, FluidSynth |
+   | `src/cli` | std, all modules but app | Qt, JUCE, FluidSynth |
+   | `src/app` | std, core, files, audio, io, notation, update, Qt | JUCE, FluidSynth |
 
-   A new directory under `src/` needs a rule in the guard and a row in this table.
+   A new directory under `src/` needs a row in `scripts/module_table.py`, which declares
+   the graph once (ADR-0395); `py scripts/module_table.py write` rewrites this table and
+   the `src/` lists of the sanitize, fuzz and callgrind workflows. The guard also checks
+   the table against CMake's links.
+   A file's name becomes text through `ghostnote::files::utf8()` and text a name
+   through `files::pathFromUtf8()`, never `path.string()`, which the guard
+   refuses (ADR-0391).
 3. **Real-time audio.** Code on the audio thread never allocates, locks, logs, throws
    or does I/O. Talk to it with atomics or lock-free queues.
 4. **Everything verifiable headlessly** (ADR-0003). CI has no speakers or screen,
@@ -100,6 +109,12 @@ Build output: `build/dev/` (executables in `build/dev/bin/`). Toolchain setup:
 - One branch and one pull request per roadmap task, with a test that proves it.
 - Commit messages: imperative subject line (`Add rational durations`), a body that
   says why when it is not obvious.
+- `windows` and `linux` are the required checks; `macos` runs on every pull
+  request but does not hold the merge (ADR-0422).
+- **When `main` is red, fix it first.** CI keeps an issue labelled `main-red` open
+  while `main` fails (`gh issue list --label main-red`). While it is open, queue
+  no merge but the one that fixes `main`: the change that broke it is fixed or
+  reverted first.
 
 ## Definition of done
 

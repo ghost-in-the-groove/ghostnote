@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include <ghostnote/audio/meters.hpp>
 #include <ghostnote/audio/output_device.hpp>
 #include <ghostnote/audio/speed_trainer.hpp>
+#include <ghostnote/audio/trainer_session.hpp>
 
 #include "output_device_session.hpp"
 #include "score_document.hpp"
@@ -19,20 +21,22 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <utility>
+#include <vector>
 
 namespace ghostnote::audio {
 class Player;
 class PreparedSong;
 class RecordingStream;
 class RecordingSyncMap;
+struct ExportRequest;
 class SoundBank;
 class Sequence;
 } // namespace ghostnote::audio
 
 namespace ghostnote::app {
 class RecordingController;
-struct AudioExportChoice;
 } // namespace ghostnote::app
 
 /// QML bridge to the system audio device: the transport that plays the open
@@ -225,7 +229,7 @@ public:
     [[nodiscard]] int trainerPass() const { return trainerPass_; }
     /// Whether the song of the trainer's next pass waits in the player, to
     /// take over as playback goes back to A.
-    [[nodiscard]] bool nextPassWaiting() const { return nextPass_.has_value(); }
+    [[nodiscard]] bool nextPassWaiting() const { return session_ && session_->waiting(); }
     /// The SoundFont the tracks play through; empty for the built-in synthesizer.
     [[nodiscard]] QString soundFont() const { return soundFont_.file; }
     /// Its file name without the extension.
@@ -293,6 +297,15 @@ public:
     /// to "peak" dBFS, or "loudness" to "loudness" LUFS).
     Q_INVOKABLE void exportAudioAs(const QUrl& file, const QVariantMap& choices);
 
+    /// A meter of `point` of the player's mix (ADR-0386), for MeterHub;
+    /// none until the device has opened, or when 16 meters read already. It
+    /// reads nothing more once playerChanged() says another player plays.
+    [[nodiscard]] std::optional<ghostnote::audio::Meter> meter(ghostnote::audio::MeterPoint point);
+    /// The identifiers of the effects of the chain at `place` in the
+    /// player's song, in order (Player::effectIds()); 0 without a player.
+    std::size_t effectIds(const ghostnote::core::ChainPlace& place,
+                          std::span<ghostnote::core::EffectId> ids) const noexcept;
+
     Q_INVOKABLE void playTestTone(double frequencyHz = 440.0, double seconds = 1.5);
     /// Plays a brief audition tone for `midiKey` (`0..127`) when stopped
     /// without altering the test-tone `playing` state or timer.
@@ -319,6 +332,9 @@ signals:
     void loadingSoundFontChanged();
     void rememberSoundChanged();
     void audioFormatChanged();
+    /// Another player plays (the first, or one made at the device's new
+    /// rate): meters of the one before read nothing more.
+    void playerChanged();
 
 private:
     void deviceOpened(const QString& error);
@@ -330,7 +346,10 @@ private:
                          ghostnote::audio::PreparedSong prepared);
     void playLoaded();
     void songEdited();
+    [[nodiscard]] bool takeEffects(ghostnote::audio::Player& player, bool always);
     void previewMix();
+    void previewEffect();
+    void soloEffect();
     void setPlaying(bool playing);
     void setErrorMessage(const QString& message);
     void pollPlayback();
@@ -341,8 +360,9 @@ private:
     void changeTrainer(ghostnote::audio::SpeedTrainer trainer);
     void startTraining();
     void followTrainer();
-    void prepareNextPass(int speed);
-    void takeNextPass();
+    void makeTrainerSession();
+    [[nodiscard]] ghostnote::audio::TrainerSession::Source trainerSource() const;
+    void followPass(const ghostnote::audio::TrainerSession::Pass& pass);
     void dropNextPass();
     void setTrainerPass(int pass);
 
@@ -367,8 +387,8 @@ private:
     void recordingSettingsChanged();
     void clearActiveRecording();
     void attachRecordingToPlayer(ghostnote::audio::Player* target);
-    [[nodiscard]] ghostnote::audio::RecordingSyncMap buildRecordingSyncMap();
-    void applyRecordingExportChoice(ghostnote::app::AudioExportChoice& choice) const;
+    [[nodiscard]] ghostnote::audio::RecordingSyncMap buildRecordingSyncMap() const;
+    void applyRecordingExportChoice(ghostnote::audio::ExportRequest& request) const;
 
     QPointer<ghostnote::app::ScoreDocument> document_;
     QPointer<ghostnote::app::RecordingController> recordingController_;
@@ -384,6 +404,11 @@ private:
     std::unique_ptr<ghostnote::audio::Player> next_;
     ghostnote::app::JobLane<std::shared_ptr<ghostnote::audio::PreparedSong>> switching_{this};
     std::shared_ptr<const ghostnote::audio::Sequence> loaded_; // what player_ plays
+    /// The values of the chains and the sends last handed to player_
+    /// (takeEffects()), and the song's now, to hand them only when they
+    /// changed.
+    std::vector<double> handedEffects_;
+    std::vector<double> editedEffects_;
     std::shared_ptr<const ghostnote::audio::Sequence> placed_; // what position_ counts in
     QTimer pollTimer_;
     QTimer transportTimer_;
@@ -398,24 +423,13 @@ private:
     double loopTo_ = 0.0;
     ghostnote::audio::SpeedTrainer trainer_{.from = 60, .to = 100, .step = 5, .every = 1};
     bool training_ = false;
-    std::uint64_t trainerBase_ = 0; ///< the player's loopPasses() as the first pass started
     int trainerPass_ = 0;
-    /// The song of the trainer's next pass, handed to the player for when
-    /// playback goes back to A: the sequence, the song it was built from, its
-    /// speed in percent and its loop.
-    struct NextPass {
-        std::shared_ptr<const ghostnote::audio::Sequence> sequence;
-        std::shared_ptr<const ghostnote::core::Song> song;
-        int speed = 0;
-        double from = 0.0;
-        double to = 0.0;
-    };
-    std::optional<NextPass> nextPass_;
-    /// It is sequenced and prepared on a worker: the speed being prepared, 0
-    /// for none.
-    struct PreparedPass;
-    ghostnote::app::JobLane<std::shared_ptr<PreparedPass>> nextPassLane_{this};
-    int preparingSpeed_ = 0;
+    /// The trainer's schedule and handover on the player (ADR-0404): the
+    /// next pass's song is made on a worker, handed to the player for when
+    /// playback goes back to A, and followed once the player takes it.
+    std::optional<ghostnote::audio::TrainerSession> session_;
+    ghostnote::app::JobLane<std::shared_ptr<ghostnote::audio::TrainerSession::MadePass>>
+        nextPassLane_{this};
     std::shared_ptr<const ghostnote::audio::SoundBank> bank_; // null for the built-in synthesizer
     SoundPart soundFont_;
     SoundPart guitars_;
@@ -428,8 +442,6 @@ private:
     QString errorMessage_;
     std::shared_ptr<ghostnote::audio::RecordingStream> activeRecordingStream_;
     QString activeRecordingPath_;
-    std::shared_ptr<const ghostnote::core::Song> syncBaseSong_;
-    std::shared_ptr<const ghostnote::audio::Sequence> syncBaseSequence_;
     std::shared_ptr<std::atomic<std::uint64_t>> recordingGenerationToken_;
     std::uint64_t recordingGeneration_ = 0;
     bool recordingErrorReported_ = false;

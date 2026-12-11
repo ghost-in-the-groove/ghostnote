@@ -3,13 +3,17 @@
 add_library(ghostnote_audio STATIC
   src/audio_export.cpp
   src/block_timer.cpp
+  src/colour.cpp
   src/compressor.cpp
+  src/convolution.cpp
   src/delay.cpp
   src/drive.cpp
+  src/drive_pedals.cpp
   src/effect_chain.cpp
-  src/eq_design.cpp
+  src/fft.cpp
   src/equalizer.cpp
   src/limiter.cpp
+  src/multiband.cpp
   src/oversampler.cpp
   src/saturation.cpp
   src/saturation_core.cpp
@@ -24,6 +28,7 @@ add_library(ghostnote_audio STATIC
   src/recording_stretch.cpp
   src/recording_sync.cpp
   src/reverb.cpp
+  src/rig.cpp
   src/reverb_design.cpp
   src/sample_ring.cpp
   src/sequence.cpp
@@ -32,6 +37,7 @@ add_library(ghostnote_audio STATIC
   src/sfz_path.cpp
   src/sound_bank.cpp
   src/speed_trainer.cpp
+  src/trainer_session.cpp
   src/track_engine.cpp
   src/synth.cpp
   src/tone_generator.cpp
@@ -46,12 +52,14 @@ add_library(ghostnote::audio ALIAS ghostnote_audio)
 
 target_include_directories(ghostnote_audio PUBLIC include)
 target_include_directories(ghostnote_audio SYSTEM PRIVATE ${GHOSTNOTE_SIGNALSMITH_STRETCH_INCLUDE_DIRS})
-target_link_libraries(ghostnote_audio PUBLIC ghostnote::core)
+# pffft stays behind detail::Fft (src/fft.hpp), never in a public header.
+target_link_libraries(ghostnote_audio PUBLIC ghostnote::core PRIVATE ghostnote::files pffft::pffft)
 ghostnote_target_warnings(ghostnote_audio)
 
 # ghostnote_audio_juce: the only target that sees JUCE (ADR-0002). Its public
 # header is plain C++; JUCE stays an implementation detail behind a pimpl.
 add_library(ghostnote_audio_juce STATIC
+  backend_juce/src/com_apartment.cpp
   backend_juce/src/microphone_input.cpp
   backend_juce/src/midi_input.cpp
   backend_juce/src/system_audio.cpp)
@@ -81,13 +89,15 @@ target_compile_definitions(ghostnote_audio_juce PRIVATE
 target_compile_options(ghostnote_audio_juce PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/bigobj>)
 # Strict warnings for our files only; JUCE's module sources compile in this target too.
 ghostnote_source_warnings(backend_juce/src/system_audio.cpp backend_juce/src/midi_input.cpp
-                          backend_juce/src/microphone_input.cpp)
+                          backend_juce/src/microphone_input.cpp backend_juce/src/com_apartment.cpp)
 
 # ghostnote_audio_sndfile: audio files through libsndfile (ADR-0251): renders
 # encoded as FLAC, MP3 (LAME) and Ogg Vorbis, and recordings decoded. Its
 # public header is plain C++; libsndfile stays in its source.
 find_package(SndFile CONFIG REQUIRED)
-add_library(ghostnote_audio_sndfile STATIC backend_sndfile/src/audio_files.cpp)
+add_library(ghostnote_audio_sndfile STATIC
+  backend_sndfile/src/audio_files.cpp
+  backend_sndfile/src/export_request.cpp)
 add_library(ghostnote::audio_sndfile ALIAS ghostnote_audio_sndfile)
 
 target_include_directories(ghostnote_audio_sndfile PUBLIC backend_sndfile/include)
@@ -95,6 +105,7 @@ target_link_libraries(ghostnote_audio_sndfile
   PUBLIC
     ghostnote::audio
   PRIVATE
+    ghostnote::files
     SndFile::sndfile)
 ghostnote_target_warnings(ghostnote_audio_sndfile)
 
@@ -108,5 +119,6 @@ target_link_libraries(ghostnote_audio_fluid
   PUBLIC
     ghostnote::audio
   PRIVATE
+    ghostnote::files
     FluidSynth::libfluidsynth)
 ghostnote_target_warnings(ghostnote_audio_fluid)

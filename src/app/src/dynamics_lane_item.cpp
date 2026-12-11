@@ -246,16 +246,14 @@ int DynamicsLaneView::paints() {
 
 bool DynamicsLaneView::hasSongAndSequence() const noexcept {
     const int track = currentTrack();
-    return axis_ != nullptr && document_ != nullptr && axis_->sequence() && document_->song() &&
-           track >= 0 && static_cast<std::size_t>(track) < document_->song()->trackCount() &&
-           width() > 0.0 && height() > 0.0;
+    return axis_ != nullptr && document_ != nullptr && axis_->sequence() && axis_->song() &&
+           document_->song() && track >= 0 &&
+           static_cast<std::size_t>(track) < document_->song()->trackCount() && width() > 0.0 &&
+           height() > 0.0;
 }
 
-TimeWindow DynamicsLaneView::timeWindow() const noexcept {
-    if (axis_ == nullptr) {
-        return {};
-    }
-    return {.start = axis_->start(), .pixelsPerSecond = axis_->pixelsPerSecond(), .width = width()};
+std::optional<PlayedTime> DynamicsLaneView::played() const {
+    return axis_ != nullptr ? axis_->played(width()) : std::nullopt;
 }
 
 int DynamicsLaneView::currentTrack() const noexcept {
@@ -310,9 +308,8 @@ void DynamicsLaneView::ensureGeometry() const {
         selection = std::pair{static_cast<std::size_t>(document_->selectionFirst()),
                               static_cast<std::size_t>(document_->selectionLast())};
     }
-    geometry_ = dynamicsLaneGeometry(*axis_->sequence(), *document_->song(),
-                                     static_cast<std::size_t>(currentTrack()), document_->caret(),
-                                     selection, timeWindow(), document_->rollSelection());
+    geometry_ = dynamicsLaneGeometry(*played(), static_cast<std::size_t>(currentTrack()),
+                                     document_->caret(), selection, document_->rollSelection());
 }
 
 void DynamicsLaneView::updateHover() {
@@ -923,34 +920,22 @@ void DynamicsLaneView::paint(QPainter* painter) {
 }
 
 void DynamicsLaneView::drawSelectionBand(QPainter* painter) const {
-    if (document_ == nullptr || !document_->hasSelection() || axis_ == nullptr ||
-        !axis_->sequence()) {
+    if (document_ == nullptr || !document_->hasSelection()) {
         return;
     }
     const int firstSel = document_->selectionFirst();
     const int lastSel = document_->selectionLast();
-    if (firstSel < 0 || lastSel < firstSel) {
+    const std::optional<PlayedTime> time = played();
+    if (firstSel < 0 || lastSel < firstSel || !time) {
         return;
     }
-    const std::span<const audio::PlayedMeasure> played = axis_->sequence()->measures();
-    if (played.empty()) {
-        return;
-    }
-    const double speed = axis_->sequence()->speed();
-    const TimeWindow win = timeWindow();
-    const double from = win.start / speed;
-    const double to = win.end() / speed;
-    const auto firstIt = std::ranges::partition_point(
-        played, [from](const audio::PlayedMeasure& pm) { return pm.end <= from; });
-    const auto lastIt = std::ranges::partition_point(
-        std::ranges::subrange(firstIt, played.end()),
-        [to](const audio::PlayedMeasure& pm) { return pm.start < to; });
     QColor band = accent_;
     band.setAlphaF(0.10f);
-    for (auto it = firstIt; it != lastIt; ++it) {
-        if (static_cast<int>(it->measure) >= firstSel && static_cast<int>(it->measure) <= lastSel) {
-            const qreal x0 = std::max(0.0, win.x(it->start * speed));
-            const qreal x1 = std::min(width(), win.x(it->end * speed));
+    for (const audio::PlayedMeasure& measure : time->measuresInView()) {
+        if (static_cast<int>(measure.measure) >= firstSel &&
+            static_cast<int>(measure.measure) <= lastSel) {
+            const qreal x0 = std::max(0.0, time->x(measure.start));
+            const qreal x1 = std::min(width(), time->x(measure.end));
             if (x1 > x0) {
                 painter->fillRect(QRectF(x0, 0.0, x1 - x0, height()), band);
             }

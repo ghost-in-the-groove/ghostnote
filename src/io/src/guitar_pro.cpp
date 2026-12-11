@@ -19,6 +19,8 @@
 #include "midi_shared.hpp"
 #include "mix_settling.hpp"
 #include "parallel.hpp"
+#include "read_colours.hpp"
+#include "tempo_settling.hpp"
 #include "warnings.hpp"
 #include <pugixml.hpp>
 
@@ -79,7 +81,6 @@ using core::SlideOut;
 using core::Song;
 using core::Staff;
 using core::Step;
-using core::Tempo;
 using core::TimeSignature;
 using core::TripletFeel;
 using core::Tuning;
@@ -1464,7 +1465,7 @@ private:
             const auto other = intOf(textOf(fields.trill));
             const int semitones =
                 (other && core::isMidi(*other)) ? *other - note.pitch.midiNumber() : 0;
-            if (semitones != 0 && std::abs(semitones) <= core::Trill::kMaxSemitones) {
+            if (semitones != 0 && core::Trill::inRange(semitones)) {
                 note.effects.trill = core::Trill{.semitones = static_cast<std::int8_t>(semitones),
                                                  .speed = core::NoteValue::Sixteenth};
             } else {
@@ -1651,7 +1652,10 @@ private:
             parts_.clear();
         }
         std::size_t index = 0;
+        std::vector<std::optional<core::Colour>> colours;
+        colours.reserve(trackCount);
         for (const pugi::xml_node track : tracks) {
+            colours.push_back(colourOf(track.child("Color")));
             // Each staff's clef comes from its first bar.
             std::size_t rawStaves = 0;
             for ([[maybe_unused]] const pugi::xml_node staff :
@@ -1677,6 +1681,30 @@ private:
             layouts_.push_back(std::move(layout));
             ++index;
         }
+        detail::giveReadColours(song, colours);
+    }
+
+    // A track's colour as Guitar Pro writes it, "red green blue" from 0 to
+    // 255 (ADR-0419); none when it is missing or not three such numbers.
+    [[nodiscard]] static std::optional<core::Colour> colourOf(pugi::xml_node node) {
+        std::array<int, 3> parts{};
+        std::size_t count = 0;
+        bool fits = true;
+        forEachInt(textOf(node), [&](int value) {
+            if (count < parts.size() && value >= 0 && value <= 255) {
+                parts[count] = value;
+            } else {
+                fits = false;
+            }
+            ++count;
+            return fits;
+        });
+        if (!fits || count != parts.size()) {
+            return std::nullopt;
+        }
+        return core::Colour{.red = static_cast<std::uint8_t>(parts[0]),
+                            .green = static_cast<std::uint8_t>(parts[1]),
+                            .blue = static_cast<std::uint8_t>(parts[2])};
     }
 
     [[nodiscard]] pugi::xml_node firstBar(std::size_t flatStaff) const {
@@ -2120,16 +2148,9 @@ private:
     }
 
     /// Tempo automations: "bpm unit" at a bar and a position inside it (a share
-    /// of the bar).
+    /// of the bar). Core settles them (detail::settleTempos()).
     void readTempos(Song& song) {
-        struct PendingTempo {
-            std::size_t measure = 0;
-            Fraction offset{};
-            Tempo tempo{};
-            bool gradual = false;
-        };
-        std::vector<PendingTempo> unique;
-        detail::KeyIndex index;
+        std::vector<core::ReadTempo> read;
         for (const pugi::xml_node automation :
              root_.child("MasterTrack").child("Automations").children("Automation")) {
             if (textOf(automation.child("Type")) != std::string_view("Tempo")) {
@@ -2137,67 +2158,30 @@ private:
             }
             // "120 2": the bpm (it may have decimals), then the beat unit.
             const std::string value = trimmed(textOf(automation.child("Value")));
-            const double bpm = automation.child("Value").text().as_double(0.0);
-            if (!(bpm >= Tempo::kMinBpm && bpm <= Tempo::kMaxBpm)) {
-                warnings_.add({}, "tempos outside 10-999 bpm dropped");
-                continue;
-            }
             const auto space = value.find_first_of(" \t");
             const int unit = space == std::string::npos
                                  ? 2
                                  : intOf(std::string_view(value).substr(space)).value_or(2);
-            const Tempo tempo(bpm, beatUnitFor(unit));
             const int bar = intOf(automation.child("Bar"), 0);
-            const double rawPosition = automation.child("Position").text().as_double(0.0);
-            if (!std::isfinite(rawPosition)) {
-                continue;
-            }
-            const double position = std::clamp(rawPosition, 0.0, 1.0);
-            // A linear point moves to the next one's tempo (ADR-0082).
-            const bool gradual = automation.child("Linear").text().as_bool(false);
-            if (bar == 0 && position == 0.0) {
-                song.setStartTempo(tempo);
-                if (!gradual) {
-                    continue; // a gradual start is a change at the start as well
-                }
-            }
-            if (bar < 0 || static_cast<std::size_t>(bar) >= song.measureCount()) {
+            const double position = automation.child("Position").text().as_double(0.0);
+            if (bar < 0 || !std::isfinite(position)) {
                 continue;
             }
             const auto m = static_cast<std::size_t>(bar);
-            const core::MeasureHeader& header = song.measureHeader(m);
-            const Fraction offset = offsetInBar(header, position);
-            if (offset >= header.timeSignature.measureLength()) {
-                continue;
+            Fraction offset;
+            if (m < song.measureCount()) {
+                offset = offsetInBar(song.measureHeader(m), position);
+            } else if (position != 0.0) {
+                continue; // past the last bar
             }
-            const std::size_t found = index.find(
-                unique.size(), [&] { return detail::hashPlace(m, offset); },
-                [&](std::size_t i) {
-                    return unique[i].measure == m && unique[i].offset == offset;
-                });
-            if (found != detail::KeyIndex::kNotFound) {
-                unique[found].tempo = tempo;
-                unique[found].gradual = gradual;
-            } else {
-                unique.push_back(PendingTempo{
-                    .measure = m, .offset = offset, .tempo = tempo, .gradual = gradual});
-                index.record(unique.size(), [&](std::size_t i) {
-                    return detail::hashPlace(unique[i].measure, unique[i].offset);
-                });
-            }
+            // A linear point moves to the next one's tempo (ADR-0082).
+            read.push_back({.measure = m,
+                            .offset = offset,
+                            .bpm = automation.child("Value").text().as_double(0.0),
+                            .beatUnit = beatUnitFor(unit),
+                            .gradual = automation.child("Linear").text().as_bool(false)});
         }
-        std::vector<std::size_t> touched;
-        for (const PendingTempo& entry : unique) {
-            auto& changes = song.measureHeader(entry.measure).tempoChanges;
-            if (changes.empty()) {
-                touched.push_back(entry.measure);
-            }
-            changes.push_back(core::TempoChange{
-                .offset = entry.offset, .tempo = entry.tempo, .gradual = entry.gradual});
-        }
-        for (const std::size_t m : touched) {
-            std::ranges::sort(song.measureHeader(m).tempoChanges, {}, &core::TempoChange::offset);
-        }
+        detail::settleTempos(song, read, warnings_);
     }
 
     /// Where an automation's position, a share of its bar, falls in the bar:

@@ -3,7 +3,11 @@
 // gain worked out in decibels from a smooth detector (Giannoulis, Massberg
 // and Reiss, 2012), with a knee, a range, a parallel mix, makeup, stereo link,
 // a side-chain high-pass, a release that follows the music, hold, lookahead
-// and 2x oversampling, in four characters of its own.
+// and 2x oversampling, in four characters of its own; a colour from the
+// saturation's core before or after it, and its side chain heard on demand
+// (ADR-0412).
+#include "colour.hpp"
+#include "dynamics.hpp"
 #include "effect_parts.hpp"
 #include "effect_processor.hpp"
 
@@ -26,11 +30,6 @@ namespace {
 using CompP = core::CompressorParameter;
 using core::CompressorCharacter;
 
-// dB per unit of log2 of a level, and its inverse.
-constexpr double kDbPerLog2 = 6.020599913279624;
-constexpr double kLog2PerDb = 1.0 / kDbPerLog2;
-// Below this a reduction in dB is none, and a state is silence (ADR-0340).
-constexpr double kTinyDb = 1e-9;
 constexpr double kTinyPower = 1e-20;
 // Internal samples between two flushes of the filters' state, counted from
 // the last reset, so that the render and playback flush at the same frames.
@@ -63,10 +62,6 @@ struct Character {
     double followsAtLeast = 0.0;
     bool rms = false;
     bool decoupled = false;
-    // The seam for the saturation core (ADR-0340, section 7, PR 5): how much
-    // a character colours what comes out of its gain. None yet: no shaper is
-    // built here.
-    double colour = 0.0;
 };
 
 constexpr std::array<Character, 4> kCharacters{{
@@ -83,88 +78,6 @@ constexpr std::array<Character, 4> kCharacters{{
     {.kneeAdd = 12.0, .attackScale = 3.0, .releaseScale = 2.0, .followsAtLeast = 1.0},
 }};
 static_assert(kCharacters.size() == core::EnumNames<CompressorCharacter>::kNames.size());
-
-// The static curve (Giannoulis, Massberg and Reiss, 2012, the soft knee): what it
-// takes off a level of x dB, at most its range.
-struct Curve {
-    double threshold = 0.0;
-    double slope = 1.0; // 1 / ratio: 0 for a limiter
-    double knee = 0.0;
-    double range = 0.0;
-
-    [[nodiscard]] double reduction(double x) const noexcept {
-        const double over = x - threshold;
-        double off = 0.0;
-        if (2.0 * over > knee) {
-            off = over * (1.0 - slope);
-        } else if (2.0 * over >= -knee && knee > 0.0) {
-            const double into = over + (knee / 2.0);
-            off = (1.0 - slope) * into * into / (2.0 * knee);
-        }
-        return std::min(off, range);
-    }
-};
-
-// A one-pole's coefficient for a time constant of `seconds` at `rate`: 0
-// (at once) for none.
-double pole(double seconds, double rate) noexcept {
-    return seconds > 0.0 ? std::exp(-1.0 / (seconds * rate)) : 0.0;
-}
-
-// How a detector moves, at the rate it runs.
-struct Timing {
-    double attack = 0.0;
-    double release = 0.0;
-    double slowCharge = 0.0;
-    double slowRelease = 0.0;
-    double follows = 0.0; // how much the slow stage counts, 0 to 1
-    int hold = 0;         // samples
-    bool decoupled = false;
-};
-
-// One detector's memory: the reduction (dB) it smooths, the slow stage of a
-// release that follows the music, the peak stage of a decoupled one, and the
-// hold still to run.
-struct Detector {
-    double fast = 0.0;
-    double slow = 0.0;
-    double peak = 0.0;
-    int held = 0;
-
-    // The smoothed reduction, from the reduction `r` the curve gives this
-    // sample (the smooth branching or decoupled peak detector, in dB).
-    double next(double r, const Timing& t) noexcept {
-        if (t.decoupled) {
-            if (r >= peak) {
-                peak = r;
-                held = t.hold;
-            } else if (held > 0) {
-                --held;
-            } else {
-                peak = (t.release * peak) + ((1.0 - t.release) * r);
-            }
-            fast = (t.attack * fast) + ((1.0 - t.attack) * peak);
-            peak = peak < kTinyDb ? 0.0 : peak;
-        } else if (r > fast) {
-            fast = (t.attack * fast) + ((1.0 - t.attack) * r);
-            held = t.hold;
-        } else if (held > 0) {
-            --held;
-        } else {
-            fast = (t.release * fast) + ((1.0 - t.release) * r);
-        }
-        fast = fast < kTinyDb ? 0.0 : fast;
-        if (t.follows <= 0.0) {
-            return fast;
-        }
-        const double a = r > slow ? t.slowCharge : t.slowRelease;
-        slow = (a * slow) + ((1.0 - a) * r);
-        slow = slow < kTinyDb ? 0.0 : slow;
-        return std::max(fast, t.follows * slow);
-    }
-
-    [[nodiscard]] bool idle() const noexcept { return fast == 0.0 && slow == 0.0 && peak == 0.0; }
-};
 
 // A second-order Butterworth high-pass for the side chain (Simper's
 // trapezoidal state-variable filter), in double.
@@ -282,39 +195,10 @@ private:
     std::size_t oddAt_ = 0;
 };
 
-// A value that glides to new values over kGlideFrames base frames.
-struct Moving {
-    double now = 0.0;
-    double to = 0.0;
-    double step = 0.0;
-    int left = 0;
-
-    void retune(double target, int samples, bool snap) noexcept {
-        if (snap) {
-            now = target;
-            to = target;
-            left = 0;
-            return;
-        }
-        if (target == to) {
-            return;
-        }
-        to = target;
-        step = (to - now) / samples;
-        left = samples;
-    }
-
-    void advance() noexcept {
-        if (left > 0) {
-            now = --left == 0 ? to : now + step;
-        }
-    }
-};
-
 class Compressor final : public EffectProcessor {
 public:
     Compressor(const core::Effect& effect, double sampleRate)
-        : EffectProcessor(effect), rate_(sampleRate), taps_(designHalfBand()) {
+        : EffectProcessor(effect), rate_(sampleRate), taps_(designHalfBand()), colour_(sampleRate) {
         // Room for the longest lookahead at twice the rate.
         const auto most = static_cast<std::size_t>(std::ceil(2.0 * parameterMax(CompP::kLookahead) *
                                                              sampleRate / 1000.0)) +
@@ -332,7 +216,7 @@ public:
 protected:
     void take(std::span<const double> values, bool snapping) noexcept override {
         const bool snap = snapping || !primed_;
-        const bool was = changes();
+        const bool was = detects();
         const auto which = static_cast<std::size_t>(values[CompP::kCharacter]);
         const Character& c = kCharacters[std::min(which, kCharacters.size() - 1)];
         const bool oversample = values[CompP::kOversample] != 0.0;
@@ -389,25 +273,75 @@ protected:
         const double seconds = (slowest * fall) + (values[CompP::kHold] / 1000.0);
         tail_ = static_cast<std::int64_t>(std::ceil(seconds * rate_)) + lookahead_ +
                 (oversample ? kOversampleLatency : 0);
-        if (!changes()) {
+        // The colour (ADR-0412): its drive moves with the threshold, so that
+        // raising the threshold trades compression for saturation.
+        const auto colour =
+            static_cast<core::EffectColour>(static_cast<int>(values[CompP::kColour]));
+        const double drive =
+            values[CompP::kColourDrive] + (values[CompP::kColourLink] / 100.0 *
+                                           (values[CompP::kThreshold] - CompP::kColourThreshold));
+        colour_.set(colour, std::clamp(drive, 0.0, kMostColourDrive), snap);
+        colourBefore_ =
+            static_cast<core::ColourPlace>(static_cast<int>(values[CompP::kColourPlace])) ==
+            core::ColourPlace::Before;
+        listen_ = values[CompP::kListen] != 0.0;
+        if (!detects()) {
+            tail_ = 0; // its gain is not heard
+        }
+        tail_ += colour_.tailFrames();
+        if (!detects()) {
             reduction_.store(0.0f, std::memory_order_relaxed);
         } else if (primed_ && !was) {
             clearState(); // back from passing the sound: from a reset state
         }
     }
 
-    [[nodiscard]] bool changes() const noexcept override {
-        return mix_.left > 0 || makeup_.left > 0 ||
-               (mix_.now > 0.0 && (compresses_ || makeup_.now != 0.0));
-    }
+    [[nodiscard]] bool changes() const noexcept override { return detects() || colour_.sounds(); }
 
     [[nodiscard]] std::int64_t tailFrames() const noexcept override { return tail_; }
 
     [[nodiscard]] std::int64_t latencyFrames() const noexcept override {
-        return lookahead_ + (oversample_ ? kOversampleLatency : 0);
+        const std::int64_t own = lookahead_ + (oversample_ ? kOversampleLatency : 0);
+        return (detects() ? own : 0) + colour_.latencyFrames();
     }
 
     void process(std::span<float> left, std::span<float> right) noexcept override {
+        if (colourBefore_) {
+            colour_.process(left, right);
+        }
+        if (detects()) {
+            compress(left, right);
+        }
+        if (!colourBefore_ && !listen_) {
+            colour_.process(left, right);
+        }
+    }
+
+    void clear() noexcept override {
+        clearState();
+        colour_.reset();
+        reduction_.store(0.0f, std::memory_order_relaxed);
+    }
+
+private:
+    // The most the colour's drive may be, its link included: the
+    // saturation's.
+    static constexpr double kMostColourDrive = 48.0;
+
+    // The most parameter `p` of a compressor may be.
+    static double parameterMax(std::size_t p) noexcept {
+        return core::effectParameters(core::EffectKind::Compressor)[p].max;
+    }
+
+    // Whether its gain changes the sound, as its values stand and glide, or
+    // its side chain is heard: whether its detector runs.
+    [[nodiscard]] bool detects() const noexcept {
+        return listen_ || mix_.left > 0 || makeup_.left > 0 ||
+               (mix_.now > 0.0 && (compresses_ || makeup_.now != 0.0));
+    }
+
+    // The compression itself, at the rate or oversampled.
+    void compress(std::span<float> left, std::span<float> right) noexcept {
         const bool stereo = !right.empty();
         deepest_ = 0.0;
         if (!oversample_) {
@@ -435,17 +369,6 @@ protected:
         reduction_.store(static_cast<float>(deepest_), std::memory_order_relaxed);
     }
 
-    void clear() noexcept override {
-        clearState();
-        reduction_.store(0.0f, std::memory_order_relaxed);
-    }
-
-private:
-    // The most parameter `p` of a compressor may be.
-    static double parameterMax(std::size_t p) noexcept {
-        return core::effectParameters(core::EffectKind::Compressor)[p].max;
-    }
-
     void clearState() noexcept {
         detectors_ = {};
         highPassStates_ = {};
@@ -460,21 +383,31 @@ private:
 
     // Runs it over `count` samples of `left` and `right` (null for mono) at
     // the rate it runs, oversampled or not, stereo or mono, its sides linked
-    // or not.
+    // or not, its side chain heard or not.
+    void runAtRate(float* left, float* right, std::size_t count) noexcept {
+        if (listen_) {
+            runAtRate<true>(left, right, count);
+        } else {
+            runAtRate<false>(left, right, count);
+        }
+    }
+
+    template <bool kListen>
     void runAtRate(float* left, float* right, std::size_t count) noexcept {
         if (right == nullptr) {
-            runAtRate<false, true>(left, right, count);
+            runAtRate<false, true, kListen>(left, right, count);
         } else if (link_ >= 1.0) {
-            runAtRate<true, true>(left, right, count);
+            runAtRate<true, true, kListen>(left, right, count);
         } else {
-            runAtRate<true, false>(left, right, count);
+            runAtRate<true, false, kListen>(left, right, count);
         }
     }
 
     // The same, its state in locals while it runs: MSVC, which has no
     // type-based alias analysis, would otherwise read every member again
-    // after each store to the frames.
-    template <bool kStereo, bool kLinked>
+    // after each store to the frames. Listening, what its detector hears
+    // comes out in place of the sound, as late as the sound would.
+    template <bool kStereo, bool kLinked, bool kListen>
     void runAtRate(float* left, float* right, std::size_t count) noexcept {
         const Curve curve = curve_;
         const Timing timing = timing_;
@@ -504,13 +437,15 @@ private:
         double quietMix = quietFor;
         float quietShare = 1.0f;
 
-        // The level the detector hears of side `side`'s sample `x`: its
-        // magnitude, or its power averaged.
-        const auto levelOf = [&](std::size_t side, float sample) {
-            auto x = static_cast<double>(sample);
-            if (filtered) {
-                x = states[side].tick(x, highPass);
-            }
+        // What the detector hears of side `side`'s sample: through the
+        // high-pass when there is one.
+        const auto heardOf = [&](std::size_t side, float sample) {
+            const auto x = static_cast<double>(sample);
+            return filtered ? states[side].tick(x, highPass) : x;
+        };
+        // The level it hears in side `side`'s `x`: its magnitude, or its
+        // power averaged.
+        const auto levelOf = [&](std::size_t side, double x) {
             if (!rms) {
                 return std::abs(x);
             }
@@ -536,8 +471,10 @@ private:
             const bool moving = mix.left > 0 || makeup.left > 0;
             const float inLeft = left[i];
             const float inRight = kStereo ? right[i] : 0.0f;
-            const double levelLeft = levelOf(0, inLeft);
-            const double levelRight = kStereo ? levelOf(1, inRight) : 0.0;
+            const double heardLeft = heardOf(0, inLeft);
+            const double heardRight = kStereo ? heardOf(1, inRight) : 0.0;
+            const double levelLeft = levelOf(0, heardLeft);
+            const double levelRight = kStereo ? levelOf(1, heardRight) : 0.0;
             float shareLeft = 1.0f;
             float shareRight = 1.0f;
             if constexpr (kLinked) {
@@ -573,8 +510,8 @@ private:
             }
             // The sound itself comes `delayed` samples late, so that the
             // detector hears it first.
-            float outLeft = inLeft;
-            float outRight = inRight;
+            float outLeft = kListen ? static_cast<float>(heardLeft) : inLeft;
+            float outRight = kListen ? static_cast<float>(heardRight) : inRight;
             if (delayed > 0) {
                 const std::size_t from =
                     written >= delayed ? written - delayed : written + size - delayed;
@@ -586,9 +523,16 @@ private:
                 }
                 written = written + 1 == size ? 0 : written + 1;
             }
-            left[i] = outLeft * shareLeft;
-            if constexpr (kStereo) {
-                right[i] = outRight * shareRight;
+            if constexpr (kListen) {
+                left[i] = outLeft;
+                if constexpr (kStereo) {
+                    right[i] = outRight;
+                }
+            } else {
+                left[i] = outLeft * shareLeft;
+                if constexpr (kStereo) {
+                    right[i] = outRight * shareRight;
+                }
             }
             if (++sinceFlush == kFlushEvery) {
                 sinceFlush = 0;
@@ -619,6 +563,8 @@ private:
     bool rms_ = false;
     bool highPassOn_ = false;
     bool oversample_ = false;
+    bool colourBefore_ = false;
+    bool listen_ = false;
     double quiet_ = 0.0;   // the level below which nothing is taken off
     double perLog2_ = 0.0; // dB per log2 of a level
     double average_ = 0.0; // the average level's pole
@@ -637,6 +583,8 @@ private:
     std::array<Oversampler, 2> up_{};
     int sinceFlush_ = 0;
     double deepest_ = 0.0;
+    // The colour from the saturation's core, before or after (ADR-0412).
+    Colour colour_;
     // The most it took off in the last block, for the meters.
     std::atomic<float> reduction_{0.0f};
 };

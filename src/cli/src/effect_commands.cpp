@@ -1,23 +1,37 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ghostnote-cli effects [FILE] (ADR-0340): the kinds of mixing effects and
-// their parameters, or a song's chains and sends.
+// their parameters, or a song's chains and sends; ghostnote-cli rigs FILE
+// (ADR-0410): a song's rigs; ghostnote-cli eq-curve FILE AT ID (ADR-0424):
+// an equaliser's response as its view draws it.
+#include <ghostnote/audio/rig.hpp>
+#include <ghostnote/core/asset.hpp>
+#include <ghostnote/core/effect_macros.hpp>
+#include <ghostnote/core/eq_response.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/files/file_name.hpp>
+#include <ghostnote/io/native_format.hpp>
 
 #include "common.hpp"
 #include "json_writer.hpp"
 #include <CLI/CLI.hpp>
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
+#include <exception>
+#include <filesystem>
 #include <format>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 namespace ghostnote::cli {
@@ -134,8 +148,54 @@ void writeParameter(JsonWriter& out, const EffectParameter& parameter, std::stri
     out.endObject();
 }
 
+// One value as JSON: a choice by its name, the rest as numbers.
+void writeValue(JsonWriter& out, const EffectParameter& parameter, std::string_view name,
+                double value);
+
+// A kind's macros as `effects` lists them (ADR-0417), one a line: its name
+// and each parameter it moves, from where to where.
+void printMacros(core::EffectKind kind) {
+    const std::span<const EffectParameter> parameters = core::effectParameters(kind);
+    for (const core::Macro& macro : core::effectMacros(kind)) {
+        std::string moves;
+        for (const core::MacroMove& move : macro.moves) {
+            const EffectParameter& parameter = parameters[move.parameter];
+            moves += std::format("{}{} {} to {}", moves.empty() ? "" : ", ", parameter.name,
+                                 valueText(parameter, move.from), valueText(parameter, move.to));
+        }
+        std::cout << std::format("  macro {}: {}\n", macro.name, moves);
+    }
+}
+
+// A kind's macros as JSON: each a name, what it moves (parameter, from and
+// to its values) and, when it only applies to an effect in a state, that
+// parameter and value.
+void writeMacros(JsonWriter& out, core::EffectKind kind) {
+    const std::span<const EffectParameter> parameters = core::effectParameters(kind);
+    out.key("macros").beginArray();
+    for (const core::Macro& macro : core::effectMacros(kind)) {
+        out.beginObject().field("name", macro.name).key("moves").beginArray();
+        for (const core::MacroMove& move : macro.moves) {
+            const EffectParameter& parameter = parameters[move.parameter];
+            out.beginObject().field("parameter", parameter.name);
+            writeValue(out, parameter, "from", move.from);
+            writeValue(out, parameter, "to", move.to);
+            out.endObject();
+        }
+        out.endArray();
+        if (macro.need) {
+            const EffectParameter& parameter = parameters[macro.need->parameter];
+            out.key("needs").beginObject().field("parameter", parameter.name);
+            writeValue(out, parameter, "value", macro.need->value);
+            out.field("equal", macro.need->equal).endObject();
+        }
+        out.endObject();
+    }
+    out.endArray();
+}
+
 // effects: each kind, then each of its parameters' unit, range and default;
-// those it repeats once, with how many times.
+// those it repeats once, with how many times; then its macros.
 int runKinds(bool json) {
     JsonWriter out;
     out.beginObject().key("kinds").beginArray();
@@ -166,6 +226,7 @@ int runKinds(bool json) {
                 std::cout << std::format("  {}<n>: n from 0 to {}\n", repeated.prefix,
                                          repeated.count - 1);
             }
+            printMacros(kind);
             continue;
         }
         out.beginObject().field("kind", core::nameOf(kind)).key("parameters").beginArray();
@@ -188,6 +249,7 @@ int runKinds(bool json) {
             }
             out.endArray().endObject();
         }
+        writeMacros(out, kind);
         out.endObject();
     }
     if (json) {
@@ -210,46 +272,52 @@ bool groupUsed(const Effect& effect, std::span<const EffectParameter> parameters
     return false;
 }
 
-// A chain as text, an effect a line, from `indent`: its number, its kind and
-// the values it does not leave at their defaults; those it repeats by group
-// ("band0 shape bell, frequency 250 Hz"); then its changes during the song,
-// one a line (ADR-0342).
+// An effect as text: its kind and the values it does not leave at their
+// defaults; those it repeats by group ("band0 shape bell, frequency 250 Hz");
+// ", bypassed" when it is.
+std::string effectText(const Effect& effect) {
+    std::string line(core::nameOf(effect.kind));
+    const std::span<const EffectParameter> parameters = core::effectParameters(effect.kind);
+    const core::RepeatedParameters repeated = core::repeatedParameters(effect.kind);
+    bool first = true;
+    for (std::size_t p = 0; p < parameters.size(); ++p) {
+        if (!repeatedAt(repeated, p) && effect.values[p] != parameters[p].initial) {
+            line += std::format("{} {} {}", first ? "" : ",", parameters[p].name,
+                                valueText(parameters[p], effect.values[p]));
+            first = false;
+        }
+    }
+    for (std::size_t g = 0; g < repeated.count; ++g) {
+        if (!groupUsed(effect, parameters, repeated, g)) {
+            continue;
+        }
+        line += std::format("{} {}{}", first ? "" : ";", repeated.prefix, g);
+        first = false;
+        bool firstValue = true;
+        const std::size_t from = repeated.first + (g * repeated.size);
+        for (std::size_t p = from; p < from + repeated.size; ++p) {
+            if (effect.values[p] != parameters[p].initial) {
+                const std::string_view name = parameters[p].name;
+                line +=
+                    std::format("{} {} {}", firstValue ? "" : ",", name.substr(name.find('-') + 1),
+                                valueText(parameters[p], effect.values[p]));
+                firstValue = false;
+            }
+        }
+    }
+    if (effect.bypassed) {
+        line += first ? " bypassed" : ", bypassed";
+    }
+    return line;
+}
+
+// A chain as text, an effect a line, from `indent`: its number and
+// effectText(); then its changes during the song, one a line (ADR-0342).
 void printChain(std::span<const Effect> chain, std::string_view indent) {
     for (std::size_t e = 0; e < chain.size(); ++e) {
         const Effect& effect = chain[e];
-        std::string line = std::format("{}{} {}", indent, e, core::nameOf(effect.kind));
+        std::cout << std::format("{}{} {}\n", indent, e, effectText(effect));
         const std::span<const EffectParameter> parameters = core::effectParameters(effect.kind);
-        const core::RepeatedParameters repeated = core::repeatedParameters(effect.kind);
-        bool first = true;
-        for (std::size_t p = 0; p < parameters.size(); ++p) {
-            if (!repeatedAt(repeated, p) && effect.values[p] != parameters[p].initial) {
-                line += std::format("{} {} {}", first ? "" : ",", parameters[p].name,
-                                    valueText(parameters[p], effect.values[p]));
-                first = false;
-            }
-        }
-        for (std::size_t g = 0; g < repeated.count; ++g) {
-            if (!groupUsed(effect, parameters, repeated, g)) {
-                continue;
-            }
-            line += std::format("{} {}{}", first ? "" : ";", repeated.prefix, g);
-            first = false;
-            bool firstValue = true;
-            const std::size_t from = repeated.first + (g * repeated.size);
-            for (std::size_t p = from; p < from + repeated.size; ++p) {
-                if (effect.values[p] != parameters[p].initial) {
-                    const std::string_view name = parameters[p].name;
-                    line += std::format("{} {} {}", firstValue ? "" : ",",
-                                        name.substr(name.find('-') + 1),
-                                        valueText(parameters[p], effect.values[p]));
-                    firstValue = false;
-                }
-            }
-        }
-        if (effect.bypassed) {
-            line += first ? " bypassed" : ", bypassed";
-        }
-        std::cout << line << '\n';
         for (const core::EffectChange& change : effect.changes) {
             const EffectParameter& parameter = parameters[change.parameter];
             std::cout << std::format(
@@ -271,43 +339,62 @@ void writeValue(JsonWriter& out, const EffectParameter& parameter, std::string_v
     }
 }
 
+// An effect's kind, bypass and every value by name into the object being
+// written; for a kind that repeats parameters, each group with a value off
+// its default under its prefix ("bands": [{"band": 0, "shape": "bell"}]).
+void writeEffectFields(JsonWriter& out, const Effect& effect) {
+    out.field("kind", core::nameOf(effect.kind))
+        .field("bypassed", effect.bypassed)
+        .key("values")
+        .beginObject();
+    const std::span<const EffectParameter> parameters = core::effectParameters(effect.kind);
+    const core::RepeatedParameters repeated = core::repeatedParameters(effect.kind);
+    for (std::size_t p = 0; p < parameters.size(); ++p) {
+        if (!repeatedAt(repeated, p)) {
+            writeValue(out, parameters[p], parameters[p].name, effect.values[p]);
+        }
+    }
+    out.endObject();
+    if (repeated.count > 0) {
+        out.key(std::format("{}s", repeated.prefix)).beginArray();
+        for (std::size_t g = 0; g < repeated.count; ++g) {
+            if (!groupUsed(effect, parameters, repeated, g)) {
+                continue;
+            }
+            out.beginObject().field(repeated.prefix, g);
+            const std::size_t from = repeated.first + (g * repeated.size);
+            for (std::size_t p = from; p < from + repeated.size; ++p) {
+                const std::string_view name = parameters[p].name;
+                writeValue(out, parameters[p], name.substr(name.find('-') + 1), effect.values[p]);
+            }
+            out.endObject();
+        }
+        out.endArray();
+    }
+}
+
 // A chain as JSON: each effect's kind, bypass and every value by name; for
 // a kind that repeats parameters, each group with a value off its default
 // under its prefix ("bands": [{"band": 0, "shape": "bell", ...}]); its
-// changes during the song under "changes", when it has some (ADR-0342).
+// changes during the song under "changes", when it has some (ADR-0342); its
+// "id" in the chain first (ADR-0415), which stays with it when it moves.
 void writeChain(JsonWriter& out, std::span<const Effect> chain) {
     out.beginArray();
     for (const Effect& effect : chain) {
-        out.beginObject()
-            .field("kind", core::nameOf(effect.kind))
-            .field("bypassed", effect.bypassed)
-            .key("values")
-            .beginObject();
+        out.beginObject().field("id", effect.id);
+        writeEffectFields(out, effect);
+        // Where each macro of its card stands (ADR-0417).
+        const core::FaceMacros face = core::faceMacros(effect);
+        out.key("macros").beginArray();
+        for (std::size_t m = 0; m < face.count; ++m) {
+            const core::Macro& macro = core::effectMacros(effect.kind)[face.places[m]];
+            out.beginObject()
+                .field("name", macro.name)
+                .field("position", core::macroPosition(effect, macro))
+                .endObject();
+        }
+        out.endArray();
         const std::span<const EffectParameter> parameters = core::effectParameters(effect.kind);
-        const core::RepeatedParameters repeated = core::repeatedParameters(effect.kind);
-        for (std::size_t p = 0; p < parameters.size(); ++p) {
-            if (!repeatedAt(repeated, p)) {
-                writeValue(out, parameters[p], parameters[p].name, effect.values[p]);
-            }
-        }
-        out.endObject();
-        if (repeated.count > 0) {
-            out.key(std::format("{}s", repeated.prefix)).beginArray();
-            for (std::size_t g = 0; g < repeated.count; ++g) {
-                if (!groupUsed(effect, parameters, repeated, g)) {
-                    continue;
-                }
-                out.beginObject().field(repeated.prefix, g);
-                const std::size_t from = repeated.first + (g * repeated.size);
-                for (std::size_t p = from; p < from + repeated.size; ++p) {
-                    const std::string_view name = parameters[p].name;
-                    writeValue(out, parameters[p], name.substr(name.find('-') + 1),
-                               effect.values[p]);
-                }
-                out.endObject();
-            }
-            out.endArray();
-        }
         if (!effect.changes.empty()) {
             out.key("changes").beginArray();
             for (const core::EffectChange& change : effect.changes) {
@@ -385,7 +472,292 @@ int runSong(bool json, const std::string& file) {
     return kExitOk;
 }
 
+// A cable's start as text: input, or a block's identifier.
+std::string cableText(const core::RigCable& cable) {
+    std::string text = cable.from ? std::format("{}", *cable.from) : std::string("input");
+    if (cable.fromPort != 0 || cable.toPort != 0) {
+        text += std::format(" (port {} into {})", cable.fromPort, cable.toPort);
+    }
+    return text;
+}
+
+// A rig as text: its identifier and name, then a block a line: its
+// identifier and effectText(), the cables written into it and its place on
+// the board when it has them.
+void printRig(const core::Rig& rig, bool first) {
+    std::cout << std::format("  rig {} {}{}\n", rig.id, rig.name, first ? ", from the start" : "");
+    if (rig.blocks.empty()) {
+        std::cout << "    no blocks\n";
+    }
+    for (const core::RigBlock& block : rig.blocks) {
+        std::string line = std::format("    {} {}", block.id, effectText(block.effect));
+        if (!block.from.empty()) {
+            line += "; from";
+            for (std::size_t c = 0; c < block.from.size(); ++c) {
+                line += std::format("{} {}", c == 0 ? "" : ",", cableText(block.from[c]));
+            }
+        }
+        if (block.at) {
+            line += std::format("; at {},{}", block.at->x, block.at->y);
+        }
+        for (std::size_t f = 0; f < block.files.size(); ++f) {
+            const core::Asset& file = *block.files[f];
+            line += std::format("{} {} ({}, {} bytes)", f == 0 ? "; files" : ",", file.about().name,
+                                core::hexOf(file.hash()).substr(0, 12), file.bytes().size());
+        }
+        std::cout << line << '\n';
+    }
+}
+
+// A rig as JSON: its identifier, name, how many paths it runs side by side,
+// the identifier its next block gets, and its blocks, each with the cables
+// into it as they run ("from": the rig's input as "input", a block by its
+// identifier) and its place on the board when it has one.
+void writeRig(JsonWriter& out, const core::Rig& rig, bool first) {
+    out.beginObject()
+        .field("id", rig.id)
+        .field("name", rig.name)
+        .field("paths", core::rigPaths(rig))
+        .field("plays", first && audio::playsRig(rig))
+        .field("nextId", rig.nextBlock)
+        .key("blocks")
+        .beginArray();
+    for (std::size_t b = 0; b < rig.blocks.size(); ++b) {
+        const core::RigBlock& block = rig.blocks[b];
+        out.beginObject().field("id", block.id);
+        writeEffectFields(out, block.effect);
+        out.key("from").beginArray();
+        for (const core::RigCable& cable : core::cablesInto(rig, b)) {
+            if (cable.fromPort != 0 || cable.toPort != 0) {
+                out.beginObject();
+                if (cable.from) {
+                    out.field("block", *cable.from);
+                }
+                out.field("port", cable.fromPort).field("into", cable.toPort).endObject();
+            } else if (cable.from) {
+                out.value(*cable.from);
+            } else {
+                out.value("input");
+            }
+        }
+        out.endArray();
+        if (block.at) {
+            out.key("at").beginObject().field("x", block.at->x).field("y", block.at->y).endObject();
+        }
+        if (!block.files.empty()) {
+            out.key("files").beginArray();
+            for (const core::AssetRef& file : block.files) {
+                const core::AssetAbout& about = file->about();
+                out.beginObject()
+                    .field("hash", core::hexOf(file->hash()))
+                    .field("kind", core::nameOf(about.kind))
+                    .field("type", about.extension)
+                    .field("name", about.name)
+                    .field("author", about.author)
+                    .field("licence", about.licence)
+                    .field("bytes", file->bytes().size())
+                    .endObject();
+            }
+            out.endArray();
+        }
+        out.endObject();
+    }
+    out.endArray().endObject();
+}
+
+// rigs FILE (ADR-0410): each track with rigs, its rigs and their blocks.
+int runRigs(bool json, const std::string& file) {
+    const auto opened = openSong(file);
+    if (!opened) {
+        return fail(opened.error());
+    }
+    const core::Song& song = *opened;
+    warnUnplayedRigs(file, song);
+    JsonWriter out;
+    out.beginObject().key("tracks").beginArray();
+    bool any = false;
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        const core::Track& track = song.track(t);
+        if (track.rigs().empty()) {
+            continue;
+        }
+        any = true;
+        if (!json) {
+            std::cout << std::format("track {} {}\n", t, track.name());
+            for (std::size_t r = 0; r < track.rigs().size(); ++r) {
+                printRig(track.rigs()[r], r == 0);
+            }
+            continue;
+        }
+        out.beginObject().field("track", t).field("name", track.name()).key("rigs").beginArray();
+        for (std::size_t r = 0; r < track.rigs().size(); ++r) {
+            writeRig(out, track.rigs()[r], r == 0);
+        }
+        out.endArray().endObject();
+    }
+    if (json) {
+        out.endArray().endObject();
+        std::cout << out.text() << '\n';
+    } else if (!any) {
+        std::cout << "no rigs\n";
+    }
+    return kExitOk;
+}
+
+// rig-save FILE TRACK RIG OUT (ADR-0414): one rig and the files it plays
+// as a rig file.
+int runRigSave(bool json, const std::string& file, std::size_t track, core::RigId rig,
+               const std::string& out) {
+    const auto opened = openSong(file);
+    if (!opened) {
+        return fail(opened.error());
+    }
+    const core::Song& song = *opened;
+    if (track >= song.trackCount()) {
+        return usageError(std::format("no track {}; the song has {}", track, song.trackCount()));
+    }
+    const core::Rig* found = core::findRig(song.track(track).rigs(), rig);
+    if (found == nullptr) {
+        return usageError(std::format("no rig {} on track {}", rig, track));
+    }
+    const std::filesystem::path path = files::pathFromUtf8(out);
+    try {
+        io::saveRigFile(*found, path);
+    } catch (const std::exception& error) {
+        return fail(std::format("cannot write {}: {}", out, error.what()));
+    }
+    const auto bytes = static_cast<std::size_t>(std::filesystem::file_size(path));
+    if (json) {
+        JsonWriter reply;
+        reply.beginObject().field("saved", out).field("rig", found->name).field("bytes", bytes);
+        reply.endObject();
+        std::cout << reply.text() << '\n';
+    } else {
+        std::cout << std::format("saved rig {} to {} ({} bytes)\n", found->name, out, bytes);
+    }
+    return kExitOk;
+}
+
 } // namespace
+
+void warnUnplayedRigs(std::string_view file, const core::Song& song) {
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        const core::Track& track = song.track(t);
+        if (!track.rigs().empty() && !audio::playsRig(track.rigs().front())) {
+            const core::Rig& rig = track.rigs().front();
+            std::cerr << std::format("warning: {}: track {} {}: rig {} {} runs paths side by "
+                                     "side, not played yet: the track plays without it\n",
+                                     file, t, track.name(), rig.id, rig.name);
+        }
+    }
+}
+
+// eq-curve's options.
+struct EqCurveOptions {
+    std::string file;
+    std::string at;
+    core::EffectId id = 0;
+    std::size_t points = 31;
+};
+
+// A chain named as meters names it: master, reverb, delay or a track's number.
+std::optional<core::ChainPlace> placeOf(std::string_view text, const core::Song& song) {
+    for (const core::Bus bus : core::enumValues<core::Bus>()) {
+        if (text == core::nameOf(bus)) {
+            return core::ChainPlace::ofBus(bus);
+        }
+    }
+    std::size_t track = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), track);
+    if (error != std::errc{} || end != text.data() + text.size() || track >= song.trackCount()) {
+        return std::nullopt;
+    }
+    return core::ChainPlace::ofTrack(track);
+}
+
+// eq-curve FILE AT ID: the response of equaliser ID of chain AT, its output
+// and auto gain included, at POINTS frequencies from 20 Hz to 20 kHz, as the
+// app's view works it out (core::EqCurve), and the auto gain's estimate.
+int runEqCurve(bool json, const EqCurveOptions& options) {
+    const auto opened = openSong(options.file);
+    if (!opened) {
+        return fail(opened.error());
+    }
+    const core::Song& song = *opened;
+    const std::optional<core::ChainPlace> place = placeOf(options.at, song);
+    if (!place) {
+        return usageError(
+            Failure{.message = std::format("eq-curve: not a chain: {}", options.at),
+                    .hint = std::format("master, reverb, delay or a track from 0 to {}",
+                                        song.trackCount() == 0 ? 0 : song.trackCount() - 1),
+                    .valid = {"master", "reverb", "delay"}});
+    }
+    const std::vector<Effect>& chain = song.effects(*place);
+    const auto found =
+        std::ranges::find_if(chain, [&](const Effect& e) { return e.id == options.id; });
+    if (found == chain.end() || found->kind != core::EffectKind::Equalizer) {
+        std::vector<std::string> ids;
+        for (const Effect& e : chain) {
+            if (e.kind == core::EffectKind::Equalizer) {
+                ids.push_back(std::to_string(e.id));
+            }
+        }
+        return fail(Failure{
+            .message = std::format("the chain of {} has no equaliser {}", options.at, options.id),
+            .hint = "the identifiers are those effects lists",
+            .valid = std::move(ids)});
+    }
+    constexpr double kRate = 48000.0;
+    using EqP = core::EqParameter;
+    const std::span<const double> values = found->values;
+    std::vector<double> frequencies(options.points);
+    core::logFrequencies(core::kEqLowest, core::kEqHighest, frequencies);
+    core::EqCurve shown(kRate, frequencies);
+    static_cast<void>(shown.take(values));
+    const bool autoGainOn = values[EqP::kAutoGain] != 0.0;
+    const double autoGain = core::eqAutoGain(values, kRate);
+    const double lift = values[EqP::kOutput] + (autoGainOn ? autoGain : 0.0);
+    std::size_t bands = 0;
+    for (std::size_t b = 0; b < EqP::kBands; ++b) {
+        if (core::eqBand(values, b).changesSound()) {
+            ++bands;
+        }
+    }
+    const auto dbAt = [&](std::size_t i) {
+        return static_cast<double>(shown.bands()[i]) + lift;
+    };
+    if (!json) {
+        std::cout << std::format("eq {} of {}: {} band{} sounding, output {} dB, auto gain {} "
+                                 "dB ({})\n",
+                                 options.id, options.at, bands, bands == 1 ? "" : "s",
+                                 values[EqP::kOutput], std::round(autoGain * 10.0) / 10.0,
+                                 autoGainOn ? "on" : "off");
+        for (std::size_t i = 0; i < frequencies.size(); ++i) {
+            std::cout << std::format("  {:>8.1f} Hz {:>6.1f} dB\n", frequencies[i], dbAt(i));
+        }
+        return kExitOk;
+    }
+    JsonWriter out;
+    out.beginObject()
+        .field("file", options.file)
+        .field("at", options.at)
+        .field("effect", options.id)
+        .field("bands", bands)
+        .field("output", values[EqP::kOutput])
+        .key("autoGain")
+        .beginObject()
+        .field("on", autoGainOn)
+        .field("db", autoGain)
+        .endObject()
+        .key("curve")
+        .beginArray();
+    for (std::size_t i = 0; i < frequencies.size(); ++i) {
+        out.beginObject().field("hz", frequencies[i]).field("db", dbAt(i)).endObject();
+    }
+    out.endArray().endObject();
+    std::cout << out.text() << '\n';
+    return kExitOk;
+}
 
 void addEffectCommands(CLI::App& app, Context& context) {
     auto file = std::make_shared<std::string>();
@@ -395,6 +767,38 @@ void addEffectCommands(CLI::App& app, Context& context) {
     command->add_option("file", *file, "A .ghost file or any file import reads");
     command->callback([&context, file] {
         context.exitCode = file->empty() ? runKinds(context.json) : runSong(context.json, *file);
+    });
+
+    auto rigsFile = std::make_shared<std::string>();
+    auto* rigs = app.add_subcommand("rigs", "List a song's rigs: their blocks and cables");
+    rigs->add_option("file", *rigsFile, "A .ghost file or any file import reads")->required();
+    rigs->callback([&context, rigsFile] { context.exitCode = runRigs(context.json, *rigsFile); });
+
+    auto curve = std::make_shared<EqCurveOptions>();
+    auto* eqCurve = app.add_subcommand("eq-curve", "An equaliser's response, as its view draws it");
+    addSongFile(*eqCurve, curve->file);
+    eqCurve->add_option("at", curve->at, "Its chain: master, reverb, delay or a track's number")
+        ->required();
+    eqCurve->add_option("effect", curve->id, "Its identifier, as effects lists it")->required();
+    eqCurve->add_option("--points", curve->points, "Frequencies from 20 Hz to 20 kHz (31)")
+        ->check(CLI::Range(2, 2000));
+    eqCurve->callback([&context, curve] { context.exitCode = runEqCurve(context.json, *curve); });
+
+    struct RigSave {
+        std::string file;
+        std::size_t track = 0;
+        core::RigId rig = 0;
+        std::string out;
+    };
+    auto save = std::make_shared<RigSave>();
+    auto* rigSave = app.add_subcommand(
+        "rig-save", "Save one of a track's rigs, with the files it plays, as a rig file");
+    rigSave->add_option("file", save->file, "A .ghost file or any file import reads")->required();
+    rigSave->add_option("track", save->track, "The track, counted from 0")->required();
+    rigSave->add_option("rig", save->rig, "The rig's identifier, as rigs lists it")->required();
+    rigSave->add_option("out", save->out, "The rig file to write (.ghostrig)")->required();
+    rigSave->callback([&context, save] {
+        context.exitCode = runRigSave(context.json, save->file, save->track, save->rig, save->out);
     });
 }
 

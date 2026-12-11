@@ -224,21 +224,17 @@ int dynamicsVelocityAtY(double y, double top, double bottom) noexcept {
 }
 
 DynamicsLaneGeometry
-dynamicsLaneGeometry(const audio::Sequence& sequence, const core::Song& song,
-                     std::size_t caretTrack, const core::Caret& caret,
+dynamicsLaneGeometry(const PlayedTime& time, std::size_t caretTrack, const core::Caret& caret,
                      std::optional<std::pair<std::size_t, std::size_t>> selection,
-                     const TimeWindow& window, std::span<const core::RollNoteRef> selectedNotes) {
+                     std::span<const core::RollNoteRef> selectedNotes) {
     DynamicsLaneGeometry geometry;
-    if (caretTrack >= song.trackCount() || !(window.width > 0.0) ||
-        !(window.pixelsPerSecond > 0.0)) {
+    const audio::Sequence& sequence = time.sequence();
+    const core::Song& song = time.song();
+    if (caretTrack >= song.trackCount() || !time.shows()) {
         return geometry;
     }
-    const double speed = sequence.speed();
-    if (!(speed > 0.0)) {
-        return geometry;
-    }
-    const double fromSeq = window.start / speed;
-    const double toSeq = window.end() / speed;
+    const double fromSeq = time.from();
+    const double toSeq = time.to();
     if (!(toSeq > fromSeq)) {
         return geometry;
     }
@@ -277,7 +273,7 @@ dynamicsLaneGeometry(const audio::Sequence& sequence, const core::Song& song,
                                      writtenMeasure <= selection->second) ||
                                     inRollSelection;
             geometry.stalks.push_back({
-                .x = static_cast<float>(window.x(note.start * speed)),
+                .x = static_cast<float>(time.x(note.start)),
                 .velocity = note.velocity,
                 .track = note.track,
                 .staff = note.staff,
@@ -301,16 +297,8 @@ dynamicsLaneGeometry(const audio::Sequence& sequence, const core::Song& song,
 
     // 2. Dynamic marks & hairpin wedges across visible played measures [firstIdx, lastIdx).
     const std::span<const audio::PlayedMeasure> played = sequence.measures();
-    if (played.empty()) {
-        return geometry;
-    }
-    const auto firstIt = std::ranges::partition_point(
-        played, [fromSeq](const audio::PlayedMeasure& pm) { return pm.end <= fromSeq; });
-    const auto lastIt = std::ranges::partition_point(
-        std::ranges::subrange(firstIt, played.end()),
-        [toSeq](const audio::PlayedMeasure& pm) { return pm.start < toSeq; });
-    const auto firstIdx = static_cast<std::size_t>(firstIt - played.begin());
-    const auto lastIdx = static_cast<std::size_t>(lastIt - played.begin());
+    const std::size_t firstIdx = time.firstInView();
+    const std::size_t lastIdx = firstIdx + time.measuresInView().size();
     if (firstIdx >= lastIdx) {
         return geometry;
     }
@@ -365,7 +353,7 @@ dynamicsLaneGeometry(const audio::Sequence& sequence, const core::Song& song,
                 const double seqT = playedSeqTime(song, pm, col.offset);
                 if (seqT >= fromSeq && seqT < toSeq) {
                     geometry.marks.push_back({
-                        .x = static_cast<float>(window.x(seqT * speed)),
+                        .x = static_cast<float>(time.x(seqT)),
                         .dynamic = col.dynamic,
                         .staff = static_cast<std::uint32_t>(s),
                         .voice = col.voice,
@@ -560,8 +548,8 @@ dynamicsLaneGeometry(const audio::Sequence& sequence, const core::Song& song,
                     continue;
                 }
                 geometry.hairpins.push_back({
-                    .x0 = static_cast<float>(window.x(run.startSeq * speed)),
-                    .x1 = static_cast<float>(window.x(run.endSeq * speed)),
+                    .x0 = static_cast<float>(time.x(run.startSeq)),
+                    .x1 = static_cast<float>(time.x(run.endSeq)),
                     .kind = run.kind,
                     .staff = static_cast<std::uint32_t>(s),
                     .voice = static_cast<std::uint32_t>(v),

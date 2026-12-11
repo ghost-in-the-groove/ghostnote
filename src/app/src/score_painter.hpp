@@ -10,6 +10,8 @@
 #include <QPainter>
 #include <QString>
 
+#include <array>
+
 namespace ghostnote::app {
 
 /// The fonts a score is painted with: the bytes of their font files.
@@ -37,6 +39,11 @@ struct ScoreColours {
     /// When 1..4, items owned by another voice (1..4) are painted in a softer
     /// opaque ink; 0 paints every voice in full ink.
     int activeVoice = 0;
+    /// While no voice is dimmed, the inks of voices 2 to 4, each its hue on
+    /// the page, so that every voice shows apart; an invalid one, as by
+    /// default, leaves its voice in the ink. Voice 1 and what the voices
+    /// share stay in the ink.
+    std::array<QColor, 3> voiceInks{};
     friend bool operator==(const ScoreColours&, const ScoreColours&) = default;
 };
 

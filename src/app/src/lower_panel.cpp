@@ -88,35 +88,34 @@ QString toQString(std::string_view text) {
 }
 
 struct ParsedEffectId {
-    int effectIndex = -1;
+    core::EffectId effectId = 0;
     QString paramName;
 };
 
-std::optional<ParsedEffectId> parseEffectLaneId(const QString& laneId) {
-    if (!laneId.startsWith(QStringLiteral("fx:"))) {
+// A whole number from 0 written without a leading zero, or nothing.
+std::optional<qint64> wholeNumber(QStringView digits) {
+    if (digits.isEmpty() || (digits.size() > 1 && digits.front() == QLatin1Char('0'))) {
         return std::nullopt;
     }
-    const QStringView rest = QStringView(laneId).sliced(3);
-    const qsizetype colon = rest.indexOf(QLatin1Char(':'));
-    if (colon <= 0) {
-        return std::nullopt;
-    }
-    const QStringView idxView = rest.first(colon);
-    if (idxView.size() > 1 && idxView.front() == QLatin1Char('0')) {
-        return std::nullopt;
-    }
-    for (const QChar ch : idxView) {
+    for (const QChar ch : digits) {
         if (!ch.isDigit()) {
             return std::nullopt;
         }
     }
     bool ok = false;
-    const int effectIndex = idxView.toInt(&ok, 10);
-    if (!ok || effectIndex < 0) {
+    const qint64 number = digits.toLongLong(&ok, 10);
+    return ok ? std::optional<qint64>(number) : std::nullopt;
+}
+
+// `<number>:<parameter>` after a lane id's prefix.
+std::optional<std::pair<qint64, QString>> numberAndParameter(QStringView rest) {
+    const qsizetype colon = rest.indexOf(QLatin1Char(':'));
+    if (colon <= 0) {
         return std::nullopt;
     }
+    const std::optional<qint64> number = wholeNumber(rest.first(colon));
     const QStringView paramView = rest.sliced(colon + 1);
-    if (paramView.isEmpty()) {
+    if (!number || paramView.isEmpty()) {
         return std::nullopt;
     }
     for (const QChar ch : paramView) {
@@ -124,11 +123,39 @@ std::optional<ParsedEffectId> parseEffectLaneId(const QString& laneId) {
             return std::nullopt;
         }
     }
-    return ParsedEffectId{.effectIndex = effectIndex, .paramName = paramView.toString()};
+    return std::pair{*number, paramView.toString()};
 }
 
-QString effectLaneId(int effectIndex, const QString& paramName) {
-    return QStringLiteral("fx:%1:%2").arg(effectIndex).arg(paramName);
+// An effect lane's id, `effect:<id>:<parameter>`: the caret's track's effect
+// whose identifier is <id> (ADR-0415).
+std::optional<ParsedEffectId> parseEffectLaneId(const QString& laneId) {
+    if (!laneId.startsWith(QStringLiteral("effect:"))) {
+        return std::nullopt;
+    }
+    const auto parsed = numberAndParameter(QStringView(laneId).sliced(7));
+    if (!parsed || parsed->first < 1 || parsed->first > core::kMaxEffectId) {
+        return std::nullopt;
+    }
+    return ParsedEffectId{.effectId = static_cast<core::EffectId>(parsed->first),
+                          .paramName = parsed->second};
+}
+
+QString effectLaneId(core::EffectId effectId, const QString& paramName) {
+    return QStringLiteral("effect:%1:%2").arg(effectId).arg(paramName);
+}
+
+// A lane saved before effects had identifiers, `fx:<place>:<parameter>`, as
+// the lane of the effect a song saved then numbers <place> + 1; empty for
+// any other text.
+QString migratedEffectLaneId(const QString& laneId) {
+    if (!laneId.startsWith(QStringLiteral("fx:"))) {
+        return {};
+    }
+    const auto parsed = numberAndParameter(QStringView(laneId).sliced(3));
+    if (!parsed || parsed->first >= core::kMaxEffectId) {
+        return {};
+    }
+    return effectLaneId(static_cast<core::EffectId>(parsed->first + 1), parsed->second);
 }
 
 QString fallbackEffectParamTitle(const QString& paramName) {
@@ -183,27 +210,41 @@ void parsePercentOption(QStringView option, QStringView prefix, double& target) 
 
 } // namespace
 
-std::vector<TimeMark> timeMarks(const audio::Sequence& sequence, const core::Song& song,
-                                const TimeWindow& window, double beatRoom, double numberRoom) {
-    std::vector<TimeMark> marks;
-    const std::span<const audio::PlayedMeasure> played = sequence.measures();
-    if (played.empty() || !(window.width > 0.0) || !(window.pixelsPerSecond > 0.0)) {
-        return marks;
-    }
-    // The window in the sequence's own seconds.
-    const double speed = sequence.speed();
-    const double from = window.start / speed;
-    const double to = window.end() / speed;
+PlayedTime::PlayedTime(const audio::Sequence& sequence, const core::Song& song,
+                       const TimeWindow& window) noexcept
+    : sequence_(&sequence), song_(&song), window_(window), speed_(sequence.speed()) {}
+
+std::span<const audio::PlayedMeasure> PlayedTime::measuresInView() const noexcept {
+    const std::span<const audio::PlayedMeasure> played = sequence_->measures();
+    const double from = this->from();
+    const double to = this->to();
     const auto first = std::ranges::partition_point(
         played, [from](const audio::PlayedMeasure& measure) { return measure.end <= from; });
     const auto last = std::ranges::partition_point(
         std::ranges::subrange(first, played.end()),
         [to](const audio::PlayedMeasure& measure) { return measure.start < to; });
-    const std::span<const audio::PlayedMeasure> shown(first, last);
+    return {first, last};
+}
+
+std::size_t PlayedTime::firstInView() const noexcept {
+    const std::span<const audio::PlayedMeasure> played = sequence_->measures();
+    const double from = this->from();
+    return static_cast<std::size_t>(
+        std::ranges::partition_point(
+            played, [from](const audio::PlayedMeasure& measure) { return measure.end <= from; }) -
+        played.begin());
+}
+
+std::vector<TimeMark> timeMarks(const PlayedTime& played, double beatRoom, double numberRoom) {
+    std::vector<TimeMark> marks;
+    if (!played.shows()) {
+        return marks;
+    }
+    const std::span<const audio::PlayedMeasure> shown = played.measuresInView();
     if (shown.empty()) {
         return marks;
     }
-    const double scale = speed * window.pixelsPerSecond; // pixels a second of the sequence
+    const double scale = played.pixelsPerSecond();
     double narrowest = (shown.front().end - shown.front().start) * scale;
     for (const audio::PlayedMeasure& measure : shown) {
         narrowest = std::min(narrowest, (measure.end - measure.start) * scale);
@@ -212,12 +253,13 @@ std::vector<TimeMark> timeMarks(const audio::Sequence& sequence, const core::Son
     while (narrowest * step < numberRoom && step < kLargestStep) {
         step *= 2;
     }
-    const auto at = [&window, speed](double seconds) {
-        return static_cast<float>(window.x(seconds * speed));
+    const auto at = [&played](double seconds) {
+        return static_cast<float>(played.x(seconds));
     };
-    const auto inside = [&window](float x) {
-        return x >= 0.0f && static_cast<double>(x) < window.width;
+    const auto inside = [&played](float x) {
+        return x >= 0.0f && static_cast<double>(x) < played.width();
     };
+    const core::Song& song = played.song();
     for (const audio::PlayedMeasure& measure : shown) {
         const core::MeasureHeader& header = song.measureHeader(measure.measure);
         const auto written = static_cast<std::uint32_t>(measure.measure);
@@ -345,6 +387,20 @@ double TimeAxis::cursor() const noexcept {
     return position_ >= 0.0 ? position_ * positionSpeed_ : -1.0;
 }
 
+double TimeAxis::cursorSeconds() const noexcept {
+    const double at = cursor();
+    return at >= 0.0 && sequence_ ? at / sequence_->speed() : -1.0;
+}
+
+std::optional<PlayedTime> TimeAxis::played(double width) const {
+    if (!sequence_ || !song_) {
+        return std::nullopt;
+    }
+    return PlayedTime(
+        *sequence_, *song_,
+        {.start = window_.start, .pixelsPerSecond = window_.pixelsPerSecond, .width = width});
+}
+
 double TimeAxis::cursorX() const noexcept {
     const double at = cursor();
     return at >= 0.0 ? window_.x(at) : -1.0;
@@ -376,8 +432,8 @@ void TimeAxis::stopTurning() {
 
 void TimeAxis::mark() {
     std::vector<TimeMark> marks;
-    if (sequence_ && song_) {
-        marks = timeMarks(*sequence_, *song_, window_, kBeatRoom, numberRoom_);
+    if (const std::optional<PlayedTime> shown = played(window_.width)) {
+        marks = timeMarks(*shown, kBeatRoom, numberRoom_);
     }
     if (marks != marks_) {
         marks_ = std::move(marks);
@@ -533,6 +589,8 @@ QVariant LowerLanes::data(const QModelIndex& index, int role) const {
             return builtinHasPoints_.at(row);
         case EffectIndexRole:
             return -1;
+        case EffectIdRole:
+            return 0;
         case EffectParamRole:
             return QString();
         case RemovableRole:
@@ -561,6 +619,8 @@ QVariant LowerLanes::data(const QModelIndex& index, int role) const {
         return fx.hasPoints;
     case EffectIndexRole:
         return fx.effectIndex;
+    case EffectIdRole:
+        return static_cast<int>(fx.effectId);
     case EffectParamRole:
         return fx.paramName;
     case RemovableRole:
@@ -581,6 +641,7 @@ QHash<int, QByteArray> LowerLanes::roleNames() const {
         {SmallestRole, "smallest"},
         {HasPointsRole, "hasPoints"},
         {EffectIndexRole, "effectIndex"},
+        {EffectIdRole, "effectId"},
         {EffectParamRole, "effectParam"},
         {RemovableRole, "removable"},
     };
@@ -656,11 +717,15 @@ void LowerLanes::setState(const QString& state) {
                         .height = std::clamp(height, smallest(at), kTallest)};
             continue;
         }
-        if (parseEffectLaneId(token)) {
-            const SavedEffect parsed{.id = token,
+        QString lane = token;
+        if (!parseEffectLaneId(lane)) {
+            lane = migratedEffectLaneId(token);
+        }
+        if (!lane.isEmpty()) {
+            const SavedEffect parsed{.id = lane,
                                      .shown = words.at(1) == u"1",
                                      .height = std::clamp(height, kSmallest, kTallest)};
-            const auto existing = std::ranges::find(readEffects, token, &SavedEffect::id);
+            const auto existing = std::ranges::find(readEffects, lane, &SavedEffect::id);
             if (existing != readEffects.end()) {
                 *existing = parsed;
             } else {
@@ -877,6 +942,7 @@ QVariantList LowerLanes::foldedLanesWithPoints() const {
         entry.insert(QStringLiteral("lane"), ids.at(static_cast<qsizetype>(index)));
         entry.insert(QStringLiteral("name"), tr(kLanes.at(index).name));
         entry.insert(QStringLiteral("effectIndex"), -1);
+        entry.insert(QStringLiteral("effectId"), 0);
         entry.insert(QStringLiteral("effectParam"), QString());
         out.append(entry);
     }
@@ -888,6 +954,7 @@ QVariantList LowerLanes::foldedLanesWithPoints() const {
         entry.insert(QStringLiteral("lane"), fx.id);
         entry.insert(QStringLiteral("name"), fx.name);
         entry.insert(QStringLiteral("effectIndex"), fx.effectIndex);
+        entry.insert(QStringLiteral("effectId"), static_cast<int>(fx.effectId));
         entry.insert(QStringLiteral("effectParam"), fx.paramName);
         out.append(entry);
     }
@@ -938,6 +1005,7 @@ void LowerLanes::syncWithSong(const core::Song* song, int caretTrack) {
             }
 
             TrackEffectCache cache;
+            cache.id = effect.id;
             cache.title = title;
             cache.params.reserve(specs.size());
             for (std::size_t p = 0; p < specs.size(); ++p) {
@@ -968,20 +1036,21 @@ void LowerLanes::syncWithSong(const core::Song* song, int caretTrack) {
     }
 }
 
-void LowerLanes::toggleEffectLane(int effectIndex, const QString& paramName) {
-    if (effectIndex < 0 || paramName.isEmpty()) {
+void LowerLanes::toggleEffectLane(int effectId, const QString& paramName) {
+    if (effectId < 1 || paramName.isEmpty()) {
         return;
     }
-    const QString id = effectLaneId(effectIndex, paramName);
+    const auto wanted = static_cast<core::EffectId>(effectId);
+    const QString id = effectLaneId(wanted, paramName);
     if (!parseEffectLaneId(id)) {
         return;
     }
     if (hasSynced_) {
-        const auto idx = static_cast<std::size_t>(effectIndex);
-        if (idx >= cachedTrackEffects_.size()) {
+        const auto found = std::ranges::find(cachedTrackEffects_, wanted, &TrackEffectCache::id);
+        if (found == cachedTrackEffects_.end()) {
             return;
         }
-        const auto& params = cachedTrackEffects_[idx].params;
+        const auto& params = found->params;
         if (std::ranges::find(params, paramName, &TrackParamCache::name) == params.end()) {
             return;
         }
@@ -1089,13 +1158,19 @@ bool LowerLanes::reconcileEffectLanes() {
     std::vector<EffectLane> target;
     target.reserve(persistedEffects_.size() + cachedTrackEffects_.size());
 
-    const auto findParam = [this](int effectIndex,
-                                  const QString& paramName) -> const TrackParamCache* {
-        if (effectIndex < 0 ||
-            static_cast<std::size_t>(effectIndex) >= cachedTrackEffects_.size()) {
+    // The caret's track's effect whose identifier is `effectId`, by its
+    // place now (ADR-0415); -1 when the chain holds none.
+    const auto placeOf = [this](core::EffectId effectId) {
+        const auto found = std::ranges::find(cachedTrackEffects_, effectId, &TrackEffectCache::id);
+        return found == cachedTrackEffects_.end()
+                   ? -1
+                   : static_cast<int>(found - cachedTrackEffects_.begin());
+    };
+    const auto findParam = [this](int place, const QString& paramName) -> const TrackParamCache* {
+        if (place < 0) {
             return nullptr;
         }
-        const auto& params = cachedTrackEffects_[static_cast<std::size_t>(effectIndex)].params;
+        const auto& params = cachedTrackEffects_[static_cast<std::size_t>(place)].params;
         const auto it = std::ranges::find(params, paramName, &TrackParamCache::name);
         return it == params.end() ? nullptr : &(*it);
     };
@@ -1106,15 +1181,16 @@ bool LowerLanes::reconcileEffectLanes() {
             continue;
         }
         if (hasSynced_) {
-            const TrackParamCache* param = findParam(parsed->effectIndex, parsed->paramName);
+            const int place = placeOf(parsed->effectId);
+            const TrackParamCache* param = findParam(place, parsed->paramName);
             if (param == nullptr) {
                 continue;
             }
-            const QString& effectTitle =
-                cachedTrackEffects_[static_cast<std::size_t>(parsed->effectIndex)].title;
+            const QString& effectTitle = cachedTrackEffects_[static_cast<std::size_t>(place)].title;
             target.push_back({.id = saved.id,
                               .name = QStringLiteral("%1 \u00B7 %2").arg(effectTitle, param->label),
-                              .effectIndex = parsed->effectIndex,
+                              .effectId = parsed->effectId,
+                              .effectIndex = place,
                               .paramName = parsed->paramName,
                               .shown = saved.shown,
                               .height = std::clamp(saved.height, kSmallest, kTallest),
@@ -1123,9 +1199,10 @@ bool LowerLanes::reconcileEffectLanes() {
             target.push_back({.id = saved.id,
                               .name = QStringLiteral("%1 %2 \u00B7 %3")
                                           .arg(tr("FX"))
-                                          .arg(parsed->effectIndex + 1)
+                                          .arg(parsed->effectId)
                                           .arg(fallbackEffectParamTitle(parsed->paramName)),
-                              .effectIndex = parsed->effectIndex,
+                              .effectId = parsed->effectId,
+                              .effectIndex = -1,
                               .paramName = parsed->paramName,
                               .shown = saved.shown,
                               .height = std::clamp(saved.height, kSmallest, kTallest),
@@ -1140,12 +1217,13 @@ bool LowerLanes::reconcileEffectLanes() {
                 if (!param.hasPoints) {
                     continue;
                 }
-                const QString id = effectLaneId(static_cast<int>(e), param.name);
+                const QString id = effectLaneId(fx.id, param.name);
                 if (std::ranges::find(target, id, &EffectLane::id) != target.end()) {
                     continue;
                 }
                 target.push_back({.id = id,
                                   .name = QStringLiteral("%1 \u00B7 %2").arg(fx.title, param.label),
+                                  .effectId = fx.id,
                                   .effectIndex = static_cast<int>(e),
                                   .paramName = param.name,
                                   .shown = false,
@@ -1206,6 +1284,9 @@ bool LowerLanes::reconcileEffectLanes() {
             }
             if (current.hasPoints != next.hasPoints) {
                 roles.append(HasPointsRole);
+            }
+            if (current.effectIndex != next.effectIndex) {
+                roles.append(EffectIndexRole); // its effect moved (ADR-0415)
             }
             if (!roles.isEmpty()) {
                 current = next;

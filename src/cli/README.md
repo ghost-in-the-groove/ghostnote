@@ -23,7 +23,10 @@ ghostnote-cli [--json] tunings
 ghostnote-cli [--json] instruments                     # presets a track starts from, the drum kit's pieces
 ghostnote-cli [--json] keys                            # every key, as --key and the key step take them
 ghostnote-cli [--json] effects [FILE]                  # the kinds of mixing effects, or a song's chains and sends
-ghostnote-cli [--json] meters FILE [--at master|reverb|delay|<track>]... [--from S] [--length S] [--every S] [--block N] [--timeline] [--spectrum]
+ghostnote-cli [--json] rigs FILE                        # a song's rigs: their blocks and cables
+ghostnote-cli [--json] rig-save FILE TRACK RIG OUT      # one rig and its files as a rig file
+ghostnote-cli [--json] meters FILE [--at master|reverb|delay|<track>[:before|after:<id>]]... [--from S] [--length S] [--every S] [--block N] [--timeline] [--spectrum]
+ghostnote-cli [--json] eq-curve FILE AT ID [--points 31]  # an equaliser's response as its view draws it
 ghostnote-cli [--json] key <KEY>                       # e.g. "D major", "Bb minor"
 ghostnote-cli [--json] spell <MIDI> [--key "C major"]
 ghostnote-cli [--json] meter <N/D> [--bpm 120] [--beat-unit quarter|dotted-quarter|eighth|...]
@@ -68,7 +71,8 @@ ghostnote-cli [--json] trainer <FILE> (--loop FROM TO | --loop-named NAME) [--sp
 ghostnote-cli [--json] soundfont <FILE.sf2>                       # a SoundFont's presets
 ghostnote-cli [--json] sfz <FILE.sfz>                             # what Ghostnote plays of an SFZ
 ghostnote-cli [--json] render <FILE> [--track 0] [--staff 0 | --tracks all|0,2] [--first 0]
-                           [--count N] [--view standard|tab|both] [--layout line|page|scroll|strips]
+                           [--count N] [--view standard|tab|both] [--track-view TRACK=VIEW,...]
+                           [--layout line|page|scroll|strips]
                            [--paper a4|letter] [--staff-space 1.75] [--fit-staves] [--margin 15]
                            [--width W] [--strip-height H] [--measures-per-system N] [--no-credits]
                            [--svg OUT] [--pdf OUT] [--metadata FILE]
@@ -102,9 +106,11 @@ names are listed elsewhere says where when it fails.
 a chain or sends, its effects numbered in the order the sound goes through
 them with the values not at their defaults, then the reverb bus's, the delay
 bus's and the master's chains. With `--json`: `{"tracks": [{"track", "name",
-"effects": [{"kind", "bypassed", "values": {name: value}}], "sends":
+"effects": [{"id", "kind", "bypassed", "values": {name: value}}], "sends":
 {"reverb", "delay"}}], "buses": {"reverb", "delay", "master"}}`, every value
-by name, a choice by its name; an eq's bands that are not at their defaults
+by name, a choice by its name, each effect's `"id"` the one it keeps in its
+chain when it moves or another is removed (ADR-0415; the steps still name an
+effect by its place); an eq's bands that are not at their defaults
 come under `"bands": [{"band", "shape", "frequency", "gain", "q", "slope",
 "bypass"}]` (in text, `band0 shape bell, frequency 300 Hz, ...`). A
 compressor's ratio of infinity, a limiter's, is `inf` in the steps, the
@@ -121,15 +127,32 @@ loudest momentary (400 ms) and short-term (3 s) loudness, the sample peak and
 the true peak, the stereo correlation of the last 400 ms, how many frames it
 measured and how many it missed, read too late for the ring (about 170 ms:
 `--every 1` misses most of each second, on purpose), and the most each effect
-of the point's chain took off. `--spectrum` adds the mean spectrum in third
+of the point's chain took off, band by band for multiband dynamics
+(ADR-0389). A point inside a chain is the chain's name, then `:before:` or
+`:after:` and an effect's identifier as `effects` lists it (ADR-0424):
+`--at 0:before:3` meters what reaches effect 3 of track 0's chain,
+`--at 0:after:3` what leaves it, as the equaliser's view shows its spectra;
+the effect is followed by its identifier when the chain is reordered.
+`--spectrum` adds the mean spectrum in third
 octaves, `--timeline` every read's readings. With `--json`: `{"file", "from",
 "length", "rate", "every", "reads", "meters": [{"at", "integrated",
 "momentaryMax", "shortTermMax", "peak", "truePeak", "correlation", "frames",
-"missed", "gainReduction": [dB...], "spectrum": [{"hz", "db"}]}],
+"missed", "gainReduction": [dB...], "bandReduction": [[dB...]...], "spectrum": [{"hz", "db"}]}],
 "timeline": [{"seconds", "meters": [{"at", "momentary", "shortTerm",
 "integrated", "peak", "truePeak", "correlation"}]}]}`, a level null where
 there is nothing to measure. The master's integrated loudness is the one
 `render-audio` reports for the same song (below the soft limiter's knee).
+
+`eq-curve FILE AT ID` works out the response of the equaliser `ID` of the
+chain `AT` (master, reverb, delay or a track's number) as the app's view draws
+it (ADR-0424): every band's response summed at `--points` frequencies from
+20 Hz to 20 kHz on a logarithmic scale (31, about third octaves), with its
+output and, while its `auto-gain` is on, the auto gain over them. The auto
+gain is an estimate of how much louder or softer the bands make pink noise,
+taken back (at most 24 dB either way); it is reported whether it is on or
+not. With `--json`: `{"file", "at", "effect", "bands", "output", "autoGain":
+{"on", "db"}, "curve": [{"hz", "db"}]}`, `bands` the bands that change the
+sound.
 
 `tune` reads a WAV file (PCM or float) or a FLAC file (channels mixed to mono), detects the
 pitch in windows half a window apart (ADR-0028) and reports the median of the
@@ -259,7 +282,8 @@ as the notation engine does (ADR-0012, ADR-0013), from measure `--first`
 (0-based) for `--count` measures: in standard notation, as tablature
 (`--view tab`, fretted staves only) or both, notation above tablature.
 `--tracks` takes whole tracks instead (every staff of each, tablature only where
-a staff has a tuning). `--layout line` (the default) puts the measures on one
+a staff has a tuning); `--track-view 0=tab,2=both` shows some of them another
+way than `--view`, as each track of the app shows its own way (ADR-0418). `--layout line` (the default) puts the measures on one
 line at their natural spacing; `--layout page` breaks them into systems on
 pages of the song's layout settings (ADR-0153), or of `--paper` with staff
 spaces `--staff-space` mm apart and `--margin` mm margins where those are
@@ -341,12 +365,32 @@ measures and pages from 1, or `gaps: none`.
 history, saves the result to `--out FILE` if given, and prints the song, its
 validation issues and the undo/redo state:
 
+`rigs FILE` lists a song's rigs (ADR-0410): each track that has some, its
+rigs by identifier and name (the first is its sound from the start), each
+block by identifier with its kind and the values not at their defaults, the
+cables written into it and its place on the board when it has them. With
+`--json`: `{"tracks": [{"track", "name", "rigs": [{"id", "name", "paths",
+"plays", "nextId", "blocks": [{"id", "kind", "bypassed", "values": {name: value},
+"from": ["input" | block], "at": {"x", "y"}, "files": [{"hash", "kind",
+"type", "name", "author", "licence", "bytes"}]}]}]}]}`, where `from` holds the
+cables as they run, a block with none written taking the one before it, and
+`plays` says whether the track plays the rig: its first, when its blocks run
+in a row. Playback and `render-audio` play a track's sound through that rig,
+undriven, then its chain (ADR-0410); a first rig whose paths run side by side
+is not played yet, the track playing as one without a rig, and `rigs` and
+`render-audio` warn of it on standard error.
+
+`rig-save FILE TRACK RIG OUT` writes one of a track's rigs and the files its
+blocks play as a rig file (`.ghostrig`, ADR-0414); with `--json`, `{"saved",
+"rig", "bytes"}`. The `edit` steps `block-file` (a block's file read from a
+path) and `rig-load` (a rig file's rig added to a track) are its other half.
+
 ```text
 ghostnote-cli --json edit "add-track electric-guitar" "append-measures 4" \n    "time 2 6/8" "note 0 0 6 3 4" "fill 0 0" undo redo save
 ```
 
 `edit --help` names the sections of the steps (ADR-0232), each with what its
-steps do and their verbs: `song`, `effects`, `measures`, `layout`, `notes`, `caret`,
+steps do and their verbs: `song`, `effects`, `rigs`, `measures`, `layout`, `notes`, `caret`,
 `techniques`, `history`, and `notation`, the measure `write` takes;
 `edit --help SECTION` prints a section's forms, one a line, and how its steps
 count, and a step's verb shows its section (`edit --help tempo-from`). With
@@ -390,7 +434,8 @@ Steps: `add-track <preset> [at]`, `remove-track <i>`, `rename-track <i> [name]`
 (the name to the end of the step; none leaves the track without one),
 `program <track> <0..127>` (its General MIDI program, counted from 0; not on
 drums; each track of the output says its `kind`, `program` and `sound`,
-ADR-0206),
+ADR-0206), `track-colour <i> <#rrggbb>` (the colour the window shows it in;
+each track of the output says its `colour`, ADR-0419),
 `insert-measures <at> [n]`,
 `append-measures <n>`, `remove-measures <at> [n]`, `time <m> <N/D>`,
 `key <m> <key>`, `mix <track> <volume 0..1> <pan -1..1> [mute] [solo]` (pan -1 left to 1
@@ -402,11 +447,20 @@ effect `<n>`; ADR-0340), `effect-remove <track|reverb|delay|master> <n>`,
 `effect-bypass <track|reverb|delay|master> <n> on|off` (on: the effect leaves
 the sound as it comes), `effect-set <track|reverb|delay|master> <n> <parameter> <value|on|off>`
 (a parameter by its name, as `effects` lists it; a switch on or off, a choice
-by its name), `effect-change <track|reverb|delay|master> <n> <parameter> <m> <value|none> [at <n/d>] [gradual]`
+by its name; a value as a number or written in its unit as the app takes it:
+`-6dB`, `2k`, a frequency as a note `A4`, a time as a note value `1/8.` at the
+song's tempo, ADR-0413), `effect-reset <track|reverb|delay|master> <n> [parameter...]`
+(every value of effect `<n>` back to its default, or those of the parameters
+named, one undo step; at its defaults it changes nothing), `effect-macro <track|reverb|delay|master> <n> <macro> <position 0..1|0%..100%>`
+(a macro of effect `<n>`'s card moved to a position from 0 to 1 or `0%` to `100%`,
+every parameter it moves set at once, one undo step; `effects` lists each kind's
+macros and what they move, and `effects FILE --json` says where each stands,
+ADR-0417), `effect-change <track|reverb|delay|master> <n> <parameter> <m> <value|none> [at <n/d>] [gradual]`
 (sets or removes a change of effect `<n>`'s parameter in measure `<m>`, `at`
 whole notes into it, ADR-0342; gradual glides from the value before, which a
 switch or a choice never does), `eq-band-add <track|reverb|delay|master> <n> <shape> <frequency> [gain <dB>] [q <q>] [slope <12|24|36|48>]`
-(a band of eq `<n>` in its first free place, of 24, ADR-0341: `bell`,
+(a band of eq `<n>` in its first free place past the four its macros use,
+then among those, of 24, ADR-0341, ADR-0424: `bell`,
 `low-shelf`, `high-shelf`, `low-cut`, `high-cut` or `notch`; the slope is a
 cut's, in dB per octave),
 `eq-band-set <track|reverb|delay|master> <n> <band> <shape|frequency|gain|q|slope|bypass> <value> [...]`
@@ -414,7 +468,23 @@ cut's, in dB per octave),
 (the band's place freed, its values back to their defaults), `send
 <track> reverb|delay <0..1>` (how much of the track, after its fader and pan,
 goes to the bus; the gain is the level squared): each one undo step, refused
-when a value is out of its range; `mix-change <track> <m> <volume|pan|program>
+when a value is out of its range; a track's rigs (ADR-0410), named by
+identifier and never by place: `rig-add <track> <name>`,
+`rig-copy <track> <rig> <name>`, `rig-rename <track> <rig> <name>`,
+`rig-remove <track> <rig>`, `block-add <track> <rig> <kind> [before <block>|last]`
+(a block at its defaults in front of `<block>`, taking what it took, or
+last), `block-remove <track> <rig> <block>` (the cables through it joined),
+`block-move <track> <rig> <block> before <block>|last`,
+`block-set <track> <rig> <block> <parameter> <value|on|off>`,
+`block-bypass <track> <rig> <block> on|off`,
+`block-file <track> <rig> <block> 1|2 <path>|none` (a file the block plays in
+that place, at most 8 MiB, named after it; `none` takes it away, ADR-0414),
+`rig-load <track> <path>` (a rig file's rig, last of the track's),
+`cable-add <track> <rig> input|<block> <block>` and
+`cable-remove <track> <rig> input|<block> <block>` (a cable from the rig's
+input or a block before it, summed with what the block takes), each one undo
+step, refused when a cable would run backwards, a block would reach no
+output or more than 4 paths would run side by side; `mix-change <track> <m> <volume|pan|program>
 <value|none> [at <n/d>] [gradual]` (sets or removes a change of the volume or
 pan at that place, `at` whole notes into the measure, ADR-0191, or of the
 General MIDI program 0 to 127 the track plays from there, never gradual and
@@ -687,7 +757,7 @@ player rendered block by block with no device: the first pass at the first of
 `--speeds`, then a step of `--step` percent towards the second every `--every`
 passes. `--loop` is in seconds at the first pass's speed; each pass loops the
 same place in the music. The song of a pass at another speed is handed over
-while the pass before plays, as the app does. It plays up to the first pass at
+while the pass before plays, by the `TrainerSession` the app uses (ADR-0404). It plays up to the first pass at
 the last speed, that one too, or `--passes`. The JSON has `"trainer"` (with
 `"length"`, the first pass at the last speed), `"seconds"`, `"peak"` and
 `"passes"`: each `{"pass", "speed", "from", "to", "handedOver", "played",

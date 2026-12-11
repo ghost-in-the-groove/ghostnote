@@ -507,18 +507,12 @@ private:
         return writtenKey(song_.measureHeader(m).keySignature, offset_);
     }
 
-    // The clef in force at measure m (ADR-0087). Measures mostly come in
-    // order, so the clef of the one asked for last carries on to the next.
+    // The clef in force at measure m (ADR-0087).
     Clef clefIn(std::size_t m) {
         if (percussion_) {
             return staff_.clef(); // drums keep theirs
         }
-        if (clefMeasure_ != m) {
-            clefCached_ = clefMeasure_ + 1 == m ? staff_.measure(m).clef.value_or(clefCached_)
-                                                : staff_.clefAt(m);
-            clefMeasure_ = m;
-        }
-        return clefCached_;
+        return context_.at(m).clef;
     }
 
     double headerAt(std::size_t first) {
@@ -840,8 +834,8 @@ private:
         if (percussion_ || m + 1 >= staff_.measureCount()) {
             return x;
         }
-        const std::optional<Clef>& next = staff_.measure(m + 1).clef;
-        if (!next || *next == clefIn(m)) {
+        const std::optional<Clef>& next = context_.at(m).closingClef;
+        if (!next) {
             return x;
         }
         measure_ = m;
@@ -864,7 +858,7 @@ private:
         const core::Measure& measure = staff_.measure(m);
         const TimeSignature time = song_.measureHeader(m).timeSignature;
         const Fraction length = time.measureLength();
-        repeat_ = shownRepeat(song_, staff_, m);
+        repeat_ = context_.at(m).repeat;
         voiceCount_ = 0;
         for (const core::Voice& voice : measure.voices) {
             if (!voice.isEmpty()) {
@@ -2988,9 +2982,8 @@ private:
 
     const core::Song& song_;
     const core::Staff& staff_;
-    Clef clef_;                       // in force at the measure being drawn
-    Clef clefCached_ = staff_.clef(); // clefIn(): at clefMeasure_
-    std::size_t clefMeasure_ = static_cast<std::size_t>(-1);
+    Clef clef_;                           // in force at the measure being drawn
+    StaffContext context_{song_, staff_}; // what a measure reads from others (ADR-0396)
     bool fretting_;   // fingerings are of a fretting hand, the plucking one's apart (ADR-0093)
     bool lowerStaff_; // a staff under the track's first, whose fingerings go under it
     bool percussion_;
@@ -3047,7 +3040,7 @@ void StandardWriter::collect(std::size_t m, std::vector<ColumnInk>& ink) {
     read(m);
     columnInk(ink);
     pedalInk(m, ink);
-    aboveRow_.collect(staff_, m, ink, widthOf(Glyph::NoteheadBlack) / 2);
+    aboveRow_.collect(staff_, m, context_.at(m), ink, widthOf(Glyph::NoteheadBlack) / 2);
     lyrics_.collect(m, ink, widthOf(Glyph::NoteheadBlack) / 2);
 }
 

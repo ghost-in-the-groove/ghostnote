@@ -102,7 +102,4 @@ void writeFileAtomically(const std::filesystem::path& path,
 readFile(const std::filesystem::path& path,
          std::size_t maxBytes = kDefaultImportBudget.maxFileBytes);
 
-/// The path as UTF-8 text, for messages.
-[[nodiscard]] std::string displayPath(const std::filesystem::path& path);
-
 } // namespace ghostnote::io::detail

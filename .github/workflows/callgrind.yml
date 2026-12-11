@@ -53,7 +53,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             changed=$(git diff --name-only HEAD^1 HEAD)
             echo "$changed"
-            cli='^(src/(core|audio|io|notation|update|cli)/|tests/((.*/)?CMakeLists\.txt$|audio/make_test_soundfont\.cpp$|audio/test_soundfont\.hpp$|cli/instruction_counts\.json$|corpus/)|cmake/|CMakeLists\.txt$|CMakePresets\.json$|vcpkg\.json$|scripts/(test_)?callgrind_costs\.py$|\.github/workflows/callgrind\.yml$|\.github/actions/)'
+            cli='^(src/(core|files|audio|io|notation|update|cli)/|tests/((.*/)?CMakeLists\.txt$|audio/make_test_soundfont\.cpp$|audio/test_soundfont\.hpp$|cli/instruction_counts\.json$|corpus/)|cmake/|CMakeLists\.txt$|CMakePresets\.json$|vcpkg\.json$|scripts/(test_)?callgrind_costs\.py$|\.github/workflows/callgrind\.yml$|\.github/actions/)'
             if [ -n "$changed" ] && ! grep -qE "$cli" <<< "$changed"; then
               build=false
               echo "Nothing the CLI is built from or runs on changes: nothing to count." | tee -a "$GITHUB_STEP_SUMMARY"

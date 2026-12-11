@@ -45,6 +45,9 @@ TEST_CASE("short measures: counted, listed and the caret taken to one") {
     REQUIRE(gaps.size() == 1);
     const QVariantMap gap = gaps.front().toMap();
     CHECK(gap.value(QStringLiteral("measure")).toInt() == 0);
+    CHECK(gap.value(QStringLiteral("track")).toInt() == 0);
+    CHECK(gap.value(QStringLiteral("staff")).toInt() == 0);
+    CHECK(gap.value(QStringLiteral("voice")).toInt() == 1); // counted from 1, as the window does
     CHECK(gap.value(QStringLiteral("width")).toDouble() > 0.0);
     CHECK(gap.value(QStringLiteral("height")).toDouble() > 0.0);
     CHECK(song.score.gapMarks(-1).isEmpty());

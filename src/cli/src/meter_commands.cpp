@@ -69,12 +69,15 @@ struct Metered {
     double shortTermMax = -kInfinity;
     std::array<float, audio::kMeteredEffects> reductionMax{};
     std::size_t effects = 0;
+    // Band by band (multiband dynamics, ADR-0389), and how many bands.
+    std::array<std::array<float, audio::kMeteredBands>, audio::kMeteredEffects> bandMax{};
+    std::array<std::size_t, audio::kMeteredEffects> bands{};
     std::array<double, kSpectrumBands> power{}; // summed over the reads
     std::size_t spectra = 0;
 };
 
-// `--at`'s point: master, reverb, delay or a track's number.
-std::expected<MeterPoint, Failure> pointOf(std::string_view text, const core::Song& song) {
+// `--at`'s chain: master, reverb, delay or a track's number.
+std::expected<MeterPoint, Failure> chainOf(std::string_view text, const core::Song& song) {
     if (text == "master") {
         return MeterPoint::master();
     }
@@ -87,13 +90,53 @@ std::expected<MeterPoint, Failure> pointOf(std::string_view text, const core::So
     std::size_t track = 0;
     const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), track);
     if (error != std::errc{} || end != text.data() + text.size() || track >= song.trackCount()) {
-        return std::unexpected(
-            Failure{.message = std::format("--at: not a point of the mix: {}", text),
-                    .hint = std::format("--at master|reverb|delay|<track>, the tracks from 0 to {}",
-                                        song.trackCount() == 0 ? 0 : song.trackCount() - 1),
-                    .valid = {"master", "reverb", "delay"}});
+        return std::unexpected(Failure{
+            .message = std::format("--at: not a point of the mix: {}", text),
+            .hint = std::format("--at master|reverb|delay|<track>[:before|after:<effect id>], the "
+                                "tracks from 0 to {}",
+                                song.trackCount() == 0 ? 0 : song.trackCount() - 1),
+            .valid = {"master", "reverb", "delay"}});
     }
     return MeterPoint::ofTrack(track);
+}
+
+// `--at`'s point: a chain's end, or inside it before or after an effect
+// named by its identifier (ADR-0424): "0:before:3", "master:after:1".
+std::expected<MeterPoint, Failure> pointOf(std::string_view text, const core::Song& song) {
+    const std::size_t colon = text.find(':');
+    const auto chain = chainOf(text.substr(0, colon), song);
+    if (!chain || colon == std::string_view::npos) {
+        return chain;
+    }
+    const std::string_view inside = text.substr(colon + 1);
+    const std::size_t second = inside.find(':');
+    const std::string_view side = inside.substr(0, second);
+    const std::string_view idText =
+        second == std::string_view::npos ? std::string_view{} : inside.substr(second + 1);
+    core::EffectId id = 0;
+    const auto [end, error] = std::from_chars(idText.data(), idText.data() + idText.size(), id);
+    const bool sided = side == "before" || side == "after";
+    if (!sided || error != std::errc{} || end != idText.data() + idText.size() || id == 0) {
+        return std::unexpected(
+            Failure{.message = std::format("--at: not a point inside a chain: {}", text),
+                    .hint = "--at <chain>:before:<effect id> or <chain>:after:<effect id>, the "
+                            "identifiers as effects lists them",
+                    .valid = {"before", "after"}});
+    }
+    const core::ChainPlace place = chain->place();
+    const std::vector<core::Effect>& effects = song.effects(place);
+    if (std::ranges::none_of(effects, [id](const core::Effect& e) { return e.id == id; })) {
+        std::vector<std::string> ids;
+        for (const core::Effect& e : effects) {
+            ids.push_back(std::to_string(e.id));
+        }
+        return std::unexpected(
+            Failure{.message = std::format("--at: the chain of {} has no effect {}",
+                                           text.substr(0, colon), id),
+                    .hint = "the identifiers are those effects lists",
+                    .valid = std::move(ids)});
+    }
+    return side == "before" ? MeterPoint::before(place, id) : MeterPoint::after(place, id);
 }
 
 // A level, or "-" when there is none.
@@ -173,6 +216,10 @@ int runMeters(bool json, const MeterOptions& options) {
             m.effects = std::max(m.effects, m.last.effects);
             for (std::size_t e = 0; e < m.last.effects; ++e) {
                 m.reductionMax[e] = std::max(m.reductionMax[e], m.last.gainReduction[e]);
+                m.bands[e] = std::max(m.bands[e], m.last.bands[e]);
+                for (std::size_t b = 0; b < m.last.bands[e]; ++b) {
+                    m.bandMax[e][b] = std::max(m.bandMax[e][b], m.last.bandReduction[e][b]);
+                }
             }
             if (options.spectrum) {
                 m.meter->spectrum(bands);
@@ -215,8 +262,15 @@ int runMeters(bool json, const MeterOptions& options) {
                 level(r.peakHeld), level(r.truePeakHeld), r.correlation);
             std::cout << std::format("  frames {}, missed {}\n", r.frames, r.dropped);
             for (std::size_t e = 0; e < m.effects; ++e) {
-                std::cout << std::format("  effect {} took off up to {:.1f} dB\n", e,
+                std::cout << std::format("  effect {} took off up to {:.1f} dB", e,
                                          m.reductionMax[e]);
+                if (m.bands[e] > 1) {
+                    std::cout << ", by band";
+                    for (std::size_t b = 0; b < m.bands[e]; ++b) {
+                        std::cout << std::format(" {:.1f}", m.bandMax[e][b]);
+                    }
+                }
+                std::cout << '\n';
             }
             if (options.spectrum) {
                 std::cout << "  spectrum";
@@ -256,6 +310,15 @@ int runMeters(bool json, const MeterOptions& options) {
             out.value(m.reductionMax[e]);
         }
         out.endArray();
+        out.key("bandReduction").beginArray();
+        for (std::size_t e = 0; e < m.effects; ++e) {
+            out.beginArray();
+            for (std::size_t b = 0; b < m.bands[e]; ++b) {
+                out.value(m.bandMax[e][b]);
+            }
+            out.endArray();
+        }
+        out.endArray();
         if (options.spectrum) {
             out.key("spectrum").beginArray();
             for (std::size_t b = 0; b < kSpectrumBands; ++b) {
@@ -287,7 +350,8 @@ void addMeterCommands(CLI::App& app, Context& context) {
     addSongFile(*command, options->file);
     command->add_option("--at", options->at,
                         "What to meter, again for more: master (the default), reverb, delay or a "
-                        "track's number (before its fader)");
+                        "track's number (before its fader); inside a chain, before or after an "
+                        "effect by its identifier: 0:before:3, master:after:1");
     command->add_option("--from", options->from, "Seconds into the song to start from (0)")
         ->check(CLI::Range(0.0, 86400.0));
     command

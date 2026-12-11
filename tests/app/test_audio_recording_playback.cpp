@@ -4,6 +4,7 @@
 #include <ghostnote/audio/audio_files.hpp>
 #include <ghostnote/audio/audio_source.hpp>
 #include <ghostnote/audio/block_timer.hpp>
+#include <ghostnote/audio/export_request.hpp>
 #include <ghostnote/audio/output_device.hpp>
 #include <ghostnote/audio/pitch_detector.hpp>
 #include <ghostnote/audio/recording_sync.hpp>
@@ -13,7 +14,6 @@
 
 #include "../temporary_path.hpp"
 #include "audio_controller.hpp"
-#include "audio_file_export.hpp"
 #include "recording_controller.hpp"
 #include "recording_lane_item.hpp"
 #include "score_document.hpp"
@@ -47,12 +47,8 @@
 namespace {
 
 using Catch::Approx;
-using ghostnote::app::AudioExportChoice;
-using ghostnote::app::AudioExportProgress;
 using ghostnote::app::RecordingController;
-using ghostnote::app::RecordingExportChoice;
 using ghostnote::app::ScoreDocument;
-using ghostnote::app::writeSongAudio;
 using ghostnote::audio::AudioFileFormat;
 using ghostnote::audio::AudioFileSettings;
 using ghostnote::audio::AudioSource;
@@ -408,7 +404,7 @@ TEST_CASE("AudioController streams RecordingController audio, tracks mix/tuning/
     CHECK(controllerChangedCount == 2);
 }
 
-TEST_CASE("AudioController seek and A-B loop service recording seeks via pollTransport",
+TEST_CASE("AudioController seek and A-B loop reach the recording, its stream serving the seeks",
           "[app][audio_recording_playback]") {
     TempDir tmp("gn-app-rec-seek");
     const std::filesystem::path recPath = tmp.root / "seek_tones.wav";
@@ -429,7 +425,7 @@ TEST_CASE("AudioController seek and A-B loop service recording seeks via pollTra
         medianDetectedFrequency(std::span<const float>(startChunk).subspan(startChunk.size() / 2U),
                                 kDefaultRate) == Approx(330.0).margin(8.0));
 
-    // Seek forward into the 660 Hz half; pollTransport() dispatches serviceRecordingSeek().
+    // Seek forward into the 660 Hz half; the recording stream serves the seek playback asks for.
     rig.audio.seek(2.5);
     const std::vector<float> soughtChunk = rig.playAlong(0.6);
     const std::span<const float> soughtTail =
@@ -500,20 +496,21 @@ TEST_CASE("AudioFileExport and AudioController export mix recording and exclude 
     score.newSong(QStringLiteral("electric-guitar"));
     REQUIRE(settle([&] { return !score.busy() && score.sequence() != nullptr; }));
 
-    SECTION(
-        "writeSongAudio renders recording mix, respects volume/mute/A4/syncPoints, skips stems") {
-        const auto runExport = [&](const std::filesystem::path& outPath, AudioExportChoice choice) {
-            AudioExportProgress progress;
-            const auto written = writeSongAudio(*score.song(), nullptr, outPath, choice, progress);
+    SECTION("runExport renders recording mix, respects volume/mute/A4/syncPoints, skips stems") {
+        const auto runExport = [&](const std::filesystem::path& outPath,
+                                   ghostnote::audio::ExportRequest request) {
+            request.out = outPath;
+            ghostnote::audio::ExportProgress progress;
+            auto written = ghostnote::audio::runExport(*score.song(), request, progress);
             REQUIRE(written);
-            REQUIRE(written->whole);
-            return *written;
+            REQUIRE(written->report.whole);
+            return std::move(*written);
         };
 
         const std::filesystem::path mixPath = tmp.root / "direct_mix.wav";
-        runExport(mixPath, AudioExportChoice{
+        runExport(mixPath, ghostnote::audio::ExportRequest{
                                .recording =
-                                   RecordingExportChoice{
+                                   ghostnote::audio::ExportRecording{
                                        .path = recPath,
                                        .volume = 0.8,
                                        .muted = false,
@@ -530,9 +527,9 @@ TEST_CASE("AudioFileExport and AudioController export mix recording and exclude 
 
         // Muted recording contributes zero signal.
         const std::filesystem::path mutedPath = tmp.root / "direct_muted.wav";
-        runExport(mutedPath, AudioExportChoice{
+        runExport(mutedPath, ghostnote::audio::ExportRequest{
                                  .recording =
-                                     RecordingExportChoice{
+                                     ghostnote::audio::ExportRecording{
                                          .path = recPath,
                                          .volume = 0.8,
                                          .muted = true,
@@ -544,9 +541,9 @@ TEST_CASE("AudioFileExport and AudioController export mix recording and exclude 
 
         // Volume scaling scales exported level.
         const std::filesystem::path lowVolPath = tmp.root / "direct_low.wav";
-        runExport(lowVolPath, AudioExportChoice{
+        runExport(lowVolPath, ghostnote::audio::ExportRequest{
                                   .recording =
-                                      RecordingExportChoice{
+                                      ghostnote::audio::ExportRecording{
                                           .path = recPath,
                                           .volume = 0.2,
                                       },
@@ -560,9 +557,9 @@ TEST_CASE("AudioFileExport and AudioController export mix recording and exclude 
 
         // Reference A4 tuning shifts pitch in exported mix.
         const std::filesystem::path tunedPath = tmp.root / "direct_tuned.wav";
-        runExport(tunedPath, AudioExportChoice{
+        runExport(tunedPath, ghostnote::audio::ExportRequest{
                                  .recording =
-                                     RecordingExportChoice{
+                                     ghostnote::audio::ExportRecording{
                                          .path = recPath,
                                          .volume = 0.8,
                                          .referenceA4Hz = 466.0,
@@ -578,9 +575,9 @@ TEST_CASE("AudioFileExport and AudioController export mix recording and exclude 
 
         // Sync points shift measure 0 into the 660 Hz section.
         const std::filesystem::path syncedPath = tmp.root / "direct_synced.wav";
-        runExport(syncedPath, AudioExportChoice{
+        runExport(syncedPath, ghostnote::audio::ExportRequest{
                                   .recording =
-                                      RecordingExportChoice{
+                                      ghostnote::audio::ExportRecording{
                                           .path = recPath,
                                           .syncPoints = {RecordingSyncPoint{
                                               .measure = 0,
@@ -599,14 +596,15 @@ TEST_CASE("AudioFileExport and AudioController export mix recording and exclude 
         // Stems exclude the external recording even when normalised.
         const std::filesystem::path stemsBase = tmp.root / "direct_stems.wav";
         const auto stemWritten = runExport(
-            stemsBase, AudioExportChoice{
-                           .stems = true,
-                           .normalisation = {.kind = Normalisation::Kind::Peak, .target = -1.0},
-                           .recording = RecordingExportChoice{.path = recPath, .volume = 0.8},
-                       });
+            stemsBase,
+            ghostnote::audio::ExportRequest{
+                .stems = true,
+                .normalisation = {.kind = Normalisation::Kind::Peak, .target = -1.0},
+                .recording = ghostnote::audio::ExportRecording{.path = recPath, .volume = 0.8},
+            });
         REQUIRE_FALSE(stemWritten.files.empty());
-        for (const std::filesystem::path& stemFile : stemWritten.files) {
-            const auto stemAudio = readRecording(stemFile);
+        for (const ghostnote::audio::ExportFile& stemFile : stemWritten.files) {
+            const auto stemAudio = readRecording(stemFile.path);
             REQUIRE(stemAudio);
             CHECK(peakLevel(stemAudio->samples) < 1e-4f);
         }

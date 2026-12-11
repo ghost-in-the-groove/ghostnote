@@ -265,7 +265,7 @@ Sheet {
                 text: qsTr("Apply")
                 onClicked: root.apply()
                 ToolTip.visible: hovered
-                ToolTip.delay: 600
+                ToolTip.delay: Theme.tipDelay
                 ToolTip.text: qsTr("Ctrl+Enter")
             }
         }

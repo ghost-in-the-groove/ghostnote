@@ -322,6 +322,7 @@ constexpr std::array kEffectKindNames = {
     Translation{"gate", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Gate")},
     Translation{"rotary", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Rotary speaker")},
     Translation{"wah", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Wah")},
+    Translation{"volume", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Volume pedal")},
 };
 static_assert(kEffectKindNames.size() == core::kEnumCount<core::EffectKind>,
               "every kind of effect has a name in the window");
@@ -351,6 +352,7 @@ constexpr std::array kEffectParamNames = {
     Translation{"resonance", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Resonance")},
     Translation{"sensitivity", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Sensitivity")},
     Translation{"lag", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Lag")},
+    Translation{"taper", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Taper")},
     Translation{"speed", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Speed")},
     Translation{"slow", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Slow speed")},
     Translation{"fast", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Fast speed")},
@@ -406,6 +408,8 @@ constexpr std::array kChoiceNames = {
     Translation{"48", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "48 dB/oct")},
     Translation{"pedal", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Pedal")},
     Translation{"envelope", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Envelope")},
+    Translation{"audio", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Audio")},
+    Translation{"linear", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Linear")},
     Translation{"slow", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Slow")},
     Translation{"fast", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Fast")},
     Translation{"sine", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Sine")},

@@ -1,0 +1,77 @@
+# End-to-end cases of ghostnote-cli: the volume pedal and the compressor's
+# pedal preset (ADR-0430): their parameters and presets listed, set by name
+# and kept by the native format, and render-audio hearing each over the guitar
+# note as it sounds dry (tests/cli/cases/effects.toml: peak 0.2, RMS 0.0118).
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py
+# (ADR-0213).
+
+[[case]]
+name = 'volume_kinds'
+run = '--json effects'
+json_has = [
+  '{"name":"position","unit":"%","min":0,"max":100,"default":100}',
+  '{"name":"taper","unit":"choice","default":"audio","choices":["audio","linear"]}',
+]
+
+[[case]]
+name = 'compressor_presets_listed'
+run = 'effects'
+stdout = ['\n  preset pedal: threshold -24 dB, ratio 10, attack 5 ms, release 400 ms, knee 12 dB, makeup 6 dB, auto-makeup off, character clean, mix 100 %\n']
+
+[[case]]
+name = 'compressor_presets_json'
+run = '--json effects'
+json_has = [
+  '{"parameter":"ratio","value":10}',
+  '{"parameter":"character","value":"clean"}',
+]
+
+[[case]]
+name = 'volume_edit'
+run = '--json edit --out {out}/cli-volume.ghost "add-track electric-guitar" "append-measures 1" "note 0 0 3 2 1" "effect-add 0 volume" "effect-set 0 0 position 50" "effect-set 0 0 taper linear"'
+json_has = '{"undo":{"count":6,"next":"Change effect"}}'
+makes = 'cli-volume.ghost'
+
+[[case]]
+name = 'volume_of_a_song'
+run = 'effects {out}/cli-volume.ghost'
+stdout = '\n  0 volume position 50 %, taper linear\n'
+
+[[case]]
+name = 'volume_step_out_of_range'
+run = 'edit --in {out}/cli-volume.ghost "effect-set 0 0 position 120"'
+exit = 1
+stderr = "volume's position must be from 0 to 100"
+
+[[case]]
+name = 'volume_render_half'
+run = '--json edit --out {out}/cli-volume-half.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 volume" "effect-set 0 0 position 50" "effect-set 0 0 taper linear"'
+makes = 'cli-volume-half.ghost'
+
+# A linear pedal at 50 % halves the level: RMS 0.0118 becomes 0.0059.
+[[case]]
+name = 'volume_render_half_heard'
+run = '--json render-audio {out}/cli-volume-half.ghost --tail 0 --no-master'
+stdout = '"peak":0\.1,"rms":0\.005[89],'
+
+[[case]]
+name = 'compressor_preset_edit'
+run = '--json edit --out {out}/cli-compressor-pedal.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 compressor" "effect-preset 0 0 pedal"'
+json_has = '{"undo":{"count":2,"next":"Apply preset"}}'
+makes = 'cli-compressor-pedal.ghost'
+
+[[case]]
+name = 'compressor_preset_of_a_song'
+run = 'effects {out}/cli-compressor-pedal.ghost'
+stdout = '\n  0 compressor threshold -24 dB, ratio 10, attack 5 ms, release 400 ms, knee 12 dB, makeup 6 dB\n'
+
+[[case]]
+name = 'compressor_preset_heard'
+run = '--json render-audio {out}/cli-compressor-pedal.ghost --tail 0 --no-master'
+stdout = '"rms":0\.01[78][0-9]*,'
+
+[[case]]
+name = 'compressor_preset_unknown'
+run = 'edit --in {out}/cli-compressor-pedal.ghost "effect-preset 0 0 vintage"'
+exit = 2
+stderr = ['valid: pedal']

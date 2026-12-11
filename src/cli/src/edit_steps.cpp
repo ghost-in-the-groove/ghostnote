@@ -695,6 +695,29 @@ std::unique_ptr<Command> effectSetStep(const Song& song, const Step& step) {
     return setEffectParameter(song, place, index, parameter, value);
 }
 
+// effect-preset <chain> <n> <preset>: the values of a preset of the effect's
+// kind set at once, one step (ADR-0430).
+std::unique_ptr<Command> effectPresetStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const std::size_t index = step.index(2);
+    const EffectKind kind = effectAt(song, place, index).kind;
+    const std::string_view name = step.word(3);
+    const std::optional<std::size_t> preset = findPreset(kind, name);
+    if (!preset) {
+        std::vector<std::string> names;
+        for (const core::EffectPreset& known : effectPresets(kind)) {
+            names.emplace_back(known.name);
+        }
+        throw StepSyntaxError(
+            std::format("{}: not a preset of a {}: {}", step.verb(), nameOf(kind), name),
+            std::move(names), std::string(kEffectsListed));
+    }
+    if (step.has(4)) {
+        throw StepSyntaxError(std::format("effect-preset: one preset, not {}", step.rest(3)));
+    }
+    return setEffectPreset(song, place, index, *preset);
+}
+
 // effect-reset <chain> <n> [parameter...]: every value of an effect back to
 // its default, or those of the parameters named (ADR-0413).
 std::unique_ptr<Command> effectResetStep(const Song& song, const Step& step) {
@@ -2773,6 +2796,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Effects,
      .forms = {"effect-set <track|reverb|delay|master> <n> <parameter> <value|on|off>"},
      .run = &effectSetStep},
+    {.verb = "effect-preset",
+     .section = Section::Effects,
+     .forms = {"effect-preset <track|reverb|delay|master> <n> <preset>"},
+     .run = &effectPresetStep},
     {.verb = "effect-reset",
      .section = Section::Effects,
      .forms = {"effect-reset <track|reverb|delay|master> <n> [parameter...]"},

@@ -316,7 +316,13 @@ Four targets with different rules:
   sides is a stereo track. A track with a rig plays its sound without the
   bank's drive (`SoundBank::undrivenSound()`, ADR-0203); a rig whose paths
   run side by side waits for their engine, its track playing as one without
-  a rig;
+  a rig. A track whose rig and chain are late, as their values stand when
+  it loads (`Rig::latencyOf()`, `EffectChain::latencyOf()`, the export's
+  values for a render), plays its events that many frames early
+  (`EngineTrack::early`), in playback and the render alike, so it stays in
+  time with the others; after a start or a seek the events of those first
+  frames are struck at once, and `Player::updateEffects()` asks for a load
+  when a value would change it (ADR-0410, section 8);
 - the tracks both play (`src/track_engine.hpp`, ADR-0287):
   `detail::makeTracks()` makes a song's tracks once for `OfflineRenderer` and
   `Player`: each track with something to play, then the metronome's, with its

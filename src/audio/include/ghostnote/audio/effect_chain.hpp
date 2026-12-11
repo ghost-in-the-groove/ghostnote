@@ -171,6 +171,15 @@ public:
     /// the master's (ADR-0348).
     [[nodiscard]] std::int64_t latency() const noexcept;
 
+    /// Any thread: the frames a chain of `effects` at `sampleRate` would be
+    /// late by once its values have settled, as latency() gives them,
+    /// `exporting` (forExport()) or not; their changes during the song left
+    /// out. A track makes this much up at its source (ADR-0410, section 8).
+    /// Makes a processor of each kind that may delay the sound: not
+    /// real-time safe.
+    [[nodiscard]] static std::int64_t latencyOf(std::span<const core::Effect> effects,
+                                                double sampleRate, bool exporting = false);
+
     /// Control thread, before it runs: it is to note where its latency
     /// changes within each block (latencySteps()), so that what goes past it
     /// can be delayed as it delays the sound frame by frame, the same however

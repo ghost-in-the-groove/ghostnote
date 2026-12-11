@@ -208,8 +208,22 @@ struct Player::Loaded {
                    const bool rigFits = track.engine.rig
                                             ? rig != nullptr && track.engine.rig->fits(*rig)
                                             : rig == nullptr;
-                   return rigFits && track.engine.chain->fits(now.effects());
+                   return rigFits && track.engine.chain->fits(now.effects()) &&
+                          madeUpFor(track, now);
                });
+    }
+
+    // Whether `track` still plays as early as `now`'s rig and chain are late
+    // (ADR-0410, section 8): a value that changes it (a lookahead, an
+    // oversampling factor, an effect turned on or off) is a change of
+    // structure. Allocates, on the control thread: none it cannot make
+    // counts as a change.
+    [[nodiscard]] bool madeUpFor(const Track& track, const core::Track& now) const noexcept {
+        try {
+            return detail::latencyOf(now, sampleRate) == track.engine.early;
+        } catch (...) {
+            return false;
+        }
     }
 
     // Hands the values of `song`'s effects and its sends to the audio

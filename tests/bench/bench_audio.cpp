@@ -2251,6 +2251,18 @@ TEST_CASE("rig benchmarks", "[benchmark][audio][player][effects][rig]") {
         return playSecond(*withChains, left, right);
     };
 
+    // A value's change taken live (Player::updateEffects()), which checks
+    // that no track's latency moved (ADR-0410, section 8): what a knob's
+    // step costs the control thread, with a rig of 3 blocks on every track
+    // and with no effect anywhere.
+    BENCHMARK("take one value's change, a rig of 3 blocks on each of the 20 tracks") {
+        return withRigs->updateEffects(rigged);
+    };
+    const auto bare = playingPlayer(plain, sequence, ghostnote::audio::builtinBank(), false);
+    BENCHMARK("take one value's change, no effect on any track") {
+        return bare->updateEffects(plain);
+    };
+
     // One rig over a block that sounds throughout, against the same chain.
     ghostnote::audio::Rig rig(rigOf(effects), 48000.0, false);
     ghostnote::audio::EffectChain chain(effects, 48000.0);

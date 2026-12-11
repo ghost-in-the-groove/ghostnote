@@ -149,7 +149,8 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
     // play, so no sound is made for them (a SoundFont's synthesizer each),
     // which matters with stems rendered side by side.
     detail::EngineTracks made =
-        detail::makeTracks(song, sequence, {.sampleRate = rate, .only = options_.track},
+        detail::makeTracks(song, sequence,
+                           {.sampleRate = rate, .only = options_.track, .exporting = true},
                            [&](std::size_t t, const core::Instrument& instrument,
                                const std::vector<int>& programs) -> std::shared_ptr<TrackSound> {
                                return detail::soundFor(*bank, instrument, programs, rate,
@@ -177,7 +178,10 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
         player.headroom = made.headroom;
         player.releaseAt = stopAt;
         player.heldAt = held_;
-        engine.stop = stopAt < 0 ? engine.events.size() : detail::firstAt(engine.events, stopAt);
+        // A track played early (ADR-0410, section 8) has played that far
+        // ahead of the range's end when playback pauses there.
+        engine.stop = stopAt < 0 ? engine.events.size()
+                                 : detail::firstAt(engine.events, stopAt + engine.early);
         // Started at the range's start as a player seeking there is: on the
         // program in force, with the events from there on (ADR-0210).
         if (start_ > 0) {

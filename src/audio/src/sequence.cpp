@@ -1098,6 +1098,12 @@ double carriedPosition(const Sequence& from, double seconds, const Sequence& to)
     if (seconds >= from.duration()) {
         return to.duration();
     }
+    // A note's played length can extend the sequence past its last measure.
+    if (seconds > before.back().end) {
+        const double tail = from.duration() - before.back().end;
+        const double share = (seconds - before.back().end) / tail;
+        return std::lerp(after.back().end, to.duration(), share);
+    }
     const std::size_t played = from.playedMeasureAt(std::max(seconds, 0.0));
     const PlayedMeasure& was = before[played];
     const PlayedMeasure& is = after[played];

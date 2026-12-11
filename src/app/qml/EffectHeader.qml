@@ -71,7 +71,7 @@ Item {
         enabled: !root.editor.openAtDefaults
         Accessible.name: qsTr("Reset %1 to its defaults").arg(root.editor.openName)
         ToolTip.visible: hovered
-        ToolTip.delay: 600
+        ToolTip.delay: Theme.tipDelay
         ToolTip.text: qsTr("Put every value back to its default")
         onClicked: root.editor.resetOpen()
     }

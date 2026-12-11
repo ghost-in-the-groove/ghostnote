@@ -2,6 +2,7 @@
 #include "effect_chain_editor.hpp"
 
 #include <ghostnote/core/effect_defaults.hpp>
+#include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/parameter_text.hpp>
 #include <ghostnote/core/song.hpp>
@@ -15,6 +16,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <exception>
 #include <limits>
 #include <span>
@@ -35,8 +37,9 @@ constexpr std::array kMenuOrder{
     core::EffectKind::TransientShaper, core::EffectKind::Multiband,  core::EffectKind::Overdrive,
     core::EffectKind::Distortion,      core::EffectKind::Fuzz,       core::EffectKind::Utility,
 };
-static_assert(kMenuOrder.size() == core::kEnumCount<core::EffectKind>,
-              "every kind of effect is offered");
+// A cabinet sits only in a rig (core::onlyInRig()), never in a chain.
+static_assert(kMenuOrder.size() + 1 == core::kEnumCount<core::EffectKind>,
+              "every kind of effect a chain takes is offered");
 
 std::optional<core::Bus> busNamed(const QString& chain) {
     if (chain == QLatin1String("reverb")) {
@@ -157,11 +160,20 @@ void EffectChainEditor::sync() {
         const std::vector<core::Effect>& chain = song.effects(*place);
         rows.reserve(chain.size());
         for (const core::Effect& effect : chain) {
-            rows.push_back(Row{.id = effect.id,
-                               .kind = effect.kind,
-                               .bypassed = effect.bypassed,
-                               .moves = !effect.changes.empty(),
-                               .audible = core::changesSound(effect)});
+            Row row{.id = effect.id,
+                    .kind = effect.kind,
+                    .bypassed = effect.bypassed,
+                    .moves = !effect.changes.empty(),
+                    .audible = core::changesSound(effect)};
+            const core::FaceMacros face = core::faceMacros(effect);
+            const std::span<const core::Macro> table = core::effectMacros(effect.kind);
+            row.macroCount = static_cast<std::uint8_t>(face.count);
+            for (std::size_t m = 0; m < face.count; ++m) {
+                row.macros[m] = static_cast<std::uint8_t>(face.places[m]);
+                row.positions[m] =
+                    static_cast<float>(core::macroPosition(effect, table[face.places[m]]));
+            }
+            rows.push_back(row);
         }
     }
     const bool placeMoved = place != place_;
@@ -386,6 +398,10 @@ void EffectChainEditor::setOpenId(int id) {
         return;
     }
     openId_ = wanted;
+    if (!lit_.isEmpty()) {
+        lit_.clear();
+        emit litChanged();
+    }
     emit viewChanged();
     syncOpen(true);
 }
@@ -404,6 +420,23 @@ const core::Effect* EffectChainEditor::openEffect() const {
     return chain != nullptr && at >= 0 && static_cast<std::size_t>(at) < chain->size()
                ? &(*chain)[static_cast<std::size_t>(at)]
                : nullptr;
+}
+
+bool EffectChainEditor::editOpen(const OpenEdit& make) {
+    const int at = open();
+    if (at < 0 || openEffect() == nullptr) {
+        return false;
+    }
+    return edit([&](const core::Song& song, core::ChainPlace place) {
+        return make(song, place, static_cast<std::size_t>(at));
+    });
+}
+
+void EffectChainEditor::soloOpen(std::optional<std::size_t> part) {
+    if (!document_ || !place_ || openEffect() == nullptr) {
+        return;
+    }
+    document_->soloEffect({.place = *place_, .id = openId_, .part = part});
 }
 
 const core::EffectParameter* EffectChainEditor::openParameter(int parameter) const {
@@ -426,6 +459,11 @@ QString EffectChainEditor::openName() const {
 
 bool EffectChainEditor::openBypassed() const {
     return openBypassed_;
+}
+
+QVariantList EffectChainEditor::openMacros() const {
+    const int at = open();
+    return at >= 0 ? macrosOf(rows_[static_cast<std::size_t>(at)]) : QVariantList();
 }
 
 bool EffectChainEditor::openAtDefaults() const {
@@ -579,6 +617,166 @@ void EffectChainEditor::commit(int parameter, double value) {
     }
 }
 
+// ---- Macros (ADR-0413, ADR-0417) -----------------------------------------------
+
+const core::Effect* EffectChainEditor::effectOf(int effectId) const {
+    const std::vector<core::Effect>* chain = effects();
+    if (chain == nullptr || effectId <= 0) {
+        return nullptr;
+    }
+    const std::optional<std::size_t> at =
+        core::effectIndexOf(*chain, static_cast<core::EffectId>(effectId));
+    return at && *at < chain->size() ? &(*chain)[*at] : nullptr;
+}
+
+QVariantList EffectChainEditor::macrosOf(const Row& row) const {
+    const std::span<const core::Macro> table = core::effectMacros(row.kind);
+    const std::span<const core::EffectParameter> parameters = core::effectParameters(row.kind);
+    QVariantList list;
+    list.reserve(row.macroCount);
+    for (std::size_t m = 0; m < row.macroCount; ++m) {
+        const std::size_t place = row.macros[m];
+        const core::Macro& macro = table[place];
+        const core::EffectParameter& lead = parameters[macro.moves.front().parameter];
+        const double position = static_cast<double>(row.positions[m]);
+        // A knob that goes both ways around nothing starts its arc where its
+        // lead is nought.
+        const core::MacroMove& first = macro.moves.front();
+        const double span = first.to - first.from;
+        const double origin =
+            first.from < 0.0 && first.to > 0.0 && span != 0.0 ? -first.from / span : 0.0;
+        list.push_back(QVariantMap{
+            {QStringLiteral("name"), formatEffectMacroName(macro.name)},
+            {QStringLiteral("place"), -1},
+            {QStringLiteral("macroPlace"), static_cast<int>(place)},
+            {QStringLiteral("effectId"), static_cast<int>(row.id)},
+            {QStringLiteral("position"), position},
+            {QStringLiteral("initial"), core::macroDefaultPosition(row.kind, macro)},
+            {QStringLiteral("origin"), origin},
+            {QStringLiteral("text"),
+             formatEffectValue(lead, core::macroLeadValue(row.kind, macro, position))},
+            {QStringLiteral("unit"), QStringLiteral("macro")},
+            {QStringLiteral("min"), 0.0},
+            {QStringLiteral("max"), 1.0},
+            {QStringLiteral("steps"), 0},
+            {QStringLiteral("choices"), QStringList()},
+        });
+    }
+    return list;
+}
+
+QString EffectChainEditor::macroText(int effectId, int macro, double position) const {
+    const core::Effect* effect = effectOf(effectId);
+    if (effect == nullptr) {
+        return {};
+    }
+    const std::span<const core::Macro> table = core::effectMacros(effect->kind);
+    if (macro < 0 || static_cast<std::size_t>(macro) >= table.size()) {
+        return {};
+    }
+    const core::Macro& chosen = table[static_cast<std::size_t>(macro)];
+    return formatEffectValue(core::effectParameters(effect->kind)[chosen.moves.front().parameter],
+                             core::macroLeadValue(effect->kind, chosen, position));
+}
+
+bool EffectChainEditor::previewMacro(int effectId, int macro, double position) {
+    const core::Effect* effect = effectOf(effectId);
+    if (effect == nullptr || !place_ || !document_ || macro < 0) {
+        return false;
+    }
+    const std::span<const core::Macro> table = core::effectMacros(effect->kind);
+    if (static_cast<std::size_t>(macro) >= table.size() || std::isnan(position)) {
+        return false;
+    }
+    const core::MacroValues set =
+        core::macroValues(*effect, table[static_cast<std::size_t>(macro)], position);
+    for (const core::ParameterValue& one : set.span()) {
+        document_->previewEffect({.place = *place_,
+                                  .id = static_cast<core::EffectId>(effectId),
+                                  .parameter = one.parameter,
+                                  .value = one.value});
+    }
+    return set.count > 0;
+}
+
+void EffectChainEditor::endMacroPreview(int effectId, int macro) {
+    const core::Effect* effect = effectOf(effectId);
+    if (effect == nullptr || !place_ || !document_ || macro < 0) {
+        return;
+    }
+    const std::span<const core::Macro> table = core::effectMacros(effect->kind);
+    if (static_cast<std::size_t>(macro) >= table.size()) {
+        return;
+    }
+    // Every parameter the macro could have set goes back to the song's value.
+    const core::Macro& chosen = table[static_cast<std::size_t>(macro)];
+    const auto back = [&](std::size_t parameter) {
+        if (parameter < effect->values.size()) {
+            document_->previewEffect({.place = *place_,
+                                      .id = static_cast<core::EffectId>(effectId),
+                                      .parameter = parameter,
+                                      .value = effect->values[parameter]});
+        }
+    };
+    for (const core::MacroMove& move : chosen.moves) {
+        back(move.parameter);
+    }
+    for (const core::MacroSetting& setting : chosen.setup) {
+        back(setting.parameter);
+    }
+}
+
+void EffectChainEditor::commitMacro(int effectId, int macro, double position) {
+    const core::Effect* effect = effectOf(effectId);
+    if (effect == nullptr || macro < 0 || std::isnan(position)) {
+        return;
+    }
+    const std::optional<std::size_t> at =
+        core::effectIndexOf(*effects(), static_cast<core::EffectId>(effectId));
+    const std::span<const core::Macro> table = core::effectMacros(effect->kind);
+    if (!at || static_cast<std::size_t>(macro) >= table.size()) {
+        return;
+    }
+    // Let go where it began: the macro is there already, whatever the other
+    // parameters it moves say (the position is the lead's).
+    constexpr double kSame = 1e-6;
+    if (std::abs(core::macroPosition(*effect, table[static_cast<std::size_t>(macro)]) - position) <
+        kSame) {
+        endMacroPreview(effectId, macro);
+        return;
+    }
+    if (!edit([&](const core::Song& song, core::ChainPlace place) {
+            return core::setEffectMacro(song, place, *at, static_cast<std::size_t>(macro),
+                                        position);
+        })) {
+        // Nothing changed (the drag came back where it started), or it was
+        // refused: playback hears the song's values again.
+        endMacroPreview(effectId, macro);
+    }
+}
+
+void EffectChainEditor::lightMacro(int effectId, int macro) {
+    QVariantList lit;
+    if (macro >= 0 && effectId > 0 && static_cast<core::EffectId>(effectId) == openId_) {
+        if (const core::Effect* effect = effectOf(effectId)) {
+            const std::span<const core::Macro> table = core::effectMacros(effect->kind);
+            if (static_cast<std::size_t>(macro) < table.size()) {
+                for (const core::MacroMove& move : table[static_cast<std::size_t>(macro)].moves) {
+                    lit.push_back(static_cast<int>(move.parameter));
+                }
+            }
+        }
+    }
+    if (lit != lit_) {
+        lit_ = std::move(lit);
+        emit litChanged();
+    }
+}
+
+QVariantList EffectChainEditor::lit() const {
+    return lit_;
+}
+
 void EffectChainEditor::setOpenBypassed(bool bypassed) {
     if (const int at = open(); at >= 0) {
         setBypassed(at, bypassed);
@@ -647,6 +845,10 @@ QVariant EffectChainEditor::data(const QModelIndex& index, int role) const {
         return row.audible;
     case EffectIdRole:
         return static_cast<int>(row.id);
+    case MacroCountRole:
+        return static_cast<int>(row.macroCount);
+    case MacrosRole:
+        return macrosOf(row);
     default:
         return {};
     }
@@ -654,8 +856,14 @@ QVariant EffectChainEditor::data(const QModelIndex& index, int role) const {
 
 QHash<int, QByteArray> EffectChainEditor::roleNames() const {
     return {
-        {KindRole, "kind"},   {NameRole, "name"},       {BypassedRole, "bypassed"},
-        {MovesRole, "moves"}, {AudibleRole, "audible"}, {EffectIdRole, "effectId"},
+        {KindRole, "kind"},
+        {NameRole, "name"},
+        {BypassedRole, "bypassed"},
+        {MovesRole, "moves"},
+        {AudibleRole, "audible"},
+        {EffectIdRole, "effectId"},
+        {MacroCountRole, "macroCount"},
+        {MacrosRole, "macros"},
     };
 }
 

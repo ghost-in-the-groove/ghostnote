@@ -19,6 +19,7 @@
   "tracks": [
    {
     "name": "Drums",
+    "colour": "#1f9e93",
     "instrument": {
      "name": "Drums",
      "kind": "percussion"

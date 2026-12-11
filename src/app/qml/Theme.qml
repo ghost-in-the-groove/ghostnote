@@ -103,12 +103,12 @@ QtObject {
     readonly property color shadow: Qt.rgba(0, 0, 0, dark ? 0.5 : 0.18)
     readonly property color scrim: Qt.rgba(0, 0, 0, dark ? 0.5 : 0.3)
 
-    /// A hue for each track, the same wherever the track shows. None is the
-    /// accent's, which says chosen or playing.
-    readonly property list<color> trackHues: colours.trackHues
+    /// Each track's colour, the same wherever the track shows: the one the
+    /// song keeps for it, brought to what reads in this theme (ADR-0419).
+    readonly property list<color> trackHues: Themes.trackColours
 
     function trackHue(index: int): color {
-        return trackHues[((index % trackHues.length) + trackHues.length) % trackHues.length];
+        return index >= 0 && index < trackHues.length ? trackHues[index] : accent;
     }
 
     /// Semantic hue for voices 1 to 4: voice 1 keeps the theme/page accent,
@@ -164,8 +164,27 @@ QtObject {
     readonly property int fontSmall: 12
     readonly property int fontBody: 13
     readonly property int fontTitle: 15
+    /// Fonts whose figures are all one width (OpenType "tnum"), for a value
+    /// read while it changes, as a knob turned: the digits do not jump. One
+    /// font shared, rather than its features set on each text.
+    readonly property font figuresCaption: figures(fontCaption)
+    readonly property font figuresSmall: figures(fontSmall)
+
+    function figures(pixelSize: int): font {
+        const shown = Qt.font({
+            pixelSize: pixelSize
+        });
+        shown.features = {
+            "tnum": 1
+        };
+        return shown;
+    }
 
     /// State changes: under the pointer, and what slides or opens.
     readonly property int quick: 120
     readonly property int calm: 180
+    /// The wait before a tool tip shows, in ms: the same for every control
+    /// (`ToolTip.delay: Theme.tipDelay`), and 0 while the pointer moves along a
+    /// row of controls whose tips show. ToolTipStyle.qml writes it.
+    property int tipDelay: 500
 }

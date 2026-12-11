@@ -2,7 +2,7 @@
 // The parts of an effect's full view that are not Qt Quick (ADR-0413): a
 // knob's value written and typed back, every unit of every kind; the sections
 // of each kind's view; the decibel scale every display shares; and a knob's
-// arc as geometry.
+// arc, pointer and edge as geometry.
 #include <ghostnote/core/mix_effects.hpp>
 
 #include "decibel_scale.hpp"
@@ -13,6 +13,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -209,6 +210,54 @@ TEST_CASE("knob: its arc as antialiased triangles inside its square", "[app][eff
     ArcMesh none;
     KnobSweep::appendArc(none, 44.0, 3.0, 0.4, 0.4);
     KnobSweep::appendArc(none, 0.5, 3.0, 0.0, 1.0);
+    CHECK(none.vertices.empty());
+    CHECK(none.indices.empty());
+}
+
+TEST_CASE("knob: its pointer as a disc, its edge as a ring", "[app][effects]") {
+    // A disc: a feathered edge round one middle point.
+    ArcMesh disc;
+    KnobSweep::appendRing(disc, 10.0f, 20.0f, 2.5f, 0.0f);
+    REQUIRE(disc.vertices.size() == (12u * 2u) + 1u);
+    CHECK(disc.indices.size() == 12u * (6u + 3u));
+    CHECK(disc.vertices.back().x == 10.0f);
+    CHECK(disc.vertices.back().y == 20.0f);
+    CHECK(disc.vertices.back().alpha == 1.0f);
+    for (const auto& vertex : disc.vertices) {
+        const float out = std::hypot(vertex.x - 10.0f, vertex.y - 20.0f);
+        CHECK(out <= 3.0f + 0.001f);
+    }
+    // Half a pixel past its edge is clear, half a pixel in is opaque.
+    CHECK(disc.vertices[0].alpha == 0.0f);
+    CHECK(std::hypot(disc.vertices[0].x - 10.0f, disc.vertices[0].y - 20.0f) ==
+          Catch::Approx(3.0f));
+    CHECK(disc.vertices[1].alpha == 1.0f);
+    CHECK(std::hypot(disc.vertices[1].x - 10.0f, disc.vertices[1].y - 20.0f) ==
+          Catch::Approx(2.0f));
+    for (const std::uint16_t index : disc.indices) {
+        CHECK(index < disc.vertices.size());
+    }
+
+    // A ring two pixels wide: four rings of vertices, a segment every three
+    // pixels of its edge, appended after what was there.
+    ArcMesh ring = disc;
+    KnobSweep::appendRing(ring, 25.0f, 25.0f, 25.0f, 23.0f);
+    const std::size_t segments = 53; // ceil(2 pi 25 / 3)
+    REQUIRE(ring.vertices.size() == disc.vertices.size() + (segments * 4u));
+    CHECK(ring.indices.size() == disc.indices.size() + (segments * 18u));
+    CHECK(ring.indices.back() < ring.vertices.size());
+    CHECK(*std::min_element(ring.indices.begin() + static_cast<std::ptrdiff_t>(disc.indices.size()),
+                            ring.indices.end()) == disc.vertices.size());
+
+    // Under a pixel wide, fainter rather than thinner.
+    ArcMesh thin;
+    KnobSweep::appendRing(thin, 0.0f, 0.0f, 10.0f, 9.5f);
+    CHECK(thin.vertices[1].alpha == Catch::Approx(0.5f));
+
+    // Nothing with no room.
+    ArcMesh none;
+    KnobSweep::appendRing(none, 0.0f, 0.0f, 0.2f, 0.0f);
+    KnobSweep::appendRing(none, 0.0f, 0.0f, 5.0f, 5.0f);
     CHECK(none.vertices.empty());
     CHECK(none.indices.empty());
 }

@@ -22,6 +22,7 @@
   "tracks": [
    {
     "name": "Overdrive",
+    "colour": "#1f9e93",
     "instrument": {
      "name": "Overdriven Guitar",
      "kind": "fretted",

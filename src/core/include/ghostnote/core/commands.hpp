@@ -3,6 +3,7 @@
 // measure that holds them; structure has its own commands.
 #pragma once
 
+#include <ghostnote/core/colour.hpp>
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/shared_value.hpp>
 #include <ghostnote/core/tuning.hpp>
@@ -340,6 +341,25 @@ private:
     std::string name_;
 };
 
+/// Gives a track another colour (ADR-0419).
+class SetTrackColour final : public Command {
+public:
+    SetTrackColour(std::size_t track, Colour colour) : track_(track), colour_(colour) {}
+    void apply(Song& song) override { swapWith(song); }
+    void revert(Song& song) override { swapWith(song); }
+    [[nodiscard]] std::string_view name() const noexcept override { return "Change track colour"; }
+    /// The colour shows in the window only: not on the page, not in the sound.
+    [[nodiscard]] Changes changes() const noexcept override {
+        return {.notation = false, .sound = false};
+    }
+
+private:
+    void swapWith(Song& song);
+
+    std::size_t track_;
+    Colour colour_;
+};
+
 /// Gives a track another General MIDI program, the sound it plays with
 /// (ADR-0206; see Track::setMidiProgram()).
 class SetTrackProgram final : public Command {
@@ -642,6 +662,12 @@ struct RestFill {
 [[nodiscard]] std::unique_ptr<Command> changeTrackName(const Song& song, std::size_t track,
                                                        std::string name);
 
+/// Gives track `track` the colour `colour` (ADR-0419), as one undo step,
+/// "Change track colour"; null when it has that colour already. Throws
+/// std::out_of_range for a missing track.
+[[nodiscard]] std::unique_ptr<Command> changeTrackColour(const Song& song, std::size_t track,
+                                                         Colour colour);
+
 /// Gives track `track` the General MIDI program `program` (0 to 127,
 /// ADR-0206), as one undo step, "Change sound"; null when it already plays
 /// that program. Throws std::out_of_range for a missing track and
@@ -703,7 +729,7 @@ struct RestFill {
                                                     std::optional<double> value,
                                                     bool gradual = false);
 
-/// Puts `band` into the first free band of the equaliser `index` of the chain
+/// Puts `band` into a free band (firstFreeEqBand()) of the equaliser `index` of the chain
 /// at `place` (ADR-0341): "Add band". Throws std::invalid_argument when the
 /// effect is not an equaliser, every band is taken, `band` has no shape or
 /// one of its values is out of range.
@@ -785,6 +811,20 @@ struct RestFill {
 /// block on"; null when it is so already.
 [[nodiscard]] std::unique_ptr<Command> bypassRigBlock(const Song& song, std::size_t track,
                                                       RigId rig, RigBlockId block, bool bypassed);
+
+/// Sets file `slot` (0 for the first) of block `block` to `file`, or with
+/// no file takes it away, the files after it moving up: "Set block file" or
+/// "Remove block file"; null when nothing would change. A slot one past the
+/// block's last file adds one. Throws std::invalid_argument for a slot
+/// further on, or a file its kind does not play (blockFiles()).
+[[nodiscard]] std::unique_ptr<Command> setRigBlockFile(const Song& song, std::size_t track,
+                                                       RigId rig, RigBlockId block,
+                                                       std::size_t slot,
+                                                       std::shared_ptr<const Asset> file);
+
+/// Adds `rig`, as a rig file holds it, after the track's others with a new
+/// identifier, its blocks and files as they are: "Load rig".
+[[nodiscard]] std::unique_ptr<Command> loadRig(const Song& song, std::size_t track, Rig rig);
 
 /// Adds `cable` into block `block`, besides what it takes already (summed):
 /// "Add cable"; null when it takes it already.

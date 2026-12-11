@@ -2,7 +2,8 @@
 // The full view of an effect (ADR-0413): its header, then its parameters as
 // knobs in the groups of its kind (effectSections()). The expert sections
 // are folded until opened, and made only then; a section not at its
-// defaults shows a mark and a reset, one undo step.
+// defaults shows a mark and a reset, one undo step. An equaliser shows its
+// curve over them (EqView, ADR-0424).
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
@@ -15,6 +16,10 @@ Item {
     property color tint: Theme.accent
     /// What the knobs are drawn in: faint while the effect is off.
     readonly property color ink: editor.openBypassed ? Theme.faint : tint
+    /// The window's meters, and the point after the chain as they name it,
+    /// for an equaliser's spectra.
+    property MeterHub meters: null
+    property string chainPoint
 
     Accessible.role: Accessible.Pane
     Accessible.name: qsTr("%1, all its values").arg(root.editor.openName)
@@ -28,11 +33,30 @@ Item {
         tint: root.tint
     }
 
+    // An equaliser's curve, made only while one is open.
+    Loader {
+        id: curveLoader
+
+        objectName: "eqViewLoader"
+        y: header.height
+        width: parent.width
+        height: active ? Math.max(150, Math.min(340, (root.height - header.height) * 0.62)) : 0
+        active: root.editor.openKind === "eq"
+        visible: active
+        sourceComponent: EqView {
+            objectName: "eqView"
+            editor: root.editor
+            meters: root.meters
+            chainPoint: root.chainPoint
+            tint: root.tint
+        }
+    }
+
     Flickable {
         id: body
 
         objectName: "effectViewBody"
-        y: header.height
+        y: header.height + curveLoader.height
         width: parent.width
         height: Math.max(0, parent.height - y)
         contentWidth: width
@@ -52,6 +76,31 @@ Item {
             y: 6
             width: body.width - 20
             spacing: 10
+
+            // The macros of the card, here too: pointing at one lights the
+            // knobs it moves (ADR-0417).
+            Rectangle {
+                objectName: "effectViewMacros"
+                visible: root.editor.openMacros.length > 0
+                width: macroRow.width + 16
+                height: macroRow.height + 16
+                radius: Theme.radiusCard
+                color: "transparent"
+                border.width: 1
+                border.color: Theme.line
+                Accessible.role: Accessible.Grouping
+                Accessible.name: qsTr("Macros")
+
+                MacroKnobs {
+                    id: macroRow
+
+                    x: 8
+                    y: 8
+                    editor: root.editor
+                    macros: root.editor.openMacros
+                    tint: root.ink
+                }
+            }
 
             Repeater {
                 model: root.editor.openSections
@@ -99,11 +148,12 @@ Item {
                                                 : qsTr("Hide %1").arg(section.modelData.title)
                             onClicked: section.folded = !section.folded
                         }
-                        PlainLabel {
+                        Text {
                             anchors.verticalCenter: parent.verticalCenter
                             leftPadding: section.expert ? 0 : 6
                             rightPadding: 4
                             text: section.modelData.title
+                            textFormat: Text.PlainText
                             font.pixelSize: Theme.fontSmall
                             font.weight: Font.DemiBold
                             color: Theme.inkSoft
@@ -119,15 +169,20 @@ Item {
                             color: root.tint
                             Accessible.ignored: true
                         }
-                        IconButton {
-                            objectName: "effectSectionReset"
-                            visible: !section.atDefaults
+                        // Made only while there is something to reset: an
+                        // EQ's view has two dozen sections, most untouched.
+                        Loader {
+                            active: !section.atDefaults
+                            visible: active
                             anchors.verticalCenter: parent.verticalCenter
-                            implicitWidth: Theme.toolSmall
-                            implicitHeight: Theme.toolSmall
-                            iconPath: Icons.undo
-                            tip: qsTr("Reset %1").arg(section.modelData.title)
-                            onClicked: root.editor.resetSection(section.index)
+                            sourceComponent: IconButton {
+                                objectName: "effectSectionReset"
+                                implicitWidth: Theme.toolSmall
+                                implicitHeight: Theme.toolSmall
+                                iconPath: Icons.undo
+                                tip: qsTr("Reset %1").arg(section.modelData.title)
+                                onClicked: root.editor.resetSection(section.index)
+                            }
                         }
                     }
 
@@ -163,6 +218,9 @@ Item {
                                             parameter: control.modelData
                                             value: root.editor.openValues[control.modelData.place] ?? 0
                                             tint: root.ink
+                                            // What the macro under the pointer on
+                                            // the card moves (ADR-0417).
+                                            lit: root.editor.lit.indexOf(control.modelData.place) >= 0
                                         }
                                     }
                                     Component {

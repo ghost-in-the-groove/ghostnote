@@ -943,6 +943,41 @@ TEST_CASE("Tablature layout: whole tracks as notation, tablature or both", "[not
     CHECK_THROWS_AS(selectTracks(song, missing, TrackView::Both), std::out_of_range);
 }
 
+TEST_CASE("Tablature layout: each track shown its own way", "[notation][tab]") {
+    using ghostnote::notation::selectTracks;
+    using ghostnote::notation::TrackView;
+    Song song = guitar({{play(1, 0)}});
+    song.addTrack(
+        Track("Piano", Instrument{.name = "Piano"}, {Staff(Clef::Treble), Staff(Clef::Bass)}));
+    song.addTrack(song.track(0));
+    const std::array<std::size_t, 3> every{0, 1, 2};
+
+    // The first guitar as tablature, the second as notation; the piano has
+    // no tablature, so it shows notation whatever its view.
+    const std::array<TrackView, 3> views{TrackView::Tablature, TrackView::Tablature,
+                                         TrackView::Standard};
+    const auto shown = selectTracks(song, every, views);
+    CHECK(shown ==
+          std::vector<StaffSelection>{{.track = 0, .staff = 0, .view = StaffView::Tablature},
+                                      {.track = 1, .staff = 0},
+                                      {.track = 1, .staff = 1},
+                                      {.track = 2, .staff = 0}});
+    CHECK_NOTHROW(layoutSystem(song, shown, bravura()));
+
+    // The same view for each is the view for all.
+    const std::array<TrackView, 3> same{TrackView::Both, TrackView::Both, TrackView::Both};
+    CHECK(selectTracks(song, every, same) == selectTracks(song, every, TrackView::Both));
+
+    // In the order the tracks are given, with a view for each.
+    const std::array<std::size_t, 2> reversed{2, 0};
+    const std::array<TrackView, 2> two{TrackView::Both, TrackView::Standard};
+    CHECK(selectTracks(song, reversed, two) ==
+          std::vector<StaffSelection>{{.track = 2, .staff = 0},
+                                      {.track = 2, .staff = 0, .view = StaffView::Tablature},
+                                      {.track = 0, .staff = 0}});
+    CHECK_THROWS_AS(selectTracks(song, every, two), std::invalid_argument);
+}
+
 TEST_CASE("Tablature layout: whammy bar and bass techniques above the staff", "[notation][tab]") {
     using ghostnote::core::BendForm;
     using ghostnote::core::whammyCurve;

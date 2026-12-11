@@ -85,6 +85,6 @@ Item {
     }
 
     ToolTip.visible: hover.hovered && tip.length > 0
-    ToolTip.delay: 600
+    ToolTip.delay: Theme.tipDelay
     ToolTip.text: tip
 }

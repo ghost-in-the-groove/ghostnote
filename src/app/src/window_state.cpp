@@ -19,13 +19,11 @@ namespace {
 const QString kGroup = QStringLiteral("window");
 const QString kGeometry = QStringLiteral("geometry");
 const QString kMaximized = QStringLiteral("maximized");
-const QString kEffects = QStringLiteral("effects");
-const QString kSongPane = QStringLiteral("songPane");
-const QString kLowerPanel = QStringLiteral("lowerPanel");
+const QString kPanels = QStringLiteral("panels");
 const QString kLowerPanelHeightKey = QStringLiteral("lowerPanelHeight");
+const QString kLowerPanelFullWidth = QStringLiteral("lowerPanelFullWidth");
 const QString kLowerLanes = QStringLiteral("lowerLanes");
 const QString kLowerEffect = QStringLiteral("lowerEffect");
-const QString kLowerTab = QStringLiteral("lowerTab");
 const QString kZoomFit = QStringLiteral("zoomFit");
 const QString kZoom = QStringLiteral("zoom");
 const QString kAppearance = QStringLiteral("appearance");
@@ -43,11 +41,6 @@ const QString kSecondDigit = QStringLiteral("secondDigit");
 // What the zoom may follow; anything else read back is the default.
 bool knownFit(const QString& fit) {
     return fit.isEmpty() || fit == QStringLiteral("page") || fit == QStringLiteral("width");
-}
-
-bool knownLowerTab(const QString& tab) {
-    return tab == QStringLiteral("piano-roll") || tab == QStringLiteral("tracks") ||
-           tab == QStringLiteral("instrument") || tab == QStringLiteral("effects");
 }
 
 // What the window's light or dark may be; anything else read back is the default.
@@ -127,12 +120,6 @@ void WindowState::set(T& member, const T& value, void (WindowState::*changed)())
     }
 }
 
-void WindowState::setSongPane(bool open) {
-    set(songPane_, open, &WindowState::songPaneChanged);
-}
-void WindowState::setLowerPanel(bool open) {
-    set(lowerPanel_, open, &WindowState::lowerPanelChanged);
-}
 void WindowState::setLowerPanelHeight(int height) {
     set(lowerPanelHeight_, height, &WindowState::lowerPanelHeightChanged);
 }
@@ -149,12 +136,6 @@ void WindowState::setSecondDigit(int milliseconds) {
     set(secondDigit_, milliseconds, &WindowState::secondDigitChanged);
 }
 
-void WindowState::setLowerTab(const QString& tab) {
-    if (knownLowerTab(tab)) {
-        set(lowerTab_, tab, &WindowState::lowerTabChanged);
-    }
-}
-
 void WindowState::setAppearance(const QString& appearance) {
     if (appearance != appearance_ && knownAppearance(appearance)) {
         appearance_ = appearance;
@@ -168,16 +149,12 @@ void WindowState::read() {
     restored_ = !settings->childKeys().isEmpty();
     geometry_ = settings->value(kGeometry).toRect();
     maximized_ = settings->value(kMaximized, false).toBool();
-    effects_ = settings->value(kEffects, effects_).toBool();
-    // What a command-line option opened stays open.
-    songPane_ = songPane_ || settings->value(kSongPane, false).toBool();
-    lowerPanel_ = lowerPanel_ || settings->value(kLowerPanel, false).toBool();
+    panels_ = settings->value(kPanels, panels_).toString();
     lowerPanelHeight_ = std::clamp(settings->value(kLowerPanelHeightKey, lowerPanelHeight_).toInt(),
                                    kLowestPanel, kHighestPanel);
+    lowerPanelFullWidth_ = settings->value(kLowerPanelFullWidth, lowerPanelFullWidth_).toBool();
     lowerLanes_ = settings->value(kLowerLanes, lowerLanes_).toString();
     lowerEffect_ = settings->value(kLowerEffect, lowerEffect_).toString();
-    const QString tab = settings->value(kLowerTab, lowerTab_).toString();
-    lowerTab_ = knownLowerTab(tab) ? tab : QStringLiteral("piano-roll");
     const QString fit = settings->value(kZoomFit, zoomFit_).toString();
     zoomFit_ = knownFit(fit) ? fit : QStringLiteral("page");
     zoom_ = settings->value(kZoom, zoom_).toDouble();
@@ -197,10 +174,7 @@ void WindowState::read() {
     secondDigit_ =
         secondDigit == 0 || secondDigit == 700 || secondDigit == 1500 ? secondDigit : 700;
     emit geometryChanged();
-    emit songPaneChanged();
-    emit lowerPanelChanged();
     emit lowerPanelHeightChanged();
-    emit lowerTabChanged();
     emit continuousChanged();
     emit layoutMarksChanged();
     emit dimInactiveVoicesChanged();
@@ -220,13 +194,11 @@ void WindowState::save() const {
         settings->remove(kGeometry);
     }
     settings->setValue(kMaximized, maximized_);
-    settings->setValue(kEffects, effects_);
-    settings->setValue(kSongPane, songPane_);
-    settings->setValue(kLowerPanel, lowerPanel_);
+    settings->setValue(kPanels, panels_);
     settings->setValue(kLowerPanelHeightKey, lowerPanelHeight_);
+    settings->setValue(kLowerPanelFullWidth, lowerPanelFullWidth_);
     settings->setValue(kLowerLanes, lowerLanes_);
     settings->setValue(kLowerEffect, lowerEffect_);
-    settings->setValue(kLowerTab, lowerTab_);
     settings->setValue(kZoomFit, zoomFit_);
     settings->setValue(kZoom, zoom_);
     settings->setValue(kAppearance, appearance_);

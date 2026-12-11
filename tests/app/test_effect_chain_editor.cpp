@@ -12,12 +12,14 @@
 #include "mix_lane.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
+#include <QCoreApplication>
 #include <QModelIndex>
 #include <QObject>
 #include <QString>
 #include <QVariant>
 #include <QVariantList>
 #include <QVariantMap>
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
@@ -243,9 +245,13 @@ TEST_CASE("effects chain: a chain of 16 takes no more, and says why", "[app][eff
     CHECK_FALSE(refused.isEmpty());
     CHECK(trackChain(score).size() == 16);
 
-    // The kinds the Add menu lists: every one, each with a name.
+    // The kinds the Add menu lists: every one a chain takes (not the
+    // cabinet, which sits only in a rig), each with a name.
     const QVariantList kinds = EffectChainEditor::kinds();
-    CHECK(kinds.size() == static_cast<qsizetype>(ghostnote::core::kEnumCount<EffectKind>));
+    CHECK(kinds.size() == static_cast<qsizetype>(ghostnote::core::kEnumCount<EffectKind>) - 1);
+    for (const QVariant& kind : kinds) {
+        CHECK(kind.toMap().value(QStringLiteral("kind")).toString() != QStringLiteral("cabinet"));
+    }
     for (const QVariant& kind : kinds) {
         CHECK_FALSE(kind.toMap().value(QStringLiteral("name")).toString().isEmpty());
     }
@@ -508,4 +514,209 @@ TEST_CASE("effects view: open by its effect's identifier, through moves, undo an
     CHECK(again.openKind() == QStringLiteral("compressor"));
     again.setView(QStringLiteral("nonsense"));
     CHECK(again.openId() == 0);
+}
+
+namespace {
+
+int idOfRow(const EffectChainEditor& chain, int row) {
+    return chain.data(chain.index(row), EffectChainEditor::EffectIdRole).toInt();
+}
+
+QVariantList macrosOfRow(const EffectChainEditor& chain, int row) {
+    return chain.data(chain.index(row), EffectChainEditor::MacrosRole).toList();
+}
+
+std::size_t parameterOf(EffectKind kind, const char* name) {
+    return ghostnote::core::parameterIndex(kind, name).value_or(0);
+}
+
+} // namespace
+
+TEST_CASE("effects faces: a card holds its kind's macros, read from the song", "[app][effects]") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    REQUIRE(chain.add(QStringLiteral("compressor")));
+    REQUIRE(chain.add(QStringLiteral("limiter")));
+
+    CHECK(chain.data(chain.index(0), EffectChainEditor::MacroCountRole).toInt() == 4);
+    CHECK(chain.data(chain.index(1), EffectChainEditor::MacroCountRole).toInt() == 3);
+    const QVariantList macros = macrosOfRow(chain, 0);
+    REQUIRE(macros.size() == 4);
+    CHECK(macros[0].toMap()[QStringLiteral("name")].toString() ==
+          QCoreApplication::translate("ghostnote::app::EffectMacro", "Amount"));
+    CHECK(macros[0].toMap()[QStringLiteral("effectId")].toInt() == idOfRow(chain, 0));
+    // The output macro is in the middle at the default makeup, with its lead's value written.
+    const QVariantMap output = macros[2].toMap();
+    CHECK(output[QStringLiteral("position")].toDouble() == Catch::Approx(0.5));
+    CHECK(output[QStringLiteral("initial")].toDouble() == Catch::Approx(0.5));
+    CHECK(output[QStringLiteral("origin")].toDouble() == Catch::Approx(0.5));
+    CHECK(output[QStringLiteral("text")].toString() ==
+          chain.macroText(idOfRow(chain, 0), output[QStringLiteral("macroPlace")].toInt(), 0.5));
+    // The macro's text follows the position it is asked at.
+    CHECK(chain.macroText(idOfRow(chain, 0), 2, 1.0) != chain.macroText(idOfRow(chain, 0), 2, 0.0));
+    CHECK(chain.macroText(99, 2, 0.5).isEmpty());
+    CHECK(chain.macroText(idOfRow(chain, 0), 40, 0.5).isEmpty());
+}
+
+TEST_CASE("effects faces: a macro dragged is heard without an undo step, let go it is one",
+          "[app][effects]") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    REQUIRE(chain.add(QStringLiteral("compressor")));
+    const int id = idOfRow(chain, 0);
+    const std::size_t threshold = parameterOf(EffectKind::Compressor, "threshold");
+    const std::size_t ratio = parameterOf(EffectKind::Compressor, "ratio");
+    const QString before = score.undoName();
+    const std::vector<double> start = trackChain(score)[0].values;
+    std::vector<std::size_t> heard;
+    QObject::connect(&score, &ScoreDocument::effectPreviewed,
+                     [&heard, &score] { heard.push_back(score.effectPreview().parameter); });
+
+    // Dragged: each parameter the macro moves is handed to playback by the
+    // effect's identifier; the song and the history are untouched.
+    CHECK(chain.previewMacro(id, 0, 0.75));
+    REQUIRE(heard.size() == 2);
+    CHECK(heard[0] == threshold);
+    CHECK(heard[1] == ratio);
+    CHECK(score.effectPreview().id == static_cast<ghostnote::core::EffectId>(id));
+    CHECK(score.effectPreview().place == ChainPlace::ofTrack(0));
+    CHECK(trackChain(score)[0].values == start);
+    CHECK(score.undoName() == before);
+
+    // Let go: one "Change effect" for both, one undo takes both back.
+    chain.commitMacro(id, 0, 0.75);
+    CHECK(score.undoName() == ScoreDocument::tr("Change effect"));
+    CHECK(trackChain(score)[0].values[threshold] == Catch::Approx(-30.0));
+    CHECK(trackChain(score)[0].values[ratio] != start[ratio]);
+    const QVariantMap amount = macrosOfRow(chain, 0)[0].toMap();
+    CHECK(amount[QStringLiteral("position")].toDouble() == Catch::Approx(0.75));
+    score.undo();
+    CHECK(trackChain(score)[0].values == start);
+    CHECK(score.undoName() == before);
+
+    // Let go where it began: no step, and playback hears the song's values.
+    heard.clear();
+    chain.previewMacro(id, 0, 0.9);
+    chain.commitMacro(id, 0,
+                      macrosOfRow(chain, 0)[0].toMap()[QStringLiteral("position")].toDouble());
+    CHECK(score.undoName() == before);
+    REQUIRE(heard.size() == 4);
+    CHECK(score.effectPreview().value == start[ratio]);
+
+    // A drag given up does the same; a macro or an effect that is not there
+    // hands nothing over.
+    heard.clear();
+    chain.previewMacro(id, 0, 0.1);
+    chain.endMacroPreview(id, 0);
+    CHECK(score.effectPreview().value == start[ratio]);
+    heard.clear();
+    CHECK_FALSE(chain.previewMacro(id, 9, 0.5));
+    CHECK_FALSE(chain.previewMacro(77, 0, 0.5));
+    CHECK_FALSE(chain.previewMacro(id, 0, std::nan("")));
+    CHECK(heard.empty());
+}
+
+TEST_CASE("effects faces: the face follows a parameter edited in the full view", "[app][effects]") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    REQUIRE(chain.add(QStringLiteral("compressor")));
+    REQUIRE(chain.add(QStringLiteral("saturation")));
+    const int compressor = idOfRow(chain, 0);
+    const std::size_t threshold = parameterOf(EffectKind::Compressor, "threshold");
+    chain.setOpenId(compressor);
+    const double was = macrosOfRow(chain, 0)[0].toMap()[QStringLiteral("position")].toDouble();
+
+    int changed = 0;
+    int other = 0;
+    QObject::connect(
+        &chain, &EffectChainEditor::dataChanged,
+        [&changed, &other](const QModelIndex& at) { (at.row() == 0 ? changed : other)++; });
+    chain.commit(static_cast<int>(threshold), -10.0);
+    // The card told of the change, the other card not, and the macro reads
+    // what the threshold says: -10 dB is a quarter of the way to -40.
+    CHECK(changed == 1);
+    CHECK(other == 0);
+    const double now = macrosOfRow(chain, 0)[0].toMap()[QStringLiteral("position")].toDouble();
+    CHECK(now != was);
+    CHECK(now == Catch::Approx(0.25));
+    // The open view's own macros say the same.
+    CHECK(chain.openMacros()[0].toMap()[QStringLiteral("position")].toDouble() ==
+          Catch::Approx(0.25));
+
+    // The other way: a macro moved shows in the view's values.
+    chain.commitMacro(compressor, 0, 1.0);
+    CHECK(chain.openValues().at(static_cast<int>(threshold)).toDouble() == Catch::Approx(-40.0));
+}
+
+TEST_CASE("effects faces: an effect's macros are addressed by identifier, through moves",
+          "[app][effects]") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    REQUIRE(chain.add(QStringLiteral("saturation")));
+    REQUIRE(chain.add(QStringLiteral("utility")));
+    const int utility = idOfRow(chain, 1);
+    const std::size_t gain = parameterOf(EffectKind::Utility, "gain");
+    std::size_t previewedId = 0;
+    QObject::connect(&score, &ScoreDocument::effectPreviewed,
+                     [&] { previewedId = score.effectPreview().id; });
+
+    chain.move(1, 0);
+    REQUIRE(idOfRow(chain, 0) == utility);
+    // The macro is the utility's still, not the effect now second.
+    CHECK(chain.previewMacro(utility, 0, 1.0));
+    CHECK(previewedId == static_cast<std::size_t>(utility));
+    chain.commitMacro(utility, 0, 1.0);
+    CHECK(trackChain(score)[0].kind == EffectKind::Utility);
+    CHECK(trackChain(score)[0].values[gain] == Catch::Approx(12.0));
+    CHECK(trackChain(score)[1].kind == EffectKind::Saturation);
+}
+
+TEST_CASE("effects faces: pointing at a macro lights what it moves in the open view",
+          "[app][effects]") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    REQUIRE(chain.add(QStringLiteral("compressor")));
+    REQUIRE(chain.add(QStringLiteral("saturation")));
+    const int compressor = idOfRow(chain, 0);
+    const int saturation = idOfRow(chain, 1);
+    int told = 0;
+    QObject::connect(&chain, &EffectChainEditor::litChanged, [&told] { ++told; });
+
+    // Nothing open: nothing to light.
+    chain.lightMacro(compressor, 0);
+    CHECK(chain.lit().isEmpty());
+    CHECK(told == 0);
+
+    chain.setOpenId(compressor);
+    chain.lightMacro(compressor, 0); // amount: threshold and ratio
+    REQUIRE(chain.lit().size() == 2);
+    CHECK(chain.lit()[0].toInt() ==
+          static_cast<int>(parameterOf(EffectKind::Compressor, "threshold")));
+    CHECK(chain.lit()[1].toInt() == static_cast<int>(parameterOf(EffectKind::Compressor, "ratio")));
+    CHECK(told == 1);
+    chain.lightMacro(compressor, 0); // the same again says nothing
+    CHECK(told == 1);
+    // Another effect's macro is no business of the open view.
+    chain.lightMacro(saturation, 0);
+    CHECK(chain.lit().isEmpty());
+    CHECK(told == 2);
+    chain.lightMacro(compressor, 2);
+    CHECK(chain.lit().size() == 1);
+    chain.lightMacro(compressor, -1);
+    CHECK(chain.lit().isEmpty());
+
+    // Closing the view or opening another puts the lights out.
+    chain.lightMacro(compressor, 0);
+    chain.setOpenId(saturation);
+    CHECK(chain.lit().isEmpty());
 }

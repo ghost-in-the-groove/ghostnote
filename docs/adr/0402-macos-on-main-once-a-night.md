@@ -1,6 +1,6 @@
 # 0402. macOS on main once a night, and main packaged once a night
 
-- Status: Accepted
+- Status: Accepted; amended by ADR-0422 (macOS no longer required on a pull request, and a push no longer cancels the one before)
 - Date: 2026-12-09
 
 ## Context

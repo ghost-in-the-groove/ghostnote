@@ -530,7 +530,9 @@ QString KeyMap::label(const QString& key) const {
 }
 
 QString KeyMap::tip(const QString& text, const QString& keys) const {
-    return keys.isEmpty() ? text : tr("%1 (%2)").arg(text, keys);
+    // The shared tool tip (ToolTipStyle.qml) draws what follows the unit
+    // separator as a keycap.
+    return keys.isEmpty() ? text : text + QChar(0x1F) + keys;
 }
 
 QVariantList KeyMap::guide() const {

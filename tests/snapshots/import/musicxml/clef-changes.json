@@ -23,6 +23,7 @@
   "tracks": [
    {
     "name": "Cello",
+    "colour": "#1f9e93",
     "instrument": {
      "name": "Cello",
      "kind": "pitched"
@@ -223,6 +224,7 @@
    },
    {
     "name": "Piano",
+    "colour": "#e07b24",
     "instrument": {
      "name": "Piano",
      "kind": "keyboard"

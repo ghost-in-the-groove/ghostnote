@@ -1233,6 +1233,26 @@ TEST_CASE("Sequence: playback keeps its place in the music when the timing chang
     }
 }
 
+TEST_CASE("Sequence: a speed change keeps position after the last barline",
+          "[audio][sequence][practice]") {
+    Song song = pianoSong(1);
+    Note ringing = note(60);
+    ringing.effects.timing.playedLength = 3 * ghostnote::core::NoteTiming::kTicksPerWhole / 2;
+    voice(song, 0) = {beat(NoteValue::Whole, {ringing})};
+
+    const Sequence full(song);
+    const Sequence half(song, {.speed = 0.5});
+    REQUIRE_THAT(full.measures().back().end, WithinAbs(2.0, kEpsilon));
+    REQUIRE_THAT(full.duration(), WithinAbs(3.0, kEpsilon));
+    REQUIRE_THAT(half.duration(), WithinAbs(6.0, kEpsilon));
+
+    CHECK_THAT(ghostnote::audio::carriedPosition(full, 2.5, half), WithinAbs(5.0, kEpsilon));
+    CHECK_THAT(ghostnote::audio::carriedPosition(half, 5.0, full), WithinAbs(2.5, kEpsilon));
+    CHECK_THAT(ghostnote::audio::carriedPosition(full, 2.5, full), WithinAbs(2.5, kEpsilon));
+    CHECK_THAT(ghostnote::audio::carriedPosition(full, 2.5, Sequence(pianoSong(1))),
+               WithinAbs(2.0, kEpsilon));
+}
+
 namespace {
 
 // Each note as (key, start), in the order notes() lists them.

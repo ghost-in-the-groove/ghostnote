@@ -360,8 +360,14 @@ Five targets with different rules:
   (the `whammy-bar` lane of the sequencer, 0.5 at rest, or another score
   lane) on a 256-frame grid of the song that the engine gives each sound
   (`TrackSound::position()`), the same samples however the frames are cut;
-  a seek or a loop is a jump it stands at once at. When the played rig's
-  whammy follows the bar, the sequencer no longer bends the notes with it;
+  a seek or a loop is a jump it stands at once at. A track that changes rig
+  (ADR-0432) gets one `LayeredSound` of all its rigs' layers
+  (`detail::trackLayersOf()`, `TrackLayers`), one sound for each distinct
+  layer, each sounding at its rigs' levels times their shares of the sound
+  (`RigShare`, as `TrackRigs` feeds them); a layer no fed rig makes is cut
+  and runs no voice, and strikes the notes held when one of its rigs is fed
+  again. When the rig in force as a note starts has a whammy that follows
+  the bar, the sequencer does not bend that note with it;
 - the tracks both play (`src/track_engine.hpp`, ADR-0287):
   `detail::makeTracks()` makes a song's tracks once for `OfflineRenderer` and
   `Player`: each track with something to play, then the metronome's, with its

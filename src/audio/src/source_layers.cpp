@@ -555,7 +555,16 @@ void LayeredSound::wake() noexcept {
         m.awake = now;
         if (!now) {
             // Its rigs' shares are down: silent already, its voices freed.
+            // A sound may free them only as it next runs (FluidSynth), so it
+            // runs one frame, silent, and is not run again until it wakes.
             m.sound->reset();
+            std::array<float, 1> left{};
+            std::array<float, 1> right{};
+            if (stereo_) {
+                m.sound->renderStereo(left, right);
+            } else {
+                m.sound->render(left);
+            }
             continue;
         }
         // A rig that makes it is fed from here: the notes held now, struck.

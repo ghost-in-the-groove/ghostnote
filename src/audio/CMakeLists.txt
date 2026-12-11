@@ -39,6 +39,7 @@ add_library(ghostnote_audio STATIC
   src/reverb.cpp
   src/rig.cpp
   src/rig_cost.cpp
+  src/input_level.cpp
   src/reverb_design.cpp
   src/sample_ring.cpp
   src/sequence.cpp

@@ -630,6 +630,12 @@ detail::CaptureBlock* EffectChain::capture(std::size_t effect) noexcept {
                : nullptr;
 }
 
+const detail::CaptureBlock* EffectChain::captureOf(std::size_t effect) const noexcept {
+    return effects_[effect]->kind() == core::EffectKind::Capture
+               ? static_cast<const detail::CaptureBlock*>(effects_[effect].get())
+               : nullptr;
+}
+
 detail::Cabinet* EffectChain::cabinet(std::size_t effect) noexcept {
     return effects_[effect]->kind() == core::EffectKind::Cabinet
                ? static_cast<detail::Cabinet*>(effects_[effect].get())

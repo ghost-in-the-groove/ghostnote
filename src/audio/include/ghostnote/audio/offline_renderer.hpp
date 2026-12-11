@@ -3,6 +3,7 @@
 #pragma once
 
 #include <ghostnote/audio/capture.hpp>
+#include <ghostnote/audio/input_level.hpp>
 #include <ghostnote/audio/recording_sync.hpp>
 #include <ghostnote/audio/sample_rate.hpp>
 #include <ghostnote/audio/sequence.hpp>
@@ -55,6 +56,10 @@ struct RenderOptions {
     /// Where the rigs' capture blocks get their captures (ADR-0410, section
     /// 9); none, and they pass the sound through.
     std::shared_ptr<const CaptureSource> captures{};
+    /// The probes of the instruments the rigs play, kept by bank and program
+    /// (ADR-0410, section 12) to share across renders; fresh ones for this
+    /// render when null.
+    std::shared_ptr<InputLevels> levels{};
     /// The seconds rendered, from and to (ADR-0210): as playback plays them
     /// when it starts at the first and pauses at the second, the tail after
     /// it. Notes struck before the start are not heard, those still held at
@@ -150,6 +155,10 @@ public:
     /// The events dispatched so far, when options().logEvents is set: by frame,
     /// then track, each track's in the order they were dispatched.
     [[nodiscard]] const std::vector<LoggedEvent>& log() const noexcept { return log_; }
+
+    /// What each track's rig has clipped so far (ADR-0410, section 12), for the
+    /// tracks that play a rig, in track order.
+    [[nodiscard]] std::vector<RigClips> rigClips() const;
 
     /// How many events were dispatched so far, logged or not.
     [[nodiscard]] std::size_t eventCount() const noexcept;

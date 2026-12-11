@@ -777,6 +777,11 @@ struct RestFill {
 [[nodiscard]] std::unique_ptr<Command> renameRig(const Song& song, std::size_t track, RigId rig,
                                                  std::string name);
 
+/// Sets rig `rig`'s trim of the level into it to `decibels`, within
+/// kMaxRigTrim either way: "Trim rig"; null when it is that already.
+[[nodiscard]] std::unique_ptr<Command> trimRig(const Song& song, std::size_t track, RigId rig,
+                                               double decibels);
+
 /// Takes rig `rig` off the track: "Remove rig".
 [[nodiscard]] std::unique_ptr<Command> removeRig(const Song& song, std::size_t track, RigId rig);
 

@@ -9,6 +9,7 @@
 
 #include "effect_processor.hpp"
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -32,6 +33,12 @@ public:
 
     /// Before it runs (the worker that makes its rig): plays `capture`.
     void hold(std::unique_ptr<Capture> capture) noexcept;
+
+    /// Any thread: the samples that reached it above full scale, after its
+    /// input gain, since it was made.
+    [[nodiscard]] std::uint64_t clips() const noexcept {
+        return clips_.load(std::memory_order_relaxed);
+    }
 
     /// The capture it plays, null for none.
     [[nodiscard]] const Capture* capture() const noexcept { return capture_.get(); }
@@ -61,6 +68,7 @@ private:
     double level_ = 0.0;     // dB, as taken
     Gain in_{};
     Gain out_{};
+    std::atomic<std::uint64_t> clips_{0};
 };
 
 } // namespace ghostnote::audio::detail

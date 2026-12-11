@@ -115,7 +115,8 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
             options.captureSizes != nullptr && t < options.captureSizes->size()
                 ? std::span<const CaptureSize>((*options.captureSizes)[t])
                 : std::span<const CaptureSize>();
-        if (rig != nullptr && !effects.rig) {
+        const bool fresh = rig != nullptr && !effects.rig;
+        if (fresh) {
             effects.rig = std::make_shared<Rig>(
                 *rig, rate, sound->stereo(), sequence.tempi(), kindWidth, options.exporting,
                 options.captures,
@@ -125,6 +126,14 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
                          .sizes = sizes});
         } else if (rig == nullptr) {
             effects.rig = nullptr;
+        }
+        if (effects.rig && rig != nullptr) {
+            // The level into the rig, a fixed gain from what the probe found
+            // of this instrument, and the player's trim over it.
+            effects.rig->setInputLevel(
+                options.inputGain ? options.inputGain(instrument, programsOf(instrument, changes))
+                                  : 1.0,
+                rig->trim, fresh);
         }
         if (!effects.chain) {
             effects.chain = std::make_shared<EffectChain>(

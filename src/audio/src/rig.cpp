@@ -208,6 +208,7 @@ Rig::Rig(const core::Rig& rig, double sampleRate, bool stereoIn, std::span<const
          WidthOf widthOf, bool exporting, const CaptureSource* captures, const RigLanes& lanes)
     : blocks_(rig.blocks.size()), stereoIn_(stereoIn), offered_(rig.blocks.size()),
       captured_(rig.blocks.size()), sampleRate_(sampleRate) {
+    setInputLevel(1.0, rig.trim, true);
     const std::size_t n = rig.blocks.size();
     const std::size_t keys = outputKey(n, 0);
     // How many inputs still take each output; the rig's output takes the
@@ -995,8 +996,77 @@ void Rig::runPlan(std::span<float> left, std::span<float> right, Run&& run) noex
     }
 }
 
+void Rig::takeInput(std::span<float> left, std::span<float> right) noexcept {
+    const float to = gainTo_.value.load(std::memory_order_relaxed);
+    const std::size_t n = left.size();
+    std::uint64_t over = 0;
+    const auto count = [&over](std::span<const float> side) noexcept {
+        for (const float x : side) {
+            over += static_cast<std::uint64_t>(std::abs(x) > 1.0f);
+        }
+    };
+    if (to == gainNow_) {
+        if (to != 1.0f) {
+            for (float& x : left) {
+                x *= to;
+            }
+            for (float& x : right) {
+                x *= to;
+            }
+        }
+    } else {
+        // A new level glides in over this block, so that a trim never clicks.
+        const float step = (to - gainNow_) / static_cast<float>(std::max<std::size_t>(n, 1));
+        float g = gainNow_;
+        for (std::size_t i = 0; i < n; ++i) {
+            g += step;
+            left[i] *= g;
+            if (i < right.size()) {
+                right[i] *= g;
+            }
+        }
+        gainNow_ = to;
+    }
+    count(left);
+    count(right);
+    if (over != 0) {
+        inputClips_.value.fetch_add(over, std::memory_order_relaxed);
+    }
+}
+
+void Rig::setInputLevel(double probeGain, double trimDb, bool now) noexcept {
+    const auto gain = static_cast<float>(probeGain * std::pow(10.0, trimDb / 20.0));
+    gainTo_.value.store(gain, std::memory_order_relaxed);
+    if (now) {
+        gainNow_ = gain;
+    }
+}
+
+std::uint64_t Rig::captureClips(std::size_t block) const noexcept {
+    if (block >= blocks_) {
+        return 0;
+    }
+    for (const Step& step : steps_) {
+        if (step.op != Op::Chain || block < step.first || block >= step.first + step.count) {
+            continue;
+        }
+        const detail::CaptureBlock* capture = step.chain.captureOf(block - step.first);
+        return capture != nullptr ? capture->clips() : 0;
+    }
+    return 0;
+}
+
+std::uint64_t Rig::captureClips() const noexcept {
+    std::uint64_t sum = 0;
+    for (std::size_t b = 0; b < blocks_; ++b) {
+        sum += captureClips(b);
+    }
+    return sum;
+}
+
 template <typename Run>
 void Rig::runChunks(std::span<float> left, std::span<float> right, Run&& run) noexcept {
+    takeInput(left, right);
     if (!chunked_) {
         runPlan(left, right, [&run](EffectChain& chain, std::span<float> l, std::span<float> r) {
             run(chain, l, r, std::size_t{0});

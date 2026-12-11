@@ -701,6 +701,7 @@ std::expected<bool, std::string> writeFiles(const core::Song& song, const Sequen
             file->log = renderer.log();
             file->sounds = renderer.sounds();
             file->timbres = renderer.timbres();
+            file->rigClips = renderer.rigClips();
         }
         return true;
     };

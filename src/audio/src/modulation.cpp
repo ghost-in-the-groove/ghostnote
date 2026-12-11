@@ -12,6 +12,7 @@
 #include <memory>
 #include <numbers>
 #include <span>
+#include <type_traits>
 
 namespace ghostnote::audio::detail {
 

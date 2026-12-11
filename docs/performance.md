@@ -2552,5 +2552,6 @@ a block. Taking a value's change now asks whether a track's latency moved:
 the player keeps each effect's values and latency as it last found them, so
 a step works out only the effect it changed, by making that effect anew
 (about 10 us for a compressor); working all 60 out each step cost 284 us.
+The base's 2.8 us took the same song at each step, as no change was checked.
 Memory: a track's engine holds one more integer; the player's tracks keep a
 copy of their rig's and chain's effects once a change is taken.

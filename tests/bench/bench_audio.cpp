@@ -636,6 +636,8 @@ TEST_CASE("modulation benchmarks", "[benchmark][audio][player][effects][modulati
     second("1 s of a stereo tremolo", K::Tremolo, true, false);
     second("1 s of a stereo rotary speaker", K::Rotary, true, false);
     second("1 s of a mono rotary speaker", K::Rotary, false, false);
+    second("1 s of a stereo wah", K::Wah, true, false);
+    second("1 s of a mono wah", K::Wah, false, false);
     second("1 s of a stereo volume pedal at 50 %", K::Volume, true, false);
 }
 

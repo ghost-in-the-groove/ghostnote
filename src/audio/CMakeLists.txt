@@ -22,6 +22,7 @@ add_library(ghostnote_audio STATIC
   src/modulation.cpp
   src/multiband.cpp
   src/rotary.cpp
+  src/wah.cpp
   src/volume.cpp
   src/oversampler.cpp
   src/saturation.cpp

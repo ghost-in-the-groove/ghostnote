@@ -1,0 +1,41 @@
+# End-to-end cases of ghostnote-cli: the wah (ADR-0431): its parameters
+# listed, set by name and kept by the native format, a parameter of it
+# following the wah marks, and its notes mode listed. One [[case]] per test;
+# the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'wah_kinds'
+run = '--json effects'
+json_has = [
+  '{"name":"mode","unit":"choice","default":"pedal","choices":["pedal","notes","envelope"]}',
+  '{"name":"high","unit":"Hz","min":1000,"max":4000,"default":2200}',
+]
+
+[[case]]
+name = 'wah_edit'
+run = '--json edit --out {out}/cli-wah-effect.ghost "add-track electric-guitar" "append-measures 1" "note 0 0 3 2 1" "effect-add 0 wah" "effect-set 0 0 mode envelope" "effect-set 0 0 resonance 8" "effect-set 0 0 low 300"'
+json_has = '{"undo":{"count":7,"next":"Change effect"}}'
+makes = 'cli-wah-effect.ghost'
+
+[[case]]
+name = 'wah_of_a_song'
+run = 'effects {out}/cli-wah-effect.ghost'
+stdout = '\n  0 wah mode envelope, low 300 Hz, resonance 8\n'
+
+[[case]]
+name = 'wah_step_bad_mode'
+run = 'edit --in {out}/cli-wah-effect.ghost "effect-set 0 0 mode wobble"'
+exit = 2
+stderr = ['valid: pedal, notes, envelope']
+
+# A rig's wah, its position following the wah marks, listed.
+[[case]]
+name = 'rig_wah_follows_marks'
+run = '--json edit --out {out}/cli-rig-wah.ghost "add-track electric-guitar" "append-measures 1" "fret 5" "wah open" right "fret 7" "wah closed" "rig-add 0 Pedal" "block-add 0 1 wah" "block-follow 0 1 1 position wah"'
+stdout = '"undo":\{"count":[0-9]+'
+makes = 'cli-rig-wah.ghost'
+
+[[case]]
+name = 'rig_wah_listed'
+run = 'rigs {out}/cli-rig-wah.ghost'
+stdout = '\n    1 wah; position follows the wah\n'

@@ -5063,6 +5063,14 @@
         <translation>Altavoces</translation>
     </message>
     <message>
+        <source>Sweep</source>
+        <translation>Barrido</translation>
+    </message>
+    <message>
+        <source>Envelope</source>
+        <translation>Envolvente</translation>
+    </message>
+    <message>
         <source>Band %1</source>
         <translation>Banda %1</translation>
     </message>
@@ -6156,6 +6164,10 @@
         <translation>Mezcla</translation>
     </message>
     <message>
+        <source>Wah</source>
+        <translation>Wah</translation>
+    </message>
+    <message>
         <source>Volume pedal</source>
         <translation>Pedal de volumen</translation>
     </message>
@@ -6166,6 +6178,18 @@
     <message>
         <source>Position</source>
         <translation>Posición</translation>
+    </message>
+    <message>
+        <source>Resonance</source>
+        <translation>Resonancia</translation>
+    </message>
+    <message>
+        <source>Sensitivity</source>
+        <translation>Sensibilidad</translation>
+    </message>
+    <message>
+        <source>Lag</source>
+        <translation>Retardo</translation>
     </message>
     <message>
         <source>Taper</source>
@@ -6362,6 +6386,14 @@
     <message>
         <source>48 dB/oct</source>
         <translation>48 dB/oct</translation>
+    </message>
+    <message>
+        <source>Pedal</source>
+        <translation>Pedal</translation>
+    </message>
+    <message>
+        <source>Envelope</source>
+        <translation>Envolvente</translation>
     </message>
     <message>
         <source>Audio</source>

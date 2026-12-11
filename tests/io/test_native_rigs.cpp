@@ -97,7 +97,7 @@ TEST_CASE("native rigs: a block this Ghostnote does not know is left out, its ca
           "[io][native][rig]") {
     // Block 2 (a wah from a newer Ghostnote) feeds block 3 beside block 1.
     const auto read = readSongJson(withRigs(
-        R"("rigs":[{"id":1,"name":"Lead","blocks":[{"id":1,"kind":"utility"},{"id":2,"kind":"wah","from":["input"],"gain":30},{"id":3,"kind":"eq","from":[1,2],"asset":"ab"}]}],)"));
+        R"("rigs":[{"id":1,"name":"Lead","blocks":[{"id":1,"kind":"utility"},{"id":2,"kind":"wobble","from":["input"],"gain":30},{"id":3,"kind":"eq","from":[1,2],"asset":"ab"}]}],)"));
     REQUIRE(read.has_value());
     const std::vector<Rig>& rigs = read->song.track(0).rigs();
     REQUIRE(rigs.size() == 1);
@@ -108,7 +108,7 @@ TEST_CASE("native rigs: a block this Ghostnote does not know is left out, its ca
     // Its identifier stays taken.
     CHECK(rigs[0].nextBlock == 4);
     REQUIRE(read->warnings.size() == 2);
-    CHECK(read->warnings[0] == "a block this Ghostnote does not know left out: wah");
+    CHECK(read->warnings[0] == "a block this Ghostnote does not know left out: wobble");
     CHECK(read->warnings[1] == "a eq parameter this Ghostnote does not know left out: asset");
 }
 

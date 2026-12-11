@@ -421,6 +421,8 @@ std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, doubl
         return makeModulation(effect, sampleRate);
     case core::EffectKind::Rotary:
         return makeRotary(effect, sampleRate);
+    case core::EffectKind::Wah:
+        return makeWah(effect, sampleRate);
     case core::EffectKind::Volume:
         return makeVolume(effect, sampleRate);
     case core::EffectKind::Cabinet:

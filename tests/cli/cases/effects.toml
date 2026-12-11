@@ -80,9 +80,9 @@ stderr = ["effect-add: a track's number, reverb, delay or master, not chorus", '
 
 [[case]]
 name = 'effects_step_bad_kind'
-run = 'edit --in {out}/cli-mix-effects.ghost "effect-add 0 wah"'
+run = 'edit --in {out}/cli-mix-effects.ghost "effect-add 0 wobble"'
 exit = 2
-stderr = ['effect-add: not a kind of effect: wah', 'hint: effect-add <track\|reverb\|delay\|master> <kind> \[at <n>\]; ghostnote-cli effects lists the kinds and parameters', 'valid: utility']
+stderr = ['effect-add: not a kind of effect: wobble', 'hint: effect-add <track\|reverb\|delay\|master> <kind> \[at <n>\]; ghostnote-cli effects lists the kinds and parameters', 'valid: utility']
 
 [[case]]
 name = 'effects_step_bad_parameter'

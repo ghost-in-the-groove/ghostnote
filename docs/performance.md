@@ -1934,6 +1934,23 @@ at its default.
   to a power of two) and a few dozen floats of state. Nothing is allocated
   while playing.
 
+### The wah
+
+**2026-12-11, the wah (ADR-0431).** Reference machine, `release` preset,
+under load from other work: the "modulation benchmarks", 100 samples, the
+mean, a 220 Hz sine at -6 dBFS at 48 kHz in 512-frame blocks, every knob at
+its default (pedal mode).
+
+| Benchmark | Mean |
+|---|---|
+| 1 s of a stereo wah | 0.43 ms |
+| 1 s of a mono wah | 0.39 ms |
+
+- A stereo wah takes 0.04 % of a core, less than a phaser: one state-variable
+  filter a side, and a `pow` and a `tan` every 16 frames for the centre. The
+  envelope mode adds a one-pole follower a sample.
+- **Memory.** A few dozen floats of state. Nothing is allocated while playing.
+
 ### The volume pedal
 
 **2026-12-11, the volume pedal (ADR-0430).** Reference machine, `release`

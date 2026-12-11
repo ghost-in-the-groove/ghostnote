@@ -76,9 +76,9 @@ stderr = 'no block 9 in rig 1'
 
 [[case]]
 name = 'rigs_step_bad_kind'
-run = 'edit --in {out}/cli-rigs.ghost "block-add 0 1 wah"'
+run = 'edit --in {out}/cli-rigs.ghost "block-add 0 1 wobble"'
 exit = 2
-stderr = ['block-add: not a kind of effect: wah', 'valid: utility']
+stderr = ['block-add: not a kind of effect: wobble', 'valid: utility']
 
 [[case]]
 name = 'rigs_step_bad_parameter'

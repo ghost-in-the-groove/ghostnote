@@ -1035,8 +1035,14 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
         const auto reads = [&](core::LaneSource source) {
             return std::ranges::any_of(song.track(t).rigs(), [&](const core::Rig& rig) {
                 return std::ranges::any_of(rig.blocks, [&](const core::RigBlock& block) {
+                    // A gate is keyed by the notes, and so is a wah in its notes
+                    // mode (ADR-0431).
                     return (source == core::LaneSource::Notes &&
-                            block.effect.kind == core::EffectKind::Gate) ||
+                            (block.effect.kind == core::EffectKind::Gate ||
+                             (block.effect.kind == core::EffectKind::Wah &&
+                              static_cast<core::WahMode>(
+                                  block.effect.values[core::WahParameter::kMode]) ==
+                                  core::WahMode::Notes))) ||
                            std::ranges::any_of(block.follows, [&](const core::RigFollow& follow) {
                                return follow.source == source;
                            });

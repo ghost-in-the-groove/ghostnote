@@ -468,6 +468,37 @@ constexpr auto kRotary = std::to_array<EffectParameter>({
 });
 static_assert(kRotary[RotP::kMix].name == "mix");
 
+// The wah (ADR-0431). The sweep's ends are those Dunlop publishes for the
+// Cry Baby GCB95, 350 Hz to 2.2 kHz; the Q of the inductor circuit is set by
+// a 33 k resistor, about 5 at its centre.
+using WahP = WahParameter;
+constexpr auto kWah = std::to_array<EffectParameter>({
+    {.name = "mode",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<WahMode> - 1),
+     .initial = static_cast<double>(WahMode::Pedal),
+     .choices = EnumNames<WahMode>::kNames},
+    kPercent("position", 50.0),
+    {.name = "low", .unit = ParameterUnit::Hertz, .min = 200.0, .max = 800.0, .initial = 350.0},
+    {.name = "high", .unit = ParameterUnit::Hertz, .min = 1000.0, .max = 4000.0, .initial = 2200.0},
+    {.name = "resonance", .unit = ParameterUnit::Quality, .min = 1.0, .max = 12.0, .initial = 5.0},
+    kPercent("sensitivity", 50.0),
+    {.name = "attack",
+     .unit = ParameterUnit::Milliseconds,
+     .min = 1.0,
+     .max = 100.0,
+     .initial = 5.0},
+    {.name = "release",
+     .unit = ParameterUnit::Milliseconds,
+     .min = 10.0,
+     .max = 1000.0,
+     .initial = 150.0},
+    {.name = "lag", .unit = ParameterUnit::Milliseconds, .min = 0.0, .max = 200.0, .initial = 20.0},
+    kPercent("mix", 100.0),
+});
+static_assert(kWah[WahP::kMix].name == "mix");
+
 // The volume pedal (ADR-0430).
 using VolP = VolumeParameter;
 constexpr auto kVolume = std::to_array<EffectParameter>({
@@ -972,6 +1003,8 @@ std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept {
         return kGate;
     case EffectKind::Rotary:
         return kRotary;
+    case EffectKind::Wah:
+        return kWah;
     case EffectKind::Volume:
         return kVolume;
     }
@@ -1277,6 +1310,8 @@ bool changesSound(const Effect& effect) noexcept {
         return effect.values[TreP::kDepth] != 0.0;
     case EffectKind::Rotary:
         return effect.values[RotP::kMix] != 0.0;
+    case EffectKind::Wah:
+        return effect.values[WahP::kMix] != 0.0;
     case EffectKind::Volume:
         // Toe down leaves the sound as it is, whatever the taper.
         return effect.values[VolP::kPosition] != 100.0;

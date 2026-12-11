@@ -113,6 +113,8 @@ std::vector<Kind> kinds() {
          with(EffectKind::Volume, {{ghostnote::core::VolumeParameter::kPosition, 100.0}})},
         {"rotary", with(EffectKind::Rotary, {{ghostnote::core::RotaryParameter::kMix, 100.0}}),
          with(EffectKind::Rotary, {{ghostnote::core::RotaryParameter::kMix, 0.0}})},
+        {"wah", with(EffectKind::Wah, {{ghostnote::core::WahParameter::kMix, 100.0}}),
+         with(EffectKind::Wah, {{ghostnote::core::WahParameter::kMix, 0.0}})},
     };
 }
 

@@ -248,6 +248,10 @@ makeProcessor(const core::Effect& effect, double sampleRate, std::span<const Tem
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeRotary(const core::Effect& effect,
                                                           double sampleRate);
 
+/// A wah (ADR-0431) of `effect`'s values at `sampleRate`.
+[[nodiscard]] std::unique_ptr<EffectProcessor> makeWah(const core::Effect& effect,
+                                                       double sampleRate);
+
 /// A volume pedal (ADR-0430) of `effect`'s values at `sampleRate`.
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeVolume(const core::Effect& effect,
                                                           double sampleRate);

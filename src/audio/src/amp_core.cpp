@@ -316,7 +316,7 @@ void AmpCore::design() noexcept {
     dcPass_ = static_cast<float>(1.0 / (1.0 + (kTwoPi * settings_.coupling / high)));
     lowpassGain_ = static_cast<float>(1.0 - std::exp(-kTwoPi * settings_.rolloff / high));
     for (Channel& channel : channels_) {
-        channel.inputCut.b0 = inputPass_;
+        channel.inputCut.b0 = static_cast<double>(inputPass_);
         channel.inputCut.b1 = -static_cast<double>(inputPass_);
         channel.inputCut.a1 = -static_cast<double>(inputPass_);
     }

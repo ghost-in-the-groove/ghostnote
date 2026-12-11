@@ -40,4 +40,8 @@ struct EffectSection {
 /// format's), translated: "Lows in mono" for "lows-in-mono".
 [[nodiscard]] QString formatEffectMacroName(std::string_view name);
 
+/// A preset as the window names it (core::EffectPreset::name is the native
+/// format's), translated: "Compressor pedal" for the compressor's "pedal".
+[[nodiscard]] QString formatEffectPresetName(core::EffectKind kind, std::string_view name);
+
 } // namespace ghostnote::app

@@ -99,6 +99,8 @@ KindWidth kindWidth(core::EffectKind kind) noexcept {
     // input is kept stereo, its sides swung out of step by their width
     // (ADR-0426); a chorus and a flanger make two sides of one.
     case core::EffectKind::Phaser:
+    // A pedal in a rig takes mono or stereo as it comes.
+    case core::EffectKind::Volume:
     case core::EffectKind::Tremolo:
     // A wah filters each side the same way.
     case core::EffectKind::Wah:

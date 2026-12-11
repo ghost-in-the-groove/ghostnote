@@ -613,6 +613,9 @@ TEST_CASE("modulation benchmarks", "[benchmark][audio][player][effects][modulati
     const auto second = [&](const char* name, ghostnote::core::EffectKind kind, bool stereo,
                             bool feedback) {
         ghostnote::core::Effect effect = ghostnote::core::Effect::of(kind);
+        if (kind == ghostnote::core::EffectKind::Volume) {
+            effect.values[ghostnote::core::VolumeParameter::kPosition] = 50.0;
+        }
         if (feedback && kind == ghostnote::core::EffectKind::Flanger) {
             effect.values[ghostnote::core::FlangerParameter::kFeedback] = 80.0;
         }
@@ -635,6 +638,7 @@ TEST_CASE("modulation benchmarks", "[benchmark][audio][player][effects][modulati
     second("1 s of a mono rotary speaker", K::Rotary, false, false);
     second("1 s of a stereo wah", K::Wah, true, false);
     second("1 s of a mono wah", K::Wah, false, false);
+    second("1 s of a stereo volume pedal at 50 %", K::Volume, true, false);
 }
 
 TEST_CASE("saturation benchmarks", "[benchmark][audio][player][effects][saturation]") {

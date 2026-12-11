@@ -143,4 +143,26 @@ struct FaceMacros {
                                                       std::size_t index, std::size_t macro,
                                                       double position);
 
+/// A named set of values for some parameters of one kind of effect: the
+/// feel of a known piece of gear (ADR-0430). The parameters it does not name
+/// stay as they are.
+struct EffectPreset {
+    std::string_view name;
+    std::span<const ParameterValue> values;
+};
+
+/// The presets of a `kind` of effect, by name (a compressor pedal among the
+/// compressor's); none for most kinds.
+[[nodiscard]] std::span<const EffectPreset> effectPresets(EffectKind kind) noexcept;
+
+/// The place in effectPresets(kind) of the preset called `name`, if any.
+[[nodiscard]] std::optional<std::size_t> findPreset(EffectKind kind,
+                                                    std::string_view name) noexcept;
+
+/// Applies preset `preset` (its place in effectPresets(kind)) to effect
+/// `index` of the chain at `place`: one "Apply preset". Null when its values
+/// are there already. Throws std::out_of_range for a missing effect or preset.
+[[nodiscard]] std::unique_ptr<Command> setEffectPreset(const Song& song, ChainPlace place,
+                                                       std::size_t index, std::size_t preset);
+
 } // namespace ghostnote::core

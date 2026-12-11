@@ -109,6 +109,8 @@ std::vector<Kind> kinds() {
          with(EffectKind::Phaser, {{ghostnote::core::PhaserParameter::kMix, 0.0}})},
         {"tremolo", with(EffectKind::Tremolo, {{ghostnote::core::TremoloParameter::kDepth, 80.0}}),
          with(EffectKind::Tremolo, {{ghostnote::core::TremoloParameter::kDepth, 0.0}})},
+        {"volume", with(EffectKind::Volume, {{ghostnote::core::VolumeParameter::kPosition, 40.0}}),
+         with(EffectKind::Volume, {{ghostnote::core::VolumeParameter::kPosition, 100.0}})},
         {"rotary", with(EffectKind::Rotary, {{ghostnote::core::RotaryParameter::kMix, 100.0}}),
          with(EffectKind::Rotary, {{ghostnote::core::RotaryParameter::kMix, 0.0}})},
         {"wah", with(EffectKind::Wah, {{ghostnote::core::WahParameter::kMix, 100.0}}),

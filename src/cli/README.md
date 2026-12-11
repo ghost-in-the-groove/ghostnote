@@ -487,7 +487,9 @@ the sound as it comes), `effect-set <track|reverb|delay|master> <n> <parameter> 
 (a parameter by its name, as `effects` lists it; a switch on or off, a choice
 by its name; a value as a number or written in its unit as the app takes it:
 `-6dB`, `2k`, a frequency as a note `A4`, a time as a note value `1/8.` at the
-song's tempo, ADR-0413), `effect-reset <track|reverb|delay|master> <n> [parameter...]`
+song's tempo, ADR-0413), `effect-preset <track|reverb|delay|master> <n> <preset>`
+(a named set of values of the effect's kind applied at once, one undo step; `effects`
+lists each kind's presets, ADR-0430), `effect-reset <track|reverb|delay|master> <n> [parameter...]`
 (every value of effect `<n>` back to its default, or those of the parameters
 named, one undo step; at its defaults it changes nothing), `effect-macro <track|reverb|delay|master> <n> <macro> <position 0..1|0%..100%>`
 (a macro of effect `<n>`'s card moved to a position from 0 to 1 or `0%` to `100%`,

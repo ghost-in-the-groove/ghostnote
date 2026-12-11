@@ -273,6 +273,31 @@ constexpr auto kWahMacros = std::to_array<Macro>({
     {"mix", kWahMix},
 });
 
+// ---- The volume pedal: its position is its only macro.
+using VolP = VolumeParameter;
+constexpr auto kVolPosition = std::to_array<M>({{VolP::kPosition, 0.0, 100.0}});
+constexpr auto kVolumeMacros = std::to_array<Macro>({
+    {"position", kVolPosition},
+});
+
+// ---- Presets (ADR-0430). A compressor pedal: a high ratio and a soft knee
+// held on to the note, a slow release that lets it bloom, the level made up
+// by hand, as a Dyna-style sustainer's.
+constexpr auto kCompressorPedal = std::to_array<ParameterValue>({
+    {Comp::kThreshold, -24.0},
+    {Comp::kRatio, 10.0},
+    {Comp::kAttack, 5.0},
+    {Comp::kRelease, 400.0},
+    {Comp::kKnee, 12.0},
+    {Comp::kMakeup, 6.0},
+    {Comp::kAutoMakeup, 0.0},
+    {Comp::kCharacter, static_cast<double>(CompressorCharacter::Clean)},
+    {Comp::kMix, 100.0},
+});
+constexpr auto kCompressorPresets = std::to_array<EffectPreset>({
+    {"pedal", kCompressorPedal},
+});
+
 // Every macro's moves and setup name parameters its kind has, and no more
 // values than one macro may set.
 consteval bool tableHolds(std::span<const Macro> macros, std::size_t parameters) {
@@ -314,6 +339,7 @@ static_assert(tableHolds(kPhaserMacros, PhaP::kMix + 1));
 static_assert(tableHolds(kTremoloMacros, TreP::kWidth + 1));
 static_assert(tableHolds(kRotaryMacros, RotP::kMix + 1));
 static_assert(tableHolds(kWahMacros, WahP::kMix + 1));
+static_assert(tableHolds(kVolumeMacros, VolP::kTaper + 1));
 
 // Where `value` of parameter `place` of `kind` stands on its travel, between
 // the move's ends: 0 at `from`, 1 at `to`, held to them.
@@ -403,6 +429,8 @@ std::span<const Macro> effectMacros(EffectKind kind) noexcept {
         return kRotaryMacros;
     case EffectKind::Wah:
         return kWahMacros;
+    case EffectKind::Volume:
+        return kVolumeMacros;
     case EffectKind::Cabinet:
     case EffectKind::Split:
     case EffectKind::Mix:
@@ -505,6 +533,33 @@ std::unique_ptr<Command> setEffectParameters(const Song& song, ChainPlace place,
     }
     checkEffects(chain);
     return std::make_unique<SetEffects>(place, std::move(chain), std::string(name));
+}
+
+std::span<const EffectPreset> effectPresets(EffectKind kind) noexcept {
+    return kind == EffectKind::Compressor ? std::span<const EffectPreset>(kCompressorPresets)
+                                          : std::span<const EffectPreset>();
+}
+
+std::optional<std::size_t> findPreset(EffectKind kind, std::string_view name) noexcept {
+    const std::span<const EffectPreset> presets = effectPresets(kind);
+    for (std::size_t p = 0; p < presets.size(); ++p) {
+        if (presets[p].name == name) {
+            return p;
+        }
+    }
+    return std::nullopt;
+}
+
+std::unique_ptr<Command> setEffectPreset(const Song& song, ChainPlace place, std::size_t index,
+                                         std::size_t preset) {
+    const std::vector<Effect>& now = song.effects(place);
+    checkIndex(now, index);
+    const std::span<const EffectPreset> presets = effectPresets(now[index].kind);
+    if (preset >= presets.size()) {
+        throw std::out_of_range(
+            std::format("a {} has no preset {}", nameOf(now[index].kind), preset));
+    }
+    return setEffectParameters(song, place, index, presets[preset].values, "Apply preset");
 }
 
 std::unique_ptr<Command> setEffectMacro(const Song& song, ChainPlace place, std::size_t index,

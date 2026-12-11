@@ -2,6 +2,8 @@
 // Finding a command of the window by what is typed (ADR-0135): which commands
 // a few letters find, in which order, and which letters of a name they lit.
 #include <QList>
+#include <QModelIndex>
+#include <QObject>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -170,19 +172,32 @@ TEST_CASE("Command search: with nothing typed, the recent commands, then all in 
 TEST_CASE("Command search: the palette's object lists, marks and remembers", "[app][palette]") {
     CommandSearch search;
     search.setCommands(QVariantList{
-        QVariantMap{{"id", "file.save"}, {"name", "Save <now>"}, {"group", "File"}},
+        QVariantMap{
+            {"id", "file.save"}, {"name", "Save <now>"}, {"group", "File"}, {"keys", "Ctrl+S"}},
         QVariantMap{{"id", "fx.palm"},
                     {"name", "Palm mute"},
                     {"group", "Note effects"},
                     {"words", "P.M."},
-                    {"enabled", false}},
+                    {"enabled", false},
+                    {"chosen", true}},
     });
-    const QVariantList results = search.search("sav");
-    REQUIRE(results.size() == 1);
-    const QVariantMap first = results.front().toMap();
-    CHECK(first.value("index").toInt() == 0);
+    search.find("sav");
+    REQUIRE(search.count() == 1);
+    CHECK(search.found() == 1);
+    CHECK(search.commandAt(0) == 0);
+    const QModelIndex first = search.index(0);
     // The name as rich text, what was typed in bold, the rest escaped.
-    CHECK(first.value("marked").toString() == "<b>Sav</b>e &lt;now&gt;");
+    CHECK(search.data(first, CommandSearch::MarkedRole).toString() == "<b>Sav</b>e &lt;now&gt;");
+    CHECK(search.data(first, CommandSearch::GroupRole).toString() == "File");
+    CHECK(search.data(first, CommandSearch::KeysRole).toString() == "Ctrl+S");
+    CHECK(search.data(first, CommandSearch::RunsRole).toBool());
+    CHECK_FALSE(search.data(first, CommandSearch::ChosenRole).toBool());
+    CHECK(search.data(first, CommandSearch::HeadingRole).toString().isEmpty());
+
+    search.find("palm");
+    REQUIRE(search.count() == 1);
+    CHECK_FALSE(search.data(search.index(0), CommandSearch::RunsRole).toBool());
+    CHECK(search.data(search.index(0), CommandSearch::ChosenRole).toBool());
 
     search.used("fx.palm");
     search.used("file.save");
@@ -193,6 +208,129 @@ TEST_CASE("Command search: the palette's object lists, marks and remembers", "[a
     }
     CHECK(search.recent().size() == CommandSearch::kRecentLimit);
     CHECK(search.recent().front() == "other.19");
+}
+
+TEST_CASE("Command search: with nothing typed, the rows are headed; a lead comes first",
+          "[app][palette]") {
+    CommandSearch search;
+    search.setRecentHeading("Used last");
+    search.setOtherHeading("All commands");
+    QVariantList list;
+    for (const PaletteCommand& command : commands()) {
+        list.append(QVariantMap{{"id", command.id},
+                                {"name", command.name},
+                                {"group", command.group},
+                                {"words", command.words},
+                                {"enabled", command.enabled}});
+    }
+    search.setCommands(list);
+    search.used("bend.release");
+    search.find("  ");
+    // A heading, the recent command, a heading, then every other command.
+    REQUIRE(search.count() == static_cast<int>(commands().size()) + 2);
+    CHECK(search.found() == static_cast<int>(commands().size()));
+    CHECK(search.data(search.index(0), CommandSearch::HeadingRole).toString() == "Used last");
+    CHECK(search.commandAt(0) == CommandSearch::NoCommand);
+    CHECK(search.data(search.index(1), CommandSearch::MarkedRole).toString() == "Bend and release");
+    CHECK(search.data(search.index(2), CommandSearch::HeadingRole).toString() == "All commands");
+    CHECK(search.commandAt(3) == 0);
+    CHECK(search.commandAt(search.count()) == CommandSearch::NoCommand);
+
+    // What was typed names a measure: that command leads, its name escaped.
+    search.find("12", QVariantMap{{"name", "Measure <12>"}, {"group", "Go to"}});
+    REQUIRE(search.count() >= 1);
+    CHECK(search.commandAt(0) == CommandSearch::Lead);
+    CHECK(search.data(search.index(0), CommandSearch::MarkedRole).toString() ==
+          "Measure &lt;12&gt;");
+    CHECK(search.data(search.index(0), CommandSearch::RunsRole).toBool());
+    CHECK(search.found() == search.count());
+}
+
+TEST_CASE("Command search: a new text changes the rows in place", "[app][palette]") {
+    CommandSearch search;
+    QVariantList list;
+    for (const PaletteCommand& command : commands()) {
+        list.append(
+            QVariantMap{{"id", command.id}, {"name", command.name}, {"group", command.group}});
+    }
+    search.setCommands(list);
+    int inserted = 0;
+    int removed = 0;
+    int resets = 0;
+    int changed = 0;
+    QObject::connect(&search, &CommandSearch::rowsInserted,
+                     [&](const QModelIndex&, int from, int to) { inserted += to - from + 1; });
+    QObject::connect(&search, &CommandSearch::rowsRemoved,
+                     [&](const QModelIndex&, int from, int to) { removed += to - from + 1; });
+    QObject::connect(&search, &CommandSearch::modelReset, [&] { ++resets; });
+    QObject::connect(&search, &CommandSearch::dataChanged,
+                     [&](const QModelIndex& from, const QModelIndex& to) {
+                         changed += to.row() - from.row() + 1;
+                     });
+
+    search.find("b");
+    const int many = search.count();
+    REQUIRE(many > 2);
+    CHECK(inserted == many);
+    search.find("be");
+    search.find("bend r");
+    // The rows both lists have change; only those beyond are taken away.
+    CHECK(search.count() == 1);
+    CHECK(removed == many - 1);
+    CHECK(changed >= 1);
+    CHECK(resets == 0);
+}
+
+TEST_CASE("Command search: a growing text finds what a search from scratch finds",
+          "[app][palette]") {
+    const std::vector<PaletteCommand> list = commands();
+    CommandSearch search;
+    QVariantList given;
+    for (const PaletteCommand& command : list) {
+        given.append(QVariantMap{{"id", command.id},
+                                 {"name", command.name},
+                                 {"group", command.group},
+                                 {"words", command.words},
+                                 {"enabled", command.enabled}});
+    }
+    search.setCommands(given);
+    search.used("fx.palm");
+    const QStringList recent = search.recent();
+
+    // What the rows list, as ids, and their names as rich text.
+    const auto shown = [&search, &list] {
+        QStringList rows;
+        for (int row = 0; row < search.count(); ++row) {
+            const int command = search.commandAt(row);
+            if (command >= 0) {
+                rows.append(list.at(static_cast<std::size_t>(command)).id + " " +
+                            search.data(search.index(row), CommandSearch::MarkedRole).toString());
+            }
+        }
+        return rows;
+    };
+    const auto fresh = [&list, &recent](const QString& text) {
+        QStringList rows;
+        for (const PaletteMatch& match : searchCommands(text, list, recent)) {
+            const PaletteCommand& command = list.at(static_cast<std::size_t>(match.command));
+            rows.append(command.id + " " + ghostnote::app::markedName(command.name, match.marks));
+        }
+        return rows;
+    };
+    for (const QString& text :
+         {QStringLiteral("palm mute"), QStringLiteral("bend rel"), QStringLiteral("Armónico art"),
+          QStringLiteral("P.M. palm"), QStringLiteral("tremolo picking"), QStringLiteral("8va"),
+          QStringLiteral("ins a"), QStringLiteral("trmlo")}) {
+        // Typed a letter at a time, then taken back a letter at a time.
+        for (qsizetype length = 1; length <= text.size(); ++length) {
+            search.find(text.first(length));
+            CHECK(shown() == fresh(text.first(length)));
+        }
+        for (qsizetype length = text.size() - 1; length >= 0; --length) {
+            search.find(text.first(length));
+            CHECK(shown() == fresh(text.first(length)));
+        }
+    }
 }
 
 TEST_CASE("Command search: the recent commands are kept only while remembering", "[app][palette]") {

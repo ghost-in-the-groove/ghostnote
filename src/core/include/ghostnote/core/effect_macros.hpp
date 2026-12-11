@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// An effect's macros (ADR-0413, ADR-0417): up to four knobs on its card, each
+// moving several of its parameters together along ranges its kind gives it.
+// A macro keeps no value of its own: its position is read from the
+// parameters it moves, so the card and the full view never disagree.
+#pragma once
+
+#include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/mix_effects.hpp>
+
+#include <array>
+#include <cstddef>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string_view>
+
+namespace ghostnote::core {
+
+/// One parameter a macro moves: at position 0 of the macro it has the value
+/// `from`, at position 1 the value `to`. Between them it moves along the
+/// parameter's own travel (parameterShare()), as a lane and a knob do, so a
+/// frequency moves by octaves and a ratio as its knob does; `from` may be
+/// above `to`. A switch or a choice is rounded to its nearest value.
+struct MacroMove {
+    std::size_t parameter = 0;
+    double from = 0.0;
+    double to = 1.0;
+};
+
+/// A parameter a macro sets, whatever its position, when it first moves a
+/// place nobody has used (see Macro::setup).
+struct MacroSetting {
+    std::size_t parameter = 0;
+    double value = 0.0;
+};
+
+/// What an effect must be for a macro to apply: its parameter `parameter` is
+/// `value`, or is not when `equal` is false.
+struct MacroNeed {
+    std::size_t parameter = 0;
+    double value = 0.0;
+    bool equal = true;
+};
+
+/// A macro of a kind of effect.
+///
+/// **Its position**, from 0 to 1, is read from the first of its moves, its
+/// lead: where the lead parameter's value stands between that move's `from`
+/// and `to` along the parameter's travel, held to 0 and 1 outside them. The
+/// other parameters are not read: when they disagree with the lead (edited
+/// in the full view), the lead says where the macro is, and the next move
+/// puts them all where the position says.
+///
+/// **A macro moved** sets every parameter of its moves (macroValues()).
+///
+/// **Whether it applies** to an effect: with no `need`, always; with one,
+/// while it holds. A macro whose place nobody has used yet (the equaliser's
+/// bands start out as no band) also applies: its `need` names the parameter
+/// that says so (the band's shape) and `setup` gives the values that make
+/// the place what the macro assumes, set along with the first move.
+struct Macro {
+    /// Its name, as `ghostnote-cli` writes it ("low", "lows-in-mono").
+    std::string_view name;
+    /// What it moves; the first is its lead.
+    std::span<const MacroMove> moves;
+    std::optional<MacroNeed> need{};
+    std::span<const MacroSetting> setup{};
+};
+
+/// The most macros a card shows.
+inline constexpr std::size_t kMostMacros = 4;
+/// The most parameters one macro sets: its moves and its setup.
+inline constexpr std::size_t kMostMacroValues = 8;
+
+/// A parameter and the value to give it.
+struct ParameterValue {
+    std::size_t parameter = 0;
+    double value = 0.0;
+
+    friend bool operator==(const ParameterValue&, const ParameterValue&) = default;
+};
+
+/// What setting a macro sets: up to kMostMacroValues values, none of which
+/// takes memory of its own.
+struct MacroValues {
+    std::array<ParameterValue, kMostMacroValues> values{};
+    std::size_t count = 0;
+
+    [[nodiscard]] std::span<const ParameterValue> span() const noexcept {
+        return std::span<const ParameterValue>(values.data(), count);
+    }
+};
+
+/// The macros of `kind`, in the order its card shows them. Some may not
+/// apply to an effect (macroApplies()); at most kMostMacros do.
+[[nodiscard]] std::span<const Macro> effectMacros(EffectKind kind) noexcept;
+
+/// Whether `macro` (of `effect.kind`) applies to `effect` as it is.
+[[nodiscard]] bool macroApplies(const Effect& effect, const Macro& macro) noexcept;
+
+/// The places in effectMacros(effect.kind) of the macros that apply to
+/// `effect`, in order: what its card shows. `count` of them are set.
+struct FaceMacros {
+    std::array<std::size_t, kMostMacros> places{};
+    std::size_t count = 0;
+};
+[[nodiscard]] FaceMacros faceMacros(const Effect& effect) noexcept;
+
+/// The place of the macro of `effect`'s card named `name`, or nothing.
+[[nodiscard]] std::optional<std::size_t> findMacro(const Effect& effect,
+                                                   std::string_view name) noexcept;
+
+/// Where `macro` stands for `effect`: 0 to 1, read from its lead (see Macro).
+[[nodiscard]] double macroPosition(const Effect& effect, const Macro& macro) noexcept;
+
+/// Where `macro` stands for an effect of `kind` at its defaults.
+[[nodiscard]] double macroDefaultPosition(EffectKind kind, const Macro& macro) noexcept;
+
+/// The value `macro` of a `kind` of effect gives its lead parameter at
+/// `position` (0 to 1, held to them), the one a card writes beside the macro.
+[[nodiscard]] double macroLeadValue(EffectKind kind, const Macro& macro, double position) noexcept;
+
+/// What moving `macro` of `effect` to `position` (0 to 1, held to them) sets:
+/// each of its moves' parameters at its place along the move, and its setup
+/// when the place was not used. Nothing when the macro does not apply.
+[[nodiscard]] MacroValues macroValues(const Effect& effect, const Macro& macro,
+                                      double position) noexcept;
+
+/// Sets the parameters `values` of effect `index` of the chain at `place`
+/// as one edit, named `name` ("Change effect" for a knob): each value is
+/// held to what its parameter allows. Null when they are already so. Throws
+/// std::out_of_range for a missing effect or a parameter its kind lacks.
+[[nodiscard]] std::unique_ptr<Command> setEffectParameters(const Song& song, ChainPlace place,
+                                                           std::size_t index,
+                                                           std::span<const ParameterValue> values,
+                                                           std::string_view name = "Change effect");
+
+/// Moves macro `macro` (its place in effectMacros(kind)) of effect `index`
+/// to `position`: one "Change effect". Null when nothing changes or the macro
+/// does not apply. Throws std::out_of_range for a missing effect or macro.
+[[nodiscard]] std::unique_ptr<Command> setEffectMacro(const Song& song, ChainPlace place,
+                                                      std::size_t index, std::size_t macro,
+                                                      double position);
+
+} // namespace ghostnote::core

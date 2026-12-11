@@ -41,7 +41,8 @@ the input duration, so the next note on the free slot continues the rhythm.
 **Two digits make one fret.** A digit types its fret at once. A second digit
 within 700 ms on the same caret makes a two-digit fret (up to the 30 frets the
 core allows): the first note is undone and the two-digit one entered, so it is
-one undo step. Off the neck, the second digit starts a fret of its own.
+one undo step. Retyping the same fret leaves no step to redo. Off the neck,
+the second digit starts a fret of its own.
 Whoever types slowly can give the second digit 1.5 s, or no time at all, the
 digits then making one fret until another key (Edit ▸ Second digit of a fret,
 kept with the window's settings; `EditSession::setTwoDigitWindow()`).

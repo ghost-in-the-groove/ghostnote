@@ -31,6 +31,7 @@
   "tracks": [
    {
     "name": "Clarinet",
+    "colour": "#1f9e93",
     "instrument": {
      "name": "Clarinet",
      "kind": "pitched",

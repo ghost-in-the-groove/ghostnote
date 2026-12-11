@@ -35,7 +35,7 @@ RowLayout {
     component TrainerStepper: Stepper {
         implicitWidth: 120
         ToolTip.visible: hovered
-        ToolTip.delay: 600
+        ToolTip.delay: Theme.tipDelay
     }
 
     AbstractButton {
@@ -52,7 +52,7 @@ RowLayout {
                                             : root.playback.loopMarked ? qsTr("Mark B of the loop")
                                                                     : qsTr("Mark A of the loop")
         ToolTip.visible: hovered
-        ToolTip.delay: 600
+        ToolTip.delay: Theme.tipDelay
         ToolTip.text: KeyMap.tip(qsTr("Loop: mark A, then B, at the playback position; again to end it"),
                                  KeyMap.labels["sound.loop"] ?? "")
         onClicked: root.playback.markLoop()
@@ -140,7 +140,7 @@ RowLayout {
         hoverEnabled: true
         Accessible.name: qsTr("Playback speed: %1 %").arg(root.document.speed)
         ToolTip.visible: hovered && !speedPopup.visible
-        ToolTip.delay: 600
+        ToolTip.delay: Theme.tipDelay
         ToolTip.text: trainerOn ? qsTr("Playback speed (Speed trainer active)") : qsTr("Playback speed")
         onClicked: speedPopup.opened ? speedPopup.close() : speedPopup.open()
 

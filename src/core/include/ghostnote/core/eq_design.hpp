@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The equaliser's filters (ADR-0341): second-order sections whose magnitude
 // matches their analog prototype's up to the Nyquist frequency (Vicanek), as
-// the coefficients of a trapezoidal state-variable filter (Simper).
+// the coefficients of a trapezoidal state-variable filter (Simper). In core,
+// so that the response the window draws (eq_response.hpp) is the one heard.
 #pragma once
 
-#include <ghostnote/core/mix_effects.hpp>
+#include "mix_effects.hpp"
 
 #include <array>
 #include <cstddef>
 
-namespace ghostnote::audio::detail {
+namespace ghostnote::core {
 
 /// A second-order section as a biquad: (b0 + b1/z + b2/z^2) / (1 + a1/z + a2/z^2).
 struct Biquad {
@@ -70,7 +71,7 @@ struct BandDesign {
 };
 
 /// The sections of `band` at `sampleRate`; none for a band that changes nothing.
-[[nodiscard]] BandDesign designBand(const core::EqBand& band, double sampleRate) noexcept;
+[[nodiscard]] BandDesign designBand(const EqBand& band, double sampleRate) noexcept;
 
 /// The quality of each section of a Butterworth cut of `sections` sections,
 /// the last scaled by `q` over that of a single section's (1/sqrt 2): `q` at
@@ -78,4 +79,4 @@ struct BandDesign {
 [[nodiscard]] std::array<double, kMaxSections> cutQualities(std::size_t sections,
                                                             double q) noexcept;
 
-} // namespace ghostnote::audio::detail
+} // namespace ghostnote::core

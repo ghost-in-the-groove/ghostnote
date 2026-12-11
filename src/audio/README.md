@@ -90,7 +90,15 @@ Four targets with different rules:
   loudness from `LoudnessMeter`, peaks and true peaks from `TruePeakMeter`,
   the sides' correlation over 400 ms, the gain reduction of each effect of
   the point's chain and of each band of a multiband one (ADR-0389), and on
-  request a spectrum in 31 third octaves;
+  request a spectrum in 31 third octaves. A reading names those effects by
+  their place in the chain; `Player::effectIds()` gives their identifiers
+  (ADR-0415) in the song last loaded, for the chain of `MeterPoint::place()`,
+  so that a display names an effect by its identifier (ADR-0413). A point
+  inside a chain, `MeterPoint::before(place, id)` or `after(place, id)`
+  (ADR-0424), is fed by an `EffectTap` the chain copies frames into before
+  or after the effect, which the audio thread finds by its identifier at
+  each block (`MeterTaps::Block::hook()`), following it when the song loads
+  again with the chain reordered; with no such point asked for, no tap runs;
 - sound banks (ADR-0043): a `SoundBank` gives each track a `TrackSound`, the
   real-time-safe interface the renderer and the player strike notes on.
   `builtinBank()` wraps the built-in `Synth`; `RenderOptions::bank` and
@@ -198,13 +206,19 @@ Four targets with different rules:
   equaliser (ADR-0341,
   `src/equalizer.cpp`): up to 24 bands of one to four second-order sections,
   each designed to match its analog prototype up to the Nyquist frequency
-  (`src/eq_design.hpp`, after Vicanek) and run as a trapezoidal
+  (`core/eq_design.hpp`, after Vicanek, in core so that the response the
+  view draws, `core/eq_response.hpp`, is that of the filters heard) and run
+  as a trapezoidal
   state-variable filter whose coefficients glide over 256 frames when a band
   moves; only the bands whose values moved are designed again, a band that
   changes nothing runs nothing, and the state is flushed on a grid of 64
   frames counted from its reset, the same however blocks split the frames;
   its warmth, the saturation's warm style after the bands, its share and
-  drive one amount (ADR-0412);
+  drive one amount (ADR-0412); its auto gain, the opposite of
+  `core::eqAutoGain()`'s estimate added to its output (ADR-0424); and a band
+  heard alone (`EffectChain::solo()`, `Player::soloEffect()`, a preview never
+  in the song: a band-pass at the band's frequency and width of the
+  equaliser's input, crossfaded over 256 frames, ADR-0424);
   and the compressor (ADR-0343, `src/compressor.cpp`): feedforward, the
   static curve with its knee worked out in dB and smoothed by a branching
   peak detector (or decoupled, or on the power, by its character), a slow
@@ -218,10 +232,13 @@ Four targets with different rules:
   (ADR-0412: `detail::Colour`, `src/colour.hpp`, the core in one of the
   saturation's styles at 2x, crossing in and out over 64 frames, shared by
   the effects that colour their sound);
-  and the saturation (ADR-0344, `src/saturation.cpp`): four styles voiced on
+  and the saturation (ADR-0344, `src/saturation.cpp`): seven styles voiced on
   `detail::SaturationCore` (`src/saturation_core.hpp`: an emphasis and its
-  inverse, gain and bias into a smooth or hard shaper with antiderivative
-  antialiasing, a DC blocker, high loss, head bump and tone, dry and wet
+  inverse, gain and bias into a smooth, hard, folding or stepped shaper with
+  antiderivative antialiasing; the fuzz the fuzz pedal's voicing, a low and a
+  high cut on the shaped sound only, a drive that follows the level, and up
+  to three bands split by the multiband's Linkwitz-Riley crossovers, each
+  through its own core, ADR-0425, a DC blocker, high loss, head bump and tone, dry and wet
   mixed in phase at the high rate), run inside `detail::Oversampler`
   (`src/oversampler.hpp`: polyphase half-band allpasses in SIMD lanes, 2x,
   4x or 8x in stages of two, its latency reported); a mix of 0 leaves the
@@ -238,7 +255,13 @@ Four targets with different rules:
   line a side, echoes at a time in ms or in note values, each the
   feedback's share of the last through a low and a high cut in the loop,
   stereo or ping-pong, width and mix; a new time crossfaded from the old over
-  20 ms, never glided, so the echoes keep their pitch; its lines sized with
+  20 ms, so the echoes keep their pitch, or with a glide slid to, the read
+  head between samples (a cubic) and its pitch bending; a warm or tape
+  character, a `Colour` at its `Unity` level in the loop, coloured in pieces
+  of frames written before them and read its latency sooner, and wow, a
+  wobble of the read head from the frames run since reset (ADR-0412,
+  section 7); the echoes heard ducked by a follower of its input's level,
+  the loop left as it is (section 8); its lines sized with
   the chain for a whole note at the song's slowest tempo, up to 4 s; and the
   limiter (ADR-0348, `src/limiter.cpp`): a brickwall that looks 5 ms ahead,
   the least gain the peaks ask for over the lookahead held (a moving
@@ -393,7 +416,9 @@ takes an `OutputDeviceChoice`, a driver type and a device name or the
 system's default, and with `outputDevices()` may run on a worker while the
 main thread leaves the object alone (ADR-0122). `MicrophoneInput` (and
 `listInputDevices()`) listens to the default input on a device of its own and
-queues the loudest channel's samples in a `SampleRing` (ADR-0029).
+queues the loudest channel's samples in a `SampleRing` (ADR-0029); like the
+output, it is made and destroyed on the main thread and its `open()` and
+`close()`, which `MicrophoneSource` declares, may run on a worker.
 `MidiInputPort` (and `listMidiInputs()`) listens to one MIDI input and queues
 its short channel messages in a lock-free ring for the interface thread
 (ADR-0199).

@@ -48,8 +48,8 @@ private:
     class Counted final : public TrackSound {
     public:
         Counted(std::unique_ptr<TrackSound> sound, std::atomic<std::size_t>& frames,
-                const std::function<void()>& onReset) noexcept
-            : sound_(std::move(sound)), frames_(frames), onReset_(onReset) {}
+                const std::function<void()>& reset) noexcept
+            : sound_(std::move(sound)), frames_(frames), onReset_(reset) {}
 
         void noteOn(int key, int velocity, Touch touch) noexcept override {
             sound_->noteOn(key, velocity, touch);

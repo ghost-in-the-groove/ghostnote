@@ -35,8 +35,7 @@ TEST_CASE("Window state: nothing is read or written until it remembers", "[app][
     WindowState state;
     state.setSettingsFile(file);
     // The window as it first opens.
-    CHECK(state.effects());
-    CHECK_FALSE(state.songPane());
+    CHECK(state.panels().isEmpty());
     CHECK(state.zoomFit() == QStringLiteral("page"));
     CHECK(state.appearance() == QStringLiteral("system"));
     CHECK(state.lightTheme().isEmpty());
@@ -46,22 +45,20 @@ TEST_CASE("Window state: nothing is read or written until it remembers", "[app][
     CHECK_FALSE(state.continuous());
     CHECK_FALSE(state.layoutMarks());
     CHECK(state.secondDigit() == 700);
-    CHECK_FALSE(state.lowerPanel());
     CHECK(state.lowerPanelHeight() == WindowState::kLowerPanelHeight);
+    CHECK_FALSE(state.property("lowerPanelFullWidth").toBool());
     CHECK(state.lowerLanes().isEmpty());
     CHECK(state.lowerEffect().isEmpty());
-    CHECK(state.lowerTab() == QStringLiteral("piano-roll"));
     CHECK_FALSE(state.geometry().isValid());
 
-    state.setProperty("songPane", true);
+    state.setProperty("panels", QStringLiteral("{}"));
     state.save();
     CHECK_FALSE(QFile::exists(file));
 
     // A first start finds nothing kept, and changes nothing.
     state.setRemember(true);
     CHECK_FALSE(state.restored());
-    CHECK(state.songPane());
-    CHECK(state.effects());
+    CHECK(state.panels() == QStringLiteral("{}"));
     CHECK_FALSE(state.geometry().isValid());
 }
 
@@ -72,8 +69,7 @@ TEST_CASE("Window state: the panels, the zoom, the page and the view come back",
         WindowState state;
         state.setSettingsFile(file);
         state.setRemember(true);
-        state.setProperty("effects", false);
-        state.setProperty("songPane", true);
+        state.setProperty("panels", QStringLiteral(R"({"windows":["tuner"]})"));
         state.setZoomFit(QString());
         state.setProperty("zoom", 1.75);
         state.setAppearance(QStringLiteral("dark"));
@@ -84,19 +80,17 @@ TEST_CASE("Window state: the panels, the zoom, the page and the view come back",
         state.setProperty("continuous", true);
         state.setProperty("layoutMarks", true);
         state.setProperty("secondDigit", 0);
-        state.setProperty("lowerPanel", true);
         state.setProperty("lowerPanelHeight", 420);
+        state.setProperty("lowerPanelFullWidth", true);
         state.setProperty("lowerLanes", QStringLiteral("notes 1 150,pan 1 80"));
         state.setProperty("lowerEffect", QStringLiteral("master:4"));
-        state.setProperty("lowerTab", QStringLiteral("tracks"));
         state.save();
     }
     WindowState next;
     next.setSettingsFile(file);
     next.setRemember(true);
     CHECK(next.restored());
-    CHECK_FALSE(next.effects());
-    CHECK(next.songPane());
+    CHECK(next.panels() == QStringLiteral(R"({"windows":["tuner"]})"));
     CHECK(next.zoomFit().isEmpty());
     CHECK(next.zoom() == 1.75);
     CHECK(next.appearance() == QStringLiteral("dark"));
@@ -107,11 +101,10 @@ TEST_CASE("Window state: the panels, the zoom, the page and the view come back",
     CHECK(next.continuous());
     CHECK(next.layoutMarks());
     CHECK(next.secondDigit() == 0);
-    CHECK(next.lowerPanel());
     CHECK(next.lowerPanelHeight() == 420);
+    CHECK(next.property("lowerPanelFullWidth").toBool());
     CHECK(next.lowerLanes() == QStringLiteral("notes 1 150,pan 1 80"));
     CHECK(next.lowerEffect() == QStringLiteral("master:4"));
-    CHECK(next.lowerTab() == QStringLiteral("tracks"));
 }
 
 TEST_CASE("Window state: the zoom follows only what it knows", "[app][window]") {
@@ -132,7 +125,6 @@ TEST_CASE("Window state: the zoom follows only what it knows", "[app][window]") 
         settings.setValue(QStringLiteral("window/zoomFit"), QStringLiteral("sideways"));
         settings.setValue(QStringLiteral("window/secondDigit"), 900);
         settings.setValue(QStringLiteral("window/lowerPanelHeight"), 20);
-        settings.setValue(QStringLiteral("window/lowerTab"), QStringLiteral("unknown-tab"));
     }
     WindowState read;
     read.setSettingsFile(file);
@@ -141,7 +133,6 @@ TEST_CASE("Window state: the zoom follows only what it knows", "[app][window]") 
     CHECK(read.appearance() == QStringLiteral("system"));
     CHECK(read.secondDigit() == 700);                            // a time the menu does not offer
     CHECK(read.lowerPanelHeight() == WindowState::kLowestPanel); // no lower than it can be
-    CHECK(read.lowerTab() == QStringLiteral("piano-roll"));
 }
 
 TEST_CASE("Window state: the dark page turned off is the white page in the dark themes",
@@ -285,44 +276,6 @@ TEST_CASE("Window state: dimInactiveVoices defaults on and persists", "[app][win
     CHECK_FALSE(next.dimInactiveVoices());
 }
 
-TEST_CASE("Window state: lowerTab accepts and persists instrument tab", "[app][window]") {
-    QTemporaryDir dir;
-    REQUIRE(dir.isValid());
-    const QString file = dir.filePath(QStringLiteral("settings.ini"));
-    {
-        WindowState state;
-        state.setSettingsFile(file);
-        state.setRemember(true);
-        state.setLowerTab(QStringLiteral("instrument"));
-        CHECK(state.lowerTab() == QStringLiteral("instrument"));
-        state.setLowerTab(QStringLiteral("invalid-tab"));
-        CHECK(state.lowerTab() == QStringLiteral("instrument"));
-        state.save();
-    }
-    WindowState restored;
-    restored.setSettingsFile(file);
-    restored.setRemember(true);
-    CHECK(restored.lowerTab() == QStringLiteral("instrument"));
-}
-
-TEST_CASE("Window state: lowerTab accepts and persists the effects tab", "[app][window]") {
-    QTemporaryDir dir;
-    REQUIRE(dir.isValid());
-    const QString file = dir.filePath(QStringLiteral("settings.ini"));
-    {
-        WindowState state;
-        state.setSettingsFile(file);
-        state.setRemember(true);
-        state.setLowerTab(QStringLiteral("effects"));
-        CHECK(state.lowerTab() == QStringLiteral("effects"));
-        state.save();
-    }
-    WindowState restored;
-    restored.setSettingsFile(file);
-    restored.setRemember(true);
-    CHECK(restored.lowerTab() == QStringLiteral("effects"));
-}
-
 TEST_CASE("Window state: a value set while the window is open is announced alone and kept",
           "[app][window]") {
     QTemporaryDir dir;
@@ -346,10 +299,7 @@ TEST_CASE("Window state: a value set while the window is open is announced alone
         CHECK(own == 1);
         CHECK(others == 2);
 
-        state.setSongPane(true);
-        state.setLowerPanel(true);
         state.setLowerPanelHeight(333);
-        state.setLowerTab(QStringLiteral("tracks"));
         state.setLayoutMarks(true);
         state.setSecondDigit(1500);
         state.setDimInactiveVoices(false);
@@ -360,33 +310,8 @@ TEST_CASE("Window state: a value set while the window is open is announced alone
     next.setSettingsFile(file);
     next.setRemember(true);
     CHECK(next.continuous());
-    CHECK(next.songPane());
-    CHECK(next.lowerPanel());
     CHECK(next.lowerPanelHeight() == 333);
-    CHECK(next.lowerTab() == QStringLiteral("tracks"));
     CHECK(next.layoutMarks());
     CHECK(next.secondDigit() == 1500);
     CHECK_FALSE(next.dimInactiveVoices());
-}
-
-TEST_CASE("Window state: what the command line opened stays open when the state is read",
-          "[app][window]") {
-    QTemporaryDir dir;
-    REQUIRE(dir.isValid());
-    const QString file = dir.filePath(QStringLiteral("settings.ini"));
-    {
-        WindowState state;
-        state.setSettingsFile(file);
-        state.setRemember(true);
-        state.setSongPane(false);
-        state.setLowerPanel(false);
-        state.save();
-    }
-    WindowState next;
-    next.setSettingsFile(file);
-    next.setSongPane(true);   // --song-pane, before the state is read
-    next.setLowerPanel(true); // --lower-panel
-    next.setRemember(true);
-    CHECK(next.songPane());
-    CHECK(next.lowerPanel());
 }

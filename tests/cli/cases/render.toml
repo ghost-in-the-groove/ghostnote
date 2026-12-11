@@ -195,6 +195,37 @@ name = 'render_tracks_pages_content'
 read = '{out}/band-pages-1.svg'
 stdout = 'viewBox="0 0 35 49\.5".*<text class="t credit"[^>]*>Corpus Band</text>.*<text class="t trackName"'
 
+# Each track shown its own way, as in the app (ADR-0418): the band's guitar,
+# its one track with a tuning, as notation and tablature among tracks of
+# notation, or as tablature alone.
+[[case]]
+name = 'render_track_view_both'
+run = 'render {corpus}/gp/band.gp --tracks all --view standard --track-view 0=both'
+stdout = '6 staves \(standard\), measures 0 to 1 of 2'
+
+[[case]]
+name = 'render_track_view_tab'
+run = '--json render {corpus}/gp/band.gp --tracks all --view standard --track-view 0=tab,1=both'
+stdout = '"staves":\[\{"track":0,"staff":0,"view":"tablature",[^}]*\},\{"track":1,"staff":0,"view":"standard",'
+
+[[case]]
+name = 'render_track_view_not_shown'
+run = 'render {corpus}/gp/band.gp --tracks 0,1 --track-view 3=tab'
+exit = 2
+stderr = 'track 3 is not one of --tracks'
+
+[[case]]
+name = 'render_track_view_unknown'
+run = 'render {corpus}/gp/band.gp --tracks all --track-view 0=sideways'
+exit = 2
+stderr = 'not TRACK=VIEW'
+
+[[case]]
+name = 'render_track_view_needs_tracks'
+run = 'render {corpus}/gp/band.gp --track-view 0=tab'
+exit = 2
+stderr = '--track-view needs --tracks'
+
 # The staff space follows the staves shown (ADR-0171): six guitars in notation
 # over tablature get the least share of it, the same six in notation alone or
 # one of them keep it all, and only --fit-staves reports it.

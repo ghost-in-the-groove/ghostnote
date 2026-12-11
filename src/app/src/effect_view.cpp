@@ -5,6 +5,7 @@
 #include <QCoreApplication>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <optional>
 #include <span>
@@ -14,6 +15,40 @@
 namespace ghostnote::app {
 
 namespace {
+
+struct MacroName {
+    std::string_view key;
+    const char* text;
+};
+
+constexpr std::array kMacroNames = {
+    MacroName{"low", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Low")},
+    MacroName{"middle", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Middle")},
+    MacroName{"high", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "High")},
+    MacroName{"air", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Air")},
+    MacroName{"amount", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Amount")},
+    MacroName{"speed", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Speed")},
+    MacroName{"output", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Output")},
+    MacroName{"mix", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Mix")},
+    MacroName{"drive", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Drive")},
+    MacroName{"tone", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Tone")},
+    MacroName{"space", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Space")},
+    MacroName{"decay", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Decay")},
+    MacroName{"brightness", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Brightness")},
+    MacroName{"time", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Time")},
+    MacroName{"feedback", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Feedback")},
+    MacroName{"ceiling", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Ceiling")},
+    MacroName{"gain", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Gain")},
+    MacroName{"release", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Release")},
+    MacroName{"attack", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Attack")},
+    MacroName{"sustain", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Sustain")},
+    MacroName{"width", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Width")},
+    MacroName{"lows-in-mono", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Lows in mono")},
+    MacroName{"depth", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Depth")},
+    MacroName{"mid", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Mid")},
+    MacroName{"level", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Level")},
+    MacroName{"starve", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Starve")},
+};
 
 QString sectionTitle(const char* text) {
     return QCoreApplication::translate("ghostnote::app::EffectView", text);
@@ -34,7 +69,7 @@ std::vector<Named> namedSections(core::EffectKind kind) {
     case K::Utility:
         return {{.title = nullptr, .expert = false, .names = {"gain", "width", "mono"}}};
     case K::Equalizer:
-        return {{.title = nullptr, .expert = false, .names = {"output", "warmth"}}};
+        return {{.title = nullptr, .expert = false, .names = {"output", "auto-gain", "warmth"}}};
     case K::Compressor:
         return {{.title = nullptr,
                  .expert = false,
@@ -91,11 +126,20 @@ std::vector<Named> namedSections(core::EffectKind kind) {
     case K::Distortion:
     case K::Fuzz:
         return {{.title = nullptr, .expert = false, .names = {"drive", "tone", "level", "starve"}}};
+    case K::Cabinet:
+        return {{.title = nullptr, .expert = false, .names = {"blend", "level"}}};
     }
     return {};
 }
 
 } // namespace
+
+QString formatEffectMacroName(std::string_view name) {
+    const auto found = std::ranges::find(kMacroNames, name, &MacroName::key);
+    return found == kMacroNames.end()
+               ? QString::fromUtf8(name.data(), static_cast<qsizetype>(name.size()))
+               : QCoreApplication::translate("ghostnote::app::EffectMacro", found->text);
+}
 
 std::vector<EffectSection> effectSections(core::EffectKind kind) {
     const std::span<const core::EffectParameter> parameters = core::effectParameters(kind);

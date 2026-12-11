@@ -103,6 +103,7 @@ void writeTracks(JsonWriter& json, const core::Song& song) {
             .field("solo", mix.solo)
             .endObject()
             .field("mixChanges", track.mixChanges().size()) // ADR-0191
+            .field("colour", track.colour().hex())          // ADR-0419
             .key("tuning");
         if (first.tuning()) {
             json.string(first.tuning()->toString());

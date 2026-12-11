@@ -16,7 +16,8 @@ Always go through the task runner (use `py` instead of `python` on Windows):
 | Command | What it does |
 |---|---|
 | `python scripts/ghostnote.py doctor` | Check the toolchain; run first if anything fails to configure |
-| `python scripts/ghostnote.py check` | **The gate.** Format check, architecture guard, the scripts' tests and version, build, the benchmarks built (not run), all tests |
+| `python scripts/ghostnote.py check` | **The gate.** Format check, architecture guard, the scripts' tests and version, build, on Windows the changed C++ files read with clang-cl and CI's GCC/Clang warnings, the benchmarks built (not run), all tests |
+| `python scripts/ghostnote.py clang` | On Windows, read the C++ files the branch changes (and up to 24 files that include a changed header) with clang-cl and the warnings CI's GCC and Clang build with, as errors, without building (ADR-0423) |
 | `python scripts/ghostnote.py check --changed` | The gate with only the tests the branch's changes can reach, from where it left `origin/main` (all of them when it touches `src/core`, the build files or anything unknown). Enough before a push: CI runs the whole gate on three systems, and nothing merges without it |
 | `python scripts/ghostnote.py build` | Configure (first time) and build the `dev` preset |
 | `python scripts/ghostnote.py test -R audio` | Build, then run tests whose name matches a regex |
@@ -108,6 +109,12 @@ Build output: `build/dev/` (executables in `build/dev/bin/`). Toolchain setup:
 - One branch and one pull request per roadmap task, with a test that proves it.
 - Commit messages: imperative subject line (`Add rational durations`), a body that
   says why when it is not obvious.
+- `windows` and `linux` are the required checks; `macos` runs on every pull
+  request but does not hold the merge (ADR-0422).
+- **When `main` is red, fix it first.** CI keeps an issue labelled `main-red` open
+  while `main` fails (`gh issue list --label main-red`). While it is open, queue
+  no merge but the one that fixes `main`: the change that broke it is fixed or
+  reverted first.
 
 ## Definition of done
 

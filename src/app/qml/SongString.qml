@@ -46,17 +46,22 @@ Item {
     signal seekRequested(real seconds)
 
     readonly property real span: Math.max(0.001, duration)
-    /// Room at both ends, so that the marker never leaves the window.
+    /// Up to where the start of the song keeps clear on the left: the mark of
+    /// the command bar sits above it, and the marker at measure 1 would touch it.
+    property real startClear: 0
+    /// Room at both ends, so that the marker never leaves the window; at the
+    /// start also what keeps the marker (half of it is 13) off `startClear`.
     readonly property real inset: 16
-    readonly property real reach: Math.max(1, width - 2 * inset)
+    readonly property real insetStart: Math.max(inset, startClear + 13)
+    readonly property real reach: Math.max(1, width - insetStart - inset)
     /// The middle of the string, from the top of this item.
     readonly property real lineY: height / 2
 
     function xAt(seconds: real): real {
-        return inset + reach * Math.max(0, Math.min(1, seconds / span));
+        return insetStart + reach * Math.max(0, Math.min(1, seconds / span));
     }
     function secondsAt(x: real): real {
-        return span * Math.max(0, Math.min(1, (x - inset) / reach));
+        return span * Math.max(0, Math.min(1, (x - insetStart) / reach));
     }
     /// Where a measure's step from the position lands: the next measure's
     /// start, or back to the start of the measure playing, and from there of
@@ -159,9 +164,9 @@ Item {
 
         visible: root.enabled && root.caretSeconds >= 0
         x: Math.round(root.xAt(root.caretSeconds)) - 1
-        y: root.lineY - 8
+        y: root.lineY - 7
         width: 2
-        height: 7
+        height: 6
         radius: 1
         color: Theme.pearl
     }

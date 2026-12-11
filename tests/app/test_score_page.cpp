@@ -103,6 +103,14 @@ TEST_CASE(
     CHECK(ScorePage::paintingCount() == 0);
     CHECK(ScorePage::keptCount() == keptBefore + 2);
     CHECK(ScorePage::paintCount() == paintsBefore);
+    // Nor do the voices' inks: voice 1 alone has nothing to colour.
+    page.setActiveVoice(0);
+    page.setVoiceInks({QColor(Qt::green), QColor(Qt::red), QColor(Qt::blue)});
+    CHECK(page.voiceInks().size() == 3);
+    CHECK(ScorePage::paintingCount() == 0);
+    CHECK(ScorePage::paintCount() == paintsBefore);
+    page.setVoiceInks({});
+    page.setActiveVoice(1);
 
     // Switching to another voice dims voice 1 -> repaints; in a polyphonic
     // measure, switching between voices repaints too.

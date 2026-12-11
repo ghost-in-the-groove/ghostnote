@@ -11,6 +11,7 @@
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <exception>
@@ -107,6 +108,30 @@ void ScorePage::setActiveVoice(int voice) {
         return;
     }
     colours_.activeVoice = voice;
+    emit coloursChanged();
+    repaint();
+}
+
+QList<QColor> ScorePage::voiceInks() const {
+    QList<QColor> inks;
+    for (const QColor& ink : colours_.voiceInks) {
+        if (ink.isValid()) {
+            inks.append(ink);
+        }
+    }
+    return inks;
+}
+
+void ScorePage::setVoiceInks(const QList<QColor>& inks) {
+    std::array<QColor, 3> voices{};
+    for (std::size_t at = 0; at < voices.size() && at < static_cast<std::size_t>(inks.size());
+         ++at) {
+        voices[at] = inks[static_cast<qsizetype>(at)];
+    }
+    if (voices == colours_.voiceInks) {
+        return;
+    }
+    colours_.voiceInks = voices;
     emit coloursChanged();
     repaint();
 }
@@ -208,6 +233,11 @@ void ScorePage::repaint() {
         if ((page->voiceMask & ~activeBit) == 0) {
             effective.activeVoice = 0;
         }
+    }
+    // A page of voice 1 alone has nothing to colour: it keeps its texture
+    // when the voices' inks come and go.
+    if ((page->voiceMask & 0b1110U) == 0) {
+        effective.voiceInks = {};
     }
     // The texture already shows this page or band at this size: an edit
     // elsewhere in the song hands back the same page (ADR-0244) and its bands,

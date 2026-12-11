@@ -125,7 +125,7 @@ ColumnLayout {
             Layout.fillWidth: true
             text: root.notes
             ToolTip.visible: hovered
-            ToolTip.delay: 600
+            ToolTip.delay: Theme.tipDelay
             ToolTip.text: qsTr("Open strings from the lowest; Enter applies them")
             onAccepted: {
                 if (text.trim() !== root.notes) {

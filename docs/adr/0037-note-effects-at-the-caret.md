@@ -42,9 +42,11 @@ effect"). Nothing changes on a rest, the free slot or a string without a note.
 from, in the beat just before it. That beat must reach the next one's onset,
 including across a barline. On a fretted staff the tie takes the note on the
 same string and uses the fret that sounds its pitch in the new beat's tuning.
-Elsewhere it takes the note of the same pitch or the beat's only note. The
-editor refuses a tie when the notes do not meet or the string cannot play
-the pitch. The validator reports a stored tie across a gap and playback leaves
+On a pitched staff without strings, a single note may take the pitch of the
+previous beat's only note. Every note in a chord must match a previous pitch,
+and a drum hit ties only to the same drum. The editor refuses the whole edit
+when a target has no note to tie to or the string cannot play the pitch. The
+validator reports a stored tie across a gap and playback leaves
 that gap silent.
 
 **A natural harmonic needs a node.** It is refused on a staff without strings

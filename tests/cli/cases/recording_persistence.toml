@@ -1,0 +1,35 @@
+# A native attachment plays as part of the project unless turned off.
+
+[[case]]
+name = 'recording_attach_to_native_fixture'
+script = 'attach_recording.py {out}/rec-song.ghost {out}/rec-440.wav {out}/rec-saved.ghost'
+makes = 'rec-saved.ghost'
+
+[[case]]
+name = 'recording_render_native_attachment'
+run = '--json render-audio {out}/rec-saved.ghost --tail 0'
+stdout = '"peak":0\.[0-9]*[1-9][0-9]*,'
+json_has = '{"recording":{"volume":0.5,"muted":false,"syncPoints":1}}'
+
+[[case]]
+name = 'recording_disable_native_attachment'
+run = '--json render-audio {out}/rec-saved.ghost --no-recording --tail 0'
+json_has = '{"peak":0}'
+absent = '"recording"'
+
+[[case]]
+name = 'recording_save_gp_attachment_as_native_fixture'
+run = 'import {out}/rec-embedded.gp --out {out}/rec-saved-from-gp.ghost --force'
+makes = 'rec-saved-from-gp.ghost'
+
+[[case]]
+name = 'recording_render_native_gp_attachment'
+run = '--json render-audio {out}/rec-saved-from-gp.ghost --tail 0'
+stdout = '"peak":0\.[0-9]*[1-9][0-9]*,'
+json_has = '{"recording":{"volume":0.6,"muted":false,"syncPoints":2}}'
+
+[[case]]
+name = 'recording_stems_skip_native_attachment'
+run = '--json render-audio {out}/rec-saved.ghost --tail 0 --stems --out {out}/rec-native-stem.wav'
+json_has = '{"peak":0}'
+absent = '"recording"'

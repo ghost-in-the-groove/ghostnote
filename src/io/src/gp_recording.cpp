@@ -4,6 +4,7 @@
 #include <ghostnote/io/gp_recording.hpp>
 
 #include "archive.hpp"
+#include "gp_recording_reader.hpp"
 #include "import_budget.hpp"
 #include "import_finish.hpp"
 #include "key_index.hpp"
@@ -523,26 +524,8 @@ std::optional<std::string> findZipCandidate(const std::string& normalizedPath,
     return std::nullopt;
 }
 
-std::expected<std::optional<GpRecordingInfo>, FormatError>
-parseGpifRecording(std::string& mutableXml, const GpRecordingOptions& options,
-                   detail::ZipReader* zip) {
-    if (!std::isfinite(options.referenceFrameRateHz) || options.referenceFrameRateHz <= 0.0) {
-        return std::unexpected(
-            FormatError{"Guitar Pro: reference frame rate must be finite and positive"});
-    }
-
-    pugi::xml_document document;
-    const pugi::xml_parse_result parsed = document.load_buffer_inplace(
-        mutableXml.data(), mutableXml.size(), pugi::parse_default | pugi::parse_embed_pcdata);
-    if (!parsed) {
-        return std::unexpected(FormatError{std::format("Guitar Pro: damaged score: {} at byte {}",
-                                                       parsed.description(), parsed.offset)});
-    }
-    const pugi::xml_node root = document.child("GPIF");
-    if (!root) {
-        return std::unexpected(FormatError{"Guitar Pro: the score has no <GPIF> element"});
-    }
-
+std::optional<GpRecordingInfo>
+readRecordingRoot(pugi::xml_node root, const GpRecordingOptions& options, detail::ZipReader* zip) {
     detail::Warnings warnings;
 
     // 1. Parse <Assets> and index by id.
@@ -766,6 +749,29 @@ parseGpifRecording(std::string& mutableXml, const GpRecordingOptions& options,
 }
 
 std::expected<std::optional<GpRecordingInfo>, FormatError>
+parseGpifRecording(std::string& mutableXml, const GpRecordingOptions& options,
+                   detail::ZipReader* zip) {
+    if (!std::isfinite(options.referenceFrameRateHz) || options.referenceFrameRateHz <= 0.0) {
+        return std::unexpected(
+            FormatError{"Guitar Pro: reference frame rate must be finite and positive"});
+    }
+
+    pugi::xml_document document;
+    const pugi::xml_parse_result parsed = document.load_buffer_inplace(
+        mutableXml.data(), mutableXml.size(), pugi::parse_default | pugi::parse_embed_pcdata);
+    if (!parsed) {
+        return std::unexpected(FormatError{std::format("Guitar Pro: damaged score: {} at byte {}",
+                                                       parsed.description(), parsed.offset)});
+    }
+    const pugi::xml_node root = document.child("GPIF");
+    if (!root) {
+        return std::unexpected(FormatError{"Guitar Pro: the score has no <GPIF> element"});
+    }
+
+    return readRecordingRoot(root, options, zip);
+}
+
+std::expected<std::optional<GpRecordingInfo>, FormatError>
 readGpRecordingArchive(std::span<const std::uint8_t> gpBytes, const GpRecordingOptions& options) {
     if (!std::isfinite(options.referenceFrameRateHz) || options.referenceFrameRateHz <= 0.0) {
         return std::unexpected(
@@ -790,6 +796,15 @@ readGpRecordingArchive(std::span<const std::uint8_t> gpBytes, const GpRecordingO
 }
 
 } // namespace
+
+std::expected<std::optional<GpRecordingInfo>, FormatError>
+detail::readGpRecordingMetadata(pugi::xml_node root, ZipReader& zip) {
+    try {
+        return readRecordingRoot(root, {.loadEmbeddedAudio = false}, &zip);
+    } catch (...) {
+        return std::unexpected(detail::caughtFormatError(kFormat));
+    }
+}
 
 std::expected<std::optional<GpRecordingInfo>, FormatError>
 importGpRecording(std::span<const std::uint8_t> gpBytes, const GpRecordingOptions& options) {

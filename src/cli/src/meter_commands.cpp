@@ -183,7 +183,10 @@ int runMeters(bool json, const MeterOptions& options) {
         m.meter = player.meter(m.point);
     }
     player.seek(from);
-    player.play();
+    // Playback at the end restarts the song; metering this position measures silence.
+    if (from < player.duration()) {
+        player.play();
+    }
 
     const auto frames = static_cast<std::size_t>(std::llround(length * rate));
     const auto readEvery =

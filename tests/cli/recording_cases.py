@@ -29,15 +29,33 @@ def write_sine_wav(path: pathlib.Path, frequency_hz: float, seconds: float,
         wav.writeframes(bytes(samples))
 
 
-def write_embedded_gp(path: pathlib.Path, wav_bytes: bytes) -> None:
-    gpif = """<?xml version="1.0" encoding="utf-8"?>
+def write_embedded_gp(
+    path: pathlib.Path,
+    wav_bytes: bytes,
+    *,
+    playback_state: str = "Default",
+    sync_points: tuple[tuple[int, float, float], ...] = ((0, 0, 0), (1, 0, 1)),
+    score_note: bool = False,
+) -> None:
+    pins = "".join(
+        f"""<Automation><Type>SyncPoint</Type><Bar>{measure}</Bar><Position>{position}</Position>
+            <Value><SyncPointValue><Seconds>{seconds}</Seconds></SyncPointValue></Value>
+            </Automation>"""
+        for measure, position, seconds in sync_points
+    )
+    beat_notes = '<Notes>0</Notes>' if score_note else ''
+    notes = (
+        '<Notes><Note id="0"><Properties><Property name="Midi"><Number>69</Number>'
+        '</Property></Properties></Note></Notes>' if score_note else ''
+    )
+    gpif = f"""<?xml version="1.0" encoding="utf-8"?>
 <GPIF>
   <Score><Title><![CDATA[Embedded Backing Test]]></Title></Score>
   <BackingTrack>
     <Name><![CDATA[Backing]]></Name>
     <AssetId>0</AssetId>
     <Enabled>true</Enabled>
-    <PlaybackState>Default</PlaybackState>
+    <PlaybackState>{playback_state}</PlaybackState>
     <ChannelStrip>
       <Parameters>0 0 0 0 0 0 0 0 0 0 0 0 0.6</Parameters>
     </ChannelStrip>
@@ -57,18 +75,7 @@ def write_embedded_gp(path: pathlib.Path, wav_bytes: bytes) -> None:
         <Position>0</Position>
         <Value>120 2</Value>
       </Automation>
-      <Automation>
-        <Type>SyncPoint</Type>
-        <Bar>0</Bar>
-        <Position>0</Position>
-        <Value><SyncPointValue><Seconds>0.0</Seconds></SyncPointValue></Value>
-      </Automation>
-      <Automation>
-        <Type>SyncPoint</Type>
-        <Bar>1</Bar>
-        <Position>0</Position>
-        <Value><SyncPointValue><Seconds>1.0</Seconds></SyncPointValue></Value>
-      </Automation>
+      {pins}
     </Automations>
   </MasterTrack>
   <Tracks>
@@ -92,8 +99,9 @@ def write_embedded_gp(path: pathlib.Path, wav_bytes: bytes) -> None:
   </Voices>
   <Beats>
     <Beat id="0"><Rhythm ref="0"/></Beat>
-    <Beat id="1"><Rhythm ref="0"/></Beat>
+    <Beat id="1"><Rhythm ref="0"/>{beat_notes}</Beat>
   </Beats>
+  {notes}
   <Rhythms>
     <Rhythm id="0"><NoteValue>Whole</NoteValue></Rhythm>
   </Rhythms>
@@ -162,9 +170,38 @@ def main(out_dir: str) -> int:
     write_embedded_gp(gp_path, wav_path.read_bytes())
     linked_path = out / "rec-linked.gp"
     write_linked_gp(linked_path, r"C:\Relocated\Folder\rec-440.wav")
+    relative_score_dir = out / "rec-relative"
+    (relative_score_dir / "recording-takes").mkdir(parents=True, exist_ok=True)
+    write_sine_wav(relative_score_dir / "recording-takes/rec-take.wav", 440.0, 0.6)
+    write_sine_wav(relative_score_dir / "rec-take.wav", 220.0, 0.6)
+    write_linked_gp(relative_score_dir / "linked.gp", "recording-takes/rec-take.wav")
+    write_linked_gp(relative_score_dir / "missing.gp", "missing-takes/rec-take.wav")
+    write_embedded_gp(out / "rec-inner-pin.gp", wav_path.read_bytes(),
+                      sync_points=((0, 0.5, 0.25),))
+    short_path = out / "rec-solo-source.wav"
+    write_sine_wav(short_path, 440.0, 0.5)
+    write_embedded_gp(out / "rec-solo.gp", short_path.read_bytes(),
+                      playback_state="Solo", score_note=True)
     print("wrote recording fixtures")
     return 0
 
 
+def measure_peak(path: str, start: str, end: str) -> int:
+    with wave.open(path, "rb") as wav:
+        if wav.getsampwidth() != 2:
+            raise ValueError(f"{path}: expected 16-bit PCM samples")
+        first = round(float(start) * wav.getframerate())
+        last = round(float(end) * wav.getframerate())
+        wav.setpos(first)
+        data = wav.readframes(last - first)
+        if len(data) != (last - first) * wav.getnchannels() * 2:
+            raise ValueError(f"{path}: the requested window was not rendered")
+    peak = max(abs(sample) for (sample,) in struct.iter_unpack("<h", data))
+    print(f"peak: {peak}")
+    return 0
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "measure-peak":
+        sys.exit(measure_peak(*sys.argv[2:]))
     sys.exit(main(*sys.argv[1:]))

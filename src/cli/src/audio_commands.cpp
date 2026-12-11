@@ -313,6 +313,7 @@ struct ResolvedRecording {
     std::vector<audio::RecordingSyncPoint> syncPoints{};
     double volume = 0.8;
     bool muted = false;
+    bool solo = false;
     double referenceA4Hz = 440.0;
 };
 
@@ -398,10 +399,12 @@ std::vector<audio::RecordingSyncPoint> extractGpSyncPoints(const io::GpRecording
                                                            std::size_t measureCount) {
     audio::RecordingSettings settings;
     for (const io::GpSyncPoint& pt : info.syncPoints) {
-        if (pt.position == 0.0 && pt.measure <= measureCount &&
-            std::isfinite(pt.recordingSeconds) && pt.recordingSeconds >= 0.0) {
-            settings.syncPoints.push_back(
-                {.measure = pt.measure, .recordingSeconds = pt.recordingSeconds});
+        const bool inside =
+            pt.measure < measureCount || (pt.measure == measureCount && pt.position == 0.0);
+        if (inside) {
+            settings.syncPoints.push_back({.measure = pt.measure,
+                                           .recordingSeconds = pt.recordingSeconds,
+                                           .position = pt.position});
         }
     }
     if (settings.syncPoints.empty() && std::isfinite(info.framePaddingSeconds) &&
@@ -548,6 +551,7 @@ resolveRecording(const std::string& songFile, const core::Song& song,
         const bool gpActive = gpInfo && gpInfo->enabled;
         resolved.volume = cliOpts.volume.value_or(gpActive ? gpInfo->volume : 0.8);
         resolved.muted = cliOpts.mute || (gpActive && gpInfo->muted);
+        resolved.solo = gpActive && gpInfo->solo && !resolved.muted;
         resolved.referenceA4Hz = cliOpts.a4Hz.value_or(core::kDefaultRecordingReferenceA4Hz);
         resolved.syncPoints = !cliSync.syncPoints.empty()
                                   ? std::move(cliSync.syncPoints)
@@ -589,13 +593,18 @@ resolveRecording(const std::string& songFile, const core::Song& song,
             searchDirs.push_back(songPath.parent_path());
         }
         const std::array<std::uint8_t, 32> noSha256{};
-        const std::filesystem::path savedPath = files::pathFromUtf8(gpInfo->originalFilePath);
+        std::string portablePath = gpInfo->originalFilePath;
+        std::ranges::replace(portablePath, '\\', '/');
+        const std::filesystem::path savedPath = files::pathFromUtf8(portablePath);
+        const bool drivePath = portablePath.size() >= 2 && portablePath[1] == ':' &&
+                               std::isalpha(static_cast<unsigned char>(portablePath.front())) != 0;
+        const bool relative = !savedPath.has_root_path() && !drivePath;
+        const bool explicitFolder = relative && savedPath.has_parent_path();
+        const auto candidate = relative ? songPath.parent_path() / savedPath : savedPath;
         std::optional<std::filesystem::path> found =
-            audio::findRecordingFile(savedPath, noSha256, searchDirs);
-        if (!found) {
-            // On POSIX, Windows-style `\` separators are not treated as path
-            // separators by std::filesystem::path::filename(), so extract the
-            // cross-platform basename explicitly and retry.
+            audio::findRecordingFile(candidate, noSha256, {});
+        if (!found && !explicitFolder) {
+            // A relocated take can still be found beside the score by its basename.
             const std::string_view basename = crossPlatformBasename(gpInfo->originalFilePath);
             if (!basename.empty() && basename != "." && basename != "..") {
                 const std::filesystem::path basePath = files::pathFromUtf8(basename);
@@ -604,7 +613,7 @@ resolveRecording(const std::string& songFile, const core::Song& song,
                 }
             }
         }
-        if (!found && !gpInfo->suggestedFilename.empty() &&
+        if (!found && !explicitFolder && !gpInfo->suggestedFilename.empty() &&
             gpInfo->suggestedFilename != "recording.audio") {
             const std::filesystem::path suggestedPath =
                 files::pathFromUtf8(gpInfo->suggestedFilename);
@@ -632,6 +641,7 @@ resolveRecording(const std::string& songFile, const core::Song& song,
 
     resolved.volume = cliOpts.volume.value_or(gpInfo->volume);
     resolved.muted = cliOpts.mute || gpInfo->muted;
+    resolved.solo = gpInfo->solo && !resolved.muted;
     resolved.referenceA4Hz = cliOpts.a4Hz.value_or(core::kDefaultRecordingReferenceA4Hz);
     resolved.syncPoints = !cliSync.syncPoints.empty()
                               ? std::move(cliSync.syncPoints)
@@ -1071,7 +1081,7 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
     if (options.stems && options.out.empty()) {
         return usageError("--stems needs --out, the stems being written beside it");
     }
-    const auto song = openSong(options.file);
+    auto song = openSong(options.file);
     if (!song) {
         return fail(song.error());
     }
@@ -1084,13 +1094,21 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
     if (!bank) {
         return fail(bank.error());
     }
-    const audio::Sequence sequence(*song, options.practice.sequence());
     auto resolvedRecording =
         resolveRecording(options.file, *song, options.recording, !options.stems);
     if (!resolvedRecording) {
         return failResolve(resolvedRecording.error());
     }
     std::optional<ResolvedRecording> recording = std::move(*resolvedRecording);
+    if (recording && recording->solo && !options.stems) {
+        for (std::size_t t = 0; t < song->trackCount(); ++t) {
+            core::Track& track = song->track(t);
+            core::TrackMix mix = track.mix();
+            mix.mute = true;
+            track.setMix(mix);
+        }
+    }
+    const audio::Sequence sequence(*song, options.practice.sequence());
 
     if (options.target && options.normalize.empty()) {
         return usageError("--target needs --normalize");

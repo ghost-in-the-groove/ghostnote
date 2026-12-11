@@ -805,7 +805,7 @@ private:
             readBeatEffects(beat.effects, defaults, track.name, m);
         }
         if ((flags & 0x10U) != 0) {
-            readMixTable(track, offset, v, m);
+            beat.effects.wah = readMixTable(track, offset, v, m);
         }
         // The beat before, in this measure or at the end of the previous one.
         const Beat* previous = nullptr;
@@ -1011,8 +1011,10 @@ private:
     // from there on, each -1 when it does not change, and how many beats each
     // change takes. Volume and balance count sixteenths, as the channel
     // table's do; they and the instrument are the track's mix changes
-    // (ADR-0191, ADR-0208).
-    void readMixTable(TrackData& track, const Fraction& offset, std::size_t v, std::size_t m) {
+    // (ADR-0191, ADR-0208). Returns the wah pedal's mark, if the table moves it
+    // (ADR-0429).
+    core::Wah readMixTable(TrackData& track, const Fraction& offset, std::size_t v, std::size_t m) {
+        core::Wah wah = core::Wah::None;
         const int instrument = in_.i8();
         if (version_ >= 500) {
             in_.skip(16); // RSE instrument
@@ -1053,9 +1055,10 @@ private:
         }
         if (version_ >= 500) {
             // The wah opened (100) or closed (0); -1 leaves it, -2 turns it
-            // off. The model has no wah (ADR-0277).
-            if (in_.i8() >= 0) {
-                warnings_.add(track.name, "wah dropped", m);
+            // off, which the model does not keep (ADR-0429). A position
+            // between the two is the one it is nearer to.
+            if (const int pedal = in_.i8(); pedal >= 0) {
+                wah = pedal >= 50 ? core::Wah::Open : core::Wah::Closed;
             }
         }
         if (version_ >= 510) {
@@ -1099,13 +1102,14 @@ private:
                    static_cast<double>(std::min(instrument, core::kMidiMax)), 0);
         }
         if (bpm < 0) {
-            return;
+            return wah;
         }
         if (transition > 0) {
             warnings_.add({}, "gradual tempo changes written as sudden ones", m);
         }
         tempos_.push_back(
             core::ReadTempo{.measure = m, .offset = offset, .bpm = static_cast<double>(bpm)});
+        return wah;
     }
 
     std::optional<Note> readNote(TrackData& track, Beat& beat, const Beat* previous, std::size_t v,

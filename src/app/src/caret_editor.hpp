@@ -52,6 +52,7 @@ class CaretEditor : public QObject {
     Q_PROPERTY(int caretOttava READ caretOttava NOTIFY caretChanged)
     Q_PROPERTY(int caretPedal READ caretPedal NOTIFY caretChanged)
     Q_PROPERTY(int caretBreath READ caretBreath NOTIFY caretChanged)
+    Q_PROPERTY(int caretWah READ caretWah NOTIFY caretChanged)
     Q_PROPERTY(bool caretSlur READ caretSlur NOTIFY caretChanged)
     Q_PROPERTY(int caretGraceNotes READ caretGraceNotes NOTIFY caretChanged)
     Q_PROPERTY(QString caretChord READ caretChord NOTIFY caretChanged)
@@ -196,6 +197,9 @@ public:
     /// The break after the caret's beat (ADR-0095), numbered as core::Breath:
     /// 0 none, 1 a breath mark, 2 a caesura.
     Q_INVOKABLE void setBreath(int breath);
+    /// The wah pedal's mark on the caret's beat (ADR-0429), numbered as
+    /// core::Wah: 0 none, 1 open ("o"), 2 closed ("+"); a note's or a rest's.
+    Q_INVOKABLE void setWah(int wah);
     /// Slurs the caret's beat to the next beat of its voice, or takes the slur
     /// off; beats slurred in a row share one slur (ADR-0086).
     Q_INVOKABLE void setSlur(bool slurred);
@@ -240,6 +244,7 @@ public:
     [[nodiscard]] int caretOttava() const;
     [[nodiscard]] int caretPedal() const;
     [[nodiscard]] int caretBreath() const;
+    [[nodiscard]] int caretWah() const;
     [[nodiscard]] bool caretSlur() const;
     [[nodiscard]] int caretGraceNotes() const;
     [[nodiscard]] QString caretChord() const;

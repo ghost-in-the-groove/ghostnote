@@ -76,7 +76,7 @@ without one. Each needs a decision or a task.
 |---|---|---|
 | dynamics other than ppp to fff dropped | 8 | Task: accents written as dynamics. `sf`, `sfz`, `sffz`, `fz`, `rf` and `rfz` stress one note; `fp`, `sfp` and `sfpp` stress it and fall back. Softer than ppp is still ppp, louder than fff still fff. |
 | directions other than words, dynamics, tempos, hairpins, octave lines, pedals, rehearsal marks and signs dropped | 2 | Kept: accordion registrations, harp pedals, damping, mutes, eyeglasses, percussion pictograms, principal voice marks, scordatura, staff divisions, symbols and images have no place in the model. Dashes and brackets only draw how far the words before them go, and are dropped without a warning. |
-| technical marks other than fingers, string and fret, hammer-ons, pull-offs, bends, harmonics, taps and pick strokes dropped | 1 | Kept: open strings, thumb positions, tonguing, stopped notes, snap pizzicato, heels, toes, fingernails and the marks of winds, brass, harps and handbells have no place in the model. |
+| technical marks other than fingers, string and fret, hammer-ons, pull-offs, bends, harmonics, taps, wah marks and pick strokes dropped | 1 | Kept: open strings, thumb positions, tonguing, snap pizzicato, heels, toes, fingernails and the marks of winds, brass, harps and handbells have no place in the model. |
 
 ### The warnings the sweep did not meet
 

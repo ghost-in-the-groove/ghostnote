@@ -2691,6 +2691,8 @@ private:
             for (const std::size_t c : column.chords) {
                 if (!chords_[c].rest) {
                     addTechniques(marks, *chords_[c].beat);
+                } else if (marks.wah == core::Wah::None) {
+                    marks.wah = chords_[c].beat->effects.wah; // the pedal's mark, a rest's too
                 }
             }
             if (rolls_) {

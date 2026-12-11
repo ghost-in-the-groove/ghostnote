@@ -207,9 +207,12 @@ public:
     /// A lane read from `track`'s score (ADR-0427), in seconds like the other
     /// lanes: for LaneSource::Notes, whether a note of the track sounds,
     /// known ahead of time, as points from 0 to 1 (0 between notes; while
-    /// one sounds, the velocity of the latest struck over 127, never 0). Only
-    /// a track whose rigs hold a gate or a block that follows a lane has
-    /// one (it may be empty); nothing for any other.
+    /// one sounds, the velocity of the latest struck over 127, never 0); for
+    /// LaneSource::Wah, where its wah marks put the pedal (ADR-0429): 1 open,
+    /// 0 closed, held until the next mark, from a point at 0 s with the
+    /// first mark's value, empty without marks. Only a track whose rigs hold
+    /// a gate (notes) or a block that follows the lane has one (it may be
+    /// empty); nothing for any other.
     [[nodiscard]] std::optional<std::span<const MixPoint>>
     scoreLane(std::size_t track, core::LaneSource source) const noexcept;
 
@@ -277,7 +280,9 @@ private:
     std::array<std::vector<EffectLane>, 3> busLanes_;
     // By track, the notes lane (ADR-0427) of the tracks that need one; empty
     // when none does.
-    std::vector<std::optional<std::vector<MixPoint>>> noteLanes_;
+    std::array<std::vector<std::optional<std::vector<MixPoint>>>,
+               core::kEnumCount<core::LaneSource>>
+        scoreLanes_;
     std::size_t eventCount_ = 0;
     double duration_ = 0.0;
     double speed_ = 1.0;

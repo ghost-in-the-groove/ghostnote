@@ -278,7 +278,7 @@ constexpr auto kNoteMarkNames = std::to_array<std::string_view>({"t",       "h",
                                                                  "plen"});
 constexpr auto kBeatMarkNames = std::to_array<std::string_view>(
     {"pick", "strum", "tremolo", "whammy", "bass", "cresc", "dim", "fermata", "slur", "ottava",
-     "pedal", "breath", "chord", "text", "lyrics", "room"});
+     "pedal", "breath", "wah", "chord", "text", "lyrics", "room"});
 
 constexpr auto kMarkNames = [] {
     std::array<std::string_view, kNoteMarkNames.size() + core::EnumNames<Dynamic>::kNames.size() +
@@ -574,6 +574,9 @@ void writeBeatMarks(std::string& out, const Beat& beat) {
     }
     if (e.breath != core::Breath::None) {
         marks.push_back(std::format("breath={}", nameOf(e.breath)));
+    }
+    if (e.wah != core::Wah::None) {
+        marks.push_back(std::format("wah={}", nameOf(e.wah)));
     }
     if (beat.chord) {
         std::string chord = "chord=" + quotedText(beat.chord->name);
@@ -1035,6 +1038,8 @@ private:
             e.pedal = named<core::Pedal>("a pedal mark", value, core::Pedal::None);
         } else if (name == "breath") {
             e.breath = named<core::Breath>("a breath mark", value, core::Breath::None);
+        } else if (name == "wah") {
+            e.wah = named<core::Wah>("a wah mark", value, core::Wah::None);
         } else if (name == "chord" && !value.empty()) {
             beat.chord = core::SharedOptional<ChordSymbol>(chordOf(value));
         } else if (name == "text" && !value.empty()) {

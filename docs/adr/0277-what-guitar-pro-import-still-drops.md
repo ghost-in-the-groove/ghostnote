@@ -45,7 +45,7 @@ Each warning stays. It says what was dropped or changed.
 | volume swells dropped | 13 | Task: volume swells. |
 | trills to an unusual note dropped | 8 | Kept. In every file, the trill is to the note itself, which has nothing to alternate with. |
 | bends from grace notes dropped | 5 | Task: grace notes bent into their note. |
-| wah dropped | 7 | Task already on the roadmap (Milestone 9, wah marks). Guitar Pro 5 mix tables that open or close the wah now warn too. |
+| wah dropped | 7 | Kept since ADR-0429: the beat's marks and a mix table's wah are read as open and closed. |
 | notes without a pitch dropped | 1 | Kept. The note is a dead note written without a fret, so it has no pitch to keep. |
 | ties after a rest played as new notes | 2 | Kept (ADR-0010). |
 | lyrics after the last note dropped | 2 | Kept (ADR-0084). |
@@ -104,7 +104,7 @@ few of the files checked.
 ## Consequences
 
 - Every warning a Guitar Pro import gives now has a decision or a task.
-- Rasgueado in Guitar Pro 6 to 8 and wah in Guitar Pro 5 mix tables are no
-  longer dropped without a word.
+- Rasgueado in Guitar Pro 6 to 8 is no longer dropped without a word, and
+  the wah is read (ADR-0429).
 - A future sweep compares against this list: a new warning, or a new name
   the reader does not look at, is a new loss.

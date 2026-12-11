@@ -115,9 +115,9 @@ json_has = '{"error":{"message":"find: say what to find"}}'
 
 [[case]]
 name = 'find_unknown_technique'
-run = '--json find {corpus}/gp/band.gp --technique wah'
+run = '--json find {corpus}/gp/band.gp --technique wobble'
 exit = 2
-json_has = '{"error":{"message":"--technique: not a mark: wah"}}'
+json_has = '{"error":{"message":"--technique: not a mark: wobble"}}'
 stdout = '"valid":\[[^]]*"pm"[^]]*"cresc"'
 
 [[case]]

@@ -778,6 +778,37 @@ TEST_CASE("MusicXML export: breath marks and caesuras come back after their beat
     requireSame(song, roundTrip(song));
 }
 
+TEST_CASE("MusicXML export: wah marks come back as open and stopped marks", "[musicxml][export]") {
+    // ADR-0429: written on the beat's first note, a rest's mark being
+    // dropped with the words every effect on a rest gets.
+    core::Song song;
+    song.appendMeasures(1);
+    const std::size_t g =
+        song.addTrack(core::Track::fromPreset(*core::findInstrumentPreset("electric-guitar")));
+    core::Staff& staff = song.track(g).staff(0);
+    const core::Duration quarter(core::NoteValue::Quarter);
+    core::Beat open = beatOf(quarter, {staff.frettedNote(3, 7), staff.frettedNote(2, 5)});
+    open.effects.wah = core::Wah::Open;
+    core::Beat closed = beatOf(quarter, {staff.frettedNote(3, 9)});
+    closed.effects.wah = core::Wah::Closed;
+    staff.measure(0).voices[0].beats = {open, closed, beatOf(quarter, {staff.frettedNote(3, 7)}),
+                                        beatOf(quarter, {staff.frettedNote(3, 5)})};
+    const auto exported = exportMusicXml(song);
+    CHECK(exported.warnings.empty());
+    const auto count = [&](std::string_view text) {
+        std::size_t found = 0;
+        for (std::size_t at = exported.data.find(text); at != std::string::npos;
+             at = exported.data.find(text, at + 1)) {
+            ++found;
+        }
+        return found;
+    };
+    // Once on each of the guitar's two staves, notation and tablature.
+    CHECK(count("<open/>") == 2);
+    CHECK(count("<stopped/>") == 2);
+    requireSame(song, roundTrip(song));
+}
+
 TEST_CASE("MusicXML export: the sustain pedal comes back under its staff", "[musicxml][export]") {
     // ADR-0092: a start where it goes down, a change, a stop after the last
     // beat under it; over a rest and on into the next measure.

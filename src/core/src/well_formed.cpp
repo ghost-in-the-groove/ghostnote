@@ -45,6 +45,7 @@ static_assert(std::to_underlying(Fermata::None) == 0);
 static_assert(std::to_underlying(Ottava::None) == 0);
 static_assert(std::to_underlying(Pedal::None) == 0);
 static_assert(std::to_underlying(Breath::None) == 0);
+static_assert(std::to_underlying(Wah::None) == 0);
 static_assert(std::to_underlying(VelocityMode::Dynamic) == 0);
 static_assert(sizeof(NoteTiming) == sizeof(std::uint32_t));
 
@@ -347,7 +348,8 @@ void checkNonDefaultBeatEffects(const Context& ctx, const BeatEffects& fx) {
         static_cast<unsigned>(!validEnum(fx.fermata, Fermata::Long)) |
         static_cast<unsigned>(!validEnum(fx.ottava, Ottava::QuindicesimaBassa)) |
         static_cast<unsigned>(!validEnum(fx.pedal, Pedal::Change)) |
-        static_cast<unsigned>(!validEnum(fx.breath, Breath::Caesura));
+        static_cast<unsigned>(!validEnum(fx.breath, Breath::Caesura)) |
+        static_cast<unsigned>(!validEnum(fx.wah, Wah::Closed));
     if (bad != 0U) {
         failMsg(ctx, "has an unknown enum value");
     }
@@ -455,7 +457,8 @@ inline void checkBeat(Context& ctx, const Beat& beat, int strings) {
                                 static_cast<unsigned>(std::to_underlying(fx.fermata)) |
                                 static_cast<unsigned>(std::to_underlying(fx.ottava)) |
                                 static_cast<unsigned>(std::to_underlying(fx.pedal)) |
-                                static_cast<unsigned>(std::to_underlying(fx.breath));
+                                static_cast<unsigned>(std::to_underlying(fx.breath)) |
+                                static_cast<unsigned>(std::to_underlying(fx.wah));
     if (nonDefault != 0U) {
         checkNonDefaultBeatEffects(ctx, fx);
     }

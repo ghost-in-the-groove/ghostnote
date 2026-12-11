@@ -1,0 +1,128 @@
+{
+ "format": "guitarpro",
+ "out": null,
+ "warnings": [],
+ "song": {
+  "format": "ghostnote",
+  "formatVersion": 1,
+  "generator": "Ghostnote",
+  "info": {
+   "title": "Corpus Wah",
+   "artist": "Ghost in the Groove",
+   "copyright": "CC0 1.0",
+   "transcriber": "Ghostnote contributors"
+  },
+  "tempo": {
+   "bpm": 100
+  },
+  "measures": [
+   {},
+   {}
+  ],
+  "tracks": [
+   {
+    "name": "Guitar",
+    "colour": "#1f9e93",
+    "instrument": {
+     "name": "Electric Guitar",
+     "kind": "fretted",
+     "midiProgram": 27,
+     "writtenOffset": 12
+    },
+    "mix": {
+     "volume": 0.795
+    },
+    "staves": [
+     {
+      "clef": "treble-8vb",
+      "tuning": "E2 A2 D3 G3 B3 E4",
+      "measures": [
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D4",
+            "string": 3,
+            "fret": 7
+           }
+          ],
+          "effects": {
+           "wah": "open"
+          }
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D4",
+            "string": 3,
+            "fret": 7
+           }
+          ],
+          "effects": {
+           "wah": "closed"
+          }
+         },
+         {
+          "duration": "4",
+          "effects": {
+           "wah": "open"
+          }
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E4",
+            "string": 3,
+            "fret": 9
+           }
+          ]
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "G3",
+            "string": 4,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "G3",
+            "string": 4,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "2",
+          "notes": [
+           {
+            "pitch": "A3",
+            "string": 4,
+            "fret": 7
+           }
+          ]
+         }
+        ]
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "durationSeconds": 4.8,
+ "issues": []
+}

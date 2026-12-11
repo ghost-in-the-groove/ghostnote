@@ -2362,6 +2362,9 @@ private:
         if (beat.bassTechnique == BassTechnique::None) {
             beat.bassTechnique = note.bassTechnique;
         }
+        if (beat.wah == Wah::None) {
+            beat.wah = note.wah;
+        }
     }
 
     /// A chord note's syllables go on its beat where their verse sings nothing yet.
@@ -2615,11 +2618,14 @@ private:
                                   : Harmonic{.kind = HarmonicKind::Natural, .fretTenths = 0};
             } else if (name == "tap") {
                 event.beatEffects.bassTechnique = BassTechnique::Tap; // the beat's (ADR-0060)
+            } else if (name == "open" || name == "stopped") {
+                // "o" and "+", the wah pedal's marks (ADR-0429).
+                event.beatEffects.wah = name == "open" ? Wah::Open : Wah::Closed;
             } else if (const auto stroke = detail::valueNamed(detail::kPickStrokes, name)) {
                 event.beatEffects.pickStroke = *stroke;
             } else if (mark.type() == pugi::node_element) {
                 warn("technical marks other than fingers, string and fret, hammer-ons, pull-offs, "
-                     "bends, harmonics, taps and pick strokes dropped",
+                     "bends, harmonics, taps, wah marks and pick strokes dropped",
                      index);
             }
         }

@@ -1959,11 +1959,12 @@ private:
                                fx.ornament != Ornament::None ||
                                (firstNote && beatFx.tremoloPicking.has_value());
         const bool tapped = firstNote && beatFx.bassTechnique == BassTechnique::Tap;
-        const bool technical = tapped || (firstNote && beatFx.pickStroke != PickStroke::None) ||
-                               fx.legatoFromPrevious || legatoStart.has_value() ||
-                               (note.position && !percussion_) || !fx.bend.isEmpty() ||
-                               fx.harmonic.kind != HarmonicKind::None ||
-                               fx.fingering != Finger::None || fx.pluck != Finger::None;
+        const bool wah = firstNote && beatFx.wah != Wah::None;
+        const bool technical =
+            tapped || wah || (firstNote && beatFx.pickStroke != PickStroke::None) ||
+            fx.legatoFromPrevious || legatoStart.has_value() || (note.position && !percussion_) ||
+            !fx.bend.isEmpty() || fx.harmonic.kind != HarmonicKind::None ||
+            fx.fingering != Finger::None || fx.pluck != Finger::None;
         // A breath mark or a caesura goes on the first note (ADR-0095).
         const Breath breath = firstNote ? beatFx.breath : Breath::None;
         const auto marked = [&fx, breath](const detail::ArticulationMark& mark) {
@@ -2017,6 +2018,10 @@ private:
                 }
                 if (tapped) {
                     xml.text("tap", "T");
+                }
+                if (wah) {
+                    // "o" and "+" as brass mutes are written (ADR-0429).
+                    xml.empty(beatFx.wah == Wah::Open ? "open" : "stopped");
                 }
                 if (fx.legatoFromPrevious) {
                     const bool pull =

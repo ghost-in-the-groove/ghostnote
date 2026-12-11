@@ -265,6 +265,9 @@ QString CaretEditor::caretStatus() const {
         parts.append(breath == static_cast<int>(core::Breath::Caesura) ? tr("Caesura")
                                                                        : tr("Breath mark"));
     }
+    if (const int wah = caretWah(); wah != 0) {
+        parts.append(wah == static_cast<int>(core::Wah::Open) ? tr("Wah open") : tr("Wah closed"));
+    }
     if (caretGraceNotes() > 0) {
         parts.append(tr("Grace notes"));
     }
@@ -690,6 +693,12 @@ void CaretEditor::setPedal(int pedal) {
 void CaretEditor::setBreath(int breath) {
     if (const std::optional<core::Breath> mark = core::enumFromIndex<core::Breath>(breath)) {
         setBeatEffect(&core::BeatEffects::breath, *mark);
+    }
+}
+
+void CaretEditor::setWah(int wah) {
+    if (const std::optional<core::Wah> mark = core::enumFromIndex<core::Wah>(wah)) {
+        setBeatEffect(&core::BeatEffects::wah, *mark);
     }
 }
 
@@ -1220,6 +1229,10 @@ int CaretEditor::caretPedal() const {
 
 int CaretEditor::caretBreath() const {
     return static_cast<int>(beatEffectsAtCaret().breath);
+}
+
+int CaretEditor::caretWah() const {
+    return static_cast<int>(beatEffectsAtCaret().wah);
 }
 
 bool CaretEditor::caretSlur() const {

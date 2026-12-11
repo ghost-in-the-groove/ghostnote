@@ -37,7 +37,7 @@ constexpr double kVibratoLift = 0.25;  // vibrato strokes above the bottom of th
 constexpr double kTremoloScale = 0.85; // of the slashes
 constexpr double kTremoloStem = 2.5;   // the stem, long enough to read as one under one slash
 // One per lane, in the order of `Lane`.
-constexpr std::array kLaneHeight{1.7, 2.75, 1.2, 1.7, 1.7, 1.7, 1.6, 1.6, 2.3, 1.9, 1.9};
+constexpr std::array kLaneHeight{1.7, 2.75, 1.2, 1.7, 1.7, 1.7, 1.6, 1.6, 2.3, 1.9, 1.6, 1.9};
 static_assert(kLaneHeight.size() == kLaneCount);
 // The whammy-bar lane (ADR-0061, ADR-0190): its labels on top, the curve under them.
 constexpr double kWhammyLow = 0.25;      // the lowest pitch of the curve above the lane's bottom
@@ -689,6 +689,9 @@ void addTechniques(ColumnTechniques& marks, const core::Beat& beat) {
     if (beat.effects.strum != core::Strum::None) {
         marks.strum = beat.effects.strum;
     }
+    if (beat.effects.wah != core::Wah::None) {
+        marks.wah = beat.effects.wah;
+    }
     if (beat.effects.tremoloPicking) {
         marks.tremoloStrokes =
             std::max(marks.tremoloStrokes, tremoloStrokes(*beat.effects.tremoloPicking));
@@ -754,6 +757,17 @@ void TechniqueLanes::column(const ColumnTechniques& marks, double centre, double
         mark(Lane::Strum,
              marks.strum == core::Strum::Down ? Glyph::ArrowBlackDown : Glyph::ArrowBlackUp, centre,
              measure, kLaneGlyphScale);
+    }
+    // The wah pedal: "o" for open, "+" for closed, as Guitar Pro writes it.
+    if (marks.wah != core::Wah::None) {
+        TextItem item;
+        item.text = marks.wah == core::Wah::Open ? "o" : "+";
+        item.origin = {centre, -kLaneBaseline};
+        item.size = kLaneTextSize;
+        item.role = Role::Technique;
+        item.measure = measure;
+        items(Lane::Wah).texts.push_back(std::move(item));
+        use(Lane::Wah);
     }
     if (marks.tremoloStrokes > 0) {
         tremolo(marks.tremoloStrokes, centre, measure);

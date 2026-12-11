@@ -743,6 +743,13 @@ TEST_CASE("caret editor: the beat's own effects join each other, and each goes o
     CHECK(status(CaretEditor::tr("Caesura")));
     editor.setBreath(0);
     CHECK(editor.caretBreath() == 0);
+    editor.setWah(static_cast<int>(Wah::Open));
+    CHECK(editor.caretWah() == static_cast<int>(Wah::Open));
+    CHECK(status(CaretEditor::tr("Wah open")));
+    editor.setWah(static_cast<int>(Wah::Closed));
+    CHECK(status(CaretEditor::tr("Wah closed")));
+    editor.setWah(0);
+    CHECK(editor.caretWah() == 0);
     editor.setSlur(true);
     CHECK(editor.caretSlur());
     CHECK(status(CaretEditor::tr("Slur")));

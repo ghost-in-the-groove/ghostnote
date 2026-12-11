@@ -2237,43 +2237,143 @@ private:
         }
     }
 
-    /// Each track's rig (ADR-0433): the effect chain of the sound it starts
-    /// with, in the chain's order, an amp with its cabinet; a sound with no
-    /// effect that is heard leaves the track with no rig. What has no counterpart
-    /// is a warning. A Sound automation later in the song names another sound,
-    /// whose chain is a rig change.
+    /// Each track's rigs (ADR-0433, ADR-0435): the effect chain of each sound the
+    /// track plays, in the chain's order, an amp with its cabinet. The sound it
+    /// starts with (the one a `Sound` automation at the very start names, else
+    /// its first) is its first rig; each sound a later `Sound` automation
+    /// switches to is a rig, changed to at that place. A sound with no pedal or
+    /// amp is a rig with no block, so the plain sound returns. A track none of
+    /// whose sounds holds a pedal or an amp gets no rig, so plain tracks are
+    /// unchanged. What has no counterpart, and the rigs beyond the track's most,
+    /// are warnings.
     void readRigs(Song& song) {
         std::size_t index = 0;
         for (const pugi::xml_node track : root_.child("Tracks").children("Track")) {
             if (index >= song.trackCount()) {
                 break;
             }
-            pugi::xml_node start;
-            for (const pugi::xml_node automation :
-                 track.child("Automations").children("Automation")) {
-                if (trimmed(textOf(automation.child("Type"))) != "Sound" || !atStart(automation)) {
-                    continue;
+            readTrackRigs(track, song, index++);
+        }
+    }
+
+    void readTrackRigs(pugi::xml_node track, Song& song, std::size_t index) {
+        const auto keyOf = [](pugi::xml_node sound) {
+            return std::format("{};{};{}", trimmed(textOf(sound.child("Path"))),
+                               trimmed(textOf(sound.child("Name"))),
+                               trimmed(textOf(sound.child("Role"))));
+        };
+        // The track's sounds by key, built once: a score may hold thousands of
+        // switches (the first of a key counts).
+        std::unordered_map<std::string, pugi::xml_node> soundsByKey;
+        for (const pugi::xml_node sound : track.child("Sounds").children("Sound")) {
+            soundsByKey.emplace(keyOf(sound), sound);
+        }
+        const auto soundNamed = [&](const std::string& key) {
+            const auto found = soundsByKey.find(key);
+            return found == soundsByKey.end() ? pugi::xml_node() : found->second;
+        };
+        // The sound it starts with, then the switches, in order.
+        pugi::xml_node start;
+        struct Switch {
+            Place place;
+            pugi::xml_node sound;
+        };
+        std::vector<Switch> switches;
+        for (const pugi::xml_node automation : track.child("Automations").children("Automation")) {
+            if (trimmed(textOf(automation.child("Type"))) != "Sound") {
+                continue;
+            }
+            const pugi::xml_node named = soundNamed(trimmed(textOf(automation.child("Value"))));
+            if (!named) {
+                continue;
+            }
+            if (atStart(automation)) {
+                start = named;
+            } else if (const std::optional<Place> place = placeOf(automation, song)) {
+                switches.push_back({.place = *place, .sound = named});
+            }
+        }
+        if (!start) {
+            start = track.child("Sounds").child("Sound");
+        }
+        std::ranges::stable_sort(switches, [](const Switch& a, const Switch& b) {
+            return a.place.measure != b.place.measure ? a.place.measure < b.place.measure
+                                                      : a.place.offset < b.place.offset;
+        });
+        // A rig for each distinct sound, the start's first.
+        std::vector<std::pair<std::string, detail::SoundRig>> sounds;
+        const auto rigOf = [&](pugi::xml_node sound) -> std::optional<std::size_t> {
+            const std::string key = keyOf(sound);
+            for (std::size_t i = 0; i < sounds.size(); ++i) {
+                if (sounds[i].first == key) {
+                    return i;
                 }
-                const std::string named = trimmed(textOf(automation.child("Value")));
-                for (const pugi::xml_node sound : track.child("Sounds").children("Sound")) {
-                    if (std::format("{};{};{}", trimmed(textOf(sound.child("Path"))),
-                                    trimmed(textOf(sound.child("Name"))),
-                                    trimmed(textOf(sound.child("Role")))) == named) {
-                        start = sound;
-                    }
+            }
+            if (sounds.size() >= core::kMaxRigs) {
+                return std::nullopt;
+            }
+            sounds.emplace_back(key, detail::rigOfSound(sound));
+            return sounds.size() - 1;
+        };
+        const std::optional<std::size_t> first = start ? rigOf(start) : std::nullopt;
+        std::vector<std::pair<Place, std::optional<std::size_t>>> changes;
+        bool beyond = false;
+        for (const Switch& each : switches) {
+            const std::optional<std::size_t> rig = rigOf(each.sound);
+            beyond = beyond || !rig;
+            if (rig) {
+                changes.emplace_back(each.place, rig);
+            }
+        }
+        const bool any = std::ranges::any_of(
+            sounds, [](const auto& sound) { return sound.second.rig.has_value(); });
+        std::vector<std::string> told;
+        for (const auto& [key, sound] : sounds) {
+            for (const std::string& id : sound.dropped) {
+                if (std::ranges::find(told, id) == told.end()) {
+                    told.push_back(id);
+                    warnings_.add(song.track(index).name(), std::format("effect {} dropped", id));
                 }
             }
-            if (!start) {
-                start = track.child("Sounds").child("Sound");
+        }
+        if (beyond && any) {
+            warnings_.add(song.track(index).name(),
+                          std::format("sounds beyond the {}th rig dropped", core::kMaxRigs));
+        }
+        if (!any || !first) {
+            return;
+        }
+        std::vector<core::Rig> rigs;
+        for (std::size_t i = 0; i < sounds.size(); ++i) {
+            core::Rig rig;
+            if (sounds[i].second.rig) {
+                rig = std::move(*sounds[i].second.rig);
+            } else {
+                // The plain sound: a rig that passes the sound on as it comes.
+                rig.name = detail::rigNameOf(soundNamed(sounds[i].first));
             }
-            detail::SoundRig read = detail::rigOfSound(start);
-            for (const std::string& id : read.dropped) {
-                warnings_.add(song.track(index).name(), std::format("effect {} dropped", id));
+            rig.id = static_cast<core::RigId>(i + 1);
+            rigs.push_back(std::move(rig));
+        }
+        // Rig i + 1 is the i-th sound read, the start's first.
+        std::vector<core::RigChange> made;
+        std::size_t inForce = *first;
+        for (const auto& [place, rig] : changes) {
+            if (!made.empty() && made.back().measure == place.measure &&
+                made.back().offset == place.offset) {
+                made.pop_back(); // of two at a place the last written counts
+                inForce = made.empty() ? *first : static_cast<std::size_t>(made.back().rig - 1);
             }
-            if (read.rig) {
-                song.setRigs(index, {std::move(*read.rig)});
+            if (*rig == inForce) {
+                continue;
             }
-            ++index;
+            made.push_back(
+                {.measure = place.measure, .offset = place.offset, .rig = rigs[*rig].id});
+            inForce = *rig;
+        }
+        song.setRigs(index, std::move(rigs));
+        if (!made.empty()) {
+            song.setRigChanges(index, std::move(made));
         }
     }
 

@@ -88,10 +88,7 @@ effects among 147; none is committed), and from what the importer already reads.
    with no pedal or amp is not read and not reported: it was silent before, and
    a default compressor or reverb guessed onto every track would change the
    sound of every plain import (a task of its own, with the master chain's).
-6. **Sound switches are not read.** A `Sound` automation later in the song
-   names another sound, whose chain would be a second rig and a rig change; they
-   wait for the rig changes (task 17, ADR-0432). The importer already keeps
-   those automations' program changes (ADR-0208).
+6. **Sound switches** are read as rig changes (ADR-0435).
 
 ## Consequences
 

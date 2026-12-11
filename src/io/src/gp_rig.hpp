@@ -24,6 +24,10 @@ struct SoundRig {
     std::vector<std::string> dropped;
 };
 
+/// The name a rig made of a `<Sound>` node has: the sound's label, else its
+/// name.
+[[nodiscard]] std::string rigNameOf(pugi::xml_node sound);
+
 /// The rig of a `<Sound>` node: its `<RSE><EffectChain>`.
 [[nodiscard]] SoundRig rigOfSound(pugi::xml_node sound);
 

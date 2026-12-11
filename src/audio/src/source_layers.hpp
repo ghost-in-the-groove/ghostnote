@@ -6,6 +6,9 @@
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
 #include <ghostnote/core/rig.hpp>
+#include <ghostnote/core/song.hpp>
+
+#include "track_rigs.hpp"
 
 #include <atomic>
 #include <cstddef>
@@ -71,17 +74,82 @@ struct SourceLayers {
 [[nodiscard]] std::optional<std::span<const MixPoint>>
 sourceLane(const Sequence& sequence, std::size_t track, const core::Rig* rig);
 
-/// A track's sound of several layers (SourceLayers): the notes struck on
+/// What a track's rigs make at their source (ADR-0410, section 7; ADR-0432):
+/// one sound for each layer any of them makes, shared by the rigs that make
+/// it, each rig's levels of them taking its share of the sound as the rig
+/// changes. A layer of the same interval is one sound however many rigs
+/// make it; a whammy's layers are its own rig's, moved by its pedal.
+struct TrackLayers {
+    static constexpr std::size_t kNoPedal = static_cast<std::size_t>(-1);
+    struct Member {
+        double interval = 0.0;        ///< semitones, fixed
+        std::size_t pedal = kNoPedal; ///< the whammy pedal whose interval adds to it
+        friend bool operator==(const Member&, const Member&) = default;
+    };
+    /// A whammy pedal: its rig's (SourceLayers).
+    struct Pedal {
+        double heel = 0.0;
+        double toe = 0.0;
+        double position = 1.0;
+        bool follows = false;
+        std::vector<MixPoint> lane{};
+        friend bool operator==(const Pedal&, const Pedal&) = default;
+    };
+    /// A rig the track plays (core::usedRigs()): its level of each member,
+    /// 0 for those it does not make, and its share of the sound, a RigLane's
+    /// points (none: the whole of it, for the first rig, or nothing).
+    struct Played {
+        core::RigId id = 0;
+        std::vector<double> levels{1.0};
+        std::vector<MixPoint> share{};
+        friend bool operator==(const Played&, const Played&) = default;
+    };
+
+    std::vector<Member> members{Member{}};
+    std::vector<Pedal> pedals{};
+    std::vector<Played> rigs{Played{}};
+
+    /// Whether every rig plays the dry sound as it is: nothing to layer.
+    [[nodiscard]] bool plain() const noexcept;
+    /// Whether `other` makes the same sounds for the same rigs, each rig
+    /// making the same of them, with the same pedals but for where they
+    /// stand by hand (fits()), and the same lanes and shares.
+    [[nodiscard]] bool sameShape(const TrackLayers& other) const noexcept;
+    /// sameShape() but for the lanes and the shares: what a song read
+    /// without its sequence can say.
+    [[nodiscard]] bool fits(const TrackLayers& other) const noexcept;
+};
+
+/// The layers of one rig, always in force.
+[[nodiscard]] TrackLayers trackLayersOf(const SourceLayers& layers);
+
+/// The layers the rigs `track` plays make (core::usedRigs()), with the
+/// lanes and shares `sequence` makes for it as its track `t`, none when
+/// `sequence` is null.
+[[nodiscard]] TrackLayers trackLayersOf(const core::Track& track, const Sequence* sequence,
+                                        std::size_t t);
+
+/// A track's sound of several layers (TrackLayers): the notes struck on
 /// each layer's sound moved by its whole semitones, so that each plays the
 /// sample made nearest its pitch, the rest of the interval glided; every
-/// glide and legato moved with them. The whammy's interval follows its lane
+/// glide and legato moved with them. A whammy's interval follows its lane
 /// on a grid of kGlideFrames frames of the song, each step glided over the
 /// next grid's frames, so that it sounds the same however the frames are cut
 /// into blocks (position()); its notes bend smoothly, never struck again.
+///
+/// Each layer sounds at the sum of its rigs' levels times their shares of
+/// the sound (RigShare), so that at a change of rig the layers move with the
+/// rigs' inputs over the same frames. A layer no rig fed makes sounds
+/// nothing and holds no voice: it is cut once its rigs' shares are down,
+/// and when one comes up it strikes the notes held then on its keys, from
+/// the frame the share starts to rise. These frames are worked out when it
+/// is made: the audio thread learns nothing new.
 class LayeredSound final : public TrackSound {
 public:
     /// A sound of `layers` (not plain()), from one sound of `sounds` for
-    /// each, in order, at `sampleRate`.
+    /// each member, in order, at `sampleRate`.
+    LayeredSound(std::vector<std::unique_ptr<TrackSound>> sounds, const TrackLayers& layers,
+                 double sampleRate);
     LayeredSound(std::vector<std::unique_ptr<TrackSound>> sounds, const SourceLayers& layers,
                  double sampleRate);
     ~LayeredSound() override;
@@ -90,15 +158,16 @@ public:
     LayeredSound(LayeredSound&&) = delete;
     LayeredSound& operator=(LayeredSound&&) = delete;
 
-    /// Control thread: takes the levels and the pedal's position by hand of
-    /// `layers`, which has sameShape(): each glides there from the next grid
-    /// step on. Never allocates or waits.
+    /// Control thread: takes the levels and the pedals' positions by hand of
+    /// `layers`, which fits(): each glides there from the next grid step on.
+    /// Never allocates or waits.
+    void take(const TrackLayers& layers) noexcept;
     void take(const SourceLayers& layers) noexcept;
 
-    /// Whether it plays `layers` but for their levels, the position by hand
-    /// and the lane's points (SourceLayers::sameShape()), which take() and a
-    /// load hand over.
-    [[nodiscard]] bool fits(const SourceLayers& layers) const noexcept;
+    /// Whether it plays `layers` but for their levels, the positions by hand
+    /// and the lanes' points (TrackLayers::fits()), which take() and a load
+    /// hand over.
+    [[nodiscard]] bool fits(const TrackLayers& layers) const noexcept;
 
     void noteOn(int key, int velocity, Touch touch) noexcept override;
     void noteOff(int key) noexcept override;
@@ -115,17 +184,35 @@ public:
 
     /// How many sounds it plays: one for each layer.
     [[nodiscard]] std::size_t layerCount() const noexcept { return members_.size(); }
+    /// How many of them sound now: those a rig feeds.
+    [[nodiscard]] std::size_t awakeLayers() const noexcept;
 
 private:
     struct Member {
-        std::unique_ptr<TrackSound> sound;
-        double interval = 0.0; // semitones, fixed
-        bool whammy = false;   // whether the whammy's interval adds to it
-        int shift = 0;         // the semitones its keys are struck away
-        double gain = 1.0;     // as it stands
-        double gainTo = 1.0;   // where it glides
-        double gainStep = 0.0; // by frame
-        std::int64_t gainLeft = 0;
+        std::unique_ptr<TrackSound> sound{};
+        double interval = 0.0;
+        std::size_t pedal = TrackLayers::kNoPedal;
+        int shift = 0;                       // the semitones its keys are struck away
+        std::vector<std::int64_t> toggles{}; // where it wakes or sleeps, in turn
+        bool awakeFirst = false;             // whether it sounds before the first toggle
+        bool awake = false;                  // as it is now
+        std::vector<std::size_t> rigs{};     // the rigs that make it
+    };
+    struct Pedal {
+        double heel = 0.0;
+        double toe = 0.0;
+        bool follows = false;
+        std::vector<MixPoint> lane{};
+        double wetFrom = 0.0; // its interval at stepStart_...
+        double wetTo = 0.0;   // ...and at stepEnd_
+        bool wasMoving = false;
+    };
+    // A rig's level of a member, glided to over a grid step when it changes.
+    struct Gain {
+        double gain = 0.0;
+        double to = 0.0;
+        double step = 0.0;
+        std::int64_t left = 0;
     };
     // The sequencer's glide of a key: from `from` to `to` cents over
     // `length` frames from `start`.
@@ -136,47 +223,64 @@ private:
         std::int64_t length = 0;
     };
 
-    // The whammy's interval at the song's frame `frame`, in semitones.
-    [[nodiscard]] double wetAt(std::int64_t frame) const noexcept;
-    // The whammy's interval as it glides at the current frame.
-    [[nodiscard]] double wetNow() const noexcept;
+    // The interval of pedal `p` at the song's frame `frame`, in semitones.
+    [[nodiscard]] double wetAt(std::size_t p, std::int64_t frame) const noexcept;
+    // The interval of pedal `p` as it glides at the current frame.
+    [[nodiscard]] double wetNow(std::size_t p) const noexcept;
+    // Cents `m` sounds off the key it is struck on at the current frame, or
+    // as the pedal stands at the end of the step (`atEnd`).
+    [[nodiscard]] double rest(const Member& m, bool atEnd) const noexcept;
+    [[nodiscard]] bool moving(const Member& m) const noexcept;
     // Where the sequencer's glide of `key` has the pitch at `frame`.
     [[nodiscard]] double bendAt(int key, std::int64_t frame) const noexcept;
-    // At a step of the grid, or after a jump: the whammy's next value and
+    // Whether member `m` sounds at `frame`, and the next frame after it
+    // where that changes, if any before `limit`.
+    [[nodiscard]] static bool awakeAt(const Member& m, std::int64_t frame) noexcept;
+    [[nodiscard]] static std::int64_t nextToggle(const Member& m, std::int64_t frame,
+                                                 std::int64_t limit) noexcept;
+    // Strikes `key`, held, on member `m` as it sounds now.
+    void strike(Member& m, int key) noexcept;
+    // Wakes or puts to sleep the members as they are at the current frame.
+    void wake() noexcept;
+    // At a step of the grid, or after a jump: the pedals' next values and
     // the levels taken, glided to over the rest of the grid's block.
     void step() noexcept;
     // The frames of `left` (and `right`, when stereo), from the current one
-    // to at most the next step of the grid.
+    // to at most the next step of the grid or toggle.
     void play(std::span<float> left, std::span<float> right) noexcept;
     void playPiece(std::span<float> left, std::span<float> right) noexcept;
 
     std::vector<Member> members_;
-    std::vector<std::atomic<double>> levels_; // by member, by hand
+    std::vector<Pedal> pedals_;
+    std::vector<core::RigId> rigIds_;         // by rig
+    std::vector<RigShare> shares_;            // by rig
+    std::vector<std::atomic<double>> levels_; // by rig then member, by hand
+    std::vector<std::atomic<double>> hands_;  // by pedal: where it stands by hand
+    std::vector<Gain> gains_;                 // by rig then member
     std::vector<Bend> bends_;                 // by key
     std::vector<std::uint8_t> held_;          // by key: whether its note is held
-    std::vector<MixPoint> lane_;              // the whammy's position, 0 to 1
+    std::vector<std::uint8_t> velocities_;    // by key: its note's velocity
+    std::vector<Touch> touches_;              // by key: how it was struck
     std::vector<float> scratchLeft_;          // a grid's frames
     std::vector<float> scratchRight_;         // a grid's frames, when stereo
+    std::vector<float> gainFrames_;           // a grid's frames
     double rate_;
-    double heel_;
-    double toe_;
-    std::atomic<double> position_; // by hand, when no lane moves it
     bool stereo_ = false;
-    bool whammy_ = false;        // whether a member follows the whammy
-    bool follows_ = false;       // whether the whammy follows a lane
     std::int64_t frame_ = 0;     // the song's frame of the next render
     bool jumped_ = true;         // the next render starts after a jump
     std::int64_t stepStart_ = 0; // where the current glide started...
     std::int64_t stepEnd_ = 0;   // ...and the grid's block ends
-    double wetFrom_ = 0.0;       // the whammy's interval at stepStart_...
-    double wetTo_ = 0.0;         // ...and at stepEnd_
-    bool wasMoving_ = false;     // whether it moved in the block before
 };
 
 /// The sound of a track of `instrument` that plays `programs` with the
 /// layers `layers` make, from `bank` at `sampleRate`: soundFor()'s as it is
 /// when they are plain(), otherwise a LayeredSound of one of soundFor()'s
 /// for each layer. Not real-time safe.
+[[nodiscard]] std::unique_ptr<TrackSound> layeredSoundFor(const SoundBank& bank,
+                                                          const core::Instrument& instrument,
+                                                          std::span<const int> programs,
+                                                          double sampleRate, bool undriven,
+                                                          const TrackLayers& layers);
 [[nodiscard]] std::unique_ptr<TrackSound> layeredSoundFor(const SoundBank& bank,
                                                           const core::Instrument& instrument,
                                                           std::span<const int> programs,

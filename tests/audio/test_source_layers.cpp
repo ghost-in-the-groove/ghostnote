@@ -16,6 +16,7 @@
 #include <ghostnote/core/song.hpp>
 
 #include "source_layers.hpp"
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -153,7 +154,7 @@ double amplitudeAt(std::span<const float> x, double frequency) {
 
 // What a sound was asked to do.
 struct Call {
-    char what = ' '; // n: note on, f: note off, g: glide, l: legato
+    char what = ' '; // n: note on, f: note off, g: glide, l: legato, r: reset
     int key = 0;
     double cents = 0.0;
     double seconds = 0.0;
@@ -174,7 +175,10 @@ public:
         calls_->push_back({.what = 'l', .key = key, .cents = cents});
     }
     void releaseAll() noexcept override {}
-    void reset() noexcept override {}
+    void reset() noexcept override {
+        calls_->push_back({.what = 'r'});
+        voices_ = 0;
+    }
     void render(std::span<float> /*out*/) noexcept override {}
     [[nodiscard]] std::size_t activeVoices() const noexcept override { return voices_; }
 
@@ -215,6 +219,42 @@ std::vector<float> played(Player& player, std::size_t count, std::size_t block) 
         done += n;
     }
     return out;
+}
+
+// songOf()'s song with a second rig, of `later`, in force from `at` into
+// its measure.
+Song changing(std::vector<Beat> beats, std::vector<RigBlock> first, std::vector<RigBlock> later,
+              Fraction at = Fraction(1, 2)) {
+    Song s = songOf(std::move(beats), std::move(first));
+    Rig second = rigOf(std::move(later));
+    second.id = 2;
+    second.name = "Later";
+    checkRig(second);
+    s.setRigs(0, {s.track(0).rigs().front(), std::move(second)});
+    s.setRigChanges(0, {RigChange{.measure = 0, .offset = at, .rig = 2}});
+    return s;
+}
+
+// Runs `sound` over `frames` frames in blocks of 1000.
+void run(TrackSound& sound, std::size_t frames) {
+    std::vector<float> out(1000);
+    for (std::size_t done = 0; done < frames;) {
+        const std::size_t n = std::min(out.size(), frames - done);
+        sound.render(std::span<float>(out).first(n));
+        done += n;
+    }
+}
+
+std::size_t count(const std::vector<Call>& calls, char what) {
+    return static_cast<std::size_t>(std::ranges::count(calls, what, &Call::what));
+}
+
+RigBlock echo(double ms) {
+    Effect effect = Effect::of(EffectKind::Delay);
+    effect.values[DelayParameter::kTime] = ms;
+    effect.values[DelayParameter::kFeedback] = 0.0;
+    effect.values[DelayParameter::kMix] = 100.0;
+    return RigBlock{.id = 3, .effect = std::move(effect)};
 }
 
 // A dive and back on every beat: the bar down an octave at its middle.
@@ -536,4 +576,146 @@ TEST_CASE("source layers: a level or the position by hand change live, an interv
     rig.blocks[0].effect.values[Oct::kSecondLevel] = 30.0;
     second.setRigs(0, {rig});
     CHECK_FALSE(player.updateEffects(second));
+}
+
+TEST_CASE("source layers: a later rig's octaver layers the notes from the change, held ones struck",
+          "[audio][rig][pitch][changes]") {
+    // A note held over a change at one second, from a rig without an
+    // octaver to one with it.
+    const Song s = changing({beat(NoteValue::Whole, {69})}, {}, {octaver(100.0, -12.0, 100.0)});
+    const std::vector<float> x = renderedMono(s);
+    const auto before = between(x, 0.3, 0.9);
+    const auto after = between(x, 1.1, 1.7);
+    CHECK(amplitudeAt(before, hertz(57)) < 0.01 * amplitudeAt(before, hertz(69)));
+    CHECK(amplitudeAt(after, hertz(57)) > 0.5 * amplitudeAt(after, hertz(69)));
+
+    // The layer holds no voice before the change, and strikes the note held
+    // when its rig's share starts to rise.
+    const Sequence sequence(s);
+    const ghostnote::audio::detail::TrackLayers layers =
+        ghostnote::audio::detail::trackLayersOf(s.track(0), &sequence, 0);
+    REQUIRE(layers.members.size() == 2);
+    std::vector<std::vector<Call>> calls(2);
+    LayeredSound sound(recordings(calls), layers, kRate);
+    sound.position(0);
+    sound.noteOn(69, 100, ghostnote::audio::Touch::Normal);
+    run(sound, 47000);
+    CHECK(sound.awakeLayers() == 1);
+    CHECK(count(calls[1], 'n') == 0);
+    run(sound, 2000);
+    CHECK(sound.awakeLayers() == 2);
+    REQUIRE(count(calls[1], 'n') == 1);
+    CHECK(std::ranges::find(calls[1], 'n', &Call::what)->key == 57);
+    CHECK(count(calls[0], 'n') == 1);
+}
+
+TEST_CASE("source layers: a change between octavers moves the layers with the rigs' inputs",
+          "[audio][rig][pitch][changes]") {
+    const Song s = changing({beat(NoteValue::Whole, {69})}, {octaver(100.0, -12.0, 100.0)},
+                            {octaver(100.0, 12.0, 100.0)});
+    const std::vector<float> x = renderedMono(s);
+    const auto before = between(x, 0.3, 0.9);
+    const auto after = between(x, 1.1, 1.7);
+    const double dry = amplitudeAt(before, hertz(69));
+    CHECK(amplitudeAt(before, hertz(57)) > 0.5 * dry);
+    CHECK(amplitudeAt(before, hertz(81)) < 0.01 * dry);
+    CHECK(amplitudeAt(after, hertz(81)) > 0.5 * dry);
+    CHECK(amplitudeAt(after, hertz(57)) < 0.01 * dry);
+    CHECK(amplitudeAt(after, hertz(69)) == Catch::Approx(dry).epsilon(0.05));
+
+    // The dry sound is one, shared; the layer of the rig before is cut once
+    // its share is down, so that the voices stay those of the rig in force.
+    const Sequence sequence(s);
+    const ghostnote::audio::detail::TrackLayers layers =
+        ghostnote::audio::detail::trackLayersOf(s.track(0), &sequence, 0);
+    REQUIRE(layers.members.size() == 3);
+    std::vector<std::vector<Call>> calls(3);
+    LayeredSound sound(recordings(calls), layers, kRate);
+    sound.position(0);
+    sound.noteOn(69, 100, ghostnote::audio::Touch::Normal);
+    run(sound, 47000);
+    CHECK(sound.activeVoices() == 2);
+    run(sound, 2000);
+    CHECK(sound.awakeLayers() == 2);
+    CHECK(sound.activeVoices() == 2);
+    CHECK(count(calls[1], 'r') == 1);
+    CHECK(count(calls[0], 'n') == 1);
+
+    // Two rigs asking for the same interval share its sound.
+    const Song same = changing({beat(NoteValue::Whole, {69})}, {octaver(100.0, -12.0, 100.0)},
+                               {octaver(50.0, -12.0, 70.0, -24.0, 40.0)});
+    const ghostnote::audio::detail::TrackLayers shared =
+        ghostnote::audio::detail::trackLayersOf(same.track(0), nullptr, 0);
+    CHECK(shared.members.size() == 3);
+    CHECK(shared.rigs[0].levels == std::vector<double>{1.0, 1.0, 0.0});
+    CHECK(shared.rigs[1].levels == std::vector<double>{0.5, 0.7, 0.4});
+}
+
+TEST_CASE("source layers: the layers of the rig before ring on in its tail, not its voices",
+          "[audio][rig][pitch][changes]") {
+    // Only the octave down, echoed once 0.3 s later, then a rig without
+    // either from one second.
+    const Song s =
+        changing({beat(NoteValue::Whole, {69})}, {octaver(0.0, -12.0, 100.0), echo(300.0)}, {});
+    const std::vector<float> x = renderedMono(s);
+    const double echoed = amplitudeAt(between(x, 0.5, 0.9), hertz(57));
+    REQUIRE(echoed > 0.05);
+    // The echo of what went in before the change rings on...
+    CHECK(amplitudeAt(between(x, 1.05, 1.25), hertz(57)) > 0.5 * echoed);
+    // ...then nothing of the layer is left.
+    CHECK(amplitudeAt(between(x, 1.4, 1.9), hertz(57)) < 0.01 * echoed);
+    CHECK(amplitudeAt(between(x, 1.4, 1.9), hertz(69)) > 0.05);
+}
+
+TEST_CASE("source layers: the whammy bar moves the pedal of the rig in force, else the notes",
+          "[audio][rig][pitch][changes]") {
+    // A dive on each half: the first under a whammy that follows the bar,
+    // the second under a rig without one.
+    const Song s =
+        changing({beat(NoteValue::Half, {69}, dive()), beat(NoteValue::Half, {69}, dive())},
+                 {whammy(-24.0, 24.0, 50.0, 100.0, 100.0, true)}, {});
+    const std::vector<float> x = renderedMono(s);
+    const double unbent = amplitudeAt(between(x, 0.48, 0.52), hertz(69));
+    CHECK(unbent > 0.1);
+    CHECK(amplitudeAt(between(x, 1.48, 1.52), hertz(69)) < 0.2 * unbent);
+}
+
+TEST_CASE("source layers: across changes of rig, playback is the render in any blocks and seeks",
+          "[audio][rig][pitch][changes][player]") {
+    const Song s =
+        changing({beat(NoteValue::Quarter, {57}, dive()), beat(NoteValue::Quarter, {60, 64}),
+                  beat(NoteValue::Quarter, {60, 64}, dive()), beat(NoteValue::Quarter, {57})},
+                 {octaver(100.0, -12.0, 60.0)},
+                 {octaver(80.0, 7.0, 50.0), whammy(-24.0, 24.0, 50.0, 80.0, 0.0, true)});
+    const Sequence sequence(s);
+    const auto bank = sineBank();
+    OfflineRenderer renderer(s, sequence,
+                             RenderOptions{.sampleRate = kRate, .tail = 0.25, .bank = bank});
+    const std::vector<float> file = renderer.renderRest();
+    REQUIRE(std::ranges::any_of(file, [](float v) { return v != 0.0F; }));
+    for (const std::size_t block : {std::size_t{128}, std::size_t{441}, std::size_t{1024}}) {
+        INFO("blocks of " << block);
+        Player player(kRate, 1024);
+        player.setSoundBank(bank);
+        player.load(s, sequence);
+        player.play();
+        CHECK(played(player, file.size() / 2, block) == file);
+    }
+    // A seek lands on the rig in force there, before the change and after.
+    for (const double from : {0.75, 1.25}) {
+        INFO("from " << from);
+        RenderOptions options{.sampleRate = kRate, .tail = 0.25, .bank = bank};
+        options.range = std::pair{from, 2.0};
+        OfflineRenderer range(s, sequence, options);
+        const std::vector<float> expected = range.renderRest();
+        Player player(kRate, 1024);
+        player.setSoundBank(bank);
+        player.load(s, sequence);
+        player.seek(from);
+        player.play();
+        const std::vector<float> got =
+            played(player, static_cast<std::size_t>((2.0 - from) * kRate), 512);
+        REQUIRE(got.size() <= expected.size());
+        CHECK(std::equal(got.begin(), got.end(), expected.begin()));
+    }
 }

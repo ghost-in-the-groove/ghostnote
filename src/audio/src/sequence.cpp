@@ -1074,16 +1074,45 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
     // 7) on the way.
     std::vector<std::vector<NoteEvent>> tracks(trackCount);
     std::vector<char> readsBar(trackCount);
-    // A track whose whammy pedal follows the bar: the bar moves the pedal's
-    // layer, not the notes (ADR-0410, section 7).
-    std::vector<char> barMovesPedal(trackCount);
+    // Where the rig in force on a track has a whammy pedal that follows the
+    // bar: from each time on, whether it does. The bar moves that pedal's
+    // layer there, not the notes (ADR-0410, section 7).
+    std::vector<std::vector<std::pair<double, bool>>> barMovesPedal(trackCount);
     for (std::size_t t = 0; t < trackCount; ++t) {
         const core::Track& track = song.track(t);
         readsBar[t] = static_cast<char>(readsLane(track, core::LaneSource::WhammyBar));
-        barMovesPedal[t] = static_cast<char>(
-            detail::whammyFollows(track.rigs().empty() ? nullptr : &track.rigs().front()) ==
-            core::LaneSource::WhammyBar);
+        if (readsBar[t] == 0) {
+            continue;
+        }
+        const auto followsBar = [&track](core::RigId id) {
+            return detail::whammyFollows(core::findRig(track.rigs(), id)) ==
+                   core::LaneSource::WhammyBar;
+        };
+        std::vector<std::pair<double, bool>>& changes = barMovesPedal[t];
+        if (t < rigLanes_.size() && !rigLanes_[t].empty()) {
+            for (const RigLane& lane : rigLanes_[t]) {
+                for (const MixPoint& point : lane.points) {
+                    if (point.value > 0.5) {
+                        changes.emplace_back(point.time, followsBar(lane.rig));
+                    }
+                }
+            }
+            std::ranges::sort(changes, {}, &std::pair<double, bool>::first);
+        } else {
+            changes.emplace_back(0.0, followsBar(track.rigs().front().id));
+        }
     }
+    // Whether the bar moves a pedal rather than the notes on `track` at
+    // `noteTime`: the rig in force then decides, the one a change there
+    // brings.
+    const auto pedalMoves = [&barMovesPedal](std::size_t track, double noteTime) {
+        const std::vector<std::pair<double, bool>>& changes = barMovesPedal[track];
+        // A note at the change, timed as it is, takes the new rig.
+        constexpr double kSame = 1e-9;
+        const auto after = std::ranges::upper_bound(changes, noteTime + kSame, {},
+                                                    &std::pair<double, bool>::first);
+        return after != changes.begin() && std::prev(after)->second;
+    };
     const core::BendCurve still;
     std::vector<std::vector<MixPoint>> barLanes(trackCount);
     core::forEachIndex(
@@ -1123,7 +1152,9 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                                     .curve = &articulation.beat->whammyBar});
                 }
                 core::pitchLine(*articulation.effects,
-                                barMovesPedal[t] != 0 ? still : articulation.beat->whammyBar,
+                                readsBar[t] != 0 && pedalMoves(t, span.start)
+                                    ? still
+                                    : articulation.beat->whammyBar,
                                 span.end - span.start, slideOut, times, line);
                 clipLine(line, note.start - span.start, writtenEnds[p] - span.start, part);
                 const double base = 100.0 * (note.key - key);

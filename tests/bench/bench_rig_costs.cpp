@@ -179,7 +179,84 @@ void timeLayers(const std::string& name, const audio::SoundBank& bank) {
     }
 }
 
+// Three rigs a second each, a chord held over them: an octave down, an
+// octave up, a whammy a fifth up beside the dry sound (ADR-0432). The
+// layers sound only while a rig that makes them is fed; `all` makes every
+// rig make every layer, as if none slept.
+audio::detail::TrackLayers changingLayers(bool all) {
+    using Layers = audio::detail::TrackLayers;
+    Layers made{.members = {{}, {.interval = -12.0}, {.interval = 12.0}, {.pedal = 0}},
+                .pedals = {{.heel = 0.0, .toe = 12.0, .position = 7.0 / 12.0}},
+                .rigs = {}};
+    const std::vector<std::vector<double>> levels{
+        {1.0, 1.0, 0.0, 0.0}, {1.0, 0.0, 1.0, 0.0}, {1.0, 0.0, 0.0, 1.0}};
+    for (std::size_t r = 0; r < 3; ++r) {
+        Layers::Played rig{.id = static_cast<core::RigId>(r + 1),
+                           .levels = all ? std::vector<double>(4, 1.0) : levels[r]};
+        for (std::size_t second = 0; second < 3; ++second) {
+            rig.share.push_back(
+                {.time = static_cast<double>(second), .value = second == r ? 1.0 : 0.0});
+        }
+        made.rigs.push_back(std::move(rig));
+    }
+    return made;
+}
+
+void timeChanges(const std::string& name, const audio::SoundBank& bank) {
+    const core::Instrument guitar{.kind = core::InstrumentKind::Fretted, .midiProgram = 25};
+    const std::vector<int> programs{25};
+    constexpr double kRate = 48000.0;
+    for (const bool all : {false, true}) {
+        const audio::detail::TrackLayers layers = changingLayers(all);
+        double best = 1.0e9;
+        std::size_t most = 0;
+        for (int run = 0; run < 3; ++run) {
+            std::unique_ptr<audio::TrackSound> sound =
+                audio::detail::layeredSoundFor(bank, guitar, programs, kRate, true, layers);
+            sound->position(0);
+            for (const int key : {40, 47, 52, 56, 59, 64}) {
+                sound->noteOn(key, 100, {});
+            }
+            std::vector<float> left(128);
+            std::vector<float> right(128);
+            most = 0;
+            const auto start = std::chrono::steady_clock::now();
+            for (int block = 0; block < 3 * 375; ++block) {
+                if (sound->stereo()) {
+                    sound->renderStereo(left, right);
+                } else {
+                    sound->render(left);
+                }
+                most = std::max(most, sound->activeVoices());
+            }
+            best = std::min(best, std::chrono::duration<double, std::milli>(
+                                      std::chrono::steady_clock::now() - start)
+                                      .count());
+        }
+        std::cerr << std::format("source layers over rig changes, {:<10} {}: 4 layers, at most "
+                                 "{:>3} voices, {:>6.2f} ms a second\n",
+                                 name, all ? "every layer always" : "as the rigs ask   ", most,
+                                 best / 3.0);
+    }
+}
+
 } // namespace
+
+// The voices of a track's layers across changes of rig (ADR-0410, section
+// 7; ADR-0432): those of the rig in force, never every rig's.
+TEST_CASE("source layers over rig changes", "[benchmark][rigcost][pitch]") {
+    timeChanges("built-in", *audio::builtinBank());
+    const std::filesystem::path path =
+        ghostnote::testing::temporaryPath("ghostnote-bench-layer-changes.sf2");
+    audio::test::writeTestSoundFont(path, audio::test::defaultTestPresets());
+    {
+        const auto font = audio::SoundFont::open(path);
+        REQUIRE(font.has_value());
+        timeChanges("SoundFont", **font);
+    }
+    std::error_code ignored;
+    std::filesystem::remove(path, ignored);
+}
 
 // What a layer of an octaver or a whammy pedal costs (ADR-0410, section 7):
 // the voices of its notes and the time they take, one sound of the bank for

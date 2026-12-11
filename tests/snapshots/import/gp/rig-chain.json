@@ -3,7 +3,8 @@
  "out": null,
  "warnings": [
   "Guitar: effect E99_PitchOctaver dropped",
-  "Clean: effect E31_EqBEq dropped"
+  "Clean: effect E31_EqBEq dropped",
+  "Many: sounds beyond the 8th rig dropped"
  ],
  "song": {
   "format": "ghostnote",
@@ -19,6 +20,9 @@
    "bpm": 120
   },
   "measures": [
+   {},
+   {},
+   {},
    {}
   ],
   "tracks": [
@@ -118,6 +122,138 @@
           ]
          }
         ]
+       ],
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
        ]
       ]
      }
@@ -139,6 +275,138 @@
       "clef": "treble",
       "tuning": "E2 A2 D3 G3 B3 E4",
       "measures": [
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ],
        [
         [
          {
@@ -275,6 +543,138 @@
           ]
          }
         ]
+       ],
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
        ]
       ]
      }
@@ -296,6 +696,138 @@
       "clef": "treble",
       "tuning": "E2 A2 D3 G3 B3 E4",
       "measures": [
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ],
        [
         [
          {
@@ -403,6 +935,728 @@
           ]
          }
         ]
+       ],
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Switch",
+    "colour": "#c9a21a",
+    "instrument": {
+     "name": "Clean Guitar",
+     "kind": "fretted",
+     "midiProgram": 27
+    },
+    "mix": {
+     "volume": 0.795
+    },
+    "programChanges": [
+     {
+      "measure": 1,
+      "program": 29
+     },
+     {
+      "measure": 2,
+      "offset": "1/2",
+      "program": 27
+     },
+     {
+      "measure": 3,
+      "program": 29
+     }
+    ],
+    "rigs": [
+     {
+      "id": 1,
+      "name": "Clean Guitar",
+      "blocks": [
+       {
+        "id": 1,
+        "kind": "amp",
+        "gain": 73,
+        "voicing": "clean"
+       },
+       {
+        "id": 2,
+        "kind": "cabinet"
+       }
+      ]
+     },
+     {
+      "id": 2,
+      "name": "Crunch Guitar",
+      "blocks": [
+       {
+        "id": 1,
+        "kind": "overdrive",
+        "drive": 40.8
+       },
+       {
+        "id": 2,
+        "kind": "amp",
+        "gain": 45
+       },
+       {
+        "id": 3,
+        "kind": "cabinet"
+       }
+      ]
+     },
+     {
+      "id": 3,
+      "name": "Plain Guitar"
+     }
+    ],
+    "rigChanges": [
+     {
+      "measure": 1,
+      "rig": 2
+     },
+     {
+      "measure": 2,
+      "offset": "1/2",
+      "rig": 3
+     },
+     {
+      "measure": 3,
+      "rig": 2
+     }
+    ],
+    "staves": [
+     {
+      "clef": "treble",
+      "tuning": "E2 A2 D3 G3 B3 E4",
+      "measures": [
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Many",
+    "colour": "#d0584a",
+    "instrument": {
+     "name": "Sound 0",
+     "kind": "fretted",
+     "midiProgram": 27
+    },
+    "mix": {
+     "volume": 0.795
+    },
+    "rigs": [
+     {
+      "id": 1,
+      "name": "Sound 1",
+      "blocks": [
+       {
+        "id": 1,
+        "kind": "overdrive",
+        "drive": 40.8
+       }
+      ]
+     },
+     {
+      "id": 2,
+      "name": "Sound 2",
+      "blocks": [
+       {
+        "id": 1,
+        "kind": "overdrive",
+        "drive": 40.8
+       }
+      ]
+     },
+     {
+      "id": 3,
+      "name": "Sound 3",
+      "blocks": [
+       {
+        "id": 1,
+        "kind": "overdrive",
+        "drive": 40.8
+       }
+      ]
+     },
+     {
+      "id": 4,
+      "name": "Sound 4",
+      "blocks": [
+       {
+        "id": 1,
+        "kind": "overdrive",
+        "drive": 40.8
+       }
+      ]
+     },
+     {
+      "id": 5,
+      "name": "Sound 5",
+      "blocks": [
+       {
+        "id": 1,
+        "kind": "overdrive",
+        "drive": 40.8
+       }
+      ]
+     },
+     {
+      "id": 6,
+      "name": "Sound 6",
+      "blocks": [
+       {
+        "id": 1,
+        "kind": "overdrive",
+        "drive": 40.8
+       }
+      ]
+     },
+     {
+      "id": 7,
+      "name": "Sound 7",
+      "blocks": [
+       {
+        "id": 1,
+        "kind": "overdrive",
+        "drive": 40.8
+       }
+      ]
+     },
+     {
+      "id": 8,
+      "name": "Sound 8",
+      "blocks": [
+       {
+        "id": 1,
+        "kind": "overdrive",
+        "drive": 40.8
+       }
+      ]
+     }
+    ],
+    "rigChanges": [
+     {
+      "measure": 0,
+      "offset": "1/4",
+      "rig": 2
+     },
+     {
+      "measure": 0,
+      "offset": "1/2",
+      "rig": 3
+     },
+     {
+      "measure": 0,
+      "offset": "3/4",
+      "rig": 4
+     },
+     {
+      "measure": 1,
+      "rig": 5
+     },
+     {
+      "measure": 1,
+      "offset": "1/4",
+      "rig": 6
+     },
+     {
+      "measure": 1,
+      "offset": "1/2",
+      "rig": 7
+     },
+     {
+      "measure": 1,
+      "offset": "3/4",
+      "rig": 8
+     }
+    ],
+    "staves": [
+     {
+      "clef": "treble",
+      "tuning": "E2 A2 D3 G3 B3 E4",
+      "measures": [
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C3",
+            "string": 5,
+            "fret": 3
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "E3",
+            "string": 5,
+            "fret": 7
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "D3",
+            "string": 5,
+            "fret": 5
+           }
+          ]
+         }
+        ]
        ]
       ]
      }
@@ -410,6 +1664,6 @@
    }
   ]
  },
- "durationSeconds": 2,
+ "durationSeconds": 8,
  "issues": []
 }

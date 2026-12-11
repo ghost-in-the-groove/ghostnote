@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/asset.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
@@ -22,6 +23,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <format>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -40,6 +42,8 @@ namespace {
 using namespace core;
 
 constexpr std::string_view kFormatName = "ghostnote";
+// A rig file's rig.json says it is one (ADR-0414).
+constexpr std::string_view kRigFormatName = "ghostnote-rig";
 // "generator" is this name and the version: "Ghostnote 0.1.0".
 constexpr std::string_view kGeneratorName = "Ghostnote ";
 
@@ -198,7 +202,7 @@ private:
 
 class Writer {
 public:
-    std::string write(const Song& song) && {
+    std::string write(const Song& song) {
         out_.beginObject();
         text("format", kFormatName);
         integer("formatVersion", kNativeFormatVersion);
@@ -227,9 +231,28 @@ public:
             track(song.track(t));
         }
         out_.endArray();
+        assetList();
         out_.endObject();
         return std::move(out_).take();
     }
+
+    // A rig file's rig.json (ADR-0414): one rig as song.json writes it, and
+    // the assets it plays.
+    std::string writeRig(const Rig& value) {
+        out_.beginObject();
+        text("format", kRigFormatName);
+        integer("formatVersion", kNativeFormatVersion);
+        text("generator", std::format("{}{}", kGeneratorName, version()));
+        out_.key("rig");
+        rig(value);
+        assetList();
+        out_.endObject();
+        return std::move(out_).take();
+    }
+
+    /// The assets the blocks written play, each once, in the order first
+    /// played: the archive's entries beside song.json.
+    [[nodiscard]] const std::vector<const Asset*>& assets() const noexcept { return assets_; }
 
 private:
     void text(std::string_view key, std::string_view value) {
@@ -374,23 +397,51 @@ private:
         }
         out_.key("rigs");
         out_.beginArray();
-        for (const Rig& rig : value) {
+        for (const Rig& each : value) {
+            rig(each);
+        }
+        out_.endArray();
+    }
+
+    void rig(const Rig& value) {
+        out_.beginObject();
+        integer("id", value.id);
+        text("name", value.name);
+        RigBlockId highest = 0;
+        if (!value.blocks.empty()) {
+            out_.key("blocks");
+            out_.beginArray();
+            for (const RigBlock& block : value.blocks) {
+                highest = std::max(highest, block.id);
+                rigBlock(block);
+            }
+            out_.endArray();
+        }
+        if (value.nextBlock != highest + 1) {
+            integer("nextId", value.nextBlock);
+        }
+        out_.endObject();
+    }
+
+    // The song's assets (ADR-0414) as "assets", each by its hash with its
+    // kind, its file's type, and its name, author and licence when it has
+    // them; nothing when no block plays one. Two assets of one hash are one
+    // entry: the first written says what it is.
+    void assetList() {
+        if (assets_.empty()) {
+            return;
+        }
+        out_.key("assets");
+        out_.beginArray();
+        for (const Asset* asset : assets_) {
+            const AssetAbout& about = asset->about();
             out_.beginObject();
-            integer("id", rig.id);
-            text("name", rig.name);
-            RigBlockId highest = 0;
-            if (!rig.blocks.empty()) {
-                out_.key("blocks");
-                out_.beginArray();
-                for (const RigBlock& block : rig.blocks) {
-                    highest = std::max(highest, block.id);
-                    rigBlock(block);
-                }
-                out_.endArray();
-            }
-            if (rig.nextBlock != highest + 1) {
-                integer("nextId", rig.nextBlock);
-            }
+            text("hash", hexOf(asset->hash()));
+            text("kind", nameOf(about.kind));
+            text("type", about.extension);
+            textIfAny("name", about.name);
+            textIfAny("author", about.author);
+            textIfAny("licence", about.licence);
             out_.endObject();
         }
         out_.endArray();
@@ -433,6 +484,20 @@ private:
             out_.beginArray();
             out_.integer(block.at->x);
             out_.integer(block.at->y);
+            out_.endArray();
+        }
+        if (!block.files.empty()) {
+            // Its files by their hashes, listed in the song's "assets".
+            out_.key("assets");
+            out_.beginArray();
+            for (const AssetRef& file : block.files) {
+                out_.string(hexOf(file->hash()));
+                if (std::ranges::none_of(assets_, [&](const Asset* listed) {
+                        return listed->hash() == file->hash();
+                    })) {
+                    assets_.push_back(file.get());
+                }
+            }
             out_.endArray();
         }
         out_.endObject();
@@ -1006,6 +1071,7 @@ private:
     }
 
     JsonOut out_;
+    std::vector<const Asset*> assets_;
 };
 
 // ============================================================================
@@ -1046,14 +1112,44 @@ private:
 // block of a rig (ADR-0410).
 constexpr auto kEffectKeys = std::to_array<std::string_view>({"kind", "bypassed", "changes", "id"});
 constexpr auto kBlockKeys =
-    std::to_array<std::string_view>({"kind", "bypassed", "changes", "id", "from", "at"});
+    std::to_array<std::string_view>({"kind", "bypassed", "changes", "id", "from", "at", "assets"});
 // The highest identifier of a rig or a block song.json holds.
 constexpr std::int64_t kMaxRigIdentifier = std::numeric_limits<std::int32_t>::max();
 
+// The archive's entries a reader takes assets from, by their names: nothing
+// for one missing; throws FormatError for one damaged or too large.
+using AssetEntries = std::function<std::optional<std::string>(const std::string& name)>;
+
 class Reader {
 public:
-    explicit Reader(const detail::ImportBudget& budget = detail::kDefaultImportBudget)
-        : budget_(budget, "Ghostnote") {}
+    explicit Reader(const AssetEntries* entries = nullptr,
+                    const detail::ImportBudget& budget = detail::kDefaultImportBudget)
+        : budget_(budget, "Ghostnote"), entries_(entries) {}
+
+    // A rig file's rig.json (ADR-0414): its one rig, as song.json holds one,
+    // with the assets it plays.
+    Rig readRigFile(yyjson_val* root) {
+        if (!yyjson_is_obj(root)) {
+            fail("the document is not a JSON object");
+        }
+        if (optionalText(root, "format") != kRigFormatName) {
+            fail("not a Ghostnote rig (missing \"format\": \"ghostnote-rig\")");
+        }
+        checkFormatVersion(root);
+        readAssetList(root);
+        yyjson_val* entry = optionalObject(root, "rig");
+        if (entry == nullptr) {
+            fail("missing \"rig\"");
+        }
+        Rig rig;
+        {
+            Scope scope(*this, "rig");
+            rig = readRig(entry);
+            guarded([&] { checkRig(rig); });
+        }
+        readGenerator(root);
+        return rig;
+    }
 
     Song read(yyjson_val* root) {
         if (!yyjson_is_obj(root)) {
@@ -1063,13 +1159,8 @@ public:
         if (format != kFormatName) {
             fail("not a Ghostnote song (missing \"format\": \"ghostnote\")");
         }
-        const std::int64_t formatVersion =
-            integer(root, "formatVersion", 1, std::numeric_limits<int>::max());
-        if (formatVersion > kNativeFormatVersion) {
-            fail(std::format("made by a newer version of Ghostnote (format {}; this version reads "
-                             "format {})",
-                             formatVersion, kNativeFormatVersion));
-        }
+        checkFormatVersion(root);
+        readAssetList(root);
 
         Song song;
         if (yyjson_val* info = optionalObject(root, "info")) {
@@ -1107,12 +1198,26 @@ public:
             budget_.checkTracks(yyjson_arr_size(tracks));
             forEach(tracks, [&](std::size_t, yyjson_val* track) { readTrack(track, song); });
         }
-        // Who wrote the file says nothing about the song: anything but text
-        // is left alone, as an unknown key would be.
+        readGenerator(root);
+        return song;
+    }
+
+    void checkFormatVersion(yyjson_val* root) {
+        const std::int64_t formatVersion =
+            integer(root, "formatVersion", 1, std::numeric_limits<int>::max());
+        if (formatVersion > kNativeFormatVersion) {
+            fail(std::format("made by a newer version of Ghostnote (format {}; this version reads "
+                             "format {})",
+                             formatVersion, kNativeFormatVersion));
+        }
+    }
+
+    // Who wrote the file says nothing about the song: anything but text is
+    // left alone, as an unknown key would be.
+    void readGenerator(yyjson_val* root) {
         if (yyjson_val* generator = yyjson_obj_get(root, "generator"); yyjson_is_str(generator)) {
             generator_.assign(yyjson_get_str(generator), yyjson_get_len(generator));
         }
-        return song;
     }
 
     /// The "generator" of the song last read ("Ghostnote 0.1.0"), or nothing.
@@ -1148,7 +1253,7 @@ private:
 
     // Runs `body` and turns the model's own validation errors into located ones.
     template <typename Body>
-    auto guarded(Body body) const {
+    auto guarded(Body body) const -> decltype(body()) {
         try {
             return body();
         } catch (const std::invalid_argument& error) {
@@ -1576,8 +1681,12 @@ private:
                 }
                 block.from = readCables(blockJson);
                 block.at = readBoardCell(blockJson);
+                const bool lost = readBlockFiles(blockJson, block);
                 if (effect) {
                     block.effect = std::move(*effect);
+                    if (lost) {
+                        block.effect.bypassed = true;
+                    }
                 } else {
                     unknown.push_back(rig.blocks.size());
                 }
@@ -1593,6 +1702,124 @@ private:
             takeOutRigBlock(rig, *at);
         }
         return rig;
+    }
+
+    // The song's or the rig file's "assets" (ADR-0414): what each says it is,
+    // by its hash. Their bytes are read when a block plays them.
+    void readAssetList(yyjson_val* root) {
+        yyjson_val* entries = optionalArray(root, "assets");
+        if (entries == nullptr) {
+            return;
+        }
+        Scope scope(*this, "assets");
+        forEach(entries, [&](std::size_t, yyjson_val* entry) {
+            if (!yyjson_is_obj(entry)) {
+                fail("expected an object");
+            }
+            const std::optional<Sha256> hash = sha256OfHex(requiredText(entry, "hash"));
+            if (!hash) {
+                fail("an asset's hash is 64 hexadecimal digits");
+            }
+            AssetAbout about{
+                .kind = enumValueOf<AssetKind>(yyjson_obj_get(entry, "kind"), "kind"),
+                .extension = std::string(requiredText(entry, "type")),
+                .name = std::string(optionalText(entry, "name").value_or("")),
+                .author = std::string(optionalText(entry, "author").value_or("")),
+                .licence = std::string(optionalText(entry, "licence").value_or("")),
+            };
+            // What Asset::make() would refuse, refused here with its place.
+            guarded([&] { static_cast<void>(Asset::make({}, about)); });
+            if (std::ranges::any_of(listed_, [&](const auto& e) { return e.first == *hash; })) {
+                fail("an asset listed twice");
+            }
+            listed_.emplace_back(*hash, std::move(about));
+        });
+    }
+
+    // A block's files from its "assets", by their hashes. Those that cannot
+    // be read (not listed, missing from the archive, damaged, too large or
+    // not matching their hash) are left out with a warning; the result says
+    // whether one was, which switches the block off.
+    bool readBlockFiles(yyjson_val* block, RigBlock& into) {
+        yyjson_val* hashes = optionalArray(block, "assets");
+        if (hashes == nullptr) {
+            return false;
+        }
+        Scope scope(*this, "assets");
+        if (yyjson_arr_size(hashes) > kMaxBlockFiles) {
+            fail(std::format("a block plays at most {} files", kMaxBlockFiles));
+        }
+        bool lost = false;
+        forEach(hashes, [&](std::size_t, yyjson_val* value) {
+            if (!yyjson_is_str(value)) {
+                fail("expected a hash");
+            }
+            const std::string_view hex(yyjson_get_str(value), yyjson_get_len(value));
+            const std::optional<Sha256> hash = sha256OfHex(hex);
+            if (!hash) {
+                fail("an asset's hash is 64 hexadecimal digits");
+            }
+            std::string why;
+            if (std::shared_ptr<const Asset> asset = assetOf(*hash, why)) {
+                into.files.emplace_back(std::move(asset));
+                return;
+            }
+            lost = true;
+            warnings_.push_back(std::format("{}: the file {} could not be read ({}); its block is "
+                                            "switched off",
+                                            path_.toString(), hex.substr(0, 12), why));
+        });
+        return lost;
+    }
+
+    // The asset of `hash`, read once from the archive and checked against
+    // its hash; null with the reason in `why` when it cannot be.
+    std::shared_ptr<const Asset> assetOf(const Sha256& hash, std::string& why) {
+        for (const auto& [made, asset] : made_) {
+            if (made == hash) {
+                return asset;
+            }
+        }
+        for (const auto& [failed, reason] : failed_) {
+            if (failed == hash) {
+                why = reason;
+                return nullptr;
+            }
+        }
+        const auto listed =
+            std::ranges::find_if(listed_, [&](const auto& e) { return e.first == hash; });
+        const auto failure = [&](std::string reason) -> std::shared_ptr<const Asset> {
+            why = reason;
+            failed_.emplace_back(hash, std::move(reason));
+            return nullptr;
+        };
+        if (listed == listed_.end()) {
+            return failure("not listed in \"assets\"");
+        }
+        if (entries_ == nullptr) {
+            return failure("missing");
+        }
+        const AssetAbout& about = listed->second;
+        std::optional<std::string> entry;
+        try {
+            entry = (*entries_)(std::format("assets/{}.{}", hexOf(hash), about.extension));
+        } catch (const FormatError& error) {
+            return failure(error.message);
+        }
+        if (!entry) {
+            return failure("missing");
+        }
+        if (entry->size() > kMaxAssetBytes) {
+            return failure(std::format("larger than {} MiB", kMaxAssetBytes >> 20U));
+        }
+        std::vector<std::uint8_t> bytes(entry->begin(), entry->end());
+        entry.reset();
+        if (sha256(bytes) != hash) {
+            return failure("its bytes do not match its hash");
+        }
+        std::shared_ptr<const Asset> asset = Asset::make(std::move(bytes), about);
+        made_.emplace_back(hash, asset);
+        return asset;
     }
 
     // The cables written into a block, from its "from": a block by its
@@ -2561,6 +2788,13 @@ private:
     std::vector<std::string> warnings_;
     detail::ChordPool chords_;
     std::string generator_;
+    // Assets (ADR-0414): the archive's entries, what the list says of each,
+    // those made and those that could not be, with why. A song has few, so
+    // they are kept in lists.
+    const AssetEntries* entries_ = nullptr;
+    std::vector<std::pair<Sha256, AssetAbout>> listed_;
+    std::vector<std::pair<Sha256, std::shared_ptr<const Asset>>> made_;
+    std::vector<std::pair<Sha256, std::string>> failed_;
 };
 
 using Version = std::array<int, 3>;
@@ -2661,9 +2895,12 @@ constexpr yyjson_alc kAllocator{
 // Reads `length` bytes of song.json at `text`. Without YYJSON_READ_INSITU in
 // `flags` yyjson copies them and never modifies them; with it, it parses them
 // where they are, which needs YYJSON_PADDING_SIZE zero bytes after them.
+// `entries` gives the assets its blocks play; with none, a block that plays
+// one is switched off with a warning.
 std::expected<ImportResult, FormatError> readJson(char* text, std::size_t length,
                                                   yyjson_read_flag flags,
-                                                  const yyjson_alc* allocator = nullptr) {
+                                                  const yyjson_alc* allocator = nullptr,
+                                                  const AssetEntries* entries = nullptr) {
     yyjson_read_err error{};
     yyjson_doc* doc = yyjson_read_opts(text, length, flags, allocator, &error);
     if (doc == nullptr) {
@@ -2671,8 +2908,8 @@ std::expected<ImportResult, FormatError> readJson(char* text, std::size_t length
             std::format("invalid JSON at byte {}: {}", error.pos, error.msg ? error.msg : "")});
     }
     const std::unique_ptr<yyjson_doc, decltype(&yyjson_doc_free)> owner(doc, yyjson_doc_free);
-    return detail::finishImport("Ghostnote", [doc] {
-        Reader reader;
+    return detail::finishImport("Ghostnote", [doc, entries] {
+        Reader reader(entries);
         ImportResult result{.song = reader.read(yyjson_doc_get_root(doc)), .warnings = {}};
         if (auto warning = newerWarning(reader.generator())) {
             result.warnings.push_back(std::move(*warning));
@@ -2684,34 +2921,152 @@ std::expected<ImportResult, FormatError> readJson(char* text, std::size_t length
     });
 }
 
-// The song.json of a native file's bytes, followed by the zero bytes that
-// readInPlace() needs.
-std::expected<std::string, FormatError> nativeJson(std::span<const std::uint8_t> bytes) {
+// The JSON entry of a native file or a rig file, followed by the zero bytes
+// that readInPlace() needs, and whether the archive holds assets.
+struct ArchiveJson {
+    std::string json;
+    bool assets = false;
+};
+
+std::expected<ArchiveJson, FormatError> archiveJson(std::span<const std::uint8_t> bytes,
+                                                    std::string_view mimeType,
+                                                    const std::string& jsonName,
+                                                    std::string_view what) {
     try {
         const detail::ImportBudget& budget = detail::kDefaultImportBudget;
         detail::ZipReader zip(bytes, budget.maxArchiveBytes);
         if (!zip.ok()) {
-            return std::unexpected(FormatError{"not a Ghostnote file (not a zip archive)"});
+            return std::unexpected(FormatError{std::format("not a {} (not a zip archive)", what)});
         }
         const auto mime = zip.entry("mimetype", std::min<std::size_t>(256, budget.maxEntryBytes));
-        if (mime && *mime != kNativeMimeType) {
-            return std::unexpected(
-                FormatError{std::format("not a Ghostnote file (mimetype {})", *mime)});
+        if (mime && *mime != mimeType) {
+            return std::unexpected(FormatError{std::format("not a {} (mimetype {})", what, *mime)});
         }
-        auto json = zip.entry("song.json", budget.maxEntryBytes, YYJSON_PADDING_SIZE);
+        auto json = zip.entry(jsonName, budget.maxEntryBytes, YYJSON_PADDING_SIZE);
         if (!json) {
-            return std::unexpected(FormatError{"not a Ghostnote file (no song.json)"});
+            return std::unexpected(FormatError{std::format("not a {} (no {})", what, jsonName)});
         }
-        return *std::move(json);
+        const std::vector<std::string> names = zip.names();
+        const bool assets = std::ranges::any_of(
+            names, [](const std::string& name) { return name.starts_with("assets/"); });
+        return ArchiveJson{.json = *std::move(json), .assets = assets};
     } catch (const FormatError& failure) {
         return std::unexpected(failure);
     }
 }
 
-// Reads nativeJson()'s text where it is, without a copy of it.
-std::expected<ImportResult, FormatError> readInPlace(std::string&& json) {
+constexpr std::string_view kSongWhat = "Ghostnote file";
+constexpr std::string_view kRigWhat = "Ghostnote rig file";
+const std::string kSongJson = "song.json";
+const std::string kRigJson = "rig.json";
+
+// The assets of the archive `bytes`, read when a block plays one: the
+// archive is opened again only then, so a song without assets never is.
+class LazyEntries {
+public:
+    explicit LazyEntries(std::span<const std::uint8_t> bytes)
+        : entries_([this, bytes](const std::string& name) -> std::optional<std::string> {
+              if (!zip_) {
+                  zip_.emplace(bytes, detail::kDefaultImportBudget.maxArchiveBytes);
+              }
+              if (!zip_->ok()) {
+                  return std::nullopt;
+              }
+              return zip_->entry(name, kMaxAssetBytes);
+          }) {}
+    LazyEntries(const LazyEntries&) = delete;
+    LazyEntries& operator=(const LazyEntries&) = delete;
+    LazyEntries(LazyEntries&&) = delete;
+    LazyEntries& operator=(LazyEntries&&) = delete;
+    ~LazyEntries() = default;
+
+    [[nodiscard]] const AssetEntries* get() const noexcept { return &entries_; }
+
+private:
+    std::optional<detail::ZipReader> zip_;
+    AssetEntries entries_;
+};
+
+// Reads archiveJson()'s text where it is, without a copy of it, the assets
+// from `entries`.
+std::expected<ImportResult, FormatError> readInPlace(std::string& json,
+                                                     const AssetEntries* entries) {
     return readJson(json.data(), json.size() - YYJSON_PADDING_SIZE, YYJSON_READ_INSITU,
-                    &roomy::kAllocator);
+                    &roomy::kAllocator, entries);
+}
+
+// The song of a native file's `bytes`, its assets read from them as its
+// blocks ask.
+std::expected<ImportResult, FormatError> readNativeBytes(std::span<const std::uint8_t> bytes) {
+    auto parts = archiveJson(bytes, kNativeMimeType, kSongJson, kSongWhat);
+    if (!parts) {
+        return std::unexpected(parts.error());
+    }
+    if (!parts->assets) {
+        return readInPlace(parts->json, nullptr);
+    }
+    const LazyEntries entries(bytes);
+    return readInPlace(parts->json, entries.get());
+}
+
+// The entries of an archive: its mimetype, its JSON and each asset, stored
+// at deflate level 1 (an impulse response gains little from more).
+template <class Assets>
+std::vector<std::uint8_t> archiveOf(std::string_view mimeType, std::string_view jsonName,
+                                    const std::string& json, const Assets& assets) {
+    std::vector<std::string> names;
+    names.reserve(assets.size());
+    for (const Asset* asset : assets) {
+        names.push_back(asset->entryName());
+    }
+    std::vector<detail::ZipEntry> entries;
+    entries.reserve(2 + assets.size());
+    entries.push_back({.name = "mimetype", .content = mimeType, .level = 0});
+    entries.push_back({.name = jsonName, .content = json});
+    for (std::size_t i = 0; i < assets.size(); ++i) {
+        const std::span<const std::uint8_t> bytes = assets[i]->bytes();
+        entries.push_back(
+            {.name = names[i],
+             .content = std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()),
+             .level = 1});
+    }
+    return detail::writeZip(entries);
+}
+
+// The rig of a rig file's JSON, with its warnings.
+std::expected<RigImport, FormatError> readRigJson(std::string& json, const AssetEntries* entries) {
+    yyjson_read_err error{};
+    yyjson_doc* doc = yyjson_read_opts(json.data(), json.size() - YYJSON_PADDING_SIZE,
+                                       YYJSON_READ_INSITU, &roomy::kAllocator, &error);
+    if (doc == nullptr) {
+        return std::unexpected(FormatError{
+            std::format("invalid JSON at byte {}: {}", error.pos, error.msg ? error.msg : "")});
+    }
+    const std::unique_ptr<yyjson_doc, decltype(&yyjson_doc_free)> owner(doc, yyjson_doc_free);
+    try {
+        Reader reader(entries);
+        RigImport result{.rig = reader.readRigFile(yyjson_doc_get_root(doc)), .warnings = {}};
+        if (auto warning = newerWarning(reader.generator())) {
+            result.warnings.push_back(std::move(*warning));
+        }
+        for (std::string& warning : reader.warnings()) {
+            result.warnings.push_back(std::move(warning));
+        }
+        return result;
+    } catch (const FormatError& failure) {
+        return std::unexpected(failure);
+    } catch (const std::exception& failure) {
+        return std::unexpected(FormatError{failure.what()});
+    }
+}
+
+std::expected<RigImport, FormatError> readRigBytes(std::span<const std::uint8_t> bytes) {
+    auto parts = archiveJson(bytes, kRigMimeType, kRigJson, kRigWhat);
+    if (!parts) {
+        return std::unexpected(parts.error());
+    }
+    const LazyEntries entries(bytes);
+    return readRigJson(parts->json, entries.get());
 }
 
 } // namespace
@@ -2725,15 +3080,13 @@ std::expected<Song, FormatError> songFromJson(std::string_view json) {
 }
 
 std::vector<std::uint8_t> encodeNative(const Song& song) {
-    const std::string json = Writer().write(song);
-    const std::array entries{
-        detail::ZipEntry{.name = "mimetype", .content = kNativeMimeType, .level = 0},
-        detail::ZipEntry{.name = "song.json", .content = json}};
-    return detail::writeZip(entries);
+    Writer writer;
+    const std::string json = writer.write(song);
+    return archiveOf(kNativeMimeType, kSongJson, json, writer.assets());
 }
 
 std::expected<ImportResult, FormatError> readNative(std::span<const std::uint8_t> bytes) {
-    return nativeJson(bytes).and_then(readInPlace);
+    return readNativeBytes(bytes);
 }
 
 std::expected<Song, FormatError> decodeNative(std::span<const std::uint8_t> bytes) {
@@ -2751,11 +3104,46 @@ std::expected<Song, FormatError> loadNative(const std::filesystem::path& path) {
 }
 
 std::expected<ImportResult, FormatError> openNative(const std::filesystem::path& path) {
-    // The file's bytes go before the song is read: only its text is held then.
-    auto json =
-        detail::readFile(path, detail::kDefaultImportBudget.maxFileBytes)
-            .and_then([](const std::vector<std::uint8_t>& bytes) { return nativeJson(bytes); });
-    return std::move(json).and_then(readInPlace);
+    auto bytes = detail::readFile(path, detail::kDefaultImportBudget.maxFileBytes);
+    if (!bytes) {
+        return std::unexpected(bytes.error());
+    }
+    auto parts = archiveJson(*bytes, kNativeMimeType, kSongJson, kSongWhat);
+    if (!parts) {
+        return std::unexpected(parts.error());
+    }
+    if (!parts->assets) {
+        // The file's bytes go before the song is read: only its text is held
+        // then.
+        bytes->clear();
+        bytes->shrink_to_fit();
+        return readInPlace(parts->json, nullptr);
+    }
+    // Its assets are read from the file's bytes as the song's blocks ask.
+    const LazyEntries entries(*bytes);
+    return readInPlace(parts->json, entries.get());
+}
+
+std::vector<std::uint8_t> encodeRigFile(const Rig& rig) {
+    checkRig(rig);
+    Writer writer;
+    const std::string json = writer.writeRig(rig);
+    return archiveOf(kRigMimeType, kRigJson, json, writer.assets());
+}
+
+std::expected<RigImport, FormatError> readRigFile(std::span<const std::uint8_t> bytes) {
+    return readRigBytes(bytes);
+}
+
+void saveRigFile(const Rig& rig, const std::filesystem::path& path) {
+    const std::vector<std::uint8_t> bytes = encodeRigFile(rig);
+    detail::writeFileAtomically(
+        path, std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+}
+
+std::expected<RigImport, FormatError> openRigFile(const std::filesystem::path& path) {
+    return detail::readFile(path, detail::kDefaultImportBudget.maxFileBytes)
+        .and_then([](const std::vector<std::uint8_t>& bytes) { return readRigBytes(bytes); });
 }
 
 } // namespace ghostnote::io

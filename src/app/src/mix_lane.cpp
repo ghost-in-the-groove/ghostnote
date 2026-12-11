@@ -310,6 +310,7 @@ constexpr std::array kEffectKindNames = {
     Translation{"overdrive", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Overdrive")},
     Translation{"distortion", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Distortion")},
     Translation{"fuzz", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Fuzz")},
+    Translation{"cabinet", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Cabinet")},
 };
 static_assert(kEffectKindNames.size() == core::kEnumCount<core::EffectKind>,
               "every kind of effect has a name in the window");
@@ -320,6 +321,8 @@ constexpr std::array kEffectParamNames = {
     Translation{"mono", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Mono")},
     Translation{"width", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Width")},
     Translation{"output", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Output")},
+    Translation{"blend", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Blend")},
+    Translation{"level", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Level")},
     Translation{"shape", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Shape")},
     Translation{"frequency", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Frequency")},
     Translation{"q", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Q")},

@@ -24,6 +24,7 @@ ghostnote-cli [--json] instruments                     # presets a track starts 
 ghostnote-cli [--json] keys                            # every key, as --key and the key step take them
 ghostnote-cli [--json] effects [FILE]                  # the kinds of mixing effects, or a song's chains and sends
 ghostnote-cli [--json] rigs FILE                        # a song's rigs: their blocks and cables
+ghostnote-cli [--json] rig-save FILE TRACK RIG OUT      # one rig and its files as a rig file
 ghostnote-cli [--json] meters FILE [--at master|reverb|delay|<track>[:before|after:<id>]]... [--from S] [--length S] [--every S] [--block N] [--timeline] [--spectrum]
 ghostnote-cli [--json] eq-curve FILE AT ID [--points 31]  # an equaliser's response as its view draws it
 ghostnote-cli [--json] key <KEY>                       # e.g. "D major", "Bb minor"
@@ -370,13 +371,19 @@ block by identifier with its kind and the values not at their defaults, the
 cables written into it and its place on the board when it has them. With
 `--json`: `{"tracks": [{"track", "name", "rigs": [{"id", "name", "paths",
 "plays", "nextId", "blocks": [{"id", "kind", "bypassed", "values": {name: value},
-"from": ["input" | block], "at": {"x", "y"}}]}]}]}`, where `from` holds the
+"from": ["input" | block], "at": {"x", "y"}, "files": [{"hash", "kind",
+"type", "name", "author", "licence", "bytes"}]}]}]}]}`, where `from` holds the
 cables as they run, a block with none written taking the one before it, and
 `plays` says whether the track plays the rig: its first, when its blocks run
 in a row. Playback and `render-audio` play a track's sound through that rig,
 undriven, then its chain (ADR-0410); a first rig whose paths run side by side
 is not played yet, the track playing as one without a rig, and `rigs` and
 `render-audio` warn of it on standard error.
+
+`rig-save FILE TRACK RIG OUT` writes one of a track's rigs and the files its
+blocks play as a rig file (`.ghostrig`, ADR-0414); with `--json`, `{"saved",
+"rig", "bytes"}`. The `edit` steps `block-file` (a block's file read from a
+path) and `rig-load` (a rig file's rig added to a track) are its other half.
 
 ```text
 ghostnote-cli --json edit "add-track electric-guitar" "append-measures 4" \n    "time 2 6/8" "note 0 0 6 3 4" "fill 0 0" undo redo save
@@ -470,6 +477,9 @@ last), `block-remove <track> <rig> <block>` (the cables through it joined),
 `block-move <track> <rig> <block> before <block>|last`,
 `block-set <track> <rig> <block> <parameter> <value|on|off>`,
 `block-bypass <track> <rig> <block> on|off`,
+`block-file <track> <rig> <block> 1|2 <path>|none` (a file the block plays in
+that place, at most 8 MiB, named after it; `none` takes it away, ADR-0414),
+`rig-load <track> <path>` (a rig file's rig, last of the track's),
 `cable-add <track> <rig> input|<block> <block>` and
 `cable-remove <track> <rig> input|<block> <block>` (a cable from the rig's
 input or a block before it, summed with what the block takes), each one undo

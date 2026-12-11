@@ -4,12 +4,15 @@
 // (ADR-0410): a song's rigs; ghostnote-cli eq-curve FILE AT ID (ADR-0424):
 // an equaliser's response as its view draws it.
 #include <ghostnote/audio/rig.hpp>
+#include <ghostnote/core/asset.hpp>
 #include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/eq_response.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/files/file_name.hpp>
+#include <ghostnote/io/native_format.hpp>
 
 #include "common.hpp"
 #include "json_writer.hpp"
@@ -19,6 +22,8 @@
 #include <charconv>
 #include <cmath>
 #include <cstddef>
+#include <exception>
+#include <filesystem>
 #include <format>
 #include <iostream>
 #include <memory>
@@ -495,6 +500,11 @@ void printRig(const core::Rig& rig, bool first) {
         if (block.at) {
             line += std::format("; at {},{}", block.at->x, block.at->y);
         }
+        for (std::size_t f = 0; f < block.files.size(); ++f) {
+            const core::Asset& file = *block.files[f];
+            line += std::format("{} {} ({}, {} bytes)", f == 0 ? "; files" : ",", file.about().name,
+                                core::hexOf(file.hash()).substr(0, 12), file.bytes().size());
+        }
         std::cout << line << '\n';
     }
 }
@@ -533,6 +543,22 @@ void writeRig(JsonWriter& out, const core::Rig& rig, bool first) {
         out.endArray();
         if (block.at) {
             out.key("at").beginObject().field("x", block.at->x).field("y", block.at->y).endObject();
+        }
+        if (!block.files.empty()) {
+            out.key("files").beginArray();
+            for (const core::AssetRef& file : block.files) {
+                const core::AssetAbout& about = file->about();
+                out.beginObject()
+                    .field("hash", core::hexOf(file->hash()))
+                    .field("kind", core::nameOf(about.kind))
+                    .field("type", about.extension)
+                    .field("name", about.name)
+                    .field("author", about.author)
+                    .field("licence", about.licence)
+                    .field("bytes", file->bytes().size())
+                    .endObject();
+            }
+            out.endArray();
         }
         out.endObject();
     }
@@ -574,6 +600,40 @@ int runRigs(bool json, const std::string& file) {
         std::cout << out.text() << '\n';
     } else if (!any) {
         std::cout << "no rigs\n";
+    }
+    return kExitOk;
+}
+
+// rig-save FILE TRACK RIG OUT (ADR-0414): one rig and the files it plays
+// as a rig file.
+int runRigSave(bool json, const std::string& file, std::size_t track, core::RigId rig,
+               const std::string& out) {
+    const auto opened = openSong(file);
+    if (!opened) {
+        return fail(opened.error());
+    }
+    const core::Song& song = *opened;
+    if (track >= song.trackCount()) {
+        return usageError(std::format("no track {}; the song has {}", track, song.trackCount()));
+    }
+    const core::Rig* found = core::findRig(song.track(track).rigs(), rig);
+    if (found == nullptr) {
+        return usageError(std::format("no rig {} on track {}", rig, track));
+    }
+    const std::filesystem::path path = files::pathFromUtf8(out);
+    try {
+        io::saveRigFile(*found, path);
+    } catch (const std::exception& error) {
+        return fail(std::format("cannot write {}: {}", out, error.what()));
+    }
+    const auto bytes = static_cast<std::size_t>(std::filesystem::file_size(path));
+    if (json) {
+        JsonWriter reply;
+        reply.beginObject().field("saved", out).field("rig", found->name).field("bytes", bytes);
+        reply.endObject();
+        std::cout << reply.text() << '\n';
+    } else {
+        std::cout << std::format("saved rig {} to {} ({} bytes)\n", found->name, out, bytes);
     }
     return kExitOk;
 }
@@ -723,6 +783,23 @@ void addEffectCommands(CLI::App& app, Context& context) {
     eqCurve->add_option("--points", curve->points, "Frequencies from 20 Hz to 20 kHz (31)")
         ->check(CLI::Range(2, 2000));
     eqCurve->callback([&context, curve] { context.exitCode = runEqCurve(context.json, *curve); });
+
+    struct RigSave {
+        std::string file;
+        std::size_t track = 0;
+        core::RigId rig = 0;
+        std::string out;
+    };
+    auto save = std::make_shared<RigSave>();
+    auto* rigSave = app.add_subcommand(
+        "rig-save", "Save one of a track's rigs, with the files it plays, as a rig file");
+    rigSave->add_option("file", save->file, "A .ghost file or any file import reads")->required();
+    rigSave->add_option("track", save->track, "The track, counted from 0")->required();
+    rigSave->add_option("rig", save->rig, "The rig's identifier, as rigs lists it")->required();
+    rigSave->add_option("out", save->out, "The rig file to write (.ghostrig)")->required();
+    rigSave->callback([&context, save] {
+        context.exitCode = runRigSave(context.json, save->file, save->track, save->rig, save->out);
+    });
 }
 
 } // namespace ghostnote::cli

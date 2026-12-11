@@ -410,6 +410,10 @@ std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, doubl
     case core::EffectKind::Distortion:
     case core::EffectKind::Fuzz:
         return makeDrivePedal(effect, sampleRate, false);
+    case core::EffectKind::Cabinet:
+        // Only in a rig, which gives it its files (ADR-0410); until it
+        // plays them, it passes the sound on as a utility at rest does.
+        break;
     }
     return std::make_unique<Utility>(core::Effect::of(core::EffectKind::Utility), sampleRate);
 }

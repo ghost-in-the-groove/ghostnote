@@ -45,6 +45,7 @@ KindWidth kindWidth(core::EffectKind kind) noexcept {
     case core::EffectKind::Overdrive:
     case core::EffectKind::Distortion:
     case core::EffectKind::Fuzz:
+    case core::EffectKind::Cabinet:
         return KindWidth::Mono;
     }
     return KindWidth::Either;

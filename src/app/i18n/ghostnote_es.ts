@@ -5997,6 +5997,10 @@
         <translation>Fuzz</translation>
     </message>
     <message>
+        <source>Cabinet</source>
+        <translation>Pantalla</translation>
+    </message>
+    <message>
         <source>Gain</source>
         <translation>Ganancia</translation>
     </message>
@@ -6015,6 +6019,14 @@
     <message>
         <source>Output</source>
         <translation>Salida</translation>
+    </message>
+    <message>
+        <source>Blend</source>
+        <translation>Mezcla</translation>
+    </message>
+    <message>
+        <source>Level</source>
+        <translation>Nivel</translation>
     </message>
     <message>
         <source>Shape</source>

@@ -1248,6 +1248,31 @@ The slowest block of ten seconds, then the mean block, in µs:
   input's, and five buffers of 256 floats: 5 KiB plus 1 KiB per 128
   frames of response, all allocated when it is made.
 
+## Files a rig carries
+
+**2026-12-10, assets in the song (ADR-0414).** Reference machine, `release`
+preset, `ghostnote.py bench -- "asset benchmarks"` and `"native format
+benchmarks"`, under load from other work: the mean of 100 samples.
+
+| What | Time |
+|---|---|
+| SHA-256 of an 8 MiB asset (the largest one may be) | 24.9 ms (about 340 MB/s) |
+| Encode the large song (20 tracks, 500 measures) as a `.ghost` file | 68.3 ms |
+| The same with a cabinet playing two 192 KiB responses | 80.6 ms (+12 ms) |
+| Decode the large song from a `.ghost` file | 54.3 ms |
+| The same with the two responses, each checked against its hash | 57.4 ms (+3 ms) |
+
+The responses are 500 ms of stereo 32-bit float at 48 kHz, as noise, which
+does not compress, as a recorded response barely does. Each asset adds its
+bytes and 438 bytes on average to the file: 41,180 bytes without them,
+435,272 with them (394,092 added for 393,216 bytes of responses), the entry's
+headers and its line in `song.json`. They are deflated at the fastest level,
+which costs most of the 12 ms of the save; the hash is computed once, when a
+file is loaded or read, never on save. In memory an asset is its bytes once:
+the copies of the song that undo keeps share them (`AssetRef`), and opening a
+file with assets keeps the archive's bytes only until its blocks' files are
+read. A song without assets writes and reads the same bytes as before.
+
 ## Mixing effects
 
 The chain's first pull request (ADR-0340): a utility on tracks, buses and the

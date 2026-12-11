@@ -292,6 +292,9 @@ std::span<const Macro> effectMacros(EffectKind kind) noexcept {
         return kPedalMacros;
     case EffectKind::Fuzz:
         return kFuzzMacros;
+    case EffectKind::Cabinet:
+        // A rig's block, which no chain card shows (ADR-0410).
+        return {};
     }
     return {};
 }

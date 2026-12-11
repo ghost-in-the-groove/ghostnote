@@ -667,7 +667,10 @@ TEST_CASE("Player realtime: an effect's values previewed while playing, without 
     Song song = builtinSong();
     std::vector<Effect> every;
     for (std::size_t k = 0; k < ghostnote::core::kEnumCount<EffectKind>; ++k) {
-        every.push_back(Effect::of(static_cast<EffectKind>(k)));
+        // A kind that sits only in a rig (a cabinet) has no place in a chain.
+        if (!ghostnote::core::onlyInRig(static_cast<EffectKind>(k))) {
+            every.push_back(Effect::of(static_cast<EffectKind>(k)));
+        }
     }
     song.setEffects(ChainPlace::ofTrack(0), every);
     song.setEffects(ChainPlace::ofBus(Bus::Master), every);

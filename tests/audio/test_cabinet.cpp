@@ -5,6 +5,7 @@
 #include <ghostnote/audio/rig.hpp>
 #include <ghostnote/audio/wav_writer.hpp>
 #include <ghostnote/core/asset.hpp>
+#include <ghostnote/core/builtin_cabinets.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/rig.hpp>
 
@@ -388,4 +389,37 @@ TEST_CASE("Cabinet in a rig: new files are a new response, crossfaded in where i
     const std::vector<float> wanted = convolved(frames, *h);
     runRig(engine, frames);
     CHECK(largestDifference(std::span(frames).subspan(64), std::span(wanted).subspan(64)) < 1e-4);
+}
+
+TEST_CASE("Cabinet: each cabinet that comes with the program loads and renders",
+          "[audio][cabinet][builtin]") {
+    // At the rate of the song and at another (the response is resampled).
+    for (const double rate : {48000.0, 44100.0}) {
+        for (std::size_t index = 0; index < core::builtinCabinets().size(); ++index) {
+            const core::BuiltinCabinet& cabinet = core::builtinCabinets()[index];
+            CAPTURE(cabinet.name, rate);
+            const std::vector<core::AssetRef> files{core::builtinCabinetAsset(index)};
+            const auto samples = cabinetSamples(files, 50.0, rate);
+            REQUIRE(samples.has_value());
+            CHECK(samples->size() > 500);
+            // A note of the guitar's range through it: sound, finite, and not
+            // blown up by the response.
+            const auto response = cabinetResponse(files, 50.0, rate);
+            REQUIRE(response.has_value());
+            Cabinet convolution(cabinetAt(0.0), rate);
+            convolution.offer(*response);
+            std::vector<float> played(4800);
+            for (std::size_t i = 0; i < played.size(); ++i) {
+                played[i] = 0.3f * std::sin(0.05f * static_cast<float>(i));
+            }
+            run(convolution, played);
+            double energy = 0.0;
+            for (const float sample : played) {
+                REQUIRE(std::isfinite(sample));
+                REQUIRE(std::abs(sample) < 4.0f);
+                energy += static_cast<double>(sample) * static_cast<double>(sample);
+            }
+            CHECK(energy > 1.0);
+        }
+    }
 }

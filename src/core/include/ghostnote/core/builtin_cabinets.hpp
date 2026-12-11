@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The cabinets that come with Ghostnote (ADR-0436): designed impulse
+// responses, not measurements of any speaker, cabinet or microphone, made by
+// tools/make_cabinets.py and CC0. They live in the program, so a song that
+// plays one names it and does not carry its bytes.
+#pragma once
+
+#include <ghostnote/core/asset.hpp>
+
+#include <cstddef>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string_view>
+
+namespace ghostnote::core {
+
+/// One cabinet that comes with the program.
+struct BuiltinCabinet {
+    /// How a song and the command line name it: "1x12-closed".
+    std::string_view name;
+    /// What the app calls it: "1x12 closed".
+    std::string_view title;
+    /// A line on how it sounds.
+    std::string_view description;
+    /// Its file, a mono 24-bit WAV.
+    std::span<const std::uint8_t> wav;
+};
+
+/// The cabinets, in the order they are listed.
+[[nodiscard]] std::span<const BuiltinCabinet> builtinCabinets() noexcept;
+
+/// The place in builtinCabinets() of the cabinet called `name`.
+[[nodiscard]] std::optional<std::size_t> findBuiltinCabinet(std::string_view name) noexcept;
+
+/// The asset of cabinet `index` of builtinCabinets(): its bytes, a kind of
+/// impulse response, the file type "wav", the cabinet's title as its name, the
+/// author "Ghostnote contributors" and the licence "CC0-1.0". Made once and
+/// shared. Throws std::out_of_range for a place past the list.
+[[nodiscard]] std::shared_ptr<const Asset> builtinCabinetAsset(std::size_t index);
+
+/// The built-in cabinet whose bytes `asset` holds, with what it says about
+/// itself as the program says it (a player's copy of a response under another
+/// name is theirs, and carried), or nothing.
+[[nodiscard]] std::optional<std::size_t> builtinCabinetOf(const Asset& asset) noexcept;
+
+} // namespace ghostnote::core

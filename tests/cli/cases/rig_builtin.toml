@@ -1,0 +1,72 @@
+# End-to-end cases of ghostnote-cli: the cabinets that come with the program
+# and the presets of the kinds of block (ADR-0436). One [[case]] per test; the
+# keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'builtin_cabinets_listed'
+run = 'effects'
+stdout = [
+  '\n  built-in 1x12-closed: 1x12 closed, ',
+  '\n  built-in 4x12-open: 4x12 open, ',
+  '\n  built-in bass-4x10: Bass 4x10, ',
+]
+
+[[case]]
+name = 'builtin_cabinets_listed_json'
+run = '--json effects'
+json_has = [
+  '{"name":"2x12-closed","title":"2x12 closed"}',
+  '{"name":"bass-4x10","title":"Bass 4x10"}',
+]
+
+# A song names a cabinet that comes with the program: its file is not in the
+# song, which the tests of the format check stays small, and it plays all the
+# same.
+[[case]]
+name = 'builtin_cabinet_edit'
+run = '--json edit --out {out}/cli-builtin-cabinet.ghost "add-track electric-guitar" "append-measures 1" "note 0 0 3 2 1" "rig-add 0 Amp" "block-add 0 1 amp" "block-add 0 1 cabinet" "block-file 0 1 2 1 builtin:4x12-closed"'
+json_has = '{"undo":{"count":7,"next":"Set block file"}}'
+makes = 'cli-builtin-cabinet.ghost'
+
+[[case]]
+name = 'builtin_cabinet_listed'
+run = '--json rigs {out}/cli-builtin-cabinet.ghost'
+json_has = '{"blocks":[{"id":1,"kind":"amp"},{"id":2,"kind":"cabinet","files":[{"kind":"impulse-response","type":"wav","name":"4x12 closed","author":"Ghostnote contributors","licence":"CC0-1.0","bytes":11564}]}]}'
+
+[[case]]
+name = 'builtin_cabinet_unknown'
+run = 'edit --in {out}/cli-builtin-cabinet.ghost "block-file 0 1 2 1 builtin:9x9"'
+exit = 2
+stderr = ['not a built-in cabinet: 9x9', 'valid: 1x12-closed, 1x12-open']
+
+# The presets of the kinds, listed and applied as one step.
+[[case]]
+name = 'presets_listed'
+run = 'effects'
+stdout = [
+  '\n  preset crunch: drive 16 dB, tone 0 %, level -2 dB\n',
+  '\n  preset sparkle: gain 25 %, bass 55 %, middle 50 %, treble 65 %, presence 40 %, master 0 dB, voicing clean\n',
+  '\n  preset slapback: time 110 ms, feedback 15 %, mix 25 %, character clean\n',
+  '\n  preset hall: type hall, decay 2.6 s, space 70 %, mix 25 %\n',
+  '\n  preset funk: mode envelope, sensitivity 70 %, low 300 Hz, high 2000 Hz, attack 5 ms, release 120 ms\n',
+]
+
+[[case]]
+name = 'presets_apply'
+run = '--json edit --out {out}/cli-presets.ghost "add-track electric-guitar" "append-measures 1" "effect-add 0 overdrive" "effect-preset 0 0 crunch" "effect-add 0 reverb" "effect-preset 0 1 hall"'
+json_has = '{"undo":{"count":6,"next":"Apply preset"}}'
+makes = 'cli-presets.ghost'
+
+[[case]]
+name = 'presets_applied'
+run = 'effects {out}/cli-presets.ghost'
+stdout = [
+  '\n  0 overdrive drive 16 dB, level -2 dB\n',
+  '\n  1 reverb space 70 %, decay 2.6 s',
+]
+
+[[case]]
+name = 'presets_unknown'
+run = 'edit --in {out}/cli-presets.ghost "effect-preset 0 0 mellow"'
+exit = 2
+stderr = ['valid: blues, crunch, boost']

@@ -54,3 +54,17 @@ name = 'rig_pitch_render'
 run = '--json render-audio {out}/cli-rig-pitch.ghost --out {out}/cli-rig-pitch.wav'
 json_has = '{"track":0,"sound":"guitar"}'
 stdout = '"peak":0\.[1-9]'
+
+# A later rig's octaver (ADR-0432): the track's rigs each make their own
+# layers while they sound, the render one of the octave down from measure 2.
+[[case]]
+name = 'rig_pitch_changes'
+run = '--json edit --out {out}/cli-rig-pitch-changes.ghost "add-track electric-guitar" "append-measures 2" "note 0 0 4 0 1" "note 0 1 4 0 1" "rig-add 0 Clean" "rig-add 0 Octave" "block-add 0 2 octaver" "rig-change 0 1 2"'
+json_has = '{"undo":{"count":8,"next":"Change rig changes"}}'
+makes = 'cli-rig-pitch-changes.ghost'
+
+[[case]]
+name = 'rig_pitch_changes_render'
+run = '--json render-audio {out}/cli-rig-pitch-changes.ghost --out {out}/cli-rig-pitch-changes.wav'
+json_has = '{"track":0,"sound":"guitar"}'
+stdout = '"peak":0\.[1-9]'

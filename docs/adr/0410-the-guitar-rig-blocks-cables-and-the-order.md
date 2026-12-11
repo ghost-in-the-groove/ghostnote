@@ -403,10 +403,37 @@ with no latency and no artefact, which no pitch shifter of audio gives.
     or going, or a lane that changed makes a new sound at the next load, as
     a rig's structure does. The ADR-0342 automation of rig blocks waits for
     task 18.
-  - **Several rigs (ADR-0432).** The layers are those of the track's first
-    rig, the one it plays from the start, for the whole song. A later rig's
-    octaver or whammy passes the sound through and makes no layer: the sound
-    switching its layers with the rig is left for later.
+  - **Several rigs (ADR-0432), amended 2026-12-11.** One `LayeredSound`
+    holds the layers of every rig the track plays (`TrackLayers`). A layer
+    of the same fixed interval is one sound, whichever rigs make it, the dry
+    sound among them; each whammy's layers are its own rig's, moved by its
+    pedal. A layer sounds at the sum of its rigs' levels times their shares
+    of the sound (`RigShare`, the lanes `TrackRigs` feeds the rigs by), so
+    at a change it moves with the rigs' inputs over the same 64 frames: the
+    old rig's layers fade with its input, and what entered it before rings
+    on in its tail (a delay, a reverb) as the rest of its sound does.
+    - **Voices bounded by the rig in force.** A layer no fed rig makes holds
+      no voice and is not run: once its rigs' shares are down it is cut
+      (`reset()`), silent already. When one of its rigs is fed again, from
+      the frame its share starts to rise, the layer strikes the notes held
+      then on its keys, at the velocity and with the bend they have, so that
+      a note held over a change is heard through the new rig's octaver at
+      once, as stepping on a pedal mid-note does; waiting for the next note
+      would leave a chord held over a change without its layer. So the
+      voices at any time are those of the rig in force, and of both rigs for
+      the 64 frames of a change, never every rig's; the sounds made are one
+      per distinct layer (a SoundFont's: a FluidSynth instance each, about
+      2 MB). Where each layer wakes and sleeps is worked out from the lanes
+      when the sound is made: the audio thread learns nothing new.
+    - **The whammy bar** moves the pedal rather than the notes where the rig
+      in force when a note starts has a whammy that follows it; under
+      another rig it bends the notes as before.
+    - **Seek and loop** stand each layer as its rigs' shares are there: one
+      no rig feeds is cut, one that is fed waits for the next note (a seek
+      strikes no note held from before, as the rest of the engine does).
+    - A change of the rig changes' times (or of the tempo moving them) makes
+      a new sound at the next load, as a lane's change does; levels and
+      positions by hand still change live.
   - **Smooth and split-free.** The sound learns the song's frame before each
     block (`TrackSound::position()`, which the engine calls with the frame
     the sound renders, `early` included) and moves the whammy on a grid of

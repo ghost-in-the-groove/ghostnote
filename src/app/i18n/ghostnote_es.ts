@@ -5015,6 +5015,174 @@
         <source>Compressor pedal</source>
         <translation>Pedal compresor</translation>
     </message>
+    <message>
+        <source>Blues drive</source>
+        <translation>Drive blues</translation>
+    </message>
+    <message>
+        <source>Crunch drive</source>
+        <translation>Drive crunch</translation>
+    </message>
+    <message>
+        <source>Clean boost</source>
+        <translation>Realce limpio</translation>
+    </message>
+    <message>
+        <source>Classic distortion</source>
+        <translation>Distorsión clásica</translation>
+    </message>
+    <message>
+        <source>Tight distortion</source>
+        <translation>Distorsión cerrada</translation>
+    </message>
+    <message>
+        <source>Wall of sound</source>
+        <translation>Muro de sonido</translation>
+    </message>
+    <message>
+        <source>Vintage fuzz</source>
+        <translation>Fuzz vintage</translation>
+    </message>
+    <message>
+        <source>Sputtering fuzz</source>
+        <translation>Fuzz escupido</translation>
+    </message>
+    <message>
+        <source>Woolly fuzz</source>
+        <translation>Fuzz lanoso</translation>
+    </message>
+    <message>
+        <source>Sparkling clean</source>
+        <translation>Limpio brillante</translation>
+    </message>
+    <message>
+        <source>Edge of breakup</source>
+        <translation>Al borde de la saturación</translation>
+    </message>
+    <message>
+        <source>Roaring crunch</source>
+        <translation>Crunch rugiente</translation>
+    </message>
+    <message>
+        <source>Singing lead</source>
+        <translation>Solo cantado</translation>
+    </message>
+    <message>
+        <source>Modern metal</source>
+        <translation>Metal moderno</translation>
+    </message>
+    <message>
+        <source>Mid scoop</source>
+        <translation>Medios recortados</translation>
+    </message>
+    <message>
+        <source>Presence lift</source>
+        <translation>Presencia realzada</translation>
+    </message>
+    <message>
+        <source>Warm</source>
+        <translation>Cálido</translation>
+    </message>
+    <message>
+        <source>Tight lows</source>
+        <translation>Graves firmes</translation>
+    </message>
+    <message>
+        <source>Classic chorus</source>
+        <translation>Chorus clásico</translation>
+    </message>
+    <message>
+        <source>Shimmer</source>
+        <translation>Destello</translation>
+    </message>
+    <message>
+        <source>Lush chorus</source>
+        <translation>Chorus exuberante</translation>
+    </message>
+    <message>
+        <source>Jet flanger</source>
+        <translation>Flanger a reacción</translation>
+    </message>
+    <message>
+        <source>Subtle flanger</source>
+        <translation>Flanger sutil</translation>
+    </message>
+    <message>
+        <source>Classic phaser</source>
+        <translation>Phaser clásico</translation>
+    </message>
+    <message>
+        <source>Deep phaser</source>
+        <translation>Phaser profundo</translation>
+    </message>
+    <message>
+        <source>Univibe</source>
+        <translation>Univibe</translation>
+    </message>
+    <message>
+        <source>Vintage tremolo</source>
+        <translation>Trémolo vintage</translation>
+    </message>
+    <message>
+        <source>Choppy tremolo</source>
+        <translation>Trémolo picado</translation>
+    </message>
+    <message>
+        <source>Slow swell</source>
+        <translation>Oleaje lento</translation>
+    </message>
+    <message>
+        <source>Slow rotary</source>
+        <translation>Rotatorio lento</translation>
+    </message>
+    <message>
+        <source>Fast rotary</source>
+        <translation>Rotatorio rápido</translation>
+    </message>
+    <message>
+        <source>Cry wah</source>
+        <translation>Wah llorón</translation>
+    </message>
+    <message>
+        <source>Envelope funk</source>
+        <translation>Funk de envolvente</translation>
+    </message>
+    <message>
+        <source>Vocal wah</source>
+        <translation>Wah vocal</translation>
+    </message>
+    <message>
+        <source>Slapback</source>
+        <translation>Eco corto</translation>
+    </message>
+    <message>
+        <source>Dotted eighths</source>
+        <translation>Corcheas con puntillo</translation>
+    </message>
+    <message>
+        <source>Ambient delay</source>
+        <translation>Retardo ambiental</translation>
+    </message>
+    <message>
+        <source>Tape echo</source>
+        <translation>Eco de cinta</translation>
+    </message>
+    <message>
+        <source>Small room</source>
+        <translation>Sala pequeña</translation>
+    </message>
+    <message>
+        <source>Bright plate</source>
+        <translation>Plate brillante</translation>
+    </message>
+    <message>
+        <source>Concert hall</source>
+        <translation>Sala de conciertos</translation>
+    </message>
+    <message>
+        <source>Ambience</source>
+        <translation>Ambiente</translation>
+    </message>
 </context>
 <context>
     <name>ghostnote::app::EffectView</name>

@@ -1393,6 +1393,27 @@ bytes the process gained making the sound (Windows only).
   of sound, keep none for them. A layer's voices are the track's sound's,
   which that table does not model.
 
+**2026-12-11, layers across changes of rig (ADR-0410 section 7, ADR-0432).**
+Same machine and preset, `ghostnote.py bench -- "source layers over rig
+changes"`: a six-string chord held over three rigs of a second each (an
+octave down, an octave up, a whammy a fifth up, each beside the dry sound,
+which they share), 48 kHz in blocks of 128, the shortest of three runs; the
+most voices seen after any block. Against it, the same four layers with every
+rig making every one, as if none slept.
+
+| Sound | Layers | Voices at most, as the rigs ask | ms a second | Voices at most, every layer always | ms a second |
+|---|---|---|---|---|---|
+| built-in | 4 | 12 | 1.88 | 24 | 3.29 |
+| SoundFont (the tests' own) | 4 | 12 | 3.25 | 24 | 6.40 |
+
+- **The voices are the rig in force's**: the dry sound and its layer, 12, not
+  the 24 of every layer; the time halves with them. During the 64 frames of
+  a change both rigs' layers sound, which no block of 128 shows apart.
+- A layer cut at a change frees its voices at once: a FluidSynth instance
+  frees them as it next runs, so the cut runs it for one frame, silent.
+- The sounds made are one per distinct layer (four here), so the memory of
+  the table above counts for each: about 2 MB a SoundFont layer.
+
 ## Mixing effects
 
 The chain's first pull request (ADR-0340): a utility on tracks, buses and the

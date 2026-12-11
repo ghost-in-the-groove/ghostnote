@@ -39,6 +39,26 @@ void runRig(Rig& rig, std::span<float> left, std::span<float> right,
 /// next one's at a change of rig.
 inline constexpr std::int64_t kRigFadeFrames = 64;
 
+/// A rig's share of its track's sound as it changes (Sequence::rigLanes()),
+/// in frames: each change moves it in a straight line over kRigFadeFrames,
+/// so that two rigs' shares add up to the whole sound all along.
+struct RigShare {
+    float start = 0.0f;                 ///< its share before the first change
+    std::vector<std::int64_t> frames{}; ///< where its share starts to change
+    std::vector<float> values{};        ///< the share it goes to there
+
+    /// The share of `points` (a RigLane's) at `rate`, its changes made
+    /// `early` frames before their time; `start` before any.
+    [[nodiscard]] static RigShare of(std::span<const MixPoint> points, float start, double rate,
+                                     std::int64_t early);
+    /// Its share at `frame`.
+    [[nodiscard]] float at(std::int64_t frame) const noexcept;
+    /// Whether it is the same over `count` frames from `frame`, and which.
+    [[nodiscard]] bool steady(std::int64_t frame, std::size_t count, float& share) const noexcept;
+
+    friend bool operator==(const RigShare&, const RigShare&) = default;
+};
+
 /// One rig a track plays, by its identifier: shared with the next load that
 /// keeps it, so that its tail rings on.
 struct PlayedRig {
@@ -125,9 +145,7 @@ private:
     // with the latest of the track's rigs and the frames of sound still in
     // that delay.
     struct Slot {
-        std::vector<std::int64_t> frames; // where its share changes, in the track's frames
-        std::vector<float> values;        // the share it goes to there
-        float start = 0.0f;               // its share before the first change
+        RigShare share; // in the track's frames
         std::int64_t delay = 0;
         std::vector<float> lineLeft;
         std::vector<float> lineRight;
@@ -135,12 +153,6 @@ private:
         std::int64_t held = 0;
     };
 
-    // Its share at the track's frame `frame`.
-    [[nodiscard]] static float shareAt(const Slot& slot, std::int64_t frame) noexcept;
-    // Whether its share is the same over `count` frames from `frame`, and
-    // which.
-    [[nodiscard]] static bool steady(const Slot& slot, std::int64_t frame, std::size_t count,
-                                     float& share) noexcept;
     // Whether it takes any of the sound in `pieces`.
     [[nodiscard]] static bool fed(const Slot& slot, std::span<const SongPiece> pieces) noexcept;
     // Its output through its delay, in place.

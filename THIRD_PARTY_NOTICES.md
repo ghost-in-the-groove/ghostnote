@@ -73,6 +73,11 @@ PFFFT's licence asks that its notice travel with the binaries:
 > IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
 > SOFTWARE.
 
+The cabinets that come with Ghostnote (`src/core/assets/cabinets/`, ADR-0436) are impulse
+responses designed by `tools/make_cabinets.py` from filters: not measurements of any speaker,
+cabinet or microphone, and copied from no one. The script, the files and their manifest are
+CC0-1.0, and the parameters of each are in the script and the manifest.
+
 FluidSynth, libsndfile, LAME and mpg123 are LGPL: Windows builds load them as DLLs, other
 builds link them statically, and Ghostnote's complete source (AGPL) lets anyone
 relink it with a modified version, as section 6 of LGPL-2.0 and LGPL-2.1 asks.

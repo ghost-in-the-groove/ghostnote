@@ -9,6 +9,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstddef>
+#include <set>
+#include <string_view>
 #include <vector>
 
 using ghostnote::core::ChainPlace;
@@ -22,7 +24,7 @@ TEST_CASE("Effect presets: the compressor has a pedal among its settings", "[cor
     CHECK(presets[0].name == "pedal");
     CHECK(ghostnote::core::findPreset(EffectKind::Compressor, "pedal") == 0u);
     CHECK_FALSE(ghostnote::core::findPreset(EffectKind::Compressor, "vintage").has_value());
-    CHECK(ghostnote::core::effectPresets(EffectKind::Reverb).empty());
+    CHECK(ghostnote::core::effectPresets(EffectKind::Utility).empty());
     // Every value of a preset is one its parameter allows.
     for (const auto& set : presets[0].values) {
         const auto& parameter =
@@ -54,4 +56,60 @@ TEST_CASE("Effect presets: the compressor pedal's feel", "[core][effects]") {
     CHECK(effect.values[Comp::kHold] == 0.0);
     // Again: nothing changes, so no edit.
     CHECK(ghostnote::core::setEffectPreset(song, master, 0, 0) == nullptr);
+}
+
+TEST_CASE("Effect presets: every preset sets values its parameters allow, once each",
+          "[core][effects][builtin]") {
+    std::size_t total = 0;
+    for (const ghostnote::core::EffectKind kind :
+         ghostnote::core::enumValues<ghostnote::core::EffectKind>()) {
+        const auto presets = ghostnote::core::effectPresets(kind);
+        const auto parameters = ghostnote::core::effectParameters(kind);
+        std::set<std::string_view> names;
+        for (const auto& preset : presets) {
+            CAPTURE(ghostnote::core::nameOf(kind), preset.name);
+            CHECK(names.insert(preset.name).second);
+            CHECK_FALSE(preset.values.empty());
+            std::set<std::size_t> set;
+            for (const auto& value : preset.values) {
+                REQUIRE(value.parameter < parameters.size());
+                CHECK(parameters[value.parameter].allows(value.value));
+                CHECK(set.insert(value.parameter).second);
+            }
+            ++total;
+        }
+    }
+    CHECK(total >= 40);
+    // Each kind a player plays through a rig has some: the drives, the amp,
+    // the equaliser, the modulation kinds, the wah, the delay and the reverb.
+    using K = ghostnote::core::EffectKind;
+    for (const K kind :
+         {K::Overdrive, K::Distortion, K::Fuzz, K::Amp, K::Equalizer, K::Chorus, K::Flanger,
+          K::Phaser, K::Tremolo, K::Rotary, K::Wah, K::Delay, K::Reverb, K::Compressor}) {
+        CHECK_FALSE(ghostnote::core::effectPresets(kind).empty());
+    }
+}
+
+TEST_CASE("Effect presets: each applies as one undo step and takes back", "[core][effects]") {
+    using K = ghostnote::core::EffectKind;
+    for (const K kind : ghostnote::core::enumValues<K>()) {
+        for (std::size_t p = 0; p < ghostnote::core::effectPresets(kind).size(); ++p) {
+            CAPTURE(ghostnote::core::nameOf(kind), p);
+            ghostnote::core::Song song;
+            const ChainPlace master = ChainPlace::ofBus(ghostnote::core::Bus::Master);
+            song.setEffects(master, {Effect::of(kind)});
+            const std::vector<Effect> before = song.effects(master);
+            auto edit = ghostnote::core::setEffectPreset(song, master, 0, p);
+            if (edit == nullptr) {
+                continue; // the kind already stands at the preset's values
+            }
+            CHECK(edit->name() == "Apply preset");
+            edit->apply(song);
+            for (const auto& set : ghostnote::core::effectPresets(kind)[p].values) {
+                CHECK(song.effects(master)[0].values[set.parameter] == set.value);
+            }
+            edit->revert(song);
+            CHECK(song.effects(master) == before);
+        }
+    }
 }

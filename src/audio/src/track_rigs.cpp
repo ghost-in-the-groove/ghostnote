@@ -40,19 +40,11 @@ TrackRigs::TrackRigs(std::vector<PlayedRig> rigs, std::span<const RigLane> lanes
     for (std::size_t r = 0; r < played_.size(); ++r) {
         Slot& slot = slots_[r];
         const auto lane = std::ranges::find(lanes, played_[r].id, &RigLane::rig);
-        slot.start = lane == lanes.end() && r == 0 ? 1.0f : 0.0f;
-        if (lane != lanes.end()) {
-            for (const MixPoint& point : lane->points) {
-                if (point.time <= 0.0) {
-                    slot.start = static_cast<float>(point.value);
-                    continue;
-                }
-                // The sound of the score at a change is made `early` frames
-                // before the song gets there.
-                slot.frames.push_back(std::llround(point.time * rate) - early);
-                slot.values.push_back(static_cast<float>(point.value));
-            }
-        }
+        // The sound of the score at a change is made `early` frames before
+        // the song gets there.
+        slot.share = RigShare::of(lane != lanes.end() ? std::span<const MixPoint>(lane->points)
+                                                      : std::span<const MixPoint>(),
+                                  r == 0 ? 1.0f : 0.0f, rate, early);
         slot.delay = latest - played_[r].latency;
         if (slot.delay > 0) {
             const auto length = static_cast<std::size_t>(slot.delay);
@@ -77,37 +69,51 @@ void TrackRigs::fit(std::size_t frames) {
     }
 }
 
-float TrackRigs::shareAt(const Slot& slot, std::int64_t frame) noexcept {
-    const auto after = std::ranges::upper_bound(slot.frames, frame);
-    if (after == slot.frames.begin()) {
-        return slot.start;
+RigShare RigShare::of(std::span<const MixPoint> points, float start, double rate,
+                      std::int64_t early) {
+    RigShare made{.start = points.empty() ? start : 0.0f};
+    for (const MixPoint& point : points) {
+        if (point.time <= 0.0) {
+            made.start = static_cast<float>(point.value);
+            continue;
+        }
+        made.frames.push_back(std::llround(point.time * rate) - early);
+        made.values.push_back(static_cast<float>(point.value));
     }
-    const auto k = static_cast<std::size_t>(after - slot.frames.begin() - 1);
-    const float to = slot.values[k];
-    const std::int64_t into = frame - slot.frames[k];
+    return made;
+}
+
+float RigShare::at(std::int64_t frame) const noexcept {
+    const auto after = std::ranges::upper_bound(frames, frame);
+    if (after == frames.begin()) {
+        return start;
+    }
+    const auto k = static_cast<std::size_t>(after - frames.begin() - 1);
+    const float to = values[k];
+    const std::int64_t into = frame - frames[k];
     if (into >= kRigFadeFrames) {
         return to;
     }
     // In a straight line over kRigFadeFrames from the share before: the two
     // rigs' shares add up to the whole sound all along.
-    const float from = k > 0 ? slot.values[k - 1] : slot.start;
+    const float from = k > 0 ? values[k - 1] : start;
     return from + ((to - from) * (static_cast<float>(into) / static_cast<float>(kRigFadeFrames)));
 }
 
-bool TrackRigs::steady(const Slot& slot, std::int64_t frame, std::size_t count,
-                       float& share) noexcept {
-    share = shareAt(slot, frame);
+bool RigShare::steady(std::int64_t frame, std::size_t count, float& share) const noexcept {
+    share = at(frame);
     // A change moves the share from where it starts for kRigFadeFrames: the
     // first change whose move ends after `frame` must start at the last of
     // the frames or later.
-    const auto first = std::ranges::upper_bound(slot.frames, frame - kRigFadeFrames);
-    return first == slot.frames.end() || *first >= frame + static_cast<std::int64_t>(count) - 1;
+    const auto first = std::ranges::upper_bound(frames, frame - kRigFadeFrames);
+    return first == frames.end() || *first >= frame + static_cast<std::int64_t>(count) - 1;
 }
 
 bool TrackRigs::fed(const Slot& slot, std::span<const SongPiece> pieces) noexcept {
     return std::ranges::any_of(pieces, [&slot](const SongPiece& piece) {
         float share = 0.0f;
-        return !steady(slot, piece.frame, piece.held ? 1 : piece.count, share) || share != 0.0f;
+        return !slot.share.steady(piece.frame, piece.held ? 1 : piece.count, share) ||
+               share != 0.0f;
     });
 }
 
@@ -158,11 +164,12 @@ void TrackRigs::process(std::span<float> left, std::span<float> right,
         if (feeds) {
             for (const SongPiece& piece : pieces) {
                 float share = 0.0f;
-                const bool even = steady(slot, piece.frame, piece.held ? 1 : piece.count, share);
+                const bool even =
+                    slot.share.steady(piece.frame, piece.held ? 1 : piece.count, share);
                 for (std::size_t i = piece.at; i < piece.at + piece.count; ++i) {
                     const float gain =
                         even ? share
-                             : shareAt(slot, piece.frame + static_cast<std::int64_t>(i - piece.at));
+                             : slot.share.at(piece.frame + static_cast<std::int64_t>(i - piece.at));
                     inLeft[i] = left[i] * gain;
                     if (stereoIn_ && wide) {
                         inRight[i] = right[i] * gain;

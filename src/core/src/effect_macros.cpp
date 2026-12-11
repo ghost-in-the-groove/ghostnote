@@ -298,6 +298,392 @@ constexpr auto kCompressorPresets = std::to_array<EffectPreset>({
     {"pedal", kCompressorPedal},
 });
 
+// ---- Presets (ADR-0436): a few named settings for each kind, each naming the
+// parameters it sets and leaving the rest as they are.
+constexpr auto kOverdriveBlues = std::to_array<ParameterValue>({
+    {Ped::kDrive, 8.0},
+    {Ped::kTone, 10.0},
+    {Ped::kLevel, 0.0},
+});
+constexpr auto kOverdriveCrunch = std::to_array<ParameterValue>({
+    {Ped::kDrive, 16.0},
+    {Ped::kTone, 0.0},
+    {Ped::kLevel, -2.0},
+});
+constexpr auto kOverdriveBoost = std::to_array<ParameterValue>({
+    {Ped::kDrive, 4.0},
+    {Ped::kTone, 20.0},
+    {Ped::kLevel, 4.0},
+});
+constexpr auto kOverdrivePresets = std::to_array<EffectPreset>({
+    {"blues", kOverdriveBlues},
+    {"crunch", kOverdriveCrunch},
+    {"boost", kOverdriveBoost},
+});
+
+constexpr auto kDistortionClassic = std::to_array<ParameterValue>({
+    {Ped::kDrive, 24.0},
+    {Ped::kTone, 0.0},
+    {Ped::kLevel, -4.0},
+});
+constexpr auto kDistortionTight = std::to_array<ParameterValue>({
+    {Ped::kDrive, 30.0},
+    {Ped::kTone, -10.0},
+    {Ped::kLevel, -6.0},
+});
+constexpr auto kDistortionWall = std::to_array<ParameterValue>({
+    {Ped::kDrive, 38.0},
+    {Ped::kTone, 15.0},
+    {Ped::kLevel, -8.0},
+});
+constexpr auto kDistortionPresets = std::to_array<EffectPreset>({
+    {"classic", kDistortionClassic},
+    {"tight", kDistortionTight},
+    {"wall", kDistortionWall},
+});
+
+constexpr auto kFuzzVintage = std::to_array<ParameterValue>({
+    {Ped::kDrive, 30.0},
+    {Ped::kTone, 0.0},
+    {Ped::kLevel, -4.0},
+    {Ped::kStarve, 20.0},
+});
+constexpr auto kFuzzSputter = std::to_array<ParameterValue>({
+    {Ped::kDrive, 34.0},
+    {Ped::kTone, -10.0},
+    {Ped::kLevel, -4.0},
+    {Ped::kStarve, 65.0},
+});
+constexpr auto kFuzzWoolly = std::to_array<ParameterValue>({
+    {Ped::kDrive, 44.0},
+    {Ped::kTone, -30.0},
+    {Ped::kLevel, -6.0},
+    {Ped::kStarve, 0.0},
+});
+constexpr auto kFuzzPresets = std::to_array<EffectPreset>({
+    {"vintage", kFuzzVintage},
+    {"sputter", kFuzzSputter},
+    {"woolly", kFuzzWoolly},
+});
+
+constexpr auto kAmpSparkle = std::to_array<ParameterValue>({
+    {AmpP::kGain, 25.0},
+    {AmpP::kBass, 55.0},
+    {AmpP::kMiddle, 50.0},
+    {AmpP::kTreble, 65.0},
+    {AmpP::kPresence, 40.0},
+    {AmpP::kMaster, 0.0},
+    {AmpP::kVoicing, static_cast<double>(AmpVoicing::Clean)},
+});
+constexpr auto kAmpEdge = std::to_array<ParameterValue>({
+    {AmpP::kGain, 45.0},
+    {AmpP::kBass, 50.0},
+    {AmpP::kMiddle, 55.0},
+    {AmpP::kTreble, 55.0},
+    {AmpP::kPresence, 45.0},
+    {AmpP::kMaster, 0.0},
+    {AmpP::kVoicing, static_cast<double>(AmpVoicing::Crunch)},
+});
+constexpr auto kAmpRoar = std::to_array<ParameterValue>({
+    {AmpP::kGain, 62.0},
+    {AmpP::kBass, 55.0},
+    {AmpP::kMiddle, 60.0},
+    {AmpP::kTreble, 55.0},
+    {AmpP::kPresence, 50.0},
+    {AmpP::kMaster, 0.0},
+    {AmpP::kVoicing, static_cast<double>(AmpVoicing::Crunch)},
+});
+constexpr auto kAmpSinging = std::to_array<ParameterValue>({
+    {AmpP::kGain, 70.0},
+    {AmpP::kBass, 50.0},
+    {AmpP::kMiddle, 60.0},
+    {AmpP::kTreble, 60.0},
+    {AmpP::kPresence, 45.0},
+    {AmpP::kMaster, -2.0},
+    {AmpP::kVoicing, static_cast<double>(AmpVoicing::Lead)},
+});
+constexpr auto kAmpModern = std::to_array<ParameterValue>({
+    {AmpP::kGain, 85.0},
+    {AmpP::kBass, 60.0},
+    {AmpP::kMiddle, 35.0},
+    {AmpP::kTreble, 60.0},
+    {AmpP::kPresence, 55.0},
+    {AmpP::kMaster, -4.0},
+    {AmpP::kVoicing, static_cast<double>(AmpVoicing::Lead)},
+});
+constexpr auto kAmpPresets = std::to_array<EffectPreset>({
+    {"sparkle", kAmpSparkle},
+    {"edge", kAmpEdge},
+    {"roar", kAmpRoar},
+    {"singing", kAmpSinging},
+    {"modern", kAmpModern},
+});
+
+constexpr auto kEqualizerScoop = std::to_array<ParameterValue>({
+    {Eq::of(0, Eq::kShape), static_cast<double>(EqShape::LowShelf)},
+    {Eq::of(0, Eq::kFrequency), 100.0},
+    {Eq::of(0, Eq::kGain), 3.0},
+    {Eq::of(0, Eq::kQ), 0.707},
+    {Eq::of(0, Eq::kSlope), static_cast<double>(EqSlope::Twelve)},
+    {Eq::of(1, Eq::kShape), static_cast<double>(EqShape::Bell)},
+    {Eq::of(1, Eq::kFrequency), 600.0},
+    {Eq::of(1, Eq::kGain), -6.0},
+    {Eq::of(1, Eq::kQ), 0.8},
+    {Eq::of(1, Eq::kSlope), static_cast<double>(EqSlope::Twelve)},
+    {Eq::of(2, Eq::kShape), static_cast<double>(EqShape::HighShelf)},
+    {Eq::of(2, Eq::kFrequency), 5000.0},
+    {Eq::of(2, Eq::kGain), 3.0},
+    {Eq::of(2, Eq::kQ), 0.707},
+    {Eq::of(2, Eq::kSlope), static_cast<double>(EqSlope::Twelve)},
+    {Eq::of(3, Eq::kShape), static_cast<double>(EqShape::None)},
+});
+constexpr auto kEqualizerPresence = std::to_array<ParameterValue>({
+    {Eq::of(0, Eq::kShape), static_cast<double>(EqShape::Bell)},
+    {Eq::of(0, Eq::kFrequency), 3000.0},
+    {Eq::of(0, Eq::kGain), 4.0},
+    {Eq::of(0, Eq::kQ), 1.0},
+    {Eq::of(0, Eq::kSlope), static_cast<double>(EqSlope::Twelve)},
+    {Eq::of(1, Eq::kShape), static_cast<double>(EqShape::HighShelf)},
+    {Eq::of(1, Eq::kFrequency), 8000.0},
+    {Eq::of(1, Eq::kGain), 2.0},
+    {Eq::of(1, Eq::kQ), 0.707},
+    {Eq::of(1, Eq::kSlope), static_cast<double>(EqSlope::Twelve)},
+    {Eq::of(2, Eq::kShape), static_cast<double>(EqShape::None)},
+    {Eq::of(3, Eq::kShape), static_cast<double>(EqShape::None)},
+});
+constexpr auto kEqualizerWarm = std::to_array<ParameterValue>({
+    {Eq::of(0, Eq::kShape), static_cast<double>(EqShape::LowShelf)},
+    {Eq::of(0, Eq::kFrequency), 150.0},
+    {Eq::of(0, Eq::kGain), 3.0},
+    {Eq::of(0, Eq::kQ), 0.707},
+    {Eq::of(0, Eq::kSlope), static_cast<double>(EqSlope::Twelve)},
+    {Eq::of(1, Eq::kShape), static_cast<double>(EqShape::HighShelf)},
+    {Eq::of(1, Eq::kFrequency), 6000.0},
+    {Eq::of(1, Eq::kGain), -4.0},
+    {Eq::of(1, Eq::kQ), 0.707},
+    {Eq::of(1, Eq::kSlope), static_cast<double>(EqSlope::Twelve)},
+    {Eq::of(2, Eq::kShape), static_cast<double>(EqShape::None)},
+    {Eq::of(3, Eq::kShape), static_cast<double>(EqShape::None)},
+});
+constexpr auto kEqualizerTight = std::to_array<ParameterValue>({
+    {Eq::of(0, Eq::kShape), static_cast<double>(EqShape::LowCut)},
+    {Eq::of(0, Eq::kFrequency), 80.0},
+    {Eq::of(0, Eq::kGain), 0.0},
+    {Eq::of(0, Eq::kQ), 0.707},
+    {Eq::of(0, Eq::kSlope), static_cast<double>(EqSlope::TwentyFour)},
+    {Eq::of(1, Eq::kShape), static_cast<double>(EqShape::Bell)},
+    {Eq::of(1, Eq::kFrequency), 250.0},
+    {Eq::of(1, Eq::kGain), -3.0},
+    {Eq::of(1, Eq::kQ), 1.0},
+    {Eq::of(1, Eq::kSlope), static_cast<double>(EqSlope::Twelve)},
+    {Eq::of(2, Eq::kShape), static_cast<double>(EqShape::None)},
+    {Eq::of(3, Eq::kShape), static_cast<double>(EqShape::None)},
+});
+constexpr auto kEqualizerPresets = std::to_array<EffectPreset>({
+    {"scoop", kEqualizerScoop},
+    {"presence", kEqualizerPresence},
+    {"warm", kEqualizerWarm},
+    {"tight", kEqualizerTight},
+});
+
+constexpr auto kChorusClassic = std::to_array<ParameterValue>({
+    {ChoP::kRate, 0.6},
+    {ChoP::kDepth, 40.0},
+    {ChoP::kDelay, 12.0},
+    {ChoP::kWidth, 100.0},
+    {ChoP::kMix, 50.0},
+});
+constexpr auto kChorusShimmer = std::to_array<ParameterValue>({
+    {ChoP::kRate, 1.4},
+    {ChoP::kDepth, 25.0},
+    {ChoP::kDelay, 8.0},
+    {ChoP::kWidth, 100.0},
+    {ChoP::kMix, 40.0},
+});
+constexpr auto kChorusLush = std::to_array<ParameterValue>({
+    {ChoP::kRate, 0.3},
+    {ChoP::kDepth, 65.0},
+    {ChoP::kDelay, 18.0},
+    {ChoP::kWidth, 100.0},
+    {ChoP::kMix, 55.0},
+});
+constexpr auto kChorusPresets = std::to_array<EffectPreset>({
+    {"classic", kChorusClassic},
+    {"shimmer", kChorusShimmer},
+    {"lush", kChorusLush},
+});
+
+constexpr auto kFlangerJet = std::to_array<ParameterValue>({
+    {FlaP::kRate, 0.2},
+    {FlaP::kDepth, 70.0},
+    {FlaP::kDelay, 3.0},
+    {FlaP::kFeedback, 70.0},
+    {FlaP::kMix, 50.0},
+});
+constexpr auto kFlangerSubtle = std::to_array<ParameterValue>({
+    {FlaP::kRate, 0.5},
+    {FlaP::kDepth, 30.0},
+    {FlaP::kDelay, 2.0},
+    {FlaP::kFeedback, 25.0},
+    {FlaP::kMix, 35.0},
+});
+constexpr auto kFlangerPresets = std::to_array<EffectPreset>({
+    {"jet", kFlangerJet},
+    {"subtle", kFlangerSubtle},
+});
+
+constexpr auto kPhaserClassic = std::to_array<ParameterValue>({
+    {PhaP::kRate, 0.5},
+    {PhaP::kDepth, 60.0},
+    {PhaP::kStages, static_cast<double>(PhaserStages::Four)},
+    {PhaP::kFeedback, 30.0},
+    {PhaP::kVibe, 0.0},
+    {PhaP::kMix, 50.0},
+});
+constexpr auto kPhaserDeep = std::to_array<ParameterValue>({
+    {PhaP::kRate, 0.25},
+    {PhaP::kDepth, 80.0},
+    {PhaP::kStages, static_cast<double>(PhaserStages::Eight)},
+    {PhaP::kFeedback, 55.0},
+    {PhaP::kVibe, 0.0},
+    {PhaP::kMix, 55.0},
+});
+constexpr auto kPhaserVibe = std::to_array<ParameterValue>({
+    {PhaP::kRate, 4.5},
+    {PhaP::kDepth, 70.0},
+    {PhaP::kVibe, 1.0},
+    {PhaP::kMix, 100.0},
+});
+constexpr auto kPhaserPresets = std::to_array<EffectPreset>({
+    {"classic", kPhaserClassic},
+    {"deep", kPhaserDeep},
+    {"vibe", kPhaserVibe},
+});
+
+constexpr auto kTremoloVintage = std::to_array<ParameterValue>({
+    {TreP::kRate, 5.0},
+    {TreP::kDepth, 55.0},
+    {TreP::kShape, static_cast<double>(TremoloShape::Sine)},
+});
+constexpr auto kTremoloChoppy = std::to_array<ParameterValue>({
+    {TreP::kRate, 7.0},
+    {TreP::kDepth, 85.0},
+    {TreP::kShape, static_cast<double>(TremoloShape::Square)},
+});
+constexpr auto kTremoloSlow = std::to_array<ParameterValue>({
+    {TreP::kRate, 2.0},
+    {TreP::kDepth, 40.0},
+    {TreP::kShape, static_cast<double>(TremoloShape::Triangle)},
+});
+constexpr auto kTremoloPresets = std::to_array<EffectPreset>({
+    {"vintage", kTremoloVintage},
+    {"choppy", kTremoloChoppy},
+    {"slow", kTremoloSlow},
+});
+
+constexpr auto kRotaryChorale = std::to_array<ParameterValue>({
+    {RotP::kSpeed, static_cast<double>(RotarySpeed::Slow)},
+});
+constexpr auto kRotaryTremolo = std::to_array<ParameterValue>({
+    {RotP::kSpeed, static_cast<double>(RotarySpeed::Fast)},
+});
+constexpr auto kRotaryPresets = std::to_array<EffectPreset>({
+    {"chorale", kRotaryChorale},
+    {"tremolo", kRotaryTremolo},
+});
+
+constexpr auto kWahCry = std::to_array<ParameterValue>({
+    {WahP::kMode, static_cast<double>(WahMode::Pedal)},
+    {WahP::kLow, 350.0},
+    {WahP::kHigh, 2200.0},
+    {WahP::kResonance, 5.0},
+});
+constexpr auto kWahFunk = std::to_array<ParameterValue>({
+    {WahP::kMode, static_cast<double>(WahMode::Envelope)},
+    {WahP::kSensitivity, 70.0},
+    {WahP::kLow, 300.0},
+    {WahP::kHigh, 2000.0},
+    {WahP::kAttack, 5.0},
+    {WahP::kRelease, 120.0},
+});
+constexpr auto kWahVocal = std::to_array<ParameterValue>({
+    {WahP::kMode, static_cast<double>(WahMode::Pedal)},
+    {WahP::kLow, 400.0},
+    {WahP::kHigh, 2400.0},
+    {WahP::kResonance, 8.0},
+});
+constexpr auto kWahPresets = std::to_array<EffectPreset>({
+    {"cry", kWahCry},
+    {"funk", kWahFunk},
+    {"vocal", kWahVocal},
+});
+
+constexpr auto kDelaySlapback = std::to_array<ParameterValue>({
+    {Del::kTime, 110.0},
+    {Del::kFeedback, 15.0},
+    {Del::kMix, 25.0},
+    {Del::kCharacter, static_cast<double>(DelayCharacter::Clean)},
+});
+constexpr auto kDelayEighths = std::to_array<ParameterValue>({
+    {Del::kTime, 375.0},
+    {Del::kFeedback, 35.0},
+    {Del::kMix, 30.0},
+    {Del::kHighCut, 6000.0},
+    {Del::kCharacter, static_cast<double>(DelayCharacter::Clean)},
+});
+constexpr auto kDelayAmbient = std::to_array<ParameterValue>({
+    {Del::kTime, 520.0},
+    {Del::kFeedback, 55.0},
+    {Del::kMix, 35.0},
+    {Del::kWidth, 100.0},
+    {Del::kHighCut, 5000.0},
+    {Del::kCharacter, static_cast<double>(DelayCharacter::Warm)},
+});
+constexpr auto kDelayTape = std::to_array<ParameterValue>({
+    {Del::kTime, 330.0},
+    {Del::kFeedback, 40.0},
+    {Del::kMix, 30.0},
+    {Del::kCharacter, static_cast<double>(DelayCharacter::Tape)},
+    {Del::kWow, 25.0},
+});
+constexpr auto kDelayPresets = std::to_array<EffectPreset>({
+    {"slapback", kDelaySlapback},
+    {"eighths", kDelayEighths},
+    {"ambient", kDelayAmbient},
+    {"tape", kDelayTape},
+});
+
+constexpr auto kReverbRoom = std::to_array<ParameterValue>({
+    {Rev::kType, static_cast<double>(ReverbType::Room)},
+    {Rev::kDecay, 0.8},
+    {Rev::kSpace, 30.0},
+    {Rev::kMix, 18.0},
+});
+constexpr auto kReverbPlate = std::to_array<ParameterValue>({
+    {Rev::kType, static_cast<double>(ReverbType::Plate)},
+    {Rev::kDecay, 1.6},
+    {Rev::kBrightness, 70.0},
+    {Rev::kMix, 22.0},
+});
+constexpr auto kReverbHall = std::to_array<ParameterValue>({
+    {Rev::kType, static_cast<double>(ReverbType::Hall)},
+    {Rev::kDecay, 2.6},
+    {Rev::kSpace, 70.0},
+    {Rev::kMix, 25.0},
+});
+constexpr auto kReverbAmbience = std::to_array<ParameterValue>({
+    {Rev::kType, static_cast<double>(ReverbType::Room)},
+    {Rev::kDecay, 0.4},
+    {Rev::kPreDelay, 5.0},
+    {Rev::kMix, 12.0},
+});
+constexpr auto kReverbPresets = std::to_array<EffectPreset>({
+    {"room", kReverbRoom},
+    {"plate", kReverbPlate},
+    {"hall", kReverbHall},
+    {"ambience", kReverbAmbience},
+});
+
 // Every macro's moves and setup name parameters its kind has, and no more
 // values than one macro may set.
 consteval bool tableHolds(std::span<const Macro> macros, std::size_t parameters) {
@@ -538,8 +924,38 @@ std::unique_ptr<Command> setEffectParameters(const Song& song, ChainPlace place,
 }
 
 std::span<const EffectPreset> effectPresets(EffectKind kind) noexcept {
-    return kind == EffectKind::Compressor ? std::span<const EffectPreset>(kCompressorPresets)
-                                          : std::span<const EffectPreset>();
+    switch (kind) {
+    case EffectKind::Compressor:
+        return kCompressorPresets;
+    case EffectKind::Overdrive:
+        return kOverdrivePresets;
+    case EffectKind::Distortion:
+        return kDistortionPresets;
+    case EffectKind::Fuzz:
+        return kFuzzPresets;
+    case EffectKind::Amp:
+        return kAmpPresets;
+    case EffectKind::Equalizer:
+        return kEqualizerPresets;
+    case EffectKind::Chorus:
+        return kChorusPresets;
+    case EffectKind::Flanger:
+        return kFlangerPresets;
+    case EffectKind::Phaser:
+        return kPhaserPresets;
+    case EffectKind::Tremolo:
+        return kTremoloPresets;
+    case EffectKind::Rotary:
+        return kRotaryPresets;
+    case EffectKind::Wah:
+        return kWahPresets;
+    case EffectKind::Delay:
+        return kDelayPresets;
+    case EffectKind::Reverb:
+        return kReverbPresets;
+    default:
+        return {};
+    }
 }
 
 std::optional<std::size_t> findPreset(EffectKind kind, std::string_view name) noexcept {

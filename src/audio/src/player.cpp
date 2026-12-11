@@ -46,9 +46,9 @@ struct Player::KeptSound {
     std::vector<const void*> sources;
     /// Whether it plays without the bank's drive, through a rig (ADR-0410).
     bool undriven = false;
-    /// The layers its rig makes at its source (ADR-0410, section 7), and the
-    /// sound that plays them, if they are not plain.
-    detail::SourceLayers layers{};
+    /// The layers its rigs make at their source (ADR-0410, section 7), and
+    /// the sound that plays them, if they are not plain.
+    detail::TrackLayers layers{};
     detail::LayeredSound* layered = nullptr;
     std::vector<detail::PlayedRig> rigs{};
     std::shared_ptr<EffectChain> chain{};
@@ -59,7 +59,7 @@ struct Player::KeptSound {
     /// nothing to play keeps no sound, which fits none.
     [[nodiscard]] bool fits(const core::Instrument& other, const std::vector<int>& played,
                             const std::vector<const void*>& from, bool undrivenToo,
-                            const detail::SourceLayers& made) const noexcept {
+                            const detail::TrackLayers& made) const noexcept {
         return sound && other.kind == instrument.kind && played == programs && from == sources &&
                undrivenToo == undriven && made.sameShape(layers);
     }
@@ -219,16 +219,17 @@ struct Player::Loaded {
                    const bool rigFits =
                        track.engine.rigs ? track.engine.rigs->fits(now) : now.rigs().empty();
                    return rigFits && track.engine.chain->fits(now.effects()) &&
-                          madeUpFor(track, now) && layersFit(track, detail::playedRig(now));
+                          madeUpFor(track, now) && layersFit(track, now);
                });
     }
 
-    // Whether `track`'s sound plays the layers `rig` makes at its source
-    // (ADR-0410, section 7) but for their levels and the pedal's position,
-    // which updateEffects() hands over. Allocates, on the control thread.
-    [[nodiscard]] static bool layersFit(const Track& track, const core::Rig* rig) noexcept {
+    // Whether `track`'s sound plays the layers `now`'s rigs make at their
+    // source (ADR-0410, section 7) but for their levels and the pedals'
+    // positions, which updateEffects() hands over. Allocates, on the control
+    // thread.
+    [[nodiscard]] static bool layersFit(const Track& track, const core::Track& now) noexcept {
         try {
-            const detail::SourceLayers layers = detail::sourceLayersOf(rig, std::nullopt);
+            const detail::TrackLayers layers = detail::trackLayersOf(now, nullptr, 0);
             const auto* layered =
                 dynamic_cast<const detail::LayeredSound*>(track.engine.sound.get());
             return layered != nullptr ? layered->fits(layers) : layers.plain();
@@ -316,7 +317,7 @@ struct Player::Loaded {
             }
             if (auto* layered = dynamic_cast<detail::LayeredSound*>(track.engine.sound.get())) {
                 try {
-                    layered->take(detail::sourceLayersOf(detail::playedRig(now), std::nullopt));
+                    layered->take(detail::trackLayersOf(now, nullptr, 0));
                 } catch (...) { // NOLINT(bugprone-empty-catch): the levels stay as they were
                 }
             }
@@ -548,8 +549,7 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
             std::vector<const void*> sources = detail::sourcesOf(*bank, instrument, programs);
             const core::Rig* rig = detail::playedRig(song.track(t));
             const bool undriven = rig != nullptr;
-            detail::SourceLayers layers =
-                detail::sourceLayersOf(rig, detail::sourceLane(sequence, t, rig));
+            detail::TrackLayers layers = detail::trackLayersOf(song.track(t), &sequence, t);
             if (t < keptBefore.size() &&
                 keptBefore[t].fits(instrument, programs, sources, undriven, layers)) {
                 kept[t] = keptBefore[t];

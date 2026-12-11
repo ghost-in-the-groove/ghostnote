@@ -554,8 +554,10 @@ while one sounds, its wah marks, 1 from one that opens the pedal and 0 from
 one that closes it, or its whammy bar, 0.5 at rest and 0 and 1 two octaves
 down and up, or stops following, ADR-0427, ADR-0429, ADR-0410 section 7),
 `block-bypass <track> <rig> <block> on|off`,
-`block-file <track> <rig> <block> 1|2 <path>|none` (a file the block plays in
-that place, at most 8 MiB, named after it; `none` takes it away, ADR-0414),
+`block-file <track> <rig> <block> 1|2 <path>|builtin:<name>|none` (a file the block
+plays in that place, at most 8 MiB, named after it; `builtin:<name>` is one of the
+cabinets that come with the program, which `effects` lists and a song names without
+carrying its bytes; `none` takes it away, ADR-0414, ADR-0436),
 `rig-load <track> <path>` (a rig file's rig, last of the track's),
 `cable-add <track> <rig> input|<block>[:<port>] <block>[:<port>]` and
 `cable-remove <track> <rig> input|<block>[:<port>] <block>[:<port>]` (a cable

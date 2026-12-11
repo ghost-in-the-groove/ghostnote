@@ -5,6 +5,7 @@
 #include "edit_steps.hpp"
 
 #include <ghostnote/core/asset.hpp>
+#include <ghostnote/core/builtin_cabinets.hpp>
 #include <ghostnote/core/clipboard.hpp>
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/document.hpp>
@@ -1351,6 +1352,22 @@ std::unique_ptr<Command> blockFileStep(const Song& song, const Step& step) {
     }
     if (step.word(5) == "none" && !step.has(6)) {
         return setRigBlockFile(song, track, rig, block, place - 1, nullptr);
+    }
+    if (step.word(5).starts_with("builtin:") && !step.has(6)) {
+        // A cabinet that comes with the program, named and not carried (ADR-0436).
+        const std::string_view name = step.word(5).substr(std::string_view("builtin:").size());
+        const std::optional<std::size_t> cabinet = core::findBuiltinCabinet(name);
+        if (!cabinet || plays.kind != AssetKind::ImpulseResponse) {
+            std::vector<std::string> names;
+            for (const core::BuiltinCabinet& each : core::builtinCabinets()) {
+                names.emplace_back(each.name);
+            }
+            throw StepSyntaxError(std::format("block-file: not a built-in cabinet: {}", name),
+                                  std::move(names),
+                                  "block-file <track> <rig> <block> 1|2 builtin:<name>");
+        }
+        return setRigBlockFile(song, track, rig, block, place - 1,
+                               core::builtinCabinetAsset(*cabinet));
     }
     const std::filesystem::path path = ghostnote::files::pathFromUtf8(step.rawRest(5));
     std::string extension = ghostnote::files::utf8(path.extension());
@@ -3125,7 +3142,7 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .run = &blockBypassStep},
     {.verb = "block-file",
      .section = Section::Rigs,
-     .forms = {"block-file <track> <rig> <block> 1|2 <path>|none"},
+     .forms = {"block-file <track> <rig> <block> 1|2 <path>|builtin:<name>|none"},
      .run = &blockFileStep},
     {.verb = "rig-load",
      .section = Section::Rigs,

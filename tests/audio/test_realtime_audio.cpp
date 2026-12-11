@@ -14,6 +14,7 @@
 #include <ghostnote/core/song.hpp>
 
 #include "../temporary_path.hpp"
+#include "cabinet.hpp"
 #include "convolution.hpp"
 #include "test_soundfont.hpp"
 #include <catch2/catch_test_macros.hpp>
@@ -100,6 +101,14 @@ void convolveRealtime(ghostnote::audio::detail::Convolution& convolution, std::s
     if (reset) {
         convolution.reset();
     }
+}
+
+// Enters the real-time context only around a cabinet's block: taking a
+// response offered, crossfading to it and giving the old one back.
+void cabinetRealtime(ghostnote::audio::detail::Cabinet& cabinet, std::span<float> left,
+                     std::span<float> right) noexcept GHOSTNOTE_NONBLOCKING {
+    cabinet.prepare();
+    cabinet.run(left, right);
 }
 
 // Renders `frames` frames in chunks of `blockFrames` using preallocated buffers
@@ -825,4 +834,41 @@ TEST_CASE("Convolution realtime: runs and resets without allocations or locks",
         convolveRealtime(convolution, std::span<float>(frames).first(1), true);
         CHECK(peak > 0.01f);
     }
+}
+
+TEST_CASE("Cabinet realtime: takes, crossfades and gives back responses without allocations",
+          "[audio][realtime][cabinet]") {
+    // Responses offered from this thread between blocks, as a worker would
+    // (ADR-0410, section 10): the audio thread's part allocates and frees
+    // nothing, mono or stereo.
+    using ghostnote::audio::detail::Cabinet;
+    using ghostnote::audio::detail::ConvolutionResponse;
+    std::vector<float> response(2400);
+    for (std::size_t i = 0; i < response.size(); ++i) {
+        response[i] =
+            std::exp(-0.002f * static_cast<float>(i)) * std::sin(0.21f * static_cast<float>(i));
+    }
+    Cabinet cabinet(ghostnote::core::Effect::of(ghostnote::core::EffectKind::Cabinet), 48000.0);
+    std::vector<float> left(512);
+    std::vector<float> right(512);
+    float peak = 0.0f;
+    std::size_t phase = 0;
+    for (int round = 0; round < 24; ++round) {
+        if (round % 4 == 0) {
+            cabinet.offer(round % 8 == 4 ? nullptr : ConvolutionResponse::make(response));
+            response[0] = -response[0]; // another response next time
+        }
+        for (const std::size_t block :
+             {std::size_t{1}, std::size_t{37}, std::size_t{128}, std::size_t{300}}) {
+            const std::span<float> l = std::span<float>(left).first(block);
+            const std::span<float> r = std::span<float>(right).first(block);
+            for (std::size_t i = 0; i < block; ++i) {
+                l[i] = std::sin(0.05f * static_cast<float>(phase++));
+                r[i] = l[i];
+            }
+            cabinetRealtime(cabinet, l, round % 2 == 0 ? std::span<float>() : r);
+            peak = std::max(peak, peakLevel(l));
+        }
+    }
+    CHECK(peak > 0.01f);
 }

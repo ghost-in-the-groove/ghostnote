@@ -5,7 +5,9 @@ add_library(ghostnote_audio STATIC
   src/block_timer.cpp
   src/colour.cpp
   src/compressor.cpp
+  src/cabinet.cpp
   src/convolution.cpp
+  src/resampler.cpp
   src/delay.cpp
   src/drive.cpp
   src/drive_pedals.cpp

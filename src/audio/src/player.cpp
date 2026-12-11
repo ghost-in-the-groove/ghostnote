@@ -442,6 +442,9 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
             const core::Rig* rig = detail::playedRig(track);
             if (rig != nullptr && before.rig &&
                 before.rig->carries(*rig, sound.stereo(), sequence.tempi())) {
+                // Its cabinets take the responses their files now make,
+                // crossfaded in (ADR-0410, section 10).
+                before.rig->offerResponses(*rig);
                 before.rig->update(*rig);
                 effects.rig = before.rig;
             }

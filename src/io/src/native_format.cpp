@@ -386,6 +386,30 @@ private:
         }
     }
 
+    // Where a track changes rig (ADR-0410, section 5) as "rigChanges":
+    // each its "measure", "offset" when not 0, the "rig" by its identifier
+    // and a "snapshot" slot when it names one; nothing when it has none.
+    void rigChanges(const std::vector<RigChange>& changes) {
+        if (changes.empty()) {
+            return;
+        }
+        out_.key("rigChanges");
+        out_.beginArray();
+        for (const RigChange& change : changes) {
+            out_.beginObject();
+            integer("measure", static_cast<std::int64_t>(change.measure));
+            if (!change.offset.isZero()) {
+                text("offset", change.offset.toString());
+            }
+            integer("rig", static_cast<std::int64_t>(change.rig));
+            if (change.snapshot) {
+                integer("snapshot", static_cast<std::int64_t>(*change.snapshot));
+            }
+            out_.endObject();
+        }
+        out_.endArray();
+    }
+
     // A track's rigs (ADR-0410) as "rigs"; nothing when it has none. A rig
     // gives its "id", "name", its "blocks" when it has some, and "nextId"
     // only when a block removed would otherwise give its identifier again.
@@ -786,6 +810,7 @@ private:
         }
         mixChanges(value.mixChanges());
         rigs(value.rigs());
+        rigChanges(value.rigChanges());
         effects("effects", value.effects());
         sends(value.sends());
         layouts(value.measureLayouts());
@@ -1629,6 +1654,7 @@ private:
         track.setMix(mix);
         readMixChanges(object, song, index);
         readRigs(object, song, index);
+        readRigChanges(object, song, index);
         readEffects(object, "effects", song, ChainPlace::ofTrack(index));
         if (yyjson_val* sendsJson = optionalObject(object, "sends")) {
             Scope scope(*this, "sends");
@@ -1668,6 +1694,34 @@ private:
             rigs.push_back(readRig(entry));
         });
         guarded([&] { song.setRigs(track, std::move(rigs)); });
+    }
+
+    // Where track `track` changes rig (ADR-0410, section 5), from
+    // "rigChanges", once its rigs are read.
+    void readRigChanges(yyjson_val* object, Song& song, std::size_t track) {
+        yyjson_val* entries = optionalArray(object, "rigChanges");
+        if (entries == nullptr) {
+            return;
+        }
+        Scope where(*this, "rigChanges");
+        const auto last = static_cast<std::int64_t>(song.measureCount()) - 1;
+        std::vector<RigChange> changes;
+        changes.reserve(yyjson_arr_size(entries));
+        forEach(entries, [&](std::size_t, yyjson_val* entry) {
+            if (!yyjson_is_obj(entry)) {
+                fail("expected an object");
+            }
+            RigChange change{
+                .measure = static_cast<std::size_t>(integer(entry, "measure", 0, last)),
+                .offset = offset(entry),
+                .rig = static_cast<RigId>(integer(entry, "rig", 1, kMaxRigIdentifier))};
+            if (const std::optional<std::int64_t> slot = optionalInteger(
+                    entry, "snapshot", 0, static_cast<std::int64_t>(kMaxSnapshots) - 1)) {
+                change.snapshot = static_cast<std::uint8_t>(*slot);
+            }
+            changes.push_back(change);
+        });
+        guarded([&] { song.setRigChanges(track, std::move(changes)); });
     }
 
     Rig readRig(yyjson_val* entry) {

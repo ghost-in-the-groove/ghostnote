@@ -45,7 +45,7 @@ struct Player::KeptSound {
     std::vector<const void*> sources;
     /// Whether it plays without the bank's drive, through a rig (ADR-0410).
     bool undriven = false;
-    std::shared_ptr<Rig> rig{};
+    std::vector<detail::PlayedRig> rigs{};
     std::shared_ptr<EffectChain> chain{};
 
     /// Whether a track of `other` that plays `played`, whose sounds come from
@@ -210,10 +210,8 @@ struct Player::Loaded {
                        return true;
                    }
                    const core::Track& now = song.track(track.engine.index);
-                   const core::Rig* rig = detail::playedRig(now);
-                   const bool rigFits = track.engine.rig
-                                            ? rig != nullptr && track.engine.rig->fits(*rig)
-                                            : rig == nullptr;
+                   const bool rigFits = track.engine.rigs ? track.engine.rigs->fits(now)
+                                                          : now.rigs().empty();
                    return rigFits && track.engine.chain->fits(now.effects()) &&
                           madeUpFor(track, now);
                });
@@ -226,30 +224,56 @@ struct Player::Loaded {
     // thread: none it cannot make counts as a change.
     [[nodiscard]] bool madeUpFor(const Track& track, const core::Track& now) const noexcept {
         try {
-            const core::Rig* rig = detail::playedRig(now);
-            const std::size_t blocks = rig != nullptr ? rig->blocks.size() : 0;
+            // The blocks of each rig it plays, in order, then its chain's
+            // effects. Its rigs are those it plays now (effectsFit()).
+            const std::span<const detail::PlayedRig> played =
+                track.engine.rigs ? track.engine.rigs->rigs()
+                                  : std::span<const detail::PlayedRig>();
+            std::size_t blocks = 0;
+            for (const detail::PlayedRig& rig : played) {
+                blocks += core::findRig(now.rigs(), rig.id)->blocks.size();
+            }
             const auto& chain = now.effects();
             const std::size_t count = blocks + chain.size();
             track.lateFor.resize(count);
             track.lateBy.resize(count, -1);
-            for (std::size_t e = 0; e < count; ++e) {
-                const core::Effect& effect = e < blocks ? rig->blocks[e].effect : chain[e - blocks];
+            std::size_t e = 0;
+            const auto note = [&](const core::Effect& effect) {
                 if (track.lateBy[e] < 0 || track.lateFor[e] != effect) {
                     track.lateBy[e] = EffectChain::latencyOf(
                         std::span<const core::Effect>(&effect, 1), sampleRate);
                     track.lateFor[e] = effect;
                 }
+                ++e;
+            };
+            for (const detail::PlayedRig& rig : played) {
+                for (const core::RigBlock& block : core::findRig(now.rigs(), rig.id)->blocks) {
+                    note(block.effect);
+                }
+            }
+            for (const core::Effect& effect : chain) {
+                note(effect);
             }
             const std::span<const std::int64_t> late(track.lateBy);
             // A rig's paths are put in step by what each block was late by
-            // when it was made: any of them late by other frames reloads.
-            if (rig != nullptr && track.engine.rig) {
-                const std::span<const std::int64_t> made = track.engine.rig->blockLatencies();
-                if (!made.empty() && !std::ranges::equal(made, late.first(blocks))) {
+            // when it was made, and the rigs with the latest of them (ADR-0432):
+            // any of them late by other frames reloads.
+            std::int64_t frames = 0;
+            std::size_t at = 0;
+            for (const detail::PlayedRig& rig : played) {
+                const core::Rig& held = *core::findRig(now.rigs(), rig.id);
+                const std::span<const std::int64_t> lates = late.subspan(at, held.blocks.size());
+                at += held.blocks.size();
+                const std::span<const std::int64_t> made = rig.rig->blockLatencies();
+                if (!made.empty() && !std::ranges::equal(made, lates)) {
                     return false;
                 }
+                const std::int64_t path = Rig::pathLatency(held, lates);
+                if (played.size() > 1 && path != rig.latency) {
+                    return false;
+                }
+                frames = std::max(frames, path);
             }
-            std::int64_t frames = rig != nullptr ? Rig::pathLatency(*rig, late.first(blocks)) : 0;
             for (const std::int64_t chainLate : late.subspan(blocks)) {
                 frames += chainLate;
             }
@@ -267,8 +291,8 @@ struct Player::Loaded {
                 continue;
             }
             const core::Track& now = song.track(track.engine.index);
-            if (track.engine.rig) {
-                static_cast<void>(track.engine.rig->update(*detail::playedRig(now)));
+            if (track.engine.rigs) {
+                track.engine.rigs->update(now);
             }
             static_cast<void>(track.engine.chain->update(now.effects()));
         }
@@ -469,7 +493,7 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
         {.sampleRate = sampleRate,
          .blockFrames = maxBlockFrames,
          .captures = captures.get(),
-         .captureSizes = &choices.sizes},
+         .captureChoices = &choices},
         [&](std::size_t t, const core::Instrument& instrument, const std::vector<int>& programs) {
             std::vector<const void*> sources = detail::sourcesOf(*bank, instrument, programs);
             const bool undriven = detail::playedRig(song.track(t)) != nullptr;
@@ -505,25 +529,37 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
                 before.chain->update(track.effects());
                 effects.chain = before.chain;
             }
-            const core::Rig* rig = detail::playedRig(track);
-            if (rig != nullptr && before.rig &&
-                before.rig->carries(
-                    *rig, sound.stereo(), sequence.tempi(),
-                    {.notes = sequence.scoreLane(t, core::LaneSource::Notes),
-                     .wah = sequence.scoreLane(t, core::LaneSource::Wah),
-                     .early = detail::latencyOf(track, sampleRate, false, captures.get()),
-                     .sizes = choices.of(t)})) {
-                // Its cabinets take the responses their files now make,
-                // crossfaded in (ADR-0410, section 10).
-                before.rig->offerResponses(*rig);
-                before.rig->update(*rig);
-                effects.rig = before.rig;
+            // Each rig it played and plays still, by identifier (ADR-0432).
+            const std::int64_t early = detail::latencyOf(track, sampleRate, false, captures.get());
+            for (const detail::PlayedRig& was : before.rigs) {
+                const auto r = static_cast<std::size_t>(
+                    std::ranges::find(track.rigs(), was.id, &core::Rig::id) -
+                    track.rigs().begin());
+                if (r == track.rigs().size()) {
+                    continue;
+                }
+                const core::Rig& rig = track.rigs()[r];
+                if (was.rig->carries(rig, sound.stereo(), sequence.tempi(),
+                                     {.notes = sequence.scoreLane(t, core::LaneSource::Notes),
+                                      .wah = sequence.scoreLane(t, core::LaneSource::Wah),
+                                      .early = early,
+                                      .sizes = choices.of(t, r)})) {
+                    // Its cabinets take the responses their files now make,
+                    // crossfaded in (ADR-0410, section 10).
+                    was.rig->offerResponses(rig);
+                    was.rig->update(rig);
+                    effects.rigs.push_back(was);
+                }
             }
             return effects;
         });
     for (const detail::EngineTrack& engine : made.tracks) {
         if (!engine.metronome) {
-            kept[engine.index].rig = engine.rig;
+            kept[engine.index].rigs.clear();
+            if (engine.rigs) {
+                const std::span<const detail::PlayedRig> rigs = engine.rigs->rigs();
+                kept[engine.index].rigs.assign(rigs.begin(), rigs.end());
+            }
             kept[engine.index].chain = engine.chain;
         }
     }

@@ -344,13 +344,22 @@ CaptureChoices chooseCaptureSizes(const core::Song& song, double sampleRate, con
     CaptureChoices out;
     out.budget = budget;
     out.sizes.resize(song.trackCount());
-    // Automatic captures still to be given a size, in track and block order,
-    // with the cost they have at each size.
+    // Each rig a track plays, in track order: what its blocks cost apart
+    // from the automatic captures decided below.
+    struct Played {
+        std::size_t track = 0;
+        double fixed = 0.0;
+    };
+    // An automatic capture still to be given a size, in track, rig and block
+    // order, with the cost it has at each size.
     struct Candidate {
         std::size_t choice = 0;
+        std::size_t played = 0;
         double light = 0.0;
         double full = 0.0;
+        bool large = false;
     };
+    std::vector<Played> played;
     std::vector<Candidate> candidates;
     const auto cost = [&](const core::RigBlock& block, CaptureSize size) -> std::optional<double> {
         const std::string key = costKey(block, sampleRate, size);
@@ -359,92 +368,122 @@ CaptureChoices chooseCaptureSizes(const core::Song& song, double sampleRate, con
         }
         return store != nullptr ? store->get(key) : std::nullopt;
     };
-    double fixed = 0.0;
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
-        const core::Rig* rig = detail::playedRig(song.track(t));
-        if (rig == nullptr) {
-            continue;
-        }
-        out.sizes[t].assign(rig->blocks.size(), CaptureSize::Light);
-        for (std::size_t b = 0; b < rig->blocks.size(); ++b) {
-            const core::RigBlock& block = rig->blocks[b];
-            const bool capture = block.effect.kind == core::EffectKind::Capture &&
-                                 !block.effect.bypassed && !block.files.empty();
-            if (!capture) {
-                if (const auto share = cost(block, CaptureSize::Light)) {
-                    fixed += *share;
-                } else {
-                    ++out.unmeasured;
+        const core::Track& track = song.track(t);
+        out.sizes[t].resize(track.rigs().size());
+        for (const std::size_t r : core::usedRigs(track.rigs(), track.rigChanges())) {
+            const core::Rig& rig = track.rigs()[r];
+            played.push_back({.track = t});
+            out.sizes[t][r].assign(rig.blocks.size(), CaptureSize::Light);
+            for (std::size_t b = 0; b < rig.blocks.size(); ++b) {
+                const core::RigBlock& block = rig.blocks[b];
+                const bool capture = block.effect.kind == core::EffectKind::Capture &&
+                                     !block.effect.bypassed && !block.files.empty();
+                if (!capture) {
+                    if (const auto share = cost(block, CaptureSize::Light)) {
+                        played.back().fixed += *share;
+                    } else {
+                        ++out.unmeasured;
+                    }
+                    continue;
                 }
-                continue;
-            }
-            CaptureChoice choice{.track = t, .place = b, .block = block.id};
-            // An automatic capture decided below counts at Light until then.
-            bool deferred = false;
-            switch (qualityOf(block.effect)) {
-            case core::CaptureQuality::Light:
-            case core::CaptureQuality::Full: {
-                choice.size = qualityOf(block.effect) == core::CaptureQuality::Full
-                                  ? CaptureSize::Full
-                                  : CaptureSize::Light;
-                choice.why = CaptureWhy::Chosen;
-                choice.share = cost(block, choice.size);
-                break;
-            }
-            case core::CaptureQuality::Automatic: {
-                const std::optional<double> light = cost(block, CaptureSize::Light);
-                const std::optional<double> full = cost(block, CaptureSize::Full);
-                if (exporting) {
-                    choice.size = CaptureSize::Full;
-                    choice.why = CaptureWhy::Exporting;
-                    choice.share = full;
-                } else if (!light || !full) {
-                    choice.why = CaptureWhy::Unmeasured;
-                    choice.share = light;
-                } else {
-                    // Decided below, once every light cost is in.
-                    choice.share = *light;
-                    deferred = true;
-                    candidates.push_back(
-                        {.choice = out.choices.size(), .light = *light, .full = *full});
+                CaptureChoice choice{.track = t, .rig = rig.id, .place = b, .block = block.id};
+                // An automatic capture decided below counts at Light until then.
+                bool deferred = false;
+                switch (qualityOf(block.effect)) {
+                case core::CaptureQuality::Light:
+                case core::CaptureQuality::Full: {
+                    choice.size = qualityOf(block.effect) == core::CaptureQuality::Full
+                                      ? CaptureSize::Full
+                                      : CaptureSize::Light;
+                    choice.why = CaptureWhy::Chosen;
+                    choice.share = cost(block, choice.size);
+                    break;
                 }
-                break;
-            }
-            }
-            if (!deferred) {
-                if (choice.share) {
-                    fixed += *choice.share;
-                } else {
-                    ++out.unmeasured;
+                case core::CaptureQuality::Automatic: {
+                    const std::optional<double> light = cost(block, CaptureSize::Light);
+                    const std::optional<double> full = cost(block, CaptureSize::Full);
+                    if (exporting) {
+                        choice.size = CaptureSize::Full;
+                        choice.why = CaptureWhy::Exporting;
+                        choice.share = full;
+                    } else if (!light || !full) {
+                        choice.why = CaptureWhy::Unmeasured;
+                        choice.share = light;
+                    } else {
+                        // Decided below, once every light cost is in.
+                        choice.share = *light;
+                        deferred = true;
+                        candidates.push_back({.choice = out.choices.size(),
+                                              .played = played.size() - 1,
+                                              .light = *light,
+                                              .full = *full});
+                    }
+                    break;
                 }
+                }
+                if (!deferred) {
+                    if (choice.share) {
+                        played.back().fixed += *choice.share;
+                    } else {
+                        ++out.unmeasured;
+                    }
+                }
+                out.sizes[t][r][b] = choice.size;
+                out.choices.push_back(choice);
             }
-            out.sizes[t][b] = choice.size;
-            out.choices.push_back(choice);
         }
     }
-    double total = fixed;
-    for (const Candidate& candidate : candidates) {
-        total += candidate.light;
-    }
+    // The song's rigs together (ADR-0432): of a track's, only those that can
+    // sound at once count, the rig in force and the one before it ringing on
+    // after a change; so a track counts its two dearest.
+    std::vector<double> shares(played.size());
+    const auto total = [&] {
+        for (std::size_t p = 0; p < played.size(); ++p) {
+            shares[p] = played[p].fixed;
+        }
+        for (const Candidate& candidate : candidates) {
+            shares[candidate.played] += candidate.large ? candidate.full : candidate.light;
+        }
+        double sum = 0.0;
+        for (std::size_t p = 0; p < played.size();) {
+            double first = 0.0;
+            double second = 0.0;
+            const std::size_t track = played[p].track;
+            for (; p < played.size() && played[p].track == track; ++p) {
+                if (shares[p] > first) {
+                    second = first;
+                    first = shares[p];
+                } else {
+                    second = std::max(second, shares[p]);
+                }
+            }
+            sum += first + second;
+        }
+        return sum;
+    };
     // Each automatic capture, in order, takes the larger size when the sum
     // stays within the budget with the captures after it at Light.
-    for (const Candidate& candidate : candidates) {
+    for (Candidate& candidate : candidates) {
         CaptureChoice& choice = out.choices[candidate.choice];
-        const double raise = std::max(candidate.full - candidate.light, 0.0);
-        if (total + raise <= budget) {
-            total += raise;
+        candidate.large = true;
+        if (total() <= budget) {
             choice.size = CaptureSize::Full;
             choice.why = CaptureWhy::Fits;
             choice.share = candidate.full;
         } else {
+            candidate.large = false;
             choice.size = CaptureSize::Light;
             choice.why = CaptureWhy::OverBudget;
             choice.share = candidate.light;
         }
-        out.sizes[choice.track][choice.place] = choice.size;
+        const core::Track& track = song.track(choice.track);
+        const auto r = static_cast<std::size_t>(
+            std::ranges::find(track.rigs(), choice.rig, &core::Rig::id) - track.rigs().begin());
+        out.sizes[choice.track][r][choice.place] = choice.size;
     }
-    out.share = total;
-    out.fits = exporting || total <= budget;
+    out.share = total();
+    out.fits = exporting || out.share <= budget;
     return out;
 }
 

@@ -205,6 +205,11 @@ public:
     /// the start. Song::setRigs() sets them.
     [[nodiscard]] const std::vector<Rig>& rigs() const noexcept { return rigs_; }
 
+    /// Where it changes rig during the song (ADR-0410, section 5), in order
+    /// (rigChangeBefore()), at most one a place, each naming one of its
+    /// rigs. Song::setRigChanges() sets them; they move with their measures.
+    [[nodiscard]] const std::vector<RigChange>& rigChanges() const noexcept { return rigChanges_; }
+
     /// How much of it goes to the song's reverb and delay buses (ADR-0340).
     [[nodiscard]] const TrackSends& sends() const noexcept { return sends_; }
     /// Throws std::invalid_argument as checkSends() does; the track keeps its
@@ -236,6 +241,7 @@ private:
     std::vector<Effect> effects_;
     TrackSends sends_;
     std::vector<Rig> rigs_;
+    std::vector<RigChange> rigChanges_;
 };
 
 /// Where a jump sends the music back to (ADR-0049).
@@ -581,6 +587,8 @@ private:
     std::vector<MeasureLayouts> layouts_;
     // Each track's mix changes as they were (ADR-0191).
     std::vector<std::vector<MixChange>> mixChanges_;
+    // Each track's rig changes as they were (ADR-0410, section 5).
+    std::vector<std::vector<RigChange>> rigChanges_;
     // Every effect's changes as they were (ADR-0342), the tracks' chains'
     // in order then the buses': none when no effect had any.
     std::vector<std::vector<EffectChange>> effectChanges_;
@@ -646,9 +654,17 @@ public:
     void setEffects(ChainPlace place, std::vector<Effect> effects);
 
     /// Replaces the rigs of track `index` (ADR-0410). Throws std::out_of_range
-    /// for a missing track and std::invalid_argument as checkRigs() does; the
-    /// track keeps its rigs then.
+    /// for a missing track and std::invalid_argument as checkRigs() does, or
+    /// when a rig change of the track names a rig it would no longer hold;
+    /// the track keeps its rigs then.
     void setRigs(std::size_t index, std::vector<Rig> rigs);
+
+    /// Replaces the rig changes of track `index` (ADR-0410, section 5),
+    /// sorted here. Throws std::out_of_range for a missing track and
+    /// std::invalid_argument for a change outside the song's measures, two
+    /// at one place, one naming a rig the track does not hold or a snapshot
+    /// slot from kMaxSnapshots on; the track keeps its changes then.
+    void setRigChanges(std::size_t index, std::vector<RigChange> changes);
 
     /// Inserts `count` empty measures before measure `at` (at == measureCount()
     /// appends) in every staff. Their headers continue the measure before them
@@ -788,12 +804,14 @@ private:
     friend class SetMixChanges;
     friend class SetEffects;
     friend class SetRigs;
+    friend class SetRigChanges;
     friend class SetRecording;
 
     // Share validation with the setter; the edit gets the old list by swap.
     void swapMixChanges(std::size_t index, std::vector<MixChange>& changes);
     void swapEffects(ChainPlace place, std::vector<Effect>& effects);
     void swapRigs(std::size_t index, std::vector<Rig>& rigs);
+    void swapRigChanges(std::size_t index, std::vector<RigChange>& changes);
     void swapRecording(std::optional<RecordingAttachment>& recording);
     [[nodiscard]] std::vector<Effect>& chainAt(ChainPlace place);
 

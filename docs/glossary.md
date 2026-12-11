@@ -200,7 +200,7 @@ base speaks one vocabulary. American terms follow MusicXML.
 | ventana propia | window of its own | `PanelWindow`, `PanelEntry::detached` | A panel taken out of the main window; closed, it goes back to its edge, hidden (ADR-0421) |
 | raíl | rail | `PanelRail.qml` | The strip at the left or the right of the window with a button for each panel docked at that edge (ADR-0421) |
 | instantánea (de un rig) | snapshot | `Rig::snapshots` | A named set of the values and switches that differ from the rig as it stands, switched during the song without a gap; 8 slots a rig (ADR-0410) |
-| cambio de rig | rig change | `RigChange`, `Track::rigChanges()` | A track changing to another rig, or to another snapshot of its rig, at a place in the song (ADR-0410) |
+| cambio de rig | rig change | `RigChange`, `Track::rigChanges()` | A track changing to another of its rigs, or to another snapshot of its rig, at a place in the song: named above its first staff by the rig's name, the sound moving over in 64 frames while the rig before rings on (ADR-0410, ADR-0432) |
 | captura (de un amplificador) | capture | `EffectKind::Capture`, `audio::Capture` | A small neural network that copies what an amplifier or pedal at fixed settings does to a guitar's signal, read from a `.nam` file (ADR-0212, ADR-0410) |
 | pantalla, caja (de altavoces) | cabinet | `EffectKind::Cabinet` | A block that gives the sound of a speaker cabinet and its microphone by convolving with an impulse response (ADR-0410) |
 | respuesta al impulso | impulse response | `AssetKind::ImpulseResponse` | What a cabinet and its microphone answer to one click, as a WAV file; convolving a sound with it gives that cabinet's sound (ADR-0410) |

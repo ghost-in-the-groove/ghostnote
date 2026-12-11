@@ -49,6 +49,7 @@ add_library(ghostnote_audio STATIC
   src/speed_trainer.cpp
   src/trainer_session.cpp
   src/track_engine.cpp
+  src/track_rigs.cpp
   src/synth.cpp
   src/tone_generator.cpp
   src/transient_shaper.cpp

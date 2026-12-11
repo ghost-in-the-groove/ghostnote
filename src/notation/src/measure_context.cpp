@@ -163,6 +163,15 @@ LayoutChanges::LayoutChanges(const core::Song& before, const core::Song& now,
                 }
             }
         }
+        // Its rig changes, drawn there by their rigs' names (ADR-0410).
+        if (!was.rigChanges().empty() || !is.rigChanges().empty()) {
+            for (const std::size_t m : core::rigChangeMeasures(was.rigs(), was.rigChanges(),
+                                                               is.rigs(), is.rigChanges())) {
+                if (m < count) {
+                    flags_[m] |= kOwn;
+                }
+            }
+        }
     }
     markTempoRamps();
     // The measures whose spacing differs (ADR-0152). A stored break changes

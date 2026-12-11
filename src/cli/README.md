@@ -388,10 +388,15 @@ from, `into` the input it goes into; a split's outputs 0 and 1, a mix's
 inputs 0 to 3); `stereo`, `summed` and `widened` give the width over a mono
 sound, as a guitar's: what the block gives has two sides, two sides reaching
 a kind that runs in mono are summed into it, or a mono sound is made two
-sides before it. Playback and `render-audio` play a track's sound through
-its first rig, undriven, then its chain (ADR-0410): blocks in a row in
-place, paths side by side each in a buffer of its own, put in step where
-they meet.
+sides before it. A track that changes rig (ADR-0432) lists its changes
+(`measure M[ at O]: rig ID NAME`); with `--json` its entry holds
+`"changes": [{"measure", "offset", "rig", "name", "snapshot"}]` and
+`"plays"`, the identifiers of the rigs it plays, which are all it prepares.
+Playback and `render-audio` play a track's sound through its first rig,
+undriven, then its chain (ADR-0410): blocks in a row in place, paths side
+by side each in a buffer of its own, put in step where they meet; at a rig
+change the sound moves to the next rig over 64 frames while the one before
+rings on.
 
 `rigs FILE --costs COSTS` adds what the rigs are predicted to cost
 (ADR-0410, section 12). `rig-probe FILE --costs COSTS` times each heavy block of
@@ -504,7 +509,11 @@ goes to the bus; the gain is the level squared): each one undo step, refused
 when a value is out of its range; a track's rigs (ADR-0410), named by
 identifier and never by place: `rig-add <track> <name>`,
 `rig-copy <track> <rig> <name>`, `rig-rename <track> <rig> <name>`,
-`rig-remove <track> <rig>`, `block-add <track> <rig> <kind> [before <block>|last]`
+`rig-remove <track> <rig>` (the changes to it go with it),
+`rig-change <track> <m> <rig|none> [at <n/d>]` (the track plays that rig from
+there on, its sound moving over to it in 64 frames while the rig before rings
+on; `none` takes the change away, ADR-0410 section 5, ADR-0432),
+`block-add <track> <rig> <kind> [before <block>|last]`
 (a block at its defaults in front of `<block>`, taking what it took, or
 last), `block-remove <track> <rig> <block>` (the cables through it joined),
 `block-move <track> <rig> <block> before <block>|last`,

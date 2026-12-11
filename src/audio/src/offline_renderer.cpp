@@ -157,7 +157,7 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
                             .only = options_.track,
                             .exporting = true,
                             .captures = options_.captures.get(),
-                            .captureSizes = &choices.sizes},
+                            .captureChoices = &choices},
                            [&](std::size_t t, const core::Instrument& instrument,
                                const std::vector<int>& programs) -> std::shared_ptr<TrackSound> {
                                return detail::soundFor(*bank, instrument, programs, rate,
@@ -171,8 +171,8 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
     latency_ = options_.master ? std::max<std::int64_t>(buses_->latency(), 0) : 0;
     players_.reserve(made.tracks.size());
     for (detail::EngineTrack& engine : made.tracks) {
-        if (engine.rig) {
-            engine.rig->forExport();
+        if (engine.rigs) {
+            engine.rigs->forExport();
         }
         engine.chain->forExport();
         TrackPlayer& player = players_.emplace_back();

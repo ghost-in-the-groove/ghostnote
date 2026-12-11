@@ -133,7 +133,9 @@ enum class CaptureWhy : std::uint8_t {
 /// The size one capture block plays.
 struct CaptureChoice {
     std::size_t track = 0;
-    /// Its place in the track's played rig, and its identifier.
+    /// The rig it is in, by identifier.
+    core::RigId rig = 0;
+    /// Its place in that rig, and its identifier.
     std::size_t place = 0;
     core::RigBlockId block = 0;
     CaptureSize size = CaptureSize::Light;
@@ -145,10 +147,13 @@ struct CaptureChoice {
 /// The sizes chosen for a song's captures.
 struct CaptureChoices {
     std::vector<CaptureChoice> choices;
-    /// The size of each block of each track's played rig (RigLanes::sizes),
-    /// by track.
-    std::vector<std::vector<CaptureSize>> sizes;
-    /// The predicted cost of every rig the song plays, as chosen.
+    /// The size of each block of each rig a track plays (RigLanes::sizes),
+    /// by track, then by the rig's place in the track (empty for a rig it
+    /// does not play).
+    std::vector<std::vector<std::vector<CaptureSize>>> sizes;
+    /// The predicted cost of the rigs the song plays at once, as chosen: of
+    /// a track's, its two dearest, the rig in force and the one before it
+    /// ringing on after a change (ADR-0432).
     double share = 0.0;
     double budget = 0.0;
     /// Blocks of the song's rigs the store holds nothing for.
@@ -157,19 +162,23 @@ struct CaptureChoices {
     /// choices are over: the song will not fit.
     bool fits = true;
 
-    /// The sizes of track `track`'s played rig, none when it has none.
-    [[nodiscard]] std::span<const CaptureSize> of(std::size_t track) const noexcept {
-        return track < sizes.size() ? std::span<const CaptureSize>(sizes[track])
-                                    : std::span<const CaptureSize>();
+    /// The sizes of the rig at place `rig` of track `track`, none when the
+    /// track does not play it.
+    [[nodiscard]] std::span<const CaptureSize> of(std::size_t track,
+                                                  std::size_t rig) const noexcept {
+        return track < sizes.size() && rig < sizes[track].size()
+                   ? std::span<const CaptureSize>(sizes[track][rig])
+                   : std::span<const CaptureSize>();
     }
 };
 
-/// Chooses the size every capture block of `song`'s played rigs plays
-/// (ADR-0410, section 12): where the quality is Light or Full, that; where
-/// it is automatic, Full in a render to a file (`exporting`), Light where
-/// `store` holds no cost for the capture, and otherwise the largest size,
-/// capture by capture in track and block order, that keeps the sum of the
-/// song's rigs within `budget` while the captures still to come play Light.
+/// Chooses the size every capture block of the rigs `song`'s tracks play
+/// (core::usedRigs()) plays (ADR-0410, section 12): where the quality is
+/// Light or Full, that; where it is automatic, Full in a render to a file
+/// (`exporting`), Light where `store` holds no cost for the capture, and
+/// otherwise the largest size, capture by capture in track, rig and block
+/// order, that keeps the song's rigs that sound at once (CaptureChoices::
+/// share) within `budget` while the captures still to come play Light.
 /// Decided when the song is prepared, never on the audio thread. `store` may
 /// be null: nothing is measured.
 [[nodiscard]] CaptureChoices chooseCaptureSizes(const core::Song& song, double sampleRate,

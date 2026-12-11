@@ -241,19 +241,44 @@ class SetRigs final : public Command {
 public:
     SetRigs(std::size_t track, std::vector<Rig> rigs, std::string name)
         : track_(track), rigs_(std::move(rigs)), name_(std::move(name)) {}
-    void apply(Song& song) override { song.swapRigs(track_, rigs_); }
-    void revert(Song& song) override { song.swapRigs(track_, rigs_); }
+    void apply(Song& song) override { swapWith(song); }
+    void revert(Song& song) override { swapWith(song); }
     [[nodiscard]] std::string_view name() const noexcept override { return name_; }
-    /// Not drawn; what playback plays.
+    /// What playback plays; drawn only by the names its rig changes show
+    /// (ADR-0410, section 5), so renaming a rig the track changes to changes
+    /// the pages.
     [[nodiscard]] Changes changes() const noexcept override {
-        return {.notation = false, .sound = true};
+        return {.notation = drawn_, .sound = true};
+    }
+    [[nodiscard]] std::size_t heldBytes() const noexcept override;
+
+private:
+    void swapWith(Song& song);
+
+    std::size_t track_;
+    std::vector<Rig> rigs_;
+    std::string name_;
+    bool drawn_ = false; // the last apply or revert changed a name a change shows
+};
+
+/// Replaces where a track changes rig (ADR-0410, section 5; see
+/// Song::setRigChanges), "Change rig changes".
+class SetRigChanges final : public Command {
+public:
+    SetRigChanges(std::size_t track, std::vector<RigChange> changes)
+        : track_(track), changes_(std::move(changes)) {}
+    void apply(Song& song) override { song.swapRigChanges(track_, changes_); }
+    void revert(Song& song) override { song.swapRigChanges(track_, changes_); }
+    [[nodiscard]] std::string_view name() const noexcept override { return "Change rig changes"; }
+    /// Drawn above the track's first staff, and what playback plays.
+    [[nodiscard]] Changes changes() const noexcept override {
+        return {.notation = true, .sound = true};
     }
     [[nodiscard]] std::size_t heldBytes() const noexcept override;
 
 private:
     std::size_t track_;
-    std::vector<Rig> rigs_;
-    std::string name_;
+    std::vector<RigChange> changes_;
 };
 
 /// Changes how much of a track goes to the reverb and delay buses (ADR-0340).
@@ -777,8 +802,18 @@ struct RestFill {
 [[nodiscard]] std::unique_ptr<Command> renameRig(const Song& song, std::size_t track, RigId rig,
                                                  std::string name);
 
-/// Takes rig `rig` off the track: "Remove rig".
+/// Takes rig `rig` off the track, and the changes to it with it: "Remove
+/// rig". The rig after it, if it was the first, plays from the start.
 [[nodiscard]] std::unique_ptr<Command> removeRig(const Song& song, std::size_t track, RigId rig);
+
+/// Sets the change of rig at `offset` whole notes into `measure` of track
+/// `track` to rig `rig`, or with none takes it away (ADR-0410, section 5):
+/// one SetRigChanges, "Change rig changes"; null when nothing would change.
+/// Throws std::out_of_range for a missing track or rig and
+/// std::invalid_argument as Song::setRigChanges() does.
+[[nodiscard]] std::unique_ptr<Command> changeRig(const Song& song, std::size_t track,
+                                                 std::size_t measure, const Fraction& offset,
+                                                 std::optional<RigId> rig);
 
 /// Adds a block of `kind`, every parameter at its default, to rig `rig`:
 /// in front of block `before`, taking what it took while it takes the new

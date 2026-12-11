@@ -680,6 +680,25 @@ void checkTracks(Context& ctx, const Song& song) {
         for (const Rig& rig : track.rigs()) {
             checkUtf8(ctx, rig.name);
         }
+        // Its rig changes as Song::setRigChanges() takes them (ADR-0410).
+        const std::vector<RigChange>& rigChanges = track.rigChanges();
+        for (std::size_t i = 0; i < rigChanges.size(); ++i) {
+            const RigChange& change = rigChanges[i];
+            if (change.measure >= song.measureCount()) {
+                failMixMeasure(ctx, change.measure, song.measureCount());
+            }
+            const Fraction length = song.measureHeader(change.measure).timeSignature.measureLength();
+            if (change.offset < Fraction(0) || change.offset >= length ||
+                change.offset.denominator() > kMaxOffsetDenominator) {
+                failOffset(ctx, change.offset, length);
+            }
+            if (findRig(track.rigs(), change.rig) == nullptr ||
+                (change.snapshot && *change.snapshot >= kMaxSnapshots) ||
+                (i > 0 && !rigChangeBefore(rigChanges[i - 1], change))) {
+                failMsg(ctx, std::format("has a rig change in measure {} that cannot be",
+                                         change.measure + 1));
+            }
+        }
         try {
             checkSends(track.sends());
         } catch (const std::invalid_argument& error) {

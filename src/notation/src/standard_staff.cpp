@@ -464,7 +464,7 @@ public:
           rolls_(!percussion_ && track.instrument().kind != core::InstrumentKind::Fretted),
           lanes_(font), dynamics_(font),
           aboveRow_(font, staff.isFretted() && !percussion_,
-                    lowerStaff ? std::span<const core::MixChange>() : track.mixChanges()),
+                    lowerStaff ? nullptr : &track),
           lyrics_(staff) {}
 
     double header(std::size_t first) override;

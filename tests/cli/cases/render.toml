@@ -98,7 +98,7 @@ json_has = [
 [[case]]
 name = 'render_arpeggio'
 run = '--json render {corpus}/gp/piano.gp5 --tracks 0 --count 1'
-stdout = '"technique":0,.*"brace":1,"arpeggio":[1-9][0-9]*,"hairpin":0,"chord":0,"beatText":0,"lyric":0,"fermata":0,"octaveLine":0,"ornament":0,"pedal":0,"fingering":0,"parenthesis":0,"tuning":0,"sound":0}.*"role":"arpeggio"'
+stdout = '"technique":0,.*"brace":1,"arpeggio":[1-9][0-9]*,"hairpin":0,"chord":0,"beatText":0,"lyric":0,"fermata":0,"octaveLine":0,"ornament":0,"pedal":0,"fingering":0,"parenthesis":0,"tuning":0,"sound":0,"rig":0}.*"role":"arpeggio"'
 
 # Hairpins are wedges under the staff (ADR-0078): the crescendo of bar 1 and the
 # diminuendo of bar 3 of the guitar techniques, two lines each.
@@ -136,7 +136,7 @@ stdout = '"view":"tab",.*"notehead":0,"accidental":0,"dot":1,"stem":11,"flag":1,
 [[case]]
 name = 'render_both'
 run = '--json render {corpus}/gp/guitar-techniques.gp --view both'
-stdout = '"notehead":12,.*"rest":1,"fretNumber":12,"tie":1,.*"articulation":2,"measureNumber":0,"credit":0,"trackName":0,"repeat":9,"volta":7,"tuplet":1,"tempo":4,"dynamic":3,"navigation":0,"section":0,"brace":0,"arpeggio":0,"hairpin":4,"chord":55,"beatText":0,"lyric":0,"fermata":0,"octaveLine":0,"ornament":0,"pedal":0,"fingering":0,"parenthesis":0,"tuning":0,"sound":0},"systems":\[{"firstMeasure":0,"measureCount":3,"x":0,"y":0,.*"staves":\[{"track":0,"staff":0,"view":"standard","x":0,"y":0,"width":[1-9][0-9.]*,"height":4,"lines":5},{"track":0,"staff":0,"view":"tablature","x":0,"y":[1-9][0-9.]*,"width":[1-9][0-9.]*,"height":7\.5,"lines":6}\]'
+stdout = '"notehead":12,.*"rest":1,"fretNumber":12,"tie":1,.*"articulation":2,"measureNumber":0,"credit":0,"trackName":0,"repeat":9,"volta":7,"tuplet":1,"tempo":4,"dynamic":3,"navigation":0,"section":0,"brace":0,"arpeggio":0,"hairpin":4,"chord":55,"beatText":0,"lyric":0,"fermata":0,"octaveLine":0,"ornament":0,"pedal":0,"fingering":0,"parenthesis":0,"tuning":0,"sound":0,"rig":0},"systems":\[{"firstMeasure":0,"measureCount":3,"x":0,"y":0,.*"staves":\[{"track":0,"staff":0,"view":"standard","x":0,"y":0,"width":[1-9][0-9.]*,"height":4,"lines":5},{"track":0,"staff":0,"view":"tablature","x":0,"y":[1-9][0-9.]*,"width":[1-9][0-9.]*,"height":7\.5,"lines":6}\]'
 
 [[case]]
 name = 'render_tab_svg'

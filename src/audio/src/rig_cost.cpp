@@ -7,10 +7,10 @@
 
 #include "cabinet.hpp"
 #include "convolution.hpp"
+#include "decimal.hpp"
 #include "track_engine.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -212,7 +212,7 @@ void MemoryCostStore::put(std::string_view key, double share) {
 std::string MemoryCostStore::text() const {
     std::string out;
     for (const auto& [key, share] : entries_) {
-        out += std::format("{} {}\n", share, key);
+        out += std::format("{:.9f} {}\n", share, key);
     }
     return out;
 }
@@ -229,12 +229,11 @@ void MemoryCostStore::read(std::string_view text) {
         if (space == std::string_view::npos || space + 1 >= line.size()) {
             continue;
         }
-        double share = 0.0;
-        const auto [stop, error] = std::from_chars(line.data(), line.data() + space, share);
-        if (error != std::errc{} || stop != line.data() + space || !(share >= 0.0)) {
+        const std::optional<double> share = detail::parseDecimal(line.substr(0, space));
+        if (!share || !(*share >= 0.0)) {
             continue;
         }
-        put(line.substr(space + 1), share);
+        put(line.substr(space + 1), *share);
     }
 }
 

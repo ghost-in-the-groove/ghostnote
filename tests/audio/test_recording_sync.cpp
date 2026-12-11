@@ -203,6 +203,31 @@ TEST_CASE("RecordingSync: settings clamping, fine tuning, validation, and normal
     }
 }
 
+TEST_CASE("RecordingSync: pins inside measures hold their times through a repeat",
+          "[audio][recording_sync]") {
+    Song song = simpleSong(2);
+    song.measureHeader(0).repeatStart = true;
+    song.measureHeader(0).repeatTimes = 2;
+    const std::array anchors{
+        RecordingSyncPoint{.measure = 0, .recordingSeconds = 0.25, .position = 0.25},
+        RecordingSyncPoint{.measure = 0, .recordingSeconds = 1.75, .position = 0.75},
+    };
+    const RecordingSyncMap map(song, anchors);
+
+    CHECK_FALSE(map.at(0.0).active);
+    CHECK_THAT(map.at(0.5).recordingSeconds, WithinAbs(0.25, kEps));
+    CHECK_THAT(map.at(1.0).recordingSeconds, WithinAbs(1.0, kEps));
+    CHECK_THAT(map.at(1.0).stretchRate, WithinAbs(1.5, kEps));
+    CHECK_THAT(map.at(2.5).recordingSeconds, WithinAbs(0.25, kEps));
+    CHECK_THAT(map.at(3.5).recordingSeconds, WithinAbs(1.75, kEps));
+    REQUIRE(map.secondsFor(1.0));
+    CHECK_THAT(*map.secondsFor(1.0), WithinAbs(1.0, kEps));
+    REQUIRE(map.segmentCount() == 3);
+    CHECK_THAT(map.measure(1).start, WithinAbs(-0.25, kEps));
+    CHECK_THAT(map.measure(1).end, WithinAbs(2.25, kEps));
+    CHECK_THAT(map.measure(2).start, WithinAbs(2.25, kEps));
+}
+
 TEST_CASE("RecordingSync: zero and single downbeat anchors across tempos and jumps",
           "[audio][recording_sync]") {
     SECTION("empty song or sequence") {

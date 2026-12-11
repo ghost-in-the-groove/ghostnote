@@ -2844,8 +2844,47 @@ void Startup::queueLowerPanel() {
         if (lanes != nullptr) {
             lanes->show(QStringLiteral("volume"), true);
             lanes->resize(QStringLiteral("volume"), 100);
+            lanes->show(QStringLiteral("recording"), true);
         }
         return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* panel = window_->findChild<QQuickItem*>(QStringLiteral("lowerPanel"));
+        auto* audio = window_->findChild<AudioController*>();
+        auto* options = findItem(panel, QStringLiteral("recordingOptionsButton"));
+        auto* controller =
+            panel == nullptr ? nullptr : panel->property("recordingController").value<QObject*>();
+        const auto* transportController =
+            audio == nullptr ? nullptr : audio->property("recordingController").value<QObject*>();
+        check(controller != nullptr && controller == transportController,
+              "the recording lane and transport do not share the controller");
+        check(options != nullptr, "the recording options are missing");
+        if (options != nullptr) {
+            (void)QMetaObject::invokeMethod(options, "clicked");
+        }
+        return false;
+    });
+    steps_.emplace_back([this, check] {
+        auto* panel = window_->findChild<QQuickItem*>(QStringLiteral("lowerPanel"));
+        auto* popup = panel == nullptr
+                          ? nullptr
+                          : panel->findChild<QObject*>(QStringLiteral("recordingPopover"));
+        check(popup != nullptr, "the recording options did not open");
+        if (popup != nullptr) {
+            if (!popup->property("opened").toBool()) {
+                again_ = true;
+                return false;
+            }
+            auto* contents = popup->property("contentItem").value<QQuickItem*>();
+            auto* attach = findItem(contents, QStringLiteral("recordingAttachButton"));
+            check(attach != nullptr && attach->isEnabled(),
+                  "the recording attach button is disabled");
+            (void)QMetaObject::invokeMethod(popup, "close");
+        }
+        if (auto* lanes = window_->findChild<LowerLanes*>(QStringLiteral("laneSet"))) {
+            lanes->show(QStringLiteral("recording"), false);
+        }
+        return false;
     });
     steps_.emplace_back([this, check, before] {
         // The ruler and mix lane (QQuickPaintedItem) paint on the next frame,

@@ -75,3 +75,13 @@ name = 'meters_bad_point'
 run = 'meters {out}/cli-meters.ghost --at 5'
 exit = 2
 stderr = ['error: --at: not a point of the mix: 5', 'hint: --at master\|reverb\|delay\|<track>\[:before\|after:<effect id>\], the tracks from 0 to 1', 'valid: master, reverb, delay']
+
+# Starting at the final position measures silence there. Starting playback
+# at the end would rewind to the loud first note while keeping a 4 s label.
+[[case]]
+name = 'meters_at_song_end_does_not_rewind'
+run = '--json meters {out}/cli-meters.ghost --from 4 --length 0.3'
+json_has = [
+  '{"from":4}',
+  '{"at":"master","peak":null,"truePeak":null,"frames":14400,"missed":0}',
+]

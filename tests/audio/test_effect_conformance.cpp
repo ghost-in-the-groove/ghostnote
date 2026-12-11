@@ -101,6 +101,14 @@ std::vector<Kind> kinds() {
         {"distortion", with(EffectKind::Distortion, {{Ped::kDrive, 30.0}}), std::nullopt},
         {"amp", with(EffectKind::Amp, {{Amp::kGain, 70.0}, {Amp::kPresence, 50.0}}), std::nullopt},
         {"fuzz", with(EffectKind::Fuzz, {{Ped::kDrive, 30.0}, {Ped::kStarve, 20.0}}), std::nullopt},
+        {"chorus", with(EffectKind::Chorus, {{ghostnote::core::ChorusParameter::kMix, 60.0}}),
+         with(EffectKind::Chorus, {{ghostnote::core::ChorusParameter::kMix, 0.0}})},
+        {"flanger", with(EffectKind::Flanger, {{ghostnote::core::FlangerParameter::kMix, 60.0}}),
+         with(EffectKind::Flanger, {{ghostnote::core::FlangerParameter::kMix, 0.0}})},
+        {"phaser", with(EffectKind::Phaser, {{ghostnote::core::PhaserParameter::kMix, 60.0}}),
+         with(EffectKind::Phaser, {{ghostnote::core::PhaserParameter::kMix, 0.0}})},
+        {"tremolo", with(EffectKind::Tremolo, {{ghostnote::core::TremoloParameter::kDepth, 80.0}}),
+         with(EffectKind::Tremolo, {{ghostnote::core::TremoloParameter::kDepth, 0.0}})},
     };
 }
 
@@ -166,7 +174,7 @@ bool silent(const Frames& frames) {
 TEST_CASE("Effect conformance: every kind is listed", "[audio][effects]") {
     // A new kind joins kinds() above, which checks it against every promise.
     // A cabinet sits only in a rig, never in a chain.
-    CHECK(kinds().size() == static_cast<std::size_t>(EffectKind::Amp));
+    CHECK(kinds().size() == static_cast<std::size_t>(EffectKind::Tremolo));
     for (const Kind& kind : kinds()) {
         INFO(kind.name);
         CHECK(changesSound(kind.sounding));

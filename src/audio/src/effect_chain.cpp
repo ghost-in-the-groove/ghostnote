@@ -413,6 +413,11 @@ std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, doubl
         return makeDrivePedal(effect, sampleRate, false);
     case core::EffectKind::Amp:
         return makeAmp(effect, sampleRate, false);
+    case core::EffectKind::Chorus:
+    case core::EffectKind::Flanger:
+    case core::EffectKind::Phaser:
+    case core::EffectKind::Tremolo:
+        return makeModulation(effect, sampleRate);
     case core::EffectKind::Cabinet:
         // Only in a rig, which offers it the response its files make
         // (Cabinet::offer()); until then it passes the sound through.

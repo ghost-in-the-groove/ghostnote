@@ -1833,6 +1833,29 @@ defaults.
   the oversampler's buffers (sized for 8x) and a few hundred bytes of filter
   state, allocated when the chain is built.
 
+### The modulation effects
+
+**2026-12-11, chorus, flanger, phaser and tremolo (ADR-0426).** Reference
+machine, `release` preset, under load from other work: the "modulation
+benchmarks", 100 samples, the mean. A 220 Hz sine at -6 dBFS at 48 kHz in
+512-frame blocks, every knob at its default (the flanger's feedback at 80 %).
+
+| Benchmark | Mean |
+|---|---|
+| 1 s of a stereo chorus | 1.42 ms |
+| 1 s of a mono chorus | 0.80 ms |
+| 1 s of a stereo flanger, feedback 80 % | 1.42 ms |
+| 1 s of a stereo phaser, four stages | 1.02 ms |
+| 1 s of a mono phaser, four stages | 0.66 ms |
+| 1 s of a stereo tremolo | 0.84 ms |
+
+- Each takes 0.1 to 0.15 % of a core. The cost is a sine per side per frame
+  (double precision, so that the wave's place never drifts) and, for the delays,
+  the cubic read; the phaser's tangents are worked out every 8 frames.
+- **Memory.** A chorus or a flanger holds two delay lines of 70 ms rounded up
+  to a power of two (8192 floats each at 48 kHz); a phaser 16 floats of state;
+  a tremolo none. Nothing is allocated while playing.
+
 ### The reverb
 
 **2026-12-09, the reverb (ADR-0345).** Reference machine, `release` preset:

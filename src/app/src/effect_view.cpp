@@ -47,6 +47,7 @@ constexpr std::array kMacroNames = {
     MacroName{"depth", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Depth")},
     MacroName{"mid", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Mid")},
     MacroName{"level", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Level")},
+    MacroName{"rate", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Rate")},
     MacroName{"starve", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Starve")},
 };
 
@@ -135,6 +136,31 @@ std::vector<Named> namedSections(core::EffectKind kind) {
                 {.title = QT_TRANSLATE_NOOP("ghostnote::app::EffectView", "Voicing"),
                  .expert = true,
                  .names = {"voicing", "presence"}}};
+    case K::Chorus:
+        return {{.title = nullptr, .expert = false, .names = {"rate", "rate-note", "depth", "mix"}},
+                {.title = QT_TRANSLATE_NOOP("ghostnote::app::EffectView", "Shape"),
+                 .expert = true,
+                 .names = {"delay", "width"}}};
+    case K::Flanger:
+        return {{.title = nullptr,
+                 .expert = false,
+                 .names = {"rate", "rate-note", "depth", "feedback", "mix"}},
+                {.title = QT_TRANSLATE_NOOP("ghostnote::app::EffectView", "Shape"),
+                 .expert = true,
+                 .names = {"delay", "width"}}};
+    case K::Phaser:
+        return {{.title = nullptr,
+                 .expert = false,
+                 .names = {"rate", "rate-note", "depth", "feedback", "mix"}},
+                {.title = QT_TRANSLATE_NOOP("ghostnote::app::EffectView", "Shape"),
+                 .expert = true,
+                 .names = {"stages", "vibe", "width"}}};
+    case K::Tremolo:
+        return {
+            {.title = nullptr, .expert = false, .names = {"rate", "rate-note", "depth", "shape"}},
+            {.title = QT_TRANSLATE_NOOP("ghostnote::app::EffectView", "Shape"),
+             .expert = true,
+             .names = {"width"}}};
     }
     return {};
 }

@@ -335,7 +335,7 @@ ApplicationWindow {
     }
 
     /// The lower panel's tabs docked at `place`, in their order.
-    function lowerTabsAt(place: PanelPlace) {
+    function lowerTabsAt(place: PanelPlace): var {
         return place.panels.filter(name => PanelNames.isLower(name)
                                    && !panelLayout.panel(name).detached);
     }

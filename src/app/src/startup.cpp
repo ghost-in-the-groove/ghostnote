@@ -2606,7 +2606,7 @@ void Startup::queueLowerPanelEdges() {
 
 // Panels that move (ADR-0421): the piano roll docked at the right shows there
 // in a lower panel of its own; a rail answers where a dragged button would
-// go; a rail button's menu opens; the tuner taken into a window of its own
+// go; a rail button's menu opens; the song panel taken into a window of its own
 // shows there, and its window closed sends it back to its edge, hidden; the
 // piano roll in a window shows there; and every panel put back leaves no
 // window. The layout is then as it was.
@@ -2700,36 +2700,38 @@ void Startup::queuePanelPlaces() {
         if (menu != nullptr) {
             QMetaObject::invokeMethod(menu, "close");
         }
-        panels()->detach(QStringLiteral("tuner"));
+        // The song panel, not the tuner: shown, the tuner would open the
+        // input, which this run does not need.
+        panels()->detach(QStringLiteral("song"));
         return true;
     });
     steps_.emplace_back([this, check, windowOf] {
-        QQuickWindow* own = windowOf("tuner");
-        auto* tuner = window_->findChild<QQuickItem*>(QStringLiteral("tunerPane"));
-        if (own == nullptr || tuner == nullptr || tuner->window() != own || !tuner->isVisible()) {
-            againWhy_ = QStringLiteral("the tuner's window (%1, %2, %3)")
+        QQuickWindow* own = windowOf("song");
+        auto* song = window_->findChild<QQuickItem*>(QStringLiteral("songPane"));
+        if (own == nullptr || song == nullptr || song->window() != own || !song->isVisible()) {
+            againWhy_ = QStringLiteral("the song panel's window (%1, %2, %3)")
                             .arg(own != nullptr)
-                            .arg(tuner != nullptr && tuner->window() == own)
-                            .arg(tuner != nullptr && tuner->isVisible());
+                            .arg(song != nullptr && song->window() == own)
+                            .arg(song != nullptr && song->isVisible());
             again_ = true;
             return false;
         }
         check(own->transientParent() == window_,
-              "the tuner's window does not belong to the main one");
+              "the song panel's window does not belong to the main one");
         own->close();
         return true;
     });
     steps_.emplace_back([this, check, panels, windowOf] {
-        auto* tuner = window_->findChild<QQuickItem*>(QStringLiteral("tunerPane"));
-        if (windowOf("tuner") != nullptr || tuner == nullptr || tuner->window() != window_) {
-            againWhy_ = QStringLiteral("the tuner back in the main window");
+        auto* song = window_->findChild<QQuickItem*>(QStringLiteral("songPane"));
+        if (windowOf("song") != nullptr || song == nullptr || song->window() != window_) {
+            againWhy_ = QStringLiteral("the song panel back in the main window");
             again_ = true;
             return false;
         }
-        const PanelEntry* entry = panels()->tuner();
+        const PanelEntry* entry = panels()->song();
         check(!entry->detached() && !entry->open(),
-              "its window closed, the tuner is not back hidden");
-        check(entry->place() == QStringLiteral("right"), "the tuner went back elsewhere");
+              "its window closed, the song panel is not back hidden");
+        check(entry->place() == QStringLiteral("right"), "the song panel went back elsewhere");
         panels()->detach(QStringLiteral("piano-roll"));
         return true;
     });

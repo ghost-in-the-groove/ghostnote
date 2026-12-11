@@ -45,7 +45,7 @@ Rectangle {
     /// Where a panel dropped at `scenePoint` goes: `{place, index}` (the
     /// index among the edge's other panels, -1 for the end), or null when the
     /// point is not on the rail. A little beside it counts.
-    function dropAt(panel: string, scenePoint: point) {
+    function dropAt(panel: string, scenePoint: point): var {
         if (!visible || !layout)
             return null;
         const at = mapFromItem(null, scenePoint.x, scenePoint.y);

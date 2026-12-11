@@ -3,6 +3,7 @@
 // knob's value written and typed back, every unit of every kind; the sections
 // of each kind's view; the decibel scale every display shares; and a knob's
 // arc, pointer and edge as geometry.
+#include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 
 #include "decibel_scale.hpp"
@@ -260,4 +261,18 @@ TEST_CASE("knob: its pointer as a disc, its edge as a ring", "[app][effects]") {
     KnobSweep::appendRing(none, 0.0f, 0.0f, 5.0f, 5.0f);
     CHECK(none.vertices.empty());
     CHECK(none.indices.empty());
+}
+
+TEST_CASE("Effect view: every preset has a name the window can translate", "[app][effects]") {
+    // The compressor's pedal reads as a name, never as its native key.
+    CHECK(ghostnote::app::formatEffectPresetName(ghostnote::core::EffectKind::Compressor,
+                                                 "pedal") == QStringLiteral("Compressor pedal"));
+    for (const ghostnote::core::EffectKind kind :
+         ghostnote::core::enumValues<ghostnote::core::EffectKind>()) {
+        for (const auto& preset : ghostnote::core::effectPresets(kind)) {
+            CHECK(
+                ghostnote::app::formatEffectPresetName(kind, preset.name) !=
+                QString::fromUtf8(preset.name.data(), static_cast<qsizetype>(preset.name.size())));
+        }
+    }
 }

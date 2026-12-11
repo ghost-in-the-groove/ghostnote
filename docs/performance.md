@@ -1904,6 +1904,22 @@ at its default.
   to a power of two) and a few dozen floats of state. Nothing is allocated
   while playing.
 
+### The volume pedal
+
+**2026-12-11, the volume pedal (ADR-0430).** Reference machine, `release`
+preset, under load from other work: the "modulation benchmarks", 100 samples,
+the mean. A 220 Hz sine at -6 dBFS at 48 kHz in 512-frame blocks, the pedal at
+50 %.
+
+| Benchmark | Mean |
+|---|---|
+| 1 s of a stereo volume pedal at 50 % | 58 us |
+
+- A pedal standing still is a multiply a frame and takes 0.006 % of a core;
+  the taper (a power) is worked out only while the position glides and once
+  after it stops (the first version worked it out every frame: 0.83 ms).
+- **Memory.** Its two values and a gain; nothing is allocated.
+
 ### The reverb
 
 **2026-12-09, the reverb (ADR-0345).** Reference machine, `release` preset:

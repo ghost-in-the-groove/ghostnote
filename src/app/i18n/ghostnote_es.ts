@@ -5001,8 +5001,19 @@
         <translation>Velocidad</translation>
     </message>
     <message>
+        <source>Position</source>
+        <translation>Posición</translation>
+    </message>
+    <message>
         <source>Starve</source>
         <translation>Ahogo</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::EffectPreset</name>
+    <message>
+        <source>Compressor pedal</source>
+        <translation>Pedal compresor</translation>
     </message>
 </context>
 <context>
@@ -6145,8 +6156,20 @@
         <translation>Mezcla</translation>
     </message>
     <message>
+        <source>Volume pedal</source>
+        <translation>Pedal de volumen</translation>
+    </message>
+    <message>
         <source>Rate</source>
         <translation>Velocidad</translation>
+    </message>
+    <message>
+        <source>Position</source>
+        <translation>Posición</translation>
+    </message>
+    <message>
+        <source>Taper</source>
+        <translation>Curva</translation>
     </message>
     <message>
         <source>Speed</source>
@@ -6339,6 +6362,14 @@
     <message>
         <source>48 dB/oct</source>
         <translation>48 dB/oct</translation>
+    </message>
+    <message>
+        <source>Audio</source>
+        <translation>Logarítmica</translation>
+    </message>
+    <message>
+        <source>Linear</source>
+        <translation>Lineal</translation>
     </message>
     <message>
         <source>Slow</source>

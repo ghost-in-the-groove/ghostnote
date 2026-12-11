@@ -421,6 +421,8 @@ std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, doubl
         return makeModulation(effect, sampleRate);
     case core::EffectKind::Rotary:
         return makeRotary(effect, sampleRate);
+    case core::EffectKind::Volume:
+        return makeVolume(effect, sampleRate);
     case core::EffectKind::Cabinet:
         // Only in a rig, which offers it the response its files make
         // (Cabinet::offer()); until then it passes the sound through.

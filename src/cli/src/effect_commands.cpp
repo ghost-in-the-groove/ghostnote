@@ -167,6 +167,38 @@ void printMacros(core::EffectKind kind) {
     }
 }
 
+// A kind's presets as `effects` lists them (ADR-0430), one a line: its name
+// and each value it sets.
+void printPresets(core::EffectKind kind) {
+    const std::span<const EffectParameter> parameters = core::effectParameters(kind);
+    for (const core::EffectPreset& preset : core::effectPresets(kind)) {
+        std::string sets;
+        for (const core::ParameterValue& set : preset.values) {
+            const EffectParameter& parameter = parameters[set.parameter];
+            sets += std::format("{}{} {}", sets.empty() ? "" : ", ", parameter.name,
+                                valueText(parameter, set.value));
+        }
+        std::cout << std::format("  preset {}: {}\n", preset.name, sets);
+    }
+}
+
+// A kind's presets as JSON: each a name and the values it sets by parameter.
+void writePresets(JsonWriter& out, core::EffectKind kind) {
+    const std::span<const EffectParameter> parameters = core::effectParameters(kind);
+    out.key("presets").beginArray();
+    for (const core::EffectPreset& preset : core::effectPresets(kind)) {
+        out.beginObject().field("name", preset.name).key("values").beginArray();
+        for (const core::ParameterValue& set : preset.values) {
+            const EffectParameter& parameter = parameters[set.parameter];
+            out.beginObject().field("parameter", parameter.name);
+            writeValue(out, parameter, "value", set.value);
+            out.endObject();
+        }
+        out.endArray().endObject();
+    }
+    out.endArray();
+}
+
 // A kind's macros as JSON: each a name, what it moves (parameter, from and
 // to its values) and, when it only applies to an effect in a state, that
 // parameter and value.
@@ -227,6 +259,7 @@ int runKinds(bool json) {
                                          repeated.count - 1);
             }
             printMacros(kind);
+            printPresets(kind);
             continue;
         }
         out.beginObject().field("kind", core::nameOf(kind)).key("parameters").beginArray();
@@ -250,6 +283,9 @@ int runKinds(bool json) {
             out.endArray().endObject();
         }
         writeMacros(out, kind);
+        if (!core::effectPresets(kind).empty()) {
+            writePresets(out, kind);
+        }
         out.endObject();
     }
     if (json) {

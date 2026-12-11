@@ -468,6 +468,19 @@ constexpr auto kRotary = std::to_array<EffectParameter>({
 });
 static_assert(kRotary[RotP::kMix].name == "mix");
 
+// The volume pedal (ADR-0430).
+using VolP = VolumeParameter;
+constexpr auto kVolume = std::to_array<EffectParameter>({
+    kPercent("position", 100.0),
+    {.name = "taper",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<VolumeTaper> - 1),
+     .initial = static_cast<double>(VolumeTaper::Audio),
+     .choices = EnumNames<VolumeTaper>::kNames},
+});
+static_assert(kVolume[VolP::kTaper].name == "taper");
+
 // The reverb (ADR-0345).
 using RevP = ReverbParameter;
 constexpr auto kReverb = std::to_array<EffectParameter>({
@@ -959,6 +972,8 @@ std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept {
         return kGate;
     case EffectKind::Rotary:
         return kRotary;
+    case EffectKind::Volume:
+        return kVolume;
     }
     return {};
 }
@@ -1156,6 +1171,16 @@ bool effectChangeBefore(const EffectChange& a, const EffectChange& b) noexcept {
     return a.parameter < b.parameter;
 }
 
+double volumeGain(double position, VolumeTaper taper) noexcept {
+    const double p = std::clamp(position, 0.0, 1.0);
+    if (taper == VolumeTaper::Linear) {
+        return p;
+    }
+    // A log pot over 60 dB, bent to 0 at the heel so that the pedal can mute.
+    constexpr double kFloor = 1e-3;
+    return (std::pow(10.0, 3.0 * (p - 1.0)) - kFloor) / (1.0 - kFloor);
+}
+
 bool changesSound(const Effect& effect) noexcept {
     if (effect.bypassed) {
         return false;
@@ -1252,6 +1277,9 @@ bool changesSound(const Effect& effect) noexcept {
         return effect.values[TreP::kDepth] != 0.0;
     case EffectKind::Rotary:
         return effect.values[RotP::kMix] != 0.0;
+    case EffectKind::Volume:
+        // Toe down leaves the sound as it is, whatever the taper.
+        return effect.values[VolP::kPosition] != 100.0;
     }
     return true;
 }

@@ -48,6 +48,7 @@ constexpr std::array kMacroNames = {
     MacroName{"mid", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Mid")},
     MacroName{"level", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Level")},
     MacroName{"rate", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Rate")},
+    MacroName{"position", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Position")},
     MacroName{"starve", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Starve")},
 };
 
@@ -164,6 +165,8 @@ std::vector<Named> namedSections(core::EffectKind kind) {
                 {.title = QT_TRANSLATE_NOOP("ghostnote::app::EffectView", "Shape"),
                  .expert = true,
                  .names = {"stages", "vibe", "width"}}};
+    case K::Volume:
+        return {{.title = nullptr, .expert = false, .names = {"position", "taper"}}};
     case K::Rotary:
         return {{.title = nullptr,
                  .expert = false,
@@ -193,6 +196,24 @@ QString formatEffectMacroName(std::string_view name) {
     return found == kMacroNames.end()
                ? QString::fromUtf8(name.data(), static_cast<qsizetype>(name.size()))
                : QCoreApplication::translate("ghostnote::app::EffectMacro", found->text);
+}
+
+QString formatEffectPresetName(core::EffectKind kind, std::string_view name) {
+    struct PresetName {
+        core::EffectKind kind;
+        std::string_view key;
+        const char* text;
+    };
+    static constexpr std::array kPresetNames = {
+        PresetName{core::EffectKind::Compressor, "pedal",
+                   QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Compressor pedal")},
+    };
+    for (const PresetName& known : kPresetNames) {
+        if (known.kind == kind && known.key == name) {
+            return QCoreApplication::translate("ghostnote::app::EffectPreset", known.text);
+        }
+    }
+    return QString::fromUtf8(name.data(), static_cast<qsizetype>(name.size()));
 }
 
 std::vector<EffectSection> effectSections(core::EffectKind kind) {

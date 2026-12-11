@@ -86,6 +86,9 @@ enum class EffectKind : std::uint8_t {
     /// A rotary speaker: a horn and a drum apart, each its own rotor with
     /// its Doppler and its swell, two mics (ADR-0428).
     Rotary,
+    /// A volume pedal: the level set by the pedal's position, along a taper
+    /// (ADR-0430).
+    Volume,
 };
 template <>
 struct EnumNames<EffectKind> {
@@ -93,9 +96,9 @@ struct EnumNames<EffectKind> {
         {"utility",          "eq",      "compressor", "saturation", "reverb",     "delay",
          "transient-shaper", "limiter", "multiband",  "overdrive",  "distortion", "fuzz",
          "cabinet",          "amp",     "split",      "mix",        "chorus",     "flanger",
-         "phaser",           "tremolo", "capture",    "gate",       "rotary"});
+         "phaser",           "tremolo", "capture",    "gate",       "rotary",     "volume"});
 };
-static_assert(namesEnd(EffectKind::Rotary));
+static_assert(namesEnd(EffectKind::Volume));
 
 /// Whether a kind sits only in a rig (ADR-0410, section 2): it needs a file,
 /// a cable or the track's notes, which a chain of mixing effects has not.
@@ -503,6 +506,27 @@ struct RotaryParameter {
     static constexpr std::size_t kWidth = 7;     ///< %, how far apart the two mics stand
     static constexpr std::size_t kMix = 8;       ///< %
 };
+
+/// How a volume pedal's position becomes a level (ADR-0430).
+enum class VolumeTaper : std::uint8_t {
+    Audio,  ///< a log pot: even steps of the position are even steps of level (60 dB)
+    Linear, ///< the level is the position
+};
+template <>
+struct EnumNames<VolumeTaper> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"audio", "linear"});
+};
+static_assert(namesEnd(VolumeTaper::Linear));
+
+/// A volume pedal's parameters, by their place in its list (ADR-0430).
+struct VolumeParameter {
+    static constexpr std::size_t kPosition = 0; ///< %, 0 (heel down) to 100 (toe down)
+    static constexpr std::size_t kTaper = 1;    ///< a VolumeTaper
+};
+
+/// The level (a gain, 0 to 1) a volume pedal at `position` (0 to 1, held to
+/// them) gives along `taper`: 0 at 0 and 1 at 1 for both.
+[[nodiscard]] double volumeGain(double position, VolumeTaper taper) noexcept;
 
 /// What a reverb's tail is shaped like (ADR-0345).
 enum class ReverbType : std::uint8_t {

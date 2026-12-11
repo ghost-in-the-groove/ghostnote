@@ -1,0 +1,44 @@
+# End-to-end cases of ghostnote-cli: the amps and pedals of a Guitar Pro 6 to 8
+# sound, read into a track's rig (ADR-0433). rig-chain.gp holds a guitar with a
+# drive pedal, an amp, a graphic equaliser, a bypassed wah, a chorus, a reverb
+# and a pedal with no counterpart; a bass whose chain is heard as nothing; a
+# clean amp with a pedal equaliser, a tremolo and a bass equaliser pedal; a
+# track with only the studio chain, and a plain one. One [[case]] per test; the
+# keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'gp_rig_import_reports_what_has_no_counterpart'
+run = 'import {corpus}/gp/rig-chain.gp --out {out}/cli-gp-rig.ghost --force'
+stdout = [
+  'Guitar: effect E99_PitchOctaver dropped',
+  'Clean: effect E31_EqBEq dropped',
+]
+makes = 'cli-gp-rig.ghost'
+
+# The chain's order is the rig's; the amp's cabinet follows it with no file.
+[[case]]
+name = 'gp_rig_listed'
+run = '--json rigs {out}/cli-gp-rig.ghost'
+json_has = [
+  '{"track":0,"name":"Guitar","rigs":[{"id":1,"name":"Overdriven Guitar"}]}',
+  '{"id":1,"kind":"overdrive","values":{"drive":40.8}}',
+  '{"id":2,"kind":"amp","values":{"gain":45}}',
+  '{"id":3,"kind":"cabinet"}',
+  '{"id":4,"kind":"eq"}',
+  '{"id":5,"kind":"chorus"}',
+  '{"id":6,"kind":"reverb"}',
+]
+
+[[case]]
+name = 'gp_rig_listed_text'
+run = 'rigs {out}/cli-gp-rig.ghost'
+stdout = [
+  '(?:^|\n)track 0 Guitar\n  rig 1 Overdriven Guitar, from the start\n    1 overdrive drive 40\.8 dB\n    2 amp gain 45 %\n    3 cabinet; no file, passes the sound through\n',
+  '\ntrack 2 Clean\n  rig 1 Clean Guitar, from the start\n    1 amp gain 73 %, voicing clean\n',
+]
+
+# A track whose sound holds nothing that is heard has no rig.
+[[case]]
+name = 'gp_rig_plain_tracks_have_none'
+run = '--json rigs {out}/cli-gp-rig.ghost'
+absent = ['"name":"Bass","rigs"', '"name":"Studio","rigs"', '"name":"Plain","rigs"']

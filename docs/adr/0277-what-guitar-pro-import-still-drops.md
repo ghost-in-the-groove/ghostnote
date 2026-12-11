@@ -46,6 +46,7 @@ Each warning stays. It says what was dropped or changed.
 | trills to an unusual note dropped | 8 | Kept. In every file, the trill is to the note itself, which has nothing to alternate with. |
 | bends from grace notes dropped | 5 | Task: grace notes bent into their note. |
 | wah dropped | 7 | Kept since ADR-0429: the beat's marks and a mix table's wah are read as open and closed. |
+| effect <id> dropped | 3 | Kept (ADR-0433): a pedal or amp of a sound's chain with no counterpart, or an equaliser pedal whose layout is not known (`E31_EqBEq`), among the 59 tracks that gained a rig in the public files. |
 | notes without a pitch dropped | 1 | Kept. The note is a dead note written without a fret, so it has no pitch to keep. |
 | ties after a rest played as new notes | 2 | Kept (ADR-0010). |
 | lyrics after the last note dropped | 2 | Kept (ADR-0084). |

@@ -1666,8 +1666,9 @@ the pull requests: ADR-0410.
         at the right thing
   - [ ] The level into the rig matched to what its amp and captures were made
         for, whatever the instrument's loudness; a clip or a mismatch said
-  - [ ] Guitar Pro's pedals and amps read where the file holds them and Ghostnote
-        has the same, into the same rig the board shows, the rest told
+  - [x] Guitar Pro's pedals and amps read where the file holds them and Ghostnote
+        has the same, into the same rig the board shows, the rest told (ADR-0433;
+        the sounds a Sound automation switches to wait for the rig changes)
 - [ ] A gate for high-gain guitars: threshold with hysteresis, floor, attack,
       hold and release, a trigger filtered to the pick's attack; or opened by
       the score's own notes, which no noise can fool

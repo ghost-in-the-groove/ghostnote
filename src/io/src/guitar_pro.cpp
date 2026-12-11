@@ -14,6 +14,7 @@
 #include "archive.hpp"
 #include "gp_directions.hpp"
 #include "gp_recording_reader.hpp"
+#include "gp_rig.hpp"
 #include "gpx_container.hpp"
 #include "guitar_pro_binary.hpp"
 #include "import_budget.hpp"
@@ -1616,6 +1617,7 @@ public:
         readHeaders(song);
         readTempos(song);
         readMixChanges(song);
+        readRigs(song);
         warnMasterEffects();
         readStaves(song, threads);
         placeFermatas(song);
@@ -2232,6 +2234,46 @@ private:
             // that repeats the one in force stays (ADR-0194).
             detail::settleMix(song, index++, changes, warnings_,
                               core::MixSettling{.keepRepeatedLevels = true});
+        }
+    }
+
+    /// Each track's rig (ADR-0433): the effect chain of the sound it starts
+    /// with, in the chain's order, an amp with its cabinet; a sound with no
+    /// effect that is heard leaves the track with no rig. What has no counterpart
+    /// is a warning. A Sound automation later in the song names another sound,
+    /// whose chain is a rig change.
+    void readRigs(Song& song) {
+        std::size_t index = 0;
+        for (const pugi::xml_node track : root_.child("Tracks").children("Track")) {
+            if (index >= song.trackCount()) {
+                break;
+            }
+            pugi::xml_node start;
+            for (const pugi::xml_node automation :
+                 track.child("Automations").children("Automation")) {
+                if (trimmed(textOf(automation.child("Type"))) != "Sound" || !atStart(automation)) {
+                    continue;
+                }
+                const std::string named = trimmed(textOf(automation.child("Value")));
+                for (const pugi::xml_node sound : track.child("Sounds").children("Sound")) {
+                    if (std::format("{};{};{}", trimmed(textOf(sound.child("Path"))),
+                                    trimmed(textOf(sound.child("Name"))),
+                                    trimmed(textOf(sound.child("Role")))) == named) {
+                        start = sound;
+                    }
+                }
+            }
+            if (!start) {
+                start = track.child("Sounds").child("Sound");
+            }
+            detail::SoundRig read = detail::rigOfSound(start);
+            for (const std::string& id : read.dropped) {
+                warnings_.add(song.track(index).name(), std::format("effect {} dropped", id));
+            }
+            if (read.rig) {
+                song.setRigs(index, {std::move(*read.rig)});
+            }
+            ++index;
         }
     }
 

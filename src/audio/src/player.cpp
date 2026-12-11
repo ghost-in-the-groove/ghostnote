@@ -210,8 +210,8 @@ struct Player::Loaded {
                        return true;
                    }
                    const core::Track& now = song.track(track.engine.index);
-                   const bool rigFits = track.engine.rigs ? track.engine.rigs->fits(now)
-                                                          : now.rigs().empty();
+                   const bool rigFits =
+                       track.engine.rigs ? track.engine.rigs->fits(now) : now.rigs().empty();
                    return rigFits && track.engine.chain->fits(now.effects()) &&
                           madeUpFor(track, now);
                });
@@ -533,8 +533,7 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
             const std::int64_t early = detail::latencyOf(track, sampleRate, false, captures.get());
             for (const detail::PlayedRig& was : before.rigs) {
                 const auto r = static_cast<std::size_t>(
-                    std::ranges::find(track.rigs(), was.id, &core::Rig::id) -
-                    track.rigs().begin());
+                    std::ranges::find(track.rigs(), was.id, &core::Rig::id) - track.rigs().begin());
                 if (r == track.rigs().size()) {
                     continue;
                 }

@@ -17,7 +17,6 @@
 
 #include "track_engine.hpp"
 #include "track_rigs.hpp"
-
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
@@ -196,17 +195,18 @@ TEST_CASE("rig changes: the sequencer gives each rig the track plays a lane into
     CHECK(lanes[1].rig == 3);
     const double one = *sequence.secondsAt(1, 0.0);
     const double three = *sequence.secondsAt(3, 0.0);
-    CHECK(lanes[0].points ==
-          std::vector<audio::MixPoint>{{.time = 0.0, .value = 1.0}, {.time = one, .value = 0.0},
-                                       {.time = three, .value = 1.0}});
-    CHECK(lanes[1].points ==
-          std::vector<audio::MixPoint>{{.time = 0.0, .value = 0.0}, {.time = one, .value = 1.0},
-                                       {.time = three, .value = 0.0}});
+    CHECK(lanes[0].points == std::vector<audio::MixPoint>{{.time = 0.0, .value = 1.0},
+                                                          {.time = one, .value = 0.0},
+                                                          {.time = three, .value = 1.0}});
+    CHECK(lanes[1].points == std::vector<audio::MixPoint>{{.time = 0.0, .value = 0.0},
+                                                          {.time = one, .value = 1.0},
+                                                          {.time = three, .value = 0.0}});
 
     detail::EngineTracks made = detail::makeTracks(
         s, sequence, {.sampleRate = kRate, .blockFrames = 512},
         [](std::size_t, const core::Instrument& instrument, const std::vector<int>&) {
-            return std::shared_ptr<audio::TrackSound>(audio::builtinBank()->sound(instrument, kRate));
+            return std::shared_ptr<audio::TrackSound>(
+                audio::builtinBank()->sound(instrument, kRate));
         });
     REQUIRE(made.tracks.size() == 1);
     REQUIRE(made.tracks[0].rigs);

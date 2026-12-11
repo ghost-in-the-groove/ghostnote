@@ -495,7 +495,7 @@ private:
         core::Fraction length; // of its beat; 0 for a sound change between beats
         const core::ChordSymbol* symbol = nullptr;
         const std::string* text = nullptr;
-        int program = -1; // a sound change's General MIDI program; -1 for none
+        int program = -1;                 // a sound change's General MIDI program; -1 for none
         const std::string* rig = nullptr; // a rig change's rig's name
     };
 
@@ -559,15 +559,15 @@ private:
 
     const EngravingFont& font_;
     bool diagrams_;
-    std::span<const core::MixChange> mix_; // the track's, by measure (ADR-0208)
-    std::span<const core::Rig> rigs_;      // the track's (ADR-0410)
+    std::span<const core::MixChange> mix_;        // the track's, by measure (ADR-0208)
+    std::span<const core::Rig> rigs_;             // the track's (ADR-0410)
     std::span<const core::RigChange> rigChanges_; // the track's, by measure
-    std::vector<Read> read_;               // of the measure read last
-    std::vector<Retuned> retuned_;         // of the measure read last
-    std::vector<Mark> marks_;              // of the line
-    std::vector<TextMark> texts_;          // of the line
-    std::vector<TuningMark> tunings_;      // of the line
-    std::vector<SoundMark> sounds_;        // of the line
+    std::vector<Read> read_;                      // of the measure read last
+    std::vector<Retuned> retuned_;                // of the measure read last
+    std::vector<Mark> marks_;                     // of the line
+    std::vector<TextMark> texts_;                 // of the line
+    std::vector<TuningMark> tunings_;             // of the line
+    std::vector<SoundMark> sounds_;               // of the line
 };
 
 // ---- Lyrics (ADR-0084) -----------------------------------------------------------------

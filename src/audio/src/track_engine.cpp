@@ -148,8 +148,8 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
                      .rig = std::move(engine),
                      .latency = Rig::latencyOf(rig, rate, options.exporting, options.captures)});
             }
-            rigs = std::make_shared<TrackRigs>(std::move(played), sequence.rigLanes(t), early,
-                                               rate, sound->stereo(), options.blockFrames);
+            rigs = std::make_shared<TrackRigs>(std::move(played), sequence.rigLanes(t), early, rate,
+                                               sound->stereo(), options.blockFrames);
         }
         if (!effects.chain) {
             effects.chain = std::make_shared<EffectChain>(

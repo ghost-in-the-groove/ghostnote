@@ -66,9 +66,9 @@ core::Rig rigOf(core::RigId id, double db) {
     core::Rig rig{.id = id, .name = std::format("Rig {}", id)};
     Effect utility = Effect::of(EffectKind::Utility);
     utility.values[core::UtilityParameter::kGain] = db;
-    for (Effect& effect : std::vector<Effect>{Effect::of(EffectKind::Overdrive),
-                                             Effect::of(EffectKind::Amp),
-                                             Effect::of(EffectKind::Reverb), utility}) {
+    for (Effect& effect :
+         std::vector<Effect>{Effect::of(EffectKind::Overdrive), Effect::of(EffectKind::Amp),
+                             Effect::of(EffectKind::Reverb), utility}) {
         rig.blocks.push_back(core::RigBlock{.id = rig.nextBlock++, .effect = std::move(effect)});
     }
     return rig;

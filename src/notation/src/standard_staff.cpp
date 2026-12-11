@@ -463,8 +463,7 @@ public:
           offset_(percussion_ ? 0 : track.instrument().writtenOffset), techniques_(techniques),
           rolls_(!percussion_ && track.instrument().kind != core::InstrumentKind::Fretted),
           lanes_(font), dynamics_(font),
-          aboveRow_(font, staff.isFretted() && !percussion_,
-                    lowerStaff ? nullptr : &track),
+          aboveRow_(font, staff.isFretted() && !percussion_, lowerStaff ? nullptr : &track),
           lyrics_(staff) {}
 
     double header(std::size_t first) override;

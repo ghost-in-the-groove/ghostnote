@@ -456,7 +456,8 @@ std::unique_ptr<Command> removeRig(const Song& song, std::size_t track, RigId ri
     found.rigs.erase(found.rigs.begin() + static_cast<std::ptrdiff_t>(found.at));
     std::unique_ptr<Command> rigs = edited(track, std::move(found.rigs), "Remove rig");
     const std::vector<RigChange>& changes = song.track(track).rigChanges();
-    if (std::ranges::none_of(changes, [rig](const RigChange& change) { return change.rig == rig; })) {
+    if (std::ranges::none_of(changes,
+                             [rig](const RigChange& change) { return change.rig == rig; })) {
         return rigs;
     }
     // The changes to it go first, so that no change names a rig not there.

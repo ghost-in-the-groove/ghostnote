@@ -403,9 +403,8 @@ std::vector<std::unique_ptr<Command>> fitToHeaders(const Song& song, NewHeaders&
             steps.push_back(std::make_unique<SetMixChanges>(t, std::move(*kept)));
         }
         // The rig changes the same way (ADR-0410, section 5).
-        std::optional<std::vector<RigChange>> rigs =
-            keptInsideMeasures(std::span<const RigChange>(song.track(t).rigChanges()), count,
-                               isPast, rigChangeBefore);
+        std::optional<std::vector<RigChange>> rigs = keptInsideMeasures(
+            std::span<const RigChange>(song.track(t).rigChanges()), count, isPast, rigChangeBefore);
         if (rigs) {
             steps.push_back(std::make_unique<SetRigChanges>(t, std::move(*rigs)));
         }

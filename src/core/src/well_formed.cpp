@@ -687,7 +687,8 @@ void checkTracks(Context& ctx, const Song& song) {
             if (change.measure >= song.measureCount()) {
                 failMixMeasure(ctx, change.measure, song.measureCount());
             }
-            const Fraction length = song.measureHeader(change.measure).timeSignature.measureLength();
+            const Fraction length =
+                song.measureHeader(change.measure).timeSignature.measureLength();
             if (change.offset < Fraction(0) || change.offset >= length ||
                 change.offset.denominator() > kMaxOffsetDenominator) {
                 failOffset(ctx, change.offset, length);

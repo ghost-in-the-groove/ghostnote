@@ -436,9 +436,9 @@ void Song::swapRigs(std::size_t index, std::vector<Rig>& rigs) {
     checkRigs(rigs);
     for (const RigChange& change : target.rigChanges_) {
         if (findRig(rigs, change.rig) == nullptr) {
-            throw std::invalid_argument(std::format(
-                "Song: a rig change in measure {} names rig {}, which would go", change.measure + 1,
-                change.rig));
+            throw std::invalid_argument(
+                std::format("Song: a rig change in measure {} names rig {}, which would go",
+                            change.measure + 1, change.rig));
         }
     }
     target.rigs_.swap(rigs);
@@ -463,16 +463,16 @@ void Song::swapRigChanges(std::size_t index, std::vector<RigChange>& changes) {
                 std::format("Song: a rig change outside measure {}", change.measure + 1));
         }
         if (findRig(target.rigs_, change.rig) == nullptr) {
-            throw std::invalid_argument(std::format("Song: no rig {} for a rig change in measure {}",
-                                                    change.rig, change.measure + 1));
+            throw std::invalid_argument(std::format(
+                "Song: no rig {} for a rig change in measure {}", change.rig, change.measure + 1));
         }
         if (change.snapshot && *change.snapshot >= kMaxSnapshots) {
             throw std::invalid_argument(
                 std::format("Song: a rig has snapshot slots 0 to {}", kMaxSnapshots - 1));
         }
         if (i > 0 && !rigChangeBefore(changes[i - 1], change)) {
-            throw std::invalid_argument(
-                std::format("Song: two rig changes at one place in measure {}", change.measure + 1));
+            throw std::invalid_argument(std::format(
+                "Song: two rig changes at one place in measure {}", change.measure + 1));
         }
     }
     target.rigChanges_.swap(changes);

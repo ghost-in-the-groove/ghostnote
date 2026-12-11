@@ -138,8 +138,7 @@ void TrackRigs::process(std::span<float> left, std::span<float> right,
     }
     const std::size_t n = left.size();
     const std::span<float> sumLeft = std::span(sumLeft_).first(n);
-    const std::span<float> sumRight =
-        stereo_ ? std::span(sumRight_).first(n) : std::span<float>();
+    const std::span<float> sumRight = stereo_ ? std::span(sumRight_).first(n) : std::span<float>();
     std::ranges::fill(sumLeft, 0.0f);
     std::ranges::fill(sumRight, 0.0f);
     running_ = 0;
@@ -175,8 +174,8 @@ void TrackRigs::process(std::span<float> left, std::span<float> right,
         const bool out = rig.stereo();
         delay(slot, inLeft, out ? inRight : std::span<float>());
         // Its delay holds sound while the rig gives any.
-        slot.held =
-            feeds || rig.awake() ? slot.delay : std::max<std::int64_t>(0, slot.held - std::ssize(left));
+        slot.held = feeds || rig.awake() ? slot.delay
+                                         : std::max<std::int64_t>(0, slot.held - std::ssize(left));
         if (!stereo_) {
             for (std::size_t i = 0; i < n; ++i) {
                 sumLeft[i] += inLeft[i];

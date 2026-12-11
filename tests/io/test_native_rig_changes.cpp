@@ -43,9 +43,10 @@ TEST_CASE("native rig changes: they survive a round trip", "[io][native][rig]") 
     const auto loaded = songFromJson(json);
     REQUIRE(loaded.has_value());
     CHECK(*loaded == song);
-    CHECK(json.find(
-              R"("rigChanges":[{"measure":1,"offset":"1/4","rig":4},{"measure":2,"rig":1,"snapshot":3}])") !=
-          std::string::npos);
+    CHECK(
+        json.find(
+            R"("rigChanges":[{"measure":1,"offset":"1/4","rig":4},{"measure":2,"rig":1,"snapshot":3}])") !=
+        std::string::npos);
     CHECK(json.find(R"("rigs":)") < json.find(R"("rigChanges":)"));
 }
 

@@ -466,13 +466,13 @@ TEST_CASE("Rig cost: of a track's rigs, the two that can sound at once count",
     song.setRigs(0, rigs);
 
     // Its first alone: that one.
-    CHECK(audio::chooseCaptureSizes(song, kRate, &store, 1.0, false).share ==
-          Catch::Approx(0.05));
+    CHECK(audio::chooseCaptureSizes(song, kRate, &store, 1.0, false).share == Catch::Approx(0.05));
     // Changing to the second and the third: the dearest two of the three
     // played, the rig in force and the one before it ringing on; the fourth,
     // never played, is not counted nor given a size.
-    song.setRigChanges(0, {core::RigChange{.measure = 0, .offset = core::Fraction(1, 4), .rig = 2},
-                           core::RigChange{.measure = 0, .offset = core::Fraction(1, 2), .rig = 3}});
+    song.setRigChanges(0,
+                       {core::RigChange{.measure = 0, .offset = core::Fraction(1, 4), .rig = 2},
+                        core::RigChange{.measure = 0, .offset = core::Fraction(1, 2), .rig = 3}});
     const audio::CaptureChoices three = audio::chooseCaptureSizes(song, kRate, &store, 1.0, false);
     CHECK(three.share == Catch::Approx(0.3));
     CHECK(three.choices.size() == 3);

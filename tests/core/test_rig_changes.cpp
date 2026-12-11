@@ -15,8 +15,8 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
-#include <utility>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace core = ghostnote::core;
@@ -67,8 +67,7 @@ TEST_CASE("rig changes: kept in order, each naming a rig of the track", "[core][
     CHECK(song.track(0).rigChanges().front().snapshot == 7);
 }
 
-TEST_CASE("rig changes: a track plays its first rig and those its changes name",
-          "[core][rig]") {
+TEST_CASE("rig changes: a track plays its first rig and those its changes name", "[core][rig]") {
     Song song = guitar();
     CHECK(core::usedRigs(song.track(0).rigs(), song.track(0).rigChanges()) ==
           std::vector<std::size_t>{0});
@@ -139,8 +138,8 @@ TEST_CASE("rig changes: renaming a rig a change shows changes the pages", "[core
     shown->apply(song);
     CHECK(shown->changes().notation);
     CHECK(core::rigChangeMeasures(guitar().track(0).rigs(), song.track(0).rigChanges(),
-                                  song.track(0).rigs(), song.track(0).rigChanges()) ==
-          std::vector<std::size_t>{1});
+                                  song.track(0).rigs(),
+                                  song.track(0).rigChanges()) == std::vector<std::size_t>{1});
 }
 
 TEST_CASE("rig changes: they move with their measures", "[core][rig]") {

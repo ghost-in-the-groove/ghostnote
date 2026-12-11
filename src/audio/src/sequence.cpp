@@ -598,18 +598,18 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
             continue;
         }
         std::vector<std::pair<double, core::RigId>> inForce{{0.0, track.rigs().front().id}};
-        core::forEachPlayedChange(
-            std::span<const core::RigChange>(track.rigChanges()), order,
-            [&](std::size_t k, const core::RigChange& change) {
-                const PlayedMeasure& played = measures_[k];
-                const double time = played.start + secondsInto(played.measure, change.offset);
-                if (time <= inForce.back().first) {
-                    // At the very start: the track starts on it.
-                    inForce.back().second = change.rig;
-                } else if (change.rig != inForce.back().second) {
-                    inForce.emplace_back(time, change.rig);
-                }
-            });
+        core::forEachPlayedChange(std::span<const core::RigChange>(track.rigChanges()), order,
+                                  [&](std::size_t k, const core::RigChange& change) {
+                                      const PlayedMeasure& played = measures_[k];
+                                      const double time =
+                                          played.start + secondsInto(played.measure, change.offset);
+                                      if (time <= inForce.back().first) {
+                                          // At the very start: the track starts on it.
+                                          inForce.back().second = change.rig;
+                                      } else if (change.rig != inForce.back().second) {
+                                          inForce.emplace_back(time, change.rig);
+                                      }
+                                  });
         rigLanes_.resize(song.trackCount());
         for (const std::size_t r : core::usedRigs(track.rigs(), track.rigChanges())) {
             RigLane lane{.rig = track.rigs()[r].id};

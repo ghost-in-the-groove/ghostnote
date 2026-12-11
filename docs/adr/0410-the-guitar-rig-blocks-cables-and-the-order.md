@@ -375,6 +375,24 @@ they are not heard.
   one response on the worker whenever it moves and handed over through
   ADR-0403's slots, crossfaded over 64 frames: two convolutions only during
   the fade.
+- **Settled by task 10b (2026-12-11).** The resampler is a Kaiser-windowed
+  sinc (beta 8.96, 48 zero crossings on each side, cut at 0.94 of the lower
+  Nyquist) read from a table of 512 steps per crossing. Trimming starts
+  where a file first reaches -60 dB of its peak, the same instant for both
+  files so that their microphones stay aligned, and ends where -60 dB of
+  the energy is left, 500 ms at most, with a 2 ms fade where a tail is cut.
+  Levelling is by A-weighted energy over sixth-octave bands from 62.5 Hz to
+  8 kHz: each file first, then the blend (linear, `blend` percent of the
+  second), so that the blend does not move the level. The prepared
+  responses are kept by their files' hashes, the blend (when there are two)
+  and the rate, held weakly so that one no track plays is freed. A
+  cabinet runs in mono (section 4). A file or blend change no longer fits
+  the rig the player holds, so the player takes its worker path: the rig is
+  kept (its kinds are the same), its cabinet is offered the new response
+  there (`Rig::offerResponses()`), and the audio thread fades it in over 64
+  frames; the engine it gave up returns to the worker, which frees it at
+  its next offer. A block with no file, or whose file is not a response it
+  reads, passes the sound through, and `ghostnote-cli effects` says so.
 
 ### 11. The amp of Ghostnote's own
 

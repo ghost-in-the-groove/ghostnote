@@ -1731,16 +1731,16 @@ the pull requests: ADR-0410.
         latency, the rest in FFT partitions; a fast FFT whose licence fits
         (pffft, BSD-like, in `THIRD_PARTY_NOTICES.md`), as JUCE's own FFT is
         slow on Windows and Linux without Intel's IPP
-  - [ ] Nothing done twice: two microphones' impulse responses summed into one
+  - [x] Nothing done twice: two microphones' impulse responses summed into one
         when loaded (a convolution is linear, so the sound is the same at half
         the cost); an impulse response's spectra worked out once and shared by
         every track that uses it; a mono guitar convolved once; nothing
         computed in silence
-  - [ ] Loaded, resampled and transformed on a worker and handed to the audio
+  - [x] Loaded, resampled and transformed on a worker and handed to the audio
         thread without locks; one changed during the song (a snapshot, a rig)
         crossfaded over a few milliseconds, two convolutions running only
         during the fade
-  - [ ] Checked: the output compared sample by sample with direct convolution,
+  - [x] Checked: the output compared sample by sample with direct convolution,
         the exact reference, at every partition and block size; the speed
         measured with `ghostnote.py bench` beside `juce::dsp::Convolution`; if ours
         does not clearly win, JUCE's used behind an interface of Ghostnote's own

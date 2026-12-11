@@ -477,6 +477,10 @@ Popup {
                value => editor.setTremolo(value), "tremolo picking");
         choice("tremolo.32", fx("Tremolo picking in thirty-seconds"), editor.caretTremolo, 32,
                value => editor.setTremolo(value), "tremolo picking");
+        choice("wah.open", fx("Wah open"), editor.caretWah, 1,
+               value => editor.setWah(value), "wah pedal open o");
+        choice("wah.closed", fx("Wah closed"), editor.caretWah, 2,
+               value => editor.setWah(value), "wah pedal closed +");
         ["tapping T", "slap S", "pop P"].forEach((words, index) => {
             const technique = index + 1;
             const on = editor.caretBassTechnique === technique;

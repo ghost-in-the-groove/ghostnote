@@ -980,6 +980,7 @@ Entry setBeatEffects(const Song& song, const Caret& at, const BeatEffects& effec
         changed.slur = kept.slur;
         changed.ottava = kept.ottava;
         changed.pedal = kept.pedal;
+        changed.wah = kept.wah;
     }
     if (beat.effects == changed) {
         return rest && restEffects(effects) != effects ? missed(caret) : unchanged(caret);

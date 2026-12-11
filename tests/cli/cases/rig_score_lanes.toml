@@ -49,9 +49,9 @@ stderr = 'not a parameter of a gate: warmth'
 
 [[case]]
 name = 'rig_lanes_not_a_lane'
-run = 'edit --in {out}/cli-rig-lanes.ghost "block-follow 0 1 1 gain wah"'
+run = 'edit --in {out}/cli-rig-lanes.ghost "block-follow 0 1 1 gain vibes"'
 exit = 2
-stderr = 'a lane or none, not wah'
+stderr = 'a lane or none, not vibes'
 
 [[case]]
 name = 'rig_lanes_split'

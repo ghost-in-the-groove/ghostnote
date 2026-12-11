@@ -76,12 +76,16 @@ enum class LaneSource : std::uint8_t {
     /// notes, from just above 0 to 1 while one sounds, the velocity of the
     /// latest struck over 127.
     Notes,
+    /// Where the wah pedal is (ADR-0429): 1 from a mark that opens it and 0
+    /// from one that closes it, held until the next mark, from the first
+    /// mark's value at the start of the song.
+    Wah,
 };
 template <>
 struct EnumNames<LaneSource> {
-    static constexpr auto kNames = std::to_array<std::string_view>({"notes"});
+    static constexpr auto kNames = std::to_array<std::string_view>({"notes", "wah"});
 };
-static_assert(namesEnd(LaneSource::Notes));
+static_assert(namesEnd(LaneSource::Wah));
 
 /// A parameter of a block that follows a score lane (ADR-0427): during the
 /// song its value is the lane's, 0 giving the parameter's minimum and 1 its

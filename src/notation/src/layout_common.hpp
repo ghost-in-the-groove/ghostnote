@@ -215,6 +215,7 @@ enum class Lane : std::uint8_t {
     Bass,
     PickStroke,
     Strum,
+    Wah, ///< "o" (open) and "+" (closed), the wah pedal's marks (ADR-0429)
     Tremolo
 };
 inline constexpr std::size_t kLaneCount = static_cast<std::size_t>(Lane::Tremolo) + 1;
@@ -243,6 +244,7 @@ struct ColumnTechniques {
     core::Vibrato vibrato = core::Vibrato::None;
     core::PickStroke pickStroke = core::PickStroke::None;
     core::Strum strum = core::Strum::None;
+    core::Wah wah = core::Wah::None;
     int tremoloStrokes = 0; ///< slashes of tremolo picking, 0 without it
     core::HarmonicKind harmonic = core::HarmonicKind::None;
     core::BendCurve whammy{}; ///< the whammy bar, empty without it (ADR-0061)
@@ -253,7 +255,7 @@ struct ColumnTechniques {
     [[nodiscard]] bool any() const noexcept {
         return palmMute || letRing || vibrato != core::Vibrato::None || trillFret >= 0 ||
                ornament != core::Ornament::None || pickStroke != core::PickStroke::None ||
-               strum != core::Strum::None || tremoloStrokes > 0 ||
+               strum != core::Strum::None || wah != core::Wah::None || tremoloStrokes > 0 ||
                harmonic != core::HarmonicKind::None || !whammy.isEmpty() ||
                bass != core::BassTechnique::None;
     }

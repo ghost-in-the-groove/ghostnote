@@ -209,6 +209,8 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     byStep("slur", "slur <on|none>"),
     byStep("pedal", "pedal <down|change|none>"),
     byStep("breath", "breath <comma|caesura|none>"),
+    byStep("wah.open", "wah open"),
+    byStep("wah.closed", "wah closed"),
     byStep("tremolo.8", "tremolo 8"),
     byStep("tremolo.16", "tremolo 16"),
     byStep("tremolo.32", "tremolo 32"),

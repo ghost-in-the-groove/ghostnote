@@ -120,6 +120,7 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
                 *rig, rate, sound->stereo(), sequence.tempi(), kindWidth, options.exporting,
                 options.captures,
                 RigLanes{.notes = sequence.scoreLane(t, core::LaneSource::Notes),
+                         .wah = sequence.scoreLane(t, core::LaneSource::Wah),
                          .early = early,
                          .sizes = sizes});
         } else if (rig == nullptr) {

@@ -718,6 +718,8 @@ const std::vector<Feature>& kFeatures() {
         }
         beatValues<Breath>(list, "breath", {"breath", "caesura"}, Breath::None,
                            [](auto& e) -> auto& { return e.breath; });
+        beatValues<Wah>(list, "wah pedal", {"wah"}, Wah::None,
+                        [](auto& e) -> auto& { return e.wah; });
 
         // What a note carries.
         push(songFeature(

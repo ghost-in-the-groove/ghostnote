@@ -1080,6 +1080,7 @@ private:
         enumIfNot("ottava", fx.ottava, Ottava::None);
         enumIfNot("pedal", fx.pedal, Pedal::None);
         enumIfNot("breath", fx.breath, Breath::None);
+        enumIfNot("wah", fx.wah, Wah::None);
         out_.endObject();
     }
 
@@ -2821,6 +2822,8 @@ private:
                 fx.pedal = enumValueOf<Pedal>(val, "pedal");
             } else if (key == "breath") {
                 fx.breath = enumValueOf<Breath>(val, "breath");
+            } else if (key == "wah") {
+                fx.wah = enumValueOf<Wah>(val, "wah");
             }
         }
         return fx;

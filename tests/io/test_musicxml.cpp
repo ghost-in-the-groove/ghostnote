@@ -610,7 +610,7 @@ TEST_CASE("MusicXML: marks the model has no place for are reported", "[musicxml]
     CHECK(result.warnings ==
           std::vector<std::string>{
               "Violin: technical marks other than fingers, string and fret, hammer-ons, "
-              "pull-offs, bends, harmonics, taps and pick strokes dropped (measure 1)",
+              "pull-offs, bends, harmonics, taps, wah marks and pick strokes dropped (measure 1)",
               "Violin: dynamics other than ppp to fff dropped (2 times, first in measure 1)",
               "Violin: directions other than words, dynamics, tempos, hairpins, octave lines, "
               "pedals, rehearsal marks and signs dropped (measure 1)"});

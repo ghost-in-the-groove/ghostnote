@@ -784,8 +784,8 @@ def start_mix_gp5() -> dict:
 
 
 def wah_gp5() -> dict:
-    # Guitar Pro 5.10 mix tables that move the wah, which the model has no
-    # place for (ADR-0277): closed, then open, then off; a table without a wah.
+    # Guitar Pro 5.10 mix tables that move the wah (ADR-0429): closed, then
+    # open, then off; a table without a wah.
     guitar = {
         "name": "Guitar", "channel": 1, "program": 29, "strings": STANDARD,
         "content": [

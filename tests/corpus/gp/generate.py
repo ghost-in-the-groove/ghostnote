@@ -791,6 +791,32 @@ def rasgueado() -> str:
         master_bars=[{"time": "4/4", "bars": [("G2", bar)]}])
 
 
+# ---- wah.gp -----------------------------------------------------------------------
+
+def wah() -> str:
+    """The wah pedal put open and closed (ADR-0429): a note with the pedal open, one
+    with it closed, a rest that opens it again, a note with no mark; then a bar with
+    a word the model does not know, which leaves the pedal where it was."""
+    guitar = Track("Guitar", set_type="electricGuitar", set_name="Electric Guitar",
+                   program=27, transpose=(0, -1), staves=[{"tuning": GUITAR}])
+
+    def one(string: int, fret: int) -> list[Note]:
+        return [Note(string=string, fret=fret, midi=GUITAR[string] + fret)]
+
+    bar1 = [[Beat("Quarter", one(3, 7), elements=["<Wah>Open</Wah>"]),
+             Beat("Quarter", one(3, 7), elements=["<Wah>Closed</Wah>"]),
+             Beat("Quarter", elements=["<Wah>Open</Wah>"]),
+             Beat("Quarter", one(3, 9))]]
+    bar2 = [[Beat("Quarter", one(2, 5), elements=["<Wah>Halfway</Wah>"]),
+             Beat("Quarter", one(2, 5)),
+             Beat("Half", one(2, 7))]]
+    return score(
+        info={"Title": "Corpus Wah", "Artist": "Ghost in the Groove",
+              "Copyright": "CC0 1.0", "Tabber": "Ghostnote contributors"},
+        tempos=[(0, 0, "100 2", False)], tracks=[guitar],
+        master_bars=[{"time": "4/4", "bars": [("G2", bar)]} for bar in (bar1, bar2)])
+
+
 # ---- simile.gp --------------------------------------------------------------------
 
 def simile() -> str:
@@ -1023,6 +1049,7 @@ FILES = {
     "double-coda.gp": lambda: gp_file(double_coda()),
     "simile.gp": lambda: gp_file(simile()),
     "rasgueado.gp": lambda: gp_file(rasgueado()),
+    "wah-beats.gp": lambda: gp_file(wah()),
     "fermatas.gp": lambda: gp_file(fermatas()),
     "slurs.gp": lambda: gp_file(slurs()),
     "harmonic-case.gp": lambda: gp_file(harmonic_case()),

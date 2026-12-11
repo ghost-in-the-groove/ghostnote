@@ -335,7 +335,9 @@ Five targets with different rules:
 - what a rig reads from the score (ADR-0427): `Sequence::scoreLane()` gives
   the notes lane (0 between notes, the velocity over 127 while one sounds) to
   a track whose rigs hold a gate or a block with a followed parameter; `Rig`
-  takes it with the track's `early` (`RigLanes`). A `gate` (`src/gate.cpp`)
+  takes it with the track's `early` (`RigLanes`); the wah lane (ADR-0429: 1
+  while the pedal is marked open, 0 while closed, from the first mark's value
+  at the start) is built for a track whose rigs follow it. A `gate` (`src/gate.cpp`)
   keyed by the notes reads the lane as spans of frames (`detail::noteSpansOf()`)
   and its gain is a pure function of the song's frame (up over the attack to
   be fully open at the note's first frame, open to the release and the hold,

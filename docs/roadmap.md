@@ -1674,9 +1674,9 @@ the pull requests: ADR-0410.
 - [ ] Drives on the saturation core: overdrive and distortion (the drive,
       ADR-0203), fuzz
 - [ ] Wahs: one filter swept by the pedal's position
-  - [ ] Wah marks, open and closed, in the model and kept by the native format,
-        drawn, set at the caret, and read from Guitar Pro files, which today
-        drop them ("wah dropped")
+  - [x] Wah marks, open and closed, in the model and kept by the native format,
+        drawn, set at the caret, read from Guitar Pro files and MusicXML, and
+        a lane for a rig's parameters (ADR-0429)
   - [ ] A wah moved by those marks or by hand; an auto-wah opened by each note
 - [ ] Pitch made note by note, without latency or artefacts on chords: an octave
       below, and a whammy pedal the score's whammy bar can move

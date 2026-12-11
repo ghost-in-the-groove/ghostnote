@@ -1,0 +1,43 @@
+# End-to-end cases of ghostnote-cli: the wah pedal's marks (ADR-0429), open
+# ("o") and closed ("+") on a beat, put at the caret by an edit step, kept by
+# the native format, read in the compact notation, found by `find`, and a
+# rig's parameter that follows them.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'edit_sets_wah'
+run = '--json edit --out {out}/cli-wah.ghost "add-track electric-guitar" "append-measures 1" "fret 5" "wah open" right "fret 7" "wah closed" right "insert-rest" "wah open" "rig-add 0 Pedal" "block-add 0 1 utility" "block-follow 0 1 1 gain wah"'
+stdout = '"undo":\{"count":[0-9]+,"next":"[A-Za-z ]+"'
+makes = 'cli-wah.ghost'
+
+[[case]]
+name = 'dump_wah'
+run = '--json dump {out}/cli-wah.ghost'
+json_has = ['{"wah":"open"}', '{"wah":"closed"}']
+
+[[case]]
+name = 'read_wah'
+run = 'read {out}/cli-wah.ghost'
+stdout = ['wah=open', 'wah=closed']
+
+[[case]]
+name = 'find_wah'
+run = 'find {out}/cli-wah.ghost --technique wah'
+stdout = 'wah=open'
+
+[[case]]
+name = 'rigs_follow_wah'
+run = 'rigs {out}/cli-wah.ghost'
+stdout = '\n    1 utility; gain follows the wah\n'
+
+# Taken off, and the same mark again changes nothing.
+[[case]]
+name = 'edit_takes_wah_off'
+run = '--json edit --in {out}/cli-wah.ghost "caret 0 0 0" "wah none" "wah none"'
+json_has = '{"undo":{"count":1,"next":"Change beat effects"}}'
+
+[[case]]
+name = 'edit_wah_by_the_word'
+run = 'edit --in {out}/cli-wah.ghost "wah wide"'
+exit = 2
+stderr = 'wah: none, open, closed, not wide'

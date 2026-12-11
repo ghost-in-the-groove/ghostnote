@@ -1064,7 +1064,7 @@ std::unique_ptr<Command> blockBypassStep(const Song& song, const Step& step) {
     return bypassRigBlock(song, track, rig, block, onOrOff(step, 4));
 }
 
-// block-follow <track> <rig> <block> <parameter> notes|none (ADR-0427)
+// block-follow <track> <rig> <block> <parameter> notes|wah|none (ADR-0427)
 std::unique_ptr<Command> blockFollowStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
     const RigId rig = rigOf(step, 2);
@@ -2277,6 +2277,13 @@ Entry breathStep(const Song& song, const EditSession& session, const Step& step)
                          kindOf<Breath>(step.verb(), step.word(1)));
 }
 
+// wah <open|closed|none>: the wah pedal's position from the caret's beat on
+// (ADR-0429), a note's or a rest's
+Entry wahStep(const Song& song, const EditSession& session, const Step& step) {
+    return setBeatEffect(song, session.caret(), &BeatEffects::wah,
+                         kindOf<Wah>(step.verb(), step.word(1)));
+}
+
 // slide-in <from-below|from-above|none>: the caret's notes
 Entry slideInStep(const Song& song, const EditSession& session, const Step& step) {
     return setSlideIn(song, session.caret(), kindOf<SlideIn>(step.verb(), step.word(1)));
@@ -2831,7 +2838,7 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .run = &blockSetStep},
     {.verb = "block-follow",
      .section = Section::Rigs,
-     .forms = {"block-follow <track> <rig> <block> <parameter> notes|none"},
+     .forms = {"block-follow <track> <rig> <block> <parameter> notes|wah|none"},
      .run = &blockFollowStep},
     {.verb = "block-bypass",
      .section = Section::Rigs,
@@ -3130,6 +3137,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Techniques,
      .forms = {"breath <comma|caesura|none>"},
      .run = &breathStep},
+    {.verb = "wah",
+     .section = Section::Techniques,
+     .forms = {"wah <open|closed|none>"},
+     .run = &wahStep},
     {.verb = "chord",
      .section = Section::Techniques,
      .forms = {"chord <name|none>"},

@@ -510,6 +510,7 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
                 before.rig->carries(
                     *rig, sound.stereo(), sequence.tempi(),
                     {.notes = sequence.scoreLane(t, core::LaneSource::Notes),
+                     .wah = sequence.scoreLane(t, core::LaneSource::Wah),
                      .early = detail::latencyOf(track, sampleRate, false, captures.get()),
                      .sizes = choices.of(t)})) {
                 // Its cabinets take the responses their files now make,

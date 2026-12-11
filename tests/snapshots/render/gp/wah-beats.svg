@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1697.143" viewBox="0 0 120 169.714">
+<style>@font-face{font-family:"Bravura";src:url("Bravura.otf")}text{font-family:"Bravura";font-size:4px}text.t{font-family:Arial,Helvetica,sans-serif}</style>
+<rect x="0" y="0" width="120" height="169.714" fill="white"/>
+<g fill="black" stroke="black">
+<line class="staffLine" x1="8.571" y1="24.188" x2="40.959" y2="24.188" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="25.188" x2="40.959" y2="25.188" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="26.188" x2="40.959" y2="26.188" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="27.188" x2="40.959" y2="27.188" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="28.188" x2="40.959" y2="28.188" stroke-width="0.13"/>
+<line class="stem" x1="16.326" y1="25.356" x2="16.326" y2="28.688" stroke-width="0.12"/>
+<line class="stem" x1="19.326" y1="25.356" x2="19.326" y2="28.688" stroke-width="0.12"/>
+<line class="stem" x1="25.326" y1="24.856" x2="25.326" y2="28.188" stroke-width="0.12"/>
+<line class="barline" x1="28.346" y1="24.188" x2="28.346" y2="28.188" stroke-width="0.16"/>
+<line class="stem" x1="30.776" y1="27.02" x2="30.776" y2="23.688" stroke-width="0.12"/>
+<line class="stem" x1="33.776" y1="27.02" x2="33.776" y2="23.688" stroke-width="0.12"/>
+<line class="stem" x1="36.776" y1="26.52" x2="36.776" y2="23.188" stroke-width="0.12"/>
+<line class="barline" x1="39.979" y1="24.188" x2="39.979" y2="28.188" stroke-width="0.16"/>
+<line class="barline" x1="40.709" y1="24.188" x2="40.709" y2="28.188" stroke-width="0.5"/>
+<line class="staffLine" x1="8.571" y1="33.728" x2="40.959" y2="33.728" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="35.228" x2="40.959" y2="35.228" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="36.728" x2="40.959" y2="36.728" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="38.228" x2="40.959" y2="38.228" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="39.728" x2="40.959" y2="39.728" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="41.228" x2="40.959" y2="41.228" stroke-width="0.13"/>
+<line class="barline" x1="28.346" y1="33.728" x2="28.346" y2="41.228" stroke-width="0.16"/>
+<line class="barline" x1="39.979" y1="33.728" x2="39.979" y2="41.228" stroke-width="0.16"/>
+<line class="barline" x1="40.709" y1="33.728" x2="40.709" y2="41.228" stroke-width="0.5"/>
+<line class="barline" x1="8.651" y1="24.188" x2="8.651" y2="41.228" stroke-width="0.16"/>
+<text class="clef" x="9.171" y="27.188" stroke="none">&#xE052;</text>
+<text class="timeSignature" x="12.755" y="25.188" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="12.755" y="27.188" stroke="none">&#xE084;</text>
+<text class="notehead" x="16.266" y="25.188" stroke="none">&#xE0A4;</text>
+<text class="notehead" x="19.266" y="25.188" stroke="none">&#xE0A4;</text>
+<text class="rest" x="22.262" y="26.188" stroke="none">&#xE4E5;</text>
+<text class="notehead" x="25.266" y="24.688" stroke="none">&#xE0A4;</text>
+<text class="notehead" x="29.656" y="27.188" stroke="none">&#xE0A4;</text>
+<text class="notehead" x="32.656" y="27.188" stroke="none">&#xE0A4;</text>
+<text class="notehead" x="35.656" y="26.688" stroke="none">&#xE0A3;</text>
+<text class="clef" x="9.183" y="37.51" stroke="none">&#xE06D;</text>
+<text class="tempo" x="16.266" y="21.276" style="font-size:3.6px" stroke="none">&#xECA5;</text>
+<text class="t credit" x="60" y="11.871" style="font-size:4.4px" text-anchor="middle" stroke="none">Corpus Wah</text>
+<text class="t credit" x="60" y="15.295" style="font-size:2.4px" text-anchor="middle" stroke="none">Ghost in the Groove</text>
+<rect class="knockout" x="16.211" y="35.936" width="1.289" height="1.584" fill="white" stroke="none"/>
+<text class="t fretNumber" x="16.856" y="37.376" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
+<rect class="knockout" x="19.211" y="35.936" width="1.289" height="1.584" fill="white" stroke="none"/>
+<text class="t fretNumber" x="19.856" y="37.376" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
+<rect class="knockout" x="25.211" y="35.936" width="1.289" height="1.584" fill="white" stroke="none"/>
+<text class="t fretNumber" x="25.856" y="37.376" style="font-size:1.8px" text-anchor="middle" stroke="none">9</text>
+<rect class="knockout" x="29.602" y="37.436" width="1.289" height="1.584" fill="white" stroke="none"/>
+<text class="t fretNumber" x="30.246" y="38.876" style="font-size:1.8px" text-anchor="middle" stroke="none">5</text>
+<rect class="knockout" x="32.602" y="37.436" width="1.289" height="1.584" fill="white" stroke="none"/>
+<text class="t fretNumber" x="33.246" y="38.876" style="font-size:1.8px" text-anchor="middle" stroke="none">5</text>
+<rect class="knockout" x="35.602" y="37.436" width="1.289" height="1.584" fill="white" stroke="none"/>
+<text class="t fretNumber" x="36.246" y="38.876" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
+<text class="t technique" x="16.856" y="32.863" style="font-size:1.55px" text-anchor="middle" stroke="none">o</text>
+<text class="t technique" x="19.856" y="32.863" style="font-size:1.55px" text-anchor="middle" stroke="none">+</text>
+<text class="t technique" x="22.856" y="32.863" style="font-size:1.55px" text-anchor="middle" stroke="none">o</text>
+<text class="t tempo" x="17.861" y="21.776" style="font-size:2px;font-weight:bold" text-anchor="start" stroke="none">= 100</text>
+<text class="t credit" x="60" y="165.429" style="font-size:1.8px" text-anchor="middle" stroke="none">CC0 1.0</text>
+</g>
+</svg>

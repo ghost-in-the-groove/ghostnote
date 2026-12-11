@@ -791,6 +791,14 @@
         <translation>Trémolo de púa en fusas</translation>
     </message>
     <message>
+        <source>Wah open</source>
+        <translation>Wah abierto</translation>
+    </message>
+    <message>
+        <source>Wah closed</source>
+        <translation>Wah cerrado</translation>
+    </message>
+    <message>
         <source>Whammy bar</source>
         <translation>Palanca de trémolo</translation>
     </message>
@@ -4719,6 +4727,14 @@
     <message>
         <source>Breath mark</source>
         <translation>Respiración</translation>
+    </message>
+    <message>
+        <source>Wah open</source>
+        <translation>Wah abierto</translation>
+    </message>
+    <message>
+        <source>Wah closed</source>
+        <translation>Wah cerrado</translation>
     </message>
     <message>
         <source>Grace notes</source>

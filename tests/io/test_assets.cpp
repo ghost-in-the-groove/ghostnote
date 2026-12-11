@@ -65,6 +65,8 @@ core::Song songWith(const std::shared_ptr<const Asset>& first,
 struct Entry {
     std::string name;
     std::string content;
+
+    friend bool operator==(const Entry&, const Entry&) = default;
 };
 
 std::vector<Entry> entriesOf(std::span<const std::uint8_t> bytes) {
@@ -116,7 +118,10 @@ TEST_CASE("native assets: each asset once, named by its hash, read back as it wa
     CHECK(read->song.track(0).rigs() == song.track(0).rigs());
     // One asset made per hash, shared by the blocks that play it.
     CHECK(blockOf(read->song, 0).files[0].get() == blockOf(read->song, 1).files[0].get());
-    CHECK(io::encodeNative(read->song) == bytes);
+    // Written again, the same entries in the same order, each with the same
+    // bytes. Not the archive's own bytes: two writes can fall on either side
+    // of a time stamp's two-second step.
+    CHECK(entriesOf(io::encodeNative(read->song)) == entriesOf(bytes));
 }
 
 TEST_CASE("native assets: a song with none saves no entry and no list", "[io][native][asset]") {
@@ -258,7 +263,10 @@ TEST_CASE("native assets: a cabinet that comes with the program is named, not ca
     CHECK(read->warnings.empty());
     CHECK(read->song.track(0).rigs() == song.track(0).rigs());
     CHECK(blockOf(read->song, 0).files[0].get() == builtin.get());
-    CHECK(io::encodeNative(read->song) == bytes);
+    // Written again, the same entries in the same order, each with the same
+    // bytes. Not the archive's own bytes: two writes can fall on either side
+    // of a time stamp's two-second step.
+    CHECK(entriesOf(io::encodeNative(read->song)) == entriesOf(bytes));
 }
 
 TEST_CASE("native assets: a song of built-in cabinets only has no archive entry but its JSON",

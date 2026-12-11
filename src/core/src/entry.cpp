@@ -251,8 +251,9 @@ bool hasEffect(const NoteEffects& fx, NoteEffect effect) {
 
 /// The note of `previous` that a new tie on `note` continues, `note` taking
 /// its pitch: the note on its string, on a fretted staff; elsewhere the one
-/// the tie already continues (tiedNoteIn()), else the beat's only note.
-const Note* tieTarget(const Beat* previous, const Note& note, bool fretted) {
+/// of the same pitch, or the previous beat's sole note for a single pitched note.
+const Note* tieTarget(const Beat* previous, const Note& note, bool fretted,
+                      bool allowSingleNoteFallback) {
     if (previous == nullptr) {
         return nullptr;
     }
@@ -267,7 +268,7 @@ const Note* tieTarget(const Beat* previous, const Note& note, bool fretted) {
     if (const std::optional<std::size_t> same = tiedNoteIn(*previous, note)) {
         return &notes[*same];
     }
-    return notes.size() == 1 ? &notes.front() : nullptr;
+    return allowSingleNoteFallback && notes.size() == 1 ? &notes.front() : nullptr;
 }
 
 // Whether toggleEffect reaches `note` with the caret on `string`: the note on
@@ -711,7 +712,8 @@ Entry toggleEffect(const Song& song, const Caret& at, NoteEffect effect) {
         switch (effect) {
         case NoteEffect::Tie:
             if (on) {
-                const Note* from = tieTarget(previous, *note, fretted);
+                const bool allowSingleNoteFallback = targets.size() == 1 && !isDrumStaff(staff);
+                const Note* from = tieTarget(previous, *note, fretted, allowSingleNoteFallback);
                 if (from == nullptr) {
                     return refuse(caret, Refusal::NoNoteToTie);
                 }

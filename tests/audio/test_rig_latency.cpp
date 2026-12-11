@@ -79,7 +79,9 @@ Beat beat(NoteValue value, std::vector<int> keys = {}) {
     return result;
 }
 
-// Two organs playing the same notes over two measures of 4/4, quietly.
+// Two organs playing the same notes over two measures of 4/4, quietly, each
+// measure from its second beat: a note at the song's very start cannot be
+// played early.
 Song twins() {
     Song s;
     for (const char* name : {"Dry", "Late"}) {
@@ -90,8 +92,8 @@ Song twins() {
     for (std::size_t t = 0; t < 2; ++t) {
         for (std::size_t m = 0; m < 2; ++m) {
             s.track(t).staff(0).measure(m).voices[0].beats = {
-                beat(NoteValue::Half, {60, 64}), beat(NoteValue::Quarter, {67}),
-                beat(NoteValue::Quarter)};
+                beat(NoteValue::Quarter), beat(NoteValue::Quarter, {60, 64}),
+                beat(NoteValue::Quarter, {67}), beat(NoteValue::Quarter)};
         }
         s.track(t).setMix(TrackMix{.volume = 0.5});
     }
@@ -206,8 +208,9 @@ TEST_CASE("Latency: a track whose effects are late plays early, in time with a d
     REQUIRE(frames > 0);
     std::vector<float> a = leftOf(rendered(saturated, options(0)));
     std::vector<float> b = leftOf(rendered(saturated, options(1)));
-    a.resize(9600); // the first chord's onset
-    b.resize(9600);
+    // Around the first chord's onset, at 0.5 s.
+    a = std::vector<float>(a.begin() + 23000, a.begin() + 33000);
+    b = std::vector<float>(b.begin() + 23000, b.begin() + 33000);
     CHECK(lag(a, b, frames + 4) == 0);
 
     // In a rig too.

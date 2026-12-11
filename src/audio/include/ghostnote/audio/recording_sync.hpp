@@ -28,11 +28,12 @@ inline constexpr double kMaxReferenceA4Hz = 466.0;
 inline constexpr double kMinRecordingStretchRate = 0.125;
 inline constexpr double kMaxRecordingStretchRate = 4.0;
 
-/// Anchors written measure boundary `measure` (`0 <= measure <= song.measureCount()`)
-/// to a timestamp in seconds inside an external audio recording.
+/// Anchors a position in the written score to seconds in a recording.
+/// A zero position is a measure boundary, including the end of the song.
 struct RecordingSyncPoint {
     std::size_t measure = 0;
     double recordingSeconds = 0.0;
+    double position = 0.0; ///< Fraction of the measure, in [0, 1).
 
     friend bool operator==(const RecordingSyncPoint&, const RecordingSyncPoint&) = default;
 };
@@ -53,8 +54,8 @@ struct RecordingSettings {
     [[nodiscard]] bool hasSha256() const noexcept;
     [[nodiscard]] bool isValid() const noexcept;
 
-    /// Keeps finite non-negative timestamps, sorts stably by measure keeping the
-    /// latest entry for duplicate measures, and drops any entries whose
+    /// Keeps valid positions and finite non-negative timestamps, sorts stably
+    /// by score position keeping the latest entry for duplicates, and drops entries whose
     /// timestamps are not strictly increasing.
     void normalizeSyncPoints();
 
@@ -116,7 +117,9 @@ public:
     /// repeat or a jump changes the recording's time. Past the last, the last.
     [[nodiscard]] RecordingMeasure measure(std::size_t pass) const noexcept;
 
-    [[nodiscard]] std::size_t segmentCount() const noexcept { return segments_.size(); }
+    [[nodiscard]] std::size_t segmentCount() const noexcept {
+        return firstSegmentOfPass_.empty() ? segments_.size() : firstSegmentOfPass_.size();
+    }
 
     friend bool operator==(const RecordingSyncMap&, const RecordingSyncMap&) = default;
 
@@ -132,6 +135,7 @@ private:
     };
 
     std::vector<Segment> segments_{};
+    std::vector<std::size_t> firstSegmentOfPass_{}; // only for anchors inside measures
     double pitchSemitones_ = 0.0;
 };
 

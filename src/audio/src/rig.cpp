@@ -255,6 +255,15 @@ std::int64_t Rig::latency() const noexcept {
     return frames;
 }
 
+std::int64_t Rig::latencyOf(const core::Rig& rig, double sampleRate, bool exporting) {
+    std::vector<core::Effect> effects;
+    effects.reserve(rig.blocks.size());
+    for (const core::RigBlock& block : rig.blocks) {
+        effects.push_back(block.effect);
+    }
+    return EffectChain::latencyOf(effects, sampleRate, exporting);
+}
+
 void Rig::forExport() noexcept {
     for (Section& section : sections_) {
         section.chain.forExport();

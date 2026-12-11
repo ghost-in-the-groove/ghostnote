@@ -75,6 +75,12 @@ const core::Rig* playedRig(const core::Track& track) noexcept {
     return &track.rigs().front();
 }
 
+std::int64_t latencyOf(const core::Track& track, double sampleRate, bool exporting) {
+    const core::Rig* rig = playedRig(track);
+    return (rig != nullptr ? Rig::latencyOf(*rig, sampleRate, exporting) : 0) +
+           EffectChain::latencyOf(track.effects(), sampleRate, exporting);
+}
+
 EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
                         const EngineOptions& options, const SoundOf& soundOf,
                         const KeepEffects& keep) {
@@ -119,6 +125,7 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
         add({.index = t,
              .sound = std::move(sound),
              .events = std::move(events[t]),
+             .early = latencyOf(track, rate, options.exporting),
              .programs = ProgramChanges(instrument.midiProgram, changes, rate),
              .curve = MixCurve::of(sequence, t),
              .rig = std::move(effects.rig),

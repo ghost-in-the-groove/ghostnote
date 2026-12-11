@@ -538,6 +538,25 @@ bool EffectChain::update(std::span<const core::Effect> effects) noexcept {
     return true;
 }
 
+std::int64_t EffectChain::latencyOf(std::span<const core::Effect> effects, double sampleRate,
+                                    bool exporting) {
+    std::int64_t frames = 0;
+    for (const core::Effect& effect : effects) {
+        // A reverb and a delay are never late, and the largest to make.
+        if (effect.bypassed || effect.kind == core::EffectKind::Reverb ||
+            effect.kind == core::EffectKind::Delay) {
+            continue;
+        }
+        const std::unique_ptr<detail::EffectProcessor> probe =
+            detail::makeProcessor(effect, sampleRate, {});
+        if (exporting) {
+            probe->forExport();
+        }
+        frames += probe->latency();
+    }
+    return frames;
+}
+
 core::EffectKind EffectChain::kind(std::size_t effect) const noexcept {
     return effects_[effect]->kind();
 }

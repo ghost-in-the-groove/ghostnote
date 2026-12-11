@@ -36,8 +36,9 @@ target has the same tuning and capo. On another tuning or capo, the notes find
 strings again by the same rules as transposition (ADR-0026). They keep their
 string when the fret is on the neck, otherwise take the nearest free one, and
 ties and hammer-ons follow their note. On a staff without a tuning, notes lose
-their fret positions. A note no string of the target can play refuses the
-paste.
+their fret positions. A continuation follows the string of its attack even
+when the target tuning has fewer strings. A note no string of the target
+can play refuses the paste.
 
 **Drums stay drums.** Drum keys are not pitches. A clip from a drum track
 pastes only into drum tracks, and a clip from a pitched track only into

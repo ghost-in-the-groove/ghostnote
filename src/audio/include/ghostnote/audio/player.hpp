@@ -188,10 +188,13 @@ public:
     /// last loaded with its effects or sends since changed, and its tracks'
     /// sends, without loading it again (ADR-0340): the audio thread takes them
     /// at its next block, a value gliding there and a bypass crossfading.
-    /// Returns false, taking nothing, when a chain of `song` no longer holds
-    /// the same kinds in the same order, a track sends to a bus the loaded
-    /// song does not use, or the track count differs: load the song again
-    /// then. True when nothing is loaded.
+    /// Returns false, taking nothing, when a chain or rig of `song` no longer
+    /// holds the same kinds in the same order, a track's rig and chain would
+    /// be late by other frames than it makes up for (ADR-0410, section 8: a
+    /// lookahead, an oversampling factor, an effect that delays turned on or
+    /// off), a track sends to a bus the loaded song does not use, or the
+    /// track count differs: load the song again then. True when nothing is
+    /// loaded.
     bool updateEffects(const core::Song& song) noexcept;
 
     /// Control thread (lock-free, never waits): parameter `parameter` (its

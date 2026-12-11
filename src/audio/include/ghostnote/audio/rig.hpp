@@ -127,6 +127,12 @@ public:
     /// which its output lags its input (EffectChain::latency()).
     [[nodiscard]] std::int64_t latency() const noexcept;
 
+    /// Any thread: the frames a rig of `rig`'s blocks would be late by once
+    /// its values have settled (EffectChain::latencyOf()). Not real-time
+    /// safe.
+    [[nodiscard]] static std::int64_t latencyOf(const core::Rig& rig, double sampleRate,
+                                                bool exporting = false);
+
     /// Control thread, before it runs: its blocks are to be exported
     /// (EffectChain::forExport()).
     void forExport() noexcept;

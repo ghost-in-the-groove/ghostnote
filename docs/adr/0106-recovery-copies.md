@@ -38,9 +38,10 @@ offer a copy that is no longer needed.
   discarded, so the copy goes then too.
 - At start the window lists the copies whose lock nobody holds, the newest
   first, and takes their locks, so that two runs started together do not both
-  offer them. What such runs left besides a copy, files half written or a lock
-  held after their copy went, is removed then. For each one it offers Recover or Discard; closing the dialog
-  keeps the copies for the next start. A recovered song opens with its title
+  offer them. Discovery and cleanup use the recovery UUID and the suffixes it
+  writes, so other files in the folder are left alone. For each copy the
+  window offers Recover or Discard. Closing the dialog keeps the copies for
+  the next start. A recovered song opens with its title
   and its own file, if it had one, and with unsaved changes
   (`core::Document::markUnsaved()`). Its copy goes once this run's own copy
   holds the song.
@@ -72,3 +73,11 @@ load returns the claim to the listing so the person can retry or discard it.
 A successful Save As updates the source of a dirty recovery copy even if
 the current revision is already backed up. A metadata-only refresh leaves
 the native song bytes in place.
+
+When another tab already holds the original path, the recovered song opens
+as an unsaved copy that needs its own path. Loading a recovered song reserves
+its source path until the load settles, and Save As protects paths held by
+other tabs, including saves still in progress.
+
+A failed replacement can leave an older recovery copy on disk. A successful
+save or undo back to the saved revision still removes every generation.

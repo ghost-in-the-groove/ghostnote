@@ -92,10 +92,10 @@ public:
     bool copyEnded(const State& state, bool written) noexcept;
     /// The copy was removed: it holds nothing.
     void copyRemoved() noexcept;
-    /// Whether the copy holds, or will once written, a state of some song.
-    [[nodiscard]] bool hasCopy() const noexcept { return copy_.has_value(); }
+    /// Whether a recovery file may still exist, even if the latest write failed.
+    [[nodiscard]] bool copyMayExist() const noexcept { return copy_.has_value(); }
     /// Whether the copy holds, or will once written, the song now: undo and
-    /// redo can return to the state it holds.
+    /// redo can return to the state it holds, unless the write failed.
     [[nodiscard]] bool copyHoldsNow() const noexcept;
 
 private:
@@ -114,6 +114,7 @@ private:
     struct CopyRevision {
         std::uint64_t step;
         std::uint64_t revision;
+        bool failed = false;
     };
 
     State now_;

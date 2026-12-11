@@ -1569,7 +1569,7 @@ void ScoreDocument::keepRecovery() {
     if (!modified()) {
         recoveryTimer_.stop();
         // A write still running is dropped by the removal.
-        if (states_.hasCopy()) {
+        if (states_.copyMayExist()) {
             states_.copyRemoved();
             recovery_->remove();
         }
@@ -1830,6 +1830,7 @@ void ScoreDocument::apply(const ScoreLayout& layout, bool edit, bool preview) {
             document_.emplace(*layout.song);
             states_.replace(layout.song, document_->revision());
             ++documentsMade_;
+            recordingLocation_.reset();
             startSession(static_cast<std::size_t>(std::max(0, layout.track)));
             emit historyChanged();
         }
@@ -2482,6 +2483,7 @@ void ScoreDocument::newSong(const QString& presetId) {
     layoutMemories_ = std::make_shared<LayoutMemories>();
     document_.emplace(std::move(song));
     ++documentsMade_;
+    recordingLocation_.reset();
     states_.replace(std::make_shared<const core::Song>(document_->song()), document_->revision());
     sequence_ = std::make_shared<const audio::Sequence>(*states_.song(), practice_);
     states_.made(SongStates::Follower::Sequence, states_.now());
@@ -3373,14 +3375,37 @@ void ScoreDocument::removeLoop(const QString& name) {
     }
 }
 
+const ScoreDocument::RecordingLocation* ScoreDocument::recordingLocation(
+    const std::optional<core::RecordingAttachment>& recording) const noexcept {
+    if (recordingLocation_ && recording && recordingLocation_->storedPath == recording->path &&
+        recordingLocation_->storedHash == recording->sha256) {
+        return &*recordingLocation_;
+    }
+    return nullptr;
+}
+
+void ScoreDocument::rememberRecordingLocation(const std::string& storedPath,
+                                              std::string resolvedPath,
+                                              std::array<std::uint8_t, 32> contentHash) {
+    if (!document_) {
+        return;
+    }
+    if (const auto& recording = document_->song().recording();
+        recording && recording->path == storedPath) {
+        recordingLocation_ =
+            RecordingLocation{storedPath, recording->sha256, std::move(resolvedPath), contentHash};
+    }
+}
+
 std::optional<audio::RecordingSettings> ScoreDocument::songRecording() const {
     if (!document_ || !document_->song().recording()) {
         return std::nullopt;
     }
     const core::RecordingAttachment& rec = *document_->song().recording();
     audio::RecordingSettings settings;
-    settings.path = rec.path;
-    settings.sha256 = rec.sha256;
+    const auto* location = recordingLocation(document_->song().recording());
+    settings.path = location ? location->resolvedPath : rec.path;
+    settings.sha256 = location ? location->contentHash : rec.sha256;
     settings.volume = rec.volume;
     settings.muted = rec.muted;
     settings.referenceA4Hz = rec.referenceA4Hz;
@@ -3617,11 +3642,16 @@ void ScoreDocument::failLater(void (ScoreDocument::*finished)(const QUrl&, bool)
         Qt::QueuedConnection);
 }
 
-void ScoreDocument::save(const QUrl& file) {
+QString ScoreDocument::nativeSavePath(const QUrl& file) {
     QString local = file.isLocalFile() ? file.toLocalFile() : file.toString();
     if (!local.endsWith(QStringLiteral(".ghost"), Qt::CaseInsensitive)) {
         local += QStringLiteral(".ghost");
     }
+    return local;
+}
+
+void ScoreDocument::save(const QUrl& file) {
+    const QString local = nativeSavePath(file);
     if (!document_ || !states_.song()) {
         failLater(&ScoreDocument::saveFinished, local,
                   tr("Could not save %1: %2").arg(local, tr("There is no song to save.")));
@@ -3634,17 +3664,31 @@ void ScoreDocument::save(const QUrl& file) {
     // copied, and the revision it is at: the state written is the one marked
     // saved (ADR-0284).
     const SongStates::State written = states_.now();
+    std::optional<RecordingLocation> relocation;
+    if (const auto* location = recordingLocation(written.song->recording())) {
+        relocation = *location;
+    }
     whenDone(
-        QtConcurrent::run(&saveQueue_,
-                          [song = written.song, local] {
-                              try {
-                                  io::saveNative(*song,
-                                                 std::filesystem::path(local.toStdU16String()));
-                              } catch (const std::exception& error) {
-                                  return qstring(error.what());
-                              }
-                              return QString();
-                          }),
+        QtConcurrent::run(
+            &saveQueue_,
+            [song = written.song, local, relocation = std::move(relocation)]() mutable {
+                try {
+                    const auto path = std::filesystem::path(local.toStdU16String());
+                    if (relocation) {
+                        core::Song snapshot = *song;
+                        auto recording = *song->recording();
+                        recording.path = std::move(relocation->resolvedPath);
+                        recording.sha256 = relocation->contentHash;
+                        snapshot.setRecording(std::move(recording));
+                        io::saveNative(snapshot, path);
+                    } else {
+                        io::saveNative(*song, path);
+                    }
+                } catch (const std::exception& error) {
+                    return qstring(error.what());
+                }
+                return QString();
+            }),
         this,
         [this, local, revision = written.revision,
          document = documentsMade_](const QString& error) {

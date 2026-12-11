@@ -13,6 +13,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <recovery_store.hpp>
 
+#include <algorithm>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -231,4 +232,38 @@ TEST_CASE("Recovery copies: a copy let go of is offered by another store", "[app
     REQUIRE(other.left().size() == 1);
     CHECK(listing.left().empty());
     CHECK(other.discard(left[0].file));
+}
+
+TEST_CASE("Recovery discovery and discard leave unrelated files alone", "[app][recovery]") {
+    const QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString manual = dir.filePath(QStringLiteral("manual.ghost"));
+    ghostnote::io::saveNative(songTitled("Manual project"),
+                              std::filesystem::path(manual.toStdU16String()));
+    QString sidecar;
+    {
+        RecoveryStore writer(dir.path());
+        REQUIRE(writer.write(songTitled("Recovered project"), QUrl(),
+                             QStringLiteral("Recovered project"), writer.removals()));
+        sidecar = dir.filePath(QFileInfo(writer.copyFile()).baseName() + QStringLiteral(".notes"));
+    }
+    const QString notes = dir.filePath(QStringLiteral("notes.txt"));
+    const auto writeNotes = [](const QString& name) {
+        QFile file(name);
+        REQUIRE(file.open(QIODevice::WriteOnly));
+        REQUIRE(file.write("notes") == 5);
+    };
+    writeNotes(notes);
+    writeNotes(sidecar);
+
+    RecoveryStore recovery(dir.path());
+    const auto copies = recovery.left();
+    CHECK(copies.size() == 1);
+    CHECK(QFileInfo::exists(notes));
+    const auto recovered =
+        std::ranges::find(copies, QStringLiteral("Recovered project"), &RecoveryStore::Copy::title);
+    REQUIRE(recovered != copies.end());
+    REQUIRE(recovery.discard(recovered->file));
+    CHECK(QFileInfo::exists(manual));
+    CHECK(QFileInfo::exists(sidecar));
 }

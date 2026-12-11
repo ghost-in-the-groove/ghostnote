@@ -90,6 +90,10 @@ struct EngineTrack {
     /// The first event not played: at or after the end of a range, which
     /// lets every note go there (play()).
     std::size_t stop = std::numeric_limits<std::size_t>::max();
+    /// The frames its events and its sound play ahead of the song: what its
+    /// rig and chain are late by, as loaded, made up at its source
+    /// (ADR-0410, section 8). 0 for most tracks.
+    std::int64_t early = 0;
     ProgramChanges programs{};
     MixCurve curve{}; ///< how its volume and pan change (ADR-0191)
     /// The rig its sound plays through (ADR-0410), null for none, then its
@@ -104,7 +108,8 @@ struct EngineTrack {
 
     /// Points it at its first event at or after `frame`, its sound on the
     /// program in force there, as a seek does. Returns that program, or
-    /// nothing when its program never changes.
+    /// nothing when its program never changes. A track that plays `early`
+    /// strikes the events of its first `early` frames at once (play()).
     std::optional<int> seat(std::int64_t frame) noexcept;
 
     /// Its level at the song's `frame`, at `rate`, with its fader at `mix`
@@ -122,13 +127,16 @@ struct EngineTrack {
 
     /// Plays the song's frames from `from` into its buffers from `at`, for
     /// `count` frames, dispatching its events there and calling
-    /// `dispatched(event)` for each. When `releaseAt` falls in them, every
-    /// note is let go there, as a pause there does.
+    /// `dispatched(event)` for each, all `early` frames ahead: an event
+    /// before them is dispatched at once. When `releaseAt` falls in them,
+    /// every note is let go there, as a pause there does.
     template <typename Dispatched>
-    void play(std::int64_t from, std::size_t at, std::size_t count, Dispatched&& dispatched,
-              std::int64_t releaseAt = -1) {
+    void play(std::int64_t songFrom, std::size_t at, std::size_t count, Dispatched&& dispatched,
+              std::int64_t songReleaseAt = -1) {
         const std::span<const FrameEvent> playable =
             std::span<const FrameEvent>(events).first(std::min(stop, events.size()));
+        const std::int64_t from = songFrom + early;
+        const std::int64_t releaseAt = songReleaseAt < 0 ? -1 : songReleaseAt + early;
         const std::int64_t end = from + static_cast<std::int64_t>(count);
         if (releaseAt < from || releaseAt >= end) {
             playTrack(*sound, playable, next, from, slice(buffer, at, count), soundRight(at, count),
@@ -145,13 +153,14 @@ struct EngineTrack {
                   soundRight(at + before, count - before), dispatched);
     }
 
-    /// Goes past its events before the song's frame `end` without playing
-    /// them, calling `followed(event)` for each: a track kept quiet follows
-    /// what it would play (ADR-0222).
+    /// Goes past its events before the song's frame `songEnd` (`early`
+    /// frames ahead) without playing them, calling `followed(event)` for
+    /// each: a track kept quiet follows what it would play (ADR-0222).
     template <typename Followed>
-    void skip(std::int64_t end, Followed&& followed) {
+    void skip(std::int64_t songEnd, Followed&& followed) {
         const std::span<const FrameEvent> playable =
             std::span<const FrameEvent>(events).first(std::min(stop, events.size()));
+        const std::int64_t end = songEnd + early;
         for (; next < playable.size() && playable[next].frame < end; ++next) {
             followed(playable[next]);
         }
@@ -220,6 +229,9 @@ struct EngineOptions {
     /// Only this track (a stem, ADR-0253): the others get no events and no
     /// sound. The metronome's is Sequence::metronomeTrack().
     std::optional<std::size_t> only{};
+    /// For an export (EffectChain::forExport()): the latencies made up are
+    /// its effects' when they take the time to sound their best.
+    bool exporting = false;
 };
 
 /// The sound of the song's track `t` of `instrument`, which plays `programs`
@@ -243,6 +255,12 @@ using KeepEffects = std::function<KeptEffects(std::size_t t, const TrackSound& s
 /// (playsRig()); null for none. A track with one plays its sound undriven
 /// (SoundBank::undrivenSound()).
 [[nodiscard]] const core::Rig* playedRig(const core::Track& track) noexcept;
+
+/// The frames `track`'s rig and chain at `sampleRate` are late by once their
+/// values have settled, `exporting` or not (EffectChain::latencyOf()): what
+/// it plays early (EngineTrack::early). Not real-time safe.
+[[nodiscard]] std::int64_t latencyOf(const core::Track& track, double sampleRate,
+                                     bool exporting = false);
 
 /// The tracks of a song as a sequence plays them.
 struct EngineTracks {

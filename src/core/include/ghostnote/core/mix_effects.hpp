@@ -76,6 +76,13 @@ enum class EffectKind : std::uint8_t {
     /// A tremolo: the level swung by a slow wave of a chosen shape
     /// (ADR-0426).
     Tremolo,
+    /// A capture of a real amp or pedal, played by a neural network (ADR-0410,
+    /// section 9, ADR-0212). Only in a rig: it plays the file its block
+    /// carries.
+    Capture,
+    /// A noise gate (ADR-0410, section 6 and ADR-0427): keyed by the track's
+    /// notes, or by a threshold on the level. Only in a rig.
+    Gate,
     /// A rotary speaker: a horn and a drum apart, each its own rotor with
     /// its Doppler and its swell, two mics (ADR-0428).
     Rotary,
@@ -86,7 +93,7 @@ struct EnumNames<EffectKind> {
         {"utility",          "eq",      "compressor", "saturation", "reverb",     "delay",
          "transient-shaper", "limiter", "multiband",  "overdrive",  "distortion", "fuzz",
          "cabinet",          "amp",     "split",      "mix",        "chorus",     "flanger",
-         "phaser",           "tremolo", "rotary"});
+         "phaser",           "tremolo", "capture",    "gate",       "rotary"});
 };
 static_assert(namesEnd(EffectKind::Rotary));
 
@@ -683,12 +690,61 @@ struct MixBlockParameter {
     }
 };
 
+/// What opens a gate (ADR-0427).
+enum class GateMode : std::uint8_t {
+    Notes, ///< the track's notes: open just before each one, shut after its release
+    Level, ///< the level of the sound: a threshold with hysteresis and hold
+};
+template <>
+struct EnumNames<GateMode> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"notes", "level"});
+};
+static_assert(namesEnd(GateMode::Level));
+
+/// A gate's parameters (ADR-0427), by their place in their list. Both modes
+/// take the times and the range; the threshold and the hysteresis are heard
+/// with GateMode::Level.
+struct GateParameter {
+    static constexpr std::size_t kMode = 0;       ///< a GateMode
+    static constexpr std::size_t kThreshold = 1;  ///< dB, -80 to 0: opens above it
+    static constexpr std::size_t kHysteresis = 2; ///< dB, 0 to 24: shuts this far below it
+    /// ms, 0.1 to 50: how long it takes to open; with GateMode::Notes it opens
+    /// this long before each note, fully open as the note starts.
+    static constexpr std::size_t kAttack = 3;
+    /// ms, 0 to 500: how long it stays open after the sound falls below the
+    /// threshold, or after a note ends.
+    static constexpr std::size_t kHold = 4;
+    static constexpr std::size_t kRelease = 5; ///< ms, 5 to 2000: how long it takes to shut
+    static constexpr std::size_t kRange = 6;   ///< dB, -90 to 0: how far down it shuts
+};
+
 /// A cabinet's parameters (ADR-0410), by their place in their list.
 struct CabinetParameter {
     /// %, 0 to 100: how much of the second impulse response is heard against
     /// the first; nothing with one.
     static constexpr std::size_t kBlend = 0;
     static constexpr std::size_t kLevel = 1; ///< dB, -24 to +24, after it
+};
+
+/// The size a capture plays at (ADR-0212): an A2 file holds two, Light and
+/// Full; a file with one plays it whatever is asked.
+enum class CaptureQuality : std::uint8_t {
+    Automatic, ///< chosen by the player: Light until it measures what fits (task 12)
+    Light,     ///< the smaller network: A2-Lite
+    Full,      ///< the larger: A2-Full
+};
+template <>
+struct EnumNames<CaptureQuality> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"automatic", "light", "full"});
+};
+static_assert(namesEnd(CaptureQuality::Full));
+
+/// A capture's parameters (ADR-0410, section 9), by their place in their list.
+struct CaptureParameter {
+    /// A CaptureQuality: its size, a change of the rig's structure.
+    static constexpr std::size_t kQuality = 0;
+    static constexpr std::size_t kInput = 1; ///< dB, -24 to +24, before it
+    static constexpr std::size_t kLevel = 2; ///< dB, -24 to +24, after it
 };
 
 struct MultibandParameter {

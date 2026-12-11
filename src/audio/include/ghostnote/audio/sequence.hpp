@@ -5,6 +5,7 @@
 #include <ghostnote/audio/synth.hpp>
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/rig.hpp>
 
 #include <array>
 #include <cstddef>
@@ -203,6 +204,15 @@ public:
     [[nodiscard]] std::span<const MixPoint> mixPoints(std::size_t track,
                                                       core::MixParameter parameter) const noexcept;
 
+    /// A lane read from `track`'s score (ADR-0427), in seconds like the other
+    /// lanes: for LaneSource::Notes, whether a note of the track sounds,
+    /// known ahead of time, as points from 0 to 1 (0 between notes; while
+    /// one sounds, the velocity of the latest struck over 127, never 0). Only
+    /// a track whose rigs hold a gate or a block that follows a lane has
+    /// one (it may be empty); nothing for any other.
+    [[nodiscard]] std::optional<std::span<const MixPoint>>
+    scoreLane(std::size_t track, core::LaneSource source) const noexcept;
+
     /// How the effects of the chain at `place` change as the song is played
     /// (ADR-0342): a lane for each parameter of an effect that has changes,
     /// by effect then parameter; none for a chain without any.
@@ -265,6 +275,9 @@ private:
     // changes.
     std::vector<std::vector<EffectLane>> trackLanes_;
     std::array<std::vector<EffectLane>, 3> busLanes_;
+    // By track, the notes lane (ADR-0427) of the tracks that need one; empty
+    // when none does.
+    std::vector<std::optional<std::vector<MixPoint>>> noteLanes_;
     std::size_t eventCount_ = 0;
     double duration_ = 0.0;
     double speed_ = 1.0;

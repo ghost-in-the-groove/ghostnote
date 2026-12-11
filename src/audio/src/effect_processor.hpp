@@ -3,6 +3,7 @@
 // over through atomics, its bypass crossfaded, and what each kind computes.
 #pragma once
 
+#include <ghostnote/audio/effect_chain.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 
@@ -122,6 +123,22 @@ public:
     /// reverb's tail), as after silence. Its values stay where they stand
     /// and glide on, and a bypass that flipped crossfades.
     void reset() noexcept;
+
+    /// Control thread, before it runs: it opens with the notes in `spans`
+    /// (EffectChain::keyTo()), the sound it is given being that of the song
+    /// `lead` frames on. A kind that is not keyed by notes ignores it.
+    virtual void keyTo(std::shared_ptr<const NoteSpans> spans, std::int64_t lead) {
+        static_cast<void>(spans);
+        static_cast<void>(lead);
+    }
+
+    /// Whether it is keyed by notes, so that its chain tells it where it is
+    /// in the song (position()).
+    [[nodiscard]] virtual bool keyed() const noexcept { return false; }
+
+    /// Audio thread, before run(): the frames it runs next are the song's
+    /// from `frame` on (past the song's end, the frames of its tail).
+    virtual void position(std::int64_t frame) noexcept { static_cast<void>(frame); }
 
     /// Control thread, before the chain runs: parameter `parameter` changes
     /// during the song (ADR-0342). Its value then comes from move(); what
@@ -246,6 +263,10 @@ makeProcessor(const core::Effect& effect, double sampleRate, std::span<const Tem
 /// A limiter (ADR-0348) of `effect`'s values at `sampleRate`.
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeLimiter(const core::Effect& effect,
                                                            double sampleRate);
+/// A gate (ADR-0427) of `effect`'s values at `sampleRate`: keyed by notes
+/// (EffectProcessor::keyTo()) or by a threshold on the level.
+[[nodiscard]] std::unique_ptr<EffectProcessor> makeGate(const core::Effect& effect,
+                                                        double sampleRate);
 /// Multiband dynamics (ADR-0389) of `effect`'s values at `sampleRate`.
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeMultiband(const core::Effect& effect,
                                                              double sampleRate);

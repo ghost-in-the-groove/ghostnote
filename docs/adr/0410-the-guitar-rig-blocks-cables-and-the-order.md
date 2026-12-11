@@ -315,6 +315,18 @@ own parameters:
 A block that follows the level instead (a gate on a threshold, an auto-wah
 on an envelope) works on any sound.
 
+Settled by the fifth task (amended, ADR-0427): the sequencer's `scoreLane()`
+gives the notes lane (0 between notes, the velocity over 127 while one
+sounds) to the tracks whose rigs hold a gate or a followed parameter; a
+block's parameter that glides follows it (`block-follow`, `song.json`'s
+`"follows"`), on the chain's 5 ms grid, not a split's or a mix's. The `gate`
+kind has two modes: keyed by the notes it reads the lane itself, per sample,
+as a pure function of the song's frame (open all the way at the note's first
+frame, so the attack is whole; shut after the hold and release), and on a
+threshold it follows the level with hysteresis, hold and release. Where a rig
+is late the block reads the lane `early − u` frames on, `u` being the latency
+ahead of it on its path.
+
 ### 7. Pitch made from the notes
 
 An octaver and a whammy pedal are not processors of audio. They are layers
@@ -387,6 +399,33 @@ they are not heard.
   on the samples alone.
 - A capture's loudness, where its file gives it, levels its output, so one
   capture for another does not jump.
+- **Settled by task 11 (2026-12-11).** NeuralAmpModelerCore reads a capture
+  from memory (`nam::get_dsp()` on parsed JSON), so the bytes the rig
+  carries are never written to a file. Its arithmetic rounds differently
+  with the number of frames it is given, so the network always runs on
+  steps of 64 frames at 48 kHz, counted from when it was prepared: what
+  comes out depends on the samples alone, whatever the device's blocks, at
+  63 frames of latency. r8brain-free-src's filters run in blocks and give
+  their output in bursts, so a pair of resamplers is late by its longest
+  burst, not by its filters' delay: about 1,700 frames at 44.1 kHz with a
+  2 % transition band and 136 dB, and the minimum-phase form saves only a
+  fifth. Each rate therefore takes the first design whose pair is late by
+  less than 256 frames, linear phase before minimum phase, then the
+  narrowest transition band (8 to 40 %), then the most attenuation (136,
+  110, 90 dB): at 44.1 kHz 16 % and 110 dB, linear (-3 dB near 18.5 kHz),
+  255 frames in all with the step; at 32 kHz 20 % and 90 dB, 177 frames; at
+  88.2 and 96 kHz 25 % and 90 dB, 316 and 324 frames. At 176.4 and 192 kHz
+  no design is under 256, and the least late is used (544 and 576 frames).
+  A rate's design and latency are found once (about 70 ms, by feeding the
+  pair silence) and kept, so `CaptureSource::latencyAt()` gives L without
+  the file. The way back gives into a ring primed with that many zeros. The
+  rest output is measured when prepared (the output for silence once it
+  stops moving) and taken off at 48 kHz, before the way down. The settle
+  time is a WaveNet's reach, or for another kind when its output for
+  silence stops moving, at most 200 ms, plus a step and twice the latency.
+  A file of two sizes (`SlimmableContainer`) is given its size before it is
+  warmed (`SetSlimmableSize()` allocates); Automatic plays Light until task
+  12 chooses.
 
 ### 10. The cabinet
 

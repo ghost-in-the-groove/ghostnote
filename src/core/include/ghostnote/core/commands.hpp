@@ -807,6 +807,16 @@ struct RestFill {
                                                             RigId rig, RigBlockId block,
                                                             std::size_t parameter, double value);
 
+/// Makes parameter `parameter` of block `block` follow the score lane
+/// `source`, or with none stop following one: "Follow lane" or "Stop
+/// following lane"; null when it is so already. Throws std::out_of_range for
+/// a parameter its kind lacks, std::invalid_argument for one that does not
+/// glide (a switch, a choice, a ratio).
+[[nodiscard]] std::unique_ptr<Command> followRigBlockLane(const Song& song, std::size_t track,
+                                                          RigId rig, RigBlockId block,
+                                                          std::size_t parameter,
+                                                          std::optional<LaneSource> source);
+
 /// Bypasses block `block`, or turns it on again: "Bypass block" or "Turn
 /// block on"; null when it is so already.
 [[nodiscard]] std::unique_ptr<Command> bypassRigBlock(const Song& song, std::size_t track,

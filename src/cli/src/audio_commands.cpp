@@ -6,6 +6,7 @@
 #include <ghostnote/audio/export_request.hpp>
 #include <ghostnote/audio/flac_reader.hpp>
 #include <ghostnote/audio/microphone_input.hpp>
+#include <ghostnote/audio/nam_captures.hpp>
 #include <ghostnote/audio/offline_renderer.hpp>
 #include <ghostnote/audio/pitch_detector.hpp>
 #include <ghostnote/audio/player.hpp>
@@ -1139,6 +1140,7 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
                                  .tail = options.tail,
                                  .logEvents = options.events,
                                  .bank = *bank,
+                                 .captures = audio::namCaptures(),
                                  .stems = options.stems,
                                  .master = !options.noMaster,
                                  .normalisation = normalisation};
@@ -1448,6 +1450,7 @@ int runPlay(bool json, const PlayOptions& options) {
     }
     audio::Player player(system.sampleRate());
     player.setSoundBank(*bank);
+    player.setCaptureSource(audio::namCaptures());
     player.load(*song, sequence);
     if (recording && recordingStream) {
         audio::RecordingSyncMap syncMap(*song, recording->syncPoints, recording->referenceA4Hz);

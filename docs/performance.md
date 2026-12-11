@@ -1297,6 +1297,35 @@ cabinet costs its convolution (between the 1.3 ms of a 100 ms response and the
 3.5 ms of a 500 ms one, above) and little else: two convolutions run only
 during the 64 frames of a crossfade.
 
+## Captures
+
+**2026-12-11, the capture block (ADR-0212, ADR-0410 section 9).** Reference
+machine, `release` preset, `ghostnote.py bench -- "[capture]"`, holding the
+build slot (no other build ran): the mean of 100 samples. Each size the
+trainer makes, with random weights (`tests/audio/nam_models.hpp`, as
+`tools/nam-bench/make_models.py` writes them), played through a rig's capture
+block over a second of a decaying guitar note in blocks of 128 frames; the
+network runs in steps of 64 frames at 48 kHz.
+
+| Capture | At 48 kHz | Share of a core | At 44.1 kHz, resampled around | ADR-0212's figure |
+|---|---|---|---|---|
+| A1 Nano | 20.7 ms | 2.1 % | 22.3 ms | 2 % |
+| A1 Feather | 28.6 ms | 2.9 % | 30.7 ms | 3 % |
+| A1 Lite | 48.6 ms | 4.9 % | 50.7 ms | 5 % |
+| A1 Standard | 66.6 ms | 6.7 % | 68.6 ms | 8 % |
+| A2-Lite | 16.1 ms | 1.6 % | 17.4 ms | 2 % |
+| A2-Full | 65.3 ms | 6.5 % | 67.0 ms | 6.5 to 8.5 % |
+
+Preparing an A1 Standard for 44.1 kHz (parsing its JSON, building and
+warming the network, measuring its rest output, building the resamplers)
+takes 20.3 ms, on the thread that prepares the song. Inside the chain a
+capture costs what NeuralAmpModelerCore costs alone: ADR-0212's figures
+hold, the Standard and the A2-Full a little under them now that nothing
+else was building. The resamplers around a capture at 44.1 kHz cost
+1.3 to 2.1 ms a second, about 0.15 % of a core, under the 0.25 % ADR-0212
+expected. A sleeping capture costs nothing: the chain stops calling it
+after its settle time of silence.
+
 ## Mixing effects
 
 The chain's first pull request (ADR-0340): a utility on tracks, buses and the
@@ -2721,3 +2750,34 @@ next stage shaping the harmonics above the band that its own section's
 filter down would have taken off. Sharing wins on neither count at once, so
 each block keeps its own section (ADR-0410, section 4, settled by the eighth
 task).
+
+### The score's lanes and the gate
+
+**2026-12-11, the notes lane and the gate, measured (ADR-0427, ADR-0410
+task 5).** Reference machine, `release` preset, 48 kHz, under load from other
+work: `score lane benchmarks`, 30 samples, the mean. The song is the large one
+with a rest after every note (20 tracks, 4000 notes each).
+
+| Per prepared song | Time | Memory |
+|---|---|---|
+| sequencing the 20 tracks, no rig holding a gate | 15.4 ms | none |
+| the same, a gate in the rig of each track (the notes lane built) | 16.3 ms | 96 KB a track |
+| one track's spans, made again when a rig is made | 14.1 us | 32 KB |
+| a rig's spans checked against the lane (what `carries()` does) | 11.6 us | none |
+| a rig of one gate keyed by that lane, made | 15.8 us | the spans' share |
+
+The lane is built only for the tracks whose rigs hold a gate or a followed
+parameter, so a song without them pays nothing. A rig kept across songs
+(`carries()`) pays the 12 us check and keeps its spans.
+
+| 1 s of a mono sound, on the song's frames | Time |
+|---|---|
+| a utility (the baseline) | 209 us |
+| a gate keyed by the notes (a note every other eighth) | 242 us |
+| a gate keyed by the notes, its range at 0 dB (does nothing, skipped) | 212 us |
+| a gate on a threshold | 423 us |
+
+The keyed gate's gain is found a chunk of 256 frames at a time from the
+spans, and skipped where it is fully open, so it costs 16 % more than a
+utility and nothing where it does nothing; the threshold gate follows the
+level a sample at a time and costs twice as much.

@@ -761,6 +761,50 @@ static_assert(kSplit[SplitP::kMode].name == "mode");
 static_assert(kSplit[SplitP::kBalance].name == "balance");
 static_assert(kSplit[SplitP::kCrossover].name == "crossover");
 
+using GateP = GateParameter;
+constexpr auto kGate = std::to_array<EffectParameter>({
+    {.name = "mode",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(EnumNames<GateMode>::kNames.size() - 1),
+     .initial = 0.0,
+     .choices = EnumNames<GateMode>::kNames},
+    {.name = "threshold",
+     .unit = ParameterUnit::Decibels,
+     .min = -80.0,
+     .max = 0.0,
+     .initial = -45.0},
+    {.name = "hysteresis",
+     .unit = ParameterUnit::Decibels,
+     .min = 0.0,
+     .max = 24.0,
+     .initial = 6.0},
+    {.name = "attack",
+     .unit = ParameterUnit::Milliseconds,
+     .min = 0.1,
+     .max = 50.0,
+     .initial = 1.0},
+    {.name = "hold",
+     .unit = ParameterUnit::Milliseconds,
+     .min = 0.0,
+     .max = 500.0,
+     .initial = 50.0},
+    {.name = "release",
+     .unit = ParameterUnit::Milliseconds,
+     .min = 5.0,
+     .max = 2000.0,
+     .initial = 150.0},
+    {.name = "range", .unit = ParameterUnit::Decibels, .min = -90.0, .max = 0.0, .initial = -80.0},
+});
+static_assert(kGate[GateP::kMode].name == "mode");
+static_assert(kGate[GateP::kThreshold].name == "threshold");
+static_assert(kGate[GateP::kHysteresis].name == "hysteresis");
+static_assert(kGate[GateP::kAttack].name == "attack");
+static_assert(kGate[GateP::kHold].name == "hold");
+static_assert(kGate[GateP::kRelease].name == "release");
+static_assert(kGate[GateP::kRange].name == "range");
+static_assert(kGate.size() == GateP::kRange + 1);
+
 using MixP = MixBlockParameter;
 constexpr auto kMix = std::to_array<EffectParameter>({
     {.name = "level-1", .unit = ParameterUnit::Decibels, .min = -60.0, .max = 12.0, .initial = 0.0},
@@ -775,6 +819,21 @@ constexpr auto kMix = std::to_array<EffectParameter>({
 static_assert(kMix[MixP::level(0)].name == "level-1");
 static_assert(kMix[MixP::pan(3)].name == "pan-4");
 static_assert(kMix.size() == 2 * MixP::kInputs);
+// A capture (ADR-0410, section 9).
+using CapP = CaptureParameter;
+constexpr auto kCapture = std::to_array<EffectParameter>({
+    {.name = "quality",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = 2.0,
+     .initial = 0.0,
+     .choices = EnumNames<CaptureQuality>::kNames},
+    {.name = "input", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0, .initial = 0.0},
+    {.name = "level", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0, .initial = 0.0},
+});
+static_assert(kCapture[CapP::kQuality].name == "quality");
+static_assert(kCapture[CapP::kInput].name == "input");
+static_assert(kCapture[CapP::kLevel].name == "level");
 
 // The equaliser `index` of `chain`, which must be one.
 void checkEqualizer(std::span<const Effect> chain, std::size_t index);
@@ -894,6 +953,10 @@ std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept {
         return kPhaser;
     case EffectKind::Tremolo:
         return kTremolo;
+    case EffectKind::Capture:
+        return kCapture;
+    case EffectKind::Gate:
+        return kGate;
     case EffectKind::Rotary:
         return kRotary;
     }
@@ -901,7 +964,8 @@ std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept {
 }
 
 bool onlyInRig(EffectKind kind) noexcept {
-    return kind == EffectKind::Cabinet || kind == EffectKind::Split || kind == EffectKind::Mix;
+    return kind == EffectKind::Cabinet || kind == EffectKind::Split || kind == EffectKind::Mix ||
+           kind == EffectKind::Capture || kind == EffectKind::Gate;
 }
 
 RepeatedParameters repeatedParameters(EffectKind kind) noexcept {
@@ -1170,10 +1234,13 @@ bool changesSound(const Effect& effect) noexcept {
         // A pedal, an amp or a cabinet always colours the sound it is given.
     case EffectKind::Cabinet:
     case EffectKind::Amp:
+    case EffectKind::Capture:
         return true;
     case EffectKind::Split:
     case EffectKind::Mix:
         // They route the sound: what they leave alone still has two ways.
+    case EffectKind::Gate:
+        // A gate shuts the sound between notes or below its threshold.
         return true;
     case EffectKind::Chorus:
         return effect.values[ChoP::kMix] != 0.0;

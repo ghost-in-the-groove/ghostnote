@@ -7,12 +7,14 @@
 #include <ghostnote/audio/rig.hpp>
 
 #include "cabinet.hpp"
+#include "capture_block.hpp"
 #include "effect_parts.hpp"
 
 #include <algorithm>
 #include <atomic>
 #include <bit>
 #include <cmath>
+#include <format>
 #include <optional>
 #include <vector>
 
@@ -93,6 +95,8 @@ KindWidth kindWidth(core::EffectKind kind) noexcept {
     case core::EffectKind::Fuzz:
     case core::EffectKind::Cabinet:
     case core::EffectKind::Amp:
+    case core::EffectKind::Capture:
+    case core::EffectKind::Gate:
         return KindWidth::Mono;
     }
     return KindWidth::Either;
@@ -183,9 +187,9 @@ struct Rig::Router {
 Rig::Rig() noexcept = default;
 
 Rig::Rig(const core::Rig& rig, double sampleRate, bool stereoIn, std::span<const TempoPoint> tempi,
-         WidthOf widthOf, bool exporting)
+         WidthOf widthOf, bool exporting, const CaptureSource* captures, const RigLanes& lanes)
     : blocks_(rig.blocks.size()), stereoIn_(stereoIn), offered_(rig.blocks.size()),
-      sampleRate_(sampleRate) {
+      captured_(rig.blocks.size()), sampleRate_(sampleRate) {
     const std::size_t n = rig.blocks.size();
     const std::size_t keys = outputKey(n, 0);
     // How many inputs still take each output; the rig's output takes the
@@ -199,6 +203,7 @@ Rig::Rig(const core::Rig& rig, double sampleRate, bool stereoIn, std::span<const
         }
         kinds_.push_back(rig.blocks[b].effect.kind);
         cables_.push_back(rig.blocks[b].from);
+        follows_.push_back(rig.blocks[b].follows);
     }
     outKey_ = n == 0 ? 0 : outputKey(n - 1, 0);
     ++users[outKey_];
@@ -350,6 +355,8 @@ Rig::Rig(const core::Rig& rig, double sampleRate, bool stereoIn, std::span<const
         }
     }
     offerResponses(rig);
+    prepareCaptures(rig, captures);
+    readScore(rig, lanes, exporting);
 
     // In place when it needs no buffer but the track's: a rig in a row,
     // unless it turns stereo and back over a mono sound with no right side.
@@ -369,9 +376,18 @@ Rig::Rig(const core::Rig& rig, double sampleRate, bool stereoIn, std::span<const
         return; // one path
     }
     latencies_.reserve(n);
-    for (const core::RigBlock& block : rig.blocks) {
-        latencies_.push_back(EffectChain::latencyOf(std::span<const core::Effect>(&block.effect, 1),
-                                                    sampleRate, exporting));
+    for (std::size_t b = 0; b < n; ++b) {
+        const core::RigBlock& block = rig.blocks[b];
+        std::int64_t late = EffectChain::latencyOf(std::span<const core::Effect>(&block.effect, 1),
+                                                   sampleRate, exporting);
+        // A capture is late by what it holds (none when it could not be
+        // prepared, and it passes the sound through).
+        if (block.effect.kind == core::EffectKind::Capture && !block.effect.bypassed) {
+            const auto [runs, place] = placeOf(b);
+            const detail::CaptureBlock* capture = runs != nullptr ? runs->capture(place) : nullptr;
+            late += capture != nullptr ? capture->latency() : 0;
+        }
+        latencies_.push_back(late);
     }
     std::vector<std::int64_t> arrival(keys, 0);
     for (Step& step : steps_) {
@@ -400,6 +416,82 @@ Rig::Rig(const core::Rig& rig, double sampleRate, bool stereoIn, std::span<const
     }
 }
 
+void Rig::readScore(const core::Rig& rig, const RigLanes& lanes, bool exporting) {
+    const bool gates = std::ranges::any_of(rig.blocks, [](const core::RigBlock& block) {
+        return block.effect.kind == core::EffectKind::Gate;
+    });
+    const bool follows = std::ranges::any_of(
+        rig.blocks, [](const core::RigBlock& block) { return !block.follows.empty(); });
+    scored_ = gates || follows;
+    if (!scored_) {
+        return;
+    }
+    early_ = lanes.early;
+    notesGiven_ = lanes.notes.has_value();
+    if (!lanes.notes) {
+        return; // a gate leaves the sound as it is; a followed parameter stays low
+    }
+    if (gates) {
+        spans_ = detail::noteSpansOf(*lanes.notes, sampleRate_);
+    }
+    if (follows) {
+        notes_.assign(lanes.notes->begin(), lanes.notes->end());
+    }
+    // How late the sound is where each block takes it, along its longest
+    // path, as the paths are put in step (the frames its latencies add up
+    // to before it): the sound there is that of the song `early - late`
+    // frames on.
+    const std::size_t n = rig.blocks.size();
+    std::vector<std::int64_t> late(n, 0);
+    std::vector<std::int64_t> arrival(outputKey(n, 0), 0);
+    for (const Step& step : steps_) {
+        std::int64_t out = 0;
+        for (const Feed& feed : step.feeds) {
+            out = std::max(out, arrival[feed.source]);
+        }
+        for (std::size_t b = step.first; b < step.first + step.count; ++b) {
+            late[b] = out;
+            if (!latencies_.empty()) {
+                out += latencies_[b];
+                continue;
+            }
+            const core::RigBlock& block = rig.blocks[b];
+            out += EffectChain::latencyOf(std::span<const core::Effect>(&block.effect, 1),
+                                          sampleRate_, exporting);
+            if (block.effect.kind == core::EffectKind::Capture && !block.effect.bypassed) {
+                const auto [runs, place] = placeOf(b);
+                const detail::CaptureBlock* capture =
+                    runs != nullptr ? runs->capture(place) : nullptr;
+                out += capture != nullptr ? capture->latency() : 0;
+            }
+        }
+        const std::size_t last = step.first + step.count - 1;
+        for (std::size_t port = 0; port < core::blockOutputs(rig.blocks[last].effect.kind);
+             ++port) {
+            arrival[outputKey(last, port)] = out;
+        }
+    }
+    for (Step& step : steps_) {
+        if (step.op != Op::Chain) {
+            continue;
+        }
+        for (std::size_t b = step.first; b < step.first + step.count; ++b) {
+            const core::RigBlock& block = rig.blocks[b];
+            const std::int64_t lead = std::max<std::int64_t>(lanes.early - late[b], 0);
+            if (block.effect.kind == core::EffectKind::Gate) {
+                step.chain.keyTo(b - step.first, spans_, lead);
+            }
+            for (const core::RigFollow& follow : block.follows) {
+                const core::EffectParameter& parameter =
+                    core::effectParameters(block.effect.kind)[follow.parameter];
+                step.chain.follow(b - step.first, follow.parameter, *lanes.notes, lead,
+                                  parameter.min, parameter.max);
+            }
+        }
+        moves_ = moves_ || step.chain.moves();
+    }
+}
+
 Rig::~Rig() = default;
 Rig::Rig(Rig&&) noexcept = default;
 Rig& Rig::operator=(Rig&&) noexcept = default;
@@ -415,6 +507,53 @@ Rig::CabinetKey Rig::cabinetKey(const core::RigBlock& block) {
     // The blend matters only between two responses.
     key.blend = block.files.size() > 1 ? block.effect.values[core::CabinetParameter::kBlend] : 0.0;
     return key;
+}
+
+Rig::CaptureKey Rig::captureKey(const core::RigBlock& block) {
+    CaptureKey key;
+    if (block.effect.kind != core::EffectKind::Capture) {
+        return key;
+    }
+    if (!block.files.empty()) {
+        key.file = block.files.front()->hash();
+    }
+    // Automatic plays Light until the player measures what fits (ADR-0212,
+    // ADR-0410 task 12).
+    key.size =
+        static_cast<core::CaptureQuality>(block.effect.values[core::CaptureParameter::kQuality]) ==
+                core::CaptureQuality::Full
+            ? CaptureSize::Full
+            : CaptureSize::Light;
+    return key;
+}
+
+void Rig::prepareCaptures(const core::Rig& rig, const CaptureSource* captures) {
+    for (std::size_t b = 0; b < rig.blocks.size(); ++b) {
+        const core::RigBlock& block = rig.blocks[b];
+        if (block.effect.kind != core::EffectKind::Capture) {
+            continue;
+        }
+        captured_[b] = captureKey(block);
+        if (block.files.empty()) {
+            continue; // passes the sound through, as every block with no file
+        }
+        if (captures == nullptr) {
+            problems_.push_back(std::format("block {}: captures are not available", block.id));
+            continue;
+        }
+        const auto [chain, place] = placeOf(b);
+        detail::CaptureBlock* holder = chain != nullptr ? chain->capture(place) : nullptr;
+        if (holder == nullptr) {
+            continue;
+        }
+        auto prepared =
+            captures->prepare(*block.files.front(), captured_[b].size, sampleRate_, kCaptureFrames);
+        if (!prepared) {
+            problems_.push_back(std::format("block {}: {}", block.id, prepared.error()));
+            continue;
+        }
+        holder->hold(std::move(*prepared));
+    }
 }
 
 std::pair<EffectChain*, std::size_t> Rig::placeOf(std::size_t block) noexcept {
@@ -460,6 +599,10 @@ bool Rig::fits(const core::Rig& rig) const noexcept {
             !(cabinetKey(rig.blocks[b]) == offered_[b])) {
             return false;
         }
+        if (rig.blocks[b].effect.kind == core::EffectKind::Capture &&
+            !(captureKey(rig.blocks[b]) == captured_[b])) {
+            return false;
+        }
     }
     return true;
 }
@@ -469,7 +612,8 @@ bool Rig::holdsKinds(const core::Rig& rig) const noexcept {
         return false;
     }
     for (std::size_t b = 0; b < blocks_; ++b) {
-        if (rig.blocks[b].effect.kind != kinds_[b] || rig.blocks[b].from != cables_[b]) {
+        if (rig.blocks[b].effect.kind != kinds_[b] || rig.blocks[b].from != cables_[b] ||
+            rig.blocks[b].follows != follows_[b]) {
             return false;
         }
     }
@@ -492,9 +636,34 @@ bool Rig::update(const core::Rig& rig) noexcept {
     return true;
 }
 
-bool Rig::carries(const core::Rig& rig, bool stereoIn, std::span<const TempoPoint> tempi) const {
+bool Rig::carries(const core::Rig& rig, bool stereoIn, std::span<const TempoPoint> tempi,
+                  const RigLanes& lanes) const {
     if (stereoIn != stereoIn_ || !holdsKinds(rig)) {
         return false;
+    }
+    for (std::size_t b = 0; b < blocks_; ++b) {
+        if (rig.blocks[b].effect.kind == core::EffectKind::Capture &&
+            !(captureKey(rig.blocks[b]) == captured_[b])) {
+            return false;
+        }
+    }
+    // What it read from the score, and how early its sound is made, are those
+    // of now.
+    if (scored_) {
+        if (lanes.early != early_ || lanes.notes.has_value() != notesGiven_) {
+            return false;
+        }
+        if (lanes.notes) {
+            if (spans_ && !detail::sameNoteSpans(*spans_, *lanes.notes, sampleRate_)) {
+                return false;
+            }
+            if (!notes_.empty() ||
+                std::ranges::any_of(follows_, [](const auto& f) { return !f.empty(); })) {
+                if (!std::ranges::equal(notes_, *lanes.notes)) {
+                    return false;
+                }
+            }
+        }
     }
     std::vector<core::Effect> effects;
     for (const Step& step : steps_) {
@@ -857,12 +1026,20 @@ std::int64_t Rig::pathLatency(const core::Rig& rig, std::span<const std::int64_t
     return rig.blocks.empty() ? 0 : arrival[outputKey(rig.blocks.size() - 1, 0)];
 }
 
-std::int64_t Rig::latencyOf(const core::Rig& rig, double sampleRate, bool exporting) {
+std::int64_t Rig::latencyOf(const core::Rig& rig, double sampleRate, bool exporting,
+                            const CaptureSource* captures) {
     std::vector<std::int64_t> latencies;
     latencies.reserve(rig.blocks.size());
     for (const core::RigBlock& block : rig.blocks) {
-        latencies.push_back(EffectChain::latencyOf(std::span<const core::Effect>(&block.effect, 1),
-                                                   sampleRate, exporting));
+        std::int64_t late = EffectChain::latencyOf(std::span<const core::Effect>(&block.effect, 1),
+                                                   sampleRate, exporting);
+        // A capture is late by its source's way through, known without its
+        // file.
+        if (block.effect.kind == core::EffectKind::Capture && !block.effect.bypassed &&
+            !block.files.empty() && captures != nullptr) {
+            late += captures->latencyAt(sampleRate);
+        }
+        latencies.push_back(late);
     }
     return pathLatency(rig, latencies);
 }

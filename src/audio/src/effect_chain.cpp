@@ -5,6 +5,7 @@
 #include <ghostnote/audio/effect_chain.hpp>
 
 #include "cabinet.hpp"
+#include "capture_block.hpp"
 #include "effect_parts.hpp"
 #include "effect_processor.hpp"
 #include "lanes4.hpp"
@@ -428,6 +429,12 @@ std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, doubl
     case core::EffectKind::Mix:
         // Only in a rig, which routes the sound through them itself.
         break;
+    case core::EffectKind::Capture:
+        // Only in a rig, which hands it the capture its file holds
+        // (CaptureBlock::hold()); until then it passes the sound through.
+        return std::make_unique<CaptureBlock>(effect, sampleRate);
+    case core::EffectKind::Gate:
+        return makeGate(effect, sampleRate);
     }
     return std::make_unique<Utility>(core::Effect::of(core::EffectKind::Utility), sampleRate);
 }
@@ -523,6 +530,47 @@ bool EffectChain::keeps(std::span<const core::Effect> effects, const EffectLane&
            });
 }
 
+void EffectChain::keyTo(std::size_t effect, std::shared_ptr<const detail::NoteSpans> spans,
+                        std::int64_t lead) {
+    if (effect >= effects_.size()) {
+        return;
+    }
+    effects_[effect]->keyTo(std::move(spans), lead);
+    keyed_ = std::ranges::any_of(effects_, &detail::EffectProcessor::keyed);
+}
+
+void EffectChain::follow(std::size_t effect, std::size_t parameter, std::span<const MixPoint> lane,
+                         std::int64_t lead, double low, double high) {
+    if (effect >= effects_.size() ||
+        parameter >= core::effectParameters(effects_[effect]->kind()).size()) {
+        return;
+    }
+    // The lane's value 0..1 turned into the parameter's, moved earlier by
+    // `lead` frames: the sound it is given is that much behind the song's
+    // frame. It stands at `low` before the first point.
+    EffectLane made{.effect = effect, .parameter = parameter};
+    made.points.reserve(lane.size() + 1);
+    const double shift = static_cast<double>(lead) / rate_;
+    made.points.push_back({.time = -1.0e9, .value = low, .gradual = false});
+    for (const MixPoint& point : lane) {
+        made.points.push_back({.time = point.time - shift,
+                               .value = low + (point.value * (high - low)),
+                               .gradual = point.gradual});
+    }
+    const auto at = std::ranges::find_if(lanes_, [&](const EffectLane& held) {
+        return held.effect > effect || (held.effect == effect && held.parameter >= parameter);
+    });
+    if (at != lanes_.end() && at->effect == effect && at->parameter == parameter) {
+        *at = std::move(made);
+    } else {
+        lanes_.insert(at, std::move(made));
+    }
+    effects_[effect]->moves(parameter);
+    followed_ = true;
+    // Where they stand at the start of the song, before it runs.
+    takeLanes(0, true);
+}
+
 EffectChain::~EffectChain() = default;
 EffectChain::EffectChain(EffectChain&&) noexcept = default;
 EffectChain& EffectChain::operator=(EffectChain&&) noexcept = default;
@@ -574,6 +622,12 @@ core::EffectKind EffectChain::kind(std::size_t effect) const noexcept {
     return effects_[effect]->kind();
 }
 
+detail::CaptureBlock* EffectChain::capture(std::size_t effect) noexcept {
+    return effects_[effect]->kind() == core::EffectKind::Capture
+               ? static_cast<detail::CaptureBlock*>(effects_[effect].get())
+               : nullptr;
+}
+
 detail::Cabinet* EffectChain::cabinet(std::size_t effect) noexcept {
     return effects_[effect]->kind() == core::EffectKind::Cabinet
                ? static_cast<detail::Cabinet*>(effects_[effect].get())
@@ -611,7 +665,8 @@ bool EffectChain::carries(std::span<const core::Effect> effects, std::span<const
             ++kept;
         }
     }
-    if (kept != lanes_.size()) {
+    // The lanes a rig's blocks follow are compared by the rig.
+    if (kept != lanes_.size() && !followed_) {
         return false;
     }
     // A kind that follows the tempo was made for these tempi (a delay's
@@ -710,6 +765,7 @@ void EffectChain::takeLanes(std::int64_t frame, bool snap) noexcept {
 }
 
 void EffectChain::process(std::span<float> left, std::span<float> right) noexcept {
+    framed_ = false;
     run(left, right);
 }
 
@@ -733,7 +789,14 @@ void EffectChain::process(std::span<float> left, std::span<float> right, std::in
         // Standing at the values there, the next frames a jump.
         takeLanes(frame, true);
         takeTempo(frame, true);
+        if (frame != heldAt_) {
+            heldAt_ = frame;
+            heldFrames_ = 0;
+        }
+        framed_ = true;
+        pieceFrame_ = frame + heldFrames_;
         run(left, right);
+        heldFrames_ += static_cast<std::int64_t>(left.size());
         next_ = -1;
         return;
     }
@@ -754,6 +817,9 @@ void EffectChain::process(std::span<float> left, std::span<float> right, std::in
                 takeTempo(now - into + kGrid, snap);
             }
         }
+        framed_ = true;
+        pieceFrame_ = now;
+        heldFrames_ = 0;
         run(left.subspan(at, count), right.empty() ? right : right.subspan(at, count));
         at += count;
         next_ = now + static_cast<std::int64_t>(count);
@@ -875,6 +941,11 @@ void EffectChain::runEffects(std::span<float> left, std::span<float> right) noex
             for (std::size_t e = 0; e < effects_.size(); ++e) {
                 if (taps_ != nullptr) {
                     copyToTaps(e, false, left, right, at, count);
+                }
+                if (keyed_ && framed_) {
+                    // Where the frames it runs are in the song, though a
+                    // silent stretch before them was not run.
+                    effects_[e]->position(pieceFrame_ + static_cast<std::int64_t>(at));
                 }
                 effects_[e]->run(left.subspan(at, count), runRight);
                 if (taps_ != nullptr) {

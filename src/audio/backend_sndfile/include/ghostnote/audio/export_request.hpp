@@ -8,6 +8,7 @@
 
 #include <ghostnote/audio/audio_export.hpp>
 #include <ghostnote/audio/audio_files.hpp>
+#include <ghostnote/audio/capture.hpp>
 #include <ghostnote/audio/offline_renderer.hpp>
 #include <ghostnote/audio/recording_sync.hpp>
 #include <ghostnote/audio/sample_rate.hpp>
@@ -100,6 +101,9 @@ struct ExportRequest {
     double tail = 2.0;                       ///< seconds after the last measure
     bool logEvents = false;                  ///< record the events dispatched, in ExportFile::log
     std::shared_ptr<const SoundBank> bank{}; ///< the built-in synthesizer when null
+    /// Where the rigs' capture blocks get their captures; none, and they
+    /// pass the sound through (RenderOptions::captures).
+    std::shared_ptr<const CaptureSource> captures{};
     ExportRange range{};
     bool stems = false; ///< a file a track heard, named after the mix's
     bool master = true; ///< through the master's chain

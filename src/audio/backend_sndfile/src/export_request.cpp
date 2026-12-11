@@ -171,6 +171,7 @@ std::expected<ExportResult, ExportFailure> runExport(const core::Song& song,
                               .tail = request.tail,
                               .logEvents = request.logEvents,
                               .bank = request.bank,
+                              .captures = request.captures,
                               .range = *range,
                               .master = request.master};
         if (request.recording && !request.recording->path.empty() && !request.stems) {

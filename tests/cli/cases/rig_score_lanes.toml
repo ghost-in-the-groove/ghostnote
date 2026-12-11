@@ -1,0 +1,67 @@
+# End-to-end cases of ghostnote-cli: what a rig reads from the score
+# (ADR-0427): a block's parameter that follows the track's notes, the gate
+# kind and its parameters, each edit one undo step, kept by the native format
+# and listed by the rigs command.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+# A utility whose gain follows the notes, then a gate keyed by them.
+[[case]]
+name = 'rig_lanes_edit'
+run = '--json edit --out {out}/cli-rig-lanes.ghost "add-track electric-guitar" "append-measures 1" "rig-add 0 Tight" "block-add 0 1 utility" "block-add 0 1 gate" "block-follow 0 1 1 gain notes" "block-follow 0 1 2 release notes" "block-set 0 1 2 hold 80"'
+json_has = '{"undo":{"count":8,"next":"Change block"}}'
+makes = 'cli-rig-lanes.ghost'
+
+[[case]]
+name = 'rig_lanes_listed'
+run = 'rigs {out}/cli-rig-lanes.ghost'
+stdout = ['\n    1 utility; gain follows the notes\n', '\n    2 gate hold 80 ms; release follows the notes\n']
+
+[[case]]
+name = 'rig_lanes_listed_json'
+run = '--json rigs {out}/cli-rig-lanes.ghost'
+json_has = ['{"id":1,"kind":"utility","follows":[{"parameter":"gain","lane":"notes"}]}',
+            '{"id":2,"kind":"gate","values":{"mode":"notes","hold":80},"follows":[{"parameter":"release","lane":"notes"}]}']
+
+# Stopped, and undone; a lane already followed changes nothing.
+[[case]]
+name = 'rig_lanes_stop'
+run = '--json edit --in {out}/cli-rig-lanes.ghost "block-follow 0 1 1 gain none" "block-follow 0 1 1 gain none" "block-follow 0 1 2 release notes"'
+json_has = '{"undo":{"count":1,"next":"Stop following lane"}}'
+
+[[case]]
+name = 'rig_lanes_undo'
+run = '--json edit --in {out}/cli-rig-lanes.ghost "block-follow 0 1 1 gain none" undo'
+json_has = '{"undo":{"count":0,"next":null},"redo":{"count":1}}'
+
+# What cannot follow a lane: a choice, a name that is not a parameter, a lane
+# that does not exist, a block that routes the sound.
+[[case]]
+name = 'rig_lanes_choice'
+run = 'edit --in {out}/cli-rig-lanes.ghost "block-follow 0 1 2 mode notes"'
+exit = 1
+stderr = 'mode does not glide, so it cannot follow a lane'
+
+[[case]]
+name = 'rig_lanes_not_a_parameter'
+run = 'edit --in {out}/cli-rig-lanes.ghost "block-follow 0 1 2 warmth notes"'
+exit = 2
+stderr = 'not a parameter of a gate: warmth'
+
+[[case]]
+name = 'rig_lanes_not_a_lane'
+run = 'edit --in {out}/cli-rig-lanes.ghost "block-follow 0 1 1 gain wah"'
+exit = 2
+stderr = 'a lane or none, not wah'
+
+[[case]]
+name = 'rig_lanes_split'
+run = 'edit --in {out}/cli-rig-lanes.ghost "block-add 0 1 split" "block-follow 0 1 3 balance notes"'
+exit = 1
+stderr = 'a split routes the sound and cannot follow a lane'
+
+# The gate is a rig's block only: a chain of mixing effects does not take it.
+[[case]]
+name = 'rig_lanes_gate_in_a_chain'
+run = 'edit --in {out}/cli-rig-lanes.ghost "effect-add 0 gate"'
+exit = 1
+stderr = 'a gate sits only in a rig, not in a chain'

@@ -232,6 +232,9 @@ struct EngineOptions {
     /// For an export (EffectChain::forExport()): the latencies made up are
     /// its effects' when they take the time to sound their best.
     bool exporting = false;
+    /// Where the rigs' capture blocks get their captures (ADR-0410, section
+    /// 9); none, and they pass the sound through.
+    const CaptureSource* captures = nullptr;
 };
 
 /// The sound of the song's track `t` of `instrument`, which plays `programs`
@@ -259,7 +262,8 @@ using KeepEffects = std::function<KeptEffects(std::size_t t, const TrackSound& s
 /// values have settled, `exporting` or not (EffectChain::latencyOf()): what
 /// it plays early (EngineTrack::early). Not real-time safe.
 [[nodiscard]] std::int64_t latencyOf(const core::Track& track, double sampleRate,
-                                     bool exporting = false);
+                                     bool exporting = false,
+                                     const CaptureSource* captures = nullptr);
 
 /// The tracks of a song as a sequence plays them.
 struct EngineTracks {

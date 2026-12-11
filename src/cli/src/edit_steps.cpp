@@ -1064,6 +1064,32 @@ std::unique_ptr<Command> blockBypassStep(const Song& song, const Step& step) {
     return bypassRigBlock(song, track, rig, block, onOrOff(step, 4));
 }
 
+// block-follow <track> <rig> <block> <parameter> notes|none (ADR-0427)
+std::unique_ptr<Command> blockFollowStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const RigBlockId block = blockOf(step, 3);
+    const EffectKind kind = rigBlockAt(song, track, rig, block).effect.kind;
+    const std::size_t parameter = parameterOf(step, 4, kind);
+    const std::string_view word = step.word(5);
+    std::optional<LaneSource> source;
+    if (word != "none") {
+        source = parseName<LaneSource>(word);
+        if (!source) {
+            std::vector<std::string> lanes = wordsOf({"none"});
+            for (const std::string_view name : EnumNames<LaneSource>::kNames) {
+                lanes.emplace_back(name);
+            }
+            throw StepSyntaxError(std::format("block-follow: a lane or none, not {}", word),
+                                  std::move(lanes));
+        }
+    }
+    if (step.has(6)) {
+        throw StepSyntaxError(std::format("block-follow: one lane, not {}", step.rest(5)));
+    }
+    return followRigBlockLane(song, track, rig, block, parameter, source);
+}
+
 // The bytes of the file at `path`, which a block plays: at most an asset's
 // size.
 std::vector<std::uint8_t> assetBytesOf(const std::filesystem::path& path) {
@@ -2611,8 +2637,8 @@ constexpr std::array<SectionText, 10> kSectionTexts{{
               "forward, several into one block are summed, the last block's output is the "
               "rig's, every block reaches it and at most 4 paths run side by side. block-add "
               "and block-move put a block in front of <block>, taking what it took, or last; "
-              "removing a block joins the cables through it. block-file reads a cabinet's "
-              "impulse response from <path> (8 MiB at most); rig-load adds a rig file's rig, "
+              "removing a block joins the cables through it. block-file reads a cabinet "
+              "or capture file from <path> (8 MiB at most); rig-load adds a rig file's rig, "
               "as ghostnote-cli rig-save writes one."},
     {.name = "measures",
      .about = "measures, their time, key and tempo, repeats, endings, signs, sections, loops",
@@ -2803,6 +2829,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Rigs,
      .forms = {"block-set <track> <rig> <block> <parameter> <value|on|off>"},
      .run = &blockSetStep},
+    {.verb = "block-follow",
+     .section = Section::Rigs,
+     .forms = {"block-follow <track> <rig> <block> <parameter> notes|none"},
+     .run = &blockFollowStep},
     {.verb = "block-bypass",
      .section = Section::Rigs,
      .forms = {"block-bypass <track> <rig> <block> on|off"},

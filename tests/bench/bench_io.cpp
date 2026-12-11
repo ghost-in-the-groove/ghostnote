@@ -461,11 +461,12 @@ TEST_CASE("asset benchmarks", "[benchmark][io]") {
     rig.blocks.push_back(
         core::RigBlock{.id = 1, .effect = core::Effect::of(core::EffectKind::Cabinet)});
     for (std::uint32_t i = 0; i < 2; ++i) {
-        rig.blocks[0].files.emplace_back(
-            core::Asset::make(noiseBytes(std::size_t{192} << 10U, i + 2),
-                              {.kind = core::AssetKind::ImpulseResponse,
-                               .extension = "wav",
-                               .name = std::format("Response {}", i + 1)}));
+        rig.blocks[0].files.emplace_back(core::Asset::make(
+            noiseBytes(std::size_t{192} << 10U, i + 2), {.kind = core::AssetKind::ImpulseResponse,
+                                                         .extension = "wav",
+                                                         .name = std::format("Response {}", i + 1),
+                                                         .author = {},
+                                                         .licence = {}}));
     }
     rig.nextBlock = 2;
     song.setRigs(0, {rig});

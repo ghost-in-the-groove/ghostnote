@@ -1077,7 +1077,9 @@ std::unique_ptr<Command> blockFileStep(const Song& song, const Step& step) {
     std::shared_ptr<const Asset> file =
         Asset::make(assetBytesOf(path), {.kind = plays.kind,
                                          .extension = std::move(extension),
-                                         .name = ghostnote::files::utf8(path.stem())});
+                                         .name = ghostnote::files::utf8(path.stem()),
+                                         .author = {},
+                                         .licence = {}});
     return setRigBlockFile(song, track, rig, block, place - 1, std::move(file));
 }
 

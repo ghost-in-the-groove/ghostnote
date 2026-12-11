@@ -223,6 +223,10 @@ makeProcessor(const core::Effect& effect, double sampleRate, std::span<const Tem
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeAmp(const core::Effect& effect,
                                                        double sampleRate, bool exporting);
 
+/// A chorus, flanger, phaser or tremolo (ADR-0426), by `effect`'s kind.
+[[nodiscard]] std::unique_ptr<EffectProcessor> makeModulation(const core::Effect& effect,
+                                                              double sampleRate);
+
 /// A reverb (ADR-0345) of `effect`'s values at `sampleRate`.
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeReverb(const core::Effect& effect,
                                                           double sampleRate);

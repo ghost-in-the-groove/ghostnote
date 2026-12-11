@@ -1,0 +1,77 @@
+# End-to-end cases of ghostnote-cli: the modulation effects (ADR-0426): their
+# parameters listed, set by name and kept by the native format, and
+# render-audio hearing each one over the guitar note as it sounds dry
+# (tests/cli/cases/effects.toml: peak 0.2, RMS 0.0118). One [[case]] per test;
+# the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'modulation_kinds'
+run = '--json effects'
+json_has = [
+  '{"name":"rate","unit":"Hz","min":0.05,"max":10,"default":0.8}',
+  '{"name":"stages","unit":"choice","default":"4","choices":["4","6","8"]}',
+  '{"name":"shape","unit":"choice","default":"sine","choices":["sine","triangle","square"]}',
+]
+
+[[case]]
+name = 'modulation_edit'
+run = '--json edit --out {out}/cli-modulation.ghost "add-track electric-guitar" "append-measures 1" "note 0 0 3 2 1" "effect-add 0 chorus" "effect-add 0 flanger" "effect-add 0 phaser" "effect-add 0 tremolo" "effect-set 0 0 rate-note 1/8" "effect-set 0 1 feedback -40" "effect-set 0 2 stages 8" "effect-set 0 3 shape square"'
+json_has = '{"undo":{"count":11,"next":"Change effect"}}'
+makes = 'cli-modulation.ghost'
+
+[[case]]
+name = 'modulation_of_a_song'
+run = 'effects {out}/cli-modulation.ghost'
+stdout = '\n  0 chorus rate-note 1/8\n  1 flanger feedback -40 %\n  2 phaser stages 8\n  3 tremolo shape square\n'
+
+[[case]]
+name = 'modulation_step_bad_shape'
+run = 'edit --in {out}/cli-modulation.ghost "effect-set 0 3 shape saw"'
+exit = 2
+stderr = ['valid: sine, triangle, square']
+
+[[case]]
+name = 'modulation_step_out_of_range'
+run = 'edit --in {out}/cli-modulation.ghost "effect-set 0 1 feedback 99"'
+exit = 1
+stderr = "flanger's feedback must be from -95 to 95"
+
+[[case]]
+name = 'modulation_render_chorus'
+run = '--json edit --out {out}/cli-modulation-chorus.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 chorus" "effect-set 0 0 mix 100"'
+makes = 'cli-modulation-chorus.ghost'
+
+[[case]]
+name = 'modulation_render_chorus_heard'
+run = '--json render-audio {out}/cli-modulation-chorus.ghost --tail 0 --no-master'
+stdout = '"rms":0\.011[0-9]*,'
+
+[[case]]
+name = 'modulation_render_flanger'
+run = '--json edit --out {out}/cli-modulation-flanger.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 flanger" "effect-set 0 0 mix 100"'
+makes = 'cli-modulation-flanger.ghost'
+
+[[case]]
+name = 'modulation_render_flanger_heard'
+run = '--json render-audio {out}/cli-modulation-flanger.ghost --tail 0 --no-master'
+stdout = '"rms":0\.013[0-9]*,'
+
+[[case]]
+name = 'modulation_render_phaser'
+run = '--json edit --out {out}/cli-modulation-phaser.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 phaser" "effect-set 0 0 mix 100"'
+makes = 'cli-modulation-phaser.ghost'
+
+[[case]]
+name = 'modulation_render_phaser_heard'
+run = '--json render-audio {out}/cli-modulation-phaser.ghost --tail 0 --no-master'
+stdout = '"rms":0\.01[67][0-9]*,'
+
+[[case]]
+name = 'modulation_render_tremolo'
+run = '--json edit --out {out}/cli-modulation-tremolo.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 tremolo" "effect-set 0 0 depth 100"'
+makes = 'cli-modulation-tremolo.ghost'
+
+[[case]]
+name = 'modulation_render_tremolo_heard'
+run = '--json render-audio {out}/cli-modulation-tremolo.ghost --tail 0 --no-master'
+stdout = '"rms":0\.008[0-9]*,'

@@ -4981,6 +4981,10 @@
         <translation>Nivel</translation>
     </message>
     <message>
+        <source>Rate</source>
+        <translation>Velocidad</translation>
+    </message>
+    <message>
         <source>Starve</source>
         <translation>Ahogo</translation>
     </message>
@@ -6017,6 +6021,22 @@
         <translation>División</translation>
     </message>
     <message>
+        <source>Chorus</source>
+        <translation>Coro</translation>
+    </message>
+    <message>
+        <source>Flanger</source>
+        <translation>Flanger</translation>
+    </message>
+    <message>
+        <source>Phaser</source>
+        <translation>Phaser</translation>
+    </message>
+    <message>
+        <source>Tremolo</source>
+        <translation>Trémolo</translation>
+    </message>
+    <message>
         <source>Gain</source>
         <translation>Ganancia</translation>
     </message>
@@ -6091,6 +6111,30 @@
     <message>
         <source>Mix</source>
         <translation>Mezcla</translation>
+    </message>
+    <message>
+        <source>Rate</source>
+        <translation>Velocidad</translation>
+    </message>
+    <message>
+        <source>Rate note</source>
+        <translation>Valor de la velocidad</translation>
+    </message>
+    <message>
+        <source>Depth</source>
+        <translation>Profundidad</translation>
+    </message>
+    <message>
+        <source>Feedback</source>
+        <translation>Realimentación</translation>
+    </message>
+    <message>
+        <source>Stages</source>
+        <translation>Etapas</translation>
+    </message>
+    <message>
+        <source>Vibe</source>
+        <translation>Vibe</translation>
     </message>
     <message>
         <source>Makeup</source>
@@ -6235,6 +6279,18 @@
     <message>
         <source>48 dB/oct</source>
         <translation>48 dB/oct</translation>
+    </message>
+    <message>
+        <source>Sine</source>
+        <translation>Senoidal</translation>
+    </message>
+    <message>
+        <source>Triangle</source>
+        <translation>Triangular</translation>
+    </message>
+    <message>
+        <source>Square</source>
+        <translation>Cuadrada</translation>
     </message>
     <message>
         <source>Clean</source>

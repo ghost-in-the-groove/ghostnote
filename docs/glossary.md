@@ -167,6 +167,10 @@ base speaks one vocabulary. American terms follow MusicXML.
 | pedal de distorsión | distortion | `EffectKind::Distortion` | A drive pedal harder than the overdrive: a hard curve, more gain, a tighter low cut; drive, tone and level (ADR-0411) |
 | pedal de fuzz | fuzz | `EffectKind::Fuzz` | A drive pedal with a hard, lopsided curve that gates quiet sounds when starved; drive, tone, level and starve (ADR-0411) |
 | amplificador | amp | `EffectKind::Amp` | A guitar amp of Ghostnote's own: two or three driven stages in one oversampled section, a passive tone stack, a presence shelf and a master level; gain, bass, middle, treble, presence, master and a voicing (clean, crunch, lead) (ADR-0416) |
+| coro | chorus | `EffectKind::Chorus` | An effect that mixes the sound with a copy delayed by a time that swings slowly, a side of the copy each; rate (Hz or a note value), depth, delay, width and mix (ADR-0426) |
+| flanger | flanger | `EffectKind::Flanger` | A short swept delay mixed in, with feedback, one side each; rate (Hz or a note value), depth, delay, feedback, width and mix (ADR-0426) |
+| phaser | phaser | `EffectKind::Phaser` | Allpass stages swept by a slow wave and mixed in; 4, 6 or 8 stages, or the vibe's four uneven ones; rate (Hz or a note value), depth, feedback, width and mix (ADR-0426) |
+| trémolo | tremolo | `EffectKind::Tremolo` | The level swung by a slow wave (sine, triangle or soft square); rate (Hz or a note value), depth and width (ADR-0426) |
 | limitador | limiter | `EffectKind::Limiter` | An effect that holds the sound under a ceiling, looking ahead so that the gain is down before each peak; at the end of the master it takes the soft limiter's place (ADR-0348) |
 | pico real | true peak | `TruePeakMeter`, `RenderedAudio::truePeak` | The peak of the sound between its samples, as a converter rebuilds it, found four times oversampled (ITU-R BS.1770-4); in dBTP (ADR-0348) |
 | sobremuestreo | oversampling | `detail::Oversampler` | Running a shaper at 2x, 4x or 8x the rate, so that the harmonics it makes above the Nyquist frequency are filtered off instead of folding back as aliasing (ADR-0344) |

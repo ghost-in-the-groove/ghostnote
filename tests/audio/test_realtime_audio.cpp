@@ -694,8 +694,15 @@ TEST_CASE("Player realtime: an effect's values previewed while playing, without 
             every.push_back(Effect::of(static_cast<EffectKind>(k)));
         }
     }
-    song.setEffects(ChainPlace::ofTrack(0), every);
-    song.setEffects(ChainPlace::ofBus(Bus::Master), every);
+    // A chain holds a few kinds fewer than there are: the track takes all
+    // but the last kind, the master all but the first, so that each kind
+    // sits in one of them at least.
+    const std::size_t most = ghostnote::core::kMaxEffects;
+    const std::size_t held = std::min(every.size() - 1, most);
+    song.setEffects(ChainPlace::ofTrack(0),
+                    std::vector<Effect>(every.begin(), every.begin() + static_cast<long>(held)));
+    song.setEffects(ChainPlace::ofBus(Bus::Master),
+                    std::vector<Effect>(every.end() - static_cast<long>(held), every.end()));
     const Sequence sequence(song);
     Player player(kRate, kMaxBlockFrames);
     player.load(song, sequence);

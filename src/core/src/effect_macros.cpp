@@ -436,6 +436,8 @@ std::span<const Macro> effectMacros(EffectKind kind) noexcept {
     case EffectKind::Mix:
     case EffectKind::Gate:
     case EffectKind::Capture:
+    case EffectKind::Octaver:
+    case EffectKind::Whammy:
         // A rig's block, which no chain card shows (ADR-0410).
         return {};
     }

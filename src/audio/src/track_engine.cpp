@@ -143,6 +143,8 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
                                  options.exporting, options.captures,
                                  RigLanes{.notes = sequence.scoreLane(t, core::LaneSource::Notes),
                                           .wah = sequence.scoreLane(t, core::LaneSource::Wah),
+                                          .whammyBar =
+                                              sequence.scoreLane(t, core::LaneSource::WhammyBar),
                                           .early = early,
                                           .sizes = options.captureChoices != nullptr
                                                        ? options.captureChoices->of(t, r)

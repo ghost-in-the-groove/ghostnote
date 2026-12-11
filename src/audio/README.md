@@ -348,6 +348,20 @@ Five targets with different rules:
   moved earlier by the same lead on the chain's 256-frame grid
   (`EffectChain::follow()`); `EffectChain::keyTo()` and
   `detail::EffectProcessor::position()` tell a keyed effect where it is;
+- pitch made from the notes (`src/source_layers.hpp`, ADR-0410 section 7): a
+  rig's octaver and whammy pedal are layers of the track's sound, not
+  processors in the rig, where they pass the sound through
+  (`makeSourceBlock()`). `detail::sourceLayersOf()` reads their layers
+  (`SourceLayers`, the octaver's dry sound and layers times the whammy's,
+  each pair whose level is not 0) and `detail::layeredSoundFor()` makes a
+  `LayeredSound` of one bank sound per layer, each striking the notes on the
+  key its interval moves them to and gliding the rest; the bank's samples are
+  shared, so a layer costs voices. The whammy's position follows its lane
+  (the `whammy-bar` lane of the sequencer, 0.5 at rest, or another score
+  lane) on a 256-frame grid of the song that the engine gives each sound
+  (`TrackSound::position()`), the same samples however the frames are cut;
+  a seek or a loop is a jump it stands at once at. When the played rig's
+  whammy follows the bar, the sequencer no longer bends the notes with it;
 - the tracks both play (`src/track_engine.hpp`, ADR-0287):
   `detail::makeTracks()` makes a song's tracks once for `OfflineRenderer` and
   `Player`: each track with something to play, then the metronome's, with its

@@ -16,6 +16,8 @@
 #include <ghostnote/core/tempo.hpp>
 #include <ghostnote/core/tempo_map.hpp>
 
+#include "source_layers.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -129,6 +131,74 @@ std::vector<NoteEvent> noteEventsOf(const std::vector<PlayedNote>& notes,
     }
     std::ranges::sort(events, earlier);
     return events;
+}
+
+// Whether a rig of `track` reads the score lane of `source` (ADR-0427): a
+// gate and a wah in its notes mode read the notes (ADR-0431); any block
+// reads the lane one of its parameters follows.
+bool readsLane(const core::Track& track, core::LaneSource source) {
+    return std::ranges::any_of(track.rigs(), [&](const core::Rig& rig) {
+        return std::ranges::any_of(rig.blocks, [&](const core::RigBlock& block) {
+            return (source == core::LaneSource::Notes &&
+                    (block.effect.kind == core::EffectKind::Gate ||
+                     (block.effect.kind == core::EffectKind::Wah &&
+                      static_cast<core::WahMode>(block.effect.values[core::WahParameter::kMode]) ==
+                          core::WahMode::Notes))) ||
+                   std::ranges::any_of(block.follows, [&](const core::RigFollow& follow) {
+                       return follow.source == source;
+                   });
+        });
+    });
+}
+
+// Where the whammy bar's `cents` put its lane (ADR-0410, section 7): 0.5 at
+// rest, 0 and 1 at BendCurve::kMaxCents down and up.
+double whammyBarValue(double cents) {
+    constexpr auto most = static_cast<double>(core::BendCurve::kMaxCents);
+    return std::clamp(0.5 + (cents / (2.0 * most)), 0.0, 1.0);
+}
+
+// One beat's whammy bar as it is played: over [start, end) in seconds.
+struct BarSpan {
+    double start = 0.0;
+    double end = 0.0;
+    const core::BendCurve* curve = nullptr;
+};
+
+// The whammy bar lane of one track from the spans of its bars (ADR-0410,
+// section 7): at rest from the start, each curve's points in a straight line
+// between, at rest again from the end of its beat; a bar that starts before
+// the last one ends cuts it there.
+std::vector<MixPoint> whammyBarLane(std::vector<BarSpan> spans) {
+    std::ranges::stable_sort(spans, {}, &BarSpan::start);
+    // At rest from the start of the song.
+    std::vector<MixPoint> lane{{.time = 0.0, .value = 0.5, .gradual = false}};
+    for (const BarSpan& span : spans) {
+        while (!lane.empty() && lane.back().time >= span.start) {
+            lane.pop_back();
+        }
+        const std::vector<core::BendPoint>& points = span.curve->points();
+        const double length = span.end - span.start;
+        // Each point moves in a straight line to the next (MixPoint), the
+        // last held.
+        lane.push_back(
+            {.time = span.start, .value = whammyBarValue(points.front().cents), .gradual = true});
+        for (const core::BendPoint& point : points) {
+            const double time = span.start + (length * point.position / 100.0);
+            if (time > lane.back().time) {
+                lane.push_back(
+                    {.time = time, .value = whammyBarValue(point.cents), .gradual = true});
+            } else {
+                lane.back().value = whammyBarValue(point.cents);
+            }
+        }
+        lane.back().gradual = false;
+        if (lane.back().value != 0.5) {
+            lane.push_back(
+                {.time = std::max(span.end, lane.back().time), .value = 0.5, .gradual = false});
+        }
+    }
+    return lane;
 }
 
 // The notes lane of one track from its events (ADR-0427): a point where
@@ -999,8 +1069,23 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
         }
     }
 
-    // Note events, track by track on all cores, then merged in time.
+    // Note events, track by track on all cores, then merged in time; the
+    // whammy bar lanes of the tracks whose rigs read them (ADR-0410, section
+    // 7) on the way.
     std::vector<std::vector<NoteEvent>> tracks(trackCount);
+    std::vector<char> readsBar(trackCount);
+    // A track whose whammy pedal follows the bar: the bar moves the pedal's
+    // layer, not the notes (ADR-0410, section 7).
+    std::vector<char> barMovesPedal(trackCount);
+    for (std::size_t t = 0; t < trackCount; ++t) {
+        const core::Track& track = song.track(t);
+        readsBar[t] = static_cast<char>(readsLane(track, core::LaneSource::WhammyBar));
+        barMovesPedal[t] = static_cast<char>(
+            detail::whammyFollows(track.rigs().empty() ? nullptr : &track.rigs().front()) ==
+            core::LaneSource::WhammyBar);
+    }
+    const core::BendCurve still;
+    std::vector<std::vector<MixPoint>> barLanes(trackCount);
     core::forEachIndex(
         0, trackCount, core::threadsFor(0, notes_.size(), kParallelNotes, trackCount),
         [&](std::size_t t) {
@@ -1017,6 +1102,7 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
             std::vector<double> times;
             std::vector<PitchPoint> line;
             std::vector<PitchPoint> part;
+            std::vector<BarSpan> bars;
             for (const std::size_t p : mine) {
                 const PlayedNote& note = notes_[p];
                 const int key = notes_[head[p]].key;
@@ -1029,7 +1115,15 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                     core::slideOutCents(articulation.effects->slideOut, note.key, slideTo[p]);
                 const Span span =
                     tremolo ? spans[p] : Span{.start = note.start, .end = writtenEnds[p]};
-                core::pitchLine(*articulation.effects, articulation.beat->whammyBar,
+                if (readsBar[t] != 0 && !articulation.beat->whammyBar.isEmpty() &&
+                    (bars.empty() || bars.back().curve != &articulation.beat->whammyBar ||
+                     bars.back().start != span.start)) {
+                    bars.push_back({.start = span.start,
+                                    .end = span.end,
+                                    .curve = &articulation.beat->whammyBar});
+                }
+                core::pitchLine(*articulation.effects,
+                                barMovesPedal[t] != 0 ? still : articulation.beat->whammyBar,
                                 span.end - span.start, slideOut, times, line);
                 clipLine(line, note.start - span.start, writtenEnds[p] - span.start, part);
                 const double base = 100.0 * (note.key - key);
@@ -1052,6 +1146,9 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                 std::ranges::stable_sort(events, earlier);
             }
             tracks[t] = std::move(events);
+            if (!bars.empty()) {
+                barLanes[t] = whammyBarLane(std::move(bars));
+            }
         });
     if (metronome_) {
         tracks.push_back(metronomeEvents(song, measures_, tempo, metronomeTrack_));
@@ -1067,21 +1164,7 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
     // (ADR-0427).
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         const auto reads = [&](core::LaneSource source) {
-            return std::ranges::any_of(song.track(t).rigs(), [&](const core::Rig& rig) {
-                return std::ranges::any_of(rig.blocks, [&](const core::RigBlock& block) {
-                    // A gate is keyed by the notes, and so is a wah in its notes
-                    // mode (ADR-0431).
-                    return (source == core::LaneSource::Notes &&
-                            (block.effect.kind == core::EffectKind::Gate ||
-                             (block.effect.kind == core::EffectKind::Wah &&
-                              static_cast<core::WahMode>(
-                                  block.effect.values[core::WahParameter::kMode]) ==
-                                  core::WahMode::Notes))) ||
-                           std::ranges::any_of(block.follows, [&](const core::RigFollow& follow) {
-                               return follow.source == source;
-                           });
-                });
-            });
+            return readsLane(song.track(t), source);
         };
         if (reads(core::LaneSource::Notes)) {
             auto& lanes = scoreLanes_[std::to_underlying(core::LaneSource::Notes)];
@@ -1092,6 +1175,11 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
             auto& lanes = scoreLanes_[std::to_underlying(core::LaneSource::Wah)];
             lanes.resize(song.trackCount());
             lanes[t] = wahLane(song, t, measures_, secondsInto);
+        }
+        if (readsBar[t] != 0) {
+            auto& lanes = scoreLanes_[std::to_underlying(core::LaneSource::WhammyBar)];
+            lanes.resize(song.trackCount());
+            lanes[t] = std::move(barLanes[t]);
         }
     }
 }

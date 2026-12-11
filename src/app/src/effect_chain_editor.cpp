@@ -40,9 +40,9 @@ constexpr std::array kMenuOrder{
     core::EffectKind::Tremolo,         core::EffectKind::Rotary,     core::EffectKind::Wah,
     core::EffectKind::Volume,          core::EffectKind::Utility,
 };
-// A cabinet, a split, a mix, a capture and a gate sit only in a rig
-// (core::onlyInRig()), never in a chain.
-static_assert(kMenuOrder.size() + 5 == core::kEnumCount<core::EffectKind>,
+// A cabinet, a split, a mix, a capture, a gate, an octaver and a whammy
+// pedal sit only in a rig (core::onlyInRig()), never in a chain.
+static_assert(kMenuOrder.size() + 7 == core::kEnumCount<core::EffectKind>,
               "every kind of effect a chain takes is offered");
 
 std::optional<core::Bus> busNamed(const QString& chain) {

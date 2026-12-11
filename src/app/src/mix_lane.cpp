@@ -323,6 +323,8 @@ constexpr std::array kEffectKindNames = {
     Translation{"rotary", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Rotary speaker")},
     Translation{"wah", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Wah")},
     Translation{"volume", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Volume pedal")},
+    Translation{"octaver", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Octaver")},
+    Translation{"whammy", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Whammy pedal")},
 };
 static_assert(kEffectKindNames.size() == core::kEnumCount<core::EffectKind>,
               "every kind of effect has a name in the window");
@@ -353,6 +355,13 @@ constexpr std::array kEffectParamNames = {
     Translation{"sensitivity", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Sensitivity")},
     Translation{"lag", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Lag")},
     Translation{"taper", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Taper")},
+    Translation{"dry", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Dry")},
+    Translation{"first", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "First interval")},
+    Translation{"first-level", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "First level")},
+    Translation{"second", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Second interval")},
+    Translation{"second-level", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Second level")},
+    Translation{"heel", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Heel")},
+    Translation{"toe", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Toe")},
     Translation{"speed", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Speed")},
     Translation{"slow", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Slow speed")},
     Translation{"fast", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Fast speed")},
@@ -659,6 +668,9 @@ QString formatEffectValue(const core::EffectParameter& spec, double value) {
                QStringLiteral(" ms");
     case core::ParameterUnit::Seconds:
         return trimNumber(v, v < 10.0 ? 2 : 1) + QStringLiteral(" s");
+    case core::ParameterUnit::Semitones:
+        return (v > 0.0 ? QStringLiteral("+") : QString()) + trimNumber(v, 1) +
+               QStringLiteral(" st");
     case core::ParameterUnit::Ratio:
         if (std::isinf(v) && v > 0.0) {
             return QStringLiteral("\u221E:1");

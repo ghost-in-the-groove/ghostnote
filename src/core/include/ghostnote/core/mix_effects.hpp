@@ -94,40 +94,35 @@ enum class EffectKind : std::uint8_t {
     /// A volume pedal: the level set by the pedal's position, along a taper
     /// (ADR-0430).
     Volume,
+    /// An octaver: up to two layers of the track's own notes struck again an
+    /// interval away, each at its level beside the dry sound. Made at the
+    /// source, it stands at a rig's input (ADR-0410, section 7).
+    Octaver,
+    /// A whammy pedal: one layer of the track's notes moved by an interval
+    /// between the heel's and the toe's, set by the pedal's position, beside
+    /// the dry sound. Made at the source, it stands at a rig's input
+    /// (ADR-0410, section 7).
+    Whammy,
 };
 template <>
 struct EnumNames<EffectKind> {
-    static constexpr auto kNames = std::to_array<std::string_view>({"utility",
-                                                                    "eq",
-                                                                    "compressor",
-                                                                    "saturation",
-                                                                    "reverb",
-                                                                    "delay",
-                                                                    "transient-shaper",
-                                                                    "limiter",
-                                                                    "multiband",
-                                                                    "overdrive",
-                                                                    "distortion",
-                                                                    "fuzz",
-                                                                    "cabinet",
-                                                                    "amp",
-                                                                    "split",
-                                                                    "mix",
-                                                                    "chorus",
-                                                                    "flanger",
-                                                                    "phaser",
-                                                                    "tremolo",
-                                                                    "capture",
-                                                                    "gate",
-                                                                    "rotary",
-                                                                    "wah",
-                                                                    "volume"});
+    static constexpr auto kNames = std::to_array<std::string_view>(
+        {"utility",          "eq",      "compressor", "saturation", "reverb",     "delay",
+         "transient-shaper", "limiter", "multiband",  "overdrive",  "distortion", "fuzz",
+         "cabinet",          "amp",     "split",      "mix",        "chorus",     "flanger",
+         "phaser",           "tremolo", "capture",    "gate",       "rotary",     "wah",
+         "volume",           "octaver", "whammy"});
 };
-static_assert(namesEnd(EffectKind::Volume));
+static_assert(namesEnd(EffectKind::Whammy));
 
 /// Whether a kind sits only in a rig (ADR-0410, section 2): it needs a file,
 /// a cable or the track's notes, which a chain of mixing effects has not.
 [[nodiscard]] bool onlyInRig(EffectKind kind) noexcept;
+
+/// Whether a kind is made at the source, from the track's notes, rather than
+/// from its sound (ADR-0410, section 7): an octaver and a whammy pedal. Such
+/// a block stands at the rig's input, before every other block.
+[[nodiscard]] bool madeAtSource(EffectKind kind) noexcept;
 
 /// How a parameter's value reads.
 enum class ParameterUnit : std::uint8_t {
@@ -140,13 +135,14 @@ enum class ParameterUnit : std::uint8_t {
     Milliseconds, ///< a time in ms
     Ratio,        ///< a compressor's ratio, n to 1, up to infinity ("inf")
     Seconds,      ///< a time in s
+    Semitones,    ///< an interval in semitones, 12 to the octave
 };
 template <>
 struct EnumNames<ParameterUnit> {
     static constexpr auto kNames = std::to_array<std::string_view>(
-        {"dB", "%", "switch", "Hz", "Q", "choice", "ms", "ratio", "s"});
+        {"dB", "%", "switch", "Hz", "Q", "choice", "ms", "ratio", "s", "st"});
 };
-static_assert(namesEnd(ParameterUnit::Seconds));
+static_assert(namesEnd(ParameterUnit::Semitones));
 
 /// One parameter of a kind of effect: its name (as `ghostnote-cli` and the
 /// native format write it), its unit, its range and its default. A parameter's
@@ -574,6 +570,29 @@ static_assert(namesEnd(VolumeTaper::Linear));
 struct VolumeParameter {
     static constexpr std::size_t kPosition = 0; ///< %, 0 (heel down) to 100 (toe down)
     static constexpr std::size_t kTaper = 1;    ///< a VolumeTaper
+};
+
+/// An octaver's parameters, by their place in its list (ADR-0410, section 7):
+/// the dry sound's level, then each layer's interval and level. A layer at
+/// level 0 when the song is prepared is not made, and costs nothing.
+struct OctaverParameter {
+    static constexpr std::size_t kDry = 0;         ///< %
+    static constexpr std::size_t kFirst = 1;       ///< semitones, the first layer's interval
+    static constexpr std::size_t kFirstLevel = 2;  ///< %
+    static constexpr std::size_t kSecond = 3;      ///< semitones, the second layer's interval
+    static constexpr std::size_t kSecondLevel = 4; ///< %
+    static constexpr std::size_t kLayers = 2;
+};
+
+/// A whammy pedal's parameters, by their place in its list (ADR-0410,
+/// section 7): its layer is `heel` semitones away with the pedal back, `toe`
+/// with it forward, and in a straight line between as `position` moves.
+struct WhammyParameter {
+    static constexpr std::size_t kHeel = 0;     ///< semitones
+    static constexpr std::size_t kToe = 1;      ///< semitones
+    static constexpr std::size_t kPosition = 2; ///< %, 0 heel to 100 toe
+    static constexpr std::size_t kLevel = 3;    ///< %, the layer's
+    static constexpr std::size_t kDry = 4;      ///< %, the dry sound's
 };
 
 /// The level (a gain, 0 to 1) a volume pedal at `position` (0 to 1, held to

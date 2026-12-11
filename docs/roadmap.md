@@ -1682,8 +1682,9 @@ the pull requests: ADR-0410.
         a lane for a rig's parameters (ADR-0429)
   - [x] A wah moved by those marks or by hand; an auto-wah opened by each note
         or by the level (ADR-0431)
-- [ ] Pitch made note by note, without latency or artefacts on chords: an octave
-      below, and a whammy pedal the score's whammy bar can move
+- [x] Pitch made note by note, without latency or artefacts on chords: an octave
+      below, and a whammy pedal the score's whammy bar can move (ADR-0410,
+      section 7)
 - [x] A volume pedal moved during the song, and a compressor pedal among the
       compressor's settings (ADR-0430)
 - [ ] Modulation: chorus, tremolo, phaser (a vibe among its settings) and

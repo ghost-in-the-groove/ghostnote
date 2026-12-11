@@ -11,6 +11,7 @@
 
 #include "playback.hpp"
 #include "program_set.hpp"
+#include "source_layers.hpp"
 #include "track_engine.hpp"
 
 #include <algorithm>
@@ -168,8 +169,10 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
              }},
         [&](std::size_t t, const core::Instrument& instrument,
             const std::vector<int>& programs) -> std::shared_ptr<TrackSound> {
-            return detail::soundFor(*bank, instrument, programs, rate,
-                                    detail::playedRig(song.track(t)) != nullptr);
+            const core::Rig* rig = detail::playedRig(song.track(t));
+            return detail::layeredSoundFor(
+                *bank, instrument, programs, rate, rig != nullptr,
+                detail::sourceLayersOf(rig, detail::sourceLane(sequence, t, rig)));
         });
     buses_ = std::make_unique<detail::Buses>(song, sequence, rate, 0);
     // An export takes the time to sound its best (ADR-0344).

@@ -167,6 +167,14 @@ std::vector<Named> namedSections(core::EffectKind kind) {
                  .names = {"stages", "vibe", "width"}}};
     case K::Volume:
         return {{.title = nullptr, .expert = false, .names = {"position", "taper"}}};
+    case K::Octaver:
+        return {{.title = nullptr,
+                 .expert = false,
+                 .names = {"dry", "first", "first-level", "second", "second-level"}}};
+    case K::Whammy:
+        return {{.title = nullptr,
+                 .expert = false,
+                 .names = {"position", "heel", "toe", "level", "dry"}}};
     case K::Rotary:
         return {{.title = nullptr,
                  .expert = false,

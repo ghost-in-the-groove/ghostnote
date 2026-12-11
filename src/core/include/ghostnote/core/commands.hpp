@@ -823,7 +823,8 @@ struct RestFill {
 /// Adds a block of `kind`, every parameter at its default, to rig `rig`:
 /// in front of block `before`, taking what it took while it takes the new
 /// block, or with none after the last block: "Add block". Its identifier is
-/// the rig's nextBlock.
+/// the rig's nextBlock. An octaver or a whammy pedal with none goes to the
+/// rig's input, after the blocks made at the source (core::madeAtSource()).
 [[nodiscard]] std::unique_ptr<Command> addRigBlock(const Song& song, std::size_t track, RigId rig,
                                                    EffectKind kind,
                                                    std::optional<RigBlockId> before = std::nullopt);

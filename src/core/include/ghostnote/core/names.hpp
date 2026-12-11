@@ -90,4 +90,10 @@ template <NamedEnum Enum>
     return true;
 }
 
+/// "an" before `word` when it starts with a vowel, "a" otherwise: for
+/// messages that name a kind ("an octaver", "a gate").
+[[nodiscard]] constexpr std::string_view articleFor(std::string_view word) noexcept {
+    return !word.empty() && std::string_view("aeiou").contains(word.front()) ? "an" : "a";
+}
+
 } // namespace ghostnote::core

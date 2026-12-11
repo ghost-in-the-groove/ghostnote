@@ -6172,6 +6172,14 @@
         <translation>Pedal de volumen</translation>
     </message>
     <message>
+        <source>Octaver</source>
+        <translation>Octavador</translation>
+    </message>
+    <message>
+        <source>Whammy pedal</source>
+        <translation>Pedal whammy</translation>
+    </message>
+    <message>
         <source>Rate</source>
         <translation>Velocidad</translation>
     </message>
@@ -6194,6 +6202,34 @@
     <message>
         <source>Taper</source>
         <translation>Curva</translation>
+    </message>
+    <message>
+        <source>Dry</source>
+        <translation>Seco</translation>
+    </message>
+    <message>
+        <source>First interval</source>
+        <translation>Primer intervalo</translation>
+    </message>
+    <message>
+        <source>First level</source>
+        <translation>Nivel del primero</translation>
+    </message>
+    <message>
+        <source>Second interval</source>
+        <translation>Segundo intervalo</translation>
+    </message>
+    <message>
+        <source>Second level</source>
+        <translation>Nivel del segundo</translation>
+    </message>
+    <message>
+        <source>Heel</source>
+        <translation>Talón</translation>
+    </message>
+    <message>
+        <source>Toe</source>
+        <translation>Punta</translation>
     </message>
     <message>
         <source>Speed</source>

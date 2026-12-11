@@ -240,6 +240,10 @@ std::optional<double> parseParameterValue(const EffectParameter& parameter, std:
         static constexpr std::array kUnits = {Unit{"", 1.0}, Unit{"%", 1.0}};
         return numberIn(word, kUnits);
     }
+    case ParameterUnit::Semitones: {
+        static constexpr std::array kUnits = {Unit{"", 1.0}, Unit{"st", 1.0}, Unit{"oct", 12.0}};
+        return numberIn(word, kUnits);
+    }
     case ParameterUnit::Switch:
         return onOrOff(word);
     case ParameterUnit::Hertz: {

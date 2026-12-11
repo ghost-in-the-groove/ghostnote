@@ -354,6 +354,70 @@ with no latency and no artefact, which no pitch shifter of audio gives.
   (ADR-0146): a layer costs voices, not memory.
 - Being made at the source, these blocks stand at the rig's input, and the
   board shows them fixed there.
+- **Settled by task 16 (2026-12-11).**
+  - **Two kinds.** `octaver` (`dry`, then `first` and `second`, each an
+    interval of -24 to 24 semitones with its level; made as an octave down
+    beside the dry sound) and `whammy` (`heel` and `toe` intervals, the
+    `position` between them, 0 heel to 100 toe, its layer's `level` and the
+    `dry` level, 0 as made, the classic pedal). Parameters in semitones are a
+    unit of their own (`st`). Both sit only in a rig (`madeAtSource()`), in
+    a row at its input before every other block, one of each at most:
+    `checkRig()` refuses them anywhere else with a message that says so,
+    which `ghostnote-cli` shows, and `addRigBlock()` with no place puts one
+    there. The board has nothing to do but follow the core.
+  - **Layers, not a pitch offset.** Instead of an offset on `TrackSound`,
+    a `LayeredSound` (`src/audio/src/source_layers.cpp`) wraps one sound of
+    the bank per layer, made by `soundFor()`, so each layer carries its own
+    set of programs and its own driven sound (ADR-0203, ADR-0208). The layers
+    are the octaver's dry sound and layers times the whammy's dry sound and
+    layer, a pair only when its level (the product) is not 0: at most six. A
+    rig with neither, or both bypassed, or levels that leave the dry sound
+    alone at full level makes the track's sound as it was, no wrapper.
+  - **Struck on the nearest key.** Each layer strikes its notes on the key
+    its interval moves them to, in whole semitones, so that a sampled
+    instrument plays the sample made nearest that pitch and FluidSynth's 24
+    semitones of pitch wheel stay free for the bends; the fraction left over
+    is glided at once. A whammy following a lane is struck at the middle of
+    its range, one set by hand where it stands. Every glide and legato of a
+    note is passed to each layer on its key with the layer's rest added; a
+    key an interval takes off the keyboard is not played on that layer.
+  - **The whammy's position** follows a score lane with `block-follow`
+    (`RigFollow` on `position`), read by the sound rather than the rig's
+    chain. The new lane `whammy-bar` (`LaneSource::WhammyBar`) is the whammy
+    bar's curve of each beat over its notes as a value from 0 to 1, 0.5 at
+    rest, 0 and 1 two octaves down and up (`BendCurve::kMaxCents`), moving in
+    a straight line between points and at rest after the beat; so a pedal
+    from -24 to +24 follows the bar exactly in semitones. When the played
+    rig's whammy follows the bar, the bar moves the pedal and no longer bends
+    the notes, otherwise the layer would bend twice. A position set by hand
+    and the levels change live through atomics; an interval, a layer coming
+    or going, or a lane that changed makes a new sound at the next load, as
+    a rig's structure does. The ADR-0342 automation of rig blocks waits for
+    task 18.
+  - **Several rigs (ADR-0432).** The layers are those of the track's first
+    rig, the one it plays from the start, for the whole song. A later rig's
+    octaver or whammy passes the sound through and makes no layer: the sound
+    switching its layers with the rig is left for later.
+  - **Smooth and split-free.** The sound learns the song's frame before each
+    block (`TrackSound::position()`, which the engine calls with the frame
+    the sound renders, `early` included) and moves the whammy on a grid of
+    256 frames of the song: at each step it glides every held note of the
+    layer to where the lane will be at the next, over that step, with the
+    note's own bend tracked so that both move together; never struck again.
+    Level changes ramp over a step. A frame other than the expected one (a
+    seek, a loop, a range rendered) is a jump: the layer stands at once
+    where the pedal is there. Rendering is the same however the frames are
+    cut into blocks, in playback and the render alike.
+  - **What a layer costs.** The voices of its notes, and the time they
+    take: about the dry sound's again per layer. No sample memory: every
+    layer's sound comes from the same bank, which holds one copy of the
+    samples (a SoundFont's `LoadedSoundFont`, ADR-0146; an SFZ's
+    `SfzData`); a SoundFont layer adds a FluidSynth instance and its voice
+    pool. Figures in `docs/performance.md`. In the rig the two blocks pass
+    the sound through and cost nothing, so the predicted costs of section 12
+    (#668), which time a block's processing of sound, have nothing to count
+    for them; a layer's voices belong to the sound, which that table does
+    not model.
 
 ### 8. Latency made up at the source
 

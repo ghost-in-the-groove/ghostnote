@@ -306,6 +306,33 @@ void checkRig(const Rig& rig) {
     for (std::size_t i = 0; i < rig.blocks.size(); ++i) {
         checkBlock(rig, i);
     }
+    // An octaver and a whammy pedal are made at the source (ADR-0410,
+    // section 7): they stand at the rig's input, in a row before every other
+    // block, one of each at most.
+    for (std::size_t i = 0; i < rig.blocks.size(); ++i) {
+        const RigBlock& block = rig.blocks[i];
+        if (!madeAtSource(block.effect.kind)) {
+            continue;
+        }
+        const bool inRow =
+            std::ranges::all_of(
+                rig.blocks.begin(), rig.blocks.begin() + static_cast<std::ptrdiff_t>(i),
+                [](const RigBlock& before) { return madeAtSource(before.effect.kind); }) &&
+            cablesInto(rig, i) ==
+                std::vector{i == 0 ? RigCable::ofInput() : RigCable::ofBlock(rig.blocks[i - 1].id)};
+        if (!inRow) {
+            throw std::invalid_argument(std::format(
+                "block {}: the {} is made from the notes and stands at the rig's input, before "
+                "every other block",
+                block.id, nameOf(block.effect.kind)));
+        }
+        for (std::size_t other = 0; other < i; ++other) {
+            if (rig.blocks[other].effect.kind == block.effect.kind) {
+                throw std::invalid_argument(std::format("block {}: a rig holds one {} at most",
+                                                        block.id, nameOf(block.effect.kind)));
+            }
+        }
+    }
     // Every block reaches the output, the last block's: walked back from it,
     // since cables only go forward.
     std::vector<bool> reaches(rig.blocks.size(), false);
@@ -565,6 +592,15 @@ std::unique_ptr<Command> addRigBlock(const Song& song, std::size_t track, RigId 
     }
     RigBlock block{.id = target.nextBlock, .effect = Effect::of(kind)};
     ++target.nextBlock;
+    if (madeAtSource(kind) && !before) {
+        // Made at the source: it goes where it stands, at the rig's input,
+        // after the others made there (ADR-0410, section 7).
+        const auto first = std::ranges::find_if_not(
+            target.blocks, [](const RigBlock& other) { return madeAtSource(other.effect.kind); });
+        if (first != target.blocks.end()) {
+            before = first->id;
+        }
+    }
     putRigBlock(target, std::move(block), before);
     return edited(track, std::move(found.rigs), "Add block");
 }

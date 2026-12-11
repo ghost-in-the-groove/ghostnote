@@ -5,6 +5,7 @@
 #include <ghostnote/audio/synth.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <span>
 #include <string>
@@ -54,6 +55,12 @@ public:
     /// `program` (ADR-0208), when it holds a sound for it; the notes still
     /// sounding keep theirs. A sound of one program has nothing to change.
     virtual void changeProgram([[maybe_unused]] int program) noexcept {}
+
+    /// Audio thread: its next frames are the song's from `frame` on, for a
+    /// sound that follows the song itself (the whammy pedal's layer, ADR-0410,
+    /// section 7); called before every block a player plays. A frame other
+    /// than the one its last frames led to is a jump. Most sounds ignore it.
+    virtual void position([[maybe_unused]] std::int64_t frame) noexcept {}
 
     /// Releases every note.
     virtual void releaseAll() noexcept = 0;

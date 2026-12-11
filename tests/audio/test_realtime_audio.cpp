@@ -607,16 +607,17 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
     std::vector<Effect> chain = song.effects(ChainPlace::ofTrack(0));
     chain[0].values[P::kGain] = -12.0;
     chain[1].bypassed = true;
+    // A value that changes a track's latency reloads (ADR-0410, section 8):
+    // those are changed on the master below.
     chain[2] = eq(25.0);
-    chain[3] = compressor(3.0, -40.0);
-    chain[3].values[CompP::kOversample] = 0.0;
+    chain[2].values[EqP::kWarmth] = 0.0;
+    chain[3].values[CompP::kThreshold] = -40.0;
     chain[3].values[CompP::kRatio] = std::numeric_limits<double>::infinity();
     chain[3].values[CompP::kListen] = 1.0;
-    chain[3].values[CompP::kColour] = 0.0;
-    chain[4] = saturation(4.0, 36.0, 50.0, 1.0); // a fuzz
+    chain[4].values[SatP::kDrive] = 36.0;
     changed.setEffects(ChainPlace::ofTrack(0), chain);
     std::vector<Effect> second = song.effects(ChainPlace::ofTrack(1));
-    second[4].values[SatP::kMix] = 0.0;
+    second[4].values[SatP::kMix] = 20.0;
     changed.setEffects(ChainPlace::ofTrack(1), second);
     changed.track(1).setSends({.reverb = 1.0});
     // The reverb bus's turned to a plate while playing: another tank, from
@@ -627,6 +628,18 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
     std::vector<Effect> masterChain = song.effects(ChainPlace::ofBus(Bus::Master));
     masterChain[3].values[MbP::kHighCrossover] = 6000.0;
     masterChain[3].values[MbP::kMix] = 50.0;
+    // The master's latency may change live (ADR-0348): its compressor's
+    // oversampling, lookahead and colour, its saturation turned to a fuzz
+    // crossing to dry.
+    Effect masterCompressor = compressor(3.0, -40.0);
+    masterCompressor.values[CompP::kOversample] = 0.0;
+    masterCompressor.values[CompP::kLookahead] = 3.0;
+    masterCompressor.values[CompP::kColour] = 0.0;
+    masterCompressor.changes = masterChain[1].changes;
+    masterChain[1] = masterCompressor;
+    Effect fuzz = saturation(4.0, 36.0, 0.0, 1.0);
+    fuzz.changes = masterChain[2].changes;
+    masterChain[2] = fuzz;
     changed.setEffects(ChainPlace::ofBus(Bus::Master), masterChain);
     REQUIRE(player.updateEffects(changed));
     peak = std::max(peak, renderBlocksRealtime(player, left, right, 24000, 512));

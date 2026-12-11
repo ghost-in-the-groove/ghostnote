@@ -4,6 +4,7 @@
 // sides.
 #pragma once
 
+#include <ghostnote/audio/capture.hpp>
 #include <ghostnote/audio/effect_chain.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/asset.hpp>
@@ -16,6 +17,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -76,10 +78,12 @@ public:
     /// `sampleRate`, over a sound in stereo or not (`stereoIn`), what they
     /// time in note values following `tempi` (Sequence::tempi()), to be
     /// exported or not (forExport()), reading the score as `lanes` give it.
-    /// Not real-time safe.
+    /// Its capture blocks play what `captures` prepares of their files
+    /// (ADR-0410, section 9), there and then; without a source they pass the
+    /// sound through (problems()). Not real-time safe.
     Rig(const core::Rig& rig, double sampleRate, bool stereoIn,
         std::span<const TempoPoint> tempi = {}, WidthOf widthOf = kindWidth, bool exporting = false,
-        const RigLanes& lanes = {});
+        const CaptureSource* captures = nullptr, const RigLanes& lanes = {});
     ~Rig();
     Rig(Rig&&) noexcept;
     Rig& operator=(Rig&&) noexcept;
@@ -98,8 +102,9 @@ public:
     [[nodiscard]] bool moves() const noexcept { return moves_; }
 
     /// Whether it holds `rig`'s blocks' kinds in the same order, with the
-    /// same cables, and its cabinets the responses `rig`'s files and blends
-    /// make, so that update() takes their values.
+    /// same cables, its cabinets the responses `rig`'s files and blends make
+    /// and its captures `rig`'s files at their sizes, so that update() takes
+    /// their values.
     [[nodiscard]] bool fits(const core::Rig& rig) const noexcept;
 
     /// Control thread: hands every block's values and bypass flag of `rig`
@@ -110,7 +115,8 @@ public:
     /// Any thread: whether a rig made of `rig` over the same width of sound
     /// and `tempi` would be this one at other values, so that this one may
     /// be kept in its place (EffectChain::carries()): its cabinets then take
-    /// their responses from offerResponses().
+    /// their responses from offerResponses(). A capture's file or size that
+    /// changed is a change of structure: it does not carry it.
     [[nodiscard]] bool carries(const core::Rig& rig, bool stereoIn,
                                std::span<const TempoPoint> tempi, const RigLanes& lanes = {}) const;
 
@@ -156,9 +162,17 @@ public:
 
     /// Any thread: the frames a rig of `rig`'s blocks would be late by once
     /// its values have settled, along its longest path
-    /// (EffectChain::latencyOf()). Not real-time safe.
+    /// (EffectChain::latencyOf()), its captures' counted from `captures`
+    /// without reading their files (CaptureSource::latencyAt()). Not
+    /// real-time safe.
     [[nodiscard]] static std::int64_t latencyOf(const core::Rig& rig, double sampleRate,
-                                                bool exporting = false);
+                                                bool exporting = false,
+                                                const CaptureSource* captures = nullptr);
+
+    /// What it could not play as its blocks ask, one line each, said when it
+    /// was made: a capture block with no source of captures, or whose file
+    /// is not a capture it can play. Such a block passes the sound through.
+    [[nodiscard]] const std::vector<std::string>& problems() const noexcept { return problems_; }
 
     /// Control thread, before it runs: its blocks are to be exported
     /// (EffectChain::forExport()).
@@ -277,6 +291,16 @@ private:
         bool operator==(const CabinetKey&) const = default;
     };
     [[nodiscard]] static CabinetKey cabinetKey(const core::RigBlock& block);
+    // The file and size a capture block plays: none for another kind or a
+    // capture without a file.
+    struct CaptureKey {
+        std::optional<core::Sha256> file;
+        CaptureSize size = CaptureSize::Light;
+        bool operator==(const CaptureKey&) const = default;
+    };
+    [[nodiscard]] static CaptureKey captureKey(const core::RigBlock& block);
+    // Hands each capture block of `rig` the capture `captures` prepares.
+    void prepareCaptures(const core::Rig& rig, const CaptureSource* captures);
     // Whether it holds `rig`'s blocks' kinds in the same order, with the
     // same cables.
     [[nodiscard]] bool holdsKinds(const core::Rig& rig) const noexcept;
@@ -285,6 +309,9 @@ private:
     [[nodiscard]] std::pair<EffectChain*, std::size_t> placeOf(std::size_t block) noexcept;
     // Each block's: its cabinet's key, empty for any other kind.
     std::vector<CabinetKey> offered_;
+    // Each block's: its capture's key, empty for any other kind.
+    std::vector<CaptureKey> captured_;
+    std::vector<std::string> problems_;
     double sampleRate_ = 0.0;
 };
 

@@ -381,6 +381,10 @@ void Player::setSoundBank(std::shared_ptr<const SoundBank> bank) {
     bank_ = bank ? std::move(bank) : builtinBank();
 }
 
+void Player::setCaptureSource(std::shared_ptr<const CaptureSource> captures) {
+    captures_ = std::move(captures);
+}
+
 Player::~Player() {
     delete current_;
     delete pending_.load();
@@ -438,9 +442,10 @@ namespace {
 // Prepares `song` as load() does for a player at `sampleRate` that keeps the
 // sounds `keptBefore`, getting new ones from `bank`. Runs on any thread.
 PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore,
-                                const std::shared_ptr<const SoundBank>& bank, double sampleRate,
-                                std::size_t maxBlockFrames, const core::Song& song,
-                                const Sequence& sequence) {
+                                const std::shared_ptr<const SoundBank>& bank,
+                                const std::shared_ptr<const CaptureSource>& captures,
+                                double sampleRate, std::size_t maxBlockFrames,
+                                const core::Song& song, const Sequence& sequence) {
     const std::size_t tracks = song.trackCount();
     auto loaded = std::make_unique<Player::Loaded>(tracks, sampleRate, maxBlockFrames);
     // Each song track's, empty for one with nothing to play: its sound is
@@ -450,7 +455,8 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
     // and chain (ADR-0410).
     std::vector<bool> keptSound(tracks, false);
     detail::EngineTracks made = detail::makeTracks(
-        song, sequence, {.sampleRate = sampleRate, .blockFrames = maxBlockFrames},
+        song, sequence,
+        {.sampleRate = sampleRate, .blockFrames = maxBlockFrames, .captures = captures.get()},
         [&](std::size_t t, const core::Instrument& instrument, const std::vector<int>& programs) {
             std::vector<const void*> sources = detail::sourcesOf(*bank, instrument, programs);
             const bool undriven = detail::playedRig(song.track(t)) != nullptr;
@@ -490,7 +496,7 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
             if (rig != nullptr && before.rig &&
                 before.rig->carries(*rig, sound.stereo(), sequence.tempi(),
                                     {.notes = sequence.scoreLane(t, core::LaneSource::Notes),
-                                     .early = detail::latencyOf(track, sampleRate, false)})) {
+                                     .early = detail::latencyOf(track, sampleRate, false, captures.get())})) {
                 // Its cabinets take the responses their files now make,
                 // crossfaded in (ADR-0410, section 10).
                 before.rig->offerResponses(*rig);
@@ -566,16 +572,16 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
 
 void Player::load(const core::Song& song, const Sequence& sequence) {
     publish(PreparedSong(std::make_unique<PreparedSong::Parts>(
-        prepareSong(kept_, bank_, sampleRate_, maxBlockFrames_, song, sequence))));
+        prepareSong(kept_, bank_, captures_, sampleRate_, maxBlockFrames_, song, sequence))));
 }
 
 std::function<PreparedSong(const core::Song&, const Sequence&)> Player::preparer() const {
     // Copies of what the player holds now: the sounds are shared, never
     // changed by the worker.
-    return [kept = kept_, bank = bank_, sampleRate = sampleRate_,
+    return [kept = kept_, bank = bank_, captures = captures_, sampleRate = sampleRate_,
             maxBlockFrames = maxBlockFrames_](const core::Song& song, const Sequence& sequence) {
         return PreparedSong(std::make_unique<PreparedSong::Parts>(
-            prepareSong(kept, bank, sampleRate, maxBlockFrames, song, sequence)));
+            prepareSong(kept, bank, captures, sampleRate, maxBlockFrames, song, sequence)));
     };
 }
 

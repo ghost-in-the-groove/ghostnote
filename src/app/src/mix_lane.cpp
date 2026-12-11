@@ -318,6 +318,7 @@ constexpr std::array kEffectKindNames = {
     Translation{"flanger", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Flanger")},
     Translation{"phaser", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Phaser")},
     Translation{"tremolo", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Tremolo")},
+    Translation{"capture", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Capture")},
     Translation{"gate", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Gate")},
 };
 static_assert(kEffectKindNames.size() == core::kEnumCount<core::EffectKind>,
@@ -377,6 +378,8 @@ constexpr std::array kEffectParamNames = {
     Translation{"mode", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Mode")},
     Translation{"balance", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Balance")},
     Translation{"crossover", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Crossover")},
+    Translation{"quality", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Quality")},
+    Translation{"input", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Input")},
 };
 
 constexpr std::array kChoiceNames = {
@@ -416,6 +419,9 @@ constexpr std::array kChoiceNames = {
     Translation{"both", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Both")},
     Translation{"balance", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Balance")},
     Translation{"frequency", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Frequency")},
+    Translation{"automatic", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Automatic")},
+    Translation{"light", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Light")},
+    Translation{"full", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Full")},
     Translation{"notes", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Notes")},
     Translation{"level", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Level")},
 };

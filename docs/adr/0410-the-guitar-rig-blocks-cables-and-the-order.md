@@ -399,6 +399,33 @@ they are not heard.
   on the samples alone.
 - A capture's loudness, where its file gives it, levels its output, so one
   capture for another does not jump.
+- **Settled by task 11 (2026-12-11).** NeuralAmpModelerCore reads a capture
+  from memory (`nam::get_dsp()` on parsed JSON), so the bytes the rig
+  carries are never written to a file. Its arithmetic rounds differently
+  with the number of frames it is given, so the network always runs on
+  steps of 64 frames at 48 kHz, counted from when it was prepared: what
+  comes out depends on the samples alone, whatever the device's blocks, at
+  63 frames of latency. r8brain-free-src's filters run in blocks and give
+  their output in bursts, so a pair of resamplers is late by its longest
+  burst, not by its filters' delay: about 1,700 frames at 44.1 kHz with a
+  2 % transition band and 136 dB, and the minimum-phase form saves only a
+  fifth. Each rate therefore takes the first design whose pair is late by
+  less than 256 frames, linear phase before minimum phase, then the
+  narrowest transition band (8 to 40 %), then the most attenuation (136,
+  110, 90 dB): at 44.1 kHz 16 % and 110 dB, linear (-3 dB near 18.5 kHz),
+  255 frames in all with the step; at 32 kHz 20 % and 90 dB, 177 frames; at
+  88.2 and 96 kHz 25 % and 90 dB, 316 and 324 frames. At 176.4 and 192 kHz
+  no design is under 256, and the least late is used (544 and 576 frames).
+  A rate's design and latency are found once (about 70 ms, by feeding the
+  pair silence) and kept, so `CaptureSource::latencyAt()` gives L without
+  the file. The way back gives into a ring primed with that many zeros. The
+  rest output is measured when prepared (the output for silence once it
+  stops moving) and taken off at 48 kHz, before the way down. The settle
+  time is a WaveNet's reach, or for another kind when its output for
+  silence stops moving, at most 200 ms, plus a step and twice the latency.
+  A file of two sizes (`SlimmableContainer`) is given its size before it is
+  warmed (`SetSlimmableSize()` allocates); Automatic plays Light until task
+  12 chooses.
 
 ### 10. The cabinet
 

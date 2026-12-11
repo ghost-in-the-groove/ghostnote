@@ -1,12 +1,13 @@
-# ghostnote_audio / ghostnote_audio_juce / ghostnote_audio_fluid / ghostnote_audio_sndfile
+# ghostnote_audio / ghostnote_audio_juce / ghostnote_audio_fluid / ghostnote_audio_nam / ghostnote_audio_sndfile
 
-Four targets with different rules:
+Five targets with different rules:
 
 | Target | Files | May depend on | Must not include |
 |---|---|---|---|
 | `ghostnote_audio` | `include/`, `src/` | std, `ghostnote_core` | Qt, JUCE |
 | `ghostnote_audio_juce` | `backend_juce/` | std, `ghostnote_core`, `ghostnote_audio`, JUCE | Qt; JUCE types in its public header |
 | `ghostnote_audio_fluid` | `backend_fluid/` | std, `ghostnote_core`, `ghostnote_audio`, FluidSynth | Qt, JUCE; FluidSynth types in its public header |
+| `ghostnote_audio_nam` | `backend_nam/` | std, `ghostnote_core`, `ghostnote_audio`, NeuralAmpModelerCore, Eigen, nlohmann-json, r8brain-free-src | Qt, JUCE, FluidSynth, libsndfile; any of its libraries in its public header |
 | `ghostnote_audio_sndfile` | `backend_sndfile/` | std, `ghostnote_core`, `ghostnote_audio`, libsndfile | Qt, JUCE, FluidSynth; libsndfile types in its public header |
 
 `ghostnote_audio` holds code that is easy to test without a sound card:
@@ -509,6 +510,39 @@ weakly, so that every track playing the same cabinet shares one.
 `Rig::offerResponses()` hands it to the cabinet through ADR-0403's slots, and
 the audio thread crossfades it in over 64 frames; a block with no file, or
 whose file it cannot read, passes the sound through.
+
+A capture block (`EffectKind::Capture`, ADR-0410 section 9) plays a capture of
+a real amp or pedal through `audio::Capture` (`capture.hpp`): a block of mono
+frames processed in place at the song's rate, its settle time, latency, rest
+output, loudness and what its file says of it. A `CaptureSource` makes them;
+the player (`Player::setCaptureSource()`) and the render
+(`RenderOptions::captures`) are handed one as they are a sound bank, and
+`Rig` prepares each block's capture on the thread that prepares the song, for
+blocks of `kCaptureFrames`. With no source, or a file it refuses, the block
+passes the sound through and `Rig::problems()` says why. `detail::CaptureBlock`
+(`src/capture_block.hpp`) adds the input and level gains, levels a capture
+whose file gives its loudness to `kCaptureLoudness`, and sleeps with the
+chain: asleep, a capture is not reset but settled (`Capture::settle()` runs
+silence through it until its settle time has gone by), so that silence in
+stays silence out and what comes out depends only on the samples. A change of
+file or size is a change of structure; its gains are not. A capture's
+latency counts in the track's (`Rig::latencyOf()`) from its source's
+`latencyAt()`, without its file.
+
+`ghostnote_audio_nam` is the source that plays Neural Amp Modeler files
+(`namCaptures()`, ADR-0212). NeuralAmpModelerCore reads a capture from the
+bytes the rig carries (`nam::get_dsp()` on parsed JSON), never from a path.
+A capture runs at 48 kHz; for a song at another rate two r8brain-free-src
+resamplers go around it, linear-phase while the pair is late by less than 256
+frames (minimum-phase otherwise), with a ring that plays it late by the most
+it ever falls behind, so that every frame has an answer whatever the blocks.
+Its rest output (what it gives for silence) is measured when prepared and
+taken off at 48 kHz. Slimmable WaveNets are refused (they free memory inside
+`process()`); a file of two sizes (`SlimmableContainer`) plays the size asked
+for, Light until task 12 chooses. The libraries are pinned in
+`cmake/GhostnoteDependencies.cmake` and compiled without the project's
+warnings into `ghostnote_nam_core`, linked whole so that NeuralAmpModelerCore's
+network kinds stay registered.
 
 ## Real-time rule
 

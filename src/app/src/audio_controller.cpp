@@ -3,6 +3,7 @@
 
 #include <ghostnote/audio/audio_files.hpp>
 #include <ghostnote/audio/export_request.hpp>
+#include <ghostnote/audio/nam_captures.hpp>
 #include <ghostnote/audio/player.hpp>
 #include <ghostnote/audio/recording_stream.hpp>
 #include <ghostnote/audio/recording_sync.hpp>
@@ -395,6 +396,7 @@ void AudioController::makePlayer() {
     session_.reset(); // it drives the player that goes
     player_ = std::make_unique<ghostnote::audio::Player>(device_.sampleRate());
     player_->setSoundBank(bank_);
+    player_->setCaptureSource(ghostnote::audio::namCaptures());
     attachRecordingToPlayer(player_.get());
     preparing_.drop();
     if (training_ && loop_ == Loop::Looping) {
@@ -760,6 +762,7 @@ void AudioController::followDeviceRate() {
     }
     next_ = std::make_unique<ghostnote::audio::Player>(rate);
     next_->setSoundBank(bank_);
+    next_->setCaptureSource(ghostnote::audio::namCaptures());
     switching_.request(
         [prepare = next_->preparer(), song = document_->sequenceSong(), sequence = loaded_] {
             return std::make_shared<ghostnote::audio::PreparedSong>(prepare(*song, *sequence));
@@ -1276,7 +1279,8 @@ QString AudioController::trackSound(int track) const {
 
 void AudioController::exportAudio(const QUrl& file) {
     if (document_) {
-        ghostnote::audio::ExportRequest request{.bank = bank_};
+        ghostnote::audio::ExportRequest request{.bank = bank_,
+                                                .captures = ghostnote::audio::namCaptures()};
         applyRecordingExportChoice(request);
         document_->exportAudio(file, std::move(request));
     }
@@ -1297,7 +1301,9 @@ void AudioController::exportAudioNow() {
     if (!document_) {
         return;
     }
-    ghostnote::audio::ExportRequest request{.format = audioFormat_.toStdString(), .bank = bank_};
+    ghostnote::audio::ExportRequest request{.format = audioFormat_.toStdString(),
+                                            .bank = bank_,
+                                            .captures = ghostnote::audio::namCaptures()};
     applyRecordingExportChoice(request);
     const QUrl file =
         document_->exportFile(QString::fromLatin1(ghostnote::audio::formatSuffix(request.format)));
@@ -1318,7 +1324,9 @@ void AudioController::exportAudioAs(const QUrl& file, const QVariantMap& choices
     if (const QString format = text("format", ""); knownAudioFormat(format)) {
         setAudioFormat(format);
     }
-    ghostnote::audio::ExportRequest request{.format = audioFormat_.toStdString(), .bank = bank_};
+    ghostnote::audio::ExportRequest request{.format = audioFormat_.toStdString(),
+                                            .bank = bank_,
+                                            .captures = ghostnote::audio::namCaptures()};
     if (const QVariant quality = choices.value(QStringLiteral("quality"));
         quality.isValid() && !quality.isNull()) {
         request.quality = std::clamp(quality.toDouble(), 0.0, 1.0);

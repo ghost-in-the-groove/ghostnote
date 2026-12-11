@@ -46,6 +46,7 @@ target_link_libraries(ghostnote-cli PRIVATE
   ghostnote::audio
   ghostnote::audio_juce
   ghostnote::audio_fluid
+  ghostnote::audio_nam
   ghostnote::audio_sndfile
   ghostnote::update
   CLI11::CLI11)

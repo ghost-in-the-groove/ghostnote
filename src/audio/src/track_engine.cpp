@@ -72,9 +72,10 @@ const core::Rig* playedRig(const core::Track& track) noexcept {
     return track.rigs().empty() ? nullptr : &track.rigs().front();
 }
 
-std::int64_t latencyOf(const core::Track& track, double sampleRate, bool exporting) {
+std::int64_t latencyOf(const core::Track& track, double sampleRate, bool exporting,
+                       const CaptureSource* captures) {
     const core::Rig* rig = playedRig(track);
-    return (rig != nullptr ? Rig::latencyOf(*rig, sampleRate, exporting) : 0) +
+    return (rig != nullptr ? Rig::latencyOf(*rig, sampleRate, exporting, captures) : 0) +
            EffectChain::latencyOf(track.effects(), sampleRate, exporting);
 }
 
@@ -109,10 +110,11 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
         std::shared_ptr<TrackSound> sound = soundOf(t, instrument, programsOf(instrument, changes));
         KeptEffects effects = keep ? keep(t, *sound) : KeptEffects{};
         const core::Rig* rig = playedRig(track);
-        const std::int64_t early = latencyOf(track, rate, options.exporting);
+        const std::int64_t early = latencyOf(track, rate, options.exporting, options.captures);
         if (rig != nullptr && !effects.rig) {
             effects.rig = std::make_shared<Rig>(
                 *rig, rate, sound->stereo(), sequence.tempi(), kindWidth, options.exporting,
+                options.captures,
                 RigLanes{.notes = sequence.scoreLane(t, core::LaneSource::Notes), .early = early});
         } else if (rig == nullptr) {
             effects.rig = nullptr;

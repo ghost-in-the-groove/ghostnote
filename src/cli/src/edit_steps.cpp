@@ -2637,8 +2637,8 @@ constexpr std::array<SectionText, 10> kSectionTexts{{
               "forward, several into one block are summed, the last block's output is the "
               "rig's, every block reaches it and at most 4 paths run side by side. block-add "
               "and block-move put a block in front of <block>, taking what it took, or last; "
-              "removing a block joins the cables through it. block-file reads a cabinet's "
-              "impulse response from <path> (8 MiB at most); rig-load adds a rig file's rig, "
+              "removing a block joins the cables through it. block-file reads a cabinet "
+              "or capture file from <path> (8 MiB at most); rig-load adds a rig file's rig, "
               "as ghostnote-cli rig-save writes one."},
     {.name = "measures",
      .about = "measures, their time, key and tempo, repeats, endings, signs, sections, loops",

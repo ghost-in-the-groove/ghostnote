@@ -24,8 +24,13 @@ JUCE = re.compile(r"^juce_")
 FLUID = re.compile(r"^fluidsynth")
 SNDFILE = re.compile(r"^sndfile")
 PFFFT = re.compile(r"^pffft")
+NAM = re.compile(r"^NAM/")
+EIGEN = re.compile(r"^(Eigen|unsupported/Eigen)/")
+JSON = re.compile(r"^(nlohmann/|json\.hpp$)")
+R8BRAIN = re.compile(r"^(CDSP|r8b)")
 
-THIRD_PARTY = {"Qt": QT, "JUCE": JUCE, "FluidSynth": FLUID, "libsndfile": SNDFILE, "pffft": PFFFT}
+THIRD_PARTY = {"Qt": QT, "JUCE": JUCE, "FluidSynth": FLUID, "libsndfile": SNDFILE, "pffft": PFFFT,
+               "NeuralAmpModelerCore": NAM, "Eigen": EIGEN, "nlohmann-json": JSON, "r8brain": R8BRAIN}
 
 # (path prefix relative to src/, allowed Ghostnote modules, forbidden third-party patterns),
 # from the module table (module_table.py). The first matching prefix wins, so

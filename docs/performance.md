@@ -1297,6 +1297,35 @@ cabinet costs its convolution (between the 1.3 ms of a 100 ms response and the
 3.5 ms of a 500 ms one, above) and little else: two convolutions run only
 during the 64 frames of a crossfade.
 
+## Captures
+
+**2026-12-11, the capture block (ADR-0212, ADR-0410 section 9).** Reference
+machine, `release` preset, `ghostnote.py bench -- "[capture]"`, holding the
+build slot (no other build ran): the mean of 100 samples. Each size the
+trainer makes, with random weights (`tests/audio/nam_models.hpp`, as
+`tools/nam-bench/make_models.py` writes them), played through a rig's capture
+block over a second of a decaying guitar note in blocks of 128 frames; the
+network runs in steps of 64 frames at 48 kHz.
+
+| Capture | At 48 kHz | Share of a core | At 44.1 kHz, resampled around | ADR-0212's figure |
+|---|---|---|---|---|
+| A1 Nano | 20.7 ms | 2.1 % | 22.3 ms | 2 % |
+| A1 Feather | 28.6 ms | 2.9 % | 30.7 ms | 3 % |
+| A1 Lite | 48.6 ms | 4.9 % | 50.7 ms | 5 % |
+| A1 Standard | 66.6 ms | 6.7 % | 68.6 ms | 8 % |
+| A2-Lite | 16.1 ms | 1.6 % | 17.4 ms | 2 % |
+| A2-Full | 65.3 ms | 6.5 % | 67.0 ms | 6.5 to 8.5 % |
+
+Preparing an A1 Standard for 44.1 kHz (parsing its JSON, building and
+warming the network, measuring its rest output, building the resamplers)
+takes 20.3 ms, on the thread that prepares the song. Inside the chain a
+capture costs what NeuralAmpModelerCore costs alone: ADR-0212's figures
+hold, the Standard and the A2-Full a little under them now that nothing
+else was building. The resamplers around a capture at 44.1 kHz cost
+1.3 to 2.1 ms a second, about 0.15 % of a core, under the 0.25 % ADR-0212
+expected. A sleeping capture costs nothing: the chain stops calling it
+after its settle time of silence.
+
 ## Mixing effects
 
 The chain's first pull request (ADR-0340): a utility on tracks, buses and the

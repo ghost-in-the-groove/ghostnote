@@ -129,6 +129,8 @@ std::vector<Named> namedSections(core::EffectKind kind) {
         return {{.title = nullptr, .expert = false, .names = {"drive", "tone", "level", "starve"}}};
     case K::Cabinet:
         return {{.title = nullptr, .expert = false, .names = {"blend", "level"}}};
+    case K::Capture:
+        return {{.title = nullptr, .expert = false, .names = {"input", "level", "quality"}}};
     case K::Amp:
         return {{.title = nullptr,
                  .expert = false,

@@ -7,12 +7,14 @@ flowchart TD
     app["app (Qt Quick / QML)"] --> core
     app --> audio_juce
     app --> audio_sndfile
+    app --> audio_nam
     app -.-> io
     app -.-> notation
     cli["cli (ghostnote-cli, headless)"] --> core
     cli --> audio_juce
     cli --> audio_fluid
     cli --> audio_sndfile
+    cli --> audio_nam
     cli -.-> io
     cli -.-> notation
     cli --> update
@@ -20,6 +22,7 @@ flowchart TD
     audio_juce["audio/backend_juce (JUCE)"] --> audio
     audio_fluid["audio/backend_fluid (FluidSynth)"] --> audio
     audio_sndfile["audio/backend_sndfile (libsndfile)"] --> audio
+    audio_nam["audio/backend_nam (NeuralAmpModelerCore, r8brain)"] --> audio
     audio["audio (sequencer, synth, WAV)"] --> core
     io["io (importers/exporters)"] -.-> core
     notation["notation (layout engine)"] -.-> core
@@ -45,6 +48,7 @@ also decides the tests `check --changed` runs.
 | `src/audio` | `ghostnote_audio` | Sequencer: songs as played, in seconds (ADR-0017); the built-in synthesizer, offline rendering (ADR-0018) and real-time playback (ADR-0019); WAV and FLAC reading (ADR-0067), WAV writing; the tuner's pitch detection (ADR-0028); what a foot pedal's MIDI messages ask for (ADR-0199); sound banks (ADR-0043), SFZ instruments through its own sampler (ADR-0066), with a drive for overdriven guitars (ADR-0203); mixing effects on each track, on the reverb and delay buses and on the master, run alike by playback and the offline render (ADR-0340), among them an equaliser of matched filters (ADR-0341) and a compressor (ADR-0343), every parameter changing during the song (ADR-0342), and a saturation on an oversampled core that the drive shares (ADR-0344), and a reverb, a feedback delay network in SIMD lanes and Dattorro's plate, its pre-delay following the tempo (ADR-0345), and a delay whose time in note values follows the tempo map, crossfaded when it changes (ADR-0346), and a transient shaper that raises or lowers the attack and the sustain from two followers of the level, at no latency (ADR-0349), and a limiter on the master that looks ahead and holds the true peak under its ceiling, its latency made up for in renders (ADR-0348), and multiband dynamics, three bands from the utility's crossover that add up flat, each compressed by the compressor's parts under one depth (ADR-0389); every export measures its loudness and true peak (ADR-0348); meters of the master, the buses and the tracks (loudness, peaks, correlation, a spectrum) worked out off the audio thread from rings it fills only while read (ADR-0386) | 0, 4, 6 |
 | `src/audio/backend_juce` | `ghostnote_audio_juce` | System audio devices via JUCE: output, the input the tuner listens to (ADR-0029), and the MIDI inputs foot pedals send through (ADR-0199) | 0, 4, 6 |
 | `src/audio/backend_fluid` | `ghostnote_audio_fluid` | SoundFonts (SF2, SF3) as sound banks, through FluidSynth (ADR-0043), in stereo (ADR-0207) | 4 |
+| `src/audio/backend_nam` | `ghostnote_audio_nam` | Captures of real amps and pedals (Neural Amp Modeler files) played in a rig's capture blocks through NeuralAmpModelerCore, read from the bytes the rig carries, resampled around by r8brain-free-src for songs not at 48 kHz (ADR-0212, ADR-0410) | 9 |
 | `src/audio/backend_sndfile` | `ghostnote_audio_sndfile` | Audio files through libsndfile (ADR-0251): exports encoded as FLAC, MP3 (LAME) and Ogg Vorbis, and recordings decoded | 4, 6 |
 | `src/update` | `ghostnote_update` | Whether a newer Ghostnote is out: what to ask GitHub's API and what its answers say, the releases or, while none is published, the commits on `main` since the build; the commit the build was made from, read at every build (ADR-0192) | 7 |
 | `src/cli` | `ghostnote-cli`, `ghostnote_cli_steps` | Headless access to every feature, JSON output; the steps of `ghostnote-cli edit` in a library of their own, on core and notation only, that unit tests run against a song: each step declared once in a table, its verb, forms and the function that runs it (ADR-0218) | 0+ |

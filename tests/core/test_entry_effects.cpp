@@ -283,6 +283,45 @@ TEST_CASE("Effects: a tie without strings takes the previous single note",
     CHECK(tied.pitch.midiNumber() == 72);
 }
 
+TEST_CASE("Effects: a tie does not replace a chord with copies of one note",
+          "[core][entry][effects]") {
+    const Note c{.pitch = Pitch::fromMidi(60)};
+    const Note e{.pitch = Pitch::fromMidi(64)};
+    Song song = oneBeat("piano", {c});
+    song.track(0).staff(0).measure(0).voices[0].beats.push_back(
+        Beat{.duration = kQuarter, .notes = {c, e}});
+    Document doc(song);
+
+    Entry tied = toggleEffect(doc.song(), at(0, 1), NoteEffect::Tie);
+    if (tied.command) {
+        doc.execute(std::move(tied.command));
+    }
+    CHECK(doc.song() == song);
+    CHECK(tied.refused == Refusal::NoNoteToTie);
+    CHECK_FALSE(doc.canUndo());
+}
+
+TEST_CASE("Effects: a tie does not replace a drum hit with another drum",
+          "[core][entry][effects]") {
+    constexpr int kSnare = 38;
+    constexpr int kBassDrum = 36;
+    const auto pieces = drumPieces();
+    const int snareLane =
+        static_cast<int>(std::ranges::find(pieces, kSnare, &DrumPiece::key) - pieces.begin()) + 1;
+    Song song = oneBeat("drum-kit", {Note{.pitch = Pitch::fromMidi(kBassDrum)}});
+    song.track(0).staff(0).measure(0).voices[0].beats.push_back(
+        Beat{.duration = kQuarter, .notes = {Note{.pitch = Pitch::fromMidi(kSnare)}}});
+    Document doc(song);
+
+    Entry tied = toggleEffect(doc.song(), at(0, 1, snareLane), NoteEffect::Tie);
+    if (tied.command) {
+        doc.execute(std::move(tied.command));
+    }
+    CHECK(notesAt(doc.song(), 0, 1).front().pitch.midiNumber() == kSnare);
+    CHECK(tied.refused == Refusal::NoNoteToTie);
+    CHECK_FALSE(doc.canUndo());
+}
+
 TEST_CASE("Effects: on a drum staff the lane's hit only", "[core][entry][effects]") {
     constexpr int kSnare = 38;
     constexpr int kBassDrum = 36;

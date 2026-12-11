@@ -36,7 +36,9 @@ struct RecordingLoadResult {
     bool ok = false;
     bool missing = false;
     std::filesystem::path savedPath{};
+    std::filesystem::path sourcePath{};
     std::filesystem::path resolvedPath{};
+    std::shared_ptr<QTemporaryDir> tempDir{};
     bool relocated = false;
     std::array<std::uint8_t, 32> sha256{};
     std::shared_ptr<const audio::RecordingPeaks> peaks{};
@@ -51,6 +53,7 @@ struct GpRecordingLoadResult {
     bool hasRecording = false;
     audio::RecordingSettings settings{};
     std::vector<std::filesystem::path> searchDirs{};
+    std::filesystem::path embeddedAudioPath{};
     std::shared_ptr<QTemporaryDir> tempDir{};
     std::string errorDetail{};
 };
@@ -178,7 +181,9 @@ RecordingLoadResult runLoadWorker(const std::filesystem::path& savedPath,
                                   const std::array<std::uint8_t, 32>& expectedSha256,
                                   const std::vector<std::filesystem::path>& searchDirs,
                                   const std::filesystem::path& cacheDir, std::uint64_t jobGen,
-                                  const std::shared_ptr<std::atomic<std::uint64_t>>& activeGen) {
+                                  const std::shared_ptr<std::atomic<std::uint64_t>>& activeGen,
+                                  std::filesystem::path embeddedAudioPath,
+                                  std::shared_ptr<QTemporaryDir> tempDir) {
     const auto isCancelled = [&activeGen, jobGen]() noexcept {
         return activeGen->load(std::memory_order_acquire) != jobGen;
     };
@@ -191,23 +196,48 @@ RecordingLoadResult runLoadWorker(const std::filesystem::path& savedPath,
         return result;
     }
 
-    // 1. Resolve file on disk (exact savedPath, searchDirs by filename, or searchDirs by SHA-256).
-    const std::optional<std::filesystem::path> resolved =
-        audio::findRecordingFile(savedPath, expectedSha256, searchDirs);
+    const bool archive = isGpArchivePath(pathToQString(savedPath));
+    const std::array<std::uint8_t, 32> noHash{};
+    const auto source =
+        tempDir
+            ? std::optional(savedPath)
+            : audio::findRecordingFile(savedPath, archive ? noHash : expectedSha256, searchDirs);
     if (isCancelled()) {
         result.cancelled = true;
         return result;
     }
-    if (!resolved) {
+    if (!source) {
         result.missing = true;
         return result;
     }
-    result.resolvedPath = *resolved;
-    result.relocated = !pathsMatch(savedPath, *resolved);
+    result.sourcePath = *source;
+    result.relocated = !pathsMatch(savedPath, *source);
 
-    // 2. Stream SHA-256 content hash.
-    const std::expected<std::array<std::uint8_t, 32>, std::string> sha =
-        audio::recordingFileSha256(*resolved);
+    if (archive && !tempDir) {
+        const auto info = io::importGpRecordingFile(*source);
+        if (!info || !*info || (*info)->embeddedAudioBytes.empty()) {
+            result.errorDetail =
+                info ? "The Guitar Pro file has no embedded recording" : info.error().message;
+            return result;
+        }
+        tempDir = std::make_shared<QTemporaryDir>();
+        if (!tempDir->isValid()) {
+            result.errorDetail = "Could not create temporary directory for Guitar Pro recording";
+            return result;
+        }
+        auto written = io::writeGpRecordingAudioFile(**info, pathFromQString(tempDir->path()));
+        if (!written) {
+            result.errorDetail = written.error().message;
+            return result;
+        }
+        embeddedAudioPath = std::move(*written);
+    }
+    result.tempDir = std::move(tempDir);
+    result.resolvedPath = archive ? std::move(embeddedAudioPath) : *source;
+    const auto& resolved = result.resolvedPath;
+
+    // The fingerprint is that of the recording, even when it lives in an archive.
+    const auto sha = audio::recordingFileSha256(resolved);
     if (isCancelled()) {
         result.cancelled = true;
         return result;
@@ -216,11 +246,15 @@ RecordingLoadResult runLoadWorker(const std::filesystem::path& savedPath,
         result.errorDetail = sha.error();
         return result;
     }
+    if (archive && hasNonZeroSha(expectedSha256) && *sha != expectedSha256) {
+        result.errorDetail = "The embedded recording in the Guitar Pro file has changed";
+        return result;
+    }
     result.sha256 = *sha;
 
     // 3. Try sidecar peak cache; otherwise compute peaks via streaming reader and write atomically.
     const std::filesystem::path primaryCache =
-        RecordingController::peakCachePath(*resolved, cacheDir, *sha);
+        RecordingController::peakCachePath(resolved, cacheDir, *sha);
 
     std::shared_ptr<audio::RecordingPeaks> peaks;
     if (!primaryCache.empty()) {
@@ -239,7 +273,7 @@ RecordingLoadResult runLoadWorker(const std::filesystem::path& savedPath,
     std::unique_ptr<audio::RecordingReader> reader;
     if (!peaks) {
         std::expected<std::unique_ptr<audio::RecordingReader>, std::string> opened =
-            audio::openRecordingStream(*resolved);
+            audio::openRecordingStream(resolved);
         if (isCancelled()) {
             result.cancelled = true;
             return result;
@@ -279,7 +313,7 @@ RecordingLoadResult runLoadWorker(const std::filesystem::path& savedPath,
     // 4. Stream onset / attack detection (reusing open reader when available).
     if (!reader) {
         std::expected<std::unique_ptr<audio::RecordingReader>, std::string> opened =
-            audio::openRecordingStream(*resolved);
+            audio::openRecordingStream(resolved);
         if (isCancelled()) {
             result.cancelled = true;
             return result;
@@ -367,7 +401,8 @@ runGpLoadWorker(const std::filesystem::path& gpPath, std::vector<std::filesystem
             result.errorDetail = written.error().message;
             return result;
         }
-        settings.path = files::utf8(*written);
+        settings.path = files::utf8(gpPath);
+        result.embeddedAudioPath = *written;
         result.tempDir = std::move(tempDir);
     } else if (!info.originalFilePath.empty()) {
         const std::array<std::uint8_t, 32> noSha256{};
@@ -497,13 +532,17 @@ void RecordingController::loadSettings(const audio::RecordingSettings& settings,
 }
 
 void RecordingController::startLoadSettings(const audio::RecordingSettings& settings,
-                                            std::vector<std::filesystem::path> searchDirs) {
+                                            std::vector<std::filesystem::path> searchDirs,
+                                            std::filesystem::path embeddedAudioPath,
+                                            std::shared_ptr<QTemporaryDir> tempDir) {
     audio::RecordingSettings nextSettings = normalizeSettings(settings);
     const std::filesystem::path savedPath = files::pathFromUtf8(nextSettings.path);
     const QString nextSavedPath = pathToQString(savedPath);
 
     const bool syncChanged = nextSettings.syncPoints != settings_.syncPoints;
     const bool settingsDiffer = nextSettings != settings_ || nextSavedPath != savedPath_;
+    const bool replacing = pendingUserAttach_ && document_ && hasRecording();
+    pendingReplacement_.reset();
     const std::uint64_t jobGen = activeGeneration_->fetch_add(1, std::memory_order_acq_rel) + 1;
     pendingGpDelivery_ = false;
     gpLoadLane_->drop();
@@ -533,35 +572,40 @@ void RecordingController::startLoadSettings(const audio::RecordingSettings& sett
         return;
     }
 
-    const bool recChanged = clearLoadedState();
-    settings_ = std::move(nextSettings);
-    savedPath_ = nextSavedPath;
-    setErrorText({});
-
-    if (laneView_) {
-        laneView_->setReferenceA4Hz(settings_.referenceA4Hz);
+    const auto expectedSha = nextSettings.sha256;
+    bool recChanged = false;
+    if (replacing) {
+        pendingReplacement_ = std::move(nextSettings);
+    } else {
+        recChanged = clearLoadedState();
+        settings_ = std::move(nextSettings);
+        savedPath_ = nextSavedPath;
+        if (laneView_) {
+            laneView_->setReferenceA4Hz(settings_.referenceA4Hz);
+        }
     }
 
+    setErrorText({});
     pendingDelivery_ = true;
     updateLoadingState();
-
     if (recChanged) {
         emit recordingChanged();
     }
-    if (settingsDiffer) {
+    if (!replacing && settingsDiffer) {
         emit settingsChanged();
     }
-    if (syncChanged) {
+    if (!replacing && syncChanged) {
         emit syncPointsChanged();
     }
 
-    const std::array<std::uint8_t, 32> expectedSha = settings_.sha256;
     const std::filesystem::path cacheDir = cacheDir_;
     const std::shared_ptr<std::atomic<std::uint64_t>> activeGen = activeGeneration_;
 
     loadLane_->request(
-        [savedPath, expectedSha, dirs = std::move(searchDirs), cacheDir, jobGen, activeGen]() {
-            return runLoadWorker(savedPath, expectedSha, dirs, cacheDir, jobGen, activeGen);
+        [savedPath, expectedSha, dirs = std::move(searchDirs), cacheDir, jobGen, activeGen,
+         embeddedAudioPath = std::move(embeddedAudioPath), tempDir = std::move(tempDir)]() {
+            return runLoadWorker(savedPath, expectedSha, dirs, cacheDir, jobGen, activeGen,
+                                 embeddedAudioPath, tempDir);
         },
         [this](const RecordingLoadResult& result) { handleLoadCompleted(result); },
         [this](const std::exception_ptr& failure) { handleLoadFailed(failure); });
@@ -604,8 +648,12 @@ void RecordingController::loadFromGuitarPro(const QString& gpFilePath) {
 void RecordingController::attachFile(const QString& filePath, const QString& songFolder,
                                      bool preserveMixOptions) {
     pendingUserAttach_ = false;
-    gpBaseline_.reset();
-    gpTempDir_.reset();
+    pendingReplacement_.reset();
+    const bool replacing = document_ && hasRecording();
+    if (!replacing) {
+        gpBaseline_.reset();
+        gpTempDir_.reset();
+    }
     pendingGpDelivery_ = false;
     gpLoadLane_->drop();
     const QString localFile = localPath(filePath);
@@ -613,6 +661,11 @@ void RecordingController::attachFile(const QString& filePath, const QString& son
         activeGeneration_->fetch_add(1, std::memory_order_acq_rel);
         pendingDelivery_ = false;
         loadLane_->drop();
+        if (replacing) {
+            setErrorText(tr("No recording file was specified."));
+            updateLoadingState();
+            return;
+        }
 
         audio::RecordingSettings nextSettings;
         if (preserveMixOptions) {
@@ -676,6 +729,7 @@ void RecordingController::attachFile(const QString& filePath, const QString& son
 }
 
 void RecordingController::clearRecordingInternal(bool clearError) {
+    pendingReplacement_.reset();
     activeGeneration_->fetch_add(1, std::memory_order_acq_rel);
     pendingDelivery_ = false;
     pendingGpDelivery_ = false;
@@ -949,14 +1003,6 @@ void RecordingController::handleDocumentReplaced() {
         return;
     }
 
-    if (document_->source().isLocalFile() && !document_->readable()) {
-        const QString localSource = document_->source().toLocalFile();
-        if (isGpArchivePath(localSource)) {
-            loadFromGuitarPro(localSource);
-            return;
-        }
-    }
-
     gpTempDir_.reset();
     clearRecordingInternal(true);
 }
@@ -1018,9 +1064,10 @@ void RecordingController::handleLoadCompleted(const RecordingLoadResult& result)
         return;
     }
 
+    auto replacement = std::exchange(pendingReplacement_, std::nullopt);
     if (!result.ok) {
         pendingUserAttach_ = false;
-        const bool recChanged = clearLoadedState();
+        const bool recChanged = !replacement && clearLoadedState();
 
         const QString errMsg =
             result.missing
@@ -1037,9 +1084,18 @@ void RecordingController::handleLoadCompleted(const RecordingLoadResult& result)
         return;
     }
 
-    const std::string resolvedUtf8 = files::utf8(result.resolvedPath);
-    const bool settingsDiffer = settings_.path != resolvedUtf8 || settings_.sha256 != result.sha256;
+    const std::string resolvedUtf8 = files::utf8(result.sourcePath);
+    const bool settingsDiffer = replacement.has_value() || settings_.path != resolvedUtf8 ||
+                                settings_.sha256 != result.sha256;
+    const bool syncChanged = replacement && replacement->syncPoints != settings_.syncPoints;
+    if (replacement) {
+        settings_ = std::move(*replacement);
+        savedPath_ = pathToQString(result.savedPath);
+        gpBaseline_.reset();
+    }
 
+    // Keep an old extracted file available until listeners switch playback sources.
+    const auto previousExtraction = std::exchange(gpTempDir_, result.tempDir);
     peaks_ = result.peaks;
     attacks_ = result.attacks;
     resolvedPath_ = pathToQString(result.resolvedPath);
@@ -1047,10 +1103,7 @@ void RecordingController::handleLoadCompleted(const RecordingLoadResult& result)
     relocated_ = result.relocated;
     settings_.path = resolvedUtf8;
     settings_.sha256 = result.sha256;
-    if (gpBaseline_ && gpTempDir_ && resolvedPath_.startsWith(gpTempDir_->path())) {
-        gpBaseline_->path = resolvedUtf8;
-        gpBaseline_->sha256 = result.sha256;
-    } else if (gpBaseline_ && !gpTempDir_) {
+    if (gpBaseline_) {
         gpBaseline_->path = resolvedUtf8;
         gpBaseline_->sha256 = result.sha256;
     }
@@ -1060,12 +1113,20 @@ void RecordingController::handleLoadCompleted(const RecordingLoadResult& result)
         laneView_->setRecordingData(peaks_, settings_.syncPoints, attacks_, recordingName_);
     }
 
+    if (!pendingUserAttach_ && document_ && result.relocated) {
+        document_->rememberRecordingLocation(files::utf8(result.savedPath), resolvedUtf8,
+                                             result.sha256);
+    }
+
     setErrorText({});
     updateLoadingState();
 
     emit recordingChanged();
     if (settingsDiffer) {
         emit settingsChanged();
+    }
+    if (syncChanged) {
+        emit syncPointsChanged();
     }
     emit recordingLoaded();
 
@@ -1080,7 +1141,8 @@ void RecordingController::handleLoadCompleted(const RecordingLoadResult& result)
 void RecordingController::handleLoadFailed(const std::exception_ptr& failure) {
     pendingDelivery_ = false;
     pendingUserAttach_ = false;
-    const bool recChanged = clearLoadedState();
+    const bool retain = std::exchange(pendingReplacement_, std::nullopt).has_value();
+    const bool recChanged = !retain && clearLoadedState();
 
     setErrorText(tr("The recording could not be loaded: %1").arg(workerError(failure)));
     updateLoadingState();
@@ -1113,9 +1175,8 @@ void RecordingController::handleGpLoadCompleted(const GpRecordingLoadResult& res
         return;
     }
 
-    gpTempDir_ = result.tempDir;
     gpBaseline_ = result.settings;
-    startLoadSettings(result.settings, result.searchDirs);
+    startLoadSettings(result.settings, result.searchDirs, result.embeddedAudioPath, result.tempDir);
 }
 
 void RecordingController::handleGpLoadFailed(const std::exception_ptr& failure) {

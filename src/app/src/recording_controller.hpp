@@ -138,7 +138,9 @@ private:
     void setErrorText(const QString& message);
     [[nodiscard]] std::vector<std::filesystem::path> songSearchDirs() const;
     void startLoadSettings(const audio::RecordingSettings& settings,
-                           std::vector<std::filesystem::path> searchDirs);
+                           std::vector<std::filesystem::path> searchDirs,
+                           std::filesystem::path embeddedAudioPath = {},
+                           std::shared_ptr<QTemporaryDir> tempDir = {});
     void setSyncPointInternal(int measure, double recordingSeconds, const QString& undoName);
     void applyInPlaceSettings(const audio::RecordingSettings& next);
     void handleDocumentReplaced();
@@ -166,6 +168,7 @@ private:
     bool pendingDelivery_ = false;
     bool pendingGpDelivery_ = false;
     bool pendingUserAttach_ = false;
+    std::optional<audio::RecordingSettings> pendingReplacement_{};
     bool syncingDocument_ = false;
     bool committingToDocument_ = false;
     std::optional<audio::RecordingSettings> gpBaseline_{};

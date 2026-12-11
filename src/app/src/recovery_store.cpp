@@ -13,6 +13,7 @@
 #include <QUuid>
 
 #include <algorithm>
+#include <array>
 #include <exception>
 #include <filesystem>
 #include <set>
@@ -42,6 +43,18 @@ constexpr char kLockExtension[] = "lock";   // held by the run that writes it
 constexpr char kPreparing[] = ".part";
 constexpr char kPreviousSong[] = "previous.ghost";
 constexpr char kPreviousSource[] = "previous.json";
+
+// Only names written by recovery belong to it, even in a user-selected folder.
+constexpr std::array kCopyExtensions{
+    kSongExtension, kSourceExtension, kPreviousSong,       kPreviousSource,
+    "ghost.part",   "json.part",      "ghost.part.saving", "ghost.saving",
+};
+
+bool isCopyExtension(const QString& extension) {
+    return std::ranges::any_of(kCopyExtensions, [&extension](const char* owned) {
+        return extension == QLatin1StringView(owned);
+    });
+}
 
 QJsonObject readSource(const QString& file) {
     QFile source(file);
@@ -275,12 +288,8 @@ QString RecoveryStore::copyFile() const {
 }
 
 void RecoveryStore::removeFilesOf(const QString& id) const {
-    const QDir folder(folder_);
-    const QString lock = id + QLatin1Char('.') + QLatin1StringView(kLockExtension);
-    for (const QString& name : folder.entryList({id + QStringLiteral(".*")}, QDir::Files)) {
-        if (name != lock) {
-            QFile::remove(folder.filePath(name));
-        }
+    for (const char* extension : kCopyExtensions) {
+        QFile::remove(pathOf(id, extension));
     }
 }
 
@@ -288,7 +297,14 @@ std::vector<RecoveryStore::Copy> RecoveryStore::left() {
     const std::scoped_lock guard(mutex_);
     std::set<QString> ids;
     for (const QFileInfo& file : QDir(folder_).entryInfoList(QDir::Files)) {
-        ids.insert(file.baseName());
+        const QString extension = file.completeSuffix();
+        if (extension != QLatin1StringView(kLockExtension) && !isCopyExtension(extension)) {
+            continue;
+        }
+        const QString id = file.baseName();
+        if (!QUuid::fromString(id).isNull()) {
+            ids.insert(id);
+        }
     }
     std::vector<Copy> copies;
     for (const QString& id : ids) {

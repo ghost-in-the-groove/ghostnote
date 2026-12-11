@@ -2851,21 +2851,35 @@ void Startup::queueLowerPanel() {
     steps_.emplace_back([this, check] {
         auto* panel = window_->findChild<QQuickItem*>(QStringLiteral("lowerPanel"));
         auto* audio = window_->findChild<AudioController*>();
-        auto* options = findItem(window_->contentItem(), QStringLiteral("recordingOptionsButton"));
+        auto* options = findItem(panel, QStringLiteral("recordingOptionsButton"));
+        auto* controller =
+            panel == nullptr ? nullptr : panel->property("recordingController").value<QObject*>();
+        const auto* transportController =
+            audio == nullptr ? nullptr : audio->property("recordingController").value<QObject*>();
+        check(controller != nullptr && controller == transportController,
+              "the recording lane and transport do not share the controller");
         check(options != nullptr, "the recording options are missing");
         if (options != nullptr) {
             (void)QMetaObject::invokeMethod(options, "clicked");
         }
-        auto* attach = findItem(window_->contentItem(), QStringLiteral("recordingAttachButton"));
-        check(attach != nullptr && attach->isEnabled(), "the recording attach button is disabled");
-        auto* controller =
-            panel == nullptr ? nullptr : panel->property("recordingController").value<QObject*>();
-        const QObject* audioRecording =
-            audio == nullptr ? nullptr : audio->property("recordingController").value<QObject*>();
-        check(controller != nullptr && audioRecording == controller,
-              "the recording lane and transport do not share the controller");
-        if (options != nullptr) {
-            (void)QMetaObject::invokeMethod(options, "clicked");
+        return false;
+    });
+    steps_.emplace_back([this, check] {
+        auto* panel = window_->findChild<QQuickItem*>(QStringLiteral("lowerPanel"));
+        auto* popup = panel == nullptr
+                          ? nullptr
+                          : panel->findChild<QObject*>(QStringLiteral("recordingPopover"));
+        check(popup != nullptr, "the recording options did not open");
+        if (popup != nullptr) {
+            if (!popup->property("opened").toBool()) {
+                again_ = true;
+                return false;
+            }
+            auto* contents = popup->property("contentItem").value<QQuickItem*>();
+            auto* attach = findItem(contents, QStringLiteral("recordingAttachButton"));
+            check(attach != nullptr && attach->isEnabled(),
+                  "the recording attach button is disabled");
+            (void)QMetaObject::invokeMethod(popup, "close");
         }
         if (auto* lanes = window_->findChild<LowerLanes*>(QStringLiteral("laneSet"))) {
             lanes->show(QStringLiteral("recording"), false);

@@ -421,6 +421,23 @@ const core::Effect* EffectChainEditor::openEffect() const {
                : nullptr;
 }
 
+bool EffectChainEditor::editOpen(const OpenEdit& make) {
+    const int at = open();
+    if (at < 0 || openEffect() == nullptr) {
+        return false;
+    }
+    return edit([&](const core::Song& song, core::ChainPlace place) {
+        return make(song, place, static_cast<std::size_t>(at));
+    });
+}
+
+void EffectChainEditor::soloOpen(std::optional<std::size_t> part) {
+    if (!document_ || !place_ || openEffect() == nullptr) {
+        return;
+    }
+    document_->soloEffect({.place = *place_, .id = openId_, .part = part});
+}
+
 const core::EffectParameter* EffectChainEditor::openParameter(int parameter) const {
     if (!openKind_ || parameter < 0) {
         return nullptr;

@@ -955,6 +955,37 @@
     </message>
 </context>
 <context>
+    <name>EqView</name>
+    <message>
+        <source>Equaliser</source>
+        <translation>Ecualizador</translation>
+    </message>
+    <message>
+        <source>Equaliser curve</source>
+        <translation>Curva del ecualizador</translation>
+    </message>
+    <message>
+        <source>Enter adds a band</source>
+        <translation>Intro añade una banda</translation>
+    </message>
+    <message>
+        <source>Arrows move it, plus and minus set its width, Enter types its frequency, Delete removes it</source>
+        <translation>Las flechas lo mueven, más y menos cambian su anchura, Intro escribe su frecuencia, Suprimir lo quita</translation>
+    </message>
+    <message>
+        <source>2k or A4</source>
+        <translation>2k o A4</translation>
+    </message>
+    <message>
+        <source>Frequency of band %1</source>
+        <translation>Frecuencia de la banda %1</translation>
+    </message>
+    <message>
+        <source>Auto gain %1 dB</source>
+        <translation>Ganancia automática %1 dB</translation>
+    </message>
+</context>
+<context>
     <name>GripCard</name>
     <message>
         <source>Room before the beat</source>
@@ -4902,6 +4933,21 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::EqEditor</name>
+    <message>
+        <source>Band %1: %2, %3</source>
+        <translation>Banda %1: %2, %3</translation>
+    </message>
+    <message>
+        <source>Q %1</source>
+        <translation>Q %1</translation>
+    </message>
+    <message>
+        <source>off</source>
+        <translation>apagada</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::GeneralMidi</name>
     <message>
         <source>Acoustic Grand Piano</source>
@@ -5931,6 +5977,10 @@
         <translation>Compensación automática</translation>
     </message>
     <message>
+        <source>Auto gain</source>
+        <translation>Ganancia automática</translation>
+    </message>
+    <message>
         <source>Link</source>
         <translation>Enlace</translation>
     </message>
@@ -6432,6 +6482,18 @@
     <message>
         <source>Change effect changes</source>
         <translation>Cambiar automatización del efecto</translation>
+    </message>
+    <message>
+        <source>Add band</source>
+        <translation>Añadir banda</translation>
+    </message>
+    <message>
+        <source>Change band</source>
+        <translation>Cambiar banda</translation>
+    </message>
+    <message>
+        <source>Remove band</source>
+        <translation>Quitar banda</translation>
     </message>
     <message>
         <source>Add effect</source>

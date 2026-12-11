@@ -15,6 +15,7 @@
 #include "caret_editor.hpp"
 #include "dynamics_lane_item.hpp"
 #include "effect_chain_editor.hpp"
+#include "eq_editor.hpp"
 #include "graphics_backend.hpp"
 #include "key_map.hpp"
 #include "keyboard_guide.hpp"
@@ -329,14 +330,18 @@ QRectF laidOut(QQuickItem* item) {
 }
 
 // Whether a person reads `item` before `other`, in a bar or in a panel: it
-// lies wholly to its left in a bar, wholly above it in a panel. Beside each
+// lies wholly to its left in a bar (and not on a row below it, as the command
+// bar's two rows are read one after the other), wholly above it in a panel. Beside each
 // other in a panel they may come either way: its rows grow with the font,
 // which the smoke test's has taller than a person's.
 bool readsBefore(QQuickItem* item, QQuickItem* other, bool bar) {
     const QRectF one = laidOut(item);
     const QRectF two = laidOut(other);
     constexpr double kSlack = 0.5;
-    return bar ? one.right() <= two.left() + kSlack : one.bottom() <= two.top() + kSlack;
+    if (bar) {
+        return one.right() <= two.left() + kSlack && one.top() < two.bottom() - kSlack;
+    }
+    return one.bottom() <= two.top() + kSlack;
 }
 
 } // namespace
@@ -2926,6 +2931,57 @@ void Startup::queueLowerPanel() {
         score_->undo();
         check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
               "the effect added was not undone, or its view stayed open");
+        // An equaliser's own view next (ADR-0424).
+        if (chain != nullptr) {
+            check(chain->add(QStringLiteral("eq")), "its Effects tab added no equaliser");
+            chain->setOpenId(chain->currentId());
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* display = findItem(window_->contentItem(), QStringLiteral("eqDisplay"));
+        auto* eq = window_->findChild<ghostnote::app::EqEditor*>(QStringLiteral("eqEditor"));
+        if (display == nullptr || eq == nullptr || !display->isVisible() ||
+            display->width() <= 0.0 || display->height() <= 0.0) {
+            again_ = true;
+            return false;
+        }
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        check(eq->active() && eq->count() == 0, "the equaliser's view shows no equaliser");
+        // Its spectra before and after it ask while they show.
+        const auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        if (chain != nullptr && hub != nullptr) {
+            const auto inside = ghostnote::app::meterPointOf(
+                QStringLiteral("track:%1:before:%2").arg(chain->track()).arg(chain->openId()));
+            check(inside && hub->spectrumAskers(*inside) == 1,
+                  "the equaliser's view asks for no spectrum before it");
+        }
+        // A band added by a press on its curve: one "Add band", a node.
+        const int band = eq->press(0.5, 0.3);
+        eq->release(band);
+        check(band >= 0 && score_->undoName() == ScoreDocument::tr("Add band"),
+              "a press on the equaliser's curve added no band");
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* node = findItem(window_->contentItem(), QStringLiteral("eqNode"));
+        if (node == nullptr) {
+            again_ = true;
+            return false;
+        }
+        // Its node reached by Tab, and taken out with Delete.
+        check(node->activeFocusOnTab(), "an equaliser's node is not reached by Tab");
+        node->forceActiveFocus(Qt::TabFocusReason);
+        QKeyEvent press(QEvent::KeyPress, Qt::Key_Delete, Qt::NoModifier);
+        QCoreApplication::sendEvent(node, &press);
+        check(score_->undoName() == ScoreDocument::tr("Remove band"),
+              "Delete on an equaliser's node did not take its band out");
+        score_->undo();
+        score_->undo();
+        score_->undo();
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
+              "the equaliser added was not undone, or its view stayed open");
         setLowerPanel("tab", QStringLiteral("piano-roll"));
         setLowerPanel("open", false);
         return true;
@@ -5037,8 +5093,9 @@ void Startup::queueCursorAfterEdit() {
     });
 }
 
-// The groups of the command bar (the menus, the file tools, the transport and
-// the panels) and those of the tool row (the entry tools, the track picker and
+// The groups of the command bar (the menus, the file tools, the transport, its
+// readings, the practice controls and the palette's button) and those of the
+// tool row (the entry tools, the track picker and
 // the view switch) must each lie inside the window, beside the others of their
 // bar, however narrow the window is.
 QString Startup::overlappingBars() const {
@@ -5083,7 +5140,8 @@ QString Startup::overlappingBars() const {
     };
     if (const QString problem =
             crowded({QStringLiteral("menus"), QStringLiteral("fileTools"),
-                     QStringLiteral("transport"), QStringLiteral("panelTools")});
+                     QStringLiteral("transport"), QStringLiteral("readings"),
+                     QStringLiteral("practiceTools"), QStringLiteral("panelTools")});
         !problem.isEmpty()) {
         return problem;
     }

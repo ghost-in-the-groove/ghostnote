@@ -24,6 +24,22 @@ struct LatencyStep {
     std::int64_t frames = 0;
 };
 
+/// Where a chain copies the frames around one of its effects for a meter
+/// (ADR-0424): before effect `effect` (its place in the chain) runs over them,
+/// or after. The chain writes each frame of the blocks it runs, in order,
+/// from `frames` on, into `left` and `right` (the left frames there too for a
+/// mono sound), as long as they have room; frames it runs no effect over (it
+/// sleeps, nothing in it changes the sound) are copied as they came. Taps go
+/// in a list through `next`, owned by whoever hooks them (EffectChain::tap()).
+struct EffectTap {
+    std::size_t effect = 0;
+    bool after = false;
+    std::span<float> left;
+    std::span<float> right;
+    std::size_t frames = 0;
+    EffectTap* next = nullptr;
+};
+
 /// The effects of one chain of a song (a track's, a bus's or the master's,
 /// ADR-0340), made into processors that run over blocks of frames in place.
 ///
@@ -105,6 +121,25 @@ public:
     /// atomic store: never allocates or waits.
     void setValue(std::size_t effect, std::size_t parameter, double value) noexcept;
 
+    /// Control thread: part `part` of its effect `effect` heard alone from
+    /// its next block on (an equaliser's band, ADR-0424), the rest of the
+    /// chain as it is; none with EffectChain::kNoSolo. Never in the song, so
+    /// an offline render never hears it. An atomic store: never allocates or
+    /// waits. Nothing for an effect it lacks.
+    void solo(std::size_t effect, std::size_t part) noexcept;
+    static constexpr std::size_t kNoSolo = SIZE_MAX;
+
+    /// Audio thread: the blocks it runs from now on are copied into `tap`
+    /// too (EffectTap), until untap(); a tap of an effect it lacks gets the
+    /// frames after its last. The taps are the caller's and must outlive
+    /// untap().
+    void tap(EffectTap* tap) noexcept {
+        tap->next = taps_;
+        taps_ = tap;
+    }
+    /// Audio thread: copies into no tap any more.
+    void untap() noexcept { taps_ = nullptr; }
+
     /// Any thread, the audio thread running it or not: whether a chain made
     /// of `effects` along `lanes` and `tempi`, as the constructor makes it,
     /// would be this one at other values, so that this one may be kept in
@@ -183,8 +218,15 @@ private:
     // Whether a chain of `effects` keeps `lane`: one of a parameter an
     // effect changes, to values it allows.
     static bool keeps(std::span<const core::Effect> effects, const EffectLane& lane) noexcept;
-    // Runs the chain over the frames as its values stand.
+    // Runs the chain over the frames as its values stand, copying them into
+    // its taps.
     void run(std::span<float> left, std::span<float> right) noexcept;
+    // The same without the taps.
+    void runEffects(std::span<float> left, std::span<float> right) noexcept;
+    // Copies frames `at` to `at + count` of `left` and `right` into the taps
+    // of effect `effect` before (`after` false) or after it ran.
+    void copyToTaps(std::size_t effect, bool after, std::span<const float> left,
+                    std::span<const float> right, std::size_t at, std::size_t count) noexcept;
     // Notes its latency from `left`'s first frame on, when it follows it.
     void noteLatency(const float* left) noexcept;
     // Gives each effect that changes during the song its values at the
@@ -208,6 +250,8 @@ private:
     // Where its latency changed in the block running (followLatency()).
     std::vector<LatencyStep> steps_;
     const float* blockStart_ = nullptr;
+    // Where it copies the frames for the meters (tap()); none mostly.
+    EffectTap* taps_ = nullptr;
 };
 
 } // namespace ghostnote::audio

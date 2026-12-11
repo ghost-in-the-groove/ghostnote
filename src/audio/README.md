@@ -93,7 +93,12 @@ Four targets with different rules:
   request a spectrum in 31 third octaves. A reading names those effects by
   their place in the chain; `Player::effectIds()` gives their identifiers
   (ADR-0415) in the song last loaded, for the chain of `MeterPoint::place()`,
-  so that a display names an effect by its identifier (ADR-0413);
+  so that a display names an effect by its identifier (ADR-0413). A point
+  inside a chain, `MeterPoint::before(place, id)` or `after(place, id)`
+  (ADR-0424), is fed by an `EffectTap` the chain copies frames into before
+  or after the effect, which the audio thread finds by its identifier at
+  each block (`MeterTaps::Block::hook()`), following it when the song loads
+  again with the chain reordered; with no such point asked for, no tap runs;
 - sound banks (ADR-0043): a `SoundBank` gives each track a `TrackSound`, the
   real-time-safe interface the renderer and the player strike notes on.
   `builtinBank()` wraps the built-in `Synth`; `RenderOptions::bank` and
@@ -201,13 +206,19 @@ Four targets with different rules:
   equaliser (ADR-0341,
   `src/equalizer.cpp`): up to 24 bands of one to four second-order sections,
   each designed to match its analog prototype up to the Nyquist frequency
-  (`src/eq_design.hpp`, after Vicanek) and run as a trapezoidal
+  (`core/eq_design.hpp`, after Vicanek, in core so that the response the
+  view draws, `core/eq_response.hpp`, is that of the filters heard) and run
+  as a trapezoidal
   state-variable filter whose coefficients glide over 256 frames when a band
   moves; only the bands whose values moved are designed again, a band that
   changes nothing runs nothing, and the state is flushed on a grid of 64
   frames counted from its reset, the same however blocks split the frames;
   its warmth, the saturation's warm style after the bands, its share and
-  drive one amount (ADR-0412);
+  drive one amount (ADR-0412); its auto gain, the opposite of
+  `core::eqAutoGain()`'s estimate added to its output (ADR-0424); and a band
+  heard alone (`EffectChain::solo()`, `Player::soloEffect()`, a preview never
+  in the song: a band-pass at the band's frequency and width of the
+  equaliser's input, crossfaded over 256 frames, ADR-0424);
   and the compressor (ADR-0343, `src/compressor.cpp`): feedforward, the
   static curve with its knee worked out in dB and smoothed by a branching
   peak detector (or decoupled, or on the power, by its character), a slow

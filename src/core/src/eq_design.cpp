@@ -6,18 +6,16 @@
 // shelves (2024). The coefficients are worked out in double precision, as
 // the papers ask, and handed to a state-variable filter, whose state stays
 // meaningful while it is retuned.
-#include "eq_design.hpp"
+#include <ghostnote/core/eq_design.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <numbers>
 
-namespace ghostnote::audio::detail {
+namespace ghostnote::core {
 
 namespace {
-
-using core::EqShape;
 
 // The highest frequency a section is tuned to, as a share of the sample
 // rate: just below the Nyquist frequency, where impulse invariance folds.
@@ -252,7 +250,7 @@ std::array<double, kMaxSections> cutQualities(std::size_t sections, double q) no
     return out;
 }
 
-BandDesign designBand(const core::EqBand& band, double sampleRate) noexcept {
+BandDesign designBand(const EqBand& band, double sampleRate) noexcept {
     BandDesign design;
     if (!band.changesSound()) {
         return design;
@@ -300,4 +298,4 @@ BandDesign designBand(const core::EqBand& band, double sampleRate) noexcept {
     return design;
 }
 
-} // namespace ghostnote::audio::detail
+} // namespace ghostnote::core

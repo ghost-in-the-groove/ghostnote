@@ -729,7 +729,7 @@ struct RestFill {
                                                     std::optional<double> value,
                                                     bool gradual = false);
 
-/// Puts `band` into the first free band of the equaliser `index` of the chain
+/// Puts `band` into a free band (firstFreeEqBand()) of the equaliser `index` of the chain
 /// at `place` (ADR-0341): "Add band". Throws std::invalid_argument when the
 /// effect is not an equaliser, every band is taken, `band` has no shape or
 /// one of its values is out of range.

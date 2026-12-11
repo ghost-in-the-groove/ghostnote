@@ -2,7 +2,8 @@
 // The full view of an effect (ADR-0413): its header, then its parameters as
 // knobs in the groups of its kind (effectSections()). The expert sections
 // are folded until opened, and made only then; a section not at its
-// defaults shows a mark and a reset, one undo step.
+// defaults shows a mark and a reset, one undo step. An equaliser shows its
+// curve over them (EqView, ADR-0424).
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
@@ -15,6 +16,10 @@ Item {
     property color tint: Theme.accent
     /// What the knobs are drawn in: faint while the effect is off.
     readonly property color ink: editor.openBypassed ? Theme.faint : tint
+    /// The window's meters, and the point after the chain as they name it,
+    /// for an equaliser's spectra.
+    property MeterHub meters: null
+    property string chainPoint
 
     Accessible.role: Accessible.Pane
     Accessible.name: qsTr("%1, all its values").arg(root.editor.openName)
@@ -28,11 +33,30 @@ Item {
         tint: root.tint
     }
 
+    // An equaliser's curve, made only while one is open.
+    Loader {
+        id: curveLoader
+
+        objectName: "eqViewLoader"
+        y: header.height
+        width: parent.width
+        height: active ? Math.max(150, Math.min(340, (root.height - header.height) * 0.62)) : 0
+        active: root.editor.openKind === "eq"
+        visible: active
+        sourceComponent: EqView {
+            objectName: "eqView"
+            editor: root.editor
+            meters: root.meters
+            chainPoint: root.chainPoint
+            tint: root.tint
+        }
+    }
+
     Flickable {
         id: body
 
         objectName: "effectViewBody"
-        y: header.height
+        y: header.height + curveLoader.height
         width: parent.width
         height: Math.max(0, parent.height - y)
         contentWidth: width

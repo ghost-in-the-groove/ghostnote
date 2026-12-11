@@ -32,14 +32,14 @@ MeterItem::~MeterItem() {
     disconnect(tickedConnection_);
     disconnect(windowConnection_);
     if (asked_ && hub_) {
-        hub_->letGo(*asked_);
+        hub_->letGo(*asked_, askedSpectrum_);
     }
 }
 
 void MeterItem::setHub(MeterHub* hub) {
     if (hub != hub_) {
         if (asked_ && hub_) {
-            hub_->letGo(*asked_);
+            hub_->letGo(*asked_, askedSpectrum_);
         }
         asked_.reset();
         disconnect(tickedConnection_);
@@ -53,6 +53,14 @@ void MeterItem::setPoint(const QString& point) {
     if (point != point_) {
         point_ = point;
         emit pointChanged();
+        follow();
+    }
+}
+
+void MeterItem::setSpectrum(bool spectrum) {
+    if (spectrum != spectrum_) {
+        spectrum_ = spectrum;
+        emit spectrumChanged();
         follow();
     }
 }
@@ -129,16 +137,17 @@ void MeterItem::follow() {
                        shownIn->visibility() != QWindow::Hidden;
     const std::optional<audio::MeterPoint> wanted =
         shown && hub_ ? meterPointOf(point_) : std::nullopt;
-    if (wanted == asked_) {
+    if (wanted == asked_ && (!wanted || spectrum_ == askedSpectrum_)) {
         return;
     }
     if (asked_ && hub_) {
-        hub_->letGo(*asked_);
+        hub_->letGo(*asked_, askedSpectrum_);
     }
     disconnect(tickedConnection_);
     asked_ = wanted;
+    askedSpectrum_ = asked_.has_value() && spectrum_;
     if (asked_) {
-        hub_->ask(*asked_);
+        hub_->ask(*asked_, askedSpectrum_);
         tickedConnection_ = connect(hub_, &MeterHub::ticked, this, &MeterItem::ticked);
     }
     ticks_ = 0;

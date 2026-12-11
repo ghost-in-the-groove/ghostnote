@@ -275,6 +275,12 @@ writes songs.
 
 ### The app
 
+- The command bar is laid out in two rows: a thin one with the menus, and under
+  it the mark and the name with the file tools at the left, the transport in the
+  middle of the window with the measure, time and tempo readings in one pill
+  beside it, and the practice controls and the command palette's button at the
+  right. The menus no longer share a row with the rest, so the bar has room in a
+  narrow window; the song string still runs along its lower edge.
 - The measure popup is laid out in one grid that never runs under its scroll bar, with a fixed header that names the measure and fixed insert and delete buttons; its parts are ordered by use, each folded one says in a line what it sets, and the signs and directions are two lists instead of seven buttons.
 - A short voice's gap shows in the voice's colour, with its number, above or
   under the staff, strong for the caret's voice and faint for the others,
@@ -365,6 +371,19 @@ writes songs.
   limiter's or a multiband's card shows how much gain it takes off, band by
   band for the multiband. They read the sound only while they show and the
   song plays or a tail still sounds; paused and silent, they cost nothing.
+- An equaliser's full view shows its curve: the bands as nodes on it, the
+  spectrum before and after it filled behind, and a piano along the bottom. A
+  press on the curve adds a band where it falls (a cut at either end, a shelf
+  when a cut is dragged away from its end, a bell elsewhere), drawn faintly
+  under the pointer first; a node is dragged for its frequency and gain,
+  turned with the wheel for its width, typed to as "2k" or "A4", and taken out
+  with Delete, each one undo step, heard as it moves. Held with Alt or the
+  right button, a band is heard alone, in playback only. Its auto gain keeps
+  the level as the bands change it, an estimate from pink noise that playback
+  and exports hear alike. `ghostnote-cli eq-curve` prints the curve, and
+  `ghostnote-cli meters --at 0:before:3` meters what reaches an effect, and
+  `:after:3` what leaves it. A band added takes the first free one past the
+  four the equaliser's macros use.
 - An effect's knob costs about half the time and memory it did to make, so
   the cards' macros and an effect's full view show sooner; an equaliser's
   full view opens in about two thirds of the time, its untouched sections

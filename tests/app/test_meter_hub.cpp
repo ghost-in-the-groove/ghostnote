@@ -7,6 +7,7 @@
 
 #include "audio_controller.hpp"
 #include "effect_chain_editor.hpp"
+#include "eq_items.hpp"
 #include "meter_bars_item.hpp"
 #include "meter_hub.hpp"
 #include "score_document.hpp"
@@ -393,4 +394,68 @@ TEST_CASE("Meter hub: another player made for a new rate is read in its place", 
         read = loudest(rig.hub.levels(MeterPoint::master())) > MeterHub::kSilence;
     }
     CHECK(read);
+}
+
+TEST_CASE("Meter hub: a spectrum is worked out only while a spectrum display shows",
+          "[app][meters][eq]") {
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    ghostnote::app::EffectChainEditor chain;
+    chain.setDocument(&rig.score);
+    REQUIRE(chain.add(QStringLiteral("eq")));
+    REQUIRE(settle([&rig] { return !rig.score.busy(); }));
+    const auto id = static_cast<ghostnote::core::EffectId>(
+        chain.data(chain.index(0), ghostnote::app::EffectChainEditor::EffectIdRole).toInt());
+    const MeterPoint before = MeterPoint::before(ghostnote::core::ChainPlace::ofTrack(0), id);
+    const MeterPoint after = MeterPoint::after(ghostnote::core::ChainPlace::ofTrack(0), id);
+    CHECK(meterPointOf(QStringLiteral("track:0:before:%1").arg(id)) == before);
+    CHECK(meterPointOf(QStringLiteral("track:0:after:%1").arg(id)) == after);
+    CHECK_FALSE(meterPointOf(QStringLiteral("track:0:within:%1").arg(id)).has_value());
+    CHECK_FALSE(meterPointOf(QStringLiteral("track:0:before:0")).has_value());
+
+    QQuickWindow window;
+    window.resize(300, 200);
+    QQuickItem panel(window.contentItem());
+    ghostnote::app::EqSpectrumItem spectrum(&panel);
+    spectrum.setSize({300, 160});
+    spectrum.setHub(&rig.hub);
+    spectrum.setPoint(QStringLiteral("track:0:before:%1").arg(id));
+    ghostnote::app::EqSpectrumItem later(&panel);
+    later.setHub(&rig.hub);
+    later.setPoint(QStringLiteral("track:0:after:%1").arg(id));
+    LevelMeterItem level(&panel);
+    level.setHub(&rig.hub);
+    level.setPoint(QStringLiteral("master"));
+
+    // Hidden: no spectrum asked for.
+    CHECK(rig.hub.spectrumAskers(before) == 0);
+    window.show();
+    REQUIRE(settle([&window] { return window.isExposed() || window.isVisible(); }));
+    CHECK(spectrum.asking());
+    CHECK(rig.hub.spectrumAskers(before) == 1);
+    CHECK(rig.hub.spectrumAskers(after) == 1);
+    CHECK(rig.hub.spectrumAskers(MeterPoint::master()) == 0);
+
+    // Played: the spectra before and after the equaliser, and none for the
+    // level, which does not ask for one.
+    REQUIRE(rig.plays());
+    bool heard = false;
+    for (int i = 0; i < 30 && !heard; ++i) {
+        rig.tick();
+        heard = std::ranges::any_of(
+            spectrum.shown(), [](float db) { return db > ghostnote::app::EqSpectrumItem::kFloor; });
+    }
+    CHECK(heard);
+    const auto* inside = rig.hub.levels(before);
+    REQUIRE(inside != nullptr);
+    CHECK(inside->spectral);
+    const auto* master = rig.hub.levels(MeterPoint::master());
+    REQUIRE(master != nullptr);
+    CHECK_FALSE(master->spectral);
+
+    // Its panel hidden: no spectrum asked for, though the song plays.
+    panel.setVisible(false);
+    CHECK(rig.hub.spectrumAskers(before) == 0);
+    CHECK(rig.hub.spectrumAskers(after) == 0);
+    CHECK(rig.hub.asked() == 0);
 }

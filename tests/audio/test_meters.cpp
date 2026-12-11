@@ -553,6 +553,84 @@ TEST_CASE("Meters: a chain's identifiers name whose gain reduction a reading car
     CHECK(reading.gainReduction[1] > 0.0f);
 }
 
+TEST_CASE("Meters: points inside a chain, before and after an effect, follow it",
+          "[audio][meters]") {
+    // On the guitar, a utility 12 dB down (id 3) then one 6 dB up (id 8)
+    // (ADR-0424): before 3 is the guitar as it plays, after 3 and before 8
+    // the same frames 12 dB down, after 8 the chain's own point.
+    using U = ghostnote::core::UtilityParameter;
+    const ChainPlace guitar = ChainPlace::ofTrack(1);
+    Effect down = Effect::of(EffectKind::Utility);
+    down.id = 3;
+    down.values[U::kGain] = -12.0;
+    Effect up = Effect::of(EffectKind::Utility);
+    up.id = 8;
+    up.values[U::kGain] = 6.0;
+    Song song = duo();
+    song.setEffects(guitar, {down, up});
+    CHECK(MeterPoint::before(guitar, 3).place() == guitar);
+    CHECK(MeterPoint::after(ChainPlace::ofBus(Bus::Master), 2).place() ==
+          ChainPlace::ofBus(Bus::Master));
+    CHECK(MeterPoint::of(guitar) == MeterPoint::ofTrack(1));
+    CHECK_FALSE(MeterPoint::of(guitar).insideChain());
+    CHECK(MeterPoint::before(guitar, 3).insideChain());
+    CHECK_FALSE(MeterPoint::before(guitar, 3) == MeterPoint::after(guitar, 3));
+
+    const Sequence sequence(song);
+    Player player(kRate, 256);
+    player.load(song, sequence);
+    std::vector<Meter> meters;
+    for (const MeterPoint point :
+         {MeterPoint::before(guitar, 3), MeterPoint::after(guitar, 3),
+          MeterPoint::before(guitar, 8), MeterPoint::after(guitar, 8), MeterPoint::ofTrack(1),
+          MeterPoint::before(guitar, 5), MeterPoint::before(ChainPlace::ofTrack(0), 3)}) {
+        std::optional<Meter> meter = player.meter(point);
+        REQUIRE(meter.has_value());
+        CHECK(meter->point() == point);
+        meters.push_back(std::move(*meter));
+    }
+    player.play();
+    static_cast<void>(play(player, 48000, 256, meters, 4));
+    std::vector<MeterReading> r;
+    for (Meter& meter : meters) {
+        r.push_back(meter.read());
+    }
+    for (std::size_t i = 0; i < r.size(); ++i) {
+        CHECK(r[i].frames == 48000); // every frame, whether or not it played
+        // No reduction inside a chain; the chain's own point carries its two.
+        CHECK(r[i].effects == (i == 4 ? 2U : 0U));
+    }
+    REQUIRE(std::isfinite(r[0].peakHeld));
+    CHECK_THAT(r[1].peakHeld, WithinAbs(r[0].peakHeld - 12.0, 0.01));
+    CHECK(r[2].peakHeld == r[1].peakHeld); // the same frames
+    CHECK_THAT(r[3].peakHeld, WithinAbs(r[0].peakHeld - 6.0, 0.01));
+    CHECK(r[3].peakHeld == r[4].peakHeld);
+    CHECK(r[3].integrated == r[4].integrated);
+    CHECK(r[5].peakHeld == -kInfinity); // no effect 5 in that chain
+    CHECK(r[6].peakHeld == -kInfinity); // the organ's chain holds no effect
+
+    // The same effects the other way round, the song loaded again: the
+    // points follow the effects, not their places.
+    Song turned = song;
+    turned.setEffects(guitar, {up, down});
+    player.load(turned, Sequence(turned));
+    static_cast<void>(play(player, 4800, 256, meters, 4));
+    for (Meter& meter : meters) {
+        static_cast<void>(meter.read());
+    }
+    player.seek(0.0);
+    player.play();
+    std::vector<Meter> again;
+    for (const MeterPoint point : {MeterPoint::before(guitar, 3), MeterPoint::before(guitar, 8)}) {
+        again.push_back(*player.meter(point));
+    }
+    static_cast<void>(play(player, 24000, 256, again, 4));
+    const MeterReading before3 = again[0].read();
+    const MeterReading before8 = again[1].read();
+    REQUIRE(std::isfinite(before8.peakHeld));
+    CHECK_THAT(before3.peakHeld, WithinAbs(before8.peakHeld + 6.0, 0.01));
+}
+
 TEST_CASE("Meters: a meter read too late misses frames and says how many", "[audio][meters]") {
     const Song song = duo();
     const Sequence sequence(song);
@@ -612,9 +690,16 @@ TEST_CASE("Meters: a meter let go frees its place; the next one reads only its o
 TEST_CASE("Meters: read on another thread while the audio thread plays",
           "[audio][meters][threads]") {
     // The audio thread renders and a reader takes the frames at its own
-    // pace, letting its meters go and taking new ones: clean under
-    // ThreadSanitizer, every frame read or counted as missed.
-    const Song song = duo();
+    // pace, letting its meters go and taking new ones, some inside a chain
+    // (ADR-0424): clean under ThreadSanitizer, every frame read or counted
+    // as missed.
+    Song song = duo();
+    Effect eq = Effect::of(EffectKind::Equalizer);
+    ghostnote::core::setEqBand(
+        eq.values, 4,
+        {.shape = ghostnote::core::EqShape::Bell, .frequency = 300.0, .gain = 6.0, .q = 1.0});
+    song.setEffects(ChainPlace::ofTrack(1), {eq});
+    const ghostnote::core::EffectId id = song.track(1).effects()[0].id;
     const Sequence sequence(song);
     Player player(kRate, 256);
     player.load(song, sequence);
@@ -631,8 +716,10 @@ TEST_CASE("Meters: read on another thread while the audio thread plays",
     std::uint64_t counted = 0;
     std::size_t meters = 0;
     while (!done.load(std::memory_order_acquire)) {
-        std::optional<Meter> meter =
-            player.meter(meters % 2 == 0 ? MeterPoint::master() : MeterPoint::ofTrack(1));
+        const std::array<MeterPoint, 4> points{MeterPoint::master(), MeterPoint::ofTrack(1),
+                                               MeterPoint::before(ChainPlace::ofTrack(1), id),
+                                               MeterPoint::after(ChainPlace::ofTrack(1), id)};
+        std::optional<Meter> meter = player.meter(points[meters % points.size()]);
         REQUIRE(meter.has_value());
         std::array<float, kSpectrumBands> bands{};
         for (int i = 0; i < 20; ++i) {

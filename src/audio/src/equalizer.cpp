@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The equaliser as the audio thread runs it (ADR-0341): up to 24 bands of one
 // to four state-variable sections each, retuned without zipper noise, then a
-// warmth from the saturation's core (ADR-0412).
+// warmth from the saturation's core (ADR-0412), the output with its auto gain
+// and a band heard alone while its node is held (ADR-0424).
+#include <ghostnote/core/eq_design.hpp>
+#include <ghostnote/core/eq_response.hpp>
+
 #include "colour.hpp"
 #include "effect_processor.hpp"
-#include "eq_design.hpp"
 
 #include <algorithm>
 #include <array>
@@ -12,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <numbers>
 #include <span>
 
 namespace ghostnote::audio::detail {
@@ -19,6 +23,10 @@ namespace ghostnote::audio::detail {
 namespace {
 
 using EqP = core::EqParameter;
+using core::BandDesign;
+using core::designBand;
+using core::kMaxSections;
+using core::SvfCoefficients;
 
 // Below this a section's state is silence (ADR-0340).
 constexpr double kTiny = 1e-20;
@@ -254,14 +262,52 @@ struct Glide {
     }
 };
 
+// A share from 0 to 1 that glides over kGlideFrames frames, a step a frame.
+struct Ramp {
+    double now = 0.0;
+    double to = 0.0;
+    double step = 0.0;
+    int gliding = 0;
+
+    void retune(double target) noexcept {
+        if (target == to) {
+            return;
+        }
+        to = target;
+        step = (to - now) / kGlideFrames;
+        gliding = kGlideFrames;
+    }
+
+    [[nodiscard]] bool off() const noexcept { return gliding == 0 && now == 0.0; }
+
+    double next() noexcept {
+        if (gliding > 0) {
+            now = --gliding == 0 ? to : now + step;
+        }
+        return now;
+    }
+};
+
+// The frames a band heard alone runs at a time, through buffers of its own.
+constexpr std::size_t kSoloFrames = 256;
+// The narrowest and widest a band heard alone is.
+constexpr double kSoloLeastQ = 0.3;
+constexpr double kSoloMostQ = 40.0;
+// 100 dB down, as a factor on amplitude: where a tail ends (ADR-0340).
+const double kSoloTailDepth = std::log(1e5);
+
 // An equaliser: each band's sections in band order, its warmth, then the
-// output gain.
+// output gain, raised or lowered by the auto gain's estimate when it is on
+// (core::eqAutoGain()). A band heard alone (solo()) is a band-pass at its
+// frequency and width over the frames as they came, faded in over the
+// equaliser's sound and out again.
 // Only the bands whose values moved are designed again, at the start of the
 // block that takes them; a band that changes nothing runs nothing.
 class Equalizer final : public EffectProcessor {
 public:
     Equalizer(const core::Effect& effect, double sampleRate)
-        : EffectProcessor(effect), rate_(sampleRate), warmth_(sampleRate) {
+        : EffectProcessor(effect), rate_(sampleRate), warmth_(sampleRate),
+          estimate_(sampleRate, core::eqEstimateFrequencies()) {
         takeFirst();
         primed_ = true;
     }
@@ -269,7 +315,14 @@ public:
 protected:
     void take(std::span<const double> values, bool snapping) noexcept override {
         const bool snap = snapping || !primed_;
-        output_.retune(std::pow(10.0, values[EqP::kOutput] / 20.0), snap);
+        double output = values[EqP::kOutput];
+        if (values[EqP::kAutoGain] != 0.0) {
+            // Worked out again only for the bands that moved (core::EqCurve).
+            static_cast<void>(estimate_.take(values));
+            output += std::clamp(-core::eqLevelChange(estimate_.bands()), -core::kMostAutoGain,
+                                 core::kMostAutoGain);
+        }
+        output_.retune(std::pow(10.0, output / 20.0), snap);
         // The amount opens the warm sound's share and drives it alike, so
         // that a little is gentle (ADR-0412).
         const double warmth = values[EqP::kWarmth] / 100.0;
@@ -296,10 +349,29 @@ protected:
                 }
             }
         }
+        if (soloing_ != kNoSolo) {
+            tuneSolo(snap);
+        }
+    }
+
+    void takeSolo(std::size_t band) noexcept override {
+        if (band >= EqP::kBands) {
+            soloing_ = kNoSolo;
+            solo_.retune(0.0);
+            return;
+        }
+        const bool starting = solo_.off();
+        soloing_ = band;
+        if (starting) {
+            soloSection_.low = {};
+            soloSection_.band = {};
+        }
+        tuneSolo(starting);
+        solo_.retune(1.0);
     }
 
     [[nodiscard]] bool changes() const noexcept override {
-        if (!output_.unity() || warmth_.sounds()) {
+        if (!output_.unity() || warmth_.sounds() || !solo_.off()) {
             return true;
         }
         for (const std::array<Section, kMaxSections>& band : sections_) {
@@ -322,6 +394,9 @@ protected:
                 }
             }
         }
+        if (!solo_.off()) {
+            frames = std::max(frames, soloSection_.tail);
+        }
         return static_cast<std::int64_t>(frames) + warmth_.tailFrames();
     }
 
@@ -330,6 +405,68 @@ protected:
     }
 
     void process(std::span<float> left, std::span<float> right) noexcept override {
+        if (solo_.off()) {
+            run(left, right);
+            return;
+        }
+        // A band heard alone: the frames as they came through its band-pass,
+        // in pieces of buffers of its own, over what the equaliser makes of
+        // them.
+        const bool stereo = !right.empty();
+        for (std::size_t at = 0; at < left.size(); at += kSoloFrames) {
+            const std::size_t count = std::min(kSoloFrames, left.size() - at);
+            const std::span<float> l = left.subspan(at, count);
+            const std::span<float> r = stereo ? right.subspan(at, count) : right;
+            const std::span<float> soloLeft = std::span(soloLeft_).first(count);
+            const std::span<float> soloRight =
+                stereo ? std::span(soloRight_).first(count) : std::span<float>{};
+            std::ranges::copy(l, soloLeft.begin());
+            if (stereo) {
+                std::ranges::copy(r, soloRight.begin());
+            }
+            const std::size_t gliding =
+                std::min(count, static_cast<std::size_t>(soloSection_.gliding));
+            if (gliding > 0) {
+                soloSection_.glide(soloLeft, soloRight, 0, gliding);
+            }
+            if (gliding < count) {
+                soloSection_.steady(soloLeft, soloRight, gliding, count - gliding);
+            }
+            soloSection_.flush();
+            run(l, r);
+            for (std::size_t i = 0; i < count; ++i) {
+                const auto share = static_cast<float>(solo_.next());
+                l[i] += share * (soloLeft[i] - l[i]);
+                if (stereo) {
+                    r[i] += share * (soloRight[i] - r[i]);
+                }
+            }
+        }
+        if (solo_.off()) {
+            soloSection_.low = {}; // faded out: it starts afresh next time
+            soloSection_.band = {};
+        }
+    }
+
+    void clear() noexcept override {
+        for (std::array<Section, kMaxSections>& band : sections_) {
+            for (Section& section : band) {
+                section.low = {};
+                section.band = {};
+            }
+        }
+        soloSection_.low = {};
+        soloSection_.band = {};
+        sinceFlush_ = 0;
+        warmth_.reset();
+    }
+
+private:
+    // Frames between two flushes of the sections' state.
+    static constexpr std::size_t kFlushFrames = 64;
+
+    // The equaliser's own sound over the frames, in place.
+    void run(std::span<float> left, std::span<float> right) noexcept {
         // In pieces that end where the frames it has run since its reset
         // reach a multiple of kFlushFrames, where the state is flushed: the
         // same frames however the blocks split them, so that playback and the
@@ -354,20 +491,19 @@ protected:
         output_.apply(left, right);
     }
 
-    void clear() noexcept override {
-        for (std::array<Section, kMaxSections>& band : sections_) {
-            for (Section& section : band) {
-                section.low = {};
-                section.band = {};
-            }
-        }
-        sinceFlush_ = 0;
-        warmth_.reset();
+    // The band heard alone tuned to its band's values as they stand: a
+    // band-pass at its frequency and width, peaking at unity.
+    void tuneSolo(bool snap) noexcept {
+        const core::EqBand& band = bands_[soloing_];
+        const double frequency = std::clamp(band.frequency, 10.0, 0.49 * rate_);
+        const double q = std::clamp(band.q, kSoloLeastQ, kSoloMostQ);
+        const double g = std::tan(std::numbers::pi * frequency / rate_);
+        const double k = 1.0 / q;
+        soloSection_.retune({.g = g, .k = k, .m0 = 0.0, .m1 = k, .m2 = 0.0}, kGlideFrames, snap);
+        // It rings for 2 q / w0 seconds a neper.
+        soloSection_.tail =
+            std::ceil(kSoloTailDepth * 2.0 * q * rate_ / (2.0 * std::numbers::pi * frequency));
     }
-
-private:
-    // Frames between two flushes of the sections' state.
-    static constexpr std::size_t kFlushFrames = 64;
 
     // Runs each live section, in order, over `count` frames from `from`.
     void runSections(std::span<float> left, std::span<float> right, std::size_t from,
@@ -394,6 +530,15 @@ private:
     bool primed_ = false;
     Glide output_{};
     Colour warmth_;
+    // The bands' response on the auto gain's grid, kept band by band.
+    core::EqCurve estimate_;
+    // The band heard alone, kNoSolo for none; its band-pass, how much of it
+    // is heard, and its buffers.
+    std::size_t soloing_ = kNoSolo;
+    Section soloSection_{};
+    Ramp solo_{};
+    std::array<float, kSoloFrames> soloLeft_{};
+    std::array<float, kSoloFrames> soloRight_{};
     std::array<core::EqBand, EqP::kBands> bands_{};
     std::array<std::array<Section, kMaxSections>, EqP::kBands> sections_{};
 };

@@ -210,6 +210,15 @@ public:
     bool previewEffect(const core::ChainPlace& place, core::EffectId id, std::size_t parameter,
                        double value) noexcept;
 
+    /// Control thread (lock-free, never waits): part `part` of the effect
+    /// whose identifier is `id` in the chain at `place` heard alone from the
+    /// audio thread's next block on (an equaliser's band while its node is
+    /// held, ADR-0424), or none with `std::nullopt`, found as previewEffect()
+    /// finds it. Never in the song: an offline render never hears it, and a
+    /// song loaded again plays every part. Returns whether it was handed over.
+    bool soloEffect(const core::ChainPlace& place, core::EffectId id,
+                    std::optional<std::size_t> part) noexcept;
+
     /// Control thread: a meter of `point` (ADR-0386), read on any one
     /// thread: the audio thread copies the point's frames for it from its
     /// next block on, and stops once it is gone. A track or a bus the song

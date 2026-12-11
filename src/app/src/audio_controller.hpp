@@ -349,6 +349,7 @@ private:
     [[nodiscard]] bool takeEffects(ghostnote::audio::Player& player, bool always);
     void previewMix();
     void previewEffect();
+    void soloEffect();
     void setPlaying(bool playing);
     void setErrorMessage(const QString& message);
     void pollPlayback();

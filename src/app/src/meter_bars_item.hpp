@@ -31,6 +31,8 @@ class MeterItem : public QQuickItem {
     Q_PROPERTY(QString point READ point WRITE setPoint NOTIFY pointChanged)
     /// False hides it from the hub though it is visible (a view folded).
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
+    /// Whether it asks for its point's spectrum too (ADR-0424).
+    Q_PROPERTY(bool spectrum READ spectrum WRITE setSpectrum NOTIFY spectrumChanged)
     /// Whether it asks the hub for its point now.
     Q_PROPERTY(bool asking READ asking NOTIFY askingChanged)
     /// Whether the hub reads its point: the song plays or a tail sounds.
@@ -53,6 +55,8 @@ public:
     void setPoint(const QString& point);
     [[nodiscard]] bool active() const noexcept { return active_; }
     void setActive(bool active);
+    [[nodiscard]] bool spectrum() const noexcept { return spectrum_; }
+    void setSpectrum(bool spectrum);
     [[nodiscard]] bool asking() const noexcept { return asked_.has_value(); }
     [[nodiscard]] bool live() const noexcept { return live_; }
     [[nodiscard]] QColor track() const { return track_; }
@@ -66,6 +70,7 @@ signals:
     void hubChanged();
     void pointChanged();
     void activeChanged();
+    void spectrumChanged();
     void askingChanged();
     void coloursChanged();
     /// What it writes in words changed (at most a few times a second).
@@ -96,8 +101,10 @@ private:
     QPointer<MeterHub> hub_;
     QString point_;
     bool active_ = true;
+    bool spectrum_ = false;
     bool live_ = false;
     std::optional<audio::MeterPoint> asked_; // the point it asks for now
+    bool askedSpectrum_ = false;             // and whether its spectrum too
     QMetaObject::Connection tickedConnection_;
     QMetaObject::Connection windowConnection_;
     QPointer<QQuickWindow> watched_; // the window whose visibility it follows

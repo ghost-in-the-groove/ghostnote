@@ -24,7 +24,8 @@ ghostnote-cli [--json] instruments                     # presets a track starts 
 ghostnote-cli [--json] keys                            # every key, as --key and the key step take them
 ghostnote-cli [--json] effects [FILE]                  # the kinds of mixing effects, or a song's chains and sends
 ghostnote-cli [--json] rigs FILE                        # a song's rigs: their blocks and cables
-ghostnote-cli [--json] meters FILE [--at master|reverb|delay|<track>]... [--from S] [--length S] [--every S] [--block N] [--timeline] [--spectrum]
+ghostnote-cli [--json] meters FILE [--at master|reverb|delay|<track>[:before|after:<id>]]... [--from S] [--length S] [--every S] [--block N] [--timeline] [--spectrum]
+ghostnote-cli [--json] eq-curve FILE AT ID [--points 31]  # an equaliser's response as its view draws it
 ghostnote-cli [--json] key <KEY>                       # e.g. "D major", "Bb minor"
 ghostnote-cli [--json] spell <MIDI> [--key "C major"]
 ghostnote-cli [--json] meter <N/D> [--bpm 120] [--beat-unit quarter|dotted-quarter|eighth|...]
@@ -126,7 +127,12 @@ the true peak, the stereo correlation of the last 400 ms, how many frames it
 measured and how many it missed, read too late for the ring (about 170 ms:
 `--every 1` misses most of each second, on purpose), and the most each effect
 of the point's chain took off, band by band for multiband dynamics
-(ADR-0389). `--spectrum` adds the mean spectrum in third
+(ADR-0389). A point inside a chain is the chain's name, then `:before:` or
+`:after:` and an effect's identifier as `effects` lists it (ADR-0424):
+`--at 0:before:3` meters what reaches effect 3 of track 0's chain,
+`--at 0:after:3` what leaves it, as the equaliser's view shows its spectra;
+the effect is followed by its identifier when the chain is reordered.
+`--spectrum` adds the mean spectrum in third
 octaves, `--timeline` every read's readings. With `--json`: `{"file", "from",
 "length", "rate", "every", "reads", "meters": [{"at", "integrated",
 "momentaryMax", "shortTermMax", "peak", "truePeak", "correlation", "frames",
@@ -135,6 +141,17 @@ octaves, `--timeline` every read's readings. With `--json`: `{"file", "from",
 "integrated", "peak", "truePeak", "correlation"}]}]}`, a level null where
 there is nothing to measure. The master's integrated loudness is the one
 `render-audio` reports for the same song (below the soft limiter's knee).
+
+`eq-curve FILE AT ID` works out the response of the equaliser `ID` of the
+chain `AT` (master, reverb, delay or a track's number) as the app's view draws
+it (ADR-0424): every band's response summed at `--points` frequencies from
+20 Hz to 20 kHz on a logarithmic scale (31, about third octaves), with its
+output and, while its `auto-gain` is on, the auto gain over them. The auto
+gain is an estimate of how much louder or softer the bands make pink noise,
+taken back (at most 24 dB either way); it is reported whether it is on or
+not. With `--json`: `{"file", "at", "effect", "bands", "output", "autoGain":
+{"on", "db"}, "curve": [{"hz", "db"}]}`, `bands` the bands that change the
+sound.
 
 `tune` reads a WAV file (PCM or float) or a FLAC file (channels mixed to mono), detects the
 pitch in windows half a window apart (ADR-0028) and reports the median of the
@@ -435,7 +452,8 @@ ADR-0417), `effect-change <track|reverb|delay|master> <n> <parameter> <m> <value
 (sets or removes a change of effect `<n>`'s parameter in measure `<m>`, `at`
 whole notes into it, ADR-0342; gradual glides from the value before, which a
 switch or a choice never does), `eq-band-add <track|reverb|delay|master> <n> <shape> <frequency> [gain <dB>] [q <q>] [slope <12|24|36|48>]`
-(a band of eq `<n>` in its first free place, of 24, ADR-0341: `bell`,
+(a band of eq `<n>` in its first free place past the four its macros use,
+then among those, of 24, ADR-0341, ADR-0424: `bell`,
 `low-shelf`, `high-shelf`, `low-cut`, `high-cut` or `notch`; the slope is a
 cut's, in dB per octave),
 `eq-band-set <track|reverb|delay|master> <n> <band> <shape|frequency|gain|q|slope|bypass> <value> [...]`

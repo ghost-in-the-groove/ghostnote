@@ -9,6 +9,7 @@
 #include <ghostnote/audio/rig.hpp>
 #include <ghostnote/audio/rig_cost.hpp>
 #include <ghostnote/core/asset.hpp>
+#include <ghostnote/core/builtin_cabinets.hpp>
 #include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/eq_response.hpp>
 #include <ghostnote/core/mix_effects.hpp>
@@ -207,6 +208,27 @@ void writePresets(JsonWriter& out, core::EffectKind kind) {
     out.endArray();
 }
 
+// The cabinets that come with the program (ADR-0436), one a line: the name a
+// song and block-file call it by, its title and how it sounds.
+void printBuiltinCabinets() {
+    for (const core::BuiltinCabinet& cabinet : core::builtinCabinets()) {
+        std::cout << std::format("  built-in {}: {}, {}\n", cabinet.name, cabinet.title,
+                                 cabinet.description);
+    }
+}
+
+void writeBuiltinCabinets(JsonWriter& out) {
+    out.key("builtin").beginArray();
+    for (const core::BuiltinCabinet& cabinet : core::builtinCabinets()) {
+        out.beginObject()
+            .field("name", cabinet.name)
+            .field("title", cabinet.title)
+            .field("description", cabinet.description)
+            .endObject();
+    }
+    out.endArray();
+}
+
 // A kind's macros as JSON: each a name, what it moves (parameter, from and
 // to its values) and, when it only applies to an effect in a state, that
 // parameter and value.
@@ -268,6 +290,9 @@ int runKinds(bool json) {
             }
             printMacros(kind);
             printPresets(kind);
+            if (kind == core::EffectKind::Cabinet) {
+                printBuiltinCabinets();
+            }
             continue;
         }
         out.beginObject().field("kind", core::nameOf(kind)).key("parameters").beginArray();
@@ -293,6 +318,9 @@ int runKinds(bool json) {
         writeMacros(out, kind);
         if (!core::effectPresets(kind).empty()) {
             writePresets(out, kind);
+        }
+        if (kind == core::EffectKind::Cabinet) {
+            writeBuiltinCabinets(out);
         }
         out.endObject();
     }

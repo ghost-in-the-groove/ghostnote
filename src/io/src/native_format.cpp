@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/asset.hpp>
+#include <ghostnote/core/builtin_cabinets.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
@@ -251,8 +252,17 @@ public:
     }
 
     /// The assets the blocks written play, each once, in the order first
-    /// played: the archive's entries beside song.json.
-    [[nodiscard]] const std::vector<const Asset*>& assets() const noexcept { return assets_; }
+    /// played, but those that come with the program (ADR-0436), which are
+    /// named in song.json and not carried: the archive's entries beside it.
+    [[nodiscard]] std::vector<const Asset*> assets() const {
+        std::vector<const Asset*> carried;
+        for (const Asset* asset : assets_) {
+            if (!builtinCabinetOf(*asset)) {
+                carried.push_back(asset);
+            }
+        }
+        return carried;
+    }
 
 private:
     void text(std::string_view key, std::string_view value) {
@@ -465,6 +475,10 @@ private:
             const AssetAbout& about = asset->about();
             out_.beginObject();
             text("hash", hexOf(asset->hash()));
+            if (const std::optional<std::size_t> builtin = builtinCabinetOf(*asset)) {
+                // It comes with the program: named, not carried (ADR-0436).
+                text("builtin", builtinCabinets()[*builtin].name);
+            }
             text("kind", nameOf(about.kind));
             text("type", about.extension);
             textIfAny("name", about.name);
@@ -1803,6 +1817,9 @@ private:
             };
             // What Asset::make() would refuse, refused here with its place.
             guarded([&] { static_cast<void>(Asset::make({}, about)); });
+            if (const std::optional<std::string_view> builtin = optionalText(entry, "builtin")) {
+                builtin_.emplace_back(*hash, std::string(*builtin));
+            }
             if (std::ranges::any_of(listed_, [&](const auto& e) { return e.first == *hash; })) {
                 fail("an asset listed twice");
             }
@@ -1869,6 +1886,24 @@ private:
         };
         if (listed == listed_.end()) {
             return failure("not listed in \"assets\"");
+        }
+        // A cabinet that comes with the program is not in the archive: this
+        // version's own copy, if it has one by that name and those bytes.
+        if (const auto named =
+                std::ranges::find_if(builtin_, [&](const auto& e) { return e.first == hash; });
+            named != builtin_.end()) {
+            const std::optional<std::size_t> place = core::findBuiltinCabinet(named->second);
+            if (!place) {
+                return failure(std::format("the built-in cabinet {} is not in this version",
+                                           named->second));
+            }
+            std::shared_ptr<const Asset> own = core::builtinCabinetAsset(*place);
+            if (own->hash() != hash) {
+                return failure(std::format("the built-in cabinet {} is not the one it was",
+                                           named->second));
+            }
+            made_.emplace_back(hash, own);
+            return own;
         }
         if (entries_ == nullptr) {
             return failure("missing");
@@ -2898,6 +2933,7 @@ private:
     // they are kept in lists.
     const AssetEntries* entries_ = nullptr;
     std::vector<std::pair<Sha256, AssetAbout>> listed_;
+    std::vector<std::pair<Sha256, std::string>> builtin_; // by hash, the name it comes by
     std::vector<std::pair<Sha256, std::shared_ptr<const Asset>>> made_;
     std::vector<std::pair<Sha256, std::string>> failed_;
 };

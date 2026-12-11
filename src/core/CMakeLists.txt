@@ -1,7 +1,37 @@
+# The cabinets that come with Ghostnote (ADR-0436): assets/cabinets/*.wav, made by
+# tools/make_cabinets.py, written into one source file as byte arrays.
+file(GLOB GHOSTNOTE_CABINET_WAVS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/cabinets/*.wav")
+list(SORT GHOSTNOTE_CABINET_WAVS)
+set(GHOSTNOTE_CABINET_DATA "${CMAKE_CURRENT_BINARY_DIR}/builtin_cabinet_data.cpp")
+set(_cabinet_source "// Written by CMake from assets/cabinets/*.wav; do not edit.\n")
+string(APPEND _cabinet_source "#include <cstddef>\n#include <cstdint>\n#include <string_view>\n")
+string(APPEND _cabinet_source "namespace ghostnote::core::detail {\n")
+string(APPEND _cabinet_source "struct EmbeddedCabinet { std::string_view name; const std::uint8_t* data; std::size_t size; };\n")
+set(_cabinet_table "")
+set(_cabinet_index 0)
+foreach(_wav IN LISTS GHOSTNOTE_CABINET_WAVS)
+  get_filename_component(_name "${_wav}" NAME_WE)
+  file(READ "${_wav}" _hex HEX)
+  string(LENGTH "${_hex}" _hex_length)
+  math(EXPR _size "${_hex_length} / 2")
+  string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _bytes "${_hex}")
+  string(APPEND _cabinet_source "static const std::uint8_t kCabinet${_cabinet_index}[] = {${_bytes}};\n")
+  string(APPEND _cabinet_table "    {\"${_name}\", kCabinet${_cabinet_index}, ${_size}},\n")
+  math(EXPR _cabinet_index "${_cabinet_index} + 1")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_wav}")
+endforeach()
+string(APPEND _cabinet_source "extern const EmbeddedCabinet kEmbeddedCabinets[] = {\n${_cabinet_table}};\n")
+string(APPEND _cabinet_source "extern const std::size_t kEmbeddedCabinetCount = ${_cabinet_index};\n}\n")
+file(WRITE "${GHOSTNOTE_CABINET_DATA}.tmp" "${_cabinet_source}")
+execute_process(COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+  "${GHOSTNOTE_CABINET_DATA}.tmp" "${GHOSTNOTE_CABINET_DATA}")
+
 # ghostnote_core: the musical model. Pure C++23 - no Qt, no JUCE (see README.md).
 add_library(ghostnote_core STATIC
   src/chord_name.cpp
   src/asset.cpp
+  src/builtin_cabinets.cpp
+  ${GHOSTNOTE_CABINET_DATA}
   src/clipboard.cpp
   src/colour.cpp
   src/commands.cpp

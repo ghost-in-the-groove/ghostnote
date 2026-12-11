@@ -1,0 +1,149 @@
+{
+  "licence": "CC0-1.0",
+  "author": "Ghostnote contributors",
+  "rate": 48000,
+  "frames": 3840,
+  "note": "Designed responses, not measurements of any speaker, cabinet or microphone.",
+  "cabinets": [
+    {
+      "name": "1x12-closed",
+      "title": "1x12 closed",
+      "kind": "guitar",
+      "description": "One 12-inch speaker in a closed box: tight low end with a bump, lively top.",
+      "resonance": 115,
+      "resonance_gain": 4.0,
+      "low_cut": 85,
+      "high_cut": 5200,
+      "presence": 2800,
+      "presence_gain": 4.5,
+      "walls": [
+        230,
+        360
+      ],
+      "drivers": 1,
+      "spread": 0.0,
+      "distance": 5,
+      "offset": 1.5
+    },
+    {
+      "name": "1x12-open",
+      "title": "1x12 open",
+      "kind": "guitar",
+      "description": "One 12-inch speaker in an open-backed combo: less bass, airy and bright.",
+      "resonance": 130,
+      "resonance_gain": 2.5,
+      "low_cut": 125,
+      "high_cut": 5600,
+      "presence": 3200,
+      "presence_gain": 4.0,
+      "walls": [
+        190,
+        310
+      ],
+      "drivers": 1,
+      "spread": 0.0,
+      "distance": 8,
+      "offset": 1.0
+    },
+    {
+      "name": "2x12-closed",
+      "title": "2x12 closed",
+      "kind": "guitar",
+      "description": "Two 12-inch speakers in a closed box: fuller and wider than a single one.",
+      "resonance": 105,
+      "resonance_gain": 4.0,
+      "low_cut": 78,
+      "high_cut": 5000,
+      "presence": 2600,
+      "presence_gain": 4.5,
+      "walls": [
+        210,
+        340
+      ],
+      "drivers": 2,
+      "spread": 0.22,
+      "distance": 6,
+      "offset": 2.0
+    },
+    {
+      "name": "2x12-open",
+      "title": "2x12 open",
+      "kind": "guitar",
+      "description": "Two 12-inch speakers in an open back: open and chimey, with some body.",
+      "resonance": 118,
+      "resonance_gain": 3.0,
+      "low_cut": 110,
+      "high_cut": 5400,
+      "presence": 3000,
+      "presence_gain": 4.0,
+      "walls": [
+        180,
+        290
+      ],
+      "drivers": 2,
+      "spread": 0.2,
+      "distance": 9,
+      "offset": 1.5
+    },
+    {
+      "name": "4x12-closed",
+      "title": "4x12 closed",
+      "kind": "guitar",
+      "description": "Four 12-inch speakers in a closed stack: deep and dark with a firm midrange.",
+      "resonance": 95,
+      "resonance_gain": 5.0,
+      "low_cut": 68,
+      "high_cut": 4700,
+      "presence": 2400,
+      "presence_gain": 5.0,
+      "walls": [
+        170,
+        270
+      ],
+      "drivers": 4,
+      "spread": 0.32,
+      "distance": 10,
+      "offset": 3.0
+    },
+    {
+      "name": "4x12-open",
+      "title": "4x12 open",
+      "kind": "guitar",
+      "description": "Four 12-inch speakers in an open-backed stack: big and airy, less boom.",
+      "resonance": 100,
+      "resonance_gain": 3.5,
+      "low_cut": 92,
+      "high_cut": 5000,
+      "presence": 2700,
+      "presence_gain": 4.0,
+      "walls": [
+        160,
+        250
+      ],
+      "drivers": 4,
+      "spread": 0.3,
+      "distance": 12,
+      "offset": 2.5
+    },
+    {
+      "name": "bass-4x10",
+      "title": "Bass 4x10",
+      "kind": "bass",
+      "description": "A bass cabinet of four 10-inch speakers: low end down to 45 Hz and a clear top.",
+      "resonance": 62,
+      "resonance_gain": 3.5,
+      "low_cut": 42,
+      "high_cut": 6200,
+      "presence": 3800,
+      "presence_gain": 3.0,
+      "walls": [
+        140,
+        220
+      ],
+      "drivers": 4,
+      "spread": 0.25,
+      "distance": 7,
+      "offset": 1.0
+    }
+  ]
+}

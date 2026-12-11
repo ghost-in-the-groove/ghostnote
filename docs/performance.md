@@ -1784,6 +1784,31 @@ each pedal at its default values.
   high). A pedal adds about 6 KiB in the player, as the saturation does, all of
   it allocated when the chain is built.
 
+### The amp
+
+**2026-12-11, the amp (ADR-0416).** Reference machine, `release` preset, under
+load from other work: the "amp benchmarks", 100 samples, the mean. A 220 Hz sine
+at -6 dBFS at 48 kHz in 512-frame blocks, gain 70 %, the other knobs at their
+defaults.
+
+| Benchmark | Mean |
+|---|---|
+| 1 s of a mono clean amp at 4x | 2.53 ms |
+| 1 s of a mono crunch amp at 4x | 2.45 ms |
+| 1 s of a mono lead amp at 4x (three stages) | 3.03 ms |
+| 1 s of a stereo crunch amp at 4x | 4.19 ms |
+| 1 s of a mono lead amp at 8x (an export) | 6.53 ms |
+
+- A mono amp takes 0.25 to 0.3 % of a core at 4x, a third of ADR-0410's
+  budget of 1 % for the amp and a cabinet together; a stereo one twice that.
+  The cost is the oversampling and the shaper's square root and division at
+  four times the rate for each stage; the tone stack is a third-order filter
+  and a biquad at the base rate. Exports run eight times and cost a little
+  over twice that.
+- **Memory.** An amp holds its 7 values in the song; in the player it adds
+  the oversampler's buffers (sized for 8x) and a few hundred bytes of filter
+  state, allocated when the chain is built.
+
 ### The reverb
 
 **2026-12-09, the reverb (ADR-0345).** Reference machine, `release` preset:

@@ -43,9 +43,9 @@ inline constexpr std::int64_t kRigFadeFrames = 64;
 /// in frames: each change moves it in a straight line over kRigFadeFrames,
 /// so that two rigs' shares add up to the whole sound all along.
 struct RigShare {
-    float start = 0.0f;               ///< its share before the first change
-    std::vector<std::int64_t> frames; ///< where its share starts to change
-    std::vector<float> values;        ///< the share it goes to there
+    float start = 0.0f;                 ///< its share before the first change
+    std::vector<std::int64_t> frames{}; ///< where its share starts to change
+    std::vector<float> values{};        ///< the share it goes to there
 
     /// The share of `points` (a RigLane's) at `rate`, its changes made
     /// `early` frames before their time; `start` before any.

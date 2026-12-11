@@ -668,7 +668,7 @@ void LayeredSound::playPiece(std::span<float> left, std::span<float> right) noex
         for (const std::size_t r : m.rigs) {
             float share = 0.0f;
             flat = flat && shares_[r].steady(frame_, n, share) && gains_[(r * count) + i].left == 0;
-            level += share * gains_[(r * count) + i].gain;
+            level += static_cast<double>(share) * gains_[(r * count) + i].gain;
         }
         if (flat && level == 1.0) {
             // At its full level, straight into the frames.

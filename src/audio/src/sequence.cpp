@@ -1088,29 +1088,30 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
             return detail::whammyFollows(core::findRig(track.rigs(), id)) ==
                    core::LaneSource::WhammyBar;
         };
-        std::vector<std::pair<double, bool>>& from = barMovesPedal[t];
+        std::vector<std::pair<double, bool>>& changes = barMovesPedal[t];
         if (t < rigLanes_.size() && !rigLanes_[t].empty()) {
             for (const RigLane& lane : rigLanes_[t]) {
                 for (const MixPoint& point : lane.points) {
                     if (point.value > 0.5) {
-                        from.emplace_back(point.time, followsBar(lane.rig));
+                        changes.emplace_back(point.time, followsBar(lane.rig));
                     }
                 }
             }
-            std::ranges::sort(from, {}, &std::pair<double, bool>::first);
+            std::ranges::sort(changes, {}, &std::pair<double, bool>::first);
         } else {
-            from.emplace_back(0.0, followsBar(track.rigs().front().id));
+            changes.emplace_back(0.0, followsBar(track.rigs().front().id));
         }
     }
-    // Whether the bar moves a pedal rather than the notes on track `t` at
-    // `time`: the rig in force then decides, the one a change there brings.
-    const auto pedalMoves = [&barMovesPedal](std::size_t t, double time) {
-        const std::vector<std::pair<double, bool>>& from = barMovesPedal[t];
+    // Whether the bar moves a pedal rather than the notes on `track` at
+    // `noteTime`: the rig in force then decides, the one a change there
+    // brings.
+    const auto pedalMoves = [&barMovesPedal](std::size_t track, double noteTime) {
+        const std::vector<std::pair<double, bool>>& changes = barMovesPedal[track];
         // A note at the change, timed as it is, takes the new rig.
         constexpr double kSame = 1e-9;
-        const auto after =
-            std::ranges::upper_bound(from, time + kSame, {}, &std::pair<double, bool>::first);
-        return after != from.begin() && std::prev(after)->second;
+        const auto after = std::ranges::upper_bound(changes, noteTime + kSame, {},
+                                                    &std::pair<double, bool>::first);
+        return after != changes.begin() && std::prev(after)->second;
     };
     const core::BendCurve still;
     std::vector<std::vector<MixPoint>> barLanes(trackCount);

@@ -189,20 +189,20 @@ public:
 
 private:
     struct Member {
-        std::unique_ptr<TrackSound> sound;
+        std::unique_ptr<TrackSound> sound{};
         double interval = 0.0;
         std::size_t pedal = TrackLayers::kNoPedal;
-        int shift = 0;                     // the semitones its keys are struck away
-        std::vector<std::int64_t> toggles; // where it wakes or sleeps, in turn
-        bool awakeFirst = false;           // whether it sounds before the first toggle
-        bool awake = false;                // as it is now
-        std::vector<std::size_t> rigs;     // the rigs that make it
+        int shift = 0;                       // the semitones its keys are struck away
+        std::vector<std::int64_t> toggles{}; // where it wakes or sleeps, in turn
+        bool awakeFirst = false;             // whether it sounds before the first toggle
+        bool awake = false;                  // as it is now
+        std::vector<std::size_t> rigs{};     // the rigs that make it
     };
     struct Pedal {
         double heel = 0.0;
         double toe = 0.0;
         bool follows = false;
-        std::vector<MixPoint> lane;
+        std::vector<MixPoint> lane{};
         double wetFrom = 0.0; // its interval at stepStart_...
         double wetTo = 0.0;   // ...and at stepEnd_
         bool wasMoving = false;

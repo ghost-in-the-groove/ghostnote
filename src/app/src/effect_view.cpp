@@ -171,6 +171,15 @@ std::vector<Named> namedSections(core::EffectKind kind) {
                 {.title = QT_TRANSLATE_NOOP("ghostnote::app::EffectView", "Speakers"),
                  .expert = true,
                  .names = {"crossover", "balance", "width"}}};
+    case K::Wah:
+        return {
+            {.title = nullptr, .expert = false, .names = {"mode", "position", "resonance", "mix"}},
+            {.title = QT_TRANSLATE_NOOP("ghostnote::app::EffectView", "Sweep"),
+             .expert = true,
+             .names = {"low", "high", "lag"}},
+            {.title = QT_TRANSLATE_NOOP("ghostnote::app::EffectView", "Envelope"),
+             .expert = true,
+             .names = {"sensitivity", "attack", "release"}}};
     case K::Tremolo:
         return {
             {.title = nullptr, .expert = false, .names = {"rate", "rate-note", "depth", "shape"}},

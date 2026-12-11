@@ -262,6 +262,17 @@ constexpr auto kRotaryMacros = std::to_array<Macro>({
     {"mix", kRotMix},
 });
 
+// ---- The wah: the mode is chosen, the position and the mix are knobs.
+using WahP = WahParameter;
+constexpr auto kWahMode = std::to_array<M>({{WahP::kMode, 0.0, 2.0}});
+constexpr auto kWahPosition = std::to_array<M>({{WahP::kPosition, 0.0, 100.0}});
+constexpr auto kWahMix = std::to_array<M>({{WahP::kMix, 0.0, 100.0}});
+constexpr auto kWahMacros = std::to_array<Macro>({
+    {"mode", kWahMode},
+    {"position", kWahPosition},
+    {"mix", kWahMix},
+});
+
 // Every macro's moves and setup name parameters its kind has, and no more
 // values than one macro may set.
 consteval bool tableHolds(std::span<const Macro> macros, std::size_t parameters) {
@@ -302,6 +313,7 @@ static_assert(tableHolds(kFlangerMacros, FlaP::kMix + 1));
 static_assert(tableHolds(kPhaserMacros, PhaP::kMix + 1));
 static_assert(tableHolds(kTremoloMacros, TreP::kWidth + 1));
 static_assert(tableHolds(kRotaryMacros, RotP::kMix + 1));
+static_assert(tableHolds(kWahMacros, WahP::kMix + 1));
 
 // Where `value` of parameter `place` of `kind` stands on its travel, between
 // the move's ends: 0 at `from`, 1 at `to`, held to them.
@@ -389,6 +401,8 @@ std::span<const Macro> effectMacros(EffectKind kind) noexcept {
         return kTremoloMacros;
     case EffectKind::Rotary:
         return kRotaryMacros;
+    case EffectKind::Wah:
+        return kWahMacros;
     case EffectKind::Cabinet:
     case EffectKind::Split:
     case EffectKind::Mix:

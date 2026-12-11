@@ -49,7 +49,7 @@ if(NOT GHOSTNOTE_SANITIZE MATCHES "(^|,)(thread|realtime)(,|$)")
 endif()
 
 ghostnote_add_unit_tests(audio
-  LIBRARIES ghostnote::audio ghostnote::audio_fluid ghostnote::audio_sndfile)
+  LIBRARIES ghostnote::audio ghostnote::audio_fluid ghostnote::audio_nam ghostnote::audio_sndfile)
 # The track engine is tested through its own interface (track_engine.hpp).
 target_include_directories(ghostnote_audio_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/audio/src"
   "${PROJECT_SOURCE_DIR}/src/audio/backend_juce/src")
@@ -104,14 +104,14 @@ add_subdirectory(fuzz)
 
 # Benchmarks: built on demand (`python scripts/ghostnote.py bench`, release preset),
 # never part of CTest or the gate.
-add_executable(ghostnote_benchmarks EXCLUDE_FROM_ALL bench/bench_audio.cpp bench/bench_cabinet.cpp
+add_executable(ghostnote_benchmarks EXCLUDE_FROM_ALL bench/bench_audio.cpp bench/bench_cabinet.cpp bench/bench_captures.cpp
   bench/bench_cli.cpp bench/bench_core.cpp bench/bench_io.cpp bench/bench_meters.cpp
   bench/bench_notation.cpp)
 # The cabinet's preparation is measured through the audio module's own parts.
 target_include_directories(ghostnote_benchmarks PRIVATE "${PROJECT_SOURCE_DIR}/src/audio/src")
 # libsndfile encodes the sampler's and the FLAC decoder's input, as in the tests;
 # FluidSynth plays the SoundFont rows.
-target_link_libraries(ghostnote_benchmarks PRIVATE ghostnote::audio ghostnote::audio_fluid ghostnote::core ghostnote::io
+target_link_libraries(ghostnote_benchmarks PRIVATE ghostnote::audio ghostnote::audio_fluid ghostnote::audio_nam ghostnote::core ghostnote::io
   ghostnote::notation ghostnote_cli_steps SndFile::sndfile Catch2::Catch2WithMain)
 target_compile_definitions(ghostnote_benchmarks PRIVATE GHOSTNOTE_FONT_DIR="${GHOSTNOTE_FONT_DIR}")
 ghostnote_target_warnings(ghostnote_benchmarks)

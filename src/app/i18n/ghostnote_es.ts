@@ -6017,6 +6017,10 @@
         <translation>División</translation>
     </message>
     <message>
+        <source>Capture</source>
+        <translation>Captura</translation>
+    </message>
+    <message>
         <source>Gain</source>
         <translation>Ganancia</translation>
     </message>
@@ -6193,6 +6197,14 @@
         <translation>Cruce</translation>
     </message>
     <message>
+        <source>Quality</source>
+        <translation>Calidad</translation>
+    </message>
+    <message>
+        <source>Input</source>
+        <translation>Entrada</translation>
+    </message>
+    <message>
         <source>Off</source>
         <translation>Desactivado</translation>
     </message>
@@ -6311,6 +6323,18 @@
     <message>
         <source>Both</source>
         <translation>Ambas</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>Automática</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Ligera</translation>
+    </message>
+    <message>
+        <source>Full</source>
+        <translation>Completa</translation>
     </message>
     <message>
         <source>On</source>

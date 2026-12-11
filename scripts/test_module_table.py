@@ -97,8 +97,10 @@ class WhatTheTableDerives(unittest.TestCase):
     def test_the_guard_checks_a_backend_before_its_parent(self) -> None:
         prefixes = [rule[0] for rule in verify_architecture.RULES]
         self.assertLess(prefixes.index("audio/backend_sndfile/"), prefixes.index("audio/"))
+        self.assertLess(prefixes.index("audio/backend_nam/"), prefixes.index("audio/"))
         self.assertEqual({label for label, _ in verify_architecture.RULES[prefixes.index("audio/")][2]},
-                         {"Qt", "JUCE", "FluidSynth", "libsndfile"})
+                         {"Qt", "JUCE", "FluidSynth", "libsndfile", "NeuralAmpModelerCore", "Eigen",
+                          "nlohmann-json", "r8brain"})
 
     def test_a_directory_reaches_the_tests_that_link_it_or_run_the_cli(self) -> None:
         self.assertEqual(table.tests_reached_by("audio"), {"audio", "io", "cli", "app", "fuzz"})

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Real-time audio thread safety for Player::render() across every sound engine
 // (built-in synthesizer, FluidSynth, and SFZ sampler; LAB-12).
+#include <ghostnote/audio/nam_captures.hpp>
 #include <ghostnote/audio/player.hpp>
+#include <ghostnote/audio/rig.hpp>
 #include <ghostnote/audio/sample_rate.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sfz_bank.hpp>
@@ -16,6 +18,7 @@
 #include "../temporary_path.hpp"
 #include "cabinet.hpp"
 #include "convolution.hpp"
+#include "nam_models.hpp"
 #include "test_soundfont.hpp"
 #include <catch2/catch_test_macros.hpp>
 
@@ -109,6 +112,13 @@ void cabinetRealtime(ghostnote::audio::detail::Cabinet& cabinet, std::span<float
                      std::span<float> right) noexcept GHOSTNOTE_NONBLOCKING {
     cabinet.prepare();
     cabinet.run(left, right);
+}
+
+// Enters the real-time context only around a rig's block, whose blocks
+// may sleep, wake and settle there.
+void rigRealtime(ghostnote::audio::Rig& rig, std::span<float> left,
+                 std::span<float> right) noexcept GHOSTNOTE_NONBLOCKING {
+    rig.process(left, right);
 }
 
 // Renders `frames` frames in chunks of `blockFrames` using preallocated buffers
@@ -884,4 +894,45 @@ TEST_CASE("Cabinet realtime: takes, crossfades and gives back responses without 
         }
     }
     CHECK(peak > 0.01f);
+}
+
+TEST_CASE("Capture realtime: a capture plays, resampled, sleeps and settles without allocations",
+          "[audio][realtime][capture]") {
+    // A rig of one capture at 44.1 kHz, so that its resamplers run too; the
+    // stretches of silence put it to sleep, and sleep() makes it settle.
+    ghostnote::core::Rig rig{.id = 1, .name = "Amp"};
+    rig.blocks.push_back(
+        {.id = 1,
+         .effect = ghostnote::core::Effect::of(ghostnote::core::EffectKind::Capture),
+         .files = {ghostnote::testing::captureFile(ghostnote::testing::smallCapture())}});
+    rig.nextBlock = 2;
+    const auto captures = ghostnote::audio::namCaptures();
+    for (const double rate : {44100.0, 48000.0}) {
+        INFO("at " << rate << " Hz");
+        ghostnote::audio::Rig engine(rig, rate, true, {}, ghostnote::audio::kindWidth, false,
+                                     captures.get());
+        REQUIRE(engine.problems().empty());
+        std::vector<float> left(512);
+        std::vector<float> right(512);
+        float peak = 0.0f;
+        std::size_t phase = 0;
+        for (int round = 0; round < 24; ++round) {
+            if (round % 6 == 5) {
+                engine.sleep();
+            }
+            for (const std::size_t block :
+                 {std::size_t{1}, std::size_t{37}, std::size_t{256}, std::size_t{512}}) {
+                const std::span<float> l = std::span<float>(left).first(block);
+                const std::span<float> r = std::span<float>(right).first(block);
+                for (std::size_t i = 0; i < block; ++i) {
+                    l[i] = round % 3 == 2 ? 0.0f
+                                          : 0.3f * std::sin(0.05f * static_cast<float>(phase++));
+                    r[i] = l[i];
+                }
+                rigRealtime(engine, l, r);
+                peak = std::max(peak, peakLevel(l));
+            }
+        }
+        CHECK(peak > 0.001f);
+    }
 }

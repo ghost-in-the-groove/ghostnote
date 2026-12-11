@@ -6,6 +6,7 @@
   "dependencies": [
     "catch2",
     "cli11",
+    "eigen3",
     "fluidsynth",
     {
       "name": "libsndfile",
@@ -16,6 +17,7 @@
       ]
     },
     "miniz",
+    "nlohmann-json",
     "pffft",
     "pugixml",
     "yyjson"

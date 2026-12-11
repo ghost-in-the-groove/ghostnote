@@ -203,6 +203,9 @@ BlockFiles blockFiles(EffectKind kind) noexcept {
     if (kind == EffectKind::Cabinet) {
         return {.kind = AssetKind::ImpulseResponse, .most = kMaxBlockFiles};
     }
+    if (kind == EffectKind::Capture) {
+        return {.kind = AssetKind::Capture, .most = 1};
+    }
     return {};
 }
 

@@ -675,6 +675,21 @@ constexpr auto kMix = std::to_array<EffectParameter>({
 static_assert(kMix[MixP::level(0)].name == "level-1");
 static_assert(kMix[MixP::pan(3)].name == "pan-4");
 static_assert(kMix.size() == 2 * MixP::kInputs);
+// A capture (ADR-0410, section 9).
+using CapP = CaptureParameter;
+constexpr auto kCapture = std::to_array<EffectParameter>({
+    {.name = "quality",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = 2.0,
+     .initial = 0.0,
+     .choices = EnumNames<CaptureQuality>::kNames},
+    {.name = "input", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0, .initial = 0.0},
+    {.name = "level", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0, .initial = 0.0},
+});
+static_assert(kCapture[CapP::kQuality].name == "quality");
+static_assert(kCapture[CapP::kInput].name == "input");
+static_assert(kCapture[CapP::kLevel].name == "level");
 
 // The equaliser `index` of `chain`, which must be one.
 void checkEqualizer(std::span<const Effect> chain, std::size_t index);
@@ -786,12 +801,15 @@ std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept {
         return kSplit;
     case EffectKind::Mix:
         return kMix;
+    case EffectKind::Capture:
+        return kCapture;
     }
     return {};
 }
 
 bool onlyInRig(EffectKind kind) noexcept {
-    return kind == EffectKind::Cabinet || kind == EffectKind::Split || kind == EffectKind::Mix;
+    return kind == EffectKind::Cabinet || kind == EffectKind::Split || kind == EffectKind::Mix ||
+           kind == EffectKind::Capture;
 }
 
 RepeatedParameters repeatedParameters(EffectKind kind) noexcept {
@@ -1060,6 +1078,7 @@ bool changesSound(const Effect& effect) noexcept {
         // A pedal, an amp or a cabinet always colours the sound it is given.
     case EffectKind::Cabinet:
     case EffectKind::Amp:
+    case EffectKind::Capture:
         return true;
     case EffectKind::Split:
     case EffectKind::Mix:

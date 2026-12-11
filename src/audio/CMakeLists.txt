@@ -8,6 +8,7 @@ add_library(ghostnote_audio STATIC
   src/amp_core.cpp
   src/compressor.cpp
   src/cabinet.cpp
+  src/capture_block.cpp
   src/convolution.cpp
   src/resampler.cpp
   src/delay.cpp
@@ -126,3 +127,39 @@ target_link_libraries(ghostnote_audio_fluid
     ghostnote::files
     FluidSynth::libfluidsynth)
 ghostnote_target_warnings(ghostnote_audio_fluid)
+
+# ghostnote_audio_nam: captures of real amps and pedals played by
+# NeuralAmpModelerCore, resampled around by r8brain-free-src (ADR-0212,
+# ADR-0410 section 9). Its public header is plain C++; both libraries, Eigen and
+# nlohmann-json stay in its source. ghostnote_nam_core compiles their sources
+# without the project's warnings; NeuralAmpModelerCore registers each network
+# kind from a file-scope object, so the whole archive is linked.
+find_package(Eigen3 CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
+file(GLOB GHOSTNOTE_NAM_SOURCES CONFIGURE_DEPENDS
+  "${nam_core_SOURCE_DIR}/NAM/*.cpp" "${nam_core_SOURCE_DIR}/NAM/*/*.cpp")
+add_library(ghostnote_nam_core STATIC ${GHOSTNOTE_NAM_SOURCES} "${r8brain_SOURCE_DIR}/r8bbase.cpp")
+get_target_property(GHOSTNOTE_JSON_INCLUDE nlohmann_json::nlohmann_json INTERFACE_INCLUDE_DIRECTORIES)
+# NeuralAmpModelerCore includes "json.hpp" from nlohmann's own folder.
+target_include_directories(ghostnote_nam_core SYSTEM PUBLIC
+  "${nam_core_SOURCE_DIR}" "${nam_core_SOURCE_DIR}/NAM" "${r8brain_SOURCE_DIR}"
+  "${GHOSTNOTE_JSON_INCLUDE}/nlohmann")
+target_link_libraries(ghostnote_nam_core PUBLIC Eigen3::Eigen nlohmann_json::nlohmann_json)
+# Float samples, as Ghostnote's audio engine; the A2 fast path, as in
+# NeuralAmpModelerCore's own build.
+target_compile_definitions(ghostnote_nam_core PUBLIC NAM_SAMPLE_FLOAT NAM_ENABLE_A2_FAST)
+if(MSVC)
+  target_compile_options(ghostnote_nam_core PRIVATE /W0 /bigobj /EHsc)
+else()
+  target_compile_options(ghostnote_nam_core PRIVATE -w)
+endif()
+
+add_library(ghostnote_audio_nam STATIC backend_nam/src/nam_captures.cpp)
+add_library(ghostnote::audio_nam ALIAS ghostnote_audio_nam)
+target_include_directories(ghostnote_audio_nam PUBLIC backend_nam/include)
+target_link_libraries(ghostnote_audio_nam
+  PUBLIC
+    ghostnote::audio
+  PRIVATE
+    "$<LINK_LIBRARY:WHOLE_ARCHIVE,ghostnote_nam_core>")
+ghostnote_target_warnings(ghostnote_audio_nam)

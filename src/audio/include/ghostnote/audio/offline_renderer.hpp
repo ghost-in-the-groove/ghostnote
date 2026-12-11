@@ -2,6 +2,7 @@
 // Offline rendering (ADR-0018), through a sound bank (ADR-0043).
 #pragma once
 
+#include <ghostnote/audio/capture.hpp>
 #include <ghostnote/audio/recording_sync.hpp>
 #include <ghostnote/audio/sample_rate.hpp>
 #include <ghostnote/audio/sequence.hpp>
@@ -51,6 +52,9 @@ struct RenderOptions {
     /// Where the tracks get their sound; the built-in synthesizer when null.
     /// The metronome always clicks on the built-in drums.
     std::shared_ptr<const SoundBank> bank{};
+    /// Where the rigs' capture blocks get their captures (ADR-0410, section
+    /// 9); none, and they pass the sound through.
+    std::shared_ptr<const CaptureSource> captures{};
     /// The seconds rendered, from and to (ADR-0210): as playback plays them
     /// when it starts at the first and pauses at the second, the tail after
     /// it. Notes struck before the start are not heard, those still held at

@@ -148,13 +148,17 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
     // A stem's events alone (ADR-0253): the other tracks have nothing to
     // play, so no sound is made for them (a SoundFont's synthesizer each),
     // which matters with stems rendered side by side.
-    detail::EngineTracks made = detail::makeTracks(
-        song, sequence, {.sampleRate = rate, .only = options_.track, .exporting = true},
-        [&](std::size_t t, const core::Instrument& instrument,
-            const std::vector<int>& programs) -> std::shared_ptr<TrackSound> {
-            return detail::soundFor(*bank, instrument, programs, rate,
-                                    detail::playedRig(song.track(t)) != nullptr);
-        });
+    detail::EngineTracks made =
+        detail::makeTracks(song, sequence,
+                           {.sampleRate = rate,
+                            .only = options_.track,
+                            .exporting = true,
+                            .captures = options_.captures.get()},
+                           [&](std::size_t t, const core::Instrument& instrument,
+                               const std::vector<int>& programs) -> std::shared_ptr<TrackSound> {
+                               return detail::soundFor(*bank, instrument, programs, rate,
+                                                       detail::playedRig(song.track(t)) != nullptr);
+                           });
     buses_ = std::make_unique<detail::Buses>(song, sequence, rate, 0);
     // An export takes the time to sound its best (ADR-0344).
     buses_->forExport();

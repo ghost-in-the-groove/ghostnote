@@ -15,6 +15,7 @@ namespace ghostnote::audio {
 
 namespace detail {
 class Cabinet;
+class CaptureBlock;
 class EffectProcessor;
 } // namespace detail
 
@@ -113,6 +114,11 @@ public:
     /// for the thread that offers it its response (detail::Cabinet::offer());
     /// null for any other kind.
     [[nodiscard]] detail::Cabinet* cabinet(std::size_t effect) noexcept;
+
+    /// Its effect `effect` when it is a capture (core::EffectKind::Capture),
+    /// for the thread that makes its rig to hand it its capture
+    /// (detail::CaptureBlock::hold()); null for any other kind.
+    [[nodiscard]] detail::CaptureBlock* capture(std::size_t effect) noexcept;
 
     /// Control thread: hands the values and bypass flag of `value`, of the
     /// kind of its effect `effect` (kind()), to that effect, as update()

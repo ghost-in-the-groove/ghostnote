@@ -5,6 +5,7 @@
 #include <ghostnote/audio/effect_chain.hpp>
 
 #include "cabinet.hpp"
+#include "capture_block.hpp"
 #include "effect_parts.hpp"
 #include "effect_processor.hpp"
 #include "lanes4.hpp"
@@ -421,6 +422,10 @@ std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, doubl
     case core::EffectKind::Mix:
         // Only in a rig, which routes the sound through them itself.
         break;
+    case core::EffectKind::Capture:
+        // Only in a rig, which hands it the capture its file holds
+        // (CaptureBlock::hold()); until then it passes the sound through.
+        return std::make_unique<CaptureBlock>(effect, sampleRate);
     }
     return std::make_unique<Utility>(core::Effect::of(core::EffectKind::Utility), sampleRate);
 }
@@ -565,6 +570,12 @@ std::int64_t EffectChain::latencyOf(std::span<const core::Effect> effects, doubl
 
 core::EffectKind EffectChain::kind(std::size_t effect) const noexcept {
     return effects_[effect]->kind();
+}
+
+detail::CaptureBlock* EffectChain::capture(std::size_t effect) noexcept {
+    return effects_[effect]->kind() == core::EffectKind::Capture
+               ? static_cast<detail::CaptureBlock*>(effects_[effect].get())
+               : nullptr;
 }
 
 detail::Cabinet* EffectChain::cabinet(std::size_t effect) noexcept {

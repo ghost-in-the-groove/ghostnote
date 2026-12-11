@@ -1034,6 +1034,13 @@ std::unique_ptr<Command> rigRenameStep(const Song& song, const Step& step) {
     return renameRig(song, track, rig, rigNameOf(step, 3));
 }
 
+// rig-trim <track> <rig> <dB>
+std::unique_ptr<Command> rigTrimStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    return trimRig(song, track, rig, step.decimal(3));
+}
+
 // rig-remove <track> <rig>
 std::unique_ptr<Command> rigRemoveStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
@@ -2843,6 +2850,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Rigs,
      .forms = {"rig-rename <track> <rig> <name>"},
      .run = &rigRenameStep},
+    {.verb = "rig-trim",
+     .section = Section::Rigs,
+     .forms = {"rig-trim <track> <rig> <dB>"},
+     .run = &rigTrimStep},
     {.verb = "rig-remove",
      .section = Section::Rigs,
      .forms = {"rig-remove <track> <rig>"},

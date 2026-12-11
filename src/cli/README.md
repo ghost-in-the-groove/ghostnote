@@ -23,7 +23,7 @@ ghostnote-cli [--json] tunings
 ghostnote-cli [--json] instruments                     # presets a track starts from, the drum kit's pieces
 ghostnote-cli [--json] keys                            # every key, as --key and the key step take them
 ghostnote-cli [--json] effects [FILE]                  # the kinds of mixing effects, or a song's chains and sends
-ghostnote-cli [--json] rigs FILE [--costs FILE] [--rate HZ] [--budget PERCENT]  # a song's rigs: blocks, cables, costs, captures' sizes
+ghostnote-cli [--json] rigs FILE [--costs FILE] [--rate HZ] [--budget PERCENT] [--clips]  # a song's rigs: blocks, cables, costs, captures' sizes
 ghostnote-cli [--json] rig-probe FILE --costs FILE [--rate HZ] [--again]  # time the heavy blocks on this machine
 ghostnote-cli [--json] rig-save FILE TRACK RIG OUT      # one rig and its files as a rig file
 ghostnote-cli [--json] meters FILE [--at master|reverb|delay|<track>[:before|after:<id>]]... [--from S] [--length S] [--every S] [--block N] [--timeline] [--spectrum]
@@ -393,6 +393,12 @@ its first rig, undriven, then its chain (ADR-0410): blocks in a row in
 place, paths side by side each in a buffer of its own, put in step where
 they meet.
 
+`rigs FILE --clips` renders the song and counts the samples each played rig
+clips at its input and before its captures (ADR-0410, section 12); `rigs` shows
+each rig's trim and what its instrument's probe measured and the gain it set,
+and `render-audio` reports the clips as `rigClips` for each track that plays a
+rig.
+
 `rigs FILE --costs COSTS` adds what the rigs are predicted to cost
 (ADR-0410, section 12). `rig-probe FILE --costs COSTS` times each heavy block of
 the song's rigs that `COSTS` does not hold (a capture at both sizes, a
@@ -506,6 +512,8 @@ goes to the bus; the gain is the level squared): each one undo step, refused
 when a value is out of its range; a track's rigs (ADR-0410), named by
 identifier and never by place: `rig-add <track> <name>`,
 `rig-copy <track> <rig> <name>`, `rig-rename <track> <rig> <name>`,
+`rig-trim <track> <rig> <dB>` (the player's trim of the level into the rig,
+within 24 either way),
 `rig-remove <track> <rig>`, `block-add <track> <rig> <kind> [before <block>|last]`
 (a block at its defaults in front of `<block>`, taking what it took, or
 last), `block-remove <track> <rig> <block>` (the cables through it joined),

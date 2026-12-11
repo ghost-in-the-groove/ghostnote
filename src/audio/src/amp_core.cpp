@@ -89,6 +89,9 @@ struct Voicing {
     double coupling = 40.0;
     double rolloff = 9000.0;
     double presenceFrequency = 3500.0;
+    // What brings the voicing's output to the level it was given at the rig's
+    // reference input (ADR-0410, section 12), measured on a guitar after its probe.
+    double makeup = 1.0;
 };
 
 constexpr std::array<Voicing, 3> kVoicings{{
@@ -98,14 +101,16 @@ constexpr std::array<Voicing, 3> kVoicings{{
      .inputCut = 40.0,
      .coupling = 40.0,
      .rolloff = 9000.0,
-     .presenceFrequency = 3500.0},
+     .presenceFrequency = 3500.0,
+     .makeup = 1.2},
     // Crunch: two stages pushed into each other.
     {.count = 2,
      .stages = {{{Curve::Soft, 0.25, 12.0, 36.0}, {Curve::Soft, 0.10, 6.0, 18.0}, {}}},
      .inputCut = 90.0,
      .coupling = 90.0,
      .rolloff = 7000.0,
-     .presenceFrequency = 3000.0},
+     .presenceFrequency = 3000.0,
+     .makeup = 0.43},
     // Lead: three stages, the last hard; the lows cut tighter, the top lower.
     {.count = 3,
      .stages = {{{Curve::Soft, 0.20, 18.0, 42.0},
@@ -114,7 +119,8 @@ constexpr std::array<Voicing, 3> kVoicings{{
      .inputCut = 150.0,
      .coupling = 120.0,
      .rolloff = 6000.0,
-     .presenceFrequency = 2500.0},
+     .presenceFrequency = 2500.0,
+     .makeup = 0.28},
 }};
 
 constexpr double kMostPresenceDb = 9.0;
@@ -227,7 +233,7 @@ AmpSettings ampSettings(std::span<const double> values, bool exporting) noexcept
     settings.stack = toneStackKnobs(values[P::kBass], values[P::kMiddle], values[P::kTreble]);
     settings.presenceDb = kMostPresenceDb * values[P::kPresence] / 100.0;
     settings.presenceFrequency = voicing.presenceFrequency;
-    settings.master = gainOf(values[P::kMaster]) * kStackMakeup;
+    settings.master = gainOf(values[P::kMaster]) * kStackMakeup * voicing.makeup;
     settings.factor = exporting ? 8 : 4;
     return settings;
 }

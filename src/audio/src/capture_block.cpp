@@ -75,8 +75,13 @@ void CaptureBlock::process(std::span<float> left, std::span<float> right) noexce
     const std::size_t most = capture_->maxFrames();
     for (std::size_t at = 0; at < left.size(); at += most) {
         const std::span<float> piece = left.subspan(at, std::min(most, left.size() - at));
+        std::uint64_t over = 0;
         for (float& sample : piece) {
             sample *= in_.next();
+            over += static_cast<std::uint64_t>(std::abs(sample) > 1.0f);
+        }
+        if (over != 0) {
+            clips_.fetch_add(over, std::memory_order_relaxed);
         }
         capture_->process(piece);
         for (float& sample : piece) {

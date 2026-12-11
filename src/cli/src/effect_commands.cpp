@@ -3,7 +3,9 @@
 // their parameters, or a song's chains and sends; ghostnote-cli rigs FILE
 // (ADR-0410): a song's rigs; ghostnote-cli eq-curve FILE AT ID (ADR-0424):
 // an equaliser's response as its view draws it.
+#include <ghostnote/audio/input_level.hpp>
 #include <ghostnote/audio/nam_captures.hpp>
+#include <ghostnote/audio/offline_renderer.hpp>
 #include <ghostnote/audio/rig.hpp>
 #include <ghostnote/audio/rig_cost.hpp>
 #include <ghostnote/core/asset.hpp>
@@ -539,6 +541,10 @@ struct RigExtras {
     std::optional<audio::RigCost> cost{};
     std::vector<std::string> problems{};
     bool hasCaptures = false;
+    // The level into the rig a track plays from the start (ADR-0410, section
+    // 12): what its probe found, and, with --clips, what it clipped.
+    std::optional<audio::InputLevel> level{};
+    std::optional<audio::RigClips> clips{};
 
     [[nodiscard]] const audio::CaptureChoice* choiceOf(core::RigBlockId block) const {
         if (choices == nullptr) {
@@ -639,6 +645,19 @@ void printRig(const core::Rig& rig, bool first, const RigExtras& extras = {}) {
                                      ? std::format(", {} not measured", extras.cost->unmeasured)
                                      : std::string());
     }
+    if (rig.trim != 0.0 || extras.level) {
+        std::string line = "    level into the rig:";
+        if (extras.level) {
+            line += std::format(
+                " the sound measures {:.1f} dB, brought to the reference by {:+.1f} dB;",
+                extras.level->measuredDb, 20.0 * std::log10(extras.level->gain));
+        }
+        std::cout << std::format("{} trim {:+.1f} dB\n", line, rig.trim);
+    }
+    if (extras.clips) {
+        std::cout << std::format("    clips: {} at the input, {} before its captures\n",
+                                 extras.clips->input, extras.clips->captures);
+    }
     for (const std::string& problem : extras.problems) {
         std::cout << std::format("    problem: {}\n", problem);
     }
@@ -738,6 +757,21 @@ void writeRig(JsonWriter& out, const core::Rig& rig, const RigExtras& extras = {
         out.endObject();
     }
     out.endArray();
+    out.field("trim", rig.trim);
+    if (extras.level) {
+        out.key("level")
+            .beginObject()
+            .field("measuredDb", extras.level->measuredDb)
+            .field("gainDb", 20.0 * std::log10(extras.level->gain))
+            .endObject();
+    }
+    if (extras.clips) {
+        out.key("clips")
+            .beginObject()
+            .field("input", extras.clips->input)
+            .field("captures", extras.clips->captures)
+            .endObject();
+    }
     if (extras.cost) {
         out.key("cost")
             .beginObject()
@@ -765,6 +799,8 @@ struct RigsOptions {
     double budget = audio::kRigBudget * 100.0;
     // rig-probe: time again what the file already holds.
     bool again = false;
+    // rigs: render the song and count what its rigs clip.
+    bool clips = false;
 };
 
 // Reads the timings `path` keeps; an empty store for a file not there yet.
@@ -805,6 +841,34 @@ int runRigs(bool json, const RigsOptions& options) {
     const double budget = options.budget / 100.0;
     const audio::CaptureChoices choices =
         audio::chooseCaptureSizes(song, options.rate, store ? &*store : nullptr, budget, false);
+    // The level into each played rig, from what its instrument probes to; and
+    // with --clips, what a render of the song makes them clip.
+    const audio::Sequence sequence(song);
+    const std::vector<std::optional<audio::InputLevel>> levels =
+        audio::songInputLevels(song, sequence, *audio::builtinBank());
+    std::vector<audio::RigClips> clipped;
+    if (options.clips) {
+        audio::OfflineRenderer renderer(
+            song, sequence,
+            {.sampleRate = options.rate, .captures = audio::namCaptures(), .master = false});
+        static_cast<void>(renderer.renderRest());
+        clipped = renderer.rigClips();
+    }
+    const auto extrasFor = [&](const core::Track& track, std::size_t t, std::size_t r) {
+        RigExtras extras =
+            extrasOf(track.rigs()[r], r == 0, t, options.rate, store ? &*store : nullptr, &choices);
+        if (r == 0 && levels[t]) {
+            extras.level = levels[t];
+        }
+        if (r == 0 && options.clips) {
+            for (const audio::RigClips& each : clipped) {
+                if (each.track == t) {
+                    extras.clips = each;
+                }
+            }
+        }
+        return extras;
+    };
     JsonWriter out;
     out.beginObject().key("tracks").beginArray();
     bool any = false;
@@ -817,17 +881,13 @@ int runRigs(bool json, const RigsOptions& options) {
         if (!json) {
             std::cout << std::format("track {} {}\n", t, track.name());
             for (std::size_t r = 0; r < track.rigs().size(); ++r) {
-                printRig(track.rigs()[r], r == 0,
-                         extrasOf(track.rigs()[r], r == 0, t, options.rate,
-                                  store ? &*store : nullptr, &choices));
+                printRig(track.rigs()[r], r == 0, extrasFor(track, t, r));
             }
             continue;
         }
         out.beginObject().field("track", t).field("name", track.name()).key("rigs").beginArray();
         for (std::size_t r = 0; r < track.rigs().size(); ++r) {
-            writeRig(out, track.rigs()[r],
-                     extrasOf(track.rigs()[r], r == 0, t, options.rate, store ? &*store : nullptr,
-                              &choices));
+            writeRig(out, track.rigs()[r], extrasFor(track, t, r));
         }
         out.endArray().endObject();
     }
@@ -1101,6 +1161,8 @@ void addEffectCommands(CLI::App& app, Context& context) {
                 .add_option("--budget", options.budget,
                             "The share of one core the rigs may take, in percent (50)")
                 ->check(CLI::Range(0.01, 800.0));
+            rigCommand.add_flag("--clips", options.clips,
+                                "Render the song and count the samples its rigs clip");
         }
     };
     auto rigsOptions = std::make_shared<RigsOptions>();

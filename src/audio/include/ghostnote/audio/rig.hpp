@@ -12,6 +12,7 @@
 #include <ghostnote/core/rig.hpp>
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -187,6 +188,30 @@ public:
     /// is not a capture it can play. Such a block passes the sound through.
     [[nodiscard]] const std::vector<std::string>& problems() const noexcept { return problems_; }
 
+    /// Any thread: the level into the rig (ADR-0410, section 12). `probeGain`
+    /// is the linear gain that brings its sound to the reference level
+    /// (InputLevels), `trimDb` the player's own (core::Rig::trim); the
+    /// two multiply. A change glides over the next block, unless `now`: a rig
+    /// that has not run yet stands at it from its first frame.
+    void setInputLevel(double probeGain, double trimDb, bool now = false) noexcept;
+
+    /// Any thread: the linear gain into the rig as set.
+    [[nodiscard]] double inputGain() const noexcept {
+        return static_cast<double>(gainTo_.value.load(std::memory_order_relaxed));
+    }
+
+    /// Any thread: the samples that reached the rig's input above full scale,
+    /// after its input gain, and those that reached a capture block (block
+    /// `block` of the rig; 0 for any other kind) above full scale after its
+    /// own input, since it was made. The audio thread counts them with
+    /// atomics, as the meters are kept (ADR-0386).
+    [[nodiscard]] std::uint64_t inputClips() const noexcept {
+        return inputClips_.value.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t captureClips(std::size_t block) const noexcept;
+    /// The sum of captureClips() over its blocks.
+    [[nodiscard]] std::uint64_t captureClips() const noexcept;
+
     /// Control thread, before it runs: its blocks are to be exported
     /// (EffectChain::forExport()).
     void forExport() noexcept;
@@ -255,6 +280,8 @@ private:
     // Runs it a chunk at a time, `run(chain, left, right, offset)`.
     template <typename Run>
     void runChunks(std::span<float> left, std::span<float> right, Run&& run) noexcept;
+    // Applies the input gain, counting what clips (audio thread).
+    void takeInput(std::span<float> left, std::span<float> right) noexcept;
     // The left and right of buffer `b` for `n` frames.
     [[nodiscard]] std::span<float> leftOf(std::uint8_t b, std::size_t n) noexcept;
     [[nodiscard]] std::span<float> rightOf(std::uint8_t b, std::size_t n) noexcept;
@@ -336,6 +363,23 @@ private:
     std::vector<CaptureKey> captured_;
     std::vector<std::string> problems_;
     double sampleRate_ = 0.0;
+    // The linear gain into the rig: where it goes (any thread) and where it
+    // stands (audio thread).
+    // Atomics that a move carries over by value (a rig is moved only before
+    // it runs).
+    template <typename T>
+    struct Cell {
+        std::atomic<T> value;
+        explicit Cell(T v) noexcept : value(v) {}
+        Cell(Cell&& other) noexcept : value(other.value.load(std::memory_order_relaxed)) {}
+        Cell& operator=(Cell&& other) noexcept {
+            value.store(other.value.load(std::memory_order_relaxed), std::memory_order_relaxed);
+            return *this;
+        }
+    };
+    Cell<float> gainTo_{1.0f};
+    float gainNow_ = 1.0f;
+    Cell<std::uint64_t> inputClips_{0};
 };
 
 } // namespace ghostnote::audio

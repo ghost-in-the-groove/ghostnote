@@ -4,6 +4,7 @@
 // the others; after a start or a seek the first notes are struck at once;
 // playback and the render agree; a value that changes the latency reloads.
 #include <ghostnote/audio/effect_chain.hpp>
+#include <ghostnote/audio/input_level.hpp>
 #include <ghostnote/audio/offline_renderer.hpp>
 #include <ghostnote/audio/player.hpp>
 #include <ghostnote/audio/rig.hpp>
@@ -219,7 +220,18 @@ TEST_CASE("Latency: a track whose effects are late plays early, in time with a d
     ghostnote::core::Rig rig{.id = 1, .name = "Rig"};
     rig.blocks.push_back({.id = rig.nextBlock++, .effect = lookingAhead(5.0)});
     rigged.setRigs(1, {rig});
-    CHECK(rendered(rigged, options(1)) == dry);
+    // Its trim undoes the gain the probe puts into the rig (ADR-0410, section
+    // 12), so that it plays the dry track's sound.
+    const auto levels = ghostnote::audio::songInputLevels(
+        rigged, ghostnote::audio::Sequence(rigged), *ghostnote::audio::builtinBank());
+    REQUIRE(levels[1].has_value());
+    rig.trim = -20.0 * std::log10(levels[1]->gain);
+    rigged.setRigs(1, {rig});
+    const std::vector<float> through = rendered(rigged, options(1));
+    REQUIRE(through.size() == dry.size());
+    for (std::size_t i = 0; i < dry.size(); ++i) {
+        REQUIRE(std::abs(through[i] - dry[i]) < 1.0e-4f);
+    }
 }
 
 TEST_CASE("Latency: a song with no latency anywhere renders as it did", "[audio][latency]") {

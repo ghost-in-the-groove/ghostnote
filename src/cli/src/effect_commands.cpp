@@ -1052,16 +1052,16 @@ void addEffectCommands(CLI::App& app, Context& context) {
         context.exitCode = file->empty() ? runKinds(context.json) : runSong(context.json, *file);
     });
 
-    const auto addRigCosts = [](CLI::App& command, RigsOptions& options, bool withBudget) {
-        command.add_option("file", options.file, "A .ghost file or any file import reads")
+    const auto addRigCosts = [](CLI::App& rigCommand, RigsOptions& options, bool withBudget) {
+        rigCommand.add_option("file", options.file, "A .ghost file or any file import reads")
             ->required();
-        command.add_option("--costs", options.costs,
-                           "The file the timings of rig-probe are kept in: shows the predicted "
-                           "costs and the size each automatic capture plays");
-        command.add_option("--rate", options.rate, "The song's sample rate in Hz (48000)")
+        rigCommand.add_option("--costs", options.costs,
+                              "The file the timings of rig-probe are kept in: shows the predicted "
+                              "costs and the size each automatic capture plays");
+        rigCommand.add_option("--rate", options.rate, "The song's sample rate in Hz (48000)")
             ->check(CLI::Range(8000.0, 384000.0));
         if (withBudget) {
-            command
+            rigCommand
                 .add_option("--budget", options.budget,
                             "The share of one core the rigs may take, in percent (50)")
                 ->check(CLI::Range(0.01, 800.0));

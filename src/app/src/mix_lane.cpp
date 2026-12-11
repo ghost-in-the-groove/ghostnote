@@ -311,6 +311,7 @@ constexpr std::array kEffectKindNames = {
     Translation{"distortion", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Distortion")},
     Translation{"fuzz", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Fuzz")},
     Translation{"cabinet", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Cabinet")},
+    Translation{"amp", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Amp")},
 };
 static_assert(kEffectKindNames.size() == core::kEnumCount<core::EffectKind>,
               "every kind of effect has a name in the window");
@@ -390,6 +391,8 @@ constexpr std::array kChoiceNames = {
     Translation{"low", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low")},
     Translation{"mid", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Mid")},
     Translation{"high", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High")},
+    Translation{"crunch", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Crunch")},
+    Translation{"lead", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Lead")},
 };
 
 QString translateChoice(std::string_view key) {

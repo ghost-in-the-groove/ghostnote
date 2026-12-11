@@ -218,6 +218,11 @@ makeProcessor(const core::Effect& effect, double sampleRate, std::span<const Tem
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeDrivePedal(const core::Effect& effect,
                                                               double sampleRate, bool exporting);
 
+/// A guitar amp (ADR-0416) of `effect`'s values at `sampleRate`, raising the
+/// rate four times (eight while `exporting`).
+[[nodiscard]] std::unique_ptr<EffectProcessor> makeAmp(const core::Effect& effect,
+                                                       double sampleRate, bool exporting);
+
 /// A reverb (ADR-0345) of `effect`'s values at `sampleRate`.
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeReverb(const core::Effect& effect,
                                                           double sampleRate);

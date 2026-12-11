@@ -35,7 +35,8 @@ constexpr std::array kMenuOrder{
     core::EffectKind::Equalizer,       core::EffectKind::Compressor, core::EffectKind::Saturation,
     core::EffectKind::Reverb,          core::EffectKind::Delay,      core::EffectKind::Limiter,
     core::EffectKind::TransientShaper, core::EffectKind::Multiband,  core::EffectKind::Overdrive,
-    core::EffectKind::Distortion,      core::EffectKind::Fuzz,       core::EffectKind::Utility,
+    core::EffectKind::Distortion,      core::EffectKind::Fuzz,       core::EffectKind::Amp,
+    core::EffectKind::Utility,
 };
 // A cabinet sits only in a rig (core::onlyInRig()), never in a chain.
 static_assert(kMenuOrder.size() + 1 == core::kEnumCount<core::EffectKind>,

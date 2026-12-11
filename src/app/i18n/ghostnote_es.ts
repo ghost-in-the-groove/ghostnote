@@ -5024,6 +5024,10 @@
         <translation>Tiempos</translation>
     </message>
     <message>
+        <source>Voicing</source>
+        <translation>Voz</translation>
+    </message>
+    <message>
         <source>Band %1</source>
         <translation>Banda %1</translation>
     </message>
@@ -6005,6 +6009,10 @@
         <translation>Pantalla</translation>
     </message>
     <message>
+        <source>Amp</source>
+        <translation>Amplificador</translation>
+    </message>
+    <message>
         <source>Gain</source>
         <translation>Ganancia</translation>
     </message>
@@ -6275,6 +6283,14 @@
     <message>
         <source>High</source>
         <translation>Agudos</translation>
+    </message>
+    <message>
+        <source>Crunch</source>
+        <translation>Crunch</translation>
+    </message>
+    <message>
+        <source>Lead</source>
+        <translation>Solista</translation>
     </message>
     <message>
         <source>On</source>

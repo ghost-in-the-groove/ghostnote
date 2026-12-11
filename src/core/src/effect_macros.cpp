@@ -183,6 +183,21 @@ constexpr auto kFuzzMacros = std::to_array<Macro>({
     {"starve", kPedStarve},
 });
 
+// ---- The amp: how hard it is driven, the three tone knobs and the master.
+using AmpP = AmpParameter;
+constexpr auto kAmpGain = std::to_array<M>({{AmpP::kGain, 0.0, 100.0}});
+constexpr auto kAmpBass = std::to_array<M>({{AmpP::kBass, 0.0, 100.0}});
+constexpr auto kAmpMiddle = std::to_array<M>({{AmpP::kMiddle, 0.0, 100.0}});
+constexpr auto kAmpTreble = std::to_array<M>({{AmpP::kTreble, 0.0, 100.0}});
+constexpr auto kAmpMaster = std::to_array<M>({{AmpP::kMaster, -12.0, 12.0}});
+constexpr auto kAmpMacros = std::to_array<Macro>({
+    {"gain", kAmpGain},
+    {"bass", kAmpBass},
+    {"middle", kAmpMiddle},
+    {"treble", kAmpTreble},
+    {"master", kAmpMaster},
+});
+
 // Every macro's moves and setup name parameters its kind has, and no more
 // values than one macro may set.
 consteval bool tableHolds(std::span<const Macro> macros, std::size_t parameters) {
@@ -217,6 +232,7 @@ static_assert(tableHolds(kUtilityMacros, Uti::kMonoBelow + 1));
 static_assert(tableHolds(kMultibandMacros, Mb::kMix + 1));
 static_assert(tableHolds(kPedalMacros, Ped::kLevel + 1));
 static_assert(tableHolds(kFuzzMacros, Ped::kStarve + 1));
+static_assert(tableHolds(kAmpMacros, AmpP::kVoicing + 1));
 
 // Where `value` of parameter `place` of `kind` stands on its travel, between
 // the move's ends: 0 at `from`, 1 at `to`, held to them.
@@ -292,6 +308,8 @@ std::span<const Macro> effectMacros(EffectKind kind) noexcept {
         return kPedalMacros;
     case EffectKind::Fuzz:
         return kFuzzMacros;
+    case EffectKind::Amp:
+        return kAmpMacros;
     case EffectKind::Cabinet:
         // A rig's block, which no chain card shows (ADR-0410).
         return {};

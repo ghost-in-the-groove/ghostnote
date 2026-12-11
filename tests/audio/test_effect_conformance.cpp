@@ -55,6 +55,7 @@ std::vector<Kind> kinds() {
     using Del = ghostnote::core::DelayParameter;
     using Lim = ghostnote::core::LimiterParameter;
     using Mb = ghostnote::core::MultibandParameter;
+    using Amp = ghostnote::core::AmpParameter;
     using Ped = ghostnote::core::DrivePedalParameter;
     using Rev = ghostnote::core::ReverbParameter;
     using Sat = ghostnote::core::SaturationParameter;
@@ -98,6 +99,7 @@ std::vector<Kind> kinds() {
          with(EffectKind::Multiband, {{Mb::kDepth, 0.0}})},
         {"overdrive", with(EffectKind::Overdrive, {{Ped::kDrive, 18.0}}), std::nullopt},
         {"distortion", with(EffectKind::Distortion, {{Ped::kDrive, 30.0}}), std::nullopt},
+        {"amp", with(EffectKind::Amp, {{Amp::kGain, 70.0}, {Amp::kPresence, 50.0}}), std::nullopt},
         {"fuzz", with(EffectKind::Fuzz, {{Ped::kDrive, 30.0}, {Ped::kStarve, 20.0}}), std::nullopt},
     };
 }
@@ -163,7 +165,8 @@ bool silent(const Frames& frames) {
 
 TEST_CASE("Effect conformance: every kind is listed", "[audio][effects]") {
     // A new kind joins kinds() above, which checks it against every promise.
-    CHECK(kinds().size() == static_cast<std::size_t>(EffectKind::Fuzz) + 1);
+    // A cabinet sits only in a rig, never in a chain.
+    CHECK(kinds().size() == static_cast<std::size_t>(EffectKind::Amp));
     for (const Kind& kind : kinds()) {
         INFO(kind.name);
         CHECK(changesSound(kind.sounding));

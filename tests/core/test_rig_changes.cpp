@@ -61,8 +61,12 @@ TEST_CASE("rig changes: kept in order, each naming a rig of the track", "[core][
     CHECK_THROWS_AS(song.setRigChanges(0, {slot}), std::invalid_argument);
     CHECK(song.track(0).rigChanges() == before);
 
-    // A snapshot slot is kept for macros and snapshots to come.
+    // A change may name a snapshot of its rig (ADR-0434), not one it lacks.
     slot.snapshot = 7;
+    CHECK_THROWS_AS(song.setRigChanges(0, {slot}), std::invalid_argument);
+    std::vector<Rig> rigs = song.track(0).rigs();
+    rigs[1].snapshots.push_back({.slot = 7, .name = "Solo"});
+    song.setRigs(0, std::move(rigs));
     song.setRigChanges(0, {slot});
     CHECK(song.track(0).rigChanges().front().snapshot == 7);
 }

@@ -392,6 +392,25 @@ sides before it. A track that changes rig (ADR-0432) lists its changes
 (`measure M[ at O]: rig ID NAME`); with `--json` its entry holds
 `"changes": [{"measure", "offset", "rig", "name", "snapshot"}]` and
 `"plays"`, the identifiers of the rigs it plays, which are all it prepares.
+A rig lists its macros and snapshots (ADR-0434): with `--json`
+`"macros": [{"slot", "name", "value", "targets": [{"block", "parameter",
+"from", "to"}], "changes"}]` and `"snapshots": [{"slot", "name", "values",
+"macros", "switches"}]`, and a block's `"changes"` during the song. The `edit`
+steps (slots count from 0) edit them:
+`macro-set <track> <rig> <slot 0..7> <name> <0..1>`,
+`macro-clear <track> <rig> <slot>`,
+`macro-assign <track> <rig> <slot> <block> <parameter> <from> <to>` (a
+larger `<from>` inverts the macro; the parameter then has no lane,
+followed lane or snapshot value of its own),
+`macro-unassign <track> <rig> <slot> <block> <parameter>`,
+`macro-change <track> <rig> <slot> <m> <0..1|none> [at <n/d>] [gradual]`,
+`block-change <track> <rig> <block> <parameter> <m> <value|none> [at <n/d>] [gradual]`,
+`snapshot-store <track> <rig> <slot 0..7> <name>`,
+`snapshot-set <track> <rig> <slot> <block> <parameter> <value|none>`,
+`snapshot-set <track> <rig> <slot> macro <macro> <0..1|none>`,
+`snapshot-set <track> <rig> <slot> switch <block> bypass|play|none`,
+`snapshot-clear <track> <rig> <slot>` and
+`rig-change <track> <m> <rig|none> [at <n/d>] [snapshot <slot>]`.
 Playback and `render-audio` play a track's sound through its first rig,
 undriven, then its chain (ADR-0410): blocks in a row in place, paths side
 by side each in a buffer of its own, put in step where they meet; at a rig
@@ -520,8 +539,8 @@ identifier and never by place: `rig-add <track> <name>`,
 `rig-trim <track> <rig> <dB>` (the player's trim of the level into the rig,
 within 24 either way),
 `rig-remove <track> <rig>` (the changes to it go with it),
-`rig-change <track> <m> <rig|none> [at <n/d>]` (the track plays that rig from
-there on, its sound moving over to it in 64 frames while the rig before rings
+`rig-change <track> <m> <rig|none> [at <n/d>] [snapshot <slot>]` (the track
+plays that rig, in that snapshot if one is named, from there on, its sound moving over to it in 64 frames while the rig before rings
 on; `none` takes the change away, ADR-0410 section 5, ADR-0432),
 `block-add <track> <rig> <kind> [before <block>|last]`
 (a block at its defaults in front of `<block>`, taking what it took, or

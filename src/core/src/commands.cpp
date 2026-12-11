@@ -409,6 +409,48 @@ std::vector<std::unique_ptr<Command>> fitToHeaders(const Song& song, NewHeaders&
             steps.push_back(std::make_unique<SetRigChanges>(t, std::move(*rigs)));
         }
     }
+    // The changes during the song of each track's rigs (ADR-0410): their
+    // blocks' and macros' lists, a track's as one step.
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        std::vector<Rig> fitted;
+        const auto fit = [&](std::vector<EffectChange>& list, std::size_t) {
+            std::optional<std::vector<EffectChange>> kept = keptInsideMeasures(
+                std::span<const EffectChange>(list), count, isPast, effectChangeBefore);
+            if (kept) {
+                list = std::move(*kept);
+            }
+        };
+        const std::vector<Rig>& rigs = song.track(t).rigs();
+        for (std::size_t r = 0; r < rigs.size(); ++r) {
+            bool changed = false;
+            const auto check = [&](const std::vector<EffectChange>& list) {
+                changed = changed || keptInsideMeasures(std::span<const EffectChange>(list), count,
+                                                        isPast, effectChangeBefore)
+                                         .has_value();
+            };
+            for (const RigBlock& block : rigs[r].blocks) {
+                check(block.effect.changes);
+            }
+            for (const RigMacro& macro : rigs[r].macros) {
+                check(macro.changes);
+            }
+            if (!changed) {
+                continue;
+            }
+            if (fitted.empty()) {
+                fitted = rigs;
+            }
+            for (RigBlock& block : fitted[r].blocks) {
+                fit(block.effect.changes, r);
+            }
+            for (RigMacro& macro : fitted[r].macros) {
+                fit(macro.changes, r);
+            }
+        }
+        if (!fitted.empty()) {
+            steps.push_back(std::make_unique<SetRigs>(t, std::move(fitted), "Change rig changes"));
+        }
+    }
     // The effects' changes the same way (ADR-0342), each chain as one step.
     const auto fitChain = [&](ChainPlace place) {
         const std::vector<Effect>& chain = song.effects(place);

@@ -211,12 +211,34 @@ struct Rig::Router {
     std::array<detail::Glide, 2 * kMixInputs> gains{};
 };
 
+namespace {
+
+// `rig` as its blocks stand before anything moves (core::rigValues()): the
+// parameters a macro drives at the macro's value, no changes during the song.
+// Those are worked out into lanes (RigLanes::motion). A rig with none is
+// itself, nothing copied; else the copy is kept in `own`.
+const core::Rig& standingOf(const core::Rig& rig, std::optional<core::Rig>& own) {
+    const bool moves =
+        !rig.macros.empty() || std::ranges::any_of(rig.blocks, [](const core::RigBlock& block) {
+            return !block.effect.changes.empty();
+        });
+    if (!moves) {
+        return rig;
+    }
+    return own.emplace(core::rigValues(rig));
+}
+
+} // namespace
+
 Rig::Rig() noexcept = default;
 
-Rig::Rig(const core::Rig& rig, double sampleRate, bool stereoIn, std::span<const TempoPoint> tempi,
-         WidthOf widthOf, bool exporting, const CaptureSource* captures, const RigLanes& lanes)
-    : blocks_(rig.blocks.size()), stereoIn_(stereoIn), offered_(rig.blocks.size()),
-      captured_(rig.blocks.size()), sampleRate_(sampleRate) {
+Rig::Rig(const core::Rig& given, double sampleRate, bool stereoIn,
+         std::span<const TempoPoint> tempi, WidthOf widthOf, bool exporting,
+         const CaptureSource* captures, const RigLanes& lanes)
+    : blocks_(given.blocks.size()), stereoIn_(stereoIn), offered_(given.blocks.size()),
+      captured_(given.blocks.size()), sampleRate_(sampleRate) {
+    std::optional<core::Rig> own;
+    const core::Rig& rig = standingOf(given, own);
     setInputLevel(1.0, rig.trim, true);
     const std::size_t n = rig.blocks.size();
     const std::size_t keys = outputKey(n, 0);
@@ -450,11 +472,13 @@ void Rig::readScore(const core::Rig& rig, const RigLanes& lanes, bool exporting)
     });
     const bool follows = std::ranges::any_of(
         rig.blocks, [](const core::RigBlock& block) { return !followsOf(block).empty(); });
-    scored_ = gates || follows;
+    const bool moving = !lanes.motion.empty();
+    scored_ = gates || follows || moving;
     if (!scored_) {
         return;
     }
     early_ = lanes.early;
+    motion_.assign(lanes.motion.begin(), lanes.motion.end());
     read_[std::to_underlying(core::LaneSource::Notes)] = gates;
     for (const core::RigBlock& block : rig.blocks) {
         for (const core::RigFollow& follow : followsOf(block)) {
@@ -479,7 +503,7 @@ void Rig::readScore(const core::Rig& rig, const RigLanes& lanes, bool exporting)
             }
         }
     }
-    if (!gates && std::ranges::none_of(given_, [](bool given) { return given; })) {
+    if (!gates && !moving && std::ranges::none_of(given_, [](bool given) { return given; })) {
         return;
     }
     // How late the sound is where each block takes it, along its longest
@@ -535,6 +559,12 @@ void Rig::readScore(const core::Rig& rig, const RigLanes& lanes, bool exporting)
                     core::effectParameters(block.effect.kind)[follow.parameter];
                 step.chain.follow(b - step.first, follow.parameter, *lanes.of(follow.source), lead,
                                   parameter.min, parameter.max);
+            }
+            // What a macro, a snapshot or its own changes make of it.
+            for (const RigMotionLane& lane : motion_) {
+                if (lane.block == block.id) {
+                    step.chain.lane(b - step.first, lane.parameter, lane.points, lead);
+                }
             }
         }
         moves_ = moves_ || step.chain.moves();
@@ -626,7 +656,9 @@ std::pair<EffectChain*, std::size_t> Rig::placeOf(std::size_t block) noexcept {
     return {nullptr, 0};
 }
 
-void Rig::offerResponses(const core::Rig& rig) {
+void Rig::offerResponses(const core::Rig& given) {
+    std::optional<core::Rig> own;
+    const core::Rig& rig = standingOf(given, own);
     for (std::size_t b = 0; b < rig.blocks.size() && b < blocks_; ++b) {
         const core::RigBlock& block = rig.blocks[b];
         if (block.effect.kind != core::EffectKind::Cabinet) {
@@ -651,7 +683,9 @@ void Rig::offerResponses(const core::Rig& rig) {
     }
 }
 
-bool Rig::fits(const core::Rig& rig) const noexcept {
+bool Rig::fits(const core::Rig& given) const noexcept {
+    std::optional<core::Rig> own;
+    const core::Rig& rig = standingOf(given, own);
     if (!holdsKinds(rig)) {
         return false;
     }
@@ -683,7 +717,9 @@ bool Rig::holdsKinds(const core::Rig& rig) const noexcept {
     return true;
 }
 
-bool Rig::update(const core::Rig& rig) noexcept {
+bool Rig::update(const core::Rig& given) noexcept {
+    std::optional<core::Rig> own;
+    const core::Rig& rig = standingOf(given, own);
     if (!fits(rig)) {
         return false;
     }
@@ -699,9 +735,11 @@ bool Rig::update(const core::Rig& rig) noexcept {
     return true;
 }
 
-bool Rig::carries(const core::Rig& rig, bool stereoIn, std::span<const TempoPoint> tempi,
+bool Rig::carries(const core::Rig& given, bool stereoIn, std::span<const TempoPoint> tempi,
                   const RigLanes& lanes) const {
-    if (stereoIn != stereoIn_ || !holdsKinds(rig)) {
+    std::optional<core::Rig> own;
+    const core::Rig& rig = standingOf(given, own);
+    if (stereoIn != stereoIn_ || !holdsKinds(rig) || !std::ranges::equal(motion_, lanes.motion)) {
         return false;
     }
     for (std::size_t b = 0; b < blocks_; ++b) {
@@ -1164,8 +1202,10 @@ std::int64_t Rig::pathLatency(const core::Rig& rig, std::span<const std::int64_t
     return rig.blocks.empty() ? 0 : arrival[outputKey(rig.blocks.size() - 1, 0)];
 }
 
-std::int64_t Rig::latencyOf(const core::Rig& rig, double sampleRate, bool exporting,
+std::int64_t Rig::latencyOf(const core::Rig& given, double sampleRate, bool exporting,
                             const CaptureSource* captures) {
+    std::optional<core::Rig> own;
+    const core::Rig& rig = standingOf(given, own);
     std::vector<std::int64_t> latencies;
     latencies.reserve(rig.blocks.size());
     for (const core::RigBlock& block : rig.blocks) {

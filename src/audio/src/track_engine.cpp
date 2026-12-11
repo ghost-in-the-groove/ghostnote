@@ -145,6 +145,7 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
                                           .wah = sequence.scoreLane(t, core::LaneSource::Wah),
                                           .whammyBar =
                                               sequence.scoreLane(t, core::LaneSource::WhammyBar),
+                                          .motion = sequence.rigMotion(t, rig.id),
                                           .early = early,
                                           .sizes = options.captureChoices != nullptr
                                                        ? options.captureChoices->of(t, r)

@@ -816,9 +816,91 @@ struct RestFill {
 /// one SetRigChanges, "Change rig changes"; null when nothing would change.
 /// Throws std::out_of_range for a missing track or rig and
 /// std::invalid_argument as Song::setRigChanges() does.
-[[nodiscard]] std::unique_ptr<Command> changeRig(const Song& song, std::size_t track,
-                                                 std::size_t measure, const Fraction& offset,
-                                                 std::optional<RigId> rig);
+/// The change plays snapshot `snapshot` of the rig when it has one (ADR-0410,
+/// section 5: the rig as it stands when none); one of a rig that has none is
+/// refused. A change to the rig already in force is the light case, a change
+/// of snapshot alone.
+[[nodiscard]] std::unique_ptr<Command>
+changeRig(const Song& song, std::size_t track, std::size_t measure, const Fraction& offset,
+          std::optional<RigId> rig, std::optional<std::uint8_t> snapshot = std::nullopt);
+
+// The macros, snapshots and lanes of a rig (ADR-0410, section 2), an edit at a
+// time, each one SetRigs named as below and null when nothing would change.
+// Slots count from 0. Each throws std::out_of_range for a missing track, rig,
+// block, macro or snapshot or a slot past the last, and std::invalid_argument
+// for what Song::setRigs() rejects.
+
+/// Puts a macro named `name` at `value` (0 to 1) in slot `slot`, keeping its
+/// targets: "Set macro".
+[[nodiscard]] std::unique_ptr<Command> setRigMacro(const Song& song, std::size_t track, RigId rig,
+                                                   std::size_t slot, std::string name,
+                                                   double value);
+
+/// Frees macro `slot`, the parameters it drove staying where it has them, and
+/// its values in the snapshots going: "Clear macro".
+[[nodiscard]] std::unique_ptr<Command> clearRigMacro(const Song& song, std::size_t track, RigId rig,
+                                                     std::size_t slot);
+
+/// Makes macro `slot` drive parameter `parameter` of block `block` from `from`
+/// (at the macro's 0) to `to` (at its 1; below `from` to invert it), or moves
+/// its range if it does already: "Assign macro". A parameter with a lane, a
+/// snapshot value, a followed lane or another macro is refused.
+[[nodiscard]] std::unique_ptr<Command> assignRigMacro(const Song& song, std::size_t track,
+                                                      RigId rig, std::size_t slot, RigBlockId block,
+                                                      std::size_t parameter, double from,
+                                                      double to);
+
+/// Stops macro `slot` driving that parameter, which stays where the macro had
+/// it: "Unassign macro"; null when it did not.
+[[nodiscard]] std::unique_ptr<Command> unassignRigMacro(const Song& song, std::size_t track,
+                                                        RigId rig, std::size_t slot,
+                                                        RigBlockId block, std::size_t parameter);
+
+/// Sets the change of macro `slot` at `offset` whole notes into `measure` to
+/// `value` (0 to 1), sudden or `gradual`, or with no `value` takes it away
+/// (ADR-0342): "Change macro changes".
+[[nodiscard]] std::unique_ptr<Command> changeRigMacro(const Song& song, std::size_t track,
+                                                      RigId rig, std::size_t slot,
+                                                      std::size_t measure, const Fraction& offset,
+                                                      std::optional<double> value,
+                                                      bool gradual = false);
+
+/// Sets the change of parameter `parameter` of block `block` as changeEffect()
+/// does for a chain's effect (ADR-0342): "Change block changes".
+[[nodiscard]] std::unique_ptr<Command>
+changeRigBlock(const Song& song, std::size_t track, RigId rig, RigBlockId block,
+               std::size_t parameter, std::size_t measure, const Fraction& offset,
+               std::optional<double> value, bool gradual = false);
+
+/// Stores snapshot `slot` named `name`, empty if it is new: "Store snapshot".
+[[nodiscard]] std::unique_ptr<Command> storeRigSnapshot(const Song& song, std::size_t track,
+                                                        RigId rig, std::size_t slot,
+                                                        std::string name);
+
+/// Sets what snapshot `slot` holds for parameter `parameter` of block `block`
+/// to `value`, or with none takes it away: "Change snapshot".
+[[nodiscard]] std::unique_ptr<Command> setRigSnapshotValue(const Song& song, std::size_t track,
+                                                           RigId rig, std::size_t slot,
+                                                           RigBlockId block, std::size_t parameter,
+                                                           std::optional<double> value);
+
+/// Sets what snapshot `slot` holds for macro `macro`, or takes it away.
+[[nodiscard]] std::unique_ptr<Command> setRigSnapshotMacro(const Song& song, std::size_t track,
+                                                           RigId rig, std::size_t slot,
+                                                           std::size_t macro,
+                                                           std::optional<double> value);
+
+/// Sets whether snapshot `slot` bypasses block `block`, or with none leaves it
+/// as the rig has it.
+[[nodiscard]] std::unique_ptr<Command> setRigSnapshotSwitch(const Song& song, std::size_t track,
+                                                            RigId rig, std::size_t slot,
+                                                            RigBlockId block,
+                                                            std::optional<bool> bypassed);
+
+/// Frees snapshot `slot`; the rig changes that named it play the rig as it
+/// stands, in the same undo step: "Clear snapshot".
+[[nodiscard]] std::unique_ptr<Command> clearRigSnapshot(const Song& song, std::size_t track,
+                                                        RigId rig, std::size_t slot);
 
 /// Adds a block of `kind`, every parameter at its default, to rig `rig`:
 /// in front of block `before`, taking what it took while it takes the new

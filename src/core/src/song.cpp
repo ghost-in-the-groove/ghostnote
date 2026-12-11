@@ -223,6 +223,22 @@ Note Staff::frettedNoteAt(std::size_t m, int string, int fret,
 
 // ---- Track ----------------------------------------------------------------
 
+// Calls `visit(changes)` for each list of changes during the song that
+// `rigs` hold (ADR-0342, ADR-0410): each rig's blocks' effects' and then its
+// macros', in a fixed order, so that what is taken from a song and put back
+// is matched list for list.
+template <class Rigs, class Visit>
+void forEachRigLane(Rigs& rigs, Visit&& visit) {
+    for (auto& rig : rigs) {
+        for (auto& block : rig.blocks) {
+            visit(block.effect.changes);
+        }
+        for (auto& macro : rig.macros) {
+            visit(macro.changes);
+        }
+    }
+}
+
 std::size_t approximateBytes(const Track& track) noexcept {
     std::size_t bytes = sizeof(Track) + detail::heapBytes(track.name()) +
                         detail::heapBytes(track.instrument().name);
@@ -240,12 +256,21 @@ std::size_t approximateBytes(const Track& track) noexcept {
     }
     bytes += detail::heapBytes(track.rigs()) + detail::heapBytes(track.rigChanges());
     for (const Rig& rig : track.rigs()) {
-        bytes += detail::heapBytes(rig.name) + detail::heapBytes(rig.blocks);
+        bytes += detail::heapBytes(rig.name) + detail::heapBytes(rig.blocks) +
+                 detail::heapBytes(rig.macros) + detail::heapBytes(rig.snapshots);
         for (const RigBlock& block : rig.blocks) {
             // Its files' bytes are shared by every copy of the song and held
             // once, by the assets.
             bytes += detail::heapBytes(block.effect.values) + detail::heapBytes(block.from) +
-                     detail::heapBytes(block.files);
+                     detail::heapBytes(block.files) + detail::heapBytes(block.effect.changes);
+        }
+        for (const RigMacro& macro : rig.macros) {
+            bytes += detail::heapBytes(macro.name) + detail::heapBytes(macro.targets) +
+                     detail::heapBytes(macro.changes);
+        }
+        for (const RigSnapshot& snapshot : rig.snapshots) {
+            bytes += detail::heapBytes(snapshot.name) + detail::heapBytes(snapshot.values) +
+                     detail::heapBytes(snapshot.macros) + detail::heapBytes(snapshot.switches);
         }
     }
     return bytes + detail::heapBytes(track.mixChanges()) + detail::heapBytes(track.effects()) +
@@ -325,6 +350,11 @@ std::size_t Song::insertTrack(std::size_t at, Track track) {
             throw std::invalid_argument("Song: track has effect changes past the last measure");
         }
     }
+    forEachRigLane(track.rigs_, [&](const std::vector<EffectChange>& list) {
+        if (!list.empty() && list.back().measure >= headers_.size()) {
+            throw std::invalid_argument("Song: track has rig changes past the last measure");
+        }
+    });
     if (!track.colour_) {
         track.colour_ = nextTrackColour(*this);
     }
@@ -436,12 +466,32 @@ void Song::swapRigs(std::size_t index, std::vector<Rig>& rigs) {
     Track& target = track(index);
     checkRigs(rigs);
     for (const RigChange& change : target.rigChanges_) {
-        if (findRig(rigs, change.rig) == nullptr) {
+        const Rig* rig = findRig(rigs, change.rig);
+        if (rig == nullptr) {
             throw std::invalid_argument(
                 std::format("Song: a rig change in measure {} names rig {}, which would go",
                             change.measure + 1, change.rig));
         }
+        if (change.snapshot && rig->snapshot(*change.snapshot) == nullptr) {
+            throw std::invalid_argument(std::format(
+                "Song: a rig change in measure {} names snapshot {} of rig {}, which would go",
+                change.measure + 1, static_cast<int>(*change.snapshot), change.rig));
+        }
     }
+    // Their changes during the song in measures the song has (ADR-0342).
+    forEachRigLane(rigs, [&](const std::vector<EffectChange>& list) {
+        for (const EffectChange& change : list) {
+            if (change.measure >= headers_.size()) {
+                throw std::invalid_argument(
+                    std::format("Song: no measure {} for a rig's change", change.measure + 1));
+            }
+            if (change.offset < Fraction(0) ||
+                change.offset >= headers_[change.measure].timeSignature.measureLength()) {
+                throw std::invalid_argument(
+                    std::format("Song: a rig's change outside measure {}", change.measure + 1));
+            }
+        }
+    });
     target.rigs_.swap(rigs);
 }
 
@@ -463,13 +513,19 @@ void Song::swapRigChanges(std::size_t index, std::vector<RigChange>& changes) {
             throw std::invalid_argument(
                 std::format("Song: a rig change outside measure {}", change.measure + 1));
         }
-        if (findRig(target.rigs_, change.rig) == nullptr) {
+        const Rig* rig = findRig(target.rigs_, change.rig);
+        if (rig == nullptr) {
             throw std::invalid_argument(std::format(
                 "Song: no rig {} for a rig change in measure {}", change.rig, change.measure + 1));
         }
         if (change.snapshot && *change.snapshot >= kMaxSnapshots) {
             throw std::invalid_argument(
                 std::format("Song: a rig has snapshot slots 0 to {}", kMaxSnapshots - 1));
+        }
+        if (change.snapshot && rig->snapshot(*change.snapshot) == nullptr) {
+            throw std::invalid_argument(
+                std::format("Song: rig {} has no snapshot {} for the change in measure {}",
+                            change.rig, static_cast<int>(*change.snapshot), change.measure + 1));
         }
         if (i > 0 && !rigChangeBefore(changes[i - 1], change)) {
             throw std::invalid_argument(std::format(
@@ -603,6 +659,9 @@ void Song::insertMeasures(std::size_t at, std::size_t count) {
         for (Effect& effect : track.effects_) {
             moveForInsertedMeasures(effect.changes, at, count);
         }
+        forEachRigLane(track.rigs_, [&](std::vector<EffectChange>& list) {
+            moveForInsertedMeasures(list, at, count);
+        });
     }
     for (std::vector<Effect>& chain : busEffects_) {
         for (Effect& effect : chain) {
@@ -770,6 +829,12 @@ void Song::removeMeasuresImpl(std::size_t at, std::size_t count, RemovedMeasures
                 changing = changing || !effect.changes.empty();
             }
         }
+        for (const Track& track : tracks_) {
+            forEachRigLane(track.rigs_, [&](const std::vector<EffectChange>& list) {
+                ++effects;
+                changing = changing || !list.empty();
+            });
+        }
         if (changing) {
             snapshot.effectChanges_.reserve(effects);
             for (const Track& track : tracks_) {
@@ -781,6 +846,11 @@ void Song::removeMeasuresImpl(std::size_t at, std::size_t count, RemovedMeasures
                 for (const Effect& effect : chain) {
                     snapshot.effectChanges_.push_back(effect.changes);
                 }
+            }
+            for (const Track& track : tracks_) {
+                forEachRigLane(track.rigs_, [&](const std::vector<EffectChange>& list) {
+                    snapshot.effectChanges_.push_back(list);
+                });
             }
         }
         snapshot.loops_ = loops_;
@@ -825,6 +895,9 @@ void Song::removeMeasuresImpl(std::size_t at, std::size_t count, RemovedMeasures
         for (Effect& effect : track.effects_) {
             moveForRemovedMeasures(effect.changes, at, end);
         }
+        forEachRigLane(track.rigs_, [&](std::vector<EffectChange>& list) {
+            moveForRemovedMeasures(list, at, end);
+        });
     }
     for (std::vector<Effect>& chain : busEffects_) {
         for (Effect& effect : chain) {
@@ -885,6 +958,9 @@ void Song::restoreMeasures(std::size_t at, RemovedMeasures&& removed) {
     }
     for (const std::vector<Effect>& chain : busEffects_) {
         effects += chain.size();
+    }
+    for (const Track& track : tracks_) {
+        forEachRigLane(track.rigs_, [&](const std::vector<EffectChange>&) { ++effects; });
     }
     if (removed.layouts_.size() != tracks_.size() + 1 ||
         removed.mixChanges_.size() != tracks_.size() ||
@@ -955,6 +1031,10 @@ void Song::restoreMeasures(std::size_t at, RemovedMeasures&& removed) {
             for (Effect& effect : chain) {
                 effect.changes = std::move(*kept++);
             }
+        }
+        for (Track& track : tracks_) {
+            forEachRigLane(track.rigs_,
+                           [&](std::vector<EffectChange>& list) { list = std::move(*kept++); });
         }
     }
     loops_ = std::move(removed.loops_);

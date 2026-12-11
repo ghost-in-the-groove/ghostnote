@@ -139,6 +139,17 @@ public:
     void follow(std::size_t effect, std::size_t parameter, std::span<const MixPoint> lane,
                 std::int64_t lead, double low, double high);
 
+    /// Control thread, before it runs: parameter `parameter` of its effect
+    /// `effect`, or its bypass (kBypassLane), moves along `points` (ordered by
+    /// time, in the parameter's units; the bypass is 1 while off), a block
+    /// of a rig's motion (Sequence::rigMotion(), ADR-0410 section 2). The
+    /// frames it is given are those of the song `lead` frames on. It takes its
+    /// values on the grid of kGlideFrames frames, as a change during the song
+    /// does; a bypass that flips crossfades over 64 frames counted from the
+    /// flip. Before the first point it stands where it was set.
+    void lane(std::size_t effect, std::size_t parameter, std::span<const MixPoint> points,
+              std::int64_t lead);
+
     /// Whether it holds `effects`' kinds in the same order, with the same
     /// changes during the song, so that update() takes their values.
     [[nodiscard]] bool fits(std::span<const core::Effect> effects) const noexcept;
@@ -326,6 +337,9 @@ private:
     std::int64_t next_ = -1; // the song's frame after the last it ran, or -1
     std::int64_t quiet_ = 0; // silent frames at the end of the input so far
     bool asleep_ = true;
+    // Asleep for having nothing to compute while sound goes through, with
+    // lanes: what a lane moves is glided to, not jumped to.
+    bool passing_ = false;
     // Where its latency changed in the block running (followLatency()).
     std::vector<LatencyStep> steps_;
     const float* blockStart_ = nullptr;

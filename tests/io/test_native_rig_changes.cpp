@@ -13,6 +13,7 @@
 
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace core = ghostnote::core;
 using core::Rig;
@@ -26,7 +27,9 @@ core::Song twoRigs() {
     core::Song song;
     song.addTrack(core::Track::fromPreset(*core::findInstrumentPreset("electric-guitar")));
     song.appendMeasures(3);
-    song.setRigs(0, {Rig{.id = 1, .name = "Clean"}, Rig{.id = 4, .name = "Lead"}});
+    Rig clean{.id = 1, .name = "Clean"};
+    clean.snapshots.push_back({.slot = 3, .name = "Edge"}); // for a change that names one
+    song.setRigs(0, {std::move(clean), Rig{.id = 4, .name = "Lead"}});
     return song;
 }
 

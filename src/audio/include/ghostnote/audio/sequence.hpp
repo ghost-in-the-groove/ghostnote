@@ -127,6 +127,24 @@ struct RigLane {
     friend bool operator==(const RigLane&, const RigLane&) = default;
 };
 
+/// The place of a block's bypass among its parameters in a lane
+/// (RigMotionLane::parameter): its values are 0 (on) and 1 (bypassed).
+inline constexpr std::size_t kBypassLane = static_cast<std::size_t>(-1);
+
+/// How one parameter of one block of a rig, or its bypass (kBypassLane),
+/// moves as the song is played (ADR-0410, section 2): what core::rigValue()
+/// answers worked out into the lanes of ADR-0342, so that the audio thread
+/// learns nothing new. A macro's lane goes through each of its targets'
+/// ranges, a snapshot's values are steps where its change plays, each in the
+/// parameter's own units; a point is gradual where the lane that gives the
+/// value moves in a straight line to the next.
+struct RigMotionLane {
+    core::RigBlockId block = 0; ///< the block's identifier
+    std::size_t parameter = 0;  ///< its place in effectParameters(), or kBypassLane
+    std::vector<MixPoint> points{};
+    friend bool operator==(const RigMotionLane&, const RigMotionLane&) = default;
+};
+
 /// A tempo as the song is played: from `time` seconds on, `perWhole` seconds
 /// a whole note.
 struct TempoPoint {
@@ -231,6 +249,13 @@ public:
     /// in the order of its rigs; none for a track that does not change rig.
     [[nodiscard]] std::span<const RigLane> rigLanes(std::size_t track) const noexcept;
 
+    /// How the blocks of rig `rig` of track `track` move as the song is
+    /// played (ADR-0410, section 2): the lanes of the parameters and bypass
+    /// flags that do not stand still, ordered by block and parameter; empty
+    /// for a rig whose blocks do.
+    [[nodiscard]] std::span<const RigMotionLane> rigMotion(std::size_t track,
+                                                           core::RigId rig) const noexcept;
+
     /// How the effects of the chain at `place` change as the song is played
     /// (ADR-0342): a lane for each parameter of an effect that has changes,
     /// by effect then parameter; none for a chain without any.
@@ -301,6 +326,13 @@ private:
     // By track, the lanes into its rigs (ADR-0410); empty when no track
     // changes rig.
     std::vector<std::vector<RigLane>> rigLanes_;
+    // By track, the motion of each rig that has some (ADR-0410, section 2).
+    struct RigMotion {
+        core::RigId rig = 0;
+        std::vector<RigMotionLane> lanes{};
+        friend bool operator==(const RigMotion&, const RigMotion&) = default;
+    };
+    std::vector<std::vector<RigMotion>> rigMotion_;
     std::size_t eventCount_ = 0;
     double duration_ = 0.0;
     double speed_ = 1.0;

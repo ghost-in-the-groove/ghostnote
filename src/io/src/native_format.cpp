@@ -244,7 +244,7 @@ public:
         integer("formatVersion", kNativeFormatVersion);
         text("generator", std::format("{}{}", kGeneratorName, version()));
         out_.key("rig");
-        rig(value);
+        rig(value, false);
         assetList();
         out_.endObject();
         return std::move(out_).take();
@@ -423,12 +423,15 @@ private:
         out_.key("rigs");
         out_.beginArray();
         for (const Rig& each : value) {
-            rig(each);
+            rig(each, true);
         }
         out_.endArray();
     }
 
-    void rig(const Rig& value) {
+    // A rig as song.json holds it. Its lanes (the changes of its blocks and
+    // macros during the song, ADR-0342) are measures of a song: a rig file,
+    // written with `lanes` false, holds none.
+    void rig(const Rig& value, bool lanes) {
         out_.beginObject();
         integer("id", value.id);
         text("name", value.name);
@@ -441,14 +444,119 @@ private:
             out_.beginArray();
             for (const RigBlock& block : value.blocks) {
                 highest = std::max(highest, block.id);
-                rigBlock(block);
+                rigBlock(block, lanes);
             }
             out_.endArray();
         }
         if (value.nextBlock != highest + 1) {
             integer("nextId", value.nextBlock);
         }
+        rigMacros(value, lanes);
+        rigSnapshots(value);
         out_.endObject();
+    }
+
+    // A rig's macros (ADR-0410, section 2) as "macros", only the slots in use.
+    void rigMacros(const Rig& value, bool lanes) {
+        if (value.macros.empty()) {
+            return;
+        }
+        out_.key("macros");
+        out_.beginArray();
+        for (const RigMacro& macro : value.macros) {
+            out_.beginObject();
+            integer("slot", macro.slot);
+            text("name", macro.name);
+            number("value", macro.value);
+            if (!macro.targets.empty()) {
+                out_.key("targets");
+                out_.beginArray();
+                for (const MacroTarget& target : macro.targets) {
+                    const RigBlock* block = value.find(target.block);
+                    const EffectParameter& parameter =
+                        effectParameters(block->effect.kind)[target.parameter];
+                    out_.beginObject();
+                    integer("block", target.block);
+                    text("parameter", parameter.name);
+                    number("from", target.from);
+                    number("to", target.to);
+                    out_.endObject();
+                }
+                out_.endArray();
+            }
+            if (lanes && !macro.changes.empty()) {
+                out_.key("changes");
+                out_.beginArray();
+                for (const EffectChange& change : macro.changes) {
+                    out_.beginObject();
+                    integer("measure", static_cast<std::int64_t>(change.measure));
+                    if (!change.offset.isZero()) {
+                        text("offset", change.offset.toString());
+                    }
+                    number("value", change.value);
+                    flag("gradual", change.gradual);
+                    out_.endObject();
+                }
+                out_.endArray();
+            }
+            out_.endObject();
+        }
+        out_.endArray();
+    }
+
+    // A rig's snapshots as "snapshots": each its slot and name and only what
+    // it changes.
+    void rigSnapshots(const Rig& value) {
+        if (value.snapshots.empty()) {
+            return;
+        }
+        out_.key("snapshots");
+        out_.beginArray();
+        for (const RigSnapshot& snapshot : value.snapshots) {
+            out_.beginObject();
+            integer("slot", snapshot.slot);
+            text("name", snapshot.name);
+            if (!snapshot.values.empty()) {
+                out_.key("values");
+                out_.beginArray();
+                for (const SnapshotValue& held : snapshot.values) {
+                    const RigBlock* block = value.find(held.block);
+                    const EffectParameter& parameter =
+                        effectParameters(block->effect.kind)[held.parameter];
+                    out_.beginObject();
+                    integer("block", held.block);
+                    text("parameter", parameter.name);
+                    parameterValue("value", parameter, held.value);
+                    out_.endObject();
+                }
+                out_.endArray();
+            }
+            if (!snapshot.macros.empty()) {
+                out_.key("macros");
+                out_.beginArray();
+                for (const SnapshotMacro& held : snapshot.macros) {
+                    out_.beginObject();
+                    integer("macro", held.macro);
+                    number("value", held.value);
+                    out_.endObject();
+                }
+                out_.endArray();
+            }
+            if (!snapshot.switches.empty()) {
+                out_.key("switches");
+                out_.beginArray();
+                for (const SnapshotSwitch& held : snapshot.switches) {
+                    out_.beginObject();
+                    integer("block", held.block);
+                    out_.key("bypassed");
+                    out_.boolean(held.bypassed);
+                    out_.endObject();
+                }
+                out_.endArray();
+            }
+            out_.endObject();
+        }
+        out_.endArray();
     }
 
     // The song's assets (ADR-0414) as "assets", each by its hash with its
@@ -475,10 +583,13 @@ private:
         out_.endArray();
     }
 
-    void rigBlock(const RigBlock& block) {
+    void rigBlock(const RigBlock& block, bool lanes) {
         out_.beginObject();
         integer("id", block.id);
         effectFields(block.effect);
+        if (lanes) {
+            effectChanges(block.effect.changes, effectParameters(block.effect.kind));
+        }
         if (!block.from.empty()) {
             // A block by its identifier, the rig's input as "input"; a cable
             // to or from another port than the first as an object.
@@ -1187,7 +1298,7 @@ public:
         Rig rig;
         {
             Scope scope(*this, "rig");
-            rig = readRig(entry);
+            rig = readRig(entry, nullptr);
             guarded([&] { checkRig(rig); });
         }
         readGenerator(root);
@@ -1361,6 +1472,14 @@ private:
     std::optional<double> optionalNumber(yyjson_val* object, const char* key) {
         yyjson_val* value = optionalOf(object, key, yyjson_is_num, "a number");
         return value == nullptr ? std::nullopt : std::optional(yyjson_get_num(value));
+    }
+
+    double requiredNumber(yyjson_val* object, const char* key) {
+        const auto value = optionalNumber(object, key);
+        if (!value) {
+            fail(std::format("missing \"{}\"", key));
+        }
+        return *value;
     }
 
     std::optional<double> optionalNumberIn(yyjson_val* object, const char* key, double min,
@@ -1695,7 +1814,7 @@ private:
             if (!yyjson_is_obj(entry)) {
                 fail("expected an object");
             }
-            rigs.push_back(readRig(entry));
+            rigs.push_back(readRig(entry, &song));
         });
         guarded([&] { song.setRigs(track, std::move(rigs)); });
     }
@@ -1728,7 +1847,9 @@ private:
         guarded([&] { song.setRigChanges(track, std::move(changes)); });
     }
 
-    Rig readRig(yyjson_val* entry) {
+    // A rig from `entry`: its lanes (ADR-0342) in the measures of `song`; a rig
+    // file has no song, so no lanes.
+    Rig readRig(yyjson_val* entry, const Song* song) {
         Rig rig;
         rig.id = static_cast<RigId>(integer(entry, "id", 1, kMaxRigIdentifier));
         rig.name = std::string(requiredText(entry, "name"));
@@ -1749,14 +1870,17 @@ private:
                 block.id = static_cast<RigBlockId>(integer(blockJson, "id", 1, kMaxRigIdentifier));
                 highest = std::max(highest, block.id);
                 std::optional<Effect> effect = readEffect(blockJson, kBlockKeys, "a block");
-                if (yyjson_obj_get(blockJson, "changes") != nullptr) {
-                    warnings_.push_back("a block's changes during the song left out");
-                }
                 block.from = readCables(blockJson);
                 block.at = readBoardCell(blockJson);
                 const bool lost = readBlockFiles(blockJson, block);
                 if (effect) {
                     block.effect = std::move(*effect);
+                    if (song != nullptr) {
+                        readEffectChanges(blockJson, nameOf(block.effect.kind), *song,
+                                          block.effect);
+                    } else if (yyjson_obj_get(blockJson, "changes") != nullptr) {
+                        warnings_.push_back("a block's changes during the song left out");
+                    }
                     block.follows = readFollows(blockJson, block.effect.kind);
                     if (lost) {
                         block.effect.bypassed = true;
@@ -1775,7 +1899,198 @@ private:
         for (auto at = unknown.rbegin(); at != unknown.rend(); ++at) {
             takeOutRigBlock(rig, *at);
         }
+        readRigMacros(entry, rig, song);
+        readRigSnapshots(entry, rig);
         return rig;
+    }
+
+    // `rig`'s macros (ADR-0410, section 2) from "macros". A target of a block
+    // or a parameter this Ghostnote does not know is left out with a warning.
+    void readRigMacros(yyjson_val* entry, Rig& rig, const Song* song) {
+        yyjson_val* entries = optionalArray(entry, "macros");
+        if (entries == nullptr) {
+            return;
+        }
+        Scope scope(*this, "macros");
+        if (yyjson_arr_size(entries) > kMaxMacros) {
+            fail(std::format("a rig holds at most {} macros", kMaxMacros));
+        }
+        forEach(entries, [&](std::size_t, yyjson_val* json) {
+            if (!yyjson_is_obj(json)) {
+                fail("expected an object");
+            }
+            RigMacro macro;
+            macro.slot = static_cast<std::uint8_t>(
+                integer(json, "slot", 0, static_cast<std::int64_t>(kMaxMacros) - 1));
+            macro.name = std::string(requiredText(json, "name"));
+            macro.value = optionalNumberIn(json, "value", 0.0, 1.0).value_or(0.0);
+            if (yyjson_val* targets = optionalArray(json, "targets")) {
+                Scope inTargets(*this, "targets");
+                if (yyjson_arr_size(targets) > kMaxMacroTargets) {
+                    fail(std::format("a macro drives at most {} parameters", kMaxMacroTargets));
+                }
+                forEach(targets, [&](std::size_t, yyjson_val* targetJson) {
+                    if (!yyjson_is_obj(targetJson)) {
+                        fail("expected an object");
+                    }
+                    const auto block =
+                        static_cast<RigBlockId>(integer(targetJson, "block", 1, kMaxRigIdentifier));
+                    const std::string_view name = requiredText(targetJson, "parameter");
+                    const RigBlock* held = rig.find(block);
+                    const std::optional<std::size_t> parameter =
+                        held != nullptr ? parameterIndex(held->effect.kind, name) : std::nullopt;
+                    if (!parameter) {
+                        warnings_.push_back(std::format(
+                            "a macro's target this Ghostnote does not know left out: block {} {}",
+                            block, name));
+                        return;
+                    }
+                    macro.targets.push_back({.block = block,
+                                             .parameter = *parameter,
+                                             .from = requiredNumber(targetJson, "from"),
+                                             .to = requiredNumber(targetJson, "to")});
+                });
+            }
+            if (yyjson_val* changes = optionalArray(json, "changes")) {
+                if (song == nullptr) {
+                    warnings_.push_back("a macro's changes during the song left out");
+                } else {
+                    Scope inChanges(*this, "changes");
+                    const auto last = static_cast<std::int64_t>(song->measureCount()) - 1;
+                    forEach(changes, [&](std::size_t, yyjson_val* changeJson) {
+                        if (!yyjson_is_obj(changeJson)) {
+                            fail("expected an object");
+                        }
+                        macro.changes.push_back(EffectChange{
+                            .measure =
+                                static_cast<std::size_t>(integer(changeJson, "measure", 0, last)),
+                            .offset = offset(changeJson),
+                            .parameter = 0,
+                            .value = requiredNumber(changeJson, "value"),
+                            .gradual = flag(changeJson, "gradual")});
+                    });
+                    std::ranges::stable_sort(macro.changes, effectChangeBefore);
+                }
+            }
+            rig.macros.push_back(std::move(macro));
+        });
+    }
+
+    // `rig`'s snapshots from "snapshots": what a parameter or a block this
+    // Ghostnote does not know holds is left out with a warning.
+    void readRigSnapshots(yyjson_val* entry, Rig& rig) {
+        yyjson_val* entries = optionalArray(entry, "snapshots");
+        if (entries == nullptr) {
+            return;
+        }
+        Scope scope(*this, "snapshots");
+        if (yyjson_arr_size(entries) > kMaxSnapshots) {
+            fail(std::format("a rig holds at most {} snapshots", kMaxSnapshots));
+        }
+        forEach(entries, [&](std::size_t, yyjson_val* json) {
+            if (!yyjson_is_obj(json)) {
+                fail("expected an object");
+            }
+            RigSnapshot snapshot;
+            snapshot.slot = static_cast<std::uint8_t>(
+                integer(json, "slot", 0, static_cast<std::int64_t>(kMaxSnapshots) - 1));
+            snapshot.name = std::string(requiredText(json, "name"));
+            if (yyjson_val* values = optionalArray(json, "values")) {
+                Scope inValues(*this, "values");
+                forEach(values, [&](std::size_t, yyjson_val* valueJson) {
+                    if (!yyjson_is_obj(valueJson)) {
+                        fail("expected an object");
+                    }
+                    const auto block =
+                        static_cast<RigBlockId>(integer(valueJson, "block", 1, kMaxRigIdentifier));
+                    const std::string_view name = requiredText(valueJson, "parameter");
+                    const RigBlock* held = rig.find(block);
+                    const std::optional<std::size_t> parameter =
+                        held != nullptr ? parameterIndex(held->effect.kind, name) : std::nullopt;
+                    if (!parameter) {
+                        warnings_.push_back(std::format(
+                            "a snapshot's value this Ghostnote does not know left out: block {} {}",
+                            block, name));
+                        return;
+                    }
+                    const EffectParameter& described =
+                        effectParameters(held->effect.kind)[*parameter];
+                    const std::optional<double> value = readParameterValue(
+                        valueJson, "value", nameOf(held->effect.kind), described);
+                    if (value) {
+                        snapshot.values.push_back(
+                            {.block = block, .parameter = *parameter, .value = *value});
+                    }
+                });
+            }
+            if (yyjson_val* macros = optionalArray(json, "macros")) {
+                Scope inMacros(*this, "macros");
+                forEach(macros, [&](std::size_t, yyjson_val* macroJson) {
+                    if (!yyjson_is_obj(macroJson)) {
+                        fail("expected an object");
+                    }
+                    snapshot.macros.push_back(
+                        {.macro = static_cast<std::uint8_t>(integer(
+                             macroJson, "macro", 0, static_cast<std::int64_t>(kMaxMacros) - 1)),
+                         .value = requiredNumber(macroJson, "value")});
+                });
+            }
+            if (yyjson_val* switches = optionalArray(json, "switches")) {
+                Scope inSwitches(*this, "switches");
+                forEach(switches, [&](std::size_t, yyjson_val* switchJson) {
+                    if (!yyjson_is_obj(switchJson)) {
+                        fail("expected an object");
+                    }
+                    const auto block =
+                        static_cast<RigBlockId>(integer(switchJson, "block", 1, kMaxRigIdentifier));
+                    if (rig.find(block) == nullptr) {
+                        warnings_.push_back(std::format(
+                            "a snapshot's switch of a block this Ghostnote does not know left "
+                            "out: {}",
+                            block));
+                        return;
+                    }
+                    snapshot.switches.push_back(
+                        {.block = block, .bypassed = flag(switchJson, "bypassed")});
+                });
+            }
+            rig.snapshots.push_back(std::move(snapshot));
+        });
+    }
+
+    // The value of `parameter` under `key` in `holder`: a choice by its name,
+    // a ratio of infinity as "inf", any other as a number it allows. A choice
+    // this Ghostnote does not know gives none, with a warning.
+    std::optional<double> readParameterValue(yyjson_val* holder, const char* key,
+                                             std::string_view kindName,
+                                             const EffectParameter& parameter) {
+        yyjson_val* value = yyjson_obj_get(holder, key);
+        if (parameter.unit == ParameterUnit::Choice) {
+            if (!yyjson_is_str(value)) {
+                fail("expected a name as \"value\"");
+            }
+            const std::string_view chosen = keyOf(value);
+            const auto found = std::ranges::find(parameter.choices, chosen);
+            if (found == parameter.choices.end()) {
+                warnings_.push_back(
+                    std::format("a choice this Ghostnote does not know left out: {} {} {}",
+                                kindName, parameter.name, chosen));
+                return std::nullopt;
+            }
+            return static_cast<double>(found - parameter.choices.begin());
+        }
+        if (yyjson_is_str(value) && keyOf(value) == "inf" && std::isinf(parameter.max)) {
+            return parameter.max;
+        }
+        if (!yyjson_is_num(value)) {
+            fail("expected a number as \"value\"");
+        }
+        const double number = yyjson_get_num(value);
+        if (!parameter.allows(number)) {
+            fail(std::format("{} {} is outside {}..{}", parameter.name, number, parameter.min,
+                             parameter.max));
+        }
+        return number;
     }
 
     // The song's or the rig file's "assets" (ADR-0414): what each says it is,

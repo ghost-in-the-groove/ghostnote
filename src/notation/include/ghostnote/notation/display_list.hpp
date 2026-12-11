@@ -68,10 +68,13 @@ enum class Role : std::uint8_t {
     Sound,         ///< a sound change above a track's first staff: the General MIDI name of
                    ///< the program it plays from there, "Overdriven Guitar" (ADR-0208)
     Rig,           ///< a rig change above a track's first staff, where a sound change is
-                   ///< named: the name of the rig it plays from there (ADR-0410, section 5)
+                   ///< named: the name of the rig it plays from there, and of its snapshot
+                   ///< when it has one (ADR-0410, section 5)
+    Snapshot,      ///< a change of snapshot within the rig in force, above a track's first
+                   ///< staff: the snapshot's name, lighter than a rig change (ADR-0434)
 };
 
-inline constexpr std::size_t kRoleCount = static_cast<std::size_t>(Role::Rig) + 1;
+inline constexpr std::size_t kRoleCount = static_cast<std::size_t>(Role::Snapshot) + 1;
 
 /// The role's name in JSON and SVG output ("staffLine", "fretNumber").
 [[nodiscard]] std::string_view roleName(Role role) noexcept;

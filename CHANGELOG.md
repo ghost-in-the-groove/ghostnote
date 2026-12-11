@@ -287,6 +287,15 @@ writes songs.
   instead of one amber band over every voice. Show all voices, four dots
   after the voice buttons, paints every voice in full and voices 2 to 4 in
   their colours.
+- Every panel goes where the player works (ADR-0421): the note effects, the
+  song panel, the tuner and each tab of the lower panel (tracks, piano roll,
+  instrument, effects) dock at the left, the right or under the score, or
+  show in a window of their own. A rail button's menu (right click) or View ▸
+  Panels moves a panel, and a button dragged to another rail docks it there,
+  or dropped elsewhere opens it in a window. Closed, a panel's window sends it
+  back to its edge, hidden; Back in the main window, or its rail button, puts
+  it back, shown. The rails show and hide each panel wherever it is, and the
+  layout is kept with the window.
 - The lower panel opens and closes from a chevron at the corner of the status
   bar, folds and unfolds with a double click on its top edge, and can span the
   whole window (View ▸ Lower panel across the whole window), the palette and the

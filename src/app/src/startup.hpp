@@ -61,6 +61,7 @@ private:
     void queueMadeOnFirstUse();
     void queueLowerPanel();
     void queueLowerPanelEdges();
+    void queuePanelPlaces();
     [[nodiscard]] QVariant lowerPanel(const char* name) const;
     void setLowerPanel(const char* name, const QVariant& value);
     [[nodiscard]] QString renderSignalHops();
@@ -123,6 +124,7 @@ private:
     std::deque<std::function<bool()>> steps_; ///< each returns whether it changed the score
     bool waiting_ = false;                    ///< for a layout and a paint
     bool again_ = false;     ///< set by a step that must run again on the next tick
+    QString againWhy_;       ///< what a step running again waits for, if it says
     qint64 againSince_ = -1; ///< when that step first asked to run again
     bool laidOut_ = false;
     int paintsBefore_ = 0;

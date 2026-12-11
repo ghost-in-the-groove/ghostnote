@@ -24,6 +24,7 @@
 #include "meter_hub.hpp"
 #include "mix_lane_item.hpp"
 #include "notes_lane_item.hpp"
+#include "panel_layout.hpp"
 #include "qml_network.hpp"
 #include "quit_as_crash.hpp"
 #include "recent_scores.hpp"
@@ -541,6 +542,7 @@ void Startup::queueSteps() {
         queueTrackRow();
         queueLowerPanel();
         queueLowerPanelEdges();
+        queuePanelPlaces();
         queueSymbols();
         queueLyricsPopup();
         queueEffectsPalette();
@@ -2602,6 +2604,174 @@ void Startup::queueLowerPanelEdges() {
     });
 }
 
+// Panels that move (ADR-0421): the piano roll docked at the right shows there
+// in a lower panel of its own; a rail answers where a dragged button would
+// go; a rail button's menu opens; the song panel taken into a window of its own
+// shows there, and its window closed sends it back to its edge, hidden; the
+// piano roll in a window shows there; and every panel put back leaves no
+// window. The layout is then as it was.
+void Startup::queuePanelPlaces() {
+    const auto check = [this](bool ok, const char* what) {
+        if (!ok && failure_.isEmpty()) {
+            failure_ = QStringLiteral("panel places: %1").arg(QLatin1StringView(what));
+        }
+    };
+    const auto panels = [this]() -> PanelLayout* {
+        return window_ != nullptr ? window_->findChild<PanelLayout*>() : nullptr;
+    };
+    // The window of its own that shows `panel`, while it shows.
+    const auto windowOf = [](const char* panel) -> QQuickWindow* {
+        for (QWindow* top : QGuiApplication::topLevelWindows()) {
+            auto* quick = qobject_cast<QQuickWindow*>(top);
+            if (quick != nullptr && quick->isVisible() &&
+                quick->property("panel").toString() == QLatin1StringView(panel)) {
+                return quick;
+            }
+        }
+        return nullptr;
+    };
+    auto before = std::make_shared<QString>();
+    steps_.emplace_back([check, panels, before] {
+        PanelLayout* layout = panels();
+        check(layout != nullptr, "the window has no panel layout");
+        if (layout == nullptr) {
+            return false;
+        }
+        *before = layout->state();
+        layout->moveTo(QStringLiteral("piano-roll"), QStringLiteral("right"));
+        layout->show(QStringLiteral("piano-roll"));
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* dock = window_->findChild<QQuickItem*>(QStringLiteral("rightDock"));
+        auto* panel = window_->findChild<QQuickItem*>(QStringLiteral("lowerPanelElsewhere"));
+        if (dock == nullptr || panel == nullptr || !panel->isVisible() || dock->width() < 439.0) {
+            againWhy_ = QStringLiteral("the piano roll at the right");
+            again_ = true;
+            return false;
+        }
+        check(panel->property("activeTab").toString() == QStringLiteral("piano-roll"),
+              "the right dock does not show the piano roll");
+        check(!panel->property("atBottom").toBool(),
+              "the piano roll at the right acts as at the bottom");
+        // A button dropped on the left rail docks at the left; on the score,
+        // nowhere.
+        auto* rail = window_->findChild<QQuickItem*>(QStringLiteral("leftPanelRail"));
+        auto* score = window_->findChild<QQuickItem*>(QStringLiteral("scoreView"));
+        check(rail != nullptr && score != nullptr, "no left rail or no score");
+        if (rail != nullptr && score != nullptr) {
+            QVariant onRail;
+            QVariant onScore;
+            QMetaObject::invokeMethod(
+                rail, "dropAt", Q_RETURN_ARG(QVariant, onRail),
+                Q_ARG(QString, QStringLiteral("tuner")),
+                Q_ARG(QPointF, rail->mapToScene(QPointF(rail->width() / 2, rail->height() / 3))));
+            QMetaObject::invokeMethod(
+                rail, "dropAt", Q_RETURN_ARG(QVariant, onScore),
+                Q_ARG(QString, QStringLiteral("tuner")),
+                Q_ARG(QPointF,
+                      score->mapToScene(QPointF(score->width() / 2, score->height() / 2))));
+            check(onRail.toMap().value(QStringLiteral("place")).toString() ==
+                      QStringLiteral("left"),
+                  "a button dropped on the left rail does not go to the left");
+            check(onScore.isNull() || !onScore.toMap().contains(QStringLiteral("place")),
+                  "a button dropped on the score goes to a rail");
+        }
+        // A rail button's menu.
+        auto* button = findItem(window_->contentItem(), QStringLiteral("tunerRailButton"));
+        check(button != nullptr, "the tuner has no rail button");
+        if (button != nullptr) {
+            QMetaObject::invokeMethod(window_, "openPanelMenu",
+                                      Q_ARG(QString, QStringLiteral("tuner")),
+                                      Q_ARG(QQuickItem*, button));
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check, panels] {
+        auto* menu = window_->findChild<QObject*>(QStringLiteral("panelMenu"));
+        check(menu != nullptr && menu->property("visible").toBool(),
+              "the rail button's menu did not open");
+        // Open once its fade in has run.
+        if (menu != nullptr && !menu->property("opened").toBool()) {
+            againWhy_ = QStringLiteral("the rail button's menu");
+            again_ = true;
+            return false;
+        }
+        if (menu != nullptr) {
+            QMetaObject::invokeMethod(menu, "close");
+        }
+        // The song panel, not the tuner: shown, the tuner would open the
+        // input, which this run does not need.
+        panels()->detach(QStringLiteral("song"));
+        return true;
+    });
+    steps_.emplace_back([this, check, windowOf] {
+        QQuickWindow* own = windowOf("song");
+        auto* song = window_->findChild<QQuickItem*>(QStringLiteral("songPane"));
+        if (own == nullptr || song == nullptr || song->window() != own || !song->isVisible()) {
+            againWhy_ = QStringLiteral("the song panel's window (%1, %2, %3)")
+                            .arg(own != nullptr)
+                            .arg(song != nullptr && song->window() == own)
+                            .arg(song != nullptr && song->isVisible());
+            again_ = true;
+            return false;
+        }
+        check(own->transientParent() == window_,
+              "the song panel's window does not belong to the main one");
+        own->close();
+        return true;
+    });
+    steps_.emplace_back([this, check, panels, windowOf] {
+        auto* song = window_->findChild<QQuickItem*>(QStringLiteral("songPane"));
+        if (windowOf("song") != nullptr || song == nullptr || song->window() != window_) {
+            againWhy_ = QStringLiteral("the song panel back in the main window");
+            again_ = true;
+            return false;
+        }
+        const PanelEntry* entry = panels()->song();
+        check(!entry->detached() && !entry->open(),
+              "its window closed, the song panel is not back hidden");
+        check(entry->place() == QStringLiteral("right"), "the song panel went back elsewhere");
+        panels()->detach(QStringLiteral("piano-roll"));
+        return true;
+    });
+    steps_.emplace_back([this, check, windowOf] {
+        QQuickWindow* own = windowOf("piano-roll");
+        auto* lower = own != nullptr
+                          ? findItem(own->contentItem(), QStringLiteral("lowerPanelElsewhere"))
+                          : nullptr;
+        if (lower == nullptr || !lower->isVisible() || lower->height() <= 0.0) {
+            againWhy_ = QStringLiteral("the piano roll's window (%1, %2, %3)")
+                            .arg(own != nullptr)
+                            .arg(lower != nullptr && lower->isVisible())
+                            .arg(lower != nullptr ? lower->height() : -1.0);
+            again_ = true;
+            return false;
+        }
+        check(lower->property("activeTab").toString() == QStringLiteral("piano-roll"),
+              "the piano roll's window does not show it");
+        check(!lower->property("docked").toBool(), "the piano roll in a window offers a window");
+        return false;
+    });
+    steps_.emplace_back([panels] {
+        panels()->reset();
+        return true;
+    });
+    steps_.emplace_back([this, check, panels, windowOf, before] {
+        if (windowOf("piano-roll") != nullptr) {
+            againWhy_ = QStringLiteral("the piano roll's window closing");
+            again_ = true;
+            return false;
+        }
+        PanelLayout* layout = panels();
+        check(layout->pianoRoll()->place() == QStringLiteral("bottom"),
+              "put back, the piano roll is not at the bottom");
+        check(layout->detachedPanels().isEmpty(), "put back, a panel is still in a window");
+        layout->setState(*before);
+        return true;
+    });
+}
+
 // The lower panel (ADR-0265): opened as View > Piano roll opens it, it takes
 // its room from the score, marks the measures in its grid and paints its
 // ruler, zooms and scrolls on its own and shows, resizes and hides a lane. In a
@@ -3017,7 +3187,8 @@ void Startup::queueLowerPanel() {
 }
 
 // What the window keeps of the lower panel (`lowerPanelState` in Main.qml,
-// ADR-0265): "open", "height" and "shown".
+// ADR-0265): "open", "height" and "shown"; set, "open" and "tab" go to the
+// panels' layout.
 QVariant Startup::lowerPanel(const char* name) const {
     const auto* state = window_ != nullptr
                             ? window_->findChild<QObject*>(QStringLiteral("lowerPanelState"))
@@ -3026,6 +3197,19 @@ QVariant Startup::lowerPanel(const char* name) const {
 }
 
 void Startup::setLowerPanel(const char* name, const QVariant& value) {
+    // Whether the edge under the score shows, and which of its panels, are
+    // the panels' layout's (ADR-0421).
+    const bool open = qstrcmp(name, "open") == 0;
+    if (open || qstrcmp(name, "tab") == 0) {
+        auto* layout = window_ != nullptr
+                           ? window_->findChild<QObject*>(QStringLiteral("panelLayout"))
+                           : nullptr;
+        if (auto* bottom =
+                layout != nullptr ? layout->property("bottom").value<QObject*>() : nullptr) {
+            bottom->setProperty(open ? "open" : "chosen", value);
+        }
+        return;
+    }
     if (auto* state = window_ != nullptr
                           ? window_->findChild<QObject*>(QStringLiteral("lowerPanelState"))
                           : nullptr) {
@@ -4013,13 +4197,18 @@ void Startup::tick() {
             if (againSince_ < 0) {
                 againSince_ = clock_.elapsed();
             } else if (clock_.elapsed() - againSince_ > kStepTimeoutMilliseconds) {
-                finish(false, QStringLiteral("timed out retrying step %1").arg(stepsRun_));
+                finish(false, againWhy_.isEmpty()
+                                  ? QStringLiteral("timed out retrying step %1").arg(stepsRun_)
+                                  : QStringLiteral("timed out retrying step %1: %2")
+                                        .arg(stepsRun_)
+                                        .arg(againWhy_));
                 return;
             }
             steps_.push_front(std::move(step));
             return;
         }
         againSince_ = -1;
+        againWhy_.clear();
         if (changed) {
             waiting_ = true;
             stepStarted_ = clock_.elapsed();

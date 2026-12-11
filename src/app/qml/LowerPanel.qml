@@ -15,6 +15,14 @@ Rectangle {
 
     /// Which tab shows: "tracks", "piano-roll", "instrument" or "effects".
     property string activeTab: "piano-roll"
+    /// The tabs it holds: those docked where it is (ADR-0421).
+    property var tabs: ["tracks", "piano-roll", "instrument", "effects"]
+    /// Under the score: it may span the window and takes its height from its
+    /// top edge. Elsewhere its edge or its window sizes it.
+    property bool atBottom: true
+    /// Docked at an edge: it offers to show its tab in a window of its own,
+    /// and each tab's menu.
+    property bool docked: true
     property ScoreDocument document: null
     /// The chain of effects the Effects tab shows and edits (ADR-0413), which
     /// the window keeps for its menus.
@@ -47,6 +55,10 @@ Rectangle {
     /// The top edge was dragged: the height the player gives the panel.
     signal heightChosen(int height)
     signal tabRequested(string tab)
+    /// The window button asks for the tab in a window of its own.
+    signal detachRequested
+    /// A tab's menu was asked for (right click): where it docks, its window.
+    signal tabMenuRequested(string tab, Item button)
     signal tuningRequested(int track)
     signal noteAuditionRequested(int midi)
 
@@ -236,6 +248,23 @@ Rectangle {
         id: tabButton
 
         property bool active: false
+        /// The panel it shows (PanelLayout, ADR-0421).
+        property string panel
+
+        visible: root.tabs.includes(panel)
+        Keys.onPressed: event => {
+            if (root.docked && (event.key === Qt.Key_Menu
+                    || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier)))) {
+                root.tabMenuRequested(tabButton.panel, tabButton);
+                event.accepted = true;
+            }
+        }
+
+        TapHandler {
+            acceptedButtons: Qt.RightButton
+            enabled: root.docked
+            onTapped: root.tabMenuRequested(tabButton.panel, tabButton)
+        }
 
         implicitWidth: tabLabel.implicitWidth + 14
         implicitHeight: Theme.panelRow - 2
@@ -479,6 +508,7 @@ Rectangle {
         z: 2
         width: parent.width
         height: 5
+        visible: root.atBottom
         activeFocusOnTab: true
         Accessible.role: Accessible.Slider
         Accessible.name: qsTr("Height of the lower panel")
@@ -534,24 +564,28 @@ Rectangle {
 
             TabPill {
                 objectName: "lowerTabTracks"
+                panel: "tracks"
                 text: qsTr("Tracks")
                 active: root.activeTab === "tracks"
                 onClicked: root.tabRequested("tracks")
             }
             TabPill {
                 objectName: "lowerTabPianoRoll"
+                panel: "piano-roll"
                 text: qsTr("Piano roll")
                 active: root.activeTab === "piano-roll"
                 onClicked: root.tabRequested("piano-roll")
             }
             TabPill {
                 objectName: "lowerTabInstrument"
+                panel: "instrument"
                 text: instrumentEditor.caretFretted ? qsTr("Fretboard") : qsTr("Keyboard")
                 active: root.activeTab === "instrument"
                 onClicked: root.tabRequested("instrument")
             }
             TabPill {
                 objectName: "lowerTabEffects"
+                panel: "effects"
                 text: qsTr("Effects")
                 active: root.activeTab === "effects"
                 onClicked: root.tabRequested("effects")
@@ -1023,7 +1057,16 @@ Rectangle {
             }
 
             IconButton {
+                objectName: "lowerDetach"
+                visible: root.docked
+                iconPath: Icons.popOut
+                tip: qsTr("In a window of its own")
+                onClicked: root.detachRequested()
+            }
+
+            IconButton {
                 objectName: "lowerFullWidth"
+                visible: root.atBottom
                 iconPath: Icons.expandWidth
                 tip: root.fullWidth ? qsTr("Panel as wide as the score")
                                     : qsTr("Panel across the whole window")

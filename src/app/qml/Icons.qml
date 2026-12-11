@@ -28,6 +28,14 @@ QtObject {
     readonly property string panelLeft: "M4 6 Q4 4.5 5.5 4.5 L18.5 4.5 Q20 4.5 20 6 L20 18 Q20 19.5 18.5 19.5 L5.5 19.5 Q4 19.5 4 18 Z M9.5 4.5 L9.5 19.5 M6.25 8 L7.25 8 M6.25 11 L7.25 11"
     readonly property string panelRight: "M4 6 Q4 4.5 5.5 4.5 L18.5 4.5 Q20 4.5 20 6 L20 18 Q20 19.5 18.5 19.5 L5.5 19.5 Q4 19.5 4 18 Z M14.5 4.5 L14.5 19.5 M16.75 8 L17.75 8 M16.75 11 L17.75 11"
     readonly property string panelBottom: "M4 6 Q4 4.5 5.5 4.5 L18.5 4.5 Q20 4.5 20 6 L20 18 Q20 19.5 18.5 19.5 L5.5 19.5 Q4 19.5 4 18 Z M4 13.5 L20 13.5 M7 16.5 L11 16.5"
+    /// The panels' own (ADR-0421): the piano roll (keys and notes), the
+    /// instrument (a fretboard) and the chain of effects (a knob).
+    readonly property string pianoRoll: "M4.5 5.5 L19.5 5.5 L19.5 18.5 L4.5 18.5 Z M8.5 5.5 L8.5 18.5 M4.5 9.83 L8.5 9.83 M4.5 14.17 L8.5 14.17 M11 8.5 L14.5 8.5 M13 12 L17.5 12 M11.5 15.5 L15 15.5"
+    readonly property string fretboard: "M3.5 7.5 L20.5 7.5 L20.5 16.5 L3.5 16.5 Z M3.5 10.5 L20.5 10.5 M3.5 13.5 L20.5 13.5 M9 7.5 L9 16.5 M14.5 7.5 L14.5 16.5"
+    readonly property string knob: "M4.5 12 A7.5 7.5 0 1 1 19.5 12 A7.5 7.5 0 1 1 4.5 12 M12 12 L15.5 8.5"
+    /// A panel taken into a window of its own, and put back in the main one.
+    readonly property string popOut: "M13.5 4.5 L19.5 4.5 L19.5 10.5 M19.5 4.5 L11.5 12.5 M17.5 14 L17.5 18 Q17.5 19.5 16 19.5 L6 19.5 Q4.5 19.5 4.5 18 L4.5 8 Q4.5 6.5 6 6.5 L10 6.5"
+    readonly property string popIn: "M19.5 4.5 L11.5 12.5 M11.5 7.5 L11.5 12.5 L16.5 12.5 M17.5 15 L17.5 18 Q17.5 19.5 16 19.5 L6 19.5 Q4.5 19.5 4.5 18 L4.5 8 Q4.5 6.5 6 6.5 L9 6.5"
     /// The whole song in view: two bar lines and arrows reaching them.
     readonly property string wholeSong: "M4 6 L4 18 M20 6 L20 18 M7 12 L17 12 M9.5 9.5 L7 12 L9.5 14.5 M14.5 9.5 L17 12 L14.5 14.5"
     /// Lanes stacked under one another.

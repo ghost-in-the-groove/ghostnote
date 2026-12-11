@@ -28,6 +28,7 @@ add_library(ghostnote_app_view STATIC
   src/notes_lane.cpp
   src/output_device_session.cpp
   src/page_bands.cpp
+  src/panel_layout.cpp
   src/recent_scores.cpp
   src/recording_lane.cpp
   src/recovery_store.cpp
@@ -81,7 +82,8 @@ add_custom_command(
 qt_add_library(ghostnote_app_qml STATIC)
 
 # The theme is one object shared by every QML file.
-set_source_files_properties(qml/Theme.qml qml/Icons.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/Theme.qml qml/Icons.qml qml/PanelNames.qml
+  PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(ghostnote_app_qml
   URI Ghostnote.App
@@ -94,6 +96,10 @@ qt_add_qml_module(ghostnote_app_qml
     qml/Icons.qml
     qml/CommandBar.qml
     qml/PanelRail.qml
+    qml/PanelNames.qml
+    qml/PanelMenu.qml
+    qml/PanelWindow.qml
+    qml/PanelLoader.qml
     qml/SongString.qml
     qml/Readout.qml
     qml/StatusBar.qml

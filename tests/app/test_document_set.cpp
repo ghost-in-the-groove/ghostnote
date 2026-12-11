@@ -4,6 +4,7 @@
 // closes again, and measures copied in one song are pasted in another.
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/io/native_format.hpp>
 
 #include "document_set.hpp"
 #include "recovery_store.hpp"
@@ -645,4 +646,114 @@ TEST_CASE("songs: requestCloseAll walks unsaved tabs and stops on cancel or emit
     songs.saveTo(first, QUrl::fromLocalFile(folder.filePath(QStringLiteral("one.ghost"))));
     REQUIRE(settle([&] { return quitReady == 2; }));
     CHECK_FALSE(songs.unsaved());
+}
+
+TEST_CASE("songs: a recovered copy cannot save over the original open in another tab") {
+    const QTemporaryDir folder;
+    REQUIRE(folder.isValid());
+    const QString project = folder.filePath(QStringLiteral("project.ghost"));
+    const std::filesystem::path path(project.toStdU16String());
+    const QUrl source = QUrl::fromLocalFile(project);
+    ghostnote::io::saveNative(songTitled("On disk"), path);
+    {
+        RecoveryStore earlier(folder.filePath(QStringLiteral("recovery")));
+        REQUIRE(earlier.write(songTitled("Crash copy"), source, QStringLiteral("Crash copy"),
+                              earlier.removals()));
+    }
+
+    DocumentSet songs;
+    songs.setRecoveryFolder(folder.filePath(QStringLiteral("recovery")));
+    songs.open({source});
+    REQUIRE(settle([&] { return allReady(songs); }));
+    const QVariantList left = songs.recoverable();
+    REQUIRE(left.size() == 1);
+    REQUIRE(songs.recover(left[0].toMap().value(QStringLiteral("file")).toString()));
+    REQUIRE(settle([&] { return allReady(songs); }));
+    REQUIRE(songs.count() == 2);
+    ScoreDocument* const original = songs.at(0);
+    ScoreDocument* const recovered = songs.at(1);
+    REQUIRE(original->source() == source);
+    CHECK(recovered->source().isEmpty());
+    CHECK_FALSE(recovered->savesInPlace());
+    CHECK(recovered->modified());
+    CHECK(recovered->songTitle() == QStringLiteral("Crash copy"));
+
+    original->setSongTitle(QStringLiteral("Latest saved edit"));
+    original->save(source);
+    REQUIRE(settle([&] { return !original->saving(); }));
+    REQUIRE_FALSE(original->modified());
+
+    // Save As also protects the original, including when the extension is omitted.
+    songs.saveTo(recovered, QUrl::fromLocalFile(folder.filePath(QStringLiteral("project"))));
+    REQUIRE(settle([&] { return !recovered->saving(); }));
+    CHECK(recovered->modified());
+    const auto onDisk = ghostnote::io::loadNative(path);
+    REQUIRE(onDisk.has_value());
+    CHECK(onDisk->info().title == "Latest saved edit");
+
+    const QUrl destination =
+        QUrl::fromLocalFile(folder.filePath(QStringLiteral("recovered.ghost")));
+    songs.saveTo(recovered, destination);
+    REQUIRE(settle([&] { return !recovered->saving(); }));
+    CHECK_FALSE(recovered->modified());
+    const auto separate = ghostnote::io::loadNative(
+        std::filesystem::path(destination.toLocalFile().toStdU16String()));
+    REQUIRE(separate.has_value());
+    CHECK(separate->info().title == "Crash copy");
+}
+
+TEST_CASE("songs: opening the source while its recovered copy loads shows the same tab") {
+    const QTemporaryDir folder;
+    REQUIRE(folder.isValid());
+    const QUrl source = QUrl::fromLocalFile(folder.filePath(QStringLiteral("project.ghost")));
+    ghostnote::io::saveNative(songTitled("On disk"),
+                              std::filesystem::path(source.toLocalFile().toStdU16String()));
+    {
+        RecoveryStore earlier(folder.filePath(QStringLiteral("recovery")));
+        REQUIRE(earlier.write(songTitled("Crash copy"), source, QStringLiteral("Crash copy"),
+                              earlier.removals()));
+    }
+
+    DocumentSet songs;
+    songs.setRecoveryFolder(folder.filePath(QStringLiteral("recovery")));
+    const QVariantList left = songs.recoverable();
+    REQUIRE(left.size() == 1);
+    REQUIRE(songs.recover(left[0].toMap().value(QStringLiteral("file")).toString()));
+    songs.open({source});
+    REQUIRE(settle([&] { return allReady(songs); }));
+    REQUIRE(songs.count() == 1);
+    CHECK(songs.current()->songTitle() == QStringLiteral("Crash copy"));
+    CHECK(songs.current()->savesInPlace());
+}
+
+TEST_CASE("songs: Save As reserves its destination while the write is pending") {
+    const QTemporaryDir folder;
+    REQUIRE(folder.isValid());
+    const QUrl destination = QUrl::fromLocalFile(folder.filePath(QStringLiteral("project.ghost")));
+
+    DocumentSet songs;
+    songs.newSong(QStringLiteral("electric-guitar"));
+    songs.newSong(QStringLiteral("electric-guitar"));
+    REQUIRE(settle([&] { return allReady(songs); }));
+    REQUIRE(songs.count() == 2);
+    ScoreDocument* const first = songs.at(0);
+    ScoreDocument* const second = songs.at(1);
+    first->setSongTitle(QStringLiteral("First tab"));
+    second->setSongTitle(QStringLiteral("Second tab"));
+
+    QString refusal;
+    QObject::connect(&songs, &DocumentSet::failed,
+                     [&refusal](const QString& error) { refusal = error; });
+    songs.saveTo(first, destination);
+    REQUIRE(first->saving());
+    songs.saveTo(second, destination);
+    CHECK_FALSE(refusal.isEmpty());
+    CHECK_FALSE(second->saving());
+    CHECK(second->modified());
+
+    REQUIRE(settle([&] { return !first->saving() && !second->saving(); }));
+    const auto written = ghostnote::io::loadNative(
+        std::filesystem::path(destination.toLocalFile().toStdU16String()));
+    REQUIRE(written.has_value());
+    CHECK(written->info().title == "First tab");
 }

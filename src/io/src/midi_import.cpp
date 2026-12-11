@@ -1226,7 +1226,7 @@ public:
     }
 
     // The grid point nearest to `tick`.
-    [[nodiscard]] Fraction snap(std::int64_t tick) const {
+    [[nodiscard]] Fraction snap(std::int64_t tick, bool attack = false) const {
         const auto [cell, offset] = locate(static_cast<double>(tick));
         if (cell >= subdivisions_.size()) {
             return Fraction(tick, static_cast<std::int64_t>(ticksPerWhole_));
@@ -1237,13 +1237,19 @@ public:
             measure.cell() * Fraction(static_cast<std::int64_t>(cell - measure.firstCell));
         const int s = subdivisions_[cell];
         const double unitTicks = measure.cell().toDouble() * ticksPerWhole_ / s;
-        const std::int64_t k =
-            std::isfinite(offset) && std::isfinite(unitTicks) && unitTicks > 0.0
-                ? static_cast<std::int64_t>(
-                      std::llround(std::clamp(offset / unitTicks, 0.0, static_cast<double>(s))))
-                : 0;
+        std::int64_t k = std::isfinite(offset) && std::isfinite(unitTicks) && unitTicks > 0.0
+                             ? static_cast<std::int64_t>(std::llround(
+                                   std::clamp(offset / unitTicks, 0.0, static_cast<double>(s))))
+                             : 0;
+        // An attack that rounds up to the final barline still needs a beat.
+        // Keep it on the last grid point and preserve its raw onset in NoteTiming.
+        if (attack && k == s && cell + 1 == subdivisions_.size()) {
+            --k;
+        }
         return cellStart + measure.cell() * Fraction(k, s);
     }
+
+    [[nodiscard]] Fraction snapAttack(std::int64_t tick) const { return snap(tick, true); }
 
     // One grid step of the cell at `position`.
     [[nodiscard]] Fraction unitAt(const Fraction& position) const {
@@ -2138,7 +2144,7 @@ void writeNotes(core::Track& result, const Source& source, const std::vector<Mea
         if (percussion) {
             std::array<std::vector<PlacedNote>, 2> hands{}; // hands and feet
             for (const RawNote& raw : raws[s]) {
-                const Fraction start = grids.snap(raw.start);
+                const Fraction start = grids.snapAttack(raw.start);
                 if (start < songEnd) {
                     hands[isPedal(raw.key) ? 1 : 0].push_back({.start = start,
                                                                .key = raw.key,
@@ -2165,7 +2171,7 @@ void writeNotes(core::Track& result, const Source& source, const std::vector<Mea
         std::vector<PlacedNote> notes;
         notes.reserve(raws[s].size());
         for (const RawNote& raw : raws[s]) {
-            PlacedNote note{.start = grids.snap(raw.start),
+            PlacedNote note{.start = grids.snapAttack(raw.start),
                             .key = raw.key,
                             .velocity = raw.velocity,
                             .string = raw.string,

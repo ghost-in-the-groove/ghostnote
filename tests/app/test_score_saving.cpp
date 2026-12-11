@@ -12,6 +12,7 @@
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
 #include <QCoreApplication>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
@@ -20,6 +21,7 @@
 #include <QObject>
 #include <QString>
 #include <QTemporaryDir>
+#include <QThreadPool>
 #include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
@@ -350,4 +352,41 @@ TEST_CASE("recovery: a pending Save As updates the source of the newer recovery 
     }));
     CHECK(titleIn(original.toLocalFile()).empty());
     CHECK(titleIn(newFile.toLocalFile()) == "Saved revision");
+}
+
+TEST_CASE("recovery: saving removes the prior copy after a failed recovery write") {
+    const QTemporaryDir folder;
+    REQUIRE(folder.isValid());
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    const QString recoveryFolder = folder.filePath(QStringLiteral("recovery"));
+    score.setRecoveryFolder(recoveryFolder);
+    score.setRecoveryDelay(std::chrono::hours(1));
+    Copies copies(score);
+    score.setSongTitle(QStringLiteral("Older edit"));
+    score.writeRecovery();
+    REQUIRE(copies.reach(1));
+
+    const auto* store = score.recovery();
+    REQUIRE(store != nullptr);
+    const QString copy = store->copyFile();
+    const QString blocked =
+        QDir(recoveryFolder).filePath(QFileInfo(copy).baseName() + QStringLiteral(".json.part"));
+    REQUIRE(QDir().mkpath(blocked));
+    score.setSongTitle(QStringLiteral("Latest edit"));
+    score.writeRecovery();
+    REQUIRE(QThreadPool::globalInstance()->waitForDone(10000));
+    QCoreApplication::processEvents();
+    REQUIRE(copies.written == 1);
+    REQUIRE(titleIn(copy) == "Older edit");
+    REQUIRE(QDir().rmdir(blocked));
+
+    const QString destination = folder.filePath(QStringLiteral("latest.ghost"));
+    Saves saves(score);
+    score.save(QUrl::fromLocalFile(destination));
+    REQUIRE(saves.finished());
+    REQUIRE(*saves.saved);
+    CHECK_FALSE(score.modified());
+    CHECK(titleIn(destination) == "Latest edit");
+    CHECK_FALSE(store->hasCopy());
 }

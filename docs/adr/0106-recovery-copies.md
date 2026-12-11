@@ -73,3 +73,11 @@ load returns the claim to the listing so the person can retry or discard it.
 A successful Save As updates the source of a dirty recovery copy even if
 the current revision is already backed up. A metadata-only refresh leaves
 the native song bytes in place.
+
+When another tab already holds the original path, the recovered song opens
+as an unsaved copy that needs its own path. Loading a recovered song reserves
+its source path until the load settles, and Save As protects paths held by
+other tabs, including saves still in progress.
+
+A failed replacement can leave an older recovery copy on disk. A successful
+save or undo back to the saved revision still removes every generation.

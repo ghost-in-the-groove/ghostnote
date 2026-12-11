@@ -1372,9 +1372,26 @@ octaver through a whammy with its dry sound on), a six-string chord held one
 second at 48 kHz in blocks of 128, the shortest of three runs; the private
 bytes the process gained making the sound (Windows only).
 
-LAYER_TABLE
+| Sound | Layers | Voices | ms a second | × the dry sound | Bytes made |
+|---|---|---|---|---|---|
+| built-in | 1, 2, 3, 6 | 6, 12, 18, 36 | 0.96, 1.98, 3.00, 6.03 | 1.00, 2.06, 3.11, 6.26 | 0, 0, 0, 2.2 MB |
+| SFZ (sine) | 1, 2, 3, 6 | 6, 12, 18, 36 | 3.99, 7.98, 11.99, 23.97 | 1.00, 2.00, 3.00, 6.01 | 0, 0, 0.6 MB, 0.6 MB |
+| SoundFont (the tests' own) | 1, 2, 3, 6 | 6, 12, 18, 36 | 1.58, 3.16, 4.73, 9.51 | 1.00, 2.00, 2.99, 6.01 | 1.3, 4.1, 4.1, 12.5 MB |
 
-LAYER_NOTES
+- **A layer costs one dry sound again**, in voices and in time, for every
+  kind of sound: the voices of its notes, nothing else. The whammy's glides
+  on the 256-frame grid do not show.
+- **No sample memory.** Every layer's sound is the bank's, which holds one
+  copy of the samples: an SFZ's `SfzData` and a SoundFont's loaded font
+  (ADR-0146) are shared. The bytes made are what each sound holds of its
+  own, rounded by the allocator's pages: next to nothing for the built-in
+  synthesizer and an SFZ, and about 2 MB for each FluidSynth instance a
+  SoundFont layer makes (its channels and voice pool), whatever the size of
+  the SoundFont.
+- **In the rig they cost nothing**: the two blocks pass the sound through
+  and sleep, so the predicted costs above, which time a block's processing
+  of sound, keep none for them. A layer's voices are the track's sound's,
+  which that table does not model.
 
 ## Mixing effects
 

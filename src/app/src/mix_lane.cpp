@@ -320,6 +320,7 @@ constexpr std::array kEffectKindNames = {
     Translation{"tremolo", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Tremolo")},
     Translation{"capture", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Capture")},
     Translation{"gate", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Gate")},
+    Translation{"rotary", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Rotary speaker")},
 };
 static_assert(kEffectKindNames.size() == core::kEnumCount<core::EffectKind>,
               "every kind of effect has a name in the window");
@@ -345,6 +346,10 @@ constexpr std::array kEffectParamNames = {
     Translation{"range", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Range")},
     Translation{"mix", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Mix")},
     Translation{"rate", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Rate")},
+    Translation{"speed", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Speed")},
+    Translation{"slow", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Slow speed")},
+    Translation{"fast", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Fast speed")},
+    Translation{"ramp", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Ramp")},
     Translation{"rate-note", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Rate note")},
     Translation{"depth", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Depth")},
     Translation{"feedback", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Feedback")},
@@ -394,6 +399,8 @@ constexpr std::array kChoiceNames = {
     Translation{"24", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "24 dB/oct")},
     Translation{"36", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "36 dB/oct")},
     Translation{"48", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "48 dB/oct")},
+    Translation{"slow", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Slow")},
+    Translation{"fast", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Fast")},
     Translation{"sine", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Sine")},
     Translation{"triangle", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Triangle")},
     Translation{"square", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Square")},

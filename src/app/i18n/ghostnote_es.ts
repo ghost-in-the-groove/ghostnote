@@ -5024,6 +5024,10 @@
         <translation>Tiempos</translation>
     </message>
     <message>
+        <source>Voicing</source>
+        <translation>Voz</translation>
+    </message>
+    <message>
         <source>Band %1</source>
         <translation>Banda %1</translation>
     </message>

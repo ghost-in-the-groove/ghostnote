@@ -49,7 +49,7 @@ Analog analog(const ToneStackKnobs& knobs) noexcept {
                ((kC1 * kC2 * kR1 * kR3) + (kC1 * kC2 * kR3 * kR4) + (kC1 * kC3 * kR3 * kR4));
     const double c123 = kC1 * kC2 * kC3;
     out.b[3] = (l * m * c123 * ((kR1 * kR2 * kR3) + (kR2 * kR3 * kR4))) -
-               (m * m * c123 * ((kR1 * kR3 * kR4) + (kR3 * kR3 * kR4))) +
+               (m * m * c123 * ((kR1 * kR3 * kR3) + (kR3 * kR3 * kR4))) +
                (m * c123 * ((kR1 * kR3 * kR3) + (kR3 * kR3 * kR4))) + (t * c123 * kR1 * kR3 * kR4) -
                (t * m * c123 * kR1 * kR3 * kR4) + (t * l * c123 * kR1 * kR2 * kR4);
     out.a[0] = 1.0;
@@ -64,7 +64,7 @@ Analog analog(const ToneStackKnobs& knobs) noexcept {
                ((kC1 * kC2 * kR1 * kR4) + (kC1 * kC3 * kR1 * kR4) + (kC1 * kC2 * kR3 * kR4) +
                 (kC1 * kC2 * kR1 * kR3) + (kC1 * kC3 * kR3 * kR4) + (kC2 * kC3 * kR3 * kR4));
     out.a[3] = (l * m * c123 * ((kR1 * kR2 * kR3) + (kR2 * kR3 * kR4))) -
-               (m * m * c123 * ((kR1 * kR3 * kR4) + (kR3 * kR3 * kR4))) +
+               (m * m * c123 * ((kR1 * kR3 * kR3) + (kR3 * kR3 * kR4))) +
                (m * c123 * ((kR3 * kR3 * kR4) + (kR1 * kR3 * kR3) - (kR1 * kR3 * kR4))) +
                (l * c123 * kR1 * kR2 * kR4) + (c123 * kR1 * kR3 * kR4);
     return out;

@@ -48,7 +48,9 @@ oversampler, and its voicings are what the rig's amp block will play.
 
 ## Consequences
 
-- The tone stack is tested against its analytic response (`toneStackAnalog`,
-  from the same published coefficients) and by what the knobs do, not against
-  the circuit itself.
+- The tone stack's coefficients were checked term by term against the paper
+  (a first version had one term wrong in `b3` and `a3`); the test keeps the
+  paper's expressions as its reference, tests the digital filter against them
+  and checks what the knobs do. The circuit itself (SPICE) is the paper's
+  verification, not repeated here.
 - Cost: `docs/performance.md`, "The amp".

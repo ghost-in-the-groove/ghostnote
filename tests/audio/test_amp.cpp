@@ -15,6 +15,7 @@
 #include <complex>
 #include <cstddef>
 #include <format>
+#include <numbers>
 #include <numeric>
 #include <span>
 #include <vector>
@@ -113,6 +114,71 @@ TEST_CASE("amp: the tone stack's filter follows its analytic response", "[audio]
             // The bilinear transform bends the frequency axis a little at the
             // top; below 1 kHz it is exact to a hundredth of a dB.
             CHECK(std::abs(analytic - digital) < (f <= 1000.0 ? 0.05 : 0.6));
+        }
+    }
+}
+
+// The transfer function exactly as Yeh and Smith print it (DAFx 2006, eq. 1),
+// term by term, with their component values: the reference.
+namespace {
+
+std::complex<double> paperResponse(double t, double l, double m, double frequency) {
+    constexpr double R1 = 250e3;
+    constexpr double R2 = 1e6;
+    constexpr double R3 = 25e3;
+    constexpr double R4 = 56e3;
+    constexpr double C1 = 0.25e-9;
+    constexpr double C2 = 20e-9;
+    constexpr double C3 = 20e-9;
+    const double b1 =
+        (t * C1 * R1) + (m * C3 * R3) + (l * (C1 * R2 + C2 * R2)) + (C1 * R3 + C2 * R3);
+    const double b2 = (t * (C1 * C2 * R1 * R4 + C1 * C3 * R1 * R4)) -
+                      (m * m * (C1 * C3 * R3 * R3 + C2 * C3 * R3 * R3)) +
+                      (m * (C1 * C3 * R1 * R3 + C1 * C3 * R3 * R3 + C2 * C3 * R3 * R3)) +
+                      (l * (C1 * C2 * R1 * R2 + C1 * C2 * R2 * R4 + C1 * C3 * R2 * R4)) +
+                      (l * m * (C1 * C3 * R2 * R3 + C2 * C3 * R2 * R3)) +
+                      (C1 * C2 * R1 * R3 + C1 * C2 * R3 * R4 + C1 * C3 * R3 * R4);
+    const double b3 = (l * m * (C1 * C2 * C3 * R1 * R2 * R3 + C1 * C2 * C3 * R2 * R3 * R4)) -
+                      (m * m * (C1 * C2 * C3 * R1 * R3 * R3 + C1 * C2 * C3 * R3 * R3 * R4)) +
+                      (m * (C1 * C2 * C3 * R1 * R3 * R3 + C1 * C2 * C3 * R3 * R3 * R4)) +
+                      (t * C1 * C2 * C3 * R1 * R3 * R4) - (t * m * C1 * C2 * C3 * R1 * R3 * R4) +
+                      (t * l * C1 * C2 * C3 * R1 * R2 * R4);
+    const double a1 = (C1 * R1 + C1 * R3 + C2 * R3 + C2 * R4 + C3 * R4) + (m * C3 * R3) +
+                      (l * (C1 * R2 + C2 * R2));
+    const double a2 =
+        (m * (C1 * C3 * R1 * R3 - C2 * C3 * R3 * R4 + C1 * C3 * R3 * R3 + C2 * C3 * R3 * R3)) +
+        (l * m * (C1 * C3 * R2 * R3 + C2 * C3 * R2 * R3)) -
+        (m * m * (C1 * C3 * R3 * R3 + C2 * C3 * R3 * R3)) +
+        (l * (C1 * C2 * R2 * R4 + C1 * C2 * R1 * R2 + C1 * C3 * R2 * R4 + C2 * C3 * R2 * R4)) +
+        (C1 * C2 * R1 * R4 + C1 * C3 * R1 * R4 + C1 * C2 * R3 * R4 + C1 * C2 * R1 * R3 +
+         C1 * C3 * R3 * R4 + C2 * C3 * R3 * R4);
+    const double a3 = (l * m * (C1 * C2 * C3 * R1 * R2 * R3 + C1 * C2 * C3 * R2 * R3 * R4)) -
+                      (m * m * (C1 * C2 * C3 * R1 * R3 * R3 + C1 * C2 * C3 * R3 * R3 * R4)) +
+                      (m * (C1 * C2 * C3 * R3 * R3 * R4 + C1 * C2 * C3 * R1 * R3 * R3 -
+                            C1 * C2 * C3 * R1 * R3 * R4)) +
+                      (l * C1 * C2 * C3 * R1 * R2 * R4) + (C1 * C2 * C3 * R1 * R3 * R4);
+    const std::complex<double> s(0.0, 2.0 * std::numbers::pi * frequency);
+    return ((b1 * s) + (b2 * s * s) + (b3 * s * s * s)) /
+           (1.0 + (a1 * s) + (a2 * s * s) + (a3 * s * s * s));
+}
+
+} // namespace
+
+TEST_CASE("amp: the tone stack's coefficients are the paper's", "[audio][effects][amp]") {
+    // Yeh and Smith's expressions, term by term, against the amp's analog
+    // response, for the knobs as pot positions.
+    for (const double t : {0.0, 0.3, 0.5, 1.0}) {
+        for (const double l : {0.0, 0.001, 0.2, 1.0}) {
+            for (const double m : {0.0, 0.5, 1.0}) {
+                const ghostnote::audio::detail::ToneStackKnobs knobs{
+                    .treble = t, .bass = l, .middle = m};
+                for (const double f : {20.0, 100.0, 400.0, 1500.0, 6000.0}) {
+                    const std::complex<double> mine = toneStackAnalog(knobs, f);
+                    const std::complex<double> paper = paperResponse(t, l, m, f);
+                    INFO(std::format("t {} l {} m {} at {} Hz", t, l, m, f));
+                    CHECK(std::abs(mine - paper) <= 1e-9 * std::abs(paper) + 1e-15);
+                }
+            }
         }
     }
 }

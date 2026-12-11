@@ -293,6 +293,20 @@ be. No other track is delayed and the playhead does not move.
   frames, with the resampler's minimum-phase form if its linear one is
   later than that.
 
+Settled by the third task: a track's events stay at the song's frames and
+the track plays them `early` frames ahead of the song, L worked out from its
+rig's and chain's values as they stand when it loads, their changes during
+the song left out (`Rig::latencyOf()`, `EffectChain::latencyOf()`); a seek
+seats it as before, and the events of its first L frames, already behind,
+are dispatched at the start of the block. A render works L out from the
+values an export runs at, so a saturation left at 2x is made up for at 4x,
+as it is exported (ADR-0344). A range's end moves L frames with the track,
+as a pause there does. Bypassing an effect that is late, or a value that
+turns its delay on or off (a compressor's mix or ratio at the edge where it
+stops compressing), changes L too, so it reloads. At a loop's end the last
+L frames strike notes past it into a chain that the jump puts to sleep, so
+they are not heard.
+
 ### 9. Captures
 
 - A new module, `src/audio/backend_nam` (`ghostnote_audio_nam`): std, core,

@@ -2527,3 +2527,31 @@ Widening a mono rig before a reverb is one pass over the block. Memory: a
 track's engine holds two shared pointers where it held a chain, its chain
 and rig one allocation each with their control block; a kept sound holds the
 same two pointers and a flag.
+
+### Latency made up at the source
+
+**2026-12-11, a late track played early (ADR-0410, task 3).** Reference
+machine, `release` preset, under load from other work: the player, render and
+rig benchmarks built from this change and from its base on `main`, one round
+of 30 samples each, the means.
+
+| Benchmark | Before | After |
+|---|---|---|
+| 1 s of the large song playing, all 20 tracks heard | 11.19 ms | 11.35 ms |
+| 1 s of the large song playing, 19 of its 20 tracks muted | 660 us | 661 us |
+| 1 s of a paused player of the large song, nothing ringing | 46.9 us | 46.8 us |
+| load the large song's sequence into a player, its sounds kept | 2.53 ms | 2.34 ms |
+| render 10 s of the large song on one thread | 116.4 ms | 118.1 ms |
+| render 10 s of the large song on every core | 22.9 ms | 22.6 ms |
+| take one value's change, no effect on any track | 478 ns | 547 ns |
+| take one value's change, a rig of 3 blocks on each of the 20 tracks | 2.8 us | 12.3 us |
+
+A song with no latency plays, loads and renders as before (every row within
+its spread): a track's events are played `early` frames ahead, one addition
+a block. Taking a value's change now asks whether a track's latency moved:
+the player keeps each effect's values and latency as it last found them, so
+a step works out only the effect it changed, by making that effect anew
+(about 10 us for a compressor); working all 60 out each step cost 284 us.
+The base's 2.8 us took the same song at each step, as no change was checked.
+Memory: a track's engine holds one more integer; the player's tracks keep a
+copy of their rig's and chain's effects once a change is taken.

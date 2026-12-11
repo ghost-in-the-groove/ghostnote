@@ -444,6 +444,30 @@ static_assert(kFlanger[FlaP::kFeedback].name == "feedback");
 static_assert(kPhaser[PhaP::kVibe].name == "vibe");
 static_assert(kTremolo[TreP::kShape].name == "shape");
 
+// The rotary speaker (ADR-0428).
+using RotP = RotaryParameter;
+constexpr auto kRotary = std::to_array<EffectParameter>({
+    {.name = "speed",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<RotarySpeed> - 1),
+     .initial = static_cast<double>(RotarySpeed::Slow),
+     .choices = EnumNames<RotarySpeed>::kNames},
+    {.name = "slow", .unit = ParameterUnit::Hertz, .min = 0.1, .max = 2.0, .initial = 0.7},
+    {.name = "fast", .unit = ParameterUnit::Hertz, .min = 3.0, .max = 10.0, .initial = 6.0},
+    {.name = "ramp", .unit = ParameterUnit::Seconds, .min = 0.1, .max = 6.0, .initial = 1.0},
+    {.name = "crossover",
+     .unit = ParameterUnit::Hertz,
+     .min = 200.0,
+     .max = 1500.0,
+     .initial = 800.0},
+    kPercent("depth", 100.0),
+    {.name = "balance", .unit = ParameterUnit::Decibels, .min = -12.0, .max = 12.0, .initial = 0.0},
+    kPercent("width", 100.0),
+    kPercent("mix", 100.0),
+});
+static_assert(kRotary[RotP::kMix].name == "mix");
+
 // The reverb (ADR-0345).
 using RevP = ReverbParameter;
 constexpr auto kReverb = std::to_array<EffectParameter>({
@@ -933,6 +957,8 @@ std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept {
         return kCapture;
     case EffectKind::Gate:
         return kGate;
+    case EffectKind::Rotary:
+        return kRotary;
     }
     return {};
 }
@@ -1224,6 +1250,8 @@ bool changesSound(const Effect& effect) noexcept {
         return effect.values[PhaP::kMix] != 0.0;
     case EffectKind::Tremolo:
         return effect.values[TreP::kDepth] != 0.0;
+    case EffectKind::Rotary:
+        return effect.values[RotP::kMix] != 0.0;
     }
     return true;
 }

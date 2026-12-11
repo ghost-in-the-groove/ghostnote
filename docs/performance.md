@@ -1914,6 +1914,25 @@ benchmarks", 100 samples, the mean. A 220 Hz sine at -6 dBFS at 48 kHz in
   to a power of two (8192 floats each at 48 kHz); a phaser 16 floats of state;
   a tremolo none. Nothing is allocated while playing.
 
+### The rotary speaker
+
+**2026-12-11, the rotary speaker (ADR-0428).** Reference machine, `release`
+preset, under load from other work: the "modulation benchmarks", 100 samples,
+the mean. A 220 Hz sine at -6 dBFS at 48 kHz in 512-frame blocks, every knob
+at its default.
+
+| Benchmark | Mean |
+|---|---|
+| 1 s of a stereo rotary speaker | 3.12 ms |
+| 1 s of a mono rotary speaker | 1.93 ms |
+
+- A stereo rotary takes 0.3 % of a core, twice a stereo chorus: a
+  fourth-order crossover, two rotors and, per mic, two delay reads and two
+  sines. A mono one has one mic.
+- **Memory.** Two delay lines of 4 ms (256 floats each at 48 kHz, rounded up
+  to a power of two) and a few dozen floats of state. Nothing is allocated
+  while playing.
+
 ### The reverb
 
 **2026-12-09, the reverb (ADR-0345).** Reference machine, `release` preset:

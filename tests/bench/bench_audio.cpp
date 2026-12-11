@@ -631,6 +631,8 @@ TEST_CASE("modulation benchmarks", "[benchmark][audio][player][effects][modulati
     second("1 s of a stereo phaser, four stages", K::Phaser, true, false);
     second("1 s of a mono phaser, four stages", K::Phaser, false, false);
     second("1 s of a stereo tremolo", K::Tremolo, true, false);
+    second("1 s of a stereo rotary speaker", K::Rotary, true, false);
+    second("1 s of a mono rotary speaker", K::Rotary, false, false);
 }
 
 TEST_CASE("saturation benchmarks", "[benchmark][audio][player][effects][saturation]") {

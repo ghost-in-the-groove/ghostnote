@@ -87,6 +87,8 @@ KindWidth kindWidth(core::EffectKind kind) noexcept {
         return KindWidth::Either;
     case core::EffectKind::Chorus:
     case core::EffectKind::Flanger:
+    // A rotary speaker's two mics make two sides of one.
+    case core::EffectKind::Rotary:
         return KindWidth::TwoSides;
     case core::EffectKind::Overdrive:
     case core::EffectKind::Distortion:

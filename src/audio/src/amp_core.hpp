@@ -4,9 +4,9 @@
 // a passive tone stack (Yeh and Smith, "Discretization of the '59 Fender
 // Bassman tone stack", DAFx 2006) as one third-order filter worked out from
 // its components, a presence shelf and the master level. The stages are data
-// (AmpStage) over the saturation core's shaper, so that the rig's engine can
-// later run them in a section shared with neighbouring drives (ADR-0410,
-// section 4).
+// (AmpStage) over the saturation core's shaper. The amp keeps its own section:
+// sharing one with neighbouring drives was measured to cost more or alias
+// more (ADR-0410, section 4).
 #pragma once
 
 #include <ghostnote/core/mix_effects.hpp>

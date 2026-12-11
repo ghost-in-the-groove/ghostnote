@@ -198,6 +198,59 @@ constexpr auto kAmpMacros = std::to_array<Macro>({
     {"master", kAmpMaster},
 });
 
+// ---- The modulation kinds (ADR-0426): the rate is in Hz or in note values,
+// whichever it has, as the delay's time is.
+using ChoP = ChorusParameter;
+using FlaP = FlangerParameter;
+using PhaP = PhaserParameter;
+using TreP = TremoloParameter;
+constexpr auto kChoRate = std::to_array<M>({{ChoP::kRate, 0.1, 5.0}});
+constexpr auto kChoNote =
+    std::to_array<M>({{ChoP::kRateNote, sync(TempoSync::Whole), sync(TempoSync::Sixteenth)}});
+constexpr auto kChoDepth = std::to_array<M>({{ChoP::kDepth, 0.0, 100.0}});
+constexpr auto kChoMix = std::to_array<M>({{ChoP::kMix, 0.0, 100.0}});
+constexpr auto kChorusMacros = std::to_array<Macro>({
+    {"rate", kChoNote, MacroNeed{ChoP::kRateNote, sync(TempoSync::Off), false}},
+    {"rate", kChoRate, MacroNeed{ChoP::kRateNote, sync(TempoSync::Off), true}},
+    {"depth", kChoDepth},
+    {"mix", kChoMix},
+});
+constexpr auto kFlaRate = std::to_array<M>({{FlaP::kRate, 0.05, 5.0}});
+constexpr auto kFlaNote =
+    std::to_array<M>({{FlaP::kRateNote, sync(TempoSync::Whole), sync(TempoSync::Sixteenth)}});
+constexpr auto kFlaDepth = std::to_array<M>({{FlaP::kDepth, 0.0, 100.0}});
+constexpr auto kFlaFeedback = std::to_array<M>({{FlaP::kFeedback, 0.0, 90.0}});
+constexpr auto kFlaMix = std::to_array<M>({{FlaP::kMix, 0.0, 100.0}});
+constexpr auto kFlangerMacros = std::to_array<Macro>({
+    {"rate", kFlaNote, MacroNeed{FlaP::kRateNote, sync(TempoSync::Off), false}},
+    {"rate", kFlaRate, MacroNeed{FlaP::kRateNote, sync(TempoSync::Off), true}},
+    {"depth", kFlaDepth},
+    {"feedback", kFlaFeedback},
+    {"mix", kFlaMix},
+});
+constexpr auto kPhaRate = std::to_array<M>({{PhaP::kRate, 0.05, 5.0}});
+constexpr auto kPhaNote =
+    std::to_array<M>({{PhaP::kRateNote, sync(TempoSync::Whole), sync(TempoSync::Sixteenth)}});
+constexpr auto kPhaDepth = std::to_array<M>({{PhaP::kDepth, 0.0, 100.0}});
+constexpr auto kPhaFeedback = std::to_array<M>({{PhaP::kFeedback, 0.0, 90.0}});
+constexpr auto kPhaMix = std::to_array<M>({{PhaP::kMix, 0.0, 100.0}});
+constexpr auto kPhaserMacros = std::to_array<Macro>({
+    {"rate", kPhaNote, MacroNeed{PhaP::kRateNote, sync(TempoSync::Off), false}},
+    {"rate", kPhaRate, MacroNeed{PhaP::kRateNote, sync(TempoSync::Off), true}},
+    {"depth", kPhaDepth},
+    {"feedback", kPhaFeedback},
+    {"mix", kPhaMix},
+});
+constexpr auto kTreRate = std::to_array<M>({{TreP::kRate, 0.5, 12.0}});
+constexpr auto kTreNote =
+    std::to_array<M>({{TreP::kRateNote, sync(TempoSync::Quarter), sync(TempoSync::Sixteenth)}});
+constexpr auto kTreDepth = std::to_array<M>({{TreP::kDepth, 0.0, 100.0}});
+constexpr auto kTremoloMacros = std::to_array<Macro>({
+    {"rate", kTreNote, MacroNeed{TreP::kRateNote, sync(TempoSync::Off), false}},
+    {"rate", kTreRate, MacroNeed{TreP::kRateNote, sync(TempoSync::Off), true}},
+    {"depth", kTreDepth},
+});
+
 // Every macro's moves and setup name parameters its kind has, and no more
 // values than one macro may set.
 consteval bool tableHolds(std::span<const Macro> macros, std::size_t parameters) {
@@ -233,6 +286,10 @@ static_assert(tableHolds(kMultibandMacros, Mb::kMix + 1));
 static_assert(tableHolds(kPedalMacros, Ped::kLevel + 1));
 static_assert(tableHolds(kFuzzMacros, Ped::kStarve + 1));
 static_assert(tableHolds(kAmpMacros, AmpP::kVoicing + 1));
+static_assert(tableHolds(kChorusMacros, ChoP::kMix + 1));
+static_assert(tableHolds(kFlangerMacros, FlaP::kMix + 1));
+static_assert(tableHolds(kPhaserMacros, PhaP::kMix + 1));
+static_assert(tableHolds(kTremoloMacros, TreP::kWidth + 1));
 
 // Where `value` of parameter `place` of `kind` stands on its travel, between
 // the move's ends: 0 at `from`, 1 at `to`, held to them.
@@ -310,6 +367,14 @@ std::span<const Macro> effectMacros(EffectKind kind) noexcept {
         return kFuzzMacros;
     case EffectKind::Amp:
         return kAmpMacros;
+    case EffectKind::Chorus:
+        return kChorusMacros;
+    case EffectKind::Flanger:
+        return kFlangerMacros;
+    case EffectKind::Phaser:
+        return kPhaserMacros;
+    case EffectKind::Tremolo:
+        return kTremoloMacros;
     case EffectKind::Cabinet:
     case EffectKind::Split:
     case EffectKind::Mix:

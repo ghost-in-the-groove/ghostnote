@@ -79,7 +79,15 @@ KindWidth kindWidth(core::EffectKind kind) noexcept {
     case core::EffectKind::Limiter:
     case core::EffectKind::Multiband:
     case core::EffectKind::Split:
+    // A phaser and a tremolo are pedals one guitar goes through, but a stereo
+    // input is kept stereo, its sides swung out of step by their width
+    // (ADR-0426); a chorus and a flanger make two sides of one.
+    case core::EffectKind::Phaser:
+    case core::EffectKind::Tremolo:
         return KindWidth::Either;
+    case core::EffectKind::Chorus:
+    case core::EffectKind::Flanger:
+        return KindWidth::TwoSides;
     case core::EffectKind::Overdrive:
     case core::EffectKind::Distortion:
     case core::EffectKind::Fuzz:

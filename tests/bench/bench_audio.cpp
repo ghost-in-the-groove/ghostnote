@@ -607,6 +607,32 @@ TEST_CASE("amp benchmarks", "[benchmark][audio][player][effects][amp]") {
     second("1 s of a mono lead amp at 8x (as an export runs it)", V::Lead, true, false);
 }
 
+TEST_CASE("modulation benchmarks", "[benchmark][audio][player][effects][modulation]") {
+    std::vector<float> left(512);
+    std::vector<float> right(512);
+    const auto second = [&](const char* name, ghostnote::core::EffectKind kind, bool stereo,
+                            bool feedback) {
+        ghostnote::core::Effect effect = ghostnote::core::Effect::of(kind);
+        if (feedback && kind == ghostnote::core::EffectKind::Flanger) {
+            effect.values[ghostnote::core::FlangerParameter::kFeedback] = 80.0;
+        }
+        const std::vector<ghostnote::core::Effect> one{effect};
+        ghostnote::audio::EffectChain chain(one, 48000.0);
+        std::vector<float> none;
+        BENCHMARK(name) {
+            return stereo ? saturatedSecond(chain, left, right)
+                          : saturatedSecond(chain, left, none);
+        };
+    };
+    using K = ghostnote::core::EffectKind;
+    second("1 s of a stereo chorus (512-frame blocks)", K::Chorus, true, false);
+    second("1 s of a mono chorus", K::Chorus, false, false);
+    second("1 s of a stereo flanger, feedback 80 %", K::Flanger, true, true);
+    second("1 s of a stereo phaser, four stages", K::Phaser, true, false);
+    second("1 s of a mono phaser, four stages", K::Phaser, false, false);
+    second("1 s of a stereo tremolo", K::Tremolo, true, false);
+}
+
 TEST_CASE("saturation benchmarks", "[benchmark][audio][player][effects][saturation]") {
     std::vector<float> left(512);
     std::vector<float> right(512);

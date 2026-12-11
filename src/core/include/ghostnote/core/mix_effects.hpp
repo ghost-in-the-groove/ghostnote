@@ -64,6 +64,18 @@ enum class EffectKind : std::uint8_t {
     /// A mix (ADR-0410, section 2): up to four inputs, each at its level and
     /// pan, made one stereo output. Only in a rig.
     Mix,
+    /// A chorus: the sound mixed with copies of it delayed by a time that
+    /// swings slowly, two sides out of one (ADR-0426).
+    Chorus,
+    /// A flanger: a short swept delay mixed in, with feedback, two sides out
+    /// of one (ADR-0426).
+    Flanger,
+    /// A phaser: allpass stages swept by a slow wave, one of the settings a
+    /// four-stage vibe (ADR-0426).
+    Phaser,
+    /// A tremolo: the level swung by a slow wave of a chosen shape
+    /// (ADR-0426).
+    Tremolo,
     /// A capture of a real amp or pedal, played by a neural network (ADR-0410,
     /// section 9, ADR-0212). Only in a rig: it plays the file its block
     /// carries.
@@ -72,9 +84,10 @@ enum class EffectKind : std::uint8_t {
 template <>
 struct EnumNames<EffectKind> {
     static constexpr auto kNames = std::to_array<std::string_view>(
-        {"utility", "eq", "compressor", "saturation", "reverb", "delay", "transient-shaper",
-         "limiter", "multiband", "overdrive", "distortion", "fuzz", "cabinet", "amp", "split",
-         "mix", "capture"});
+        {"utility",          "eq",      "compressor", "saturation", "reverb",     "delay",
+         "transient-shaper", "limiter", "multiband",  "overdrive",  "distortion", "fuzz",
+         "cabinet",          "amp",     "split",      "mix",        "chorus",     "flanger",
+         "phaser",           "tremolo", "capture"});
 };
 static_assert(namesEnd(EffectKind::Capture));
 
@@ -405,6 +418,63 @@ struct AmpParameter {
     static constexpr std::size_t kPresence = 4; ///< %, 0 to 100: the top lifted after the stack
     static constexpr std::size_t kMaster = 5;   ///< dB, -24 to +24: how loud it comes out
     static constexpr std::size_t kVoicing = 6;  ///< an AmpVoicing
+};
+
+/// How many allpass stages a phaser sweeps (ADR-0426).
+enum class PhaserStages : std::uint8_t { Four, Six, Eight };
+template <>
+struct EnumNames<PhaserStages> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"4", "6", "8"});
+};
+static_assert(namesEnd(PhaserStages::Eight));
+
+/// The wave a tremolo swings its level by (ADR-0426).
+enum class TremoloShape : std::uint8_t {
+    Sine,     ///< smooth
+    Triangle, ///< straight ramps up and down
+    Square,   ///< on and off with soft edges
+};
+template <>
+struct EnumNames<TremoloShape> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"sine", "triangle", "square"});
+};
+static_assert(namesEnd(TremoloShape::Square));
+
+/// The modulation kinds' parameters, by their place in their lists
+/// (ADR-0426). Each starts with its rate in Hz and in note values.
+struct ChorusParameter {
+    static constexpr std::size_t kRate = 0;     ///< Hz
+    static constexpr std::size_t kRateNote = 1; ///< a TempoSync: off, or the rate
+    static constexpr std::size_t kDepth = 2;    ///< %, how far the delay swings
+    static constexpr std::size_t kDelay = 3;    ///< ms, the delay it swings about
+    static constexpr std::size_t kWidth = 4;    ///< %, how far apart the two sides' waves are
+    static constexpr std::size_t kMix = 5;      ///< %
+};
+struct FlangerParameter {
+    static constexpr std::size_t kRate = 0;
+    static constexpr std::size_t kRateNote = 1;
+    static constexpr std::size_t kDepth = 2;    ///< %
+    static constexpr std::size_t kDelay = 3;    ///< ms
+    static constexpr std::size_t kFeedback = 4; ///< %, -95 to 95
+    static constexpr std::size_t kWidth = 5;    ///< %
+    static constexpr std::size_t kMix = 6;      ///< %
+};
+struct PhaserParameter {
+    static constexpr std::size_t kRate = 0;
+    static constexpr std::size_t kRateNote = 1;
+    static constexpr std::size_t kDepth = 2;    ///< %, the octaves it sweeps
+    static constexpr std::size_t kStages = 3;   ///< a PhaserStages
+    static constexpr std::size_t kFeedback = 4; ///< %, -95 to 95
+    static constexpr std::size_t kVibe = 5;     ///< on: four stages, uneven, no feedback
+    static constexpr std::size_t kWidth = 6;    ///< %
+    static constexpr std::size_t kMix = 7;      ///< %
+};
+struct TremoloParameter {
+    static constexpr std::size_t kRate = 0;
+    static constexpr std::size_t kRateNote = 1;
+    static constexpr std::size_t kDepth = 2; ///< %
+    static constexpr std::size_t kShape = 3; ///< a TremoloShape
+    static constexpr std::size_t kWidth = 4; ///< %, how far apart the two sides' waves are
 };
 
 /// What a reverb's tail is shaped like (ADR-0345).

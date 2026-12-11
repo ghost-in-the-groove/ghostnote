@@ -340,7 +340,8 @@ std::string_view nameOf(CaptureWhy why) noexcept {
 
 CaptureChoices chooseCaptureSizes(const core::Song& song, double sampleRate, const CostStore* store,
                                   double budget, bool exporting) {
-    CaptureChoices out{.budget = budget};
+    CaptureChoices out;
+    out.budget = budget;
     out.sizes.resize(song.trackCount());
     // Automatic captures still to be given a size, in track and block order,
     // with the cost they have at each size.

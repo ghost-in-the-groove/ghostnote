@@ -1052,7 +1052,7 @@ void addEffectCommands(CLI::App& app, Context& context) {
         context.exitCode = file->empty() ? runKinds(context.json) : runSong(context.json, *file);
     });
 
-    const auto addRigCosts = [](CLI::App& command, RigsOptions& options) {
+    const auto addRigCosts = [](CLI::App& command, RigsOptions& options, bool withBudget) {
         command.add_option("file", options.file, "A .ghost file or any file import reads")
             ->required();
         command.add_option("--costs", options.costs,
@@ -1060,22 +1060,23 @@ void addEffectCommands(CLI::App& app, Context& context) {
                            "costs and the size each automatic capture plays");
         command.add_option("--rate", options.rate, "The song's sample rate in Hz (48000)")
             ->check(CLI::Range(8000.0, 384000.0));
-        command
-            .add_option("--budget", options.budget,
-                        "The share of one core the rigs may take, in percent (50)")
-            ->check(CLI::Range(0.01, 800.0));
+        if (withBudget) {
+            command
+                .add_option("--budget", options.budget,
+                            "The share of one core the rigs may take, in percent (50)")
+                ->check(CLI::Range(0.01, 800.0));
+        }
     };
     auto rigsOptions = std::make_shared<RigsOptions>();
-    auto* rigs = app.add_subcommand("rigs", "List a song's rigs: their blocks, cables and costs");
-    addRigCosts(*rigs, *rigsOptions);
+    auto* rigs = app.add_subcommand("rigs", "List a song's rigs: their blocks and cables");
+    addRigCosts(*rigs, *rigsOptions, true);
     rigs->callback(
         [&context, rigsOptions] { context.exitCode = runRigs(context.json, *rigsOptions); });
 
     auto probeOptions = std::make_shared<RigsOptions>();
-    auto* rigProbe = app.add_subcommand(
-        "rig-probe",
-        "Time the heavy blocks of a song's rigs on this machine, and keep the figures");
-    addRigCosts(*rigProbe, *probeOptions);
+    auto* rigProbe =
+        app.add_subcommand("rig-probe", "Time the heavy blocks of a song's rigs on this machine");
+    addRigCosts(*rigProbe, *probeOptions, false);
     rigProbe->add_flag("--again", probeOptions->again, "Time again what the file already holds");
     rigProbe->callback(
         [&context, probeOptions] { context.exitCode = runRigProbe(context.json, *probeOptions); });

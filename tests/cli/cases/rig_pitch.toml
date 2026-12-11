@@ -1,0 +1,56 @@
+# End-to-end cases of ghostnote-cli: the blocks a rig makes from the notes
+# (ADR-0410, section 7): an octaver and a whammy pedal, put at the rig's
+# input whatever the place asked, refused anywhere else and in a chain; the
+# whammy's position following the whammy bar; rendered as layers of the
+# track's sound.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+# An amp first, then a whammy and an octaver added after it: both go to the
+# input, in the order added.
+[[case]]
+name = 'rig_pitch_edit'
+run = '--json edit --out {out}/cli-rig-pitch.ghost "add-track electric-guitar" "append-measures 1" "note 0 0 4 0 1" "rig-add 0 Pitch" "block-add 0 1 amp" "block-add 0 1 whammy" "block-add 0 1 octaver" "block-set 0 1 2 heel -24" "block-set 0 1 2 toe 24" "block-follow 0 1 2 position whammy-bar"'
+json_has = '{"undo":{"count":10,"next":"Follow lane"}}'
+makes = 'cli-rig-pitch.ghost'
+
+[[case]]
+name = 'rig_pitch_listed'
+run = 'rigs {out}/cli-rig-pitch.ghost'
+stdout = ['\n    2 whammy heel -24 st, toe 24 st; position follows the whammy-bar\n', '\n    3 octaver\n', '\n    1 amp']
+
+[[case]]
+name = 'rig_pitch_listed_json'
+run = '--json rigs {out}/cli-rig-pitch.ghost'
+json_has = '{"id":2,"kind":"whammy","values":{"heel":-24,"toe":24},"follows":[{"parameter":"position","lane":"whammy-bar"}]}'
+
+# Anywhere but the input: refused, and said why.
+[[case]]
+name = 'rig_pitch_not_at_the_input'
+run = 'edit --in {out}/cli-rig-pitch.ghost "block-move 0 1 1 before 2"'
+exit = 1
+stderr = "the whammy is made from the notes and stands at the rig's input, before every other block"
+
+[[case]]
+name = 'rig_pitch_one_of_each'
+run = 'edit --in {out}/cli-rig-pitch.ghost "block-add 0 1 octaver"'
+exit = 1
+stderr = 'a rig holds one octaver at most'
+
+[[case]]
+name = 'rig_pitch_in_a_chain'
+run = 'edit --in {out}/cli-rig-pitch.ghost "effect-add 0 octaver"'
+exit = 1
+stderr = 'an octaver sits only in a rig, not in a chain'
+
+# The kinds and their parameters, intervals in semitones.
+[[case]]
+name = 'rig_pitch_kinds'
+run = 'effects'
+stdout = ['\noctaver\n', '\n  first +-24 to 24 st, -12\n', '\nwhammy\n', '\n  toe +-24 to 24 st, 12\n']
+
+# Rendered: the layers play.
+[[case]]
+name = 'rig_pitch_render'
+run = '--json render-audio {out}/cli-rig-pitch.ghost --out {out}/cli-rig-pitch.wav'
+json_has = '{"track":0,"sound":"guitar"}'
+stdout = '"peak":0\.[1-9]'

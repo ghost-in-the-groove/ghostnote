@@ -397,8 +397,9 @@ void Song::swapEffects(ChainPlace place, std::vector<Effect>& effects) {
     checkEffects(effects);
     for (const Effect& effect : effects) {
         if (onlyInRig(effect.kind)) {
-            throw std::invalid_argument(
-                std::format("a {} sits only in a rig, not in a chain", nameOf(effect.kind)));
+            throw std::invalid_argument(std::format("{} {} sits only in a rig, not in a chain",
+                                                    articleFor(nameOf(effect.kind)),
+                                                    nameOf(effect.kind)));
         }
     }
     // Their changes in measures the song has (ADR-0342), as mix changes.

@@ -64,6 +64,7 @@ std::string valueText(const EffectParameter& parameter, double value) {
     case ParameterUnit::Hertz:
     case ParameterUnit::Milliseconds:
     case ParameterUnit::Seconds:
+    case ParameterUnit::Semitones:
         break;
     }
     return std::format("{} {}", value, core::nameOf(parameter.unit));
@@ -101,6 +102,7 @@ std::string rangeAndDefault(const EffectParameter& parameter) {
     case ParameterUnit::Quality:
     case ParameterUnit::Milliseconds:
     case ParameterUnit::Seconds:
+    case ParameterUnit::Semitones:
     case ParameterUnit::Ratio:
         break;
     }

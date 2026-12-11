@@ -50,6 +50,9 @@ struct RigLanes {
     /// The track's wah lane (ADR-0429); none: a parameter that follows it
     /// stays at the value it was set to.
     std::optional<std::span<const MixPoint>> wah{};
+    /// The track's whammy bar lane (ADR-0410, section 7); none: a parameter
+    /// that follows it stays at the value it was set to.
+    std::optional<std::span<const MixPoint>> whammyBar{};
     /// The frames by which the track's sound is made ahead of the song.
     std::int64_t early = 0;
     /// The size each block's capture plays when its quality is automatic,
@@ -60,7 +63,15 @@ struct RigLanes {
     /// The lane of `source`.
     [[nodiscard]] const std::optional<std::span<const MixPoint>>&
     of(core::LaneSource source) const noexcept {
-        return source == core::LaneSource::Wah ? wah : notes;
+        switch (source) {
+        case core::LaneSource::Wah:
+            return wah;
+        case core::LaneSource::WhammyBar:
+            return whammyBar;
+        case core::LaneSource::Notes:
+            break;
+        }
+        return notes;
     }
 };
 

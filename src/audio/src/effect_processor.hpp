@@ -256,6 +256,12 @@ makeProcessor(const core::Effect& effect, double sampleRate, std::span<const Tem
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeVolume(const core::Effect& effect,
                                                           double sampleRate);
 
+/// A block a rig makes at its source (core::madeAtSource()), of `effect`'s
+/// values: an octaver or a whammy pedal, whose layers the track's sound plays
+/// (LayeredSound, ADR-0410, section 7). In the rig it passes the sound
+/// through as it comes.
+[[nodiscard]] std::unique_ptr<EffectProcessor> makeSourceBlock(const core::Effect& effect);
+
 /// A reverb (ADR-0345) of `effect`'s values at `sampleRate`.
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeReverb(const core::Effect& effect,
                                                           double sampleRate);

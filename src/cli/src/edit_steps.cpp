@@ -1094,7 +1094,7 @@ std::unique_ptr<Command> blockBypassStep(const Song& song, const Step& step) {
     return bypassRigBlock(song, track, rig, block, onOrOff(step, 4));
 }
 
-// block-follow <track> <rig> <block> <parameter> notes|wah|none (ADR-0427)
+// block-follow <track> <rig> <block> <parameter> notes|wah|whammy-bar|none (ADR-0427)
 std::unique_ptr<Command> blockFollowStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
     const RigId rig = rigOf(step, 2);
@@ -2674,7 +2674,8 @@ constexpr std::array<SectionText, 10> kSectionTexts{{
               "forward, several into one block are summed, the last block's output is the "
               "rig's, every block reaches it and at most 4 paths run side by side. block-add "
               "and block-move put a block in front of <block>, taking what it took, or last; "
-              "removing a block joins the cables through it. block-file reads a cabinet "
+              "removing a block joins the cables through it. An octaver and a whammy pedal "
+              "stand at the rig's input: block-add puts them there. block-file reads a cabinet "
               "or capture file from <path> (8 MiB at most); rig-load adds a rig file's rig, "
               "as ghostnote-cli rig-save writes one."},
     {.name = "measures",
@@ -2876,7 +2877,7 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .run = &blockSetStep},
     {.verb = "block-follow",
      .section = Section::Rigs,
-     .forms = {"block-follow <track> <rig> <block> <parameter> notes|wah|none"},
+     .forms = {"block-follow <track> <rig> <block> <parameter> notes|wah|whammy-bar|none"},
      .run = &blockFollowStep},
     {.verb = "block-bypass",
      .section = Section::Rigs,

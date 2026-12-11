@@ -137,6 +137,7 @@ struct EngineTrack {
             std::span<const FrameEvent>(events).first(std::min(stop, events.size()));
         const std::int64_t from = songFrom + early;
         const std::int64_t releaseAt = songReleaseAt < 0 ? -1 : songReleaseAt + early;
+        sound->position(from);
         const std::int64_t end = from + static_cast<std::int64_t>(count);
         if (releaseAt < from || releaseAt >= end) {
             playTrack(*sound, playable, next, from, slice(buffer, at, count), soundRight(at, count),

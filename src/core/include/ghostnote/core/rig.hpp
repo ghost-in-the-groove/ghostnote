@@ -84,12 +84,17 @@ enum class LaneSource : std::uint8_t {
     /// from one that closes it, held until the next mark, from the first
     /// mark's value at the start of the song.
     Wah,
+    /// Where the whammy bar is (ADR-0410, section 7): the curve of each beat's
+    /// whammy bar over its notes, 0.5 at rest, 0 two octaves down and 1 two
+    /// octaves up (BendCurve::kMaxCents), in a straight line between its
+    /// points, and at rest outside them.
+    WhammyBar,
 };
 template <>
 struct EnumNames<LaneSource> {
-    static constexpr auto kNames = std::to_array<std::string_view>({"notes", "wah"});
+    static constexpr auto kNames = std::to_array<std::string_view>({"notes", "wah", "whammy-bar"});
 };
-static_assert(namesEnd(LaneSource::Wah));
+static_assert(namesEnd(LaneSource::WhammyBar));
 
 /// A parameter of a block that follows a score lane (ADR-0427): during the
 /// song its value is the lane's, 0 giving the parameter's minimum and 1 its

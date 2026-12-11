@@ -512,6 +512,34 @@ constexpr auto kVolume = std::to_array<EffectParameter>({
 });
 static_assert(kVolume[VolP::kTaper].name == "taper");
 
+// The octaver and the whammy pedal (ADR-0410, section 7): layers of the
+// notes, two octaves either way at most (BendCurve::kMaxCents).
+constexpr EffectParameter kInterval(const char* name, double initial) {
+    return {.name = name,
+            .unit = ParameterUnit::Semitones,
+            .min = -24.0,
+            .max = 24.0,
+            .initial = initial};
+}
+using OctP = OctaverParameter;
+constexpr auto kOctaver = std::to_array<EffectParameter>({
+    kPercent("dry", 100.0),
+    kInterval("first", -12.0),
+    kPercent("first-level", 100.0),
+    kInterval("second", -24.0),
+    kPercent("second-level", 0.0),
+});
+static_assert(kOctaver[OctP::kSecondLevel].name == "second-level");
+using WhaP = WhammyParameter;
+constexpr auto kWhammy = std::to_array<EffectParameter>({
+    kInterval("heel", 0.0),
+    kInterval("toe", 12.0),
+    kPercent("position", 100.0),
+    kPercent("level", 100.0),
+    kPercent("dry", 0.0),
+});
+static_assert(kWhammy[WhaP::kDry].name == "dry");
+
 // The reverb (ADR-0345).
 using RevP = ReverbParameter;
 constexpr auto kReverb = std::to_array<EffectParameter>({
@@ -937,8 +965,9 @@ std::unique_ptr<Command> edited(ChainPlace place, std::vector<Effect> chain, std
     checkEffects(chain);
     for (const Effect& effect : chain) {
         if (onlyInRig(effect.kind)) {
-            throw std::invalid_argument(
-                std::format("a {} sits only in a rig, not in a chain", nameOf(effect.kind)));
+            throw std::invalid_argument(std::format("{} {} sits only in a rig, not in a chain",
+                                                    articleFor(nameOf(effect.kind)),
+                                                    nameOf(effect.kind)));
         }
     }
     return std::make_unique<SetEffects>(place, std::move(chain), std::move(name));
@@ -1007,13 +1036,21 @@ std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept {
         return kWah;
     case EffectKind::Volume:
         return kVolume;
+    case EffectKind::Octaver:
+        return kOctaver;
+    case EffectKind::Whammy:
+        return kWhammy;
     }
     return {};
 }
 
 bool onlyInRig(EffectKind kind) noexcept {
     return kind == EffectKind::Cabinet || kind == EffectKind::Split || kind == EffectKind::Mix ||
-           kind == EffectKind::Capture || kind == EffectKind::Gate;
+           kind == EffectKind::Capture || kind == EffectKind::Gate || madeAtSource(kind);
+}
+
+bool madeAtSource(EffectKind kind) noexcept {
+    return kind == EffectKind::Octaver || kind == EffectKind::Whammy;
 }
 
 RepeatedParameters repeatedParameters(EffectKind kind) noexcept {
@@ -1315,6 +1352,11 @@ bool changesSound(const Effect& effect) noexcept {
     case EffectKind::Volume:
         // Toe down leaves the sound as it is, whatever the taper.
         return effect.values[VolP::kPosition] != 100.0;
+    case EffectKind::Octaver:
+        return effect.values[OctP::kDry] != 100.0 || effect.values[OctP::kFirstLevel] != 0.0 ||
+               effect.values[OctP::kSecondLevel] != 0.0;
+    case EffectKind::Whammy:
+        return effect.values[WhaP::kDry] != 100.0 || effect.values[WhaP::kLevel] != 0.0;
     }
     return true;
 }

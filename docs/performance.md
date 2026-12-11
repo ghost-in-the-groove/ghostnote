@@ -1363,6 +1363,19 @@ song of a capture at both sizes, an amp and a reverb takes about three
 seconds; it is run when the machine is idle, once per rate and block size,
 and kept.
 
+## What a layer of an octaver or a whammy costs
+
+**2026-12-11, the layers (ADR-0410 section 7).** Reference machine, `release`
+preset, `ghostnote.py bench -- "[pitch]"`, holding the build slot: a sound of
+1 to 6 layers (the dry sound; the octaver as made; with its second layer; that
+octaver through a whammy with its dry sound on), a six-string chord held one
+second at 48 kHz in blocks of 128, the shortest of three runs; the private
+bytes the process gained making the sound (Windows only).
+
+LAYER_TABLE
+
+LAYER_NOTES
+
 ## Mixing effects
 
 The chain's first pull request (ADR-0340): a utility on tracks, buses and the

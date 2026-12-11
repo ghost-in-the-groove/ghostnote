@@ -66,6 +66,10 @@ Turned turnOf(KindWidth width, bool wide) noexcept {
 // The parameters of `block` that follow a lane: those it was given, and a
 // wah in its notes mode follows the notes lane with its position (ADR-0431).
 std::vector<core::RigFollow> followsOf(const core::RigBlock& block) {
+    if (core::madeAtSource(block.effect.kind)) {
+        // Its layers follow their lanes in the track's sound (LayeredSound).
+        return {};
+    }
     std::vector<core::RigFollow> follows = block.follows;
     if (block.effect.kind == core::EffectKind::Wah &&
         static_cast<core::WahMode>(block.effect.values[core::WahParameter::kMode]) ==
@@ -104,6 +108,9 @@ KindWidth kindWidth(core::EffectKind kind) noexcept {
     case core::EffectKind::Tremolo:
     // A wah filters each side the same way.
     case core::EffectKind::Wah:
+    // Made at the source, where the sound passes as it comes.
+    case core::EffectKind::Octaver:
+    case core::EffectKind::Whammy:
         return KindWidth::Either;
     case core::EffectKind::Chorus:
     case core::EffectKind::Flanger:

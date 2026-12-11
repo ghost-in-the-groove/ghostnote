@@ -516,13 +516,15 @@ identifier and never by place: `rig-add <track> <name>`,
 within 24 either way),
 `rig-remove <track> <rig>`, `block-add <track> <rig> <kind> [before <block>|last]`
 (a block at its defaults in front of `<block>`, taking what it took, or
-last), `block-remove <track> <rig> <block>` (the cables through it joined),
+last; an `octaver` or a `whammy` goes to the rig's input, the only place it
+may stand, ADR-0410 section 7), `block-remove <track> <rig> <block>` (the cables through it joined),
 `block-move <track> <rig> <block> before <block>|last`,
 `block-set <track> <rig> <block> <parameter> <value|on|off>`,
-`block-follow <track> <rig> <block> <parameter> notes|wah|none` (the parameter
+`block-follow <track> <rig> <block> <parameter> notes|wah|whammy-bar|none` (the parameter
 follows the track's notes, 0 for its minimum between them and its maximum
-while one sounds, or its wah marks, 1 from one that opens the pedal and 0 from
-one that closes it, or stops following, ADR-0427, ADR-0429),
+while one sounds, its wah marks, 1 from one that opens the pedal and 0 from
+one that closes it, or its whammy bar, 0.5 at rest and 0 and 1 two octaves
+down and up, or stops following, ADR-0427, ADR-0429, ADR-0410 section 7),
 `block-bypass <track> <rig> <block> on|off`,
 `block-file <track> <rig> <block> 1|2 <path>|none` (a file the block plays in
 that place, at most 8 MiB, named after it; `none` takes it away, ADR-0414),

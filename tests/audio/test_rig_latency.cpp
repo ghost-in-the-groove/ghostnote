@@ -323,6 +323,9 @@ TEST_CASE("Latency: a value that changes a track's latency needs a load",
     chain[0].bypassed = true;
     bypassed.setEffects(ChainPlace::ofTrack(1), chain);
     CHECK_FALSE(player.updateEffects(bypassed));
+    // Back to a value of the latency loaded: taken live again.
+    CHECK(player.updateEffects(threshold));
+    CHECK(player.updateEffects(s));
 
     // Loaded, the new latency is made up for.
     player.load(lookahead, Sequence(lookahead));

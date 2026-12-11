@@ -2255,8 +2255,17 @@ TEST_CASE("rig benchmarks", "[benchmark][audio][player][effects][rig]") {
     // that no track's latency moved (ADR-0410, section 8): what a knob's
     // step costs the control thread, with a rig of 3 blocks on every track
     // and with no effect anywhere.
+    // Steps of a knob: one track's compressor threshold, back and forth.
+    std::array<ghostnote::core::Song, 2> steps{rigged, rigged};
+    {
+        std::vector<ghostnote::core::Rig> rigs = steps[1].track(0).rigs();
+        rigs.front().blocks.front().effect.values[ghostnote::core::CompressorParameter::kThreshold] =
+            -20.0;
+        steps[1].setRigs(0, std::move(rigs));
+    }
+    std::size_t step = 0;
     BENCHMARK("take one value's change, a rig of 3 blocks on each of the 20 tracks") {
-        return withRigs->updateEffects(rigged);
+        return withRigs->updateEffects(steps[++step % 2]);
     };
     const auto bare = playingPlayer(plain, sequence, ghostnote::audio::builtinBank(), false);
     BENCHMARK("take one value's change, no effect on any track") {

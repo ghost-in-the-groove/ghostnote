@@ -92,6 +92,12 @@ struct Player::Loaded {
         bool silent = false;
         bool runs = true;
         bool chases = true;
+        // Its rig's blocks then its chain's effects as madeUpFor() last
+        // found them, and the frames each is late by: a value's change
+        // works out only the latency of the effect it changed. The control
+        // thread's alone.
+        mutable std::vector<core::Effect> lateFor{};
+        mutable std::vector<std::int64_t> lateBy{};
 
         // Points it at its first event at or after `frame`, on the program in
         // force there.
@@ -216,11 +222,27 @@ struct Player::Loaded {
     // Whether `track` still plays as early as `now`'s rig and chain are late
     // (ADR-0410, section 8): a value that changes it (a lookahead, an
     // oversampling factor, an effect turned on or off) is a change of
-    // structure. Allocates, on the control thread: none it cannot make
-    // counts as a change.
+    // structure. Its rig and chain fit `now`'s. Allocates, on the control
+    // thread: none it cannot make counts as a change.
     [[nodiscard]] bool madeUpFor(const Track& track, const core::Track& now) const noexcept {
         try {
-            return detail::latencyOf(now, sampleRate) == track.engine.early;
+            const core::Rig* rig = detail::playedRig(now);
+            const std::size_t blocks = rig != nullptr ? rig->blocks.size() : 0;
+            const auto& chain = now.effects();
+            const std::size_t count = blocks + chain.size();
+            track.lateFor.resize(count);
+            track.lateBy.resize(count, -1);
+            std::int64_t frames = 0;
+            for (std::size_t e = 0; e < count; ++e) {
+                const core::Effect& effect = e < blocks ? rig->blocks[e].effect : chain[e - blocks];
+                if (track.lateBy[e] < 0 || track.lateFor[e] != effect) {
+                    track.lateBy[e] =
+                        EffectChain::latencyOf(std::span<const core::Effect>(&effect, 1), sampleRate);
+                    track.lateFor[e] = effect;
+                }
+                frames += track.lateBy[e];
+            }
+            return frames == track.engine.early;
         } catch (...) {
             return false;
         }

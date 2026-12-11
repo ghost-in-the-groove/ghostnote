@@ -1712,6 +1712,32 @@ against the styles' change.
 - **Memory**: three more values in the song (24 bytes); in the player two
   filter states a side and a dozen numbers, under 200 bytes.
 
+**2026-12-10, the bands (ADR-0425).** Measured as above, against the cuts'
+change, with the machine busier (both sides' rows 10 % slower than above).
+
+| Benchmark | Before | After |
+|---|---|---|
+| 1 s of a tube saturation at 2x | 1.43 ms (lowest 1.34) | 1.42 ms (1.29) |
+| 1 s of a clip saturation at 2x | 1.49 ms (1.38) | 1.43 ms (1.34) |
+| 1 s of a tube saturation at 4x | 2.89 ms (2.72) | 3.09 ms (2.77) |
+| 1 s of a tube saturation at 2x in two bands | | 3.89 ms (3.42) |
+| 1 s of a tube saturation at 2x in three bands | | 6.39 ms (6.06) |
+| 1 s of the large song playing, a saturation at 2x on each track | 34.40 ms (32.78) | 34.35 ms (33.31) |
+| render 10 s of the large song, a saturation at 2x on each track | 64.72 ms (63.85) | 63.38 ms (62.95) |
+
+- **One band, nothing**: the single core runs as before, with no split; the
+  rows are within the machine's noise.
+- **Two bands cost about 2.7 times one, three about 4.5 times**: a core a
+  band, and before them the crossovers in double precision at the base rate
+  (one for two bands; for three, two and the lows' allpass), each 0.3 to
+  0.5 ms a second. Three bands at 2x take about 0.6 % of a core.
+- **Memory**: eleven more values in the song (88 bytes). In the player a
+  saturation now holds two more cores for the low and high bands, made with
+  the effect so that the bands can change while it plays without allocating
+  (about 6 KiB each, most of it the buffers sized for 4x), and four 128-frame
+  buffers for the bands (2 KiB): about 14 KiB more a saturation, 280 KiB for
+  one on each of 20 tracks. The drive pedals and the colours do not make them.
+
 ### The drive pedals
 
 **2026-12-10, the drive pedals (ADR-0411).** Reference machine, `release`

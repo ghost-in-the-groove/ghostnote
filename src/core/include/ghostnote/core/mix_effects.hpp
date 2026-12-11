@@ -282,6 +282,32 @@ struct EnumNames<SaturationClean> {
 };
 static_assert(namesEnd(SaturationClean::Highs));
 
+/// How many bands a saturation splits the sound into (ADR-0425), each bent
+/// in its own style.
+enum class SaturationBands : std::uint8_t {
+    One,   ///< the whole sound alike
+    Two,   ///< the lows, and the rest above the low split
+    Three, ///< the lows, the middle and the highs
+};
+template <>
+struct EnumNames<SaturationBands> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"one", "two", "three"});
+};
+static_assert(namesEnd(SaturationBands::Three));
+
+/// Which of a saturation's bands is heard alone.
+enum class SaturationSolo : std::uint8_t {
+    None, ///< every band not muted
+    Low,
+    Mid,
+    High,
+};
+template <>
+struct EnumNames<SaturationSolo> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"none", "low", "mid", "high"});
+};
+static_assert(namesEnd(SaturationSolo::High));
+
 /// How many times a saturation raises the rate while it bends the sound.
 enum class Oversampling : std::uint8_t {
     Twice,     ///< 2x
@@ -307,8 +333,21 @@ struct SaturationParameter {
     static constexpr std::size_t kLowCut = 8;    ///< Hz, 0 (none) to 1000: into the curve
     static constexpr std::size_t kHighCut = 9;   ///< Hz, 1000 to 20000 (none): out of it
     static constexpr std::size_t kDynamics = 10; ///< %, -100 to 100: dB of drive per dB of level
+    // ADR-0425: up to three bands, each its own drive and style. The middle
+    // band's (the rest above the low split, with two) are kDrive and kStyle.
+    static constexpr std::size_t kBands = 11;     ///< a SaturationBands; one by default
+    static constexpr std::size_t kLowSplit = 12;  ///< Hz, 40 to 1000: the lows below it
+    static constexpr std::size_t kHighSplit = 13; ///< Hz, 1000 to 12000: the highs above it
+    static constexpr std::size_t kLowDrive = 14;  ///< dB, 0 to +48
+    static constexpr std::size_t kLowStyle = 15;  ///< a SaturationStyle
+    static constexpr std::size_t kHighDrive = 16; ///< dB, 0 to +48
+    static constexpr std::size_t kHighStyle = 17; ///< a SaturationStyle
+    static constexpr std::size_t kSolo = 18;      ///< a SaturationSolo: one band heard alone
+    static constexpr std::size_t kLowMute = 19;   ///< the lows not heard (a switch)
+    static constexpr std::size_t kMidMute = 20;   ///< the middle not heard
+    static constexpr std::size_t kHighMute = 21;  ///< the highs not heard
     /// How many parameters it has.
-    static constexpr std::size_t kCount = kDynamics + 1;
+    static constexpr std::size_t kCount = kHighMute + 1;
     /// A high cut here cuts nothing.
     static constexpr double kNoHighCut = 20000.0;
 };
@@ -597,6 +636,14 @@ struct EqBand {
 /// How many bands multiband dynamics whose values are `values` split the
 /// sound into: 2 or 3 (ADR-0389).
 [[nodiscard]] std::size_t multibandBands(std::span<const double> values) noexcept;
+
+/// How many bands a saturation's `values` split the sound into: 1, 2 or 3
+/// (ADR-0425).
+[[nodiscard]] std::size_t saturationBands(std::span<const double> values) noexcept;
+
+/// Whether a saturation's `values` leave a band it splits off unheard: one
+/// soloed (that it has) or one muted.
+[[nodiscard]] bool saturationSilences(std::span<const double> values) noexcept;
 
 /// Writes `value` as band `band` into an equaliser's `values`.
 void setEqBand(std::span<double> values, std::size_t band, const EqBand& value) noexcept;

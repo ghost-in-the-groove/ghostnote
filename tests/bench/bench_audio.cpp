@@ -618,6 +618,17 @@ TEST_CASE("saturation benchmarks", "[benchmark][audio][player][effects][saturati
           60.0);
     extra("1 s of a tube saturation at 2x, its cuts on and its drive following", 150.0, 6000.0,
           60.0);
+    // The bands (ADR-0425): a core a band, and the crossovers before them.
+    const auto banded = [&](const char* name, double bands) {
+        std::vector<ghostnote::core::Effect> one{benchSaturation(0.0, 0.0)};
+        one[0].values[P::kBands] = bands;
+        ghostnote::audio::EffectChain chain(one, 48000.0);
+        BENCHMARK(name) {
+            return saturatedSecond(chain, left, right);
+        };
+    };
+    banded("1 s of a tube saturation at 2x in two bands", 1.0);
+    banded("1 s of a tube saturation at 2x in three bands", 2.0);
     second("1 s of a tube saturation mixed at 0 % (the direct path)", 0.0, 0.0, 0.0);
     const std::vector<ghostnote::core::Effect> one{benchSaturation(0.0, 0.0)};
     ghostnote::audio::EffectChain asleep(one, 48000.0);

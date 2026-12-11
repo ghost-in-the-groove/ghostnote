@@ -529,3 +529,171 @@ TEST_CASE("saturation: the cuts and the dynamics move while it plays, smoothly",
         std::format("steepest {:.4f} at frame {}, before any change {:.4f}", most, where, settled));
     CHECK(most < 2.0 * settled);
 }
+
+namespace {
+
+// A saturation split into `bands` (2 or 3) at 250 Hz and 3 kHz, every band
+// a clip at `drive`, `low` the lows' drive.
+Effect banded(double bands, double drive, double low) {
+    Effect effect = saturation(SaturationStyle::Clip, drive);
+    effect.values[P::kBands] = bands - 1.0;
+    effect.values[P::kLowDrive] = low;
+    effect.values[P::kLowStyle] = static_cast<double>(SaturationStyle::Clip);
+    effect.values[P::kHighDrive] = drive;
+    effect.values[P::kHighStyle] = static_cast<double>(SaturationStyle::Clip);
+    return effect;
+}
+
+} // namespace
+
+TEST_CASE("saturation: its bands add up flat", "[audio][saturation]") {
+    // Clips at 0 dB bend nothing a sine at -6 dBFS reaches: three bands, or
+    // two, give back the sine at its level (each band's split an allpass).
+    const double bands = GENERATE(2.0, 3.0);
+    constexpr std::size_t n = 8192;
+    for (const std::size_t bin : {std::size_t{19}, std::size_t{93}, std::size_t{371},
+                                  std::size_t{1114}, std::size_t{2786}}) { // 100 Hz to 15 kHz
+        std::vector<float> frames = ghostnote::test::binSine(bin, n, 2 * n, 0.5);
+        const std::vector<float> in = frames;
+        run(banded(bands, 0.0, 0.0), frames);
+        const double out = levelAt(frames, bin);
+        const double was = levelAt(in, bin);
+        INFO(std::format("{} bands, bin {}: {:.2f} dB", bands, bin, out - was));
+        CHECK(out - was == Catch::Approx(0.0).margin(bin > 2000 ? 0.6 : 0.15));
+    }
+}
+
+TEST_CASE("saturation: each band bends in its own style", "[audio][saturation]") {
+    // The lows clipped hard, the rest clean: a 100 Hz sine comes out bent, a
+    // 5 kHz one as it went in.
+    const Effect effect = banded(3.0, 0.0, 30.0);
+    const double lows = distortionDb(effect, 19, 0.5);
+    const double highs = distortionDb(effect, 929, 0.5);
+    INFO(std::format("distortion at 100 Hz {:.1f} dB, at 5 kHz {:.1f} dB", lows, highs));
+    CHECK(lows > -25.0);
+    CHECK(highs < -50.0);
+    // The whole sound clipped as the lows are, for comparison.
+    CHECK(distortionDb(banded(3.0, 30.0, 30.0), 929, 0.5) > -25.0);
+}
+
+TEST_CASE("saturation: a band soloed or muted", "[audio][saturation]") {
+    constexpr std::size_t n = 8192;
+    const auto level = [&](Effect effect, std::size_t bin) {
+        std::vector<float> frames = ghostnote::test::binSine(bin, n, 2 * n, 0.5);
+        run(effect, frames);
+        return levelAt(frames, bin) - 20.0 * std::log10(0.5);
+    };
+    // 100 Hz in the lows, 1 kHz in the middle, 8 kHz in the highs.
+    constexpr std::size_t low = 19;
+    constexpr std::size_t mid = 186;
+    constexpr std::size_t high = 1486;
+    Effect soloed = banded(3.0, 0.0, 0.0);
+    soloed.values[P::kSolo] = static_cast<double>(ghostnote::core::SaturationSolo::Low);
+    CHECK(level(soloed, low) > -1.0);
+    CHECK(level(soloed, mid) < -24.0);
+    CHECK(level(soloed, high) < -40.0);
+    Effect muted = banded(3.0, 0.0, 0.0);
+    muted.values[P::kMidMute] = 1.0;
+    CHECK(level(muted, low) > -1.0);
+    CHECK(level(muted, mid) < -20.0);
+    CHECK(level(muted, high) > -1.0);
+    // With two bands the middle is the rest: muted, the highs go too; a
+    // solo of the highs it has not is no solo.
+    Effect two = banded(2.0, 0.0, 0.0);
+    two.values[P::kMidMute] = 1.0;
+    CHECK(level(two, high) < -40.0);
+    two.values[P::kMidMute] = 0.0;
+    two.values[P::kSolo] = static_cast<double>(ghostnote::core::SaturationSolo::High);
+    CHECK(level(two, high) > -1.0);
+    CHECK(level(two, low) > -1.0);
+    // All dry, a band muted still changes the sound.
+    muted.values[P::kMix] = 0.0;
+    CHECK(ghostnote::core::changesSound(muted));
+    CHECK(level(muted, mid) < -20.0);
+}
+
+TEST_CASE("saturation: bands keep silence silent, the split and the latency",
+          "[audio][saturation]") {
+    const double bands = GENERATE(2.0, 3.0);
+    Effect effect = banded(bands, 18.0, 30.0);
+    effect.values[P::kLowStyle] = static_cast<double>(SaturationStyle::Tube);
+    effect.values[P::kHighStyle] = static_cast<double>(SaturationStyle::Fold);
+    effect.values[P::kMix] = 80.0;
+    effect.values[P::kHighMute] = 1.0;
+    effect.values[P::kDynamics] = 40.0;
+    std::vector<float> silence(4096, 0.0f);
+    run(effect, silence, silence);
+    CHECK(std::ranges::all_of(silence, [](float s) { return s == 0.0f; }));
+
+    std::vector<float> a(40000, 0.0f);
+    const std::vector<float> burst = ghostnote::test::binSine(53, 1024, 3000, 0.6);
+    std::copy(burst.begin(), burst.end(), a.begin() + 1000);
+    std::vector<float> b = a;
+    std::vector<float> ar = a;
+    std::vector<float> br = a;
+    run(effect, a, ar, 512);
+    const std::vector<Effect> effects{effect};
+    EffectChain chain(effects, kRate);
+    std::size_t at = 0;
+    std::size_t size = 1;
+    while (at < b.size()) {
+        const std::size_t count = std::min(size, b.size() - at);
+        chain.process(std::span<float>(b).subspan(at, count),
+                      std::span<float>(br).subspan(at, count));
+        at += count;
+        size = (size * 7 + 3) % 900 + 1;
+    }
+    CHECK(a == b);
+    CHECK(ar == br);
+    CHECK_FALSE(chain.awake());
+    CHECK(a.back() == 0.0f);
+    // As late as one band.
+    const std::vector<Effect> one{saturation(SaturationStyle::Clip, 18.0)};
+    EffectChain plain(one, kRate);
+    std::vector<float> frame(64, 0.1f);
+    plain.process(frame, {});
+    chain.process(frame, {});
+    CHECK(chain.latency() == plain.latency());
+}
+
+TEST_CASE("saturation: splits, mutes and solos move while it plays, smoothly",
+          "[audio][saturation]") {
+    std::vector<Effect> effects{banded(3.0, 6.0, 12.0)};
+    effects[0].values[P::kStyle] = static_cast<double>(SaturationStyle::Tube);
+    EffectChain chain(effects, kRate);
+    // A sine with something in every band.
+    std::vector<float> frames(16384);
+    for (std::size_t i = 0; i < frames.size(); ++i) {
+        const auto t = static_cast<double>(i);
+        frames[i] = static_cast<float>(0.2 * std::sin(0.012 * t) + 0.1 * std::sin(0.15 * t) +
+                                       0.05 * std::sin(0.9 * t));
+    }
+    const auto steps = std::to_array<std::pair<std::size_t, double>>({{P::kLowSplit, 600.0},
+                                                                      {P::kHighMute, 1.0},
+                                                                      {P::kHighSplit, 6000.0},
+                                                                      {P::kSolo, 2.0},
+                                                                      {P::kSolo, 0.0},
+                                                                      {P::kHighMute, 0.0},
+                                                                      {P::kLowSplit, 120.0}});
+    std::size_t at = 0;
+    for (std::size_t s = 0; s <= steps.size(); ++s) {
+        for (std::size_t k = 0; k < 4; ++k, at += 512) {
+            chain.process(std::span<float>(frames).subspan(at, 512), {});
+        }
+        if (s < steps.size()) {
+            effects[0].values[steps[s].first] = steps[s].second;
+            REQUIRE(chain.update(effects));
+        }
+    }
+    double most = 0.0;
+    double settled = 0.0;
+    for (std::size_t i = 1025; i < at; ++i) {
+        const double step = std::abs(static_cast<double>(frames[i] - frames[i - 1]));
+        most = std::max(most, step);
+        if (i < 2048) {
+            settled = std::max(settled, step);
+        }
+    }
+    INFO(std::format("steepest {:.4f}, before any change {:.4f}", most, settled));
+    CHECK(most < 1.5 * settled);
+}

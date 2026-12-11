@@ -236,8 +236,9 @@ Four targets with different rules:
   `detail::SaturationCore` (`src/saturation_core.hpp`: an emphasis and its
   inverse, gain and bias into a smooth, hard, folding or stepped shaper with
   antiderivative antialiasing; the fuzz the fuzz pedal's voicing, a low and a
-  high cut on the shaped sound only and a drive that follows the level,
-  ADR-0425, a DC blocker, high loss, head bump and tone, dry and wet
+  high cut on the shaped sound only, a drive that follows the level, and up
+  to three bands split by the multiband's Linkwitz-Riley crossovers, each
+  through its own core, ADR-0425, a DC blocker, high loss, head bump and tone, dry and wet
   mixed in phase at the high rate), run inside `detail::Oversampler`
   (`src/oversampler.hpp`: polyphase half-band allpasses in SIMD lanes, 2x,
   4x or 8x in stages of two, its latency reported); a mix of 0 leaves the

@@ -8,7 +8,8 @@ name = 'saturation_kinds'
 run = 'effects'
 stdout = ['\nsaturation\n  drive        0 to 48 dB, 12\n  style        tube, tape, warm, clip, fuzz, fold, crush; tube\n',
           '\n  clean        none, lows, highs; none\n',
-          '\n  match        on or off, on\n  oversampling 2x, 4x; 2x\n  low-cut      0 to 1000 Hz, 0\n  high-cut     1000 to 20000 Hz, 20000\n  dynamics     -100 to 100 %, 0\n']
+          '\n  match        on or off, on\n  oversampling 2x, 4x; 2x\n  low-cut      0 to 1000 Hz, 0\n  high-cut     1000 to 20000 Hz, 20000\n  dynamics     -100 to 100 %, 0\n',
+          '\n  bands        one, two, three; one\n  low-split    40 to 1000 Hz, 250\n  high-split   1000 to 12000 Hz, 3000\n  low-drive    0 to 48 dB, 12\n  low-style    tube, tape, warm, clip, fuzz, fold, crush; tube\n  high-drive   0 to 48 dB, 12\n  high-style   tube, tape, warm, clip, fuzz, fold, crush; tube\n  solo         none, low, mid, high; none\n  low-mute     on or off, off\n  mid-mute     on or off, off\n  high-mute    on or off, off\n']
 
 [[case]]
 name = 'saturation_kinds_json'
@@ -20,6 +21,9 @@ json_has = [
   '{"name":"low-cut","unit":"Hz","min":0,"max":1000,"default":0}',
   '{"name":"high-cut","unit":"Hz","min":1000,"max":20000,"default":20000}',
   '{"name":"dynamics","unit":"%","min":-100,"max":100,"default":0}',
+  '{"name":"bands","unit":"choice","default":"one","choices":["one","two","three"]}',
+  '{"name":"low-split","unit":"Hz","min":40,"max":1000,"default":250}',
+  '{"name":"solo","unit":"choice","default":"none","choices":["none","low","mid","high"]}',
 ]
 
 # A saturation on a track and one on the master; each edit one undo step.
@@ -143,3 +147,28 @@ name = 'saturation_step_bad_high_cut'
 run = 'edit --in {out}/cli-saturation-cuts.ghost "effect-set 0 0 high-cut 500"'
 exit = 1
 stderr = "saturation's high-cut must be from 1000 to 20000"
+
+# Three bands (ADR-0425): the lows a tube, the mids a fold, the highs a
+# crush, the low split moved during the song and the highs soloed half way
+# through; the guitar note rendered through them. A solo or a mute only names
+# a band there is.
+[[case]]
+name = 'saturation_bands'
+run = '--json edit --out {out}/cli-saturation-bands.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 saturation" "effect-set 0 0 bands three" "effect-set 0 0 style fold" "effect-set 0 0 high-style crush" "effect-set 0 0 low-drive 6" "effect-set 0 0 high-split 2000" "effect-change 0 0 low-split 0 400 gradual" "effect-change 0 0 solo 0 high at 1/2"'
+makes = 'cli-saturation-bands.ghost'
+
+[[case]]
+name = 'saturation_bands_listed'
+run = 'effects {out}/cli-saturation-bands.ghost'
+stdout = '\n  0 saturation style fold, bands three, high-split 2000 Hz, low-drive 6 dB, high-style crush\n    measure 0: low-split 400 Hz, gradual\n    measure 0 at 1/2: solo high\n'
+
+[[case]]
+name = 'saturation_bands_heard'
+run = '--json render-audio {out}/cli-saturation-bands.ghost --tail 0 --no-master'
+stdout = '"rms":0\.0[0-9]+,'
+
+[[case]]
+name = 'saturation_step_bad_bands'
+run = 'edit --in {out}/cli-saturation-bands.ghost "effect-set 0 0 bands four"'
+exit = 2
+stderr = ['four', 'valid: one, two, three']

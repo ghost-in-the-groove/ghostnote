@@ -109,6 +109,54 @@ Three parameters at the end of the list:
   template parameter): the drive pedals, the colours (ADR-0412) and a plain
   saturation take not one instruction more.
 
+### 3. Up to three bands
+
+Eleven parameters at the end of the list:
+
+| Parameter | Unit | Range | Default |
+|---|---|---|---|
+| `bands` | choice | one, two, three | one |
+| `low-split` | Hz | 40 to 1000 | 250 |
+| `high-split` | Hz | 1000 to 12000 | 3000 |
+| `low-drive` | dB | 0 to 48 | 12 |
+| `low-style` | choice | the styles | tube |
+| `high-drive` | dB | 0 to 48 | 12 |
+| `high-style` | choice | the styles | tube |
+| `solo` | choice | none, low, mid, high | none |
+| `low-mute`, `mid-mute`, `high-mute` | switch | | off |
+
+- **The middle band is the saturation's own.** `drive` and `style` are the
+  whole sound's with one band and the middle band's with more, so a song
+  that never splits reads as before and the drive macro (ADR-0417) still
+  moves the main band. With two bands the middle band is everything above
+  the low split, and the `high-*` values are not heard.
+- **The splits are the multiband dynamics' crossovers** (ADR-0389): two
+  Linkwitz-Riley crossovers of the fourth order, the lows put through the
+  high split's allpass, so that the bands add up flat (within 0.15 dB up to
+  5 kHz, 0.6 dB at 15 kHz once each has been through its core). The
+  frequencies glide a frame at a time, as the multiband's do. Named
+  `low-split` and `high-split`, not the multiband's `low-crossover`, so that
+  the saturation's listing keeps its column (the longest name, `oversampling`,
+  is 12 characters). The saturation's view (ADR-0413) drags them.
+- **Each band runs through a core of its own**, set as the whole saturation
+  would be at that band's drive and style: its clean band, tone, mix, output,
+  match, cuts and dynamics are the saturation's, its dynamics following its
+  own band's level. The three cores run at the same factor and are as late as
+  one, so the bands meet in phase and the latency reported does not change.
+  The low and high bands' cores are made with the effect, on the control
+  thread, since its bands may change while it plays (an interface moves its
+  values without making it again); a drive pedal, which has no bands, does
+  not make them.
+- **Solo and mute** are listening aids, in the song as the compressor's
+  `listen` is (ADR-0412): each band's share heard glides over the grid's 256
+  frames to 1 or 0. A solo wins over the mutes; a solo of a band it has not
+  (the highs, with two) is no solo. Muting or soloing changes the sound even
+  all dry, so `changesSound()` says so (`core::saturationSilences()`), and
+  the dry path, bit for bit, is taken only with every band heard.
+- **`bands` changes at once**, as `style` does: a band that starts to be
+  heard starts from a reset core and reset splits, the middle core going on
+  from where it was with the band it now hears.
+
 ## Consequences
 
 - **Aliasing**, as ADR-0344's table measures it (a sine at -6 dBFS driven

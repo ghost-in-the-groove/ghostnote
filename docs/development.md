@@ -11,6 +11,7 @@
 | vcpkg | baseline in `vcpkg.json` | `VCPKG_ROOT` = clone of microsoft/vcpkg |
 | Python | 3.11+ | task runner and scripts |
 | clang-format | 23.x | formatting is checked in CI |
+| clang-cl | 20+ (Windows) | LLVM's; `check` reads the changed files with CI's GCC/Clang warnings (ADR-0423) |
 
 ## Windows
 
@@ -26,6 +27,13 @@ py scripts\install_qt.py --version 6.12.1 --outdir C:\Qt
 
 You do not need a "Developer PowerShell": `scripts/ghostnote.py` finds Visual Studio
 with `vswhere` and loads `vcvarsall.bat x64` itself.
+
+MSVC accepts code that CI's GCC and Clang reject, and lacks some of their
+warnings (`-Wdouble-promotion`, `-Wshadow`, `-Wsign-conversion`...). So on
+Windows `check` also reads the C++ files the branch changes with LLVM's
+`clang-cl` (from `LLVM.LLVM` above) and those warnings as errors, without
+building; `ghostnote.py clang` runs that step alone (ADR-0423). Without
+clang-cl the step is skipped and the warnings are left to CI.
 
 Two optional extras make builds faster and safer:
 

@@ -15,10 +15,20 @@ Rectangle {
 
     /// Which tab shows: "tracks", "piano-roll", "instrument" or "effects".
     property string activeTab: "piano-roll"
+    /// The tabs it holds: those docked where it is (ADR-0421).
+    property var tabs: ["tracks", "piano-roll", "instrument", "effects"]
+    /// Under the score: it may span the window and takes its height from its
+    /// top edge. Elsewhere its edge or its window sizes it.
+    property bool atBottom: true
+    /// Docked at an edge: it offers to show its tab in a window of its own,
+    /// and each tab's menu.
+    property bool docked: true
     property ScoreDocument document: null
     /// The chain of effects the Effects tab shows and edits (ADR-0413), which
     /// the window keeps for its menus.
     property EffectChainEditor effects: null
+    /// The window's meters, which the Effects tab reads (ADR-0413).
+    property MeterHub meters: null
     /// The caret's track's name, as the Effects tab names its chain.
     readonly property string effectsTrackName: trackName.text.length > 0 ? trackName.text
                                                                          : qsTr("Track")
@@ -39,14 +49,36 @@ Rectangle {
 
     signal seekRequested(real seconds)
     signal closeRequested
+    /// The two-headed arrow asks for the panel across the whole window, or
+    /// the score's width again.
+    signal fullWidthToggled
     /// The top edge was dragged: the height the player gives the panel.
     signal heightChosen(int height)
     signal tabRequested(string tab)
+    /// The window button asks for the tab in a window of its own.
+    signal detachRequested
+    /// A tab's menu was asked for (right click): where it docks, its window.
+    signal tabMenuRequested(string tab, Item button)
     signal tuningRequested(int track)
     signal noteAuditionRequested(int midi)
 
     readonly property real timeWidth: Math.max(1, width - Theme.laneHeader)
     /// The least height it shows at: its tool row, its ruler and a small lane.
+    /// The panel spans the window (the window state's choice, set by Main).
+    property bool fullWidth: false
+    /// The height before a double click on the edge folded the panel.
+    property int unfoldedHeight: 0
+
+    /// Fold the panel to its least height, or unfold it to the height it had.
+    function toggleFold() {
+        if (height > smallest + 4) {
+            unfoldedHeight = height;
+            heightChosen(smallest);
+        } else {
+            heightChosen(unfoldedHeight > smallest ? unfoldedHeight : 300);
+        }
+    }
+
     readonly property int smallest: Theme.panelRow + Theme.ruler + foldedStrip.height + 56
 
     property bool notesFolded: false
@@ -216,6 +248,23 @@ Rectangle {
         id: tabButton
 
         property bool active: false
+        /// The panel it shows (PanelLayout, ADR-0421).
+        property string panel
+
+        visible: root.tabs.includes(panel)
+        Keys.onPressed: event => {
+            if (root.docked && (event.key === Qt.Key_Menu
+                    || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier)))) {
+                root.tabMenuRequested(tabButton.panel, tabButton);
+                event.accepted = true;
+            }
+        }
+
+        TapHandler {
+            acceptedButtons: Qt.RightButton
+            enabled: root.docked
+            onTapped: root.tabMenuRequested(tabButton.panel, tabButton)
+        }
 
         implicitWidth: tabLabel.implicitWidth + 14
         implicitHeight: Theme.panelRow - 2
@@ -317,7 +366,7 @@ Rectangle {
                 }
 
                 ToolTip.visible: hovered && !splitGroup.popupOpened
-                ToolTip.delay: 600
+                ToolTip.delay: Theme.tipDelay
                 ToolTip.text: splitGroup.actionTip
             }
 
@@ -366,7 +415,7 @@ Rectangle {
                 }
 
                 ToolTip.visible: hovered && !splitGroup.popupOpened
-                ToolTip.delay: 600
+                ToolTip.delay: Theme.tipDelay
                 ToolTip.text: splitGroup.optionsTip
             }
         }
@@ -459,6 +508,7 @@ Rectangle {
         z: 2
         width: parent.width
         height: 5
+        visible: root.atBottom
         activeFocusOnTab: true
         Accessible.role: Accessible.Slider
         Accessible.name: qsTr("Height of the lower panel")
@@ -481,6 +531,9 @@ Rectangle {
 
             anchors.fill: parent
             cursorShape: Qt.SizeVerCursor
+            // A double click folds the panel to its least, and unfolds it to
+            // the height it had.
+            onDoubleClicked: root.toggleFold()
             onPressed: mouse => {
                 pressedAt = mapToItem(null, mouse.x, mouse.y).y;
                 heightAtPress = root.height;
@@ -511,24 +564,28 @@ Rectangle {
 
             TabPill {
                 objectName: "lowerTabTracks"
+                panel: "tracks"
                 text: qsTr("Tracks")
                 active: root.activeTab === "tracks"
                 onClicked: root.tabRequested("tracks")
             }
             TabPill {
                 objectName: "lowerTabPianoRoll"
+                panel: "piano-roll"
                 text: qsTr("Piano roll")
                 active: root.activeTab === "piano-roll"
                 onClicked: root.tabRequested("piano-roll")
             }
             TabPill {
                 objectName: "lowerTabInstrument"
+                panel: "instrument"
                 text: instrumentEditor.caretFretted ? qsTr("Fretboard") : qsTr("Keyboard")
                 active: root.activeTab === "instrument"
                 onClicked: root.tabRequested("instrument")
             }
             TabPill {
                 objectName: "lowerTabEffects"
+                panel: "effects"
                 text: qsTr("Effects")
                 active: root.activeTab === "effects"
                 onClicked: root.tabRequested("effects")
@@ -696,7 +753,7 @@ Rectangle {
                             }
 
                             ToolTip.visible: hovered
-                            ToolTip.delay: 600
+                            ToolTip.delay: Theme.tipDelay
                             ToolTip.text: KeyMap.tip(qsTr("Edit written notes and rhythm"),
                                                      KeyMap.labels["roll.togglePlayedMode"] ?? "")
                         }
@@ -743,7 +800,7 @@ Rectangle {
                             }
 
                             ToolTip.visible: hovered
-                            ToolTip.delay: 600
+                            ToolTip.delay: Theme.tipDelay
                             ToolTip.text: KeyMap.tip(qsTr("Edit played start and length"),
                                                      KeyMap.labels["roll.togglePlayedMode"] ?? "")
                         }
@@ -997,6 +1054,24 @@ Rectangle {
                         }
                     }
                 }
+            }
+
+            IconButton {
+                objectName: "lowerDetach"
+                visible: root.docked
+                iconPath: Icons.popOut
+                tip: qsTr("In a window of its own")
+                onClicked: root.detachRequested()
+            }
+
+            IconButton {
+                objectName: "lowerFullWidth"
+                visible: root.atBottom
+                iconPath: Icons.expandWidth
+                tip: root.fullWidth ? qsTr("Panel as wide as the score")
+                                    : qsTr("Panel across the whole window")
+                checked: root.fullWidth
+                onClicked: root.fullWidthToggled()
             }
 
             IconButton {
@@ -1404,6 +1479,7 @@ Rectangle {
             objectName: "effectStrip"
             editor: root.effects
             trackName: root.effectsTrackName
+            meters: root.meters
         }
     }
 

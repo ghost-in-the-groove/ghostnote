@@ -200,7 +200,10 @@ EntryResult EditSession::typeDigit(Document& document, int digit, Clock::time_po
         Entry two = enterFret(document.song(), caret_, fret, input_, typing_);
         if (!two.refused) {
             const EntryResult entered = enter(document, std::move(two));
-            // Entering nothing, the song is still back as before the first digit.
+            if (undone && !entered.changed) {
+                // Both digits restored the original fret. The first digit was provisional.
+                document.discardRedo();
+            }
             return EntryResult{.changed = entered.changed || undone};
         }
         // Off the neck: the first digit stays, and the second starts a fret.

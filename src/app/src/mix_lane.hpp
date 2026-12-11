@@ -5,6 +5,7 @@
 
 #include <ghostnote/core/fraction.hpp>
 #include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/parameter_text.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include "lower_panel.hpp"
@@ -108,6 +109,16 @@ struct MixLaneGeometry {
 [[nodiscard]] double effectLaneValue(const core::EffectParameter& spec, double y,
                                      double height) noexcept;
 
+/// Where `value` of `spec` stands along its travel, from 0 (its least) to 1
+/// (its most), as a lane and a knob show it: logarithmically for Hertz,
+/// Quality, Milliseconds and Seconds when `min > 0`, asymptotically for a
+/// Ratio whose `max` is infinite, linearly otherwise (ADR-0375, ADR-0413).
+[[nodiscard]] double effectShare(const core::EffectParameter& spec, double value) noexcept;
+
+/// The value of `spec` at `share` of its travel (0 to 1, clamped), clamped
+/// and rounded as effectLaneClampValue(); the inverse of effectShare().
+[[nodiscard]] double effectValueAt(const core::EffectParameter& spec, double share) noexcept;
+
 /// Clamps (and rounds for discrete switches/choices) `value` into `spec`'s
 /// allowed range.
 [[nodiscard]] double effectLaneClampValue(const core::EffectParameter& spec, double value) noexcept;
@@ -121,6 +132,17 @@ struct MixLaneGeometry {
 
 /// Human-readable text for `value` according to `spec`'s unit and choices.
 [[nodiscard]] QString formatEffectValue(const core::EffectParameter& spec, double value);
+
+/// The value of `spec` that `text` writes, as a person types it into a knob
+/// (ADR-0413): the window's own words for a switch and a choice, in the
+/// language shown (formatEffectValue()), else as core reads a typed value
+/// (core::parseParameterValue(): "-6 dB", "2k", "A4", "1/8."), read against
+/// `reading`; clamped into its range (effectLaneClampValue()). None for text
+/// that writes no value of its unit. What formatEffectValue() writes reads
+/// back to a value it writes the same.
+[[nodiscard]] std::optional<double> parseEffectValue(const core::EffectParameter& spec,
+                                                     const QString& text,
+                                                     const core::ValueReading& reading = {});
 
 /// Display name of an effect kind.
 [[nodiscard]] QString formatEffectName(core::EffectKind kind);

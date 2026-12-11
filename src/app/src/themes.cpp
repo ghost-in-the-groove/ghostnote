@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "themes.hpp"
 
+#include "track_colours.hpp"
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QStyleHints>
@@ -19,14 +20,6 @@ const QString kDark = QStringLiteral("dark");
 
 QColor rgb(QRgb value) {
     return QColor::fromRgb(value);
-}
-
-QList<QColor> hues(std::initializer_list<QRgb> values) {
-    QList<QColor> colours;
-    for (const QRgb value : values) {
-        colours.append(rgb(value));
-    }
-    return colours;
 }
 
 // The pages of the score (ADR-0289), the light ones first: each theme's own,
@@ -121,9 +114,7 @@ std::vector<Theme> makeThemes() {
                     .successInk = rgb(0x167440),
                     .warning = rgb(0x925408),
                     .solo = rgb(0xf5a524),
-                    .tintText = rgb(0x1a1408),
-                    .trackHues = hues({0x178f86, 0xc26a1a, 0xc2457d, 0x4f8a26, 0x2374c4, 0x9a7b10,
-                                       0xb0483a, 0x5f6f86})},
+                    .tintText = rgb(0x1a1408)},
     });
     // Warm paper and brown ink, the accent a pen's blue.
     themes.push_back({
@@ -151,9 +142,7 @@ std::vector<Theme> makeThemes() {
                     .successInk = rgb(0x356e27),
                     .warning = rgb(0x85570a),
                     .solo = rgb(0xd99a22),
-                    .tintText = rgb(0x1a1408),
-                    .trackHues = hues({0x1f8a80, 0xc86d26, 0xb8527a, 0x62892a, 0x8a62a6, 0x9c8019,
-                                       0xb85a49, 0x6c7584})},
+                    .tintText = rgb(0x1a1408)},
     });
     // The night of the app icon, on the dark page (ADR-0114).
     themes.push_back({
@@ -181,9 +170,7 @@ std::vector<Theme> makeThemes() {
                     .successInk = rgb(0x5fd38d),
                     .warning = rgb(0xffb454),
                     .solo = rgb(0xf5a524),
-                    .tintText = rgb(0x1a1408),
-                    .trackHues = hues({0x5fc9c0, 0xf0a35e, 0xe98bb0, 0x8fc56a, 0x6fb1ee, 0xe0c35a,
-                                       0xe58f7f, 0xa9b6c8})},
+                    .tintText = rgb(0x1a1408)},
     });
     // White on black, the accent yellow, hairlines that show: for low vision
     // and for a bright room.
@@ -212,9 +199,7 @@ std::vector<Theme> makeThemes() {
                     .successInk = rgb(0x4ade80),
                     .warning = rgb(0xffb020),
                     .solo = rgb(0xff9f1a),
-                    .tintText = rgb(0x000000),
-                    .trackHues = hues({0x2ee6d6, 0xff9f43, 0xff7ad1, 0xa3e35f, 0x62b8ff, 0xc9a7ff,
-                                       0xff8f80, 0xd2dae6})},
+                    .tintText = rgb(0x000000)},
     });
     return themes;
 }
@@ -285,6 +270,48 @@ Themes::Themes(QObject* parent)
             }
         });
     }
+    connect(this, &Themes::changed, this, &Themes::adaptTrackColours);
+}
+
+void Themes::setSongColours(const QList<QColor>& colours) {
+    if (colours != songColours_) {
+        songColours_ = colours;
+        adaptTrackColours();
+    }
+}
+
+void Themes::adaptTrackColours() {
+    const ThemeColours theme = colours();
+    QList<QColor> shown;
+    shown.reserve(songColours_.size());
+    for (const QColor& colour : songColours_) {
+        shown.append(app::shownTrackColour(colour, theme));
+    }
+    if (shown != trackColours_) {
+        trackColours_ = std::move(shown);
+        emit trackColoursChanged();
+    }
+}
+
+QColor Themes::shownTrackColour(const QColor& colour) const {
+    return app::shownTrackColour(colour, colours());
+}
+
+QVariantList Themes::trackPalettes() const {
+    const ThemeColours theme = colours();
+    QVariantList palettes = app::trackPalettes();
+    for (QVariant& entry : palettes) {
+        QVariantMap palette = entry.toMap();
+        QVariantList shown;
+        for (const QVariant& hex : palette.value(QStringLiteral("colours")).toList()) {
+            shown.append(app::shownTrackColour(QColor(hex.toString()), theme));
+        }
+        palette.insert(QStringLiteral("name"),
+                       tr(palette.value(QStringLiteral("name")).toString().toLatin1().constData()));
+        palette.insert(QStringLiteral("shown"), shown);
+        entry = palette;
+    }
+    return palettes;
 }
 
 void Themes::setAppearance(const QString& appearance) {

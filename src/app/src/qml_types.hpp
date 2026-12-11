@@ -9,6 +9,7 @@
 #include <command_search.hpp>
 #include <key_map.hpp>
 #include <lower_panel.hpp>
+#include <panel_layout.hpp>
 #include <recent_scores.hpp>
 #include <themes.hpp>
 #include <updates.hpp>
@@ -88,6 +89,28 @@ struct UpdatesForeign {
     Q_GADGET
     QML_FOREIGN(Updates)
     QML_NAMED_ELEMENT(Updates)
+};
+
+/// PanelLayout, as `PanelLayout` in Ghostnote.App (ADR-0421), with its edges
+/// and its panels, which only it makes.
+struct PanelLayoutForeign {
+    Q_GADGET
+    QML_FOREIGN(PanelLayout)
+    QML_NAMED_ELEMENT(PanelLayout)
+};
+
+struct PanelPlaceForeign {
+    Q_GADGET
+    QML_FOREIGN(PanelPlace)
+    QML_NAMED_ELEMENT(PanelPlace)
+    QML_UNCREATABLE("Each PanelLayout makes its edges.")
+};
+
+struct PanelEntryForeign {
+    Q_GADGET
+    QML_FOREIGN(PanelEntry)
+    QML_NAMED_ELEMENT(PanelEntry)
+    QML_UNCREATABLE("Each PanelLayout makes its panels.")
 };
 
 /// WindowState, as `WindowState` in Ghostnote.App.

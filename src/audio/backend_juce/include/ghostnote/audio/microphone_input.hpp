@@ -24,10 +24,18 @@ struct InputDeviceInfo {
 /// Call from the main thread.
 [[nodiscard]] std::vector<InputDeviceInfo> listInputDevices();
 
-/// The input sampled by the tuner. Device operations stay on the control thread.
+/// The input sampled by the tuner. open() and close() may take a while, a
+/// device starting or stopping, so they may run on a worker thread, one at a
+/// time, while no other thread uses the object; the rest runs on the thread
+/// that made it.
 class MicrophoneSource {
 public:
     virtual ~MicrophoneSource() = default;
+    /// Starts listening, without what was heard before the last close().
+    /// Idempotent.
+    [[nodiscard]] virtual std::expected<void, std::string> open() = 0;
+    /// Stops listening. Idempotent.
+    virtual void close() = 0;
     [[nodiscard]] virtual bool isOpen() const noexcept = 0;
     [[nodiscard]] virtual std::string deviceDescription() const = 0;
     [[nodiscard]] virtual double sampleRate() const = 0;
@@ -39,8 +47,10 @@ public:
 /// the loudest input channel in a lock-free ring, so it never allocates, locks
 /// or blocks; one other thread takes them with read().
 ///
-/// Independent of SystemAudio: listening never interrupts playback. Construct,
-/// open(), close() and destroy on the main thread.
+/// Independent of SystemAudio: listening never interrupts playback. Construct
+/// and destroy on the main thread, where the JUCE runtime lives; open() and
+/// close() may run on a worker meanwhile, as MicrophoneSource says
+/// (ADR-0122).
 class MicrophoneInput final : public MicrophoneSource {
 public:
     /// Samples queued at most: over 5 s at 48 kHz.
@@ -55,10 +65,10 @@ public:
 
     /// Opens the default input device and starts listening, without what
     /// was heard before the last close(). Idempotent.
-    [[nodiscard]] std::expected<void, std::string> open();
+    [[nodiscard]] std::expected<void, std::string> open() override;
 
     /// Stops listening and closes the device. Idempotent.
-    void close();
+    void close() override;
 
     [[nodiscard]] bool isOpen() const noexcept override;
 

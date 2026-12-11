@@ -25,6 +25,7 @@
   "tracks": [
    {
     "name": "Guitar",
+    "colour": "#1f9e93",
     "instrument": {
      "name": "Electric Guitar (clean)",
      "kind": "fretted",
@@ -388,6 +389,7 @@
    },
    {
     "name": "Drums",
+    "colour": "#e07b24",
     "instrument": {
      "name": "Drums",
      "kind": "percussion"

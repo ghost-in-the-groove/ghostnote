@@ -29,6 +29,7 @@
   "tracks": [
    {
     "name": "Guitarra rítmica",
+    "colour": "#1f9e93",
     "instrument": {
      "name": "Electric Guitar (clean)",
      "kind": "fretted",

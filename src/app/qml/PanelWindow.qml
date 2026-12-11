@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// A panel in a window of its own (ADR-0421). Closed, the panel goes back to
+// its edge, hidden; Back in the main window puts it back there, shown. It
+// opens where it was last and keeps where it is in the layout, and while it
+// has the keyboard the main window's commands run with their keys here too.
+import QtQuick
+import QtQuick.Controls
+import Ghostnote.App
+
+Window {
+    id: root
+
+    required property string panel
+    property PanelLayout layout: null
+    readonly property PanelEntry entry: layout ? layout.panel(panel) : null
+    /// The menu items whose keys run here too.
+    property list<AppMenuItem> commands
+    /// Where the panel's item goes.
+    readonly property Item slot: slotItem
+    /// Its size and its centre on the desktop the first time it opens.
+    property size firstSize: Qt.size(480, 560)
+    property point firstCentre: Qt.point(firstSize.width / 2 + 80, firstSize.height / 2 + 80)
+    /// Its place and size are kept once it has been placed.
+    property bool placed: false
+    /// Makes the lower panel, for a panel that is one of its tabs.
+    property Component lowerComponent: null
+
+    /// The lower panel was made in it.
+    signal lowerMade(Item panel)
+
+    title: qsTr("%1 — Ghostnote").arg(PanelNames.title(panel))
+    color: Theme.bar
+    minimumWidth: 240
+    minimumHeight: 160
+
+    function keep() {
+        if (placed && entry && visibility === Window.Windowed)
+            entry.windowGeometry = Qt.rect(x, y, width, height);
+    }
+
+    Component.onCompleted: {
+        const kept = entry ? entry.windowGeometry : Qt.rect(0, 0, 0, 0);
+        const wanted = kept.width > 0 ? kept
+                                      : Qt.rect(Math.round(firstCentre.x - firstSize.width / 2),
+                                                Math.round(firstCentre.y - firstSize.height / 2),
+                                                firstSize.width, firstSize.height);
+        const where = layout ? layout.onScreen(wanted) : wanted;
+        x = where.x;
+        y = where.y;
+        width = where.width;
+        height = where.height;
+        placed = true;
+        visible = true;
+        keep();
+    }
+    onXChanged: keep()
+    onYChanged: keep()
+    onWidthChanged: keep()
+    onHeightChanged: keep()
+    // Closed, by its own button or the panel's, the panel goes back to its
+    // edge, hidden; the layout then lets the window go.
+    onClosing: close => {
+        if (root.entry && root.entry.detached)
+            root.layout.hide(root.panel);
+    }
+
+    Rectangle {
+        id: header
+
+        objectName: "panelWindowHeader"
+        width: parent.width
+        height: Theme.panelRow
+        color: Theme.bar
+
+        Label {
+            anchors.left: parent.left
+            anchors.leftMargin: 12
+            anchors.right: backButton.left
+            anchors.verticalCenter: parent.verticalCenter
+            text: PanelNames.title(root.panel)
+            elide: Text.ElideRight
+            font.pixelSize: Theme.fontBody
+            font.weight: Font.DemiBold
+            color: Theme.ink
+        }
+
+        IconButton {
+            id: backButton
+
+            objectName: "panelWindowBack"
+            anchors.right: parent.right
+            anchors.rightMargin: 6
+            anchors.verticalCenter: parent.verticalCenter
+            iconPath: Icons.popIn
+            tip: qsTr("Back in the main window")
+            onClicked: root.layout.dock(root.panel)
+        }
+
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 1
+            color: Theme.line
+        }
+    }
+
+    Item {
+        id: slotItem
+
+        objectName: "panelWindowSlot"
+        anchors.top: header.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        clip: true
+
+        PanelLoader {
+            objectName: "panelWindowLower"
+            anchors.fill: parent
+            tabs: [root.panel]
+            panel: root.panel
+            docked: false
+            sourceComponent: root.lowerComponent
+            active: PanelNames.isLower(root.panel) && root.lowerComponent !== null
+            onLoaded: root.lowerMade(item)
+        }
+    }
+
+    // The keys of the main window's commands (ADR-0202), here as there.
+    Instantiator {
+        model: root.commands
+
+        delegate: Shortcut {
+            required property AppMenuItem modelData
+
+            sequences: KeyMap.sequences[modelData.command] ?? []
+            enabled: modelData.enabled && modelData.shown
+            onActivated: modelData.triggered()
+        }
+    }
+}

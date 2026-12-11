@@ -54,7 +54,8 @@ writes songs.
 
 ### Notation
 
-- Standard notation, tablature or both, on pages or as one continuous view,
+- Standard notation, tablature or both, chosen for each track in its panel
+  or for every track in the View menu, on pages or as one continuous view,
   for fretted instruments in any tuning and capo, drums on a percussion staff,
   and single-staff instruments, up to four voices per staff.
 - Time and key signatures, clefs, tempo changes and gradual tempos, triplet
@@ -112,7 +113,12 @@ writes songs.
   raising the threshold trades compression for saturation; and its side
   chain heard on demand, as its detector hears it.
 - A saturation, so far from `ghostnote-cli` and in saved songs: tube, tape,
-  warm and clip, a drive up to 48 dB, the lows or the highs kept clean, tone,
+  warm and clip; fuzz, the fuzz pedal's voice; fold, which folds the wave back
+  on itself past full scale; and crush, which keeps fewer bits the more it is
+  driven, from 16 down to 2; a drive up to 48 dB, which can follow the level
+  (louder passages driven harder, or quieter ones); low and high cuts on what
+  it bends, the dry left alone; up to three bands, each with its own drive
+  and style, split where asked, each soloed or muted; the lows or the highs kept clean, tone,
   mix and output, the level matched by default. It runs at twice the rate
   (four times when asked, and in exports) with filters that keep the folded
   harmonics far down, and a mix of 0 leaves the sound untouched. Overdriven
@@ -127,14 +133,21 @@ writes songs.
   its time in milliseconds or in note values (straight, dotted, triplet) that
   follow the song's tempo, feedback with a low and a high cut in the
   repeats, stereo or ping-pong, width and mix. A tempo change or a new time
-  moves the echoes without a click, and they keep their pitch.
+  moves the echoes without a click, and they keep their pitch. Its repeats
+  can go through a warm or tape character from the saturation, each driven
+  once more than the last and never louder, wobble as a worn tape's do
+  (wow), and a new time can glide as a tape's does, the echoes' pitch
+  bending while it moves. Its echoes can duck while the track plays and
+  come back as it stops.
 - A transient shaper, so far from `ghostnote-cli` and in saved songs, for any
   track: the attack and the sustain of each sound raised or lowered by up to
   24 dB, from how fast its level rises and falls, so that it does the same
   at any level and needs no threshold. Its speed, how much its sides listen
-  as one, an output gain, a mix and a soft limit at the output are set, and
+  as one, an output gain, a mix and a clip at the output are set, and
   all of them can change during the song. It adds no latency, and a steady
-  sound keeps its level.
+  sound keeps its level. Its lows can be left alone below a frequency, only
+  the sound above them shaped; its clip is the saturation's, cleaner, never
+  beyond full scale, a few samples late while on.
 - A limiter, so far from `ghostnote-cli` and in saved songs, for the end of
   the master: gain, a ceiling nothing passes, the peaks between the samples
   (the true peak) included, a release that slows after long limiting, and
@@ -166,7 +179,9 @@ writes songs.
   Guitar Pro's master equalizer, compressor and reverb, and the effects MIDI
   cannot write.
 - A metronome with count-in, an A-B loop, speeds from 25 to 200 %, and a tuner
-  that listens to the microphone.
+  that listens to the microphone. The tuner shows at once: the microphone
+  opens on a worker, which takes most of a second on some audio interfaces,
+  while the panel says it is opening the input.
 - `ghostnote-cli render-audio` exports a song as audio: WAV of 16 or 24 bits,
   dithered, or of 32-bit floats; the whole song, some measures or a saved
   loop; the mix or one file per track (stems). It writes the file as it
@@ -180,6 +195,10 @@ writes songs.
 
 ### Editing
 
+- Each track keeps a colour of its own, saved with the song: a track added
+  takes one no other track has, and keeps it when it moves. Guitar Pro files
+  give theirs when their tracks differ in colour, and `ghostnote-cli edit`
+  changes one with `track-colour` (ADR-0419).
 - Moving a note to another string from the tablature keeps its chord in
   string order, as the piano roll does; the two make every per-note edit
   (velocity, played timing, string) through the same code.
@@ -256,6 +275,40 @@ writes songs.
 
 ### The app
 
+- The command bar is laid out in two rows: a thin one with the menus, and under
+  it the mark and the name with the file tools at the left, the transport in the
+  middle of the window with the measure, time and tempo readings in one pill
+  beside it, and the practice controls and the command palette's button at the
+  right. The menus no longer share a row with the rest, so the bar has room in a
+  narrow window; the song string still runs along its lower edge.
+- The measure popup is laid out in one grid that never runs under its scroll bar, with a fixed header that names the measure and fixed insert and delete buttons; its parts are ordered by use, each folded one says in a line what it sets, and the signs and directions are two lists instead of seven buttons.
+- A short voice's gap shows in the voice's colour, with its number, above or
+  under the staff, strong for the caret's voice and faint for the others,
+  instead of one amber band over every voice. Show all voices, four dots
+  after the voice buttons, paints every voice in full and voices 2 to 4 in
+  their colours.
+- Every panel goes where the player works (ADR-0421): the note effects, the
+  song panel, the tuner and each tab of the lower panel (tracks, piano roll,
+  instrument, effects) dock at the left, the right or under the score, or
+  show in a window of their own. A rail button's menu (right click) or View ▸
+  Panels moves a panel, and a button dragged to another rail docks it there,
+  or dropped elsewhere opens it in a window. Closed, a panel's window sends it
+  back to its edge, hidden; Back in the main window, or its rail button, puts
+  it back, shown. The rails show and hide each panel wherever it is, and the
+  layout is kept with the window.
+- The lower panel opens and closes from a chevron at the corner of the status
+  bar, folds and unfolds with a double click on its top edge, and can span the
+  whole window (View ▸ Lower panel across the whole window), the palette and the
+  right dock ending at its top; the choice is kept.
+- The song panel has two tabs, Song and Track: the song's own values, and the
+  track under the caret alone (name, sound, tuning and capo, mix, its effects,
+  adding and removing a track), which follows the caret and the track picker.
+  The list of every track stays in the lower panel's Tracks tab.
+- A click on a track's instrument tile, in the song panel's Track tab or
+  the lower panel's Tracks tab, chooses its colour from six palettes, the song's other
+  tracks' colours or a `#rrggbb` code. Every theme shows the song's colours,
+  brought to what reads on its surfaces (ADR-0419).
+- Every tool tip has one look in both themes (a raised surface with a hairline and a shadow, wrapping at a comfortable width), shows its keys as a keycap, and one delay of half a second for the app: while the pointer moves along a row of tools the next tip shows at once.
 - One window with menus naming every command and its keys, a song panel, a
   docked tuner, a home with the recent scores, light and dark themes with a
   dark page, English and Spanish.
@@ -266,6 +319,13 @@ writes songs.
   Dark or Black chosen for the light themes and for the dark ones, and the
   caret, the cursor and the other marks over it take its colours. The choice
   is kept for the next start, and `--theme` shows a theme at start.
+- A command palette (Ctrl+E, or the search field on the command bar) finds
+  any command by a few letters of its name, in Spanish or English, shows its
+  keys, goes to a measure by its number and sets a tempo or a time signature
+  typed into it. Its field on the command bar shows its keys and is lit while
+  it shows; the command Enter runs is marked, the keys that work in it and
+  how many commands were found are at its foot, and it answers each key at
+  once, searching only what the text before found.
 - A keyboard guide (Help ▸ Keyboard guide…, F1): how a song is moved through,
   typed and played from the keys, with the keys the player chose.
 - The window opens as it was closed: its place and size, its panels, its zoom,
@@ -293,6 +353,53 @@ writes songs.
   undo and redo and in a saved song, instead of passing to whatever effect
   takes its place. Lanes kept from an earlier run open on the effect they
   showed.
+- An effect's full view, opened by "Open" on its card in the Effects tab:
+  every value as a knob, in the groups of its kind, the expert ones folded
+  and marked with a reset when they are not at their defaults, under a header
+  with the effect's switch, its name and a reset to its defaults. A knob is
+  dragged up and down, turned with the wheel or the arrows (Shift for the fine
+  step), or double-clicked to type a value as its unit is written ("-6 dB",
+  "2k", "A4", "1/8."); it is heard as it turns, and letting it go is one undo
+  step. The window remembers from one run to the next which view was open.
+  `ghostnote-cli edit` takes the same written values in `effect-set`, and
+  `effect-reset` puts an effect's values back to their defaults.
+- Each effect's card in the Effects tab shows its macros while the strip has
+  room: up to four knobs (an equaliser's low, middle, high and air; a
+  compressor's amount, speed, output and mix; and so on for every effect and
+  the drive pedals), each moving several of its values together. Dragging one
+  is heard as it turns, and letting it go is one undo step that a single undo
+  takes back. A macro keeps no value of its own: it stands where the values
+  it moves say, so the card follows the full view, the command line and undo.
+  The full view shows the same macros first, and pointing at one lights the
+  knobs it moves. `ghostnote-cli edit` has `effect-macro`, and `effects`
+  lists the macros of each kind and where each stands in a song.
+- Meters at the end of the Effects tab's strip, for the chain shown and the
+  master: the level with the true peak held, the momentary loudness and the
+  stereo correlation on the same decibel scale as the effects' views, with
+  the short-term loudness and the true peak in words. A compressor's, a
+  limiter's or a multiband's card shows how much gain it takes off, band by
+  band for the multiband. They read the sound only while they show and the
+  song plays or a tail still sounds; paused and silent, they cost nothing.
+- An equaliser's full view shows its curve: the bands as nodes on it, the
+  spectrum before and after it filled behind, and a piano along the bottom. A
+  press on the curve adds a band where it falls (a cut at either end, a shelf
+  when a cut is dragged away from its end, a bell elsewhere), drawn faintly
+  under the pointer first; a node is dragged for its frequency and gain,
+  turned with the wheel for its width, typed to as "2k" or "A4", and taken out
+  with Delete, each one undo step, heard as it moves. Held with Alt or the
+  right button, a band is heard alone, in playback only. Its auto gain keeps
+  the level as the bands change it, an estimate from pink noise that playback
+  and exports hear alike. `ghostnote-cli eq-curve` prints the curve, and
+  `ghostnote-cli meters --at 0:before:3` meters what reaches an effect, and
+  `:after:3` what leaves it. A band added takes the first free one past the
+  four the equaliser's macros use.
+- An effect's knob costs about half the time and memory it did to make, so
+  the cards' macros and an effect's full view show sooner; an equaliser's
+  full view opens in about two thirds of the time, its untouched sections
+  making their reset buttons only once there is something to reset.
+- A tool button with an icon is made in about half the time in a Debug build, so
+  the effects strip and an equaliser's full view, which hold many, show sooner;
+  it looks and works as before.
 - `ghostnote-cli` does from a terminal what the app does, with JSON output.
   `ghostnote-cli sequence --notes` lists the notes as played with where each is
   written: its measure, beat, note and string.
@@ -311,5 +418,6 @@ writes songs.
   commands, and which need the window. `read`, `find` and
   `edit --changes` reply in pages of 4 KB that say how much more there is
   and where it starts (`--from`); `--max-bytes` asks for up to 32 KB.
+- Dialogs keep the same 20 px margin on every side, the buttons' row included; the voice buttons keep each digit on one line with its dot under it, and the show-or-hide eyes of a track are drawn as a pair in the family's style.
 - Installers for Windows (MSI) and Linux (AppImage), a disk image for macOS,
   and portable archives, with MuseScore General and a guitar SFZ instrument.

@@ -141,6 +141,36 @@ struct Player::Loaded {
     static_assert(std::atomic<float>::is_always_lock_free);
     std::vector<Fader> faders;
 
+    // A chain the song holds and its effects' identifiers in order, as the
+    // song held them when this was made (ADR-0415), so that previewEffect()
+    // finds an effect by its identifier without the song. Made with the
+    // song, then only read, on the control thread.
+    struct NamedChain {
+        EffectChain* chain = nullptr; // none for a track with nothing to play
+        std::array<core::EffectId, core::kMaxEffects> ids{};
+        std::size_t count = 0;
+
+        void name(std::span<const core::Effect> effects) noexcept {
+            count = std::min(effects.size(), ids.size());
+            for (std::size_t e = 0; e < count; ++e) {
+                ids[e] = effects[e].id;
+            }
+        }
+    };
+    // The song's tracks' chains in track order, then the reverb bus's, the
+    // delay bus's and the master's.
+    std::vector<NamedChain> chains;
+
+    // The chain at `place`, none for a place the song did not have.
+    [[nodiscard]] const NamedChain* chainAt(const core::ChainPlace& place) const noexcept {
+        const std::size_t slot =
+            place.track ? *place.track : songTracks + static_cast<std::size_t>(place.bus);
+        if (place.track && *place.track >= songTracks) {
+            return nullptr;
+        }
+        return slot < chains.size() ? &chains[slot] : nullptr;
+    }
+
     void setFader(std::size_t t, const core::TrackMix& mix, bool audible) noexcept {
         faders[t].volume.store(mix.volume, std::memory_order_relaxed);
         faders[t].pan.store(mix.pan, std::memory_order_relaxed);
@@ -433,6 +463,25 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
         loaded->setFader(t, song.track(t).mix(), song.audible(t));
         loaded->setSends(t, song.track(t).sends());
     }
+    // Each chain by where it is, with its effects' identifiers.
+    loaded->chains.resize(tracks + core::kEnumCount<core::Bus>);
+    for (std::size_t t = 0; t < tracks; ++t) {
+        loaded->chains[t].name(song.track(t).effects());
+    }
+    for (const detail::EngineTrack& engine : made.tracks) {
+        if (!engine.metronome) {
+            loaded->chains[engine.index].chain = engine.chain.get();
+        }
+    }
+    for (std::size_t b = 0; b < core::kEnumCount<core::Bus>; ++b) {
+        const auto bus = static_cast<core::Bus>(b);
+        Player::Loaded::NamedChain& named = loaded->chains[tracks + b];
+        named.chain = &loaded->buses.chain(bus);
+        named.name(song.effects(core::ChainPlace::ofBus(bus)));
+        if (named.chain->size() != named.count) {
+            named.count = 0; // a bus not used holds no effect to hear
+        }
+    }
     loaded->tracks.reserve(made.tracks.size());
     for (detail::EngineTrack& engine : made.tracks) {
         Player::Loaded::Track& added = loaded->tracks.emplace_back();
@@ -597,6 +646,64 @@ bool Player::updateEffects(const core::Song& song) noexcept {
         }
     }
     return true;
+}
+
+bool Player::previewEffect(const core::ChainPlace& place, core::EffectId id, std::size_t parameter,
+                           double value) noexcept {
+    bool heard = false;
+    // The song handed over for the loop's next pass hears it too.
+    for (Loaded* loaded : {latest_, atLoopLatest_}) {
+        const Loaded::NamedChain* named = loaded != nullptr ? loaded->chainAt(place) : nullptr;
+        if (named == nullptr || named->chain == nullptr || id == 0) {
+            continue;
+        }
+        const auto ids = std::span(named->ids).first(named->count);
+        const auto found = std::ranges::find(ids, id);
+        if (found == ids.end() ||
+            static_cast<std::size_t>(found - ids.begin()) >= named->chain->size()) {
+            continue;
+        }
+        const auto effect = static_cast<std::size_t>(found - ids.begin());
+        const std::span<const core::EffectParameter> parameters =
+            core::effectParameters(named->chain->kind(effect));
+        if (parameter >= parameters.size() || !parameters[parameter].allows(value)) {
+            return false;
+        }
+        named->chain->setValue(effect, parameter, value);
+        heard = true;
+    }
+    return heard;
+}
+
+bool Player::soloEffect(const core::ChainPlace& place, core::EffectId id,
+                        std::optional<std::size_t> part) noexcept {
+    bool heard = false;
+    for (Loaded* loaded : {latest_, atLoopLatest_}) {
+        const Loaded::NamedChain* named = loaded != nullptr ? loaded->chainAt(place) : nullptr;
+        if (named == nullptr || named->chain == nullptr || id == 0) {
+            continue;
+        }
+        const auto ids = std::span(named->ids).first(named->count);
+        const auto found = std::ranges::find(ids, id);
+        const auto effect = static_cast<std::size_t>(found - ids.begin());
+        if (found == ids.end() || effect >= named->chain->size()) {
+            continue;
+        }
+        named->chain->solo(effect, part.value_or(EffectChain::kNoSolo));
+        heard = true;
+    }
+    return heard;
+}
+
+std::size_t Player::effectIds(const core::ChainPlace& place,
+                              std::span<core::EffectId> ids) const noexcept {
+    const Loaded::NamedChain* named = latest_ != nullptr ? latest_->chainAt(place) : nullptr;
+    if (named == nullptr) {
+        return 0;
+    }
+    const std::size_t given = std::min(named->count, ids.size());
+    std::copy_n(named->ids.begin(), given, ids.begin());
+    return named->count;
 }
 
 void Player::play() noexcept {
@@ -1027,6 +1134,15 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
         }
     }
 
+    // The points inside a chain (ADR-0424), on the chains of the song playing.
+    meters.hook([this](const core::ChainPlace& place) {
+        const Loaded::NamedChain* named = current_->chainAt(place);
+        if (named == nullptr || named->chain == nullptr) {
+            return detail::MeterTaps::ChainFound{};
+        }
+        return detail::MeterTaps::ChainFound{.chain = named->chain,
+                                             .ids = std::span(named->ids).first(named->count)};
+    });
     const Piece whole{.at = 0, .count = n, .frame = frame_, .held = true};
     const std::span<const Piece> songPieces = pieced
                                                   ? std::span<const Piece>(pieces).first(pieceCount)

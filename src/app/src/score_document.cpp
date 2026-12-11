@@ -88,7 +88,8 @@ struct ScoreLayout {
     /// The voices of the tracks shown that do not fill their measure.
     std::shared_ptr<const std::vector<core::Issue>> measureIssues;
     int track = 0;
-    ScoreDocument::View view = ScoreDocument::View::Both;
+    /// How each track of the song showed, by index (ADR-0418).
+    std::vector<notation::TrackView> views;
     bool continuous = false; ///< the pages are strips of one endless page
     bool hasTablature = false;
     double staffSpace = 1.75; ///< mm the staves were laid out with (ADR-0171)
@@ -173,7 +174,7 @@ const notation::FontOutlines* musicOutlines() {
     return outlines ? &*outlines : nullptr;
 }
 
-notation::TrackView trackView(ScoreDocument::View view) {
+notation::TrackView notationView(ScoreDocument::View view) {
     switch (view) {
     case ScoreDocument::View::Standard:
         return notation::TrackView::Standard;
@@ -183,6 +184,36 @@ notation::TrackView trackView(ScoreDocument::View view) {
         break;
     }
     return notation::TrackView::Both;
+}
+
+ScoreDocument::View documentView(notation::TrackView view) {
+    switch (view) {
+    case notation::TrackView::Standard:
+        return ScoreDocument::View::Standard;
+    case notation::TrackView::Tablature:
+        return ScoreDocument::View::Tablature;
+    case notation::TrackView::Both:
+        break;
+    }
+    return ScoreDocument::View::Both;
+}
+
+// Whether track `t` of `song` has a staff with a tuning, to show as tablature.
+bool hasTablatureTrack(const core::Song& song, std::size_t t) {
+    const std::array<std::size_t, 1> track{t};
+    return notation::hasTablature(song, track);
+}
+
+// How each track of `song` shows when it opens (ADR-0418): notation above
+// tablature for a track with a tuning, notation for the others.
+std::vector<notation::TrackView> openingViews(const core::Song& song) {
+    std::vector<notation::TrackView> views(song.trackCount(), notation::TrackView::Standard);
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        if (hasTablatureTrack(song, t)) {
+            views[t] = notation::TrackView::Both;
+        }
+    }
+    return views;
 }
 
 // The sequence playback plays for `song`: `heard` when the song sounds the
@@ -200,19 +231,20 @@ std::shared_ptr<const audio::Sequence> sequenceFor(const core::Song& song,
 
 static_assert(LayoutMemories::kAllTracks == ScoreDocument::kAllTracks);
 
-// Lays out `track` (or every track) of `song` as `view` on A4 pages or, when
+// Lays out `track` (or every track) of `song`, each track as `views` has it
+// (ADR-0418), on A4 pages or, when
 // `continuous`, on one endless page cut into strips as high as A4 pages
 // (ADR-0057), and finds their layout issues. Goes through the memory of that
 // view so that only what changed since its last layout is laid out and checked
 // again, and gives the pages back as they are when nothing did. Runs on a
 // worker thread and never throws.
-ScoreLayout layOut(std::shared_ptr<const core::Song> song, int track, ScoreDocument::View view,
-                   bool continuous, LayoutMemories& memories,
-                   std::vector<std::size_t> hiddenTracks = {}) {
+ScoreLayout layOut(std::shared_ptr<const core::Song> song, int track,
+                   std::vector<notation::TrackView> views, bool continuous,
+                   LayoutMemories& memories, std::vector<std::size_t> hiddenTracks = {}) {
     ScoreLayout result;
     result.song = song;
     result.track = track;
-    result.view = view;
+    result.views = views;
     result.continuous = continuous;
     const notation::EngravingFont* font = musicMetrics();
     if (font == nullptr) {
@@ -221,7 +253,7 @@ ScoreLayout layOut(std::shared_ptr<const core::Song> song, int track, ScoreDocum
     }
     auto laidOut = memories.layOut(std::move(song),
                                    {.track = track,
-                                    .view = trackView(view),
+                                    .views = std::move(views),
                                     .continuous = continuous,
                                     .hiddenTracks = std::move(hiddenTracks)},
                                    *font);
@@ -257,12 +289,10 @@ ScoreLayout layOutRead(std::expected<io::ImportResult, io::FormatError> opened, 
             result.error = QObject::tr("The file has no music.");
             return result;
         }
-        const std::array<std::size_t, 1> first{0};
-        const auto view = notation::hasTablature(*song, first) ? ScoreDocument::View::Both
-                                                               : ScoreDocument::View::Standard;
+        auto views = openingViews(*song);
         auto sequence = std::make_shared<const audio::Sequence>(*song, practice);
         memories.clear(); // the views of the song shown before
-        result = layOut(std::move(song), 0, view, continuous, memories);
+        result = layOut(std::move(song), 0, std::move(views), continuous, memories);
         result.source = source;
         result.opened = true;
         result.sequence = std::move(sequence);
@@ -384,6 +414,9 @@ constexpr std::array kEditNames{
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change effect")},
     Translation{"Change effect changes",
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change effect changes")},
+    Translation{"Add band", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Add band")},
+    Translation{"Change band", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change band")},
+    Translation{"Remove band", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Remove band")},
     Translation{"Add effect", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Add effect")},
     Translation{"Remove effect",
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Remove effect")},
@@ -392,6 +425,7 @@ constexpr std::array kEditNames{
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Turn effect off")},
     Translation{"Turn effect on",
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Turn effect on")},
+    Translation{"Reset effect", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Reset effect")},
     Translation{"Change bend", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change bend")},
     Translation{"Change beat effects",
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change beat effects")},
@@ -1251,6 +1285,16 @@ bool ScoreDocument::followMoves(const core::Changes& changes) {
     }
     moved = moved || kept != hiddenTracks_.size();
     hiddenTracks_.resize(kept);
+    // Each view follows its track (ADR-0418); a track new to the song shows
+    // as it would in a song just opened.
+    std::vector<notation::TrackView> views = openingViews(*states_.song());
+    for (std::size_t t = 0; t < trackViews_.size(); ++t) {
+        const std::optional<std::size_t> now = tracks.follow(t);
+        if (now && *now < count) {
+            views[*now] = trackViews_[t];
+        }
+    }
+    trackViews_ = std::move(views);
     if (count > 0 && hiddenTracks_.size() >= count) {
         hiddenTracks_.clear();
         moved = true;
@@ -1299,11 +1343,64 @@ bool ScoreDocument::followMoves(const core::Changes& changes) {
     return moved;
 }
 
+ScoreDocument::View ScoreDocument::view() const {
+    // The view the tracks with tablature share, or the first one's.
+    const core::Song* song = states_.song().get();
+    if (song == nullptr || trackViews_.empty()) {
+        return View::Both;
+    }
+    for (std::size_t t = 0; t < trackViews_.size() && t < song->trackCount(); ++t) {
+        if (hasTablatureTrack(*song, t)) {
+            return documentView(trackViews_[t]);
+        }
+    }
+    return documentView(trackViews_.front());
+}
+
 void ScoreDocument::setView(View view) {
-    if (view == view_) {
+    const notation::TrackView each = notationView(view);
+    if (std::ranges::all_of(trackViews_, [each](notation::TrackView v) { return v == each; })) {
         return;
     }
-    view_ = view;
+    std::ranges::fill(trackViews_, each);
+    emit viewChanged();
+    relayout();
+}
+
+bool ScoreDocument::mixedViews() const {
+    const core::Song* song = states_.song().get();
+    if (song == nullptr) {
+        return false;
+    }
+    std::optional<notation::TrackView> shared;
+    for (std::size_t t = 0; t < trackViews_.size() && t < song->trackCount(); ++t) {
+        if (!hasTablatureTrack(*song, t)) {
+            continue; // shows notation whatever its view
+        }
+        if (shared && *shared != trackViews_[t]) {
+            return true;
+        }
+        shared = trackViews_[t];
+    }
+    return false;
+}
+
+ScoreDocument::View ScoreDocument::trackView(int track) const {
+    if (track < 0 || static_cast<std::size_t>(track) >= trackViews_.size()) {
+        return View::Both;
+    }
+    return documentView(trackViews_[static_cast<std::size_t>(track)]);
+}
+
+void ScoreDocument::setTrackView(int track, View view) {
+    if (track < 0 || static_cast<std::size_t>(track) >= trackViews_.size()) {
+        return;
+    }
+    notation::TrackView& shown = trackViews_[static_cast<std::size_t>(track)];
+    if (shown == notationView(view)) {
+        return;
+    }
+    shown = notationView(view);
     emit viewChanged();
     relayout();
 }
@@ -1593,10 +1690,10 @@ void ScoreDocument::requestLayout(bool edit) {
         reshaped_ = true;
     }
     layouts_->request(
-        [state = states_.ask(SongStates::Follower::Pages), track = track_, view = view_,
+        [state = states_.ask(SongStates::Follower::Pages), track = track_, views = trackViews_,
          continuous = continuous_, memories = layoutMemories_, hidden = hiddenTracks_] {
             ScoreLayout result =
-                layOut(state.song, track, view, continuous, *memories, std::move(hidden));
+                layOut(state.song, track, views, continuous, *memories, std::move(hidden));
             result.step = state.step;
             return result;
         },
@@ -1772,8 +1869,8 @@ void ScoreDocument::apply(const ScoreLayout& layout, bool edit, bool preview) {
             track_ = layout.track;
             trackMoved = true;
         }
-        if (layout.view != view_) {
-            view_ = layout.view;
+        if (layout.views != trackViews_) {
+            trackViews_ = layout.views;
             viewMoved = true;
         }
     }
@@ -2398,8 +2495,7 @@ void ScoreDocument::newSong(const QString& presetId) {
     tracksOf_.reset();
     startSession(0);
     clampCaret(); // the session hears which track is shown
-    const std::array<std::size_t, 1> first{0};
-    view_ = notation::hasTablature(*states_.song(), first) ? View::Both : View::Standard;
+    trackViews_ = openingViews(*states_.song());
     preview_.reset();
     emit songReplaced();
     emit sourceChanged();
@@ -2505,8 +2601,9 @@ bool ScoreDocument::setLayoutSettings(const QVariantMap& values) {
 static_assert(static_cast<int>(ScoreDocument::Break::Keep) == static_cast<int>(core::Break::Keep));
 
 core::LayoutScope ScoreDocument::shownScope() const {
-    return notation::layoutScope(notation::selectTracks(
-        *states_.song(), visibleTrackIndices(*states_.song()), trackView(view_)));
+    const std::vector<std::size_t> tracks = visibleTrackIndices(*states_.song());
+    return notation::layoutScope(
+        notation::selectTracks(*states_.song(), tracks, viewsOf(tracks, trackViews_)));
 }
 
 int ScoreDocument::caretRoom() const {
@@ -2622,11 +2719,12 @@ QVariantList ScoreDocument::caretGrips() const {
         {QStringLiteral("bandY"), system->y},
         {QStringLiteral("bandHeight"), system->height},
         {QStringLiteral("value"),
-         static_cast<int>(pagesSong()
-                              ->measureLayout(notation::layoutScope(notation::selectTracks(
-                                                  *pagesSong(), tracks, trackView(view_))),
-                                              measure)
-                              .spacing)}});
+         static_cast<int>(
+             pagesSong()
+                 ->measureLayout(notation::layoutScope(notation::selectTracks(
+                                     *pagesSong(), tracks, viewsOf(tracks, trackViews_))),
+                                 measure)
+                 .spacing)}});
     return grips;
 }
 
@@ -2728,8 +2826,8 @@ void ScoreDocument::requestPreview(std::shared_ptr<const core::Song> song) {
         return;
     }
     layouts_->request(
-        [song = std::move(song), track = track_, view = view_, continuous = continuous_,
-         memories = layoutMemories_] { return layOut(song, track, view, continuous, *memories); },
+        [song = std::move(song), track = track_, views = trackViews_, continuous = continuous_,
+         memories = layoutMemories_] { return layOut(song, track, views, continuous, *memories); },
         [this](const ScoreLayout& result) {
             if (!result.error.isEmpty()) {
                 fail(result.error);
@@ -3703,9 +3801,32 @@ void ScoreDocument::reportExport(const QString& local, const std::vector<std::st
                 details);
 }
 
-void ScoreDocument::exportAudio(const QUrl& file, std::shared_ptr<const audio::SoundBank> bank,
-                                AudioExportChoice choice) {
-    // The format is the extension's (ADR-0251); the choice's when it names
+// What an export the audio module refused says, in the window's language: the
+// wording the command line gives (ADR-0401).
+static QString exportFailureText(const audio::ExportFailure& failure) {
+    using Kind = audio::ExportFailure::Kind;
+    switch (failure.kind) {
+    case Kind::UnknownLoop:
+        return ScoreDocument::tr("The song has no loop named \"%1\".")
+            .arg(qstring(failure.subject));
+    case Kind::NeverPlayed:
+        return failure.subject.empty() ? ScoreDocument::tr("Measures %1 to %2 are never played.")
+                                             .arg(failure.first + 1)
+                                             .arg(failure.last + 1)
+                                       : ScoreDocument::tr("The loop \"%1\" is never played.")
+                                             .arg(qstring(failure.subject));
+    case Kind::NoAudibleTracks:
+        return ScoreDocument::tr("There are no audible tracks to export.");
+    case Kind::FormatConflict:
+    case Kind::QualityUnused:
+    case Kind::Failed:
+        break;
+    }
+    return qstring(failure.message);
+}
+
+void ScoreDocument::exportAudio(const QUrl& file, audio::ExportRequest request) {
+    // The format is the extension's (ADR-0251); the request's when it names
     // none.
     QString local = file.isLocalFile() ? file.toLocalFile() : file.toString();
     const bool named = std::ranges::any_of(
@@ -3713,7 +3834,7 @@ void ScoreDocument::exportAudio(const QUrl& file, std::shared_ptr<const audio::S
             return local.endsWith(QLatin1StringView(extension), Qt::CaseInsensitive);
         });
     if (!named) {
-        local += QLatin1Char('.') + QString::fromLatin1(audioSuffix(choice.format));
+        local += QLatin1Char('.') + QString::fromLatin1(audio::formatSuffix(request.format));
     }
     if (!states_.song()) {
         failLater(&ScoreDocument::exportFinished, local,
@@ -3728,7 +3849,8 @@ void ScoreDocument::exportAudio(const QUrl& file, std::shared_ptr<const audio::S
                                       .arg(audioExportName_)));
         return;
     }
-    auto progress = std::make_shared<AudioExportProgress>();
+    request.out = std::filesystem::path(local.toStdU16String());
+    auto progress = std::make_shared<audio::ExportProgress>();
     audioExport_ = progress;
     audioExportName_ = QFileInfo(local).fileName();
     audioExportShown_ = 0.0;
@@ -3739,14 +3861,12 @@ void ScoreDocument::exportAudio(const QUrl& file, std::shared_ptr<const audio::S
     // exports: edits made meanwhile are not in the file.
     whenDone(
         QtConcurrent::run(&exportQueue_,
-                          [song = states_.song(), bank = std::move(bank), local,
-                           choice = std::move(choice), progress] {
-                              return writeSongAudio(*song, bank,
-                                                    std::filesystem::path(local.toStdU16String()),
-                                                    choice, *progress);
+                          [song = states_.song(), request = std::move(request), progress] {
+                              return audio::runExport(*song, request, *progress);
                           }),
         this,
-        [this, local, progress](const std::expected<WrittenAudio, std::string>& written) {
+        [this, local,
+         progress](const std::expected<audio::ExportResult, audio::ExportFailure>& written) {
             if (audioExport_ == progress) {
                 audioExport_.reset();
                 audioExportName_.clear();
@@ -3756,13 +3876,14 @@ void ScoreDocument::exportAudio(const QUrl& file, std::shared_ptr<const audio::S
             }
             const QString name = QFileInfo(local).fileName();
             if (!written) {
-                emit editFailed(tr("Could not export %1: %2").arg(local, qstring(written.error())));
-            } else if (written->whole) {
+                emit editFailed(
+                    tr("Could not export %1: %2").arg(local, exportFailureText(written.error())));
+            } else if (written->report.whole) {
                 reportAudio(name, *written);
             } else {
                 emit notice(tr("Stopped exporting %1: nothing was written.").arg(name));
             }
-            emit exportFinished(QUrl::fromLocalFile(local), written && written->whole);
+            emit exportFinished(QUrl::fromLocalFile(local), written && written->report.whole);
         },
         [this, local, progress](const std::exception_ptr& failure) {
             if (audioExport_ == progress) {
@@ -3778,17 +3899,19 @@ void ScoreDocument::exportAudio(const QUrl& file, std::shared_ptr<const audio::S
 
 // Tells what an audio export wrote: the file, or each file a track, and the
 // gain normalising it took.
-void ScoreDocument::reportAudio(const QString& name, const WrittenAudio& written) {
+void ScoreDocument::reportAudio(const QString& name, const audio::ExportResult& written) {
     QStringList details;
-    const bool stems =
-        written.files.size() != 1 ||
-        QString::fromStdU16String(written.files.front().filename().u16string()) != name;
-    if (stems) {
-        for (const std::filesystem::path& file : written.files) {
-            details.append(QString::fromStdU16String(file.filename().u16string()));
+    QStringList names;
+    for (const audio::ExportFile& file : written.files) {
+        if (!file.path.empty()) {
+            names.append(QString::fromStdU16String(file.path.filename().u16string()));
         }
     }
-    const audio::RenderedAudio& rendered = written.rendered;
+    const bool stems = names.size() != 1 || names.front() != name;
+    if (stems) {
+        details = names;
+    }
+    const audio::RenderedAudio rendered = written.report.mix.value_or(audio::RenderedAudio{});
     if (rendered.gain != 1.0) {
         const double gain = 20.0 * std::log10(rendered.gain);
         const double peak =
@@ -3801,10 +3924,9 @@ void ScoreDocument::reportAudio(const QString& name, const WrittenAudio& written
                                                .arg(QLocale().toString(gain, 'f', 1),
                                                     QLocale().toString(peak, 'f', 1)));
     }
-    emit report(
-        stems ? tr("Exported %n file(s), one a track.", "", static_cast<int>(written.files.size()))
-              : tr("Exported %1.").arg(name),
-        details);
+    emit report(stems ? tr("Exported %n file(s), one a track.", "", static_cast<int>(names.size()))
+                      : tr("Exported %1.").arg(name),
+                details);
 }
 
 void ScoreDocument::stopAudioExport() {
@@ -3843,10 +3965,11 @@ void ScoreDocument::exportPdf(const QUrl& file) {
         QtConcurrent::run(
             &exportQueue_,
             [song = states_.song(), tracks = visibleTrackIndices(*states_.song()),
-             view = trackView(view_), font, outlines, local] {
+             views = trackViews_, font, outlines, local] {
                 std::string pdf;
                 try {
-                    const auto staves = notation::selectTracks(*song, tracks, view);
+                    const auto staves =
+                        notation::selectTracks(*song, tracks, viewsOf(tracks, views));
                     const notation::FittedPages fitted =
                         notation::layoutView(*song, staves, *font, song->layoutSettings());
                     pdf = notation::toPdf(fitted.pages, *outlines,
@@ -3904,10 +4027,14 @@ void ScoreDocument::edited() {
     // notation leaves the sequence or the pages following the song (ADR-0284).
     states_.edit(std::make_shared<const core::Song>(document_->song()), document_->revision(),
                  changes);
+    const std::vector<notation::TrackView> viewsBefore = trackViews_;
     if (followMoves(changes)) {
         tracksOf_.reset();
         emit trackChanged();
         emit trackVisibilityChanged();
+    }
+    if (trackViews_ != viewsBefore) {
+        emit viewChanged();
     }
     clampCaret();
     emit caretChanged();
@@ -3937,6 +4064,33 @@ void ScoreDocument::setTrackName(int track, const QString& name) {
                                             name.trimmed().toStdString())) {
         execute(std::move(change));
     }
+}
+
+void ScoreDocument::setTrackColour(int track, const QColor& colour) {
+    if (!document_ || track < 0 ||
+        static_cast<std::size_t>(track) >= document_->song().trackCount() || !colour.isValid()) {
+        return;
+    }
+    const QColor rgb = colour.toRgb();
+    const core::Colour stored{.red = static_cast<std::uint8_t>(rgb.red()),
+                              .green = static_cast<std::uint8_t>(rgb.green()),
+                              .blue = static_cast<std::uint8_t>(rgb.blue())};
+    if (auto change =
+            core::changeTrackColour(document_->song(), static_cast<std::size_t>(track), stored)) {
+        execute(std::move(change));
+    }
+}
+
+QList<QColor> ScoreDocument::trackColours() const {
+    QList<QColor> colours;
+    if (const auto& song = states_.song()) {
+        colours.reserve(static_cast<qsizetype>(song->trackCount()));
+        for (std::size_t t = 0; t < song->trackCount(); ++t) {
+            const core::Colour colour = song->track(t).colour();
+            colours.append(QColor(colour.red, colour.green, colour.blue));
+        }
+    }
+    return colours;
 }
 
 void ScoreDocument::setTrackProgram(int track, int program) {
@@ -4072,6 +4226,22 @@ void ScoreDocument::previewTrackMix(int track, double volume, double pan) {
     mix.volume = std::clamp(volume, 0.0, 1.0);
     mix.pan = std::clamp(pan, -1.0, 1.0);
     emit mixPreviewed();
+}
+
+void ScoreDocument::previewEffect(const EffectPreview& preview) {
+    if (!states_.song() || std::isnan(preview.value)) {
+        return;
+    }
+    effectPreview_ = preview;
+    emit effectPreviewed();
+}
+
+void ScoreDocument::soloEffect(const EffectSolo& solo) {
+    if (!states_.song()) {
+        return;
+    }
+    effectSolo_ = solo;
+    emit effectSoloed();
 }
 
 QVariantMap ScoreDocument::caretMix() const {
@@ -5136,8 +5306,9 @@ QVariantList ScoreDocument::layoutMarks(int index) const {
     if (!pages_ || !pagesSong() || index < 0 || index >= static_cast<int>(pages_->size())) {
         return marks;
     }
+    const std::vector<std::size_t> tracks = visibleTrackIndices(*pagesSong());
     const std::vector<notation::StaffSelection> staves =
-        notation::selectTracks(*pagesSong(), visibleTrackIndices(*pagesSong()), trackView(view_));
+        notation::selectTracks(*pagesSong(), tracks, viewsOf(tracks, trackViews_));
     for (const notation::LayoutMark& mark :
          notation::layoutMarks(*(*pages_)[static_cast<std::size_t>(index)], *pagesSong(), staves)) {
         const std::string_view kind = notation::markKindName(mark.kind);
@@ -5161,7 +5332,10 @@ QVariantList ScoreDocument::gapMarks(int index) const {
     }
     for (const notation::GapMark& gap : notation::gapMarks(
              *(*pages_)[static_cast<std::size_t>(index)], *pagesSong(), *measureIssues_, *font)) {
-        marks.append(QVariantMap{{QStringLiteral("measure"), static_cast<int>(gap.measure)},
+        marks.append(QVariantMap{{QStringLiteral("track"), static_cast<int>(gap.track)},
+                                 {QStringLiteral("staff"), static_cast<int>(gap.staff)},
+                                 {QStringLiteral("measure"), static_cast<int>(gap.measure)},
+                                 {QStringLiteral("voice"), static_cast<int>(gap.voice) + 1},
                                  {QStringLiteral("x"), gap.box.x},
                                  {QStringLiteral("y"), gap.box.y},
                                  {QStringLiteral("width"), gap.box.width},

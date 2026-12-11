@@ -429,3 +429,37 @@ TEST_CASE("Score painter: activeVoice dims other voices opaquely while keeping s
     CHECK(qAlpha(staffPx) == 255);
     CHECK(qGray(staffPx) == 120);
 }
+
+TEST_CASE("Score painter: with no voice dimmed, voices 2 to 4 take their inks", "[app][voices]") {
+    DisplayList list = blank(20.0, 0.0, 6.0);
+    list.voiceMask = 0b0011U;
+    list.lines.push_back(
+        LineItem{.from = {1.0, 3.0}, .to = {19.0, 3.0}, .thickness = 0.2, .role = Role::StaffLine});
+    list.beams.push_back(
+        BeamItem{.left = {2.0, 1.0}, .right = {6.0, 1.0}, .thickness = 0.6, .voice = 1});
+    list.beams.push_back(
+        BeamItem{.left = {10.0, 5.0}, .right = {14.0, 5.0}, .thickness = 0.6, .voice = 2});
+
+    ScoreColours colours;
+    colours.paper = Qt::white;
+    colours.ink = Qt::black;
+    colours.staff = QColor(120, 120, 120);
+    colours.voiceInks = {QColor(0x1b, 0x7d, 0x54), QColor(0x94, 0x54, 0x0a), QColor()};
+
+    constexpr double kScale = 10.0;
+    const auto pixelAt = [&](const QImage& image, double x, double y) {
+        return image.pixel(static_cast<int>(x * kScale), static_cast<int>(y * kScale));
+    };
+    const QImage image = painter().render(list, kScale, 1.0, colours);
+    // Voice 1 and the staff lines keep the ink; voice 2 is in its own.
+    CHECK(pixelAt(image, 4.0, 1.0) == qRgb(0, 0, 0));
+    CHECK(pixelAt(image, 12.0, 5.0) == qRgb(0x1b, 0x7d, 0x54));
+    CHECK(qGray(pixelAt(image, 16.0, 3.0)) == 120);
+
+    // A dimmed voice wins over the inks: voice 2 fades, it is not coloured.
+    colours.activeVoice = 1;
+    const QImage dimmed = painter().render(list, kScale, 1.0, colours);
+    const QRgb dimPx = pixelAt(dimmed, 12.0, 5.0);
+    CHECK(qRed(dimPx) == qGreen(dimPx));
+    CHECK(qGray(dimPx) > 100);
+}

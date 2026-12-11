@@ -214,6 +214,9 @@ public:
     void undo();
     void redo();
 
+    /// Forgets the redo branch without changing the song or its revision.
+    void discardRedo() noexcept;
+
     /// What the last execute(), undo() or redo() changed; everything before
     /// any of them.
     [[nodiscard]] Changes lastChanges() const noexcept { return lastChanges_; }

@@ -53,7 +53,7 @@ Rectangle {
             Accessible.role: Accessible.PageTab
             Accessible.name: title
             ToolTip.visible: hovered && name.truncated
-            ToolTip.delay: 600
+            ToolTip.delay: Theme.tipDelay
             ToolTip.text: title
             onHoveredChanged: {
                 if (hovered && name.truncated && ToolTip.toolTip && ToolTip.toolTip.contentItem)
@@ -99,7 +99,7 @@ Rectangle {
                     onClicked: root.closeRequested(tab.index)
                     Accessible.name: qsTr("Close song")
                     ToolTip.visible: hovered
-                    ToolTip.delay: 600
+                    ToolTip.delay: Theme.tipDelay
                     ToolTip.text: KeyMap.tip(qsTr("Close song"), KeyMap.labels["file.close"] ?? "")
 
                     background: Rectangle {

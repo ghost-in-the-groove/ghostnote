@@ -26,12 +26,11 @@ namespace ghostnote::app {
 /// full screen, so that a maximized window comes back maximized over the
 /// place it had before.
 ///
-/// The song panel, the lower panel (open, height, tab), the continuous view,
-/// the layout marks, the second digit and the dimmed voices are held here
-/// only: the window binds to them and writes them as the person changes them
-/// (ADR-0403). What a command-line option opened before the state is read
-/// stays open. The values another module owns and decides (the themes, the
-/// lanes, the zoom, the effects palette) are written in as they change, with
+/// The lower panel's height, the continuous view, the layout marks, the
+/// second digit and the dimmed voices are held here only: the window binds to
+/// them and writes them as the person changes them (ADR-0403). The values
+/// another module owns and decides (where the panels are and which show, the
+/// themes, the lanes, the zoom) are written in as they change, with
 /// `stateChanged`.
 class WindowState : public QObject {
     Q_OBJECT
@@ -49,18 +48,21 @@ class WindowState : public QObject {
     Q_PROPERTY(QRect geometry READ geometry NOTIFY geometryChanged)
     /// Whether the window was maximized.
     Q_PROPERTY(bool maximized READ maximized NOTIFY geometryChanged)
-    /// The note effects palette, at the left of the score.
-    Q_PROPERTY(bool effects MEMBER effects_ NOTIFY stateChanged)
-    /// The song panel, at the right of the score.
-    Q_PROPERTY(bool songPane READ songPane WRITE setSongPane NOTIFY songPaneChanged)
-    /// The lower panel, under the score (ADR-0265), its height in pixels
+    /// Where the panels dock, which ones show and which are in a window of
+    /// their own (PanelLayout::state, ADR-0421).
+    Q_PROPERTY(QString panels MEMBER panels_ NOTIFY stateChanged)
+    /// The height of the panels under the score (ADR-0265), in pixels
     /// (kLowerPanelHeight at first; read back within kLowestPanel and
-    /// kHighestPanel) and its lanes (LowerLanes::state()).
-    Q_PROPERTY(bool lowerPanel READ lowerPanel WRITE setLowerPanel NOTIFY lowerPanelChanged)
+    /// kHighestPanel), and the lower panel's lanes (LowerLanes::state()).
     Q_PROPERTY(int lowerPanelHeight READ lowerPanelHeight WRITE setLowerPanelHeight NOTIFY
                    lowerPanelHeightChanged)
+    /// The lower panel spans the whole window, under the palette and the right
+    /// dock (they end at its top), instead of the score's width.
+    Q_PROPERTY(bool lowerPanelFullWidth MEMBER lowerPanelFullWidth_ NOTIFY stateChanged)
     Q_PROPERTY(QString lowerLanes MEMBER lowerLanes_ NOTIFY stateChanged)
-    Q_PROPERTY(QString lowerTab READ lowerTab WRITE setLowerTab NOTIFY lowerTabChanged)
+    /// The effect whose full view the Effects tab showed (ADR-0413), as
+    /// EffectChainEditor::view writes it ("track:3"); empty for none.
+    Q_PROPERTY(QString lowerEffect MEMBER lowerEffect_ NOTIFY stateChanged)
     /// What the zoom follows: "page" (the page across the view up to the
     /// reading zoom, ADR-0133), "width", or "" for `zoom`, chosen by hand.
     Q_PROPERTY(QString zoomFit READ zoomFit WRITE setZoomFit NOTIFY stateChanged)
@@ -118,16 +120,11 @@ public:
     [[nodiscard]] QRect geometry() const { return geometry_; }
     [[nodiscard]] bool maximized() const noexcept { return maximized_; }
 
-    [[nodiscard]] bool effects() const noexcept { return effects_; }
-    [[nodiscard]] bool songPane() const noexcept { return songPane_; }
-    void setSongPane(bool open);
-    [[nodiscard]] bool lowerPanel() const noexcept { return lowerPanel_; }
-    void setLowerPanel(bool open);
+    [[nodiscard]] QString panels() const { return panels_; }
     [[nodiscard]] int lowerPanelHeight() const noexcept { return lowerPanelHeight_; }
     void setLowerPanelHeight(int height);
     [[nodiscard]] QString lowerLanes() const { return lowerLanes_; }
-    [[nodiscard]] QString lowerTab() const { return lowerTab_; }
-    void setLowerTab(const QString& tab);
+    [[nodiscard]] QString lowerEffect() const { return lowerEffect_; }
     [[nodiscard]] QString zoomFit() const { return zoomFit_; }
     void setZoomFit(const QString& fit);
     [[nodiscard]] double zoom() const noexcept { return zoom_; }
@@ -165,16 +162,13 @@ signals:
     void geometryChanged();
     /// Each value the window shows straight from here announces itself alone,
     /// so that the zoom changing every frame wakes none of them.
-    void songPaneChanged();
-    void lowerPanelChanged();
     void lowerPanelHeightChanged();
-    void lowerTabChanged();
     void continuousChanged();
     void layoutMarksChanged();
     void dimInactiveVoicesChanged();
     void secondDigitChanged();
-    /// The values other modules own (themes, lanes, zoom, effects palette),
-    /// which the window copies in as they change.
+    /// The values other modules own (panels, themes, lanes, zoom), which the
+    /// window copies in as they change.
     void stateChanged();
 
 private:
@@ -193,12 +187,11 @@ private:
     QTimer settle_;
     QRect geometry_;
     bool maximized_ = false;
-    bool effects_ = true;
-    bool songPane_ = false;
-    bool lowerPanel_ = false;
+    QString panels_;
     int lowerPanelHeight_ = kLowerPanelHeight;
+    bool lowerPanelFullWidth_ = false;
     QString lowerLanes_;
-    QString lowerTab_ = QStringLiteral("piano-roll");
+    QString lowerEffect_;
     QString zoomFit_ = QStringLiteral("page");
     double zoom_ = 1.0;
     QString appearance_ = QStringLiteral("system");

@@ -29,6 +29,7 @@
   "tracks": [
    {
     "name": "Flute",
+    "colour": "#1f9e93",
     "instrument": {
      "name": "Flute",
      "kind": "pitched",

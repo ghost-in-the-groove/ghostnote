@@ -162,7 +162,7 @@ void arcTo(QPainterPath& path, QPointF from, double rx, double ry, double degree
 }
 
 QColor withAlpha(QColor colour, double alpha) {
-    colour.setAlphaF(colour.alphaF() * alpha);
+    colour.setAlphaF(colour.alphaF() * static_cast<float>(alpha));
     return colour;
 }
 

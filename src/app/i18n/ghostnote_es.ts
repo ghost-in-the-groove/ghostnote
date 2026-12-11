@@ -200,10 +200,6 @@
         <translation>Abrir una partitura</translation>
     </message>
     <message>
-        <source>Find…</source>
-        <translation>Buscar…</translation>
-    </message>
-    <message>
         <source>Save</source>
         <translation>Guardar</translation>
     </message>
@@ -398,20 +394,58 @@
         <translation>Todos los comandos</translation>
     </message>
     <message>
-        <source>Find a command, or type a measure number</source>
-        <translation>Busca un comando o escribe un número de compás</translation>
+        <source>Palm mute, 12, tempo 90, 3/4…</source>
+        <translation>Palm mute, 12, tempo 90, 3/4…</translation>
+    </message>
+    <message>
+        <source>choose</source>
+        <translation>elegir</translation>
+    </message>
+    <message>
+        <source>Enter</source>
+        <comment>a key</comment>
+        <translation>Intro</translation>
+    </message>
+    <message>
+        <source>run</source>
+        <translation>ejecutar</translation>
+    </message>
+    <message>
+        <source>Shift+Enter</source>
+        <comment>keys</comment>
+        <translation>Mayús+Intro</translation>
+    </message>
+    <message>
+        <source>run and stay</source>
+        <translation>ejecutar sin cerrar</translation>
+    </message>
+    <message>
+        <source>Esc</source>
+        <comment>a key</comment>
+        <translation>Esc</translation>
+    </message>
+    <message>
+        <source>close</source>
+        <translation>cerrar</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n command(s)</source>
+        <translation>
+            <numerusform>%n comando</numerusform>
+            <numerusform>%n comandos</numerusform>
+        </translation>
     </message>
     <message>
         <source>Find a command</source>
         <translation>Buscar un comando</translation>
     </message>
     <message>
-        <source>Nothing is called “%1”. Try another word, a measure number, a section’s name, “tempo 120” or “3/4”.</source>
-        <translation>Nada se llama «%1». Prueba otra palabra, un número de compás, el nombre de una sección, «tempo 120» o «3/4».</translation>
+        <source>Clear</source>
+        <translation>Borrar</translation>
     </message>
     <message>
-        <source>↑↓ to choose · Enter to run · Shift+Enter to run and stay · Esc to close</source>
-        <translation>↑↓ para elegir · Intro para ejecutar · Mayús+Intro para ejecutar sin cerrar · Esc para cerrar</translation>
+        <source>Nothing is called “%1”. Try another word, a measure number, a section’s name, “tempo 120” or “3/4”.</source>
+        <translation>Nada se llama «%1». Prueba otra palabra, un número de compás, el nombre de una sección, «tempo 120» o «3/4».</translation>
     </message>
 </context>
 <context>
@@ -439,6 +473,10 @@
     <message>
         <source>%1 menu</source>
         <translation>Menú de %1</translation>
+    </message>
+    <message>
+        <source>%1 takes off %2 dB</source>
+        <translation>%1 quita %2 dB</translation>
     </message>
     <message>
         <source>Off: the sound goes past it</source>
@@ -490,6 +528,14 @@
     <message>
         <source>No effects on %1 yet. Add one to shape how it sounds: its sound goes through them from left to right.</source>
         <translation>Aún no hay efectos en %1. Añade uno para dar forma a su sonido: pasa por ellos de izquierda a derecha.</translation>
+    </message>
+    <message>
+        <source>Reverb</source>
+        <translation>Reverberación</translation>
+    </message>
+    <message>
+        <source>Delay</source>
+        <translation>Retardo</translation>
     </message>
     <message>
         <source>Turn on</source>
@@ -780,10 +826,6 @@
         <translation>Semifusa</translation>
     </message>
     <message>
-        <source>%1 (%2)</source>
-        <translation>%1 (%2)</translation>
-    </message>
-    <message>
         <source>Voice %1</source>
         <translation>Voz %1</translation>
     </message>
@@ -798,6 +840,14 @@
     <message>
         <source>Triplet (%1); a right click for other tuplets (%2 to %3)</source>
         <translation>Tresillo (%1); clic derecho para otros grupos irregulares (%2 a %3)</translation>
+    </message>
+    <message>
+        <source>Show all voices</source>
+        <translation>Ver todas las voces</translation>
+    </message>
+    <message>
+        <source>Showing all voices: click to dim the others</source>
+        <translation>Se ven todas las voces: haz clic para atenuar las demás</translation>
     </message>
     <message>
         <source>Swap voices 1 and 2</source>
@@ -826,10 +876,6 @@
     <message>
         <source>Clear voice %1</source>
         <translation>Vaciar voz %1</translation>
-    </message>
-    <message>
-        <source>Dim inactive voices</source>
-        <translation>Atenuar voces inactivas</translation>
     </message>
     <message>
         <source>Notes by click: a click on a staff of notation puts a note there, with Shift it joins the chord</source>
@@ -906,6 +952,37 @@
     <message>
         <source>V%1</source>
         <translation>V%1</translation>
+    </message>
+</context>
+<context>
+    <name>EqView</name>
+    <message>
+        <source>Equaliser</source>
+        <translation>Ecualizador</translation>
+    </message>
+    <message>
+        <source>Equaliser curve</source>
+        <translation>Curva del ecualizador</translation>
+    </message>
+    <message>
+        <source>Enter adds a band</source>
+        <translation>Intro añade una banda</translation>
+    </message>
+    <message>
+        <source>Arrows move it, plus and minus set its width, Enter types its frequency, Delete removes it</source>
+        <translation>Las flechas lo mueven, más y menos cambian su anchura, Intro escribe su frecuencia, Suprimir lo quita</translation>
+    </message>
+    <message>
+        <source>2k or A4</source>
+        <translation>2k o A4</translation>
+    </message>
+    <message>
+        <source>Frequency of band %1</source>
+        <translation>Frecuencia de la banda %1</translation>
+    </message>
+    <message>
+        <source>Auto gain %1 dB</source>
+        <translation>Ganancia automática %1 dB</translation>
     </message>
 </context>
 <context>
@@ -1738,18 +1815,6 @@
         <translation>Fuente musical: Bravura (SIL OFL). Fuente de texto: Arimo (SIL OFL).</translation>
     </message>
     <message>
-        <source>Notation</source>
-        <translation>Notación</translation>
-    </message>
-    <message>
-        <source>Tablature</source>
-        <translation>Tablatura</translation>
-    </message>
-    <message>
-        <source>Both</source>
-        <translation>Ambas</translation>
-    </message>
-    <message>
         <source>Theme</source>
         <translation>Tema</translation>
     </message>
@@ -2238,6 +2303,18 @@
         <translation>&amp;Ver</translation>
     </message>
     <message>
+        <source>Every Track as Notation</source>
+        <translation>Todas las pistas en notación</translation>
+    </message>
+    <message>
+        <source>Every Track as Tablature</source>
+        <translation>Todas las pistas en tablatura</translation>
+    </message>
+    <message>
+        <source>Every Track as Notation and Tablature</source>
+        <translation>Todas las pistas en notación y tablatura</translation>
+    </message>
+    <message>
         <source>Page in light themes</source>
         <translation>Página en los temas claros</translation>
     </message>
@@ -2266,16 +2343,8 @@
         <translation>Efectos de nota</translation>
     </message>
     <message>
-        <source>Song and tracks</source>
-        <translation>Canción y pistas</translation>
-    </message>
-    <message>
         <source>Tuner</source>
         <translation>Afinador</translation>
-    </message>
-    <message>
-        <source>Dim inactive voices</source>
-        <translation>Atenuar voces inactivas</translation>
     </message>
     <message>
         <source>Tracks</source>
@@ -2284,6 +2353,14 @@
     <message>
         <source>Piano roll</source>
         <translation>Piano roll</translation>
+    </message>
+    <message>
+        <source>Song and track</source>
+        <translation>Canción y pista</translation>
+    </message>
+    <message>
+        <source>Show all voices</source>
+        <translation>Ver todas las voces</translation>
     </message>
     <message>
         <source>Effects</source>
@@ -2741,6 +2818,10 @@
         <translation>Semicorcheas escocesas</translation>
     </message>
     <message>
+        <source>Swing and barline</source>
+        <translation>Swing y barra final</translation>
+    </message>
+    <message>
         <source>Play pairs of eighths or sixteenths long and short, as in a shuffle</source>
         <translation>Tocar los pares de corcheas o semicorcheas largo y corto, como en un shuffle</translation>
     </message>
@@ -2825,12 +2906,56 @@
         <translation>al Doble Coda</translation>
     </message>
     <message>
+        <source>%1 minor</source>
+        <translation>%1 menor</translation>
+    </message>
+    <message>
+        <source>%1 bpm</source>
+        <translation>%1 ppm</translation>
+    </message>
+    <message>
         <source>Start</source>
         <translation>Inicio</translation>
     </message>
     <message>
+        <source>End ×%1</source>
+        <translation>Fin ×%1</translation>
+    </message>
+    <message>
+        <source>Endings %1</source>
+        <translation>Casillas %1</translation>
+    </message>
+    <message>
+        <source>%1 clef</source>
+        <translation>Clave de %1</translation>
+    </message>
+    <message>
+        <source>Double barline</source>
+        <translation>Barra doble</translation>
+    </message>
+    <message>
+        <source>Measures %1–%2 are selected; only this one changes here.</source>
+        <translation>Los compases %1–%2 están seleccionados; aquí solo cambia este.</translation>
+    </message>
+    <message>
+        <source>Time, tempo and section</source>
+        <translation>Compás, tempo y sección</translation>
+    </message>
+    <message>
+        <source>Tempo change</source>
+        <translation>Cambio de tempo</translation>
+    </message>
+    <message>
+        <source>Repeats and endings</source>
+        <translation>Repeticiones y casillas</translation>
+    </message>
+    <message>
         <source>End</source>
         <translation>Fin</translation>
+    </message>
+    <message>
+        <source>Times</source>
+        <translation>Veces</translation>
     </message>
     <message>
         <source>How many times</source>
@@ -2841,20 +2966,24 @@
         <translation>%1 veces</translation>
     </message>
     <message>
+        <source>Signs and jumps</source>
+        <translation>Signos y saltos</translation>
+    </message>
+    <message>
+        <source>Sign</source>
+        <translation>Signo</translation>
+    </message>
+    <message>
+        <source>Direction</source>
+        <translation>Indicación</translation>
+    </message>
+    <message>
         <source>Clef and tuning</source>
         <translation>Clave y afinación</translation>
     </message>
     <message>
-        <source>Signs, jumps and swing</source>
-        <translation>Señales, saltos y swing</translation>
-    </message>
-    <message>
         <source>Measure repeat</source>
         <translation>Repetición de compás</translation>
-    </message>
-    <message>
-        <source>Endings and barline</source>
-        <translation>Casillas y barra</translation>
     </message>
     <message>
         <source>Endings</source>
@@ -2895,6 +3024,33 @@
     <message>
         <source>Delete</source>
         <translation>Borrar</translation>
+    </message>
+</context>
+<context>
+    <name>MeterStrip</name>
+    <message>
+        <source>Master</source>
+        <translation>Máster</translation>
+    </message>
+    <message>
+        <source>Meters</source>
+        <translation>Medidores</translation>
+    </message>
+    <message>
+        <source>LUFS</source>
+        <translation>LUFS</translation>
+    </message>
+    <message>
+        <source>dBTP</source>
+        <translation>dBTP</translation>
+    </message>
+    <message>
+        <source>%1: silent</source>
+        <translation>%1: en silencio</translation>
+    </message>
+    <message>
+        <source>%1: short-term loudness %2 LUFS, true peak %3 dBTP, correlation %4</source>
+        <translation>%1: sonoridad a corto plazo %2 LUFS, pico real %3 dBTP, correlación %4</translation>
     </message>
 </context>
 <context>
@@ -3286,6 +3442,10 @@
         <translation>Partitura</translation>
     </message>
     <message>
+        <source>Voice %1 does not fill this measure</source>
+        <translation>La voz %1 no llena este compás</translation>
+    </message>
+    <message>
         <source>V%1</source>
         <translation>V%1</translation>
     </message>
@@ -3384,16 +3544,16 @@
         <translation>Panorama</translation>
     </message>
     <message>
-        <source>Song and tracks</source>
-        <translation>Canción y pistas</translation>
-    </message>
-    <message>
         <source>Close</source>
         <translation>Cerrar</translation>
     </message>
     <message>
         <source>Song</source>
         <translation>Canción</translation>
+    </message>
+    <message>
+        <source>Track</source>
+        <translation>Pista</translation>
     </message>
     <message>
         <source>Title</source>
@@ -3467,6 +3627,50 @@
         </translation>
     </message>
     <message>
+        <source>Shown as</source>
+        <translation>Se muestra como</translation>
+    </message>
+    <message>
+        <source>Notation</source>
+        <translation>Notación</translation>
+    </message>
+    <message>
+        <source>Notation: at least one stays shown</source>
+        <translation>Notación: al menos una sigue a la vista</translation>
+    </message>
+    <message>
+        <source>Tablature</source>
+        <translation>Tablatura</translation>
+    </message>
+    <message>
+        <source>Tablature: at least one stays shown</source>
+        <translation>Tablatura: al menos una sigue a la vista</translation>
+    </message>
+    <message>
+        <source>Sound</source>
+        <translation>Sonido</translation>
+    </message>
+    <message>
+        <source>Tuning</source>
+        <translation>Afinación</translation>
+    </message>
+    <message>
+        <source>Mix</source>
+        <translation>Mezcla</translation>
+    </message>
+    <message>
+        <source>Effects</source>
+        <translation>Efectos</translation>
+    </message>
+    <message>
+        <source>Open its effects</source>
+        <translation>Abrir sus efectos</translation>
+    </message>
+    <message>
+        <source>Open the effects of this track</source>
+        <translation>Abrir los efectos de esta pista</translation>
+    </message>
+    <message>
         <source>Tracks</source>
         <translation>Pistas</translation>
     </message>
@@ -3502,6 +3706,10 @@
         <source>M</source>
         <comment>mute</comment>
         <translation>M</translation>
+    </message>
+    <message>
+        <source>Song and track</source>
+        <translation>Canción y pista</translation>
     </message>
     <message>
         <source>Mute</source>
@@ -3714,6 +3922,49 @@
     </message>
 </context>
 <context>
+    <name>TrackColourPopup</name>
+    <message>
+        <source>%1 · %2</source>
+        <comment>a colour&apos;s name and its code</comment>
+        <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>Colour of %1</source>
+        <translation>Color de %1</translation>
+    </message>
+    <message>
+        <source>Track colour</source>
+        <translation>Color de la pista</translation>
+    </message>
+    <message>
+        <source>In this song</source>
+        <translation>En esta canción</translation>
+    </message>
+    <message>
+        <source>Colour code</source>
+        <translation>Código de color</translation>
+    </message>
+    <message>
+        <source>Use</source>
+        <translation>Usar</translation>
+    </message>
+    <message>
+        <source>Colours are adjusted to the theme so they stay easy to read.</source>
+        <translation>Los colores se ajustan al tema para que se lean bien.</translation>
+    </message>
+</context>
+<context>
+    <name>TrackTile</name>
+    <message>
+        <source>Colour of %1</source>
+        <translation>Color de %1</translation>
+    </message>
+    <message>
+        <source>Change colour</source>
+        <translation>Cambiar color</translation>
+    </message>
+</context>
+<context>
     <name>TracksPane</name>
     <message>
         <source>Track</source>
@@ -3910,6 +4161,10 @@
     <message>
         <source>Play a note</source>
         <translation>Toca una nota</translation>
+    </message>
+    <message>
+        <source>Opening the input…</source>
+        <translation>Abriendo la entrada…</translation>
     </message>
     <message>
         <source>cents</source>
@@ -4678,6 +4933,21 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::EqEditor</name>
+    <message>
+        <source>Band %1: %2, %3</source>
+        <translation>Banda %1: %2, %3</translation>
+    </message>
+    <message>
+        <source>Q %1</source>
+        <translation>Q %1</translation>
+    </message>
+    <message>
+        <source>off</source>
+        <translation>apagada</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::GeneralMidi</name>
     <message>
         <source>Acoustic Grand Piano</source>
@@ -5301,10 +5571,6 @@
         <source>%1 is AltGr on many keyboards, which types a character with it: choose other keys.</source>
         <translation>%1 es AltGr en muchos teclados, que escribe un carácter con ella: elige otras teclas.</translation>
     </message>
-    <message>
-        <source>%1 (%2)</source>
-        <translation>%1 (%2)</translation>
-    </message>
 </context>
 <context>
     <name>ghostnote::app::KeyboardGuide</name>
@@ -5711,6 +5977,10 @@
         <translation>Compensación automática</translation>
     </message>
     <message>
+        <source>Auto gain</source>
+        <translation>Ganancia automática</translation>
+    </message>
+    <message>
         <source>Link</source>
         <translation>Enlace</translation>
     </message>
@@ -5737,6 +6007,54 @@
     <message>
         <source>Oversample</source>
         <translation>Sobremuestreo</translation>
+    </message>
+    <message>
+        <source>Dynamics</source>
+        <translation>Dinámica</translation>
+    </message>
+    <message>
+        <source>Bands</source>
+        <translation>Bandas</translation>
+    </message>
+    <message>
+        <source>Low split</source>
+        <translation>Cruce grave</translation>
+    </message>
+    <message>
+        <source>High split</source>
+        <translation>Cruce agudo</translation>
+    </message>
+    <message>
+        <source>Low drive</source>
+        <translation>Drive grave</translation>
+    </message>
+    <message>
+        <source>Low style</source>
+        <translation>Estilo grave</translation>
+    </message>
+    <message>
+        <source>High drive</source>
+        <translation>Drive agudo</translation>
+    </message>
+    <message>
+        <source>High style</source>
+        <translation>Estilo agudo</translation>
+    </message>
+    <message>
+        <source>Solo</source>
+        <translation>Solo</translation>
+    </message>
+    <message>
+        <source>Low mute</source>
+        <translation>Silencio grave</translation>
+    </message>
+    <message>
+        <source>Mid mute</source>
+        <translation>Silencio medio</translation>
+    </message>
+    <message>
+        <source>High mute</source>
+        <translation>Silencio agudo</translation>
     </message>
     <message>
         <source>Off</source>
@@ -5797,6 +6115,54 @@
     <message>
         <source>Opto</source>
         <translation>Óptico</translation>
+    </message>
+    <message>
+        <source>Tube</source>
+        <translation>Válvula</translation>
+    </message>
+    <message>
+        <source>Tape</source>
+        <translation>Cinta</translation>
+    </message>
+    <message>
+        <source>Warm</source>
+        <translation>Cálido</translation>
+    </message>
+    <message>
+        <source>Clip</source>
+        <translation>Recorte</translation>
+    </message>
+    <message>
+        <source>Fold</source>
+        <translation>Plegado</translation>
+    </message>
+    <message>
+        <source>Crush</source>
+        <translation>Reducir bits</translation>
+    </message>
+    <message>
+        <source>One</source>
+        <translation>Una</translation>
+    </message>
+    <message>
+        <source>Two</source>
+        <translation>Dos</translation>
+    </message>
+    <message>
+        <source>Three</source>
+        <translation>Tres</translation>
+    </message>
+    <message>
+        <source>Low</source>
+        <translation>Graves</translation>
+    </message>
+    <message>
+        <source>Mid</source>
+        <translation>Medios</translation>
+    </message>
+    <message>
+        <source>High</source>
+        <translation>Agudos</translation>
     </message>
     <message>
         <source>On</source>
@@ -6116,6 +6482,18 @@
     <message>
         <source>Change effect changes</source>
         <translation>Cambiar automatización del efecto</translation>
+    </message>
+    <message>
+        <source>Add band</source>
+        <translation>Añadir banda</translation>
+    </message>
+    <message>
+        <source>Change band</source>
+        <translation>Cambiar banda</translation>
+    </message>
+    <message>
+        <source>Remove band</source>
+        <translation>Quitar banda</translation>
     </message>
     <message>
         <source>Add effect</source>
@@ -6701,6 +7079,26 @@
         <source>High contrast</source>
         <translation>Alto contraste</translation>
     </message>
+    <message>
+        <source>Vivid</source>
+        <translation>Vivos</translation>
+    </message>
+    <message>
+        <source>Pastel</source>
+        <translation>Pastel</translation>
+    </message>
+    <message>
+        <source>Earth</source>
+        <translation>Tierra</translation>
+    </message>
+    <message>
+        <source>Neon</source>
+        <translation>Neón</translation>
+    </message>
+    <message>
+        <source>Colour-blind safe</source>
+        <translation>Para daltonismo</translation>
+    </message>
 </context>
 <context>
     <name>ghostnote::app::Updates</name>
@@ -6800,10 +7198,6 @@
         <translation>Abrir al inicio el panel inferior, el piano roll.</translation>
     </message>
     <message>
-        <source>Open the song and tracks panel at start.</source>
-        <translation>Abrir el panel de canción y pistas al iniciar.</translation>
-    </message>
-    <message>
         <source>Open the caret&apos;s measure at start.</source>
         <translation>Abrir el compás del cursor al iniciar.</translation>
     </message>
@@ -6838,6 +7232,10 @@
     <message>
         <source>Open the note effects panel at the caret at start.</source>
         <translation>Abrir el panel de efectos de nota en el cursor al iniciar.</translation>
+    </message>
+    <message>
+        <source>Open the song and track panel at start.</source>
+        <translation>Abrir el panel de canción y pista al iniciar.</translation>
     </message>
     <message>
         <source>Open the command palette at start.</source>

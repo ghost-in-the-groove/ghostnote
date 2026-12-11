@@ -208,6 +208,13 @@ void SetTrackName::swapWith(Song& song) {
     name_ = std::move(previous);
 }
 
+void SetTrackColour::swapWith(Song& song) {
+    Track& track = song.track(track_);
+    const Colour previous = track.colour();
+    track.setColour(colour_);
+    colour_ = previous;
+}
+
 void SetTrackProgram::swapWith(Song& song) {
     Track& track = song.track(track_);
     const int previous = track.instrument().midiProgram;
@@ -939,6 +946,13 @@ std::unique_ptr<Command> changeTrackName(const Song& song, std::size_t track, st
         return nullptr;
     }
     return std::make_unique<SetTrackName>(track, std::move(name));
+}
+
+std::unique_ptr<Command> changeTrackColour(const Song& song, std::size_t track, Colour colour) {
+    if (colour == song.track(track).colour()) {
+        return nullptr;
+    }
+    return std::make_unique<SetTrackColour>(track, colour);
 }
 
 std::unique_ptr<Command> changeTrackProgram(const Song& song, std::size_t track, int program) {

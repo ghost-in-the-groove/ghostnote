@@ -25,6 +25,7 @@
   "tracks": [
    {
     "name": "Clarinet in Bb",
+    "colour": "#1f9e93",
     "instrument": {
      "name": "Clarinet in Bb",
      "kind": "pitched",
@@ -76,6 +77,7 @@
    },
    {
     "name": "Bass",
+    "colour": "#e07b24",
     "instrument": {
      "name": "Bass",
      "kind": "pitched",

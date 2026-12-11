@@ -319,6 +319,9 @@ std::size_t Song::insertTrack(std::size_t at, Track track) {
             throw std::invalid_argument("Song: track has effect changes past the last measure");
         }
     }
+    if (!track.colour_) {
+        track.colour_ = nextTrackColour(*this);
+    }
     tracks_.insert(tracks_.begin() + static_cast<std::ptrdiff_t>(at), std::move(track));
     return at;
 }
@@ -327,6 +330,10 @@ Track Song::takeTrack(std::size_t index) {
     Track taken = std::move(checkedAt(tracks_, index, "Song: no such track"));
     tracks_.erase(tracks_.begin() + static_cast<std::ptrdiff_t>(index));
     return taken;
+}
+
+Colour Track::colour() const noexcept {
+    return colour_.value_or(trackColours().front());
 }
 
 void Track::setMidiProgram(int program) {

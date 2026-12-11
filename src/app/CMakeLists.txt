@@ -12,6 +12,7 @@ add_library(ghostnote_app_view STATIC
   src/decibel_scale.cpp
   src/dynamics_lane.cpp
   src/effect_view.cpp
+  src/eq_geometry.cpp
   src/general_midi.cpp
   src/included_sound.cpp
   src/instrument_view.cpp
@@ -21,6 +22,7 @@ add_library(ghostnote_app_view STATIC
   src/knob_geometry.cpp
   src/layout_memories.cpp
   src/lower_panel.cpp
+  src/meter_bars.cpp
   src/mix_changes.cpp
   src/mix_lane.cpp
   src/notes_lane.cpp
@@ -34,6 +36,7 @@ add_library(ghostnote_app_view STATIC
   src/song_states.cpp
   src/text_readings.cpp
   src/themes.cpp
+  src/track_colours.cpp
   src/track_list.cpp
   src/updates.cpp
   src/window_state.cpp)
@@ -109,10 +112,13 @@ qt_add_qml_module(ghostnote_app_qml
     qml/AppDialog.qml
     qml/PlacesDialog.qml
     qml/Elevation.qml
+    qml/ToolTipStyle.qml
     qml/ScoreView.qml
     qml/EntryBar.qml
     qml/EffectsPalette.qml
     qml/CommandPalette.qml
+    qml/CommandRow.qml
+    qml/KeyCap.qml
     qml/MeasurePopup.qml
     qml/MixPopup.qml
     qml/GripCard.qml
@@ -138,10 +144,14 @@ qt_add_qml_module(ghostnote_app_qml
     qml/PedalDialog.qml
     qml/ReadingOptionsDialog.qml
     qml/LowerPanel.qml
+    qml/TrackColourPopup.qml
+    qml/TrackTile.qml
     qml/TracksPane.qml
     qml/EffectChain.qml
     qml/EffectHeader.qml
+    qml/MeterStrip.qml
     qml/EffectView.qml
+    qml/EqView.qml
     qml/MacroKnobs.qml
     qml/Knob.qml
     qml/KnobField.qml
@@ -169,10 +179,18 @@ qt_add_qml_module(ghostnote_app_qml
     src/decibel_scale_item.cpp
     src/effect_chain_editor.hpp
     src/effect_chain_editor.cpp
+    src/eq_editor.hpp
+    src/eq_editor.cpp
+    src/eq_items.hpp
+    src/eq_items.cpp
     src/knob_dial_item.hpp
     src/knob_dial_item.cpp
     src/icon_surface_item.hpp
     src/icon_surface_item.cpp
+    src/meter_bars_item.hpp
+    src/meter_bars_item.cpp
+    src/meter_hub.hpp
+    src/meter_hub.cpp
     src/score_keys.hpp
     src/score_keys.cpp
     src/graphics_backend.hpp

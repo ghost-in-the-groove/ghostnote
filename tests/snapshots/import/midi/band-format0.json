@@ -38,6 +38,7 @@
   "tracks": [
    {
     "name": "Electric Bass (finger)",
+    "colour": "#1f9e93",
     "instrument": {
      "name": "Electric Bass (finger)",
      "kind": "fretted",
@@ -146,6 +147,7 @@
    },
    {
     "name": "Acoustic Guitar (steel)",
+    "colour": "#e07b24",
     "instrument": {
      "name": "Acoustic Guitar (steel)",
      "kind": "fretted",
@@ -409,6 +411,7 @@
    },
    {
     "name": "Flute",
+    "colour": "#d6558f",
     "instrument": {
      "name": "Flute",
      "kind": "pitched",

@@ -485,8 +485,9 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         effect.values[CompP::kColourPlace] = std::fmod(character, 2.0);
         return effect;
     };
-    // A saturation of every style (ADR-0344), its drive, mix, style and
-    // oversampling changed while playing.
+    // A saturation of every style (ADR-0344; tube, clip, crush, warm and fold
+    // on the tracks, tape on the master, a fuzz while playing), its drive,
+    // mix, style and oversampling changed while playing.
     using SatP = ghostnote::core::SaturationParameter;
     const auto saturation = [](double style, double drive, double mix, double factor) {
         Effect effect = Effect::of(EffectKind::Saturation);
@@ -496,6 +497,15 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         effect.values[SatP::kClean] = static_cast<double>(static_cast<int>(style) % 3);
         effect.values[SatP::kTone] = 40.0;
         effect.values[SatP::kOversampling] = factor;
+        // Its cuts and its drive following the level (ADR-0425).
+        effect.values[SatP::kLowCut] = 80.0 * style;
+        effect.values[SatP::kHighCut] = 18000.0 - (2000.0 * style);
+        effect.values[SatP::kDynamics] = 30.0 * (style - 3.0);
+        // Split into bands on some tracks, a band muted on one (ADR-0425).
+        effect.values[SatP::kBands] = std::fmod(style, 3.0);
+        effect.values[SatP::kLowStyle] = std::fmod(style + 2.0, 7.0);
+        effect.values[SatP::kHighStyle] = std::fmod(style + 5.0, 7.0);
+        effect.values[SatP::kHighMute] = style == 5.0 ? 1.0 : 0.0;
         return effect;
     };
     // A transient shaper, its sides linked or not, its values moved while
@@ -518,7 +528,7 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
         song.setEffects(ChainPlace::ofTrack(t),
                         {utility(-1.0 - static_cast<double>(t), 120.0), utility(0.5, 80.0), eq(0.0),
                          compressor(static_cast<double>(t % 4), -30.0),
-                         saturation(static_cast<double>(t % 4), 18.0, 80.0, 0.0),
+                         saturation(static_cast<double>((t * 3) % 7), 18.0, 80.0, 0.0),
                          shaper(t % 2 == 0 ? 100.0 : 30.0)});
         song.track(t).setSends({.reverb = 0.5, .delay = 0.25});
     }
@@ -603,7 +613,7 @@ TEST_CASE("Player realtime: mixing effects run and change without allocations or
     chain[3].values[CompP::kRatio] = std::numeric_limits<double>::infinity();
     chain[3].values[CompP::kListen] = 1.0;
     chain[3].values[CompP::kColour] = 0.0;
-    chain[4] = saturation(3.0, 36.0, 50.0, 1.0);
+    chain[4] = saturation(4.0, 36.0, 50.0, 1.0); // a fuzz
     changed.setEffects(ChainPlace::ofTrack(0), chain);
     std::vector<Effect> second = song.effects(ChainPlace::ofTrack(1));
     second[4].values[SatP::kMix] = 0.0;
@@ -634,6 +644,14 @@ bool previewRealtime(Player& player, const ghostnote::core::ChainPlace& place,
                      ghostnote::core::EffectId id, std::size_t parameter,
                      double value) noexcept GHOSTNOTE_NONBLOCKING {
     return player.previewEffect(place, id, parameter, value);
+}
+
+// A node held (ADR-0424): soloEffect() is called on the control thread while
+// the audio thread plays, and must not wait either.
+bool soloRealtime(Player& player, const ghostnote::core::ChainPlace& place,
+                  ghostnote::core::EffectId id,
+                  std::optional<std::size_t> part) noexcept GHOSTNOTE_NONBLOCKING {
+    return player.soloEffect(place, id, part);
 }
 
 TEST_CASE("Player realtime: an effect's values previewed while playing, without allocations or "
@@ -679,7 +697,25 @@ TEST_CASE("Player realtime: an effect's values previewed while playing, without 
             }
         }
     }
+    // Each equaliser's band heard alone, then none, as nodes held and let go.
+    std::size_t soloed = 0;
+    for (const ChainPlace place : {ChainPlace::ofTrack(0), ChainPlace::ofBus(Bus::Master)}) {
+        for (const Effect& effect : song.effects(place)) {
+            if (effect.kind != EffectKind::Equalizer) {
+                continue;
+            }
+            for (const std::optional<std::size_t> band :
+                 {std::optional<std::size_t>(0), std::optional<std::size_t>(5),
+                  std::optional<std::size_t>()}) {
+                if (soloRealtime(player, place, effect.id, band)) {
+                    ++soloed;
+                }
+                peak = std::max(peak, renderBlocksRealtime(player, left, right, 1024, 256));
+            }
+        }
+    }
     peak = std::max(peak, renderBlocksRealtime(player, left, right, 9600, 512));
+    CHECK(soloed == 6);
     CHECK(previewed > 100);
     CHECK(peak > 0.0f);
 }
@@ -714,9 +750,17 @@ TEST_CASE("Player realtime: meters fill their rings, and the utility's lows move
     std::optional<Meter> master = player.meter(MeterPoint::master());
     std::optional<Meter> reverb = player.meter(MeterPoint::ofBus(Bus::Reverb));
     std::optional<Meter> track = player.meter(MeterPoint::ofTrack(1));
+    // Before and after the master's utility, inside its chain (ADR-0424).
+    const ghostnote::core::EffectId lowsId = song.effects(ChainPlace::ofBus(Bus::Master))[0].id;
+    std::optional<Meter> before =
+        player.meter(MeterPoint::before(ChainPlace::ofBus(Bus::Master), lowsId));
+    std::optional<Meter> after =
+        player.meter(MeterPoint::after(ChainPlace::ofBus(Bus::Master), lowsId));
     REQUIRE(master.has_value());
     REQUIRE(reverb.has_value());
     REQUIRE(track.has_value());
+    REQUIRE(before.has_value());
+    REQUIRE(after.has_value());
 
     std::vector<float> left(1024, 0.0f);
     std::vector<float> right(1024, 0.0f);
@@ -726,6 +770,8 @@ TEST_CASE("Player realtime: meters fill their rings, and the utility's lows move
         peak = std::max(peak, renderBlocksRealtime(player, left, right, 2400, 256));
         static_cast<void>(master->read());
         static_cast<void>(reverb->read());
+        static_cast<void>(before->read());
+        static_cast<void>(after->read());
         if (round == 10) {
             track.reset();
             track = player.meter(MeterPoint::ofTrack(3));
@@ -743,6 +789,7 @@ TEST_CASE("Player realtime: meters fill their rings, and the utility's lows move
     }
     CHECK(peak > 0.01f);
     CHECK(master->read().frames == 40 * 2400);
+    CHECK(after->read().frames == 40 * 2400);
 }
 
 TEST_CASE("Convolution realtime: runs and resets without allocations or locks",

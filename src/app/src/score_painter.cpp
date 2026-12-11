@@ -50,10 +50,13 @@ struct PaintInk {
     QColor full;
     QColor faded;
     int activeVoice = 0;
+    std::array<QColor, 3> voices{};
 
     [[nodiscard]] const QColor& of(std::uint8_t voice) const noexcept {
-        return activeVoice > 0 && voice > 0 && static_cast<int>(voice) != activeVoice ? faded
-                                                                                      : full;
+        if (activeVoice > 0) {
+            return voice > 0 && static_cast<int>(voice) != activeVoice ? faded : full;
+        }
+        return voice >= 2 && voice <= 4 && voices[voice - 2U].isValid() ? voices[voice - 2U] : full;
     }
 };
 
@@ -333,6 +336,7 @@ void ScorePainter::paint(QPainter& painter, const DisplayList& list, double scal
         .full = colours.ink,
         .faded = colours.activeVoice > 0 ? dimmedInk(colours.paper, colours.ink) : colours.ink,
         .activeVoice = colours.activeVoice,
+        .voices = colours.voiceInks,
     };
     // The order of the SVG writer: knockouts clear lines and glyphs, curves
     // and polygons go on top.

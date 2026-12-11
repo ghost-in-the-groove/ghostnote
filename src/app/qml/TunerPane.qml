@@ -179,7 +179,7 @@ Rectangle {
                 }
 
                 ToolTip.visible: meterHover.hovered
-                ToolTip.delay: 600
+                ToolTip.delay: Theme.tipDelay
                 ToolTip.text: qsTr("Listening to %1").arg(tuner.deviceDescription)
             }
 
@@ -401,7 +401,9 @@ Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         y: gauge.arrowY - height / 2
                         visible: !tuner.hasReading && !root.failed
-                        text: qsTr("Play a note")
+                        // The input opens on a worker: a moment, longer for
+                        // a device that wakes up.
+                        text: tuner.opening ? qsTr("Opening the input…") : qsTr("Play a note")
                         font.pixelSize: root.sized(Theme.tunerWord)
                         font.weight: Font.DemiBold
                         color: Theme.inkSoft
@@ -689,7 +691,7 @@ Rectangle {
                             }
 
                             ToolTip.visible: chipHover.hovered
-                            ToolTip.delay: 600
+                            ToolTip.delay: Theme.tipDelay
                             ToolTip.text: qsTr("String %1: %2").arg(tuner.stringNames.length - index)
                                           .arg(modelData)
                         }
@@ -741,7 +743,7 @@ Rectangle {
                         valueFromText: (text, locale) => parseInt(text.replace(/[^0-9]/g, ""))
                         onValueModified: tuner.a4 = value
                         ToolTip.visible: hovered
-                        ToolTip.delay: 600
+                        ToolTip.delay: Theme.tipDelay
                         ToolTip.text: qsTr("Reference pitch of A4")
                     }
                 }
@@ -762,7 +764,7 @@ Rectangle {
                     }
 
                     ToolTip.visible: deviceHover.hovered && truncated
-                    ToolTip.delay: 600
+                    ToolTip.delay: Theme.tipDelay
                     ToolTip.text: text
                 }
             }

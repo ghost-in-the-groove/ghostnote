@@ -3,664 +3,664 @@
   "repeat_threshold_percent": 0.5,
   "workloads": {
     "import-gp5": {
-      "instructions": 6401988,
+      "instructions": 6539826,
       "repeat_drift_percent": 0.0,
       "top_functions": {
         "(below main)": {
           "self": 40,
-          "inclusive": 6401988
+          "inclusive": 6539826
         },
         "0x000000000001f530": {
           "self": 23,
-          "inclusive": 6401988
+          "inclusive": 6539826
         },
         "__libc_start_main@@GLIBC_2.34": {
           "self": 261,
-          "inclusive": 3279479
+          "inclusive": 3410274
         },
         "main": {
           "self": 202,
-          "inclusive": 3246761
+          "inclusive": 3377556
         },
         "_dl_start": {
           "self": 636,
-          "inclusive": 3023944
+          "inclusive": 3030981
         },
         "_dl_sysdep_start": {
           "self": 37,
-          "inclusive": 3023271
+          "inclusive": 3030308
         },
         "dl_main": {
           "self": 1919,
-          "inclusive": 2930370
+          "inclusive": 2936796
         },
         "_dl_relocate_object": {
-          "self": 761357,
-          "inclusive": 2826348
+          "self": 768210,
+          "inclusive": 2833201
         },
         "_dl_lookup_symbol_x": {
           "self": 894950,
           "inclusive": 2135467
         },
         "CLI::App::add_option(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::function<bool (std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool, std::function<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > ()>)": {
-          "self": 50516,
-          "inclusive": 1777543
+          "self": 52190,
+          "inclusive": 1838055
         },
         "do_lookup_x": {
           "self": 920013,
           "inclusive": 1240517
         },
         "CLI::Option::Option(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::function<bool (std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)>, CLI::App*, bool)": {
-          "self": 75200,
-          "inclusive": 1058908
+          "self": 77676,
+          "inclusive": 1092589
         },
         "CLI::App::add_subcommand(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)": {
-          "self": 3268,
-          "inclusive": 929044
+          "self": 3440,
+          "inclusive": 998190
         },
         "ghostnote::cli::addAudioCommands(CLI::App&, ghostnote::cli::Context&)": {
           "self": 2980,
-          "inclusive": 927378
+          "inclusive": 927534
         },
         "CLI::App::_add_flag_internal(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::function<bool (std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)": {
-          "self": 5905,
-          "inclusive": 664456
+          "self": 6071,
+          "inclusive": 684224
         },
         "CLI::App::App(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, CLI::App*)": {
-          "self": 13620,
-          "inclusive": 547703
+          "self": 14326,
+          "inclusive": 576309
         },
         "CLI::detail::get_names(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&, bool)": {
-          "self": 67622,
-          "inclusive": 489438
+          "self": 69812,
+          "inclusive": 502837
         },
         "void std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_construct<char*>(char*, char*, std::forward_iterator_tag) [clone .isra.0]": {
-          "self": 269263,
-          "inclusive": 454051
+          "self": 286187,
+          "inclusive": 480542
         },
         "ghostnote::cli::addTheoryCommands(CLI::App&, ghostnote::cli::Context&)": {
           "self": 1281,
-          "inclusive": 437965
+          "inclusive": 437978
         },
         "CLI::Option* CLI::App::add_option<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, (CLI::detail::enabler)0>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)": {
-          "self": 6378,
-          "inclusive": 410469
+          "self": 6780,
+          "inclusive": 435792
         },
         "operator new(unsigned long)": {
-          "self": 56176,
-          "inclusive": 406544
+          "self": 58000,
+          "inclusive": 419701
         },
         "malloc": {
-          "self": 160513,
-          "inclusive": 345409
+          "self": 165719,
+          "inclusive": 356514
         },
         "free": {
-          "self": 108872,
-          "inclusive": 341109
+          "self": 112406,
+          "inclusive": 352251
         },
         "check_match": {
           "self": 172148,
           "inclusive": 319720
         },
         "CLI::Option::matching_name[abi:cxx11](CLI::Option const&) const": {
-          "self": 139519,
-          "inclusive": 296866
-        },
-        "_int_free": {
-          "self": 208566,
-          "inclusive": 232237
+          "self": 141212,
+          "inclusive": 302589
         },
         "CLI::App::check_name(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) const": {
-          "self": 78107,
-          "inclusive": 230490
+          "self": 86736,
+          "inclusive": 255909
         },
-        "std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >::~vector()": {
-          "self": 75319,
-          "inclusive": 184094
+        "_int_free": {
+          "self": 215355,
+          "inclusive": 239845
         },
         "_int_malloc": {
-          "self": 178283,
-          "inclusive": 183761
+          "self": 183989,
+          "inclusive": 189660
+        },
+        "std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >::~vector()": {
+          "self": 77758,
+          "inclusive": 189478
         },
         "__memcpy_avx_unaligned_erms": {
-          "self": 179870,
-          "inclusive": 179870
+          "self": 189365,
+          "inclusive": 189365
+        },
+        "CLI::App::check_name_detail(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) const": {
+          "self": 87274,
+          "inclusive": 176039
         },
         "strcmp": {
           "self": 168466,
           "inclusive": 168466
         },
-        "CLI::App::check_name_detail(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) const": {
-          "self": 78756,
-          "inclusive": 158833
-        },
         "__GI___tunables_init": {
-          "self": 84740,
-          "inclusive": 84740
+          "self": 85348,
+          "inclusive": 85348
         },
         "CLI::detail::find_member(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&, bool, bool)": {
-          "self": 70960,
-          "inclusive": 82787
+          "self": 73104,
+          "inclusive": 85293
         }
       }
     },
     "import-gpx": {
-      "instructions": 6842691,
+      "instructions": 6983055,
       "repeat_drift_percent": 0.0,
       "top_functions": {
         "(below main)": {
           "self": 40,
-          "inclusive": 6842691
+          "inclusive": 6983055
         },
         "0x000000000001f530": {
           "self": 23,
-          "inclusive": 6842691
+          "inclusive": 6983055
         },
         "__libc_start_main@@GLIBC_2.34": {
           "self": 261,
-          "inclusive": 3720196
+          "inclusive": 3853452
         },
         "main": {
           "self": 202,
-          "inclusive": 3687478
+          "inclusive": 3820734
         },
         "_dl_start": {
           "self": 636,
-          "inclusive": 3023930
+          "inclusive": 3030981
         },
         "_dl_sysdep_start": {
           "self": 37,
-          "inclusive": 3023257
+          "inclusive": 3030308
         },
         "dl_main": {
           "self": 1919,
-          "inclusive": 2930356
+          "inclusive": 2936796
         },
         "_dl_relocate_object": {
-          "self": 761357,
-          "inclusive": 2826348
+          "self": 768210,
+          "inclusive": 2833201
         },
         "_dl_lookup_symbol_x": {
           "self": 895365,
           "inclusive": 2136250
         },
         "CLI::App::add_option(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::function<bool (std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool, std::function<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > ()>)": {
-          "self": 50516,
-          "inclusive": 1777498
+          "self": 52190,
+          "inclusive": 1838055
         },
         "do_lookup_x": {
           "self": 920297,
           "inclusive": 1240885
         },
         "CLI::Option::Option(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::function<bool (std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)>, CLI::App*, bool)": {
-          "self": 75200,
-          "inclusive": 1058908
+          "self": 77676,
+          "inclusive": 1092589
         },
         "CLI::App::add_subcommand(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)": {
-          "self": 3268,
-          "inclusive": 929044
+          "self": 3440,
+          "inclusive": 998190
         },
         "ghostnote::cli::addAudioCommands(CLI::App&, ghostnote::cli::Context&)": {
           "self": 2980,
-          "inclusive": 927431
+          "inclusive": 927534
         },
         "CLI::App::_add_flag_internal(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::function<bool (std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)": {
-          "self": 5905,
-          "inclusive": 664449
+          "self": 6071,
+          "inclusive": 684224
         },
         "CLI::App::parse(int, char const* const*)": {
           "self": 2,
-          "inclusive": 644291
+          "inclusive": 648788
         },
         "void CLI::App::parse_char_t<char>(int, char const* const*)": {
           "self": 116,
-          "inclusive": 644289
+          "inclusive": 648786
         },
         "CLI::App::parse(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >&&)": {
           "self": 17,
-          "inclusive": 643776
+          "inclusive": 648273
         },
         "CLI::App::run_callback(bool, bool)": {
-          "self": 297,
-          "inclusive": 592997
+          "self": 309,
+          "inclusive": 595271
         },
         "CLI::App::run_callback(bool, bool)'2": {
           "self": 44,
-          "inclusive": 592522
+          "inclusive": 594784
         },
         "CLI::detail::get_names(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&, bool)": {
-          "self": 67622,
-          "inclusive": 489438
+          "self": 69812,
+          "inclusive": 502837
         },
         "void std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_construct<char*>(char*, char*, std::forward_iterator_tag) [clone .isra.0]": {
-          "self": 269263,
-          "inclusive": 454041
+          "self": 286187,
+          "inclusive": 480532
         },
         "malloc": {
-          "self": 162018,
-          "inclusive": 349033
+          "self": 167266,
+          "inclusive": 360058
         },
         "free": {
-          "self": 109926,
-          "inclusive": 344716
+          "self": 113491,
+          "inclusive": 355922
         },
         "check_match": {
           "self": 172207,
           "inclusive": 319804
         },
         "CLI::Option::matching_name[abi:cxx11](CLI::Option const&) const": {
-          "self": 139519,
-          "inclusive": 296856
-        },
-        "_int_free": {
-          "self": 210386,
-          "inclusive": 234790
+          "self": 141212,
+          "inclusive": 302589
         },
         "CLI::App::check_name(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) const": {
-          "self": 78107,
-          "inclusive": 230490
+          "self": 86736,
+          "inclusive": 255909
+        },
+        "_int_free": {
+          "self": 217208,
+          "inclusive": 242431
+        },
+        "__memcpy_avx_unaligned_erms": {
+          "self": 201869,
+          "inclusive": 201869
         },
         "ghostnote::io::detail::GpxContainer::GpxContainer(std::span<unsigned char const, 18446744073709551615ul>, ghostnote::io::detail::ImportBudget const&)": {
           "self": 154650,
           "inclusive": 198730
         },
-        "__memcpy_avx_unaligned_erms": {
-          "self": 192281,
-          "inclusive": 192281
-        },
         "_int_malloc": {
-          "self": 179809,
-          "inclusive": 185880
+          "self": 185422,
+          "inclusive": 191657
         },
         "std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >::~vector()": {
-          "self": 75319,
-          "inclusive": 184113
+          "self": 77758,
+          "inclusive": 189497
+        },
+        "CLI::App::check_name_detail(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) const": {
+          "self": 87274,
+          "inclusive": 176039
         },
         "strcmp": {
           "self": 168491,
           "inclusive": 168491
         },
-        "CLI::App::check_name_detail(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) const": {
-          "self": 78756,
-          "inclusive": 158833
-        },
         "__GI___tunables_init": {
-          "self": 84740,
-          "inclusive": 84740
+          "self": 85348,
+          "inclusive": 85348
         },
         "CLI::detail::find_member(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&, bool, bool)": {
-          "self": 70960,
-          "inclusive": 82742
+          "self": 73104,
+          "inclusive": 85293
         }
       }
     },
     "import-gp": {
-      "instructions": 6863889,
+      "instructions": 7003380,
       "repeat_drift_percent": 0.0,
       "top_functions": {
         "(below main)": {
           "self": 40,
-          "inclusive": 6863889
+          "inclusive": 7003380
         },
         "0x000000000001f530": {
           "self": 23,
-          "inclusive": 6863889
+          "inclusive": 7003380
         },
         "__libc_start_main@@GLIBC_2.34": {
           "self": 261,
-          "inclusive": 3741394
+          "inclusive": 3873828
         },
         "main": {
           "self": 202,
-          "inclusive": 3708676
+          "inclusive": 3841110
         },
         "_dl_start": {
           "self": 636,
-          "inclusive": 3023930
+          "inclusive": 3030981
         },
         "_dl_sysdep_start": {
           "self": 37,
-          "inclusive": 3023257
+          "inclusive": 3030308
         },
         "dl_main": {
           "self": 1919,
-          "inclusive": 2930356
+          "inclusive": 2936796
         },
         "_dl_relocate_object": {
-          "self": 761357,
-          "inclusive": 2826348
+          "self": 768210,
+          "inclusive": 2833201
         },
         "_dl_lookup_symbol_x": {
           "self": 895872,
           "inclusive": 2137132
         },
         "CLI::App::add_option(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::function<bool (std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool, std::function<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > ()>)": {
-          "self": 50516,
-          "inclusive": 1777543
+          "self": 52190,
+          "inclusive": 1838055
         },
         "do_lookup_x": {
           "self": 920588,
           "inclusive": 1241260
         },
         "CLI::Option::Option(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::function<bool (std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)>, CLI::App*, bool)": {
-          "self": 75200,
-          "inclusive": 1058908
+          "self": 77676,
+          "inclusive": 1092589
         },
         "CLI::App::add_subcommand(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)": {
-          "self": 3268,
-          "inclusive": 929044
+          "self": 3440,
+          "inclusive": 998190
         },
         "ghostnote::cli::addAudioCommands(CLI::App&, ghostnote::cli::Context&)": {
           "self": 2980,
-          "inclusive": 927378
+          "inclusive": 927534
+        },
+        "CLI::App::_add_flag_internal(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::function<bool (std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)": {
+          "self": 6071,
+          "inclusive": 684224
         },
         "CLI::App::parse(int, char const* const*)": {
           "self": 2,
-          "inclusive": 665554
+          "inclusive": 669211
         },
         "void CLI::App::parse_char_t<char>(int, char const* const*)": {
           "self": 116,
-          "inclusive": 665552
+          "inclusive": 669209
         },
         "CLI::App::parse(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >&&)": {
           "self": 17,
-          "inclusive": 665044
-        },
-        "CLI::App::_add_flag_internal(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::function<bool (std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)": {
-          "self": 5905,
-          "inclusive": 664456
+          "inclusive": 668701
         },
         "CLI::App::run_callback(bool, bool)": {
-          "self": 297,
-          "inclusive": 614235
+          "self": 309,
+          "inclusive": 615669
         },
         "CLI::App::run_callback(bool, bool)'2": {
           "self": 44,
-          "inclusive": 613760
+          "inclusive": 615182
         },
         "void std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_construct<char*>(char*, char*, std::forward_iterator_tag) [clone .isra.0]": {
-          "self": 269263,
-          "inclusive": 454051
+          "self": 286187,
+          "inclusive": 480542
         },
         "malloc": {
-          "self": 162359,
-          "inclusive": 351898
+          "self": 167614,
+          "inclusive": 363524
         },
         "free": {
-          "self": 110062,
-          "inclusive": 344935
+          "self": 113627,
+          "inclusive": 356162
         },
         "check_match": {
           "self": 172266,
           "inclusive": 319888
         },
         "CLI::Option::matching_name[abi:cxx11](CLI::Option const&) const": {
-          "self": 139519,
-          "inclusive": 296866
-        },
-        "_int_free": {
-          "self": 211005,
-          "inclusive": 234873
+          "self": 141212,
+          "inclusive": 302589
         },
         "CLI::App::check_name(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) const": {
-          "self": 78107,
-          "inclusive": 230490
+          "self": 86736,
+          "inclusive": 255909
+        },
+        "_int_free": {
+          "self": 217848,
+          "inclusive": 242535
         },
         "_int_malloc": {
-          "self": 181948,
-          "inclusive": 188404
-        },
-        "std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >::~vector()": {
-          "self": 75334,
-          "inclusive": 184299
+          "self": 188165,
+          "inclusive": 194775
         },
         "__memcpy_avx_unaligned_erms": {
-          "self": 182056,
-          "inclusive": 182056
+          "self": 191617,
+          "inclusive": 191617
+        },
+        "std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >::~vector()": {
+          "self": 77773,
+          "inclusive": 189683
+        },
+        "CLI::App::check_name_detail(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) const": {
+          "self": 87274,
+          "inclusive": 176039
         },
         "strcmp": {
           "self": 168516,
           "inclusive": 168516
         },
-        "CLI::App::check_name_detail(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) const": {
-          "self": 78756,
-          "inclusive": 158833
-        },
         "tinfl_decompress": {
           "self": 157039,
-          "inclusive": 157289
+          "inclusive": 157301
         },
         "pugi::impl::(anonymous namespace)::xml_parser::parse_tree(char*, pugi::xml_node_struct*, unsigned int, char) [clone .constprop.0] [clone .isra.0]": {
           "self": 77086,
           "inclusive": 119893
         },
         "__GI___tunables_init": {
-          "self": 84740,
-          "inclusive": 84740
+          "self": 85348,
+          "inclusive": 85348
         },
         "CLI::detail::find_member(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&, bool, bool)": {
-          "self": 70960,
-          "inclusive": 82787
+          "self": 73104,
+          "inclusive": 85293
         }
       }
     },
     "import-musicxml": {
-      "instructions": 6584615,
+      "instructions": 6723008,
       "repeat_drift_percent": 0.0,
       "top_functions": {
         "(below main)": {
           "self": 40,
-          "inclusive": 6584615
+          "inclusive": 6723008
         },
         "0x000000000001f530": {
           "self": 23,
-          "inclusive": 6584615
+          "inclusive": 6723008
         },
         "__libc_start_main@@GLIBC_2.34": {
           "self": 261,
-          "inclusive": 3462101
+          "inclusive": 3593430
         },
         "main": {
           "self": 202,
-          "inclusive": 3429383
+          "inclusive": 3560712
         },
         "_dl_start": {
           "self": 636,
-          "inclusive": 3023944
+          "inclusive": 3031007
         },
         "_dl_sysdep_start": {
           "self": 37,
-          "inclusive": 3023271
+          "inclusive": 3030334
         },
         "dl_main": {
           "self": 1919,
-          "inclusive": 2930370
+          "inclusive": 2936822
         },
         "_dl_relocate_object": {
-          "self": 761357,
-          "inclusive": 2826348
+          "self": 768210,
+          "inclusive": 2833201
         },
         "_dl_lookup_symbol_x": {
           "self": 895457,
           "inclusive": 2136349
         },
         "CLI::App::add_option(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::function<bool (std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool, std::function<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > ()>)": {
-          "self": 50516,
-          "inclusive": 1777543
+          "self": 52190,
+          "inclusive": 1837999
         },
         "do_lookup_x": {
           "self": 920304,
           "inclusive": 1240892
         },
         "CLI::Option::Option(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::function<bool (std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)>, CLI::App*, bool)": {
-          "self": 75200,
-          "inclusive": 1058908
+          "self": 77676,
+          "inclusive": 1092589
         },
         "CLI::App::add_subcommand(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)": {
-          "self": 3268,
-          "inclusive": 929044
+          "self": 3440,
+          "inclusive": 998190
         },
         "ghostnote::cli::addAudioCommands(CLI::App&, ghostnote::cli::Context&)": {
           "self": 2980,
-          "inclusive": 927378
+          "inclusive": 927541
         },
         "CLI::App::_add_flag_internal(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::function<bool (std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)": {
-          "self": 5905,
-          "inclusive": 664456
+          "self": 6071,
+          "inclusive": 684203
         },
         "CLI::App::App(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, CLI::App*)": {
-          "self": 13620,
-          "inclusive": 547703
+          "self": 14326,
+          "inclusive": 576309
         },
         "CLI::detail::get_names(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&, bool)": {
-          "self": 67622,
-          "inclusive": 489438
+          "self": 69812,
+          "inclusive": 502837
         },
         "void std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_construct<char*>(char*, char*, std::forward_iterator_tag) [clone .isra.0]": {
-          "self": 269263,
-          "inclusive": 454051
+          "self": 286187,
+          "inclusive": 480542
         },
         "ghostnote::cli::addTheoryCommands(CLI::App&, ghostnote::cli::Context&)": {
           "self": 1281,
-          "inclusive": 437965
+          "inclusive": 437957
         },
         "CLI::Option* CLI::App::add_option<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, (CLI::detail::enabler)0>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)": {
-          "self": 6378,
-          "inclusive": 410469
+          "self": 6780,
+          "inclusive": 435729
         },
         "malloc": {
-          "self": 160586,
-          "inclusive": 347040
+          "self": 165659,
+          "inclusive": 358013
         },
         "free": {
-          "self": 108965,
-          "inclusive": 341900
+          "self": 112406,
+          "inclusive": 352766
         },
         "check_match": {
           "self": 172207,
           "inclusive": 319804
         },
         "CLI::Option::matching_name[abi:cxx11](CLI::Option const&) const": {
-          "self": 139519,
-          "inclusive": 296866
-        },
-        "_int_free": {
-          "self": 208681,
-          "inclusive": 232935
+          "self": 141212,
+          "inclusive": 302596
         },
         "CLI::App::check_name(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) const": {
-          "self": 78107,
-          "inclusive": 230490
+          "self": 86736,
+          "inclusive": 255909
+        },
+        "_int_free": {
+          "self": 215287,
+          "inclusive": 240360
         },
         "_int_malloc": {
-          "self": 179223,
-          "inclusive": 185319
+          "self": 184955,
+          "inclusive": 191219
         },
         "std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >::~vector()": {
-          "self": 75319,
-          "inclusive": 184094
+          "self": 77758,
+          "inclusive": 189478
         },
         "__memcpy_avx_unaligned_erms": {
-          "self": 179803,
-          "inclusive": 179803
+          "self": 189298,
+          "inclusive": 189298
+        },
+        "CLI::App::check_name_detail(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) const": {
+          "self": 87274,
+          "inclusive": 176039
         },
         "strcmp": {
           "self": 168491,
           "inclusive": 168491
-        },
-        "CLI::App::check_name_detail(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) const": {
-          "self": 78756,
-          "inclusive": 158833
         },
         "pugi::impl::(anonymous namespace)::xml_parser::parse_tree(char*, pugi::xml_node_struct*, unsigned int, char) [clone .constprop.0] [clone .isra.0]": {
           "self": 66074,
           "inclusive": 90528
         },
         "__GI___tunables_init": {
-          "self": 84740,
-          "inclusive": 84740
+          "self": 85348,
+          "inclusive": 85348
         },
         "CLI::detail::find_member(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&, bool, bool)": {
-          "self": 70960,
-          "inclusive": 82787
+          "self": 73104,
+          "inclusive": 85237
         }
       }
     },
     "import-mxl": {
-      "instructions": 27941990,
+      "instructions": 28119595,
       "repeat_drift_percent": 0.0,
       "top_functions": {
         "(below main)": {
           "self": 40,
-          "inclusive": 27941990
+          "inclusive": 28119595
         },
         "0x000000000001f530": {
           "self": 23,
-          "inclusive": 27941990
+          "inclusive": 28119595
         },
         "__libc_start_main@@GLIBC_2.34": {
           "self": 261,
-          "inclusive": 24819495
+          "inclusive": 24990043
         },
         "main": {
           "self": 202,
-          "inclusive": 24786777
+          "inclusive": 24957325
         },
         "CLI::App::parse(int, char const* const*)": {
           "self": 2,
-          "inclusive": 21742874
+          "inclusive": 21784659
         },
         "void CLI::App::parse_char_t<char>(int, char const* const*)": {
           "self": 116,
-          "inclusive": 21742872
+          "inclusive": 21784657
         },
         "CLI::App::parse(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >&&)": {
           "self": 17,
-          "inclusive": 21742357
+          "inclusive": 21784142
         },
         "CLI::App::run_callback(bool, bool)": {
-          "self": 297,
-          "inclusive": 21691583
+          "self": 309,
+          "inclusive": 21731145
         },
         "CLI::App::run_callback(bool, bool)'2": {
           "self": 44,
-          "inclusive": 21691110
+          "inclusive": 21730660
         },
         "std::_Function_handler<void (), ghostnote::cli::addFileCommands(CLI::App&, ghostnote::cli::Context&)::{lambda()#3}>::_M_invoke(std::_Any_data const&)": {
           "self": 10,
-          "inclusive": 21691066
+          "inclusive": 21730616
         },
         "ghostnote::cli::(anonymous namespace)::runImport(bool, ghostnote::cli::(anonymous namespace)::ImportOptions const&)": {
           "self": 138,
-          "inclusive": 21691056
+          "inclusive": 21730606
         },
         "ghostnote::io::importMusicXmlFile(std::filesystem::__cxx11::path const&, ghostnote::io::MusicXmlOptions const&)": {
-          "self": 70,
-          "inclusive": 21029411
+          "self": 68,
+          "inclusive": 21088355
         },
         "ghostnote::io::(anonymous namespace)::importArchive(std::span<unsigned char const, 18446744073709551615ul>, ghostnote::io::MusicXmlOptions const&)": {
           "self": 58,
-          "inclusive": 20823097
+          "inclusive": 20875951
         },
         "std::expected<ghostnote::io::ImportResult, ghostnote::io::FormatError> ghostnote::io::(anonymous namespace)::importOwnedText<ghostnote::io::(anonymous namespace)::importArchive(std::span<unsigned char const, 18446744073709551615ul>, ghostnote::io::MusicXmlOptions const&)::{lambda(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)#1}::operator()(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) const::{lambda()#1}>(std::span<char, 18446744073709551615ul>, ghostnote::io::(anonymous namespace)::importArchive(std::span<unsigned char const, 18446744073709551615ul>, ghostnote::io::MusicXmlOptions const&)::{lambda(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)#1}::operator()(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) const::{lambda()#1} const&, ghostnote::io::MusicXmlOptions const&)": {
-          "self": 189,
-          "inclusive": 17330381
+          "self": 173,
+          "inclusive": 17383173
         },
         "ghostnote::io::(anonymous namespace)::importByParts(std::span<char, 18446744073709551615ul>, ghostnote::io::MusicXmlOptions const&)": {
-          "self": 333,
-          "inclusive": 17329879
+          "self": 382,
+          "inclusive": 17382669
         },
         "ghostnote::io::(anonymous namespace)::importScore(pugi::xml_node, ghostnote::io::(anonymous namespace)::PartSource const&, unsigned long, ghostnote::io::MusicXmlOptions const&, ghostnote::io::detail::ImportBudget const&) [clone .constprop.0]": {
-          "self": 21759,
-          "inclusive": 15831571
+          "self": 21057,
+          "inclusive": 15884396
         },
         "ghostnote::io::(anonymous namespace)::importScore(pugi::xml_node, ghostnote::io::(anonymous namespace)::PartSource const&, unsigned long, ghostnote::io::MusicXmlOptions const&, ghostnote::io::detail::ImportBudget const&)::{lambda(unsigned long)#1}::operator()(unsigned long) const": {
-          "self": 8219,
-          "inclusive": 15696729
+          "self": 7980,
+          "inclusive": 15747294
         },
         "ghostnote::io::(anonymous namespace)::PartReader::readMeasure(pugi::xml_node, unsigned long)": {
-          "self": 260216,
-          "inclusive": 9682687
+          "self": 268715,
+          "inclusive": 9734802
         },
         "pugi::impl::(anonymous namespace)::xml_parser::parse_tree(char*, pugi::xml_node_struct*, unsigned int, char) [clone .constprop.0] [clone .isra.0]": {
           "self": 3876648,
@@ -672,15 +672,15 @@
         },
         "ghostnote::io::(anonymous namespace)::PartReader::readNote(ghostnote::io::(anonymous namespace)::NoteParts const&, ghostnote::core::Fraction const&, ghostnote::core::Fraction const&, unsigned long, std::vector<ghostnote::io::(anonymous namespace)::DynamicMark, std::allocator<ghostnote::io::(anonymous namespace)::DynamicMark> >&) [clone .isra.0]": {
           "self": 1412928,
-          "inclusive": 3878656
+          "inclusive": 3863628
         },
         "_dl_relocate_object": {
-          "self": 761357,
-          "inclusive": 2826348
+          "self": 768210,
+          "inclusive": 2833201
         },
         "ghostnote::io::(anonymous namespace)::PartReader::build(unsigned long, std::vector<ghostnote::io::(anonymous namespace)::Event, std::allocator<ghostnote::io::(anonymous namespace)::Event> >&, std::vector<ghostnote::io::(anonymous namespace)::DynamicMark, std::allocator<ghostnote::io::(anonymous namespace)::DynamicMark> >&, std::vector<ghostnote::io::(anonymous namespace)::SpanMark, std::allocator<ghostnote::io::(anonymous namespace)::SpanMark> >&, ghostnote::core::TimeSignature const&)": {
-          "self": 806845,
-          "inclusive": 2688454
+          "self": 817581,
+          "inclusive": 2686809
         },
         "mz_crc32": {
           "self": 2379231,
@@ -692,11 +692,11 @@
         },
         "ghostnote::io::(anonymous namespace)::scanNote(pugi::xml_node)": {
           "self": 540672,
-          "inclusive": 1650816
+          "inclusive": 1706495
         },
         "ghostnote::io::detail::partSpans(std::basic_string_view<char, std::char_traits<char> >)": {
           "self": 534958,
-          "inclusive": 1473883
+          "inclusive": 1473881
         },
         "do_lookup_x": {
           "self": 920304,
@@ -707,8 +707,8 @@
           "inclusive": 1022917
         },
         "__memchr_avx2": {
-          "self": 872997,
-          "inclusive": 872997
+          "self": 873463,
+          "inclusive": 873463
         },
         "tinfl_decompress": {
           "self": 681690,
@@ -720,11 +720,15 @@
         },
         "pugi::xml_node::child(char const*) const": {
           "self": 388721,
-          "inclusive": 513658
+          "inclusive": 500245
         },
         "_int_free": {
-          "self": 369110,
-          "inclusive": 485580
+          "self": 375885,
+          "inclusive": 493324
+        },
+        "__strcmp_avx2": {
+          "self": 459658,
+          "inclusive": 459658
         },
         "__memset_avx2_unaligned_erms": {
           "self": 421608,
@@ -734,163 +738,159 @@
           "self": 420361,
           "inclusive": 420361
         },
-        "__strcmp_avx2": {
-          "self": 419694,
-          "inclusive": 419694
-        },
         "_int_malloc": {
-          "self": 384752,
-          "inclusive": 400405
+          "self": 390946,
+          "inclusive": 406872
         },
         "ghostnote::core::Duration::length() const": {
-          "self": 397898,
-          "inclusive": 397898
+          "self": 331594,
+          "inclusive": 331594
         }
       }
     },
     "import-midi": {
-      "instructions": 7082199,
+      "instructions": 7220849,
       "repeat_drift_percent": 0.0,
       "top_functions": {
         "(below main)": {
           "self": 40,
-          "inclusive": 7082199
+          "inclusive": 7220849
         },
         "0x000000000001f530": {
           "self": 23,
-          "inclusive": 7082199
+          "inclusive": 7220849
         },
         "__libc_start_main@@GLIBC_2.34": {
           "self": 261,
-          "inclusive": 3959690
+          "inclusive": 4091297
         },
         "main": {
           "self": 202,
-          "inclusive": 3925779
+          "inclusive": 4057386
         },
         "_dl_start": {
           "self": 636,
-          "inclusive": 3023944
+          "inclusive": 3030981
         },
         "_dl_sysdep_start": {
           "self": 37,
-          "inclusive": 3023271
+          "inclusive": 3030308
         },
         "dl_main": {
           "self": 1919,
-          "inclusive": 2930370
+          "inclusive": 2936796
         },
         "_dl_relocate_object": {
-          "self": 761357,
-          "inclusive": 2826348
+          "self": 768210,
+          "inclusive": 2833201
         },
         "_dl_lookup_symbol_x": {
           "self": 895704,
           "inclusive": 2137341
         },
         "CLI::App::add_option(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::function<bool (std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool, std::function<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > ()>)": {
-          "self": 50516,
-          "inclusive": 1777543
+          "self": 52190,
+          "inclusive": 1838055
         },
         "do_lookup_x": {
           "self": 920825,
           "inclusive": 1241637
         },
         "CLI::Option::Option(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::function<bool (std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)>, CLI::App*, bool)": {
-          "self": 75200,
-          "inclusive": 1058908
+          "self": 77676,
+          "inclusive": 1092589
         },
         "CLI::App::add_subcommand(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)": {
-          "self": 3268,
-          "inclusive": 929044
+          "self": 3440,
+          "inclusive": 998190
         },
         "ghostnote::cli::addAudioCommands(CLI::App&, ghostnote::cli::Context&)": {
           "self": 2980,
-          "inclusive": 927378
+          "inclusive": 927534
         },
         "CLI::App::parse(int, char const* const*)": {
           "self": 2,
-          "inclusive": 881945
+          "inclusive": 884859
         },
         "void CLI::App::parse_char_t<char>(int, char const* const*)": {
           "self": 116,
-          "inclusive": 881943
+          "inclusive": 884857
         },
         "CLI::App::parse(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >&&)": {
           "self": 17,
-          "inclusive": 881414
+          "inclusive": 884328
         },
         "CLI::App::run_callback(bool, bool)": {
-          "self": 297,
-          "inclusive": 830605
+          "self": 309,
+          "inclusive": 831296
         },
         "CLI::App::run_callback(bool, bool)'2": {
           "self": 44,
-          "inclusive": 830130
+          "inclusive": 830809
         },
         "std::_Function_handler<void (), ghostnote::cli::addFileCommands(CLI::App&, ghostnote::cli::Context&)::{lambda()#3}>::_M_invoke(std::_Any_data const&)": {
           "self": 10,
-          "inclusive": 830086
+          "inclusive": 830765
         },
         "void std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_construct<char*>(char*, char*, std::forward_iterator_tag) [clone .isra.0]": {
-          "self": 269263,
-          "inclusive": 454051
+          "self": 286187,
+          "inclusive": 480542
         },
         "malloc": {
-          "self": 178128,
-          "inclusive": 384440
+          "self": 183330,
+          "inclusive": 395529
         },
         "free": {
-          "self": 120993,
-          "inclusive": 378954
+          "self": 124527,
+          "inclusive": 390054
         },
         "check_match": {
           "self": 172272,
           "inclusive": 320028
         },
         "CLI::Option::matching_name[abi:cxx11](CLI::Option const&) const": {
-          "self": 139519,
-          "inclusive": 296866
+          "self": 141212,
+          "inclusive": 302589
         },
         "_int_free": {
-          "self": 230971,
-          "inclusive": 257961
+          "self": 237718,
+          "inclusive": 265527
         },
         "CLI::App::check_name(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) const": {
-          "self": 78107,
-          "inclusive": 230490
+          "self": 86736,
+          "inclusive": 255909
         },
         "_int_malloc": {
-          "self": 197295,
-          "inclusive": 205320
-        },
-        "std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >::~vector()": {
-          "self": 75319,
-          "inclusive": 184115
+          "self": 202985,
+          "inclusive": 211207
         },
         "__memcpy_avx_unaligned_erms": {
-          "self": 181747,
-          "inclusive": 181747
+          "self": 191254,
+          "inclusive": 191254
+        },
+        "std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >::~vector()": {
+          "self": 77758,
+          "inclusive": 189499
+        },
+        "CLI::App::check_name_detail(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) const": {
+          "self": 87274,
+          "inclusive": 176039
         },
         "strcmp": {
           "self": 168650,
           "inclusive": 168650
-        },
-        "CLI::App::check_name_detail(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) const": {
-          "self": 78756,
-          "inclusive": 158833
         },
         "ghostnote::core::Fraction::Fraction(long, long)": {
           "self": 93780,
           "inclusive": 93780
         },
         "__GI___tunables_init": {
-          "self": 84740,
-          "inclusive": 84740
+          "self": 85348,
+          "inclusive": 85348
         },
         "CLI::detail::find_member(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&, bool, bool)": {
-          "self": 70960,
-          "inclusive": 82787
+          "self": 73104,
+          "inclusive": 85293
         },
         "ghostnote::core::Fraction::addSub(ghostnote::core::Fraction const&, ghostnote::core::Fraction const&, bool)": {
           "self": 77819,
@@ -899,282 +899,282 @@
       }
     },
     "import-text": {
-      "instructions": 6566578,
+      "instructions": 6758785,
       "repeat_drift_percent": 0.0,
       "top_functions": {
         "(below main)": {
           "self": 40,
-          "inclusive": 6566578
+          "inclusive": 6758785
         },
         "0x000000000001f530": {
           "self": 23,
-          "inclusive": 6566578
+          "inclusive": 6758785
         },
         "__libc_start_main@@GLIBC_2.34": {
           "self": 261,
-          "inclusive": 3444069
+          "inclusive": 3629207
         },
         "main": {
           "self": 202,
-          "inclusive": 3409192
+          "inclusive": 3594105
         },
         "_dl_start": {
           "self": 636,
-          "inclusive": 3023944
+          "inclusive": 3031007
         },
         "_dl_sysdep_start": {
           "self": 37,
-          "inclusive": 3023271
+          "inclusive": 3030334
         },
         "dl_main": {
           "self": 1919,
-          "inclusive": 2930370
+          "inclusive": 2936822
         },
         "_dl_relocate_object": {
-          "self": 761357,
-          "inclusive": 2826348
+          "self": 768210,
+          "inclusive": 2833201
         },
         "_dl_lookup_symbol_x": {
           "self": 895457,
           "inclusive": 2136349
         },
         "CLI::App::add_option(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::function<bool (std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool, std::function<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > ()>)": {
-          "self": 50516,
-          "inclusive": 1777543
+          "self": 52190,
+          "inclusive": 1838055
         },
         "do_lookup_x": {
           "self": 920304,
           "inclusive": 1240892
         },
         "CLI::Option::Option(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::function<bool (std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)>, CLI::App*, bool)": {
-          "self": 75200,
-          "inclusive": 1058908
+          "self": 77676,
+          "inclusive": 1092589
         },
         "CLI::App::add_subcommand(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)": {
-          "self": 3268,
-          "inclusive": 929044
+          "self": 3440,
+          "inclusive": 998190
         },
         "ghostnote::cli::addAudioCommands(CLI::App&, ghostnote::cli::Context&)": {
           "self": 2980,
-          "inclusive": 927378
+          "inclusive": 927534
         },
         "CLI::App::_add_flag_internal(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::function<bool (std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)": {
-          "self": 5905,
-          "inclusive": 664456
+          "self": 6071,
+          "inclusive": 684224
         },
         "CLI::App::App(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, CLI::App*)": {
-          "self": 13620,
-          "inclusive": 547703
+          "self": 14326,
+          "inclusive": 576309
         },
         "CLI::detail::get_names(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&, bool)": {
-          "self": 67622,
-          "inclusive": 489438
+          "self": 69812,
+          "inclusive": 502837
         },
         "void std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_construct<char*>(char*, char*, std::forward_iterator_tag) [clone .isra.0]": {
-          "self": 269263,
-          "inclusive": 454051
+          "self": 286187,
+          "inclusive": 480542
+        },
+        "operator new(unsigned long)": {
+          "self": 62144,
+          "inclusive": 440920
         },
         "ghostnote::cli::addTheoryCommands(CLI::App&, ghostnote::cli::Context&)": {
           "self": 1281,
-          "inclusive": 437965
-        },
-        "operator new(unsigned long)": {
-          "self": 60160,
-          "inclusive": 427446
+          "inclusive": 437978
         },
         "free": {
-          "self": 116591,
-          "inclusive": 363086
+          "self": 120435,
+          "inclusive": 375024
         },
         "malloc": {
-          "self": 171527,
-          "inclusive": 362919
+          "self": 177145,
+          "inclusive": 374151
         },
         "check_match": {
           "self": 172207,
           "inclusive": 319804
         },
         "CLI::Option::matching_name[abi:cxx11](CLI::Option const&) const": {
-          "self": 139519,
-          "inclusive": 296866
-        },
-        "_int_free": {
-          "self": 222782,
-          "inclusive": 246495
+          "self": 141212,
+          "inclusive": 302589
         },
         "CLI::App::check_name(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) const": {
-          "self": 78107,
-          "inclusive": 230490
+          "self": 86736,
+          "inclusive": 255909
+        },
+        "_int_free": {
+          "self": 230090,
+          "inclusive": 254589
         },
         "_int_malloc": {
-          "self": 183962,
-          "inclusive": 190257
-        },
-        "std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >::~vector()": {
-          "self": 75364,
-          "inclusive": 184614
+          "self": 189426,
+          "inclusive": 195871
         },
         "__memcpy_avx_unaligned_erms": {
-          "self": 181571,
-          "inclusive": 181571
+          "self": 191066,
+          "inclusive": 191066
+        },
+        "std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >::~vector()": {
+          "self": 77803,
+          "inclusive": 189998
+        },
+        "CLI::App::check_name_detail(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) const": {
+          "self": 87274,
+          "inclusive": 176039
         },
         "strcmp": {
           "self": 168491,
           "inclusive": 168491
         },
-        "CLI::App::check_name_detail(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) const": {
-          "self": 78756,
-          "inclusive": 158833
-        },
         "__GI___tunables_init": {
-          "self": 84740,
-          "inclusive": 84740
+          "self": 85348,
+          "inclusive": 85348
         },
         "CLI::detail::find_member(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&, bool, bool)": {
-          "self": 70960,
-          "inclusive": 82787
+          "self": 73104,
+          "inclusive": 85293
         }
       }
     },
     "open-ghost": {
-      "instructions": 9985503,
+      "instructions": 10111691,
       "repeat_drift_percent": 0.0,
       "top_functions": {
         "(below main)": {
           "self": 40,
-          "inclusive": 9985503
+          "inclusive": 10111691
         },
         "0x000000000001f530": {
           "self": 23,
-          "inclusive": 9985503
+          "inclusive": 10111691
         },
         "__libc_start_main@@GLIBC_2.34": {
           "self": 261,
-          "inclusive": 6863008
+          "inclusive": 6982139
         },
         "main": {
           "self": 202,
-          "inclusive": 6830290
+          "inclusive": 6949421
         },
         "CLI::App::parse(int, char const* const*)": {
           "self": 2,
-          "inclusive": 3786484
+          "inclusive": 3776992
         },
         "void CLI::App::parse_char_t<char>(int, char const* const*)": {
           "self": 116,
-          "inclusive": 3786482
+          "inclusive": 3776990
         },
         "CLI::App::parse(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >&&)": {
           "self": 17,
-          "inclusive": 3785988
+          "inclusive": 3776496
         },
         "CLI::App::run_callback(bool, bool)": {
-          "self": 297,
-          "inclusive": 3735384
+          "self": 309,
+          "inclusive": 3723609
         },
         "CLI::App::run_callback(bool, bool)'2": {
           "self": 44,
-          "inclusive": 3734909
+          "inclusive": 3723122
         },
         "std::_Function_handler<void (), ghostnote::cli::addFileCommands(CLI::App&, ghostnote::cli::Context&)::{lambda()#2}>::_M_invoke(std::_Any_data const&)": {
           "self": 10,
-          "inclusive": 3734865
+          "inclusive": 3723078
         },
         "ghostnote::cli::(anonymous namespace)::runDump(bool, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)": {
           "self": 99,
-          "inclusive": 3734855
+          "inclusive": 3723068
         },
         "ghostnote::io::openNative(std::filesystem::__cxx11::path const&)": {
           "self": 52,
-          "inclusive": 3124661
+          "inclusive": 3132431
         },
         "_dl_start": {
           "self": 636,
-          "inclusive": 3023930
+          "inclusive": 3030981
         },
         "_dl_sysdep_start": {
           "self": 37,
-          "inclusive": 3023257
+          "inclusive": 3030308
         },
         "dl_main": {
           "self": 1919,
-          "inclusive": 2930356
+          "inclusive": 2936796
         },
         "_dl_relocate_object": {
-          "self": 761357,
-          "inclusive": 2826348
+          "self": 768210,
+          "inclusive": 2833201
         },
         "ghostnote::io::(anonymous namespace)::readJson(char*, unsigned long, unsigned int, yyjson_alc const*)": {
           "self": 47,
-          "inclusive": 2569574
+          "inclusive": 2575108
         },
         "_dl_lookup_symbol_x": {
           "self": 894974,
           "inclusive": 2135491
         },
         "std::expected<ghostnote::io::ImportResult, ghostnote::io::FormatError> ghostnote::io::detail::finishImport<ghostnote::io::(anonymous namespace)::readJson(char*, unsigned long, unsigned int, yyjson_alc const*)::{lambda()#1}>(std::basic_string_view<char, std::char_traits<char> >, ghostnote::io::(anonymous namespace)::readJson(char*, unsigned long, unsigned int, yyjson_alc const*)::{lambda()#1}&&) [clone .constprop.0]": {
-          "self": 499,
-          "inclusive": 1907333
+          "self": 4237,
+          "inclusive": 1912411
         },
         "CLI::App::add_option(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::function<bool (std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)>, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool, std::function<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > ()>)": {
-          "self": 50516,
-          "inclusive": 1777445
+          "self": 52190,
+          "inclusive": 1837887
         },
         "ghostnote::io::(anonymous namespace)::Reader::readBeat(yyjson_val*, int)": {
           "self": 264000,
-          "inclusive": 1412139
+          "inclusive": 1408592
         },
         "do_lookup_x": {
           "self": 920013,
           "inclusive": 1240517
         },
         "yyjson_read_opts": {
-          "self": 661619,
-          "inclusive": 662115
+          "self": 662075,
+          "inclusive": 662571
         },
         "ghostnote::io::(anonymous namespace)::Reader::readNote(yyjson_val*, int)": {
-          "self": 260064,
-          "inclusive": 653506
+          "self": 255072,
+          "inclusive": 648864
         },
         "malloc": {
-          "self": 210015,
-          "inclusive": 549988
+          "self": 215086,
+          "inclusive": 560881
         },
         "free": {
-          "self": 141598,
-          "inclusive": 479470
+          "self": 145039,
+          "inclusive": 490336
         },
         "void std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_construct<char*>(char*, char*, std::forward_iterator_tag) [clone .isra.0]": {
-          "self": 269193,
-          "inclusive": 453937
+          "self": 286117,
+          "inclusive": 480428
         },
         "mz_crc32": {
-          "self": 346224,
-          "inclusive": 346224
-        },
-        "_int_malloc": {
-          "self": 328565,
-          "inclusive": 338838
+          "self": 346661,
+          "inclusive": 346661
         },
         "_int_free": {
-          "self": 280156,
-          "inclusive": 337836
+          "self": 286762,
+          "inclusive": 345261
+        },
+        "_int_malloc": {
+          "self": 334227,
+          "inclusive": 344660
         },
         "check_match": {
           "self": 172148,
           "inclusive": 319720
         },
-        "ghostnote::core::validate(ghostnote::core::Song const&)": {
-          "self": 139474,
-          "inclusive": 319634
-        },
         "CLI::Option::matching_name[abi:cxx11](CLI::Option const&) const": {
-          "self": 139519,
-          "inclusive": 296810
+          "self": 141212,
+          "inclusive": 302519
+        },
+        "ghostnote::core::validate(ghostnote::core::Song const&)": {
+          "self": 125320,
+          "inclusive": 300660
         },
         "__memcpy_avx_unaligned_erms": {
-          "self": 180778,
-          "inclusive": 180778
+          "self": 190273,
+          "inclusive": 190273
         },
         "ghostnote::core::Pitch::parse(std::basic_string_view<char, std::char_traits<char> >)": {
           "self": 149216,
@@ -1185,8 +1185,8 @@
           "inclusive": 168466
         },
         "tinfl_decompress": {
-          "self": 135089,
-          "inclusive": 135388
+          "self": 136752,
+          "inclusive": 137094
         },
         "std::vector<ghostnote::io::(anonymous namespace)::JsonPath::Segment, std::allocator<ghostnote::io::(anonymous namespace)::JsonPath::Segment> >::push_back(ghostnote::io::(anonymous namespace)::JsonPath::Segment const&)": {
           "self": 115649,
@@ -1195,68 +1195,68 @@
       }
     },
     "render-svg": {
-      "instructions": 68131760,
+      "instructions": 68254359,
       "repeat_drift_percent": 0.0,
       "top_functions": {
         "(below main)": {
           "self": 40,
-          "inclusive": 68131760
+          "inclusive": 68254359
         },
         "0x000000000001f530": {
           "self": 23,
-          "inclusive": 68131760
+          "inclusive": 68254359
         },
         "__libc_start_main@@GLIBC_2.34": {
           "self": 261,
-          "inclusive": 65009251
+          "inclusive": 65124730
         },
         "main": {
           "self": 202,
-          "inclusive": 64976533
+          "inclusive": 65092012
         },
         "CLI::App::parse(int, char const* const*)": {
           "self": 2,
-          "inclusive": 61930970
+          "inclusive": 61917393
         },
         "void CLI::App::parse_char_t<char>(int, char const* const*)": {
           "self": 317,
-          "inclusive": 61930968
+          "inclusive": 61917391
         },
         "CLI::App::parse(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >&&)": {
           "self": 17,
-          "inclusive": 61929743
+          "inclusive": 61916166
         },
         "CLI::App::run_callback(bool, bool)": {
-          "self": 297,
-          "inclusive": 61860623
+          "self": 309,
+          "inclusive": 61844850
         },
         "CLI::App::run_callback(bool, bool)'2": {
           "self": 44,
-          "inclusive": 61860148
+          "inclusive": 61844363
         },
         "std::_Function_handler<void (), ghostnote::cli::addRenderCommands(CLI::App&, ghostnote::cli::Context&)::{lambda()#1}>::_M_invoke(std::_Any_data const&)": {
           "self": 3,
-          "inclusive": 61860104
+          "inclusive": 61844319
         },
         "ghostnote::cli::addRenderCommands(CLI::App&, ghostnote::cli::Context&)::{lambda()#1}::operator()() const": {
           "self": 243,
-          "inclusive": 61860101
+          "inclusive": 61844316
         },
         "ghostnote::cli::(anonymous namespace)::runRender(bool, ghostnote::cli::(anonymous namespace)::RenderOptions)": {
-          "self": 4221,
-          "inclusive": 61858650
+          "self": 3911,
+          "inclusive": 61842865
         },
         "ghostnote::notation::toSvg[abi:cxx11](ghostnote::notation::DisplayList const&, ghostnote::notation::SvgOptions const&)": {
           "self": 352895,
-          "inclusive": 29515969
+          "inclusive": 29515020
         },
         "std::vformat[abi:cxx11](std::basic_string_view<char, std::char_traits<char> >, std::basic_format_args<std::basic_format_context<std::__format::_Sink_iter<char>, char> >)": {
           "self": 2005191,
-          "inclusive": 27262003
+          "inclusive": 27261995
         },
         "std::__format::_Scanner<char>::_M_scan()": {
           "self": 2833878,
-          "inclusive": 24514301
+          "inclusive": 24514293
         },
         "ghostnote::notation::(anonymous namespace)::number(double)": {
           "self": 838464,
@@ -1267,8 +1267,8 @@
           "inclusive": 18718827
         },
         "ghostnote::notation::EngravingFont::fromMetadataFile(std::filesystem::__cxx11::path const&)": {
-          "self": 142,
-          "inclusive": 18466222
+          "self": 143,
+          "inclusive": 18467895
         },
         "decltype(auto) std::basic_format_arg<std::basic_format_context<std::__format::_Sink_iter<char>, char> >::_M_visit<std::__format::_Formatting_scanner<std::__format::_Sink_iter<char>, char>::_M_format_arg(unsigned long)::{lambda(auto:1&)#1}>(std::__format::_Formatting_scanner<std::__format::_Sink_iter<char>, char>::_M_format_arg(unsigned long)::{lambda(auto:1&)#1}&&, std::__format::_Arg_t)": {
           "self": 1397188,
@@ -1276,7 +1276,7 @@
         },
         "ghostnote::notation::EngravingFont::fromMetadata(std::basic_string_view<char, std::char_traits<char> >)": {
           "self": 32666,
-          "inclusive": 17189008
+          "inclusive": 17190680
         },
         "std::basic_format_context<std::__format::_Sink_iter<char>, char>::iterator std::__format::__formatter_fp<char>::format<double, std::__format::_Sink_iter<char> >(double, std::basic_format_context<std::__format::_Sink_iter<char>, char>&) const": {
           "self": 1458158,
@@ -1284,11 +1284,11 @@
         },
         "ghostnote::notation::(anonymous namespace)::member(yyjson_val*, std::basic_string_view<char, std::char_traits<char> >)": {
           "self": 8880883,
-          "inclusive": 9344919
+          "inclusive": 9346543
         },
         "yyjson_read_opts": {
-          "self": 8235874,
-          "inclusive": 8375368
+          "self": 8236330,
+          "inclusive": 8375824
         },
         "std::to_chars(char*, char*, double, std::chars_format, int)": {
           "self": 1451645,
@@ -1299,44 +1299,44 @@
           "inclusive": 6245949
         },
         "ghostnote::notation::detail::(anonymous namespace)::StandardWriter::read(unsigned long)": {
-          "self": 1358280,
-          "inclusive": 5450784
+          "self": 1358344,
+          "inclusive": 5452340
         },
         "std::__format::__formatter_fp<char>::parse(std::basic_format_parse_context<char>&)": {
           "self": 1294596,
           "inclusive": 3325019
         },
         "__memcpy_avx_unaligned_erms": {
-          "self": 2232918,
-          "inclusive": 2232918
+          "self": 2240984,
+          "inclusive": 2240984
         },
         "std::__format::_Spec<char>::_M_parse_fill_and_align(char const*, char const*)": {
           "self": 1249920,
           "inclusive": 1696320
         },
         "malloc": {
-          "self": 926877,
-          "inclusive": 1601440
+          "self": 930569,
+          "inclusive": 1619972
         },
         "__memchr_avx2": {
-          "self": 1498481,
-          "inclusive": 1498481
+          "self": 1498340,
+          "inclusive": 1498340
         },
         "std::__format::_Sink_iter<char> std::__format::__write<std::__format::_Sink_iter<char>, char>(std::__format::_Sink_iter<char>, std::basic_string_view<char, std::char_traits<char> >)": {
           "self": 923542,
           "inclusive": 1434573
         },
         "__memset_avx2_unaligned_erms": {
-          "self": 1379370,
-          "inclusive": 1379370
+          "self": 1379485,
+          "inclusive": 1379485
         },
         "std::__format::_Formatting_scanner<std::__format::_Sink_iter<char>, char>::_M_on_chars(char const*)": {
           "self": 967992,
           "inclusive": 1366584
         },
         "_int_free": {
-          "self": 1190610,
-          "inclusive": 1306836
+          "self": 1196545,
+          "inclusive": 1312995
         },
         "do_lookup_x": {
           "self": 936002,
@@ -1345,60 +1345,60 @@
       }
     },
     "sequence": {
-      "instructions": 38887303,
+      "instructions": 39030783,
       "repeat_drift_percent": 0.0,
       "top_functions": {
         "(below main)": {
           "self": 40,
-          "inclusive": 38887303
+          "inclusive": 39030783
         },
         "0x000000000001f530": {
           "self": 23,
-          "inclusive": 38887303
+          "inclusive": 39030783
         },
         "__libc_start_main@@GLIBC_2.34": {
           "self": 261,
-          "inclusive": 35764794
+          "inclusive": 35901154
         },
         "main": {
           "self": 202,
-          "inclusive": 35731843
+          "inclusive": 35868203
         },
         "CLI::App::parse(int, char const* const*)": {
           "self": 2,
-          "inclusive": 32687477
+          "inclusive": 32695158
         },
         "void CLI::App::parse_char_t<char>(int, char const* const*)": {
           "self": 182,
-          "inclusive": 32687475
+          "inclusive": 32695156
         },
         "CLI::App::parse(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >&&)": {
           "self": 17,
-          "inclusive": 32686762
+          "inclusive": 32694443
         },
         "CLI::App::run_callback(bool, bool)": {
-          "self": 297,
-          "inclusive": 32638229
+          "self": 309,
+          "inclusive": 32644323
         },
         "CLI::App::run_callback(bool, bool)'2": {
           "self": 44,
-          "inclusive": 32637754
+          "inclusive": 32643836
         },
         "std::_Function_handler<void (), ghostnote::cli::addAudioCommands(CLI::App&, ghostnote::cli::Context&)::{lambda()#1}>::_M_invoke(std::_Any_data const&)": {
           "self": 10,
-          "inclusive": 32637710
+          "inclusive": 32643792
         },
         "ghostnote::cli::(anonymous namespace)::runSequence(bool, ghostnote::cli::(anonymous namespace)::SequenceOptions const&)": {
           "self": 319823,
-          "inclusive": 32637700
+          "inclusive": 32643782
         },
         "std::vformat[abi:cxx11](std::basic_string_view<char, std::char_traits<char> >, std::basic_format_args<std::basic_format_context<std::__format::_Sink_iter<char>, char> >)": {
           "self": 871332,
-          "inclusive": 23808860
+          "inclusive": 23808777
         },
         "std::__format::_Scanner<char>::_M_scan()": {
           "self": 2608662,
-          "inclusive": 22231656
+          "inclusive": 22231648
         },
         "std::__format::_Formatting_scanner<std::__format::_Sink_iter<char>, char>::_M_format_arg(unsigned long)": {
           "self": 1288858,
@@ -1413,24 +1413,24 @@
           "inclusive": 3825879
         },
         "ghostnote::audio::Sequence::Sequence(ghostnote::core::Song const&, ghostnote::audio::SequenceOptions)": {
-          "self": 312133,
-          "inclusive": 3385823
+          "self": 311233,
+          "inclusive": 3384550
         },
         "ghostnote::cli::openSong(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)": {
-          "self": 407,
-          "inclusive": 3134486
+          "self": 409,
+          "inclusive": 3141882
         },
         "ghostnote::io::openFile(std::filesystem::__cxx11::path const&)": {
           "self": 259,
-          "inclusive": 3125083
+          "inclusive": 3132627
         },
         "ghostnote::io::openNative(std::filesystem::__cxx11::path const&)": {
           "self": 52,
-          "inclusive": 3124291
+          "inclusive": 3131835
         },
         "_dl_relocate_object": {
-          "self": 761357,
-          "inclusive": 2826348
+          "self": 768210,
+          "inclusive": 2833201
         },
         "std::__format::_Sink_iter<char> std::__format::__formatter_str<char>::format<std::__format::_Sink_iter<char> >(std::basic_string_view<char, std::char_traits<char> >, std::basic_format_context<std::__format::_Sink_iter<char>, char>&) const": {
           "self": 816268,
@@ -1465,16 +1465,16 @@
           "inclusive": 1506738
         },
         "__memchr_avx2": {
-          "self": 1500642,
-          "inclusive": 1500642
+          "self": 1501584,
+          "inclusive": 1501584
         },
         "std::__format::_Formatting_scanner<std::__format::_Sink_iter<char>, char>::_M_on_chars(char const*)": {
           "self": 1000080,
           "inclusive": 1440118
         },
         "__memcpy_avx_unaligned_erms": {
-          "self": 1378020,
-          "inclusive": 1378020
+          "self": 1387355,
+          "inclusive": 1387355
         },
         "do_lookup_x": {
           "self": 920840,
@@ -1485,8 +1485,8 @@
           "inclusive": 1135328
         },
         "yyjson_read_opts": {
-          "self": 661619,
-          "inclusive": 662115
+          "self": 662075,
+          "inclusive": 662571
         },
         "std::__format::_Spec<char>::_S_parse_width_or_precision(char const*, char const*, unsigned short&, bool&, std::basic_format_parse_context<char>&)": {
           "self": 616035,
@@ -1495,96 +1495,96 @@
       }
     },
     "render-audio-synth": {
-      "instructions": 328815960,
-      "repeat_drift_percent": 0.044677,
+      "instructions": 329045158,
+      "repeat_drift_percent": 0.000142,
       "top_functions": {
         "(below main)": {
           "self": 40,
-          "inclusive": 239579629
+          "inclusive": 329045392
+        },
+        "0x000000000001f530": {
+          "self": 23,
+          "inclusive": 174833077
+        },
+        "__libc_start_main@@GLIBC_2.34": {
+          "self": 261,
+          "inclusive": 171703525
+        },
+        "main": {
+          "self": 202,
+          "inclusive": 171667922
+        },
+        "CLI::App::parse(int, char const* const*)": {
+          "self": 2,
+          "inclusive": 168476856
+        },
+        "void CLI::App::parse_char_t<char>(int, char const* const*)": {
+          "self": 367,
+          "inclusive": 168476854
+        },
+        "CLI::App::parse(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >&&)": {
+          "self": 17,
+          "inclusive": 168475632
+        },
+        "CLI::App::run_callback(bool, bool)": {
+          "self": 309,
+          "inclusive": 168304237
+        },
+        "CLI::App::run_callback(bool, bool)'2": {
+          "self": 44,
+          "inclusive": 168303741
+        },
+        "std::_Function_handler<void (), ghostnote::cli::addAudioCommands(CLI::App&, ghostnote::cli::Context&)::{lambda()#2}>::_M_invoke(std::_Any_data const&)": {
+          "self": 10,
+          "inclusive": 168303697
+        },
+        "ghostnote::cli::(anonymous namespace)::runRenderAudio(bool, ghostnote::cli::(anonymous namespace)::RenderAudioOptions const&)": {
+          "self": 699,
+          "inclusive": 168303687
+        },
+        "ghostnote::audio::runExport(ghostnote::core::Song const&, ghostnote::audio::Sequence const&, ghostnote::audio::ExportRequest const&, ghostnote::audio::ExportProgress&)": {
+          "self": 338,
+          "inclusive": 161533504
+        },
+        "ghostnote::audio::exportAudio(ghostnote::core::Song const&, ghostnote::audio::Sequence const&, ghostnote::audio::RenderOptions const&, ghostnote::audio::Normalisation const&, std::span<ghostnote::audio::ExportFile, 18446744073709551615ul>, std::function<std::expected<std::unique_ptr<ghostnote::audio::AudioSink, std::default_delete<ghostnote::audio::AudioSink> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > (std::filesystem::__cxx11::path const&, unsigned long)> const&, ghostnote::audio::ExportProgress&)": {
+          "self": 580,
+          "inclusive": 161529362
+        },
+        "ghostnote::audio::(anonymous namespace)::writeFiles(ghostnote::core::Song const&, ghostnote::audio::Sequence const&, ghostnote::audio::RenderOptions const&, ghostnote::audio::Normalisation const&, std::span<ghostnote::audio::ExportFile, 18446744073709551615ul>, std::function<std::expected<std::unique_ptr<ghostnote::audio::AudioSink, std::default_delete<ghostnote::audio::AudioSink> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > (std::filesystem::__cxx11::path const&, unsigned long)> const&, ghostnote::audio::ExportProgress&, ghostnote::audio::RenderedAudio&)::{lambda(auto:1 const&)#1}::operator()<ghostnote::audio::(anonymous namespace)::writeFiles(ghostnote::core::Song const&, ghostnote::audio::Sequence const&, ghostnote::audio::RenderOptions const&, ghostnote::audio::Normalisation const&, std::span<ghostnote::audio::ExportFile, 18446744073709551615ul>, std::function<std::expected<std::unique_ptr<ghostnote::audio::AudioSink, std::default_delete<ghostnote::audio::AudioSink> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > (std::filesystem::__cxx11::path const&, unsigned long)> const&, ghostnote::audio::ExportProgress&, ghostnote::audio::RenderedAudio&)::{lambda(unsigned long)#1}>(ghostnote::audio::(anonymous namespace)::writeFiles(ghostnote::core::Song const&, ghostnote::audio::Sequence const&, ghostnote::audio::RenderOptions const&, ghostnote::audio::Normalisation const&, std::span<ghostnote::audio::ExportFile, 18446744073709551615ul>, std::function<std::expected<std::unique_ptr<ghostnote::audio::AudioSink, std::default_delete<ghostnote::audio::AudioSink> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > (std::filesystem::__cxx11::path const&, unsigned long)> const&, ghostnote::audio::ExportProgress&, ghostnote::audio::RenderedAudio&)::{lambda(unsigned long)#1} const&) const::{lambda(unsigned long)#1}::operator()(unsigned long) const": {
+          "self": 68,
+          "inclusive": 161508618
+        },
+        "ghostnote::audio::(anonymous namespace)::writeFiles(ghostnote::core::Song const&, ghostnote::audio::Sequence const&, ghostnote::audio::RenderOptions const&, ghostnote::audio::Normalisation const&, std::span<ghostnote::audio::ExportFile, 18446744073709551615ul>, std::function<std::expected<std::unique_ptr<ghostnote::audio::AudioSink, std::default_delete<ghostnote::audio::AudioSink> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > (std::filesystem::__cxx11::path const&, unsigned long)> const&, ghostnote::audio::ExportProgress&, ghostnote::audio::RenderedAudio&)::{lambda(ghostnote::audio::ExportFile*, ghostnote::audio::(anonymous namespace)::TemporaryPaths const*, ghostnote::audio::RenderedAudio&, std::optional<unsigned long> const&, unsigned int)#1}::operator()(ghostnote::audio::ExportFile*, ghostnote::audio::(anonymous namespace)::TemporaryPaths const*, ghostnote::audio::RenderedAudio&, std::optional<unsigned long> const&, unsigned int) const": {
+          "self": 441,
+          "inclusive": 161508550
+        },
+        "ghostnote::audio::renderInto[abi:cxx11](ghostnote::audio::OfflineRenderer&, ghostnote::audio::AudioSink*, unsigned long, std::function<bool (long)> const&)": {
+          "self": 8660135,
+          "inclusive": 160364453
+        },
+        "ghostnote::core::detail::IndexRun<ghostnote::audio::OfflineRenderer::mixBlock(unsigned long)::{lambda(unsigned long)#1}>::takeJobs()": {
+          "self": 3060,
+          "inclusive": 158839622
         },
         "clone": {
           "self": 104,
-          "inclusive": 205821745
+          "inclusive": 154212391
         },
         "start_thread": {
           "self": 496,
-          "inclusive": 205821641
+          "inclusive": 154212287
         },
         "0x00000000000ecda0": {
           "self": 64,
-          "inclusive": 205812265
+          "inclusive": 154051873
         },
-        "ghostnote::core::detail::IndexRun<ghostnote::audio::OfflineRenderer::mixBlock(unsigned long)::{lambda(unsigned long)#1}>::takeJobs()": {
-          "self": 3294,
-          "inclusive": 158838793
-        },
-        "void ghostnote::audio::detail::EngineTrack::play<ghostnote::audio::OfflineRenderer::TrackPlayer::render(long, unsigned long, bool)::{lambda(ghostnote::audio::detail::FrameEvent const&)#1} const&>(long, unsigned long, unsigned long, ghostnote::audio::OfflineRenderer::TrackPlayer::render(long, unsigned long, bool)::{lambda(ghostnote::audio::detail::FrameEvent const&)#1} const&, long)": {
-          "self": 2440,
-          "inclusive": 151763039
-        },
-        "void ghostnote::audio::detail::playTrack<ghostnote::audio::TrackSound, ghostnote::audio::OfflineRenderer::TrackPlayer::render(long, unsigned long, bool)::{lambda(ghostnote::audio::detail::FrameEvent const&)#1} const&>(ghostnote::audio::TrackSound&, std::span<ghostnote::audio::detail::FrameEvent const, 18446744073709551615ul>, unsigned long&, long, std::span<float, 18446744073709551615ul>, std::span<float, 18446744073709551615ul>, ghostnote::audio::OfflineRenderer::TrackPlayer::render(long, unsigned long, bool)::{lambda(ghostnote::audio::detail::FrameEvent const&)#1} const&)": {
-          "self": 14009,
-          "inclusive": 151759653
-        },
-        "ghostnote::audio::(anonymous namespace)::BuiltinSound::render(std::span<float, 18446744073709551615ul>)": {
-          "self": 348,
-          "inclusive": 149975995
-        },
-        "ghostnote::audio::Synth::render(std::span<float, 18446744073709551615ul>)": {
-          "self": 63768,
-          "inclusive": 149975647
+        "ghostnote::audio::OfflineRenderer::render(std::span<float, 18446744073709551615ul>)": {
+          "self": 2755563,
+          "inclusive": 150930779
         },
         "ghostnote::audio::Synth::renderBlock(std::span<float, 18446744073709551615ul>)": {
           "self": 138113333,
           "inclusive": 149911879
-        },
-        "0x000000000001f530": {
-          "self": 23,
-          "inclusive": 122920855
-        },
-        "__libc_start_main@@GLIBC_2.34": {
-          "self": 261,
-          "inclusive": 119798360
-        },
-        "main": {
-          "self": 202,
-          "inclusive": 119762775
-        },
-        "CLI::App::parse(int, char const* const*)": {
-          "self": 2,
-          "inclusive": 116701025
-        },
-        "void CLI::App::parse_char_t<char>(int, char const* const*)": {
-          "self": 367,
-          "inclusive": 116701023
-        },
-        "CLI::App::parse(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >&&)": {
-          "self": 17,
-          "inclusive": 116699797
-        },
-        "CLI::App::run_callback(bool, bool)": {
-          "self": 297,
-          "inclusive": 116529993
-        },
-        "CLI::App::run_callback(bool, bool)'2": {
-          "self": 44,
-          "inclusive": 116529509
-        },
-        "std::_Function_handler<void (), ghostnote::cli::addAudioCommands(CLI::App&, ghostnote::cli::Context&)::{lambda()#2}>::_M_invoke(std::_Any_data const&)": {
-          "self": 10,
-          "inclusive": 116529465
-        },
-        "ghostnote::cli::(anonymous namespace)::runRenderAudio(bool, ghostnote::cli::(anonymous namespace)::RenderAudioOptions const&)": {
-          "self": 889,
-          "inclusive": 116529455
-        },
-        "ghostnote::audio::renderInto[abi:cxx11](ghostnote::audio::OfflineRenderer&, ghostnote::audio::AudioSink*, unsigned long, std::function<bool (long)> const&)": {
-          "self": 8660180,
-          "inclusive": 108601228
-        },
-        "ghostnote::audio::OfflineRenderer::render(std::span<float, 18446744073709551615ul>)": {
-          "self": 2755581,
-          "inclusive": 99167565
         },
         "ghostnote::audio::(anonymous namespace)::appendSamples(std::vector<std::byte, std::allocator<std::byte> >&, std::span<float const, 18446744073709551615ul>, ghostnote::audio::WavEncoding, unsigned long*)": {
           "self": 30701853,
@@ -1598,7 +1598,7 @@
           "self": 26376912,
           "inclusive": 26380472
         },
-        "0x00000000001732b0": {
+        "0x00000000001752b0": {
           "self": 1574400,
           "inclusive": 21952932
         },
@@ -1611,10 +1611,10 @@
           "inclusive": 17590260
         },
         "__memset_avx2_unaligned_erms": {
-          "self": 12455547,
-          "inclusive": 12455547
+          "self": 12455655,
+          "inclusive": 12455655
         },
-        "0x0000000000172800": {
+        "0x0000000000174800": {
           "self": 758516,
           "inclusive": 11234454
         },
@@ -1627,50 +1627,50 @@
           "inclusive": 7872261
         },
         "_dl_relocate_object": {
-          "self": 761357,
-          "inclusive": 2826348
+          "self": 768210,
+          "inclusive": 2833201
         },
         "_dl_lookup_symbol_x": {
-          "self": 904518,
-          "inclusive": 2160111
+          "self": 906062,
+          "inclusive": 2163183
         },
         "ghostnote::audio::Synth::noteOn(int, int, ghostnote::audio::Touch)": {
           "self": 1688468,
           "inclusive": 1752732
         },
         "do_lookup_x": {
-          "self": 931247,
-          "inclusive": 1255593
+          "self": 932439,
+          "inclusive": 1257121
         },
         "yyjson_read_opts": {
-          "self": 661619,
-          "inclusive": 662115
+          "self": 662075,
+          "inclusive": 662571
         },
         "__memcpy_avx_unaligned_erms": {
-          "self": 595283,
-          "inclusive": 595283
+          "self": 604661,
+          "inclusive": 604661
         },
         "_int_malloc": {
-          "self": 366995,
-          "inclusive": 380939
+          "self": 374700,
+          "inclusive": 388836
         }
       }
     },
     "render-audio-soundfont": {
-      "instructions": 1083091704,
-      "repeat_drift_percent": 0.000136,
+      "instructions": 1083247397,
+      "repeat_drift_percent": 4.3e-05,
       "top_functions": {
         "(below main)": {
           "self": 40,
-          "inclusive": 1083090967
+          "inclusive": 1083247628
         },
         "ghostnote::core::detail::IndexRun<ghostnote::audio::OfflineRenderer::mixBlock(unsigned long)::{lambda(unsigned long)#1}>::takeJobs()": {
-          "self": 3078,
-          "inclusive": 893712908
+          "self": 2934,
+          "inclusive": 893714315
         },
         "void ghostnote::audio::detail::EngineTrack::play<ghostnote::audio::OfflineRenderer::TrackPlayer::render(long, unsigned long, bool)::{lambda(ghostnote::audio::detail::FrameEvent const&)#1} const&>(long, unsigned long, unsigned long, ghostnote::audio::OfflineRenderer::TrackPlayer::render(long, unsigned long, bool)::{lambda(ghostnote::audio::detail::FrameEvent const&)#1} const&, long)": {
-          "self": 2540,
-          "inclusive": 879568947
+          "self": 2856,
+          "inclusive": 879569371
         },
         "void ghostnote::audio::detail::playTrack<ghostnote::audio::TrackSound, ghostnote::audio::OfflineRenderer::TrackPlayer::render(long, unsigned long, bool)::{lambda(ghostnote::audio::detail::FrameEvent const&)#1} const&>(ghostnote::audio::TrackSound&, std::span<ghostnote::audio::detail::FrameEvent const, 18446744073709551615ul>, unsigned long&, long, std::span<float, 18446744073709551615ul>, std::span<float, 18446744073709551615ul>, ghostnote::audio::OfflineRenderer::TrackPlayer::render(long, unsigned long, bool)::{lambda(ghostnote::audio::detail::FrameEvent const&)#1} const&)": {
           "self": 15669,
@@ -1696,57 +1696,61 @@
           "self": 3673394,
           "inclusive": 853316576
         },
+        "0x000000000001f530": {
+          "self": 23,
+          "inclusive": 851110957
+        },
+        "__libc_start_main@@GLIBC_2.34": {
+          "self": 261,
+          "inclusive": 847981379
+        },
+        "main": {
+          "self": 202,
+          "inclusive": 847946607
+        },
+        "CLI::App::parse(int, char const* const*)": {
+          "self": 2,
+          "inclusive": 844755994
+        },
+        "void CLI::App::parse_char_t<char>(int, char const* const*)": {
+          "self": 436,
+          "inclusive": 844755992
+        },
+        "CLI::App::parse(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >&&)": {
+          "self": 17,
+          "inclusive": 844754539
+        },
+        "CLI::App::run_callback(bool, bool)": {
+          "self": 309,
+          "inclusive": 844579552
+        },
+        "CLI::App::run_callback(bool, bool)'2": {
+          "self": 44,
+          "inclusive": 844579056
+        },
+        "std::_Function_handler<void (), ghostnote::cli::addAudioCommands(CLI::App&, ghostnote::cli::Context&)::{lambda()#2}>::_M_invoke(std::_Any_data const&)": {
+          "self": 10,
+          "inclusive": 844579012
+        },
+        "ghostnote::cli::(anonymous namespace)::runRenderAudio(bool, ghostnote::cli::(anonymous namespace)::RenderAudioOptions const&)": {
+          "self": 699,
+          "inclusive": 844579002
+        },
         "fluid_render_loop_singlethread(_fluid_rvoice_mixer_t*, int)": {
           "self": 10412231,
           "inclusive": 842996150
         },
+        "ghostnote::audio::renderInto[abi:cxx11](ghostnote::audio::OfflineRenderer&, ghostnote::audio::AudioSink*, unsigned long, std::function<bool (long)> const&)": {
+          "self": 8660135,
+          "inclusive": 817320706
+        },
+        "ghostnote::audio::OfflineRenderer::render(std::span<float, 18446744073709551615ul>)": {
+          "self": 2755563,
+          "inclusive": 807886955
+        },
         "fluid_rvoice_write": {
           "self": 32714633,
           "inclusive": 698654891
-        },
-        "0x000000000001f530": {
-          "self": 23,
-          "inclusive": 664645585
-        },
-        "__libc_start_main@@GLIBC_2.34": {
-          "self": 261,
-          "inclusive": 661523071
-        },
-        "main": {
-          "self": 202,
-          "inclusive": 661488299
-        },
-        "CLI::App::parse(int, char const* const*)": {
-          "self": 2,
-          "inclusive": 658427235
-        },
-        "void CLI::App::parse_char_t<char>(int, char const* const*)": {
-          "self": 436,
-          "inclusive": 658427233
-        },
-        "CLI::App::parse(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >&&)": {
-          "self": 17,
-          "inclusive": 658425780
-        },
-        "CLI::App::run_callback(bool, bool)": {
-          "self": 297,
-          "inclusive": 658252376
-        },
-        "CLI::App::run_callback(bool, bool)'2": {
-          "self": 44,
-          "inclusive": 658251892
-        },
-        "std::_Function_handler<void (), ghostnote::cli::addAudioCommands(CLI::App&, ghostnote::cli::Context&)::{lambda()#2}>::_M_invoke(std::_Any_data const&)": {
-          "self": 10,
-          "inclusive": 658251848
-        },
-        "ghostnote::audio::renderInto[abi:cxx11](ghostnote::audio::OfflineRenderer&, ghostnote::audio::AudioSink*, unsigned long, std::function<bool (long)> const&)": {
-          "self": 8660180,
-          "inclusive": 631003808
-        },
-        "ghostnote::audio::OfflineRenderer::render(std::span<float, 18446744073709551615ul>)": {
-          "self": 2755581,
-          "inclusive": 621570020
         },
         "fluid_rvoice_dsp_interpolate": {
           "self": 418566230,
@@ -1769,12 +1773,12 @@
           "inclusive": 35377256
         },
         "__memset_avx2_unaligned_erms": {
-          "self": 28117011,
-          "inclusive": 28117011
+          "self": 28117154,
+          "inclusive": 28117154
         },
         "ghostnote::audio::LoudnessMeter::add(std::span<float const, 18446744073709551615ul>)": {
           "self": 26376912,
-          "inclusive": 26380472
+          "inclusive": 26380448
         },
         "lroundf": {
           "self": 20351208,
@@ -1803,92 +1807,92 @@
       }
     },
     "edit-transpose": {
-      "instructions": 17475826,
+      "instructions": 17608342,
       "repeat_drift_percent": 0.0,
       "top_functions": {
         "(below main)": {
           "self": 40,
-          "inclusive": 17475826
+          "inclusive": 17608342
         },
         "0x000000000001f530": {
           "self": 23,
-          "inclusive": 17475826
+          "inclusive": 17608342
         },
         "__libc_start_main@@GLIBC_2.34": {
           "self": 261,
-          "inclusive": 14353312
+          "inclusive": 14478785
         },
         "main": {
           "self": 202,
-          "inclusive": 14320594
+          "inclusive": 14446067
         },
         "CLI::App::parse(int, char const* const*)": {
           "self": 2,
-          "inclusive": 11276004
+          "inclusive": 11272870
         },
         "void CLI::App::parse_char_t<char>(int, char const* const*)": {
           "self": 251,
-          "inclusive": 11276002
+          "inclusive": 11272868
         },
         "CLI::App::parse(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >&&)": {
           "self": 17,
-          "inclusive": 11275009
+          "inclusive": 11272017
         },
         "CLI::App::run_callback(bool, bool)": {
-          "self": 297,
-          "inclusive": 11220925
+          "self": 309,
+          "inclusive": 11216346
         },
         "CLI::App::run_callback(bool, bool)'2": {
           "self": 44,
-          "inclusive": 11220450
+          "inclusive": 11215859
         },
         "std::_Function_handler<void (), ghostnote::cli::addEditCommands(CLI::App&, ghostnote::cli::Context&)::{lambda()#1}>::_M_invoke(std::_Any_data const&)": {
           "self": 15,
-          "inclusive": 11220406
+          "inclusive": 11215815
         },
         "ghostnote::cli::(anonymous namespace)::runEdit(bool, ghostnote::cli::(anonymous namespace)::EditOptions const&)": {
-          "self": 564,
-          "inclusive": 11220391
+          "self": 603,
+          "inclusive": 11215800
         },
         "ghostnote::io::saveNative(ghostnote::core::Song const&, std::filesystem::__cxx11::path const&)": {
           "self": 28,
-          "inclusive": 6337793
+          "inclusive": 6329712
         },
         "ghostnote::io::encodeNative(ghostnote::core::Song const&)": {
           "self": 64,
-          "inclusive": 6331130
+          "inclusive": 6323049
         },
         "ghostnote::io::(anonymous namespace)::Writer::write(ghostnote::core::Song const&) && [clone .constprop.0]": {
-          "self": 6663,
-          "inclusive": 3522215
+          "self": 5900,
+          "inclusive": 3497015
         },
-        "ghostnote::io::(anonymous namespace)::Writer::staff(ghostnote::core::Staff const&)": {
-          "self": 184976,
-          "inclusive": 3438004
+        "ghostnote::io::(anonymous namespace)::Writer::track(ghostnote::core::Track const&)": {
+          "self": 183758,
+          "inclusive": 3426003
         },
         "ghostnote::io::openNative(std::filesystem::__cxx11::path const&)": {
           "self": 52,
-          "inclusive": 3124616
+          "inclusive": 3132340
         },
         "_dl_start": {
           "self": 636,
-          "inclusive": 3023944
+          "inclusive": 3030981
         },
         "_dl_sysdep_start": {
           "self": 37,
-          "inclusive": 3023271
+          "inclusive": 3030308
         },
         "dl_main": {
           "self": 1919,
-          "inclusive": 2930370
+          "inclusive": 2936796
         },
         "_dl_relocate_object": {
-          "self": 761357,
-          "inclusive": 2826348
+          "self": 768210,
+          "inclusive": 2833201
         },
         "tdefl_compress": {
-          "self": 2209595,
-          "inclusive": 2285803
+          "self": 2224111,
+          "inclusive": 2302397
         },
         "_dl_lookup_symbol_x": {
           "self": 899085,
@@ -1896,153 +1900,153 @@
         },
         "ghostnote::io::(anonymous namespace)::Reader::readBeat(yyjson_val*, int)": {
           "self": 264000,
-          "inclusive": 1412155
+          "inclusive": 1408580
         },
         "ghostnote::io::(anonymous namespace)::JsonOut::quoted(std::basic_string_view<char, std::char_traits<char> >)": {
-          "self": 820372,
-          "inclusive": 1294961
+          "self": 821568,
+          "inclusive": 1281573
         },
         "do_lookup_x": {
           "self": 924406,
           "inclusive": 1246235
         },
         "std::__format::_Scanner<char>::_M_scan()": {
-          "self": 262260,
-          "inclusive": 1223576
+          "self": 263204,
+          "inclusive": 1198004
         },
         "malloc": {
-          "self": 290058,
-          "inclusive": 780961
+          "self": 295131,
+          "inclusive": 791556
         },
         "mz_crc32": {
-          "self": 698899,
-          "inclusive": 698899
+          "self": 699773,
+          "inclusive": 699773
         },
         "free": {
-          "self": 196640,
-          "inclusive": 673187
+          "self": 200081,
+          "inclusive": 697863
         },
         "yyjson_read_opts": {
-          "self": 661619,
-          "inclusive": 662115
+          "self": 662075,
+          "inclusive": 662571
         },
         "ghostnote::io::(anonymous namespace)::Reader::readNote(yyjson_val*, int)": {
-          "self": 260064,
-          "inclusive": 653654
-        },
-        "_int_malloc": {
-          "self": 473901,
-          "inclusive": 490088
+          "self": 255072,
+          "inclusive": 648848
         },
         "_int_free": {
-          "self": 389173,
-          "inclusive": 476529
+          "self": 392919,
+          "inclusive": 497764
+        },
+        "_int_malloc": {
+          "self": 479271,
+          "inclusive": 495610
         },
         "void std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_construct<char*>(char*, char*, std::forward_iterator_tag) [clone .isra.0]": {
-          "self": 269091,
-          "inclusive": 454021
+          "self": 285875,
+          "inclusive": 480308
         },
         "__memcpy_avx_unaligned_erms": {
-          "self": 450219,
-          "inclusive": 450219
+          "self": 460148,
+          "inclusive": 460148
         },
         "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::push_back(char)": {
-          "self": 423730,
-          "inclusive": 441024
+          "self": 424046,
+          "inclusive": 440017
         },
         "check_match": {
           "self": 172939,
           "inclusive": 321045
         },
         "__memchr_avx2": {
-          "self": 219428,
-          "inclusive": 219428
+          "self": 187226,
+          "inclusive": 187226
         }
       }
     },
     "read": {
-      "instructions": 11864037,
+      "instructions": 12009053,
       "repeat_drift_percent": 0.0,
       "top_functions": {
         "(below main)": {
           "self": 40,
-          "inclusive": 11864037
+          "inclusive": 12009053
         },
         "0x000000000001f530": {
           "self": 23,
-          "inclusive": 11864037
+          "inclusive": 12009053
         },
         "__libc_start_main@@GLIBC_2.34": {
           "self": 261,
-          "inclusive": 8741477
+          "inclusive": 8879450
         },
         "main": {
           "self": 202,
-          "inclusive": 8708759
+          "inclusive": 8846732
         },
         "CLI::App::parse(int, char const* const*)": {
           "self": 2,
-          "inclusive": 5664596
+          "inclusive": 5673911
         },
         "void CLI::App::parse_char_t<char>(int, char const* const*)": {
           "self": 182,
-          "inclusive": 5664594
+          "inclusive": 5673909
         },
         "CLI::App::parse(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >&&)": {
           "self": 17,
-          "inclusive": 5663879
+          "inclusive": 5673194
         },
         "CLI::App::run_callback(bool, bool)": {
-          "self": 297,
-          "inclusive": 5609056
+          "self": 309,
+          "inclusive": 5616088
         },
         "CLI::App::run_callback(bool, bool)'2": {
           "self": 44,
-          "inclusive": 5608581
+          "inclusive": 5615601
         },
         "std::_Function_handler<void (), ghostnote::cli::addReadCommands(CLI::App&, ghostnote::cli::Context&)::{lambda()#1}>::_M_invoke(std::_Any_data const&)": {
           "self": 10,
-          "inclusive": 5608537
+          "inclusive": 5615557
         },
         "ghostnote::cli::(anonymous namespace)::runRead(bool, ghostnote::cli::(anonymous namespace)::RangeOptions const&)": {
           "self": 3167,
-          "inclusive": 5608527
+          "inclusive": 5615547
         },
         "ghostnote::cli::openSong(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)": {
-          "self": 407,
-          "inclusive": 3134415
+          "self": 409,
+          "inclusive": 3142040
         },
         "ghostnote::io::openFile(std::filesystem::__cxx11::path const&)": {
           "self": 259,
-          "inclusive": 3125157
+          "inclusive": 3132930
         },
         "ghostnote::io::openNative(std::filesystem::__cxx11::path const&)": {
           "self": 52,
-          "inclusive": 3124365
+          "inclusive": 3132138
         },
         "_dl_start": {
           "self": 636,
-          "inclusive": 3023944
+          "inclusive": 3030981
         },
         "_dl_sysdep_start": {
           "self": 37,
-          "inclusive": 3023271
+          "inclusive": 3030308
         },
         "dl_main": {
           "self": 1919,
-          "inclusive": 2930370
+          "inclusive": 2936796
         },
         "_dl_relocate_object": {
-          "self": 761357,
-          "inclusive": 2826348
+          "self": 768210,
+          "inclusive": 2833201
         },
         "ghostnote::io::(anonymous namespace)::readJson(char*, unsigned long, unsigned int, yyjson_alc const*)": {
           "self": 47,
-          "inclusive": 2569140
+          "inclusive": 2574677
         },
         "ghostnote::cli::readLines[abi:cxx11](ghostnote::core::Song const&, ghostnote::cli::ReadRange const&)": {
           "self": 44820,
-          "inclusive": 2235186
+          "inclusive": 2235350
         },
         "_dl_lookup_symbol_x": {
           "self": 895589,
@@ -2050,7 +2054,7 @@
         },
         "ghostnote::io::(anonymous namespace)::Reader::readBeat(yyjson_val*, int)": {
           "self": 264000,
-          "inclusive": 1411727
+          "inclusive": 1408183
         },
         "do_lookup_x": {
           "self": 920135,
@@ -2058,51 +2062,51 @@
         },
         "std::vformat[abi:cxx11](std::basic_string_view<char, std::char_traits<char> >, std::basic_format_args<std::basic_format_context<std::__format::_Sink_iter<char>, char> >)": {
           "self": 148592,
-          "inclusive": 979916
+          "inclusive": 979908
         },
         "std::__format::_Scanner<char>::_M_scan()": {
           "self": 176981,
-          "inclusive": 912431
+          "inclusive": 911943
         },
         "yyjson_read_opts": {
-          "self": 661619,
-          "inclusive": 662115
+          "self": 662075,
+          "inclusive": 662571
         },
         "ghostnote::io::(anonymous namespace)::Reader::readNote(yyjson_val*, int)": {
-          "self": 260064,
-          "inclusive": 653527
+          "self": 255072,
+          "inclusive": 648926
         },
         "malloc": {
-          "self": 228511,
-          "inclusive": 592567
+          "self": 233578,
+          "inclusive": 602722
         },
         "free": {
-          "self": 154153,
-          "inclusive": 517734
+          "self": 157594,
+          "inclusive": 528558
         },
         "void std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_construct<char*>(char*, char*, std::forward_iterator_tag) [clone .isra.0]": {
-          "self": 269683,
-          "inclusive": 454653
+          "self": 286607,
+          "inclusive": 481144
         },
         "_int_free": {
-          "self": 304748,
-          "inclusive": 363545
+          "self": 311354,
+          "inclusive": 370928
         },
         "_int_malloc": {
-          "self": 351622,
-          "inclusive": 362921
+          "self": 356566,
+          "inclusive": 368009
         },
         "mz_crc32": {
-          "self": 346224,
-          "inclusive": 346224
+          "self": 346661,
+          "inclusive": 346661
         },
         "check_match": {
           "self": 172201,
           "inclusive": 319773
         },
         "__memcpy_avx_unaligned_erms": {
-          "self": 303770,
-          "inclusive": 303770
+          "self": 313265,
+          "inclusive": 313265
         },
         "std::basic_format_context<std::__format::_Sink_iter<char>, char>::iterator std::__format::__formatter_int<char>::format<int, std::__format::_Sink_iter<char> >(int, std::basic_format_context<std::__format::_Sink_iter<char>, char>&) const": {
           "self": 143760,
@@ -2123,84 +2127,84 @@
       }
     },
     "find": {
-      "instructions": 10018487,
+      "instructions": 10163812,
       "repeat_drift_percent": 0.0,
       "top_functions": {
         "(below main)": {
           "self": 40,
-          "inclusive": 10018487
+          "inclusive": 10163812
         },
         "0x000000000001f530": {
           "self": 23,
-          "inclusive": 10018487
+          "inclusive": 10163812
         },
         "__libc_start_main@@GLIBC_2.34": {
           "self": 261,
-          "inclusive": 6895978
+          "inclusive": 7034260
         },
         "main": {
           "self": 202,
-          "inclusive": 6863260
+          "inclusive": 7001542
         },
         "CLI::App::parse(int, char const* const*)": {
           "self": 2,
-          "inclusive": 3819170
+          "inclusive": 3828780
         },
         "void CLI::App::parse_char_t<char>(int, char const* const*)": {
           "self": 248,
-          "inclusive": 3819168
+          "inclusive": 3828778
         },
         "CLI::App::parse(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >&&)": {
           "self": 17,
-          "inclusive": 3818255
+          "inclusive": 3828007
         },
         "CLI::App::run_callback(bool, bool)": {
-          "self": 297,
-          "inclusive": 3759465
+          "self": 309,
+          "inclusive": 3766927
         },
         "CLI::App::run_callback(bool, bool)'2": {
           "self": 44,
-          "inclusive": 3758990
+          "inclusive": 3766440
         },
         "std::_Function_handler<void (), ghostnote::cli::addReadCommands(CLI::App&, ghostnote::cli::Context&)::{lambda()#2}>::_M_invoke(std::_Any_data const&)": {
           "self": 10,
-          "inclusive": 3758946
+          "inclusive": 3766396
         },
         "ghostnote::cli::(anonymous namespace)::runFind(bool, ghostnote::cli::(anonymous namespace)::FindOptions const&)": {
           "self": 72428,
-          "inclusive": 3758936
+          "inclusive": 3766386
         },
         "ghostnote::cli::openSong(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)": {
-          "self": 407,
-          "inclusive": 3134633
+          "self": 409,
+          "inclusive": 3142062
         },
         "ghostnote::io::openFile(std::filesystem::__cxx11::path const&)": {
           "self": 259,
-          "inclusive": 3125222
+          "inclusive": 3132807
         },
         "ghostnote::io::openNative(std::filesystem::__cxx11::path const&)": {
           "self": 52,
-          "inclusive": 3124430
+          "inclusive": 3132015
         },
         "_dl_start": {
           "self": 636,
-          "inclusive": 3023944
+          "inclusive": 3030981
         },
         "_dl_sysdep_start": {
           "self": 37,
-          "inclusive": 3023271
+          "inclusive": 3030308
         },
         "dl_main": {
           "self": 1919,
-          "inclusive": 2930370
+          "inclusive": 2936796
         },
         "_dl_relocate_object": {
-          "self": 761357,
-          "inclusive": 2826348
+          "self": 768210,
+          "inclusive": 2833201
         },
         "ghostnote::io::(anonymous namespace)::readJson(char*, unsigned long, unsigned int, yyjson_alc const*)": {
           "self": 47,
-          "inclusive": 2569311
+          "inclusive": 2574696
         },
         "_dl_lookup_symbol_x": {
           "self": 895589,
@@ -2208,55 +2212,55 @@
         },
         "ghostnote::io::(anonymous namespace)::Reader::readBeat(yyjson_val*, int)": {
           "self": 264000,
-          "inclusive": 1412059
+          "inclusive": 1408340
         },
         "do_lookup_x": {
           "self": 920135,
           "inclusive": 1240692
         },
         "yyjson_read_opts": {
-          "self": 661619,
-          "inclusive": 662115
+          "self": 662075,
+          "inclusive": 662571
         },
         "ghostnote::io::(anonymous namespace)::Reader::readNote(yyjson_val*, int)": {
-          "self": 260064,
-          "inclusive": 653530
+          "self": 255072,
+          "inclusive": 648736
         },
         "malloc": {
-          "self": 212685,
-          "inclusive": 562837
+          "self": 217750,
+          "inclusive": 573318
         },
         "free": {
-          "self": 143365,
-          "inclusive": 485846
+          "self": 146806,
+          "inclusive": 496712
         },
         "void std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_construct<char*>(char*, char*, std::forward_iterator_tag) [clone .isra.0]": {
-          "self": 270103,
-          "inclusive": 455283
+          "self": 287027,
+          "inclusive": 481774
         },
         "_int_malloc": {
-          "self": 338272,
-          "inclusive": 349017
-        },
-        "mz_crc32": {
-          "self": 346224,
-          "inclusive": 346224
+          "self": 343540,
+          "inclusive": 354433
         },
         "_int_free": {
-          "self": 284196,
-          "inclusive": 342445
+          "self": 290802,
+          "inclusive": 349870
+        },
+        "mz_crc32": {
+          "self": 346661,
+          "inclusive": 346661
         },
         "check_match": {
           "self": 172201,
           "inclusive": 319773
         },
         "CLI::Option::matching_name[abi:cxx11](CLI::Option const&) const": {
-          "self": 139519,
-          "inclusive": 296817
+          "self": 141212,
+          "inclusive": 302568
         },
         "__memcpy_avx_unaligned_erms": {
-          "self": 200506,
-          "inclusive": 200506
+          "self": 210001,
+          "inclusive": 210001
         },
         "ghostnote::core::Pitch::parse(std::basic_string_view<char, std::char_traits<char> >)": {
           "self": 149216,
@@ -2267,14 +2271,14 @@
           "inclusive": 168466
         },
         "tinfl_decompress": {
-          "self": 135089,
-          "inclusive": 135388
+          "self": 136752,
+          "inclusive": 137094
         },
         "std::vector<ghostnote::io::(anonymous namespace)::JsonPath::Segment, std::allocator<ghostnote::io::(anonymous namespace)::JsonPath::Segment> >::push_back(ghostnote::io::(anonymous namespace)::JsonPath::Segment const&)": {
           "self": 115649,
           "inclusive": 116559
         },
-        "ghostnote::io::detail::(anonymous namespace)::checkNote(ghostnote::io::detail::(anonymous namespace)::Context const&, ghostnote::core::Note const&, int)": {
+        "ghostnote::core::(anonymous namespace)::checkNote(ghostnote::core::(anonymous namespace)::Context const&, ghostnote::core::Note const&, int)": {
           "self": 108704,
           "inclusive": 110688
         }

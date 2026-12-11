@@ -69,7 +69,7 @@ std::vector<Named> namedSections(core::EffectKind kind) {
     case K::Utility:
         return {{.title = nullptr, .expert = false, .names = {"gain", "width", "mono"}}};
     case K::Equalizer:
-        return {{.title = nullptr, .expert = false, .names = {"output", "warmth"}}};
+        return {{.title = nullptr, .expert = false, .names = {"output", "auto-gain", "warmth"}}};
     case K::Compressor:
         return {{.title = nullptr,
                  .expert = false,

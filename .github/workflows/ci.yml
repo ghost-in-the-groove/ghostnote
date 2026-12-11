@@ -10,10 +10,13 @@ on:
     - cron: "23 2 * * *"
   workflow_dispatch:
 
-# A push to main cancels the push before it, never the night's run.
+# A new push to a pull request cancels its run before. On main every commit
+# keeps a run of its own, to the end, so each merge gets its own result and a
+# break is found at the merge that made it (ADR-0422). The night's run has a
+# group of its own too.
 concurrency:
-  group: ci-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The token reads the repository and nothing else (ADR-0280).
 permissions:
@@ -39,10 +42,12 @@ jobs:
         # Windows and macOS test the release build, whose tests run in a
         # fraction of the debug build's time there; Linux keeps the debug
         # build and its assertions (ADR-0134). A push to main leaves macOS
-        # out: GitHub's free macOS runners are few, a job there takes half an
-        # hour, and the pull request merged has just passed on macOS. The
-        # night's run builds main on macOS and saves the cache macOS pull
-        # requests start from (ADR-0402).
+        # out: GitHub's free macOS runners are few and a job there takes half
+        # an hour. The night's run builds main on macOS and saves the cache
+        # macOS pull requests start from (ADR-0402). On a pull request macOS
+        # runs but does not hold the merge: only windows and linux are
+        # required checks, as GitHub at times gives the macOS jobs no runner
+        # for hours (ADR-0422).
         include: >-
           ${{ fromJSON(github.event_name == 'push'
           && '[{"name": "windows", "os": "windows-2022", "preset": "release"}, {"name": "linux", "os": "ubuntu-24.04", "preset": "dev"}]'
@@ -185,3 +190,72 @@ jobs:
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-${{ runner.os }}-${{ matrix.preset }}-${{ github.sha }}
+
+  # main's health as an issue labelled main-red (ADR-0422): a run of main with a
+  # failed job opens it, or adds to it; a later commit of main whose jobs all
+  # pass closes it. A job cancelled, or one GitHub gave no runner, says nothing
+  # either way. While the issue is open no merge is queued but the one that
+  # fixes main (CONTRIBUTING.md).
+  main-health:
+    needs: build
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - name: Open, add to or close the main-red issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          jobs=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs" \
+            --jq '[.jobs[] | select(.name != "main-health") | {name, conclusion}]')
+          failed=$(jq -r '[.[] | select(.conclusion == "failure") | .name] | join(", ")' <<< "$jobs")
+          green=$(jq -r 'all(.[]; .conclusion == "success" or .conclusion == "skipped")' <<< "$jobs")
+          issue=$(gh issue list --label main-red --state open --limit 1 --json number --jq '.[0].number // empty')
+
+          if [ -n "$failed" ]; then
+            if [ -n "$issue" ]; then
+              gh issue comment "$issue" --body "Still red at $SHA ($EVENT; failed: $failed): $RUN_URL"
+            else
+              body=$(printf '%s\n' \
+                "The CI run of \`main\` at $SHA ($EVENT) failed on: $failed." \
+                "" \
+                "$RUN_URL" \
+                "" \
+                "While this issue is open, queue no merge but the one that fixes main: the change that broke it is fixed or reverted first (CONTRIBUTING.md). The issue closes by itself when a later commit of main passes." \
+                "" \
+                "<!-- red-since: $SHA -->")
+              gh issue create --label main-red --title "main is red" --body "$body"
+            fi
+          elif [ "$green" = true ]; then
+            if [ -z "$issue" ]; then
+              echo "main is green at $SHA."
+              exit 0
+            fi
+            red=$(gh issue view "$issue" --json body --jq .body \
+              | sed -n 's/.*red-since: \([0-9a-f]\{40\}\).*/\1/p' | head -n 1)
+            # A run of an older commit can end after a newer one's: only a
+            # commit at or after the one that went red closes the issue.
+            status=identical
+            if [ -n "$red" ]; then
+              status=$(gh api "repos/$GH_REPO/compare/$red...$SHA" --jq .status)
+            fi
+            if [ "$status" = ahead ] || [ "$status" = identical ]; then
+              gh issue close "$issue" --comment "Green again at $SHA ($EVENT): $RUN_URL"
+            else
+              echo "$SHA is not after $red, the commit that went red: the issue stays open."
+            fi
+          else
+            echo "A job was cancelled or got no runner: main's state at $SHA is unknown."
+          fi

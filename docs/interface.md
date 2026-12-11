@@ -23,19 +23,20 @@ a long stretch. So:
    without reading anything, with defaults taken from the song, and keeps its
    full control one visible, named door away: a preset opens into everything
    it is made of and saves back. Both are views of the same data, never two
-   states; there is no global beginner switch and no third level; a folded
-   part that changes the result shows a mark. The study behind it is
-   `docs/depth-study.md`.
+   states; there is no third level; a folded part that changes the result
+   shows a mark. The study behind it is `docs/depth-study.md`. The one global
+   switch is the simple view planned for after 1.0, itself a view of the same
+   song with the same menus (`docs/simple-view-study.md`); there is no other.
 
 ## The window
 
 ```
 +--------------------------------------------------------------------------+
-| mark  File Edit View Sound Help   open save undo redo                    |
-|              |< (play) [ measure | time | tempo ]  loop metro count 100% |  command bar
+| File  Edit  View  Layout  Sound  Help                                    |  menus
+| mark name  open save undo redo  |< (play) [m|t|tempo]  loop 100% [Find]  |  command bar
 |=====[12]=======o==========================o==============================|  song string
 | note values . 3 V1 | rest delete effects chord text lyrics measure       |
-|                                                    [track] [Not|Tab|Both]|  tool row
+|                                                     [all tracks] [track] |  tool row
 | [Riff]  [• Ballad  x]  [Etude]                                           |  song tabs
 +-----------+----------------------------------------------+---------------+
 | note      |                                              | song and      |
@@ -50,17 +51,17 @@ a long stretch. So:
 
 | Part | File | What it holds |
 |---|---|---|
-| Command bar | `CommandBar.qml` | The mark, the menus, the file tools, the transport with its readings and the practice controls, the button of the command palette, and the buttons of the effects palette, the song panel and the tuner, each lit while its panel shows. Dark in every theme. |
+| Command bar | `CommandBar.qml` | Two rows, dark in every theme. The upper one, thin, holds the menus alone. The lower one holds the mark and the name with the file tools (open, save, undo, redo) at the left; the transport (back to the start, play) in the middle of the window, with the readings of the measure, the time and the tempo in one pill beside it; and the practice controls (loop, metronome, count-in, speed) and the button of the command palette at the right. Tab reads the menus, then the lower row from the left. |
 | Song string | `SongString.qml` | The lower edge of the command bar: the song as one line with a tick where measures start, lit as far as it has played, the measure at the position riding it (outlined at the start, filled once playback has moved), a taller tick at the caret's measure, the A-B loop as a band, the sections as inlays. Click or drag to move playback. |
-| Tool row | in `Main.qml`, `EntryBar.qml` | What typing uses at the left; the track and the staff view at the right. |
+| Tool row | in `Main.qml`, `EntryBar.qml` | What typing uses at the left; the track at the right. Each track's notation and tablature are chosen in its panel, and the View menu sets every track at once (ADR-0418). |
 | Song tabs | `SongTabs.qml` | A tab for each song open, while there are two or more (ADR-0160): its title, a dot while it has unsaved changes, a cross that closes it (Ctrl+W, or a middle click). Ctrl+Tab and Ctrl+Shift+Tab show the next and the previous. |
 | Note effects | `EffectsPalette.qml` | Every technique, articulation, dynamic and line the caret's note or beat can take, in named groups that fold (F2, ADR-0109). A tile is lit while the caret has what it sets. |
 | Score | `ScoreView.qml` | The pages on the desk, the caret, the playback cursor, the shaded measure, the A-B loop's band over its measures (ADR-0172), the measure playback goes to after a repeat or a sign outlined while the one before it plays (ADR-0198), the popups the caret opens. With playback stopped the caret marks where it starts and the cursor hides once the score is touched; while it plays the view follows its system (ADR-0170). The caret's cell is a frame round the fret number or the note, never over it, and what is drawn over the page takes the page's colours, its accent lighter on a dark page (ADR-0173, ADR-0289). |
-| Song and tracks | `SongPane.qml` | The song's own values and each track's mix and tuning (Ctrl+I); under a track whose volume or pan changes during the song, a lane for each, with a dot at each change (ADR-0193). |
+| Song and track | `SongPane.qml` | Two tabs at its top (Ctrl+I). Song: the song's own values (title, artist, credits, tempo, signatures, length). Track: the track under the caret alone, which follows a click in the notation or the tablature and the command bar's track picker, in sections one under another: its name, whether the score shows it, as notation, tablature or both (two icon switches in one well, a note on a staff and a fret number on a string, each on or off and one always on; a track with a tuning, ADR-0418), how it sounds, its tuning and capo, its mix, a lane for each of its volume and pan that changes during the song with a dot at each change (ADR-0193), a button to its effects in the lower panel, and adding and removing a track. Every track, side by side, is in the lower panel's Tracks tab. |
 | Lower panel | `LowerPanel.qml` | Under the score, between the note effects and the right dock (View ▸ Piano roll, F3; ADR-0265): a tool row, a ruler of the measures as they play and the sections, and lanes stacked under it (notes, dynamics, volume, pan), each named, shown or hidden and resized from its lower edge. Its tabs show instead the tracks, the instrument at the caret, or the Effects (View ▸ Effects; ADR-0413): the chain of the caret's track, a bus or the master as cards left to right, each turned off, moved by dragging and removed there, with a card that adds one. Its own zoom and scroll; it follows playback by turning a page and never moves by itself otherwise. The score keeps `scoreRoom` over it: in a short window the panel gives way and comes back as the window grows. A chevron at the corner of the status bar, always in the same place, opens and closes it (up when closed, down when open); a double click on its top edge folds it to its least height and unfolds it; a two-headed arrow in its tool row (View ▸ Lower panel across the whole window) makes it span the whole window, and the palette, the right dock and the rails then end at its top. The choice is kept with the window's state. |
 | Tuner | `TunerPane.qml` | The note to tune, made to be read from a metre with the instrument in the hands: an arc from ♭ to ♯ with a ring on it, which turns into a green disc with a tick once in tune; an arrow either side of the note, lit on the side the note is on (both, green, in tune); the cents in whole numbers, and a word for which way to go. Under them the strings of the shown track (Ctrl+Shift+T). It docks where the song panel does, one of the two at a time, 320 px wide up to a window of 1280 px and 440 px from 1600, its reading in proportion (ADR-0290), and listens only while it shows: a meter in its header says how loud the input is, and names the device under the pointer. Without an input, the reading's place says so, what to do about it and the system's reason, with Try again; an input that stays silent for five seconds gets a hint. |
 | Status bar | `StatusBar.qml` | Where the caret is, the page and the measures, what an import changed, the measures that do not add up and what the layout could not keep (each a count to click, shown only when there is one); the layout and the zoom. |
-| Command palette | `CommandPalette.qml` | Every command by name, with its keys (Ctrl+E, ADR-0135): the menus' items, the entry tools, the note effects, the places to go and the tracks. It floats at the top of the window only while asked for, like a popup of the caret. |
+| Command palette | `CommandPalette.qml`, `CommandRow.qml` | Every command by name, with its keys (Ctrl+E, ADR-0135): the menus' items, the entry tools, the note effects, the places to go and the tracks. It floats at the top of the window only while asked for, like a popup of the caret. Its button on the command bar is a field with its keys, lit while it shows; the row Enter runs wears a bar of the accent, and its foot shows the keys that work there and how many commands were found (ADR-0420). |
 | Keyboard guide | `KeyboardGuide.qml` | How a song is moved through, typed and played from the keys (Help ▸ Keyboard guide…, F1; ADR-0205): the score's own keys with what they do, the note effects with theirs, and the commands used most while typing with the keys the player gave them. |
 
 The menus are File, Edit, View, Layout, Sound and Help. Layout holds the
@@ -110,10 +111,11 @@ plugged into, then for play or pause, next page and previous page, Learn and a
 press of the pedal. Page Down and Page Up turn the pages too, for the pedals
 that type keys.
 
-Narrow windows drop what is offered elsewhere, never overlap: the command bar
-gives up the file tools, then the tempo and the time readings, then the
-metronome and the count-in, which the Sound menu has, and the measure reading
-last; the tool row gives up the view switch. Under 1040 px the score keeps a
+Narrow windows drop what is offered elsewhere, never overlap: the command bar's
+lower row gives up the label of the palette's button and the name after the
+mark first, then the tempo and the time readings, then the metronome and the
+count-in, which the Sound menu has, then the save, undo and redo tools, and the
+measure reading last. Under 1040 px the score keeps a
 panel at one side only: opening the palette closes the panel at the right, and
 opening that one closes the palette. The page keeps fitting the room between
 the panels until its zoom is chosen by hand.
@@ -140,8 +142,13 @@ stays in the status bar for as long as the song is open, and what the layout
 could not keep (ADR-0150) for as long as the pages have it, and the
 measures whose voices do not add up for as long as the song has them: a
 click lists them, and choosing a line takes the caret there, after the last
-beat of a short voice, where a light band marks the gap up to the barline,
-over the page and never printed. Edit ▸ Fill with rests (Ctrl+Shift+R) fills
+beat of a short voice. Each short voice's gap up to the barline is marked
+in the voice's colour, over the page and never printed: a bar with the
+voice's number above the staff for voices 1 and 3, under it for 2 and 4, a
+light wash across the staff for the caret's voice, and a faint outline for
+the others. Show all voices (the four dots after the voices, or the voice
+menu) paints every voice in full, voices 2 to 4 in their colours, and every
+gap as strong as the caret's. Edit ▸ Fill with rests (Ctrl+Shift+R) fills
 the short voices of the selected measures, or of the caret's. Edit ▸ Insert
 mode (Ctrl+Shift+I) makes a fret or a note name typed on a beat go on a new
 beat before it, pushing the rest of the measure on; the status bar says
@@ -184,7 +191,7 @@ Dark or Black (ADR-0289). `Theme.pageDark` says whether it is dark.
 | `accent`, `accentInk`, `accentWash`, `accentText` | The accent as a fill, as text or an icon, as a wash behind what is chosen, and what is written on the fill. |
 | `danger…`, `success…`, `warning`, `solo` | States, each only where it means that. `dangerInk` and `successInk` are their text, which reads four and a half to one; `successWash` is behind what is in tune. `tintText` is what is written on a state's or a track's fill: a mute or a solo turned on. |
 | `shadow`, `scrim` | The shadow under what floats, and the dimming behind a dialog. |
-| `trackHue(index)` | A hue per track, the same wherever the track shows: its card and its faders in the song panel, the dot before its name in the track picker. None of them is the accent's hue. |
+| `trackHue(index)` | The track's colour, the same wherever the track shows: its card and its faders in the song panel, the dot before its name in the track picker. The song keeps it (ADR-0419); `Themes` brings it to what reads in the theme, 3 to 1 on the surface and under `tintText`, moving only its lightness. A click on the instrument tile at the head of a track's row, in the song panel or the lower panel's Tracks tab, opens `TrackColourPopup`: palettes, the song's other colours and a `#rrggbb` field. |
 
 A theme is an entry in `src/app/src/themes.cpp`. `tests/app/test_themes.cpp`
 holds each to every colour and to the contrast its uses ask for (text at 7 to
@@ -221,16 +228,41 @@ Figures that change (time, measure, tempo, zoom, cents) use tabular numerals
 and sit in a cell as wide as their widest value (`Readout.qml`), so that a
 change never moves what is beside them.
 
+## Tool tips
+
+One look and one timing for every tip of the window, set in `ToolTipStyle.qml`
+(placed once in `Main.qml`); a control writes `ToolTip.visible`,
+`ToolTip.text` and `ToolTip.delay: Theme.tipDelay`.
+
+- The surface of a floating thing: `Theme.surface`, a 1 px `Theme.line`
+  border, `Theme.radiusSmall`, the soft shadow of `Elevation`, padding 10 by 6,
+  `Theme.fontSmall` in `Theme.ink`, at most 280 px wide before the text wraps,
+  a fade of 120 ms.
+- Keys are a keycap at the right of the name, not words in brackets: write the
+  tip with `KeyMap.tip(name, keys)` (`IconButton` does it for its `tip` and
+  `keys`). The keycap is `Theme.bar` with `Theme.inkSoft` text.
+- It shows 500 ms after the pointer rests, under the control, or above it where
+  the window has no room below, so that it never covers what the pointer is
+  on. While the pointer moves along a row of controls the next tip shows at
+  once; after 600 ms without a tip the delay applies again (Qt keeps the delay per
+control, so `Theme.tipDelay` is that one value). A tip that must show at
+once, as the value under a pressed slider, sets its delay to 0.
+- A tip is for what a control is called and its keys, or for text that does not
+  fit; it never carries what the control needs to be used. Give a control a
+  tip only while it is not covered by the popup it belongs to.
+
 ## Parts
 
 | Part | Use it for |
 |---|---|
 | `Icon` with a path from `Icons` | Every icon: one family of line drawings on a 24 grid, round ends, one width. Add a new one to `Icons.qml`; never write a path where it is used. A sign the page prints from the music font (note values, dynamics, articulations, ornaments, fermatas, the pedal, the ottavas, the pick strokes) is that glyph, through `MusicSymbol`, so that a tool looks like what it writes. |
+| Measure popup (`MeasurePopup.qml`) | Everything a measure sets, in parts ordered by how often they are used: time, key, tempo and section; repeats and endings; signs and jumps; clef and tuning; swing and barline. A fixed header names the measure (and says, with several measures selected, that only this one changes here); the parts scroll between it and the insert and delete buttons, in a room kept clear of the scroll bar. Every field sits in one two-column grid with one label width. A folded part says in a line what it sets; the first two start open and the folds are kept while the app runs. |
 | `IconButton` | A tool with an icon and a tooltip. `keys: KeyMap.labels["file.open"]` names the keys of its command after the tip, the platform's way; `nightBar` on the command bar. The Tab key reaches it; a click leaves the keyboard where it was. It is made in numbers, so it is one `AbstractButton` whose `IconSurface` draws it and whose tooltip is made on the first hover: do not add children or bindings that every one pays for. |
 | `SegmentedControl` | A few choices of which one is always chosen. |
 | `Picker` | One choice from a list; `swatches` puts a dot of colour before each; `takesFocus: false` for one of the score, which Tab reaches but a click leaves the keyboard with the score. |
 | `Field`, `Stepper`, `Fader` | A line of text, a number, a slider (`centred` for a pan, `tint` for a track's hue). |
 | `Chip` | A mark that is on or off, or one of a few words to pick. |
+| `KeyCap` | The keys of a command drawn as a key cap beside its name, where keys are a hint and not a control: the command palette's rows, its foot and its button (`night` on the command bar). |
 | `PlainLabel` | A label with `textFormat: Text.PlainText`, used wherever text comes from a file, the network or the player. |
 | `TextButton` | A button with words: `kind: "main"` once per dialog or pane, `"danger"` for what takes something away. |
 | `Sheet`, `AppDialog` | What floats over the score for the caret; a dialog that asks or tells. |

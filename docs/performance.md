@@ -182,6 +182,7 @@ Windows 11, MSVC 19.44, `release` preset (RelWithDebInfo).
 | 2026-12-02 | the READMEs held to what the code declares (ADR-0264), dev build: the steps of the `app-commands` table fitted to the steps' forms; `cli.readme_names_what_is_declared`, median of 5; the app's options against its README; the bytes of `app-commands` and `--json app-commands` | the table's steps checked by their verbs only; no check of either README; 10,264 B and 9,624 B | its 111 steps fitted to the 98 forms in 13 ms; 3.0 s (2.0 to 7.2), 46 runs of `ghostnote-cli` for 36 subcommands, 132 options and 98 forms; 0.14 s with the process's start; 10,306 B and 9,666 B | tests only. The 42 bytes more are four steps of `edit.measure` written as their forms instead of `...`; nothing the app or the CLI does changes, and nothing more is kept |
 | 2026-12-02 | one second of a song of 20 guitar tracks playing in the player, 512-frame blocks, built-in synthesizer, release build: no mix changes; a gradual volume change and a pan change every two measures on every track | 14.98 ms; 15.78 ms before. Now 14.95 ms; 15.89 ms | playback moves a track's mix changes along the offline renderer's grid of 256 frames, through the same function, so that an export is what playback plays, sample by sample (ADR-0191): two levels looked up every 256 frames instead of one a block, for tracks with mix changes alone, 0.7 % more for twenty of them; nothing allocated. A track without mix changes mixes as before. The render's own mixing is the same arithmetic. Before and after run alternately, three rounds of seven, lowest of each; a benchmark not kept |
 | 2026-12-08 | one second at 48 kHz of a chord of six SFZ voices through the distortion, less the same chord clean; a sampler with no voice sounding, through the distortion (`bench -- "sampler benchmarks"`, release build, under load, three rounds: median and lowest) | 1.78 ms (lowest 1.14); 40 µs, was 1.1 to 1.75 ms | the drive on the saturation core (ADR-0344): the same cost while it sounds as the first version (1.2 ms), the curve antialiased and the half-band filters doing what `tanh` and linear interpolation did; and asleep on silence, as an effect chain is, so a resting distortion track costs 40 µs a second instead of 0.78 ms. Where it sleeps and wakes is counted sample by sample, so its output still depends on the samples alone |
+| 2026-12-10 | the command palette, ten texts typed and taken back a key at a time (`palm mute`, `export pdf`, `8va`...): the search alone, `CommandSearch` built with `cl /O2` against Qt 6.12, 236 commands, with the bold names of the 12 rows shown; making the commands ready as it opens; the palette in the app (debug build, 283 commands), `refresh()` and the list laid out, 1,720 keys | 10 µs a key, was 300; 290 µs, was 205; 12.3 ms a key, was 54.5 | ADR-0420: the commands are folded and sketched once as the palette opens, a growing text searches only what the shorter one found, Backspace shows again what a shorter text found, the bold names are made for the rows shown, and the rows change in place so that the list keeps its items. The old and new search built from one harness and run in turns, three rounds; the app's two runs in turns with `main`'s. `bench -- "[palette]"` (hidden) holds the search's cases |
 
 The painting and export benchmarks (`-- "[app]"`) live with the app tests, which need Qt;
 `bench` builds and runs them after the others when the app is built.
@@ -1656,6 +1657,87 @@ comparison with JUCE's oversampling is in ADR-0344.
   (sized for 4x, so that moving it to 4x while playing allocates nothing),
   allocated when the chain is built, never on the audio thread.
 
+**2026-12-10, the fuzz, fold and crush styles (ADR-0425).** Reference
+machine, `release` preset, the "saturation benchmarks" of main and of the
+change run in turn, four rounds of 100 samples each; the median and the
+lowest of the rounds' means, driven as above.
+
+| Benchmark | Before | After |
+|---|---|---|
+| 1 s of a tube saturation at 2x | 1.23 ms (lowest 1.23) | 1.26 ms (1.25) |
+| 1 s of a clip saturation at 2x | 1.22 ms (1.21) | 1.22 ms (1.22) |
+| 1 s of a tape saturation at 2x | 2.34 ms (2.33) | 2.27 ms (2.27) |
+| 1 s of a fuzz saturation at 2x | | 1.57 ms (1.56) |
+| 1 s of a fold saturation at 2x | | 3.79 ms (3.77) |
+| 1 s of a crush saturation at 2x | | 1.99 ms (1.98) |
+| 1 s of a tube saturation at 4x | 2.57 ms (2.53) | 2.59 ms (2.58) |
+| 1 s of the large song playing, a saturation at 2x on each track | 30.53 ms (30.43) | 30.77 ms (30.66) |
+| render 10 s of the large song, a saturation at 2x on each track | 59.79 ms (59.52) | 60.57 ms (60.17) |
+
+- **The old styles cost what they did**: the shaper picks its curve once a
+  piece, outside the loop; the rows are within 3 % either way.
+- **A fuzz costs a quarter more than a clip**: its lows cut and its top
+  rolled off, the drive pedal's voicing.
+- **A fold costs three times a tube** (about 0.4 % of a core): its
+  antialiased step takes two sines a frame (`fastSin()`, a polynomial after
+  the turn is taken off in double precision), about 6 ns each. A sine and a
+  cosine from one reduction would take less; it is left for when folds are
+  many.
+- **A crush costs 60 % more than a tube**: a rounding and, across a step's
+  edge, a division.
+- **Memory**: nothing more; the styles are values of the core.
+
+**2026-12-10, the cuts and the dynamics (ADR-0425).** Measured as above,
+against the styles' change.
+
+| Benchmark | Before | After |
+|---|---|---|
+| 1 s of a tube saturation at 2x | 1.27 ms (lowest 1.25) | 1.27 ms (1.26) |
+| 1 s of a clip saturation at 2x | 1.28 ms (1.26) | 1.33 ms (1.32) |
+| 1 s of a tape saturation at 4x | 4.01 ms (3.98) | 4.08 ms (4.02) |
+| 1 s of a tube saturation at 2x, its low and high cuts on | | 2.38 ms (2.36) |
+| 1 s of a tube saturation at 2x, its drive following the level | | 2.31 ms (2.28) |
+| 1 s of a tube saturation at 2x, both | | 3.69 ms (3.36) |
+| 1 s of the large song playing, a saturation at 2x on each track | 31.04 ms (30.99) | 31.25 ms (30.77) |
+| render 10 s of the large song, a saturation at 2x on each track | 61.95 ms (61.10) | 64.25 ms (61.11) |
+
+- **Off, nothing**: with no cut and no dynamics the core runs the loop it
+  ran before (a template parameter); the rows without them are within the
+  machine's noise (0 to 5 %, the lowest of the large song's equal).
+- **The cuts cost about 1.1 ms a second** at 2x: two state-variable filters
+  a side at the high rate, in double precision.
+- **The dynamics cost about 1 ms a second**: the follower at the high rate,
+  and at each 64-frame grid point a makeup estimated from 16 points of the
+  curve and a power; both together 2.4 ms more, about 0.25 % of a core.
+- **Memory**: three more values in the song (24 bytes); in the player two
+  filter states a side and a dozen numbers, under 200 bytes.
+
+**2026-12-10, the bands (ADR-0425).** Measured as above, against the cuts'
+change, with the machine busier (both sides' rows 10 % slower than above).
+
+| Benchmark | Before | After |
+|---|---|---|
+| 1 s of a tube saturation at 2x | 1.43 ms (lowest 1.34) | 1.42 ms (1.29) |
+| 1 s of a clip saturation at 2x | 1.49 ms (1.38) | 1.43 ms (1.34) |
+| 1 s of a tube saturation at 4x | 2.89 ms (2.72) | 3.09 ms (2.77) |
+| 1 s of a tube saturation at 2x in two bands | | 3.89 ms (3.42) |
+| 1 s of a tube saturation at 2x in three bands | | 6.39 ms (6.06) |
+| 1 s of the large song playing, a saturation at 2x on each track | 34.40 ms (32.78) | 34.35 ms (33.31) |
+| render 10 s of the large song, a saturation at 2x on each track | 64.72 ms (63.85) | 63.38 ms (62.95) |
+
+- **One band, nothing**: the single core runs as before, with no split; the
+  rows are within the machine's noise.
+- **Two bands cost about 2.7 times one, three about 4.5 times**: a core a
+  band, and before them the crossovers in double precision at the base rate
+  (one for two bands; for three, two and the lows' allpass), each 0.3 to
+  0.5 ms a second. Three bands at 2x take about 0.6 % of a core.
+- **Memory**: eleven more values in the song (88 bytes). In the player a
+  saturation now holds two more cores for the low and high bands, made with
+  the effect so that the bands can change while it plays without allocating
+  (about 6 KiB each, most of it the buffers sized for 4x), and four 128-frame
+  buffers for the bands (2 KiB): about 14 KiB more a saturation, 280 KiB for
+  one on each of 20 tracks. The drive pedals and the colours do not make them.
+
 ### The drive pedals
 
 **2026-12-10, the drive pedals (ADR-0411).** Reference machine, `release`
@@ -2104,6 +2186,68 @@ code with the editor handing every card an empty list.
   above grow by about a face's share); a screen of a real density and a
   release build.
 
+**2026-12-10, the meters (ADR-0413, PR 4).** The tick is the `"Meter hub
+benchmarks"` case in `tests/app/bench_meter_hub.cpp`: a song plays through
+a device of the benchmark's own, a thirtieth of a second of sound between
+ticks, and each of 240 ticks reading 1, 2 or 4 points (the master, a track,
+both buses) is timed on its own with `MeterHub::lastTick()`. The audio
+figures are the `release` preset's `"meter benchmarks"` rows
+(`tests/bench/bench_meters.cpp`), 100 samples, the mean, from the same run.
+The strip is made in the smoke run's window, offscreen, `dev` preset: its
+panel 972 by 260 pixels, the tab switched from the piano roll to Effects and
+the events that follow processed, 15 times after three to warm up, with and
+without the meters one after the other in the same run (three runs).
+
+| Measured | `dev` (Debug) | `release` |
+|---|---|---|
+| a tick reading 1 point (median; 95th) | 1.16 ms; 1.21 ms | 24 µs; 27 µs |
+| a tick reading 2 points | 2.34 ms; 3.34 ms | 48 µs; 55 µs |
+| a tick reading 4 points | 4.67 ms; 6.98 ms | 91 µs; 97 µs |
+| 1 s of the large song, no meter | | 11.09 ms |
+| the same, four points metered and read every 100 ms | | 14.35 ms |
+| the same, four points metered that nobody reads | | 11.57 ms |
+| 1 s of frames through a meter's analysis | | 0.68 ms |
+
+| The strip made (median of the three runs' medians) | With its meters | Without |
+|---|---|---|
+| an empty chain | 42.3 ms | 42.5 ms |
+| 4 compressors, each with its gain reduction | 90.1 ms | 88.8 ms |
+
+- **A tick stays on the interface thread.** In the build a player runs, a
+  tick of the two points the Effects tab reads (the chain's and the
+  master's; the cards' reductions come from the chain's) takes 48 µs, 30
+  times a second: 1.4 ms a second, 0.14 % of the thread. Four points take
+  under 0.1 ms, twenty times under the 2 ms past which ADR-0413 moves the
+  analysis to a worker. A tick is almost all `Meter::read()`'s analysis (24
+  µs a point is the 0.68 ms a second of analysis above, divided by 30);
+  the hub's own work, the effects' identifiers copied and a signal, is lost
+  in it. In the Debug build the same analysis is fifty times slower, 1.2 ms a
+  point: a Debug tick of two points takes 2.3 ms, 7 % of the thread while
+  playing with the tab shown. That is the price of an unoptimised build, not
+  of a player's.
+- **The audio thread's part is unchanged by this pull request**: it copies a
+  point's frames into its ring as before (ADR-0386). Same run: four points
+  read cost 3.26 ms a second over none, of which 2.72 ms is their four
+  analyses on the reading thread; the rest, 0.54 ms a second, is the audio
+  thread's copying, about 2.8 ns a frame and a point (1.6 ns in the
+  measurement of 2026-12-09; the machine was busier). Rings nobody reads
+  cost 0.48 ms a second more than none here, within this run's noise (1 ms
+  of standard deviation).
+- **Nothing while hidden or silent**: a display asks for its point only while
+  it shows, so the hub holds no meter and runs no timer for a hidden tab, a
+  closed panel or a minimised window; paused, it reads the tail until every
+  point is under -100 dBFS, then lets every meter go. The tests count the
+  meters held (`tests/app/test_meter_hub.cpp`).
+- **The meters add about 1 ms to a strip made** (0 to 3 ms in the pairs; the
+  empty chain's difference is within the noise): two `LevelMeter`s, a scale
+  with its labels and a few words, and one `ReductionMeter` a dynamics card.
+  Each meter is one scene-graph node of 72 coloured vertices (864 bytes),
+  allocated once and rewritten each tick; its words change five times a
+  second, not thirty.
+- **Not measured**: the private bytes of a strip with meters (one node of
+  under a kilobyte a meter; a tap's ring is the player's, 64 KiB a point at
+  48 kHz, ADR-0386), a frame drawn on a real screen, and the release build's
+  strip.
 **2026-12-10, a cheaper knob (ADR-0413).** Each figure is made, then drawn
 once by `grabWindow()`, in a window of its own, offscreen (the software
 renderer): 16 knobs of a compressor's view in a row, 16 macro knobs (four
@@ -2197,6 +2341,52 @@ with the old `IconButton.qml`.
   Debug's memory is level, since the old `Shape` was larger there.
 - **Not measured**: a screen of a real density, where the painted image is
   larger (two or four times the pixels); the window drawn by the GPU.
+**2026-12-10, the equaliser's own view (ADR-0424, ADR-0413 PR 5).** The
+view's figures are from the `dev` preset (Debug), offscreen, in the smoke
+run's window: two builds of the same branch, one with the view's `Loader`
+off (the EQ's full view as it was, knobs only) and one as it ships, run in
+turn four times each; each run is the median of 15 opens after three to warm
+up, timed from the view opened to a frame of the whole window drawn by the
+software renderer, and the private bytes that open added. A frame while
+dragging is a node moved, its value previewed, the curve worked out again
+and the window drawn: the median of 60 moves after 10. The audio figures are
+the `release` preset's `"eq view benchmarks"` rows in
+`tests/bench/bench_meters.cpp`, 100 samples, the mean; the hub's is
+`"Meter hub benchmarks: an equaliser's spectra"`, 240 ticks.
+
+| Measured | Without the view | With it |
+|---|---|---|
+| the EQ's full view opened (median of the four runs) | 171 ms, 2.7 MiB | 190 ms, 3.1 MiB |
+| a frame while a node is dragged (95th in brackets) | 0.93 ms idle (1.3 ms) | 0.97 ms (1.4 to 2.2 ms) |
+| the curve worked out again for one band moved (481 points) | | 11 µs |
+| the auto gain's estimate (61 points, two bands) | | 4 µs |
+| a hub tick: the chain's point and the master | 49 µs | |
+| the same and the spectra before and after the eq | | 248 µs |
+| 1 s of the large song, an eq on track 0, no meter | 11.62 ms | |
+| the same, before and after the eq tapped, nobody reading | | 11.66 ms |
+| the same, the track's point and the master metered | 13.12 ms | |
+| the same, and before and after the eq metered (four points) | | 14.72 ms |
+| the same, band 4 of the eq heard alone | | 11.75 ms |
+
+- **Opening the view costs about 19 ms and 420 KiB in Debug**: the curve,
+  two spectra, the piano and the gain and frequency labels. The nodes are
+  made only for the bands that sound.
+- **A drag is one frame away**: the curve is worked out again only for the
+  band that moved (11 µs; the 481 points of the others are kept) and drawn
+  as one scene-graph strip, so a frame while dragging costs no more than an
+  idle one within the noise.
+- **A tap costs the audio thread nothing while nobody reads it**: the point
+  is resolved by the effect's identifier at the start of each block and
+  copies frames only while a meter asks (11.66 against 11.62 ms a second,
+  within the noise). Metered, two points more cost 1.6 ms a second, as the
+  chain's own points do. The solo is a band-pass and a crossfade on one
+  effect: 0.13 ms a second.
+- **The spectra are the hub's cost**: two spectra add about 200 µs a tick
+  (ten ticks a second) on the control thread, and are worked out only while
+  the view shows and the song plays; hidden, nobody asks (`test_meter_hub`).
+- **Not measured**: against a separate build of main (the A build above is
+  this branch with the view's loader off, which is what main shows); a
+  release build of the app; a screen of a real density.
 
 ### Recording time-stretching
 

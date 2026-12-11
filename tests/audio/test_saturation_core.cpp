@@ -83,6 +83,20 @@ SaturationSettings driven(Curve curve, double driveDb, std::size_t factor, bool 
     return settings;
 }
 
+const char* curveName(Curve curve) {
+    switch (curve) {
+    case Curve::Soft:
+        return "soft";
+    case Curve::Hard:
+        return "hard";
+    case Curve::Fold:
+        return "fold";
+    case Curve::Steps:
+        return "steps";
+    }
+    return "";
+}
+
 } // namespace
 
 TEST_CASE("saturation core: the aliasing a sweep leaves at 2x and 4x against an 8x reference",
@@ -108,7 +122,7 @@ TEST_CASE("saturation core: the aliasing a sweep leaves at 2x and 4x against an 
             const double p4 = aliasing(driven(curve, 24.0, 4, false), bin, 0.5);
             INFO(std::format("{} at {:.0f} Hz: antialiased 2x {:.1f}, 4x {:.1f}, 8x {:.1f}, "
                              "plain 4x {:.1f} dB",
-                             curve == Curve::Soft ? "soft" : "hard", f, a2, a4, a8, p4));
+                             curveName(curve), f, a2, a4, a8, p4));
             const bool low = f <= 5000.0;
             CHECK(a2 < (low ? k2x.upTo5k : k2x.upTo15k));
             CHECK(a4 < (low ? k4x.upTo5k : k4x.upTo15k));
@@ -118,6 +132,38 @@ TEST_CASE("saturation core: the aliasing a sweep leaves at 2x and 4x against an 
                 CHECK(a2 < p4 + 6.0);
             }
         }
+    }
+}
+
+TEST_CASE("saturation core: what the fold and the steps fold back at 2x and 4x",
+          "[audio][saturation]") {
+    // As above, the measures of ADR-0425 with a few dB to spare. The fold's
+    // harmonics end near the 10th at this drive: far below a clip's
+    // aliasing while they stay under the high rate, above it from 9 kHz.
+    // The steps' edges reach up without end: a little more than the clip
+    // below 4 kHz, less above; 4x folds back less than 2x wherever 2x stands
+    // above the floor (-100 dB here).
+    for (const std::size_t bin : sweepBins()) {
+        const double f = static_cast<double>(bin) * kRate / kN;
+        const double fold2 = aliasing(driven(Curve::Fold, 24.0, 2, true), bin, 0.5);
+        const double fold4 = aliasing(driven(Curve::Fold, 24.0, 4, true), bin, 0.5);
+        const double steps2 = aliasing(driven(Curve::Steps, 24.0, 2, true), bin, 0.5);
+        const double steps4 = aliasing(driven(Curve::Steps, 24.0, 4, true), bin, 0.5);
+        INFO(std::format("at {:.0f} Hz: fold 2x {:.1f}, 4x {:.1f}; steps 2x {:.1f}, 4x {:.1f} dB",
+                         f, fold2, fold4, steps2, steps4));
+        if (f < 7000.0) {
+            CHECK(fold2 < -60.0);
+        }
+        if (f < 10000.0) {
+            CHECK(fold4 < -75.0);
+        }
+        CHECK(fold4 < -45.0);
+        if (fold2 > -90.0) {
+            CHECK(fold4 < fold2);
+        }
+        CHECK(steps2 < -38.0);
+        CHECK(steps4 < -42.0);
+        CHECK(steps4 < steps2);
     }
 }
 
@@ -199,7 +245,7 @@ TEST_CASE("saturation core: silence stays silent and the split does not matter",
     settings.tone = 0.5;
     settings.mix = 0.7;
     settings.output = 0.8;
-    const Curve curve = GENERATE(Curve::Soft, Curve::Hard);
+    const Curve curve = GENERATE(Curve::Soft, Curve::Hard, Curve::Fold, Curve::Steps);
     settings.curve = curve;
     SaturationCore whole(kRate, 4);
     whole.set(settings, 0);
@@ -263,9 +309,9 @@ TEST_CASE("saturation core: the level is matched at -12 dBFS", "[audio][saturati
 }
 
 TEST_CASE("saturation core: aliasing table", "[.][audio][saturation][table]") {
-    for (const Curve curve : {Curve::Soft, Curve::Hard}) {
+    for (const Curve curve : {Curve::Soft, Curve::Hard, Curve::Fold, Curve::Steps}) {
         for (const std::size_t bin : sweepBins()) {
-            std::string row = std::format("{} {:6.0f} Hz:", curve == Curve::Soft ? "soft" : "hard",
+            std::string row = std::format("{} {:6.0f} Hz:", curveName(curve),
                                           static_cast<double>(bin) * kRate / kN);
             for (const auto& [factor, smooth] :
                  {std::pair{1, false}, std::pair{2, false}, std::pair{4, false},
@@ -279,5 +325,46 @@ TEST_CASE("saturation core: aliasing table", "[.][audio][saturation][table]") {
             }
             WARN(row);
         }
+    }
+}
+
+TEST_CASE("saturation core: the fold and the steps antialiased are their curves' means",
+          "[audio][saturation]") {
+    using ghostnote::audio::detail::fastSin;
+    using ghostnote::audio::detail::Shaper;
+    // fastSin against the library, near 0 and far out.
+    double worst = 0.0;
+    for (int i = -20000; i <= 20000; ++i) {
+        const float x = static_cast<float>(i) * 0.0123f;
+        worst = std::max(
+            worst, std::abs(static_cast<double>(fastSin(x)) - std::sin(static_cast<double>(x))));
+    }
+    CHECK(worst < 1e-6);
+    // The mean of each curve between two inputs, (F(b) - F(a)) / (b - a),
+    // against its integral summed finely; and the curve itself when the two
+    // are one.
+    const auto mean = [](Curve curve, double a, double b) {
+        constexpr int kSteps = 200000;
+        double sum = 0.0;
+        for (int k = 0; k < kSteps; ++k) {
+            const double x = a + ((b - a) * (k + 0.5) / kSteps);
+            sum += curve == Curve::Fold ? std::sin(x) : std::round(x);
+        }
+        return sum / kSteps;
+    };
+    for (const Curve curve : {Curve::Fold, Curve::Steps}) {
+        for (const auto& [a, b] : {std::pair{0.1, 0.3}, std::pair{-2.7, 4.2}, std::pair{0.45, 0.55},
+                                   std::pair{3.0, -9.5}, std::pair{12.4, 12.6},
+                                   std::pair{0.4999, 0.5001}, std::pair{-30.2, -31.7}}) {
+            const auto from = static_cast<float>(a);
+            const auto to = static_cast<float>(b);
+            const float y = Shaper::at(curve, to, from);
+            INFO(std::format("{} from {} to {}", curveName(curve), a, b));
+            CHECK(static_cast<double>(y) ==
+                  Catch::Approx(mean(curve, static_cast<double>(from), static_cast<double>(to)))
+                      .margin(2e-5));
+        }
+        CHECK(Shaper::at(curve, 0.7f, 0.7f) ==
+              Catch::Approx(curve == Curve::Fold ? std::sin(0.7) : 1.0).margin(1e-6));
     }
 }

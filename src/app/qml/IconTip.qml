@@ -3,11 +3,12 @@
 // tip and its keys under the pointer's button, shown while it is hovered.
 import QtQuick
 import QtQuick.Controls
+import Ghostnote.App
 
 Item {
     anchors.fill: parent
 
     ToolTip.visible: parent.hovered && parent.tip.length > 0
-    ToolTip.delay: 600
-    ToolTip.text: parent.keys.length > 0 ? parent.tip + " (" + parent.keys + ")" : parent.tip
+    ToolTip.delay: Theme.tipDelay
+    ToolTip.text: KeyMap.tip(parent.tip, parent.keys)
 }

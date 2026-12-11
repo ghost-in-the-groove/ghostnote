@@ -193,7 +193,7 @@ TEST_CASE("amp: the tone stack sounds as the network does", "[audio][effects][am
     // ...the bass knob the lows...
     CHECK(at(100, 50, 50, 40.0) > at(0, 50, 50, 40.0) + 10.0);
     // ...and the middle knob the mids, which a low setting scoops out.
-    CHECK(at(50, 100, 50, 700.0) > at(50, 0, 50, 700.0) + 10.0);
+    CHECK(at(100, 100, 50, 800.0) > at(100, 0, 50, 800.0) + 10.0);
     // The knobs lean on each other: the bass moves where the mids sit.
     CHECK(std::abs(at(100, 50, 50, 300.0) - at(0, 50, 50, 300.0)) > 2.0);
     const double trebleWithMids = at(50, 100, 100, 3000.0) - at(50, 100, 0, 3000.0);

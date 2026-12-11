@@ -79,8 +79,9 @@ private:
 /// its cost (a capture's file and size, a cabinet's response length in
 /// buckets of 4096 frames, an amp's voicing, a compressor's oversampling), at
 /// `sampleRate` and kCostBlockFrames. Only the blocks that cost enough to be
-/// worth keeping have one: a capture, a cabinet, an amp, a reverb, a
-/// multiband and an oversampled compressor, each at 0.2 % of a core or more;
+/// worth keeping have one: a capture, a cabinet, an amp, a reverb, a rotary
+/// speaker, a multiband and an oversampled compressor, each at 0.2 % of a
+/// core or more;
 /// every other kind is at most 0.14 % and counts as nothing. Empty for those,
 /// for a split, a mix, a block with no file to play and a bypassed block.
 [[nodiscard]] std::string costKey(const core::RigBlock& block, double sampleRate,

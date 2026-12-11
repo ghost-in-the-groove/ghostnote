@@ -1336,9 +1336,10 @@ sound, in blocks of 128 at 48 kHz), as a share of one core.
 
 | Block | Share of a core | Kept (0.2 % or more) |
 |---|---|---|
-| reverb (room, hall and plate alike) | 0.51 to 0.53 % | yes |
-| multiband | 0.27 % | yes |
-| amp (clean, crunch, lead) | 0.24, 0.24, 0.29 % | yes, by voicing |
+| reverb (room, hall and plate alike) | 0.51 to 0.52 % | yes |
+| rotary speaker | 0.29 % | yes |
+| multiband | 0.26 % | yes |
+| amp (clean, crunch, lead) | 0.24, 0.24, 0.30 % | yes, by voicing |
 | compressor, oversampled | 0.23 % | yes |
 | chorus | 0.14 % | no |
 | flanger | 0.12 % | no |

@@ -180,6 +180,8 @@ TEST_CASE("Rig cost: a key says what changes a block's cost", "[audio][rig-cost]
               .empty());
     CHECK(audio::costKey({.id = 9, .effect = core::Effect::of(core::EffectKind::Multiband)}, kRate)
               .starts_with("multiband"));
+    CHECK(audio::costKey({.id = 9, .effect = core::Effect::of(core::EffectKind::Rotary)}, kRate)
+              .starts_with("rotary"));
 
     // A cabinet by the length of its response, in buckets.
     core::RigBlock cabinet{.id = 7, .effect = core::Effect::of(core::EffectKind::Cabinet)};

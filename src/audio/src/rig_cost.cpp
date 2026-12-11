@@ -42,9 +42,9 @@ std::string_view choiceName(const core::EffectParameter& parameter, double value
 }
 
 // The kind and what changes what it costs, without a rate: empty for a kind
-// that costs under kWorthKeeping of a core (measured, docs/performance.md:
-// the others are at most 0.14 % of a core, the reverb, the multiband, the amp
-// and an oversampled compressor 0.23 to 0.53 %).
+// that costs under 0.2 % of a core (measured, docs/performance.md: the others
+// are at most 0.14 % of a core; the reverb, the rotary speaker, the multiband,
+// the amp and an oversampled compressor 0.23 to 0.53 %).
 std::string shapeOf(const core::Effect& effect) {
     const std::span<const core::EffectParameter> parameters = core::effectParameters(effect.kind);
     const auto valueOf = [&](std::string_view name) {
@@ -58,6 +58,7 @@ std::string shapeOf(const core::Effect& effect) {
     switch (effect.kind) {
     case core::EffectKind::Reverb: // its type changes nothing: 0.51 to 0.53 %
     case core::EffectKind::Multiband:
+    case core::EffectKind::Rotary:
         return std::string(core::nameOf(effect.kind));
     case core::EffectKind::Amp: {
         const auto voicing = static_cast<std::size_t>(valueOf("voicing"));

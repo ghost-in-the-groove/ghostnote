@@ -518,9 +518,9 @@ named for what is heard. No maker's name, model's name or look is used.
   were timed at. Only a block that costs **0.2 % of a core or more** has a
   key: every kind was timed on the release build (`bench -- "[rigcost]"`,
   `docs/performance.md`), and apart from the capture (1.6 to 6.7 %) and the
-  cabinet, the reverb (0.5 %, of any type), the multiband (0.27 %), the amp
-  (0.24 to 0.29 %) and a compressor with oversampling (0.23 %) were the only
-  ones above it; the others are at most 0.14 %. A rig of eight of those is
+  cabinet, the reverb (0.5 %, of any type), the rotary speaker (0.29 %), the
+  multiband (0.26 %), the amp (0.24 to 0.30 %) and a compressor with
+  oversampling (0.23 %) were the only ones above it; the others are at most 0.14 %. A rig of eight of those is
   at most 1.2 % of a core, 2.4 % of the budget: they are left out of the sum
   rather than timed, so that it does not wait for a probe of kinds that
   cannot change an answer. A split, a mix, a bypassed block and a

@@ -2927,3 +2927,30 @@ a change ringing on until its reverb's tail ends (the spread of the changing
 song's seconds, 17 ms against 7, is that tail landing in some seconds and not
 others), and the 64 frames in which both rigs are fed. The predicted cost
 counts a track's two dearest rigs, which bounds this.
+
+### Macros and snapshots
+
+**2026-12-11, macros and snapshot changes, measured (ADR-0434, ADR-0410 task
+18).** Reference machine, `release` preset, 48 kHz in blocks of 512, under
+load from other work: `rig macro benchmarks`, 100 samples, the mean. Eight
+guitars of 200 measures, each with one rig of an overdrive, an amp, a reverb
+and a utility. One song leaves the rig standing; the other gives it a macro
+driving the overdrive's drive and the utility's gain, moved by a lane of a
+change every two measures (half of them gradual), a snapshot of the reverb's
+mix with the amp switched off and one that sets the macro, and a change of
+snapshot every four measures on each track (49 a track, each a sixteenth
+after the one before).
+
+| Per prepared song | Standing rig | Macros and snapshots | Difference |
+|---|---|---|---|
+| sequenced (the lanes worked out) | 5.6 ms | 5.2 ms | none measured |
+| loaded into a player | 2.4 ms | 2.2 ms | none measured |
+| private memory of the loaded player | 11.3 MB | 12.0 MB | the lanes' points, 0.7 MB for eight tracks |
+| 1 s played | 76.6 ms | 88.8 ms | +16 % (a spread of 9 ms against 2) |
+
+The sequencer works the macros and snapshots out once, into the same lanes a
+block's own changes make; nothing is held beyond their points. The time added
+per second is the lanes' evaluation on the grid of 256 frames for the blocks
+that move (a lane costs one lookup a grid block) and the blocks the moving
+values keep from sleeping at unity: a utility whose gain moves is not a
+pass-through, and the amp's switch crossfades for 64 frames at each flip.

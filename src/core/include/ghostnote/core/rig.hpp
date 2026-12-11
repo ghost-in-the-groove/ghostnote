@@ -25,6 +25,13 @@ inline constexpr std::size_t kMaxRigs = 8;
 inline constexpr double kMaxRigTrim = 24.0;
 /// The most blocks a rig holds.
 inline constexpr std::size_t kMaxRigBlocks = 24;
+/// The most macros a rig holds, each in a slot that never shifts (ADR-0410,
+/// section 2).
+inline constexpr std::size_t kMaxMacros = 8;
+/// The most parameters one macro drives.
+inline constexpr std::size_t kMaxMacroTargets = 8;
+/// The most snapshots a rig holds, each in a slot that never shifts.
+inline constexpr std::size_t kMaxSnapshots = 8;
 /// The most paths a rig runs side by side.
 inline constexpr std::size_t kMaxRigPaths = 4;
 /// The furthest a block may be put from the board's origin, either way, in
@@ -122,8 +129,9 @@ struct BoardCell {
 /// and the files it plays if its kind plays some (blockFiles()). With no
 /// cable written, a block takes the
 /// block before it in the rig (the first block, the rig's input); several
-/// cables into one input are summed. A block's parameters do not change
-/// during the song yet: its effect holds no changes (ADR-0410, task 18).
+/// cables into one input are summed. Its parameters change during the song as
+/// a chain's do (ADR-0342): its effect's changes, which core answers with the
+/// macros and snapshots (rigValue()).
 struct RigBlock {
     RigBlockId id = 0;
     Effect effect{};
@@ -141,6 +149,73 @@ struct RigBlock {
     friend bool operator==(const RigBlock&, const RigBlock&) = default;
 };
 
+/// One parameter a macro drives (ADR-0410, section 2): the macro's value, 0
+/// to 1, takes the parameter from `from` to `to` in a straight line. `to`
+/// below `from` inverts the macro. The parameter glides
+/// (EffectParameter::glides()) and has no lane of its own, no snapshot value
+/// and no other macro.
+struct MacroTarget {
+    RigBlockId block = 0;
+    std::size_t parameter = 0; ///< its place in effectParameters()
+    double from = 0.0;         ///< the parameter at the macro's 0
+    double to = 1.0;           ///< the parameter at the macro's 1
+
+    friend bool operator==(const MacroTarget&, const MacroTarget&) = default;
+};
+
+/// A macro of a rig, in slot `slot` (below kMaxMacros): a name, a value from 0
+/// to 1 as the rig stands, up to kMaxMacroTargets parameters it drives, and
+/// how its value changes during the song (ADR-0342): changes of its parameter
+/// 0, whose values are the macro's, from 0 to 1.
+struct RigMacro {
+    std::uint8_t slot = 0;
+    std::string name;
+    double value = 0.0;
+    std::vector<MacroTarget> targets{};
+    std::vector<EffectChange> changes{};
+
+    friend bool operator==(const RigMacro&, const RigMacro&) = default;
+};
+
+/// A parameter's value in a snapshot.
+struct SnapshotValue {
+    RigBlockId block = 0;
+    std::size_t parameter = 0;
+    double value = 0.0;
+
+    friend bool operator==(const SnapshotValue&, const SnapshotValue&) = default;
+};
+
+/// A macro's value in a snapshot, by its slot.
+struct SnapshotMacro {
+    std::uint8_t macro = 0;
+    double value = 0.0;
+
+    friend bool operator==(const SnapshotMacro&, const SnapshotMacro&) = default;
+};
+
+/// A block switched off or on by a snapshot, whatever the rig holds.
+struct SnapshotSwitch {
+    RigBlockId block = 0;
+    bool bypassed = false;
+
+    friend bool operator==(const SnapshotSwitch&, const SnapshotSwitch&) = default;
+};
+
+/// A snapshot of a rig, in slot `slot` (below kMaxSnapshots): a name and only
+/// what differs from the rig as it stands (ADR-0410, section 2): values of
+/// parameters and of macros, and blocks switched on or off. The files a block
+/// plays are not part of it.
+struct RigSnapshot {
+    std::uint8_t slot = 0;
+    std::string name;
+    std::vector<SnapshotValue> values{};
+    std::vector<SnapshotMacro> macros{};
+    std::vector<SnapshotSwitch> switches{};
+
+    friend bool operator==(const RigSnapshot&, const RigSnapshot&) = default;
+};
+
 /// A rig: its identifier, its name and its blocks. The list of blocks is the
 /// running order: cables only go forward, the rig's output is its last
 /// block's, and every block reaches it. A rig with no block passes its sound
@@ -156,7 +231,14 @@ struct Rig {
     /// to kMaxRigTrim: it adds to the gain that brings the track's sound to
     /// the level an amp or a capture expects (ADR-0410, section 12).
     double trim = 0.0;
+    /// Its macros and snapshots: only the slots in use, in order of slot.
+    std::vector<RigMacro> macros{};
+    std::vector<RigSnapshot> snapshots{};
 
+    /// The macro in slot `slot`, or null.
+    [[nodiscard]] const RigMacro* macro(std::uint8_t slot) const noexcept;
+    /// The snapshot in slot `slot`, or null.
+    [[nodiscard]] const RigSnapshot* snapshot(std::uint8_t slot) const noexcept;
     /// The block whose identifier is `block`, or null.
     [[nodiscard]] const RigBlock* find(RigBlockId block) const noexcept;
     /// The place of the block whose identifier is `block` in the list, or
@@ -184,12 +266,80 @@ struct Rig {
 /// Throws std::invalid_argument unless `rig` is one a track may hold: an
 /// identifier from 1, a name, at most kMaxRigBlocks blocks, each with an
 /// identifier from 1, below nextBlock and unique in the rig, an effect as
-/// checkEffects() takes it with no changes during the song, files as
+/// checkEffects() takes it (its changes during the song only of parameters
+/// that may move, rigParameterMoves()), files as
 /// blockFiles() allows for its kind and none empty, cables only from
 /// the rig's input or a block before it, at most once each, ports its kinds
 /// have (blockInputs(), blockOutputs(); the rig's input has one), a place on the board within
-/// kMaxBoardCell; every block reaching the output and at most kMaxRigPaths paths side by side.
+/// kMaxBoardCell; every block reaching the output and at most kMaxRigPaths paths side by side;
+/// its macros and snapshots in order of slot, each as the types above say, with
+/// every parameter a macro drives free of a lane, a snapshot value and another
+/// macro.
 void checkRig(const Rig& rig);
+
+/// Whether parameter `parameter` of a block of `kind` may change during the
+/// song, be driven by a macro or hold a snapshot's value (ADR-0410, section
+/// 2): any a rig's chain runs, but not a split's or a mix's, which route the
+/// sound, nor an octaver's or whammy pedal's, which the sound the notes make
+/// reads (madeAtSource()).
+[[nodiscard]] bool rigParameterMoves(EffectKind kind, std::size_t parameter) noexcept;
+
+/// Whether a snapshot may switch a block of `kind` on or off during the song:
+/// a block of a chain, not a split, a mix, an octaver or a whammy pedal.
+[[nodiscard]] bool rigBlockSwitches(EffectKind kind) noexcept;
+
+/// What the lanes say at one moment of the song, for rigValue(): which snapshot
+/// of the rig is in force, and the value of each lane that has begun
+/// (ADR-0342; a lane before its first point says nothing). The sequencer works
+/// them out from the song's time; a caller with none passes none.
+struct RigLaneValue {
+    RigBlockId block = 0;
+    std::size_t parameter = 0;
+    double value = 0.0;
+};
+struct RigMacroLaneValue {
+    std::uint8_t macro = 0;
+    double value = 0.0;
+};
+struct RigMoment {
+    std::optional<std::uint8_t> snapshot{};
+    std::span<const RigLaneValue> lanes{};
+    std::span<const RigMacroLaneValue> macroLanes{};
+};
+
+/// The macro that drives parameter `parameter` of block `block` of `rig`, and
+/// the target it does it by; null when none does.
+struct MacroDriver {
+    const RigMacro* macro = nullptr;
+    const MacroTarget* target = nullptr;
+};
+[[nodiscard]] MacroDriver macroDriving(const Rig& rig, RigBlockId block,
+                                       std::size_t parameter) noexcept;
+
+/// What parameter `parameter` of block `block` (its place in the list) of
+/// `rig` is worth at `moment` (ADR-0410, section 2), the one answer for the
+/// sequencer, the command line and the app, in this order: its macro's value
+/// through the macro's range; else its own lane where it has begun; else the
+/// snapshot in force; else the rig's value. A macro's value is its lane's
+/// where that has begun, else the snapshot's, else its own.
+[[nodiscard]] double rigValue(const Rig& rig, std::size_t block, std::size_t parameter,
+                              const RigMoment& moment = {}) noexcept;
+
+/// A macro's value at `moment`: its lane's where that has begun, else the
+/// snapshot in force's, else its own.
+[[nodiscard]] double rigMacroValue(const Rig& rig, const RigMacro& macro,
+                                   const RigMoment& moment = {}) noexcept;
+
+/// Whether block `block` (its place in the list) of `rig` is switched off at
+/// `moment`: the snapshot in force's switch for it, else the block's own.
+[[nodiscard]] bool rigBypassed(const Rig& rig, std::size_t block,
+                               const RigMoment& moment = {}) noexcept;
+
+/// `rig` as it stands at `moment`: every block's values and bypass flag as
+/// rigValue() and rigBypassed() give them, no changes during the song, and the
+/// macros' values as they stand. What a chain made from it plays before any
+/// lane moves it.
+[[nodiscard]] Rig rigValues(const Rig& rig, const RigMoment& moment = {});
 
 /// Throws std::invalid_argument unless `rigs` are those a track may hold: at
 /// most kMaxRigs, identifiers unique in the track, each as checkRig() takes
@@ -198,9 +348,6 @@ void checkRigs(std::span<const Rig> rigs);
 
 /// The rig of `rigs` whose identifier is `rig`, or null.
 [[nodiscard]] const Rig* findRig(std::span<const Rig> rigs, RigId rig) noexcept;
-
-/// The most snapshots a rig holds, each in a slot (ADR-0410, section 2).
-inline constexpr std::size_t kMaxSnapshots = 8;
 
 /// A change of rig on a track (ADR-0410, section 5): from `offset` whole
 /// notes into `measure` the track plays rig `rig`, from a snapshot slot when

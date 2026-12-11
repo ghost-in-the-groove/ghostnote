@@ -495,8 +495,10 @@ private:
         core::Fraction length; // of its beat; 0 for a sound change between beats
         const core::ChordSymbol* symbol = nullptr;
         const std::string* text = nullptr;
-        int program = -1;                 // a sound change's General MIDI program; -1 for none
-        const std::string* rig = nullptr; // a rig change's rig's name
+        int program = -1;                      // a sound change's General MIDI program; -1 for none
+        const std::string* rig = nullptr;      // a rig change's rig's name
+        const std::string* snapshot = nullptr; // and its snapshot's, when it has one
+        bool sameRig = false; // it changes to the rig in force: a change of snapshot alone
     };
 
     struct Mark {
@@ -529,7 +531,7 @@ private:
     // A sound change: the program's name from its column (ADR-0208); or a
     // rig change, the rig's name (ADR-0410, section 5).
     struct SoundMark {
-        std::string_view name;
+        std::string name;
         double left = 0.0;
         std::size_t measure = 0;
         SymbolNumber number = 0;

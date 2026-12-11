@@ -74,9 +74,22 @@ void checkBlock(const Rig& rig, std::size_t index) {
                                                     nameOf(files.kind), nameOf(file->kind())));
         }
     }
-    if (!block.effect.changes.empty()) {
-        throw std::invalid_argument(
-            std::format("block {}: a block's parameters do not change during the song", block.id));
+    for (const EffectChange& change : block.effect.changes) {
+        if (!rigParameterMoves(block.effect.kind, change.parameter)) {
+            throw std::invalid_argument(
+                std::format("block {}: {} of a {} does not change during the song", block.id,
+                            change.parameter < effectParameters(block.effect.kind).size()
+                                ? effectParameters(block.effect.kind)[change.parameter].name
+                                : std::string_view("a parameter it lacks"),
+                            nameOf(block.effect.kind)));
+        }
+        if (std::ranges::any_of(block.follows, [&change](const RigFollow& follow) {
+                return follow.parameter == change.parameter;
+            })) {
+            throw std::invalid_argument(std::format(
+                "block {}: a parameter follows a score lane or changes during the song, not both",
+                block.id));
+        }
     }
     const std::span<const EffectParameter> parameters = effectParameters(block.effect.kind);
     if (!block.follows.empty() &&
@@ -140,6 +153,177 @@ void checkBlock(const Rig& rig, std::size_t index) {
                      block.at->y < -kMaxBoardCell || block.at->y > kMaxBoardCell)) {
         throw std::invalid_argument(std::format("block {}: a place on the board is from -{} to {}",
                                                 block.id, kMaxBoardCell, kMaxBoardCell));
+    }
+}
+
+// A macro's changes during the song (ADR-0342): of its parameter 0, to values
+// from 0 to 1, in order, one to a place.
+void checkMacroChanges(const RigMacro& macro) {
+    for (std::size_t i = 0; i < macro.changes.size(); ++i) {
+        const EffectChange& change = macro.changes[i];
+        if (change.parameter != 0) {
+            throw std::invalid_argument(
+                std::format("macro {}: a macro has only its value to change", macro.slot));
+        }
+        if (!(change.value >= 0.0 && change.value <= 1.0)) {
+            throw std::invalid_argument(std::format(
+                "macro {}: a macro's value is from 0 to 1, not {}", macro.slot, change.value));
+        }
+        if (i > 0 && !effectChangeBefore(macro.changes[i - 1], change)) {
+            throw std::invalid_argument(
+                std::format("macro {}: two changes at one place in measure {}, or out of order",
+                            macro.slot, change.measure + 1));
+        }
+    }
+}
+
+// The macros and snapshots of `rig` (ADR-0410, section 2): in order of slot,
+// each well formed, and every parameter a macro drives free of a lane, a
+// snapshot value, a followed score lane and another macro.
+void checkMotion(const Rig& rig) {
+    if (rig.macros.size() > kMaxMacros) {
+        throw std::invalid_argument(
+            std::format("a rig holds at most {} macros, not {}", kMaxMacros, rig.macros.size()));
+    }
+    if (rig.snapshots.size() > kMaxSnapshots) {
+        throw std::invalid_argument(std::format("a rig holds at most {} snapshots, not {}",
+                                                kMaxSnapshots, rig.snapshots.size()));
+    }
+    const auto parameterOf = [&rig](RigBlockId id, std::size_t parameter,
+                                    const char* what) -> const EffectParameter& {
+        const RigBlock* block = rig.find(id);
+        if (block == nullptr) {
+            throw std::invalid_argument(
+                std::format("{} names block {}, which is not in rig {}", what, id, rig.id));
+        }
+        const std::span<const EffectParameter> parameters = effectParameters(block->effect.kind);
+        if (parameter >= parameters.size() || !rigParameterMoves(block->effect.kind, parameter)) {
+            throw std::invalid_argument(std::format("{}: a {} has no parameter {} that moves", what,
+                                                    nameOf(block->effect.kind), parameter));
+        }
+        return parameters[parameter];
+    };
+    for (std::size_t m = 0; m < rig.macros.size(); ++m) {
+        const RigMacro& macro = rig.macros[m];
+        const std::string what = std::format("macro {}", macro.slot);
+        if (macro.slot >= kMaxMacros || (m > 0 && rig.macros[m - 1].slot >= macro.slot)) {
+            throw std::invalid_argument(std::format(
+                "{}: macro slots are from 0 to {}, in order, each once", what, kMaxMacros - 1));
+        }
+        if (macro.name.empty()) {
+            throw std::invalid_argument(std::format("{} needs a name", what));
+        }
+        if (!(macro.value >= 0.0 && macro.value <= 1.0)) {
+            throw std::invalid_argument(
+                std::format("{}: a macro's value is from 0 to 1, not {}", what, macro.value));
+        }
+        if (macro.targets.size() > kMaxMacroTargets) {
+            throw std::invalid_argument(std::format("{} drives at most {} parameters, not {}", what,
+                                                    kMaxMacroTargets, macro.targets.size()));
+        }
+        checkMacroChanges(macro);
+        for (const MacroTarget& target : macro.targets) {
+            const EffectParameter& parameter =
+                parameterOf(target.block, target.parameter, what.c_str());
+            if (!parameter.glides()) {
+                throw std::invalid_argument(std::format(
+                    "{}: {} does not glide, so no macro can drive it", what, parameter.name));
+            }
+            if (!parameter.allows(target.from) || !parameter.allows(target.to)) {
+                throw std::invalid_argument(std::format("{}: {}'s range must lie from {} to {}",
+                                                        what, parameter.name, parameter.min,
+                                                        parameter.max));
+            }
+            const RigBlock& block = *rig.find(target.block);
+            const auto driven = macroDriving(rig, target.block, target.parameter);
+            if (driven.macro != &macro || driven.target != &target) {
+                throw std::invalid_argument(std::format(
+                    "{}: {} is driven by another macro, or twice", what, parameter.name));
+            }
+            if (std::ranges::any_of(block.effect.changes,
+                                    [&](const EffectChange& change) {
+                                        return change.parameter == target.parameter;
+                                    }) ||
+                std::ranges::any_of(block.follows,
+                                    [&](const RigFollow& follow) {
+                                        return follow.parameter == target.parameter;
+                                    }) ||
+                std::ranges::any_of(rig.snapshots, [&](const RigSnapshot& snapshot) {
+                    return std::ranges::any_of(snapshot.values, [&](const SnapshotValue& value) {
+                        return value.block == target.block && value.parameter == target.parameter;
+                    });
+                })) {
+                throw std::invalid_argument(std::format(
+                    "{}: {} takes its value from the macro alone: it has no lane, followed "
+                    "lane or snapshot value of its own",
+                    what, parameter.name));
+            }
+        }
+    }
+    for (std::size_t n = 0; n < rig.snapshots.size(); ++n) {
+        const RigSnapshot& snapshot = rig.snapshots[n];
+        const std::string what = std::format("snapshot {}", snapshot.slot);
+        if (snapshot.slot >= kMaxSnapshots ||
+            (n > 0 && rig.snapshots[n - 1].slot >= snapshot.slot)) {
+            throw std::invalid_argument(
+                std::format("{}: snapshot slots are from 0 to {}, in order, each once", what,
+                            kMaxSnapshots - 1));
+        }
+        if (snapshot.name.empty()) {
+            throw std::invalid_argument(std::format("{} needs a name", what));
+        }
+        for (std::size_t v = 0; v < snapshot.values.size(); ++v) {
+            const SnapshotValue& value = snapshot.values[v];
+            const EffectParameter& parameter =
+                parameterOf(value.block, value.parameter, what.c_str());
+            if (!parameter.allows(value.value)) {
+                throw std::invalid_argument(std::format("{}: {} must be from {} to {}, not {}",
+                                                        what, parameter.name, parameter.min,
+                                                        parameter.max, value.value));
+            }
+            if (macroDriving(rig, value.block, value.parameter).macro != nullptr) {
+                throw std::invalid_argument(
+                    std::format("{}: {} is driven by a macro and has no snapshot value of its own",
+                                what, parameter.name));
+            }
+            for (std::size_t other = 0; other < v; ++other) {
+                if (snapshot.values[other].block == value.block &&
+                    snapshot.values[other].parameter == value.parameter) {
+                    throw std::invalid_argument(std::format("{}: {} twice", what, parameter.name));
+                }
+            }
+        }
+        for (std::size_t v = 0; v < snapshot.macros.size(); ++v) {
+            const SnapshotMacro& macro = snapshot.macros[v];
+            if (rig.macro(macro.macro) == nullptr) {
+                throw std::invalid_argument(
+                    std::format("{}: macro {} is not in the rig", what, macro.macro));
+            }
+            if (!(macro.value >= 0.0 && macro.value <= 1.0)) {
+                throw std::invalid_argument(
+                    std::format("{}: a macro's value is from 0 to 1, not {}", what, macro.value));
+            }
+            for (std::size_t other = 0; other < v; ++other) {
+                if (snapshot.macros[other].macro == macro.macro) {
+                    throw std::invalid_argument(
+                        std::format("{}: macro {} twice", what, macro.macro));
+                }
+            }
+        }
+        for (std::size_t v = 0; v < snapshot.switches.size(); ++v) {
+            const SnapshotSwitch& entry = snapshot.switches[v];
+            const RigBlock* block = rig.find(entry.block);
+            if (block == nullptr || !rigBlockSwitches(block->effect.kind)) {
+                throw std::invalid_argument(
+                    std::format("{}: block {} is not one a snapshot switches", what, entry.block));
+            }
+            for (std::size_t other = 0; other < v; ++other) {
+                if (snapshot.switches[other].block == entry.block) {
+                    throw std::invalid_argument(
+                        std::format("{}: block {} twice", what, entry.block));
+                }
+            }
+        }
     }
 }
 
@@ -213,6 +397,118 @@ std::optional<std::size_t> Rig::indexOf(RigBlockId block) const noexcept {
         return std::nullopt;
     }
     return static_cast<std::size_t>(found - blocks.begin());
+}
+
+const RigMacro* Rig::macro(std::uint8_t slot) const noexcept {
+    const auto found = std::ranges::find(macros, slot, &RigMacro::slot);
+    return found == macros.end() ? nullptr : &*found;
+}
+
+const RigSnapshot* Rig::snapshot(std::uint8_t slot) const noexcept {
+    const auto found = std::ranges::find(snapshots, slot, &RigSnapshot::slot);
+    return found == snapshots.end() ? nullptr : &*found;
+}
+
+bool rigParameterMoves(EffectKind kind, std::size_t parameter) noexcept {
+    // The octaver and the whammy pedal are read by the sound the notes make,
+    // not run in the chain: no lane reaches them yet (the whammy's position
+    // by a macro or a lane is left, ADR-0434).
+    if (kind == EffectKind::Split || kind == EffectKind::Mix || madeAtSource(kind)) {
+        return false;
+    }
+    return parameter < effectParameters(kind).size();
+}
+
+bool rigBlockSwitches(EffectKind kind) noexcept {
+    return kind != EffectKind::Split && kind != EffectKind::Mix && !madeAtSource(kind);
+}
+
+MacroDriver macroDriving(const Rig& rig, RigBlockId block, std::size_t parameter) noexcept {
+    for (const RigMacro& macro : rig.macros) {
+        for (const MacroTarget& target : macro.targets) {
+            if (target.block == block && target.parameter == parameter) {
+                return {.macro = &macro, .target = &target};
+            }
+        }
+    }
+    return {};
+}
+
+double rigMacroValue(const Rig& rig, const RigMacro& macro, const RigMoment& moment) noexcept {
+    for (const RigMacroLaneValue& lane : moment.macroLanes) {
+        if (lane.macro == macro.slot) {
+            return lane.value;
+        }
+    }
+    if (moment.snapshot) {
+        if (const RigSnapshot* snapshot = rig.snapshot(*moment.snapshot)) {
+            for (const SnapshotMacro& value : snapshot->macros) {
+                if (value.macro == macro.slot) {
+                    return value.value;
+                }
+            }
+        }
+    }
+    return macro.value;
+}
+
+double rigValue(const Rig& rig, std::size_t block, std::size_t parameter,
+                const RigMoment& moment) noexcept {
+    const RigBlock& held = rig.blocks[block];
+    // 1. its macro's value through the macro's range
+    if (const MacroDriver driver = macroDriving(rig, held.id, parameter); driver.macro != nullptr) {
+        const double at = std::clamp(rigMacroValue(rig, *driver.macro, moment), 0.0, 1.0);
+        return driver.target->from + (at * (driver.target->to - driver.target->from));
+    }
+    // 2. its own lane, where it has begun
+    for (const RigLaneValue& lane : moment.lanes) {
+        if (lane.block == held.id && lane.parameter == parameter) {
+            return lane.value;
+        }
+    }
+    // 3. the snapshot in force
+    if (moment.snapshot) {
+        if (const RigSnapshot* snapshot = rig.snapshot(*moment.snapshot)) {
+            for (const SnapshotValue& value : snapshot->values) {
+                if (value.block == held.id && value.parameter == parameter) {
+                    return value.value;
+                }
+            }
+        }
+    }
+    // 4. the rig's
+    return held.effect.values[parameter];
+}
+
+bool rigBypassed(const Rig& rig, std::size_t block, const RigMoment& moment) noexcept {
+    const RigBlock& held = rig.blocks[block];
+    if (moment.snapshot) {
+        if (const RigSnapshot* snapshot = rig.snapshot(*moment.snapshot)) {
+            for (const SnapshotSwitch& entry : snapshot->switches) {
+                if (entry.block == held.id) {
+                    return entry.bypassed;
+                }
+            }
+        }
+    }
+    return held.effect.bypassed;
+}
+
+Rig rigValues(const Rig& rig, const RigMoment& moment) {
+    Rig out = rig;
+    for (std::size_t b = 0; b < out.blocks.size(); ++b) {
+        Effect& effect = out.blocks[b].effect;
+        for (std::size_t p = 0; p < effect.values.size(); ++p) {
+            effect.values[p] = rigValue(rig, b, p, moment);
+        }
+        effect.bypassed = rigBypassed(rig, b, moment);
+        effect.changes.clear();
+    }
+    for (RigMacro& macro : out.macros) {
+        macro.value = rigMacroValue(rig, macro, moment);
+        macro.changes.clear();
+    }
+    return out;
 }
 
 std::vector<RigCable> cablesInto(const Rig& rig, std::size_t index) {
@@ -354,6 +650,7 @@ void checkRig(const Rig& rig) {
         throw std::invalid_argument(std::format("rig {} runs {} paths side by side, at most {}",
                                                 rig.id, paths, kMaxRigPaths));
     }
+    checkMotion(rig);
 }
 
 void checkRigs(std::span<const Rig> rigs) {
@@ -427,6 +724,12 @@ void SetRigs::swapWith(Song& song) {
             const Rig* was = findRig(part.rigs(), change.rig);
             const Rig* is = findRig(rigs_, change.rig);
             drawn = drawn || was == nullptr || is == nullptr || was->name != is->name;
+            if (!drawn && change.snapshot) {
+                const RigSnapshot* wasSnapshot = was->snapshot(*change.snapshot);
+                const RigSnapshot* isSnapshot = is->snapshot(*change.snapshot);
+                drawn = wasSnapshot == nullptr || isSnapshot == nullptr ||
+                        wasSnapshot->name != isSnapshot->name;
+            }
         }
     }
     song.swapRigs(track_, rigs_);
@@ -440,10 +743,19 @@ std::size_t SetRigChanges::heldBytes() const noexcept {
 std::size_t SetRigs::heldBytes() const noexcept {
     std::size_t bytes = detail::heapBytes(rigs_);
     for (const Rig& rig : rigs_) {
-        bytes += detail::heapBytes(rig.name) + detail::heapBytes(rig.blocks);
+        bytes += detail::heapBytes(rig.name) + detail::heapBytes(rig.blocks) +
+                 detail::heapBytes(rig.macros) + detail::heapBytes(rig.snapshots);
         for (const RigBlock& block : rig.blocks) {
             bytes += detail::heapBytes(block.effect.values) + detail::heapBytes(block.from) +
-                     detail::heapBytes(block.files);
+                     detail::heapBytes(block.files) + detail::heapBytes(block.effect.changes);
+        }
+        for (const RigMacro& macro : rig.macros) {
+            bytes += detail::heapBytes(macro.name) + detail::heapBytes(macro.targets) +
+                     detail::heapBytes(macro.changes);
+        }
+        for (const RigSnapshot& snapshot : rig.snapshots) {
+            bytes += detail::heapBytes(snapshot.name) + detail::heapBytes(snapshot.values) +
+                     detail::heapBytes(snapshot.macros) + detail::heapBytes(snapshot.switches);
         }
     }
     return bytes;
@@ -516,12 +828,22 @@ std::unique_ptr<Command> removeRig(const Song& song, std::size_t track, RigId ri
 }
 
 std::unique_ptr<Command> changeRig(const Song& song, std::size_t track, std::size_t measure,
-                                   const Fraction& offset, std::optional<RigId> rig) {
+                                   const Fraction& offset, std::optional<RigId> rig,
+                                   std::optional<std::uint8_t> snapshot) {
     const Track& part = song.track(track);
-    if (rig && findRig(part.rigs(), *rig) == nullptr) {
+    const Rig* found = rig ? findRig(part.rigs(), *rig) : nullptr;
+    if (rig && found == nullptr) {
         throw std::out_of_range(std::format("no rig {} on track {}", *rig, track));
     }
-    const RigChange wanted{.measure = measure, .offset = offset, .rig = rig.value_or(0)};
+    if (!rig) {
+        snapshot.reset();
+    }
+    if (snapshot && found->snapshot(*snapshot) == nullptr) {
+        throw std::invalid_argument(
+            std::format("rig {} has no snapshot {}", found->id, static_cast<int>(*snapshot)));
+    }
+    const RigChange wanted{
+        .measure = measure, .offset = offset, .rig = rig.value_or(0), .snapshot = snapshot};
     std::optional<std::vector<RigChange>> changes = withChangeAt(
         std::span<const RigChange>(part.rigChanges()), wanted, rig.has_value(), rigChangeBefore);
     if (!changes) {
@@ -556,8 +878,11 @@ std::vector<std::size_t> rigChangeMeasures(std::span<const Rig> wasRigs,
     // What a change draws: its place, its rig's name and its snapshot.
     const auto drawn = [](std::span<const Rig> rigs, const RigChange& change) {
         const Rig* rig = findRig(rigs, change.rig);
+        const RigSnapshot* snapshot =
+            rig != nullptr && change.snapshot ? rig->snapshot(*change.snapshot) : nullptr;
         return std::tuple(change.offset, rig != nullptr ? std::string_view(rig->name) : "",
-                          change.snapshot);
+                          change.snapshot,
+                          snapshot != nullptr ? std::string_view(snapshot->name) : "");
     };
     std::vector<std::size_t> measures;
     const auto differ = [&](std::span<const RigChange> one, std::span<const Rig> oneRigs,
@@ -608,7 +933,20 @@ std::unique_ptr<Command> addRigBlock(const Song& song, std::size_t track, RigId 
 std::unique_ptr<Command> removeRigBlock(const Song& song, std::size_t track, RigId rig,
                                         RigBlockId block) {
     FoundRig found = rigsWith(song, track, rig);
-    takeOutRigBlock(found.rig(), blockAt(found.rig(), block));
+    Rig& target = found.rig();
+    takeOutRigBlock(target, blockAt(target, block));
+    // What names the block goes with it: the macros' targets, the snapshots'
+    // values and switches.
+    for (RigMacro& macro : target.macros) {
+        std::erase_if(macro.targets,
+                      [block](const MacroTarget& held) { return held.block == block; });
+    }
+    for (RigSnapshot& snapshot : target.snapshots) {
+        std::erase_if(snapshot.values,
+                      [block](const SnapshotValue& value) { return value.block == block; });
+        std::erase_if(snapshot.switches,
+                      [block](const SnapshotSwitch& entry) { return entry.block == block; });
+    }
     return edited(track, std::move(found.rigs), "Remove block");
 }
 
@@ -725,6 +1063,299 @@ std::unique_ptr<Command> setRigBlockFile(const Song& song, std::size_t track, Ri
         files[slot] = ref;
     }
     return edited(track, std::move(found.rigs), "Set block file");
+}
+
+// ---- Macros, snapshots and lanes (ADR-0410, section 2) ----------------------
+
+namespace {
+
+std::uint8_t slotIn(std::size_t slot, std::size_t most, std::string_view what) {
+    if (slot >= most) {
+        throw std::out_of_range(std::format("a rig has {} {}s, from 0 to {}: no {} {}", most, what,
+                                            most - 1, what, slot));
+    }
+    return static_cast<std::uint8_t>(slot);
+}
+
+RigMacro& macroAt(Rig& rig, std::size_t slot) {
+    const std::uint8_t at = slotIn(slot, kMaxMacros, "macro");
+    const auto found = std::ranges::find(rig.macros, at, &RigMacro::slot);
+    if (found == rig.macros.end()) {
+        throw std::out_of_range(std::format("rig {} has no macro {}", rig.id, slot));
+    }
+    return *found;
+}
+
+RigSnapshot& snapshotAt(Rig& rig, std::size_t slot) {
+    const std::uint8_t at = slotIn(slot, kMaxSnapshots, "snapshot");
+    const auto found = std::ranges::find(rig.snapshots, at, &RigSnapshot::slot);
+    if (found == rig.snapshots.end()) {
+        throw std::out_of_range(std::format("rig {} has no snapshot {}", rig.id, slot));
+    }
+    return *found;
+}
+
+// A parameter a macro drove, standing where the macro has it now: its own
+// value, so that taking the macro off leaves what was heard.
+void settleDriven(Rig& rig, const MacroTarget& target) {
+    if (const std::optional<std::size_t> at = rig.indexOf(target.block)) {
+        rig.blocks[*at].effect.values[target.parameter] = rigValue(rig, *at, target.parameter);
+    }
+}
+
+void checkPlace(const Song& song, std::size_t measure, const Fraction& offset) {
+    if (measure >= song.measureCount()) {
+        throw std::invalid_argument(
+            std::format("no measure {} in a song of {}", measure, song.measureCount()));
+    }
+    if (offset < Fraction(0) ||
+        offset >= song.measureHeader(measure).timeSignature.measureLength()) {
+        throw std::invalid_argument(std::format("the change is outside measure {}", measure));
+    }
+}
+
+} // namespace
+
+std::unique_ptr<Command> setRigMacro(const Song& song, std::size_t track, RigId rig,
+                                     std::size_t slot, std::string name, double value) {
+    FoundRig found = rigsWith(song, track, rig);
+    const std::uint8_t at = slotIn(slot, kMaxMacros, "macro");
+    std::vector<RigMacro>& macros = found.rig().macros;
+    auto place = std::ranges::lower_bound(macros, at, {}, &RigMacro::slot);
+    if (place != macros.end() && place->slot == at) {
+        if (place->name == name && place->value == value) {
+            return nullptr;
+        }
+        place->name = std::move(name);
+        place->value = value;
+    } else {
+        macros.insert(place, RigMacro{.slot = at, .name = std::move(name), .value = value});
+    }
+    return edited(track, std::move(found.rigs), "Set macro");
+}
+
+std::unique_ptr<Command> clearRigMacro(const Song& song, std::size_t track, RigId rig,
+                                       std::size_t slot) {
+    FoundRig found = rigsWith(song, track, rig);
+    Rig& target = found.rig();
+    const RigMacro macro = macroAt(target, slot);
+    for (const MacroTarget& driven : macro.targets) {
+        settleDriven(target, driven);
+    }
+    std::erase_if(target.macros, [&](const RigMacro& held) { return held.slot == macro.slot; });
+    for (RigSnapshot& snapshot : target.snapshots) {
+        std::erase_if(snapshot.macros,
+                      [&](const SnapshotMacro& held) { return held.macro == macro.slot; });
+    }
+    return edited(track, std::move(found.rigs), "Clear macro");
+}
+
+std::unique_ptr<Command> assignRigMacro(const Song& song, std::size_t track, RigId rig,
+                                        std::size_t slot, RigBlockId block, std::size_t parameter,
+                                        double from, double to) {
+    FoundRig found = rigsWith(song, track, rig);
+    Rig& target = found.rig();
+    RigMacro& macro = macroAt(target, slot);
+    const RigBlock& held = target.blocks[blockAt(target, block)];
+    if (parameter >= effectParameters(held.effect.kind).size()) {
+        throw std::out_of_range(
+            std::format("a {} has no parameter {}", nameOf(held.effect.kind), parameter));
+    }
+    const auto at = std::ranges::find_if(macro.targets, [&](const MacroTarget& driven) {
+        return driven.block == block && driven.parameter == parameter;
+    });
+    if (at != macro.targets.end()) {
+        if (at->from == from && at->to == to) {
+            return nullptr;
+        }
+        at->from = from;
+        at->to = to;
+    } else {
+        macro.targets.push_back({.block = block, .parameter = parameter, .from = from, .to = to});
+    }
+    return edited(track, std::move(found.rigs), "Assign macro");
+}
+
+std::unique_ptr<Command> unassignRigMacro(const Song& song, std::size_t track, RigId rig,
+                                          std::size_t slot, RigBlockId block,
+                                          std::size_t parameter) {
+    FoundRig found = rigsWith(song, track, rig);
+    Rig& target = found.rig();
+    RigMacro& macro = macroAt(target, slot);
+    const auto at = std::ranges::find_if(macro.targets, [&](const MacroTarget& driven) {
+        return driven.block == block && driven.parameter == parameter;
+    });
+    if (at == macro.targets.end()) {
+        return nullptr;
+    }
+    const MacroTarget driven = *at;
+    settleDriven(target, driven);
+    macro.targets.erase(at);
+    return edited(track, std::move(found.rigs), "Unassign macro");
+}
+
+std::unique_ptr<Command> changeRigMacro(const Song& song, std::size_t track, RigId rig,
+                                        std::size_t slot, std::size_t measure,
+                                        const Fraction& offset, std::optional<double> value,
+                                        bool gradual) {
+    FoundRig found = rigsWith(song, track, rig);
+    RigMacro& macro = macroAt(found.rig(), slot);
+    checkPlace(song, measure, offset);
+    const EffectChange wanted{.measure = measure,
+                              .offset = offset,
+                              .parameter = 0,
+                              .value = value.value_or(0.0),
+                              .gradual = value.has_value() && gradual};
+    std::optional<std::vector<EffectChange>> changes =
+        withChangeAt(std::span<const EffectChange>(macro.changes), wanted, value.has_value(),
+                     effectChangeBefore);
+    if (!changes) {
+        return nullptr;
+    }
+    macro.changes = std::move(*changes);
+    return edited(track, std::move(found.rigs), "Change macro changes");
+}
+
+std::unique_ptr<Command> changeRigBlock(const Song& song, std::size_t track, RigId rig,
+                                        RigBlockId block, std::size_t parameter,
+                                        std::size_t measure, const Fraction& offset,
+                                        std::optional<double> value, bool gradual) {
+    FoundRig found = rigsWith(song, track, rig);
+    Effect& effect = found.rig().blocks[blockAt(found.rig(), block)].effect;
+    if (parameter >= effectParameters(effect.kind).size()) {
+        throw std::out_of_range(
+            std::format("a {} has no parameter {}", nameOf(effect.kind), parameter));
+    }
+    checkPlace(song, measure, offset);
+    const EffectChange wanted{.measure = measure,
+                              .offset = offset,
+                              .parameter = parameter,
+                              .value = value.value_or(0.0),
+                              .gradual = value.has_value() && gradual};
+    std::optional<std::vector<EffectChange>> changes =
+        withChangeAt(std::span<const EffectChange>(effect.changes), wanted, value.has_value(),
+                     effectChangeBefore);
+    if (!changes) {
+        return nullptr;
+    }
+    effect.changes = std::move(*changes);
+    return edited(track, std::move(found.rigs), "Change block changes");
+}
+
+std::unique_ptr<Command> storeRigSnapshot(const Song& song, std::size_t track, RigId rig,
+                                          std::size_t slot, std::string name) {
+    FoundRig found = rigsWith(song, track, rig);
+    const std::uint8_t at = slotIn(slot, kMaxSnapshots, "snapshot");
+    std::vector<RigSnapshot>& snapshots = found.rig().snapshots;
+    auto place = std::ranges::lower_bound(snapshots, at, {}, &RigSnapshot::slot);
+    if (place != snapshots.end() && place->slot == at) {
+        if (place->name == name) {
+            return nullptr;
+        }
+        place->name = std::move(name);
+    } else {
+        snapshots.insert(place, RigSnapshot{.slot = at, .name = std::move(name)});
+    }
+    return edited(track, std::move(found.rigs), "Store snapshot");
+}
+
+std::unique_ptr<Command> setRigSnapshotValue(const Song& song, std::size_t track, RigId rig,
+                                             std::size_t slot, RigBlockId block,
+                                             std::size_t parameter, std::optional<double> value) {
+    FoundRig found = rigsWith(song, track, rig);
+    RigSnapshot& snapshot = snapshotAt(found.rig(), slot);
+    (void)blockAt(found.rig(), block);
+    const auto at = std::ranges::find_if(snapshot.values, [&](const SnapshotValue& held) {
+        return held.block == block && held.parameter == parameter;
+    });
+    if (!value) {
+        if (at == snapshot.values.end()) {
+            return nullptr;
+        }
+        snapshot.values.erase(at);
+    } else if (at != snapshot.values.end()) {
+        if (at->value == *value) {
+            return nullptr;
+        }
+        at->value = *value;
+    } else {
+        snapshot.values.push_back({.block = block, .parameter = parameter, .value = *value});
+    }
+    return edited(track, std::move(found.rigs), "Change snapshot");
+}
+
+std::unique_ptr<Command> setRigSnapshotMacro(const Song& song, std::size_t track, RigId rig,
+                                             std::size_t slot, std::size_t macro,
+                                             std::optional<double> value) {
+    FoundRig found = rigsWith(song, track, rig);
+    RigSnapshot& snapshot = snapshotAt(found.rig(), slot);
+    const std::uint8_t which = slotIn(macro, kMaxMacros, "macro");
+    const auto at = std::ranges::find(snapshot.macros, which, &SnapshotMacro::macro);
+    if (!value) {
+        if (at == snapshot.macros.end()) {
+            return nullptr;
+        }
+        snapshot.macros.erase(at);
+    } else if (at != snapshot.macros.end()) {
+        if (at->value == *value) {
+            return nullptr;
+        }
+        at->value = *value;
+    } else {
+        snapshot.macros.push_back({.macro = which, .value = *value});
+    }
+    return edited(track, std::move(found.rigs), "Change snapshot");
+}
+
+std::unique_ptr<Command> setRigSnapshotSwitch(const Song& song, std::size_t track, RigId rig,
+                                              std::size_t slot, RigBlockId block,
+                                              std::optional<bool> bypassed) {
+    FoundRig found = rigsWith(song, track, rig);
+    RigSnapshot& snapshot = snapshotAt(found.rig(), slot);
+    (void)blockAt(found.rig(), block);
+    const auto at = std::ranges::find(snapshot.switches, block, &SnapshotSwitch::block);
+    if (!bypassed) {
+        if (at == snapshot.switches.end()) {
+            return nullptr;
+        }
+        snapshot.switches.erase(at);
+    } else if (at != snapshot.switches.end()) {
+        if (at->bypassed == *bypassed) {
+            return nullptr;
+        }
+        at->bypassed = *bypassed;
+    } else {
+        snapshot.switches.push_back({.block = block, .bypassed = *bypassed});
+    }
+    return edited(track, std::move(found.rigs), "Change snapshot");
+}
+
+std::unique_ptr<Command> clearRigSnapshot(const Song& song, std::size_t track, RigId rig,
+                                          std::size_t slot) {
+    FoundRig found = rigsWith(song, track, rig);
+    const RigSnapshot gone = snapshotAt(found.rig(), slot);
+    std::erase_if(found.rig().snapshots,
+                  [&](const RigSnapshot& held) { return held.slot == gone.slot; });
+    std::unique_ptr<Command> rigs = edited(track, std::move(found.rigs), "Clear snapshot");
+    const std::vector<RigChange>& changes = song.track(track).rigChanges();
+    const auto names = [&](const RigChange& change) {
+        return change.rig == rig && change.snapshot == gone.slot;
+    };
+    if (std::ranges::none_of(changes, names)) {
+        return rigs;
+    }
+    // The changes that named it play the rig as it stands, first, so that
+    // none names a snapshot not there.
+    std::vector<RigChange> kept = changes;
+    for (RigChange& change : kept) {
+        if (names(change)) {
+            change.snapshot.reset();
+        }
+    }
+    std::vector<std::unique_ptr<Command>> steps;
+    steps.push_back(std::make_unique<SetRigChanges>(track, std::move(kept)));
+    steps.push_back(std::move(rigs));
+    return std::make_unique<CommandGroup>("Clear snapshot", std::move(steps));
 }
 
 std::unique_ptr<Command> loadRig(const Song& song, std::size_t track, Rig rig) {

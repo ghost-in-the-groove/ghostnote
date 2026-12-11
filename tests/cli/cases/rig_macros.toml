@@ -1,0 +1,79 @@
+# End-to-end cases of ghostnote-cli: macros, snapshots and the lanes of a
+# rig's blocks (ADR-0410, section 2; ADR-0434): set by edit steps, kept by
+# the native format, listed by `rigs`, drawn above the track's first staff,
+# and played.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+# A guitar with one rig: a utility (block 1), a second utility (2) and a
+# saturation (3). Macro 0 drives the first gain from -12 to 6 dB and moves to
+# 0.75 gradually in measure 2; the second gain has a lane of its own; a
+# snapshot holds a drive, a macro value and a switch, and the rig changes to
+# it in measure 1 (a light change) and back to the rig as it stands in measure 3.
+[[case]]
+name = 'rig_macros_song'
+run = '--json edit --out {out}/cli-rig-macros.ghost "add-track electric-guitar" "append-measures 4" "fret 5" "rig-add 0 Lead" "block-add 0 1 utility" "block-add 0 1 utility" "block-add 0 1 saturation" "macro-set 0 1 0 Level 0.25" "macro-assign 0 1 0 1 gain -12 6" "macro-change 0 1 0 2 0.75 at 1/4 gradual" "block-change 0 1 2 gain 3 -6" "snapshot-store 0 1 0 Clean" "snapshot-set 0 1 0 3 drive 4.5" "snapshot-set 0 1 0 macro 0 0.5" "snapshot-set 0 1 0 switch 3 bypass" "rig-change 0 1 1 snapshot 0" "rig-change 0 3 1"'
+json_has = '{"undo":{"count":17,"next":"Change rig changes"}}'
+makes = 'cli-rig-macros.ghost'
+
+[[case]]
+name = 'rig_macros_rigs_json'
+run = '--json rigs {out}/cli-rig-macros.ghost'
+json_has = [
+  '{"tracks":[{"rigs":[{"macros":[{"slot":0,"name":"Level","value":0.25,"targets":[{"block":1,"parameter":"gain","from":-12,"to":6}],"changes":[{"measure":2,"offset":"1/4","value":0.75,"gradual":true}]}]}]}]}',
+  '{"tracks":[{"rigs":[{"snapshots":[{"slot":0,"name":"Clean","values":[{"block":3,"parameter":"drive","value":4.5}],"macros":[{"macro":0,"value":0.5}],"switches":[{"block":3,"bypassed":true}]}]}]}]}',
+  '{"tracks":[{"changes":[{"measure":1,"offset":"0","rig":1,"name":"Lead","snapshot":0},{"measure":3,"offset":"0","rig":1,"name":"Lead"}]}]}',
+]
+
+[[case]]
+name = 'rig_macros_rigs_text'
+run = 'rigs {out}/cli-rig-macros.ghost'
+stdout = [
+  '    macro 0 Level 0.25: drives block 1 gain -12..6; 1 changes during the song\n',
+  '    snapshot 0 Clean: block 3 drive 4.5, macro 0 0.5, block 3 bypassed\n',
+  '  measure 1: rig 1 Lead, snapshot 0 Clean\n',
+]
+
+# A change of snapshot within the rig in force is drawn lighter, by the
+# snapshot's name alone.
+[[case]]
+name = 'rig_macros_render'
+run = '--json render {out}/cli-rig-macros.ghost --view both'
+json_has = [
+  '{"text":"Clean","role":"snapshot","measure":1}',
+  '{"text":"Lead","role":"rig","measure":3}',
+]
+
+[[case]]
+name = 'rig_macros_play'
+run = 'render-audio {out}/cli-rig-macros.ghost --tail 0'
+absent = 'not played'
+
+# A macro cannot drive a parameter that has a lane of its own.
+[[case]]
+name = 'rig_macros_lane_and_macro'
+run = 'edit --in {out}/cli-rig-macros.ghost "macro-assign 0 1 0 2 gain 0 1"'
+exit = 1
+stderr = 'takes its value from the macro alone'
+
+[[case]]
+name = 'rig_macros_slot_past_the_last'
+run = 'edit --in {out}/cli-rig-macros.ghost "macro-set 0 1 8 Late 0.5"'
+exit = 2
+stderr = 'a macro slot is from 0 to 7'
+
+[[case]]
+name = 'rig_macros_unknown_snapshot'
+run = 'edit --in {out}/cli-rig-macros.ghost "rig-change 0 2 1 snapshot 3"'
+exit = 1
+stderr = 'has no snapshot 3'
+
+# Clearing the snapshot a change names resets the change, as one undo step.
+[[case]]
+name = 'rig_macros_clear_snapshot'
+run = '--json edit --in {out}/cli-rig-macros.ghost "snapshot-clear 0 1 0"'
+json_has = '{"undo":{"count":1,"next":"Clear snapshot"}}'
+
+[[case]]
+name = 'rig_macros_unassign_keeps_value'
+run = '--json edit --in {out}/cli-rig-macros.ghost "macro-unassign 0 1 0 1 gain"'
+json_has = '{"undo":{"count":1,"next":"Unassign macro"}}'

@@ -626,6 +626,136 @@ RigExtras extrasOf(const core::Song& song, std::size_t track, std::size_t r, dou
     return extras;
 }
 
+// The name of parameter `parameter` of block `block` of `rig`.
+std::string_view rigParameterName(const core::Rig& rig, core::RigBlockId block,
+                                  std::size_t parameter) {
+    const core::RigBlock* held = rig.find(block);
+    return held != nullptr ? core::effectParameters(held->effect.kind)[parameter].name
+                           : std::string_view();
+}
+
+// A rig's macros and snapshots (ADR-0410, section 2), a line each.
+void printRigMotion(const core::Rig& rig) {
+    for (const core::RigMacro& macro : rig.macros) {
+        std::string line = std::format("    macro {} {} {:g}", static_cast<int>(macro.slot),
+                                       macro.name, macro.value);
+        for (std::size_t t = 0; t < macro.targets.size(); ++t) {
+            const core::MacroTarget& target = macro.targets[t];
+            line += std::format("{} block {} {} {:g}..{:g}", t == 0 ? ": drives" : ",",
+                                target.block, rigParameterName(rig, target.block, target.parameter),
+                                target.from, target.to);
+        }
+        if (!macro.changes.empty()) {
+            line += std::format("; {} changes during the song", macro.changes.size());
+        }
+        std::cout << line << '\n';
+    }
+    for (const core::RigSnapshot& snapshot : rig.snapshots) {
+        std::string line =
+            std::format("    snapshot {} {}", static_cast<int>(snapshot.slot), snapshot.name);
+        const char* separator = ":";
+        for (const core::SnapshotValue& value : snapshot.values) {
+            line += std::format("{} block {} {} {:g}", separator, value.block,
+                                rigParameterName(rig, value.block, value.parameter), value.value);
+            separator = ",";
+        }
+        for (const core::SnapshotMacro& macro : snapshot.macros) {
+            line += std::format("{} macro {} {:g}", separator, static_cast<int>(macro.macro),
+                                macro.value);
+            separator = ",";
+        }
+        for (const core::SnapshotSwitch& entry : snapshot.switches) {
+            line += std::format("{} block {} {}", separator, entry.block,
+                                entry.bypassed ? "bypassed" : "plays");
+            separator = ",";
+        }
+        std::cout << line << '\n';
+    }
+}
+
+// A list of an effect's or a macro's changes during the song as an array of
+// objects: measure, offset in whole notes, value, gradual; `name` the
+// parameter's, when it has one.
+void writeLaneChanges(JsonWriter& out, std::span<const core::EffectChange> changes,
+                      const core::EffectKind* kind) {
+    out.beginArray();
+    for (const core::EffectChange& change : changes) {
+        out.beginObject()
+            .field("measure", change.measure)
+            .field("offset", change.offset.toString());
+        const core::EffectParameter* parameter =
+            kind != nullptr ? &core::effectParameters(*kind)[change.parameter] : nullptr;
+        if (parameter != nullptr) {
+            out.field("parameter", parameter->name);
+            if (parameter->unit == core::ParameterUnit::Choice) {
+                out.field("value", parameter->choices[static_cast<std::size_t>(change.value)]);
+            } else {
+                out.field("value", change.value);
+            }
+        } else {
+            out.field("value", change.value);
+        }
+        out.field("gradual", change.gradual).endObject();
+    }
+    out.endArray();
+}
+
+// A rig's macros and snapshots as "macros" and "snapshots": slots by number,
+// blocks by identifier, parameters by name.
+void writeRigMotion(JsonWriter& out, const core::Rig& rig) {
+    out.key("macros").beginArray();
+    for (const core::RigMacro& macro : rig.macros) {
+        out.beginObject()
+            .field("slot", static_cast<int>(macro.slot))
+            .field("name", macro.name)
+            .field("value", macro.value)
+            .key("targets")
+            .beginArray();
+        for (const core::MacroTarget& target : macro.targets) {
+            out.beginObject()
+                .field("block", target.block)
+                .field("parameter", rigParameterName(rig, target.block, target.parameter))
+                .field("from", target.from)
+                .field("to", target.to)
+                .endObject();
+        }
+        out.endArray().key("changes");
+        writeLaneChanges(out, macro.changes, nullptr);
+        out.endObject();
+    }
+    out.endArray().key("snapshots").beginArray();
+    for (const core::RigSnapshot& snapshot : rig.snapshots) {
+        out.beginObject()
+            .field("slot", static_cast<int>(snapshot.slot))
+            .field("name", snapshot.name)
+            .key("values")
+            .beginArray();
+        for (const core::SnapshotValue& value : snapshot.values) {
+            out.beginObject()
+                .field("block", value.block)
+                .field("parameter", rigParameterName(rig, value.block, value.parameter))
+                .field("value", value.value)
+                .endObject();
+        }
+        out.endArray().key("macros").beginArray();
+        for (const core::SnapshotMacro& macro : snapshot.macros) {
+            out.beginObject()
+                .field("macro", static_cast<int>(macro.macro))
+                .field("value", macro.value)
+                .endObject();
+        }
+        out.endArray().key("switches").beginArray();
+        for (const core::SnapshotSwitch& entry : snapshot.switches) {
+            out.beginObject()
+                .field("block", entry.block)
+                .field("bypassed", entry.bypassed)
+                .endObject();
+        }
+        out.endArray().endObject();
+    }
+    out.endArray();
+}
+
 void printRig(const core::Rig& rig, bool first, const RigExtras& extras = {}) {
     std::cout << std::format("  rig {} {}{}\n", rig.id, rig.name, first ? ", from the start" : "");
     if (rig.blocks.empty()) {
@@ -654,6 +784,9 @@ void printRig(const core::Rig& rig, bool first, const RigExtras& extras = {}) {
                                 core::effectParameters(block.effect.kind)[follow.parameter].name,
                                 core::nameOf(follow.source));
         }
+        if (!block.effect.changes.empty()) {
+            line += std::format("; {} changes during the song", block.effect.changes.size());
+        }
         if (block.files.empty() && core::blockFiles(block.effect.kind).most > 0) {
             line += "; no file, passes the sound through";
         }
@@ -672,6 +805,7 @@ void printRig(const core::Rig& rig, bool first, const RigExtras& extras = {}) {
         }
         std::cout << line << '\n';
     }
+    printRigMotion(rig);
     if (extras.cost) {
         std::cout << std::format("    predicted cost {}{}\n", percentText(extras.cost->share),
                                  extras.cost->unmeasured > 0
@@ -751,6 +885,11 @@ void writeRig(JsonWriter& out, const core::Rig& rig, const RigExtras& extras = {
             }
             out.endArray();
         }
+        if (!block.effect.changes.empty()) {
+            // Its parameters' changes during the song (ADR-0342).
+            out.key("changes");
+            writeLaneChanges(out, block.effect.changes, &block.effect.kind);
+        }
         if (!block.files.empty() || core::blockFiles(block.effect.kind).most > 0) {
             // A kind that plays files lists them, none when it passes the
             // sound through.
@@ -790,6 +929,7 @@ void writeRig(JsonWriter& out, const core::Rig& rig, const RigExtras& extras = {
         out.endObject();
     }
     out.endArray();
+    writeRigMotion(out, rig);
     out.field("trim", rig.trim);
     if (extras.level) {
         out.key("level")
@@ -827,11 +967,16 @@ void printRigChanges(const core::Song& song, std::size_t t) {
     const core::Track& track = song.track(t);
     for (const core::RigChange& change : track.rigChanges()) {
         const core::Rig* rig = core::findRig(track.rigs(), change.rig);
-        std::cout << std::format("  measure {}{}: rig {} {}\n", change.measure,
-                                 change.offset.isZero()
-                                     ? std::string()
-                                     : std::format(" at {}", change.offset.toString()),
-                                 change.rig, rig != nullptr ? rig->name : std::string());
+        const core::RigSnapshot* snapshot =
+            rig != nullptr && change.snapshot ? rig->snapshot(*change.snapshot) : nullptr;
+        std::cout << std::format(
+            "  measure {}{}: rig {} {}{}\n", change.measure,
+            change.offset.isZero() ? std::string()
+                                   : std::format(" at {}", change.offset.toString()),
+            change.rig, rig != nullptr ? rig->name : std::string(),
+            snapshot != nullptr
+                ? std::format(", snapshot {} {}", static_cast<int>(snapshot->slot), snapshot->name)
+                : std::string());
     }
 }
 

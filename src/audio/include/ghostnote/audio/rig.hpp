@@ -53,6 +53,10 @@ struct RigLanes {
     /// The track's whammy bar lane (ADR-0410, section 7); none: a parameter
     /// that follows it stays at the value it was set to.
     std::optional<std::span<const MixPoint>> whammyBar{};
+    /// How the rig's blocks move as the song is played (Sequence::rigMotion(),
+    /// ADR-0410 section 2): macros, snapshots and the changes of its blocks'
+    /// parameters, worked out into lanes; none for a rig that stands still.
+    std::span<const RigMotionLane> motion{};
     /// The frames by which the track's sound is made ahead of the song.
     std::int64_t early = 0;
     /// The size each block's capture plays when its quality is automatic,
@@ -311,6 +315,7 @@ private:
     std::vector<std::vector<core::RigFollow>> follows_;
     bool scored_ = false;
     std::int64_t early_ = 0;
+    std::vector<RigMotionLane> motion_; // as given: carries() compares them
     // Each lane: whether a block reads it, whether it was given, and, when a
     // parameter follows it, the points it followed.
     std::array<bool, core::kEnumCount<core::LaneSource>> read_{};

@@ -1643,7 +1643,10 @@ the pull requests: ADR-0410.
 - [ ] Macros: up to 8 named controls on a rig's face, each a list of real
       parameters with a range, inverted if wanted; Ghostnote's rigs ship with gain,
       tone, ambience and level mapped; the board shows and edits their targets;
-      hovering over one lights the knobs it moves
+      hovering over one lights the knobs it moves (in the model, the format,
+      the sequencer, `ghostnote-cli`, lanes and snapshots moving them,
+      ADR-0434; the face, the assign dialog and a MIDI pedal wait for the
+      interface)
 - [ ] One assign dialog: a right click on any knob assigns it to a macro, a
       snapshot, a lane of the lower panel or a MIDI pedal (ADR-0199), with a
       range
@@ -1664,7 +1667,9 @@ the pull requests: ADR-0410.
         switched without a gap and keeping the tails; a changed knob marked,
         saved into the snapshot or reverted by command; a sound change in the
         score names a rig and a snapshot, the heavier change of rig shown as
-        such
+        such (the model, the format, the score, playback and `ghostnote-cli`,
+        ADR-0434; the marks on a changed knob, the commands to save or revert
+        it and the caret's command wait for the interface)
   - [ ] Stable identifiers for blocks, parameters, macros and snapshots, so a
         rig edited or updated keeps the song's sound changes and lanes pointing
         at the right thing

@@ -149,6 +149,22 @@ public:
     /// the song, as last taken.
     [[nodiscard]] double base(std::size_t parameter) const noexcept;
 
+    /// Control thread, before the chain runs: its bypass flag changes during
+    /// the song (ADR-0410, section 2), so that it comes from moveBypass() and
+    /// what set() hands over for it is its value before the first change
+    /// (bypassBase()).
+    void movesBypass() noexcept { bypassMoves_ = true; }
+
+    /// Audio thread: the bypass flag before its first change during the song.
+    [[nodiscard]] bool bypassBase() const noexcept {
+        return bypassed_.load(std::memory_order_relaxed);
+    }
+
+    /// Audio thread: its bypass is to be `off` (one that movesBypass()): the
+    /// flip crossfades over kCrossfadeFrames frames counted from it, however
+    /// the frames are split into blocks, or with `snap` is made at once.
+    void moveBypass(bool off, bool snap) noexcept;
+
     /// Audio thread: parameter `parameter` (one that moves()) is to be
     /// `value`; taken by the next retake().
     void move(std::size_t parameter, double value) noexcept { taken_[parameter] = value; }
@@ -203,8 +219,10 @@ private:
     std::vector<std::uint8_t> moving_;
     std::uint32_t seen_ = 0;
     std::size_t soloTaken_ = kNoSolo;
-    bool off_;            // bypassed, as last taken
-    bool fading_ = false; // its bypass flipped: the next run crossfades
+    bool off_;                 // bypassed, as last taken
+    bool bypassMoves_ = false; // its bypass comes from moveBypass()
+    bool fading_ = false;      // its bypass flipped: the next runs crossfade ...
+    std::size_t faded_ = 0;    // ... the frames of the fade run so far
     std::array<float, kCrossfadeFrames> dryLeft_{};
     std::array<float, kCrossfadeFrames> dryRight_{};
 };

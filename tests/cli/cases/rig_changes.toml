@@ -27,7 +27,7 @@ stdout = ['  measure 1: rig 3 Lead\n', '  measure 2 at 1/2: rig 1 Clean\n']
 name = 'rig_changes_render'
 run = '--json render {out}/cli-rig-changes.ghost --view both'
 json_has = [
-  '{"sound":0,"rig":2}',
+  '{"sound":0,"rig":2,"snapshot":0}',
   '{"text":"Lead","role":"rig","measure":1}',
   '{"text":"Clean","role":"rig","measure":2}',
 ]
@@ -58,4 +58,4 @@ stderr = 'no rig 7 on track 0'
 name = 'rig_changes_by_the_word'
 run = 'edit --in {out}/cli-rig-changes.ghost "rig-change 0 1 3 from 1/4"'
 exit = 2
-stderr = 'rig-change: not at <n/d>: from'
+stderr = 'rig-change: not at <n/d> or snapshot <slot>: from'

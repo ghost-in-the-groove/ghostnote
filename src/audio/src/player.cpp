@@ -605,6 +605,7 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
                         {.notes = sequence.scoreLane(t, core::LaneSource::Notes),
                          .wah = sequence.scoreLane(t, core::LaneSource::Wah),
                          .whammyBar = sequence.scoreLane(t, core::LaneSource::WhammyBar),
+                         .motion = sequence.rigMotion(t, rig.id),
                          .early = early,
                          .sizes = choices.of(t, r)})) {
                     // Its cabinets take the responses their files now make,

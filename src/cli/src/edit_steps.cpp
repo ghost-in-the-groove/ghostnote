@@ -1048,23 +1048,37 @@ std::unique_ptr<Command> rigRemoveStep(const Song& song, const Step& step) {
     return removeRig(song, track, rigOf(step, 2));
 }
 
-// rig-change <track> <m> <rig|none> [at <n/d>] (ADR-0410, section 5): sets
-// or removes the change of rig at a place.
+// The slot of a macro or a snapshot, from 0, in word `i`.
+std::uint8_t slotOf(const Step& step, std::size_t i, std::size_t most, std::string_view what) {
+    const std::size_t slot = step.index(i);
+    if (slot >= most) {
+        throw StepSyntaxError(std::format("{}: a {} slot is from 0 to {}, not {}", step.verb(),
+                                          what, most - 1, slot));
+    }
+    return static_cast<std::uint8_t>(slot);
+}
+
+// rig-change <track> <m> <rig|none> [at <n/d>] [snapshot <slot>] (ADR-0410,
+// section 5): sets or removes the change of rig at a place.
 std::unique_ptr<Command> rigChangeStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
     const std::size_t measure = step.index(2);
     const std::optional<RigId> rig =
         step.word(3) == "none" ? std::nullopt : std::optional<RigId>(rigOf(step, 3));
     Fraction offset;
+    std::optional<std::uint8_t> snapshot;
     for (std::size_t i = 4; step.has(i); ++i) {
         if (step.word(i) == "at" && step.has(i + 1)) {
             offset = wholeNotes(step.word(++i));
+        } else if (step.word(i) == "snapshot" && step.has(i + 1)) {
+            snapshot = slotOf(step, ++i, kMaxSnapshots, "snapshot");
         } else {
-            throw StepSyntaxError(std::format("rig-change: not at <n/d>: {}", step.word(i)),
-                                  wordsOf({"at"}));
+            throw StepSyntaxError(
+                std::format("rig-change: not at <n/d> or snapshot <slot>: {}", step.word(i)),
+                wordsOf({"at", "snapshot"}));
         }
     }
-    return changeRig(song, track, measure, offset, rig);
+    return changeRig(song, track, measure, offset, rig, snapshot);
 }
 
 // block-add <track> <rig> <kind> [before <block>|last]
@@ -1138,6 +1152,165 @@ std::unique_ptr<Command> blockFollowStep(const Song& song, const Step& step) {
         throw StepSyntaxError(std::format("block-follow: one lane, not {}", step.rest(5)));
     }
     return followRigBlockLane(song, track, rig, block, parameter, source);
+}
+
+// ---- Macros, snapshots and block lanes (ADR-0410, section 2) ---------------------
+
+// The place and the gradual flag words from `i` on, as effect-change has them.
+struct PlaceWords {
+    Fraction offset;
+    bool gradual = false;
+};
+PlaceWords placeWords(const Step& step, std::size_t i, bool allowGradual) {
+    PlaceWords words;
+    for (; step.has(i); ++i) {
+        if (step.word(i) == "gradual" && allowGradual) {
+            words.gradual = true;
+        } else if (step.word(i) == "at" && step.has(i + 1)) {
+            words.offset = wholeNotes(step.word(++i));
+        } else {
+            throw StepSyntaxError(
+                std::format("{}: not at <n/d> or gradual: {}", step.verb(), step.word(i)),
+                wordsOf({"at", "gradual"}));
+        }
+    }
+    return words;
+}
+
+// macro-set <track> <rig> <slot> <name> <value>
+std::unique_ptr<Command> macroSetStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const std::uint8_t slot = slotOf(step, 3, kMaxMacros, "macro");
+    if (!step.has(5)) {
+        throw StepSyntaxError("macro-set: needs a name and a value from 0 to 1");
+    }
+    const std::string name(step.word(4));
+    return setRigMacro(song, track, rig, slot, name, step.decimal(5));
+}
+
+// macro-clear <track> <rig> <slot>
+std::unique_ptr<Command> macroClearStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    return clearRigMacro(song, track, rig, slotOf(step, 3, kMaxMacros, "macro"));
+}
+
+// macro-assign <track> <rig> <slot> <block> <parameter> <from> <to>
+std::unique_ptr<Command> macroAssignStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const RigBlockId block = blockOf(step, 4);
+    const EffectKind kind = rigBlockAt(song, track, rig, block).effect.kind;
+    const std::size_t parameter = parameterOf(step, 5, kind);
+    const std::uint8_t slot = slotOf(step, 3, kMaxMacros, "macro");
+    const double from = step.decimal(6);
+    const double to = step.decimal(7);
+    return assignRigMacro(song, track, rig, slot, block, parameter, from, to);
+}
+
+// macro-unassign <track> <rig> <slot> <block> <parameter>
+std::unique_ptr<Command> macroUnassignStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const RigBlockId block = blockOf(step, 4);
+    const EffectKind kind = rigBlockAt(song, track, rig, block).effect.kind;
+    const std::size_t parameter = parameterOf(step, 5, kind);
+    return unassignRigMacro(song, track, rig, slotOf(step, 3, kMaxMacros, "macro"), block,
+                            parameter);
+}
+
+// macro-change <track> <rig> <slot> <m> <value|none> [at <n/d>] [gradual]
+std::unique_ptr<Command> macroChangeStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const std::uint8_t slot = slotOf(step, 3, kMaxMacros, "macro");
+    const std::size_t measure = step.index(4);
+    const bool none = step.word(5) == "none";
+    const PlaceWords place = placeWords(step, 6, !none);
+    return changeRigMacro(song, track, rig, slot, measure, place.offset,
+                          none ? std::nullopt : std::optional<double>(step.decimal(5)),
+                          place.gradual);
+}
+
+// block-change <track> <rig> <block> <parameter> <m> <value|none> [at <n/d>] [gradual]
+std::unique_ptr<Command> blockChangeStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const RigBlockId block = blockOf(step, 3);
+    const EffectKind kind = rigBlockAt(song, track, rig, block).effect.kind;
+    const std::size_t parameter = parameterOf(step, 4, kind);
+    const std::size_t measure = step.index(5);
+    const bool none = step.word(6) == "none";
+    const double value = none ? 0.0
+                              : parameterValueOf(step, 6, effectParameters(kind)[parameter],
+                                                 readingAt(song, measure));
+    const PlaceWords place = placeWords(step, 7, !none);
+    return changeRigBlock(song, track, rig, block, parameter, measure, place.offset,
+                          none ? std::nullopt : std::optional<double>(value), place.gradual);
+}
+
+// snapshot-store <track> <rig> <slot> <name>
+std::unique_ptr<Command> snapshotStoreStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const std::uint8_t slot = slotOf(step, 3, kMaxSnapshots, "snapshot");
+    if (!step.has(4)) {
+        throw StepSyntaxError("snapshot-store: a snapshot needs a name");
+    }
+    return storeRigSnapshot(song, track, rig, slot, step.rest(4));
+}
+
+// snapshot-set <track> <rig> <slot> <block> <parameter> <value|none>
+// snapshot-set <track> <rig> <slot> macro <macro> <value|none>
+// snapshot-set <track> <rig> <slot> switch <block> bypass|play|none
+std::unique_ptr<Command> snapshotSetStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const std::uint8_t slot = slotOf(step, 3, kMaxSnapshots, "snapshot");
+    const std::string_view what = step.word(4);
+    if (what == "macro") {
+        const std::uint8_t macro = slotOf(step, 5, kMaxMacros, "macro");
+        const bool none = step.word(6) == "none";
+        if (step.has(7)) {
+            throw StepSyntaxError(std::format("snapshot-set: one value, not {}", step.rest(6)));
+        }
+        return setRigSnapshotMacro(song, track, rig, slot, macro,
+                                   none ? std::nullopt : std::optional<double>(step.decimal(6)));
+    }
+    if (what == "switch") {
+        const RigBlockId block = blockOf(step, 5);
+        const std::string_view word = step.word(6);
+        if (word != "bypass" && word != "play" && word != "none") {
+            throw StepSyntaxError(std::format("snapshot-set: bypass, play or none, not {}", word),
+                                  wordsOf({"bypass", "play", "none"}));
+        }
+        if (step.has(7)) {
+            throw StepSyntaxError(std::format("snapshot-set: one word, not {}", step.rest(6)));
+        }
+        return setRigSnapshotSwitch(song, track, rig, slot, block,
+                                    word == "none" ? std::nullopt
+                                                   : std::optional<bool>(word == "bypass"));
+    }
+    const RigBlockId block = blockOf(step, 4);
+    const EffectKind kind = rigBlockAt(song, track, rig, block).effect.kind;
+    const std::size_t parameter = parameterOf(step, 5, kind);
+    const bool none = step.word(6) == "none";
+    const double value =
+        none ? 0.0
+             : parameterValueOf(step, 6, effectParameters(kind)[parameter], readingAt(song, 0));
+    if (step.has(7)) {
+        throw StepSyntaxError(std::format("snapshot-set: one value, not {}", step.rest(6)));
+    }
+    return setRigSnapshotValue(song, track, rig, slot, block, parameter,
+                               none ? std::nullopt : std::optional<double>(value));
+}
+
+// snapshot-clear <track> <rig> <slot>
+std::unique_ptr<Command> snapshotClearStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    return clearRigSnapshot(song, track, rig, slotOf(step, 3, kMaxSnapshots, "snapshot"));
 }
 
 // The bytes of the file at `path`, which a block plays: at most an asset's
@@ -2714,7 +2887,11 @@ constexpr std::array<SectionText, 10> kSectionTexts{{
               "removing a block joins the cables through it. An octaver and a whammy pedal "
               "stand at the rig's input: block-add puts them there. block-file reads a cabinet "
               "or capture file from <path> (8 MiB at most); rig-load adds a rig file's rig, "
-              "as ghostnote-cli rig-save writes one."},
+              "as ghostnote-cli rig-save writes one. A macro (slot 0-7, a value 0-1) drives "
+              "up to 8 parameters from <from> to <to> (a larger <from> inverts it) and then "
+              "has them alone: no lane, snapshot value or block-change of their own. "
+              "snapshot-store keeps only what snapshot-set differs from the rig; rig-change "
+              "... snapshot <slot> plays it, a change to the rig in force being a light one."},
     {.name = "measures",
      .about = "measures, their time, key and tempo, repeats, endings, signs, sections, loops",
      .notes = "Measures count from 0. <key> as ghostnote-cli keys lists it (\"D major\"); "
@@ -2898,7 +3075,7 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .run = &rigRemoveStep},
     {.verb = "rig-change",
      .section = Section::Rigs,
-     .forms = {"rig-change <track> <m> <rig|none> [at <n/d>]"},
+     .forms = {"rig-change <track> <m> <rig|none> [at <n/d>] [snapshot <slot>]"},
      .run = &rigChangeStep},
     {.verb = "block-add",
      .section = Section::Rigs,
@@ -2920,6 +3097,45 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Rigs,
      .forms = {"block-follow <track> <rig> <block> <parameter> notes|wah|whammy-bar|none"},
      .run = &blockFollowStep},
+    {.verb = "block-change",
+     .section = Section::Rigs,
+     .forms = {"block-change <track> <rig> <block> <parameter> <m> <value|none> [at <n/d>] "
+               "[gradual]"},
+     .run = &blockChangeStep},
+    {.verb = "macro-set",
+     .section = Section::Rigs,
+     .forms = {"macro-set <track> <rig> <slot 0..7> <name> <0..1>"},
+     .run = &macroSetStep},
+    {.verb = "macro-clear",
+     .section = Section::Rigs,
+     .forms = {"macro-clear <track> <rig> <slot>"},
+     .run = &macroClearStep},
+    {.verb = "macro-assign",
+     .section = Section::Rigs,
+     .forms = {"macro-assign <track> <rig> <slot> <block> <parameter> <from> <to>"},
+     .run = &macroAssignStep},
+    {.verb = "macro-unassign",
+     .section = Section::Rigs,
+     .forms = {"macro-unassign <track> <rig> <slot> <block> <parameter>"},
+     .run = &macroUnassignStep},
+    {.verb = "macro-change",
+     .section = Section::Rigs,
+     .forms = {"macro-change <track> <rig> <slot> <m> <0..1|none> [at <n/d>] [gradual]"},
+     .run = &macroChangeStep},
+    {.verb = "snapshot-store",
+     .section = Section::Rigs,
+     .forms = {"snapshot-store <track> <rig> <slot 0..7> <name>"},
+     .run = &snapshotStoreStep},
+    {.verb = "snapshot-set",
+     .section = Section::Rigs,
+     .forms = {"snapshot-set <track> <rig> <slot> <block> <parameter> <value|none>",
+               "snapshot-set <track> <rig> <slot> macro <macro> <0..1|none>",
+               "snapshot-set <track> <rig> <slot> switch <block> bypass|play|none"},
+     .run = &snapshotSetStep},
+    {.verb = "snapshot-clear",
+     .section = Section::Rigs,
+     .forms = {"snapshot-clear <track> <rig> <slot>"},
+     .run = &snapshotClearStep},
     {.verb = "block-bypass",
      .section = Section::Rigs,
      .forms = {"block-bypass <track> <rig> <block> on|off"},

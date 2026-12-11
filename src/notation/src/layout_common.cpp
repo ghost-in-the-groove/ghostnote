@@ -1085,6 +1085,16 @@ void AboveRow::collect(const core::Staff& staff, std::size_t m, const MeasureCon
                 read_.insert(read_.end(), Read{.start = change.offset, .length = core::Fraction()});
         }
         found->rig = &rig->name;
+        if (change.snapshot) {
+            if (const core::RigSnapshot* snapshot = rig->snapshot(*change.snapshot)) {
+                found->snapshot = &snapshot->name;
+            }
+        }
+        // The rig in force before it: the previous change's, or the track's
+        // first rig from the start.
+        const auto place = static_cast<std::size_t>(&change - rigChanges_.data());
+        const core::RigId before = place > 0 ? rigChanges_[place - 1].rig : rigs_.front().id;
+        found->sameRig = before == change.rig;
     }
     for (const core::Voice& voice : measure.voices) {
         core::Fraction at;
@@ -1152,17 +1162,23 @@ void AboveRow::draw(std::span<const ColumnPosition> positions, double centre, do
                 TextMark{.text = item.text, .left = x, .measure = measure, .number = ++texts});
         }
         if (item.program >= 0) {
-            sounds_.push_back(SoundMark{.name = core::generalMidiName(item.program),
+            sounds_.push_back(SoundMark{.name = std::string(core::generalMidiName(item.program)),
                                         .left = x,
                                         .measure = measure,
                                         .number = ++sounds});
         }
         if (item.rig != nullptr) {
-            sounds_.push_back(SoundMark{.name = *item.rig,
+            // The rig's name and its snapshot's; a change of snapshot within
+            // the rig in force names only the snapshot, lighter.
+            const bool light = item.sameRig && item.snapshot != nullptr;
+            sounds_.push_back(SoundMark{.name = light ? *item.snapshot
+                                                : item.snapshot != nullptr
+                                                    ? *item.rig + ": " + *item.snapshot
+                                                    : *item.rig,
                                         .left = x,
                                         .measure = measure,
                                         .number = ++rigs,
-                                        .role = Role::Rig});
+                                        .role = light ? Role::Snapshot : Role::Rig});
         }
     }
 }

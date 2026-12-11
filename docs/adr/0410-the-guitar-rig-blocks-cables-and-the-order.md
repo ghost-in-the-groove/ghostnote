@@ -297,6 +297,15 @@ section's filter down would have taken off. The figures are in
   change is named (ADR-0208), by the rig's name and the snapshot's when it
   has one; a change of snapshot alone is drawn lighter.
 
+Settled by the eighteenth task (ADR-0434, 2026-12-11): macros and
+snapshots are `core::RigMacro` and `core::RigSnapshot`, held by the rig in
+their slots; one core function, `rigValue()`, answers a parameter's value
+(its macro's through the range, else its own lane, else the snapshot in
+force, else the rig's), and the sequencer works the answer out into
+ADR-0342's lanes per block (`Sequence::rigMotion()`), a switch into one more
+lane, so the audio thread learns nothing new. The whammy's position by a
+macro or a lane waits: the pedal is read by the sound the notes make.
+
 Settled by the seventeenth task (ADR-0432, 2026-12-11): the changes are
 `core::RigChange`s, kept in `song.json` under `"rigChanges"`; the sequencer
 gives each rig a track plays a lane into it (`Sequence::rigLanes()`), and

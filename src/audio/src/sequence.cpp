@@ -608,6 +608,239 @@ void sustain(const core::Song& song, const core::TempoMap& tempo,
     }
 }
 
+// One change of rig as played: when, to which rig, and its snapshot.
+struct PlayedRigChange {
+    double time = 0.0;
+    core::RigId rig = 0;
+    std::optional<std::uint8_t> snapshot{};
+};
+
+// A list of changes during the song as points, every time their measure is
+// played, of `parameter` only.
+template <class SecondsInto>
+std::vector<MixPoint> pointsOf(const std::vector<core::EffectChange>& list, std::size_t parameter,
+                               std::span<const std::size_t> order,
+                               std::span<const PlayedMeasure> measures,
+                               const SecondsInto& secondsInto) {
+    std::vector<MixPoint> points;
+    core::forEachPlayedChange(
+        std::span<const core::EffectChange>(list), order,
+        [&](std::size_t k, const core::EffectChange& change) {
+            if (change.parameter != parameter) {
+                return;
+            }
+            const PlayedMeasure& played = measures[k];
+            points.push_back({.time = played.start + secondsInto(played.measure, change.offset),
+                              .value = change.value,
+                              .gradual = change.gradual});
+        });
+    return points;
+}
+
+// Whether a lane is on a gradual stretch at `seconds`: the point it last
+// passed is gradual and there is one to go on to.
+bool gradualAt(std::span<const MixPoint> points, double seconds) noexcept {
+    const auto after = std::ranges::upper_bound(points, seconds, {}, &MixPoint::time);
+    return after != points.begin() && after != points.end() && std::prev(after)->gradual;
+}
+
+// How the blocks of `rig` move as the song is played (ADR-0410, section 2):
+// a lane for each parameter that has changes of its own, is driven by a
+// macro or holds a value in a snapshot, and for each block a snapshot
+// switches, worked out at every moment one of them moves: core::rigValue()
+// there. Those that stand still at the rig's own values have none.
+template <class SecondsInto>
+std::vector<RigMotionLane>
+rigMotionOf(const core::Rig& rig, std::span<const PlayedRigChange> changes,
+            std::span<const std::size_t> order, std::span<const PlayedMeasure> measures,
+            const SecondsInto& secondsInto) {
+    if (rig.macros.empty() && rig.snapshots.empty() &&
+        std::ranges::all_of(
+            rig.blocks, [](const core::RigBlock& block) { return block.effect.changes.empty(); })) {
+        return {};
+    }
+    // The lanes written in the score: a block's parameters', a macro's.
+    struct Lane {
+        core::RigBlockId block = 0;
+        std::size_t parameter = 0;
+        std::vector<MixPoint> points{};
+    };
+    std::vector<Lane> blockLanes;
+    for (const core::RigBlock& block : rig.blocks) {
+        std::vector<std::size_t> parameters;
+        for (const core::EffectChange& change : block.effect.changes) {
+            if (!std::ranges::contains(parameters, change.parameter)) {
+                parameters.push_back(change.parameter);
+            }
+        }
+        for (const std::size_t parameter : parameters) {
+            blockLanes.push_back({.block = block.id,
+                                  .parameter = parameter,
+                                  .points = pointsOf(block.effect.changes, parameter, order,
+                                                     measures, secondsInto)});
+        }
+    }
+    std::vector<Lane> macroLanes; // `parameter` is the macro's slot
+    for (const core::RigMacro& macro : rig.macros) {
+        if (!macro.changes.empty()) {
+            macroLanes.push_back(
+                {.parameter = macro.slot,
+                 .points = pointsOf(macro.changes, 0, order, measures, secondsInto)});
+        }
+    }
+    // The moments something may move: the start, each change to this rig and
+    // each point of a lane.
+    std::vector<double> moments{0.0};
+    for (const PlayedRigChange& change : changes) {
+        if (change.rig == rig.id) {
+            moments.push_back(change.time);
+        }
+    }
+    for (const std::vector<Lane>* lanes : {&blockLanes, &macroLanes}) {
+        for (const Lane& lane : *lanes) {
+            for (const MixPoint& point : lane.points) {
+                moments.push_back(point.time);
+            }
+        }
+    }
+    std::ranges::sort(moments);
+    moments.erase(std::ranges::unique(moments).begin(), moments.end());
+    // What each moment says: the snapshot of the last change to this rig
+    // there, and the value of each lane that has begun.
+    struct Moment {
+        double time = 0.0;
+        core::RigMoment says{};
+        std::vector<core::RigLaneValue> lanes{};
+        std::vector<core::RigMacroLaneValue> macros{};
+    };
+    std::vector<Moment> said;
+    said.reserve(moments.size());
+    for (const double time : moments) {
+        Moment moment{.time = time};
+        for (const PlayedRigChange& change : changes) {
+            if (change.rig == rig.id && change.time <= time) {
+                moment.says.snapshot = change.snapshot;
+            }
+        }
+        for (const Lane& lane : blockLanes) {
+            if (!lane.points.empty() && time >= lane.points.front().time) {
+                moment.lanes.push_back({.block = lane.block,
+                                        .parameter = lane.parameter,
+                                        .value = mixValueAt(lane.points, time, 0.0)});
+            }
+        }
+        for (const Lane& lane : macroLanes) {
+            if (!lane.points.empty() && time >= lane.points.front().time) {
+                moment.macros.push_back({.macro = static_cast<std::uint8_t>(lane.parameter),
+                                         .value = mixValueAt(lane.points, time, 0.0)});
+            }
+        }
+        said.push_back(std::move(moment));
+    }
+    for (Moment& moment : said) {
+        moment.says.lanes = moment.lanes;
+        moment.says.macroLanes = moment.macros;
+    }
+    // The parameters that may move: those with a lane, those a macro drives,
+    // those a snapshot holds.
+    std::vector<std::pair<core::RigBlockId, std::size_t>> candidates;
+    const auto candidate = [&](core::RigBlockId block, std::size_t parameter) {
+        const std::pair<core::RigBlockId, std::size_t> key{block, parameter};
+        if (!std::ranges::contains(candidates, key)) {
+            candidates.push_back(key);
+        }
+    };
+    for (const Lane& lane : blockLanes) {
+        candidate(lane.block, lane.parameter);
+    }
+    for (const core::RigMacro& macro : rig.macros) {
+        for (const core::MacroTarget& target : macro.targets) {
+            candidate(target.block, target.parameter);
+        }
+    }
+    for (const core::RigSnapshot& snapshot : rig.snapshots) {
+        for (const core::SnapshotValue& value : snapshot.values) {
+            candidate(value.block, value.parameter);
+        }
+    }
+    std::ranges::sort(candidates);
+    std::vector<RigMotionLane> out;
+    for (const auto& [id, parameter] : candidates) {
+        const std::optional<std::size_t> index = rig.indexOf(id);
+        if (!index) {
+            continue;
+        }
+        const double standing = core::rigValue(rig, *index, parameter);
+        const core::MacroDriver driver = core::macroDriving(rig, id, parameter);
+        RigMotionLane lane{.block = id, .parameter = parameter};
+        bool moves = false;
+        for (const Moment& moment : said) {
+            const double value = core::rigValue(rig, *index, parameter, moment.says);
+            // Gradual where the lane that gives the value is: the macro's
+            // when a macro drives it, else its own.
+            bool gradual = false;
+            if (driver.macro != nullptr) {
+                const auto own =
+                    std::ranges::find(macroLanes, driver.macro->slot, &Lane::parameter);
+                gradual = own != macroLanes.end() && !own->points.empty() &&
+                          moment.time >= own->points.front().time &&
+                          gradualAt(own->points, moment.time);
+            } else {
+                for (const Lane& own : blockLanes) {
+                    if (own.block == id && own.parameter == parameter && !own.points.empty() &&
+                        moment.time >= own.points.front().time) {
+                        gradual = gradualAt(own.points, moment.time);
+                    }
+                }
+            }
+            moves = moves || value != standing || gradual;
+            // A point that says what the one before says is left out.
+            if (!lane.points.empty() && lane.points.back().value == value &&
+                !lane.points.back().gradual && !gradual) {
+                continue;
+            }
+            lane.points.push_back({.time = moment.time, .value = value, .gradual = gradual});
+        }
+        if (moves) {
+            out.push_back(std::move(lane));
+        }
+    }
+    // The blocks a snapshot switches: 1 while bypassed.
+    std::vector<core::RigBlockId> switched;
+    for (const core::RigSnapshot& snapshot : rig.snapshots) {
+        for (const core::SnapshotSwitch& entry : snapshot.switches) {
+            if (!std::ranges::contains(switched, entry.block)) {
+                switched.push_back(entry.block);
+            }
+        }
+    }
+    std::ranges::sort(switched);
+    for (const core::RigBlockId id : switched) {
+        const std::optional<std::size_t> index = rig.indexOf(id);
+        if (!index) {
+            continue;
+        }
+        const bool standing = core::rigBypassed(rig, *index);
+        RigMotionLane lane{.block = id, .parameter = kBypassLane};
+        bool moves = false;
+        for (const Moment& moment : said) {
+            const bool off = core::rigBypassed(rig, *index, {.snapshot = moment.says.snapshot});
+            moves = moves || off != standing;
+            const double value = off ? 1.0 : 0.0;
+            if (lane.points.empty() || lane.points.back().value != value) {
+                lane.points.push_back({.time = moment.time, .value = value});
+            }
+        }
+        if (moves) {
+            out.push_back(std::move(lane));
+        }
+    }
+    std::ranges::sort(out, [](const RigMotionLane& a, const RigMotionLane& b) {
+        return std::tie(a.block, a.parameter) < std::tie(b.block, b.parameter);
+    });
+    return out;
+}
+
 } // namespace
 
 Sequence::Sequence(const core::Song& song, SequenceOptions options)
@@ -690,6 +923,36 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                 }
             }
             rigLanes_[t].push_back(std::move(lane));
+        }
+    }
+
+    // Each rig's motion (ADR-0410, section 2): what core::rigValue() answers
+    // for each parameter and bypass flag that does not stand still, worked
+    // out at every moment something moves.
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        const core::Track& track = song.track(t);
+        if (track.rigs().empty()) {
+            continue;
+        }
+        // The rig changes as played, each with its time.
+        std::vector<PlayedRigChange> changes;
+        core::forEachPlayedChange(
+            std::span<const core::RigChange>(track.rigChanges()), order,
+            [&](std::size_t k, const core::RigChange& change) {
+                const PlayedMeasure& played = measures_[k];
+                changes.push_back(
+                    {.time = played.start + secondsInto(played.measure, change.offset),
+                     .rig = change.rig,
+                     .snapshot = change.snapshot});
+            });
+        for (const std::size_t r : core::usedRigs(track.rigs(), track.rigChanges())) {
+            std::vector<RigMotionLane> lanes =
+                rigMotionOf(track.rigs()[r], changes, order, measures_, secondsInto);
+            if (lanes.empty()) {
+                continue;
+            }
+            rigMotion_.resize(song.trackCount());
+            rigMotion_[t].push_back({.rig = track.rigs()[r].id, .lanes = std::move(lanes)});
         }
     }
 
@@ -1232,6 +1495,16 @@ Sequence::scoreLane(std::size_t track, core::LaneSource source) const noexcept {
 std::span<const RigLane> Sequence::rigLanes(std::size_t track) const noexcept {
     return track < rigLanes_.size() ? std::span<const RigLane>(rigLanes_[track])
                                     : std::span<const RigLane>();
+}
+
+std::span<const RigMotionLane> Sequence::rigMotion(std::size_t track,
+                                                   core::RigId rig) const noexcept {
+    if (track >= rigMotion_.size()) {
+        return {};
+    }
+    const auto found = std::ranges::find(rigMotion_[track], rig, &RigMotion::rig);
+    return found == rigMotion_[track].end() ? std::span<const RigMotionLane>()
+                                            : std::span<const RigMotionLane>(found->lanes);
 }
 
 std::span<const MixPoint> Sequence::mixPoints(std::size_t track,

@@ -679,6 +679,31 @@ void checkTracks(Context& ctx, const Song& song) {
         }
         for (const Rig& rig : track.rigs()) {
             checkUtf8(ctx, rig.name);
+            for (const RigMacro& macro : rig.macros) {
+                checkUtf8(ctx, macro.name);
+            }
+            for (const RigSnapshot& snapshot : rig.snapshots) {
+                checkUtf8(ctx, snapshot.name);
+            }
+            const auto inside = [&](const std::vector<EffectChange>& list) {
+                for (const EffectChange& change : list) {
+                    if (change.measure >= song.measureCount()) {
+                        failMixMeasure(ctx, change.measure, song.measureCount());
+                    }
+                    const Fraction length =
+                        song.measureHeader(change.measure).timeSignature.measureLength();
+                    if (change.offset < Fraction(0) || change.offset >= length ||
+                        change.offset.denominator() > kMaxOffsetDenominator) {
+                        failOffset(ctx, change.offset, length);
+                    }
+                }
+            };
+            for (const RigBlock& block : rig.blocks) {
+                inside(block.effect.changes);
+            }
+            for (const RigMacro& macro : rig.macros) {
+                inside(macro.changes);
+            }
         }
         // Its rig changes as Song::setRigChanges() takes them (ADR-0410).
         const std::vector<RigChange>& rigChanges = track.rigChanges();
@@ -693,8 +718,10 @@ void checkTracks(Context& ctx, const Song& song) {
                 change.offset.denominator() > kMaxOffsetDenominator) {
                 failOffset(ctx, change.offset, length);
             }
-            if (findRig(track.rigs(), change.rig) == nullptr ||
-                (change.snapshot && *change.snapshot >= kMaxSnapshots) ||
+            const Rig* named = findRig(track.rigs(), change.rig);
+            if (named == nullptr ||
+                (change.snapshot && (*change.snapshot >= kMaxSnapshots ||
+                                     named->snapshot(*change.snapshot) == nullptr)) ||
                 (i > 0 && !rigChangeBefore(rigChanges[i - 1], change))) {
                 failMsg(ctx, std::format("has a rig change in measure {} that cannot be",
                                          change.measure + 1));

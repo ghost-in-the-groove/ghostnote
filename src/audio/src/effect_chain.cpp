@@ -86,12 +86,25 @@ void EffectProcessor::prepare() noexcept {
         takeSolo(solo);
     }
     const bool off = bypassed_.load(std::memory_order_relaxed);
-    if (off != off_) {
+    if (off != off_ && !bypassMoves_) {
         off_ = off;
         fading_ = true;
+        faded_ = 0;
         if (!off) {
             clear(); // back from a bypass: from a reset state, not a stale one
         }
+    }
+}
+
+void EffectProcessor::moveBypass(bool off, bool snap) noexcept {
+    if (off == off_) {
+        return;
+    }
+    off_ = off;
+    fading_ = !snap;
+    faded_ = 0;
+    if (!off) {
+        clear(); // back from a bypass: from a reset state, not a stale one
     }
 }
 
@@ -106,7 +119,6 @@ std::int64_t EffectProcessor::tail() const noexcept {
 void EffectProcessor::run(std::span<float> left, std::span<float> right) noexcept {
     if (fading_) {
         crossfade(left, right);
-        fading_ = false;
         return;
     }
     if (!off_ && changes()) {
@@ -131,8 +143,11 @@ void EffectProcessor::reset() noexcept {
 }
 
 void EffectProcessor::crossfade(std::span<float> left, std::span<float> right) noexcept {
-    const std::size_t m = std::min(left.size(), kCrossfadeFrames);
+    // The fade runs over kCrossfadeFrames frames in all, counted from the
+    // flip: a block that ends sooner leaves the rest to the next.
+    const std::size_t m = std::min(left.size(), kCrossfadeFrames - faded_);
     if (m == 0) {
+        fading_ = false;
         return;
     }
     const bool stereo = !right.empty();
@@ -149,7 +164,8 @@ void EffectProcessor::crossfade(std::span<float> left, std::span<float> right) n
     const auto blend = [&](std::span<float> frames,
                            const std::array<float, kCrossfadeFrames>& dry) {
         for (std::size_t i = 0; i < m; ++i) {
-            const float t = static_cast<float>(i + 1) / static_cast<float>(m);
+            const float t =
+                static_cast<float>(faded_ + i + 1) / static_cast<float>(kCrossfadeFrames);
             const float dryShare = off_ ? t : 1.0f - t;
             frames[i] = (frames[i] * (1.0f - dryShare)) + (dry[i] * dryShare);
         }
@@ -158,6 +174,8 @@ void EffectProcessor::crossfade(std::span<float> left, std::span<float> right) n
     if (stereo) {
         blend(right, dryRight_);
     }
+    faded_ += m;
+    fading_ = faded_ < kCrossfadeFrames;
 }
 
 namespace {
@@ -578,6 +596,39 @@ void EffectChain::follow(std::size_t effect, std::size_t parameter, std::span<co
     takeLanes(0, true);
 }
 
+void EffectChain::lane(std::size_t effect, std::size_t parameter, std::span<const MixPoint> points,
+                       std::int64_t lead) {
+    if (effect >= effects_.size() || points.empty() ||
+        (parameter != kBypassLane &&
+         parameter >= core::effectParameters(effects_[effect]->kind()).size())) {
+        return;
+    }
+    // The lane's points moved earlier by `lead` frames, as follow() moves
+    // them: the sound it is given is that much behind the song's frame.
+    EffectLane made{.effect = effect, .parameter = parameter};
+    made.points.assign(points.begin(), points.end());
+    const double shift = static_cast<double>(lead) / rate_;
+    for (MixPoint& point : made.points) {
+        point.time -= shift;
+    }
+    const auto at = std::ranges::find_if(lanes_, [&](const EffectLane& held) {
+        return held.effect > effect || (held.effect == effect && held.parameter >= parameter);
+    });
+    if (at != lanes_.end() && at->effect == effect && at->parameter == parameter) {
+        *at = std::move(made);
+    } else {
+        lanes_.insert(at, std::move(made));
+    }
+    if (parameter == kBypassLane) {
+        effects_[effect]->movesBypass();
+    } else {
+        effects_[effect]->moves(parameter);
+    }
+    followed_ = true;
+    // Where they stand at the start of the song, before it runs.
+    takeLanes(0, true);
+}
+
 EffectChain::~EffectChain() = default;
 EffectChain::EffectChain(EffectChain&&) noexcept = default;
 EffectChain& EffectChain::operator=(EffectChain&&) noexcept = default;
@@ -756,6 +807,7 @@ float EffectChain::bandReduction(std::size_t effect, std::size_t band) const noe
 
 void EffectChain::sleep() noexcept {
     asleep_ = true;
+    passing_ = false;
 }
 
 void EffectChain::forExport() noexcept {
@@ -766,13 +818,25 @@ void EffectChain::forExport() noexcept {
 
 void EffectChain::takeLanes(std::int64_t frame, bool snap) noexcept {
     const double seconds = static_cast<double>(frame) / rate_;
+    bool valued = false; // the effect's lanes so far moved a parameter
     for (std::size_t l = 0; l < lanes_.size(); ++l) {
         const EffectLane& lane = lanes_[l];
         detail::EffectProcessor& effect = *effects_[lane.effect];
-        effect.move(lane.parameter, mixValueAt(lane.points, seconds, effect.base(lane.parameter)));
+        if (lane.parameter == kBypassLane) {
+            // A block's bypass (ADR-0410, section 2): off at 1.
+            const double base = effect.bypassBase() ? 1.0 : 0.0;
+            effect.moveBypass(mixValueAt(lane.points, seconds, base) >= 0.5, snap);
+        } else {
+            effect.move(lane.parameter,
+                        mixValueAt(lane.points, seconds, effect.base(lane.parameter)));
+            valued = true;
+        }
         // Lanes go by effect: the last of an effect's hands its values over.
         if (l + 1 == lanes_.size() || lanes_[l + 1].effect != lane.effect) {
-            effect.retake(snap);
+            if (valued) {
+                effect.retake(snap);
+            }
+            valued = false;
         }
     }
 }
@@ -824,7 +888,7 @@ void EffectChain::process(std::span<float> left, std::span<float> right, std::in
         const std::int64_t into = ((now % kGrid) + kGrid) % kGrid;
         const std::size_t count = std::min(n - at, static_cast<std::size_t>(kGrid - into));
         if (now != next_ || into == 0) {
-            const bool snap = now != next_ || asleep_;
+            const bool snap = now != next_ || (asleep_ && !passing_);
             takeLanes(now - into + kGrid, snap);
             if (!tempi_.empty()) {
                 takeTempo(now - into + kGrid, snap);
@@ -895,8 +959,12 @@ void EffectChain::runEffects(std::span<float> left, std::span<float> right) noex
     noteLatency(left.data());
     if (!any) {
         // Nothing to compute: the frames go through as they are, and an
-        // effect turned on later starts from a reset state.
+        // effect turned on later starts from a reset state. With lanes that
+        // may move a value, sound going through is told apart from none
+        // (passing_): a step of a value is then glided to, as when awake,
+        // and not jumped to, as when nothing sounds that it could be heard in.
         asleep_ = true;
+        passing_ = !lanes_.empty() && detail::firstSound(left, right).has_value();
         return;
     }
     // Frame by frame: asleep, it wakes at the first sound, from a reset
@@ -919,6 +987,7 @@ void EffectChain::runEffects(std::span<float> left, std::span<float> right) noex
                 effect->reset();
             }
             asleep_ = false;
+            passing_ = false;
             quiet_ = 0;
         }
         // Over sounding frames to the next silent one, four at a time; a
@@ -968,6 +1037,7 @@ void EffectChain::runEffects(std::span<float> left, std::span<float> right) noex
         }
         quiet_ = quiet;
         asleep_ = end < n;
+        passing_ = false;
         at = end;
     }
 }

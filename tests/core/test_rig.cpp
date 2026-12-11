@@ -189,8 +189,9 @@ TEST_CASE("rig: identifiers, names, sizes and values are checked", "[core][rig]"
     loud.blocks[0].effect.values[core::UtilityParameter::kGain] = 40.0;
     CHECK_THAT(refusal(loud), ContainsSubstring("utility's gain must be from -48 to 24"));
     Rig changing = rigOf({block(1)});
-    changing.blocks[0].effect.changes.push_back({.measure = 0, .value = -6.0});
-    CHECK_THAT(refusal(changing), ContainsSubstring("do not change during the song"));
+    // A parameter its kind lacks cannot change (ADR-0434 lets the others).
+    changing.blocks[0].effect.changes.push_back({.measure = 0, .parameter = 99, .value = -6.0});
+    CHECK_THAT(refusal(changing), ContainsSubstring("has no parameter 99"));
     Rig far = rigOf({block(1)});
     far.blocks[0].at = core::BoardCell{.x = 1001, .y = 0};
     CHECK_THAT(refusal(far), ContainsSubstring("a place on the board"));

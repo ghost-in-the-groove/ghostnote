@@ -2776,6 +2776,22 @@ void Startup::queueLowerPanel() {
               "its Effects tab has no card to add an effect");
         check(findItem(window_->contentItem(), QStringLiteral("effectOpen")) != nullptr,
               "its effect's card has no door to its full view");
+        // An icon button makes its tooltip when the pointer first rests on it,
+        // not before (IconButton).
+        if (auto* power = findItem(window_->contentItem(), QStringLiteral("effectPower"))) {
+            const auto move = [this](QPointF at) {
+                QMouseEvent event(QEvent::MouseMove, at, at, window_->mapToGlobal(at), Qt::NoButton,
+                                  Qt::NoButton, Qt::NoModifier);
+                QCoreApplication::sendEvent(window_, &event);
+            };
+            check(power->property("tipper").value<QObject*>() == nullptr,
+                  "an icon button made its tooltip before the pointer came to it");
+            move(power->mapToScene(QPointF(power->width() / 2, power->height() / 2)));
+            check(power->property("hovered").toBool() &&
+                      power->property("tipper").value<QObject*>() != nullptr,
+                  "an icon button made no tooltip for the pointer resting on it");
+            move(QPointF(1, 1));
+        }
         // The meters at the strip's end, the chain's point and the master's,
         // and the compressor's gain reduction on its card: asked of the
         // window's hub while they show, read only while the song plays

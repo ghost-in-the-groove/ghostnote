@@ -2298,6 +2298,49 @@ the figures differ from the tables above; only the pairs compare.
 - **Not measured**: a screen of a real density; the frame of a knob dragged
   in the smoke run's window, measured at 1.7 to 2.5 ms before.
 
+**2026-12-10, a cheaper icon button (ADR-0413).** Measured as the cheaper
+knob above: each figure made, then drawn once by `grabWindow()` in a window of
+its own, offscreen (the software renderer), the median of 15 runs after three
+to warm up, the memory the private bytes ten kept add, divided by ten; before
+and after are two builds run one after the other, three times each, the
+middle run shown. The cases are one `IconButton`, 24 of them in a row (an
+EQ's fold buttons), the strip of four effects with faces, and the EQ's and
+the multiband's full views. In the release pair "before" is the same build
+with the old `IconButton.qml`.
+
+| Measured | Debug before | Debug after | Release before | Release after |
+|---|---|---|---|---|
+| one icon button | 2.5 ms | 0.8 ms | 0.2 ms | 0.1 ms |
+| 24 icon buttons made and drawn | 49.0 ms, 742 KiB | 27.6 ms, 740 KiB | 3.7 ms, 578 KiB | 3.6 ms, 654 KiB |
+| the strip, 4 effects with faces | 102.7 ms, 1.6 MiB | 92.1 ms, 1.6 MiB | 7.0 ms, 1.0 MiB | 7.1 ms, 1.1 MiB |
+| the EQ's full view | 154.9 ms, 2.8 MiB | 131.8 ms, 2.7 MiB | 10.8 ms, 1.3 MiB | 10.9 ms, 1.5 MiB |
+| the multiband's full view | 60.5 ms, 309 KiB | 56.6 ms, 229 KiB | 4.6 ms, 154 KiB | 4.8 ms, 140 KiB |
+
+- **Where an icon button's 1.8 ms went, in Debug** (24 made, JIT copies of
+  the component with one part removed, medians of runs that moved by 10 to
+  20 %): a bare `ToolButton` 0.55 ms (Material's template and its
+  attached properties), the icon (`Shape`, `ShapePath` and `PathSvg`) 0.5 ms,
+  the background `Rectangle` and its bindings 0.25 ms, the tooltip's attached
+  object 0.15 ms, the accessible name 0.1 ms. A bare `AbstractButton` is 0.45 ms
+  and a bare `Item` 0.2.
+- **It is now an `AbstractButton` and one object that draws it**: the
+  `IconSurface` (`icon_surface_item.cpp`) is its `background`, and paints the
+  fill of hover, press and check, the focus ring and the icon in one
+  `QQuickPaintedItem`. It reads its button (`hovered`, `down`, `checked`,
+  `visualFocus`, `enabled`, `iconPath`, `nightBar`, `danger` and the paddings)
+  and the colours of `Themes`, and draws again when one of them changes, so
+  nothing is bound: the button costs 0.9 ms in Debug, 0.45 of it the
+  `AbstractButton` itself. The icon's SVG paths are read once into a
+  `QPainterPath` each. The tooltip is made the first time the pointer rests on
+  the button, not with it. Next to the old button the screenshot of the window
+  differs in under 210 pixels of 2.3 million (three views), by the antialiasing of a few lines.
+- **A release build gains nothing in time, and a little costs memory**: it made
+  an icon button in 0.13 ms before and does now too; the painted item keeps
+  an image of the button's size (3 to 5 KiB) where the `Shape` kept its
+  geometry. The EQ's view, with the most buttons, holds 250 KiB more.
+  Debug's memory is level, since the old `Shape` was larger there.
+- **Not measured**: a screen of a real density, where the painted image is
+  larger (two or four times the pixels); the window drawn by the GPU.
 **2026-12-10, the equaliser's own view (ADR-0424, ADR-0413 PR 5).** The
 view's figures are from the `dev` preset (Debug), offscreen, in the smoke
 run's window: two builds of the same branch, one with the view's `Loader`

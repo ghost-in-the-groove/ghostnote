@@ -388,6 +388,9 @@ writes songs.
   the cards' macros and an effect's full view show sooner; an equaliser's
   full view opens in about two thirds of the time, its untouched sections
   making their reset buttons only once there is something to reset.
+- A tool button with an icon is made in about half the time in a Debug build, so
+  the effects strip and an equaliser's full view, which hold many, show sooner;
+  it looks and works as before.
 - `ghostnote-cli` does from a terminal what the app does, with JSON output.
   `ghostnote-cli sequence --notes` lists the notes as played with where each is
   written: its measure, beat, note and string.

@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A flat tool button showing an Icon, with a tooltip that names its keys as
+// A flat tool button showing an icon, with a tooltip that names its keys as
 // the platform writes them. Checked, it shows in the accent; on the command
 // bar it takes the bar's colours.
+//
+// It is made in great numbers (a card has two, a view of an equaliser 24), so
+// it is a plain AbstractButton with one object for what it shows: the
+// IconSurface draws the fill, the ring and the icon, reading this button, and
+// the tooltip is made the first time the pointer rests on it.
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
 
-ToolButton {
+AbstractButton {
     id: root
 
+    /// The icon, an SVG path on a 24 x 24 grid (Icons).
     property string iconPath
     property string tip
     /// The keys that do the same as the platform writes them ("Ctrl+O" on
@@ -21,10 +27,9 @@ ToolButton {
     /// Tints the icon with dangerInk on hover for destructive actions.
     property bool danger: false
 
-    readonly property color ink: nightBar ? Theme.pearl : Theme.ink
-    readonly property color lit: nightBar ? Theme.lilac : Theme.accentInk
+    /// The tooltip, once the pointer has rested here.
+    property Item tipper: null
 
-    display: AbstractButton.IconOnly
     hoverEnabled: true
     // Tab reaches it (ADR-0235); a click leaves the keyboard where it was,
     // with the score when it typed there.
@@ -32,32 +37,16 @@ ToolButton {
     implicitWidth: Theme.tool
     implicitHeight: Theme.tool
     padding: (Theme.tool - Theme.icon) / 2
-    topInset: 0
-    bottomInset: 0
-    leftInset: 0
-    rightInset: 0
 
-    background: Rectangle {
+    background: IconSurface {
         radius: Theme.radiusSmall
-        color: !root.enabled ? "transparent"
-                             : root.down ? (root.nightBar ? Theme.nightPressed : Theme.pressed)
-                                         : root.checked ? Qt.alpha(root.lit, root.nightBar ? 0.22 : 0.15)
-                                                        : root.hovered ? (root.nightBar ? Theme.nightHover
-                                                                                        : Theme.hover)
-                                                                       : "transparent"
-        border.width: root.visualFocus ? 2 : root.checked ? 1 : 0
-        border.color: root.visualFocus ? root.lit : Qt.alpha(root.lit, 0.55)
     }
 
-    contentItem: Icon {
-        path: root.iconPath
-        color: root.danger && root.hovered && root.enabled ? Theme.dangerInk
-               : root.checked ? root.lit : root.ink
-        opacity: root.enabled ? 1.0 : 0.38
+    onHoveredChanged: {
+        if (hovered && tipper === null && tip.length > 0) {
+            tipper = Qt.createComponent("IconTip.qml").createObject(root);
+        }
     }
 
-    ToolTip.visible: hovered && tip.length > 0
-    ToolTip.delay: Theme.tipDelay
-    ToolTip.text: KeyMap.tip(tip, keys)
     Accessible.name: tip
 }

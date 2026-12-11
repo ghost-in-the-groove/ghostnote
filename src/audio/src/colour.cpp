@@ -19,7 +19,7 @@ namespace {
 using SatP = core::SaturationParameter;
 
 constexpr auto kGlide = static_cast<std::size_t>(kGlideFrames);
-constexpr std::size_t kSaturationValues = SatP::kOversampling + 1;
+constexpr std::size_t kSaturationValues = SatP::kCount;
 
 // The core's settings for `colour` (not none) driven by `driveDb`, `mix` of
 // it wet: the saturation's own for that style at its defaults (no tone, its

@@ -27,6 +27,8 @@ Rectangle {
     /// The chain of effects the Effects tab shows and edits (ADR-0413), which
     /// the window keeps for its menus.
     property EffectChainEditor effects: null
+    /// The window's meters, which the Effects tab reads (ADR-0413).
+    property MeterHub meters: null
     /// The caret's track's name, as the Effects tab names its chain.
     readonly property string effectsTrackName: trackName.text.length > 0 ? trackName.text
                                                                          : qsTr("Track")
@@ -364,7 +366,7 @@ Rectangle {
                 }
 
                 ToolTip.visible: hovered && !splitGroup.popupOpened
-                ToolTip.delay: 600
+                ToolTip.delay: Theme.tipDelay
                 ToolTip.text: splitGroup.actionTip
             }
 
@@ -413,7 +415,7 @@ Rectangle {
                 }
 
                 ToolTip.visible: hovered && !splitGroup.popupOpened
-                ToolTip.delay: 600
+                ToolTip.delay: Theme.tipDelay
                 ToolTip.text: splitGroup.optionsTip
             }
         }
@@ -751,7 +753,7 @@ Rectangle {
                             }
 
                             ToolTip.visible: hovered
-                            ToolTip.delay: 600
+                            ToolTip.delay: Theme.tipDelay
                             ToolTip.text: KeyMap.tip(qsTr("Edit written notes and rhythm"),
                                                      KeyMap.labels["roll.togglePlayedMode"] ?? "")
                         }
@@ -798,7 +800,7 @@ Rectangle {
                             }
 
                             ToolTip.visible: hovered
-                            ToolTip.delay: 600
+                            ToolTip.delay: Theme.tipDelay
                             ToolTip.text: KeyMap.tip(qsTr("Edit played start and length"),
                                                      KeyMap.labels["roll.togglePlayedMode"] ?? "")
                         }
@@ -1477,6 +1479,7 @@ Rectangle {
             objectName: "effectStrip"
             editor: root.effects
             trackName: root.effectsTrackName
+            meters: root.meters
         }
     }
 

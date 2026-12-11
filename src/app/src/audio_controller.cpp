@@ -142,6 +142,8 @@ void AudioController::setDocument(ghostnote::app::ScoreDocument* document) {
                 &AudioController::previewMix);
         connect(document_, &ghostnote::app::ScoreDocument::effectPreviewed, this,
                 &AudioController::previewEffect);
+        connect(document_, &ghostnote::app::ScoreDocument::effectSoloed, this,
+                &AudioController::soloEffect);
     }
     loadSong();
     emit documentChanged();
@@ -400,6 +402,16 @@ void AudioController::makePlayer() {
     }
     device_.setSource(player_.get());
     loadSequence();
+    emit playerChanged();
+}
+
+std::optional<ghostnote::audio::Meter> AudioController::meter(ghostnote::audio::MeterPoint point) {
+    return player_ ? player_->meter(point) : std::nullopt;
+}
+
+std::size_t AudioController::effectIds(const ghostnote::core::ChainPlace& place,
+                                       std::span<ghostnote::core::EffectId> ids) const noexcept {
+    return player_ ? player_->effectIds(place, ids) : 0;
 }
 
 // The song was edited. When it plays as before (the document kept its
@@ -486,6 +498,20 @@ void AudioController::previewEffect() {
         if (player != nullptr) {
             static_cast<void>(
                 player->previewEffect(preview.place, preview.id, preview.parameter, preview.value));
+        }
+    }
+}
+
+// A node held (ADR-0424): playback hears one part of an effect alone, the
+// player about to take over too; never the song.
+void AudioController::soloEffect() {
+    if (!document_) {
+        return;
+    }
+    const ghostnote::app::ScoreDocument::EffectSolo& solo = document_->effectSolo();
+    for (ghostnote::audio::Player* player : {player_.get(), next_.get()}) {
+        if (player != nullptr) {
+            static_cast<void>(player->soloEffect(solo.place, solo.id, solo.part));
         }
     }
 }
@@ -767,6 +793,7 @@ void AudioController::followDeviceRate() {
             // called.
             device_.setSource(next.get());
             player_ = std::move(next);
+            emit playerChanged();
             // A song still being prepared for the old player is prepared
             // again for this one.
             if (preparing_.busy()) {

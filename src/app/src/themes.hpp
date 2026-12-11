@@ -50,8 +50,6 @@ struct ThemeColours {
     Q_PROPERTY(QColor warning MEMBER warning)
     Q_PROPERTY(QColor solo MEMBER solo)
     Q_PROPERTY(QColor tintText MEMBER tintText)
-    /// A hue for each track, kThemeTrackHues of them, none the accent's.
-    Q_PROPERTY(QList<QColor> trackHues MEMBER trackHues)
 
 public:
     QColor night;
@@ -75,13 +73,9 @@ public:
     QColor warning;
     QColor solo;
     QColor tintText;
-    QList<QColor> trackHues;
 
     friend bool operator==(const ThemeColours&, const ThemeColours&) = default;
 };
-
-/// How many hues a theme gives the tracks.
-inline constexpr qsizetype kThemeTrackHues = 8;
 
 /// The colours of a page of the score in the window (ADR-0289), and of what
 /// is drawn over it and never in it, so that it reads on that page whatever
@@ -168,6 +162,15 @@ class Themes : public QObject {
     Q_PROPERTY(QString currentPage READ currentPage NOTIFY changed)
     Q_PROPERTY(bool pageDark READ pageDark NOTIFY changed)
     Q_PROPERTY(ghostnote::app::PageColours page READ page NOTIFY changed)
+    /// The colours of the song's tracks, as the song keeps them (ADR-0419),
+    /// and as the window shows them in this theme, the same hue brought to
+    /// what reads on its surfaces (shownTrackColour()).
+    Q_PROPERTY(
+        QList<QColor> songColours READ songColours WRITE setSongColours NOTIFY trackColoursChanged)
+    Q_PROPERTY(QList<QColor> trackColours READ trackColours NOTIFY trackColoursChanged)
+    /// The palettes a track's colour is chosen from: {name, colours, shown},
+    /// the colours as stored ("#rrggbb") and as this theme shows them.
+    Q_PROPERTY(QVariantList trackPalettes READ trackPalettes NOTIFY changed)
 
 public:
     /// Every theme, the light ones first, each kind's first its default.
@@ -212,6 +215,13 @@ public:
     /// for an id that is no theme.
     Q_INVOKABLE bool choose(const QString& id);
 
+    [[nodiscard]] QList<QColor> songColours() const { return songColours_; }
+    void setSongColours(const QList<QColor>& colours);
+    [[nodiscard]] QList<QColor> trackColours() const { return trackColours_; }
+    [[nodiscard]] QVariantList trackPalettes() const;
+    /// `colour` as this theme shows a track's.
+    Q_INVOKABLE [[nodiscard]] QColor shownTrackColour(const QColor& colour) const;
+
     /// Whether the system is dark, which the appearance "system" follows: read
     /// from the system's colour scheme as it changes, and set by tests.
     [[nodiscard]] bool systemDark() const noexcept { return systemDark_; }
@@ -219,6 +229,7 @@ public:
 
 signals:
     void changed();
+    void trackColoursChanged();
 
 private:
     [[nodiscard]] static QVariantList listed(bool dark);
@@ -226,6 +237,8 @@ private:
     /// appearance's kind, or in its own for "system", whose scheme it reads.
     void requestScheme();
     [[nodiscard]] const PageStyle& shownPage() const;
+    /// Works out trackColours_ again from the song's colours and the theme.
+    void adaptTrackColours();
 
     QString appearance_;
     QString lightTheme_;
@@ -233,6 +246,8 @@ private:
     QString lightThemePage_;
     QString darkThemePage_;
     bool systemDark_ = false;
+    QList<QColor> songColours_;
+    QList<QColor> trackColours_;
 };
 
 } // namespace ghostnote::app

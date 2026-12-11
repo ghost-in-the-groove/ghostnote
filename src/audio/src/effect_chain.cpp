@@ -52,6 +52,12 @@ void EffectProcessor::setValue(std::size_t parameter, double value) noexcept {
     version_.fetch_add(1, std::memory_order_release);
 }
 
+void EffectProcessor::solo(std::size_t part) noexcept {
+    solo_.store(part, std::memory_order_relaxed);
+    // Published as setValue() publishes: the next block takes it.
+    version_.fetch_add(1, std::memory_order_release);
+}
+
 void EffectProcessor::prepare() noexcept {
     const std::uint32_t version = version_.load(std::memory_order_acquire);
     if (version == seen_) {
@@ -72,6 +78,11 @@ void EffectProcessor::prepare() noexcept {
         }
     }
     take(taken_, false);
+    const std::size_t solo = solo_.load(std::memory_order_relaxed);
+    if (solo != soloTaken_) {
+        soloTaken_ = solo;
+        takeSolo(solo);
+    }
     const bool off = bypassed_.load(std::memory_order_relaxed);
     if (off != off_) {
         off_ = off;
@@ -536,6 +547,12 @@ void EffectChain::setValue(std::size_t effect, std::size_t parameter, double val
     }
 }
 
+void EffectChain::solo(std::size_t effect, std::size_t part) noexcept {
+    if (effect < effects_.size()) {
+        effects_[effect]->solo(part);
+    }
+}
+
 bool EffectChain::carries(std::span<const core::Effect> effects, std::span<const EffectLane> lanes,
                           std::span<const TempoPoint> tempi) const noexcept {
     if (!fits(effects)) {
@@ -700,7 +717,47 @@ void EffectChain::process(std::span<float> left, std::span<float> right, std::in
     }
 }
 
+void EffectChain::copyToTaps(std::size_t effect, bool after, std::span<const float> left,
+                             std::span<const float> right, std::size_t at,
+                             std::size_t count) noexcept {
+    for (EffectTap* tap = taps_; tap != nullptr; tap = tap->next) {
+        // A tap of an effect past the last copies what the chain gives.
+        const std::size_t place = std::min(tap->effect, effects_.size() - 1);
+        const bool afterIt = tap->after || tap->effect >= effects_.size();
+        if (place != effect || afterIt != after) {
+            continue;
+        }
+        const std::size_t from = tap->frames + at;
+        if (from >= tap->left.size()) {
+            continue;
+        }
+        const std::size_t n = std::min(count, tap->left.size() - from);
+        std::copy_n(left.begin() + static_cast<std::ptrdiff_t>(at), n,
+                    tap->left.begin() + static_cast<std::ptrdiff_t>(from));
+        const std::span<const float> side = right.empty() ? left : right;
+        std::copy_n(side.begin() + static_cast<std::ptrdiff_t>(at), n,
+                    tap->right.begin() + static_cast<std::ptrdiff_t>(from));
+    }
+}
+
 void EffectChain::run(std::span<float> left, std::span<float> right) noexcept {
+    if (taps_ == nullptr || effects_.empty()) {
+        runEffects(left, right);
+        return;
+    }
+    // The frames as they come: what every tap holds of a frame no effect
+    // runs over. The frames effects run over are copied again as they run.
+    for (std::size_t e = 0; e < effects_.size(); ++e) {
+        copyToTaps(e, false, left, right, 0, left.size());
+        copyToTaps(e, true, left, right, 0, left.size());
+    }
+    runEffects(left, right);
+    for (EffectTap* tap = taps_; tap != nullptr; tap = tap->next) {
+        tap->frames += left.size();
+    }
+}
+
+void EffectChain::runEffects(std::span<float> left, std::span<float> right) noexcept {
     if (effects_.empty()) {
         return;
     }
@@ -772,8 +829,14 @@ void EffectChain::run(std::span<float> left, std::span<float> right) noexcept {
         if (end > at) {
             const std::size_t count = end - at;
             const std::span<float> runRight = stereo ? right.subspan(at, count) : right;
-            for (const std::unique_ptr<detail::EffectProcessor>& effect : effects_) {
-                effect->run(left.subspan(at, count), runRight);
+            for (std::size_t e = 0; e < effects_.size(); ++e) {
+                if (taps_ != nullptr) {
+                    copyToTaps(e, false, left, right, at, count);
+                }
+                effects_[e]->run(left.subspan(at, count), runRight);
+                if (taps_ != nullptr) {
+                    copyToTaps(e, true, left, right, at, count);
+                }
             }
         }
         quiet_ = quiet;

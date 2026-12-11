@@ -39,6 +39,14 @@ enum class TrackView : std::uint8_t { Standard, Tablature, Both };
 [[nodiscard]] std::vector<StaffSelection>
 selectTracks(const core::Song& song, std::span<const std::size_t> tracks, TrackView view);
 
+/// Every staff of `tracks`, in order, each track shown as the view at the same
+/// place in `views` (ADR-0418), as selectTracks() above shows them. Throws
+/// std::invalid_argument when `views` is not as long as `tracks`, and
+/// std::out_of_range for a missing track.
+[[nodiscard]] std::vector<StaffSelection> selectTracks(const core::Song& song,
+                                                       std::span<const std::size_t> tracks,
+                                                       std::span<const TrackView> views);
+
 /// Whether a staff of `tracks` has a tuning, so that it can be shown as
 /// tablature. Throws std::out_of_range for a missing track.
 [[nodiscard]] bool hasTablature(const core::Song& song, std::span<const std::size_t> tracks);

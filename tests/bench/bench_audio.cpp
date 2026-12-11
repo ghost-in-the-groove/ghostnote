@@ -594,9 +594,41 @@ TEST_CASE("saturation benchmarks", "[benchmark][audio][player][effects][saturati
            0.0);
     second("1 s of a tape saturation at 2x over a sounding stereo sine", 1.0, 0.0);
     second("1 s of a clip saturation at 2x over a sounding stereo sine", 3.0, 0.0);
+    second("1 s of a fuzz saturation at 2x over a sounding stereo sine", 4.0, 0.0);
+    second("1 s of a fold saturation at 2x over a sounding stereo sine", 5.0, 0.0);
+    second("1 s of a crush saturation at 2x over a sounding stereo sine", 6.0, 0.0);
     second("1 s of a tube saturation at 4x over a sounding stereo sine", 0.0, 1.0);
     second("1 s of a tape saturation at 4x over a sounding stereo sine", 1.0, 1.0);
     second("1 s of a tube saturation at 2x, mixed at 50 %", 0.0, 0.0, 50.0);
+    // The cuts and the dynamics (ADR-0425), on the tube at 2x.
+    const auto extra = [&](const char* name, double lowCut, double highCut, double dynamics) {
+        using P = ghostnote::core::SaturationParameter;
+        std::vector<ghostnote::core::Effect> one{benchSaturation(0.0, 0.0)};
+        one[0].values[P::kLowCut] = lowCut;
+        one[0].values[P::kHighCut] = highCut;
+        one[0].values[P::kDynamics] = dynamics;
+        ghostnote::audio::EffectChain chain(one, 48000.0);
+        BENCHMARK(name) {
+            return saturatedSecond(chain, left, right);
+        };
+    };
+    using P = ghostnote::core::SaturationParameter;
+    extra("1 s of a tube saturation at 2x, its low and high cuts on", 150.0, 6000.0, 0.0);
+    extra("1 s of a tube saturation at 2x, its drive following the level", 0.0, P::kNoHighCut,
+          60.0);
+    extra("1 s of a tube saturation at 2x, its cuts on and its drive following", 150.0, 6000.0,
+          60.0);
+    // The bands (ADR-0425): a core a band, and the crossovers before them.
+    const auto banded = [&](const char* name, double bands) {
+        std::vector<ghostnote::core::Effect> one{benchSaturation(0.0, 0.0)};
+        one[0].values[P::kBands] = bands;
+        ghostnote::audio::EffectChain chain(one, 48000.0);
+        BENCHMARK(name) {
+            return saturatedSecond(chain, left, right);
+        };
+    };
+    banded("1 s of a tube saturation at 2x in two bands", 1.0);
+    banded("1 s of a tube saturation at 2x in three bands", 2.0);
     second("1 s of a tube saturation mixed at 0 % (the direct path)", 0.0, 0.0, 0.0);
     const std::vector<ghostnote::core::Effect> one{benchSaturation(0.0, 0.0)};
     ghostnote::audio::EffectChain asleep(one, 48000.0);

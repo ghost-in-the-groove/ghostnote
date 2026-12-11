@@ -20,6 +20,7 @@
   "tracks": [
    {
     "name": "Melody",
+    "colour": "#1f9e93",
     "instrument": {
      "name": "Voice Oohs",
      "kind": "pitched",
@@ -169,6 +170,7 @@
    },
    {
     "name": "Piano",
+    "colour": "#e07b24",
     "instrument": {
      "name": "Acoustic Grand Piano",
      "kind": "keyboard"

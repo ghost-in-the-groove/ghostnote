@@ -30,6 +30,8 @@
 #include "song_states.hpp"
 #include "text_readings.hpp"
 #include "track_list.hpp"
+#include <QColor>
+#include <QList>
 #include <QObject>
 #include <QRectF>
 #include <QSizeF>
@@ -106,7 +108,11 @@ class ScoreDocument : public QObject {
     Q_PROPERTY(int track READ track WRITE setTrack NOTIFY trackChanged)
     Q_PROPERTY(bool multiTrack READ multiTrack WRITE setMultiTrack NOTIFY trackChanged)
     Q_PROPERTY(int visibleTrackCount READ visibleTrackCount NOTIFY trackVisibilityChanged)
+    /// How every track shows: setting it sets each track's view (ADR-0418).
+    /// While the tracks with tablature differ, `mixedViews` is true and it
+    /// reads as the caret's track.
     Q_PROPERTY(View view READ view WRITE setView NOTIFY viewChanged)
+    Q_PROPERTY(bool mixedViews READ mixedViews NOTIFY viewChanged)
     Q_PROPERTY(bool hasTablature READ hasTablature NOTIFY layoutChanged)
     Q_PROPERTY(int pageCount READ pageCount NOTIFY layoutChanged)
     Q_PROPERTY(QSizeF pageSize READ pageSize NOTIFY layoutChanged)
@@ -160,6 +166,9 @@ class ScoreDocument : public QObject {
     Q_PROPERTY(int keyFifths READ keyFifths NOTIFY songChanged)
     Q_PROPERTY(bool keyMinor READ keyMinor NOTIFY songChanged)
     Q_PROPERTY(QVariantList tracks READ tracks NOTIFY songChanged)
+    /// Each track's colour as the song keeps it (ADR-0419); Themes shows it
+    /// in the theme's terms.
+    Q_PROPERTY(QList<QColor> trackColours READ trackColours NOTIFY songChanged)
     Q_PROPERTY(QAbstractItemModel* trackList READ trackList CONSTANT)
     Q_PROPERTY(QVariantList instrumentPresets READ instrumentPresets CONSTANT)
     /// The General MIDI sounds by family, for the menus that change a
@@ -233,7 +242,8 @@ class ScoreDocument : public QObject {
 public:
     enum class Status : quint8 { Empty, Loading, Ready, Error };
     Q_ENUM(Status)
-    /// How the shown tracks are drawn (notation::TrackView).
+    /// How a track is drawn (notation::TrackView): each track has its own
+    /// (ADR-0418).
     enum class View : quint8 { Standard, Tablature, Both };
     Q_ENUM(View)
     /// The caret's moves (core::CaretMove): the arrow keys.
@@ -319,8 +329,16 @@ public:
     Q_INVOKABLE void toggleTrackVisible(int track);
     Q_INVOKABLE void showAllTracks();
     Q_INVOKABLE void focusTrack(int track);
-    [[nodiscard]] View view() const { return view_; }
+    [[nodiscard]] View view() const;
+    /// Sets the view of every track of the song.
     void setView(View view);
+    [[nodiscard]] bool mixedViews() const;
+    /// How `track` is drawn: notation, tablature or both (ADR-0418). A track
+    /// without a tuning shows notation whatever its view. View state, kept
+    /// while the song is open, as which tracks are shown is.
+    Q_INVOKABLE [[nodiscard]] View trackView(int track) const;
+    /// Ignored for a track the song does not have.
+    Q_INVOKABLE void setTrackView(int track, View view);
     [[nodiscard]] std::vector<std::size_t> visibleTrackIndices(const core::Song& song) const;
     [[nodiscard]] bool hasTablature() const { return hasTablature_; }
     [[nodiscard]] int pageCount() const;
@@ -676,6 +694,9 @@ public:
     /// Gives a track another name, with the spaces round it taken off, as one
     /// undo step ("Rename track"). An empty name leaves the track without one.
     Q_INVOKABLE void setTrackName(int track, const QString& name);
+    /// Gives a track `colour`, one undo step; an invalid colour changes nothing.
+    Q_INVOKABLE void setTrackColour(int track, const QColor& colour);
+    [[nodiscard]] QList<QColor> trackColours() const;
     /// Gives a track another General MIDI program, the sound it plays with
     /// (ADR-0206), as one undo step ("Change sound"); its notes, staves and
     /// tuning stay. A drum track, which plays the kit, refuses it through
@@ -727,6 +748,18 @@ public:
     void previewEffect(const EffectPreview& preview);
     /// What previewEffect() handed last.
     [[nodiscard]] const EffectPreview& effectPreview() const noexcept { return effectPreview_; }
+
+    /// One part of one effect heard alone (an equaliser's band while its
+    /// node is held, ADR-0424), or none.
+    struct EffectSolo {
+        core::ChainPlace place{};
+        core::EffectId id = 0;
+        std::optional<std::size_t> part;
+    };
+    /// Hands `solo` to playback at once, never to the song: effectSoloed()
+    /// tells it; effectSolo() holds it.
+    void soloEffect(const EffectSolo& solo);
+    [[nodiscard]] const EffectSolo& effectSolo() const noexcept { return effectSolo_; }
 
     // ---- Volume and pan during the song at the caret (ADR-0191, ADR-0193) ----
 
@@ -1004,8 +1037,9 @@ public:
     Q_INVOKABLE [[nodiscard]] QVariantList layoutMarks(int index) const;
     /// Where the short voices of the tracks shown leave a gap on page `index`
     /// (notation::gapMarks(), ADR-0021), for the marks the view draws over it:
-    /// each its measure and its box ({measure, x, y, width, height} in staff
-    /// spaces), from the free slot after the last beat to the barline.
+    /// each its track, staff, measure, voice (1 to 4) and box ({x, y, width,
+    /// height} in staff spaces, across the staff), from the free slot after
+    /// the voice's last beat to the barline.
     Q_INVOKABLE [[nodiscard]] QVariantList gapMarks(int index) const;
     /// Moves the caret `measures` measures on (back when negative), selecting
     /// from where it was.
@@ -1230,6 +1264,8 @@ signals:
     void mixPreviewed();
     /// previewEffect() moved a knob: effectPreview() holds what to hear.
     void effectPreviewed();
+    /// soloEffect() chose a part to hear alone, or none: effectSolo().
+    void effectSoloed();
     void practiceChanged();
     void recoveryFolderChanged();
     void viewCentreChanged();
@@ -1370,6 +1406,7 @@ private:
     audio::SequenceOptions practice_;                 ///< speed() and metronome()
     std::vector<core::TrackMix> previewMixes_;        // previewTrackMix()
     EffectPreview effectPreview_;                     // previewEffect()
+    EffectSolo effectSolo_;                           // soloEffect()
     TrackList trackList_{this};                       ///< tracks(), kept up to date
     mutable QVariantList tracks_;                     ///< tracks() of tracksOf_
     /// The song tracks_ was built for.
@@ -1433,7 +1470,9 @@ private:
     bool trackLanded_ = false;
     bool lastSingleLanded_ = false;
     std::vector<std::size_t> hiddenTracks_;
-    View view_ = View::Both;
+    /// How each track of the song shows, by index (ADR-0418); they follow
+    /// the tracks as they move (followMoves()).
+    std::vector<notation::TrackView> trackViews_;
     bool continuous_ = false;
     bool showsStrips_ = false;
     QList<qreal> pageTops_;

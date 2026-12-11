@@ -14,7 +14,7 @@ QtObject {
         case "note-effects":
             return qsTr("Note effects");
         case "song":
-            return qsTr("Song and tracks");
+            return qsTr("Song and track");
         case "tuner":
             return qsTr("Tuner");
         case "tracks":

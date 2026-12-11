@@ -240,7 +240,7 @@ private:
         Place place = Place::left;
         bool detached = false;
         int width = 0;
-        QRect windowGeometry;
+        QRect windowGeometry{};
     };
     struct PlaceData {
         std::vector<std::size_t> order;

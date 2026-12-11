@@ -133,6 +133,9 @@ ApplicationWindow {
     Material.theme: Theme.dark ? Material.Dark : Material.Light
     Material.accent: Theme.accent
 
+    // Dresses the shared tool tip: one look and one delay for the whole window.
+    ToolTipStyle {}
+
     Component.onCompleted: {
         KeyMap.remember = rememberSettings;
         commandItems = commandsOf(menuBar);
@@ -205,7 +208,7 @@ ApplicationWindow {
     }
 
     /// What `loader` makes, made now if it has not been yet (START-1).
-    function made(loader: Loader) {
+    function made(loader: Loader): QtObject {
         loader.active = true;
         return loader.status === Loader.Ready ? loader.item : null;
     }
@@ -653,6 +656,13 @@ ApplicationWindow {
         property: "secondDigitTime"
         value: window.secondDigit
     }
+    // The tracks show in the shown song's colours, as the theme brings them
+    // to its surfaces (ADR-0419).
+    Binding {
+        target: Themes
+        property: "songColours"
+        value: window.score ? window.score.trackColours : []
+    }
     Connections {
         target: window.score
 
@@ -944,6 +954,15 @@ ApplicationWindow {
             if (error.length > 0)
                 toast.show(error);
         }
+    }
+
+    // The meters every display of a level reads, one meter a point
+    // (ADR-0413); it reads only while a display shows and the song plays.
+    MeterHub {
+        id: meterHub
+
+        objectName: "meterHub"
+        transport: audio
     }
 
     AudioController {
@@ -1481,6 +1500,7 @@ ApplicationWindow {
             document: score
             playback: audio
             hasScore: window.hasScore
+            commandsShown: commandPalette.visible
             onOpenRequested: window.openScore()
             onSaveRequested: window.save()
             onCommandsRequested: commandPalette.show("")
@@ -1992,26 +2012,30 @@ ApplicationWindow {
                     objectName: "viewMenu"
                     title: qsTr("&View")
 
+                    // Each track shows its own way, chosen in its panel
+                    // (ADR-0418); these set every track at once, and show
+                    // which while the tracks agree.
                     AppMenuItem {
                         command: "view.notation"
-                        text: qsTr("Notation")
+                        text: qsTr("Every Track as Notation")
                         enabled: window.hasScore
-                        chosen: window.hasScore && (score.view === ScoreDocument.Standard
-                                                    || !score.hasTablature)
+                        chosen: window.hasScore && (!score.hasTablature
+                                                    || !score.mixedViews
+                                                       && score.view === ScoreDocument.Standard)
                         onTriggered: score.view = ScoreDocument.Standard
                     }
                     AppMenuItem {
                         command: "view.tablature"
-                        text: qsTr("Tablature")
+                        text: qsTr("Every Track as Tablature")
                         enabled: window.hasScore && score.hasTablature
-                        chosen: enabled && score.view === ScoreDocument.Tablature
+                        chosen: enabled && !score.mixedViews && score.view === ScoreDocument.Tablature
                         onTriggered: score.view = ScoreDocument.Tablature
                     }
                     AppMenuItem {
                         command: "view.both"
-                        text: qsTr("Both")
+                        text: qsTr("Every Track as Notation and Tablature")
                         enabled: window.hasScore && score.hasTablature
-                        chosen: enabled && score.view === ScoreDocument.Both
+                        chosen: enabled && !score.mixedViews && score.view === ScoreDocument.Both
                         onTriggered: score.view = ScoreDocument.Both
                     }
                     AppMenuSeparator {}
@@ -2191,7 +2215,7 @@ ApplicationWindow {
                     }
                     AppMenuItem {
                         command: "view.songAndTracks"
-                        text: qsTr("Song and tracks")
+                        text: qsTr("Song and track")
                         enabled: window.hasScore
                         chosen: window.hasScore && panelLayout.song.open
                         onTriggered: window.togglePanel("song")
@@ -2211,10 +2235,10 @@ ApplicationWindow {
                         onTriggered: score.multiTrack = !score.multiTrack
                     }
                     AppMenuItem {
-                        objectName: "dimInactiveVoicesItem"
-                        command: "view.dimInactiveVoices"
-                        text: qsTr("Dim inactive voices")
-                        chosen: windowState.dimInactiveVoices
+                        objectName: "allVoicesItem"
+                        command: "view.allVoices"
+                        text: qsTr("Show all voices")
+                        chosen: !windowState.dimInactiveVoices
                         onTriggered: windowState.dimInactiveVoices = !windowState.dimInactiveVoices
                     }
                     AppMenuItem {
@@ -2927,11 +2951,10 @@ ApplicationWindow {
 
             objectName: "toolRow"
 
-            /// What is left for the track picker once the tools and the view
-            /// switch have their room.
+            /// What is left for the track picker once the tools have their
+            /// room.
             readonly property real spare: width - entryBar.implicitWidth - 44
                                           - (allTracksToggle.visible ? allTracksToggle.implicitWidth + 8 : 0)
-                                          - (viewSwitch.visible ? viewSwitch.implicitWidth + 8 : 0)
 
             y: commandBar.height
             width: parent.width
@@ -3037,26 +3060,8 @@ ApplicationWindow {
                         }
                     }
                     ToolTip.visible: hovered && !popup.visible
-                    ToolTip.delay: 600
+                    ToolTip.delay: Theme.tipDelay
                     ToolTip.text: qsTr("Track")
-                }
-
-                SegmentedControl {
-                    id: viewSwitch
-
-                    objectName: "viewSwitch"
-                    // In a narrow window the View menu has the same choices.
-                    visible: toolRow.width >= entryBar.implicitWidth + implicitWidth + 44
-                                              + (trackPicker.visible
-                                                 ? 96 + (allTracksToggle.visible ? allTracksToggle.implicitWidth + 8 : 0)
-                                                 : 0)
-                    labels: [qsTr("Notation"), qsTr("Tablature"), qsTr("Both")]
-                    enabledChoices: [true, score.hasTablature, score.hasTablature]
-                    currentIndex: !score.hasTablature ? 0 : score.view === ScoreDocument.Standard ? 0
-                                  : score.view === ScoreDocument.Tablature ? 1 : 2
-                    onActivated: index => score.view = [ScoreDocument.Standard,
-                                                        ScoreDocument.Tablature,
-                                                        ScoreDocument.Both][index]
                 }
             }
 
@@ -3396,6 +3401,7 @@ ApplicationWindow {
                         objectName: "songPane"
                         document: score
                         onCloseRequested: window.showSongPane = false
+                        onEffectsRequested: effectChain.show()
                         onMixLaneRequested: (track, parameter, measure) => {
                             score.setCaretTrack(track);
                             lowerLanes.show(parameter, true);
@@ -3504,6 +3510,7 @@ ApplicationWindow {
                 document: score
                 lanes: lowerLanes
                 effects: effectChain
+                meters: meterHub
                 recordingController: recording
                 dimInactiveVoices: windowState.dimInactiveVoices
                 cursorSeconds: audio.playingSong || audio.position > 0 ? audio.position : -1

@@ -281,17 +281,19 @@ std::vector<Effect> effectsOf(Role role, std::string_view id, const std::vector<
 
 } // namespace
 
+std::string rigNameOf(pugi::xml_node sound) {
+    std::string name = sound.child("Label").text().as_string();
+    if (name.empty()) {
+        name = sound.child("Name").text().as_string();
+    }
+    return name.empty() ? std::string("Guitar Pro") : name;
+}
+
 SoundRig rigOfSound(pugi::xml_node sound) {
     SoundRig read;
     core::Rig rig;
     rig.id = 1;
-    rig.name = sound.child("Label").text().as_string();
-    if (rig.name.empty()) {
-        rig.name = sound.child("Name").text().as_string();
-    }
-    if (rig.name.empty()) {
-        rig.name = "Guitar Pro";
-    }
+    rig.name = rigNameOf(sound);
     bool full = false;
     bool pedalOrAmp = false;
     for (const pugi::xml_node node : sound.child("RSE").child("EffectChain").children("Effect")) {

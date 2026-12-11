@@ -47,7 +47,7 @@ TEST_CASE("Guitar Pro rig: a sound's effect chain is the track's rig, in order",
           "[io][guitarpro][rig]") {
     const ImportResult result = load("rig-chain.gp");
     const core::Song& song = result.song;
-    REQUIRE(song.trackCount() == 5);
+    REQUIRE(song.trackCount() == 7);
     REQUIRE(song.track(0).rigs().size() == 1);
     const core::Rig& rig = song.track(0).rigs()[0];
     // The drive, the amp and its cabinet, the equaliser with a band moved, the
@@ -108,4 +108,41 @@ TEST_CASE("Guitar Pro rig: what has no counterpart is reported", "[io][guitarpro
     const core::Rig& clean = result.song.track(2).rigs()[0];
     CHECK(kinds(clean) == std::vector{EffectKind::Amp, EffectKind::Cabinet, EffectKind::Equalizer,
                                       EffectKind::Tremolo});
+}
+
+TEST_CASE("Guitar Pro rig: the sounds a track switches to are its rigs, changed to where "
+          "the file switches",
+          "[io][guitarpro][rig]") {
+    const ImportResult result = load("rig-chain.gp");
+    const core::Track& track = result.song.track(5);
+    // The clean sound it starts with, the crunch and the plain one: three rigs,
+    // named after the sounds, the plain one with no block.
+    REQUIRE(track.rigs().size() == 3);
+    CHECK(track.rigs()[0].name == "Clean Guitar");
+    CHECK(track.rigs()[1].name == "Crunch Guitar");
+    CHECK(track.rigs()[2].name == "Plain Guitar");
+    CHECK(kinds(track.rigs()[1]) ==
+          std::vector{EffectKind::Overdrive, EffectKind::Amp, EffectKind::Cabinet});
+    CHECK(track.rigs()[2].blocks.empty());
+    // The switch to the crunch sound again, right after itself, changes nothing.
+    REQUIRE(track.rigChanges().size() == 3);
+    CHECK(track.rigChanges()[0].measure == 1);
+    CHECK(track.rigChanges()[0].rig == track.rigs()[1].id);
+    CHECK(track.rigChanges()[1].measure == 2);
+    CHECK(track.rigChanges()[1].offset == ghostnote::core::Fraction(1, 2));
+    CHECK(track.rigChanges()[1].rig == track.rigs()[2].id);
+    CHECK(track.rigChanges()[2].measure == 3);
+    CHECK(track.rigChanges()[2].rig == track.rigs()[1].id);
+    // A track whose sounds hold no pedal or amp has no rig, switches or not.
+    CHECK(result.song.track(4).rigChanges().empty());
+}
+
+TEST_CASE("Guitar Pro rig: a track holds eight rigs at most", "[io][guitarpro][rig]") {
+    const ImportResult result = load("rig-chain.gp");
+    const core::Track& track = result.song.track(6);
+    CHECK(track.rigs().size() == core::kMaxRigs);
+    // The sounds beyond the eighth are told, and their switches left out.
+    CHECK(has(result, "Many: sounds beyond the 8th rig dropped"));
+    CHECK(track.rigChanges().size() == core::kMaxRigs - 1);
+    CHECK_FALSE(has(result, "Switch: sounds beyond the 8th rig dropped"));
 }

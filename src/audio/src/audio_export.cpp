@@ -491,22 +491,39 @@ renderInto(OfflineRenderer& renderer, AudioSink* writer, std::size_t blockFrames
     return rendered;
 }
 
+// Truncate a label without keeping only the start of a UTF-8 character.
+static std::string_view utf8Prefix(std::string_view text, std::size_t bytes) noexcept {
+    if (text.size() <= bytes) {
+        return text;
+    }
+    while (bytes > 0 && (static_cast<unsigned char>(text[bytes]) & 0xc0U) == 0x80U) {
+        --bytes;
+    }
+    return text.substr(0, bytes);
+}
+
 std::filesystem::path stemPath(const std::filesystem::path& mix, std::size_t number,
                                std::string_view name) {
-    std::string safe;
-    for (const char c : name) {
-        const bool control = static_cast<unsigned char>(c) < 0x20;
-        safe += control || std::string_view(R"(<>:"/\|?*)").contains(c) ? '_' : c;
+    // Limit generated filename components in bytes and always keep the track number.
+    constexpr std::size_t kStemBytes = 255;
+    const auto index = "-" + std::to_string(number);
+    const auto extension = files::utf8(mix.extension());
+    const auto ending = utf8Prefix(extension, kStemBytes - index.size());
+    const auto base = files::utf8(mix.stem());
+    const auto prefix = utf8Prefix(base, kStemBytes - index.size() - ending.size());
+    const auto room = kStemBytes - prefix.size() - index.size() - ending.size();
+
+    std::string stem(prefix);
+    stem += index;
+    if (const auto label = utf8Prefix(name, room > 0 ? room - 1 : 0); !label.empty()) {
+        stem += '-';
+        for (const char c : label) {
+            const bool control = static_cast<unsigned char>(c) < 0x20;
+            stem += control || std::string_view(R"(<>:"/\|?*)").contains(c) ? '_' : c;
+        }
     }
-    // Track names are UTF-8, whatever the system's code page.
-    const std::string added =
-        "-" + std::to_string(number) + (safe.empty() ? std::string() : "-" + safe);
-    std::filesystem::path stem = mix.stem();
-    stem += std::filesystem::path(std::u8string(added.begin(), added.end()));
-    stem += mix.extension();
-    // In the mix's folder, written as the mix's path writes it.
-    std::filesystem::path path = mix;
-    return path.replace_filename(stem);
+    stem += ending;
+    return mix.parent_path() / files::pathFromUtf8(stem);
 }
 
 double normalisationGain(const Normalisation& normalisation,

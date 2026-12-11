@@ -835,6 +835,25 @@ Rectangle {
                                 onClicked: root.editor.setBassTechnique(active ? 0 : index + 1)
                             }
                         }
+                        Gap {
+                            visible: root.editor.caretFretted
+                        }
+                        // The wah pedal put open or closed, written "o" and "+"
+                        // (ADR-0429); numbered as core::Wah.
+                        Repeater {
+                            model: [qsTr("Wah open"), qsTr("Wah closed")]
+
+                            delegate: LabelTile {
+                                required property int index
+                                required property string modelData
+
+                                tip: modelData
+                                label: index === 0 ? "o" : "+"
+                                visible: root.editor.caretFretted
+                                active: root.editor.caretWah === index + 1
+                                onClicked: root.editor.setWah(active ? 0 : index + 1)
+                            }
+                        }
                     }
                 }
 

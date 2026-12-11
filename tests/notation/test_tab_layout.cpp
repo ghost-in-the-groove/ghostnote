@@ -782,6 +782,34 @@ TEST_CASE("Tablature layout: techniques go above the notation without tablature"
     CHECK(marks[0].origin.y < both.staves[1].y);
 }
 
+TEST_CASE("Tablature layout: wah marks are an o and a + over the beat, in notation and tab",
+          "[notation][tab]") {
+    // ADR-0429: "o" for the pedal open, "+" for it closed, a rest's too.
+    Beat open = play(3, 7);
+    open.effects.wah = ghostnote::core::Wah::Open;
+    Beat closed = play(3, 7);
+    closed.effects.wah = ghostnote::core::Wah::Closed;
+    Beat pause = rest();
+    pause.effects.wah = ghostnote::core::Wah::Open;
+    const Song song = guitar({{open, closed, pause, play(3, 9)}});
+    const StaffSelection standard{};
+    const DisplayList notation = layoutSystem(song, std::span(&standard, 1), bravura());
+    CHECK(contents(texts(notation, Role::Technique)) == std::vector<std::string>{"o", "+", "o"});
+    // With tablature once, above the notation, as the other techniques are.
+    const DisplayList both = notationAndTab(song);
+    const auto marks = texts(both, Role::Technique);
+    REQUIRE(marks.size() == 3);
+    CHECK(marks[0].origin.x < marks[1].origin.x);
+    CHECK(marks[1].origin.x < marks[2].origin.x);
+    CHECK(marks[0].origin.y < both.staves[1].y);
+    const DisplayList tablature = tab(song);
+    CHECK(contents(texts(tablature, Role::Technique)) == std::vector<std::string>{"o", "+", "o"});
+    // Without a mark there is no lane.
+    const DisplayList plain =
+        layoutSystem(guitar({{play(3, 7), play(3, 9)}}), std::span(&standard, 1), bravura());
+    CHECK(texts(plain, Role::Technique).empty());
+}
+
 TEST_CASE("Tablature layout: rhythm under the tablature without notation", "[notation][tab]") {
     constexpr double kBottomLine = 7.5;
     const auto stemsOf = [](const DisplayList& list) {

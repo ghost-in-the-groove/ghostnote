@@ -235,8 +235,8 @@ A note's marks follow it after `/`, a beat's in brackets:
 | `hm=natural:12` | harmonic | `breath=comma` | breath |
 | `fi=1`..`fi=5`, `pl=p` | fingering | `chord="Am7":x02010@5` | chord and diagram |
 | `vel=95`, `vel=+15`, `vel=-20` | per-note velocity | `text="let ring"`, `lyrics="Hel"-;"Oh"_` | text, a syllable a verse |
-| `off=+120`, `plen=480` | played timing | `room=0.5` | room before it |
-| `ff` | its dynamic | | |
+| `off=+120`, `plen=480` | played timing | `wah=open`, `wah=closed` | wah pedal mark |
+| `ff` | its dynamic | `room=0.5` | room before it |
 
 `find` prints the beats that hold `--notes` (a pitch `E4`, a pitch in any
 octave `E`, a string and fret `6:3`, a drum's key `d38`) or `--technique` (a
@@ -488,9 +488,10 @@ identifier and never by place: `rig-add <track> <name>`,
 last), `block-remove <track> <rig> <block>` (the cables through it joined),
 `block-move <track> <rig> <block> before <block>|last`,
 `block-set <track> <rig> <block> <parameter> <value|on|off>`,
-`block-follow <track> <rig> <block> <parameter> notes|none` (the parameter
+`block-follow <track> <rig> <block> <parameter> notes|wah|none` (the parameter
 follows the track's notes, 0 for its minimum between them and its maximum
-while one sounds, or stops following, ADR-0427),
+while one sounds, or its wah marks, 1 from one that opens the pedal and 0 from
+one that closes it, or stops following, ADR-0427, ADR-0429),
 `block-bypass <track> <rig> <block> on|off`,
 `block-file <track> <rig> <block> 1|2 <path>|none` (a file the block plays in
 that place, at most 8 MiB, named after it; `none` takes it away, ADR-0414),
@@ -718,6 +719,9 @@ sustain pedal: beats under it in a row share a pedalling, and `change` lifts
 the pedal and presses it again where the beat starts (ADR-0092).
 `breath <comma|caesura|none>` puts a breath mark or a caesura after the
 caret's beat, whose notes then end a little early (ADR-0095).
+`wah <open|closed|none>` marks the wah pedal fully open (`o` above the staff) or
+fully closed (`+`) from the caret's beat on, a note or a rest, until the next
+mark (ADR-0429).
 `grace <semitones> [duration] [on]` adds a grace note that many semitones from
 the caret's note (on its string on a fretted staff, the lane's hit again on a
 drum staff), an eighth before the beat unless a duration or `on` says

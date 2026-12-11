@@ -895,10 +895,9 @@ std::optional<Fraction> quartersOf(std::string_view text) {
 /// one over its properties rather than a search for each.
 struct BeatFields {
     pugi::xml_node graceNotes, rhythm, dynamic, notes, tremolo, pickStroke, brush, arpeggio,
-        hairpin, chord, freeText, lyrics, ottava, legato, whammy, barVibrato;
+        hairpin, chord, freeText, lyrics, ottava, legato, whammy, barVibrato, wah;
     CurveNumbers whammyBarNumbers; // Guitar Pro 6's, behind a WhammyBar property
-    bool fading = false, wah = false, whammyBar = false, slapped = false, popped = false,
-         rasgueado = false;
+    bool fading = false, whammyBar = false, slapped = false, popped = false, rasgueado = false;
 
     explicit BeatFields(pugi::xml_node beat) {
         for (const pugi::xml_node child : beat.children()) {
@@ -931,9 +930,10 @@ struct BeatFields {
                 legato = child;
             } else if (name == "Whammy") {
                 whammy = child;
+            } else if (name == "Wah") {
+                wah = child;
             } else {
                 fading = fading || name == "Fadding";
-                wah = wah || name == "Wah";
             }
         }
     }
@@ -1308,9 +1308,6 @@ private:
         if (fields.fading) {
             warnings_.add(who, "volume swells dropped", m);
         }
-        if (fields.wah) {
-            warnings_.add(who, "wah dropped", m);
-        }
         if (fields.rasgueado) {
             warnings_.add(who, "rasgueado dropped", m); // as in Guitar Pro 3-5 (ADR-0277)
         }
@@ -1321,6 +1318,10 @@ private:
         if (const std::string_view pick = textOf(fields.pickStroke.child("Direction"));
             !pick.empty()) {
             effects.pickStroke = pick == "Up" ? core::PickStroke::Up : core::PickStroke::Down;
+        }
+        // The wah pedal put open or closed (ADR-0429); any other word leaves it.
+        if (const std::string_view wah = textOf(fields.wah); wah == "Open" || wah == "Closed") {
+            effects.wah = wah == "Open" ? core::Wah::Open : core::Wah::Closed;
         }
         if (const std::string_view brush = textOf(fields.brush.child("Direction"));
             !brush.empty()) {

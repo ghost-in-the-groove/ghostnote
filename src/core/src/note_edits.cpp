@@ -278,7 +278,8 @@ BeatEffects restEffects(const BeatEffects& effects) {
                        .fermata = effects.fermata,
                        .slur = effects.slur,
                        .ottava = effects.ottava,
-                       .pedal = effects.pedal};
+                       .pedal = effects.pedal,
+                       .wah = effects.wah};
 }
 
 } // namespace ghostnote::core::detail

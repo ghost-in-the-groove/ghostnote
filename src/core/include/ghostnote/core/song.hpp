@@ -538,6 +538,15 @@ struct PedalSpan {
     friend bool operator==(const PedalSpan&, const PedalSpan&) = default;
 };
 
+/// A wah pedal mark of a track's measure (ADR-0429): the pedal put open or
+/// closed `start` whole notes into the measure.
+struct WahMark {
+    Fraction start;
+    Wah wah = Wah::None;
+
+    friend bool operator==(const WahMark&, const WahMark&) = default;
+};
+
 /// Where the beats of one staff's measure are under the sustain pedal
 /// (ADR-0092), its voices joined as Song::pedalSpans() joins staves.
 [[nodiscard]] std::vector<PedalSpan> pedalSpans(const Measure& measure);
@@ -761,6 +770,13 @@ public:
     /// of the measure it repeats (ADR-0102). Throws std::out_of_range for a
     /// track or a measure out of range.
     [[nodiscard]] std::vector<PedalSpan> pedalSpans(std::size_t track, std::size_t measure) const;
+
+    /// The wah pedal's marks in measure m of a track (ADR-0429): those of
+    /// every staff and voice, by where they start (at one place, the last
+    /// staff's and voice's last); a measure repeat holds those of the measure
+    /// it repeats (ADR-0102). Throws std::out_of_range for a track or a
+    /// measure out of range.
+    [[nodiscard]] std::vector<WahMark> wahMarks(std::size_t track, std::size_t measure) const;
     [[nodiscard]] double durationSeconds() const { return secondsAt(measureCount()); }
 
     /// Tempo in force at a position (a change exactly there counts).

@@ -37,7 +37,7 @@ std::vector<std::string_view> namesOf() {
 TEMPLATE_TEST_CASE("every enumerator goes through its name and back", "[names]", core::SlideIn,
                    core::SlideOut, core::HarmonicKind, core::Ornament, core::Finger, core::Vibrato,
                    core::Accent, core::Dynamic, core::PickStroke, core::Strum, core::BassTechnique,
-                   core::Hairpin, core::Fermata, core::Ottava, core::Pedal, core::Breath,
+                   core::Hairpin, core::Fermata, core::Ottava, core::Pedal, core::Breath, core::Wah,
                    core::TripletFeel, core::MeasureRepeat, core::InstrumentKind, core::Clef,
                    core::JumpTo, core::JumpThen, core::NavigationSign, core::Credit,
                    core::NoteEffect, core::VelocityMode) {
@@ -90,6 +90,7 @@ TEST_CASE("names keep the spellings files and the command line use", "[names]") 
     CHECK(namesOf<core::Ottava>() == List{"none", "8va", "8vb", "15ma", "15mb"});
     CHECK(namesOf<core::Pedal>() == List{"none", "down", "change"});
     CHECK(namesOf<core::Breath>() == List{"none", "comma", "caesura"});
+    CHECK(namesOf<core::Wah>() == List{"none", "open", "closed"});
     CHECK(namesOf<core::TripletFeel>() == List{"none", "eighth", "sixteenth", "dotted-eighth",
                                                "dotted-sixteenth", "scottish-eighth",
                                                "scottish-sixteenth"});

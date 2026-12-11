@@ -578,6 +578,7 @@ void reportDropped(const Track& track, Warnings& warnings, bool strung) {
                             warnings.add(who, what, m);
                         }
                     };
+                    drop(be.wah != core::Wah::None, "wah marks dropped");
                     if (!beat.notes.empty()) {
                         drop(!be.whammyBar.isEmpty() && !strung, "whammy bar dropped");
                         drop(be.pickStroke != core::PickStroke::None, "pick strokes dropped");

@@ -425,15 +425,32 @@ void Rig::readScore(const core::Rig& rig, const RigLanes& lanes, bool exporting)
         return;
     }
     early_ = lanes.early;
-    notesGiven_ = lanes.notes.has_value();
-    if (!lanes.notes) {
-        return; // a gate leaves the sound as it is; a followed parameter stays low
+    read_[std::to_underlying(core::LaneSource::Notes)] = gates;
+    for (const core::RigBlock& block : rig.blocks) {
+        for (const core::RigFollow& follow : block.follows) {
+            read_[std::to_underlying(follow.source)] = true;
+            followed_[std::to_underlying(follow.source)] = true;
+        }
     }
-    if (gates) {
+    for (std::size_t s = 0; s < read_.size(); ++s) {
+        const auto& lane = lanes.of(static_cast<core::LaneSource>(s));
+        given_[s] = read_[s] && lane.has_value();
+    }
+    // A gate leaves the sound as it is without the notes; a parameter
+    // follows only a lane it is given.
+    if (gates && lanes.notes) {
         spans_ = detail::noteSpansOf(*lanes.notes, sampleRate_);
     }
-    if (follows) {
-        notes_.assign(lanes.notes->begin(), lanes.notes->end());
+    for (const core::RigBlock& block : rig.blocks) {
+        for (const core::RigFollow& follow : block.follows) {
+            const std::size_t s = std::to_underlying(follow.source);
+            if (given_[s] && held_[s].empty()) {
+                held_[s].assign(lanes.of(follow.source)->begin(), lanes.of(follow.source)->end());
+            }
+        }
+    }
+    if (!gates && std::ranges::none_of(given_, [](bool given) { return given; })) {
+        return;
     }
     // How late the sound is where each block takes it, along its longest
     // path, as the paths are put in step (the frames its latencies add up
@@ -476,13 +493,17 @@ void Rig::readScore(const core::Rig& rig, const RigLanes& lanes, bool exporting)
         for (std::size_t b = step.first; b < step.first + step.count; ++b) {
             const core::RigBlock& block = rig.blocks[b];
             const std::int64_t lead = std::max<std::int64_t>(lanes.early - late[b], 0);
-            if (block.effect.kind == core::EffectKind::Gate) {
+            if (block.effect.kind == core::EffectKind::Gate && spans_) {
                 step.chain.keyTo(b - step.first, spans_, lead);
             }
             for (const core::RigFollow& follow : block.follows) {
+                const std::size_t s = std::to_underlying(follow.source);
+                if (!given_[s] || held_[s].empty()) {
+                    continue; // no lane, or one with no points
+                }
                 const core::EffectParameter& parameter =
                     core::effectParameters(block.effect.kind)[follow.parameter];
-                step.chain.follow(b - step.first, follow.parameter, *lanes.notes, lead,
+                step.chain.follow(b - step.first, follow.parameter, *lanes.of(follow.source), lead,
                                   parameter.min, parameter.max);
             }
         }
@@ -648,19 +669,23 @@ bool Rig::carries(const core::Rig& rig, bool stereoIn, std::span<const TempoPoin
     // What it read from the score, and how early its sound is made, are those
     // of now.
     if (scored_) {
-        if (lanes.early != early_ || lanes.notes.has_value() != notesGiven_) {
+        if (lanes.early != early_) {
             return false;
         }
-        if (lanes.notes) {
-            if (spans_ && !detail::sameNoteSpans(*spans_, *lanes.notes, sampleRate_)) {
+        for (std::size_t s = 0; s < read_.size(); ++s) {
+            if (!read_[s]) {
+                continue;
+            }
+            const auto& lane = lanes.of(static_cast<core::LaneSource>(s));
+            if (lane.has_value() != given_[s]) {
                 return false;
             }
-            if (!notes_.empty() ||
-                std::ranges::any_of(follows_, [](const auto& f) { return !f.empty(); })) {
-                if (!std::ranges::equal(notes_, *lanes.notes)) {
-                    return false;
-                }
+            if (lane && followed_[s] && !std::ranges::equal(held_[s], *lane)) {
+                return false;
             }
+        }
+        if (spans_ && lanes.notes && !detail::sameNoteSpans(*spans_, *lanes.notes, sampleRate_)) {
+            return false;
         }
     }
     std::vector<core::Effect> effects;

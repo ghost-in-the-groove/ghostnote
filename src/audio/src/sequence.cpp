@@ -156,6 +156,34 @@ std::vector<MixPoint> notesLane(std::span<const NoteEvent> events) {
     return lane;
 }
 
+// The wah lane of one track (ADR-0429): 1 from each mark that opens the
+// pedal and 0 from each that closes it, in the order the measures are played,
+// with the first mark's value from 0 s; a point only where the value changes.
+template <typename Seconds>
+std::vector<MixPoint> wahLane(const core::Song& song, std::size_t track,
+                              std::span<const PlayedMeasure> played, const Seconds& seconds) {
+    std::vector<MixPoint> lane;
+    for (const PlayedMeasure& measure : played) {
+        for (const core::WahMark& mark : song.wahMarks(track, measure.measure)) {
+            const double time = measure.start + seconds(measure.measure, mark.start);
+            const double value = mark.wah == core::Wah::Open ? 1.0 : 0.0;
+            if (lane.empty()) {
+                // The first mark's value holds from the start of the song.
+                lane.push_back({.time = std::min(time, 0.0), .value = value, .gradual = false});
+            } else if (lane.back().time >= time) {
+                // Two marks at one place: the later, which may undo the change.
+                lane.back().value = value;
+                if (lane.size() > 1 && lane[lane.size() - 2].value == value) {
+                    lane.pop_back();
+                }
+            } else if (lane.back().value != value) {
+                lane.push_back({.time = time, .value = value, .gradual = false});
+            }
+        }
+    }
+    return lane;
+}
+
 // A written note once for every time it is played: seconds from the start of
 // its measure to its attack and, when it ends in that measure, to its end;
 // otherwise where it ends in whole notes from that measure's start.
@@ -1001,18 +1029,30 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
     }
     trackEvents_ = std::move(tracks);
 
-    // The notes lane of each track whose rigs read the score (ADR-0427).
+    // The lanes of each track whose rigs read the score, each one a rig reads
+    // (ADR-0427).
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
-        const auto reads = [](const core::Rig& rig) {
-            return std::ranges::any_of(rig.blocks, [](const core::RigBlock& block) {
-                return block.effect.kind == core::EffectKind::Gate || !block.follows.empty();
+        const auto reads = [&](core::LaneSource source) {
+            return std::ranges::any_of(song.track(t).rigs(), [&](const core::Rig& rig) {
+                return std::ranges::any_of(rig.blocks, [&](const core::RigBlock& block) {
+                    return (source == core::LaneSource::Notes &&
+                            block.effect.kind == core::EffectKind::Gate) ||
+                           std::ranges::any_of(block.follows, [&](const core::RigFollow& follow) {
+                               return follow.source == source;
+                           });
+                });
             });
         };
-        if (!std::ranges::any_of(song.track(t).rigs(), reads)) {
-            continue;
+        if (reads(core::LaneSource::Notes)) {
+            auto& lanes = scoreLanes_[std::to_underlying(core::LaneSource::Notes)];
+            lanes.resize(song.trackCount());
+            lanes[t] = notesLane(trackEvents_[t]);
         }
-        noteLanes_.resize(song.trackCount());
-        noteLanes_[t] = notesLane(trackEvents_[t]);
+        if (reads(core::LaneSource::Wah)) {
+            auto& lanes = scoreLanes_[std::to_underlying(core::LaneSource::Wah)];
+            lanes.resize(song.trackCount());
+            lanes[t] = wahLane(song, t, measures_, secondsInto);
+        }
     }
 }
 
@@ -1023,8 +1063,9 @@ std::span<const NoteEvent> Sequence::trackEvents(std::size_t track) const noexce
 
 std::optional<std::span<const MixPoint>>
 Sequence::scoreLane(std::size_t track, core::LaneSource source) const noexcept {
-    if (source == core::LaneSource::Notes && track < noteLanes_.size() && noteLanes_[track]) {
-        return std::span<const MixPoint>(*noteLanes_[track]);
+    const auto& lanes = scoreLanes_[std::to_underlying(source)];
+    if (track < lanes.size() && lanes[track]) {
+        return std::span<const MixPoint>(*lanes[track]);
     }
     return std::nullopt;
 }

@@ -455,6 +455,16 @@ struct EnumNames<Breath> {
 };
 static_assert(namesEnd(Breath::Caesura));
 
+/// A wah pedal mark on a beat (ADR-0429): the pedal put fully open (toe up,
+/// written "o" above the staff) or fully closed (toe down, "+"). It holds
+/// until the next mark of the track, a rest's too.
+enum class Wah : std::uint8_t { None, Open, Closed };
+template <>
+struct EnumNames<Wah> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"none", "open", "closed"});
+};
+static_assert(namesEnd(Wah::Closed));
+
 /// Effects that apply to every note of a beat.
 struct BeatEffects {
     BendCurve whammyBar{};
@@ -472,6 +482,7 @@ struct BeatEffects {
     Ottava ottava = Ottava::None; // ADR-0089
     Pedal pedal = Pedal::None;    // ADR-0092
     Breath breath = Breath::None; // after the beat (ADR-0095)
+    Wah wah = Wah::None;          // the pedal's position from this beat on (ADR-0429)
 
     friend bool operator==(const BeatEffects&, const BeatEffects&) = default;
 };

@@ -551,18 +551,44 @@ TEST_CASE("Guitar Pro: a harmonic's kind is read in whatever case", "[io][guitar
     }
 }
 
-TEST_CASE("Guitar Pro: a rasgueado and a mix table's wah are told, not lost silently",
-          "[io][guitarpro]") {
-    // ADR-0277: the model has neither; the notes stay as written.
+TEST_CASE("Guitar Pro: a rasgueado is told, not lost silently", "[io][guitarpro]") {
+    // ADR-0277: the model has none; the notes stay as written.
     const ImportResult strummed = load("rasgueado.gp");
     CHECK(strummed.warnings == std::vector<std::string>{"Guitar: rasgueado dropped (measure 1)"});
     const auto& beats = strummed.song.track(0).staff(0).measure(0).voices[0].beats;
     REQUIRE(beats.size() == 2);
     CHECK(beats[0].notes == beats[1].notes);
-    const ImportResult wah = load("wah.gp5");
-    CHECK(wah.warnings ==
-          std::vector<std::string>{"Guitar: wah dropped (2 times, first in measure 1)"});
-    CHECK(wah.song.track(0).staff(0).measure(0).voices[0].beats.size() == 4);
+}
+
+TEST_CASE("Guitar Pro: the wah pedal's marks are read, from beats and from mix tables",
+          "[io][guitarpro][wah]") {
+    using core::Wah;
+    // Guitar Pro 7 (ADR-0429): <Wah> on a beat, a rest's too; a word that is
+    // not Open or Closed leaves the beat without a mark.
+    const ImportResult seven = load("wah-beats.gp");
+    CHECK(seven.warnings.empty());
+    const auto& bar1 = seven.song.track(0).staff(0).measure(0).voices[0].beats;
+    REQUIRE(bar1.size() == 4);
+    CHECK(bar1[0].effects.wah == Wah::Open);
+    CHECK(bar1[1].effects.wah == Wah::Closed);
+    CHECK(bar1[2].isRest());
+    CHECK(bar1[2].effects.wah == Wah::Open);
+    CHECK(bar1[3].effects.wah == Wah::None);
+    const auto& bar2 = seven.song.track(0).staff(0).measure(1).voices[0].beats;
+    REQUIRE(bar2.size() == 3);
+    for (const core::Beat& beat : bar2) {
+        CHECK(beat.effects.wah == Wah::None);
+    }
+    // Guitar Pro 5, a mix table's wah: closed (0), open (100), off (-2, which
+    // the model does not keep), and a table without one.
+    const ImportResult five = load("wah.gp5");
+    CHECK(five.warnings.empty());
+    const auto& beats = five.song.track(0).staff(0).measure(0).voices[0].beats;
+    REQUIRE(beats.size() == 4);
+    CHECK(beats[0].effects.wah == Wah::Closed);
+    CHECK(beats[1].effects.wah == Wah::Open);
+    CHECK(beats[2].effects.wah == Wah::None);
+    CHECK(beats[3].effects.wah == Wah::None);
 }
 
 TEST_CASE("Guitar Pro: a simile mark makes a measure repeat", "[io][guitarpro][simile]") {

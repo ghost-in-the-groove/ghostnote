@@ -46,8 +46,17 @@ struct RigLanes {
     /// notes leaves the sound as it is, and a parameter that follows it
     /// stays at the value it was set to.
     std::optional<std::span<const MixPoint>> notes{};
+    /// The track's wah lane (ADR-0429); none: a parameter that follows it
+    /// stays at the value it was set to.
+    std::optional<std::span<const MixPoint>> wah{};
     /// The frames by which the track's sound is made ahead of the song.
     std::int64_t early = 0;
+
+    /// The lane of `source`.
+    [[nodiscard]] const std::optional<std::span<const MixPoint>>&
+    of(core::LaneSource source) const noexcept {
+        return source == core::LaneSource::Wah ? wah : notes;
+    }
 };
 
 /// What happens to the width at a block of a rig (ADR-0410, section 4), as
@@ -260,8 +269,12 @@ private:
     std::vector<std::vector<core::RigFollow>> follows_;
     bool scored_ = false;
     std::int64_t early_ = 0;
-    bool notesGiven_ = false;
-    std::vector<MixPoint> notes_;
+    // Each lane: whether a block reads it, whether it was given, and, when a
+    // parameter follows it, the points it followed.
+    std::array<bool, core::kEnumCount<core::LaneSource>> read_{};
+    std::array<bool, core::kEnumCount<core::LaneSource>> followed_{};
+    std::array<bool, core::kEnumCount<core::LaneSource>> given_{};
+    std::array<std::vector<MixPoint>, core::kEnumCount<core::LaneSource>> held_;
     std::shared_ptr<const detail::NoteSpans> spans_;
     std::vector<std::int64_t> latencies_;
     // The extra buffers, each kChunk frames left then right; and buffer 0's

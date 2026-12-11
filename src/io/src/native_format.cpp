@@ -1894,13 +1894,13 @@ private:
             named != builtin_.end()) {
             const std::optional<std::size_t> place = core::findBuiltinCabinet(named->second);
             if (!place) {
-                return failure(std::format("the built-in cabinet {} is not in this version",
-                                           named->second));
+                return failure(
+                    std::format("the built-in cabinet {} is not in this version", named->second));
             }
             std::shared_ptr<const Asset> own = core::builtinCabinetAsset(*place);
             if (own->hash() != hash) {
-                return failure(std::format("the built-in cabinet {} is not the one it was",
-                                           named->second));
+                return failure(
+                    std::format("the built-in cabinet {} is not the one it was", named->second));
             }
             made_.emplace_back(hash, own);
             return own;

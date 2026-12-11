@@ -5,8 +5,8 @@
 #include "edit_steps.hpp"
 
 #include <ghostnote/core/asset.hpp>
-#include <ghostnote/core/clipboard.hpp>
 #include <ghostnote/core/builtin_cabinets.hpp>
+#include <ghostnote/core/clipboard.hpp>
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/edit_session.hpp>

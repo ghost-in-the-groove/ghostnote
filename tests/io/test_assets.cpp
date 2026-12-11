@@ -4,6 +4,7 @@
 // with what it says of itself, read back checked against its hash and the
 // reader's budgets; one that cannot be read switches its block off.
 #include <ghostnote/core/asset.hpp>
+#include <ghostnote/core/builtin_cabinets.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/rig.hpp>
@@ -234,4 +235,58 @@ TEST_CASE("rig file: one rig and the assets it plays, there and back", "[io][nat
     std::filesystem::remove(path);
     REQUIRE(opened.has_value());
     CHECK(opened->rig == rig);
+}
+
+TEST_CASE("native assets: a cabinet that comes with the program is named, not carried",
+          "[io][native][asset][builtin]") {
+    const auto builtin = core::builtinCabinetAsset(*core::findBuiltinCabinet("2x12-open"));
+    const auto own = response("RIFF a player's own response", "Mine");
+    const core::Song song = songWith(builtin, own);
+    const std::vector<std::uint8_t> bytes = io::encodeNative(song);
+
+    // The archive holds the player's file and not the program's.
+    const std::vector<Entry> entries = entriesOf(bytes);
+    REQUIRE(entries.size() == 3);
+    CHECK(entries[2].name == own->entryName());
+    const std::string& json = entries[1].content;
+    CHECK(json.find(R"("builtin":"2x12-open")") != std::string::npos);
+    CHECK(bytes.size() < 4000); // no 11 kB response in it
+
+    // Read back, both files are there, the built-in one the program's own.
+    const auto read = io::readNative(bytes);
+    REQUIRE(read.has_value());
+    CHECK(read->warnings.empty());
+    CHECK(read->song.track(0).rigs() == song.track(0).rigs());
+    CHECK(blockOf(read->song, 0).files[0].get() == builtin.get());
+    CHECK(io::encodeNative(read->song) == bytes);
+}
+
+TEST_CASE("native assets: a song of built-in cabinets only has no archive entry but its JSON",
+          "[io][native][asset][builtin]") {
+    const auto cabinet = core::builtinCabinetAsset(0);
+    const core::Song song = songWith(cabinet, core::builtinCabinetAsset(1));
+    const std::vector<std::uint8_t> bytes = io::encodeNative(song);
+    REQUIRE(entriesOf(bytes).size() == 2);
+    const auto read = io::readNative(bytes);
+    REQUIRE(read.has_value());
+    CHECK(read->warnings.empty());
+    CHECK(read->song.track(0).rigs() == song.track(0).rigs());
+    // Opened as song.json alone, it needs no archive either.
+    CHECK(blockOf(read->song, 1).files[0].get() == cabinet.get());
+}
+
+TEST_CASE("native assets: a built-in cabinet this version has not switches its block off",
+          "[io][native][asset][builtin]") {
+    const core::Song song = songWith(core::builtinCabinetAsset(0), core::builtinCabinetAsset(1));
+    std::vector<Entry> entries = entriesOf(io::encodeNative(song));
+    std::string& json = entries[1].content;
+    const std::size_t at = json.find(R"("builtin":"1x12-closed")");
+    REQUIRE(at != std::string::npos);
+    json.replace(at, std::string_view(R"("builtin":"1x12-closed")").size(),
+                 R"("builtin":"9x99-closed")");
+    const auto read = io::readNative(archiveOf(entries));
+    REQUIRE(read.has_value());
+    REQUIRE_FALSE(read->warnings.empty());
+    CHECK(read->warnings.front().find("9x99-closed") != std::string::npos);
+    CHECK(blockOf(read->song, 0).effect.bypassed);
 }

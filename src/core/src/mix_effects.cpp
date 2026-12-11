@@ -368,6 +368,82 @@ static_assert(kAmp[AmpP::kPresence].name == "presence");
 static_assert(kAmp[AmpP::kMaster].name == "master");
 static_assert(kAmp[AmpP::kVoicing].name == "voicing");
 
+// The modulation kinds (ADR-0426).
+using ChoP = ChorusParameter;
+using FlaP = FlangerParameter;
+using PhaP = PhaserParameter;
+using TreP = TremoloParameter;
+constexpr EffectParameter kRateHz(double initial, double min = 0.02, double max = 10.0) {
+    return {
+        .name = "rate", .unit = ParameterUnit::Hertz, .min = min, .max = max, .initial = initial};
+}
+constexpr EffectParameter kRateNote = {.name = "rate-note",
+                                       .unit = ParameterUnit::Choice,
+                                       .min = 0.0,
+                                       .max = static_cast<double>(kEnumCount<TempoSync> - 1),
+                                       .initial = static_cast<double>(TempoSync::Off),
+                                       .choices = EnumNames<TempoSync>::kNames};
+constexpr EffectParameter kPercent(const char* name, double initial, double min = 0.0,
+                                   double max = 100.0) {
+    return {
+        .name = name, .unit = ParameterUnit::Percent, .min = min, .max = max, .initial = initial};
+}
+constexpr EffectParameter kMilliseconds(const char* name, double initial, double min, double max) {
+    return {.name = name,
+            .unit = ParameterUnit::Milliseconds,
+            .min = min,
+            .max = max,
+            .initial = initial};
+}
+constexpr auto kChorus = std::to_array<EffectParameter>({
+    kRateHz(0.8, 0.05),
+    kRateNote,
+    kPercent("depth", 50.0),
+    kMilliseconds("delay", 15.0, 5.0, 40.0),
+    kPercent("width", 100.0),
+    kPercent("mix", 50.0),
+});
+constexpr auto kFlanger = std::to_array<EffectParameter>({
+    kRateHz(0.3),
+    kRateNote,
+    kPercent("depth", 70.0),
+    kMilliseconds("delay", 2.0, 0.2, 10.0),
+    kPercent("feedback", 50.0, -95.0, 95.0),
+    kPercent("width", 100.0),
+    kPercent("mix", 50.0),
+});
+constexpr auto kPhaser = std::to_array<EffectParameter>({
+    kRateHz(0.5),
+    kRateNote,
+    kPercent("depth", 70.0),
+    {.name = "stages",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<PhaserStages> - 1),
+     .initial = static_cast<double>(PhaserStages::Four),
+     .choices = EnumNames<PhaserStages>::kNames},
+    kPercent("feedback", 40.0, -95.0, 95.0),
+    {.name = "vibe", .unit = ParameterUnit::Switch, .min = 0.0, .max = 1.0, .initial = 0.0},
+    kPercent("width", 100.0),
+    kPercent("mix", 50.0),
+});
+constexpr auto kTremolo = std::to_array<EffectParameter>({
+    kRateHz(5.0, 0.1, 20.0),
+    kRateNote,
+    kPercent("depth", 50.0),
+    {.name = "shape",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<TremoloShape> - 1),
+     .initial = static_cast<double>(TremoloShape::Sine),
+     .choices = EnumNames<TremoloShape>::kNames},
+    kPercent("width", 0.0),
+});
+static_assert(kChorus[ChoP::kMix].name == "mix");
+static_assert(kFlanger[FlaP::kFeedback].name == "feedback");
+static_assert(kPhaser[PhaP::kVibe].name == "vibe");
+static_assert(kTremolo[TreP::kShape].name == "shape");
+
 // The reverb (ADR-0345).
 using RevP = ReverbParameter;
 constexpr auto kReverb = std::to_array<EffectParameter>({
@@ -830,6 +906,14 @@ std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept {
         return kSplit;
     case EffectKind::Mix:
         return kMix;
+    case EffectKind::Chorus:
+        return kChorus;
+    case EffectKind::Flanger:
+        return kFlanger;
+    case EffectKind::Phaser:
+        return kPhaser;
+    case EffectKind::Tremolo:
+        return kTremolo;
     case EffectKind::Gate:
         return kGate;
     }
@@ -1114,6 +1198,14 @@ bool changesSound(const Effect& effect) noexcept {
     case EffectKind::Gate:
         // A gate shuts the sound between notes or below its threshold.
         return true;
+    case EffectKind::Chorus:
+        return effect.values[ChoP::kMix] != 0.0;
+    case EffectKind::Flanger:
+        return effect.values[FlaP::kMix] != 0.0;
+    case EffectKind::Phaser:
+        return effect.values[PhaP::kMix] != 0.0;
+    case EffectKind::Tremolo:
+        return effect.values[TreP::kDepth] != 0.0;
     }
     return true;
 }

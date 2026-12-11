@@ -181,7 +181,6 @@ Effect equalizer() {
 TEST_CASE("Rig: a rig in a row runs as the same effects in a chain, in place", "[audio][rig]") {
     const std::vector<Effect> effects{utility(-3.0), compressor(), utility(2.0)};
     const CoreRig rig = rigOf(effects);
-    REQUIRE(ghostnote::audio::playsRig(rig));
     for (const bool stereo : {false, true}) {
         INFO("stereo " << stereo);
         AudioRig engine(rig, kRate, stereo);
@@ -337,17 +336,17 @@ TEST_CASE("Rig engine: a rig in a row sounds as the same effects in its chain", 
     CHECK(rendered(rigged) == rendered(chained));
 }
 
-TEST_CASE("Rig engine: a rig whose paths run side by side is not played yet", "[audio][rig]") {
-    // Two blocks on the input, mixed into a third: task 4's engine.
+TEST_CASE("Rig engine: a rig whose paths run side by side plays", "[audio][rig]") {
+    // Two blocks on the input, summed into a third (ADR-0410, task 4): as
+    // the same gains summed in one block.
     CoreRig paths = rigOf({utility(-3.0), utility(-6.0), compressor()});
     paths.blocks[1].from = {RigCable::ofInput()};
     paths.blocks[2].from = {RigCable::ofBlock(1), RigCable::ofBlock(2)};
     ghostnote::core::checkRig(paths);
     CHECK_FALSE(ghostnote::core::inARow(paths));
-    CHECK_FALSE(ghostnote::audio::playsRig(paths));
     Song s = duo();
     s.setRigs(0, {paths});
-    CHECK(rendered(s) == rendered(duo()));
+    CHECK(rendered(s) != rendered(duo()));
 }
 
 TEST_CASE("Rig engine: a rig's values move live, a change of its structure needs a load",

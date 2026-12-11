@@ -37,15 +37,23 @@ struct BlockFiles {
 };
 [[nodiscard]] BlockFiles blockFiles(EffectKind kind) noexcept;
 
+/// How many inputs a block of `kind` has (ADR-0410, section 2): a mix's
+/// MixBlockParameter::kInputs, every other kind's one.
+[[nodiscard]] std::size_t blockInputs(EffectKind kind) noexcept;
+
+/// How many outputs a block of `kind` has: a split's two (below and above,
+/// or the two shares), every other kind's one.
+[[nodiscard]] std::size_t blockOutputs(EffectKind kind) noexcept;
+
 /// A block's identifier: unique in its rig and never used again in it, from 1.
 using RigBlockId = std::uint32_t;
 /// A rig's identifier: unique in its track, from 1.
 using RigId = std::uint32_t;
 
 /// A cable into a block: from an output of a block earlier in the rig (or
-/// from the rig's input) to one of the block's inputs. Every kind has one
-/// input and one output until `split` and `mix` (ADR-0410, task 4): ports
-/// are 0.
+/// from the rig's input) to one of the block's inputs. Ports count from 0:
+/// a split has two outputs and a mix four inputs (blockOutputs(),
+/// blockInputs()), every other kind one of each.
 struct RigCable {
     /// The block it comes from; none for the rig's input.
     std::optional<RigBlockId> from{};
@@ -132,8 +140,8 @@ struct Rig {
 /// checkEffects() takes it with no changes during the song, files as
 /// blockFiles() allows for its kind and none empty, cables only from
 /// the rig's input or a block before it, at most once each, ports its kinds
-/// have, a place on the board within kMaxBoardCell; every block reaching the
-/// output and at most kMaxRigPaths paths side by side.
+/// have (blockInputs(), blockOutputs(); the rig's input has one), a place on the board within
+/// kMaxBoardCell; every block reaching the output and at most kMaxRigPaths paths side by side.
 void checkRig(const Rig& rig);
 
 /// Throws std::invalid_argument unless `rigs` are those a track may hold: at

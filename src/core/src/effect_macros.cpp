@@ -376,6 +376,8 @@ std::span<const Macro> effectMacros(EffectKind kind) noexcept {
     case EffectKind::Tremolo:
         return kTremoloMacros;
     case EffectKind::Cabinet:
+    case EffectKind::Split:
+    case EffectKind::Mix:
         // A rig's block, which no chain card shows (ADR-0410).
         return {};
     }

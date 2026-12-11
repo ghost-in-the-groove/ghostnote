@@ -713,6 +713,45 @@ constexpr auto kCabinet = std::to_array<EffectParameter>({
 static_assert(kCabinet[CabP::kBlend].name == "blend");
 static_assert(kCabinet[CabP::kLevel].name == "level");
 
+// The split and the mix (ADR-0410, section 2).
+using SplitP = SplitParameter;
+constexpr auto kSplit = std::to_array<EffectParameter>({
+    {.name = "mode",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(EnumNames<SplitMode>::kNames.size() - 1),
+     .initial = 0.0,
+     .choices = EnumNames<SplitMode>::kNames},
+    {.name = "balance",
+     .unit = ParameterUnit::Percent,
+     .min = -100.0,
+     .max = 100.0,
+     .initial = 0.0},
+    {.name = "crossover",
+     .unit = ParameterUnit::Hertz,
+     .min = 40.0,
+     .max = 12000.0,
+     .initial = 800.0},
+});
+static_assert(kSplit[SplitP::kMode].name == "mode");
+static_assert(kSplit[SplitP::kBalance].name == "balance");
+static_assert(kSplit[SplitP::kCrossover].name == "crossover");
+
+using MixP = MixBlockParameter;
+constexpr auto kMix = std::to_array<EffectParameter>({
+    {.name = "level-1", .unit = ParameterUnit::Decibels, .min = -60.0, .max = 12.0, .initial = 0.0},
+    {.name = "pan-1", .unit = ParameterUnit::Percent, .min = -100.0, .max = 100.0, .initial = 0.0},
+    {.name = "level-2", .unit = ParameterUnit::Decibels, .min = -60.0, .max = 12.0, .initial = 0.0},
+    {.name = "pan-2", .unit = ParameterUnit::Percent, .min = -100.0, .max = 100.0, .initial = 0.0},
+    {.name = "level-3", .unit = ParameterUnit::Decibels, .min = -60.0, .max = 12.0, .initial = 0.0},
+    {.name = "pan-3", .unit = ParameterUnit::Percent, .min = -100.0, .max = 100.0, .initial = 0.0},
+    {.name = "level-4", .unit = ParameterUnit::Decibels, .min = -60.0, .max = 12.0, .initial = 0.0},
+    {.name = "pan-4", .unit = ParameterUnit::Percent, .min = -100.0, .max = 100.0, .initial = 0.0},
+});
+static_assert(kMix[MixP::level(0)].name == "level-1");
+static_assert(kMix[MixP::pan(3)].name == "pan-4");
+static_assert(kMix.size() == 2 * MixP::kInputs);
+
 // The equaliser `index` of `chain`, which must be one.
 void checkEqualizer(std::span<const Effect> chain, std::size_t index);
 
@@ -819,6 +858,10 @@ std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept {
         return kCabinet;
     case EffectKind::Amp:
         return kAmp;
+    case EffectKind::Split:
+        return kSplit;
+    case EffectKind::Mix:
+        return kMix;
     case EffectKind::Chorus:
         return kChorus;
     case EffectKind::Flanger:
@@ -832,7 +875,7 @@ std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept {
 }
 
 bool onlyInRig(EffectKind kind) noexcept {
-    return kind == EffectKind::Cabinet;
+    return kind == EffectKind::Cabinet || kind == EffectKind::Split || kind == EffectKind::Mix;
 }
 
 RepeatedParameters repeatedParameters(EffectKind kind) noexcept {
@@ -1101,6 +1144,10 @@ bool changesSound(const Effect& effect) noexcept {
         // A pedal, an amp or a cabinet always colours the sound it is given.
     case EffectKind::Cabinet:
     case EffectKind::Amp:
+        return true;
+    case EffectKind::Split:
+    case EffectKind::Mix:
+        // They route the sound: what they leave alone still has two ways.
         return true;
     case EffectKind::Chorus:
         return effect.values[ChoP::kMix] != 0.0;

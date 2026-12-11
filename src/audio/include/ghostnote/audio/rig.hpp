@@ -10,8 +10,10 @@
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/rig.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <utility>
 #include <vector>
@@ -31,27 +33,25 @@ enum class KindWidth : std::uint8_t {
 /// drives run in mono (and gates, the amp, captures and cabinets will).
 [[nodiscard]] KindWidth kindWidth(core::EffectKind kind) noexcept;
 
-/// Whether a track plays `rig`: one in a row (core::inARow()). Rigs whose
-/// paths run side by side wait for their engine (ADR-0410, task 4): a track
-/// whose rig is one plays as a track without a rig.
-[[nodiscard]] bool playsRig(const core::Rig& rig) noexcept;
+class Rig;
 
-/// A rig in a row (playsRig()) made into processors that run over blocks of
-/// a track's frames in place, after its sound and before its chain
-/// (ADR-0410). The blocks run as EffectChains do (ADR-0340): their values
-/// through atomics, a bypass crossfaded, asleep once input and tail are
-/// silent, the same samples however the frames are cut into blocks.
-///
-/// Width: a mono sound stays mono until a block that makes two sides; there
-/// its frames are widened, half on each side, as a stereo sound's are
-/// (ADR-0207). Two sides reaching a block that runs in mono are summed. Where
-/// the width turns, the rig runs its blocks as a new section, each section
-/// one chain. A rig that ends mono over a stereo sound gives its frames
-/// widened, so that the track stays stereo.
-///
-/// Threads as for EffectChain: made on the control thread or a worker,
-/// update() from the control thread, process() and sleep() on the audio
-/// thread.
+/// What happens to the width at a block of a rig (ADR-0410, section 4), as
+/// the board shows it.
+struct BlockWidth {
+    bool twoSidesIn = false;  ///< two sides reach it, its inputs gathered
+    bool summed = false;      ///< two sides summed before it: it runs in mono
+    bool widened = false;     ///< mono made two sides before it
+    bool twoSidesOut = false; ///< what it gives has two sides
+};
+
+/// The width at each block of `rig`, which must pass core::checkRig(), over
+/// a sound in stereo or not (`stereoIn`), its kinds' widths by `widthOf`
+/// (kindWidth() by default). Where several outputs meet, the input has two
+/// sides if one of them has; a mix gives two sides. Not real-time safe.
+[[nodiscard]] std::vector<BlockWidth>
+rigWidths(const core::Rig& rig, bool stereoIn,
+          KindWidth (*widthOf)(core::EffectKind) noexcept = kindWidth);
+
 class Rig {
 public:
     /// The width of a kind's blocks (kindWidth(), or another for tests).
@@ -59,12 +59,13 @@ public:
 
     /// A rig with no block: process() leaves the frames as they are.
     Rig() noexcept;
-    /// The blocks of `rig`, which must play (playsRig()) and pass
-    /// core::checkRig(), at `sampleRate`, over a sound in stereo or not
-    /// (`stereoIn`), what they time in note values following `tempi`
-    /// (Sequence::tempi()). Not real-time safe.
+    /// The blocks of `rig`, which must pass core::checkRig(), at
+    /// `sampleRate`, over a sound in stereo or not (`stereoIn`), what they
+    /// time in note values following `tempi` (Sequence::tempi()), to be
+    /// exported or not (forExport()). Not real-time safe.
     Rig(const core::Rig& rig, double sampleRate, bool stereoIn,
-        std::span<const TempoPoint> tempi = {}, WidthOf widthOf = kindWidth);
+        std::span<const TempoPoint> tempi = {}, WidthOf widthOf = kindWidth,
+        bool exporting = false);
     ~Rig();
     Rig(Rig&&) noexcept;
     Rig& operator=(Rig&&) noexcept;
@@ -82,9 +83,9 @@ public:
     /// frames (process() with a frame).
     [[nodiscard]] bool moves() const noexcept { return moves_; }
 
-    /// Whether it holds `rig`'s blocks' kinds in the same order, and its
-    /// cabinets the responses `rig`'s files and blends make, so that
-    /// update() takes their values.
+    /// Whether it holds `rig`'s blocks' kinds in the same order, with the
+    /// same cables, and its cabinets the responses `rig`'s files and blends
+    /// make, so that update() takes their values.
     [[nodiscard]] bool fits(const core::Rig& rig) const noexcept;
 
     /// Control thread: hands every block's values and bypass flag of `rig`
@@ -124,12 +125,24 @@ public:
     [[nodiscard]] bool awake() const noexcept;
 
     /// Audio thread, or any thread while it does not run: the frames by
-    /// which its output lags its input (EffectChain::latency()).
+    /// which its output lags its input along its longest path, as its
+    /// blocks' values stand (EffectChain::latency()).
     [[nodiscard]] std::int64_t latency() const noexcept;
 
+    /// The frames each block was late by when it was made, which its paths
+    /// are put in step by; empty for a rig in a row, which needs none.
+    [[nodiscard]] std::span<const std::int64_t> blockLatencies() const noexcept {
+        return latencies_;
+    }
+
+    /// The frames a rig of `rig`'s blocks is late by along its longest
+    /// path, each block late by `latencies` (one a block, in order).
+    [[nodiscard]] static std::int64_t pathLatency(const core::Rig& rig,
+                                                  std::span<const std::int64_t> latencies);
+
     /// Any thread: the frames a rig of `rig`'s blocks would be late by once
-    /// its values have settled (EffectChain::latencyOf()). Not real-time
-    /// safe.
+    /// its values have settled, along its longest path
+    /// (EffectChain::latencyOf()). Not real-time safe.
     [[nodiscard]] static std::int64_t latencyOf(const core::Rig& rig, double sampleRate,
                                                 bool exporting = false);
 
@@ -137,22 +150,98 @@ public:
     /// (EffectChain::forExport()).
     void forExport() noexcept;
 
-    /// How many sections its blocks run in, the width turning between two.
-    [[nodiscard]] std::size_t sections() const noexcept { return sections_.size(); }
+    /// How many chains its blocks run in: blocks in a row of one width run
+    /// as one.
+    [[nodiscard]] std::size_t sections() const noexcept;
+
+    /// How many buffers it made for its paths: none for a rig in a row.
+    [[nodiscard]] std::size_t buffers() const noexcept { return buffers_.size() / (2 * kChunk); }
+
+    /// How many delay lines put its paths in step.
+    [[nodiscard]] std::size_t delayLines() const noexcept { return lines_.size(); }
 
 private:
-    // What happens to the frames before a section's blocks.
+    // What happens to the frames before a step runs.
     enum class Turn : std::uint8_t { None, Widen, Sum };
+    // What a step does: runs blocks in a row as a chain, splits, or mixes.
+    enum class Op : std::uint8_t { Chain, Split, Mix };
+    // The frames a rig with paths runs at a time, in buffers of this size.
+    static constexpr std::size_t kChunk = 256;
+    static constexpr std::size_t kNoLine = static_cast<std::size_t>(-1);
+    static constexpr std::size_t kMixInputs = 4;
 
-    struct Section {
+    // An output that feeds an input of a step: in buffer `buffer`, of two
+    // sides or not, through delay line `line` (kNoLine for none) to meet the
+    // others in step; `source` names it (sourceKey()).
+    struct Feed {
+        std::size_t source = 0;
+        std::size_t line = kNoLine;
+        std::uint8_t port = 0;
+        std::uint8_t buffer = 0;
+        bool wide = false;
+    };
+    // A delay line: `frames` long, mono or two sides.
+    struct Line {
+        std::vector<float> left;
+        std::vector<float> right;
+        std::size_t at = 0;
+        std::int64_t held = 0; // frames of sound still inside it
+    };
+    // The values of a split or a mix as the control thread hands them over.
+    struct Router;
+    struct Step {
+        Op op = Op::Chain;
         Turn turn = Turn::None;
-        std::size_t first = 0; // its first block's place in the rig
+        std::size_t first = 0;   // its first block
+        std::size_t count = 0;   // its blocks: a chain's, else one
+        std::vector<Feed> feeds; // its inputs; empty: it runs on `buffer` as it is
+        // Where each input is gathered (a mix's four; the first for others);
+        // the first used holds its output.
+        std::array<std::uint8_t, kMixInputs> into{};
+        std::array<bool, kMixInputs> intoWide{};
+        std::uint8_t used = 0;   // a mix's inputs that are fed, a bit each
+        std::uint8_t buffer = 0; // where it gives its first output
+        std::uint8_t second = 0; // a split's second output, if `split2`
+        bool split2 = false;
+        bool wide = false; // what it runs at, its turn made
         EffectChain chain{};
+        std::unique_ptr<Router> router{};
     };
 
-    // Runs every section over the frames, with `run(chain, left, right)`.
+    // Runs the plan over frames whose buffer 0 is `left` and `right`.
     template <typename Run>
-    void runSections(std::span<float> left, std::span<float> right, Run&& run) noexcept;
+    void runPlan(std::span<float> left, std::span<float> right, Run&& run) noexcept;
+    // Runs it a chunk at a time, `run(chain, left, right, offset)`.
+    template <typename Run>
+    void runChunks(std::span<float> left, std::span<float> right, Run&& run) noexcept;
+    // The left and right of buffer `b` for `n` frames.
+    [[nodiscard]] std::span<float> leftOf(std::uint8_t b, std::size_t n) noexcept;
+    [[nodiscard]] std::span<float> rightOf(std::uint8_t b, std::size_t n) noexcept;
+    // Gathers step `step`'s feeds into input `port`'s buffer.
+    void gather(Step& step, std::uint8_t port, std::size_t n) noexcept;
+    void runSplit(Step& step, std::size_t n) noexcept;
+    void runMix(Step& step, std::size_t n) noexcept;
+
+    std::vector<Step> steps_;
+    std::size_t blocks_ = 0;
+    std::vector<core::EffectKind> kinds_;
+    std::vector<std::vector<core::RigCable>> cables_; // as written
+    std::vector<std::int64_t> latencies_;
+    // The extra buffers, each kChunk frames left then right; and buffer 0's
+    // right side when the track has none.
+    std::vector<float> buffers_;
+    std::vector<float> scratchRight_;
+    std::vector<Line> lines_;
+    // Buffer 0 while a chunk runs.
+    std::span<float> left0_;
+    std::span<float> right0_;
+    std::size_t outKey_ = 0;     // its output's key: the last block's first
+    std::uint8_t outBuffer_ = 0; // where its output ends, copied to buffer 0
+    bool chunked_ = false;       // runs a chunk at a time, in its buffers
+    bool stereoIn_ = false;
+    bool stereoOut_ = false;
+    bool ends_ = false; // its output has two sides
+    bool moves_ = false;
 
     // The files and blend a cabinet's response was made of.
     struct CabinetKey {
@@ -161,17 +250,12 @@ private:
         bool operator==(const CabinetKey&) const = default;
     };
     [[nodiscard]] static CabinetKey cabinetKey(const core::RigBlock& block);
-    // Whether it holds `rig`'s blocks' kinds in the same order.
+    // Whether it holds `rig`'s blocks' kinds in the same order, with the
+    // same cables.
     [[nodiscard]] bool holdsKinds(const core::Rig& rig) const noexcept;
-    // The section and place in it of block `block`.
-    [[nodiscard]] std::pair<std::size_t, std::size_t> placeOf(std::size_t block) const noexcept;
-
-    std::vector<Section> sections_;
-    std::size_t blocks_ = 0;
-    bool stereoIn_ = false;
-    bool stereoOut_ = false;
-    bool ends_ = false; // its last section runs in stereo
-    bool moves_ = false;
+    // The chain block `block` runs in and its place there; null for a split
+    // or a mix.
+    [[nodiscard]] std::pair<EffectChain*, std::size_t> placeOf(std::size_t block) noexcept;
     // Each block's: its cabinet's key, empty for any other kind.
     std::vector<CabinetKey> offered_;
     double sampleRate_ = 0.0;

@@ -1,0 +1,59 @@
+# End-to-end cases of ghostnote-cli: rigs whose paths run side by side
+# (ADR-0410, task 4). A split's two outputs and a mix's inputs are ports,
+# written block:port in cable-add and cable-remove; rigs lists them and the
+# width at each block; render-audio plays such a rig.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+# A split (1) whose first output goes through an overdrive (2) and whose
+# second, the highs, through an eq (3); a mix (4) takes the overdrive on its
+# first input and the eq on its second.
+[[case]]
+name = 'rig_paths_song'
+run = '--json edit --out {out}/cli-rig-paths.ghost "add-track electric-guitar" "append-measures 1" "rig-add 0 Paths" "block-add 0 1 split" "block-add 0 1 overdrive" "block-add 0 1 eq" "block-add 0 1 mix" "block-set 0 1 1 mode frequency" "cable-add 0 1 2 4" "cable-add 0 1 1:1 3" "cable-remove 0 1 2 3" "cable-add 0 1 3 4:1" "cable-remove 0 1 3 4"'
+json_has = '{"undo":{"count":13}}'
+makes = 'cli-rig-paths.ghost'
+
+[[case]]
+name = 'rig_paths_rigs'
+run = '--json rigs {out}/cli-rig-paths.ghost'
+json_has = '{"tracks":[{"track":0,"rigs":[{"id":1,"paths":2,"blocks":[{"id":1,"kind":"split","from":["input"],"stereo":false},{"id":2,"kind":"overdrive","from":[1],"stereo":false},{"id":3,"kind":"eq","from":[{"block":1,"port":1,"into":0}],"stereo":false},{"id":4,"kind":"mix","from":[2,{"block":3,"port":0,"into":1}],"stereo":true,"summed":false}]}]}]}'
+
+[[case]]
+name = 'rig_paths_rigs_text'
+run = 'rigs {out}/cli-rig-paths.ghost'
+stdout = '3 eq[^\n]*; from 1 \(port 1 into 0\)'
+
+# A port its block has not: a split has two outputs, a mix four inputs.
+[[case]]
+name = 'rig_paths_no_such_output'
+run = 'edit --in {out}/cli-rig-paths.ghost "cable-add 0 1 1:2 4"'
+exit = 1
+stderr = 'block 1 has 2 outputs, not a port 2'
+
+[[case]]
+name = 'rig_paths_no_such_input'
+run = 'edit --in {out}/cli-rig-paths.ghost "cable-add 0 1 1 4:4"'
+exit = 1
+stderr = 'a mix has 4 inputs, not a port 4'
+
+[[case]]
+name = 'rig_paths_bad_port'
+run = 'edit --in {out}/cli-rig-paths.ghost "cable-add 0 1 1:x 4"'
+exit = 2
+stderr = 'input or a block \(and :port\), not 1:x'
+
+# Two sides summed where a mix reaches a drive.
+[[case]]
+name = 'rig_paths_summed'
+run = '--json edit --in {out}/cli-rig-paths.ghost --out {out}/cli-rig-paths-summed.ghost "block-add 0 1 fuzz"'
+makes = 'cli-rig-paths-summed.ghost'
+
+[[case]]
+name = 'rig_paths_summed_rigs'
+run = '--json rigs {out}/cli-rig-paths-summed.ghost'
+json_has = '{"id":5,"kind":"fuzz","stereo":false,"summed":true}'
+
+[[case]]
+name = 'rig_paths_render'
+run = '--json render-audio {out}/cli-rig-paths.ghost --tail 0'
+absent = 'not played'

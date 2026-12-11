@@ -96,7 +96,7 @@ stderr = ['block-move: not before <block> or last: after 1', 'valid: before, las
 name = 'rigs_step_bad_cable'
 run = 'edit --in {out}/cli-rigs.ghost "cable-add 0 1 amp 2"'
 exit = 2
-stderr = ['cable-add: input or a block, not amp', 'valid: input']
+stderr = ['cable-add: input or a block \(and :port\), not amp', 'valid: input']
 
 [[case]]
 name = 'rigs_step_no_name'
@@ -109,4 +109,4 @@ name = 'rigs_help_section'
 run = 'edit --help rigs'
 stdout = ['^rigs: a track.s rigs: their blocks and the cables between them',
           '\n  block-add <track> <rig> <kind> \[before <block>\|last\]\n',
-          '\n  cable-remove <track> <rig> input\|<block> <block>\n']
+          '\n  cable-remove <track> <rig> input\|<block>\[:<port>\] <block>\[:<port>\]\n']

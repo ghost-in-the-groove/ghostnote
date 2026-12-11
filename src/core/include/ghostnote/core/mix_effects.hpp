@@ -58,6 +58,12 @@ enum class EffectKind : std::uint8_t {
     /// filters between them in one oversampled section, a passive tone stack,
     /// a presence shelf and a master level (ADR-0416).
     Amp,
+    /// A split (ADR-0410, section 2): two outputs, both the whole sound, a
+    /// balance of it, or what is below and above a crossover. Only in a rig.
+    Split,
+    /// A mix (ADR-0410, section 2): up to four inputs, each at its level and
+    /// pan, made one stereo output. Only in a rig.
+    Mix,
     /// A chorus: the sound mixed with copies of it delayed by a time that
     /// swings slowly, two sides out of one (ADR-0426).
     Chorus,
@@ -74,9 +80,10 @@ enum class EffectKind : std::uint8_t {
 template <>
 struct EnumNames<EffectKind> {
     static constexpr auto kNames = std::to_array<std::string_view>(
-        {"utility", "eq", "compressor", "saturation", "reverb", "delay", "transient-shaper",
-         "limiter", "multiband", "overdrive", "distortion", "fuzz", "cabinet", "amp", "chorus",
-         "flanger", "phaser", "tremolo"});
+        {"utility",          "eq",      "compressor", "saturation", "reverb",     "delay",
+         "transient-shaper", "limiter", "multiband",  "overdrive",  "distortion", "fuzz",
+         "cabinet",          "amp",     "split",      "mix",        "chorus",     "flanger",
+         "phaser",           "tremolo"});
 };
 static_assert(namesEnd(EffectKind::Tremolo));
 
@@ -612,6 +619,46 @@ static_assert(namesEnd(MultibandBands::Three));
 /// Each band has a threshold, a ratio and a gain, in the order low, mid,
 /// high; with two bands the middle band's take in everything above the low
 /// crossover, and the high band's are not heard.
+/// How a split shares the sound between its two outputs (ADR-0410).
+enum class SplitMode : std::uint8_t {
+    Both,      ///< each output the whole sound
+    Balance,   ///< the sound shared by the balance: the two add up to it
+    Frequency, ///< below the crossover to the first, above it to the second
+};
+template <>
+struct EnumNames<SplitMode> {
+    static constexpr auto kNames =
+        std::to_array<std::string_view>({"both", "balance", "frequency"});
+};
+static_assert(namesEnd(SplitMode::Frequency));
+
+/// A split's parameters (ADR-0410), by their place in their list.
+struct SplitParameter {
+    static constexpr std::size_t kMode = 0; ///< a SplitMode
+    /// %, -100 (all to the first output) to 100 (all to the second), even
+    /// at 0; heard with SplitMode::Balance.
+    static constexpr std::size_t kBalance = 1;
+    /// Hz, 40 to 12000: a Linkwitz-Riley crossover of the fourth order,
+    /// whose two parts add up flat; heard with SplitMode::Frequency.
+    static constexpr std::size_t kCrossover = 2;
+};
+
+/// A mix's parameters (ADR-0410), by their place in their list: for each of
+/// its inputs, a level and a pan.
+struct MixBlockParameter {
+    static constexpr std::size_t kInputs = 4;
+    /// dB, -60 to +12, input `input`'s level.
+    [[nodiscard]] static constexpr std::size_t level(std::size_t input) noexcept {
+        return 2 * input;
+    }
+    /// %, -100 (left) to 100 (right), input `input`'s pan: a mono input
+    /// shared between the sides so that they add up to it, a stereo one's
+    /// other side turned down.
+    [[nodiscard]] static constexpr std::size_t pan(std::size_t input) noexcept {
+        return (2 * input) + 1;
+    }
+};
+
 /// A cabinet's parameters (ADR-0410), by their place in their list.
 struct CabinetParameter {
     /// %, 0 to 100: how much of the second impulse response is heard against

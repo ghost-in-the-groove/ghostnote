@@ -422,6 +422,10 @@ std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, doubl
         // Only in a rig, which offers it the response its files make
         // (Cabinet::offer()); until then it passes the sound through.
         return std::make_unique<Cabinet>(effect, sampleRate);
+    case core::EffectKind::Split:
+    case core::EffectKind::Mix:
+        // Only in a rig, which routes the sound through them itself.
+        break;
     }
     return std::make_unique<Utility>(core::Effect::of(core::EffectKind::Utility), sampleRate);
 }

@@ -110,9 +110,12 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
         std::shared_ptr<TrackSound> sound = soundOf(t, instrument, programsOf(instrument, changes));
         KeptEffects effects = keep ? keep(t, *sound) : KeptEffects{};
         const core::Rig* rig = playedRig(track);
+        const std::int64_t early = latencyOf(track, rate, options.exporting, options.captures);
         if (rig != nullptr && !effects.rig) {
-            effects.rig = std::make_shared<Rig>(*rig, rate, sound->stereo(), sequence.tempi(),
-                                                kindWidth, options.exporting, options.captures);
+            effects.rig = std::make_shared<Rig>(
+                *rig, rate, sound->stereo(), sequence.tempi(), kindWidth, options.exporting,
+                options.captures,
+                RigLanes{.notes = sequence.scoreLane(t, core::LaneSource::Notes), .early = early});
         } else if (rig == nullptr) {
             effects.rig = nullptr;
         }
@@ -124,7 +127,7 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
         add({.index = t,
              .sound = std::move(sound),
              .events = std::move(events[t]),
-             .early = latencyOf(track, rate, options.exporting, options.captures),
+             .early = early,
              .programs = ProgramChanges(instrument.midiProgram, changes, rate),
              .curve = MixCurve::of(sequence, t),
              .rig = std::move(effects.rig),

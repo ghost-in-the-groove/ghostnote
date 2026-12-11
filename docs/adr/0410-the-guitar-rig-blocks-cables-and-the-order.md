@@ -315,6 +315,18 @@ own parameters:
 A block that follows the level instead (a gate on a threshold, an auto-wah
 on an envelope) works on any sound.
 
+Settled by the fifth task (amended, ADR-0427): the sequencer's `scoreLane()`
+gives the notes lane (0 between notes, the velocity over 127 while one
+sounds) to the tracks whose rigs hold a gate or a followed parameter; a
+block's parameter that glides follows it (`block-follow`, `song.json`'s
+`"follows"`), on the chain's 5 ms grid, not a split's or a mix's. The `gate`
+kind has two modes: keyed by the notes it reads the lane itself, per sample,
+as a pure function of the song's frame (open all the way at the note's first
+frame, so the attack is whole; shut after the hold and release), and on a
+threshold it follows the level with hysteresis, hold and release. Where a rig
+is late the block reads the lane `early − u` frames on, `u` being the latency
+ahead of it on its path.
+
 ### 7. Pitch made from the notes
 
 An octaver and a whammy pedal are not processors of audio. They are layers

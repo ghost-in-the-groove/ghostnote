@@ -332,6 +332,20 @@ Five targets with different rules:
   after a start or a seek the events of those first frames are struck at
   once, and `Player::updateEffects()` asks for a load when a value would
   change it (ADR-0410, section 8);
+- what a rig reads from the score (ADR-0427): `Sequence::scoreLane()` gives
+  the notes lane (0 between notes, the velocity over 127 while one sounds) to
+  a track whose rigs hold a gate or a block with a followed parameter; `Rig`
+  takes it with the track's `early` (`RigLanes`). A `gate` (`src/gate.cpp`)
+  keyed by the notes reads the lane as spans of frames (`detail::noteSpansOf()`)
+  and its gain is a pure function of the song's frame (up over the attack to
+  be fully open at the note's first frame, open to the release and the hold,
+  down over the release), `early - u` frames on where `u` is the latency
+  ahead of it on its path, so it is the same samples however the frames are
+  cut, after a seek and across a loop; on a threshold it follows the level
+  with hysteresis, hold and release. A followed parameter takes the lane
+  moved earlier by the same lead on the chain's 256-frame grid
+  (`EffectChain::follow()`); `EffectChain::keyTo()` and
+  `detail::EffectProcessor::position()` tell a keyed effect where it is;
 - the tracks both play (`src/track_engine.hpp`, ADR-0287):
   `detail::makeTracks()` makes a song's tracks once for `OfflineRenderer` and
   `Player`: each track with something to play, then the metronome's, with its

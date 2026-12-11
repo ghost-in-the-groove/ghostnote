@@ -170,6 +170,11 @@ std::vector<Named> namedSections(core::EffectKind kind) {
             {.title = QT_TRANSLATE_NOOP("ghostnote::app::EffectView", "Shape"),
              .expert = true,
              .names = {"width"}}};
+    case K::Gate:
+        return {
+            {.title = nullptr,
+             .expert = false,
+             .names = {"mode", "threshold", "hysteresis", "attack", "hold", "release", "range"}}};
     }
     return {};
 }

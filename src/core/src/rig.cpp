@@ -74,6 +74,34 @@ void checkBlock(const Rig& rig, std::size_t index) {
         throw std::invalid_argument(
             std::format("block {}: a block's parameters do not change during the song", block.id));
     }
+    const std::span<const EffectParameter> parameters = effectParameters(block.effect.kind);
+    if (!block.follows.empty() &&
+        (block.effect.kind == EffectKind::Split || block.effect.kind == EffectKind::Mix)) {
+        throw std::invalid_argument(
+            std::format("block {}: a {} routes the sound and cannot follow a lane", block.id,
+                        nameOf(block.effect.kind)));
+    }
+    for (std::size_t f = 0; f < block.follows.size(); ++f) {
+        const RigFollow& follow = block.follows[f];
+        if (follow.parameter >= parameters.size()) {
+            throw std::invalid_argument(std::format("block {}: a {} has no parameter {}", block.id,
+                                                    nameOf(block.effect.kind), follow.parameter));
+        }
+        if (!parameters[follow.parameter].glides()) {
+            throw std::invalid_argument(
+                std::format("block {}: {} does not glide, so it cannot follow a lane", block.id,
+                            parameters[follow.parameter].name));
+        }
+        if (static_cast<std::size_t>(follow.source) >= kEnumCount<LaneSource>) {
+            throw std::invalid_argument(std::format("block {}: no such lane", block.id));
+        }
+        for (std::size_t other = 0; other < f; ++other) {
+            if (block.follows[other].parameter == follow.parameter) {
+                throw std::invalid_argument(std::format("block {}: {} follows two lanes", block.id,
+                                                        parameters[follow.parameter].name));
+            }
+        }
+    }
     for (std::size_t c = 0; c < block.from.size(); ++c) {
         const RigCable& cable = block.from[c];
         if (cable.from) {
@@ -463,6 +491,46 @@ std::unique_ptr<Command> setRigBlockParameter(const Song& song, std::size_t trac
     }
     effect.values[parameter] = value;
     return edited(track, std::move(found.rigs), "Change block");
+}
+
+std::unique_ptr<Command> followRigBlockLane(const Song& song, std::size_t track, RigId rig,
+                                            RigBlockId block, std::size_t parameter,
+                                            std::optional<LaneSource> source) {
+    FoundRig found = rigsWith(song, track, rig);
+    RigBlock& target = found.rig().blocks[blockAt(found.rig(), block)];
+    const std::span<const EffectParameter> parameters = effectParameters(target.effect.kind);
+    if (parameter >= parameters.size()) {
+        throw std::out_of_range(
+            std::format("a {} has no parameter {}", nameOf(target.effect.kind), parameter));
+    }
+    if (source &&
+        (target.effect.kind == EffectKind::Split || target.effect.kind == EffectKind::Mix)) {
+        throw std::invalid_argument(std::format("a {} routes the sound and cannot follow a lane",
+                                                nameOf(target.effect.kind)));
+    }
+    if (source && !parameters[parameter].glides()) {
+        throw std::invalid_argument(std::format("{} does not glide, so it cannot follow a lane",
+                                                parameters[parameter].name));
+    }
+    std::vector<RigFollow>& follows = target.follows;
+    const auto at = std::ranges::find(follows, parameter, &RigFollow::parameter);
+    if (!source) {
+        if (at == follows.end()) {
+            return nullptr;
+        }
+        follows.erase(at);
+        return edited(track, std::move(found.rigs), "Stop following lane");
+    }
+    if (at != follows.end()) {
+        if (at->source == *source) {
+            return nullptr;
+        }
+        at->source = *source;
+    } else {
+        follows.push_back({.parameter = parameter, .source = *source});
+        std::ranges::sort(follows, {}, &RigFollow::parameter);
+    }
+    return edited(track, std::move(found.rigs), "Follow lane");
 }
 
 std::unique_ptr<Command> bypassRigBlock(const Song& song, std::size_t track, RigId rig,

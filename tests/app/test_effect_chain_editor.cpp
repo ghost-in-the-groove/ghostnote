@@ -246,10 +246,10 @@ TEST_CASE("effects chain: a chain of 16 takes no more, and says why", "[app][eff
     CHECK(trackChain(score).size() == 16);
 
     // The kinds the Add menu lists: every one a chain takes (not the
-    // cabinet, the split, the mix and the capture, which sit only in a rig),
+    // cabinet, the split, the mix, the capture and the gate, which sit only in a rig),
     // each with a name.
     const QVariantList kinds = EffectChainEditor::kinds();
-    CHECK(kinds.size() == static_cast<qsizetype>(ghostnote::core::kEnumCount<EffectKind>) - 4);
+    CHECK(kinds.size() == static_cast<qsizetype>(ghostnote::core::kEnumCount<EffectKind>) - 5);
     for (const QVariant& kind : kinds) {
         CHECK(kind.toMap().value(QStringLiteral("kind")).toString() != QStringLiteral("cabinet"));
     }

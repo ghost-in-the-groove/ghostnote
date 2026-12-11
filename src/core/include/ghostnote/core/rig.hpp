@@ -69,6 +69,31 @@ struct RigCable {
     friend bool operator==(const RigCable&, const RigCable&) = default;
 };
 
+/// A lane the sequencer reads from the track's score, in seconds like the
+/// lanes of ADR-0342 (ADR-0427): a list of points from 0 to 1 over the song.
+enum class LaneSource : std::uint8_t {
+    /// Whether a note of the track sounds, known ahead of time: 0 between
+    /// notes, from just above 0 to 1 while one sounds, the velocity of the
+    /// latest struck over 127.
+    Notes,
+};
+template <>
+struct EnumNames<LaneSource> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"notes"});
+};
+static_assert(namesEnd(LaneSource::Notes));
+
+/// A parameter of a block that follows a score lane (ADR-0427): during the
+/// song its value is the lane's, 0 giving the parameter's minimum and 1 its
+/// maximum, in a straight line between. Only a parameter that glides
+/// (EffectParameter::glides()) may follow one.
+struct RigFollow {
+    std::size_t parameter = 0; ///< its place in effectParameters()
+    LaneSource source = LaneSource::Notes;
+
+    friend bool operator==(const RigFollow&, const RigFollow&) = default;
+};
+
 /// Where the player put a block on the board, in its cells.
 struct BoardCell {
     std::int32_t x = 0;
@@ -79,8 +104,9 @@ struct BoardCell {
 
 /// One block of a rig: its identifier, the effect it is (ADR-0410: a block is
 /// an effect placed in a rig), the cables into it and where it is on the
-/// board when the player moved it, and the files it plays if its kind plays
-/// some (blockFiles()). With no cable written, a block takes the
+/// board when the player moved it, the parameters that follow a score lane
+/// and the files it plays if its kind plays some (blockFiles()). With no
+/// cable written, a block takes the
 /// block before it in the rig (the first block, the rig's input); several
 /// cables into one input are summed. A block's parameters do not change
 /// during the song yet: its effect holds no changes (ADR-0410, task 18).
@@ -89,6 +115,9 @@ struct RigBlock {
     Effect effect{};
     std::vector<RigCable> from{};
     std::optional<BoardCell> at{};
+    /// The parameters that follow a score lane, by parameter, each at most
+    /// once (ADR-0427).
+    std::vector<RigFollow> follows{};
     /// The files it plays, in their order (a cabinet's first and second
     /// impulse response), each shared with every copy of the song: as many as
     /// it has, up to blockFiles()' most. A file that could not be read leaves

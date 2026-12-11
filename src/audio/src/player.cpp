@@ -494,7 +494,10 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
             }
             const core::Rig* rig = detail::playedRig(track);
             if (rig != nullptr && before.rig &&
-                before.rig->carries(*rig, sound.stereo(), sequence.tempi())) {
+                before.rig->carries(
+                    *rig, sound.stereo(), sequence.tempi(),
+                    {.notes = sequence.scoreLane(t, core::LaneSource::Notes),
+                     .early = detail::latencyOf(track, sampleRate, false, captures.get())})) {
                 // Its cabinets take the responses their files now make,
                 // crossfaded in (ADR-0410, section 10).
                 before.rig->offerResponses(*rig);
@@ -1135,9 +1138,15 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             continue;
         }
         const bool looping = loopTo > loopFrom && frame_ < loopTo;
+        // A block that crosses the song's end is cut there, the rest of it
+        // played held at the end, as the render plays it (what is keyed by
+        // the score, a gate, is then at the same frame in both).
+        const bool ending = !looping && frame_ < current_->endFrame;
         const auto count = static_cast<std::size_t>(
-            looping ? std::min<std::int64_t>(static_cast<std::int64_t>(rest), loopTo - frame_)
-                    : static_cast<std::int64_t>(rest));
+            looping  ? std::min<std::int64_t>(static_cast<std::int64_t>(rest), loopTo - frame_)
+            : ending ? std::min<std::int64_t>(static_cast<std::int64_t>(rest),
+                                              current_->endFrame - frame_)
+                     : static_cast<std::int64_t>(rest));
         mark(done, count, false);
         if (currentRecording_ != nullptr) {
             const double pieceSpeed = current_->sequenceSpeed;

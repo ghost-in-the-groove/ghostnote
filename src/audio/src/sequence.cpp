@@ -131,6 +131,31 @@ std::vector<NoteEvent> noteEventsOf(const std::vector<PlayedNote>& notes,
     return events;
 }
 
+// The notes lane of one track from its events (ADR-0427): a point where
+// "whether a note sounds, and how hard the latest was struck" changes, one
+// for each time at which something does.
+std::vector<MixPoint> notesLane(std::span<const NoteEvent> events) {
+    std::vector<MixPoint> lane;
+    int sounding = 0;
+    double value = 0.0;
+    for (std::size_t i = 0; i < events.size();) {
+        const double time = events[i].time;
+        for (; i < events.size() && events[i].time == time; ++i) {
+            if (events[i].kind == EventKind::NoteOn) {
+                ++sounding;
+                value = std::max(events[i].velocity, 1) / 127.0;
+            } else if (events[i].kind == EventKind::NoteOff) {
+                sounding = std::max(sounding - 1, 0);
+            }
+        }
+        const double now = sounding > 0 ? value : 0.0;
+        if (now != (lane.empty() ? 0.0 : lane.back().value)) {
+            lane.push_back({.time = time, .value = now, .gradual = false});
+        }
+    }
+    return lane;
+}
+
 // A written note once for every time it is played: seconds from the start of
 // its measure to its attack and, when it ends in that measure, to its end;
 // otherwise where it ends in whole notes from that measure's start.
@@ -975,11 +1000,33 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
         eventCount_ += track.size();
     }
     trackEvents_ = std::move(tracks);
+
+    // The notes lane of each track whose rigs read the score (ADR-0427).
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        const auto reads = [](const core::Rig& rig) {
+            return std::ranges::any_of(rig.blocks, [](const core::RigBlock& block) {
+                return block.effect.kind == core::EffectKind::Gate || !block.follows.empty();
+            });
+        };
+        if (!std::ranges::any_of(song.track(t).rigs(), reads)) {
+            continue;
+        }
+        noteLanes_.resize(song.trackCount());
+        noteLanes_[t] = notesLane(trackEvents_[t]);
+    }
 }
 
 std::span<const NoteEvent> Sequence::trackEvents(std::size_t track) const noexcept {
     return track < trackEvents_.size() ? std::span<const NoteEvent>(trackEvents_[track])
                                        : std::span<const NoteEvent>();
+}
+
+std::optional<std::span<const MixPoint>>
+Sequence::scoreLane(std::size_t track, core::LaneSource source) const noexcept {
+    if (source == core::LaneSource::Notes && track < noteLanes_.size() && noteLanes_[track]) {
+        return std::span<const MixPoint>(*noteLanes_[track]);
+    }
+    return std::nullopt;
 }
 
 std::span<const MixPoint> Sequence::mixPoints(std::size_t track,

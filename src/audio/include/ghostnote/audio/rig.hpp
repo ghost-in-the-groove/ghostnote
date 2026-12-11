@@ -38,6 +38,18 @@ enum class KindWidth : std::uint8_t {
 
 class Rig;
 
+/// What a rig reads from the score (ADR-0427): the notes lane of its track,
+/// and how early its sound is made (EngineTrack::early), which a gate or a
+/// parameter that follows the notes reads them by.
+struct RigLanes {
+    /// The track's notes lane (Sequence::scoreLane()); none: a gate keyed by
+    /// notes leaves the sound as it is, and a parameter that follows it
+    /// stays at the value it was set to.
+    std::optional<std::span<const MixPoint>> notes{};
+    /// The frames by which the track's sound is made ahead of the song.
+    std::int64_t early = 0;
+};
+
 /// What happens to the width at a block of a rig (ADR-0410, section 4), as
 /// the board shows it.
 struct BlockWidth {
@@ -65,13 +77,13 @@ public:
     /// The blocks of `rig`, which must pass core::checkRig(), at
     /// `sampleRate`, over a sound in stereo or not (`stereoIn`), what they
     /// time in note values following `tempi` (Sequence::tempi()), to be
-    /// exported or not (forExport()). Its capture blocks play what
-    /// `captures` prepares of their files (ADR-0410, section 9), there and
-    /// then; without a source they pass the sound through (problems()). Not
-    /// real-time safe.
+    /// exported or not (forExport()), reading the score as `lanes` give it.
+    /// Its capture blocks play what `captures` prepares of their files
+    /// (ADR-0410, section 9), there and then; without a source they pass the
+    /// sound through (problems()). Not real-time safe.
     Rig(const core::Rig& rig, double sampleRate, bool stereoIn,
         std::span<const TempoPoint> tempi = {}, WidthOf widthOf = kindWidth, bool exporting = false,
-        const CaptureSource* captures = nullptr);
+        const CaptureSource* captures = nullptr, const RigLanes& lanes = {});
     ~Rig();
     Rig(Rig&&) noexcept;
     Rig& operator=(Rig&&) noexcept;
@@ -106,7 +118,7 @@ public:
     /// their responses from offerResponses(). A capture's file or size that
     /// changed is a change of structure: it does not carry it.
     [[nodiscard]] bool carries(const core::Rig& rig, bool stereoIn,
-                               std::span<const TempoPoint> tempi) const;
+                               std::span<const TempoPoint> tempi, const RigLanes& lanes = {}) const;
 
     /// The thread that prepares the song (a worker), one at a time: hands
     /// each cabinet of `rig` (which it carries()) the response its files and
@@ -242,6 +254,15 @@ private:
     std::size_t blocks_ = 0;
     std::vector<core::EffectKind> kinds_;
     std::vector<std::vector<core::RigCable>> cables_; // as written
+    // What it reads from the score (ADR-0427), when a block does: the
+    // parameters each block follows, the notes lane and the earliness they
+    // were made for, and the notes as spans, for the gates.
+    std::vector<std::vector<core::RigFollow>> follows_;
+    bool scored_ = false;
+    std::int64_t early_ = 0;
+    bool notesGiven_ = false;
+    std::vector<MixPoint> notes_;
+    std::shared_ptr<const detail::NoteSpans> spans_;
     std::vector<std::int64_t> latencies_;
     // The extra buffers, each kChunk frames left then right; and buffer 0's
     // right side when the track has none.
@@ -258,6 +279,10 @@ private:
     bool stereoOut_ = false;
     bool ends_ = false; // its output has two sides
     bool moves_ = false;
+
+    // Hands the blocks that read the score (gates, followed parameters)
+    // their lanes.
+    void readScore(const core::Rig& rig, const RigLanes& lanes, bool exporting);
 
     // The files and blend a cabinet's response was made of.
     struct CabinetKey {

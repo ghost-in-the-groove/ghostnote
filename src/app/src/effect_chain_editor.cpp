@@ -39,9 +39,9 @@ constexpr std::array kMenuOrder{
     core::EffectKind::Chorus,          core::EffectKind::Flanger,    core::EffectKind::Phaser,
     core::EffectKind::Tremolo,         core::EffectKind::Utility,
 };
-// A cabinet, a split, a mix and a capture sit only in a rig
+// A cabinet, a split, a mix, a capture and a gate sit only in a rig
 // (core::onlyInRig()), never in a chain.
-static_assert(kMenuOrder.size() + 4 == core::kEnumCount<core::EffectKind>,
+static_assert(kMenuOrder.size() + 5 == core::kEnumCount<core::EffectKind>,
               "every kind of effect a chain takes is offered");
 
 std::optional<core::Bus> busNamed(const QString& chain) {

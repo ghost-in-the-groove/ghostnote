@@ -508,6 +508,11 @@ void printRig(const core::Rig& rig, bool first) {
         if (block.at) {
             line += std::format("; at {},{}", block.at->x, block.at->y);
         }
+        for (const core::RigFollow& follow : block.follows) {
+            line += std::format("; {} follows the {}",
+                                core::effectParameters(block.effect.kind)[follow.parameter].name,
+                                core::nameOf(follow.source));
+        }
         if (block.files.empty() && core::blockFiles(block.effect.kind).most > 0) {
             line += "; no file, passes the sound through";
         }
@@ -561,6 +566,19 @@ void writeRig(JsonWriter& out, const core::Rig& rig) {
             .field("widened", widths[b].widened);
         if (block.at) {
             out.key("at").beginObject().field("x", block.at->x).field("y", block.at->y).endObject();
+        }
+        if (!block.follows.empty()) {
+            // The parameters that follow a score lane, by name (ADR-0427).
+            out.key("follows").beginArray();
+            const std::span<const core::EffectParameter> parameters =
+                core::effectParameters(block.effect.kind);
+            for (const core::RigFollow& follow : block.follows) {
+                out.beginObject()
+                    .field("parameter", parameters[follow.parameter].name)
+                    .field("lane", core::nameOf(follow.source))
+                    .endObject();
+            }
+            out.endArray();
         }
         if (!block.files.empty() || core::blockFiles(block.effect.kind).most > 0) {
             // A kind that plays files lists them, none when it passes the

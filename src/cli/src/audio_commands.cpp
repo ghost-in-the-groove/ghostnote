@@ -218,7 +218,7 @@ struct RecordingCliOptions {
     bool none = false;
     std::optional<double> volume;
     bool mute = false;
-    double a4Hz = 440.0;
+    std::optional<double> a4Hz;
     std::vector<std::string> syncPoints;
     bool optionsAttached = false;
 };
@@ -226,16 +226,16 @@ struct RecordingCliOptions {
 void addRecordingOptions(CLI::App& command, RecordingCliOptions& options) {
     auto* rec = command.add_option("--recording", options.file,
                                    "External audio recording (WAV, FLAC, MP3, Ogg)");
-    command.add_flag("--no-recording", options.none, "Ignore any recording in a .gp file")
+    command
+        .add_flag("--no-recording", options.none, "Ignore a recording associated with the score")
         ->excludes(rec);
     command
         .add_option("--recording-volume", options.volume,
-                    "Recording level (0.0 to 2.0; default: .gp or 0.8)")
+                    "Recording level (0.0 to 2.0; default: saved level or 0.8)")
         ->check(CLI::Range(0.0, 2.0));
     command.add_flag("--recording-mute", options.mute, "Mute the recording");
     command.add_option("--recording-a4", options.a4Hz, "Recording A4 tuning reference in Hz")
-        ->check(CLI::Range(audio::kMinReferenceA4Hz, audio::kMaxReferenceA4Hz))
-        ->capture_default_str();
+        ->check(CLI::Range(audio::kMinReferenceA4Hz, audio::kMaxReferenceA4Hz));
     command
         .add_option("--sync-point", options.syncPoints,
                     "Sync point MEASURE=SECONDS (1-based measure, repeatable)")
@@ -413,8 +413,85 @@ std::vector<audio::RecordingSyncPoint> extractGpSyncPoints(const io::GpRecording
 }
 
 std::expected<std::optional<ResolvedRecording>, RecordingResolveFailure>
+resolveNativeRecording(const std::filesystem::path& scorePath,
+                       const core::RecordingAttachment& saved, const RecordingCliOptions& cliOpts,
+                       std::vector<audio::RecordingSyncPoint> syncPoints) {
+    const auto folder = std::filesystem::absolute(scorePath).parent_path();
+    const auto savedPath = folder / files::pathFromUtf8(saved.path);
+    const bool archive = isGp7Archive(savedPath);
+    const std::array searchDirs{folder};
+    const std::array<std::uint8_t, 32> noHash{};
+    const auto source =
+        audio::findRecordingFile(savedPath, archive ? noHash : saved.sha256, searchDirs);
+    if (!source) {
+        return std::unexpected(RecordingResolveFailure{
+            .exitCode = kExitError,
+            .failure =
+                Failure{.message = std::format("{}: recording file not found", saved.path)}});
+    }
+
+    ResolvedRecording resolved;
+    resolved.path = *source;
+    resolved.displayPath = files::utf8(*source);
+    if (archive) {
+        const auto info = io::importGpRecordingFile(*source);
+        if (!info || !*info || (*info)->embeddedAudioBytes.empty()) {
+            return std::unexpected(RecordingResolveFailure{
+                .exitCode = kExitError,
+                .failure = Failure{
+                    .message = std::format("{}: {}", resolved.displayPath,
+                                           info ? "Guitar Pro file has no embedded recording"
+                                                : info.error().message)}});
+        }
+        auto directory = TempRecordingDir::create();
+        if (!directory) {
+            return std::unexpected(RecordingResolveFailure{
+                .exitCode = kExitError, .failure = Failure{.message = directory.error()}});
+        }
+        auto written = io::writeGpRecordingAudioFile(**info, directory->path());
+        if (!written) {
+            return std::unexpected(RecordingResolveFailure{
+                .exitCode = kExitError, .failure = Failure{.message = written.error().message}});
+        }
+        if (saved.sha256 != noHash) {
+            const auto actual = audio::recordingFileSha256(*written);
+            if (!actual || *actual != saved.sha256) {
+                return std::unexpected(RecordingResolveFailure{
+                    .exitCode = kExitError,
+                    .failure =
+                        Failure{.message = std::format("{}: {}", resolved.displayPath,
+                                                       actual ? "embedded recording has changed"
+                                                              : actual.error())}});
+            }
+        }
+        resolved.tempDir = std::move(*directory);
+        resolved.path = std::move(*written);
+    }
+    const auto probe = audio::openRecordingStream(resolved.path);
+    if (!probe) {
+        return std::unexpected(RecordingResolveFailure{
+            .exitCode = kExitError,
+            .failure =
+                Failure{.message = std::format("{}: {}", resolved.displayPath, probe.error())}});
+    }
+
+    resolved.volume = cliOpts.volume.value_or(saved.volume);
+    resolved.muted = cliOpts.mute || saved.muted;
+    resolved.referenceA4Hz = cliOpts.a4Hz.value_or(saved.referenceA4Hz);
+    resolved.syncPoints = std::move(syncPoints);
+    if (resolved.syncPoints.empty()) {
+        resolved.syncPoints.reserve(saved.syncPoints.size());
+        for (const auto& point : saved.syncPoints) {
+            resolved.syncPoints.push_back(
+                {.measure = point.measure, .recordingSeconds = point.recordingSeconds});
+        }
+    }
+    return resolved;
+}
+
+std::expected<std::optional<ResolvedRecording>, RecordingResolveFailure>
 resolveRecording(const std::string& songFile, const core::Song& song,
-                 const RecordingCliOptions& cliOpts) {
+                 const RecordingCliOptions& cliOpts, bool useNativeAttachment = true) {
     audio::RecordingSettings cliSync;
     for (const std::string& raw : cliOpts.syncPoints) {
         auto parsed = parseSyncPointArg(raw, song.measureCount());
@@ -430,6 +507,11 @@ resolveRecording(const std::string& songFile, const core::Song& song,
     }
 
     const std::filesystem::path songPath = files::pathFromUtf8(songFile);
+    if (useNativeAttachment && cliOpts.file.empty() && !isGp7Archive(songPath) &&
+        song.recording()) {
+        return resolveNativeRecording(songPath, *song.recording(), cliOpts,
+                                      std::move(cliSync.syncPoints));
+    }
     std::optional<io::GpRecordingInfo> gpInfo;
     if (isGp7Archive(songPath)) {
         const io::GpRecordingOptions gpOpts{.loadEmbeddedAudio = cliOpts.file.empty()};
@@ -466,7 +548,7 @@ resolveRecording(const std::string& songFile, const core::Song& song,
         const bool gpActive = gpInfo && gpInfo->enabled;
         resolved.volume = cliOpts.volume.value_or(gpActive ? gpInfo->volume : 0.8);
         resolved.muted = cliOpts.mute || (gpActive && gpInfo->muted);
-        resolved.referenceA4Hz = cliOpts.a4Hz;
+        resolved.referenceA4Hz = cliOpts.a4Hz.value_or(core::kDefaultRecordingReferenceA4Hz);
         resolved.syncPoints = !cliSync.syncPoints.empty()
                                   ? std::move(cliSync.syncPoints)
                                   : (gpInfo ? extractGpSyncPoints(*gpInfo, song.measureCount())
@@ -550,7 +632,7 @@ resolveRecording(const std::string& songFile, const core::Song& song,
 
     resolved.volume = cliOpts.volume.value_or(gpInfo->volume);
     resolved.muted = cliOpts.mute || gpInfo->muted;
-    resolved.referenceA4Hz = cliOpts.a4Hz;
+    resolved.referenceA4Hz = cliOpts.a4Hz.value_or(core::kDefaultRecordingReferenceA4Hz);
     resolved.syncPoints = !cliSync.syncPoints.empty()
                               ? std::move(cliSync.syncPoints)
                               : extractGpSyncPoints(*gpInfo, song.measureCount());
@@ -1003,7 +1085,8 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
         return fail(bank.error());
     }
     const audio::Sequence sequence(*song, options.practice.sequence());
-    auto resolvedRecording = resolveRecording(options.file, *song, options.recording);
+    auto resolvedRecording =
+        resolveRecording(options.file, *song, options.recording, !options.stems);
     if (!resolvedRecording) {
         return failResolve(resolvedRecording.error());
     }

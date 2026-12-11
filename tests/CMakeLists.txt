@@ -104,7 +104,7 @@ add_subdirectory(fuzz)
 
 # Benchmarks: built on demand (`python scripts/ghostnote.py bench`, release preset),
 # never part of CTest or the gate.
-add_executable(ghostnote_benchmarks EXCLUDE_FROM_ALL bench/bench_audio.cpp bench/bench_cabinet.cpp bench/bench_captures.cpp
+add_executable(ghostnote_benchmarks EXCLUDE_FROM_ALL bench/bench_audio.cpp bench/bench_cabinet.cpp bench/bench_captures.cpp bench/bench_rig_costs.cpp
   bench/bench_cli.cpp bench/bench_core.cpp bench/bench_io.cpp bench/bench_meters.cpp
   bench/bench_notation.cpp bench/bench_score_lanes.cpp bench/bench_shared_section.cpp)
 # The cabinet's preparation is measured through the audio module's own parts.

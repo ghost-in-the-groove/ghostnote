@@ -355,7 +355,7 @@ Rig::Rig(const core::Rig& rig, double sampleRate, bool stereoIn, std::span<const
         }
     }
     offerResponses(rig);
-    prepareCaptures(rig, captures);
+    prepareCaptures(rig, captures, lanes.sizes);
     readScore(rig, lanes, exporting);
 
     // In place when it needs no buffer but the track's: a rig in a row,
@@ -530,7 +530,7 @@ Rig::CabinetKey Rig::cabinetKey(const core::RigBlock& block) {
     return key;
 }
 
-Rig::CaptureKey Rig::captureKey(const core::RigBlock& block) {
+Rig::CaptureKey Rig::captureKey(const core::RigBlock& block, CaptureSize chosen) {
     CaptureKey key;
     if (block.effect.kind != core::EffectKind::Capture) {
         return key;
@@ -538,23 +538,35 @@ Rig::CaptureKey Rig::captureKey(const core::RigBlock& block) {
     if (!block.files.empty()) {
         key.file = block.files.front()->hash();
     }
-    // Automatic plays Light until the player measures what fits (ADR-0212,
-    // ADR-0410 task 12).
-    key.size =
-        static_cast<core::CaptureQuality>(block.effect.values[core::CaptureParameter::kQuality]) ==
-                core::CaptureQuality::Full
-            ? CaptureSize::Full
-            : CaptureSize::Light;
+    key.quality =
+        static_cast<core::CaptureQuality>(block.effect.values[core::CaptureParameter::kQuality]);
+    switch (key.quality) {
+    case core::CaptureQuality::Light:
+        key.size = CaptureSize::Light;
+        break;
+    case core::CaptureQuality::Full:
+        key.size = CaptureSize::Full;
+        break;
+    case core::CaptureQuality::Automatic:
+        key.size = chosen; // chosen when the song is prepared (task 12)
+        break;
+    }
     return key;
 }
 
-void Rig::prepareCaptures(const core::Rig& rig, const CaptureSource* captures) {
+bool Rig::sameCapture(const CaptureKey& held, const CaptureKey& key) noexcept {
+    return held.file == key.file && held.quality == key.quality &&
+           (key.quality == core::CaptureQuality::Automatic || held.size == key.size);
+}
+
+void Rig::prepareCaptures(const core::Rig& rig, const CaptureSource* captures,
+                          std::span<const CaptureSize> sizes) {
     for (std::size_t b = 0; b < rig.blocks.size(); ++b) {
         const core::RigBlock& block = rig.blocks[b];
         if (block.effect.kind != core::EffectKind::Capture) {
             continue;
         }
-        captured_[b] = captureKey(block);
+        captured_[b] = captureKey(block, b < sizes.size() ? sizes[b] : CaptureSize::Light);
         if (block.files.empty()) {
             continue; // passes the sound through, as every block with no file
         }
@@ -620,8 +632,10 @@ bool Rig::fits(const core::Rig& rig) const noexcept {
             !(cabinetKey(rig.blocks[b]) == offered_[b])) {
             return false;
         }
+        // The size an automatic quality plays is not a question of values:
+        // it is decided with the song (carries()).
         if (rig.blocks[b].effect.kind == core::EffectKind::Capture &&
-            !(captureKey(rig.blocks[b]) == captured_[b])) {
+            !sameCapture(captured_[b], captureKey(rig.blocks[b], captured_[b].size))) {
             return false;
         }
     }
@@ -664,7 +678,9 @@ bool Rig::carries(const core::Rig& rig, bool stereoIn, std::span<const TempoPoin
     }
     for (std::size_t b = 0; b < blocks_; ++b) {
         if (rig.blocks[b].effect.kind == core::EffectKind::Capture &&
-            !(captureKey(rig.blocks[b]) == captured_[b])) {
+            !(captureKey(rig.blocks[b],
+                         b < lanes.sizes.size() ? lanes.sizes[b] : CaptureSize::Light) ==
+              captured_[b])) {
             return false;
         }
     }

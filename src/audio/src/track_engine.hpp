@@ -235,6 +235,9 @@ struct EngineOptions {
     /// Where the rigs' capture blocks get their captures (ADR-0410, section
     /// 9); none, and they pass the sound through.
     const CaptureSource* captures = nullptr;
+    /// The size each automatic capture plays, by track and block
+    /// (CaptureChoices::sizes); none, and they play Light.
+    const std::vector<std::vector<CaptureSize>>* captureSizes = nullptr;
 };
 
 /// The sound of the song's track `t` of `instrument`, which plays `programs`

@@ -425,7 +425,7 @@ they are not heard.
   silence stops moving, at most 200 ms, plus a step and twice the latency.
   A file of two sizes (`SlimmableContainer`) is given its size before it is
   warmed (`SetSlimmableSize()` allocates); Automatic plays Light until task
-  12 chooses.
+  12 chooses (section 12).
 
 ### 10. The cabinet
 
@@ -511,6 +511,51 @@ named for what is heard. No maker's name, model's name or look is used.
   shown in the browser and used to say that a block will not fit. Measured:
   each block's time taken on the audio thread only while its rig is on
   screen, read through a ring as the meters are (ADR-0386).
+- **Settled by task 12 (2026-12-11).** `audio::CostStore` keeps timings by
+  key (`costKey()`): the kind, what changes its cost (a capture's file and
+  size, a cabinet's response length in buckets of 4,096 frames, an amp's
+  voicing at the factor it plays at) and the rate and block size (128) they
+  were timed at. Only a block that costs **0.2 % of a core or more** has a
+  key: every kind was timed on the release build (`bench -- "[rigcost]"`,
+  `docs/performance.md`), and apart from the capture (1.6 to 6.7 %) and the
+  cabinet, the reverb (0.5 %, of any type), the rotary speaker (0.29 %), the
+  multiband (0.26 %), the amp (0.24 to 0.30 %) and a compressor with
+  oversampling (0.23 %) were the only ones above it; the others are at most 0.14 %. A rig of eight of those is
+  at most 1.2 % of a core, 2.4 % of the budget: they are left out of the sum
+  rather than timed, so that it does not wait for a probe of kinds that
+  cannot change an answer. A split, a mix, a bypassed block and a
+  block with no file to play cost nothing and have no key. `probeCosts()` times what the store lacks by
+  running a rig of that one block over a quarter of a second of a
+  guitar-like sound that never falls silent, three times, keeping the
+  shortest (a busy machine only adds time); a capture is timed at both
+  sizes. It runs on the calling thread, off the audio thread, while the
+  machine is idle; the app keeps the store with its settings, and the CLI in
+  a file (`rig-probe --costs FILE`). A rig's predicted cost is the sum over
+  its blocks (`predictedCost()`), a share of one core, with a count of the
+  blocks the store does not hold.
+  The automatic quality is chosen by `chooseCaptureSizes()` when the song
+  is prepared, with the song's rigs as the player plays them (each track's
+  first), and handed to each rig (`RigLanes::sizes`); a rig kept from the
+  song before is kept only if its sizes are still those. A quality of
+  Light or Full is that and counts as it is. An automatic capture plays Full
+  in a render to a file, and Light where the store holds no cost for it.
+  Otherwise the captures take Full one at a time in track order, each
+  while the whole song, the captures after it on Light, stays within the
+  budget; the first that would pass it, and every one after it, plays Light.
+  So the fall back is one capture at a time from the last track, and a
+  larger budget never takes a size away. The budget is **half a core**
+  (`kRigBudget`), a share of the time of one block: the audio thread also
+  runs the synthesizer, the mix, the buses and the device's own callback,
+  and a block's time on a machine doing other things reaches twice its
+  median, so a song planned for half stays under the deadline. When even
+  the smallest choices pass it, the song will not fit: `rigs` says so with
+  the predicted figures, and everything plays Light, as it would on a
+  machine with no timings. The choice, with its reason (`chosen`,
+  `exporting`, `unmeasured`, `fits`, `over-budget`), is in `rigs --json`
+  under each capture block, and the problems of `Rig::problems()` (a
+  capture the source refused, no source) under each rig with a capture.
+  Timings of the measured kind (the audio thread's, through a ring) and the
+  clips stay with tasks 22 and 19.
 
 ### 13. `ghostnote-cli`
 

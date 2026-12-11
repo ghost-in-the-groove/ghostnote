@@ -97,10 +97,6 @@ void addAudioCommands(CLI::App& app, Context& context);
 void addEditCommands(CLI::App& app, Context& context);
 void addEffectCommands(CLI::App& app, Context& context);
 
-/// Warns on standard error of each track of `song` (from `file`) whose rig
-/// runs paths side by side: not played yet, the track plays without it
-/// (ADR-0410, task 2).
-void warnUnplayedRigs(std::string_view file, const core::Song& song);
 void addMeterCommands(CLI::App& app, Context& context);
 void addFileCommands(CLI::App& app, Context& context);
 void addFontCommands(CLI::App& app, Context& context);

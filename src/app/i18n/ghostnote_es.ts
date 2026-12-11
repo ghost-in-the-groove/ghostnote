@@ -6013,6 +6013,10 @@
         <translation>Amplificador</translation>
     </message>
     <message>
+        <source>Split</source>
+        <translation>División</translation>
+    </message>
+    <message>
         <source>Gain</source>
         <translation>Ganancia</translation>
     </message>
@@ -6177,6 +6181,18 @@
         <translation>Silencio agudo</translation>
     </message>
     <message>
+        <source>Mode</source>
+        <translation>Modo</translation>
+    </message>
+    <message>
+        <source>Balance</source>
+        <translation>Balance</translation>
+    </message>
+    <message>
+        <source>Crossover</source>
+        <translation>Cruce</translation>
+    </message>
+    <message>
         <source>Off</source>
         <translation>Desactivado</translation>
     </message>
@@ -6291,6 +6307,10 @@
     <message>
         <source>Lead</source>
         <translation>Solista</translation>
+    </message>
+    <message>
+        <source>Both</source>
+        <translation>Ambas</translation>
     </message>
     <message>
         <source>On</source>

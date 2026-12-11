@@ -1085,7 +1085,6 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
     if (!song) {
         return fail(song.error());
     }
-    warnUnplayedRigs(options.file, *song);
     const auto sfz = sfzChoices(options.sfz);
     if (!sfz) {
         return usageError(sfz.error());

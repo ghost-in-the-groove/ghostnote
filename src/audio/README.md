@@ -304,25 +304,33 @@ Four targets with different rules:
   stands at once where nothing could hear a step (asleep, after a jump,
   held). The offline render and the player give it the same frames, so
   they give the same samples, but for a saturation left at 2x;
-- the guitar rig (ADR-0410): `Rig` (`rig.hpp`) runs a track's first rig when
-  its blocks run in a row (`playsRig()`, `core::inARow()`), after the track's
-  sound and before its chain, in place in the track's frames. Its blocks run
-  in sections of one width, each section an `EffectChain` (the same atomics,
-  bypass crossfade, tail, latency and sleep): mono until a block of a kind
-  that makes two sides (`kindWidth()`: a delay, a reverb), where the frames
-  are widened half on each side as a stereo sound's are; two sides reaching a
-  kind that runs in mono (a drive, a cabinet) are summed first, and a rig ending mono
-  over a stereo sound is widened at its end. A track whose rig makes two
-  sides is a stereo track. A track with a rig plays its sound without the
-  bank's drive (`SoundBank::undrivenSound()`, ADR-0203); a rig whose paths
-  run side by side waits for their engine, its track playing as one without
-  a rig. A track whose rig and chain are late, as their values stand when
-  it loads (`Rig::latencyOf()`, `EffectChain::latencyOf()`, the export's
-  values for a render), plays its events that many frames early
-  (`EngineTrack::early`), in playback and the render alike, so it stays in
-  time with the others; after a start or a seek the events of those first
-  frames are struck at once, and `Player::updateEffects()` asks for a load
-  when a value would change it (ADR-0410, section 8);
+- the guitar rig (ADR-0410): `Rig` (`rig.hpp`) runs a track's first rig after
+  the track's sound and before its chain. It makes a plan in one pass over
+  the blocks: blocks in a row run as one `EffectChain` (the same atomics,
+  bypass crossfade, tail, latency and sleep) in place in the track's frames
+  with no copy; each path side by side runs in a buffer of its own, made
+  with the rig, and the frames go through in pieces of 256. A split
+  (`split`) gives its frames to two outputs, both whole, shared by a balance
+  or below and above a crossover (Linkwitz-Riley, summing flat); a mix
+  (`mix`) adds up to four inputs, each at its level and pan, onto two sides.
+  Where paths meet, the earlier ones go through a delay line, made with the
+  rig, as long as the latest is late, so they meet in step
+  (`blockLatencies()`, `pathLatency()`). Widths (`kindWidth()`,
+  `rigWidths()`): a kind that makes two sides (a delay, a reverb, a mix)
+  widens mono frames half on each side as a stereo sound's are; two sides
+  reaching a kind that runs in mono (the drives, the amp, the cabinet) are
+  summed first, and a rig ending mono over a stereo sound is widened at its
+  end. A track whose rig makes two sides is a stereo track; one that widens
+  and sums again over a mono sound keeps a right side of its own. A track
+  with a rig plays its sound without the bank's drive
+  (`SoundBank::undrivenSound()`, ADR-0203). A track whose rig (along its
+  longest path) and chain are late, as their values stand when it loads
+  (`Rig::latencyOf()`, `EffectChain::latencyOf()`, the export's values for a
+  render), plays its events that many frames early (`EngineTrack::early`),
+  in playback and the render alike, so it stays in time with the others;
+  after a start or a seek the events of those first frames are struck at
+  once, and `Player::updateEffects()` asks for a load when a value would
+  change it (ADR-0410, section 8);
 - the tracks both play (`src/track_engine.hpp`, ADR-0287):
   `detail::makeTracks()` makes a song's tracks once for `OfflineRenderer` and
   `Player`: each track with something to play, then the metronome's, with its

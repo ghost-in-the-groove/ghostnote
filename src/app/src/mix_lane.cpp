@@ -312,6 +312,8 @@ constexpr std::array kEffectKindNames = {
     Translation{"fuzz", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Fuzz")},
     Translation{"cabinet", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Cabinet")},
     Translation{"amp", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Amp")},
+    Translation{"split", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Split")},
+    Translation{"mix", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Mix")},
 };
 static_assert(kEffectKindNames.size() == core::kEnumCount<core::EffectKind>,
               "every kind of effect has a name in the window");
@@ -360,6 +362,9 @@ constexpr std::array kEffectParamNames = {
     Translation{"low-mute", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low mute")},
     Translation{"mid-mute", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Mid mute")},
     Translation{"high-mute", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High mute")},
+    Translation{"mode", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Mode")},
+    Translation{"balance", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Balance")},
+    Translation{"crossover", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Crossover")},
 };
 
 constexpr std::array kChoiceNames = {
@@ -393,6 +398,9 @@ constexpr std::array kChoiceNames = {
     Translation{"high", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High")},
     Translation{"crunch", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Crunch")},
     Translation{"lead", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Lead")},
+    Translation{"both", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Both")},
+    Translation{"balance", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Balance")},
+    Translation{"frequency", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Frequency")},
 };
 
 QString translateChoice(std::string_view key) {

@@ -69,10 +69,7 @@ void EngineTrack::run(std::size_t at, std::size_t count) noexcept {
 }
 
 const core::Rig* playedRig(const core::Track& track) noexcept {
-    if (track.rigs().empty() || !playsRig(track.rigs().front())) {
-        return nullptr;
-    }
-    return &track.rigs().front();
+    return track.rigs().empty() ? nullptr : &track.rigs().front();
 }
 
 std::int64_t latencyOf(const core::Track& track, double sampleRate, bool exporting) {
@@ -113,7 +110,8 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
         KeptEffects effects = keep ? keep(t, *sound) : KeptEffects{};
         const core::Rig* rig = playedRig(track);
         if (rig != nullptr && !effects.rig) {
-            effects.rig = std::make_shared<Rig>(*rig, rate, sound->stereo(), sequence.tempi());
+            effects.rig = std::make_shared<Rig>(*rig, rate, sound->stereo(), sequence.tempi(),
+                                                kindWidth, options.exporting);
         } else if (rig == nullptr) {
             effects.rig = nullptr;
         }

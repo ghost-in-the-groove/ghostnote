@@ -232,7 +232,6 @@ struct Player::Loaded {
             const std::size_t count = blocks + chain.size();
             track.lateFor.resize(count);
             track.lateBy.resize(count, -1);
-            std::int64_t frames = 0;
             for (std::size_t e = 0; e < count; ++e) {
                 const core::Effect& effect = e < blocks ? rig->blocks[e].effect : chain[e - blocks];
                 if (track.lateBy[e] < 0 || track.lateFor[e] != effect) {
@@ -240,7 +239,19 @@ struct Player::Loaded {
                         std::span<const core::Effect>(&effect, 1), sampleRate);
                     track.lateFor[e] = effect;
                 }
-                frames += track.lateBy[e];
+            }
+            const std::span<const std::int64_t> late(track.lateBy);
+            // A rig's paths are put in step by what each block was late by
+            // when it was made: any of them late by other frames reloads.
+            if (rig != nullptr && track.engine.rig) {
+                const std::span<const std::int64_t> made = track.engine.rig->blockLatencies();
+                if (!made.empty() && !std::ranges::equal(made, late.first(blocks))) {
+                    return false;
+                }
+            }
+            std::int64_t frames = rig != nullptr ? Rig::pathLatency(*rig, late.first(blocks)) : 0;
+            for (const std::int64_t chainLate : late.subspan(blocks)) {
+                frames += chainLate;
             }
             return frames == track.engine.early;
         } catch (...) {

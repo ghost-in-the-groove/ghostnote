@@ -146,7 +146,8 @@ std::int64_t lag(const std::vector<float>& a, const std::vector<float>& b, std::
         for (std::size_t i = 0; i < a.size(); ++i) {
             const std::int64_t j = static_cast<std::int64_t>(i) + l;
             if (j >= 0 && j < static_cast<std::int64_t>(b.size())) {
-                sum += static_cast<double>(a[i]) * b[static_cast<std::size_t>(j)];
+                sum +=
+                    static_cast<double>(a[i]) * static_cast<double>(b[static_cast<std::size_t>(j)]);
             }
         }
         if (sum > bestSum) {

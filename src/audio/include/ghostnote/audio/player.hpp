@@ -26,6 +26,7 @@ namespace ghostnote::audio {
 class Player;
 class RecordingStream;
 class Sequence;
+class CaptureSource;
 class SoundBank;
 struct CountIn;
 
@@ -94,6 +95,12 @@ public:
     /// bank changed for the guitars makes no other track's sound again. The
     /// metronome and the count-in always click on the built-in drums.
     void setSoundBank(std::shared_ptr<const SoundBank> bank);
+
+    /// Where the rigs' capture blocks of the next load() get their captures
+    /// (ADR-0410, section 9), prepared with the song; none, as at first, and
+    /// they pass the sound through. A rig kept from the song before keeps the
+    /// captures it holds.
+    void setCaptureSource(std::shared_ptr<const CaptureSource> captures);
 
     /// Starts or resumes playback; from the start when it stopped at the end.
     void play() noexcept;
@@ -289,9 +296,10 @@ private:
 
     double sampleRate_;
     std::size_t maxBlockFrames_;
-    double duration_ = 0.0;                 // control thread
-    std::shared_ptr<const SoundBank> bank_; // control thread
-    std::vector<KeptSound> kept_;           // control thread: each track's sound
+    double duration_ = 0.0;                           // control thread
+    std::shared_ptr<const SoundBank> bank_;           // control thread
+    std::shared_ptr<const CaptureSource> captures_{}; // control thread
+    std::vector<KeptSound> kept_;                     // control thread: each track's sound
 
     Loaded* latest_ = nullptr;              // control thread: the song last loaded
     Loaded* atLoopLatest_ = nullptr;        // control thread: handed over for the loop

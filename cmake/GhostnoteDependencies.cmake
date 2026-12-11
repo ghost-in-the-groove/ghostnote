@@ -3,7 +3,8 @@
 # - vcpkg (manifest mode, vcpkg.json): CLI11, Catch2, miniz, pugixml, yyjson, and
 #   FluidSynth through the overlay port in cmake/vcpkg-ports (ADR-0043).
 # - FetchContent with a pinned, hashed archive: JUCE (audio only, ADR-0002),
-#   Signalsmith Stretch and Signalsmith Linear (audio only, ADR-0382).
+#   Signalsmith Stretch and Signalsmith Linear (audio only, ADR-0382),
+#   NeuralAmpModelerCore and r8brain-free-src (amp captures only, ADR-0410).
 # - Pinned, hashed files: the Bravura music font and its SMuFL metadata (ADR-0011).
 # - Qt is found from QT_ROOT_DIR (CMAKE_PREFIX_PATH in CMakePresets.json).
 #
@@ -55,6 +56,28 @@ set(GHOSTNOTE_SIGNALSMITH_STRETCH_INCLUDE_DIRS
   "${signalsmith_stretch_SOURCE_DIR}"
   "${signalsmith_linear_SOURCE_DIR}/include"
   "${signalsmith_linear_SOURCE_DIR}")
+
+# NeuralAmpModelerCore (MIT) and r8brain-free-src (MIT): amp captures, built
+# only into ghostnote_audio_nam (ADR-0212, ADR-0410 section 9), with vcpkg's
+# Eigen and nlohmann-json. The same pinned sources as tools/nam-bench; their
+# own build files are skipped, src/audio/CMakeLists.txt compiles what it needs.
+FetchContent_Declare(nam_core
+  URL https://github.com/sdatkinson/NeuralAmpModelerCore/archive/d3189ed482ded880c128bf312941266c4fa5ceec.tar.gz
+  URL_HASH SHA256=6a77603c5b65db709fd8ece1b7b694cf0dc24049f4969d60a07a9278e9ffa915
+  DOWNLOAD_DIR "${GHOSTNOTE_DOWNLOAD_CACHE}"
+  DOWNLOAD_NAME nam-core-d3189ed4.tar.gz
+  SOURCE_SUBDIR _ghostnote_sources_only
+  SYSTEM
+  EXCLUDE_FROM_ALL)
+FetchContent_Declare(r8brain
+  URL https://github.com/avaneev/r8brain-free-src/archive/refs/tags/version-6.5.tar.gz
+  URL_HASH SHA256=09114b9e6dc6ccee3049534bbb94a7d40a8a07fdfe86e4edce03f76078cee45d
+  DOWNLOAD_DIR "${GHOSTNOTE_DOWNLOAD_CACHE}"
+  DOWNLOAD_NAME r8brain-free-src-6.5.tar.gz
+  SOURCE_SUBDIR _ghostnote_sources_only
+  SYSTEM
+  EXCLUDE_FROM_ALL)
+FetchContent_MakeAvailable(nam_core r8brain)
 
 # Bravura (SMuFL music font, SIL OFL 1.1, ADR-0011): three files of a tagged
 # release, each checked against its SHA-256, copied to bin/fonts/ next to the

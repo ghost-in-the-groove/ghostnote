@@ -72,9 +72,10 @@ const core::Rig* playedRig(const core::Track& track) noexcept {
     return track.rigs().empty() ? nullptr : &track.rigs().front();
 }
 
-std::int64_t latencyOf(const core::Track& track, double sampleRate, bool exporting) {
+std::int64_t latencyOf(const core::Track& track, double sampleRate, bool exporting,
+                       const CaptureSource* captures) {
     const core::Rig* rig = playedRig(track);
-    return (rig != nullptr ? Rig::latencyOf(*rig, sampleRate, exporting) : 0) +
+    return (rig != nullptr ? Rig::latencyOf(*rig, sampleRate, exporting, captures) : 0) +
            EffectChain::latencyOf(track.effects(), sampleRate, exporting);
 }
 
@@ -111,7 +112,7 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
         const core::Rig* rig = playedRig(track);
         if (rig != nullptr && !effects.rig) {
             effects.rig = std::make_shared<Rig>(*rig, rate, sound->stereo(), sequence.tempi(),
-                                                kindWidth, options.exporting);
+                                                kindWidth, options.exporting, options.captures);
         } else if (rig == nullptr) {
             effects.rig = nullptr;
         }
@@ -123,7 +124,7 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
         add({.index = t,
              .sound = std::move(sound),
              .events = std::move(events[t]),
-             .early = latencyOf(track, rate, options.exporting),
+             .early = latencyOf(track, rate, options.exporting, options.captures),
              .programs = ProgramChanges(instrument.midiProgram, changes, rate),
              .curve = MixCurve::of(sequence, t),
              .rig = std::move(effects.rig),

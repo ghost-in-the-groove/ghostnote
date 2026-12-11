@@ -1707,11 +1707,11 @@ the pull requests: ADR-0410.
         machine allows; Full when exporting; a choice the player makes kept
         with the song; a capture asleep in silence; run only on the tracks
         whose rig has one
-  - [ ] Off the audio thread: a capture loaded, prepared for the largest
+  - [x] Off the audio thread: a capture loaded, prepared for the largest
         block and given its size on a worker and handed over ready, the old
         one freed there; the audio thread only calls `process()`; files that
         swap their network while playing (`SlimmableWavenet`) not played
-  - [ ] A song played at a rate other than the capture's (48 kHz) resampled
+  - [x] A song played at a rate other than the capture's (48 kHz) resampled
         around it (r8brain-free-src, MIT, about 0.25 % of a core a track);
         never oversampled, as the capture learnt its amp at that rate
   - [ ] A capture holds its knobs where they were when it was made: a tone

@@ -7,12 +7,14 @@
 #include <ghostnote/audio/rig.hpp>
 
 #include "cabinet.hpp"
+#include "capture_block.hpp"
 #include "effect_parts.hpp"
 
 #include <algorithm>
 #include <atomic>
 #include <bit>
 #include <cmath>
+#include <format>
 #include <optional>
 #include <vector>
 
@@ -91,6 +93,7 @@ KindWidth kindWidth(core::EffectKind kind) noexcept {
     case core::EffectKind::Fuzz:
     case core::EffectKind::Cabinet:
     case core::EffectKind::Amp:
+    case core::EffectKind::Capture:
         return KindWidth::Mono;
     }
     return KindWidth::Either;
@@ -181,9 +184,9 @@ struct Rig::Router {
 Rig::Rig() noexcept = default;
 
 Rig::Rig(const core::Rig& rig, double sampleRate, bool stereoIn, std::span<const TempoPoint> tempi,
-         WidthOf widthOf, bool exporting)
+         WidthOf widthOf, bool exporting, const CaptureSource* captures)
     : blocks_(rig.blocks.size()), stereoIn_(stereoIn), offered_(rig.blocks.size()),
-      sampleRate_(sampleRate) {
+      captured_(rig.blocks.size()), sampleRate_(sampleRate) {
     const std::size_t n = rig.blocks.size();
     const std::size_t keys = outputKey(n, 0);
     // How many inputs still take each output; the rig's output takes the
@@ -348,6 +351,7 @@ Rig::Rig(const core::Rig& rig, double sampleRate, bool stereoIn, std::span<const
         }
     }
     offerResponses(rig);
+    prepareCaptures(rig, captures);
 
     // In place when it needs no buffer but the track's: a rig in a row,
     // unless it turns stereo and back over a mono sound with no right side.
@@ -367,9 +371,18 @@ Rig::Rig(const core::Rig& rig, double sampleRate, bool stereoIn, std::span<const
         return; // one path
     }
     latencies_.reserve(n);
-    for (const core::RigBlock& block : rig.blocks) {
-        latencies_.push_back(EffectChain::latencyOf(std::span<const core::Effect>(&block.effect, 1),
-                                                    sampleRate, exporting));
+    for (std::size_t b = 0; b < n; ++b) {
+        const core::RigBlock& block = rig.blocks[b];
+        std::int64_t late = EffectChain::latencyOf(std::span<const core::Effect>(&block.effect, 1),
+                                                   sampleRate, exporting);
+        // A capture is late by what it holds (none when it could not be
+        // prepared, and it passes the sound through).
+        if (block.effect.kind == core::EffectKind::Capture && !block.effect.bypassed) {
+            const auto [runs, place] = placeOf(b);
+            const detail::CaptureBlock* capture = runs != nullptr ? runs->capture(place) : nullptr;
+            late += capture != nullptr ? capture->latency() : 0;
+        }
+        latencies_.push_back(late);
     }
     std::vector<std::int64_t> arrival(keys, 0);
     for (Step& step : steps_) {
@@ -415,6 +428,53 @@ Rig::CabinetKey Rig::cabinetKey(const core::RigBlock& block) {
     return key;
 }
 
+Rig::CaptureKey Rig::captureKey(const core::RigBlock& block) {
+    CaptureKey key;
+    if (block.effect.kind != core::EffectKind::Capture) {
+        return key;
+    }
+    if (!block.files.empty()) {
+        key.file = block.files.front()->hash();
+    }
+    // Automatic plays Light until the player measures what fits (ADR-0212,
+    // ADR-0410 task 12).
+    key.size =
+        static_cast<core::CaptureQuality>(block.effect.values[core::CaptureParameter::kQuality]) ==
+                core::CaptureQuality::Full
+            ? CaptureSize::Full
+            : CaptureSize::Light;
+    return key;
+}
+
+void Rig::prepareCaptures(const core::Rig& rig, const CaptureSource* captures) {
+    for (std::size_t b = 0; b < rig.blocks.size(); ++b) {
+        const core::RigBlock& block = rig.blocks[b];
+        if (block.effect.kind != core::EffectKind::Capture) {
+            continue;
+        }
+        captured_[b] = captureKey(block);
+        if (block.files.empty()) {
+            continue; // passes the sound through, as every block with no file
+        }
+        if (captures == nullptr) {
+            problems_.push_back(std::format("block {}: captures are not available", block.id));
+            continue;
+        }
+        const auto [chain, place] = placeOf(b);
+        detail::CaptureBlock* holder = chain != nullptr ? chain->capture(place) : nullptr;
+        if (holder == nullptr) {
+            continue;
+        }
+        auto prepared =
+            captures->prepare(*block.files.front(), captured_[b].size, sampleRate_, kCaptureFrames);
+        if (!prepared) {
+            problems_.push_back(std::format("block {}: {}", block.id, prepared.error()));
+            continue;
+        }
+        holder->hold(std::move(*prepared));
+    }
+}
+
 std::pair<EffectChain*, std::size_t> Rig::placeOf(std::size_t block) noexcept {
     for (Step& step : steps_) {
         if (step.op == Op::Chain && step.first <= block && block < step.first + step.count) {
@@ -458,6 +518,10 @@ bool Rig::fits(const core::Rig& rig) const noexcept {
             !(cabinetKey(rig.blocks[b]) == offered_[b])) {
             return false;
         }
+        if (rig.blocks[b].effect.kind == core::EffectKind::Capture &&
+            !(captureKey(rig.blocks[b]) == captured_[b])) {
+            return false;
+        }
     }
     return true;
 }
@@ -493,6 +557,12 @@ bool Rig::update(const core::Rig& rig) noexcept {
 bool Rig::carries(const core::Rig& rig, bool stereoIn, std::span<const TempoPoint> tempi) const {
     if (stereoIn != stereoIn_ || !holdsKinds(rig)) {
         return false;
+    }
+    for (std::size_t b = 0; b < blocks_; ++b) {
+        if (rig.blocks[b].effect.kind == core::EffectKind::Capture &&
+            !(captureKey(rig.blocks[b]) == captured_[b])) {
+            return false;
+        }
     }
     std::vector<core::Effect> effects;
     for (const Step& step : steps_) {
@@ -855,12 +925,20 @@ std::int64_t Rig::pathLatency(const core::Rig& rig, std::span<const std::int64_t
     return rig.blocks.empty() ? 0 : arrival[outputKey(rig.blocks.size() - 1, 0)];
 }
 
-std::int64_t Rig::latencyOf(const core::Rig& rig, double sampleRate, bool exporting) {
+std::int64_t Rig::latencyOf(const core::Rig& rig, double sampleRate, bool exporting,
+                            const CaptureSource* captures) {
     std::vector<std::int64_t> latencies;
     latencies.reserve(rig.blocks.size());
     for (const core::RigBlock& block : rig.blocks) {
-        latencies.push_back(EffectChain::latencyOf(std::span<const core::Effect>(&block.effect, 1),
-                                                   sampleRate, exporting));
+        std::int64_t late = EffectChain::latencyOf(std::span<const core::Effect>(&block.effect, 1),
+                                                   sampleRate, exporting);
+        // A capture is late by its source's way through, known without its
+        // file.
+        if (block.effect.kind == core::EffectKind::Capture && !block.effect.bypassed &&
+            !block.files.empty() && captures != nullptr) {
+            late += captures->latencyAt(sampleRate);
+        }
+        latencies.push_back(late);
     }
     return pathLatency(rig, latencies);
 }

@@ -76,6 +76,10 @@ enum class EffectKind : std::uint8_t {
     /// A tremolo: the level swung by a slow wave of a chosen shape
     /// (ADR-0426).
     Tremolo,
+    /// A capture of a real amp or pedal, played by a neural network (ADR-0410,
+    /// section 9, ADR-0212). Only in a rig: it plays the file its block
+    /// carries.
+    Capture,
 };
 template <>
 struct EnumNames<EffectKind> {
@@ -83,9 +87,9 @@ struct EnumNames<EffectKind> {
         {"utility",          "eq",      "compressor", "saturation", "reverb",     "delay",
          "transient-shaper", "limiter", "multiband",  "overdrive",  "distortion", "fuzz",
          "cabinet",          "amp",     "split",      "mix",        "chorus",     "flanger",
-         "phaser",           "tremolo"});
+         "phaser",           "tremolo", "capture"});
 };
-static_assert(namesEnd(EffectKind::Tremolo));
+static_assert(namesEnd(EffectKind::Capture));
 
 /// Whether a kind sits only in a rig (ADR-0410, section 2): it needs a file,
 /// a cable or the track's notes, which a chain of mixing effects has not.
@@ -665,6 +669,27 @@ struct CabinetParameter {
     /// the first; nothing with one.
     static constexpr std::size_t kBlend = 0;
     static constexpr std::size_t kLevel = 1; ///< dB, -24 to +24, after it
+};
+
+/// The size a capture plays at (ADR-0212): an A2 file holds two, Light and
+/// Full; a file with one plays it whatever is asked.
+enum class CaptureQuality : std::uint8_t {
+    Automatic, ///< chosen by the player: Light until it measures what fits (task 12)
+    Light,     ///< the smaller network: A2-Lite
+    Full,      ///< the larger: A2-Full
+};
+template <>
+struct EnumNames<CaptureQuality> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"automatic", "light", "full"});
+};
+static_assert(namesEnd(CaptureQuality::Full));
+
+/// A capture's parameters (ADR-0410, section 9), by their place in their list.
+struct CaptureParameter {
+    /// A CaptureQuality: its size, a change of the rig's structure.
+    static constexpr std::size_t kQuality = 0;
+    static constexpr std::size_t kInput = 1; ///< dB, -24 to +24, before it
+    static constexpr std::size_t kLevel = 2; ///< dB, -24 to +24, after it
 };
 
 struct MultibandParameter {

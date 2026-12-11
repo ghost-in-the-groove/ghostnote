@@ -247,6 +247,7 @@ target_link_libraries(ghostnote_app_qml PUBLIC
   ghostnote::core
   ghostnote::audio_juce
   ghostnote::audio_fluid
+  ghostnote::audio_nam
   ghostnote::audio_sndfile)
 
 # The fonts scores are painted with, built into the library so that the app

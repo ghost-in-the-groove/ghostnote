@@ -3161,8 +3161,8 @@
         <translation>Efectos de nota</translation>
     </message>
     <message>
-        <source>Song and tracks</source>
-        <translation>Canción y pistas</translation>
+        <source>Song and track</source>
+        <translation>Canción y pista</translation>
     </message>
     <message>
         <source>Tuner</source>

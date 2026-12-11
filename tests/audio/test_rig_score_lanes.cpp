@@ -342,7 +342,8 @@ TEST_CASE("score lanes: the same samples however the frames are cut, after a see
         }
         return out;
     };
-    AudioRig whole(rig, kRate, false, sequence.tempi(), ghostnote::audio::kindWidth, false, lanes);
+    AudioRig whole(rig, kRate, false, sequence.tempi(), ghostnote::audio::kindWidth, false, nullptr,
+                   lanes);
     CHECK(whole.moves());
     const std::vector<float> expected = run(whole, total, 0, input);
     CHECK(expected != input);
@@ -351,7 +352,7 @@ TEST_CASE("score lanes: the same samples however the frames are cut, after a see
          {std::size_t{1}, std::size_t{37}, std::size_t{256}, std::size_t{300}, std::size_t{4096}}) {
         INFO("blocks of " << block);
         AudioRig cut(rig, kRate, false, sequence.tempi(), ghostnote::audio::kindWidth, false,
-                     lanes);
+                     nullptr, lanes);
         CHECK(run(cut, block, 0, input) == expected);
     }
     // A seek into the middle of the first note, and into a gap: the same
@@ -360,14 +361,15 @@ TEST_CASE("score lanes: the same samples however the frames are cut, after a see
          {std::int64_t{30000}, std::int64_t{60000}, std::int64_t{47000}}) {
         INFO("from " << from);
         AudioRig seeked(rig, kRate, false, sequence.tempi(), ghostnote::audio::kindWidth, false,
-                        lanes);
+                        nullptr, lanes);
         const auto slice = std::span(input).subspan(static_cast<std::size_t>(from), 20000);
         const std::vector<float> got = run(seeked, 441, from, slice);
         CHECK(std::ranges::equal(
             got, std::span(expected).subspan(static_cast<std::size_t>(from), 20000)));
     }
     // A loop: the same stretch twice, the song's frame jumping back between.
-    AudioRig looped(rig, kRate, false, sequence.tempi(), ghostnote::audio::kindWidth, false, lanes);
+    AudioRig looped(rig, kRate, false, sequence.tempi(), ghostnote::audio::kindWidth, false,
+                    nullptr, lanes);
     const auto slice = std::span(input).subspan(20000, 12000);
     const std::vector<float> first = run(looped, 512, 20000, slice);
     const std::vector<float> second = run(looped, 512, 20000, slice);
@@ -458,7 +460,7 @@ TEST_CASE("score lanes: a parameter follows the notes", "[audio][rig][gate]") {
     REQUIRE(lane.has_value());
     const double velocity = (*lane)[0].value;
     AudioRig engine(rig, kRate, false, sequence.tempi(), ghostnote::audio::kindWidth, false,
-                    {.notes = lane, .early = 0});
+                    nullptr, {.notes = lane, .early = 0});
     CHECK(engine.moves());
     const std::size_t total = 71936; // 281 blocks of 256: a rest, a note, a rest
     std::vector<float> input(total);
@@ -491,7 +493,7 @@ TEST_CASE("score lanes: a rig carries over only what it was made for", "[audio][
     const std::int64_t early = AudioRig::latencyOf(rig, kRate);
     const RigLanes lanes{.notes = sequence.scoreLane(0, LaneSource::Notes), .early = early};
     const AudioRig engine(rig, kRate, false, sequence.tempi(), ghostnote::audio::kindWidth, false,
-                          lanes);
+                          nullptr, lanes);
     CHECK(engine.carries(rig, false, sequence.tempi(), lanes));
     // The sound made earlier or later: the gate reads the notes by it.
     CHECK_FALSE(

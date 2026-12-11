@@ -90,7 +90,7 @@ struct EnumNames<EffectKind> {
         {"utility",          "eq",      "compressor", "saturation", "reverb",     "delay",
          "transient-shaper", "limiter", "multiband",  "overdrive",  "distortion", "fuzz",
          "cabinet",          "amp",     "split",      "mix",        "chorus",     "flanger",
-         "phaser",           "tremolo", "capture",  "gate"});
+         "phaser",           "tremolo", "capture",    "gate"});
 };
 static_assert(namesEnd(EffectKind::Gate));
 

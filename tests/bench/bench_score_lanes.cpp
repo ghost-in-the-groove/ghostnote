@@ -109,7 +109,7 @@ TEST_CASE("score lane benchmarks", "[benchmark][audio][rig]") {
     const core::Rig rig = rigOf({keyedGate()});
     BENCHMARK("make a rig of one gate, keyed by the lane of 4000 notes") {
         return ghostnote::audio::Rig(rig, kRate, false, {}, ghostnote::audio::kindWidth, false,
-                                     {.notes = lane, .early = 0})
+                                     nullptr, {.notes = lane, .early = 0})
             .sections();
     };
     std::printf(
@@ -121,10 +121,11 @@ TEST_CASE("score lane benchmarks", "[benchmark][audio][rig]") {
     std::vector<float> block(512);
     std::int64_t frame = 0;
     ghostnote::audio::Rig utility(rigOf({Effect::of(EffectKind::Utility)}), kRate, false);
-    ghostnote::audio::Rig keyed(rig, kRate, false, {}, ghostnote::audio::kindWidth, false,
+    ghostnote::audio::Rig keyed(rig, kRate, false, {}, ghostnote::audio::kindWidth, false, nullptr,
                                 {.notes = lane, .early = 0});
     ghostnote::audio::Rig open(rigOf({keyedGate(0.0)}), kRate, false, {},
-                               ghostnote::audio::kindWidth, false, {.notes = lane, .early = 0});
+                               ghostnote::audio::kindWidth, false, nullptr,
+                               {.notes = lane, .early = 0});
     ghostnote::audio::Rig level(rigOf({levelGate()}), kRate, false);
     BENCHMARK("1 s through a utility on the song's frames (the baseline)") {
         return second(utility, block, frame);

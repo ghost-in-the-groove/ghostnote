@@ -47,6 +47,9 @@ TrackLevel EngineTrack::levelAt(std::int64_t frame, double rate, const core::Tra
 }
 
 void EngineTrack::fit(std::size_t frames) {
+    if (rigs) {
+        rigs->fit(frames);
+    }
     if (buffer.size() < frames) {
         buffer.resize(frames);
     }
@@ -74,9 +77,20 @@ const core::Rig* playedRig(const core::Track& track) noexcept {
 
 std::int64_t latencyOf(const core::Track& track, double sampleRate, bool exporting,
                        const CaptureSource* captures) {
-    const core::Rig* rig = playedRig(track);
-    return (rig != nullptr ? Rig::latencyOf(*rig, sampleRate, exporting, captures) : 0) +
-           EffectChain::latencyOf(track.effects(), sampleRate, exporting);
+    // The latest of the rigs it plays: the others are put in step with it
+    // (ADR-0432), so that a change of rig does not move in time.
+    std::int64_t rigs = 0;
+    const std::vector<core::Rig>& held = track.rigs();
+    for (std::size_t r = 0; r < held.size(); ++r) {
+        const bool used =
+            r == 0 || std::ranges::any_of(track.rigChanges(), [&](const core::RigChange& change) {
+                return change.rig == held[r].id;
+            });
+        if (used) {
+            rigs = std::max(rigs, Rig::latencyOf(held[r], sampleRate, exporting, captures));
+        }
+    }
+    return rigs + EffectChain::latencyOf(track.effects(), sampleRate, exporting);
 }
 
 EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
@@ -109,31 +123,38 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
             sequence.mixPoints(t, core::MixParameter::Program);
         std::shared_ptr<TrackSound> sound = soundOf(t, instrument, programsOf(instrument, changes));
         KeptEffects effects = keep ? keep(t, *sound) : KeptEffects{};
-        const core::Rig* rig = playedRig(track);
         const std::int64_t early = latencyOf(track, rate, options.exporting, options.captures);
-        const std::span<const CaptureSize> sizes =
-            options.captureSizes != nullptr && t < options.captureSizes->size()
-                ? std::span<const CaptureSize>((*options.captureSizes)[t])
-                : std::span<const CaptureSize>();
-        const bool fresh = rig != nullptr && !effects.rig;
-        if (fresh) {
-            effects.rig = std::make_shared<Rig>(
-                *rig, rate, sound->stereo(), sequence.tempi(), kindWidth, options.exporting,
-                options.captures,
-                RigLanes{.notes = sequence.scoreLane(t, core::LaneSource::Notes),
-                         .wah = sequence.scoreLane(t, core::LaneSource::Wah),
-                         .early = early,
-                         .sizes = sizes});
-        } else if (rig == nullptr) {
-            effects.rig = nullptr;
-        }
-        if (effects.rig && rig != nullptr) {
-            // The level into the rig, a fixed gain from what the probe found
-            // of this instrument, and the player's trim over it.
-            effects.rig->setInputLevel(
+        // Each rig it plays (ADR-0432), kept or made anew, its level from the
+        // probe of the track's instrument, asked once, and its own trim.
+        std::shared_ptr<TrackRigs> rigs;
+        if (!track.rigs().empty()) {
+            const double probe =
                 options.inputGain ? options.inputGain(instrument, programsOf(instrument, changes))
-                                  : 1.0,
-                rig->trim, fresh);
+                                  : 1.0;
+            std::vector<PlayedRig> played;
+            for (const std::size_t r : core::usedRigs(track.rigs(), track.rigChanges())) {
+                const core::Rig& rig = track.rigs()[r];
+                const auto kept = std::ranges::find(effects.rigs, rig.id, &PlayedRig::id);
+                const bool fresh = kept == effects.rigs.end();
+                std::shared_ptr<Rig> engine =
+                    !fresh ? kept->rig
+                           : std::make_shared<Rig>(
+                                 rig, rate, sound->stereo(), sequence.tempi(), kindWidth,
+                                 options.exporting, options.captures,
+                                 RigLanes{.notes = sequence.scoreLane(t, core::LaneSource::Notes),
+                                          .wah = sequence.scoreLane(t, core::LaneSource::Wah),
+                                          .early = early,
+                                          .sizes = options.captureChoices != nullptr
+                                                       ? options.captureChoices->of(t, r)
+                                                       : std::span<const CaptureSize>()});
+                engine->setInputLevel(probe, rig.trim, fresh);
+                played.push_back(
+                    {.id = rig.id,
+                     .rig = std::move(engine),
+                     .latency = Rig::latencyOf(rig, rate, options.exporting, options.captures)});
+            }
+            rigs = std::make_shared<TrackRigs>(std::move(played), sequence.rigLanes(t), early, rate,
+                                               sound->stereo(), options.blockFrames);
         }
         if (!effects.chain) {
             effects.chain = std::make_shared<EffectChain>(
@@ -146,7 +167,7 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
              .early = early,
              .programs = ProgramChanges(instrument.midiProgram, changes, rate),
              .curve = MixCurve::of(sequence, t),
-             .rig = std::move(effects.rig),
+             .rigs = std::move(rigs),
              .chain = std::move(effects.chain)});
     }
     if (!events[tracks].empty()) {
@@ -173,19 +194,6 @@ std::size_t piecesOf(std::int64_t frame, std::size_t count, std::int64_t holdAt,
     }
     pieces[1] = {.at = before, .count = count - before, .frame = holdAt, .held = true};
     return 2;
-}
-
-void runRig(Rig& rig, std::span<float> left, std::span<float> right,
-            std::span<const SongPiece> pieces) noexcept {
-    if (!rig.moves()) {
-        rig.process(left, right);
-        return;
-    }
-    for (const SongPiece& piece : pieces) {
-        rig.process(left.subspan(piece.at, piece.count),
-                    right.empty() ? right : right.subspan(piece.at, piece.count), piece.frame,
-                    piece.held);
-    }
 }
 
 void runChain(EffectChain& chain, std::span<float> left, std::span<float> right,

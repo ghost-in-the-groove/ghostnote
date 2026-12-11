@@ -1605,8 +1605,8 @@ the pull requests: ADR-0410.
   - [ ] Each pedal's and amp's share of the processor shown on it, and the
         rig's on the track; light models chosen by default, heavy ones on
         request
-  - [ ] A guitar playing several rigs in a song holds only the ones it uses,
-        switched without a gap or a click
+  - [x] A guitar playing several rigs in a song holds only the ones it uses,
+        switched without a gap or a click (ADR-0432)
   - [ ] A bypassed pedal costs nothing; a parallel path's cost shown when it is
         made; the song's processor load and the dropouts counted in the status
         bar; a block that will not fit greyed out with the reason
@@ -1655,7 +1655,9 @@ the pull requests: ADR-0410.
         own for clean, crunch, lead, metal, bass and acoustic, read-only and
         copied with a click; presets for each pedal, the amp and the cabinet too
   - [ ] Changed during the song, as a sound change is (ADR-0208): a rig chosen
-        at the caret, heard from there, named above the staff
+        at the caret, heard from there, named above the staff (in the model,
+        the format, the score, playback and `ghostnote-cli`, ADR-0432; the
+        caret's command waits for the interface)
   - [ ] Snapshots: up to 8 a rig, each the switches and values that differ,
         switched without a gap and keeping the tails; a changed knob marked,
         saved into the snapshot or reverted by command; a sound change in the

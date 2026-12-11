@@ -2,6 +2,7 @@
 // The guitar rig (ADR-0410): the checks a track's rigs pass, how cables run
 // and are joined, and the edits of a track's rigs.
 #include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/placed_changes.hpp>
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
 
@@ -11,12 +12,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -387,6 +391,25 @@ void tidyRigCables(Rig& rig) {
     }
 }
 
+void SetRigs::swapWith(Song& song) {
+    const Track& part = song.track(track_);
+    // Whether a name a rig change shows changes.
+    bool drawn = false;
+    if (!part.rigChanges().empty()) {
+        for (const RigChange& change : part.rigChanges()) {
+            const Rig* was = findRig(part.rigs(), change.rig);
+            const Rig* is = findRig(rigs_, change.rig);
+            drawn = drawn || was == nullptr || is == nullptr || was->name != is->name;
+        }
+    }
+    song.swapRigs(track_, rigs_);
+    drawn_ = drawn;
+}
+
+std::size_t SetRigChanges::heldBytes() const noexcept {
+    return detail::heapBytes(changes_);
+}
+
 std::size_t SetRigs::heldBytes() const noexcept {
     std::size_t bytes = detail::heapBytes(rigs_);
     for (const Rig& rig : rigs_) {
@@ -448,7 +471,86 @@ std::unique_ptr<Command> trimRig(const Song& song, std::size_t track, RigId rig,
 std::unique_ptr<Command> removeRig(const Song& song, std::size_t track, RigId rig) {
     FoundRig found = rigsWith(song, track, rig);
     found.rigs.erase(found.rigs.begin() + static_cast<std::ptrdiff_t>(found.at));
-    return edited(track, std::move(found.rigs), "Remove rig");
+    std::unique_ptr<Command> rigs = edited(track, std::move(found.rigs), "Remove rig");
+    const std::vector<RigChange>& changes = song.track(track).rigChanges();
+    if (std::ranges::none_of(changes,
+                             [rig](const RigChange& change) { return change.rig == rig; })) {
+        return rigs;
+    }
+    // The changes to it go first, so that no change names a rig not there.
+    std::vector<RigChange> kept;
+    kept.reserve(changes.size());
+    std::ranges::copy_if(changes, std::back_inserter(kept),
+                         [rig](const RigChange& change) { return change.rig != rig; });
+    std::vector<std::unique_ptr<Command>> steps;
+    steps.push_back(std::make_unique<SetRigChanges>(track, std::move(kept)));
+    steps.push_back(std::move(rigs));
+    return std::make_unique<CommandGroup>("Remove rig", std::move(steps));
+}
+
+std::unique_ptr<Command> changeRig(const Song& song, std::size_t track, std::size_t measure,
+                                   const Fraction& offset, std::optional<RigId> rig) {
+    const Track& part = song.track(track);
+    if (rig && findRig(part.rigs(), *rig) == nullptr) {
+        throw std::out_of_range(std::format("no rig {} on track {}", *rig, track));
+    }
+    const RigChange wanted{.measure = measure, .offset = offset, .rig = rig.value_or(0)};
+    std::optional<std::vector<RigChange>> changes = withChangeAt(
+        std::span<const RigChange>(part.rigChanges()), wanted, rig.has_value(), rigChangeBefore);
+    if (!changes) {
+        return nullptr;
+    }
+    return std::make_unique<SetRigChanges>(track, std::move(*changes));
+}
+
+bool rigChangeBefore(const RigChange& a, const RigChange& b) noexcept {
+    if (a.measure != b.measure) {
+        return a.measure < b.measure;
+    }
+    return a.offset < b.offset;
+}
+
+std::vector<std::size_t> usedRigs(std::span<const Rig> rigs, std::span<const RigChange> changes) {
+    std::vector<std::size_t> used;
+    for (std::size_t r = 0; r < rigs.size(); ++r) {
+        if (r == 0 || std::ranges::any_of(changes, [&](const RigChange& change) {
+                return change.rig == rigs[r].id;
+            })) {
+            used.push_back(r);
+        }
+    }
+    return used;
+}
+
+std::vector<std::size_t> rigChangeMeasures(std::span<const Rig> wasRigs,
+                                           std::span<const RigChange> wasChanges,
+                                           std::span<const Rig> isRigs,
+                                           std::span<const RigChange> isChanges) {
+    // What a change draws: its place, its rig's name and its snapshot.
+    const auto drawn = [](std::span<const Rig> rigs, const RigChange& change) {
+        const Rig* rig = findRig(rigs, change.rig);
+        return std::tuple(change.offset, rig != nullptr ? std::string_view(rig->name) : "",
+                          change.snapshot);
+    };
+    std::vector<std::size_t> measures;
+    const auto differ = [&](std::span<const RigChange> one, std::span<const Rig> oneRigs,
+                            std::span<const RigChange> other, std::span<const Rig> otherRigs) {
+        for (const RigChange& change : one) {
+            const auto same = std::ranges::find_if(other, [&](const RigChange& there) {
+                return there.measure == change.measure &&
+                       drawn(otherRigs, there) == drawn(oneRigs, change);
+            });
+            if (same == other.end()) {
+                measures.push_back(change.measure);
+            }
+        }
+    };
+    differ(wasChanges, wasRigs, isChanges, isRigs);
+    differ(isChanges, isRigs, wasChanges, wasRigs);
+    std::ranges::sort(measures);
+    const auto [first, last] = std::ranges::unique(measures);
+    measures.erase(first, last);
+    return measures;
 }
 
 std::unique_ptr<Command> addRigBlock(const Song& song, std::size_t track, RigId rig,

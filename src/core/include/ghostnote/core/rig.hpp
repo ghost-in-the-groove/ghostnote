@@ -5,6 +5,7 @@
 #pragma once
 
 #include <ghostnote/core/asset.hpp>
+#include <ghostnote/core/fraction.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 
 #include <cstddef>
@@ -192,6 +193,45 @@ void checkRigs(std::span<const Rig> rigs);
 
 /// The rig of `rigs` whose identifier is `rig`, or null.
 [[nodiscard]] const Rig* findRig(std::span<const Rig> rigs, RigId rig) noexcept;
+
+/// The most snapshots a rig holds, each in a slot (ADR-0410, section 2).
+inline constexpr std::size_t kMaxSnapshots = 8;
+
+/// A change of rig on a track (ADR-0410, section 5): from `offset` whole
+/// notes into `measure` the track plays rig `rig`, from a snapshot slot when
+/// it names one (macros and snapshots come with ADR-0410's task 18; until
+/// then a slot is kept and written but plays as the rig stands). At most one
+/// a place; they move with their measures as mix changes do (ADR-0297).
+struct RigChange {
+    /// One kind of change: at most one at a place (PlacedChange).
+    static constexpr int parameter = 0;
+
+    std::size_t measure = 0;
+    Fraction offset{};
+    RigId rig = 0;
+    std::optional<std::uint8_t> snapshot{};
+
+    friend bool operator==(const RigChange&, const RigChange&) = default;
+};
+
+/// True when `a` comes before `b` in a track's rig changes: by measure, then
+/// offset.
+[[nodiscard]] bool rigChangeBefore(const RigChange& a, const RigChange& b) noexcept;
+
+/// The places in `rigs` of the rigs a track plays (ADR-0410, section 5): the
+/// first, from the start, and every rig `changes` name, in the order of
+/// `rigs`. Empty for a track with no rig.
+[[nodiscard]] std::vector<std::size_t> usedRigs(std::span<const Rig> rigs,
+                                                std::span<const RigChange> changes);
+
+/// The measures where the rig changes a score draws differ between two
+/// versions of a track (`wasRigs` and `wasChanges`, then `isRigs` and
+/// `isChanges`): one added, taken away, to another rig or snapshot, or to a
+/// rig that has another name now. In order, each once.
+[[nodiscard]] std::vector<std::size_t> rigChangeMeasures(std::span<const Rig> wasRigs,
+                                                         std::span<const RigChange> wasChanges,
+                                                         std::span<const Rig> isRigs,
+                                                         std::span<const RigChange> isChanges);
 
 /// Takes block `index` out of `rig`, joining the cables through it: each
 /// block it fed takes what it took instead. Throws std::out_of_range for a

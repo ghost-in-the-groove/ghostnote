@@ -1073,6 +1073,19 @@ void AboveRow::collect(const core::Staff& staff, std::size_t m, const MeasureCon
         }
         found->program = static_cast<int>(change.value);
     }
+    // Its rig changes the same way, by the rig's name (ADR-0410, section 5).
+    for (const core::RigChange& change : core::placedIn(rigChanges_, m)) {
+        const core::Rig* rig = core::findRig(rigs_, change.rig);
+        if (rig == nullptr) {
+            continue;
+        }
+        auto found = std::ranges::find(read_, change.offset, &Read::start);
+        if (found == read_.end()) {
+            found =
+                read_.insert(read_.end(), Read{.start = change.offset, .length = core::Fraction()});
+        }
+        found->rig = &rig->name;
+    }
     for (const core::Voice& voice : measure.voices) {
         core::Fraction at;
         for (const core::Beat& beat : voice.beats) {
@@ -1125,6 +1138,7 @@ void AboveRow::draw(std::span<const ColumnPosition> positions, double centre, do
     SymbolNumber chords = 0;
     SymbolNumber texts = 0;
     SymbolNumber sounds = 0;
+    SymbolNumber rigs = 0;
     for (const Read& item : read_) {
         const double x = columnX(positions, item.start);
         if (item.symbol != nullptr) {
@@ -1142,6 +1156,13 @@ void AboveRow::draw(std::span<const ColumnPosition> positions, double centre, do
                                         .left = x,
                                         .measure = measure,
                                         .number = ++sounds});
+        }
+        if (item.rig != nullptr) {
+            sounds_.push_back(SoundMark{.name = *item.rig,
+                                        .left = x,
+                                        .measure = measure,
+                                        .number = ++rigs,
+                                        .role = Role::Rig});
         }
     }
 }
@@ -1262,7 +1283,7 @@ void AboveRow::placeTexts(DisplayList& list, double top, double width) {
                                           .size = kBeatTextSize,
                                           .align = TextAlign::Left,
                                           .knockout = false,
-                                          .role = Role::Sound,
+                                          .role = item.sound->role,
                                           .symbol = item.sound->number,
                                           .measure = item.sound->measure});
             continue;

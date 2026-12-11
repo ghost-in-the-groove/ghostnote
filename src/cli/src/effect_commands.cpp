@@ -533,10 +533,11 @@ std::string cableText(const core::RigCable& cable) {
 struct RigExtras {
     const audio::CostStore* store = nullptr;
     double rate = 48000.0;
-    // The song's choices, and the track this rig is on; none for a rig no
-    // track plays from the start.
+    // The song's choices, and the track and rig they are for; none for a rig
+    // its track does not play.
     const audio::CaptureChoices* choices = nullptr;
     std::size_t track = 0;
+    core::RigId rig = 0;
     std::span<const audio::CaptureSize> sizes{};
     std::optional<audio::RigCost> cost{};
     std::vector<std::string> problems{};
@@ -551,7 +552,7 @@ struct RigExtras {
             return nullptr;
         }
         for (const audio::CaptureChoice& choice : choices->choices) {
-            if (choice.track == track && choice.block == block) {
+            if (choice.track == track && choice.rig == rig && choice.block == block) {
                 return &choice;
             }
         }
@@ -567,15 +568,17 @@ std::string percentText(double share) {
     return std::format("{:.2f} % of a core", share * 100.0);
 }
 
-// What `rig` costs and what its captures say, for a rig on track `track` of
-// a song whose choices are `choices` (null: none made).
-RigExtras extrasOf(const core::Rig& rig, bool played, std::size_t track, double rate,
+// What the rig at place `r` of track `track` costs and what its captures
+// say, for a song whose choices are `choices` (null: none made).
+RigExtras extrasOf(const core::Song& song, std::size_t track, std::size_t r, double rate,
                    const audio::CostStore* store, const audio::CaptureChoices* choices) {
+    const core::Rig& rig = song.track(track).rigs()[r];
     RigExtras extras{.store = store, .rate = rate};
-    if (played && choices != nullptr) {
+    if (choices != nullptr && !choices->of(track, r).empty()) {
         extras.choices = choices;
         extras.track = track;
-        extras.sizes = choices->of(track);
+        extras.rig = rig.id;
+        extras.sizes = choices->of(track, r);
     }
     extras.hasCaptures = std::ranges::any_of(rig.blocks, [](const core::RigBlock& block) {
         return block.effect.kind == core::EffectKind::Capture;
@@ -789,6 +792,44 @@ void writeRig(JsonWriter& out, const core::Rig& rig, const RigExtras& extras = {
     out.endObject();
 }
 
+// Where track `t` changes rig (ADR-0410, section 5), a line each.
+void printRigChanges(const core::Song& song, std::size_t t) {
+    const core::Track& track = song.track(t);
+    for (const core::RigChange& change : track.rigChanges()) {
+        const core::Rig* rig = core::findRig(track.rigs(), change.rig);
+        std::cout << std::format("  measure {}{}: rig {} {}\n", change.measure,
+                                 change.offset.isZero()
+                                     ? std::string()
+                                     : std::format(" at {}", change.offset.toString()),
+                                 change.rig, rig != nullptr ? rig->name : std::string());
+    }
+}
+
+// Where track `t` changes rig as "changes": each its measure, its offset in
+// whole notes, the rig by identifier and name, and its snapshot slot when it
+// names one; and the rigs it plays, those prepared, as "plays".
+void writeRigChanges(JsonWriter& out, const core::Song& song, std::size_t t) {
+    const core::Track& track = song.track(t);
+    out.key("changes").beginArray();
+    for (const core::RigChange& change : track.rigChanges()) {
+        const core::Rig* rig = core::findRig(track.rigs(), change.rig);
+        out.beginObject()
+            .field("measure", change.measure)
+            .field("offset", change.offset.toString())
+            .field("rig", change.rig)
+            .field("name", rig != nullptr ? rig->name : std::string());
+        if (change.snapshot) {
+            out.field("snapshot", static_cast<int>(*change.snapshot));
+        }
+        out.endObject();
+    }
+    out.endArray().key("plays").beginArray();
+    for (const std::size_t r : core::usedRigs(track.rigs(), track.rigChanges())) {
+        out.value(track.rigs()[r].id);
+    }
+    out.endArray();
+}
+
 // rigs's and rig-probe's options (ADR-0410, section 12).
 struct RigsOptions {
     std::string file;
@@ -855,9 +896,11 @@ int runRigs(bool json, const RigsOptions& options) {
         clipped = renderer.rigClips();
     }
     const auto extrasFor = [&](const core::Track& track, std::size_t t, std::size_t r) {
-        RigExtras extras =
-            extrasOf(track.rigs()[r], r == 0, t, options.rate, store ? &*store : nullptr, &choices);
-        if (r == 0 && levels[t]) {
+        RigExtras extras = extrasOf(song, t, r, options.rate, store ? &*store : nullptr, &choices);
+        // The probe is of the track's instrument: each rig it plays takes
+        // that level (ADR-0432). Clips are the track's, its rigs summed.
+        const std::vector<std::size_t> plays = core::usedRigs(track.rigs(), track.rigChanges());
+        if (levels[t] && std::ranges::find(plays, r) != plays.end()) {
             extras.level = levels[t];
         }
         if (r == 0 && options.clips) {
@@ -883,13 +926,16 @@ int runRigs(bool json, const RigsOptions& options) {
             for (std::size_t r = 0; r < track.rigs().size(); ++r) {
                 printRig(track.rigs()[r], r == 0, extrasFor(track, t, r));
             }
+            printRigChanges(song, t);
             continue;
         }
         out.beginObject().field("track", t).field("name", track.name()).key("rigs").beginArray();
         for (std::size_t r = 0; r < track.rigs().size(); ++r) {
             writeRig(out, track.rigs()[r], extrasFor(track, t, r));
         }
-        out.endArray().endObject();
+        out.endArray();
+        writeRigChanges(out, song, t);
+        out.endObject();
     }
     // The song's rigs together, as the player plays them: the sum, the
     // budget, and whether the song fits (ADR-0410, section 12).

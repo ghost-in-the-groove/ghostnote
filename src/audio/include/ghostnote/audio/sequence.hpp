@@ -117,6 +117,16 @@ struct EffectLane {
     friend bool operator==(const EffectLane&, const EffectLane&) = default;
 };
 
+/// How much of a track's sound goes into one of its rigs as the song is
+/// played (ADR-0410, section 5): 1 while the rig is in force, 0 otherwise,
+/// from a point at 0 s, each change of rig a sudden point where it starts,
+/// every time its measure is played.
+struct RigLane {
+    core::RigId rig = 0;
+    std::vector<MixPoint> points{};
+    friend bool operator==(const RigLane&, const RigLane&) = default;
+};
+
 /// A tempo as the song is played: from `time` seconds on, `perWhole` seconds
 /// a whole note.
 struct TempoPoint {
@@ -216,6 +226,11 @@ public:
     [[nodiscard]] std::optional<std::span<const MixPoint>>
     scoreLane(std::size_t track, core::LaneSource source) const noexcept;
 
+    /// How `track`'s sound goes into its rigs as the song is played
+    /// (ADR-0410, section 5): a lane for each rig it plays (core::usedRigs()),
+    /// in the order of its rigs; none for a track that does not change rig.
+    [[nodiscard]] std::span<const RigLane> rigLanes(std::size_t track) const noexcept;
+
     /// How the effects of the chain at `place` change as the song is played
     /// (ADR-0342): a lane for each parameter of an effect that has changes,
     /// by effect then parameter; none for a chain without any.
@@ -283,6 +298,9 @@ private:
     std::array<std::vector<std::optional<std::vector<MixPoint>>>,
                core::kEnumCount<core::LaneSource>>
         scoreLanes_;
+    // By track, the lanes into its rigs (ADR-0410); empty when no track
+    // changes rig.
+    std::vector<std::vector<RigLane>> rigLanes_;
     std::size_t eventCount_ = 0;
     double duration_ = 0.0;
     double speed_ = 1.0;

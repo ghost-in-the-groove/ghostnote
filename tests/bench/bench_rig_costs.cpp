@@ -3,6 +3,7 @@
 // timing every kind a rig has, with the variants that change its cost, at
 // 48 kHz in blocks of 128. The figures decide which kinds have a cost worth
 // keeping (costKey()) and are recorded in docs/performance.md.
+#include <ghostnote/audio/input_level.hpp>
 #include <ghostnote/audio/rig_cost.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
@@ -10,6 +11,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <format>
 #include <iostream>
@@ -56,4 +59,24 @@ TEST_CASE("rig block costs", "[benchmark][rigcost]") {
     core::Effect compressor = core::Effect::of(core::EffectKind::Compressor);
     compressor.values[core::CompressorParameter::kOversample] = 1.0;
     time("compressor oversampled", compressor);
+}
+
+// What the probe of an instrument's level (ADR-0410, section 12) takes when a
+// song is prepared: four loud notes of the built-in synthesizer, 0.5 s each.
+TEST_CASE("input level probe", "[benchmark][rigcost]") {
+    const core::Instrument guitar{.kind = core::InstrumentKind::Fretted, .midiProgram = 25};
+    const std::vector<int> programs{25};
+    const auto bank = audio::builtinBank();
+    double best = 1.0e9;
+    for (int run = 0; run < 5; ++run) {
+        const auto start = std::chrono::steady_clock::now();
+        const audio::InputLevel level = audio::probeInputLevel(*bank, guitar, programs);
+        const double ms =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+                .count();
+        best = std::min(best, ms);
+        REQUIRE(level.gain > 0.0);
+    }
+    std::cerr << std::format("input level probe, built-in guitar: {:.2f} ms (2 s of sound)\n",
+                             best);
 }

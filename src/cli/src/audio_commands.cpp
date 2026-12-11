@@ -49,6 +49,7 @@
 #include <filesystem>
 #include <format>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -1181,6 +1182,16 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
         eventCount += file.eventCount;
         log.insert(log.end(), file.log.begin(), file.log.end());
     }
+    // What each rig clipped, by track: a stem and the mix render a rig alike,
+    // so the most of them.
+    std::map<std::size_t, audio::RigClips> clips;
+    for (const audio::ExportFile& file : files) {
+        for (const audio::RigClips& each : file.rigClips) {
+            audio::RigClips& kept = clips.try_emplace(each.track, each).first->second;
+            kept.input = std::max(kept.input, each.input);
+            kept.captures = std::max(kept.captures, each.captures);
+        }
+    }
     const std::int64_t frames = files.back().rendered.frames;
     // Each stem's events in track order, then by frame: as the mix logs them.
     std::ranges::stable_sort(log, {}, &audio::LoggedEvent::frame);
@@ -1283,8 +1294,15 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
                 .field("track", t)
                 .field("name", song->track(t).name())
                 .field("timbre", audio::timbreName(timbres[t]))
-                .field("sound", sounds[t])
-                .endObject();
+                .field("sound", sounds[t]);
+            if (const auto found = clips.find(t); found != clips.end()) {
+                out.key("rigClips")
+                    .beginObject()
+                    .field("input", found->second.input)
+                    .field("captures", found->second.captures)
+                    .endObject();
+            }
+            out.endObject();
         }
         out.endArray().field("eventCount", eventCount);
         if (options.events) {
@@ -1313,6 +1331,10 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
                              seconds, frames, options.sampleRate, peak, rms, eventCount);
     for (std::size_t t = 0; t < sounds.size(); ++t) {
         std::cout << std::format("  track {} {}: {}\n", t + 1, song->track(t).name(), sounds[t]);
+        if (const auto found = clips.find(t); found != clips.end()) {
+            std::cout << std::format("    rig clips: {} at its input, {} before its captures\n",
+                                     found->second.input, found->second.captures);
+        }
     }
     if (range) {
         std::cout << std::format("  from {:.3f} s to {:.3f} s\n", range->first, range->second);

@@ -77,6 +77,24 @@ TEST_CASE("native rigs: a track's rigs survive a round trip", "[io][native][rig]
     CHECK(json.find(R"("rigs":)") < json.find(R"("staves":)"));
 }
 
+TEST_CASE("native rigs: a rig's trim is written only when it is not 0", "[io][native][rig]") {
+    core::Song song = oneTrack();
+    Rig loud{.id = 1, .name = "Loud"};
+    loud.trim = -7.5;
+    const Rig plain{.id = 2, .name = "Plain"};
+    song.setRigs(0, {loud, plain});
+    const std::string json = songToJson(song);
+    CHECK(json.find(R"({"id":1,"name":"Loud","trim":-7.5},{"id":2,"name":"Plain"})") !=
+          std::string::npos);
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == song);
+    CHECK(loaded->track(0).rigs()[0].trim == -7.5);
+    const auto failure = songFromJson(withRigs(R"("rigs":[{"id":1,"name":"A","trim":30}],)"));
+    REQUIRE_FALSE(failure.has_value());
+    CHECK(failure.error().message == "tracks[0].rigs[0].trim: 30 is outside -24..24");
+}
+
 TEST_CASE("native rigs: a song without rigs saves the same bytes", "[io][native][rig]") {
     core::Song song = oneTrack();
     // Rigs set and taken away again are none.

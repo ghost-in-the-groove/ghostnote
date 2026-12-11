@@ -18,6 +18,10 @@ namespace ghostnote::core {
 
 /// The most rigs a track holds.
 inline constexpr std::size_t kMaxRigs = 8;
+
+/// The most a rig's trim moves the level into it, in dB either way
+/// (ADR-0410, section 12).
+inline constexpr double kMaxRigTrim = 24.0;
 /// The most blocks a rig holds.
 inline constexpr std::size_t kMaxRigBlocks = 24;
 /// The most paths a rig runs side by side.
@@ -142,6 +146,10 @@ struct Rig {
     /// The identifier the next block added gets: above every block's, and
     /// above every block's the rig ever held, so none is used again.
     RigBlockId nextBlock = 1;
+    /// The player's own trim of the level into the rig, in dB, from -kMaxRigTrim
+    /// to kMaxRigTrim: it adds to the gain that brings the track's sound to
+    /// the level an amp or a capture expects (ADR-0410, section 12).
+    double trim = 0.0;
 
     /// The block whose identifier is `block`, or null.
     [[nodiscard]] const RigBlock* find(RigBlockId block) const noexcept;

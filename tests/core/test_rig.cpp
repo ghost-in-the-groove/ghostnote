@@ -330,6 +330,21 @@ TEST_CASE("rig: each edit of a track's rigs is one undo step that says what it d
     doc.execute(std::move(renamed));
     CHECK_THROWS_WITH(core::renameRig(doc.song(), 0, 2, ""), ContainsSubstring("has no name"));
 
+    // The player's trim of the level into a rig, in dB, within 24 either way.
+    CHECK(doc.song().track(0).rigs()[1].trim == 0.0);
+    CHECK(core::trimRig(doc.song(), 0, 2, 0.0) == nullptr);
+    auto trimmed = core::trimRig(doc.song(), 0, 2, -4.5);
+    REQUIRE(trimmed != nullptr);
+    CHECK(trimmed->name() == "Trim rig");
+    doc.execute(std::move(trimmed));
+    CHECK(doc.song().track(0).rigs()[1].trim == -4.5);
+    CHECK(doc.song().track(0).rigs()[0].trim == 0.0);
+    doc.undo();
+    CHECK(doc.song().track(0).rigs()[1].trim == 0.0);
+    CHECK_THROWS_WITH(core::trimRig(doc.song(), 0, 2, 24.5), ContainsSubstring("a trim is from"));
+    CHECK_THROWS_WITH(core::trimRig(doc.song(), 0, 2, std::nan("")),
+                      ContainsSubstring("a trim is from"));
+
     auto out = core::removeRigBlock(doc.song(), 0, 2, 2);
     REQUIRE(out != nullptr);
     CHECK(out->name() == "Remove block");

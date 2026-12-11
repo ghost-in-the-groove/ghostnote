@@ -2631,3 +2631,51 @@ delay line, neither path being late; a line holds the frames a path is put
 back by, one side or two. Taking a value's change checks each block's
 latency against the one its paths were put in step by, which keeps a knob's
 step near the third task's 12.3 us.
+
+### Saturating blocks in a row
+
+**2026-12-11, one oversampled section shared by neighbouring drives and the
+amp, measured (ADR-0410, task 8).** Reference machine, `release` preset,
+48 kHz, under load from other work: `shared section benchmarks`, one round
+of 30 samples, the mean. Shared means the blocks made at the raised rate in
+one oversampler, as `tests/audio/stages_in_a_row.hpp` builds them, which
+also raises the amp's tone stack and a drive's cut before its curve: the
+second table gives the two terms that decide it without them.
+
+| 1 s of a mono sine at −12 dBFS | Apart | Shared |
+|---|---|---|
+| an overdrive into the amp (2x, 4x / 4x) | 3.51 ms | 5.80 ms |
+| an overdrive and a distortion into the amp (2x, 2x, 4x / 4x) | 4.79 ms | 8.62 ms |
+| a saturation set to 4x into the amp (4x, 4x / 4x) | 4.05 ms | 4.67 ms |
+| an overdrive into the amp exported (4x, 8x / 8x) | 7.91 ms | 11.44 ms |
+
+| 1 s of | Time |
+|---|---|
+| filters up to 2x and down, nothing between | 0.31 to 0.48 ms |
+| filters up to 4x and down, nothing between | 0.76 ms |
+| an overdrive's stages at 2x, already raised | 1.00 ms |
+| an overdrive's stages at 4x, already raised | 2.03 ms |
+| an overdrive's stages at 8x, already raised | 4.23 ms |
+
+Sharing saves each drive its own section's filters (0.3 to 0.5 ms a second)
+but runs its stages at 4x rather than 2x (1.0 ms more), so it costs more for
+every drive; exporting, 0.76 ms saved against 2.2 ms added. Its aliasing
+(ADR-0344's table extended to stages in a row: a sine swept from 1 to
+15 kHz, what folds back below 20 kHz against the harmonics, the worst of the
+sweep):
+
+| At 44.1 kHz, the worst of the sweep | Apart | Shared |
+|---|---|---|
+| overdrive 12 dB into the amp at 50 %, −6 dBFS | −45.2 dB | −67.2 dB |
+| overdrive 30 dB into the amp at 80 %, −6 dBFS | −36.5 dB | −45.3 dB |
+| overdrive and distortion 30 dB into the amp at 80 %, −6 dBFS | −31.4 dB | −38.1 dB |
+| fuzz 30 dB into the amp at 80 %, −6 dBFS | −37.5 dB | −36.9 dB |
+| saturation 30 dB set to 4x into the amp at 80 %, −20 dBFS | −52.6 dB | −30.1 dB |
+| saturation 30 dB set to 4x into the amp at 80 %, −6 dBFS | −34.9 dB | −27.2 dB |
+
+Drives alias less shared only because they then run at 4x, which costs the
+same apart; a block already at the section's factor aliases more shared, the
+next stage shaping the harmonics above the band that its own section's
+filter down would have taken off. Sharing wins on neither count at once, so
+each block keeps its own section (ADR-0410, section 4, settled by the eighth
+task).

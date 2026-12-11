@@ -2,9 +2,14 @@
 // The saturation core (ADR-0344): the aliasing a sine sweep leaves through the
 // shaper at 2x and 4x against an 8x reference, what the antialiasing saves,
 // DC taken off, the latency as reported, the emphasis undone, silence kept
-// silent and the output the same however the frames are split.
+// silent and the output the same however the frames are split; and, in a
+// table, saturating blocks in a row each on its own section or sharing one
+// (ADR-0410, section 4).
+#include "amp_core.hpp"
+#include "oversampler.hpp"
 #include "saturation_core.hpp"
 #include "spectrum.hpp"
+#include "stages_in_a_row.hpp"
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -14,13 +19,16 @@
 #include <complex>
 #include <cstddef>
 #include <format>
+#include <memory>
 #include <numbers>
 #include <numeric>
 #include <span>
 #include <string>
 #include <vector>
 
+using ghostnote::audio::detail::AmpCore;
 using ghostnote::audio::detail::Curve;
+using ghostnote::audio::detail::Oversampler;
 using ghostnote::audio::detail::SaturationCore;
 using ghostnote::audio::detail::SaturationSettings;
 
@@ -366,5 +374,68 @@ TEST_CASE("saturation core: the fold and the steps antialiased are their curves'
         }
         CHECK(Shaper::at(curve, 0.7f, 0.7f) ==
               Catch::Approx(curve == Curve::Fold ? std::sin(0.7) : 1.0).margin(1e-6));
+    }
+}
+
+namespace {
+
+using ghostnote::core::EffectKind;
+using ghostnote::test::InARow;
+
+// What folded back below 20 kHz against the harmonics, in dB, for a sine of
+// `bin` and `amplitude` through `chain`, in its steady state.
+double aliasingThrough(InARow& chain, std::size_t bin, double amplitude) {
+    std::vector<float> frames = ghostnote::test::binSine(bin, kN, 2 * kN, amplitude);
+    for (std::size_t at = 0; at < frames.size(); at += 512) {
+        chain.process(
+            std::span<float>(frames).subspan(at, std::min<std::size_t>(512, frames.size() - at)));
+    }
+    const std::vector<double> power =
+        ghostnote::test::powers(std::span<const float>(frames).subspan(kN));
+    const auto heard = static_cast<std::size_t>(20000.0 * kN / kRate);
+    const ghostnote::test::SineSpectrum s = ghostnote::test::sineSpectrum(power, bin, heard);
+    const double h = std::accumulate(s.harmonics.begin(), s.harmonics.end(), 0.0);
+    return ghostnote::test::powerDb(s.rest / h);
+}
+
+} // namespace
+
+TEST_CASE("saturation core: aliasing table of drives into the amp, apart and shared",
+          "[.][audio][saturation][table]") {
+    struct Row {
+        const char* name;
+        std::vector<EffectKind> drives;
+    };
+    const std::vector<Row> rows{
+        {"overdrive, amp", {EffectKind::Overdrive}},
+        {"overdrive, distortion, amp", {EffectKind::Overdrive, EffectKind::Distortion}},
+        {"fuzz, amp", {EffectKind::Fuzz}},
+        {"saturation at 4x, amp", {EffectKind::Saturation}},
+    };
+    for (const bool exporting : {false, true}) {
+        for (const Row& row : rows) {
+            for (const auto& [driveDb, ampGain] : {std::pair{12.0, 50.0}, std::pair{30.0, 80.0}}) {
+                for (const double amplitude : {0.1, 0.5}) {
+                    double worstApart = -300.0;
+                    double worstShared = -300.0;
+                    std::string line = std::format(
+                        "{}{} drive {:.0f} dB gain {:.0f} % at {:.1f}:", exporting ? "export " : "",
+                        row.name, driveDb, ampGain, amplitude);
+                    for (const std::size_t bin : sweepBins()) {
+                        InARow apart(kRate, row.drives, driveDb, ampGain, false, exporting);
+                        InARow shared(kRate, row.drives, driveDb, ampGain, true, exporting);
+                        const double a = aliasingThrough(apart, bin, amplitude);
+                        const double b = aliasingThrough(shared, bin, amplitude);
+                        worstApart = std::max(worstApart, a);
+                        worstShared = std::max(worstShared, b);
+                        line += std::format(" {:.0f} Hz {:.1f}/{:.1f}",
+                                            static_cast<double>(bin) * kRate / kN, a, b);
+                    }
+                    line += std::format("; worst apart {:.1f}, shared {:.1f} dB", worstApart,
+                                        worstShared);
+                    WARN(line);
+                }
+            }
+        }
     }
 }

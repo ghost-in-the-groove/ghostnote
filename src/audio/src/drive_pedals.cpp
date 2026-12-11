@@ -2,8 +2,9 @@
 // The drive pedals' voicings (ADR-0411): an overdrive, a distortion and a fuzz
 // written as settings of the saturation core (ADR-0344), each a few stages
 // over it: the lows cut before the curve, the curve and its bias, a hump or a
-// roll-off on the shaped sound. Written as plain settings so that neighbouring
-// saturating blocks can later share one oversampled section.
+// roll-off on the shaped sound. Each keeps its own oversampled section:
+// sharing one with neighbouring saturating blocks was measured to cost more or
+// alias more (ADR-0410, section 4).
 #include "saturation_core.hpp"
 
 #include <algorithm>

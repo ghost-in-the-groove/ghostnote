@@ -61,7 +61,8 @@ struct Kernel {
             return 0.0;
         }
         const double fraction = position - static_cast<double>(index);
-        return values[index] + ((values[index + 1] - values[index]) * fraction);
+        return static_cast<double>(values[index]) +
+               (static_cast<double>(values[index + 1] - values[index]) * fraction);
     }
 };
 
@@ -95,7 +96,7 @@ std::vector<float> resample(std::span<const float> in, double fromRate, double t
         const auto to = std::min(last, static_cast<std::ptrdiff_t>(std::floor(t + halfWidth)));
         double sum = 0.0;
         for (std::ptrdiff_t k = from; k <= to; ++k) {
-            sum += in[static_cast<std::size_t>(k)] *
+            sum += static_cast<double>(in[static_cast<std::size_t>(k)]) *
                    table.at(std::abs(t - static_cast<double>(k)) * cutoff);
         }
         out[n] = static_cast<float>(sum * cutoff);

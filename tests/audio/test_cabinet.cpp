@@ -55,9 +55,11 @@ core::AssetRef fileOf(std::span<const float> samples, double rate, std::uint16_t
                                    .encoding = audio::WavEncoding::Float32});
     std::vector<std::uint8_t> bytes(wav.size());
     std::memcpy(bytes.data(), wav.data(), wav.size());
-    return core::Asset::make(
-        std::move(bytes),
-        {.kind = core::AssetKind::ImpulseResponse, .extension = "wav", .name = std::move(name)});
+    return core::Asset::make(std::move(bytes), {.kind = core::AssetKind::ImpulseResponse,
+                                                .extension = "wav",
+                                                .name = std::move(name),
+                                                .author = {},
+                                                .licence = {}});
 }
 
 core::Effect cabinetAt(double level) {
@@ -72,7 +74,7 @@ std::vector<float> convolved(std::span<const float> in, std::span<const float> h
     for (std::size_t n = 0; n < in.size(); ++n) {
         double sum = 0.0;
         for (std::size_t k = 0; k < h.size() && k <= n; ++k) {
-            sum += static_cast<double>(h[k]) * in[n - k];
+            sum += static_cast<double>(h[k]) * static_cast<double>(in[n - k]);
         }
         out[n] = static_cast<float>(sum);
     }
@@ -99,7 +101,7 @@ void run(Cabinet& cabinet, std::span<float> frames, std::size_t block = 100) {
 double largestDifference(std::span<const float> a, std::span<const float> b) {
     double worst = 0.0;
     for (std::size_t i = 0; i < a.size(); ++i) {
-        worst = std::max(worst, std::abs(static_cast<double>(a[i]) - b[i]));
+        worst = std::max(worst, std::abs(static_cast<double>(a[i]) - static_cast<double>(b[i])));
     }
     return worst;
 }
@@ -176,9 +178,12 @@ TEST_CASE("Cabinet: two microphones blended into one response", "[audio][cabinet
 }
 
 TEST_CASE("Cabinet: a file that holds no response is refused", "[audio][cabinet]") {
-    const auto notWav = core::Asset::make(
-        std::vector<std::uint8_t>(64, 7),
-        {.kind = core::AssetKind::ImpulseResponse, .extension = "wav", .name = "Broken"});
+    const auto notWav = core::Asset::make(std::vector<std::uint8_t>(64, 7),
+                                          {.kind = core::AssetKind::ImpulseResponse,
+                                           .extension = "wav",
+                                           .name = "Broken",
+                                           .author = {},
+                                           .licence = {}});
     const auto broken = cabinetSamples(std::vector<core::AssetRef>{notWav}, 50.0, kRate);
     REQUIRE_FALSE(broken.has_value());
     CHECK(broken.error().starts_with("Broken: "));
@@ -338,9 +343,12 @@ TEST_CASE("Cabinet in a rig: two sides summed into it, the track kept stereo",
 
 TEST_CASE("Cabinet in a rig: with no file, or one that is not a response, the sound passes",
           "[audio][cabinet][rig]") {
-    const auto notWav = core::Asset::make(
-        std::vector<std::uint8_t>(64, 7),
-        {.kind = core::AssetKind::ImpulseResponse, .extension = "wav", .name = "Broken"});
+    const auto notWav = core::Asset::make(std::vector<std::uint8_t>(64, 7),
+                                          {.kind = core::AssetKind::ImpulseResponse,
+                                           .extension = "wav",
+                                           .name = "Broken",
+                                           .author = {},
+                                           .licence = {}});
     for (const auto& files : {std::vector<core::AssetRef>{}, std::vector<core::AssetRef>{notWav}}) {
         audio::Rig engine(cabinetRig(files), kRate, false);
         std::vector<float> frames = noise(1000, 15);

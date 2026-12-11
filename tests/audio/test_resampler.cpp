@@ -40,8 +40,8 @@ double amplitude(std::span<const float> samples, double frequency, double rate) 
         cc += c * c;
         cs += c * s;
         ss += s * s;
-        xc += samples[i] * c;
-        xs += samples[i] * s;
+        xc += static_cast<double>(samples[i]) * c;
+        xs += static_cast<double>(samples[i]) * s;
     }
     const double det = (cc * ss) - (cs * cs);
     const double a = ((xc * ss) - (xs * cs)) / det;
@@ -55,7 +55,8 @@ double error(std::span<const float> samples, double frequency, double rate) {
     const std::vector<float> wanted = sine(frequency, rate, samples.size());
     double worst = 0.0;
     for (std::size_t i = samples.size() / 4; i < samples.size() * 3 / 4; ++i) {
-        worst = std::max(worst, std::abs(static_cast<double>(samples[i]) - wanted[i]));
+        worst = std::max(
+            worst, std::abs(static_cast<double>(samples[i]) - static_cast<double>(wanted[i])));
     }
     return worst;
 }
@@ -119,7 +120,7 @@ TEST_CASE("Resampler: an impulse stays an impulse at its place", "[audio][resamp
     // more samples of the same band).
     double energy = 0.0;
     for (const float sample : out) {
-        energy += static_cast<double>(sample) * sample;
+        energy += static_cast<double>(sample) * static_cast<double>(sample);
     }
     CHECK(energy == Catch::Approx(0.94 * 48000.0 / 44100.0).epsilon(0.02));
 }

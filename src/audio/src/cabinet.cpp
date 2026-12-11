@@ -48,8 +48,8 @@ double powerAt(std::span<const float> response, double frequency, double sampleR
             pr = std::cos(step * static_cast<double>(n));
             pi = -std::sin(step * static_cast<double>(n));
         }
-        re += response[n] * pr;
-        im += response[n] * pi;
+        re += static_cast<double>(response[n]) * pr;
+        im += static_cast<double>(response[n]) * pi;
         const double nr = (pr * c) + (pi * s);
         pi = (pi * c) - (pr * s);
         pr = nr;
@@ -114,7 +114,8 @@ std::size_t heardStart(std::span<const float> response) noexcept {
     if (peak == 0.0f) {
         return response.size();
     }
-    const auto threshold = static_cast<float>(peak * std::sqrt(kCabinetUnheard));
+    const auto threshold =
+        static_cast<float>(static_cast<double>(peak) * std::sqrt(kCabinetUnheard));
     const auto first =
         std::ranges::find_if(response, [&](float sample) { return std::abs(sample) >= threshold; });
     return static_cast<std::size_t>(first - response.begin());
@@ -123,13 +124,13 @@ std::size_t heardStart(std::span<const float> response) noexcept {
 std::size_t heardEnd(std::span<const float> response) noexcept {
     double total = 0.0;
     for (const float sample : response) {
-        total += static_cast<double>(sample) * sample;
+        total += static_cast<double>(sample) * static_cast<double>(sample);
     }
     const double unheard = total * kCabinetUnheard;
     double left = 0.0;
     std::size_t end = response.size();
     while (end > 0) {
-        const double sample = response[end - 1];
+        const double sample = static_cast<double>(response[end - 1]);
         if (left + (sample * sample) > unheard) {
             break;
         }
@@ -204,10 +205,10 @@ std::expected<std::vector<float>, std::string> cabinetSamples(std::span<const co
     const double second = std::clamp(blend / 100.0, 0.0, 1.0);
     std::vector<float> sum(std::max(levelled[0].size(), levelled[1].size()), 0.0f);
     for (std::size_t i = 0; i < levelled[0].size(); ++i) {
-        sum[i] += static_cast<float>((1.0 - second) * levelled[0][i]);
+        sum[i] += static_cast<float>((1.0 - second) * static_cast<double>(levelled[0][i]));
     }
     for (std::size_t i = 0; i < levelled[1].size(); ++i) {
-        sum[i] += static_cast<float>(second * levelled[1][i]);
+        sum[i] += static_cast<float>(second * static_cast<double>(levelled[1][i]));
     }
     scale(sum, weightedGain(sum, sampleRate));
     return sum;

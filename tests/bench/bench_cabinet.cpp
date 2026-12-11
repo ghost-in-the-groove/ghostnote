@@ -43,8 +43,11 @@ core::AssetRef fileOf(const std::vector<float>& samples, double rate) {
                                    .encoding = audio::WavEncoding::Pcm24});
     std::vector<std::uint8_t> bytes(wav.size());
     std::memcpy(bytes.data(), wav.data(), wav.size());
-    return core::Asset::make(std::move(bytes),
-                             {.kind = core::AssetKind::ImpulseResponse, .extension = "wav"});
+    return core::Asset::make(std::move(bytes), {.kind = core::AssetKind::ImpulseResponse,
+                                                .extension = "wav",
+                                                .name = {},
+                                                .author = {},
+                                                .licence = {}});
 }
 
 } // namespace

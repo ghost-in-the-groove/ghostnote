@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A track's rig in a row as the audio thread runs it (ADR-0410, section 4):
-// its blocks in sections of one width, each section a chain of effects.
+// A track's rig as the audio thread runs it (ADR-0410, section 4): a plan of
+// steps made in one pass over its blocks, blocks in a row run as one chain in
+// place, each path side by side in a buffer of its own, splits and mixes
+// routing the frames between them, and delay lines putting paths in step
+// where they meet.
 #include <ghostnote/audio/rig.hpp>
 
+#include "effect_parts.hpp"
+
 #include <algorithm>
+#include <atomic>
+#include <bit>
+#include <cmath>
+#include <optional>
 #include <vector>
 
 namespace ghostnote::audio {
@@ -27,12 +36,37 @@ void sum(std::span<float> left, std::span<const float> right) noexcept {
     }
 }
 
+// The key of an output: 0 for the rig's input, 1 + 2b + port for block b's.
+constexpr std::size_t outputKey(std::size_t block, std::size_t port) noexcept {
+    return 1 + (2 * block) + port;
+}
+std::size_t sourceKey(const core::Rig& rig, const core::RigCable& cable) {
+    return cable.from ? outputKey(*rig.indexOf(*cable.from), cable.fromPort) : 0;
+}
+
+// What a block of `width` does to `wide` frames reaching it.
+struct Turned {
+    bool widen = false;
+    bool sum = false;
+    bool out = false;
+};
+Turned turnOf(KindWidth width, bool wide) noexcept {
+    if (width == KindWidth::TwoSides && !wide) {
+        return {.widen = true, .sum = false, .out = true};
+    }
+    if (width == KindWidth::Mono && wide) {
+        return {.widen = false, .sum = true, .out = false};
+    }
+    return {.widen = false, .sum = false, .out = wide};
+}
+
 } // namespace
 
 KindWidth kindWidth(core::EffectKind kind) noexcept {
     switch (kind) {
     case core::EffectKind::Reverb:
     case core::EffectKind::Delay:
+    case core::EffectKind::Mix:
         return KindWidth::TwoSides;
     case core::EffectKind::Utility:
     case core::EffectKind::Equalizer:
@@ -41,6 +75,7 @@ KindWidth kindWidth(core::EffectKind kind) noexcept {
     case core::EffectKind::TransientShaper:
     case core::EffectKind::Limiter:
     case core::EffectKind::Multiband:
+    case core::EffectKind::Split:
         return KindWidth::Either;
     case core::EffectKind::Overdrive:
     case core::EffectKind::Distortion:
@@ -52,45 +87,304 @@ KindWidth kindWidth(core::EffectKind kind) noexcept {
     return KindWidth::Either;
 }
 
-bool playsRig(const core::Rig& rig) noexcept {
-    return core::inARow(rig);
+std::vector<BlockWidth> rigWidths(const core::Rig& rig, bool stereoIn,
+                                  KindWidth (*widthOf)(core::EffectKind) noexcept) {
+    std::vector<bool> wide(outputKey(rig.blocks.size(), 0), false);
+    wide[0] = stereoIn;
+    std::vector<BlockWidth> widths(rig.blocks.size());
+    for (std::size_t b = 0; b < rig.blocks.size(); ++b) {
+        BlockWidth& width = widths[b];
+        for (const core::RigCable& cable : core::cablesInto(rig, b)) {
+            width.twoSidesIn = width.twoSidesIn || wide[sourceKey(rig, cable)];
+        }
+        const core::EffectKind kind = rig.blocks[b].effect.kind;
+        if (kind == core::EffectKind::Mix) {
+            width.twoSidesOut = true; // each input panned onto two sides
+        } else {
+            const Turned turned = turnOf(widthOf(kind), width.twoSidesIn);
+            width.widened = turned.widen;
+            width.summed = turned.sum;
+            width.twoSidesOut = turned.out;
+        }
+        for (std::size_t port = 0; port < core::blockOutputs(kind); ++port) {
+            wide[outputKey(b, port)] = width.twoSidesOut;
+        }
+    }
+    return widths;
 }
+
+// A split's or a mix's values as the control thread hands them over, and
+// what the audio thread makes of them.
+struct Rig::Router {
+    static constexpr std::uint32_t kNever = static_cast<std::uint32_t>(-1);
+
+    Router(const core::Effect& effect, double sampleRate) : rate(sampleRate) { set(effect); }
+
+    // Control thread: `effect`'s values, taken at the next block.
+    void set(const core::Effect& effect) noexcept {
+        for (std::size_t v = 0; v < values.size() && v < effect.values.size(); ++v) {
+            values[v].store(effect.values[v], std::memory_order_relaxed);
+        }
+        bypassed.store(effect.bypassed, std::memory_order_relaxed);
+        version.fetch_add(1, std::memory_order_release);
+    }
+
+    // Audio thread: whether new values came; snap is set on the first.
+    bool fresh(bool& snap) noexcept {
+        const std::uint32_t now = version.load(std::memory_order_acquire);
+        if (now == taken) {
+            return false;
+        }
+        snap = taken == kNever;
+        taken = now;
+        return true;
+    }
+
+    void reset() noexcept {
+        for (detail::CrossoverState& side : sides) {
+            side = {};
+        }
+    }
+
+    [[nodiscard]] bool ringing() const noexcept {
+        if (mode != core::SplitMode::Frequency) {
+            return false;
+        }
+        return std::ranges::any_of(sides, [](const detail::CrossoverState& s) {
+            return s.split.ic1 != 0.0f || s.split.ic2 != 0.0f || s.low.ic1 != 0.0f ||
+                   s.low.ic2 != 0.0f || s.high.ic1 != 0.0f || s.high.ic2 != 0.0f;
+        });
+    }
+
+    std::array<std::atomic<double>, 2 * kMixInputs> values{};
+    std::atomic<bool> bypassed{false};
+    std::atomic<std::uint32_t> version{0};
+    // The audio thread's.
+    std::uint32_t taken = kNever;
+    double rate = 0.0;
+    core::SplitMode mode = core::SplitMode::Both;
+    detail::Cut cut{};
+    std::array<detail::CrossoverState, 2> sides{};
+    // A split's two shares; a mix's left and right gain for each input.
+    std::array<detail::Glide, 2 * kMixInputs> gains{};
+};
 
 Rig::Rig() noexcept = default;
 
 Rig::Rig(const core::Rig& rig, double sampleRate, bool stereoIn, std::span<const TempoPoint> tempi,
-         WidthOf widthOf)
+         WidthOf widthOf, bool exporting)
     : blocks_(rig.blocks.size()), stereoIn_(stereoIn) {
-    // One pass over the blocks: a section starts at the first, and wherever
-    // the width turns.
-    bool wide = stereoIn;
-    for (std::size_t b = 0; b < rig.blocks.size(); ++b) {
-        const KindWidth width = widthOf(rig.blocks[b].effect.kind);
-        Turn turn = Turn::None;
-        if (width == KindWidth::TwoSides && !wide) {
-            turn = Turn::Widen;
-            wide = true;
-        } else if (width == KindWidth::Mono && wide) {
-            turn = Turn::Sum;
-            wide = false;
+    const std::size_t n = rig.blocks.size();
+    const std::size_t keys = outputKey(n, 0);
+    // How many inputs still take each output; the rig's output takes the
+    // last block's first.
+    std::vector<std::size_t> users(keys, 0);
+    std::vector<std::vector<core::RigCable>> into(n);
+    for (std::size_t b = 0; b < n; ++b) {
+        into[b] = core::cablesInto(rig, b);
+        for (const core::RigCable& cable : into[b]) {
+            ++users[sourceKey(rig, cable)];
         }
-        if (b == 0 || turn != Turn::None) {
-            sections_.push_back({.turn = turn, .first = b});
-        }
+        kinds_.push_back(rig.blocks[b].effect.kind);
+        cables_.push_back(rig.blocks[b].from);
     }
+    outKey_ = n == 0 ? 0 : outputKey(n - 1, 0);
+    ++users[outKey_];
+
+    // Where each output is held, and which buffers hold one: buffer 0 is the
+    // track's frames, the rig's input at first.
+    struct Held {
+        std::uint8_t buffer = 0;
+        bool wide = false;
+    };
+    std::vector<Held> held(keys);
+    held[0] = {.buffer = 0, .wide = stereoIn};
+    std::vector<bool> busy{true};
+    const auto take = [&busy]() {
+        for (std::size_t b = 0; b < busy.size(); ++b) {
+            if (!busy[b]) {
+                busy[b] = true;
+                return static_cast<std::uint8_t>(b);
+            }
+        }
+        busy.push_back(true);
+        return static_cast<std::uint8_t>(busy.size() - 1);
+    };
+
+    std::vector<std::vector<core::Effect>> effects;
+    bool anyWide = stereoIn;
+    for (std::size_t b = 0; b < n; ++b) {
+        const core::RigBlock& block = rig.blocks[b];
+        const core::EffectKind kind = block.effect.kind;
+        const bool routes = kind == core::EffectKind::Split || kind == core::EffectKind::Mix;
+        // A block taking alone the output of the chain just before it, which
+        // nothing else takes, at the width it runs at: one more of that
+        // chain, in place.
+        if (!routes && into[b].size() == 1 && !steps_.empty()) {
+            Step& last = steps_.back();
+            const std::size_t key = sourceKey(rig, into[b].front());
+            const Turned turned = turnOf(widthOf(kind), last.wide);
+            if (last.op == Op::Chain && b > 0 && key == outputKey(b - 1, 0) &&
+                last.first + last.count == b && users[key] == 1 && !turned.widen && !turned.sum) {
+                ++last.count;
+                effects.back().push_back(block.effect);
+                users[key] = 0;
+                held[outputKey(b, 0)] = held[key];
+                continue;
+            }
+        }
+        Step step;
+        step.op = kind == core::EffectKind::Split ? Op::Split
+                  : kind == core::EffectKind::Mix ? Op::Mix
+                                                  : Op::Chain;
+        step.first = b;
+        step.count = 1;
+        // Each input gathered into a buffer: that of an output nothing else
+        // takes, the lowest, run in place; else one free.
+        const std::size_t ports = core::blockInputs(kind);
+        for (std::size_t port = 0; port < ports; ++port) {
+            std::optional<std::uint8_t> target;
+            bool wide = false;
+            bool fed = false;
+            for (const core::RigCable& cable : into[b]) {
+                if (cable.toPort != port) {
+                    continue;
+                }
+                fed = true;
+                const std::size_t key = sourceKey(rig, cable);
+                wide = wide || held[key].wide;
+                if (users[key] == 1 && (!target || held[key].buffer < *target)) {
+                    target = held[key].buffer;
+                }
+            }
+            if (!fed) {
+                continue; // a mix's input with nothing cabled into it
+            }
+            step.used = static_cast<std::uint8_t>(step.used | (1U << port));
+            step.into[port] = target ? *target : take();
+            step.intoWide[port] = wide;
+            for (const core::RigCable& cable : into[b]) {
+                if (cable.toPort == port) {
+                    const std::size_t key = sourceKey(rig, cable);
+                    step.feeds.push_back({.source = key,
+                                          .port = static_cast<std::uint8_t>(port),
+                                          .buffer = held[key].buffer,
+                                          .wide = held[key].wide});
+                }
+            }
+            anyWide = anyWide || wide;
+        }
+        // The outputs it took for the last time free their buffers, but for
+        // those it runs in.
+        const std::size_t first = static_cast<std::size_t>(std::countr_zero(step.used));
+        const auto runsIn = [&step](std::uint8_t buffer) {
+            for (std::size_t port = 0; port < kMixInputs; ++port) {
+                if ((step.used & (1U << port)) != 0 && step.into[port] == buffer) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        for (const core::RigCable& cable : into[b]) {
+            const std::size_t key = sourceKey(rig, cable);
+            if (--users[key] == 0 && !runsIn(held[key].buffer)) {
+                busy[held[key].buffer] = false;
+            }
+        }
+        step.buffer = step.into[first];
+        if (step.op == Op::Chain) {
+            const Turned turned = turnOf(widthOf(kind), step.intoWide[0]);
+            step.turn = turned.widen ? Turn::Widen : turned.sum ? Turn::Sum : Turn::None;
+            step.wide = turned.out;
+            effects.push_back({block.effect});
+        } else if (step.op == Op::Split) {
+            step.wide = step.intoWide[0];
+            if (users[outputKey(b, 1)] > 0) {
+                step.split2 = true;
+                step.second = take();
+                held[outputKey(b, 1)] = {.buffer = step.second, .wide = step.wide};
+            }
+        } else {
+            step.wide = true;
+            // Its other inputs' buffers are free once it has mixed them in.
+            for (std::size_t port = first + 1; port < kMixInputs; ++port) {
+                if ((step.used & (1U << port)) != 0) {
+                    busy[step.into[port]] = false;
+                }
+            }
+        }
+        held[outputKey(b, 0)] = {.buffer = step.buffer, .wide = step.wide};
+        if (users[outputKey(b, 0)] == 0) {
+            busy[step.buffer] = false; // a split whose second output alone goes on
+        }
+        anyWide = anyWide || step.wide;
+        steps_.push_back(std::move(step));
+    }
+    outBuffer_ = held[outKey_].buffer;
+    ends_ = held[outKey_].wide;
     // Ending mono over a stereo sound, it gives its frames widened.
-    stereoOut_ = wide || stereoIn;
-    std::vector<core::Effect> effects;
-    for (std::size_t s = 0; s < sections_.size(); ++s) {
-        const std::size_t end = s + 1 < sections_.size() ? sections_[s + 1].first : blocks_;
-        effects.clear();
-        for (std::size_t b = sections_[s].first; b < end; ++b) {
-            effects.push_back(rig.blocks[b].effect);
+    stereoOut_ = ends_ || stereoIn;
+
+    std::size_t chain = 0;
+    for (Step& step : steps_) {
+        if (step.op == Op::Chain) {
+            step.chain = EffectChain(effects[chain++], sampleRate, {}, tempi);
+            if (exporting) {
+                step.chain.forExport();
+            }
+            moves_ = moves_ || step.chain.moves();
+        } else {
+            step.router = std::make_unique<Router>(rig.blocks[step.first].effect, sampleRate);
         }
-        sections_[s].chain = EffectChain(effects, sampleRate, {}, tempi);
-        moves_ = moves_ || sections_[s].chain.moves();
     }
-    ends_ = wide;
+
+    // In place when it needs no buffer but the track's: a rig in a row,
+    // unless it turns stereo and back over a mono sound with no right side.
+    const bool ownRight = !stereoIn && !stereoOut_ && anyWide;
+    chunked_ = busy.size() > 1 || ownRight;
+    if (!chunked_) {
+        return;
+    }
+    buffers_.assign(2 * kChunk * (busy.size() - 1), 0.0f);
+    if (ownRight) {
+        scratchRight_.assign(kChunk, 0.0f);
+    }
+    // Paths put in step: each block late by its values as made, an output
+    // as late as the latest of what it takes plus its block; what comes
+    // earlier into a step is put back in a delay line to meet the latest.
+    if (busy.size() == 1) {
+        return; // one path
+    }
+    latencies_.reserve(n);
+    for (const core::RigBlock& block : rig.blocks) {
+        latencies_.push_back(EffectChain::latencyOf(std::span<const core::Effect>(&block.effect, 1),
+                                                    sampleRate, exporting));
+    }
+    std::vector<std::int64_t> arrival(keys, 0);
+    for (Step& step : steps_) {
+        std::int64_t latest = 0;
+        for (const Feed& feed : step.feeds) {
+            latest = std::max(latest, arrival[feed.source]);
+        }
+        for (Feed& feed : step.feeds) {
+            const std::int64_t back = latest - arrival[feed.source];
+            if (back > 0) {
+                feed.line = lines_.size();
+                const auto frames = static_cast<std::size_t>(back);
+                lines_.push_back({.left = std::vector<float>(frames, 0.0f),
+                                  .right = std::vector<float>(feed.wide ? frames : 0, 0.0f)});
+            }
+        }
+        std::int64_t out = latest;
+        for (std::size_t b = step.first; b < step.first + step.count; ++b) {
+            out += latencies_[b];
+        }
+        const std::size_t last = step.first + step.count - 1;
+        for (std::size_t port = 0; port < core::blockOutputs(rig.blocks[last].effect.kind);
+             ++port) {
+            arrival[outputKey(last, port)] = out;
+        }
+    }
 }
 
 Rig::~Rig() = default;
@@ -101,12 +395,9 @@ bool Rig::fits(const core::Rig& rig) const noexcept {
     if (rig.blocks.size() != blocks_) {
         return false;
     }
-    for (std::size_t s = 0; s < sections_.size(); ++s) {
-        const Section& section = sections_[s];
-        for (std::size_t e = 0; e < section.chain.size(); ++e) {
-            if (rig.blocks[section.first + e].effect.kind != section.chain.kind(e)) {
-                return false;
-            }
+    for (std::size_t b = 0; b < blocks_; ++b) {
+        if (rig.blocks[b].effect.kind != kinds_[b] || rig.blocks[b].from != cables_[b]) {
+            return false;
         }
     }
     return true;
@@ -116,9 +407,13 @@ bool Rig::update(const core::Rig& rig) noexcept {
     if (!fits(rig)) {
         return false;
     }
-    for (Section& section : sections_) {
-        for (std::size_t e = 0; e < section.chain.size(); ++e) {
-            section.chain.set(e, rig.blocks[section.first + e].effect);
+    for (Step& step : steps_) {
+        if (step.op == Op::Chain) {
+            for (std::size_t e = 0; e < step.count; ++e) {
+                step.chain.set(e, rig.blocks[step.first + e].effect);
+            }
+        } else {
+            step.router->set(rig.blocks[step.first].effect);
         }
     }
     return true;
@@ -129,83 +424,387 @@ bool Rig::carries(const core::Rig& rig, bool stereoIn, std::span<const TempoPoin
         return false;
     }
     std::vector<core::Effect> effects;
-    for (const Section& section : sections_) {
-        effects.clear();
-        for (std::size_t e = 0; e < section.chain.size(); ++e) {
-            effects.push_back(rig.blocks[section.first + e].effect);
+    for (const Step& step : steps_) {
+        if (step.op != Op::Chain) {
+            continue;
         }
-        if (!section.chain.carries(effects, {}, tempi)) {
+        effects.clear();
+        for (std::size_t e = 0; e < step.count; ++e) {
+            effects.push_back(rig.blocks[step.first + e].effect);
+        }
+        if (!step.chain.carries(effects, {}, tempi)) {
             return false;
         }
     }
     return true;
 }
 
-template <typename Run>
-void Rig::runSections(std::span<float> left, std::span<float> right, Run&& run) noexcept {
-    bool wide = stereoIn_;
-    for (Section& section : sections_) {
-        if (section.turn == Turn::Widen) {
-            widen(left, right);
-            wide = true;
-        } else if (section.turn == Turn::Sum) {
-            sum(left, right);
-            wide = false;
+std::span<float> Rig::leftOf(std::uint8_t b, std::size_t n) noexcept {
+    if (b == 0) {
+        return left0_.first(n);
+    }
+    return std::span<float>(buffers_).subspan((b - 1U) * 2 * kChunk, n);
+}
+
+std::span<float> Rig::rightOf(std::uint8_t b, std::size_t n) noexcept {
+    if (b == 0) {
+        return right0_.empty() ? std::span<float>(scratchRight_).first(n) : right0_.first(n);
+    }
+    return std::span<float>(buffers_).subspan(((b - 1U) * 2 * kChunk) + kChunk, n);
+}
+
+void Rig::gather(Step& step, std::uint8_t port, std::size_t n) noexcept {
+    const std::uint8_t target = step.into[port];
+    const bool wide = step.intoWide[port];
+    const std::span<float> left = leftOf(target, n);
+    const std::span<float> right = wide ? rightOf(target, n) : std::span<float>();
+    // The output it runs in first, in place: put back, widened.
+    bool based = false;
+    for (const Feed& feed : step.feeds) {
+        if (feed.port != port || feed.buffer != target) {
+            continue;
         }
-        run(section.chain, left, wide ? right : std::span<float>());
+        based = true;
+        if (feed.line != kNoLine) {
+            Line& line = lines_[feed.line];
+            bool sounds = false;
+            for (std::size_t i = 0; i < n; ++i) {
+                const float x = left[i];
+                left[i] = line.left[line.at];
+                line.left[line.at] = x;
+                if (feed.wide) {
+                    const float y = right[i];
+                    right[i] = line.right[line.at];
+                    line.right[line.at] = y;
+                    sounds = sounds || y != 0.0f;
+                }
+                sounds = sounds || x != 0.0f;
+                line.at = line.at + 1 == line.left.size() ? 0 : line.at + 1;
+            }
+            const auto frames = static_cast<std::int64_t>(line.left.size());
+            line.held = sounds
+                            ? frames
+                            : std::max<std::int64_t>(line.held - static_cast<std::int64_t>(n), 0);
+        }
+        if (!feed.wide && wide) {
+            widen(left, right);
+        }
+    }
+    if (!based) {
+        std::ranges::fill(left, 0.0f);
+        std::ranges::fill(right, 0.0f);
+    }
+    // The others added, each put back and widened as it needs.
+    for (const Feed& feed : step.feeds) {
+        if (feed.port != port || feed.buffer == target) {
+            continue;
+        }
+        const std::span<const float> fromLeft = leftOf(feed.buffer, n);
+        const std::span<const float> fromRight =
+            feed.wide ? rightOf(feed.buffer, n) : std::span<float>();
+        const float share = feed.wide || !wide ? 1.0f : 0.5f;
+        if (feed.line == kNoLine) {
+            for (std::size_t i = 0; i < n; ++i) {
+                const float x = fromLeft[i];
+                left[i] += share * x;
+                if (wide) {
+                    right[i] += feed.wide ? fromRight[i] : share * x;
+                }
+            }
+            continue;
+        }
+        Line& line = lines_[feed.line];
+        bool sounds = false;
+        for (std::size_t i = 0; i < n; ++i) {
+            const float x = line.left[line.at];
+            line.left[line.at] = fromLeft[i];
+            sounds = sounds || fromLeft[i] != 0.0f;
+            left[i] += share * x;
+            if (feed.wide) {
+                const float y = line.right[line.at];
+                line.right[line.at] = fromRight[i];
+                sounds = sounds || fromRight[i] != 0.0f;
+                right[i] += y;
+            } else if (wide) {
+                right[i] += share * x;
+            }
+            line.at = line.at + 1 == line.left.size() ? 0 : line.at + 1;
+        }
+        const auto frames = static_cast<std::int64_t>(line.left.size());
+        line.held =
+            sounds ? frames : std::max<std::int64_t>(line.held - static_cast<std::int64_t>(n), 0);
+    }
+}
+
+void Rig::runSplit(Step& step, std::size_t n) noexcept {
+    using P = core::SplitParameter;
+    Router& router = *step.router;
+    if (bool snap = false; router.fresh(snap)) {
+        const bool bypassed = router.bypassed.load(std::memory_order_relaxed);
+        const auto mode =
+            bypassed
+                ? core::SplitMode::Both
+                : static_cast<core::SplitMode>(std::clamp<long>(
+                      std::lround(router.values[P::kMode].load(std::memory_order_relaxed)), 0, 2));
+        if (mode == core::SplitMode::Frequency && router.mode != core::SplitMode::Frequency) {
+            router.reset();
+        }
+        router.mode = mode;
+        const double balance = router.values[P::kBalance].load(std::memory_order_relaxed) / 100.0;
+        const bool shares = mode == core::SplitMode::Balance;
+        router.gains[0].retune(shares ? (1.0 - balance) / 2.0 : 1.0, snap);
+        router.gains[1].retune(shares ? (1.0 + balance) / 2.0 : 1.0, snap);
+        router.cut.tune(router.values[P::kCrossover].load(std::memory_order_relaxed), router.rate);
+    }
+    const std::span<float> left = leftOf(step.buffer, n);
+    const std::span<float> right = step.wide ? rightOf(step.buffer, n) : std::span<float>();
+    std::span<float> secondLeft;
+    std::span<float> secondRight;
+    if (step.split2) {
+        secondLeft = leftOf(step.second, n);
+        secondRight = step.wide ? rightOf(step.second, n) : std::span<float>();
+    }
+    if (router.mode == core::SplitMode::Frequency) {
+        for (std::size_t i = 0; i < n; ++i) {
+            float below = 0.0f;
+            float above = 0.0f;
+            router.sides[0].run(router.cut, left[i], below, above);
+            left[i] = below;
+            if (step.split2) {
+                secondLeft[i] = above;
+            }
+            if (step.wide) {
+                router.sides[1].run(router.cut, right[i], below, above);
+                right[i] = below;
+                if (step.split2) {
+                    secondRight[i] = above;
+                }
+            }
+        }
+        return;
+    }
+    for (std::size_t i = 0; i < n; ++i) {
+        const float first = router.gains[0].next();
+        const float second = router.gains[1].next();
+        if (step.split2) {
+            secondLeft[i] = second * left[i];
+            if (step.wide) {
+                secondRight[i] = second * right[i];
+            }
+        }
+        left[i] *= first;
+        if (step.wide) {
+            right[i] *= first;
+        }
+    }
+}
+
+void Rig::runMix(Step& step, std::size_t n) noexcept {
+    using P = core::MixBlockParameter;
+    Router& router = *step.router;
+    if (bool snap = false; router.fresh(snap)) {
+        const bool bypassed = router.bypassed.load(std::memory_order_relaxed);
+        for (std::size_t port = 0; port < kMixInputs; ++port) {
+            const double level =
+                bypassed
+                    ? 1.0
+                    : std::pow(10.0, router.values[P::level(port)].load(std::memory_order_relaxed) /
+                                         20.0);
+            const double pan =
+                bypassed ? 0.0
+                         : router.values[P::pan(port)].load(std::memory_order_relaxed) / 100.0;
+            // A mono input shared so that its sides add up to it; a stereo
+            // one's other side turned down.
+            const bool wide = step.intoWide[port];
+            const double toLeft = wide ? std::min(1.0, 1.0 - pan) : (1.0 - pan) / 2.0;
+            const double toRight = wide ? std::min(1.0, 1.0 + pan) : (1.0 + pan) / 2.0;
+            router.gains[2 * port].retune(level * toLeft, snap);
+            router.gains[(2 * port) + 1].retune(level * toRight, snap);
+        }
+    }
+    const std::span<float> left = leftOf(step.buffer, n);
+    const std::span<float> right = rightOf(step.buffer, n);
+    bool first = true;
+    for (std::size_t port = 0; port < kMixInputs; ++port) {
+        if ((step.used & (1U << port)) == 0) {
+            continue;
+        }
+        detail::Glide& toLeft = router.gains[2 * port];
+        detail::Glide& toRight = router.gains[(2 * port) + 1];
+        const bool wide = step.intoWide[port];
+        if (first) {
+            // The output's own input, in place.
+            first = false;
+            for (std::size_t i = 0; i < n; ++i) {
+                const float x = left[i];
+                const float y = wide ? right[i] : x;
+                left[i] = toLeft.next() * x;
+                right[i] = toRight.next() * y;
+            }
+            continue;
+        }
+        const std::span<const float> fromLeft = leftOf(step.into[port], n);
+        const std::span<const float> fromRight =
+            wide ? std::span<const float>(rightOf(step.into[port], n)) : fromLeft;
+        for (std::size_t i = 0; i < n; ++i) {
+            left[i] += toLeft.next() * fromLeft[i];
+            right[i] += toRight.next() * fromRight[i];
+        }
+    }
+}
+
+template <typename Run>
+void Rig::runPlan(std::span<float> left, std::span<float> right, Run&& run) noexcept {
+    left0_ = left;
+    right0_ = right;
+    const std::size_t n = left.size();
+    for (Step& step : steps_) {
+        for (std::size_t port = 0; port < kMixInputs; ++port) {
+            if ((step.used & (1U << port)) != 0) {
+                gather(step, static_cast<std::uint8_t>(port), n);
+            }
+        }
+        switch (step.op) {
+        case Op::Chain: {
+            const std::span<float> l = leftOf(step.buffer, n);
+            if (step.turn == Turn::Widen) {
+                widen(l, rightOf(step.buffer, n));
+            } else if (step.turn == Turn::Sum) {
+                sum(l, rightOf(step.buffer, n));
+            }
+            run(step.chain, l, step.wide ? rightOf(step.buffer, n) : std::span<float>());
+            break;
+        }
+        case Op::Split:
+            runSplit(step, n);
+            break;
+        case Op::Mix:
+            runMix(step, n);
+            break;
+        }
+    }
+    if (outBuffer_ != 0) {
+        std::ranges::copy(leftOf(outBuffer_, n), left.begin());
+        if (ends_) {
+            std::ranges::copy(rightOf(outBuffer_, n), right.begin());
+        }
     }
     if (!ends_ && stereoOut_) {
         widen(left, right);
     }
 }
 
-void Rig::process(std::span<float> left, std::span<float> right) noexcept {
-    runSections(left, right,
-                [](EffectChain& chain, std::span<float> l, std::span<float> r) noexcept {
-                    chain.process(l, r);
+template <typename Run>
+void Rig::runChunks(std::span<float> left, std::span<float> right, Run&& run) noexcept {
+    if (!chunked_) {
+        runPlan(left, right, [&run](EffectChain& chain, std::span<float> l, std::span<float> r) {
+            run(chain, l, r, std::size_t{0});
+        });
+        return;
+    }
+    for (std::size_t at = 0; at < left.size(); at += kChunk) {
+        const std::size_t n = std::min(kChunk, left.size() - at);
+        runPlan(left.subspan(at, n), right.empty() ? right : right.subspan(at, n),
+                [&run, at](EffectChain& chain, std::span<float> l, std::span<float> r) {
+                    run(chain, l, r, at);
                 });
+    }
+}
+
+void Rig::process(std::span<float> left, std::span<float> right) noexcept {
+    runChunks(left, right,
+              [](EffectChain& chain, std::span<float> l, std::span<float> r, std::size_t) noexcept {
+                  chain.process(l, r);
+              });
 }
 
 void Rig::process(std::span<float> left, std::span<float> right, std::int64_t frame,
                   bool held) noexcept {
-    runSections(left, right,
-                [&](EffectChain& chain, std::span<float> l, std::span<float> r) noexcept {
-                    chain.process(l, r, frame, held);
-                });
+    runChunks(
+        left, right,
+        [&](EffectChain& chain, std::span<float> l, std::span<float> r, std::size_t at) noexcept {
+            chain.process(l, r, held ? frame : frame + static_cast<std::int64_t>(at), held);
+        });
 }
 
 void Rig::sleep() noexcept {
-    for (Section& section : sections_) {
-        section.chain.sleep();
+    for (Step& step : steps_) {
+        if (step.op == Op::Chain) {
+            step.chain.sleep();
+        } else {
+            step.router->reset();
+        }
+    }
+    for (Line& line : lines_) {
+        std::ranges::fill(line.left, 0.0f);
+        std::ranges::fill(line.right, 0.0f);
+        line.at = 0;
+        line.held = 0;
     }
 }
 
 bool Rig::awake() const noexcept {
-    return std::ranges::any_of(sections_,
-                               [](const Section& section) { return section.chain.awake(); });
+    return std::ranges::any_of(steps_,
+                               [](const Step& step) {
+                                   return step.op == Op::Chain ? step.chain.awake()
+                                                               : step.router->ringing();
+                               }) ||
+           std::ranges::any_of(lines_, [](const Line& line) { return line.held > 0; });
 }
 
 std::int64_t Rig::latency() const noexcept {
-    std::int64_t frames = 0;
-    for (const Section& section : sections_) {
-        frames += section.chain.latency();
+    // Along its longest path, as its chains' values stand.
+    std::array<std::int64_t, outputKey(core::kMaxRigBlocks, 0)> arrival{};
+    for (const Step& step : steps_) {
+        std::int64_t out = 0;
+        for (const Feed& feed : step.feeds) {
+            out = std::max(out, arrival[feed.source]);
+        }
+        if (step.op == Op::Chain) {
+            out += step.chain.latency();
+        }
+        const std::size_t last = step.first + step.count - 1;
+        arrival[outputKey(last, 0)] = out;
+        arrival[outputKey(last, 1)] = out;
     }
-    return frames;
+    return arrival[outKey_];
+}
+
+std::int64_t Rig::pathLatency(const core::Rig& rig, std::span<const std::int64_t> latencies) {
+    std::vector<std::int64_t> arrival(outputKey(rig.blocks.size(), 0), 0);
+    for (std::size_t b = 0; b < rig.blocks.size(); ++b) {
+        std::int64_t latest = 0;
+        for (const core::RigCable& cable : core::cablesInto(rig, b)) {
+            latest = std::max(latest, arrival[sourceKey(rig, cable)]);
+        }
+        for (std::size_t port = 0; port < core::blockOutputs(rig.blocks[b].effect.kind); ++port) {
+            arrival[outputKey(b, port)] = latest + latencies[b];
+        }
+    }
+    return rig.blocks.empty() ? 0 : arrival[outputKey(rig.blocks.size() - 1, 0)];
 }
 
 std::int64_t Rig::latencyOf(const core::Rig& rig, double sampleRate, bool exporting) {
-    std::vector<core::Effect> effects;
-    effects.reserve(rig.blocks.size());
+    std::vector<std::int64_t> latencies;
+    latencies.reserve(rig.blocks.size());
     for (const core::RigBlock& block : rig.blocks) {
-        effects.push_back(block.effect);
+        latencies.push_back(EffectChain::latencyOf(std::span<const core::Effect>(&block.effect, 1),
+                                                   sampleRate, exporting));
     }
-    return EffectChain::latencyOf(effects, sampleRate, exporting);
+    return pathLatency(rig, latencies);
 }
 
 void Rig::forExport() noexcept {
-    for (Section& section : sections_) {
-        section.chain.forExport();
+    for (Step& step : steps_) {
+        if (step.op == Op::Chain) {
+            step.chain.forExport();
+        }
     }
+}
+
+std::size_t Rig::sections() const noexcept {
+    return static_cast<std::size_t>(
+        std::ranges::count_if(steps_, [](const Step& step) { return step.op == Op::Chain; }));
 }
 
 } // namespace ghostnote::audio

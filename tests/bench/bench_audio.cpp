@@ -2336,4 +2336,37 @@ TEST_CASE("rig benchmarks", "[benchmark][audio][player][effects][rig]") {
         }
         return wideLeft[0];
     };
+    // The same 3 blocks on two paths side by side (ADR-0410, task 4): a split
+    // giving both outputs the whole frames, the compressor and eq on one, the
+    // utility on the other, mixed onto two sides: one buffer, the frames in
+    // pieces of 256, no delay line (neither path is late).
+    ghostnote::core::Rig twoPaths{.id = 1, .name = "Paths"};
+    const auto add = [&twoPaths](ghostnote::core::Effect effect,
+                                 std::vector<ghostnote::core::RigCable> from) {
+        twoPaths.blocks.push_back(
+            {.id = twoPaths.nextBlock++, .effect = std::move(effect), .from = std::move(from)});
+    };
+    ghostnote::core::RigCable second = ghostnote::core::RigCable::ofBlock(1);
+    second.fromPort = 1;
+    ghostnote::core::RigCable intoSecond = ghostnote::core::RigCable::ofBlock(4);
+    intoSecond.toPort = 1;
+    add(ghostnote::core::Effect::of(ghostnote::core::EffectKind::Split), {});
+    add(effects[0], {});
+    add(effects[1], {});
+    add(effects[2], {second});
+    add(ghostnote::core::Effect::of(ghostnote::core::EffectKind::Mix),
+        {ghostnote::core::RigCable::ofBlock(3), intoSecond});
+    ghostnote::core::checkRig(twoPaths);
+    ghostnote::audio::Rig paths(twoPaths, 48000.0, false);
+    std::printf("A rig of two paths: %zu buffer(s) of 2 x 256 frames, %zu delay line(s)\n",
+                paths.buffers(), paths.delayLines());
+    BENCHMARK("1 s of the same 3 blocks on two paths, split and mixed onto two sides") {
+        for (int b = 0; b < 94; ++b) {
+            for (std::size_t i = 0; i < wideLeft.size(); ++i) {
+                wideLeft[i] = 0.25f * std::sin(static_cast<float>(i) * 0.05f);
+            }
+            paths.process(wideLeft, wideRight);
+        }
+        return wideLeft[0];
+    };
 }

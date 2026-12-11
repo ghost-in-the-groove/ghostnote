@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -122,7 +123,39 @@ TEST_CASE("rig: the list is the running order", "[core][rig]") {
     RigCable second = RigCable::ofInput();
     second.toPort = 1;
     CHECK_THAT(refusal(rigOf({block(1, {second})})),
-               ContainsSubstring("a block has one input and one output"));
+               ContainsSubstring("a utility has 1 input, not a port 1"));
+    RigCable fromSecond = RigCable::ofBlock(1);
+    fromSecond.fromPort = 1;
+    CHECK_THAT(refusal(rigOf({block(1), block(2, {fromSecond})})),
+               ContainsSubstring("block 1 has 1 output, not a port 1"));
+
+    // A split has two outputs and a mix four inputs (ADR-0410, section 2).
+    CHECK(core::blockOutputs(EffectKind::Split) == 2);
+    CHECK(core::blockInputs(EffectKind::Split) == 1);
+    CHECK(core::blockInputs(EffectKind::Mix) == 4);
+    CHECK(core::blockOutputs(EffectKind::Mix) == 1);
+    CHECK(core::blockInputs(EffectKind::Utility) == 1);
+    const auto of = [](core::RigBlockId id, EffectKind kind, std::vector<RigCable> from = {}) {
+        RigBlock made = block(id, std::move(from));
+        made.effect = Effect::of(kind);
+        return made;
+    };
+    const auto port = [](core::RigBlockId from, std::uint8_t out, std::uint8_t into) {
+        RigCable cable = RigCable::ofBlock(from);
+        cable.fromPort = out;
+        cable.toPort = into;
+        return cable;
+    };
+    // A split's two outputs, each through a block, into a mix's two inputs.
+    const Rig paths = rigOf({of(1, EffectKind::Split), block(2), block(3, {port(1, 1, 0)}),
+                             of(4, EffectKind::Mix, {port(2, 0, 0), port(3, 0, 1)})});
+    CHECK(refusal(paths).empty());
+    CHECK(core::rigPaths(paths) == 2);
+    CHECK_FALSE(core::inARow(paths));
+    CHECK_THAT(refusal(rigOf({of(1, EffectKind::Split), block(2, {port(1, 2, 0)})})),
+               ContainsSubstring("block 1 has 2 outputs, not a port 2"));
+    CHECK_THAT(refusal(rigOf({block(1), of(2, EffectKind::Mix, {port(1, 0, 4)})})),
+               ContainsSubstring("a mix has 4 inputs, not a port 4"));
 
     // At most four paths side by side.
     std::vector<RigBlock> five;

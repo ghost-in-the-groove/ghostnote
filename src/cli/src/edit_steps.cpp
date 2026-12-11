@@ -941,16 +941,54 @@ const RigBlock& rigBlockAt(const Song& song, std::size_t track, RigId rig, RigBl
 }
 
 // A cable's start, word `i`: input, or a block's identifier.
-RigCable cableFrom(const Step& step, std::size_t i) {
-    if (step.word(i) == "input") {
-        return RigCable::ofInput();
+// <block>[:<port>]: a block's identifier and one of its ports, from 0
+// (ADR-0410: a split's outputs, a mix's inputs), 0 when none is written.
+std::optional<std::pair<RigBlockId, std::uint8_t>> blockPort(std::string_view word) {
+    const auto digits = [](std::string_view part) {
+        return !part.empty() &&
+               std::ranges::all_of(part, [](char c) { return c >= '0' && c <= '9'; });
+    };
+    const std::size_t colon = word.find(':');
+    const std::string_view block = word.substr(0, colon);
+    const std::string_view port =
+        colon == std::string_view::npos ? std::string_view("0") : word.substr(colon + 1);
+    if (!digits(block) || !digits(port)) {
+        return std::nullopt;
     }
-    const std::string_view word = step.word(i);
-    if (!word.empty() && std::ranges::all_of(word, [](char c) { return c >= '0' && c <= '9'; })) {
-        return RigCable::ofBlock(blockOf(step, i));
+    RigBlockId id = 0;
+    unsigned value = 0;
+    if (std::from_chars(block.data(), block.data() + block.size(), id).ec != std::errc{} ||
+        std::from_chars(port.data(), port.data() + port.size(), value).ec != std::errc{} ||
+        value > 255) {
+        return std::nullopt;
     }
-    throw StepSyntaxError(std::format("{}: input or a block, not {}", step.verb(), word),
-                          wordsOf({"input"}), std::string(kRigsListed));
+    return std::pair{id, static_cast<std::uint8_t>(value)};
+}
+
+// input|<block>[:<port>] <block>[:<port>], words `i` and `i + 1`: a cable
+// from the rig's input or a block's output into a block's input, and that
+// block.
+std::pair<RigCable, RigBlockId> cableOf(const Step& step, std::size_t i) {
+    RigCable cable = RigCable::ofInput();
+    const std::string_view from = step.word(i);
+    if (from != "input") {
+        const auto source = blockPort(from);
+        if (!source) {
+            throw StepSyntaxError(
+                std::format("{}: input or a block (and :port), not {}", step.verb(), from),
+                wordsOf({"input"}), std::string(kRigsListed));
+        }
+        cable = RigCable::ofBlock(source->first);
+        cable.fromPort = source->second;
+    }
+    const std::string_view to = step.word(i + 1);
+    const auto into = blockPort(to);
+    if (!into) {
+        throw StepSyntaxError(std::format("{}: a block (and :port), not {}", step.verb(), to), {},
+                              std::string(kRigsListed));
+    }
+    cable.toPort = into->second;
+    return {cable, into->first};
 }
 
 // rig-add <track> <name>
@@ -1099,20 +1137,20 @@ std::unique_ptr<Command> rigLoadStep(const Song& song, const Step& step) {
     return loadRig(song, track, std::move(read->rig));
 }
 
-// cable-add <track> <rig> input|<block> <block>
+// cable-add <track> <rig> input|<block>[:<port>] <block>[:<port>]
 std::unique_ptr<Command> cableAddStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
     const RigId rig = rigOf(step, 2);
-    const RigCable cable = cableFrom(step, 3);
-    return addRigCable(song, track, rig, blockOf(step, 4), cable);
+    const auto [cable, into] = cableOf(step, 3);
+    return addRigCable(song, track, rig, into, cable);
 }
 
-// cable-remove <track> <rig> input|<block> <block>
+// cable-remove <track> <rig> input|<block>[:<port>] <block>[:<port>]
 std::unique_ptr<Command> cableRemoveStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
     const RigId rig = rigOf(step, 2);
-    const RigCable cable = cableFrom(step, 3);
-    return removeRigCable(song, track, rig, blockOf(step, 4), cable);
+    const auto [cable, into] = cableOf(step, 3);
+    return removeRigCable(song, track, rig, into, cable);
 }
 
 // tempo <bpm> [beat <d>]: what the first measure plays, as tempo-from 0
@@ -2779,11 +2817,11 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .run = &rigLoadStep},
     {.verb = "cable-add",
      .section = Section::Rigs,
-     .forms = {"cable-add <track> <rig> input|<block> <block>"},
+     .forms = {"cable-add <track> <rig> input|<block>[:<port>] <block>[:<port>]"},
      .run = &cableAddStep},
     {.verb = "cable-remove",
      .section = Section::Rigs,
-     .forms = {"cable-remove <track> <rig> input|<block> <block>"},
+     .forms = {"cable-remove <track> <rig> input|<block>[:<port>] <block>[:<port>]"},
      .run = &cableRemoveStep},
     {.verb = "tempo",
      .section = Section::Measures,

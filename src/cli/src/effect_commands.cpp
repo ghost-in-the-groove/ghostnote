@@ -482,20 +482,28 @@ std::string cableText(const core::RigCable& cable) {
 }
 
 // A rig as text: its identifier and name, then a block a line: its
-// identifier and effectText(), the cables written into it and its place on
-// the board when it has them.
+// identifier and effectText(), the cables written into it, where two sides
+// are summed or a mono sound widened before it and its place on the board
+// when it has them.
 void printRig(const core::Rig& rig, bool first) {
     std::cout << std::format("  rig {} {}{}\n", rig.id, rig.name, first ? ", from the start" : "");
     if (rig.blocks.empty()) {
         std::cout << "    no blocks\n";
     }
-    for (const core::RigBlock& block : rig.blocks) {
+    const std::vector<audio::BlockWidth> widths = audio::rigWidths(rig, false);
+    for (std::size_t b = 0; b < rig.blocks.size(); ++b) {
+        const core::RigBlock& block = rig.blocks[b];
         std::string line = std::format("    {} {}", block.id, effectText(block.effect));
         if (!block.from.empty()) {
             line += "; from";
             for (std::size_t c = 0; c < block.from.size(); ++c) {
                 line += std::format("{} {}", c == 0 ? "" : ",", cableText(block.from[c]));
             }
+        }
+        if (widths[b].summed) {
+            line += "; two sides summed into it";
+        } else if (widths[b].widened) {
+            line += "; makes two sides";
         }
         if (block.at) {
             line += std::format("; at {},{}", block.at->x, block.at->y);
@@ -512,13 +520,17 @@ void printRig(const core::Rig& rig, bool first) {
 // A rig as JSON: its identifier, name, how many paths it runs side by side,
 // the identifier its next block gets, and its blocks, each with the cables
 // into it as they run ("from": the rig's input as "input", a block by its
-// identifier) and its place on the board when it has one.
-void writeRig(JsonWriter& out, const core::Rig& rig, bool first) {
+// identifier, a port other than 0 as an object), its width over a mono
+// sound ("stereo": what it gives has two sides; "summed": two sides summed
+// into it, a kind that runs in mono; "widened": a mono sound made two
+// sides before it, ADR-0410 section 4) and its place on the board when it
+// has one.
+void writeRig(JsonWriter& out, const core::Rig& rig) {
+    const std::vector<audio::BlockWidth> widths = audio::rigWidths(rig, false);
     out.beginObject()
         .field("id", rig.id)
         .field("name", rig.name)
         .field("paths", core::rigPaths(rig))
-        .field("plays", first && audio::playsRig(rig))
         .field("nextId", rig.nextBlock)
         .key("blocks")
         .beginArray();
@@ -541,6 +553,9 @@ void writeRig(JsonWriter& out, const core::Rig& rig, bool first) {
             }
         }
         out.endArray();
+        out.field("stereo", widths[b].twoSidesOut)
+            .field("summed", widths[b].summed)
+            .field("widened", widths[b].widened);
         if (block.at) {
             out.key("at").beginObject().field("x", block.at->x).field("y", block.at->y).endObject();
         }
@@ -572,7 +587,6 @@ int runRigs(bool json, const std::string& file) {
         return fail(opened.error());
     }
     const core::Song& song = *opened;
-    warnUnplayedRigs(file, song);
     JsonWriter out;
     out.beginObject().key("tracks").beginArray();
     bool any = false;
@@ -591,7 +605,7 @@ int runRigs(bool json, const std::string& file) {
         }
         out.beginObject().field("track", t).field("name", track.name()).key("rigs").beginArray();
         for (std::size_t r = 0; r < track.rigs().size(); ++r) {
-            writeRig(out, track.rigs()[r], r == 0);
+            writeRig(out, track.rigs()[r]);
         }
         out.endArray().endObject();
     }
@@ -639,18 +653,6 @@ int runRigSave(bool json, const std::string& file, std::size_t track, core::RigI
 }
 
 } // namespace
-
-void warnUnplayedRigs(std::string_view file, const core::Song& song) {
-    for (std::size_t t = 0; t < song.trackCount(); ++t) {
-        const core::Track& track = song.track(t);
-        if (!track.rigs().empty() && !audio::playsRig(track.rigs().front())) {
-            const core::Rig& rig = track.rigs().front();
-            std::cerr << std::format("warning: {}: track {} {}: rig {} {} runs paths side by "
-                                     "side, not played yet: the track plays without it\n",
-                                     file, t, track.name(), rig.id, rig.name);
-        }
-    }
-}
 
 // eq-curve's options.
 struct EqCurveOptions {

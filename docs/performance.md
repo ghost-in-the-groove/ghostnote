@@ -2580,3 +2580,30 @@ a step works out only the effect it changed, by making that effect anew
 The base's 2.8 us took the same song at each step, as no change was checked.
 Memory: a track's engine holds one more integer; the player's tracks keep a
 copy of their rig's and chain's effects once a change is taken.
+
+### Paths side by side
+
+**2026-12-11, a rig whose paths run side by side (ADR-0410, task 4).**
+Reference machine, `release` preset, under load from other work: the rig
+benchmarks built from this change, one round of 30 samples, the mean.
+
+| Benchmark | Time |
+|---|---|
+| 1 s of a rig of 3 blocks over sounding mono frames (512-frame blocks), in a row | 1.21 ms |
+| 1 s of the same 3 effects as a chain over the same frames | 1.24 ms |
+| 1 s of the same 3 blocks on two paths, split and mixed onto two sides | 1.43 ms |
+| 1 s of the large song, a rig of 3 blocks on each of its 20 tracks | 29.1 ms |
+| 1 s of the large song, the same 3 effects in each track's chain | 29.0 ms |
+| take one value's change, a rig of 3 blocks on each of the 20 tracks | 15.5 us |
+
+A rig in a row is still run in place as one chain: it costs what the chain
+does, and the large song plays as it did with the second task's engine.
+Putting the same blocks on two paths (a split giving both the whole frames,
+the compressor and eq on one, the utility on the other, a mix onto two
+sides) costs 0.22 ms more a second of sound, 18 %: the split's copy, the
+mix's four gliding gains a frame and the frames run in pieces of 256. Its
+memory is one buffer of 2 x 256 floats (2 KiB) made with the rig, and no
+delay line, neither path being late; a line holds the frames a path is put
+back by, one side or two. Taking a value's change checks each block's
+latency against the one its paths were put in step by, which keeps a knob's
+step near the third task's 12.3 us.

@@ -24,10 +24,6 @@ namespace ghostnote::core {
 
 namespace {
 
-// How many inputs and outputs a block of `kind` has: one each until `split`
-// and `mix` (ADR-0410, task 4).
-constexpr std::size_t kPorts = 1;
-
 std::string sourceText(const RigCable& cable) {
     return cable.from ? std::format("block {}", *cable.from) : std::string("the rig's input");
 }
@@ -88,9 +84,18 @@ void checkBlock(const Rig& rig, std::size_t index) {
                                 block.id, *cable.from));
             }
         }
-        if (cable.fromPort >= kPorts || cable.toPort >= kPorts) {
+        const std::size_t outputs =
+            cable.from ? blockOutputs(rig.find(*cable.from)->effect.kind) : 1;
+        if (cable.fromPort >= outputs) {
+            throw std::invalid_argument(
+                std::format("a cable into block {}: {} has {} output{}, not a port {}", block.id,
+                            sourceText(cable), outputs, outputs == 1 ? "" : "s", cable.fromPort));
+        }
+        const std::size_t inputs = blockInputs(block.effect.kind);
+        if (cable.toPort >= inputs) {
             throw std::invalid_argument(std::format(
-                "a cable into block {}: a block has one input and one output", block.id));
+                "a cable into block {}: a {} has {} input{}, not a port {}", block.id,
+                nameOf(block.effect.kind), inputs, inputs == 1 ? "" : "s", cable.toPort));
         }
         if (std::ranges::find(block.from.begin(),
                               block.from.begin() + static_cast<std::ptrdiff_t>(c),
@@ -184,6 +189,14 @@ std::vector<RigCable> cablesInto(const Rig& rig, std::size_t index) {
         return block.from;
     }
     return {index == 0 ? RigCable::ofInput() : RigCable::ofBlock(rig.blocks[index - 1].id)};
+}
+
+std::size_t blockInputs(EffectKind kind) noexcept {
+    return kind == EffectKind::Mix ? MixBlockParameter::kInputs : 1;
+}
+
+std::size_t blockOutputs(EffectKind kind) noexcept {
+    return kind == EffectKind::Split ? 2 : 1;
 }
 
 BlockFiles blockFiles(EffectKind kind) noexcept {

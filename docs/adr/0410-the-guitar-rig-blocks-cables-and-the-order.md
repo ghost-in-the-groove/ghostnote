@@ -222,6 +222,36 @@ worker preparing the song hands it the new values through its atomics, and
 the audio thread, taking the song, silences the sounds but lets the rigs
 and chains ring on; a seek still puts them to sleep.
 
+Settled by the fourth task (amended): two kinds exist only in a rig, at the
+end of `EffectKind`: `split`, two outputs (port 0 and 1) given the frames
+both whole, shared by a balance (−100 % all to the first, +100 % all to the
+second, the two shares adding up to the input), or below and above a
+crossover from 40 Hz to 12 kHz (Linkwitz-Riley of the fourth order, whose
+two bands sum to an allpass, so flat); and `mix`, up to four inputs (ports 0
+to 3), each with its level (−60 to +12 dB) and pan, giving two sides. A
+cable names the port it leaves and the one it enters; how many each kind has
+comes by kind (`core::blockInputs()`, `core::blockOutputs()`), so
+`checkRig()` refuses a port a block has not. The plan is made in one pass:
+blocks in a row are one chain run in place in the track's frames; each
+split, mix or block where paths meet is a step of its own, its input
+gathered into the buffer of the output it takes last, the lowest buffer when
+several end there; a rig with more than one buffer runs its frames in pieces
+of 256. Each block's latency is probed when the rig is made, as its values
+then stand; a cable whose path is earlier than the latest into the same step
+goes through a delay line that long, and `Rig::pathLatency()` gives the
+rig's latency along its longest path, which is the rig's part of the track's
+lead (section 8): a value that would move any block's latency asks for a
+load, even off the longest path, since the lines are made with the rig. A
+mono input to a mix is shared between its sides so that they add up to it
+(left `(1 − pan) / 2`, right `(1 + pan) / 2`); a stereo one keeps its sides,
+the one away from the pan turned down. A mix makes two sides; the drives,
+the amp and the cabinet run in mono, so two sides reaching them are summed;
+`ghostnote-cli rigs` gives each block's width over a mono sound (`"stereo"`,
+`"summed"`, `"widened"`) for the board to show. A rig whose paths run side
+by side plays; the refusal of the second task is gone. A rig that widens and
+sums again over a mono sound keeps a right side of its own, so the track
+stays mono.
+
 ### 5. Rigs and snapshots during the song
 
 - A track prepares each rig its rig changes use, and only those. At a

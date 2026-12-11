@@ -374,17 +374,23 @@ validation issues and the undo/redo state:
 `rigs FILE` lists a song's rigs (ADR-0410): each track that has some, its
 rigs by identifier and name (the first is its sound from the start), each
 block by identifier with its kind and the values not at their defaults, the
-cables written into it and its place on the board when it has them. With
+cables written into it, where two sides are summed into it or a mono sound
+made two sides before it, and its place on the board when it has them. With
 `--json`: `{"tracks": [{"track", "name", "rigs": [{"id", "name", "paths",
-"plays", "nextId", "blocks": [{"id", "kind", "bypassed", "values": {name: value},
-"from": ["input" | block], "at": {"x", "y"}, "files": [{"hash", "kind",
-"type", "name", "author", "licence", "bytes"}]}]}]}]}`, where `from` holds the
-cables as they run, a block with none written taking the one before it, and
-`plays` says whether the track plays the rig: its first, when its blocks run
-in a row. Playback and `render-audio` play a track's sound through that rig,
-undriven, then its chain (ADR-0410); a first rig whose paths run side by side
-is not played yet, the track playing as one without a rig, and `rigs` and
-`render-audio` warn of it on standard error.
+"nextId", "blocks": [{"id", "kind", "bypassed", "values": {name: value},
+"from": ["input" | block | {"block", "port", "into"}], "stereo", "summed",
+"widened", "at": {"x", "y"}, "files": [{"hash", "kind", "type", "name",
+"author", "licence", "bytes"}]}]}]}]}`, where `from` holds the cables as they
+run, a block with none written taking the one before it, a cable from or
+into a port other than 0 written as an object (`port` the output it comes
+from, `into` the input it goes into; a split's outputs 0 and 1, a mix's
+inputs 0 to 3); `stereo`, `summed` and `widened` give the width over a mono
+sound, as a guitar's: what the block gives has two sides, two sides reaching
+a kind that runs in mono are summed into it, or a mono sound is made two
+sides before it. Playback and `render-audio` play a track's sound through
+its first rig, undriven, then its chain (ADR-0410): blocks in a row in
+place, paths side by side each in a buffer of its own, put in step where
+they meet.
 
 `rig-save FILE TRACK RIG OUT` writes one of a track's rigs and the files its
 blocks play as a rig file (`.ghostrig`, ADR-0414); with `--json`, `{"saved",
@@ -486,11 +492,14 @@ last), `block-remove <track> <rig> <block>` (the cables through it joined),
 `block-file <track> <rig> <block> 1|2 <path>|none` (a file the block plays in
 that place, at most 8 MiB, named after it; `none` takes it away, ADR-0414),
 `rig-load <track> <path>` (a rig file's rig, last of the track's),
-`cable-add <track> <rig> input|<block> <block>` and
-`cable-remove <track> <rig> input|<block> <block>` (a cable from the rig's
-input or a block before it, summed with what the block takes), each one undo
-step, refused when a cable would run backwards, a block would reach no
-output or more than 4 paths would run side by side; `mix-change <track> <m> <volume|pan|program>
+`cable-add <track> <rig> input|<block>[:<port>] <block>[:<port>]` and
+`cable-remove <track> <rig> input|<block>[:<port>] <block>[:<port>]` (a cable
+from the rig's input or an output of a block before it into an input of the
+block, summed with what that input takes; ports count from 0 and default to
+0: a split's outputs 0 and 1, below and above its crossover, a mix's inputs
+0 to 3), each one undo step, refused when a cable would run backwards, a
+port is not one its block has, a block would reach no output or more than 4
+paths would run side by side; `mix-change <track> <m> <volume|pan|program>
 <value|none> [at <n/d>] [gradual]` (sets or removes a change of the volume or
 pan at that place, `at` whole notes into the measure, ADR-0191, or of the
 General MIDI program 0 to 127 the track plays from there, never gradual and

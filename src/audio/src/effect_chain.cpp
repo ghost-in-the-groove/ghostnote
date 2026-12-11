@@ -415,6 +415,9 @@ std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, doubl
     case core::EffectKind::Cabinet:
         // Only in a rig, which gives it its files (ADR-0410); until it
         // plays them, it passes the sound on as a utility at rest does.
+    case core::EffectKind::Split:
+    case core::EffectKind::Mix:
+        // Only in a rig, which routes the sound through them itself.
         break;
     }
     return std::make_unique<Utility>(core::Effect::of(core::EffectKind::Utility), sampleRate);

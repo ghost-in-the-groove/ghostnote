@@ -471,7 +471,7 @@ played, a format the file's name contradicts, no audible track, a write
 failure). The window and the CLI only parse their input into a request and
 word the result; `tests/audio/test_export_request.cpp` tests the policy.
 
-The guitar rig's cabinet will convolve through `detail::Convolution`
+The guitar rig's cabinet convolves through `detail::Convolution`
 (ADR-0410, `src/convolution.hpp`): a uniformly partitioned convolution with
 no latency, the response's first partition worked directly in SIMD lanes and
 the rest in equal partitions of 128 frames through the FFT, on a grid counted
@@ -482,6 +482,19 @@ shared by every convolution that plays it. The FFT is pffft's, behind
 `detail::Fft` (`src/fft.hpp`), the one file that names it; pffft comes from the
 overlay port in `cmake/vcpkg-ports/pffft`, which builds the maintained fork's
 single-precision transforms.
+
+The cabinet (`detail::Cabinet`, `src/cabinet.hpp`, ADR-0410 section 10) plays
+the response its block's one or two impulse responses make. `cabinetSamples()`
+prepares it on the thread that prepares the song: each file read
+(`decodeWav()`), its microphones summed, its silence before and the tail no one
+hears trimmed (500 ms at most), resampled to the song's rate by
+`detail::resample()` (`src/resampler.hpp`, a Kaiser-windowed sinc of our own)
+and levelled by its A-weighted energy; the two blended and levelled again.
+`cabinetResponse()` keeps the result by the files' hashes, blend and rate, held
+weakly, so that every track playing the same cabinet shares one.
+`Rig::offerResponses()` hands it to the cabinet through ADR-0403's slots, and
+the audio thread crossfades it in over 64 frames; a block with no file, or
+whose file it cannot read, passes the sound through.
 
 ## Real-time rule
 

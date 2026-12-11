@@ -14,8 +14,9 @@
 namespace ghostnote::audio {
 
 namespace detail {
+class Cabinet;
 class EffectProcessor;
-}
+} // namespace detail
 
 /// Where a chain's latency stood over the frames of a block (ADR-0412): from
 /// frame `from` of the block on, `frames` frames.
@@ -107,6 +108,11 @@ public:
 
     /// The kind of its effect `effect`, which it holds.
     [[nodiscard]] core::EffectKind kind(std::size_t effect) const noexcept;
+
+    /// Its effect `effect` when it is a cabinet (core::EffectKind::Cabinet),
+    /// for the thread that offers it its response (detail::Cabinet::offer());
+    /// null for any other kind.
+    [[nodiscard]] detail::Cabinet* cabinet(std::size_t effect) noexcept;
 
     /// Control thread: hands the values and bypass flag of `value`, of the
     /// kind of its effect `effect` (kind()), to that effect, as update()

@@ -7,7 +7,9 @@ add_library(ghostnote_audio STATIC
   src/amp.cpp
   src/amp_core.cpp
   src/compressor.cpp
+  src/cabinet.cpp
   src/convolution.cpp
+  src/resampler.cpp
   src/delay.cpp
   src/drive.cpp
   src/drive_pedals.cpp

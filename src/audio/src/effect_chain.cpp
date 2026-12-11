@@ -4,6 +4,7 @@
 // nothing, and the chain asleep once its input and its tail are silent.
 #include <ghostnote/audio/effect_chain.hpp>
 
+#include "cabinet.hpp"
 #include "effect_parts.hpp"
 #include "effect_processor.hpp"
 #include "lanes4.hpp"
@@ -413,8 +414,9 @@ std::unique_ptr<EffectProcessor> makeProcessor(const core::Effect& effect, doubl
     case core::EffectKind::Amp:
         return makeAmp(effect, sampleRate, false);
     case core::EffectKind::Cabinet:
-        // Only in a rig, which gives it its files (ADR-0410); until it
-        // plays them, it passes the sound on as a utility at rest does.
+        // Only in a rig, which offers it the response its files make
+        // (Cabinet::offer()); until then it passes the sound through.
+        return std::make_unique<Cabinet>(effect, sampleRate);
     case core::EffectKind::Split:
     case core::EffectKind::Mix:
         // Only in a rig, which routes the sound through them itself.
@@ -563,6 +565,12 @@ std::int64_t EffectChain::latencyOf(std::span<const core::Effect> effects, doubl
 
 core::EffectKind EffectChain::kind(std::size_t effect) const noexcept {
     return effects_[effect]->kind();
+}
+
+detail::Cabinet* EffectChain::cabinet(std::size_t effect) noexcept {
+    return effects_[effect]->kind() == core::EffectKind::Cabinet
+               ? static_cast<detail::Cabinet*>(effects_[effect].get())
+               : nullptr;
 }
 
 void EffectChain::set(std::size_t effect, const core::Effect& value) noexcept {

@@ -508,6 +508,9 @@ void printRig(const core::Rig& rig, bool first) {
         if (block.at) {
             line += std::format("; at {},{}", block.at->x, block.at->y);
         }
+        if (block.files.empty() && core::blockFiles(block.effect.kind).most > 0) {
+            line += "; no file, passes the sound through";
+        }
         for (std::size_t f = 0; f < block.files.size(); ++f) {
             const core::Asset& file = *block.files[f];
             line += std::format("{} {} ({}, {} bytes)", f == 0 ? "; files" : ",", file.about().name,
@@ -559,7 +562,9 @@ void writeRig(JsonWriter& out, const core::Rig& rig) {
         if (block.at) {
             out.key("at").beginObject().field("x", block.at->x).field("y", block.at->y).endObject();
         }
-        if (!block.files.empty()) {
+        if (!block.files.empty() || core::blockFiles(block.effect.kind).most > 0) {
+            // A kind that plays files lists them, none when it passes the
+            // sound through.
             out.key("files").beginArray();
             for (const core::AssetRef& file : block.files) {
                 const core::AssetAbout& about = file->about();

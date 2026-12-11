@@ -87,3 +87,20 @@ name = 'rig_assets_cabinet_not_in_a_chain'
 run = 'edit --in {out}/cli-rig-assets.ghost "effect-add 0 cabinet"'
 exit = 1
 stderr = 'a cabinet sits only in a rig, not in a chain'
+
+# A cabinet with no file passes the sound through, and says so.
+[[case]]
+name = 'rig_assets_cabinet_without_file'
+run = 'rigs {out}/cli-rig-assets-none.ghost'
+stdout = '\n    1 cabinet[^\n]*; no file, passes the sound through\n'
+
+[[case]]
+name = 'rig_assets_cabinet_without_file_made'
+run = '--json edit --out {out}/cli-rig-assets-none.ghost "add-track electric-guitar" "append-measures 1" "rig-add 0 Amp" "block-add 0 1 cabinet"'
+json_has = '{"undo":{"count":4}}'
+makes = 'cli-rig-assets-none.ghost'
+
+[[case]]
+name = 'rig_assets_cabinet_without_file_json'
+run = '--json rigs {out}/cli-rig-assets-none.ghost'
+json_has = '{"blocks":[{"id":1,"kind":"cabinet","files":[]}]}'

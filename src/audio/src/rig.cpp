@@ -6,6 +6,7 @@
 // where they meet.
 #include <ghostnote/audio/rig.hpp>
 
+#include "cabinet.hpp"
 #include "effect_parts.hpp"
 
 #include <algorithm>
@@ -173,7 +174,8 @@ Rig::Rig() noexcept = default;
 
 Rig::Rig(const core::Rig& rig, double sampleRate, bool stereoIn, std::span<const TempoPoint> tempi,
          WidthOf widthOf, bool exporting)
-    : blocks_(rig.blocks.size()), stereoIn_(stereoIn) {
+    : blocks_(rig.blocks.size()), stereoIn_(stereoIn), offered_(rig.blocks.size()),
+      sampleRate_(sampleRate) {
     const std::size_t n = rig.blocks.size();
     const std::size_t keys = outputKey(n, 0);
     // How many inputs still take each output; the rig's output takes the
@@ -337,6 +339,7 @@ Rig::Rig(const core::Rig& rig, double sampleRate, bool stereoIn, std::span<const
             step.router = std::make_unique<Router>(rig.blocks[step.first].effect, sampleRate);
         }
     }
+    offerResponses(rig);
 
     // In place when it needs no buffer but the track's: a rig in a row,
     // unless it turns stereo and back over a mono sound with no right side.
@@ -391,7 +394,67 @@ Rig::~Rig() = default;
 Rig::Rig(Rig&&) noexcept = default;
 Rig& Rig::operator=(Rig&&) noexcept = default;
 
+Rig::CabinetKey Rig::cabinetKey(const core::RigBlock& block) {
+    CabinetKey key;
+    if (block.effect.kind != core::EffectKind::Cabinet) {
+        return key;
+    }
+    for (const core::AssetRef& file : block.files) {
+        key.files.push_back(file->hash());
+    }
+    // The blend matters only between two responses.
+    key.blend = block.files.size() > 1 ? block.effect.values[core::CabinetParameter::kBlend] : 0.0;
+    return key;
+}
+
+std::pair<EffectChain*, std::size_t> Rig::placeOf(std::size_t block) noexcept {
+    for (Step& step : steps_) {
+        if (step.op == Op::Chain && step.first <= block && block < step.first + step.count) {
+            return {&step.chain, block - step.first};
+        }
+    }
+    return {nullptr, 0};
+}
+
+void Rig::offerResponses(const core::Rig& rig) {
+    for (std::size_t b = 0; b < rig.blocks.size() && b < blocks_; ++b) {
+        const core::RigBlock& block = rig.blocks[b];
+        if (block.effect.kind != core::EffectKind::Cabinet) {
+            continue;
+        }
+        CabinetKey key = cabinetKey(block);
+        const auto [chain, place] = placeOf(b);
+        detail::Cabinet* cabinet = chain != nullptr ? chain->cabinet(place) : nullptr;
+        if (cabinet == nullptr || (cabinet->offered() && offered_[b] == key)) {
+            continue;
+        }
+        std::shared_ptr<const detail::ConvolutionResponse> response;
+        if (!block.files.empty()) {
+            auto made = detail::cabinetResponse(
+                block.files, block.effect.values[core::CabinetParameter::kBlend], sampleRate_);
+            if (made) {
+                response = std::move(*made);
+            }
+        }
+        cabinet->offer(std::move(response));
+        offered_[b] = std::move(key);
+    }
+}
+
 bool Rig::fits(const core::Rig& rig) const noexcept {
+    if (!holdsKinds(rig)) {
+        return false;
+    }
+    for (std::size_t b = 0; b < blocks_; ++b) {
+        if (rig.blocks[b].effect.kind == core::EffectKind::Cabinet &&
+            !(cabinetKey(rig.blocks[b]) == offered_[b])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool Rig::holdsKinds(const core::Rig& rig) const noexcept {
     if (rig.blocks.size() != blocks_) {
         return false;
     }
@@ -420,7 +483,7 @@ bool Rig::update(const core::Rig& rig) noexcept {
 }
 
 bool Rig::carries(const core::Rig& rig, bool stereoIn, std::span<const TempoPoint> tempi) const {
-    if (stereoIn != stereoIn_ || !fits(rig)) {
+    if (stereoIn != stereoIn_ || !holdsKinds(rig)) {
         return false;
     }
     std::vector<core::Effect> effects;

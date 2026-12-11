@@ -6,6 +6,7 @@
 
 #include <ghostnote/audio/effect_chain.hpp>
 #include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/core/asset.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/rig.hpp>
 
@@ -14,6 +15,7 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace ghostnote::audio {
@@ -82,7 +84,8 @@ public:
     [[nodiscard]] bool moves() const noexcept { return moves_; }
 
     /// Whether it holds `rig`'s blocks' kinds in the same order, with the
-    /// same cables, so that update() takes their values.
+    /// same cables, and its cabinets the responses `rig`'s files and blends
+    /// make, so that update() takes their values.
     [[nodiscard]] bool fits(const core::Rig& rig) const noexcept;
 
     /// Control thread: hands every block's values and bypass flag of `rig`
@@ -92,9 +95,18 @@ public:
 
     /// Any thread: whether a rig made of `rig` over the same width of sound
     /// and `tempi` would be this one at other values, so that this one may
-    /// be kept in its place (EffectChain::carries()).
+    /// be kept in its place (EffectChain::carries()): its cabinets then take
+    /// their responses from offerResponses().
     [[nodiscard]] bool carries(const core::Rig& rig, bool stereoIn,
                                std::span<const TempoPoint> tempi) const;
+
+    /// The thread that prepares the song (a worker), one at a time: hands
+    /// each cabinet of `rig` (which it carries()) the response its files and
+    /// blend make, where they changed: prepared there and kept once for every
+    /// track (detail::cabinetResponse()), crossfaded in by the audio thread
+    /// (ADR-0410, section 10). A cabinet with no file, or one whose files
+    /// make no response, passes the sound through. Not real-time safe.
+    void offerResponses(const core::Rig& rig);
 
     /// Audio thread: runs the rig over a track's frames in place: `left`,
     /// and `right` when the sound or the rig is stereo (empty otherwise, of
@@ -230,6 +242,23 @@ private:
     bool stereoOut_ = false;
     bool ends_ = false; // its output has two sides
     bool moves_ = false;
+
+    // The files and blend a cabinet's response was made of.
+    struct CabinetKey {
+        std::vector<core::Sha256> files;
+        double blend = 0.0;
+        bool operator==(const CabinetKey&) const = default;
+    };
+    [[nodiscard]] static CabinetKey cabinetKey(const core::RigBlock& block);
+    // Whether it holds `rig`'s blocks' kinds in the same order, with the
+    // same cables.
+    [[nodiscard]] bool holdsKinds(const core::Rig& rig) const noexcept;
+    // The chain block `block` runs in and its place there; null for a split
+    // or a mix.
+    [[nodiscard]] std::pair<EffectChain*, std::size_t> placeOf(std::size_t block) noexcept;
+    // Each block's: its cabinet's key, empty for any other kind.
+    std::vector<CabinetKey> offered_;
+    double sampleRate_ = 0.0;
 };
 
 } // namespace ghostnote::audio

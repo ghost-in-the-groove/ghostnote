@@ -252,6 +252,30 @@ by side plays; the refusal of the second task is gone. A rig that widens and
 sums again over a mono sound keeps a right side of its own, so the track
 stays mono.
 
+Settled by the eighth task (amended): saturating blocks in a row are not
+shared; each keeps its own oversampled section, as it runs alone (a drive at
+2x, the amp at 4x, a saturation at its own factor, one factor higher
+exporting). The sharing was measured with the cores themselves, each made at
+the raised rate so that all its filters are designed for it, in one
+oversampler (`tests/audio/stages_in_a_row.hpp`): ADR-0344's aliasing table
+extended to stages in a row (a sine swept from 1 to 15 kHz at −20 and −6
+dBFS, drives at 12 and 30 dB, the amp's gain at 50 and 80 %), and benchmarks
+of both ways. It wins on neither count at once. Drives into the amp alias
+less shared (the worst of the sweep −36.5 dB apart, −45.3 dB shared for an
+overdrive into the amp driven hard; −31.4 and −38.1 dB for an overdrive and
+a distortion), but only because each drive then runs at 4x rather than 2x:
+that adds about 1.0 ms a second of sound for each drive, and saves the 0.3
+to 0.5 ms of its own section's filters, so an overdrive into the amp costs
+about 0.6 ms more a second shared (exporting, 2.2 ms added against 0.76 ms
+saved). The same aliasing is had apart by setting a drive's own section
+higher, at the same price. Where the first block already runs at the
+section's factor (a saturation set to 4x into the amp), sharing would save
+its filters but aliases up to 22 dB more (−52.6 dB apart, −30.1 dB shared at
+15 kHz): the amp then shapes the harmonics above the band that the first
+section's filter down would have taken off. The figures are in
+`docs/performance.md` ("Saturating blocks in a row"); the table runs with
+`ghostnote_audio_tests "saturation core: aliasing table of drives*"`.
+
 ### 5. Rigs and snapshots during the song
 
 - A track prepares each rig its rig changes use, and only those. At a

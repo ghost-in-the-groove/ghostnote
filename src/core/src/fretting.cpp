@@ -3,6 +3,7 @@
 #include <ghostnote/core/fraction.hpp>
 #include <ghostnote/core/fretting.hpp>
 #include <ghostnote/core/measure.hpp>
+#include <ghostnote/core/tie_chain.hpp>
 
 #include <algorithm>
 #include <array>
@@ -102,7 +103,7 @@ struct Item {
 // joins.
 struct Previous {
     std::uint32_t item = 0;
-    int midi = 0; // what a tie joins: -1 once one took it
+    const Note* note = nullptr; // what a tie continues (continuesTie())
     int pitch = 0;
     int string = 0;
     bool slides = false; // slides on to the next note
@@ -207,7 +208,13 @@ private:
     void gather() {
         const std::size_t lo = first_ > 0 ? first_ - 1 : first_;
         const std::size_t hi = std::min(last_ + 1, staff_.measureCount() - 1);
+        // Per voice, the notes of the beat before, which a tie continues
+        // while `tieReaches` (ADR-0394: not over a barline after a voice that
+        // does not fill its measure) and a hammer-on or a slide joins; within
+        // a beat, its grace notes, which only a hammer-on or a slide joins.
         std::array<std::vector<Previous>, Measure::kMaxVoices> previous{};
+        std::array<bool, Measure::kMaxVoices> tieReaches{};
+        std::vector<Previous> graceNotes;
         std::vector<Previous> unit;
         Fraction start{};
         for (std::size_t m = lo; m <= hi; ++m) {
@@ -226,13 +233,15 @@ private:
                 }
             }
             const bool inside = m >= first_ && m <= last_;
-            Fraction length = song_.measureHeader(m).timeSignature.measureLength();
+            const Fraction measureLength = song_.measureHeader(m).timeSignature.measureLength();
+            Fraction length = measureLength;
             for (std::size_t v = 0; v < Measure::kMaxVoices; ++v) {
                 const Voice& voice = content.voices[v];
                 Fraction time = start;
                 for (std::size_t b = 0; b < voice.beats.size(); ++b) {
                     const Beat& beat = voice.beats[b];
                     const int graces = static_cast<int>(beat.graces.size());
+                    const std::vector<Previous>* before = &previous[v];
                     for (int g = 0; g < graces; ++g) {
                         const auto& notes = beat.graces[static_cast<std::size_t>(g)].notes;
                         unit.clear();
@@ -243,10 +252,11 @@ private:
                                         .note = static_cast<std::uint32_t>(k),
                                         .grace = g,
                                         .voice = static_cast<std::uint8_t>(v)},
-                                Key{time, g - graces}, Key{time, g - graces + 1}, inside,
-                                previous[v], unit);
+                                Key{time, g - graces}, Key{time, g - graces + 1}, inside, *before,
+                                nullptr, unit);
                         }
-                        previous[v].swap(unit);
+                        graceNotes.swap(unit);
+                        before = &graceNotes;
                     }
                     const Fraction end = time + beat.duration.length();
                     unit.clear();
@@ -256,14 +266,17 @@ private:
                                     .beat = static_cast<std::uint32_t>(b),
                                     .note = static_cast<std::uint32_t>(k),
                                     .voice = static_cast<std::uint8_t>(v)},
-                            Key{time, 0}, Key{end, kStopped}, inside, previous[v], unit);
+                            Key{time, 0}, Key{end, kStopped}, inside, *before,
+                            b > 0 || tieReaches[v] ? &previous[v] : nullptr, unit);
                     }
                     previous[v].swap(unit);
                     time = end;
                 }
                 if (voice.isEmpty()) {
-                    previous[v].clear(); // an empty voice ends what a tie would join
+                    previous[v].clear(); // a measure rest ends what a slide would join
                 }
+                // tieCrossesBarline(), from the length already summed.
+                tieReaches[v] = !voice.isEmpty() && time - start == measureLength;
                 length = std::max(length, time - start);
             }
             start += length;
@@ -273,8 +286,11 @@ private:
         }
     }
 
+    // `tied`: the notes of the beat before that a tie on `note` may continue;
+    // null for a grace note, which no tie joins.
     void add(const Note& note, NoteRef ref, Key start, Key end, bool inside,
-             std::vector<Previous>& previous, std::vector<Previous>& unit) {
+             const std::vector<Previous>& previous, const std::vector<Previous>* tied,
+             std::vector<Previous>& unit) {
         if (!note.position) {
             return;
         }
@@ -282,21 +298,20 @@ private:
         const int string = note.position->string;
         const bool slides =
             note.effects.slideOut == SlideOut::Shift || note.effects.slideOut == SlideOut::Legato;
-        if (note.effects.tiedFromPrevious) {
-            const auto from =
-                std::ranges::find_if(previous, [&](const Previous& p) { return p.midi == midi; });
-            if (from != previous.end()) {
+        if (note.effects.tiedFromPrevious && tied != nullptr) {
+            const auto from = std::ranges::find_if(
+                *tied, [&note](const Previous& p) { return continuesTie(*p.note, note); });
+            if (from != tied->end()) {
                 Item& item = items_[from->item];
                 item.end = std::max(item.end, end);
                 if (!inside) { // tied into a note that keeps its place
                     item.domain[0] = *note.position;
                     item.ways = 1;
                 }
-                from->midi = -1;
                 ref.item = from->item;
                 refs_.push_back(ref);
                 unit.push_back(Previous{.item = ref.item,
-                                        .midi = midi,
+                                        .note = &note,
                                         .pitch = midi,
                                         .string = string,
                                         .slides = slides});
@@ -308,10 +323,10 @@ private:
                            note.effects.fingering != Finger::None;
         if (!keeps) {
             for (int s = 1; s <= tuning_->stringCount(); ++s) {
-                const int fret = midi - tuning_->openString(s).midiNumber() - capo_;
-                if (fret >= 0 && capo_ + fret <= Tuning::kMaxFret) {
-                    item.domain[item.ways++] = FretPosition{.string = static_cast<std::int8_t>(s),
-                                                            .fret = static_cast<std::int8_t>(fret)};
+                if (const auto fret = tuning_->fretFor(s, midi, capo_)) {
+                    item.domain[item.ways++] =
+                        FretPosition{.string = static_cast<std::int8_t>(s),
+                                     .fret = static_cast<std::int8_t>(*fret)};
                 }
             }
         }
@@ -341,7 +356,7 @@ private:
         items_.push_back(item);
         refs_.push_back(ref);
         unit.push_back(Previous{
-            .item = ref.item, .midi = midi, .pitch = midi, .string = string, .slides = slides});
+            .item = ref.item, .note = &note, .pitch = midi, .string = string, .slides = slides});
     }
 
     // The moments, each with the items sounding at it: those that start

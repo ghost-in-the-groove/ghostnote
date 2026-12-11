@@ -155,6 +155,75 @@ private:
     std::optional<std::size_t> failAfterFrames_{};
 };
 
+// A reader the test holds inside its next seek or read, on the stream's
+// worker, so that the audio thread posts seeks while the worker still serves
+// an earlier one.
+class HeldReader final : public RecordingReader {
+public:
+    enum class Hold : std::uint8_t { None, Seek, Read };
+
+    HeldReader(RecordingInfo info, std::vector<float> samples) : inner_(info, std::move(samples)) {}
+
+    [[nodiscard]] RecordingInfo info() const noexcept override { return inner_.info(); }
+
+    [[nodiscard]] std::expected<void, std::string> seek(std::uint64_t frame) override {
+        seeks_.fetch_add(1, std::memory_order_acq_rel);
+        waitWhileHeld(Hold::Seek);
+        return inner_.seek(frame);
+    }
+
+    [[nodiscard]] std::expected<std::size_t, std::string>
+    readFrames(std::span<float> dstInterleaved, std::size_t maxFrames) override {
+        waitWhileHeld(Hold::Read);
+        return inner_.readFrames(dstInterleaved, maxFrames);
+    }
+
+    void hold(Hold where) noexcept { hold_.store(where, std::memory_order_release); }
+    void letGo() noexcept { hold_.store(Hold::None, std::memory_order_release); }
+    [[nodiscard]] int seeks() const noexcept { return seeks_.load(std::memory_order_acquire); }
+
+    // Until the worker waits where it is held.
+    void waitUntilHeld() const {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (!held_.load(std::memory_order_acquire)) {
+            REQUIRE(std::chrono::steady_clock::now() < deadline);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+
+private:
+    void waitWhileHeld(Hold where) noexcept {
+        if (hold_.load(std::memory_order_acquire) != where) {
+            return;
+        }
+        held_.store(true, std::memory_order_release);
+        while (hold_.load(std::memory_order_acquire) == where) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        held_.store(false, std::memory_order_release);
+    }
+
+    MemoryRecordingReader inner_;
+    std::atomic<Hold> hold_{Hold::None};
+    std::atomic<bool> held_{false};
+    std::atomic<int> seeks_{0};
+};
+
+// Lets the worker go however the test ends, so the stream's destructor can
+// join it.
+class LetGoAtEnd {
+public:
+    explicit LetGoAtEnd(HeldReader& reader) noexcept : reader_(reader) {}
+    LetGoAtEnd(const LetGoAtEnd&) = delete;
+    LetGoAtEnd& operator=(const LetGoAtEnd&) = delete;
+    LetGoAtEnd(LetGoAtEnd&&) = delete;
+    LetGoAtEnd& operator=(LetGoAtEnd&&) = delete;
+    ~LetGoAtEnd() { reader_.letGo(); }
+
+private:
+    HeldReader& reader_;
+};
+
 void waitUntilReady(const RecordingStream& stream) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (!stream.ready()) {
@@ -221,6 +290,12 @@ callStreamAudioMethodsRealtime(RecordingStream& stream, std::span<float> left,
     snap.underrunCount = stream.underruns();
     snap.errorFlag = stream.hasError();
     return snap;
+}
+
+// The audio thread's side of a seek: it posts the request and reads on; the
+// stream's worker serves it (ADR-0409).
+void postSeekRealtime(RecordingStream& stream, std::uint64_t frame) noexcept GHOSTNOTE_NONBLOCKING {
+    stream.seek(frame);
 }
 
 std::string toHex(std::span<const std::uint8_t, 32> digest) {
@@ -500,17 +575,130 @@ TEST_CASE("RecordingStream realtime: readStereo runs without allocations or lock
     CHECK(left[0] == 0.25f);
     CHECK(right[0] == 0.25f);
 
-    // Exercise RTSan even during an unready post-seek transition.
+    // Exercise RTSan even during an unready post-seek transition. Until the
+    // reader thread publishes the seek, this call reads the old ring and the
+    // position stays at the seek point; if the thread has published it, the
+    // call reads the first block after the seek point and moves the position on.
     stream.seek(16384U);
     const RealtimeSnapshot midSeek = callStreamAudioMethodsRealtime(stream, left, right);
     CHECK_FALSE(midSeek.errorFlag);
+    CHECK((midSeek.position == 16384U || midSeek.position == 16640U));
 
     waitUntilReady(stream);
     const RealtimeSnapshot afterSeek = callStreamAudioMethodsRealtime(stream, left, right);
     CHECK(afterSeek.isReady);
     CHECK(afterSeek.framesRead == 256U);
-    CHECK(afterSeek.position == 16640U);
+    CHECK(afterSeek.position == midSeek.position + 256U);
     CHECK_FALSE(afterSeek.errorFlag);
+}
+
+TEST_CASE("RecordingStream realtime: seeks the audio thread posts are served by the worker, the "
+          "latest winning",
+          "[audio][realtime][recording]") {
+    constexpr std::size_t kFrames = 200000;
+    std::vector<float> ramp(kFrames);
+    for (std::size_t i = 0; i < kFrames; ++i) {
+        ramp[i] = static_cast<float>(i); // each sample names its frame
+    }
+    auto owned = std::make_unique<HeldReader>(
+        RecordingInfo{.sampleRate = kRate, .channels = 1, .frames = kFrames}, ramp);
+    HeldReader& reader = *owned;
+    RecordingStream stream(std::move(owned), 8192U);
+    const LetGoAtEnd letGo(reader);
+    waitUntilReady(stream);
+    const int seeksBefore = reader.seeks(); // the stream's first, to frame 0
+
+    std::vector<float> left(256, 0.0f);
+    std::vector<float> right(256, 0.0f);
+    // The audio thread reads 256 frames, the first at `frame`.
+    const auto readsFrom = [&](std::uint64_t frame) {
+        const RealtimeSnapshot snap = callStreamAudioMethodsRealtime(stream, left, right);
+        REQUIRE(snap.framesRead == 256U);
+        CHECK(left.front() == static_cast<float>(frame));
+        CHECK(left.back() == static_cast<float>(frame + 255U));
+        CHECK(snap.position == frame + 256U);
+    };
+
+    SECTION("a seek the audio thread posts is served with no one else calling") {
+        postSeekRealtime(stream, 120000U);
+        CHECK(stream.framePosition() == 120000U);
+        waitUntilReady(stream);
+        readsFrom(120000U);
+        CHECK(reader.seeks() == seeksBefore + 1);
+    }
+
+    SECTION("seeks posted while the worker serves another coalesce to the latest") {
+        reader.hold(HeldReader::Hold::Seek);
+        postSeekRealtime(stream, 1000U);
+        reader.waitUntilHeld();
+        for (std::uint64_t step = 1; step <= 100; ++step) {
+            postSeekRealtime(stream, (step * 1499U) % kFrames);
+        }
+        constexpr std::uint64_t kLatest = 150000U;
+        postSeekRealtime(stream, kLatest);
+        CHECK_FALSE(stream.ready());
+        CHECK(stream.framePosition() == kLatest);
+        reader.letGo();
+        waitUntilReady(stream);
+        readsFrom(kLatest);
+        // The held seek and the latest: none of the hundred between was served.
+        CHECK(reader.seeks() == seeksBefore + 2);
+    }
+
+    SECTION("a seek posted while the worker fills a slot for an earlier one") {
+        // The worker idles once the ring is full, so the next read it makes
+        // is the one filling the slot of the seek posted below.
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (stream.available() < stream.capacityFrames()) {
+            REQUIRE(std::chrono::steady_clock::now() < deadline);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        reader.hold(HeldReader::Hold::Read);
+        postSeekRealtime(stream, 50000U);
+        reader.waitUntilHeld();
+        postSeekRealtime(stream, 90000U);
+        CHECK_FALSE(stream.ready());
+        CHECK(stream.framePosition() == 90000U);
+        reader.letGo();
+        waitUntilReady(stream);
+        // The slot half filled for 50000 was dropped, never handed over.
+        readsFrom(90000U);
+        CHECK(reader.seeks() == seeksBefore + 2);
+    }
+
+    SECTION("the audio thread reads the slot handed over until its newer seek is served") {
+        readsFrom(0U);
+        reader.hold(HeldReader::Hold::Seek);
+        postSeekRealtime(stream, 70000U);
+        reader.waitUntilHeld();
+        // The handed-over slot still plays on from where it was, but the
+        // stream reports the seek it waits for, not that slot's position.
+        const RealtimeSnapshot stale = callStreamAudioMethodsRealtime(stream, left, right);
+        CHECK(stale.framesRead == 256U);
+        CHECK(left.front() == 256.0f);
+        CHECK_FALSE(stale.isReady);
+        CHECK(stale.position == 70000U);
+        reader.letGo();
+        waitUntilReady(stream);
+        readsFrom(70000U);
+    }
+
+    SECTION("a seek posted after the end of the recording") {
+        postSeekRealtime(stream, kFrames - 300U);
+        waitUntilReady(stream);
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (!stream.endOfStream()) {
+            REQUIRE(std::chrono::steady_clock::now() < deadline);
+            if (callStreamAudioMethodsRealtime(stream, left, right).framesRead == 0) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+        }
+        // The worker, idle at the end, still serves a seek no one wakes it for.
+        postSeekRealtime(stream, 4000U);
+        CHECK_FALSE(stream.endOfStream());
+        waitUntilReady(stream);
+        readsFrom(4000U);
+    }
 }
 
 TEST_CASE("RecordingStream: surfaces reader errors and handles null reader safely",

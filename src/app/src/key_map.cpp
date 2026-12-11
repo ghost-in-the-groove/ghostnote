@@ -2,6 +2,7 @@
 #include "key_map.hpp"
 
 #include "keyboard_guide.hpp"
+#include "score_key_rules.hpp"
 #include <QKeyCombination>
 #include <QKeySequence>
 #include <QSettings>
@@ -101,38 +102,6 @@ const std::array kDefaults{
     DefaultKeys{
         .command = "help.keyboardGuide", .standard = Standard::HelpContents, .keys = {"F1"}},
 };
-
-// The keys the score view types with or moves by besides those of the
-// letters, digits and signs: kept for it whatever the modifiers say
-// (ADR-0032, ADR-0050).
-constexpr std::array<std::string_view, 28> kScoreKeys{"Ctrl+Left",
-                                                      "Ctrl+Right",
-                                                      "Ctrl+Shift+Left",
-                                                      "Ctrl+Shift+Right",
-                                                      "Ctrl+Up",
-                                                      "Ctrl+Down",
-                                                      "Ctrl+Del",
-                                                      "Ctrl+Backspace",
-                                                      "Ctrl+Shift+Backspace",
-                                                      "Alt+Up",
-                                                      "Alt+Down",
-                                                      "Alt+Shift+Up",
-                                                      "Alt+Shift+Down",
-                                                      "Ctrl+Alt+Up",
-                                                      "Ctrl+Alt+Down",
-                                                      "Ctrl+Alt+Shift+Up",
-                                                      "Ctrl+Alt+Shift+Down",
-                                                      "Alt+1",
-                                                      "Alt+2",
-                                                      "Alt+3",
-                                                      "Alt+4",
-                                                      "Ctrl+2",
-                                                      "Ctrl+3",
-                                                      "Ctrl+4",
-                                                      "Ctrl+5",
-                                                      "Ctrl+6",
-                                                      "Ctrl+7",
-                                                      "Ctrl+9"};
 
 constexpr std::string_view kDefaultPreset = "ghostnote";
 constexpr auto kGroup = "keys";
@@ -510,11 +479,10 @@ QString KeyMap::refusal(const QString& key) const {
         return tr("Press the keys to give it, with Ctrl or Alt if they type.");
     }
     const bool plain = (pressed->keyboardModifiers() & ~Qt::ShiftModifier) == Qt::NoModifier;
-    const bool score = std::ranges::any_of(kScoreKeys, [&pressed](std::string_view kept) {
-        return combination(
-                   QKeySequence(QLatin1StringView(kept.data(), static_cast<qsizetype>(kept.size())),
-                                QKeySequence::PortableText)) == pressed;
-    });
+    // The keys the score reads with Ctrl or Alt, by the rules it follows
+    // (ADR-0032, ADR-0050): kept for it whatever the modifiers say.
+    static const std::vector<QKeyCombination> kept = reservedScoreKeys();
+    const bool score = std::ranges::find(kept, *pressed) != kept.end();
     if ((plain && types(pressed->key())) || score) {
         return tr("%1 types in the score or moves through it: choose keys with Ctrl or Alt, "
                   "or a function key.")
@@ -562,7 +530,9 @@ QString KeyMap::label(const QString& key) const {
 }
 
 QString KeyMap::tip(const QString& text, const QString& keys) const {
-    return keys.isEmpty() ? text : tr("%1 (%2)").arg(text, keys);
+    // The shared tool tip (ToolTipStyle.qml) draws what follows the unit
+    // separator as a keycap.
+    return keys.isEmpty() ? text : text + QChar(0x1F) + keys;
 }
 
 QVariantList KeyMap::guide() const {

@@ -13,6 +13,7 @@ add_library(ghostnote_notation STATIC
   src/layout_common.cpp
   src/layout_issues.cpp
   src/layout_marks.cpp
+  src/measure_context.cpp
   src/page_layout.cpp
   src/pdf.cpp
   src/smufl.cpp
@@ -27,5 +28,5 @@ add_library(ghostnote::notation ALIAS ghostnote_notation)
 target_include_directories(ghostnote_notation PUBLIC include)
 target_link_libraries(ghostnote_notation
   PUBLIC ghostnote::core
-  PRIVATE yyjson::yyjson Threads::Threads)
+  PRIVATE ghostnote::files yyjson::yyjson Threads::Threads)
 ghostnote_target_warnings(ghostnote_notation)

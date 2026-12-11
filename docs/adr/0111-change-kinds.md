@@ -1,6 +1,6 @@
 # 0111. Edits say what they change
 
-- Status: Accepted
+- Status: Accepted; amended by ADR-0400
 - Date: 2026-11-26
 
 ## Context

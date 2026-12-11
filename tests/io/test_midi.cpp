@@ -3,6 +3,7 @@
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/io/midi.hpp>
 
+#include "../common/portable_random.hpp"
 #include "../temporary_path.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -271,7 +272,7 @@ Song randomSong(std::uint32_t seed) {
     using namespace ghostnote::core;
     std::mt19937 random(seed);
     const auto pick = [&random](int low, int high) {
-        return std::uniform_int_distribution<int>(low, high)(random);
+        return ghostnote::test::pick(random, low, high);
     };
     Song song;
     song.info().title = std::format("Random {}", seed);
@@ -911,6 +912,27 @@ TEST_CASE("MIDI import gives back a song written the way the importer writes", "
         }
     }
     CHECK(imported.song == song);
+}
+
+TEST_CASE("MIDI import clamps a tempo out of range and says so, as every format does",
+          "[io][midi]") {
+    // ADR-0393: MIDI holds tempos from about 3.6 to 60 million bpm; the song
+    // holds 10 to 999. Those outside are clamped, and the import says so.
+    const auto tempo = [](std::int64_t tick, int micros) {
+        return Event{tick, bytes({0xFF, 0x51, 3, (micros >> 16) & 0xFF, (micros >> 8) & 0xFF,
+                                  micros & 0xFF})};
+    };
+    const std::string file =
+        smf(0, 480, {{tempo(0, 0xFFFFFF), on(0, 0, 60), tempo(1920, 50'000), off(3840, 0, 60)}});
+    const auto imported = importMidi(bytesOf(file));
+    REQUIRE(imported.has_value());
+    CHECK(imported->song.startTempo() == Tempo(Tempo::kMinBpm));
+    REQUIRE(imported->song.measureCount() == 2);
+    CHECK(imported->song.measureHeader(1).tempoChanges ==
+          std::vector{TempoChange{.tempo = Tempo(Tempo::kMaxBpm)}});
+    CHECK(std::ranges::count(imported->warnings,
+                             "tempos outside 10-999 bpm clamped (2 times, first in measure 1)") ==
+          1);
 }
 
 TEST_CASE("MIDI import quantizes played music to the written rhythm", "[io][midi]") {

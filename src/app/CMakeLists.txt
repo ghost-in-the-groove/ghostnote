@@ -9,27 +9,35 @@ qt_standard_project_setup(REQUIRES 6.12
 add_library(ghostnote_app_view STATIC
   src/command_line.cpp
   src/command_search.cpp
+  src/decibel_scale.cpp
   src/dynamics_lane.cpp
+  src/effect_view.cpp
+  src/eq_geometry.cpp
   src/general_midi.cpp
   src/included_sound.cpp
   src/instrument_view.cpp
   src/instrument_view.hpp
   src/key_map.cpp
   src/keyboard_guide.cpp
+  src/knob_geometry.cpp
   src/layout_memories.cpp
   src/lower_panel.cpp
+  src/meter_bars.cpp
   src/mix_changes.cpp
   src/mix_lane.cpp
   src/notes_lane.cpp
   src/output_device_session.cpp
   src/page_bands.cpp
+  src/panel_layout.cpp
   src/recent_scores.cpp
   src/recording_lane.cpp
   src/recovery_store.cpp
+  src/score_key_rules.cpp
   src/score_painter.cpp
   src/song_states.cpp
   src/text_readings.cpp
   src/themes.cpp
+  src/track_colours.cpp
   src/track_list.cpp
   src/updates.cpp
   src/window_state.cpp)
@@ -67,30 +75,31 @@ add_custom_command(
   COMMENT "Drawing the app icon"
   VERBATIM)
 
-qt_add_executable(ghostnote WIN32 MACOSX_BUNDLE
-  src/main.cpp)
-
-# macOS asks the user before an app may listen to the microphone (the tuner,
-# ADR-0029), and quits an app whose Info.plist does not say why it wants to.
-set_target_properties(ghostnote PROPERTIES
-  MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
-  MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.ghost-in-the-groove.ghostnote"
-  MACOSX_BUNDLE_BUNDLE_NAME "Ghostnote"
-  MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
-  MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}")
+# The app's C++ types and its QML files: the QML module Ghostnote.App, built as
+# a static library with a static plugin. The executable imports the plugin
+# (main.cpp) and the app tests link the library, so each source is compiled
+# once (ADR-0390).
+qt_add_library(ghostnote_app_qml STATIC)
 
 # The theme is one object shared by every QML file.
-set_source_files_properties(qml/Theme.qml qml/Icons.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/Theme.qml qml/Icons.qml qml/PanelNames.qml
+  PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
-qt_add_qml_module(ghostnote
+qt_add_qml_module(ghostnote_app_qml
   URI Ghostnote.App
   VERSION 1.0
+  # Its qmldir in a folder of the URI's path, where Qt's tools look for it.
+  OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Ghostnote/App"
   QML_FILES
     qml/Main.qml
     qml/Theme.qml
     qml/Icons.qml
     qml/CommandBar.qml
     qml/PanelRail.qml
+    qml/PanelNames.qml
+    qml/PanelMenu.qml
+    qml/PanelWindow.qml
+    qml/PanelLoader.qml
     qml/SongString.qml
     qml/Readout.qml
     qml/StatusBar.qml
@@ -107,11 +116,15 @@ qt_add_qml_module(ghostnote
     qml/TextButton.qml
     qml/Sheet.qml
     qml/AppDialog.qml
+    qml/PlacesDialog.qml
     qml/Elevation.qml
+    qml/ToolTipStyle.qml
     qml/ScoreView.qml
     qml/EntryBar.qml
     qml/EffectsPalette.qml
     qml/CommandPalette.qml
+    qml/CommandRow.qml
+    qml/KeyCap.qml
     qml/MeasurePopup.qml
     qml/MixPopup.qml
     qml/GripCard.qml
@@ -123,6 +136,7 @@ qt_add_qml_module(ghostnote
     qml/WelcomePane.qml
     qml/SegmentedControl.qml
     qml/IconButton.qml
+    qml/IconTip.qml
     qml/Icon.qml
     qml/Logo.qml
     qml/PublisherLogo.qml
@@ -136,7 +150,17 @@ qt_add_qml_module(ghostnote
     qml/PedalDialog.qml
     qml/ReadingOptionsDialog.qml
     qml/LowerPanel.qml
+    qml/TrackColourPopup.qml
+    qml/TrackTile.qml
     qml/TracksPane.qml
+    qml/EffectChain.qml
+    qml/EffectHeader.qml
+    qml/MeterStrip.qml
+    qml/EffectView.qml
+    qml/EqView.qml
+    qml/MacroKnobs.qml
+    qml/Knob.qml
+    qml/KnobField.qml
     qml/AddTrackMenu.qml
     qml/KeysDialog.qml
     qml/AudioExportDialog.qml
@@ -149,8 +173,6 @@ qt_add_qml_module(ghostnote
     src/accessible_controls.cpp
     src/audio_controller.hpp
     src/audio_controller.cpp
-    src/audio_file_export.hpp
-    src/audio_file_export.cpp
     src/key_names.hpp
     src/qml_network.hpp
     src/qml_network.cpp
@@ -159,6 +181,24 @@ qt_add_qml_module(ghostnote
     src/quit_as_crash.cpp
     src/caret_editor.hpp
     src/caret_editor.cpp
+    src/decibel_scale_item.hpp
+    src/decibel_scale_item.cpp
+    src/effect_chain_editor.hpp
+    src/effect_chain_editor.cpp
+    src/eq_editor.hpp
+    src/eq_editor.cpp
+    src/eq_items.hpp
+    src/eq_items.cpp
+    src/knob_dial_item.hpp
+    src/knob_dial_item.cpp
+    src/icon_surface_item.hpp
+    src/icon_surface_item.cpp
+    src/meter_bars_item.hpp
+    src/meter_bars_item.cpp
+    src/meter_hub.hpp
+    src/meter_hub.cpp
+    src/score_keys.hpp
+    src/score_keys.cpp
     src/graphics_backend.hpp
     src/graphics_backend.cpp
     src/score_common.hpp
@@ -193,19 +233,25 @@ qt_add_qml_module(ghostnote
     src/pedal_controller.hpp
     src/pedal_controller.cpp)
 
-# Translations of the UI strings (qsTr/tr), compiled into the executable under
-# :/i18n. The `update_translations` target runs lupdate to refresh the .ts
-# files from the sources; each build compiles them with lrelease.
-qt_add_translations(ghostnote
-  SOURCE_TARGETS ghostnote ghostnote_app_view
-  TS_FILE_DIR i18n
-  TS_FILE_BASE ghostnote
-  RESOURCE_PREFIX /i18n
-  LUPDATE_OPTIONS -no-obsolete -locations none)
+# The generated QML type registration includes each QML_ELEMENT header by its
+# bare file name, so the directory holding those headers must be on the path.
+target_include_directories(ghostnote_app_qml PUBLIC src)
+target_link_libraries(ghostnote_app_qml PUBLIC
+  Qt6::Quick
+  Qt6::Concurrent
+  Qt6::Network
+  ghostnote_app_view
+  ghostnote::files
+  ghostnote::io
+  ghostnote::notation
+  ghostnote::core
+  ghostnote::audio_juce
+  ghostnote::audio_fluid
+  ghostnote::audio_sndfile)
 
-# The fonts scores are painted with, and the controls style, built into the
-# executable so that it finds them wherever it is installed.
-qt_add_resources(ghostnote "fonts"
+# The fonts scores are painted with, built into the library so that the app
+# and the tests find them wherever they run.
+qt_add_resources(ghostnote_app_qml "fonts"
   PREFIX "/fonts"
   BASE "${GHOSTNOTE_FONT_DIR}"
   FILES
@@ -214,6 +260,34 @@ qt_add_resources(ghostnote "fonts"
     "${GHOSTNOTE_FONT_DIR}/Arimo.ttf"
     "${GHOSTNOTE_FONT_DIR}/Arimo-Italic.ttf"
     "${GHOSTNOTE_FONT_DIR}/Arimo-Bold.ttf")
+
+# Strict warnings for our sources only, not for moc/qmlcache output.
+ghostnote_own_source_warnings(ghostnote_app_qml)
+
+qt_add_executable(ghostnote WIN32 MACOSX_BUNDLE
+  src/main.cpp)
+
+# macOS asks the user before an app may listen to the microphone (the tuner,
+# ADR-0029), and quits an app whose Info.plist does not say why it wants to.
+set_target_properties(ghostnote PROPERTIES
+  MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
+  MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.ghost-in-the-groove.ghostnote"
+  MACOSX_BUNDLE_BUNDLE_NAME "Ghostnote"
+  MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+  MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}")
+
+# Translations of the UI strings (qsTr/tr), compiled into the executable under
+# :/i18n. The `update_translations` target runs lupdate to refresh the .ts
+# files from the sources; each build compiles them with lrelease.
+qt_add_translations(ghostnote
+  SOURCE_TARGETS ghostnote ghostnote_app_qml ghostnote_app_view
+  TS_FILE_DIR i18n
+  TS_FILE_BASE ghostnote
+  RESOURCE_PREFIX /i18n
+  LUPDATE_OPTIONS -no-obsolete -locations none)
+
+# The controls style, built into the executable so that it finds it wherever
+# it is installed.
 qt_add_resources(ghostnote "style"
   PREFIX "/"
   FILES qtquickcontrols2.conf)
@@ -244,24 +318,11 @@ elseif(APPLE)
   set_target_properties(ghostnote PROPERTIES MACOSX_BUNDLE_ICON_FILE ghostnote.icns)
 endif()
 
-# The generated QML type registration includes each QML_ELEMENT header by its
-# bare file name, so the directory holding those headers must be on the path.
-target_include_directories(ghostnote PRIVATE src)
-
 target_link_libraries(ghostnote PRIVATE
-  Qt6::Quick
   Qt6::QuickControls2
-  Qt6::Concurrent
-  Qt6::Network
-  ghostnote_app_view
-  ghostnote::io
-  ghostnote::notation
-  ghostnote::core
-  ghostnote::audio_juce
-  ghostnote::audio_fluid
-  ghostnote::audio_sndfile)
+  ghostnote_app_qml
+  ghostnote_app_qmlplugin)
 
-# Strict warnings for our sources only, not for moc/qmlcache output.
 ghostnote_own_source_warnings(ghostnote)
 
 # Installing (ADR-0048): the app, then the Qt libraries, plugins and QML modules

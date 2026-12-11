@@ -2,6 +2,7 @@
 // Text tablature import (ADR-0209): staves found among prose, read column by
 // column in one pass over the lines.
 #include <ghostnote/core/chord_name.hpp>
+#include <ghostnote/core/duration_split.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/midi.hpp>
@@ -308,7 +309,7 @@ std::optional<double> tempoOf(std::string_view line) {
         const std::size_t from = bpm > 8 ? bpm - 8 : 0;
         value = numberIn(std::string_view(text).substr(from, bpm - from), 8);
     }
-    if (!value || *value < core::Tempo::kMinBpm || *value > core::Tempo::kMaxBpm) {
+    if (!value || !core::Tempo::inRange(*value)) {
         return std::nullopt;
     }
     return static_cast<double>(*value);
@@ -394,30 +395,6 @@ const core::InstrumentPreset& presetFor(std::size_t strings) {
 }
 
 // --------------------------------------------------------------------------- durations
-
-// Whole notes as the fewest plain or dotted values, longest first.
-std::vector<core::Duration> durationsOf(core::Fraction length) {
-    std::vector<core::Duration> durations;
-    while (length > core::Fraction(0)) {
-        bool found = false;
-        for (int value = static_cast<int>(core::NoteValue::Whole);
-             value <= static_cast<int>(core::NoteValue::HundredTwentyEighth) && !found; ++value) {
-            for (int dots = 2; dots >= 0; --dots) {
-                const core::Duration duration(static_cast<core::NoteValue>(value), dots);
-                if (duration.length() <= length) {
-                    durations.push_back(duration);
-                    length = length - duration.length();
-                    found = true;
-                    break;
-                }
-            }
-        }
-        if (!found) {
-            break; // shorter than any value: cannot happen on the grids used here
-        }
-    }
-    return durations;
-}
 
 std::optional<core::Duration> rhythmLetter(std::string_view token) {
     if (token.empty() || token.size() > 3) {
@@ -1013,7 +990,7 @@ struct Placement {
 // The durations of slots [from, to) of a placement.
 std::vector<core::Duration> spanOf(const Placement& placement, std::int64_t from, std::int64_t to) {
     if (!placement.triplets) {
-        return durationsOf(placement.grid * core::Fraction(to - from));
+        return core::splitIntoDurations(placement.grid * core::Fraction(to - from));
     }
     std::vector<core::Duration> durations;
     while (from < to) {
@@ -1021,7 +998,7 @@ std::vector<core::Duration> spanOf(const Placement& placement, std::int64_t from
         if (from % 3 == 0 && to >= group) {
             const std::int64_t whole = (to - from) / 3 * 3;
             for (const core::Duration duration :
-                 durationsOf(placement.grid * core::Fraction(whole))) {
+                 core::splitIntoDurations(placement.grid * core::Fraction(whole))) {
                 durations.push_back(duration);
             }
             from += whole;
@@ -1823,7 +1800,7 @@ void Reader::readBlock(std::size_t first, std::size_t count, const Annotations& 
              ++chordCursor) {
             const Token& chord = notes.chords[chordCursor];
             if (voice.beats.empty()) {
-                for (const core::Duration rest : durationsOf(length)) {
+                for (const core::Duration rest : core::splitIntoDurations(length)) {
                     budget_.checkBeatsPerVoice(voice.beats.size() + 1);
                     budget_.addBeats(1);
                     voice.beats.push_back(core::Beat{.duration = rest});

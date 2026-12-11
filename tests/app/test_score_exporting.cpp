@@ -18,7 +18,6 @@
 #include <ghostnote/notation/font_outlines.hpp>
 #include <ghostnote/notation/pdf.hpp>
 
-#include "audio_file_export.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
 #include <QByteArray>
@@ -452,9 +451,9 @@ TEST_CASE("exporting: audio in depth: measures, a file a track, without the mast
     const audio::Sequence sequence(asked);
     const auto passage = sequence.passage(1, 1);
     REQUIRE(passage);
-    const ghostnote::app::AudioExportChoice choice{
+    const audio::ExportRequest choice{
         .format = "flac24",
-        .measures = std::pair<std::size_t, std::size_t>{1, 1},
+        .range = audio::WrittenMeasures{1, 1},
         .stems = true,
         .master = false,
         .normalisation = {.kind = audio::Normalisation::Kind::Peak, .target = -3.0}};
@@ -462,7 +461,7 @@ TEST_CASE("exporting: audio in depth: measures, a file a track, without the mast
     const QString mix = folder.filePath(QStringLiteral("band.flac"));
     // The format's extension is added.
     const Finished done = exported(score, [&] {
-        score.exportAudio(QUrl::fromLocalFile(folder.filePath(QStringLiteral("band"))), {}, choice);
+        score.exportAudio(QUrl::fromLocalFile(folder.filePath(QStringLiteral("band"))), choice);
         CHECK(score.audioExportName() == QStringLiteral("band.flac"));
     });
     CHECK(done.told == QStringList{QStringLiteral("report"), QStringLiteral("finished")});

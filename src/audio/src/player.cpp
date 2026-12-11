@@ -31,7 +31,8 @@
 namespace ghostnote::audio {
 
 /// A track's sound, the instrument it was made for and where it came from,
-/// kept across loads and across banks that make it the same.
+/// kept across loads and across banks that make it the same; with it, its
+/// rig and its chain, kept while they stay the same (ADR-0410).
 struct Player::KeptSound {
     core::Instrument instrument;
     std::shared_ptr<TrackSound> sound;
@@ -42,14 +43,19 @@ struct Player::KeptSound {
     /// makes the sound of each (bank->source()).
     std::vector<int> programs;
     std::vector<const void*> sources;
+    /// Whether it plays without the bank's drive, through a rig (ADR-0410).
+    bool undriven = false;
+    std::shared_ptr<Rig> rig{};
+    std::shared_ptr<EffectChain> chain{};
 
     /// Whether a track of `other` that plays `played`, whose sounds come from
-    /// `from`, sounds as this one: the same kind and programs, whatever its
-    /// name, from the same sources. A track with nothing to play keeps no
-    /// sound, which fits none.
+    /// `from`, `undriven` or not, sounds as this one: the same kind and
+    /// programs, whatever its name, from the same sources. A track with
+    /// nothing to play keeps no sound, which fits none.
     [[nodiscard]] bool fits(const core::Instrument& other, const std::vector<int>& played,
-                            const std::vector<const void*>& from) const noexcept {
-        return sound && other.kind == instrument.kind && played == programs && from == sources;
+                            const std::vector<const void*>& from, bool undrivenToo) const noexcept {
+        return sound && other.kind == instrument.kind && played == programs && from == sources &&
+               undrivenToo == undriven;
     }
 };
 
@@ -135,6 +141,36 @@ struct Player::Loaded {
     static_assert(std::atomic<float>::is_always_lock_free);
     std::vector<Fader> faders;
 
+    // A chain the song holds and its effects' identifiers in order, as the
+    // song held them when this was made (ADR-0415), so that previewEffect()
+    // finds an effect by its identifier without the song. Made with the
+    // song, then only read, on the control thread.
+    struct NamedChain {
+        EffectChain* chain = nullptr; // none for a track with nothing to play
+        std::array<core::EffectId, core::kMaxEffects> ids{};
+        std::size_t count = 0;
+
+        void name(std::span<const core::Effect> effects) noexcept {
+            count = std::min(effects.size(), ids.size());
+            for (std::size_t e = 0; e < count; ++e) {
+                ids[e] = effects[e].id;
+            }
+        }
+    };
+    // The song's tracks' chains in track order, then the reverb bus's, the
+    // delay bus's and the master's.
+    std::vector<NamedChain> chains;
+
+    // The chain at `place`, none for a place the song did not have.
+    [[nodiscard]] const NamedChain* chainAt(const core::ChainPlace& place) const noexcept {
+        const std::size_t slot =
+            place.track ? *place.track : songTracks + static_cast<std::size_t>(place.bus);
+        if (place.track && *place.track >= songTracks) {
+            return nullptr;
+        }
+        return slot < chains.size() ? &chains[slot] : nullptr;
+    }
+
     void setFader(std::size_t t, const core::TrackMix& mix, bool audible) noexcept {
         faders[t].volume.store(mix.volume, std::memory_order_relaxed);
         faders[t].pan.store(mix.pan, std::memory_order_relaxed);
@@ -164,8 +200,15 @@ struct Player::Loaded {
     [[nodiscard]] bool effectsFit(const core::Song& song) const noexcept {
         return song.trackCount() == songTracks && buses.fits(song) &&
                std::ranges::all_of(tracks, [&](const Track& track) {
-                   return track.engine.metronome ||
-                          track.engine.chain.fits(song.track(track.engine.index).effects());
+                   if (track.engine.metronome) {
+                       return true;
+                   }
+                   const core::Track& now = song.track(track.engine.index);
+                   const core::Rig* rig = detail::playedRig(now);
+                   const bool rigFits = track.engine.rig
+                                            ? rig != nullptr && track.engine.rig->fits(*rig)
+                                            : rig == nullptr;
+                   return rigFits && track.engine.chain->fits(now.effects());
                });
     }
 
@@ -173,10 +216,14 @@ struct Player::Loaded {
     // thread, when effectsFit().
     void updateEffects(const core::Song& song) noexcept {
         for (Track& track : tracks) {
-            if (!track.engine.metronome) {
-                static_cast<void>(
-                    track.engine.chain.update(song.track(track.engine.index).effects()));
+            if (track.engine.metronome) {
+                continue;
             }
+            const core::Track& now = song.track(track.engine.index);
+            if (track.engine.rig) {
+                static_cast<void>(track.engine.rig->update(*detail::playedRig(now)));
+            }
+            static_cast<void>(track.engine.chain->update(now.effects()));
         }
         for (std::size_t t = 0; t < songTracks; ++t) {
             setSends(t, song.track(t).sends());
@@ -223,12 +270,21 @@ struct Player::Loaded {
     // Silences every sound at once, letting their notes go, and every
     // effect's tail.
     void reset() noexcept {
+        silenceSounds();
         for (Track& track : tracks) {
-            track.engine.sound->reset();
-            track.engine.chain.sleep();
-            track.held.clear();
+            track.engine.sleepEffects();
         }
         buses.sleep();
+    }
+
+    // Silences every sound at once, letting their notes go: a song taken in
+    // place of another, whose rigs and chains ring on where it kept them
+    // (ADR-0410) and are asleep where they are new.
+    void silenceSounds() noexcept {
+        for (Track& track : tracks) {
+            track.engine.sound->reset();
+            track.held.clear();
+        }
     }
 
     // Releases every note, to ring out.
@@ -265,7 +321,12 @@ inline Player::RecordingSlot* clearRecordingSentinel() noexcept {
 
 Player::Player(double sampleRate, std::size_t maxBlockFrames)
     : sampleRate_(sampleRate), maxBlockFrames_(std::max<std::size_t>(maxBlockFrames, 1)),
-      bank_(builtinBank()) {}
+      bank_(builtinBank()),
+      meters_(std::make_shared<detail::MeterTaps>(sampleRate_, maxBlockFrames_)) {}
+
+std::optional<Meter> Player::meter(MeterPoint point) {
+    return detail::MeterTaps::meter(meters_, point);
+}
 
 void Player::setSoundBank(std::shared_ptr<const SoundBank> bank) {
     // The sounds kept stay: the next load keeps those the new bank makes
@@ -338,22 +399,60 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
     // Each song track's, empty for one with nothing to play: its sound is
     // made once it has something to play.
     std::vector<Player::KeptSound> kept(tracks);
+    // Whether each song track kept its sound, and with it may keep its rig
+    // and chain (ADR-0410).
+    std::vector<bool> keptSound(tracks, false);
     detail::EngineTracks made = detail::makeTracks(
         song, sequence, {.sampleRate = sampleRate, .blockFrames = maxBlockFrames},
         [&](std::size_t t, const core::Instrument& instrument, const std::vector<int>& programs) {
             std::vector<const void*> sources = detail::sourcesOf(*bank, instrument, programs);
-            if (t < keptBefore.size() && keptBefore[t].fits(instrument, programs, sources)) {
+            const bool undriven = detail::playedRig(song.track(t)) != nullptr;
+            if (t < keptBefore.size() &&
+                keptBefore[t].fits(instrument, programs, sources, undriven)) {
                 kept[t] = keptBefore[t];
                 kept[t].bank = bank; // lets the bank before go
+                keptSound[t] = true;
             } else {
                 kept[t] = {.instrument = instrument,
-                           .sound = detail::soundFor(*bank, instrument, programs, sampleRate),
+                           .sound =
+                               detail::soundFor(*bank, instrument, programs, sampleRate, undriven),
                            .bank = bank,
                            .programs = programs,
-                           .sources = std::move(sources)};
+                           .sources = std::move(sources),
+                           .undriven = undriven};
             }
             return kept[t].sound;
+        },
+        [&](std::size_t t, const TrackSound& sound) {
+            // Kept as they are where the edit left them alone: the audio
+            // thread may be running them, and only atomics change here.
+            detail::KeptEffects effects;
+            if (!keptSound[t]) {
+                return effects;
+            }
+            const core::Track& track = song.track(t);
+            const Player::KeptSound& before = keptBefore[t];
+            if (before.chain &&
+                before.chain->carries(track.effects(),
+                                      sequence.effectLanes(core::ChainPlace::ofTrack(t)),
+                                      sequence.tempi())) {
+                before.chain->update(track.effects());
+                effects.chain = before.chain;
+            }
+            const core::Rig* rig = detail::playedRig(track);
+            if (rig != nullptr && before.rig &&
+                before.rig->carries(*rig, sound.stereo(), sequence.tempi())) {
+                before.rig->update(*rig);
+                effects.rig = before.rig;
+            }
+            return effects;
         });
+    for (const detail::EngineTrack& engine : made.tracks) {
+        if (!engine.metronome) {
+            kept[engine.index].rig = engine.rig;
+            kept[engine.index].chain = engine.chain;
+        }
+    }
     loaded->headroom = made.headroom;
     loaded->endFrame = made.endFrame;
     loaded->sequenceSpeed = sequence.speed();
@@ -363,6 +462,25 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
     for (std::size_t t = 0; t < tracks; ++t) {
         loaded->setFader(t, song.track(t).mix(), song.audible(t));
         loaded->setSends(t, song.track(t).sends());
+    }
+    // Each chain by where it is, with its effects' identifiers.
+    loaded->chains.resize(tracks + core::kEnumCount<core::Bus>);
+    for (std::size_t t = 0; t < tracks; ++t) {
+        loaded->chains[t].name(song.track(t).effects());
+    }
+    for (const detail::EngineTrack& engine : made.tracks) {
+        if (!engine.metronome) {
+            loaded->chains[engine.index].chain = engine.chain.get();
+        }
+    }
+    for (std::size_t b = 0; b < core::kEnumCount<core::Bus>; ++b) {
+        const auto bus = static_cast<core::Bus>(b);
+        Player::Loaded::NamedChain& named = loaded->chains[tracks + b];
+        named.chain = &loaded->buses.chain(bus);
+        named.name(song.effects(core::ChainPlace::ofBus(bus)));
+        if (named.chain->size() != named.count) {
+            named.count = 0; // a bus not used holds no effect to hear
+        }
     }
     loaded->tracks.reserve(made.tracks.size());
     for (detail::EngineTrack& engine : made.tracks) {
@@ -530,6 +648,64 @@ bool Player::updateEffects(const core::Song& song) noexcept {
     return true;
 }
 
+bool Player::previewEffect(const core::ChainPlace& place, core::EffectId id, std::size_t parameter,
+                           double value) noexcept {
+    bool heard = false;
+    // The song handed over for the loop's next pass hears it too.
+    for (Loaded* loaded : {latest_, atLoopLatest_}) {
+        const Loaded::NamedChain* named = loaded != nullptr ? loaded->chainAt(place) : nullptr;
+        if (named == nullptr || named->chain == nullptr || id == 0) {
+            continue;
+        }
+        const auto ids = std::span(named->ids).first(named->count);
+        const auto found = std::ranges::find(ids, id);
+        if (found == ids.end() ||
+            static_cast<std::size_t>(found - ids.begin()) >= named->chain->size()) {
+            continue;
+        }
+        const auto effect = static_cast<std::size_t>(found - ids.begin());
+        const std::span<const core::EffectParameter> parameters =
+            core::effectParameters(named->chain->kind(effect));
+        if (parameter >= parameters.size() || !parameters[parameter].allows(value)) {
+            return false;
+        }
+        named->chain->setValue(effect, parameter, value);
+        heard = true;
+    }
+    return heard;
+}
+
+bool Player::soloEffect(const core::ChainPlace& place, core::EffectId id,
+                        std::optional<std::size_t> part) noexcept {
+    bool heard = false;
+    for (Loaded* loaded : {latest_, atLoopLatest_}) {
+        const Loaded::NamedChain* named = loaded != nullptr ? loaded->chainAt(place) : nullptr;
+        if (named == nullptr || named->chain == nullptr || id == 0) {
+            continue;
+        }
+        const auto ids = std::span(named->ids).first(named->count);
+        const auto found = std::ranges::find(ids, id);
+        const auto effect = static_cast<std::size_t>(found - ids.begin());
+        if (found == ids.end() || effect >= named->chain->size()) {
+            continue;
+        }
+        named->chain->solo(effect, part.value_or(EffectChain::kNoSolo));
+        heard = true;
+    }
+    return heard;
+}
+
+std::size_t Player::effectIds(const core::ChainPlace& place,
+                              std::span<core::EffectId> ids) const noexcept {
+    const Loaded::NamedChain* named = latest_ != nullptr ? latest_->chainAt(place) : nullptr;
+    if (named == nullptr) {
+        return 0;
+    }
+    const std::size_t given = std::min(named->count, ids.size());
+    std::copy_n(named->ids.begin(), given, ids.begin());
+    return named->count;
+}
+
 void Player::play() noexcept {
     start(0, 0);
 }
@@ -594,9 +770,6 @@ void Player::setRecording(std::shared_ptr<RecordingStream> stream, RecordingSync
     slot->left.assign(maxBlockFrames_, 0.0f);
     slot->right.assign(maxBlockFrames_, 0.0f);
 
-    recVolume_.store(slot->playback->volume(), std::memory_order_relaxed);
-    recMuted_.store(slot->playback->muted(), std::memory_order_relaxed);
-    recReferenceA4Hz_.store(slot->playback->referenceA4Hz(), std::memory_order_relaxed);
     latestRecording_ = slot.get();
     hasRecording_.store(true, std::memory_order_release);
 
@@ -623,29 +796,26 @@ void Player::setRecordingSyncMap(RecordingSyncMap syncMap) {
     }
 }
 
+// The playback's setters are lock-free from any thread, and the slot attached
+// last stays alive while the control thread points at it: they are reached
+// directly, at once, whether or not the audio thread has taken the slot yet
+// (ADR-0409).
 void Player::setRecordingVolume(double volume) noexcept {
-    const double clamped = std::isfinite(volume) ? std::clamp(volume, kMinRecordingPlaybackVolume,
-                                                              kMaxRecordingPlaybackVolume)
-                                                 : 0.0;
-    recVolume_.store(clamped, std::memory_order_relaxed);
+    if (latestRecording_ != nullptr) {
+        latestRecording_->playback->setVolume(volume);
+    }
 }
 
 void Player::setRecordingMuted(bool muted) noexcept {
-    recMuted_.store(muted, std::memory_order_relaxed);
+    if (latestRecording_ != nullptr) {
+        latestRecording_->playback->setMuted(muted);
+    }
 }
 
 void Player::setRecordingReferenceA4Hz(double hz) noexcept {
-    const double clamped =
-        std::isnan(hz) ? 440.0 : std::clamp(hz, kMinReferenceA4Hz, kMaxReferenceA4Hz);
-    recReferenceA4Hz_.store(clamped, std::memory_order_relaxed);
-    recReferenceA4Gen_.fetch_add(1, std::memory_order_release);
-}
-
-bool Player::serviceRecordingSeek() noexcept {
-    if (latestRecording_ == nullptr || !latestRecording_->stream || !latestRecording_->playback) {
-        return false;
+    if (latestRecording_ != nullptr) {
+        latestRecording_->playback->setReferenceA4Hz(hz);
     }
-    return latestRecording_->playback->servicePendingSeek(*latestRecording_->stream);
 }
 
 bool Player::hasRecording() const noexcept {
@@ -710,8 +880,9 @@ void Player::render(std::span<float> left, std::span<float> right) noexcept {
         if (Loaded* next = pending_.exchange(nullptr, std::memory_order_acq_rel)) {
             retired_.store(current_, std::memory_order_release);
             current_ = next;
-            // Kept sounds still hold the notes of the song let go of.
-            current_->reset();
+            // Kept sounds still hold the notes of the song let go of; kept
+            // rigs and chains ring on.
+            current_->silenceSounds();
             current_->seat(frame_);
         }
     }
@@ -722,18 +893,7 @@ void Player::render(std::span<float> left, std::span<float> right) noexcept {
             currentRecording_ = nextRec == clearRecordingSentinel() ? nullptr : nextRec;
             if (currentRecording_ != nullptr) {
                 currentRecording_->playback->reset();
-                currentRecordingA4Gen_ = recReferenceA4Gen_.load(std::memory_order_acquire);
             }
-        }
-    }
-    if (currentRecording_ != nullptr) {
-        currentRecording_->playback->setVolume(recVolume_.load(std::memory_order_relaxed));
-        currentRecording_->playback->setMuted(recMuted_.load(std::memory_order_relaxed));
-        const std::uint64_t a4Gen = recReferenceA4Gen_.load(std::memory_order_acquire);
-        if (a4Gen != currentRecordingA4Gen_) {
-            currentRecording_->playback->setReferenceA4Hz(
-                recReferenceA4Hz_.load(std::memory_order_relaxed));
-            currentRecordingA4Gen_ = a4Gen;
         }
     }
     if (const std::int64_t asked = seekTo_.load(std::memory_order_acquire); asked >= 0) {
@@ -825,12 +985,15 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
                    return track.engine.ringing();
                });
     };
+    // What meters read (ADR-0386): nothing more than one load when none do.
+    detail::MeterTaps::Block meters = meters_->begin();
     if (current_ == nullptr || (!wasPlaying_ && !ringing(*current_))) {
         if (currentRecording_ != nullptr) {
             currentRecording_->playback->reset();
         }
         std::ranges::fill(left, 0.0f);
         std::ranges::fill(right, 0.0f);
+        meters.end(left.size());
         active = false;
         return left.size();
     }
@@ -878,6 +1041,18 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
         pieces[pieceCount++] = {.at = at, .count = count, .frame = frame_, .held = held};
     };
 
+    // The recording holds still and silent while the song does not play
+    // (stopped, counting in): it starts afresh where the song starts.
+    const auto holdRecording = [&](std::size_t at, std::size_t count) {
+        if (currentRecording_ != nullptr) {
+            currentRecording_->playback->reset();
+            std::fill_n(currentRecording_->left.begin() + static_cast<std::ptrdiff_t>(at), count,
+                        0.0f);
+            std::fill_n(currentRecording_->right.begin() + static_cast<std::ptrdiff_t>(at), count,
+                        0.0f);
+        }
+    };
+
     // The block in pieces: the count-in, the song up to the end of the loop,
     // the song again from its start... A song handed over for the loop's next
     // pass ends the block where that pass starts.
@@ -888,13 +1063,7 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             mark(done, rest, true);
             ring(done, rest);
             current_->countIn.render(slice(current_->countInBuffer, done, rest));
-            if (currentRecording_ != nullptr) {
-                currentRecording_->playback->reset();
-                std::fill_n(currentRecording_->left.begin() + static_cast<std::ptrdiff_t>(done),
-                            rest, 0.0f);
-                std::fill_n(currentRecording_->right.begin() + static_cast<std::ptrdiff_t>(done),
-                            rest, 0.0f);
-            }
+            holdRecording(done, rest);
             break;
         }
         if (countedIn_ < countInEnd_) {
@@ -904,13 +1073,7 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             ring(done, count);
             renderClicks(current_->countIn, countedIn_, slice(current_->countInBuffer, done, count),
                          interval_, clicks_);
-            if (currentRecording_ != nullptr) {
-                currentRecording_->playback->reset();
-                std::fill_n(currentRecording_->left.begin() + static_cast<std::ptrdiff_t>(done),
-                            count, 0.0f);
-                std::fill_n(currentRecording_->right.begin() + static_cast<std::ptrdiff_t>(done),
-                            count, 0.0f);
-            }
+            holdRecording(done, count);
             countedIn_ += static_cast<std::int64_t>(count);
             done += count;
             continue;
@@ -971,6 +1134,15 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
         }
     }
 
+    // The points inside a chain (ADR-0424), on the chains of the song playing.
+    meters.hook([this](const core::ChainPlace& place) {
+        const Loaded::NamedChain* named = current_->chainAt(place);
+        if (named == nullptr || named->chain == nullptr) {
+            return detail::MeterTaps::ChainFound{};
+        }
+        return detail::MeterTaps::ChainFound{.chain = named->chain,
+                                             .ids = std::span(named->ids).first(named->count)};
+    });
     const Piece whole{.at = 0, .count = n, .frame = frame_, .held = true};
     const std::span<const Piece> songPieces = pieced
                                                   ? std::span<const Piece>(pieces).first(pieceCount)
@@ -997,10 +1169,14 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
     const auto mixTrack = [&](Loaded::Track& track, std::span<float> toMixLeft,
                               std::span<float> toMixRight) {
         if (track.silent) {
-            track.engine.chain.sleep(); // what it held was mixed at silence
-            return;                     // mixed at silence, and staying there
+            track.engine.sleepEffects(); // what they held was mixed at silence
+            return;                      // mixed at silence, and staying there
         }
         track.engine.runEffects(n, songPieces);
+        if (!track.engine.metronome) {
+            meters.track(track.engine.index, track.engine.frames(0, n),
+                         track.engine.rightFrames(0, n), *track.engine.chain);
+        }
         const Loaded::Heard heard = track.now;
         const detail::TrackLevel target = current_->level(track, heard, frame_);
         const bool moved = heard != track.heard || !pieced || track.engine.curve.empty();
@@ -1041,22 +1217,26 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             mixTrack(track, mixLeft, mixRight);
         }
     }
-    buses.end(mixLeft, mixRight, songPieces, true, [&](detail::Buses::Frames past) {
-        if (!current_->tracks.empty() && current_->tracks.back().engine.metronome) {
-            mixTrack(current_->tracks.back(), past.left, past.right);
-        }
-        detail::mixInto(slice(current_->countInBuffer, 0, n), detail::kMetronomeLevel,
-                        detail::kMetronomeLevel, past.left, past.right);
-        // External recording goes past the master's chain beside clicks so score
-        // effects do not color or pump it, while the output guard still bounds
-        // the combined mix (ADR-0387).
-        if (currentRecording_ != nullptr) {
-            for (std::size_t i = 0; i < n; ++i) {
-                past.left[i] += currentRecording_->left[i];
-                past.right[i] += currentRecording_->right[i];
+    buses.end(
+        mixLeft, mixRight, songPieces, true,
+        [&](detail::Buses::Frames past) {
+            if (!current_->tracks.empty() && current_->tracks.back().engine.metronome) {
+                mixTrack(current_->tracks.back(), past.left, past.right);
             }
-        }
-    });
+            detail::mixInto(slice(current_->countInBuffer, 0, n), detail::kMetronomeLevel,
+                            detail::kMetronomeLevel, past.left, past.right);
+            // External recording goes past the master's chain beside clicks so score
+            // effects do not color or pump it, while the output guard still bounds
+            // the combined mix (ADR-0387).
+            if (currentRecording_ != nullptr) {
+                for (std::size_t i = 0; i < n; ++i) {
+                    past.left[i] += currentRecording_->left[i];
+                    past.right[i] += currentRecording_->right[i];
+                }
+            }
+        },
+        meters.active() ? &meters : nullptr);
+    meters.end(n);
     std::ranges::copy(mixLeft, left.begin());
     std::ranges::copy(mixRight, right.begin());
 

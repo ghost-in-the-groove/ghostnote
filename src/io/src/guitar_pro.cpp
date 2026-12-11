@@ -7,10 +7,13 @@
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/validation.hpp>
+#include <ghostnote/files/file_name.hpp>
+#include <ghostnote/io/gp_recording.hpp>
 #include <ghostnote/io/guitar_pro.hpp>
 
 #include "archive.hpp"
 #include "gp_directions.hpp"
+#include "gp_recording_reader.hpp"
 #include "gpx_container.hpp"
 #include "guitar_pro_binary.hpp"
 #include "import_budget.hpp"
@@ -19,6 +22,8 @@
 #include "midi_shared.hpp"
 #include "mix_settling.hpp"
 #include "parallel.hpp"
+#include "read_colours.hpp"
+#include "tempo_settling.hpp"
 #include "warnings.hpp"
 #include <pugixml.hpp>
 
@@ -79,7 +84,6 @@ using core::SlideOut;
 using core::Song;
 using core::Staff;
 using core::Step;
-using core::Tempo;
 using core::TimeSignature;
 using core::TripletFeel;
 using core::Tuning;
@@ -1464,7 +1468,7 @@ private:
             const auto other = intOf(textOf(fields.trill));
             const int semitones =
                 (other && core::isMidi(*other)) ? *other - note.pitch.midiNumber() : 0;
-            if (semitones != 0 && std::abs(semitones) <= core::Trill::kMaxSemitones) {
+            if (semitones != 0 && core::Trill::inRange(semitones)) {
                 note.effects.trill = core::Trill{.semitones = static_cast<std::int8_t>(semitones),
                                                  .speed = core::NoteValue::Sixteenth};
             } else {
@@ -1651,7 +1655,10 @@ private:
             parts_.clear();
         }
         std::size_t index = 0;
+        std::vector<std::optional<core::Colour>> colours;
+        colours.reserve(trackCount);
         for (const pugi::xml_node track : tracks) {
+            colours.push_back(colourOf(track.child("Color")));
             // Each staff's clef comes from its first bar.
             std::size_t rawStaves = 0;
             for ([[maybe_unused]] const pugi::xml_node staff :
@@ -1677,6 +1684,30 @@ private:
             layouts_.push_back(std::move(layout));
             ++index;
         }
+        detail::giveReadColours(song, colours);
+    }
+
+    // A track's colour as Guitar Pro writes it, "red green blue" from 0 to
+    // 255 (ADR-0419); none when it is missing or not three such numbers.
+    [[nodiscard]] static std::optional<core::Colour> colourOf(pugi::xml_node node) {
+        std::array<int, 3> parts{};
+        std::size_t count = 0;
+        bool fits = true;
+        forEachInt(textOf(node), [&](int value) {
+            if (count < parts.size() && value >= 0 && value <= 255) {
+                parts[count] = value;
+            } else {
+                fits = false;
+            }
+            ++count;
+            return fits;
+        });
+        if (!fits || count != parts.size()) {
+            return std::nullopt;
+        }
+        return core::Colour{.red = static_cast<std::uint8_t>(parts[0]),
+                            .green = static_cast<std::uint8_t>(parts[1]),
+                            .blue = static_cast<std::uint8_t>(parts[2])};
     }
 
     [[nodiscard]] pugi::xml_node firstBar(std::size_t flatStaff) const {
@@ -2120,16 +2151,9 @@ private:
     }
 
     /// Tempo automations: "bpm unit" at a bar and a position inside it (a share
-    /// of the bar).
+    /// of the bar). Core settles them (detail::settleTempos()).
     void readTempos(Song& song) {
-        struct PendingTempo {
-            std::size_t measure = 0;
-            Fraction offset{};
-            Tempo tempo{};
-            bool gradual = false;
-        };
-        std::vector<PendingTempo> unique;
-        detail::KeyIndex index;
+        std::vector<core::ReadTempo> read;
         for (const pugi::xml_node automation :
              root_.child("MasterTrack").child("Automations").children("Automation")) {
             if (textOf(automation.child("Type")) != std::string_view("Tempo")) {
@@ -2137,67 +2161,30 @@ private:
             }
             // "120 2": the bpm (it may have decimals), then the beat unit.
             const std::string value = trimmed(textOf(automation.child("Value")));
-            const double bpm = automation.child("Value").text().as_double(0.0);
-            if (!(bpm >= Tempo::kMinBpm && bpm <= Tempo::kMaxBpm)) {
-                warnings_.add({}, "tempos outside 10-999 bpm dropped");
-                continue;
-            }
             const auto space = value.find_first_of(" \t");
             const int unit = space == std::string::npos
                                  ? 2
                                  : intOf(std::string_view(value).substr(space)).value_or(2);
-            const Tempo tempo(bpm, beatUnitFor(unit));
             const int bar = intOf(automation.child("Bar"), 0);
-            const double rawPosition = automation.child("Position").text().as_double(0.0);
-            if (!std::isfinite(rawPosition)) {
-                continue;
-            }
-            const double position = std::clamp(rawPosition, 0.0, 1.0);
-            // A linear point moves to the next one's tempo (ADR-0082).
-            const bool gradual = automation.child("Linear").text().as_bool(false);
-            if (bar == 0 && position == 0.0) {
-                song.setStartTempo(tempo);
-                if (!gradual) {
-                    continue; // a gradual start is a change at the start as well
-                }
-            }
-            if (bar < 0 || static_cast<std::size_t>(bar) >= song.measureCount()) {
+            const double position = automation.child("Position").text().as_double(0.0);
+            if (bar < 0 || !std::isfinite(position)) {
                 continue;
             }
             const auto m = static_cast<std::size_t>(bar);
-            const core::MeasureHeader& header = song.measureHeader(m);
-            const Fraction offset = offsetInBar(header, position);
-            if (offset >= header.timeSignature.measureLength()) {
-                continue;
+            Fraction offset;
+            if (m < song.measureCount()) {
+                offset = offsetInBar(song.measureHeader(m), position);
+            } else if (position != 0.0) {
+                continue; // past the last bar
             }
-            const std::size_t found = index.find(
-                unique.size(), [&] { return detail::hashPlace(m, offset); },
-                [&](std::size_t i) {
-                    return unique[i].measure == m && unique[i].offset == offset;
-                });
-            if (found != detail::KeyIndex::kNotFound) {
-                unique[found].tempo = tempo;
-                unique[found].gradual = gradual;
-            } else {
-                unique.push_back(PendingTempo{
-                    .measure = m, .offset = offset, .tempo = tempo, .gradual = gradual});
-                index.record(unique.size(), [&](std::size_t i) {
-                    return detail::hashPlace(unique[i].measure, unique[i].offset);
-                });
-            }
+            // A linear point moves to the next one's tempo (ADR-0082).
+            read.push_back({.measure = m,
+                            .offset = offset,
+                            .bpm = automation.child("Value").text().as_double(0.0),
+                            .beatUnit = beatUnitFor(unit),
+                            .gradual = automation.child("Linear").text().as_bool(false)});
         }
-        std::vector<std::size_t> touched;
-        for (const PendingTempo& entry : unique) {
-            auto& changes = song.measureHeader(entry.measure).tempoChanges;
-            if (changes.empty()) {
-                touched.push_back(entry.measure);
-            }
-            changes.push_back(core::TempoChange{
-                .offset = entry.offset, .tempo = entry.tempo, .gradual = entry.gradual});
-        }
-        for (const std::size_t m : touched) {
-            std::ranges::sort(song.measureHeader(m).tempoChanges, {}, &core::TempoChange::offset);
-        }
+        detail::settleTempos(song, read, warnings_);
     }
 
     /// Where an automation's position, a share of its bar, falls in the bar:
@@ -2468,7 +2455,9 @@ std::vector<std::uint8_t> fullScoreParts(std::string_view bytes) {
 // parsed in place, so the document holds no copy of the text. The buffer
 // changes and must outlive the import.
 std::expected<ImportResult, FormatError> importScore(std::span<char> xml, std::string_view parts,
-                                                     const GuitarProOptions& options);
+                                                     const GuitarProOptions& options,
+                                                     const std::filesystem::path* path = nullptr,
+                                                     detail::ZipReader* zip = nullptr);
 
 bool startsWith(std::span<const std::uint8_t> bytes, std::string_view prefix, std::size_t at = 0) {
     if (bytes.size() < at + prefix.size()) {
@@ -2489,8 +2478,72 @@ std::expected<ImportResult, FormatError> importGpif(std::string_view xml,
 
 namespace {
 
+std::string linkedRecordingPath(const std::filesystem::path& score, const GpRecordingInfo& info) {
+    if (info.originalFilePath.empty()) {
+        return {};
+    }
+    const auto original = files::pathFromUtf8(info.originalFilePath);
+    std::error_code error;
+    if (std::filesystem::is_regular_file(original, error)) {
+        return files::utf8(std::filesystem::absolute(original));
+    }
+    const auto slash = info.originalFilePath.find_last_of("/\\");
+    const auto name =
+        std::string_view(info.originalFilePath).substr(slash == std::string::npos ? 0 : slash + 1);
+    for (const auto candidate : {name, std::string_view(info.suggestedFilename)}) {
+        if (candidate.empty() || candidate == "recording.audio") {
+            continue;
+        }
+        const auto beside = score.parent_path() / files::pathFromUtf8(candidate);
+        if (std::filesystem::is_regular_file(beside, error)) {
+            return files::utf8(beside);
+        }
+    }
+    return info.originalFilePath;
+}
+
+void attachRecording(core::Song& song, const std::filesystem::path& source,
+                     const GpRecordingInfo& info) {
+    const auto score = std::filesystem::absolute(source);
+    core::RecordingAttachment recording{
+        .path = info.embeddedArchivePath.empty() ? linkedRecordingPath(score, info)
+                                                 : files::utf8(score),
+        .volume = info.volume,
+        .muted = info.muted,
+    };
+    if (recording.path.empty()) {
+        return;
+    }
+    for (const auto& point : info.syncPoints) {
+        if (point.position != 0.0 || point.measure > song.measureCount()) {
+            continue;
+        }
+        const core::RecordingSyncAnchor anchor{.measure = point.measure,
+                                               .recordingSeconds = point.recordingSeconds};
+        if (!recording.syncPoints.empty() && recording.syncPoints.back().measure == point.measure) {
+            recording.syncPoints.back() = anchor;
+        } else {
+            recording.syncPoints.push_back(anchor);
+        }
+    }
+    std::size_t kept = 0;
+    for (const auto point : recording.syncPoints) {
+        if (kept == 0 || point.recordingSeconds > recording.syncPoints[kept - 1].recordingSeconds) {
+            recording.syncPoints[kept++] = point;
+        }
+    }
+    recording.syncPoints.resize(kept);
+    if (recording.syncPoints.empty() && info.framePaddingSeconds > 0.0) {
+        recording.syncPoints.push_back(
+            {.measure = 0, .recordingSeconds = info.framePaddingSeconds});
+    }
+    song.setRecording(std::move(recording));
+}
+
 std::expected<ImportResult, FormatError> importScore(std::span<char> xml, std::string_view parts,
-                                                     const GuitarProOptions& options) {
+                                                     const GuitarProOptions& options,
+                                                     const std::filesystem::path* path,
+                                                     detail::ZipReader* zip) {
     pugi::xml_document document;
     // Each element's text kept in the element (see musicxml.cpp): about half
     // the nodes for a score whose elements nearly all hold one value.
@@ -2508,6 +2561,14 @@ std::expected<ImportResult, FormatError> importScore(std::span<char> xml, std::s
     ImportResult result;
     result.song = GpifReader(root, fullScoreParts(parts), warnings).read(options.threads);
     result.warnings = warnings.lines();
+    if (path && zip &&
+        (root.child("BackingTrack") || root.child("MasterTrack").child("BackingTrack") ||
+         root.child("Assets"))) {
+        const auto recording = detail::readGpRecordingMetadata(root, *zip);
+        if (recording && *recording && (*recording)->enabled) {
+            attachRecording(result.song, *path, **recording);
+        }
+    }
     return result;
 }
 
@@ -2527,8 +2588,9 @@ std::string partsOf(Read read) {
 namespace {
 
 // A Guitar Pro file of any version, by what its bytes start with.
-std::expected<ImportResult, FormatError> readAnyVersion(std::span<const std::uint8_t> bytes,
-                                                        const GuitarProOptions& options) {
+std::expected<ImportResult, FormatError>
+readAnyVersion(std::span<const std::uint8_t> bytes, const GuitarProOptions& options,
+               const std::filesystem::path* path = nullptr) {
     const detail::ImportBudget& budget = detail::kDefaultImportBudget;
     if (detail::looksLikeZip(bytes)) {
         detail::ZipReader zip(bytes, budget.maxArchiveBytes);
@@ -2545,7 +2607,7 @@ std::expected<ImportResult, FormatError> readAnyVersion(std::span<const std::uin
             return zip.entry("Content/PartConfiguration",
                              detail::kDefaultImportBudget.maxEntryBytes);
         });
-        return importScore(std::span(score->data(), score->size()), parts, options);
+        return importScore(std::span(score->data(), score->size()), parts, options, path, &zip);
     }
     if (startsWith(bytes, "BCFZ") || startsWith(bytes, "BCFS")) {
         // Unpacked once for both files: unpacking is most of what opening a
@@ -2577,8 +2639,9 @@ std::expected<ImportResult, FormatError> importGuitarPro(std::span<const std::ui
 std::expected<ImportResult, FormatError> importGuitarProFile(const std::filesystem::path& path,
                                                              const GuitarProOptions& options) {
     return detail::readFile(path, detail::kDefaultImportBudget.maxFileBytes)
-        .and_then([&options](const std::vector<std::uint8_t>& bytes) {
-            return importGuitarPro(bytes, options);
+        .and_then([&options, &path](const std::vector<std::uint8_t>& bytes) {
+            return detail::finishImport(kFormat,
+                                        [&] { return readAnyVersion(bytes, options, &path); });
         });
 }
 

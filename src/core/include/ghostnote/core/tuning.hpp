@@ -88,6 +88,22 @@ public:
         return midi;
     }
 
+    /// The inverse of midiAt() on one string: the fret, counted from the capo,
+    /// that sounds MIDI number `midi` on `string`, or std::nullopt when the
+    /// string does not exist, the note lies below the capo or the fret lies
+    /// past the neck (capo + fret > kMaxFret). Never throws.
+    [[nodiscard]] constexpr std::optional<int> fretFor(int string, int midi,
+                                                       int capo = 0) const noexcept {
+        if (string < 1 || string > count_) {
+            return std::nullopt;
+        }
+        const int fret = midi - strings_[static_cast<std::size_t>(string - 1)].midiNumber() - capo;
+        if (fret < 0 || capo + fret > kMaxFret) {
+            return std::nullopt;
+        }
+        return fret;
+    }
+
     /// Every position that sounds `pitch` (any spelling), string 1 first, with
     /// frets from 0 to `maxFret` above the capo.
     [[nodiscard]] std::vector<FretPosition> positionsFor(const Pitch& pitch, int capo = 0,

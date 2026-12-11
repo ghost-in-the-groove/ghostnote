@@ -13,6 +13,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <complex>
 #include <cstddef>
@@ -20,6 +21,7 @@
 #include <numbers>
 #include <numeric>
 #include <span>
+#include <utility>
 #include <vector>
 
 using ghostnote::audio::EffectChain;
@@ -113,21 +115,23 @@ TEST_CASE("saturation: a tube adds even harmonics first, a clip odd ones", "[aud
     CHECK(warm.even > 100.0 * tape.even);
 }
 
-TEST_CASE("saturation: the four styles draw four curves", "[audio][saturation]") {
+TEST_CASE("saturation: the seven styles draw seven curves", "[audio][saturation]") {
     using ghostnote::audio::detail::SaturationCore;
     using ghostnote::audio::detail::saturationSettings;
     std::vector<std::vector<double>> curves;
-    for (const SaturationStyle style : {SaturationStyle::Tube, SaturationStyle::Tape,
-                                        SaturationStyle::Warm, SaturationStyle::Clip}) {
+    for (const SaturationStyle style :
+         {SaturationStyle::Tube, SaturationStyle::Tape, SaturationStyle::Warm,
+          SaturationStyle::Clip, SaturationStyle::Fuzz, SaturationStyle::Fold,
+          SaturationStyle::Crush}) {
         const Effect effect = saturation(style, 18.0);
         const auto settings = saturationSettings(effect.values, false);
         std::vector<double> curve;
         for (int i = -10; i <= 10; ++i) {
             curve.push_back(SaturationCore::curve(settings, i / 10.0));
         }
-        // Each passes through the origin, rises, and stays within reach.
+        // Each passes through the origin, and all but the fold rise.
         CHECK(curve[10] == Catch::Approx(0.0).margin(1e-12));
-        CHECK(std::ranges::is_sorted(curve));
+        CHECK(std::ranges::is_sorted(curve) == (style != SaturationStyle::Fold));
         curves.push_back(curve);
     }
     for (std::size_t a = 0; a < curves.size(); ++a) {
@@ -243,7 +247,8 @@ TEST_CASE("saturation: the chain reports its latency, which the sound shows",
 TEST_CASE("saturation: silent in, silent out, and the split does not matter",
           "[audio][saturation]") {
     const auto style = GENERATE(SaturationStyle::Tube, SaturationStyle::Tape, SaturationStyle::Warm,
-                                SaturationStyle::Clip);
+                                SaturationStyle::Clip, SaturationStyle::Fuzz, SaturationStyle::Fold,
+                                SaturationStyle::Crush);
     Effect effect = saturation(style, 20.0);
     effect.values[P::kTone] = -40.0;
     effect.values[P::kMix] = 80.0;
@@ -275,7 +280,8 @@ TEST_CASE("saturation: silent in, silent out, and the split does not matter",
 
 TEST_CASE("saturation: the level is matched by default, an estimate", "[audio][saturation]") {
     const auto style = GENERATE(SaturationStyle::Tube, SaturationStyle::Tape, SaturationStyle::Warm,
-                                SaturationStyle::Clip);
+                                SaturationStyle::Clip, SaturationStyle::Fuzz, SaturationStyle::Fold,
+                                SaturationStyle::Crush);
     for (const double drive : {0.0, 12.0, 30.0}) {
         // A 1 kHz sine at -12 dBFS.
         std::vector<float> frames = ghostnote::test::binSine(93, 4096, 16384, 0.25);
@@ -289,4 +295,405 @@ TEST_CASE("saturation: the level is matched by default, an estimate", "[audio][s
         // Within 2 dB: the emphasis and the style's filters move it.
         CHECK(std::abs(20.0 * std::log10(rms / (0.25 / std::numbers::sqrt2))) < 2.0);
     }
+}
+
+TEST_CASE("saturation: a fuzz is lopsided, a fold reaches high, a crush keeps fewer bits",
+          "[audio][saturation]") {
+    // A 441 Hz sine at -6 dBFS.
+    constexpr std::size_t bin = 82;
+    const EvenOdd clip = harmonics(saturation(SaturationStyle::Clip, 18.0), bin, 0.5);
+    const EvenOdd fuzz = harmonics(saturation(SaturationStyle::Fuzz, 18.0), bin, 0.5);
+    INFO(std::format("clip even {:.1f} odd {:.1f}; fuzz even {:.1f} odd {:.1f} dB",
+                     ghostnote::test::powerDb(clip.even), ghostnote::test::powerDb(clip.odd),
+                     ghostnote::test::powerDb(fuzz.even), ghostnote::test::powerDb(fuzz.odd)));
+    // The fuzz's bias makes even harmonics a clip has none of.
+    CHECK(ghostnote::test::powerDb(fuzz.even / fuzz.odd) > -20.0);
+    CHECK(fuzz.even > 1e4 * clip.even);
+
+    // The harmonics' mean order: the fold puts its power further up than a
+    // clip driven as hard, and further still the harder it is driven.
+    const auto meanOrder = [&](const Effect& effect) {
+        constexpr std::size_t n = 8192;
+        std::vector<float> frames = ghostnote::test::binSine(bin, n, 2 * n, 0.5);
+        run(effect, frames);
+        const std::vector<double> power =
+            ghostnote::test::powers(std::span<const float>(frames).subspan(n));
+        const ghostnote::test::SineSpectrum spectrum = ghostnote::test::sineSpectrum(power, bin);
+        double weighted = 0.0;
+        double total = 0.0;
+        for (std::size_t h = 1; h < spectrum.harmonics.size(); ++h) {
+            weighted += static_cast<double>(h + 1) * spectrum.harmonics[h];
+            total += spectrum.harmonics[h];
+        }
+        return weighted / total;
+    };
+    const double clipOrder = meanOrder(saturation(SaturationStyle::Clip, 24.0));
+    const double foldOrder = meanOrder(saturation(SaturationStyle::Fold, 24.0));
+    const double harderFold = meanOrder(saturation(SaturationStyle::Fold, 36.0));
+    INFO(std::format("mean order: clip {:.1f}, fold {:.1f}, fold at 36 dB {:.1f}", clipOrder,
+                     foldOrder, harderFold));
+    CHECK(foldOrder > clipOrder);
+    CHECK(harderFold > foldOrder + 2.0);
+
+    // The crush: as good as clean at 0 dB (16 bits), then the more drive the
+    // fewer bits and the more of the sine turned into steps.
+    double before = -400.0;
+    for (const double drive : {0.0, 16.0, 32.0, 48.0}) {
+        const EvenOdd crushed = harmonics(saturation(SaturationStyle::Crush, drive), bin, 0.5);
+        const double distortion = ghostnote::test::powerDb((crushed.even + crushed.odd) / 0.125);
+        INFO(std::format("crush at {} dB: {:.1f} dB", drive, distortion));
+        if (drive == 0.0) {
+            CHECK(distortion < -80.0);
+        }
+        CHECK(distortion > before + 10.0);
+        before = distortion;
+    }
+}
+
+namespace {
+
+// The level of `bin` in the second half of `frames`, in dB below full scale.
+double levelAt(std::span<const float> frames, std::size_t bin) {
+    const std::size_t n = frames.size() / 2;
+    return 20.0 * std::log10(std::abs(atBin(frames.subspan(n), bin)));
+}
+
+// The power of a sine of `bin` and `amplitude` through `effect` that is not
+// its fundamental, against the fundamental's, in dB.
+double distortionDb(const Effect& effect, std::size_t bin, double amplitude) {
+    constexpr std::size_t n = 8192;
+    std::vector<float> frames = ghostnote::test::binSine(bin, n, 3 * n, amplitude);
+    run(effect, frames);
+    const std::vector<double> power =
+        ghostnote::test::powers(std::span<const float>(frames).subspan(2 * n));
+    const ghostnote::test::SineSpectrum spectrum = ghostnote::test::sineSpectrum(power, bin);
+    const double others =
+        std::accumulate(spectrum.harmonics.begin() + 1, spectrum.harmonics.end(), 0.0) +
+        spectrum.rest;
+    return ghostnote::test::powerDb(others / spectrum.harmonics[0]);
+}
+
+} // namespace
+
+TEST_CASE("saturation: the low cut keeps the lows out of the curve, not out of the dry",
+          "[audio][saturation]") {
+    // A 102 Hz sine at -6 dBFS through a tube at 0 dB of drive.
+    constexpr std::size_t bin = 19;
+    constexpr std::size_t n = 8192;
+    const auto through = [&](double lowCut, double mix) {
+        Effect effect = saturation(SaturationStyle::Tube, 0.0);
+        effect.values[P::kLowCut] = lowCut;
+        effect.values[P::kMix] = mix;
+        std::vector<float> frames = ghostnote::test::binSine(bin, n, 2 * n, 0.5);
+        run(effect, frames);
+        return levelAt(frames, bin);
+    };
+    const double plain = through(0.0, 100.0);
+    const double cut = through(800.0, 100.0);
+    const double half = through(800.0, 50.0);
+    INFO(std::format("102 Hz: {:.1f} dB plain, {:.1f} cut at 800 Hz, {:.1f} half wet", plain, cut,
+                     half));
+    // Two octaves and more below a 12 dB/octave cut, the wet keeps little;
+    // half of it wet, the dry half is all that is left, 6 dB down.
+    CHECK(cut < plain - 30.0);
+    CHECK(half == Catch::Approx(plain - 6.0).margin(0.5));
+}
+
+TEST_CASE("saturation: the high cut takes the shaped highs off", "[audio][saturation]") {
+    // A clip driven hard by a 441 Hz sine: its odd harmonics reach far up.
+    constexpr std::size_t bin = 82;
+    const auto above = [&](double highCut) {
+        Effect effect = saturation(SaturationStyle::Clip, 24.0);
+        effect.values[P::kHighCut] = highCut;
+        std::vector<float> frames = ghostnote::test::binSine(bin, 8192, 2 * 8192, 0.5);
+        run(effect, frames);
+        const std::vector<double> power =
+            ghostnote::test::powers(std::span<const float>(frames).subspan(8192));
+        const ghostnote::test::SineSpectrum spectrum = ghostnote::test::sineSpectrum(power, bin);
+        // From the 15th harmonic (6.6 kHz) up.
+        return std::accumulate(spectrum.harmonics.begin() + 14, spectrum.harmonics.end(), 0.0);
+    };
+    const double open = above(P::kNoHighCut);
+    const double cut = above(2000.0);
+    INFO(std::format("above 6.6 kHz: {:.1f} dB open, {:.1f} cut at 2 kHz",
+                     ghostnote::test::powerDb(open), ghostnote::test::powerDb(cut)));
+    CHECK(ghostnote::test::powerDb(cut / open) < -20.0);
+}
+
+TEST_CASE("saturation: the dynamics drive loud sounds harder, or quiet ones",
+          "[audio][saturation]") {
+    // A 441 Hz sine 15 dB below and 6 dB above the reference (-12 dBFS)
+    // through a tube at no drive, where its distortion still grows with the
+    // level all the way (driven harder, it hardly grows near full scale).
+    constexpr std::size_t bin = 82;
+    const auto distortion = [&](double dynamics, double amplitude) {
+        Effect effect = saturation(SaturationStyle::Tube, 0.0);
+        effect.values[P::kDynamics] = dynamics;
+        return distortionDb(effect, bin, amplitude);
+    };
+    const double quiet = 0.25 * std::pow(10.0, -15.0 / 20.0);
+    const double loud = 0.25 * std::pow(10.0, 6.0 / 20.0);
+    const double quietPlain = distortion(0.0, quiet);
+    const double loudPlain = distortion(0.0, loud);
+    const double quietUp = distortion(100.0, quiet);
+    const double loudUp = distortion(100.0, loud);
+    const double quietDown = distortion(-100.0, quiet);
+    const double loudDown = distortion(-100.0, loud);
+    INFO(std::format("quiet {:.1f} plain, {:.1f} following, {:.1f} reversed; loud {:.1f}, {:.1f}, "
+                     "{:.1f} dB",
+                     quietPlain, quietUp, quietDown, loudPlain, loudUp, loudDown));
+    CHECK(quietUp < quietPlain - 6.0);
+    CHECK(loudUp > loudPlain + 3.0);
+    CHECK(quietDown > quietPlain + 6.0);
+    CHECK(loudDown < loudPlain - 3.0);
+    // At the reference the drive is the one set.
+    CHECK(distortion(100.0, 0.25) == Catch::Approx(distortion(0.0, 0.25)).margin(0.5));
+}
+
+TEST_CASE("saturation: the cuts and the dynamics keep silence silent and the split",
+          "[audio][saturation]") {
+    const auto style = GENERATE(SaturationStyle::Tube, SaturationStyle::Clip, SaturationStyle::Fuzz,
+                                SaturationStyle::Crush);
+    const double dynamics = GENERATE(-70.0, 60.0);
+    Effect effect = saturation(style, 20.0);
+    effect.values[P::kLowCut] = 150.0;
+    effect.values[P::kHighCut] = 6000.0;
+    effect.values[P::kDynamics] = dynamics;
+    effect.values[P::kMix] = 80.0;
+    std::vector<float> silence(4096, 0.0f);
+    run(effect, silence, silence);
+    CHECK(std::ranges::all_of(silence, [](float s) { return s == 0.0f; }));
+
+    std::vector<float> a(40000, 0.0f);
+    const std::vector<float> burst = ghostnote::test::binSine(53, 1024, 3000, 0.6);
+    std::copy(burst.begin(), burst.end(), a.begin() + 1000);
+    // A quieter one after, which the level has to fall to.
+    for (std::size_t i = 0; i < 4000; ++i) {
+        a[6000 + i] = 0.05f * static_cast<float>(std::sin(0.07 * static_cast<double>(i)));
+    }
+    std::vector<float> b = a;
+    run(effect, a, {}, 512);
+    const std::vector<Effect> effects{effect};
+    EffectChain chain(effects, kRate);
+    std::size_t at = 0;
+    std::size_t size = 1;
+    while (at < b.size()) {
+        const std::size_t count = std::min(size, b.size() - at);
+        chain.process(std::span<float>(b).subspan(at, count), {});
+        at += count;
+        size = (size * 7 + 3) % 900 + 1;
+    }
+    CHECK(a == b);
+    CHECK_FALSE(chain.awake());
+    CHECK(a.back() == 0.0f);
+}
+
+TEST_CASE("saturation: the cuts and the dynamics move while it plays, smoothly",
+          "[audio][saturation]") {
+    // Turned on, moved and turned off over a sounding sine: no step from one
+    // frame to the next much larger than the sound's own.
+    std::vector<Effect> effects{saturation(SaturationStyle::Tube, 18.0)};
+    EffectChain chain(effects, kRate);
+    std::vector<float> frames = ghostnote::test::binSine(31, 1024, 16384, 0.3);
+    const auto steps = std::to_array<std::pair<std::size_t, double>>({{P::kDynamics, 80.0},
+                                                                      {P::kLowCut, 300.0},
+                                                                      {P::kHighCut, 5000.0},
+                                                                      {P::kLowCut, 600.0},
+                                                                      {P::kDynamics, -50.0},
+                                                                      {P::kHighCut, 2500.0},
+                                                                      {P::kDynamics, 0.0}});
+    std::size_t at = 0;
+    for (std::size_t s = 0; s <= steps.size(); ++s) {
+        for (std::size_t k = 0; k < 4; ++k, at += 512) {
+            chain.process(std::span<float>(frames).subspan(at, 512), {});
+        }
+        if (s < steps.size()) {
+            effects[0].values[steps[s].first] = steps[s].second;
+            REQUIRE(chain.update(effects));
+        }
+    }
+    double most = 0.0;
+    std::size_t where = 0;
+    double settled = 0.0;
+    for (std::size_t i = 1025; i < at; ++i) {
+        const double step = std::abs(static_cast<double>(frames[i] - frames[i - 1]));
+        if (step > most) {
+            most = step;
+            where = i;
+        }
+        if (i < 2048) {
+            settled = std::max(settled, step);
+        }
+    }
+    INFO(
+        std::format("steepest {:.4f} at frame {}, before any change {:.4f}", most, where, settled));
+    CHECK(most < 2.0 * settled);
+}
+
+namespace {
+
+// A saturation split into `bands` (2 or 3) at 250 Hz and 3 kHz, every band
+// a clip at `drive`, `low` the lows' drive.
+Effect banded(double bands, double drive, double low) {
+    Effect effect = saturation(SaturationStyle::Clip, drive);
+    effect.values[P::kBands] = bands - 1.0;
+    effect.values[P::kLowDrive] = low;
+    effect.values[P::kLowStyle] = static_cast<double>(SaturationStyle::Clip);
+    effect.values[P::kHighDrive] = drive;
+    effect.values[P::kHighStyle] = static_cast<double>(SaturationStyle::Clip);
+    return effect;
+}
+
+} // namespace
+
+TEST_CASE("saturation: its bands add up flat", "[audio][saturation]") {
+    // Clips at 0 dB bend nothing a sine at -6 dBFS reaches: three bands, or
+    // two, give back the sine at its level (each band's split an allpass).
+    const double bands = GENERATE(2.0, 3.0);
+    constexpr std::size_t n = 8192;
+    for (const std::size_t bin : {std::size_t{19}, std::size_t{93}, std::size_t{371},
+                                  std::size_t{1114}, std::size_t{2786}}) { // 100 Hz to 15 kHz
+        std::vector<float> frames = ghostnote::test::binSine(bin, n, 2 * n, 0.5);
+        const std::vector<float> in = frames;
+        run(banded(bands, 0.0, 0.0), frames);
+        const double out = levelAt(frames, bin);
+        const double was = levelAt(in, bin);
+        INFO(std::format("{} bands, bin {}: {:.2f} dB", bands, bin, out - was));
+        CHECK(out - was == Catch::Approx(0.0).margin(bin > 2000 ? 0.6 : 0.15));
+    }
+}
+
+TEST_CASE("saturation: each band bends in its own style", "[audio][saturation]") {
+    // The lows clipped hard, the rest clean: a 100 Hz sine comes out bent, a
+    // 5 kHz one as it went in.
+    const Effect effect = banded(3.0, 0.0, 30.0);
+    const double lows = distortionDb(effect, 19, 0.5);
+    const double highs = distortionDb(effect, 929, 0.5);
+    INFO(std::format("distortion at 100 Hz {:.1f} dB, at 5 kHz {:.1f} dB", lows, highs));
+    CHECK(lows > -25.0);
+    CHECK(highs < -50.0);
+    // The whole sound clipped as the lows are, for comparison.
+    CHECK(distortionDb(banded(3.0, 30.0, 30.0), 929, 0.5) > -25.0);
+}
+
+TEST_CASE("saturation: a band soloed or muted", "[audio][saturation]") {
+    constexpr std::size_t n = 8192;
+    const auto level = [&](Effect effect, std::size_t bin) {
+        std::vector<float> frames = ghostnote::test::binSine(bin, n, 2 * n, 0.5);
+        run(effect, frames);
+        return levelAt(frames, bin) - 20.0 * std::log10(0.5);
+    };
+    // 100 Hz in the lows, 1 kHz in the middle, 8 kHz in the highs.
+    constexpr std::size_t low = 19;
+    constexpr std::size_t mid = 186;
+    constexpr std::size_t high = 1486;
+    Effect soloed = banded(3.0, 0.0, 0.0);
+    soloed.values[P::kSolo] = static_cast<double>(ghostnote::core::SaturationSolo::Low);
+    CHECK(level(soloed, low) > -1.0);
+    CHECK(level(soloed, mid) < -24.0);
+    CHECK(level(soloed, high) < -40.0);
+    Effect muted = banded(3.0, 0.0, 0.0);
+    muted.values[P::kMidMute] = 1.0;
+    CHECK(level(muted, low) > -1.0);
+    CHECK(level(muted, mid) < -20.0);
+    CHECK(level(muted, high) > -1.0);
+    // With two bands the middle is the rest: muted, the highs go too; a
+    // solo of the highs it has not is no solo.
+    Effect two = banded(2.0, 0.0, 0.0);
+    two.values[P::kMidMute] = 1.0;
+    CHECK(level(two, high) < -40.0);
+    two.values[P::kMidMute] = 0.0;
+    two.values[P::kSolo] = static_cast<double>(ghostnote::core::SaturationSolo::High);
+    CHECK(level(two, high) > -1.0);
+    CHECK(level(two, low) > -1.0);
+    // All dry, a band muted still changes the sound.
+    muted.values[P::kMix] = 0.0;
+    CHECK(ghostnote::core::changesSound(muted));
+    CHECK(level(muted, mid) < -20.0);
+}
+
+TEST_CASE("saturation: bands keep silence silent, the split and the latency",
+          "[audio][saturation]") {
+    const double bands = GENERATE(2.0, 3.0);
+    Effect effect = banded(bands, 18.0, 30.0);
+    effect.values[P::kLowStyle] = static_cast<double>(SaturationStyle::Tube);
+    effect.values[P::kHighStyle] = static_cast<double>(SaturationStyle::Fold);
+    effect.values[P::kMix] = 80.0;
+    effect.values[P::kHighMute] = 1.0;
+    effect.values[P::kDynamics] = 40.0;
+    std::vector<float> silence(4096, 0.0f);
+    run(effect, silence, silence);
+    CHECK(std::ranges::all_of(silence, [](float s) { return s == 0.0f; }));
+
+    std::vector<float> a(40000, 0.0f);
+    const std::vector<float> burst = ghostnote::test::binSine(53, 1024, 3000, 0.6);
+    std::copy(burst.begin(), burst.end(), a.begin() + 1000);
+    std::vector<float> b = a;
+    std::vector<float> ar = a;
+    std::vector<float> br = a;
+    run(effect, a, ar, 512);
+    const std::vector<Effect> effects{effect};
+    EffectChain chain(effects, kRate);
+    std::size_t at = 0;
+    std::size_t size = 1;
+    while (at < b.size()) {
+        const std::size_t count = std::min(size, b.size() - at);
+        chain.process(std::span<float>(b).subspan(at, count),
+                      std::span<float>(br).subspan(at, count));
+        at += count;
+        size = (size * 7 + 3) % 900 + 1;
+    }
+    CHECK(a == b);
+    CHECK(ar == br);
+    CHECK_FALSE(chain.awake());
+    CHECK(a.back() == 0.0f);
+    // As late as one band.
+    const std::vector<Effect> one{saturation(SaturationStyle::Clip, 18.0)};
+    EffectChain plain(one, kRate);
+    std::vector<float> frame(64, 0.1f);
+    plain.process(frame, {});
+    chain.process(frame, {});
+    CHECK(chain.latency() == plain.latency());
+}
+
+TEST_CASE("saturation: splits, mutes and solos move while it plays, smoothly",
+          "[audio][saturation]") {
+    std::vector<Effect> effects{banded(3.0, 6.0, 12.0)};
+    effects[0].values[P::kStyle] = static_cast<double>(SaturationStyle::Tube);
+    EffectChain chain(effects, kRate);
+    // A sine with something in every band.
+    std::vector<float> frames(16384);
+    for (std::size_t i = 0; i < frames.size(); ++i) {
+        const auto t = static_cast<double>(i);
+        frames[i] = static_cast<float>(0.2 * std::sin(0.012 * t) + 0.1 * std::sin(0.15 * t) +
+                                       0.05 * std::sin(0.9 * t));
+    }
+    const auto steps = std::to_array<std::pair<std::size_t, double>>({{P::kLowSplit, 600.0},
+                                                                      {P::kHighMute, 1.0},
+                                                                      {P::kHighSplit, 6000.0},
+                                                                      {P::kSolo, 2.0},
+                                                                      {P::kSolo, 0.0},
+                                                                      {P::kHighMute, 0.0},
+                                                                      {P::kLowSplit, 120.0}});
+    std::size_t at = 0;
+    for (std::size_t s = 0; s <= steps.size(); ++s) {
+        for (std::size_t k = 0; k < 4; ++k, at += 512) {
+            chain.process(std::span<float>(frames).subspan(at, 512), {});
+        }
+        if (s < steps.size()) {
+            effects[0].values[steps[s].first] = steps[s].second;
+            REQUIRE(chain.update(effects));
+        }
+    }
+    double most = 0.0;
+    double settled = 0.0;
+    for (std::size_t i = 1025; i < at; ++i) {
+        const double step = std::abs(static_cast<double>(frames[i] - frames[i - 1]));
+        most = std::max(most, step);
+        if (i < 2048) {
+            settled = std::max(settled, step);
+        }
+    }
+    INFO(std::format("steepest {:.4f}, before any change {:.4f}", most, settled));
+    CHECK(most < 1.5 * settled);
 }

@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import io
+import json
 import os
 import tempfile
 import unittest
@@ -229,13 +230,19 @@ class ChangedTests(unittest.TestCase):
 
     def test_a_module_reaches_its_tests_and_those_of_the_modules_that_use_it(self) -> None:
         self.assertEqual(self.reached("src/app/qml/Main.qml"), {"app"})
-        self.assertEqual(self.reached("src/cli/README.md"), {"cli"})
+        # The app's tests run ghostnote-cli (app.make_long_song).
+        self.assertEqual(self.reached("src/cli/README.md"), {"cli", "app"})
+        # The io tests link the audio module (tests/CMakeLists.txt).
+        self.assertEqual(self.reached("src/audio/src/synth.cpp"), {"audio", "io", "cli", "app", "fuzz"})
         self.assertEqual(self.reached("src/notation/src/layout.cpp"), {"notation", "cli", "app"})
         self.assertEqual(self.reached("src/io/src/gp.cpp", "src/update/src/check.cpp"),
                          {"io", "notation", "update", "cli", "app", "fuzz"})
 
     def test_core_and_anything_unknown_reach_every_test(self) -> None:
-        for path in ("src/core/src/song.cpp", "CMakeLists.txt", "vcpkg.json", "cmake/x.cmake",
+        # Every test but the file names', whose module is below core (ADR-0391).
+        self.assertEqual(self.reached("src/core/src/song.cpp"),
+                         {"core", "audio", "io", "notation", "update", "cli", "app", "fuzz"})
+        for path in ("CMakeLists.txt", "vcpkg.json", "cmake/x.cmake",
                      "tests/CMakeLists.txt", "tests/corpus/a.gp", "tools/nam-bench/main.cpp", "scripts/top.py"):
             self.assertIsNone(self.reached("src/app/main.cpp", path), path)
 
@@ -258,7 +265,8 @@ class ChangedTests(unittest.TestCase):
             self.assertEqual(ghostnote.scripts_tests_run(tests), {"usage.py": {"cli"}, "top.py": None})
 
     def check(self, regex: str | None) -> mock.MagicMock:
-        steps = ("cmd_format", "cmd_guard", "cmd_overlays", "cmd_scripts", "cmd_build", "build_benchmarks")
+        steps = ("cmd_format", "cmd_guard", "cmd_overlays", "cmd_scripts", "cmd_build", "cmd_clang",
+                 "build_benchmarks")
         with contextlib.ExitStack() as stack:
             for step in steps:
                 stack.enter_context(mock.patch(f"ghostnote.{step}", return_value=0))
@@ -358,6 +366,128 @@ class AdrList(unittest.TestCase):
         self.assertGreater(len(records), 0)
         for number, status, title, name in records:
             self.assertTrue(number and status and title, f"{name}: needs '# NNNN. Title' and '- Status:'")
+
+
+class ClangFormatChoice(unittest.TestCase):
+    def _fake_tools(self, temp: str, versions: dict[str, str]) -> str:
+        folders = []
+        for name in versions:
+            folder = Path(temp) / name
+            folder.mkdir()
+            (folder / f"clang-format{ghostnote.EXE}").write_text("", encoding="utf-8")
+            (folder / f"clang-format{ghostnote.EXE}").chmod(0o755)
+            folders.append(str(folder))
+        return os.pathsep.join(folders)
+
+    def _choose(self, versions: dict[str, str]) -> tuple[str, str] | None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = self._fake_tools(temp, versions)
+            by_folder = {str(Path(temp) / name): v for name, v in versions.items()}
+            probe = lambda tool: by_folder[str(Path(tool).parent)]  # noqa: E731
+            with mock.patch.object(ghostnote, "build_env", return_value={"PATH": path}),                     mock.patch.object(ghostnote, "clang_format_version", side_effect=probe):
+                found = ghostnote.find_clang_format()
+            return (Path(found[0]).parent.name, found[1]) if found else None
+
+    def test_an_older_clang_format_ahead_on_the_path_is_skipped(self) -> None:
+        self.assertEqual(self._choose({"vs": "20.1.8", "pip": "23.1.5", "later": "23.1.6"}),
+                         ("pip", "23.1.5"))
+
+    def test_none_of_the_right_major_version_is_none(self) -> None:
+        self.assertIsNone(self._choose({"vs": "20.1.8", "next": "24.0.0"}))
+
+    def test_the_version_probe_runs_once_per_path(self) -> None:
+        ghostnote.clang_format_version.cache_clear()
+        done = mock.Mock(stdout="clang-format version 23.1.5\n")
+        with mock.patch("ghostnote.subprocess.run", return_value=done) as run:
+            self.assertEqual(ghostnote.clang_format_version("cf"), "23.1.5")
+            self.assertEqual(ghostnote.clang_format_version("cf"), "23.1.5")
+        run.assert_called_once()
+        ghostnote.clang_format_version.cache_clear()
+
+
+class ClangStep(unittest.TestCase):
+    def test_the_warnings_are_those_gcc_and_clang_build_with(self) -> None:
+        text = (ghostnote.ROOT / "cmake" / "GhostnoteWarnings.cmake").read_text(encoding="utf-8")
+        flags = ghostnote.gcc_warning_flags(text)
+        for flag in ("-Wall", "-Wextra", "-Wshadow", "-Wconversion", "-Wsign-conversion", "-Wdouble-promotion"):
+            self.assertIn(flag, flags)
+        self.assertFalse([flag for flag in flags if flag.startswith("-Wno-")])
+        self.assertEqual(ghostnote.gcc_warning_flags("set(flags /W4 /permissive-)"), [])
+
+    def test_a_command_is_split_as_the_c_runtime_splits_it(self) -> None:
+        self.assertEqual(ghostnote.split_windows_command(r'cl.exe  /nologo -DV=\"0.1\" "C:\a b\x.cpp" -IC:\q\\'),
+                         ["cl.exe", "/nologo", '-DV="0.1"', r"C:\a b\x.cpp", "-IC:\\q\\\\"])
+        self.assertEqual(ghostnote.split_windows_command(r'a\\"b c"'), [r"a\b c"])
+
+    def test_clang_cl_keeps_macros_includes_and_conformance_and_drops_the_rest(self) -> None:
+        entry = {"directory": "C:/w/build/dev", "file": "C:/w/src/core/src/song.cpp",
+                 "command": r"cl.exe  /nologo /TP -DQT_CORE_LIB -DV=\"0.1\" -IC:\w\src\core\include "
+                            r"-external:IC:\Qt\include -external:W0 /DWIN32 /EHsc /Ob0 /Od /RTC1 "
+                            r"-std:c++latest -MDd -Z7 /utf-8 -Zc:__cplusplus -permissive- /W4 /w14265 /WX "
+                            r"/Fosrc\x.obj /Fdsrc\x.pdb /FS -c C:\w\src\core\src\song.cpp"}
+        self.assertEqual(ghostnote.clang_cl_command("clang-cl", entry, ["-Wall", "-Wshadow"]), [
+            "clang-cl", "/nologo", "/Zs", "/std:c++latest", "/clang:-Werror", "/clang:-Wall", "/clang:-Wshadow",
+            "/TP", "-DQT_CORE_LIB", '-DV="0.1"', r"-IC:\w\src\core\include", r"-external:IC:\Qt\include",
+            "/DWIN32", "/EHsc", "-MDd", "/utf-8", "-Zc:__cplusplus", "-permissive-", "-DNDEBUG",
+            "C:/w/src/core/src/song.cpp"])
+
+    def test_the_changed_sources_and_the_includers_of_a_changed_header_are_read(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            files = {
+                "src/core/src/song.cpp": '#include "ghostnote/core/song.hpp"\n',
+                "src/core/src/measure.cpp": "#include <ghostnote/core/measure.hpp>\n",
+                "src/core/include/ghostnote/core/song.hpp": "#pragma once\n",
+                "src/core/include/ghostnote/core/measure.hpp": "#pragma once\n",
+                "src/cli/src/main.cpp": "#include <ghostnote/core/song.hpp>\n",
+                "tests/core/test_song.cpp": '// #include "song.hpp" is in a comment, not at a line start\n',
+                "build/dev/gen/moc_song.cpp": '#include "song.hpp"\n',
+            }
+            for name, text in files.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text, encoding="utf-8")
+            database = [{"directory": str(root / "build" / "dev"), "file": str(root / name), "command": "cl"}
+                        for name in files if name.endswith(".cpp")]
+
+            def read(*paths: str) -> tuple[list[str], int]:
+                entries, left_out = ghostnote.clang_entries(paths, database, root)
+                return [Path(entry["file"]).relative_to(root).as_posix() for entry in entries], left_out
+
+            self.assertEqual(read("src/core/src/measure.cpp", "docs/x.md", "src/app/qml/Main.qml"),
+                             (["src/core/src/measure.cpp"], 0))
+            # The header's own source, then what includes it; never a generated file.
+            self.assertEqual(read("src/core/include/ghostnote/core/song.hpp"),
+                             (["src/cli/src/main.cpp", "src/core/src/song.cpp"], 0))
+            with mock.patch.object(ghostnote, "CLANG_HEADER_INCLUDERS", 1):
+                self.assertEqual(read("src/core/include/ghostnote/core/song.hpp"), (["src/core/src/song.cpp"], 1))
+
+    def test_away_from_windows_the_step_reads_nothing(self) -> None:
+        with mock.patch.object(ghostnote, "IS_WINDOWS", False), \
+             mock.patch.object(ghostnote, "find_clang_cl") as find, \
+             contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(ghostnote.cmd_clang(argparse.Namespace(preset="dev")), 0)
+        find.assert_not_called()
+
+    def test_a_file_clang_cl_rejects_fails_the_step(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            build = Path(temp) / "dev"
+            build.mkdir()
+            (build / "compile_commands.json").write_text(json.dumps(
+                [{"directory": str(build), "file": str(ghostnote.ROOT / "src" / "core" / "src" / "x.cpp"),
+                  "command": "cl -c x.cpp"}]), encoding="utf-8")
+            for code in (0, 1):
+                done = mock.Mock(returncode=code, stdout="x.cpp(1,1): error: e [-Werror,-Wshadow]\n" if code else "",
+                                 stderr="")
+                with mock.patch.object(ghostnote, "IS_WINDOWS", True), \
+                     mock.patch.object(ghostnote, "find_clang_cl", return_value=("clang-cl", "23.1.6")), \
+                     mock.patch.object(ghostnote, "build_dir", return_value=build), \
+                     mock.patch.object(ghostnote, "changed_paths", return_value=["src/core/src/x.cpp"]), \
+                     mock.patch.object(ghostnote, "clang_entries",
+                                       side_effect=lambda paths, database: (database, 0)), \
+                     mock.patch("ghostnote.subprocess.run", return_value=done) as run, \
+                     contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(ghostnote.cmd_clang(argparse.Namespace(preset="dev")), code)
+                self.assertIn("/Zs", run.call_args.args[0])
 
 
 if __name__ == "__main__":

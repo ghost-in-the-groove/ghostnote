@@ -197,11 +197,22 @@ void SetLoops::swapWith(Song& song) {
     loops_ = std::move(previous);
 }
 
+void SetRecording::swapWith(Song& song) {
+    song.swapRecording(recording_);
+}
+
 void SetTrackName::swapWith(Song& song) {
     Track& track = song.track(track_);
     std::string previous = track.name();
     track.setName(std::move(name_));
     name_ = std::move(previous);
+}
+
+void SetTrackColour::swapWith(Song& song) {
+    Track& track = song.track(track_);
+    const Colour previous = track.colour();
+    track.setColour(colour_);
+    colour_ = previous;
 }
 
 void SetTrackProgram::swapWith(Song& song) {
@@ -249,6 +260,13 @@ std::size_t SetLoops::heldBytes() const noexcept {
     return bytes;
 }
 
+std::size_t SetRecording::heldBytes() const noexcept {
+    if (!recording_) {
+        return 0;
+    }
+    return detail::heapBytes(recording_->path) + detail::heapBytes(recording_->syncPoints);
+}
+
 std::size_t SetMeasureLayouts::heldBytes() const noexcept {
     return detail::sharedBytes(layouts_);
 }
@@ -277,6 +295,10 @@ std::size_t ReplaceSong::heldBytes() const noexcept {
     std::size_t bytes = held_.measureCount() * sizeof(MeasureHeader);
     for (std::size_t t = 0; t < held_.trackCount(); ++t) {
         bytes += approximateBytes(held_.track(t));
+    }
+    if (held_.recording()) {
+        bytes += detail::heapBytes(held_.recording()->path) +
+                 detail::heapBytes(held_.recording()->syncPoints);
     }
     return bytes;
 }
@@ -577,6 +599,20 @@ std::unique_ptr<Command> removeLoop(const Song& song, std::string_view name) {
         return nullptr;
     }
     return std::make_unique<SetLoops>(std::move(loops), "Remove loop");
+}
+
+std::unique_ptr<Command>
+changeRecording(const Song& song, std::optional<RecordingAttachment> recording, std::string name) {
+    if (recording) {
+        checkRecordingAttachment(*recording, song.measureCount());
+    }
+    if (song.recording() == recording) {
+        return nullptr;
+    }
+    if (name.empty()) {
+        name = "Change recording";
+    }
+    return std::make_unique<SetRecording>(std::move(recording), std::move(name));
 }
 
 // ---- Mix changes (ADR-0191) --------------------------------------------------------
@@ -910,6 +946,13 @@ std::unique_ptr<Command> changeTrackName(const Song& song, std::size_t track, st
         return nullptr;
     }
     return std::make_unique<SetTrackName>(track, std::move(name));
+}
+
+std::unique_ptr<Command> changeTrackColour(const Song& song, std::size_t track, Colour colour) {
+    if (colour == song.track(track).colour()) {
+        return nullptr;
+    }
+    return std::make_unique<SetTrackColour>(track, colour);
 }
 
 std::unique_ptr<Command> changeTrackProgram(const Song& song, std::size_t track, int program) {

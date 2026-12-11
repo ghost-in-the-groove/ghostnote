@@ -51,6 +51,21 @@ public:
     /// taken by the next prepare(). `effect` is of this kind.
     void set(const core::Effect& effect) noexcept;
 
+    /// Control thread: hands `value` of its parameter `parameter` over, the
+    /// others and the bypass flag as they were, to be taken by the next
+    /// prepare(), as set() does (ADR-0413). Nothing for a parameter its kind
+    /// lacks. Never allocates or waits.
+    void setValue(std::size_t parameter, double value) noexcept;
+
+    /// No part of it heard alone (solo()).
+    static constexpr std::size_t kNoSolo = SIZE_MAX;
+
+    /// Control thread: part `part` of it heard alone from its next block on
+    /// (an equaliser's band while its node is held, ADR-0424), or none with
+    /// kNoSolo; for a kind without parts, nothing. Never in the song, so an
+    /// offline render never hears it. Never allocates or waits.
+    void solo(std::size_t part) noexcept;
+
     /// Audio thread, at the start of a block: takes the values set since the
     /// last block, if any.
     void prepare() noexcept;
@@ -72,6 +87,16 @@ public:
     /// Any thread: the most it took off the sound in the last block it ran,
     /// in dB (ADR-0343); 0 for a kind that takes nothing off.
     [[nodiscard]] virtual float gainReduction() const noexcept { return 0.0f; }
+
+    /// Any thread: how many bands it compresses each on its own, for the
+    /// meters (ADR-0389): 1 for a kind without bands.
+    [[nodiscard]] virtual std::size_t bands() const noexcept { return 1; }
+
+    /// Any thread: the most it took off band `band` in the last block it
+    /// ran, in dB; for a kind without bands, gainReduction() as band 0.
+    [[nodiscard]] virtual float bandReduction(std::size_t band) const noexcept {
+        return band == 0 ? gainReduction() : 0.0f;
+    }
 
     /// Control thread, before it runs: it is to be exported, taking the time
     /// to sound its best (a saturation raises its rate four times, ADR-0344).
@@ -131,6 +156,9 @@ protected:
     /// Audio thread: the frames by which it delays the sound, as its values
     /// stand; none for most kinds.
     [[nodiscard]] virtual std::int64_t latencyFrames() const noexcept { return 0; }
+    /// Audio thread: part `part` is to be heard alone, or none (kNoSolo),
+    /// gliding there; a kind without parts ignores it.
+    virtual void takeSolo(std::size_t part) noexcept { static_cast<void>(part); }
 
     /// For a kind's constructor: takes the values it was made with.
     void takeFirst() noexcept { take(taken_, true); }
@@ -149,6 +177,7 @@ private:
     std::unique_ptr<std::atomic<double>[]> values_;
     std::atomic<bool> bypassed_;
     std::atomic<std::uint32_t> version_{0};
+    std::atomic<std::size_t> solo_{kNoSolo};
     // Audio thread only.
     std::vector<double> taken_;
     // The values set() handed over, for the parameters that move during the
@@ -156,6 +185,7 @@ private:
     std::vector<double> base_;
     std::vector<std::uint8_t> moving_;
     std::uint32_t seen_ = 0;
+    std::size_t soloTaken_ = kNoSolo;
     bool off_;            // bypassed, as last taken
     bool fading_ = false; // its bypass flipped: the next run crossfades
     std::array<float, kCrossfadeFrames> dryLeft_{};
@@ -183,6 +213,11 @@ makeProcessor(const core::Effect& effect, double sampleRate, std::span<const Tem
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeSaturation(const core::Effect& effect,
                                                               double sampleRate, bool exporting);
 
+/// A drive pedal (ADR-0411): an overdrive, a distortion or a fuzz, by
+/// `effect`'s kind, run as a saturation core; 4x while `exporting`.
+[[nodiscard]] std::unique_ptr<EffectProcessor> makeDrivePedal(const core::Effect& effect,
+                                                              double sampleRate, bool exporting);
+
 /// A reverb (ADR-0345) of `effect`'s values at `sampleRate`.
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeReverb(const core::Effect& effect,
                                                           double sampleRate);
@@ -198,6 +233,9 @@ makeProcessor(const core::Effect& effect, double sampleRate, std::span<const Tem
 /// A limiter (ADR-0348) of `effect`'s values at `sampleRate`.
 [[nodiscard]] std::unique_ptr<EffectProcessor> makeLimiter(const core::Effect& effect,
                                                            double sampleRate);
+/// Multiband dynamics (ADR-0389) of `effect`'s values at `sampleRate`.
+[[nodiscard]] std::unique_ptr<EffectProcessor> makeMultiband(const core::Effect& effect,
+                                                             double sampleRate);
 
 /// The index of the last frame of `left` or `right` that is not silent (not
 /// exactly 0), or none.

@@ -3,6 +3,8 @@
 // hash, and onset/attack detection (Milestone 6, ADR-0380).
 #pragma once
 
+#include <ghostnote/audio/slot_handover.hpp>
+
 #include <array>
 #include <atomic>
 #include <condition_variable>
@@ -62,8 +64,10 @@ public:
 /// preallocated stereo ring buffer so the audio thread reads frames without
 /// allocations, locks, condition-variable waits/signals, or I/O.
 ///
-/// Two caller roles:
-/// - Control thread: constructs/destroys, calls seek() and error().
+/// Caller roles:
+/// - Control thread: constructs/destroys, calls error().
+/// - Any thread, the audio thread included: seek(), which posts a request the
+///   worker serves (ADR-0409).
 /// - Audio thread (consumer): calls readStereo(), framePosition(),
 ///   endOfStream(), ready(), available(), underruns(), and hasError().
 class RecordingStream {
@@ -84,8 +88,11 @@ public:
     [[nodiscard]] RecordingInfo info() const noexcept { return info_; }
     [[nodiscard]] std::size_t capacityFrames() const noexcept { return capacity_; }
 
-    /// Control thread: seeks to `frame` (clamped to the recording length) on the
-    /// worker thread using a lock-free generation handover.
+    /// Any thread, the audio thread included (lock-free, never waits): asks the
+    /// worker to refill from `frame` (clamped to the recording length). The
+    /// worker serves the latest request within about a millisecond; requests
+    /// posted before it serves one coalesce. Until it has, ready() is false and
+    /// framePosition() is `frame` (ADR-0409).
     void seek(std::uint64_t frame) noexcept;
 
     /// Audio thread: copies up to `min(left.size(), right.size())` stereo frames
@@ -126,9 +133,6 @@ public:
     [[nodiscard]] std::optional<std::string> error() const;
 
 private:
-    static constexpr std::size_t kSlotCount = 3;
-    static constexpr std::size_t kNoSlot = kSlotCount;
-
     struct Slot {
         std::vector<float> left;
         std::vector<float> right;
@@ -137,16 +141,12 @@ private:
         std::atomic<bool> eof{false};
         std::uint64_t startFrame = 0;
     };
-
-    struct AcquiredSlot {
-        std::uint64_t generation = 0;
-        std::size_t index = 0;
-    };
+    // The worker hands its ring slots to the audio thread through one slot
+    // handover; a slot's generation is the seek request it answers (ADR-0403).
+    using Slots = detail::SlotHandover<Slot>;
 
     void workerLoop() noexcept;
     void recordError(std::string message);
-    [[nodiscard]] std::size_t pickFreeSlot(std::size_t activeSlot) const noexcept;
-    [[nodiscard]] std::optional<AcquiredSlot> acquireAudioSlot() const noexcept;
 
     std::unique_ptr<RecordingReader> reader_;
     RecordingInfo info_{};
@@ -155,17 +155,11 @@ private:
     std::size_t chunkFrames_ = 0;
     std::size_t prefillFrames_ = 0;
 
-    std::array<Slot, kSlotCount> slots_{};
+    Slots slots_;
     std::vector<float> scratch_{};
 
-    // Packed (generation << 2) | slotIdx for the latest worker-published slot.
-    // Generation 0 means no generation has been published yet.
-    std::atomic<std::uint64_t> published_{0};
-    // Slot currently pinned by the audio thread (`kNoSlot` when idle).
-    mutable std::atomic<std::size_t> audioSlot_{kNoSlot};
-
-    // Control -> worker seek state (serialized on control thread by controlMutex_).
-    std::mutex controlMutex_;
+    // Seek requests to the worker: the target, then the generation that
+    // announces it (ADR-0409).
     std::atomic<std::uint64_t> seekTarget_{0};
     std::atomic<std::uint64_t> requestedGen_{0};
     std::atomic<bool> stopRequested_{false};
@@ -182,7 +176,8 @@ private:
     mutable std::mutex errorMutex_;
     std::string errorMessage_;
 
-    // Control/worker wakeup synchronization (never touched by audio thread).
+    // The worker's sleep between looks for work, which the destructor cuts
+    // short (never touched by the audio thread).
     std::mutex wakeMutex_;
     std::condition_variable wakeCv_;
 

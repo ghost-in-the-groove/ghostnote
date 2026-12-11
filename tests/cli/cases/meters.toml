@@ -1,0 +1,77 @@
+# End-to-end cases of ghostnote-cli: the utility's swap and lows kept mono,
+# and the meters (ADR-0386): a song played through the player, its master,
+# buses and tracks metered through the rings the app's meters read.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'meters_utility_kinds'
+run = '--json effects'
+json_has = [
+  '{"name":"swap","unit":"switch","min":0,"max":1,"default":0}',
+  '{"name":"mono-below","unit":"Hz","min":0,"max":500,"default":0}',
+]
+
+# A guitar through a utility that swaps its sides and keeps its lows mono
+# below 120 Hz, sent to a reverb; a bass; a limiter at the end of the master.
+[[case]]
+name = 'meters_song'
+run = '--json edit --out {out}/cli-meters.ghost "add-track electric-guitar" "add-track electric-bass" "append-measures 2" "note 0 0 3 2 1" "note 1 0 4 0 1" "note 0 1 2 3 1" "note 1 1 4 3 1" "effect-add 0 utility" "effect-set 0 0 swap on" "effect-set 0 0 mono-below 120" "send 0 reverb 0.5" "effect-add reverb reverb" "effect-add master limiter" "effect-set master 0 gain 12" "effect-set master 0 ceiling -12"'
+json_has = '{"undo":{"count":15}}'
+makes = 'cli-meters.ghost'
+
+[[case]]
+name = 'meters_utility_listed'
+run = 'effects {out}/cli-meters.ghost'
+stdout = '^track 0 [^\n]*\n  0 utility swap on, mono-below 120 Hz\n'
+
+# Every point gets every frame, read every 50 ms: nothing missed; the delay
+# bus, which nothing uses, reads silence; the limiter says what it took off.
+[[case]]
+name = 'meters_points_json'
+run = '--json meters {out}/cli-meters.ghost --at master --at reverb --at delay --at 0 --length 3'
+json_has = [
+  '{"file":"{out}/cli-meters.ghost","from":0,"length":3,"rate":48000,"every":0.05,"reads":60}',
+  '{"at":"master","frames":144000,"missed":0}',
+  '{"at":"reverb","frames":144000,"missed":0,"gainReduction":[0]}',
+  '{"at":"delay","integrated":null,"momentaryMax":null,"peak":null,"truePeak":null,"correlation":0,"frames":144000,"missed":0,"gainReduction":[]}',
+  '{"at":"0","frames":144000,"missed":0,"gainReduction":[0]}',
+]
+stdout = ['"at":"master","integrated":-[0-9]+\.?[0-9]*,"momentaryMax":-[0-9]',
+          '"at":"master",[^}]*"gainReduction":\[[1-9][0-9]*\.?[0-9]*\]',
+          '"at":"master",[^}]*"truePeak":-[0-9]']
+
+[[case]]
+name = 'meters_text'
+run = 'meters {out}/cli-meters.ghost --length 2'
+stdout = ['^master: integrated -[0-9]+\.[0-9] LUFS, momentary max -[0-9]+\.[0-9], short-term max -, peak -[0-9]+\.[0-9] dBFS, true peak -[0-9]+\.[0-9] dBTP, correlation -?[01]\.[0-9]{2}\n',
+          '\n  frames 96000, missed 0\n  effect 0 took off up to [1-9][0-9]*\.[0-9] dB\n$']
+
+# Read once a second, the ring (about 170 ms) cannot hold what came between:
+# the frames that did not fit are missed and counted, the rest measured.
+[[case]]
+name = 'meters_read_too_late'
+run = '--json meters {out}/cli-meters.ghost --length 3 --every 1'
+json_has = '{"every":1,"reads":3}'
+stdout = '"frames":([0-9]+),"missed":[1-9][0-9]{4}'
+
+[[case]]
+name = 'meters_spectrum_and_timeline'
+run = '--json meters {out}/cli-meters.ghost --at 1 --length 1 --every 0.5 --spectrum --timeline'
+json_has = [
+  '{"hz":20}',
+  '{"hz":20000}',
+  '{"seconds":0.5,"meters":[{"at":"1"}]}',
+  '{"seconds":1,"meters":[{"at":"1"}]}',
+]
+stdout = '"spectrum":\[(\{"hz":[0-9.]+,"db":(-?[0-9.]+|null)\},?){31}\]'
+
+[[case]]
+name = 'meters_timeline_text'
+run = 'meters {out}/cli-meters.ghost --length 0.2 --every 0.1 --timeline'
+stdout = '^   0\.10 s master  M      - S      - peak +-[0-9]+\.[0-9] corr -?[01]\.[0-9]{2}\n   0\.20 s master  M '
+
+[[case]]
+name = 'meters_bad_point'
+run = 'meters {out}/cli-meters.ghost --at 5'
+exit = 2
+stderr = ['error: --at: not a point of the mix: 5', 'hint: --at master\|reverb\|delay\|<track>\[:before\|after:<effect id>\], the tracks from 0 to 1', 'valid: master, reverb, delay']

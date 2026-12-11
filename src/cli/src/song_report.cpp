@@ -103,6 +103,7 @@ void writeTracks(JsonWriter& json, const core::Song& song) {
             .field("solo", mix.solo)
             .endObject()
             .field("mixChanges", track.mixChanges().size()) // ADR-0191
+            .field("colour", track.colour().hex())          // ADR-0419
             .key("tuning");
         if (first.tuning()) {
             json.string(first.tuning()->toString());
@@ -342,11 +343,6 @@ std::string issueText(const core::Song& song, const core::Issue& issue) {
         }
     }
     return text;
-}
-
-std::string displayPath(const std::filesystem::path& path) {
-    const std::u8string text = path.u8string();
-    return {reinterpret_cast<const char*>(text.data()), text.size()};
 }
 
 } // namespace ghostnote::cli

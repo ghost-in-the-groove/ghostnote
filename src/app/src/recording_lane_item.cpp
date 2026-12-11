@@ -333,9 +333,13 @@ TimeWindow RecordingLaneView::timeWindow() const noexcept {
     return {.start = axis_->start(), .pixelsPerSecond = axis_->pixelsPerSecond(), .width = width()};
 }
 
+std::optional<PlayedTime> RecordingLaneView::played() const {
+    return axis_ != nullptr ? axis_->played(width()) : std::nullopt;
+}
+
 bool RecordingLaneView::hasSongAndSequence() const noexcept {
-    return axis_ != nullptr && document_ != nullptr && axis_->sequence() && document_->song() &&
-           width() > 0.0 && height() > 0.0;
+    return axis_ != nullptr && document_ != nullptr && axis_->sequence() && axis_->song() &&
+           document_->song() && width() > 0.0 && height() > 0.0;
 }
 
 bool RecordingLaneView::isPinnedMeasure(std::size_t measure) const noexcept {
@@ -391,8 +395,7 @@ void RecordingLaneView::ensureGeometry() const {
     }
     static const audio::RecordingPeaks kEmptyPeaks{};
     const audio::RecordingPeaks& activePeaks = peaks_ != nullptr ? *peaks_ : kEmptyPeaks;
-    geometry_ = recordingLaneGeometry(*document_->song(), *axis_->sequence(), activePeaks,
-                                      syncPoints_, attackSeconds_, timeWindow(), height(),
+    geometry_ = recordingLaneGeometry(*played(), activePeaks, syncPoints_, attackSeconds_, height(),
                                       referenceA4Hz_, dragging_ ? &drag_ : nullptr);
 }
 
@@ -551,18 +554,15 @@ void RecordingLaneView::mousePressEvent(QMouseEvent* event) {
                     pinned = marker.pinned;
                     recordingSeconds = std::max(0.0, marker.recordingSeconds);
                 } else {
-                    const audio::Sequence& seq = *axis_->sequence();
-                    const core::Song& song = *document_->song();
+                    const PlayedTime time = *played();
+                    const audio::Sequence& seq = time.sequence();
+                    const core::Song& song = time.song();
                     const std::span<const audio::PlayedMeasure> played = seq.measures();
                     if (!played.empty() && song.measureCount() > 0) {
-                        const double speed =
-                            (seq.speed() > 0.0 && std::isfinite(seq.speed())) ? seq.speed() : 1.0;
-                        const TimeWindow win = timeWindow();
-                        const double seqSec = win.seconds(pos.x()) / speed;
-                        const audio::RecordingSyncMap syncMap(song, seq, syncPoints_,
-                                                              referenceA4Hz_);
-                        recordingSeconds =
-                            std::max(0.0, syncMap.at(seqSec, 1.0, 0.0).recordingSeconds);
+                        const double seqSec = time.seconds(pos.x());
+                        const audio::RecordingSyncMap syncMap(song, syncPoints_, referenceA4Hz_);
+                        recordingSeconds = std::max(
+                            0.0, syncMap.at(time.window().seconds(pos.x())).recordingSeconds);
                         if (seqSec < played.front().start) {
                             measure = static_cast<int>(played.front().measure);
                         } else {
@@ -603,14 +603,12 @@ void RecordingLaneView::mousePressEvent(QMouseEvent* event) {
     if (const std::optional<std::size_t> hit =
             hitRecordingSyncMarker(geometry_, pos.x(), pos.y(), kMarkerHitRadiusPx)) {
         const RecordingSyncMarker& marker = geometry_.markers[*hit];
-        const audio::Sequence& seq = *axis_->sequence();
-        const core::Song& song = *document_->song();
-        const double speed = (seq.speed() > 0.0 && std::isfinite(seq.speed())) ? seq.speed() : 1.0;
+        const PlayedTime time = *played();
 
-        audio::RecordingSyncMap baselineSyncMap(song, seq, syncPoints_, referenceA4Hz_);
-        const double writtenStretch =
-            baselineSyncMap.at(marker.sequenceSeconds, 1.0 / speed, 0.0).stretchRate;
-        const double localStretchRate = writtenStretch * speed;
+        audio::RecordingSyncMap baselineSyncMap(time.song(), syncPoints_, referenceA4Hz_);
+        // Recording seconds per second played: per written-tempo second times the speed.
+        const double localStretchRate =
+            baselineSyncMap.measure(marker.pass).stretchRate * time.speed();
 
         dragState_ = DragState{
             .moved = false,
@@ -657,11 +655,10 @@ void RecordingLaneView::mouseMoveEvent(QMouseEvent* event) {
         event->accept();
         return;
     }
-    const audio::Sequence& seq = *axis_->sequence();
-    const double speed = (seq.speed() > 0.0 && std::isfinite(seq.speed())) ? seq.speed() : 1.0;
-    const TimeWindow win = timeWindow();
+    const PlayedTime time = *played();
+    const TimeWindow& win = time.window();
     const double adjustedX = event->position().x() - dragState_.pointerOffsetPx;
-    const double pointerSeqSeconds = win.seconds(adjustedX) / speed;
+    const double pointerSeqSeconds = time.seconds(adjustedX);
     const double rawTargetSec = computeDraggedSyncSeconds(
         dragState_.originalSequenceSeconds, dragState_.originalRecordingSeconds, pointerSeqSeconds,
         dragState_.localStretchRate);
@@ -669,7 +666,7 @@ void RecordingLaneView::mouseMoveEvent(QMouseEvent* event) {
     const bool snapEnabled = snapToAttacks_ && !(event->modifiers() & Qt::ShiftModifier);
     std::optional<double> snapped;
     if (snapEnabled && !attackSeconds_.empty()) {
-        snapped = snapRecordingTargetSeconds(seq, dragState_.baselineSyncMap, attackSeconds_, win,
+        snapped = snapRecordingTargetSeconds(dragState_.baselineSyncMap, attackSeconds_, win,
                                              rawTargetSec, snapRadiusPx_);
     }
     const double finalTargetSec = snapped.value_or(rawTargetSec);
@@ -737,21 +734,21 @@ void RecordingLaneView::mouseDoubleClickEvent(QMouseEvent* event) {
         return;
     }
 
-    const audio::Sequence& seq = *axis_->sequence();
-    const core::Song& song = *document_->song();
+    const PlayedTime time = *played();
+    const audio::Sequence& seq = time.sequence();
+    const core::Song& song = time.song();
     const std::span<const audio::PlayedMeasure> played = seq.measures();
     if (played.empty() || song.measureCount() == 0) {
         event->accept();
         return;
     }
-    const double speed = (seq.speed() > 0.0 && std::isfinite(seq.speed())) ? seq.speed() : 1.0;
-    const TimeWindow win = timeWindow();
-    const double seqSec = win.seconds(pos.x()) / speed;
-    const audio::RecordingSyncMap syncMap(song, seq, syncPoints_, referenceA4Hz_);
-    double targetRec = std::max(0.0, syncMap.at(seqSec, 1.0, 0.0).recordingSeconds);
+    const TimeWindow& win = time.window();
+    const double seqSec = time.seconds(pos.x());
+    const audio::RecordingSyncMap syncMap(song, syncPoints_, referenceA4Hz_);
+    double targetRec = std::max(0.0, syncMap.at(win.seconds(pos.x())).recordingSeconds);
     if (snapToAttacks_ && !(event->modifiers() & Qt::ShiftModifier) && !attackSeconds_.empty()) {
         if (const std::optional<double> snapped = snapRecordingTargetSeconds(
-                seq, syncMap, attackSeconds_, win, targetRec, snapRadiusPx_)) {
+                syncMap, attackSeconds_, win, targetRec, snapRadiusPx_)) {
             targetRec = *snapped;
         }
     }

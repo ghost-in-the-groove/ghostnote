@@ -30,7 +30,9 @@ import argparse
 import concurrent.futures
 import contextlib
 import datetime
+import functools
 import hashlib
+import json
 import os
 import platform
 import re
@@ -44,6 +46,7 @@ import urllib.request
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 
+import module_table
 import package_identity
 import usage
 
@@ -181,6 +184,36 @@ def build_env() -> dict[str, str]:
 
 def which(tool: str) -> str | None:
     return shutil.which(tool, path=build_env().get("PATH"))
+
+
+@functools.cache
+def clang_format_version(path: str) -> str:
+    """The "X.Y.Z" a clang-format reports, or "" when it does not run; one probe per path."""
+    try:
+        out = subprocess.run([path, "--version"], capture_output=True, text=True, check=False).stdout
+    except OSError:
+        return ""
+    match = re.search(r"version (\d+(?:\.\d+)*)", out)
+    return match.group(1) if match else ""
+
+
+def find_clang_format() -> tuple[str, str] | None:
+    """The first clang-format on the build PATH whose major version is CLANG_FORMAT_MAJOR.
+
+    Older ones are skipped: Visual Studio's LLVM and the runner images' own sit
+    on the PATH ahead of the pinned one and format differently, so the check
+    would fail on a tree the pinned version accepts.
+    """
+    seen: set[str] = set()
+    for folder in build_env().get("PATH", "").split(os.pathsep):
+        found = shutil.which("clang-format", path=folder) if folder else None
+        if not found or found.lower() in seen:
+            continue
+        seen.add(found.lower())
+        version = clang_format_version(found)
+        if version.split(".")[0] == str(CLANG_FORMAT_MAJOR):
+            return found, version
+    return None
 
 
 # --------------------------------------------------------------------------- MSVC header dependencies
@@ -441,19 +474,19 @@ def cmd_doctor(_: argparse.Namespace) -> int:
            "install sccache (winget install Mozilla.sccache) so worktrees share what they compile",
            required=False)
 
-    clang_format = which("clang-format")
-    cf_version = ""
-    if clang_format:
-        match = re.search(r"version (\d+)\.", subprocess.run(
-            [clang_format, "--version"], capture_output=True, text=True, check=False).stdout)
-        cf_version = match.group(0).removeprefix("version ").rstrip(".") if match else "?"
-        cf_ok = bool(match) and int(match.group(1)) == CLANG_FORMAT_MAJOR
-    else:
-        cf_ok = False
-    report(cf_ok, f"clang-format {cf_version or 'not found'} (need {CLANG_FORMAT_MAJOR}.x)",
+    chosen = find_clang_format()
+    cf_ok = chosen is not None
+    cf_version = f"{chosen[1]} ({chosen[0]})" if chosen else ""
+    report(cf_ok, f"clang-format {cf_version or 'no 23.x on PATH'} (need {CLANG_FORMAT_MAJOR}.x)",
            "install LLVM 23 (winget install LLVM.LLVM) or pip install 'clang-format>=23,<24'")
 
     report(bool(which("clang-tidy")), "clang-tidy (optional)", "comes with LLVM", required=False)
+
+    if IS_WINDOWS:
+        clang_cl = find_clang_cl()
+        report(clang_cl is not None,
+               f"clang-cl {clang_cl[1] if clang_cl else 'not found'} (reads changed files with GCC's and Clang's warnings)",
+               f"install LLVM {CLANG_CL_MIN_MAJOR} or later (winget install LLVM.LLVM)", required=False)
 
     print("doctor: " + ("all required tools found" if failures == 0 else f"{failures} problem(s)"))
     return 0 if failures == 0 else 1
@@ -625,10 +658,12 @@ def suite_slot(path: Path | None = None, poll: float = 2.0) -> Iterator[None]:
 
 
 def cmd_format(args: argparse.Namespace) -> int:
-    clang_format = which("clang-format")
-    if not clang_format:
-        log("clang-format not found (run: python scripts/ghostnote.py doctor)")
+    chosen = find_clang_format()
+    if not chosen:
+        log(f"no clang-format {CLANG_FORMAT_MAJOR}.x on PATH (run: python scripts/ghostnote.py doctor)")
         return 1
+    clang_format = chosen[0]
+    log(f"formatting with clang-format {chosen[1]} ({clang_format})")
     files = [str(p) for p in cpp_sources()]
     mode = ["--dry-run", "--Werror"] if args.check else ["-i"]
 
@@ -649,6 +684,192 @@ def cmd_format(args: argparse.Namespace) -> int:
     if args.check and status:
         log("formatting differs - run: python scripts/ghostnote.py format")
     return status
+
+
+# --------------------------------------------------------------------------- GCC's and Clang's warnings on Windows
+#
+# On Windows the gate builds with MSVC, while CI's Linux and macOS jobs compile
+# with GCC and Clang, which report warnings MSVC has no match for
+# (-Wdouble-promotion, -Wshadow, -Wsign-conversion, -Wswitch...) and reject some
+# code MSVC accepts. The `clang` step reads the C++ files a branch changes with
+# clang-cl, CI's warnings as errors, and builds nothing (ADR-0423).
+
+CLANG_CL_MIN_MAJOR = 20
+# What GCC's -Wshadow reports and Clang's leaves to a warning of its own: a
+# constructor's parameter named as a member.
+CLANG_EXTRA_WARNINGS = ("-Wshadow-field-in-constructor",)
+# The parts of an MSVC command line clang-cl reads the same way: macros,
+# include folders, exceptions, the runtime and the conformance switches. The
+# rest (optimisation, outputs, MSVC's own warnings) is left out.
+_CLANG_CL_KEEP = ("-D", "/D", "-U", "/U", "-I", "/I", "-external:I", "/external:I", "-EH", "/EH",
+                  "-GR", "/GR", "-MD", "/MD", "-MT", "/MT", "-Zc:", "/Zc:", "-permissive", "/permissive",
+                  "-utf-8", "/utf-8", "-TP", "/TP", "-FI", "/FI")
+# The changed headers' includers read at most, as a header many files include
+# would otherwise have the step read half the project.
+CLANG_HEADER_INCLUDERS = 24
+
+
+def gcc_warning_flags(cmake_text: str) -> list[str]:
+    """The warnings GCC and Clang build Ghostnote's code with: the -W flags of
+    the `set(flags ...)` holding -Wall in cmake/GhostnoteWarnings.cmake."""
+    for block in re.findall(r"set\(flags\s+([^)]*)\)", cmake_text):
+        flags = re.findall(r"-W[\w=+-]+", block)
+        if "-Wall" in flags:
+            return flags
+    return []
+
+
+def split_windows_command(command: str) -> list[str]:
+    """A Windows command line split as the C runtime splits it: blanks part
+    arguments outside quotes, and backslashes escape a quote, not one another
+    unless a quote follows."""
+    args: list[str] = []
+    current: list[str] = []
+    quoted = started = False
+    i = 0
+    while i < len(command):
+        char = command[i]
+        if char == "\\":
+            count = 0
+            while i < len(command) and command[i] == "\\":
+                count += 1
+                i += 1
+            if i < len(command) and command[i] == '"':
+                current.append("\\" * (count // 2))
+                if count % 2:
+                    current.append('"')
+                    i += 1
+            else:
+                current.append("\\" * count)
+            started = True
+        elif char == '"':
+            quoted = not quoted
+            started = True
+            i += 1
+        elif char in " \t" and not quoted:
+            if started:
+                args.append("".join(current))
+                current, started = [], False
+            i += 1
+        else:
+            current.append(char)
+            started = True
+            i += 1
+    if started:
+        args.append("".join(current))
+    return args
+
+
+def clang_cl_command(clang_cl: str, entry: Mapping[str, str], warnings: Sequence[str]) -> list[str]:
+    """clang-cl reading an entry of compile_commands.json without compiling it,
+    with `warnings` as errors. NDEBUG as in CI's release builds on Windows and
+    macOS, where a variable only an assert reads is unused."""
+    kept = [arg for arg in split_windows_command(entry["command"])[1:] if arg.startswith(_CLANG_CL_KEEP)]
+    return [clang_cl, "/nologo", "/Zs", "/std:c++latest", "/clang:-Werror",
+            *(f"/clang:{flag}" for flag in warnings), *kept, "-DNDEBUG", entry["file"]]
+
+
+def _entry_path(entry: Mapping[str, str]) -> Path:
+    path = Path(entry["file"])
+    return (path if path.is_absolute() else Path(entry["directory"]) / path).resolve()
+
+
+def clang_entries(paths: Iterable[str], database: Sequence[Mapping[str, str]],
+                  root: Path = ROOT) -> tuple[list[Mapping[str, str]], int]:
+    """The compile_commands.json entries the `clang` step reads for the changed
+    `paths`: the changed .cpp files of src/ and tests/, and for a changed header
+    the files of the same name and those that include it, at most
+    CLANG_HEADER_INCLUDERS. Also how many includers were left out."""
+    own = {}
+    for entry in database:
+        path = _entry_path(entry)
+        if path.suffix == ".cpp" and any(path.is_relative_to(root / top) for top in CPP_DIRS):
+            own.setdefault(path, entry)
+    chosen: dict[Path, Mapping[str, str]] = {}
+    headers = []
+    for name in paths:
+        path = (root / name).resolve()
+        if path in own:
+            chosen[path] = own[path]
+        elif path.suffix in (".hpp", ".h") and path.is_file() and any(
+                path.is_relative_to(root / top) for top in CPP_DIRS):
+            headers.append(path)
+    from_headers: dict[Path, Mapping[str, str]] = {}
+    texts: dict[Path, str] = {}
+    for header in headers:
+        include = re.compile(r'^\s*#\s*include\s*[<"](?:[^">]*/)?' + re.escape(header.name) + r'[">]', re.MULTILINE)
+        for path, entry in own.items():
+            if path in chosen or path in from_headers:
+                continue
+            if path.stem != header.stem and path not in texts:
+                texts[path] = path.read_text(encoding="utf-8", errors="replace")
+            if path.stem == header.stem or include.search(texts[path]):
+                from_headers[path] = entry
+    extra = sorted(from_headers, key=lambda p: (p.stem not in {h.stem for h in headers}, str(p)))
+    for path in extra[:CLANG_HEADER_INCLUDERS]:
+        chosen[path] = from_headers[path]
+    return [chosen[path] for path in sorted(chosen)], max(0, len(extra) - CLANG_HEADER_INCLUDERS)
+
+
+def find_clang_cl() -> tuple[str, str] | None:
+    """The first clang-cl on the build PATH of major version CLANG_CL_MIN_MAJOR
+    or later: LLVM's, not an older one Visual Studio puts ahead of it."""
+    seen: set[str] = set()
+    for folder in build_env().get("PATH", "").split(os.pathsep):
+        found = shutil.which("clang-cl", path=folder) if folder else None
+        if not found or found.lower() in seen:
+            continue
+        seen.add(found.lower())
+        version = clang_format_version(found)
+        if version and int(version.split(".")[0]) >= CLANG_CL_MIN_MAJOR:
+            return found, version
+    return None
+
+
+def cmd_clang(args: argparse.Namespace) -> int:
+    """Read the C++ files the branch changes with clang-cl and CI's warnings."""
+    if not IS_WINDOWS:
+        log("clang: nothing to do, this build's compiler reports CI's warnings itself")
+        return 0
+    chosen = find_clang_cl()
+    if not chosen:
+        log(f"clang: no clang-cl {CLANG_CL_MIN_MAJOR} or later (winget install LLVM.LLVM): "
+            "GCC's and Clang's warnings are left to CI")
+        return 0
+    database_path = build_dir(args.preset) / "compile_commands.json"
+    if not database_path.exists():
+        log(f"clang: no {database_path} (configure first)")
+        return 1
+    paths = changed_paths()
+    if paths is None:
+        log("clang: git cannot tell what changed from origin/main, nothing read")
+        return 0
+    database = json.loads(database_path.read_text(encoding="utf-8"))
+    entries, left_out = clang_entries(paths, database)
+    if not entries:
+        log("clang: no C++ file of src/ or tests/ changed")
+        return 0
+    warnings = [*gcc_warning_flags((ROOT / "cmake" / "GhostnoteWarnings.cmake").read_text(encoding="utf-8")),
+                *CLANG_EXTRA_WARNINGS]
+    log(f"clang: reading {len(entries)} file(s) with clang-cl {chosen[1]}, CI's warnings as errors"
+        + (f" ({left_out} more that include a changed header left to CI)" if left_out else ""))
+
+    def read(entry: Mapping[str, str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(clang_cl_command(chosen[0], entry, warnings), cwd=entry["directory"],
+                              capture_output=True, text=True, errors="replace", check=False)
+
+    jobs = int(os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL") or 0) or os.cpu_count() or 1
+    with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
+        results = list(pool.map(read, entries))
+    failed = 0
+    for result in results:
+        if result.returncode != 0:
+            failed += 1
+            sys.stdout.write(result.stdout)
+            sys.stderr.write(result.stderr)
+    if failed:
+        log(f"clang: {failed} file(s) with errors that CI's GCC or Clang would stop on")
+    return 1 if failed else 0
 
 
 def cmd_guard(_: argparse.Namespace) -> int:
@@ -729,8 +950,8 @@ def cmd_bench(args: argparse.Namespace) -> int:
                           env=build_env(), check=False).returncode
     if code != 0:
         return code
-    # The oversampling against JUCE's (ADR-0344): the one benchmark that sees
-    # JUCE, in a program of its own.
+    # The oversampling and the convolution against JUCE's (ADR-0344,
+    # ADR-0410): the benchmarks that see JUCE, in a program of their own.
     if (code := cmake_build(preset, "ghostnote_juce_benchmarks")) != 0:
         return code
     juce_exe = build_dir(preset) / "bin" / f"ghostnote_juce_benchmarks{EXE}"
@@ -1221,19 +1442,10 @@ def build_benchmarks(preset: str) -> int:
 
 
 # `check --changed` runs only the tests a change can reach; CI runs them all on
-# three systems, and nothing merges into main without that. A module's tests
-# link the module and those it uses (tests/CMakeLists.txt), ghostnote-cli links
-# every module but the app, the app's tests the app's modules, and the fuzz
-# corpus tests io and audio. Every module uses core, so core reaches them all.
-_TESTS_REACHED = {
-    "audio": {"audio", "cli", "app", "fuzz"},
-    "io": {"io", "notation", "cli", "app", "fuzz"},
-    "notation": {"notation", "cli", "app"},
-    "update": {"update", "cli", "app"},
-    "cli": {"cli"},
-    "app": {"app"},
-}
-_TEST_FOLDERS = {"core", "audio", "io", "notation", "update", "cli", "app", "fuzz"}
+# three systems, and nothing merges into main without that. What a source
+# directory reaches comes from the module table (module_table.py): the test
+# folders that link it or run ghostnote-cli, which links most modules.
+_TEST_FOLDERS = set(module_table.TEST_FOLDERS)
 # A script a test runs, in a test's CMake or case file outside a comment.
 _SCRIPT_A_TEST_RUNS = re.compile(r"/scripts/([\w.-]+\.py)")
 
@@ -1268,12 +1480,13 @@ def tests_for_changes(paths: Iterable[str], scripts_run: Mapping[str, set[str] |
         top = parts[0]
         if top in ("docs", ".github") or (len(parts) == 1 and (path.endswith(".md") or path == "LICENSE")):
             continue
-        if top == "src" and len(parts) > 2 and parts[1] in _TESTS_REACHED:
-            reached |= _TESTS_REACHED[parts[1]]
-        elif top == "tests" and len(parts) > 2 and parts[1] in _TEST_FOLDERS:
-            reached.add(parts[1])
-        elif top == "tests" and len(parts) > 2 and parts[1] == "snapshots":
-            reached.add("cli")
+        if top == "src" and len(parts) > 2 and parts[1] in module_table.source_directories():
+            folders = module_table.tests_reached_by(parts[1])
+            if folders == _TEST_FOLDERS:
+                return None  # a module every test reaches (core)
+            reached |= folders
+        elif top == "tests" and len(parts) > 2 and (folders := module_table.tests_reached_by_tests_dir(parts[1])):
+            reached |= folders
         elif top == "tests" and len(parts) > 2 and parts[1] == "bench":
             continue  # the gate builds the benchmarks; CTest never runs them
         elif top == "scripts" and len(parts) == 2:
@@ -1334,6 +1547,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         ("overlays", lambda: cmd_overlays(ns)),
         ("scripts", lambda: cmd_scripts(ns)),
         ("build", lambda: cmd_build(ns)),
+        ("clang", lambda: cmd_clang(ns)),
         ("benchmarks", lambda: build_benchmarks(args.preset)),
         ("test", lambda: cmd_test(ns) if run_tests else 0),
     ])
@@ -1371,12 +1585,14 @@ def main() -> int:
     test = add("test", cmd_test, "build, then run CTest")
     test.add_argument("-R", dest="regex", help="test name regex")
     test.add_argument("--no-build", action="store_true", help="run the existing binaries")
-    check = add("check", cmd_check, "fast gate: format check, guard, build, benchmarks built, tests")
+    check = add("check", cmd_check, "fast gate: format check, guard, build, GCC/Clang warnings on Windows, "
+                                     "benchmarks built, tests")
     check.add_argument("--changed", action="store_true",
                        help="run only the tests the branch's changes can reach (CI runs them all)")
     add("format", cmd_format, "clang-format C++ sources", preset=False).add_argument(
         "--check", action="store_true", help="only report differences")
     add("guard", cmd_guard, "verify module boundaries", preset=False)
+    add("clang", cmd_clang, "read the C++ files the branch changes with clang-cl and CI's GCC/Clang warnings (Windows)")
     add("adr", cmd_adr, "list the ADRs: number, status, title", preset=False)
     add("overlays", cmd_overlays, "verify overlay ports have not fallen behind vcpkg", preset=False)
     add("tidy", cmd_tidy, "clang-tidy changed or given files").add_argument("files", nargs="*")

@@ -31,16 +31,20 @@ constexpr auto kUtility = std::to_array<EffectParameter>({
     {.name = "phase", .unit = ParameterUnit::Switch, .min = 0.0, .max = 1.0, .initial = 0.0},
     {.name = "mono", .unit = ParameterUnit::Switch, .min = 0.0, .max = 1.0, .initial = 0.0},
     {.name = "width", .unit = ParameterUnit::Percent, .min = 0.0, .max = 200.0, .initial = 100.0},
+    {.name = "swap", .unit = ParameterUnit::Switch, .min = 0.0, .max = 1.0, .initial = 0.0},
+    {.name = "mono-below", .unit = ParameterUnit::Hertz, .min = 0.0, .max = 500.0, .initial = 0.0},
 });
 static_assert(kUtility[UtilityParameter::kGain].name == "gain");
 static_assert(kUtility[UtilityParameter::kPhase].name == "phase");
 static_assert(kUtility[UtilityParameter::kMono].name == "mono");
 static_assert(kUtility[UtilityParameter::kWidth].name == "width");
+static_assert(kUtility[UtilityParameter::kSwap].name == "swap");
+static_assert(kUtility[UtilityParameter::kMonoBelow].name == "mono-below");
 
 // The equaliser (ADR-0341): its output, then each band's parameters, named
-// "band<n>-<name>".
+// "band<n>-<name>", then its warmth (ADR-0412) and its auto gain (ADR-0424).
 using EqP = EqParameter;
-constexpr std::size_t kEqSize = EqP::kFirstBand + (EqP::kBands * EqP::kPerBand);
+constexpr std::size_t kEqSize = EqP::kAutoGain + 1;
 constexpr auto kBandFields =
     std::to_array<std::string_view>({"shape", "frequency", "gain", "q", "slope", "bypass"});
 static_assert(kBandFields.size() == EqP::kPerBand);
@@ -117,12 +121,17 @@ consteval std::array<EffectParameter, kEqSize> makeEqualizer() {
                            .choices = slopes};
         at(EqP::kBypass) = {.name = named(EqP::kBypass), .unit = ParameterUnit::Switch};
     }
+    parameters[EqP::kWarmth] = {
+        .name = "warmth", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0};
+    parameters[EqP::kAutoGain] = {.name = "auto-gain", .unit = ParameterUnit::Switch};
     return parameters;
 }
 constexpr std::array<EffectParameter, kEqSize> kEqualizer = makeEqualizer();
 static_assert(kEqualizer[EqP::of(23, EqP::kFrequency)].name == "band23-frequency");
 static_assert(kEqualizer[EqP::of(0, EqP::kShape)].name == "band0-shape");
 static_assert(kEqualizer[EqP::kOutput].name == "output");
+static_assert(kEqualizer[EqP::kWarmth].name == "warmth");
+static_assert(kEqualizer[EqP::kAutoGain].name == "auto-gain");
 
 // The compressor (ADR-0343).
 using CompP = CompressorParameter;
@@ -163,6 +172,28 @@ constexpr auto kCompressor = std::to_array<EffectParameter>({
     {.name = "hold", .unit = ParameterUnit::Milliseconds, .min = 0.0, .max = 500.0},
     {.name = "lookahead", .unit = ParameterUnit::Milliseconds, .min = 0.0, .max = 10.0},
     {.name = "oversample", .unit = ParameterUnit::Switch},
+    // ADR-0412.
+    {.name = "colour",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<EffectColour> - 1),
+     .choices = EnumNames<EffectColour>::kNames},
+    {.name = "colour-drive",
+     .unit = ParameterUnit::Decibels,
+     .min = 0.0,
+     .max = 24.0,
+     .initial = 6.0},
+    {.name = "colour-place",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<ColourPlace> - 1),
+     .choices = EnumNames<ColourPlace>::kNames},
+    {.name = "colour-link",
+     .unit = ParameterUnit::Percent,
+     .min = 0.0,
+     .max = 100.0,
+     .initial = 100.0},
+    {.name = "listen", .unit = ParameterUnit::Switch},
 });
 static_assert(kCompressor[CompP::kThreshold].name == "threshold");
 static_assert(kCompressor[CompP::kRatio].name == "ratio");
@@ -180,7 +211,12 @@ static_assert(kCompressor[CompP::kCharacter].name == "character");
 static_assert(kCompressor[CompP::kHold].name == "hold");
 static_assert(kCompressor[CompP::kLookahead].name == "lookahead");
 static_assert(kCompressor[CompP::kOversample].name == "oversample");
-static_assert(kCompressor.size() == CompP::kOversample + 1);
+static_assert(kCompressor[CompP::kColour].name == "colour");
+static_assert(kCompressor[CompP::kColourDrive].name == "colour-drive");
+static_assert(kCompressor[CompP::kColourPlace].name == "colour-place");
+static_assert(kCompressor[CompP::kColourLink].name == "colour-link");
+static_assert(kCompressor[CompP::kListen].name == "listen");
+static_assert(kCompressor.size() == CompP::kListen + 1);
 
 // The saturation (ADR-0344).
 using SatP = SaturationParameter;
@@ -205,6 +241,61 @@ constexpr auto kSaturation = std::to_array<EffectParameter>({
      .min = 0.0,
      .max = static_cast<double>(kEnumCount<Oversampling> - 1),
      .choices = EnumNames<Oversampling>::kNames},
+    // ADR-0425.
+    {.name = "low-cut", .unit = ParameterUnit::Hertz, .min = 0.0, .max = 1000.0, .initial = 0.0},
+    {.name = "high-cut",
+     .unit = ParameterUnit::Hertz,
+     .min = 1000.0,
+     .max = SatP::kNoHighCut,
+     .initial = SatP::kNoHighCut},
+    {.name = "dynamics",
+     .unit = ParameterUnit::Percent,
+     .min = -100.0,
+     .max = 100.0,
+     .initial = 0.0},
+    {.name = "bands",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<SaturationBands> - 1),
+     .choices = EnumNames<SaturationBands>::kNames},
+    {.name = "low-split",
+     .unit = ParameterUnit::Hertz,
+     .min = 40.0,
+     .max = 1000.0,
+     .initial = 250.0},
+    {.name = "high-split",
+     .unit = ParameterUnit::Hertz,
+     .min = 1000.0,
+     .max = 12000.0,
+     .initial = 3000.0},
+    {.name = "low-drive",
+     .unit = ParameterUnit::Decibels,
+     .min = 0.0,
+     .max = 48.0,
+     .initial = 12.0},
+    {.name = "low-style",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<SaturationStyle> - 1),
+     .choices = EnumNames<SaturationStyle>::kNames},
+    {.name = "high-drive",
+     .unit = ParameterUnit::Decibels,
+     .min = 0.0,
+     .max = 48.0,
+     .initial = 12.0},
+    {.name = "high-style",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<SaturationStyle> - 1),
+     .choices = EnumNames<SaturationStyle>::kNames},
+    {.name = "solo",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<SaturationSolo> - 1),
+     .choices = EnumNames<SaturationSolo>::kNames},
+    {.name = "low-mute", .unit = ParameterUnit::Switch},
+    {.name = "mid-mute", .unit = ParameterUnit::Switch},
+    {.name = "high-mute", .unit = ParameterUnit::Switch},
 });
 static_assert(kSaturation[SatP::kDrive].name == "drive");
 static_assert(kSaturation[SatP::kStyle].name == "style");
@@ -214,6 +305,44 @@ static_assert(kSaturation[SatP::kMix].name == "mix");
 static_assert(kSaturation[SatP::kOutput].name == "output");
 static_assert(kSaturation[SatP::kMatch].name == "match");
 static_assert(kSaturation[SatP::kOversampling].name == "oversampling");
+static_assert(kSaturation[SatP::kLowCut].name == "low-cut");
+static_assert(kSaturation[SatP::kHighCut].name == "high-cut");
+static_assert(kSaturation[SatP::kDynamics].name == "dynamics");
+static_assert(kSaturation[SatP::kBands].name == "bands");
+static_assert(kSaturation[SatP::kLowSplit].name == "low-split");
+static_assert(kSaturation[SatP::kHighSplit].name == "high-split");
+static_assert(kSaturation[SatP::kLowDrive].name == "low-drive");
+static_assert(kSaturation[SatP::kLowStyle].name == "low-style");
+static_assert(kSaturation[SatP::kHighDrive].name == "high-drive");
+static_assert(kSaturation[SatP::kHighStyle].name == "high-style");
+static_assert(kSaturation[SatP::kSolo].name == "solo");
+static_assert(kSaturation[SatP::kLowMute].name == "low-mute");
+static_assert(kSaturation[SatP::kMidMute].name == "mid-mute");
+static_assert(kSaturation[SatP::kHighMute].name == "high-mute");
+static_assert(kSaturation.size() == SatP::kCount);
+
+// The drive pedals (ADR-0411).
+using PedalP = DrivePedalParameter;
+constexpr auto kOverdrive = std::to_array<EffectParameter>({
+    {.name = "drive", .unit = ParameterUnit::Decibels, .min = 0.0, .max = 48.0, .initial = 12.0},
+    {.name = "tone", .unit = ParameterUnit::Percent, .min = -100.0, .max = 100.0, .initial = 0.0},
+    {.name = "level", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0, .initial = 0.0},
+});
+constexpr auto kDistortion = std::to_array<EffectParameter>({
+    {.name = "drive", .unit = ParameterUnit::Decibels, .min = 0.0, .max = 48.0, .initial = 24.0},
+    {.name = "tone", .unit = ParameterUnit::Percent, .min = -100.0, .max = 100.0, .initial = 0.0},
+    {.name = "level", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0, .initial = 0.0},
+});
+constexpr auto kFuzz = std::to_array<EffectParameter>({
+    {.name = "drive", .unit = ParameterUnit::Decibels, .min = 0.0, .max = 48.0, .initial = 30.0},
+    {.name = "tone", .unit = ParameterUnit::Percent, .min = -100.0, .max = 100.0, .initial = 0.0},
+    {.name = "level", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0, .initial = 0.0},
+    {.name = "starve", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 0.0},
+});
+static_assert(kOverdrive[PedalP::kDrive].name == "drive");
+static_assert(kOverdrive[PedalP::kTone].name == "tone");
+static_assert(kOverdrive[PedalP::kLevel].name == "level");
+static_assert(kFuzz[PedalP::kStarve].name == "starve");
 
 // The reverb (ADR-0345).
 using RevP = ReverbParameter;
@@ -323,6 +452,25 @@ constexpr auto kDelay = std::to_array<EffectParameter>({
      .initial = 6000.0},
     {.name = "width", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 100.0},
     {.name = "mix", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 100.0},
+    {.name = "character",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = static_cast<double>(kEnumCount<DelayCharacter> - 1),
+     .initial = static_cast<double>(DelayCharacter::Clean),
+     .choices = EnumNames<DelayCharacter>::kNames},
+    {.name = "drive", .unit = ParameterUnit::Decibels, .min = 0.0, .max = 24.0, .initial = 6.0},
+    {.name = "wow", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 0.0},
+    {.name = "glide",
+     .unit = ParameterUnit::Milliseconds,
+     .min = 0.0,
+     .max = 1000.0,
+     .initial = 0.0},
+    {.name = "duck", .unit = ParameterUnit::Decibels, .min = 0.0, .max = 24.0, .initial = 0.0},
+    {.name = "release",
+     .unit = ParameterUnit::Milliseconds,
+     .min = 10.0,
+     .max = 2000.0,
+     .initial = 250.0},
 });
 static_assert(kDelay[DelP::kTime].name == "time");
 static_assert(kDelay[DelP::kTimeNote].name == "time-note");
@@ -332,7 +480,13 @@ static_assert(kDelay[DelP::kLowCut].name == "low-cut");
 static_assert(kDelay[DelP::kHighCut].name == "high-cut");
 static_assert(kDelay[DelP::kWidth].name == "width");
 static_assert(kDelay[DelP::kMix].name == "mix");
-static_assert(kDelay.size() == DelP::kMix + 1);
+static_assert(kDelay[DelP::kCharacter].name == "character");
+static_assert(kDelay[DelP::kDrive].name == "drive");
+static_assert(kDelay[DelP::kWow].name == "wow");
+static_assert(kDelay[DelP::kGlide].name == "glide");
+static_assert(kDelay[DelP::kDuck].name == "duck");
+static_assert(kDelay[DelP::kRelease].name == "release");
+static_assert(kDelay.size() == DelP::kRelease + 1);
 
 // The transient shaper (ADR-0349).
 using TsP = TransientShaperParameter;
@@ -344,7 +498,10 @@ constexpr auto kTransientShaper = std::to_array<EffectParameter>({
     {.name = "clip", .unit = ParameterUnit::Switch, .min = 0.0, .max = 1.0, .initial = 0.0},
     {.name = "output", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0, .initial = 0.0},
     {.name = "mix", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 100.0},
+    {.name = "lows", .unit = ParameterUnit::Hertz, .min = 0.0, .max = 500.0, .initial = 0.0},
 });
+static_assert(kTransientShaper.size() == TsP::kLows + 1);
+static_assert(kTransientShaper[TsP::kLows].name == "lows");
 static_assert(kTransientShaper[TsP::kAttack].name == "attack");
 static_assert(kTransientShaper[TsP::kSustain].name == "sustain");
 static_assert(kTransientShaper[TsP::kSpeed].name == "speed");
@@ -352,7 +509,6 @@ static_assert(kTransientShaper[TsP::kLink].name == "link");
 static_assert(kTransientShaper[TsP::kClip].name == "clip");
 static_assert(kTransientShaper[TsP::kOutput].name == "output");
 static_assert(kTransientShaper[TsP::kMix].name == "mix");
-static_assert(kTransientShaper.size() == TsP::kMix + 1);
 
 // The limiter (ADR-0348).
 using LimP = LimiterParameter;
@@ -373,6 +529,89 @@ static_assert(kLimiter[LimP::kRelease].name == "release");
 static_assert(kLimiter[LimP::kAutoRelease].name == "auto-release");
 static_assert(kLimiter[LimP::kTruePeak].name == "true-peak");
 static_assert(kLimiter.size() == LimP::kTruePeak + 1);
+
+// Multiband dynamics (ADR-0389): each band's curve as the compressor's, a
+// gentle one by default, halfway deep.
+using MbP = MultibandParameter;
+constexpr EffectParameter bandThreshold(std::string_view name) {
+    return {
+        .name = name, .unit = ParameterUnit::Decibels, .min = -60.0, .max = 0.0, .initial = -24.0};
+}
+constexpr EffectParameter bandRatio(std::string_view name) {
+    return {.name = name,
+            .unit = ParameterUnit::Ratio,
+            .min = 1.0,
+            .max = std::numeric_limits<double>::infinity(),
+            .initial = 3.0};
+}
+constexpr EffectParameter bandGain(std::string_view name) {
+    return {.name = name, .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0};
+}
+constexpr auto kMultiband = std::to_array<EffectParameter>({
+    {.name = "bands",
+     .unit = ParameterUnit::Choice,
+     .min = 0.0,
+     .max = 1.0,
+     .initial = 1.0,
+     .choices = EnumNames<MultibandBands>::kNames},
+    {.name = "low-crossover",
+     .unit = ParameterUnit::Hertz,
+     .min = 40.0,
+     .max = 1000.0,
+     .initial = 150.0},
+    {.name = "high-crossover",
+     .unit = ParameterUnit::Hertz,
+     .min = 1000.0,
+     .max = 12000.0,
+     .initial = 2500.0},
+    {.name = "depth", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 50.0},
+    {.name = "attack",
+     .unit = ParameterUnit::Milliseconds,
+     .min = 0.0,
+     .max = 300.0,
+     .initial = 10.0},
+    {.name = "release",
+     .unit = ParameterUnit::Milliseconds,
+     .min = 5.0,
+     .max = 5000.0,
+     .initial = 150.0},
+    bandThreshold("low-threshold"),
+    bandRatio("low-ratio"),
+    bandGain("low-gain"),
+    bandThreshold("mid-threshold"),
+    bandRatio("mid-ratio"),
+    bandGain("mid-gain"),
+    bandThreshold("high-threshold"),
+    bandRatio("high-ratio"),
+    bandGain("high-gain"),
+    {.name = "mix", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 100.0},
+});
+static_assert(kMultiband[MbP::kBands].name == "bands");
+static_assert(kMultiband[MbP::kLowCrossover].name == "low-crossover");
+static_assert(kMultiband[MbP::kHighCrossover].name == "high-crossover");
+static_assert(kMultiband[MbP::kDepth].name == "depth");
+static_assert(kMultiband[MbP::kAttack].name == "attack");
+static_assert(kMultiband[MbP::kRelease].name == "release");
+static_assert(kMultiband[MbP::kLowThreshold].name == "low-threshold");
+static_assert(kMultiband[MbP::kLowRatio].name == "low-ratio");
+static_assert(kMultiband[MbP::kLowGain].name == "low-gain");
+static_assert(kMultiband[MbP::kMidThreshold].name == "mid-threshold");
+static_assert(kMultiband[MbP::kMidRatio].name == "mid-ratio");
+static_assert(kMultiband[MbP::kMidGain].name == "mid-gain");
+static_assert(kMultiband[MbP::kHighThreshold].name == "high-threshold");
+static_assert(kMultiband[MbP::kHighRatio].name == "high-ratio");
+static_assert(kMultiband[MbP::kHighGain].name == "high-gain");
+static_assert(kMultiband[MbP::kMix].name == "mix");
+static_assert(kMultiband.size() == MbP::kMix + 1);
+
+// The cabinet (ADR-0410).
+using CabP = CabinetParameter;
+constexpr auto kCabinet = std::to_array<EffectParameter>({
+    {.name = "blend", .unit = ParameterUnit::Percent, .min = 0.0, .max = 100.0, .initial = 50.0},
+    {.name = "level", .unit = ParameterUnit::Decibels, .min = -24.0, .max = 24.0, .initial = 0.0},
+});
+static_assert(kCabinet[CabP::kBlend].name == "blend");
+static_assert(kCabinet[CabP::kLevel].name == "level");
 
 // The equaliser `index` of `chain`, which must be one.
 void checkEqualizer(std::span<const Effect> chain, std::size_t index);
@@ -430,6 +669,12 @@ void checkChanges(const Effect& effect, std::span<const EffectParameter> paramet
 // `chain` changed as `name` says, as one undo step.
 std::unique_ptr<Command> edited(ChainPlace place, std::vector<Effect> chain, std::string name) {
     checkEffects(chain);
+    for (const Effect& effect : chain) {
+        if (onlyInRig(effect.kind)) {
+            throw std::invalid_argument(
+                std::format("a {} sits only in a rig, not in a chain", nameOf(effect.kind)));
+        }
+    }
     return std::make_unique<SetEffects>(place, std::move(chain), std::move(name));
 }
 
@@ -462,8 +707,22 @@ std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept {
         return kTransientShaper;
     case EffectKind::Limiter:
         return kLimiter;
+    case EffectKind::Multiband:
+        return kMultiband;
+    case EffectKind::Overdrive:
+        return kOverdrive;
+    case EffectKind::Distortion:
+        return kDistortion;
+    case EffectKind::Fuzz:
+        return kFuzz;
+    case EffectKind::Cabinet:
+        return kCabinet;
     }
     return {};
+}
+
+bool onlyInRig(EffectKind kind) noexcept {
+    return kind == EffectKind::Cabinet;
 }
 
 RepeatedParameters repeatedParameters(EffectKind kind) noexcept {
@@ -492,6 +751,27 @@ bool EqBand::changesSound() const noexcept {
     return false;
 }
 
+std::size_t saturationBands(std::span<const double> values) noexcept {
+    return static_cast<std::size_t>(values[SatP::kBands]) + 1;
+}
+
+bool saturationSilences(std::span<const double> values) noexcept {
+    const std::size_t bands = saturationBands(values);
+    if (bands == 1) {
+        return false;
+    }
+    const auto solo = static_cast<std::size_t>(values[SatP::kSolo]);
+    if (solo != 0 && solo <= bands) {
+        return true;
+    }
+    return values[SatP::kLowMute] != 0.0 || values[SatP::kMidMute] != 0.0 ||
+           (bands == 3 && values[SatP::kHighMute] != 0.0);
+}
+
+std::size_t multibandBands(std::span<const double> values) noexcept {
+    return values[MbP::kBands] == static_cast<double>(MultibandBands::Three) ? 3 : 2;
+}
+
 EqBand eqBand(std::span<const double> values, std::size_t band) noexcept {
     const std::span<const double> own = values.subspan(EqP::of(band, 0), EqP::kPerBand);
     return {.shape = static_cast<EqShape>(static_cast<int>(own[EqP::kShape])),
@@ -510,6 +790,23 @@ void setEqBand(std::span<double> values, std::size_t band, const EqBand& value) 
     own[EqP::kQ] = value.q;
     own[EqP::kSlope] = static_cast<double>(value.slope);
     own[EqP::kBypass] = value.bypassed ? 1.0 : 0.0;
+}
+
+std::optional<std::size_t> firstFreeEqBand(std::span<const double> values) noexcept {
+    const auto free = [&](std::size_t band) {
+        return eqBand(values, band).shape == EqShape::None;
+    };
+    for (std::size_t b = EqP::kMacroBands; b < EqP::kBands; ++b) {
+        if (free(b)) {
+            return b;
+        }
+    }
+    for (std::size_t b = 0; b < EqP::kMacroBands; ++b) {
+        if (free(b)) {
+            return b;
+        }
+    }
+    return std::nullopt;
 }
 
 std::optional<std::size_t> parameterIndex(EffectKind kind, std::string_view name) noexcept {
@@ -531,10 +828,49 @@ Effect Effect::of(EffectKind kind) {
     return effect;
 }
 
+EffectId nextEffectId(std::span<const Effect> chain) noexcept {
+    EffectId highest = 0;
+    for (const Effect& effect : chain) {
+        highest = std::max(highest, effect.id);
+    }
+    if (highest < kMaxEffectId) {
+        return highest + 1;
+    }
+    // Every identifier up to the highest taken: the smallest free one, among
+    // at most kMaxEffects + 1.
+    EffectId free = 1;
+    while (std::ranges::find(chain, free, &Effect::id) != chain.end()) {
+        ++free;
+    }
+    return free;
+}
+
+std::optional<std::size_t> effectIndexOf(std::span<const Effect> chain, EffectId id) noexcept {
+    if (id == 0) {
+        return std::nullopt;
+    }
+    const auto found = std::ranges::find(chain, id, &Effect::id);
+    if (found == chain.end()) {
+        return std::nullopt;
+    }
+    return static_cast<std::size_t>(found - chain.begin());
+}
+
 void checkEffects(std::span<const Effect> chain) {
     if (chain.size() > kMaxEffects) {
         throw std::invalid_argument(
             std::format("a chain holds at most {} effects, not {}", kMaxEffects, chain.size()));
+    }
+    for (std::size_t e = 0; e < chain.size(); ++e) {
+        const EffectId id = chain[e].id;
+        if (id > kMaxEffectId) {
+            throw std::invalid_argument(
+                std::format("an effect's id must be from 1 to {}, not {}", kMaxEffectId, id));
+        }
+        const std::span<const Effect> earlier = chain.first(e);
+        if (id != 0 && std::ranges::find(earlier, id, &Effect::id) != earlier.end()) {
+            throw std::invalid_argument(std::format("two effects with id {} in one chain", id));
+        }
     }
     for (const Effect& effect : chain) {
         if (static_cast<std::size_t>(effect.kind) >= kEnumCount<EffectKind>) {
@@ -590,7 +926,7 @@ bool changesSound(const Effect& effect) noexcept {
         // Its defaults leave the sound as it is.
         return !std::ranges::equal(effect.values, parameters, {}, {}, &EffectParameter::initial);
     case EffectKind::Equalizer: {
-        if (effect.values[EqP::kOutput] != 0.0) {
+        if (effect.values[EqP::kOutput] != 0.0 || effect.values[EqP::kWarmth] != 0.0) {
             return true;
         }
         for (std::size_t band = 0; band < EqP::kBands; ++band) {
@@ -602,16 +938,23 @@ bool changesSound(const Effect& effect) noexcept {
     }
     case EffectKind::Compressor: {
         // Dry, it is not heard; at a ratio of 1 or a range of 0 it takes
-        // nothing off, and then only its makeup changes the level.
+        // nothing off, and then only its makeup changes the level. A colour
+        // bends what goes in or comes out whatever the mix, and the side
+        // chain heard replaces the sound (ADR-0412).
         const std::span<const double> v = effect.values;
+        if (v[CompP::kColour] != 0.0 || v[CompP::kListen] != 0.0) {
+            return true;
+        }
         if (v[CompP::kMix] == 0.0) {
             return false;
         }
         return (v[CompP::kRatio] > 1.0 && v[CompP::kRange] > 0.0) || v[CompP::kMakeup] != 0.0;
     }
     case EffectKind::Saturation:
-        // All dry at 0 dB, it is as if it were not there.
-        return effect.values[SatP::kMix] != 0.0 || effect.values[SatP::kOutput] != 0.0;
+        // All dry at 0 dB, it is as if it were not there, unless a band it
+        // splits off is soloed or muted (ADR-0425).
+        return effect.values[SatP::kMix] != 0.0 || effect.values[SatP::kOutput] != 0.0 ||
+               saturationSilences(effect.values);
     case EffectKind::Reverb:
         // All dry, it is not heard.
         return effect.values[RevP::kMix] != 0.0;
@@ -619,12 +962,35 @@ bool changesSound(const Effect& effect) noexcept {
         return effect.values[DelP::kMix] != 0.0;
     case EffectKind::TransientShaper:
         // The shaping is heard when it moves something and some of it is
-        // mixed in; the output gain and the clip, on what comes out.
+        // mixed in; the output gain and the clip, on what comes out. The
+        // lows left alone change nothing by themselves (ADR-0412).
         return ((effect.values[TsP::kAttack] != 0.0 || effect.values[TsP::kSustain] != 0.0) &&
                 effect.values[TsP::kMix] != 0.0) ||
                effect.values[TsP::kOutput] != 0.0 || effect.values[TsP::kClip] != 0.0;
     case EffectKind::Limiter:
         // Whatever its settings, a peak above its ceiling is held there.
+        return true;
+    case EffectKind::Multiband: {
+        // A band is heard when its curve takes something off (some depth,
+        // some of it mixed in, a ratio above 1) or its gain moves it; the
+        // high band only with three bands.
+        const std::size_t bands = multibandBands(effect.values);
+        const bool mixed = effect.values[MbP::kMix] > 0.0;
+        const bool deep = effect.values[MbP::kDepth] > 0.0;
+        for (std::size_t band = 0; band < bands; ++band) {
+            if (mixed && ((deep && effect.values[MbP::ratio(band)] > 1.0) ||
+                          effect.values[MbP::gain(band)] != 0.0)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    case EffectKind::Overdrive:
+    case EffectKind::Distortion:
+    case EffectKind::Fuzz:
+        // A pedal always bends the sound it is given.
+    case EffectKind::Cabinet:
+        // A cabinet always colours the sound it is given.
         return true;
     }
     return true;
@@ -708,7 +1074,9 @@ std::unique_ptr<Command> addEffect(const Song& song, ChainPlace place, EffectKin
         throw std::invalid_argument(std::format("a chain holds at most {} effects", kMaxEffects));
     }
     const auto before = static_cast<std::ptrdiff_t>(at.value_or(chain.size()));
-    chain.insert(chain.begin() + before, Effect::of(kind));
+    Effect added = Effect::of(kind);
+    added.id = nextEffectId(chain);
+    chain.insert(chain.begin() + before, std::move(added));
     return edited(place, std::move(chain), "Add effect");
 }
 
@@ -809,13 +1177,10 @@ std::unique_ptr<Command> addEqBand(const Song& song, ChainPlace place, std::size
     if (band.shape == EqShape::None) {
         throw std::invalid_argument("a band needs a shape");
     }
-    const std::span<const double> values = now[index].values;
-    for (std::size_t b = 0; b < EqP::kBands; ++b) {
-        if (eqBand(values, b).shape == EqShape::None) {
-            std::vector<Effect> chain = now;
-            setEqBand(chain[index].values, b, band);
-            return edited(place, std::move(chain), "Add band");
-        }
+    if (const std::optional<std::size_t> free = firstFreeEqBand(now[index].values)) {
+        std::vector<Effect> chain = now;
+        setEqBand(chain[index].values, *free, band);
+        return edited(place, std::move(chain), "Add band");
     }
     throw std::invalid_argument(std::format("an eq holds at most {} bands", EqP::kBands));
 }

@@ -11,7 +11,6 @@
 #include <expected>
 #include <limits>
 #include <mutex>
-#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -32,18 +31,6 @@ constexpr double kMaxResampleRatioBeforePreStage = 1.80;
 constexpr std::size_t kMaxScratchFrames = 65536;
 constexpr std::size_t kMaxLiveInlineSkipFrames = 8192;
 
-struct SlotPinGuard {
-    std::atomic<std::size_t>& slotRef;
-    std::size_t resetValue;
-
-    SlotPinGuard(std::atomic<std::size_t>& ref, std::size_t reset) noexcept
-        : slotRef(ref), resetValue(reset) {}
-    ~SlotPinGuard() { slotRef.store(resetValue, std::memory_order_seq_cst); }
-
-    SlotPinGuard(const SlotPinGuard&) = delete;
-    SlotPinGuard& operator=(const SlotPinGuard&) = delete;
-};
-
 double clampVolume(double volume) noexcept {
     if (!std::isfinite(volume)) {
         return 0.0;
@@ -56,6 +43,12 @@ double clampA4Hz(double hz) noexcept {
         return kReferenceA4Hz;
     }
     return std::clamp(hz, kMinReferenceA4Hz, kMaxReferenceA4Hz);
+}
+
+// Seconds of the song, at its written tempo, an output second plays at
+// `playbackSpeed`: the sync map is asked at the written tempo (ADR-0392).
+double songSecondsPerOutputSecond(double playbackSpeed) noexcept {
+    return std::isfinite(playbackSpeed) && playbackSpeed > 0.0 ? playbackSpeed : 1.0;
 }
 
 double semitonesForA4(double hz) noexcept {
@@ -156,6 +149,9 @@ public:
     [[nodiscard]] std::size_t availableFrames() const noexcept { return stream_.available(); }
     [[nodiscard]] std::size_t capacityFrames() const noexcept { return stream_.capacityFrames(); }
     [[nodiscard]] std::uint64_t cursorFrame() const noexcept { return stream_.framePosition(); }
+
+    // Posted, never waited for: the stream's worker serves it (ADR-0409).
+    void postSeek(std::uint64_t frame) noexcept { stream_.seek(frame); }
 
     void readStereo(std::span<float> dstLeft, std::span<float> dstRight,
                     std::size_t frames) noexcept {
@@ -341,17 +337,10 @@ void RecordingPlayback::configure(Config config) {
 
 void RecordingPlayback::setSyncMap(RecordingSyncMap syncMap) {
     std::lock_guard lock(syncMapMutex_);
-    const std::size_t published = publishedSyncSlot_.load(std::memory_order_acquire);
-    const std::size_t pinned = audioSyncSlot_.load(std::memory_order_seq_cst);
-    std::size_t target = 0;
-    for (std::size_t idx = 0; idx < kSyncSlotCount; ++idx) {
-        if (idx != published && idx != pinned) {
-            target = idx;
-            break;
-        }
-    }
-    syncSlots_[target] = std::move(syncMap);
-    publishedSyncSlot_.store(target, std::memory_order_seq_cst);
+    const std::size_t target = syncMaps_.freeSlot();
+    // The map this slot held is freed here, on the control thread.
+    syncMaps_.slot(target) = std::move(syncMap);
+    syncMaps_.publish(target, syncMaps_.generation() + 1);
 }
 
 void RecordingPlayback::reset() noexcept {
@@ -360,8 +349,6 @@ void RecordingPlayback::reset() noexcept {
     resetContinuityState();
     resetResamplerState();
 
-    pendingSeekFrame_.store(0, std::memory_order_relaxed);
-    pendingSeekPending_.store(false, std::memory_order_release);
     active_.store(false, std::memory_order_relaxed);
 
     wasActive_ = false;
@@ -414,59 +401,15 @@ bool RecordingPlayback::isActive() const noexcept {
     return active_.load(std::memory_order_relaxed);
 }
 
-std::optional<std::uint64_t> RecordingPlayback::pendingSeekFrame() const noexcept {
-    if (!pendingSeekPending_.load(std::memory_order_acquire)) {
-        return std::nullopt;
-    }
-    return pendingSeekFrame_.load(std::memory_order_relaxed);
-}
-
-bool RecordingPlayback::servicePendingSeek(RecordingStream& stream) noexcept {
-    if (!pendingSeekPending_.exchange(false, std::memory_order_acq_rel)) {
-        return false;
-    }
-    const std::uint64_t target = pendingSeekFrame_.load(std::memory_order_relaxed);
-    stream.seek(target);
-    return true;
-}
-
-void RecordingPlayback::seekStream(RecordingStream& stream, double sequenceSeconds,
-                                   double playbackSpeed) noexcept {
-    const RecordingInfo info = stream.info();
-    const double sourceRate =
-        (info.sampleRate >= kMinRecordingSampleRate && info.sampleRate <= kMaxRecordingSampleRate)
-            ? static_cast<double>(info.sampleRate)
-            : effectiveSourceRate_;
-    const std::uint64_t totalFrames = info.frames > 0 ? info.frames : effectiveSourceFrames_;
-    const double durationSeconds =
-        totalFrames > 0 ? static_cast<double>(totalFrames) / sourceRate : 0.0;
-    const RecordingPosition pos = querySyncMap(sequenceSeconds, playbackSpeed, durationSeconds);
-    std::uint64_t targetFrame = 0;
-    if (pos.recordingSeconds > 0.0) {
-        targetFrame = clampSourceFrame(pos.recordingSeconds * sourceRate, totalFrames);
-    }
-    pendingSeekPending_.store(false, std::memory_order_release);
-    stream.seek(targetFrame);
-}
-
-std::size_t RecordingPlayback::acquireSyncSlot() const noexcept {
-    std::size_t pub = publishedSyncSlot_.load(std::memory_order_acquire);
-    for (int attempt = 0; attempt < 4; ++attempt) {
-        audioSyncSlot_.store(pub, std::memory_order_seq_cst);
-        const std::size_t confirmed = publishedSyncSlot_.load(std::memory_order_seq_cst);
-        if (confirmed == pub) {
-            return pub;
-        }
-        pub = confirmed;
-    }
-    return pub < kSyncSlotCount ? pub : 0;
-}
-
 RecordingPosition RecordingPlayback::querySyncMap(double sequenceSeconds, double playbackSpeed,
                                                   double recordingDurationSeconds) const noexcept {
-    SlotPinGuard pin(audioSyncSlot_, kNoSyncSlot);
-    const std::size_t idx = acquireSyncSlot();
-    return syncSlots_[idx].at(sequenceSeconds, playbackSpeed, recordingDurationSeconds);
+    const detail::SlotHandover<RecordingSyncMap>::ConstPin syncMap = syncMaps_.pin();
+    if (!syncMap) {
+        // No map set yet, or none confirmed while maps were being set: the
+        // recording is silent for this query (ADR-0403).
+        return RecordingPosition{};
+    }
+    return syncMap->at(sequenceSeconds, playbackSpeed, recordingDurationSeconds);
 }
 
 void RecordingPlayback::resetContinuityState() noexcept {
@@ -497,7 +440,8 @@ void RecordingPlayback::engageDeclick(bool resetGainToZero) noexcept {
     }
 }
 
-void RecordingPlayback::requestLiveSeek(std::uint64_t targetFrame) noexcept {
+template <typename Source>
+void RecordingPlayback::requestLiveSeek(Source& source, std::uint64_t targetFrame) noexcept {
     const bool alreadyNear =
         awaitingSeek_ &&
         (targetFrame >= awaitingSeekFrame_
@@ -508,8 +452,7 @@ void RecordingPlayback::requestLiveSeek(std::uint64_t targetFrame) noexcept {
     }
     awaitingSeek_ = true;
     awaitingSeekFrame_ = targetFrame;
-    pendingSeekFrame_.store(targetFrame, std::memory_order_relaxed);
-    pendingSeekPending_.store(true, std::memory_order_release);
+    source.postSeek(targetFrame);
 }
 
 void RecordingPlayback::renderSilenceWithDeclick(std::span<float> outLeft,
@@ -723,7 +666,7 @@ RecordingPlayback::prepareSourceAndPrime(Source& source, std::uint64_t targetSyn
 
             if (awaitingSeek_) {
                 if (targetSyncFrame + tol < awaitingSeekFrame_) {
-                    requestLiveSeek(targetSyncFrame);
+                    requestLiveSeek(source, targetSyncFrame);
                     return PlaybackError::None;
                 }
                 const bool landed =
@@ -738,7 +681,7 @@ RecordingPlayback::prepareSourceAndPrime(Source& source, std::uint64_t targetSyn
                         std::min<std::size_t>(kMaxLiveInlineSkipFrames, source.availableFrames());
                     if (forward > static_cast<std::uint64_t>(maxSkip)) {
                         if (forward > static_cast<std::uint64_t>(kMaxLiveInlineSkipFrames)) {
-                            requestLiveSeek(targetSyncFrame);
+                            requestLiveSeek(source, targetSyncFrame);
                         }
                         return PlaybackError::None;
                     }
@@ -757,13 +700,13 @@ RecordingPlayback::prepareSourceAndPrime(Source& source, std::uint64_t targetSyn
                         source.skipBufferedFrames(static_cast<std::size_t>(forward), rawLeft_,
                                                   rawRight_);
                     } else if (forward > tol) {
-                        requestLiveSeek(targetSyncFrame);
+                        requestLiveSeek(source, targetSyncFrame);
                         return PlaybackError::None;
                     }
                 } else {
                     const std::uint64_t backward = streamPos - targetSyncFrame;
                     if (backward > tol) {
-                        requestLiveSeek(targetSyncFrame);
+                        requestLiveSeek(source, targetSyncFrame);
                         return PlaybackError::None;
                     }
                 }
@@ -934,7 +877,9 @@ RecordingPlayback::renderChunkImpl(Source& source, double sequenceSeconds, doubl
 
     if (!pos.active) {
         if (pos.recordingSeconds < 0.0 && std::isfinite(sequenceSeconds)) {
-            const double chunkSeconds = static_cast<double>(chunkOut) / effectiveOutputRate_;
+            const double songPerOutput =
+                songSecondsPerOutputSecond(playbackSpeed) / effectiveOutputRate_;
+            const double chunkSeconds = static_cast<double>(chunkOut) * songPerOutput;
             const RecordingPosition posEnd = querySyncMap(sequenceSeconds + chunkSeconds,
                                                           playbackSpeed, recordingDurationSeconds);
             if (posEnd.active && posEnd.recordingSeconds >= 0.0) {
@@ -945,7 +890,7 @@ RecordingPlayback::renderChunkImpl(Source& source, double sequenceSeconds, doubl
                     std::min(chunkOut, rawSilent > 2U ? (rawSilent - 2U) : std::size_t{1});
                 while (silentCount < chunkOut) {
                     const double probeSeq =
-                        sequenceSeconds + (static_cast<double>(silentCount) / effectiveOutputRate_);
+                        sequenceSeconds + (static_cast<double>(silentCount) * songPerOutput);
                     if (querySyncMap(probeSeq, playbackSpeed, recordingDurationSeconds).active) {
                         break;
                     }
@@ -963,7 +908,7 @@ RecordingPlayback::renderChunkImpl(Source& source, double sequenceSeconds, doubl
                     renderSilenceWithDeclick(outLeft.first(silentCount),
                                              outRight.first(silentCount));
                     const double nextSeq =
-                        sequenceSeconds + (static_cast<double>(silentCount) / effectiveOutputRate_);
+                        sequenceSeconds + (static_cast<double>(silentCount) * songPerOutput);
                     return renderChunkImpl(source, nextSeq, playbackSpeed,
                                            outLeft.subspan(silentCount),
                                            outRight.subspan(silentCount));
@@ -1102,11 +1047,12 @@ RecordingPlayback::renderBlockImpl(Source& source, double sequenceSeconds, doubl
 
     const std::size_t safeMaxOut = std::min<std::size_t>(
         effectiveMaxOutputFrames_, std::max<std::size_t>(1, effectiveMaxInputFrames_ / 4U));
+    const double songPerOutput = songSecondsPerOutputSecond(playbackSpeed) / effectiveOutputRate_;
     std::size_t done = 0;
     while (done < totalFrames) {
         const std::size_t chunkOut = std::min(totalFrames - done, safeMaxOut);
         const double chunkSeqSeconds =
-            sequenceSeconds + (static_cast<double>(done) / effectiveOutputRate_);
+            sequenceSeconds + (static_cast<double>(done) * songPerOutput);
         const PlaybackError err =
             renderChunkImpl(source, chunkSeqSeconds, playbackSpeed, outLeft.subspan(done, chunkOut),
                             outRight.subspan(done, chunkOut));

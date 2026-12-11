@@ -31,6 +31,10 @@ Importing this data directly into `core::Song` would mix archive extraction and 
    - `sanitizeRecordingFilename()` strips directory prefixes, drive letters, `..` / `.` components, NUL bytes, control characters, invalid UTF-8, Windows forbidden characters (`<>:"/\|?*`), leading/trailing dots and spaces, and neutralizes Windows reserved device stems (`CON`, `PRN`, `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9`), defaulting to `"recording.audio"` when empty.
    - `writeGpRecordingAudioFile()` validates non-empty audio bytes and an existing directory, constructs a single-component UTF-8 path from `sanitizeRecordingFilename()`, rejects symlinks or existing directories at the target path, verifies containment inside `directory`, and writes via `detail::writeFileAtomically()` ([ADR-0291](0291-one-writer-per-temporary-file.md)).
 
+4. **Keeping the attachment through a native save**:
+   - Opening a Guitar Pro file with a backing track initializes the song's recording attachment and leaves the document at its initial revision. Removing the recording is then an ordinary undoable edit.
+   - A native attachment for embedded audio references the original Guitar Pro archive. Playback extracts its recording into a temporary directory, which the app discards when it releases the recording. Keep the Guitar Pro file with the project when moving the project.
+
 ## Consequences
 
 - `ghostnote_io` extracts GP7-8 recording metadata, sync points, and optional audio assets without widening `ghostnote_core` or pulling audio/UI dependencies into `src/io`.

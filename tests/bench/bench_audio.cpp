@@ -15,6 +15,7 @@
 #include <ghostnote/audio/recording_stream.hpp>
 #include <ghostnote/audio/recording_stretch.hpp>
 #include <ghostnote/audio/recording_sync.hpp>
+#include <ghostnote/audio/rig.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sfz_bank.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
@@ -24,6 +25,7 @@
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/performance.hpp>
+#include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include "../audio/test_soundfont.hpp"
@@ -324,6 +326,37 @@ TEST_CASE("mixing effects benchmarks", "[benchmark][audio][player][effects]") {
         }
         return chainLeft[0];
     };
+    // A knob dragged (ADR-0413): a value handed to the chain before every
+    // block, which picks it up and glides to it there.
+    double dragged = -1.0;
+    BENCHMARK("1 s of the same chain, a knob dragged: a value previewed before every block") {
+        for (int b = 0; b < 94; ++b) {
+            dragged = dragged < -11.0 ? -1.0 : dragged - 0.1;
+            chain.setValue(0, 0, dragged);
+            for (std::size_t i = 0; i < chainLeft.size(); ++i) {
+                chainLeft[i] = 0.25f;
+                chainRight[i] = -0.25f;
+            }
+            chain.process(chainLeft, chainRight);
+        }
+        return chainLeft[0];
+    };
+    // What the control thread pays to hand one over: the effect found by its
+    // identifier in the playing song's last chain.
+    ghostnote::core::Song named = song;
+    {
+        using ghostnote::core::ChainPlace;
+        std::vector<ghostnote::core::Effect> last = named.effects(ChainPlace::ofTrack(19));
+        last.front().id = 1;
+        named.setEffects(ChainPlace::ofTrack(19), std::move(last));
+    }
+    const auto previewing = playingPlayer(named, sequence, ghostnote::audio::builtinBank(), false);
+    const auto lastTrack = ghostnote::core::ChainPlace::ofTrack(19);
+    CHECK(previewing->previewEffect(lastTrack, 1, 0, -2.0));
+    BENCHMARK("Player::previewEffect() on the large song playing, the last track's effect") {
+        dragged = dragged < -11.0 ? -1.0 : dragged - 0.1;
+        return previewing->previewEffect(lastTrack, 1, 0, dragged);
+    };
     BENCHMARK("1 s of the same chain over silence (asleep)") {
         for (int b = 0; b < 94; ++b) {
             std::ranges::fill(chainLeft, 0.0f);
@@ -427,6 +460,13 @@ TEST_CASE("equaliser benchmarks", "[benchmark][audio][player][effects][eq]") {
     BENCHMARK("1 s of an eq of 6 bands over sounding stereo frames") {
         return chainSecond(typicalChain, left, right);
     };
+    // The same warmed by the saturation's core at 2x (ADR-0412).
+    std::vector<ghostnote::core::Effect> warm{typicalEq(0.0)};
+    warm[0].values[ghostnote::core::EqParameter::kWarmth] = 40.0;
+    ghostnote::audio::EffectChain warmChain(warm, 48000.0);
+    BENCHMARK("1 s of an eq of 6 bands warmed at 40 % over sounding stereo frames") {
+        return chainSecond(warmChain, left, right);
+    };
     // Its 24 bands moving every block, as a hand on the curve moves them.
     std::vector<ghostnote::core::Effect> moving{fullEq()};
     ghostnote::audio::EffectChain movingChain(moving, 48000.0);
@@ -516,6 +556,28 @@ float saturatedSecond(ghostnote::audio::EffectChain& chain, std::vector<float>& 
 
 } // namespace
 
+TEST_CASE("drive pedal benchmarks", "[benchmark][audio][player][effects][drive-pedals]") {
+    std::vector<float> left(512);
+    std::vector<float> right(512);
+    const auto second = [&](const char* name, ghostnote::core::EffectKind kind, bool exporting) {
+        const std::vector<ghostnote::core::Effect> one{ghostnote::core::Effect::of(kind)};
+        ghostnote::audio::EffectChain chain(one, 48000.0);
+        if (exporting) {
+            chain.forExport();
+        }
+        BENCHMARK(name) {
+            return saturatedSecond(chain, left, right);
+        };
+    };
+    using K = ghostnote::core::EffectKind;
+    second("1 s of an overdrive at 2x over a sounding stereo sine (512-frame blocks)", K::Overdrive,
+           false);
+    second("1 s of a distortion at 2x over a sounding stereo sine", K::Distortion, false);
+    second("1 s of a fuzz at 2x over a sounding stereo sine", K::Fuzz, false);
+    second("1 s of an overdrive at 4x (as an export runs it)", K::Overdrive, true);
+    second("1 s of a fuzz at 4x (as an export runs it)", K::Fuzz, true);
+}
+
 TEST_CASE("saturation benchmarks", "[benchmark][audio][player][effects][saturation]") {
     std::vector<float> left(512);
     std::vector<float> right(512);
@@ -532,9 +594,41 @@ TEST_CASE("saturation benchmarks", "[benchmark][audio][player][effects][saturati
            0.0);
     second("1 s of a tape saturation at 2x over a sounding stereo sine", 1.0, 0.0);
     second("1 s of a clip saturation at 2x over a sounding stereo sine", 3.0, 0.0);
+    second("1 s of a fuzz saturation at 2x over a sounding stereo sine", 4.0, 0.0);
+    second("1 s of a fold saturation at 2x over a sounding stereo sine", 5.0, 0.0);
+    second("1 s of a crush saturation at 2x over a sounding stereo sine", 6.0, 0.0);
     second("1 s of a tube saturation at 4x over a sounding stereo sine", 0.0, 1.0);
     second("1 s of a tape saturation at 4x over a sounding stereo sine", 1.0, 1.0);
     second("1 s of a tube saturation at 2x, mixed at 50 %", 0.0, 0.0, 50.0);
+    // The cuts and the dynamics (ADR-0425), on the tube at 2x.
+    const auto extra = [&](const char* name, double lowCut, double highCut, double dynamics) {
+        using P = ghostnote::core::SaturationParameter;
+        std::vector<ghostnote::core::Effect> one{benchSaturation(0.0, 0.0)};
+        one[0].values[P::kLowCut] = lowCut;
+        one[0].values[P::kHighCut] = highCut;
+        one[0].values[P::kDynamics] = dynamics;
+        ghostnote::audio::EffectChain chain(one, 48000.0);
+        BENCHMARK(name) {
+            return saturatedSecond(chain, left, right);
+        };
+    };
+    using P = ghostnote::core::SaturationParameter;
+    extra("1 s of a tube saturation at 2x, its low and high cuts on", 150.0, 6000.0, 0.0);
+    extra("1 s of a tube saturation at 2x, its drive following the level", 0.0, P::kNoHighCut,
+          60.0);
+    extra("1 s of a tube saturation at 2x, its cuts on and its drive following", 150.0, 6000.0,
+          60.0);
+    // The bands (ADR-0425): a core a band, and the crossovers before them.
+    const auto banded = [&](const char* name, double bands) {
+        std::vector<ghostnote::core::Effect> one{benchSaturation(0.0, 0.0)};
+        one[0].values[P::kBands] = bands;
+        ghostnote::audio::EffectChain chain(one, 48000.0);
+        BENCHMARK(name) {
+            return saturatedSecond(chain, left, right);
+        };
+    };
+    banded("1 s of a tube saturation at 2x in two bands", 1.0);
+    banded("1 s of a tube saturation at 2x in three bands", 2.0);
     second("1 s of a tube saturation mixed at 0 % (the direct path)", 0.0, 0.0, 0.0);
     const std::vector<ghostnote::core::Effect> one{benchSaturation(0.0, 0.0)};
     ghostnote::audio::EffectChain asleep(one, 48000.0);
@@ -665,6 +759,25 @@ TEST_CASE("delay benchmarks", "[benchmark][audio][player][effects][delay]") {
     second("1 s of a stereo delay over a sounding stereo sine (512-frame blocks)",
            DelayMode::Stereo);
     second("1 s of a ping-pong delay over a sounding stereo sine", DelayMode::PingPong);
+    // Its character, wow and glide (ADR-0412, section 7).
+    const auto shaped = [&](const char* name,
+                            std::initializer_list<std::pair<std::size_t, double>> values) {
+        ghostnote::core::Effect effect = benchDelay(DelayMode::Stereo);
+        for (const auto& [p, value] : values) {
+            effect.values[p] = value;
+        }
+        const std::vector<ghostnote::core::Effect> one{effect};
+        ghostnote::audio::EffectChain chain(one, 48000.0);
+        BENCHMARK(name) {
+            return saturatedSecond(chain, left, right);
+        };
+    };
+    const auto tape = static_cast<double>(ghostnote::core::DelayCharacter::Tape);
+    shaped("1 s of a stereo delay, its repeats through tape", {{P::kCharacter, tape}});
+    shaped("1 s of a stereo delay, its repeats wobbling (wow 50 %)", {{P::kWow, 50.0}});
+    shaped("1 s of a stereo delay, its repeats through tape and wobbling",
+           {{P::kCharacter, tape}, {P::kWow, 50.0}});
+    shaped("1 s of a stereo delay, its echoes ducked (duck 12 dB)", {{P::kDuck, 12.0}});
     // Its time in ms gliding for ten minutes: a new time every grid block,
     // so that it always crossfades between two taps.
     {
@@ -681,6 +794,33 @@ TEST_CASE("delay benchmarks", "[benchmark][audio][player][effects][delay]") {
         ghostnote::audio::EffectChain chain(one, 48000.0, lanes);
         std::int64_t frame = 0;
         BENCHMARK("1 s of a stereo delay whose time always glides (always crossfading)") {
+            const std::vector<float>& sine = benchSine();
+            for (std::size_t at = 0; at < sine.size(); at += left.size()) {
+                std::copy_n(sine.begin() + static_cast<std::ptrdiff_t>(at), left.size(),
+                            left.begin());
+                std::ranges::copy(left, right.begin());
+                chain.process(left, right, frame, false);
+                frame += static_cast<std::int64_t>(left.size());
+            }
+            return left[0];
+        };
+    }
+    // The same slid to: the read head always sliding between the samples.
+    {
+        ghostnote::core::Effect gliding = benchDelay(DelayMode::Stereo);
+        gliding.values[P::kTimeNote] = 0.0;
+        gliding.values[P::kTime] = 100.0;
+        gliding.values[P::kGlide] = 200.0;
+        gliding.changes.push_back({.parameter = P::kTime, .value = 100.0});
+        const std::vector<ghostnote::audio::EffectLane> lanes{
+            {.effect = 0,
+             .parameter = P::kTime,
+             .points = {{.time = 0.0, .value = 100.0, .gradual = true},
+                        {.time = 600.0, .value = 1900.0}}}};
+        const std::vector<ghostnote::core::Effect> one{gliding};
+        ghostnote::audio::EffectChain chain(one, 48000.0, lanes);
+        std::int64_t frame = 0;
+        BENCHMARK("1 s of a stereo delay whose time always glides, slid to (glide 200 ms)") {
             const std::vector<float>& sine = benchSine();
             for (std::size_t at = 0; at < sine.size(); at += left.size()) {
                 std::copy_n(sine.begin() + static_cast<std::ptrdiff_t>(at), left.size(),
@@ -793,6 +933,11 @@ TEST_CASE("transient shaper benchmarks", "[benchmark][audio][player][effects][tr
     ghostnote::audio::EffectChain apart = chainOf(benchShaper({{P::kLink, 40.0}, {P::kClip, 1.0}}));
     BENCHMARK("1 s of a transient shaper, its sides 40 % linked and clipping, over stereo plucks") {
         return pluckedSecond(apart, left, right);
+    };
+    // Its lows left alone below 150 Hz (ADR-0412).
+    ghostnote::audio::EffectChain lows = chainOf(benchShaper({{P::kLows, 150.0}}));
+    BENCHMARK("1 s of a transient shaper, its lows left alone below 150 Hz, over stereo plucks") {
+        return pluckedSecond(lows, left, right);
     };
     ghostnote::audio::EffectChain steady = chainOf(benchShaper());
     BENCHMARK("1 s of a transient shaper over a steady stereo sine (nothing to shape)") {
@@ -1016,17 +1161,24 @@ benchCompressor(std::initializer_list<std::pair<std::size_t, double>> values) {
     return effect;
 }
 
-// 1 s of `chain` over stereo noise at about -10 dBFS in 512-frame blocks, so
-// that it compresses all the time.
+// One block of `chain` over noise at about -10 dBFS, stereo or mono.
+float noisyBlock(ghostnote::audio::EffectChain& chain, std::vector<float>& left,
+                 std::vector<float>& right, std::uint32_t& state, bool stereo = true) {
+    for (std::size_t i = 0; i < left.size(); ++i) {
+        state = (state * 1664525U) + 1013904223U;
+        left[i] = static_cast<float>(static_cast<double>(state >> 8) / 8388608.0 - 1.0) * 0.5f;
+        right[i] = left[i] * -0.8f;
+    }
+    chain.process(left, stereo ? std::span<float>(right) : std::span<float>());
+    return left[0];
+}
+
+// 1 s of `chain` over that noise in 512-frame blocks, so that it compresses
+// all the time.
 float noisySecond(ghostnote::audio::EffectChain& chain, std::vector<float>& left,
-                  std::vector<float>& right, std::uint32_t& state) {
+                  std::vector<float>& right, std::uint32_t& state, bool stereo = true) {
     for (int b = 0; b < 94; ++b) {
-        for (std::size_t i = 0; i < left.size(); ++i) {
-            state = (state * 1664525U) + 1013904223U;
-            left[i] = static_cast<float>(static_cast<double>(state >> 8) / 8388608.0 - 1.0) * 0.5f;
-            right[i] = left[i] * -0.8f;
-        }
-        chain.process(left, right);
+        static_cast<void>(noisyBlock(chain, left, right, state, stereo));
     }
     return left[0];
 }
@@ -1060,6 +1212,22 @@ TEST_CASE("compressor benchmarks", "[benchmark][audio][player][effects][compress
         oneSecond(benchCompressor({{CompP::kLookahead, 5.0}, {CompP::kOversample, 1.0}}));
     BENCHMARK("1 s of a compressor looking ahead 5 ms, oversampled 2x, over stereo noise") {
         return noisySecond(ahead, left, right, state);
+    };
+    // ADR-0412: coloured by the saturation's core, and its side chain heard.
+    ghostnote::audio::EffectChain coloured =
+        oneSecond(benchCompressor({{CompP::kColour, 1.0}, {CompP::kColourDrive, 12.0}}));
+    BENCHMARK("1 s of a compressor coloured tube after it, over stereo noise") {
+        return noisySecond(coloured, left, right, state);
+    };
+    ghostnote::audio::EffectChain colourAlone = oneSecond(benchCompressor(
+        {{CompP::kRatio, 1.0}, {CompP::kColour, 2.0}, {CompP::kColourDrive, 12.0}}));
+    BENCHMARK("1 s of a compressor taking nothing off, coloured tape, over stereo noise") {
+        return noisySecond(colourAlone, left, right, state);
+    };
+    ghostnote::audio::EffectChain listening =
+        oneSecond(benchCompressor({{CompP::kListen, 1.0}, {CompP::kSidechainHp, 150.0}}));
+    BENCHMARK("1 s of a compressor's side chain heard through its high-pass, over stereo noise") {
+        return noisySecond(listening, left, right, state);
     };
     ghostnote::audio::EffectChain quiet = oneSecond(benchCompressor({}));
     BENCHMARK("1 s of a compressor over stereo frames below its threshold") {
@@ -1113,6 +1281,103 @@ TEST_CASE("compressor benchmarks", "[benchmark][audio][player][effects][compress
     BENCHMARK("render 10 s of the large song, a compressor on each track, bus and the master, on "
               "every core") {
         return tenSeconds(song);
+    };
+}
+
+namespace {
+
+// Multiband dynamics (ADR-0389) whose every band compresses: three bands, or
+// two, with any of `values` changed.
+ghostnote::core::Effect
+benchMultiband(std::initializer_list<std::pair<std::size_t, double>> values) {
+    using P = ghostnote::core::MultibandParameter;
+    ghostnote::core::Effect effect =
+        ghostnote::core::Effect::of(ghostnote::core::EffectKind::Multiband);
+    effect.values[P::kDepth] = 100.0;
+    for (std::size_t band = 0; band < P::kMostBands; ++band) {
+        effect.values[P::threshold(band)] = -36.0;
+    }
+    for (const auto& [index, value] : values) {
+        effect.values[index] = value;
+    }
+    return effect;
+}
+
+} // namespace
+
+TEST_CASE("multiband benchmarks", "[benchmark][audio][player][effects][multiband]") {
+    using P = ghostnote::core::MultibandParameter;
+    std::vector<float> left(512);
+    std::vector<float> right(512);
+    std::uint32_t state = 1;
+    const auto chainOf = [](const ghostnote::core::Effect& effect) {
+        return ghostnote::audio::EffectChain(std::vector{effect}, 48000.0);
+    };
+    ghostnote::audio::EffectChain three = chainOf(benchMultiband({}));
+    BENCHMARK("1 s of three-band dynamics over stereo noise, every band compressing (512-frame "
+              "blocks)") {
+        return noisySecond(three, left, right, state);
+    };
+    ghostnote::audio::EffectChain two = chainOf(benchMultiband({{P::kBands, 0.0}}));
+    BENCHMARK("1 s of two-band dynamics over stereo noise") {
+        return noisySecond(two, left, right, state);
+    };
+    ghostnote::audio::EffectChain mono = chainOf(benchMultiband({}));
+    BENCHMARK("1 s of three-band dynamics over mono noise") {
+        return noisySecond(mono, left, right, state, false);
+    };
+    // The crossovers glide all the time: their coefficients worked out
+    // every frame.
+    ghostnote::core::Effect moving = benchMultiband({});
+    ghostnote::audio::EffectChain gliding = chainOf(moving);
+    double low = 100.0;
+    BENCHMARK("1 s of three-band dynamics over stereo noise, both crossovers always gliding") {
+        for (int b = 0; b < 94; ++b) {
+            low = low > 900.0 ? 100.0 : low + 3.0;
+            moving.values[P::kLowCrossover] = low;
+            moving.values[P::kHighCrossover] = 10.0 * low;
+            static_cast<void>(gliding.update(std::vector{moving}));
+            static_cast<void>(noisyBlock(gliding, left, right, state));
+        }
+        return left[0];
+    };
+    const std::vector<ghostnote::core::Effect> one{benchMultiband({})};
+    ghostnote::audio::EffectChain asleep(one, 48000.0);
+    BENCHMARK("1 s of three-band dynamics over silence once its tail has run (asleep)") {
+        for (int b = 0; b < 94; ++b) {
+            std::ranges::fill(left, 0.0f);
+            std::ranges::fill(right, 0.0f);
+            asleep.process(left, right);
+        }
+        return left[0];
+    };
+    BENCHMARK("make three-band dynamics at 48 kHz") {
+        return ghostnote::audio::EffectChain(one, 48000.0).awake();
+    };
+
+    // The large song with three-band dynamics on each of its 20 tracks and
+    // the master: against "1 s of the large song playing, all 20 tracks
+    // heard".
+    ghostnote::core::Song song = ghostnote::bench::largeSong();
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        song.setEffects(ghostnote::core::ChainPlace::ofTrack(t), {benchMultiband({})});
+    }
+    song.setEffects(ghostnote::core::ChainPlace::ofBus(ghostnote::core::Bus::Master),
+                    {benchMultiband({})});
+    const ghostnote::audio::Sequence sequence(song);
+    const auto heard = playingPlayer(song, sequence, ghostnote::audio::builtinBank(), false);
+    BENCHMARK("1 s of the large song playing, three-band dynamics on each of its 20 tracks and the "
+              "master") {
+        return playSecond(*heard, left, right);
+    };
+    BENCHMARK("render 10 s of the large song, three-band dynamics on each track and the master, on "
+              "every core") {
+        ghostnote::audio::OfflineRenderer renderer(song, sequence, {.sampleRate = 48000.0});
+        std::vector<float> block(2 * 48000);
+        for (int s = 0; s < 10; ++s) {
+            static_cast<void>(renderer.render(block));
+        }
+        return block[0];
     };
 }
 
@@ -1855,7 +2120,6 @@ TEST_CASE("recording stream and analysis benchmarks", "[benchmark][audio][record
                                     .kind = ghostnote::core::InstrumentKind::Fretted},
         {ghostnote::core::Staff{}}));
     song.appendMeasures(48);
-    const Sequence sequence(song);
     std::vector<RecordingSyncPoint> anchors;
     anchors.reserve(12);
     for (std::size_t i = 0; i < 12; ++i) {
@@ -1865,7 +2129,7 @@ TEST_CASE("recording stream and analysis benchmarks", "[benchmark][audio][record
             .recordingSeconds = static_cast<double>(measure) * 2.01,
         });
     }
-    const RecordingSyncMap syncMap(song, sequence, anchors, 440.0);
+    const RecordingSyncMap syncMap(song, anchors, 440.0);
 
     BENCHMARK("RecordingSyncMap::at() for 10k sequential queries (12 anchors)") {
         double sum = 0.0;
@@ -1933,4 +2197,92 @@ TEST_CASE("recording stream memory footprint", "[benchmark][audio][recording][me
         static_cast<double>(gnpkFileBytes) / 1024.0);
     std::filesystem::remove_all(folder);
     SUCCEED();
+}
+
+namespace {
+
+// Three effects that each change the sound: a compressor working, an eq's
+// output lowered and a utility's gain (ADR-0410, task 2's measure).
+std::vector<ghostnote::core::Effect> rigEffects() {
+    using ghostnote::core::Effect;
+    using ghostnote::core::EffectKind;
+    Effect compressor = Effect::of(EffectKind::Compressor);
+    compressor.values[ghostnote::core::CompressorParameter::kThreshold] = -24.0;
+    compressor.values[ghostnote::core::CompressorParameter::kRatio] = 4.0;
+    Effect eq = Effect::of(EffectKind::Equalizer);
+    eq.values[ghostnote::core::EqParameter::kOutput] = -1.0;
+    return {compressor, eq, benchUtility(-2.0, 100.0)};
+}
+
+// A rig in a row of `effects`.
+ghostnote::core::Rig rigOf(const std::vector<ghostnote::core::Effect>& effects) {
+    ghostnote::core::Rig rig{.id = 1, .name = "Rig"};
+    for (const ghostnote::core::Effect& effect : effects) {
+        rig.blocks.push_back({.id = rig.nextBlock++, .effect = effect});
+    }
+    return rig;
+}
+
+} // namespace
+
+TEST_CASE("rig benchmarks", "[benchmark][audio][player][effects][rig]") {
+    // A rig of three blocks on every track of the large song, against the
+    // same effects in every track's chain: a rig in a row costs what its
+    // blocks do, run in place. Against "1 s of the large song playing, all
+    // 20 tracks heard" for the song without rigs.
+    const ghostnote::core::Song plain = ghostnote::bench::largeSong();
+    const std::vector<ghostnote::core::Effect> effects = rigEffects();
+    ghostnote::core::Song rigged = plain;
+    ghostnote::core::Song chained = plain;
+    for (std::size_t t = 0; t < plain.trackCount(); ++t) {
+        rigged.setRigs(t, {rigOf(effects)});
+        chained.setEffects(ghostnote::core::ChainPlace::ofTrack(t), effects);
+    }
+    const ghostnote::audio::Sequence sequence(plain);
+    std::vector<float> left(512);
+    std::vector<float> right(512);
+    const auto withRigs = playingPlayer(rigged, sequence, ghostnote::audio::builtinBank(), false);
+    BENCHMARK("1 s of the large song playing, a rig of 3 blocks on each of its 20 tracks") {
+        return playSecond(*withRigs, left, right);
+    };
+    const auto withChains =
+        playingPlayer(chained, sequence, ghostnote::audio::builtinBank(), false);
+    BENCHMARK("1 s of the large song playing, the same 3 effects in each track's chain") {
+        return playSecond(*withChains, left, right);
+    };
+
+    // One rig over a block that sounds throughout, against the same chain.
+    ghostnote::audio::Rig rig(rigOf(effects), 48000.0, false);
+    ghostnote::audio::EffectChain chain(effects, 48000.0);
+    std::vector<float> mono(512);
+    const auto sounding = [&](auto& run) {
+        for (int b = 0; b < 94; ++b) {
+            for (std::size_t i = 0; i < mono.size(); ++i) {
+                mono[i] = 0.25f * std::sin(static_cast<float>(i) * 0.05f);
+            }
+            run.process(mono, {});
+        }
+        return mono[0];
+    };
+    BENCHMARK("1 s of a rig of 3 blocks over sounding mono frames (512-frame blocks)") {
+        return sounding(rig);
+    };
+    BENCHMARK("1 s of the same 3 effects as a chain over the same frames") {
+        return sounding(chain);
+    };
+    // A reverb makes the rig stereo: what widening the frames adds.
+    std::vector<ghostnote::core::Effect> wide = effects;
+    wide.push_back(ghostnote::core::Effect::of(ghostnote::core::EffectKind::Reverb));
+    ghostnote::audio::Rig stereo(rigOf(wide), 48000.0, false);
+    std::vector<float> wideLeft(512);
+    std::vector<float> wideRight(512);
+    BENCHMARK("1 s of a rig of 3 blocks and a reverb, mono widened before the reverb") {
+        for (int b = 0; b < 94; ++b) {
+            for (std::size_t i = 0; i < wideLeft.size(); ++i) {
+                wideLeft[i] = 0.25f * std::sin(static_cast<float>(i) * 0.05f);
+            }
+            stereo.process(wideLeft, wideRight);
+        }
+        return wideLeft[0];
+    };
 }

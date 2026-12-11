@@ -18,12 +18,17 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
+
+class QTemporaryDir;
 
 namespace ghostnote::app {
 
 class RecordingLaneView;
+class ScoreDocument;
+struct GpRecordingLoadResult;
 struct RecordingLoadResult;
 
 /// Asynchronous controller managing external recording attachment,
@@ -32,6 +37,9 @@ struct RecordingLoadResult;
 class RecordingController : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(RecordingController)
+    Q_MOC_INCLUDE("score_document.hpp")
+    Q_PROPERTY(ghostnote::app::ScoreDocument* document READ document WRITE setDocument NOTIFY
+                   documentChanged)
     Q_PROPERTY(bool hasRecording READ hasRecording NOTIFY recordingChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     Q_PROPERTY(bool relocated READ relocated NOTIFY recordingChanged)
@@ -55,6 +63,9 @@ public:
     RecordingController& operator=(const RecordingController&) = delete;
     RecordingController(RecordingController&&) = delete;
     RecordingController& operator=(RecordingController&&) = delete;
+
+    [[nodiscard]] ScoreDocument* document() const noexcept { return document_.data(); }
+    void setDocument(ScoreDocument* document);
 
     [[nodiscard]] bool hasRecording() const noexcept { return peaks_ != nullptr; }
     [[nodiscard]] bool loading() const noexcept { return loading_; }
@@ -95,6 +106,7 @@ public:
 
     void loadSettings(const audio::RecordingSettings& settings,
                       std::vector<std::filesystem::path> searchDirs = {});
+    Q_INVOKABLE void loadFromGuitarPro(const QString& gpFilePath);
     Q_INVOKABLE void attachFile(const QString& filePath, const QString& songFolder = {},
                                 bool preserveMixOptions = false);
     Q_INVOKABLE void clearRecording();
@@ -102,6 +114,7 @@ public:
     Q_INVOKABLE void setFirstDownbeat(double recordingSeconds);
     Q_INVOKABLE void setSyncPoint(int measure, double recordingSeconds);
     Q_INVOKABLE void removeSyncPoint(int measure);
+    Q_INVOKABLE void previewVolume(double volume);
     Q_INVOKABLE void setVolume(double volume);
     Q_INVOKABLE void setMuted(bool muted);
     Q_INVOKABLE void setReferenceA4Hz(double hz);
@@ -109,6 +122,7 @@ public:
     Q_INVOKABLE void bindLaneView(QObject* laneView);
 
 signals:
+    void documentChanged();
     void recordingChanged();
     void loadingChanged();
     void errorChanged();
@@ -118,11 +132,27 @@ signals:
 
 private:
     bool clearLoadedState();
+    void clearRecordingInternal(bool clearError);
+    void updateLoadingState();
     void setLoading(bool loading);
     void setErrorText(const QString& message);
+    [[nodiscard]] std::vector<std::filesystem::path> songSearchDirs() const;
+    void startLoadSettings(const audio::RecordingSettings& settings,
+                           std::vector<std::filesystem::path> searchDirs,
+                           std::filesystem::path embeddedAudioPath = {},
+                           std::shared_ptr<QTemporaryDir> tempDir = {});
+    void setSyncPointInternal(int measure, double recordingSeconds, const QString& undoName);
+    void applyInPlaceSettings(const audio::RecordingSettings& next);
+    void handleDocumentReplaced();
+    void syncFromDocument();
+    void commitToDocument(const QString& undoName);
+    void commitClearToDocument(const QString& undoName);
     void handleLoadCompleted(const RecordingLoadResult& result);
     void handleLoadFailed(const std::exception_ptr& failure);
+    void handleGpLoadCompleted(const GpRecordingLoadResult& result);
+    void handleGpLoadFailed(const std::exception_ptr& failure);
 
+    QPointer<ScoreDocument> document_{};
     audio::RecordingSettings settings_{};
     std::shared_ptr<const audio::RecordingPeaks> peaks_{};
     std::vector<double> attacks_{};
@@ -136,9 +166,17 @@ private:
     bool relocated_ = false;
     bool loading_ = false;
     bool pendingDelivery_ = false;
+    bool pendingGpDelivery_ = false;
+    bool pendingUserAttach_ = false;
+    std::optional<audio::RecordingSettings> pendingReplacement_{};
+    bool syncingDocument_ = false;
+    bool committingToDocument_ = false;
+    std::optional<audio::RecordingSettings> gpBaseline_{};
+    std::shared_ptr<QTemporaryDir> gpTempDir_{};
 
     std::shared_ptr<std::atomic<std::uint64_t>> activeGeneration_;
     std::unique_ptr<JobLane<RecordingLoadResult>> loadLane_;
+    std::unique_ptr<JobLane<GpRecordingLoadResult>> gpLoadLane_;
 };
 
 } // namespace ghostnote::app

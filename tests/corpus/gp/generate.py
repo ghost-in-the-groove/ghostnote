@@ -116,8 +116,9 @@ def channel_strip(volume: float, pan: float, automations=()) -> str:
 class Track:
     def __init__(self, name, *, set_type, set_name, program, staves, transpose=(0, 0),
                  articulations=(), lyrics="", volume=0.795, pan=0.5, state="Default",
-                 automations=(), sounds=(), sound_changes=()):
+                 automations=(), sounds=(), sound_changes=(), colour=(200, 100, 100)):
         self.name, self.set_type, self.set_name = name, set_type, set_name
+        self.colour = colour
         self.program, self.staves, self.transpose = program, staves, transpose
         self.articulations, self.lyrics = list(articulations), lyrics
         self.volume, self.pan, self.state = volume, pan, state
@@ -160,7 +161,8 @@ class Track:
         lyrics = (f'<Lyrics dispatched="true"><Line><Text>{cdata(self.lyrics)}</Text>'
                   f"<Offset>0</Offset></Line></Lyrics>")
         return (f'<Track id="{track_id}"><Name>{cdata(self.name)}</Name>'
-                f"<ShortName>{cdata(self.name[:5])}</ShortName><Color>200 100 100</Color>"
+                f"<ShortName>{cdata(self.name[:5])}</ShortName>"
+                f"<Color>{' '.join(str(c) for c in self.colour)}</Color>"
                 f"<InstrumentSet><Name>{escape(self.set_name)}</Name>"
                 f"<Type>{self.set_type}</Type><LineCount>5</LineCount>"
                 f"<Elements>{elements}</Elements></InstrumentSet>"
@@ -367,16 +369,19 @@ def band() -> str:
     # The mixer: the bass a little left, the drums louder, and the clarinet
     # starting quieter (an automation at the start) and getting louder later.
     bass = Track("Bass", set_type="electricBass", set_name="Electric Bass", program=33,
-                 transpose=(0, -1), staves=[{"tuning": [28, 33, 38, 43]}], volume=0.7, pan=0.3)
+                 transpose=(0, -1), staves=[{"tuning": [28, 33, 38, 43]}], volume=0.7, pan=0.3,
+                 colour=(40, 120, 200))
     piano = Track("Piano", set_type="grandPiano", set_name="Grand Piano", program=0,
+                  colour=(230, 160, 40),
                   staves=[{"tuning": GUITAR, "diagrams": [(0, "F", 0, {0: 1, 1: 3, 2: 3, 3: 2,
                                                                       4: 1, 5: 1})]},
                           {"tuning": FIVE_STRING_BASS}])
     drums = Track("Drums", set_type="drumKit", set_name="Drums", program=0,
                   staves=[{}], articulations=[("snare", 38), ("hiHat", 42), ("kickDrum", 36)],
-                  volume=0.9)
+                  volume=0.9, colour=(200, 60, 60))
     clarinet = Track("Clarinet", set_type="clarinet", set_name="Clarinet in Bb", program=71,
                      transpose=(-2, 0), staves=[{"tuning": GUITAR}], lyrics="Sing a-long", pan=0.75,
+                     colour=(80, 170, 90),
                      automations=[("DSPParam_12", 0, 0, 0.6), ("DSPParam_12", 1, 0.5, 0.8)])
 
     def bass_note(string, fret):

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include <ghostnote/core/colour.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/layout_settings.hpp>
 #include <ghostnote/core/measure.hpp>
@@ -8,6 +9,7 @@
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/pitch.hpp>
+#include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/shared_value.hpp>
 #include <ghostnote/core/signature.hpp>
 #include <ghostnote/core/tempo.hpp>
@@ -170,6 +172,14 @@ public:
     [[nodiscard]] const std::string& name() const noexcept { return name_; }
     void setName(std::string name) { name_ = std::move(name); }
 
+    /// The colour it shows in, in the window's lists, lanes and panels
+    /// (ADR-0419). A track in a song always has one: Song::insertTrack()
+    /// gives one without nextTrackColour(). Until then a track may have none
+    /// and answers the first of trackColours().
+    [[nodiscard]] Colour colour() const noexcept;
+    [[nodiscard]] bool hasColour() const noexcept { return colour_.has_value(); }
+    void setColour(Colour colour) noexcept { colour_ = colour; }
+
     [[nodiscard]] const Instrument& instrument() const noexcept { return instrument_; }
     /// Gives the track another General MIDI program (ADR-0206): the sound it
     /// plays with, its kind, staves and notes as they are. Throws
@@ -190,6 +200,10 @@ public:
     /// The effects its sound goes through before its fader and pan (ADR-0340),
     /// in order. Song::setEffects() sets them.
     [[nodiscard]] const std::vector<Effect>& effects() const noexcept { return effects_; }
+
+    /// Its rigs (ADR-0410), at most kMaxRigs: the first is its sound from
+    /// the start. Song::setRigs() sets them.
+    [[nodiscard]] const std::vector<Rig>& rigs() const noexcept { return rigs_; }
 
     /// How much of it goes to the song's reverb and delay buses (ADR-0340).
     [[nodiscard]] const TrackSends& sends() const noexcept { return sends_; }
@@ -213,6 +227,7 @@ private:
     friend class Song;
 
     std::string name_;
+    std::optional<Colour> colour_;
     Instrument instrument_;
     std::vector<Staff> staves_;
     TrackMix mix_;
@@ -220,6 +235,7 @@ private:
     MeasureLayouts layouts_;
     std::vector<Effect> effects_;
     TrackSends sends_;
+    std::vector<Rig> rigs_;
 };
 
 /// Where a jump sends the music back to (ADR-0049).
@@ -427,6 +443,41 @@ struct NamedLoop {
     friend bool operator==(const NamedLoop&, const NamedLoop&) = default;
 };
 
+inline constexpr double kMinRecordingVolume = 0.0;
+inline constexpr double kMaxRecordingVolume = 2.0;
+inline constexpr double kMinRecordingReferenceA4Hz = 415.0;
+inline constexpr double kMaxRecordingReferenceA4Hz = 466.0;
+inline constexpr double kDefaultRecordingReferenceA4Hz = 440.0;
+
+/// Anchors written measure boundary `measure` (`0 <= measure <= song.measureCount()`)
+/// to a timestamp in seconds inside an external audio recording.
+struct RecordingSyncAnchor {
+    std::size_t measure = 0;
+    double recordingSeconds = 0.0;
+
+    friend bool operator==(const RecordingSyncAnchor&, const RecordingSyncAnchor&) = default;
+};
+
+/// External audio recording attached to a song: path, optional SHA-256 content
+/// hash for relocation, playback mix/tuning settings, and measure-to-recording
+/// sync anchors.
+struct RecordingAttachment {
+    std::string path{};
+    std::array<std::uint8_t, 32> sha256{};
+    double volume = 0.8;
+    bool muted = false;
+    double referenceA4Hz = kDefaultRecordingReferenceA4Hz;
+    std::vector<RecordingSyncAnchor> syncPoints{};
+
+    friend bool operator==(const RecordingAttachment&, const RecordingAttachment&) = default;
+};
+
+/// Checks `recording` against a song of `measureCount` measures. Throws
+/// std::invalid_argument when the path is empty, volume or referenceA4Hz is
+/// outside range or non-finite, or syncPoints are past `measureCount`,
+/// negative/non-finite, or not strictly increasing in measure and seconds.
+void checkRecordingAttachment(const RecordingAttachment& recording, std::size_t measureCount);
+
 struct SongInfo {
     std::string title{};
     std::string subtitle{};
@@ -526,6 +577,8 @@ private:
     std::vector<std::vector<EffectChange>> effectChanges_;
     // The named loops as they were (ADR-0197).
     std::vector<NamedLoop> loops_;
+    // The attached external recording as it was.
+    std::optional<RecordingAttachment> recording_;
     // The measures after the gap that a tuning change moved onto (ADR-0201).
     std::vector<Carried> carried_;
 };
@@ -548,6 +601,7 @@ public:
 
     /// Inserts a track before track `at` (at == trackCount() appends), with the
     /// same rules as addTrack(). Throws std::out_of_range when at > trackCount().
+    /// A track without a colour takes nextTrackColour() (ADR-0419).
     std::size_t insertTrack(std::size_t at, Track track);
 
     /// Removes a track and returns it. Throws std::out_of_range for a missing track.
@@ -575,10 +629,17 @@ public:
     /// Throws std::out_of_range for a missing track.
     [[nodiscard]] const std::vector<Effect>& effects(ChainPlace place) const;
 
-    /// Replaces the chain at `place`. Throws std::out_of_range for a missing
-    /// track and std::invalid_argument as checkEffects() does; the chain stays
-    /// as it was then.
+    /// Replaces the chain at `place`, each effect with no identifier yet
+    /// given the next one, in order (nextEffectId(), ADR-0415): every effect
+    /// a song holds has one. Throws std::out_of_range for a missing track and
+    /// std::invalid_argument as checkEffects() does; the chain stays as it
+    /// was then.
     void setEffects(ChainPlace place, std::vector<Effect> effects);
+
+    /// Replaces the rigs of track `index` (ADR-0410). Throws std::out_of_range
+    /// for a missing track and std::invalid_argument as checkRigs() does; the
+    /// track keeps its rigs then.
+    void setRigs(std::size_t index, std::vector<Rig> rigs);
 
     /// Inserts `count` empty measures before measure `at` (at == measureCount()
     /// appends) in every staff. Their headers continue the measure before them
@@ -643,6 +704,17 @@ public:
     /// Throws std::invalid_argument as checkLayoutSettings() does.
     void setLayoutSettings(const LayoutSettings& settings);
 
+    // ---- Attached recording ------------------------------------------------
+
+    /// The external audio recording attached to the song, if any.
+    [[nodiscard]] const std::optional<RecordingAttachment>& recording() const noexcept {
+        return recording_;
+    }
+    /// Replaces or clears the song's attached recording. Throws
+    /// std::invalid_argument as checkRecordingAttachment() does; the song keeps
+    /// its recording then.
+    void setRecording(std::optional<RecordingAttachment> recording);
+
     // ---- Timeline ----------------------------------------------------------
     // Positions are (measure, offset in whole notes); measure == measureCount()
     // with offset 0 is the end of the song. Positions and times count measures
@@ -699,10 +771,14 @@ public:
 private:
     friend class SetMixChanges;
     friend class SetEffects;
+    friend class SetRigs;
+    friend class SetRecording;
 
     // Share validation with the setter; the edit gets the old list by swap.
     void swapMixChanges(std::size_t index, std::vector<MixChange>& changes);
     void swapEffects(ChainPlace place, std::vector<Effect>& effects);
+    void swapRigs(std::size_t index, std::vector<Rig>& rigs);
+    void swapRecording(std::optional<RecordingAttachment>& recording);
     [[nodiscard]] std::vector<Effect>& chainAt(ChainPlace place);
 
     void removeMeasuresImpl(std::size_t at, std::size_t count, RemovedMeasures* taken);
@@ -717,6 +793,7 @@ private:
     MeasureLayouts layouts_; // used when staves of several tracks are shown
     LayoutSettings settings_;
     std::vector<NamedLoop> loops_;
+    std::optional<RecordingAttachment> recording_;
     // The reverb, delay and master chains, by Bus (ADR-0340).
     std::array<std::vector<Effect>, 3> busEffects_;
 };

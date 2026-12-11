@@ -28,6 +28,7 @@
   "tracks": [
    {
     "name": "MIDI Guitar",
+    "colour": "#1f9e93",
     "instrument": {
      "name": "Electric Guitar (clean)",
      "kind": "fretted",

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/clipboard.hpp>
 #include <ghostnote/core/document.hpp>
+#include <ghostnote/core/validation.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <stdexcept>
@@ -235,4 +237,34 @@ TEST_CASE("Pasting into another song shares the measures whose frets stay", "[co
         CHECK(positionIn(placed.song(), 2, 0) == std::nullopt);
         CHECK(positionIn(song, 0, 0) == at(6, 0)); // the copy kept its frets
     }
+}
+
+TEST_CASE("Pasting onto fewer strings keeps a tie on the string of its attack",
+          "[core][clipboard]") {
+    Song song;
+    song.addTrack(preset("electric-guitar"));
+    song.addTrack(preset("electric-bass"));
+    song.appendMeasures(1);
+    Staff& guitar = song.track(0).staff(0);
+    const Note low = guitar.frettedNote(6, 0);
+    Note tied = low;
+    tied.effects.tiedFromPrevious = true;
+    guitar.measure(0).voices[0].beats = {
+        Beat{.duration = Duration(NoteValue::Half), .notes = {guitar.frettedNote(4, 0), low}},
+        Beat{.duration = Duration(NoteValue::Half), .notes = {tied}},
+    };
+
+    Document doc{song};
+    doc.execute(makePaste(doc.song(), copyMeasures(song, 0, 1, 0, 1), 0, 1));
+
+    const auto& beats = doc.song().track(1).staff(0).measure(0).voices[0].beats;
+    const auto attack = std::ranges::find(beats.at(0).notes, low.pitch, &Note::pitch);
+    REQUIRE(attack != beats.at(0).notes.end());
+    CHECK(attack->position == at(3, 7));
+    CHECK(beats.at(1).notes.at(0).position == at(3, 7));
+    CHECK(beats.at(1).notes.at(0).effects.tiedFromPrevious);
+    using ghostnote::core::Issue;
+    using ghostnote::core::IssueKind;
+    const auto issues = ghostnote::core::validate(doc.song());
+    CHECK(std::ranges::find(issues, IssueKind::TieWithoutPrevious, &Issue::kind) == issues.end());
 }

@@ -8,7 +8,8 @@ name = 'delay_kinds'
 run = 'effects'
 stdout = ['\ndelay\n  time      1 to 2000 ms, 375\n',
           '\n  time-note off, 1/64, 1/32t, 1/32, 1/16t, 1/16, 1/16\., 1/8t, 1/8, 1/8\., 1/4t, 1/4, 1/4\., 1/2t, 1/2, 1/2\., 1/1; 1/8\.\n',
-          '\n  feedback  0 to 95 %, 35\n  mode      stereo, ping-pong; stereo\n  low-cut   0 to 2000 Hz, 200\n  high-cut  1000 to 20000 Hz, 6000\n']
+          '\n  feedback  0 to 95 %, 35\n  mode      stereo, ping-pong; stereo\n  low-cut   0 to 2000 Hz, 200\n  high-cut  1000 to 20000 Hz, 6000\n',
+          '\n  mix       0 to 100 %, 100\n  character clean, warm, tape; clean\n  drive     0 to 24 dB, 6\n  wow       0 to 100 %, 0\n  glide     0 to 1000 ms, 0\n  duck      0 to 24 dB, 0\n  release   10 to 2000 ms, 250\n']
 
 [[case]]
 name = 'delay_kinds_json'
@@ -17,6 +18,8 @@ json_has = [
   '{"name":"time","unit":"ms","min":1,"max":2000,"default":375}',
   '{"name":"mode","unit":"choice","min":0,"max":1,"default":"stereo","choices":["stereo","ping-pong"]}',
   '{"name":"feedback","unit":"%","min":0,"max":95,"default":35}',
+  '{"name":"character","unit":"choice","min":0,"max":2,"default":"clean","choices":["clean","warm","tape"]}',
+  '{"name":"glide","unit":"ms","min":0,"max":1000,"default":0}',
 ]
 
 # A ping-pong delay on the delay bus, its time a quarter note, its feedback
@@ -38,7 +41,7 @@ stdout = ['\ndelay\n  0 delay time-note 1/4, feedback 60 %, mode ping-pong, high
 name = 'delay_of_a_song_json'
 run = '--json effects {out}/cli-delay.ghost'
 json_has = [
-  '{"kind":"delay","bypassed":false,"values":{"time":375,"time-note":"1/4","feedback":60,"mode":"ping-pong","low-cut":200,"high-cut":4000,"width":100,"mix":100}}',
+  '{"kind":"delay","bypassed":false,"values":{"time":375,"time-note":"1/4","feedback":60,"mode":"ping-pong","low-cut":200,"high-cut":4000,"width":100,"mix":100,"character":"clean","drive":6,"wow":0,"glide":0,"duck":0,"release":250}}',
   '{"measure":1,"offset":"1/2","parameter":"time-note","value":"1/8t","gradual":false}',
 ]
 
@@ -93,3 +96,72 @@ makes = 'cli-delay-echoes.ghost'
 name = 'delay_render_echoes_heard'
 run = '--json render-audio {out}/cli-delay-echoes.ghost --tail 0 --no-master'
 stdout = '"peak":0\.20[0-9]*,"rms":0\.015[0-9]*,'
+
+# Its character, wow and glide (ADR-0412, section 7): set by name, one undo
+# step each, kept by the native format, a wrong character refused.
+[[case]]
+name = 'delay_tape_edit'
+run = '--json edit --out {out}/cli-delay-tape.ghost --in {out}/cli-delay.ghost "effect-set delay 0 character tape" "effect-set delay 0 drive 12" "effect-set delay 0 wow 40" "effect-set delay 0 glide 150" "effect-change delay 0 character 1 warm" "effect-change delay 0 wow 1 80 gradual"'
+json_has = '{"undo":{"count":6,"next":"Change effect changes"}}'
+makes = 'cli-delay-tape.ghost'
+
+[[case]]
+name = 'delay_tape_of_a_song'
+run = 'effects {out}/cli-delay-tape.ghost'
+stdout = ['character tape, drive 12 dB, wow 40 %, glide 150 ms\n',
+          '\n    measure 1: character warm\n    measure 1: wow 80 %, gradual\n']
+
+[[case]]
+name = 'delay_tape_of_a_song_json'
+run = '--json effects {out}/cli-delay-tape.ghost'
+json_has = '{"kind":"delay","bypassed":false,"values":{"time":375,"time-note":"1/4","feedback":60,"mode":"ping-pong","low-cut":200,"high-cut":4000,"width":100,"mix":100,"character":"tape","drive":12,"wow":40,"glide":150,"duck":0,"release":250}}'
+
+[[case]]
+name = 'delay_step_bad_character'
+run = 'edit --in {out}/cli-delay.ghost "effect-set delay 0 character cassette"'
+exit = 2
+stderr = ['effect-set: not a character: cassette', 'valid: clean, warm, tape']
+
+[[case]]
+name = 'delay_step_wow_out_of_range'
+run = 'edit --in {out}/cli-delay.ghost "effect-set delay 0 wow 120"'
+exit = 1
+stderr = "delay's wow must be from 0 to 100"
+
+# render-audio hears the tape: the guitar note sent whole to a delay bus,
+# its repeats through tape and wobbling, quieter than the clean echoes above
+# (RMS 0.015): loud repeats are held down, quiet ones pass.
+[[case]]
+name = 'delay_render_tape'
+run = '--json edit --out {out}/cli-delay-tape-heard.ghost --in {out}/cli-delay-echoes.ghost "effect-set delay 0 character tape" "effect-set delay 0 drive 18" "effect-set delay 0 wow 60"'
+makes = 'cli-delay-tape-heard.ghost'
+
+[[case]]
+name = 'delay_render_tape_heard'
+run = '--json render-audio {out}/cli-delay-tape-heard.ghost --tail 0 --no-master'
+stdout = '"peak":0\.2,"rms":0\.0144,'
+
+# Ducking (ADR-0412, section 8): set by name and changed during the song; the
+# guitar note sent to the bus ducks the echoes it makes while it sounds (RMS
+# 0.0145 against the echoes' 0.0156 unducked, peak 0.2037 down to the note's).
+[[case]]
+name = 'delay_duck_edit'
+run = '--json edit --out {out}/cli-delay-duck.ghost --in {out}/cli-delay-echoes.ghost "effect-set delay 0 duck 18" "effect-set delay 0 release 400" "effect-change delay 0 duck 0 6 gradual"'
+json_has = '{"undo":{"count":3,"next":"Change effect changes"}}'
+makes = 'cli-delay-duck.ghost'
+
+[[case]]
+name = 'delay_duck_of_a_song'
+run = 'effects {out}/cli-delay-duck.ghost'
+stdout = ['duck 18 dB, release 400 ms\n', '\n    measure 0: duck 6 dB, gradual\n']
+
+[[case]]
+name = 'delay_step_duck_out_of_range'
+run = 'edit --in {out}/cli-delay.ghost "effect-set delay 0 duck 30"'
+exit = 1
+stderr = "delay's duck must be from 0 to 24"
+
+[[case]]
+name = 'delay_render_duck_heard'
+run = '--json render-audio {out}/cli-delay-duck.ghost --tail 0 --no-master'
+stdout = '"peak":0\.2,"rms":0\.0145,'

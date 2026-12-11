@@ -108,6 +108,19 @@ public:
     /// preset's for a SoundFont.
     [[nodiscard]] virtual std::string soundName(const core::Instrument& instrument) const = 0;
 
+    /// A new sound for a track of `instrument` that plays through a rig
+    /// (ADR-0410): as sound(), without a drive the bank adds of its own
+    /// (ADR-0203), which the rig takes the place of.
+    [[nodiscard]] virtual std::unique_ptr<TrackSound>
+    undrivenSound(const core::Instrument& instrument, double sampleRate) const {
+        return sound(instrument, sampleRate);
+    }
+
+    /// What undrivenSound() is called, as soundName().
+    [[nodiscard]] virtual std::string undrivenSoundName(const core::Instrument& instrument) const {
+        return soundName(instrument);
+    }
+
     /// What makes the sound for `instrument`: two banks that give the same
     /// source for an instrument make the same sound for it, so that a player
     /// keeps a track's sound when its bank changes only for other tracks. The

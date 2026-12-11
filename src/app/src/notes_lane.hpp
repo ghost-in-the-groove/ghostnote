@@ -164,19 +164,19 @@ struct NotesLaneGeometry {
 /// `sequence.notes()`, cached once per sequence by `NotesLaneView`.
 [[nodiscard]] double maxNoteDuration(const audio::Sequence& sequence) noexcept;
 
-/// Computes the visible note bars, pitch-line points, and legato joins in `window`
-/// and `[scrollY, scrollY + viewHeight]` by binary-searching `sequence.notes()` in
-/// O(log N + visible notes). Ghost bars from other tracks of matching kind
+/// Computes the visible note bars, pitch-line points, and legato joins in
+/// `played`'s window and `[scrollY, scrollY + viewHeight]` by binary-searching
+/// its sequence's notes in O(log N + visible notes), each read in the song the
+/// sequence was built from. Ghost bars from other tracks of matching kind
 /// (pitched vs percussion) are placed before `caretTrack` bars so the caret track
 /// always paints on top, and skip technique computation. Optional
 /// `selectedNotes` highlights roll-selected bars, and optional `drag` applies a
 /// live move/resize preview in place without copying `song`.
 [[nodiscard]] NotesLaneGeometry notesLaneGeometry(
-    const audio::Sequence& sequence, const core::Song& song, std::size_t caretTrack,
-    const core::Caret& caret, std::optional<std::pair<std::size_t, std::size_t>> selection,
-    std::span<const PitchRow> rows, const TimeWindow& window, double rowHeight, double scrollY,
-    double viewHeight, double maxNoteDur, std::span<const core::RollNoteRef> selectedNotes = {},
-    const NotesLaneDrag* drag = nullptr);
+    const PlayedTime& played, std::size_t caretTrack, const core::Caret& caret,
+    std::optional<std::pair<std::size_t, std::size_t>> selection, std::span<const PitchRow> rows,
+    double rowHeight, double scrollY, double viewHeight, double maxNoteDur,
+    std::span<const core::RollNoteRef> selectedNotes = {}, const NotesLaneDrag* drag = nullptr);
 
 /// Index of the note bar under `(x, y)` in view coordinates, searching primary
 /// (non-ghost) bars back-to-front before ghost bars back-to-front.
@@ -190,18 +190,16 @@ struct NotesLaneGeometry {
 hitNoteBarZone(std::span<const NoteBar> bars, double x, double y, double rowHeight, double scrollY,
                double edgeWidth = 6.0) noexcept;
 
-/// Zoom-aware rhythmic snap grid step for `sourceMeasure` in `sequence` /
-/// `window` (halving `pulseLength()` down to `1/16` while each step stays >= 24 px).
-[[nodiscard]] core::Fraction notesLaneSnapStep(const audio::Sequence& sequence,
-                                               const core::Song& song, std::size_t sourceMeasure,
-                                               const TimeWindow& window) noexcept;
+/// Zoom-aware rhythmic snap grid step for `sourceMeasure` as `played` shows it
+/// (halving `pulseLength()` down to `1/16` while each step stays >= 24 px).
+[[nodiscard]] core::Fraction notesLaneSnapStep(const PlayedTime& played,
+                                               std::size_t sourceMeasure) noexcept;
 
 /// Maps `(x, y)` in view coordinates to its written source measure (via
 /// `core::repeatSource()`), zoom-snapped measure offset, snap grid step, and row
 /// MIDI key. Returns `std::nullopt` if out of bounds or invalid.
 [[nodiscard]] std::optional<NotesLanePlace>
-notesLaneCellAt(const audio::Sequence& sequence, const core::Song& song,
-                std::span<const PitchRow> rows, const TimeWindow& window, double rowHeight,
+notesLaneCellAt(const PlayedTime& time, std::span<const PitchRow> rows, double rowHeight,
                 double scrollY, double x, double y, std::size_t track = 0, std::size_t staff = 0);
 
 /// Returns all attack notes in `(track, staff, voice)` across written

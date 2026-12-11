@@ -54,6 +54,8 @@ std::vector<Kind> kinds() {
     using Comp = ghostnote::core::CompressorParameter;
     using Del = ghostnote::core::DelayParameter;
     using Lim = ghostnote::core::LimiterParameter;
+    using Mb = ghostnote::core::MultibandParameter;
+    using Ped = ghostnote::core::DrivePedalParameter;
     using Rev = ghostnote::core::ReverbParameter;
     using Sat = ghostnote::core::SaturationParameter;
     using Ts = ghostnote::core::TransientShaperParameter;
@@ -73,14 +75,30 @@ std::vector<Kind> kinds() {
          with(EffectKind::Saturation, {{Sat::kMix, 0.0}, {Sat::kOutput, 0.0}})},
         {"reverb", with(EffectKind::Reverb, {{Rev::kDecay, 0.5}, {Rev::kMix, 30.0}}),
          with(EffectKind::Reverb, {{Rev::kMix, 0.0}})},
+        // Its repeats through tape and wobbling (ADR-0412), the plain delay
+        // in tests/audio/test_delay.cpp.
         {"delay",
-         with(EffectKind::Delay, {{Del::kTime, 50.0}, {Del::kFeedback, 30.0}, {Del::kMix, 50.0}}),
-         with(EffectKind::Delay, {{Del::kMix, 0.0}})},
+         with(EffectKind::Delay,
+              {{Del::kTime, 50.0},
+               {Del::kFeedback, 30.0},
+               {Del::kMix, 50.0},
+               {Del::kCharacter, static_cast<double>(ghostnote::core::DelayCharacter::Tape)},
+               {Del::kWow, 40.0},
+               {Del::kDuck, 12.0}}),
+         with(EffectKind::Delay,
+              {{Del::kMix, 0.0},
+               {Del::kCharacter, static_cast<double>(ghostnote::core::DelayCharacter::Tape)}})},
         {"transient shaper",
          with(EffectKind::TransientShaper, {{Ts::kAttack, 6.0}, {Ts::kMix, 100.0}}),
          with(EffectKind::TransientShaper,
               {{Ts::kAttack, 0.0}, {Ts::kSustain, 0.0}, {Ts::kOutput, 0.0}, {Ts::kClip, 0.0}})},
         {"limiter", with(EffectKind::Limiter, {{Lim::kGain, 12.0}}), std::nullopt},
+        {"multiband",
+         with(EffectKind::Multiband, {{Mb::kDepth, 100.0}, {Mb::kMidThreshold, -30.0}}),
+         with(EffectKind::Multiband, {{Mb::kDepth, 0.0}})},
+        {"overdrive", with(EffectKind::Overdrive, {{Ped::kDrive, 18.0}}), std::nullopt},
+        {"distortion", with(EffectKind::Distortion, {{Ped::kDrive, 30.0}}), std::nullopt},
+        {"fuzz", with(EffectKind::Fuzz, {{Ped::kDrive, 30.0}, {Ped::kStarve, 20.0}}), std::nullopt},
     };
 }
 
@@ -145,7 +163,7 @@ bool silent(const Frames& frames) {
 
 TEST_CASE("Effect conformance: every kind is listed", "[audio][effects]") {
     // A new kind joins kinds() above, which checks it against every promise.
-    CHECK(kinds().size() == static_cast<std::size_t>(EffectKind::Limiter) + 1);
+    CHECK(kinds().size() == static_cast<std::size_t>(EffectKind::Fuzz) + 1);
     for (const Kind& kind : kinds()) {
         INFO(kind.name);
         CHECK(changesSound(kind.sounding));

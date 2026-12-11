@@ -42,9 +42,12 @@
 #include <limits>
 #include <memory>
 #include <numbers>
+#include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -177,6 +180,101 @@ void writeRawBytes(const std::filesystem::path& path, const std::string& bytes) 
     out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
     out.flush();
     REQUIRE(out.good());
+}
+
+std::string readRawBytes(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    REQUIRE(in.is_open());
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+std::uint32_t crc32Bytes(std::string_view data) {
+    std::uint32_t crc = 0xFFFFFFFFu;
+    for (const char raw : data) {
+        const auto ch = static_cast<std::uint8_t>(raw);
+        crc ^= ch;
+        for (int bit = 0; bit < 8; ++bit) {
+            const bool lsb = (crc & 1u) != 0u;
+            crc >>= 1u;
+            if (lsb) {
+                crc ^= 0xEDB88320u;
+            }
+        }
+    }
+    return ~crc;
+}
+
+void appendLe16(std::string& out, std::uint16_t v) {
+    out.push_back(static_cast<char>(v & 0xFFu));
+    out.push_back(static_cast<char>((v >> 8u) & 0xFFu));
+}
+
+void appendLe32(std::string& out, std::uint32_t v) {
+    out.push_back(static_cast<char>(v & 0xFFu));
+    out.push_back(static_cast<char>((v >> 8u) & 0xFFu));
+    out.push_back(static_cast<char>((v >> 16u) & 0xFFu));
+    out.push_back(static_cast<char>((v >> 24u) & 0xFFu));
+}
+
+void writeStoredZipFile(const std::filesystem::path& path,
+                        std::span<const std::pair<std::string, std::string>> entries) {
+    std::string archive;
+    std::string centralDir;
+    for (const auto& [name, content] : entries) {
+        const auto localOffset = static_cast<std::uint32_t>(archive.size());
+        const std::uint32_t crc = crc32Bytes(content);
+        const auto size32 = static_cast<std::uint32_t>(content.size());
+        const auto nameLen = static_cast<std::uint16_t>(name.size());
+
+        appendLe32(archive, 0x04034B50u);
+        appendLe16(archive, 20);
+        appendLe16(archive, 0);
+        appendLe16(archive, 0);
+        appendLe16(archive, 0);
+        appendLe16(archive, 0);
+        appendLe32(archive, crc);
+        appendLe32(archive, size32);
+        appendLe32(archive, size32);
+        appendLe16(archive, nameLen);
+        appendLe16(archive, 0);
+        archive.append(name);
+        archive.append(content);
+
+        appendLe32(centralDir, 0x02014B50u);
+        appendLe16(centralDir, 20);
+        appendLe16(centralDir, 20);
+        appendLe16(centralDir, 0);
+        appendLe16(centralDir, 0);
+        appendLe16(centralDir, 0);
+        appendLe16(centralDir, 0);
+        appendLe32(centralDir, crc);
+        appendLe32(centralDir, size32);
+        appendLe32(centralDir, size32);
+        appendLe16(centralDir, nameLen);
+        appendLe16(centralDir, 0);
+        appendLe16(centralDir, 0);
+        appendLe16(centralDir, 0);
+        appendLe16(centralDir, 0);
+        appendLe32(centralDir, 0);
+        appendLe32(centralDir, localOffset);
+        centralDir.append(name);
+    }
+
+    const auto cdOffset = static_cast<std::uint32_t>(archive.size());
+    const auto cdSize = static_cast<std::uint32_t>(centralDir.size());
+    const auto entryCount = static_cast<std::uint16_t>(entries.size());
+    archive.append(centralDir);
+
+    appendLe32(archive, 0x06054B50u);
+    appendLe16(archive, 0);
+    appendLe16(archive, 0);
+    appendLe16(archive, entryCount);
+    appendLe16(archive, entryCount);
+    appendLe32(archive, cdSize);
+    appendLe32(archive, cdOffset);
+    appendLe16(archive, 0);
+
+    writeRawBytes(path, archive);
 }
 
 bool sendMousePress(QQuickItem& item, const QPointF& pos, Qt::MouseButton button) {
@@ -716,4 +814,524 @@ TEST_CASE("RecordingController: sync mutations and bidirectional RecordingLaneVi
     CHECK(controller.laneView() == nullptr);
     emit lateView.syncPointPinned(1, 2.50);
     CHECK(controller.syncPointCount() == 1); // disconnected cleanly
+}
+
+TEST_CASE("ScoreDocument persists recording attachment through undo, redo, .ghost save, and "
+          "hash relocation",
+          "[app][recording_controller]") {
+    TempDir temp("score_doc_recording_roundtrip");
+    const std::filesystem::path originalWav = temp.root / "original" / "session-take.wav";
+    const std::filesystem::path songPath = temp.root / "song.ghost";
+    const std::array onsets{0.2, 0.7};
+    const auto samples = makeTransientStereoSamples(kTestSampleRate, 1.5, onsets);
+    writeTestAudioFile(originalWav, AudioFileFormat::Wav, kTestSampleRate, samples);
+    const auto sha = recordingFileSha256(originalWav);
+    REQUIRE(sha.has_value());
+
+    ScoreDocument doc;
+    doc.newSong(QStringLiteral("acoustic-guitar"));
+    REQUIRE(settle([&] { return !doc.busy(); }));
+    CHECK_FALSE(doc.songRecording().has_value());
+    CHECK_FALSE(doc.canUndo());
+
+    int attachmentSignals = 0;
+    QObject::connect(&doc, &ScoreDocument::recordingAttachmentChanged,
+                     [&] { ++attachmentSignals; });
+
+    RecordingSettings initial;
+    initial.path = pathToUtf8(originalWav);
+    initial.sha256 = *sha;
+    initial.volume = 0.65;
+    initial.muted = true;
+    initial.referenceA4Hz = 435.0;
+    initial.syncPoints = {{.measure = 0, .recordingSeconds = 0.25},
+                          {.measure = 2, .recordingSeconds = 3.75}};
+    doc.setSongRecording(initial, QStringLiteral("Attach recording"));
+    CHECK(attachmentSignals == 1);
+    REQUIRE(doc.canUndo());
+    CHECK(doc.undoName() == QStringLiteral("Attach recording"));
+    REQUIRE(doc.songRecording().has_value());
+    CHECK(*doc.songRecording() == initial);
+
+    RecordingSettings updated = initial;
+    updated.volume = 1.1;
+    updated.muted = false;
+    doc.setSongRecording(updated, QStringLiteral("Change recording volume"));
+    CHECK(attachmentSignals == 2);
+    CHECK(doc.undoName() == QStringLiteral("Change recording volume"));
+
+    doc.undo();
+    CHECK(attachmentSignals == 3);
+    REQUIRE(doc.songRecording().has_value());
+    CHECK(doc.songRecording()->volume == Approx(0.65));
+    CHECK(doc.songRecording()->muted);
+
+    doc.redo();
+    CHECK(attachmentSignals == 4);
+    REQUIRE(doc.songRecording().has_value());
+    CHECK(doc.songRecording()->volume == Approx(1.1));
+    CHECK_FALSE(doc.songRecording()->muted);
+
+    bool saveDone = false;
+    bool saveOk = false;
+    QObject::connect(&doc, &ScoreDocument::saveFinished, [&](const QUrl&, bool ok) {
+        saveDone = true;
+        saveOk = ok;
+    });
+    doc.save(QUrl::fromLocalFile(pathToQString(songPath)));
+    REQUIRE(settle([&] { return saveDone; }));
+    REQUIRE(saveOk);
+
+    // Move and rename the audio file next to the .ghost file so relocation must match SHA-256.
+    const std::filesystem::path movedWav = temp.root / "renamed-take.wav";
+    std::filesystem::rename(originalWav, movedWav);
+    std::error_code ec;
+    std::filesystem::remove_all(temp.root / "original", ec);
+
+    ScoreDocument reopened;
+    RecordingController controller;
+    controller.setDocument(&reopened);
+
+    reopened.open(QUrl::fromLocalFile(pathToQString(songPath)));
+    REQUIRE(settle([&] { return !reopened.busy(); }));
+    REQUIRE(settle([&] { return !controller.loading(); }));
+
+    CHECK_FALSE(reopened.modified());
+    CHECK_FALSE(reopened.canUndo());
+    REQUIRE(controller.hasRecording());
+    CHECK(controller.relocated());
+    CHECK(std::filesystem::equivalent(
+        std::filesystem::path(controller.resolvedPath().toStdU16String()), movedWav));
+    CHECK(controller.volume() == Approx(1.1));
+    CHECK_FALSE(controller.muted());
+    CHECK(controller.referenceA4Hz() == Approx(435.0));
+    CHECK(controller.settings().syncPoints == initial.syncPoints);
+}
+
+TEST_CASE("RecordingController and ScoreDocument synchronize edits, undo/redo, previewVolume, and "
+          "newSong cleanly",
+          "[app][recording_controller]") {
+    TempDir temp("recording_doc_sync");
+    const std::filesystem::path wavPath = temp.root / "band.wav";
+    const std::array onsets{0.2, 0.65};
+    const auto samples = makeTransientStereoSamples(kTestSampleRate, 1.5, onsets);
+    writeTestAudioFile(wavPath, AudioFileFormat::Wav, kTestSampleRate, samples);
+
+    ScoreDocument doc;
+    doc.newSong(QStringLiteral("acoustic-guitar"));
+    REQUIRE(settle([&] { return !doc.busy(); }));
+
+    RecordingController controller;
+    controller.setDocument(&doc);
+    CHECK(controller.document() == &doc);
+
+    // Attaching a missing file sets an error without creating a spurious undo step.
+    controller.attachFile(pathToQString(temp.root / "missing.wav"));
+    REQUIRE(settle([&] { return !controller.loading(); }));
+    CHECK_FALSE(controller.hasRecording());
+    CHECK_FALSE(controller.error().isEmpty());
+    CHECK_FALSE(doc.canUndo());
+
+    // Attaching a valid file creates one undo step with verified path and SHA-256.
+    controller.attachFile(pathToQString(wavPath));
+    REQUIRE(settle([&] { return !controller.loading(); }));
+    REQUIRE(controller.hasRecording());
+    REQUIRE(doc.canUndo());
+    CHECK(doc.undoName() == QStringLiteral("Attach recording"));
+    REQUIRE(doc.songRecording().has_value());
+    CHECK(doc.songRecording()->hasSha256());
+
+    controller.setFirstDownbeat(0.2);
+    CHECK(doc.undoName() == QStringLiteral("Set first downbeat"));
+
+    controller.setSyncPoint(2, 4.0);
+    CHECK(doc.undoName() == QStringLiteral("Move recording sync point"));
+
+    // previewVolume updates live audio state without adding an undo step; setVolume commits once.
+    int historySignals = 0;
+    QObject::connect(&doc, &ScoreDocument::historyChanged, [&] { ++historySignals; });
+    controller.previewVolume(0.35);
+    CHECK(controller.volume() == Approx(0.35));
+    CHECK(historySignals == 0);
+    CHECK(doc.undoName() == QStringLiteral("Move recording sync point"));
+    CHECK(doc.songRecording()->volume == Approx(0.8));
+
+    controller.setVolume(0.35);
+    CHECK(historySignals == 1);
+    CHECK(doc.undoName() == QStringLiteral("Change recording volume"));
+    CHECK(doc.songRecording()->volume == Approx(0.35));
+
+    controller.setMuted(true);
+    CHECK(historySignals == 2);
+    CHECK(doc.undoName() == QStringLiteral("Mute recording"));
+
+    controller.setReferenceA4Hz(432.0);
+    CHECK(historySignals == 3);
+    CHECK(doc.undoName() == QStringLiteral("Change recording tuning"));
+
+    // Undoing mix/sync edits updates RecordingController in-place without dropping loaded peaks.
+    doc.undo();
+    CHECK_FALSE(controller.loading());
+    CHECK(controller.hasRecording());
+    CHECK(controller.referenceA4Hz() == Approx(440.0));
+
+    doc.undo();
+    CHECK_FALSE(controller.muted());
+
+    doc.undo();
+    CHECK(controller.volume() == Approx(0.8));
+
+    doc.undo();
+    CHECK(controller.syncPointCount() == 1);
+
+    doc.undo();
+    CHECK(controller.syncPointCount() == 0);
+
+    // Undoing the initial attach removes the recording.
+    doc.undo();
+    CHECK_FALSE(controller.hasRecording());
+    CHECK_FALSE(doc.canUndo());
+
+    // Redoing re-attaches and reloads the recording cleanly.
+    doc.redo();
+    REQUIRE(settle([&] { return !controller.loading(); }));
+    CHECK(controller.hasRecording());
+    CHECK(controller.resolvedPath() == pathToQString(wavPath));
+
+    // Starting a new song clears the controller cleanly.
+    doc.newSong(QStringLiteral("acoustic-guitar"));
+    REQUIRE(settle([&] { return !doc.busy(); }));
+    CHECK_FALSE(controller.hasRecording());
+    CHECK(controller.error().isEmpty());
+}
+
+namespace {
+
+void writeEmbeddedRecordingGp(const std::filesystem::path& path, const std::string& wavBytes) {
+    const std::string embeddedGpif = R"(<?xml version="1.0" encoding="utf-8"?>
+<GPIF>
+  <Score><Title><![CDATA[Embedded GP]]></Title></Score>
+  <BackingTrack>
+    <Name><![CDATA[Backing]]></Name>
+    <AssetId>0</AssetId>
+    <Enabled>true</Enabled>
+    <PlaybackState>Default</PlaybackState>
+    <ChannelStrip><Parameters>0 0 0 0 0 0 0 0 0 0 0 0 0.6</Parameters></ChannelStrip>
+  </BackingTrack>
+  <Assets>
+    <Asset id="0">
+      <EmbeddedFilePath><![CDATA[Assets/backing.wav]]></EmbeddedFilePath>
+      <EmbeddedFileStoredPath><![CDATA[Content/Assets/backing.wav]]></EmbeddedFileStoredPath>
+    </Asset>
+  </Assets>
+  <MasterTrack>
+    <Tracks>0</Tracks>
+    <Automations>
+      <Automation><Type>Tempo</Type><Bar>0</Bar><Position>0</Position><Value>120 2</Value></Automation>
+      <Automation><Type>SyncPoint</Type><Bar>0</Bar><Position>0</Position><Value><SyncPointValue><Seconds>0.0</Seconds></SyncPointValue></Value></Automation>
+      <Automation><Type>SyncPoint</Type><Bar>1</Bar><Position>0</Position><Value><SyncPointValue><Seconds>1.0</Seconds></SyncPointValue></Value></Automation>
+    </Automations>
+  </MasterTrack>
+  <Tracks>
+    <Track id="0">
+      <Name><![CDATA[Piano]]></Name>
+      <Sounds><Sound><MIDI><Program>0</Program></MIDI></Sound></Sounds>
+      <Staves><Staff><Properties></Properties></Staff></Staves>
+    </Track>
+  </Tracks>
+  <MasterBars>
+    <MasterBar><Time>4/4</Time><Bars>0</Bars></MasterBar>
+    <MasterBar><Time>4/4</Time><Bars>1</Bars></MasterBar>
+  </MasterBars>
+  <Bars>
+    <Bar id="0"><Clef>G2</Clef><Voices>0 -1 -1 -1</Voices></Bar>
+    <Bar id="1"><Clef>G2</Clef><Voices>1 -1 -1 -1</Voices></Bar>
+  </Bars>
+  <Voices>
+    <Voice id="0"><Beats>0</Beats></Voice>
+    <Voice id="1"><Beats>1</Beats></Voice>
+  </Voices>
+  <Beats>
+    <Beat id="0"><Rhythm ref="0"/></Beat>
+    <Beat id="1"><Rhythm ref="0"/></Beat>
+  </Beats>
+  <Rhythms><Rhythm id="0"><NoteValue>Whole</NoteValue></Rhythm></Rhythms>
+</GPIF>)";
+
+    const std::array<std::pair<std::string, std::string>, 2> embeddedEntries = {{
+        {"Content/score.gpif", embeddedGpif},
+        {"Content/Assets/backing.wav", wavBytes},
+    }};
+    writeStoredZipFile(path, embeddedEntries);
+}
+
+void saveScore(ScoreDocument& doc, const std::filesystem::path& path) {
+    std::optional<bool> result;
+    const auto connection = QObject::connect(&doc, &ScoreDocument::saveFinished,
+                                             [&result](const QUrl&, bool ok) { result = ok; });
+    doc.save(QUrl::fromLocalFile(pathToQString(path)));
+    const bool finished = settle([&] { return result.has_value(); });
+    QObject::disconnect(connection);
+    REQUIRE(finished);
+    REQUIRE(*result);
+}
+
+void openScore(ScoreDocument& doc, RecordingController& controller,
+               const std::filesystem::path& path) {
+    controller.setDocument(&doc);
+    const QUrl url = QUrl::fromLocalFile(pathToQString(path));
+    doc.open(url);
+    REQUIRE(settle([&] { return !doc.busy(); }));
+    REQUIRE(doc.source() == url);
+    REQUIRE(settle([&] { return !controller.loading(); }));
+}
+
+} // namespace
+
+TEST_CASE("Saving a Guitar Pro score preserves its embedded recording after reopening",
+          "[app][recording_controller]") {
+    TempDir temp("save_embedded_recording");
+    const auto wav = temp.root / "source.wav";
+    const std::array onsets{0.2, 0.8};
+    writeTestAudioFile(wav, AudioFileFormat::Wav, kTestSampleRate,
+                       makeTransientStereoSamples(kTestSampleRate, 1.5, onsets));
+    const auto gp = temp.root / "source.gp";
+    writeEmbeddedRecordingGp(gp, readRawBytes(wav));
+    REQUIRE(std::filesystem::remove(wav));
+    const auto saved = temp.root / "saved.ghost";
+    {
+        ScoreDocument doc;
+        RecordingController controller;
+        openScore(doc, controller, gp);
+        REQUIRE(controller.hasRecording());
+        controller.setVolume(0.35);
+        saveScore(doc, saved);
+    }
+    ScoreDocument doc;
+    RecordingController controller;
+    openScore(doc, controller, saved);
+    INFO(controller.error().toStdString());
+    REQUIRE(controller.hasRecording());
+    CHECK(controller.volume() == Approx(0.35));
+    CHECK(controller.syncPointCount() == 2);
+}
+
+TEST_CASE("Save As preserves a recording found at its relocated path",
+          "[app][recording_controller]") {
+    TempDir temp("save_as_relocated_recording");
+    const auto original = temp.root / "original";
+    const auto copy = temp.root / "copy";
+    const auto audio = temp.root / "old.wav";
+    const auto moved = original / "moved.wav";
+    const auto score = original / "source.ghost";
+    const auto saved = copy / "copy.ghost";
+    REQUIRE(std::filesystem::create_directory(original));
+    REQUIRE(std::filesystem::create_directory(copy));
+    const std::array onsets{0.2, 0.8};
+    writeTestAudioFile(audio, AudioFileFormat::Wav, kTestSampleRate,
+                       makeTransientStereoSamples(kTestSampleRate, 1.5, onsets));
+    {
+        ScoreDocument doc;
+        RecordingController controller;
+        controller.setDocument(&doc);
+        doc.newSong(QStringLiteral("acoustic-guitar"));
+        REQUIRE(settle([&] { return !doc.busy(); }));
+        controller.attachFile(pathToQString(audio));
+        REQUIRE(settle([&] { return !controller.loading(); }));
+        REQUIRE(controller.hasRecording());
+        saveScore(doc, score);
+    }
+    std::filesystem::rename(audio, moved);
+    {
+        ScoreDocument doc;
+        RecordingController controller;
+        openScore(doc, controller, score);
+        REQUIRE(controller.hasRecording());
+        REQUIRE(controller.relocated());
+        REQUIRE(std::filesystem::equivalent(
+            std::filesystem::path(controller.resolvedPath().toStdU16String()), moved));
+        CHECK_FALSE(doc.modified());
+        CHECK_FALSE(doc.canUndo());
+        saveScore(doc, saved);
+        controller.setDocument(nullptr);
+        controller.setDocument(&doc);
+        REQUIRE(settle([&] { return !controller.loading(); }));
+        CHECK(controller.hasRecording());
+    }
+    ScoreDocument doc;
+    RecordingController controller;
+    openScore(doc, controller, saved);
+    INFO(controller.error().toStdString());
+    REQUIRE(controller.hasRecording());
+    CHECK(std::filesystem::equivalent(
+        std::filesystem::path(controller.resolvedPath().toStdU16String()), moved));
+}
+
+TEST_CASE("An invalid replacement leaves the document's recording available",
+          "[app][recording_controller]") {
+    TempDir temp("rejected_recording_replacement");
+    const auto audio = temp.root / "good.wav";
+    const auto corrupt = temp.root / "bad.wav";
+    const std::array onsets{0.2, 0.8};
+    writeTestAudioFile(audio, AudioFileFormat::Wav, kTestSampleRate,
+                       makeTransientStereoSamples(kTestSampleRate, 1.5, onsets));
+    writeRawBytes(corrupt, "not a WAV");
+
+    ScoreDocument doc;
+    RecordingController controller;
+    controller.setDocument(&doc);
+    doc.newSong(QStringLiteral("acoustic-guitar"));
+    REQUIRE(settle([&] { return !doc.busy(); }));
+    controller.attachFile(pathToQString(audio));
+    REQUIRE(settle([&] { return !controller.loading(); }));
+    REQUIRE(controller.hasRecording());
+    controller.setVolume(0.35);
+    const auto previous = doc.songRecording();
+    REQUIRE(previous.has_value());
+
+    controller.attachFile(pathToQString(corrupt));
+    CHECK(controller.hasRecording());
+    REQUIRE(settle([&] { return !controller.loading(); }));
+    CHECK_FALSE(controller.error().isEmpty());
+    CHECK(controller.hasRecording());
+    CHECK(controller.resolvedPath() == pathToQString(audio));
+    CHECK(controller.volume() == Approx(0.35));
+    CHECK(doc.songRecording() == previous);
+}
+
+TEST_CASE("Removing a Guitar Pro recording is one undoable edit", "[app][recording_controller]") {
+    TempDir temp("undo_imported_recording_removal");
+    const auto wav = temp.root / "source.wav";
+    const std::array onsets{0.2, 0.8};
+    writeTestAudioFile(wav, AudioFileFormat::Wav, kTestSampleRate,
+                       makeTransientStereoSamples(kTestSampleRate, 1.5, onsets));
+    const auto gp = temp.root / "source.gp";
+    writeEmbeddedRecordingGp(gp, readRawBytes(wav));
+
+    ScoreDocument doc;
+    RecordingController controller;
+    openScore(doc, controller, gp);
+    REQUIRE(controller.hasRecording());
+    REQUIRE_FALSE(doc.modified());
+    REQUIRE_FALSE(doc.canUndo());
+
+    controller.clearRecording();
+    CHECK_FALSE(controller.hasRecording());
+    CHECK(doc.modified());
+    REQUIRE(doc.canUndo());
+
+    doc.undo();
+    REQUIRE(settle([&] { return !controller.loading(); }));
+    CHECK(controller.hasRecording());
+    CHECK(controller.volume() == Approx(0.6));
+    CHECK_FALSE(doc.modified());
+
+    doc.redo();
+    CHECK_FALSE(controller.hasRecording());
+    CHECK(doc.modified());
+}
+
+TEST_CASE("RecordingController loads embedded and linked Guitar Pro recordings asynchronously",
+          "[app][recording_controller]") {
+    TempDir temp("gp_recording_controller");
+    const std::filesystem::path wavPath = temp.root / "linked-take.wav";
+    const std::array onsets{0.2, 0.8};
+    const auto samples = makeTransientStereoSamples(kTestSampleRate, 1.5, onsets);
+    writeTestAudioFile(wavPath, AudioFileFormat::Wav, kTestSampleRate, samples);
+    const std::string wavBytes = readRawBytes(wavPath);
+
+    const std::filesystem::path embeddedGp = temp.root / "embedded.gp";
+    writeEmbeddedRecordingGp(embeddedGp, wavBytes);
+
+    // 1. Opening a .gp with embedded audio auto-loads it into temp dir without dirtying the doc.
+    ScoreDocument doc;
+    RecordingController controller;
+    controller.setDocument(&doc);
+    doc.open(QUrl::fromLocalFile(pathToQString(embeddedGp)));
+    REQUIRE(settle([&] { return !doc.busy(); }));
+    REQUIRE(settle([&] { return !controller.loading(); }));
+
+    CHECK_FALSE(doc.modified());
+    CHECK_FALSE(doc.canUndo());
+    REQUIRE(controller.hasRecording());
+    CHECK(controller.error().isEmpty());
+    CHECK(controller.volume() == Approx(0.6));
+    CHECK(controller.syncPointCount() == 2);
+    CHECK(controller.settings().syncPoints ==
+          std::vector<RecordingSyncPoint>{{.measure = 0, .recordingSeconds = 0.0},
+                                          {.measure = 1, .recordingSeconds = 1.0}});
+    const std::filesystem::path extractedTempDir =
+        std::filesystem::path(controller.resolvedPath().toStdU16String()).parent_path();
+    CHECK(std::filesystem::exists(extractedTempDir));
+
+    // Starting a new song clears the controller and cleans up the extracted temp directory.
+    doc.newSong(QStringLiteral("acoustic-guitar"));
+    REQUIRE(settle([&] { return !doc.busy(); }));
+    CHECK_FALSE(controller.hasRecording());
+    CHECK_FALSE(std::filesystem::exists(extractedTempDir));
+
+    // 2. Linked Windows-style path resolves cleanly against the .gp folder on every platform.
+    const std::string linkedGpif = R"(<?xml version="1.0" encoding="utf-8"?>
+<GPIF>
+  <Score><Title><![CDATA[Linked GP]]></Title></Score>
+  <BackingTrack>
+    <Name><![CDATA[Linked]]></Name>
+    <OriginalFilePath><![CDATA[C:\Users\Artist\Audio\linked-take.wav]]></OriginalFilePath>
+    <Enabled>true</Enabled>
+    <PlaybackState>Default</PlaybackState>
+  </BackingTrack>
+  <MasterTrack><Tracks>0</Tracks></MasterTrack>
+  <Tracks>
+    <Track id="0">
+      <Name><![CDATA[Piano]]></Name>
+      <Sounds><Sound><MIDI><Program>0</Program></MIDI></Sound></Sounds>
+      <Staves><Staff><Properties></Properties></Staff></Staves>
+    </Track>
+  </Tracks>
+  <MasterBars><MasterBar><Time>4/4</Time><Bars>0</Bars></MasterBar></MasterBars>
+  <Bars><Bar id="0"><Clef>G2</Clef><Voices>0 -1 -1 -1</Voices></Bar></Bars>
+  <Voices><Voice id="0"><Beats>0</Beats></Voice></Voices>
+  <Beats><Beat id="0"><Rhythm ref="0"/></Beat></Beats>
+  <Rhythms><Rhythm id="0"><NoteValue>Whole</NoteValue></Rhythm></Rhythms>
+</GPIF>)";
+    const std::filesystem::path linkedGp = temp.root / "linked.gp";
+    const std::array<std::pair<std::string, std::string>, 1> linkedEntries = {{
+        {"Content/score.gpif", linkedGpif},
+    }};
+    writeStoredZipFile(linkedGp, linkedEntries);
+
+    controller.loadFromGuitarPro(pathToQString(linkedGp));
+    REQUIRE(settle([&] { return !controller.loading(); }));
+    REQUIRE(controller.hasRecording());
+    CHECK(controller.error().isEmpty());
+    CHECK(controller.resolvedPath() == pathToQString(wavPath));
+
+    // 3. Plain .gp without a backing track clears cleanly with no error.
+    const std::string plainGpif = R"(<?xml version="1.0" encoding="utf-8"?>
+<GPIF>
+  <Score><Title><![CDATA[Plain GP]]></Title></Score>
+  <MasterTrack><Tracks>0</Tracks></MasterTrack>
+  <Tracks>
+    <Track id="0">
+      <Name><![CDATA[Piano]]></Name>
+      <Sounds><Sound><MIDI><Program>0</Program></MIDI></Sound></Sounds>
+      <Staves><Staff><Properties></Properties></Staff></Staves>
+    </Track>
+  </Tracks>
+  <MasterBars><MasterBar><Time>4/4</Time><Bars>0</Bars></MasterBar></MasterBars>
+  <Bars><Bar id="0"><Clef>G2</Clef><Voices>0 -1 -1 -1</Voices></Bar></Bars>
+  <Voices><Voice id="0"><Beats>0</Beats></Voice></Voices>
+  <Beats><Beat id="0"><Rhythm ref="0"/></Beat></Beats>
+  <Rhythms><Rhythm id="0"><NoteValue>Whole</NoteValue></Rhythm></Rhythms>
+</GPIF>)";
+    const std::filesystem::path plainGp = temp.root / "plain.gp";
+    const std::array<std::pair<std::string, std::string>, 1> plainEntries = {{
+        {"Content/score.gpif", plainGpif},
+    }};
+    writeStoredZipFile(plainGp, plainEntries);
+
+    controller.loadFromGuitarPro(pathToQString(plainGp));
+    REQUIRE(settle([&] { return !controller.loading(); }));
+    CHECK_FALSE(controller.hasRecording());
+    CHECK(controller.error().isEmpty());
 }

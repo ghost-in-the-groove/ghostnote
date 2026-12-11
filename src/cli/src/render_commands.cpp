@@ -4,6 +4,7 @@
 // printed as display lists or written as SVG.
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/validation.hpp>
+#include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/compression.hpp>
 #include <ghostnote/notation/caret.hpp>
 #include <ghostnote/notation/cursor.hpp>
@@ -22,6 +23,7 @@
 #include "common.hpp"
 #include <CLI/CLI.hpp>
 
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <cmath>
@@ -55,6 +57,8 @@ struct RenderOptions {
     std::size_t first = 0;
     std::size_t count = notation::kAllMeasures;
     std::string view = "standard";
+    // TRACK=VIEW: a track of `tracks` shown another way than `view` (ADR-0418).
+    std::vector<std::string> trackViews;
     std::string layout = "line";
     // The song's layout settings unless given (ADR-0153).
     std::optional<std::string> paper;
@@ -533,9 +537,9 @@ std::string fontUrl(const std::filesystem::path& font, const std::filesystem::pa
     const std::filesystem::path relative =
         error ? std::filesystem::path{} : std::filesystem::relative(font, base, error);
     if (error || relative.empty()) {
-        return "file:///" + utf8(std::filesystem::absolute(font, error).generic_u8string());
+        return "file:///" + files::genericUtf8(std::filesystem::absolute(font, error));
     }
-    return utf8(relative.generic_u8string());
+    return files::genericUtf8(relative);
 }
 
 // "score.svg" for page 2 of several: "score-2.svg".
@@ -545,8 +549,10 @@ std::filesystem::path pagePath(const std::filesystem::path& svg, std::size_t pag
         return svg;
     }
     std::filesystem::path path = svg;
-    path.replace_filename(utf8(svg.stem().generic_u8string()) + "-" + std::to_string(page + 1) +
-                          utf8(svg.extension().generic_u8string()));
+    std::filesystem::path name = svg.stem();
+    name += files::pathFromUtf8("-" + std::to_string(page + 1));
+    name += svg.extension();
+    path.replace_filename(name);
     return path;
 }
 
@@ -556,6 +562,9 @@ selectStaves(const core::Song& song, const RenderOptions& options) {
     const bool standard = options.view != "tab";
     const bool tablature = options.view != "standard";
     std::vector<notation::StaffSelection> selection;
+    if (options.tracks.empty() && !options.trackViews.empty()) {
+        return std::unexpected(std::string("--track-view needs --tracks"));
+    }
     if (options.tracks.empty()) {
         if (options.track >= song.trackCount()) {
             return std::unexpected(
@@ -602,10 +611,32 @@ selectStaves(const core::Song& song, const RenderOptions& options) {
         }
         tracks.push_back(index);
     }
-    const notation::TrackView view = !tablature  ? notation::TrackView::Standard
-                                     : !standard ? notation::TrackView::Tablature
-                                                 : notation::TrackView::Both;
-    return notation::selectTracks(song, tracks, view);
+    const auto viewNamed = [](std::string_view name) {
+        return name == "standard" ? notation::TrackView::Standard
+               : name == "tab"    ? notation::TrackView::Tablature
+                                  : notation::TrackView::Both;
+    };
+    std::vector<notation::TrackView> views(tracks.size(), viewNamed(options.view));
+    for (const std::string& text : options.trackViews) {
+        const std::size_t equals = text.find('=');
+        const std::string_view name = equals == std::string::npos
+                                          ? std::string_view{}
+                                          : std::string_view(text).substr(equals + 1);
+        std::size_t index = 0;
+        const auto [end, error] = std::from_chars(text.data(), text.data() + equals, index);
+        if (equals == std::string::npos || error != std::errc{} || end != text.data() + equals ||
+            (name != "standard" && name != "tab" && name != "both")) {
+            return std::unexpected(std::format(
+                "--track-view: not TRACK=VIEW with a view of standard, tab or both: {}", text));
+        }
+        const auto at = std::ranges::find(tracks, index);
+        if (at == tracks.end()) {
+            return std::unexpected(
+                std::format("--track-view: track {} is not one of --tracks", index));
+        }
+        views[static_cast<std::size_t>(at - tracks.begin())] = viewNamed(name);
+    }
+    return notation::selectTracks(song, tracks, views);
 }
 
 // The song's layout settings, with what the options give instead (ADR-0153).
@@ -711,9 +742,9 @@ int runRender(bool json, RenderOptions options) {
             std::ofstream file(out, std::ios::binary);
             file << notation::toSvg(pages[p], svg);
             if (!file) {
-                return fail(std::format("cannot write {}", utf8(out.generic_u8string())));
+                return fail(std::format("cannot write {}", files::genericUtf8(out)));
             }
-            written.push_back(utf8(out.generic_u8string()));
+            written.push_back(files::genericUtf8(out));
         }
     }
     std::size_t pdfBytes = 0;
@@ -734,7 +765,7 @@ int runRender(bool json, RenderOptions options) {
         std::ofstream file(out, std::ios::binary);
         file << document;
         if (!file) {
-            return fail(std::format("cannot write {}", utf8(out.generic_u8string())));
+            return fail(std::format("cannot write {}", files::genericUtf8(out)));
         }
         pdfBytes = document.size();
     }
@@ -908,9 +939,13 @@ void addRenderCommands(CLI::App& app, Context& context) {
     render->add_option("--count", options->count, "Number of measures (default: to the end)");
     render
         ->add_option("--view", options->view,
-                     "standard, tab (tablature of a fretted staff) or both, notation above tab")
+                     "standard, tab (fretted staves only) or both, notation above tab")
         ->check(CLI::IsMember({"standard", "tab", "both"}))
         ->capture_default_str();
+    render
+        ->add_option("--track-view", options->trackViews,
+                     "TRACK=VIEW: a track of --tracks shown another way than --view")
+        ->delimiter(',');
     render
         ->add_option("--layout", options->layout,
                      "line (one line, natural spacing), page (systems on pages), scroll (systems "
@@ -945,7 +980,7 @@ void addRenderCommands(CLI::App& app, Context& context) {
                        "Measures in every system (default: as many as space evenly)");
     render
         ->add_option("--cursor-at", options->cursorAt,
-                     "Report where the playback cursor stands this many seconds into the song")
+                     "Report where the playback cursor stands this many seconds in")
         ->check(CLI::NonNegativeNumber);
     render
         ->add_option("--time-at", options->timeAt,
@@ -971,8 +1006,7 @@ void addRenderCommands(CLI::App& app, Context& context) {
                      "Report where the layout is adjusted (room, spacing, breaks, measures "
                      "kept together), as an editor marks it");
     render->add_flag("--gaps", options->gaps,
-                     "Report the gaps short voices leave after their last beat, as an editor "
-                     "marks them");
+                     "Report the gaps short voices leave after their last beat");
     render->add_option("--svg", options->svg,
                        "Also write SVG; with --layout page or strips and several pages or "
                        "strips, one file each (name-1.svg, ...)");

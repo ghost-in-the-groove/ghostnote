@@ -2,6 +2,7 @@
 #include <ghostnote/audio/microphone_input.hpp>
 #include <ghostnote/audio/sample_ring.hpp>
 
+#include "com_apartment.hpp"
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_events/juce_events.h>
 
@@ -157,6 +158,7 @@ std::expected<void, std::string> MicrophoneInput::open() {
         return {};
     }
     close();
+    detail::letOtherThreadsUseCom(); // the tuner opens it on a worker
     const auto error = impl_->deviceManager.initialiseWithDefaultDevices(2, 0);
     if (error.isNotEmpty()) {
         return std::unexpected(error.toStdString());

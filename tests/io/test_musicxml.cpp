@@ -737,6 +737,24 @@ TEST_CASE("MusicXML: rit. and accel. make the tempo change there gradual", "[mus
     CHECK(text(4, 0) == "rit.");
 }
 
+TEST_CASE("MusicXML: a tempo out of range is clamped, as every format does", "[musicxml]") {
+    // ADR-0393: clamped to 10-999 bpm and said, no longer dropped.
+    const ImportResult result = parse(
+        onePart(R"(<direction><direction-type><metronome><beat-unit>quarter</beat-unit>)"
+                R"(<per-minute>2000</per-minute></metronome></direction-type></direction>)"
+                R"(<note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration>)"
+                R"(<voice>1</voice><type>half</type></note><sound tempo="5"/>)"
+                R"(<note><pitch><step>D</step><octave>4</octave></pitch><duration>8</duration>)"
+                R"(<voice>1</voice><type>half</type></note>)"));
+    CHECK(result.warnings ==
+          std::vector<std::string>{
+              "tempos outside 10-999 bpm clamped (2 times, first in measure 1)"});
+    CHECK(result.song.startTempo() == core::Tempo(core::Tempo::kMaxBpm));
+    CHECK(result.song.measureHeader(0).tempoChanges ==
+          std::vector{core::TempoChange{.offset = core::Fraction(1, 2),
+                                        .tempo = core::Tempo(core::Tempo::kMinBpm)}});
+}
+
 TEST_CASE("MusicXML: chord symbols are named by root, kind, degrees and bass", "[musicxml]") {
     // ADR-0080. A frame on a part without a tuning keeps its own strings.
     const ImportResult result = parse(onePart(R"(
@@ -2059,4 +2077,19 @@ TEST_CASE("MusicXML: per-note dynamics attribute sets velocity on notes and grac
     CHECK(tabMerged.warnings.empty());
     CHECK(noteOf(tabMerged.song, 0, 0).effects.velocity ==
           NoteVelocity{.mode = VelocityMode::Value, .value = 100});
+}
+
+TEST_CASE("MusicXML: a gap of 11/16 is a half rest and a dotted eighth rest", "[musicxml]") {
+    // The one rule that spells a length (core::splitIntoDurations) fills gaps
+    // as it does everywhere else: not a half, an eighth and a sixteenth.
+    const ImportResult result =
+        parse(onePart(R"(<forward><duration>11</duration></forward>)" + quarterNote("C", "") +
+                      R"(<note><rest/><duration>1</duration><voice>1</voice></note>)"));
+    const auto& beats = voiceOf(result.song, 0, 0, 0).beats;
+    REQUIRE(beats.size() >= 3);
+    CHECK(beats[0].duration == core::Duration(core::NoteValue::Half));
+    CHECK(beats[1].duration == core::Duration(core::NoteValue::Eighth, 1));
+    CHECK(beats[0].isRest());
+    CHECK(beats[1].isRest());
+    CHECK_FALSE(beats[2].isRest());
 }

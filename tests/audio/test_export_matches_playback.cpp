@@ -127,6 +127,11 @@ Song bandWithEffects() {
         }
         return effect;
     };
+    // An equaliser warmed by the saturation's core (ADR-0412).
+    const auto warm = [](Effect effect, double warmth) {
+        effect.values[ghostnote::core::EqParameter::kWarmth] = warmth;
+        return effect;
+    };
     using P = ghostnote::core::UtilityParameter;
     const auto utility = [](double gain, double width, bool phase = false) {
         Effect effect = Effect::of(EffectKind::Utility);
@@ -152,9 +157,17 @@ Song bandWithEffects() {
         effect.values[CompP::kOversample] = oversample ? 1.0 : 0.0;
         return effect;
     };
+    // Coloured by the saturation's core, before or after (ADR-0412).
+    const auto coloured = [](Effect effect, double colour, double place) {
+        effect.values[CompP::kColour] = colour;
+        effect.values[CompP::kColourPlace] = place;
+        effect.values[CompP::kColourDrive] = 9.0;
+        effect.values[CompP::kColourLink] = 50.0;
+        return effect;
+    };
     Song s = band();
-    s.setEffects(ChainPlace::ofTrack(0),
-                 {utility(-2.5, 140.0), utility(1.0, 60.0, true), compressor(1.0, 1.5, true)});
+    s.setEffects(ChainPlace::ofTrack(0), {utility(-2.5, 140.0), utility(1.0, 60.0, true),
+                                          coloured(compressor(1.0, 1.5, true), 2.0, 1.0)});
     // A transient shaper after the track's equaliser, its sides half linked
     // (ADR-0349).
     Effect shaper = Effect::of(EffectKind::TransientShaper);
@@ -163,6 +176,9 @@ Song bandWithEffects() {
     shaper.values[TsP::kSustain] = -6.0;
     shaper.values[TsP::kLink] = 50.0;
     shaper.values[TsP::kOutput] = -1.0;
+    // Its lows left alone and its clip the saturation core's (ADR-0412).
+    shaper.values[TsP::kLows] = 150.0;
+    shaper.values[TsP::kClip] = 1.0;
     s.setEffects(ChainPlace::ofTrack(1),
                  {utility(3.0, 100.0),
                   eq({{.shape = EqShape::LowCut, .frequency = 60.0, .slope = EqSlope::TwentyFour},
@@ -176,8 +192,9 @@ Song bandWithEffects() {
     saturation.values[S::kDrive] = 18.0;
     saturation.values[S::kMix] = 70.0;
     saturation.values[S::kOversampling] = 1.0;
-    s.setEffects(ChainPlace::ofTrack(2),
-                 {utility(-1.0, 180.0), compressor(2.0, 0.0, false), saturation});
+    s.setEffects(
+        ChainPlace::ofTrack(2),
+        {utility(-1.0, 180.0), coloured(compressor(2.0, 0.0, false), 4.0, 0.0), saturation});
     s.track(0).setSends({.reverb = 0.6, .delay = 0.3});
     s.track(2).setSends({.reverb = 0.4});
     // A reverb on the reverb bus, its pre-delay in note values across a
@@ -202,11 +219,26 @@ Song bandWithEffects() {
     echo.values[DelP::kFeedback] = 55.0;
     echo.values[DelP::kMode] = static_cast<double>(ghostnote::core::DelayMode::PingPong);
     echo.values[DelP::kWidth] = 80.0;
-    s.setEffects(ChainPlace::ofBus(Bus::Delay), {utility(-6.0, 200.0, true), echo});
+    // Its repeats through tape, wobbling, a new time slid to (ADR-0412).
+    echo.values[DelP::kCharacter] = static_cast<double>(ghostnote::core::DelayCharacter::Tape);
+    echo.values[DelP::kDrive] = 12.0;
+    echo.values[DelP::kWow] = 35.0;
+    echo.values[DelP::kGlide] = 150.0;
+    echo.values[DelP::kDuck] = 6.0; // ducked while the track plays
+    // Multiband dynamics after the echo (ADR-0389).
+    using MbP = ghostnote::core::MultibandParameter;
+    Effect multiband = Effect::of(EffectKind::Multiband);
+    multiband.values[MbP::kDepth] = 80.0;
+    multiband.values[MbP::kLowThreshold] = -36.0;
+    multiband.values[MbP::kMidThreshold] = -30.0;
+    multiband.values[MbP::kHighRatio] = 6.0;
+    multiband.values[MbP::kMidGain] = 2.0;
+    s.setEffects(ChainPlace::ofBus(Bus::Delay), {utility(-6.0, 200.0, true), echo, multiband});
     s.setEffects(ChainPlace::ofBus(Bus::Master),
                  {utility(1.5, 120.0),
-                  eq({{.shape = EqShape::Notch, .frequency = 1000.0, .q = 2.0},
-                      {.shape = EqShape::HighCut, .frequency = 12000.0, .q = 1.5}}),
+                  warm(eq({{.shape = EqShape::Notch, .frequency = 1000.0, .q = 2.0},
+                           {.shape = EqShape::HighCut, .frequency = 12000.0, .q = 1.5}}),
+                       15.0),
                   compressor(0.0, 3.0, false)});
     // And they change during the song (ADR-0342): at once and gradually, on
     // a track, a bus and the master, a switch among them.
@@ -229,12 +261,16 @@ Song bandWithEffects() {
              {.measure = 2, .offset = Fraction(1, 2), .parameter = P::kWidth, .value = 40.0}});
     changed(ChainPlace::ofTrack(1), 1,
             {{.measure = 1, .parameter = EqP::of(1, EqP::kGain), .value = -9.0, .gradual = true},
+             // Its warmth turned on, growing, then off (ADR-0412).
+             {.measure = 1, .offset = Fraction(1, 4), .parameter = EqP::kWarmth, .value = 10.0},
+             {.measure = 2, .parameter = EqP::kWarmth, .value = 45.0, .gradual = true},
              {.measure = 2,
               .offset = Fraction(3, 8),
               .parameter = EqP::of(1, EqP::kFrequency),
               .value = 2500.0,
               .gradual = true},
-             {.measure = 3, .parameter = EqP::of(2, EqP::kBypass), .value = 1.0}});
+             {.measure = 3, .parameter = EqP::of(2, EqP::kBypass), .value = 1.0},
+             {.measure = 3, .offset = Fraction(1, 4), .parameter = EqP::kWarmth, .value = 0.0}});
     changed(ChainPlace::ofBus(Bus::Reverb), 0,
             {{.measure = 2, .parameter = P::kGain, .value = 0.0, .gradual = true}});
     // The reverb's decay and space gradually, its pre-delay note and type at
@@ -250,14 +286,21 @@ Song bandWithEffects() {
               .parameter = RevP::kPreDelayNote,
               .value = static_cast<double>(ghostnote::core::TempoSync::DottedEighth)},
              {.measure = 3, .parameter = RevP::kType, .value = 2.0}});
-    // The delay's feedback gradually, its note at once and then a time in ms.
+    // The delay's feedback and wow gradually, its character at once, its
+    // note slid to and then a time in ms crossfaded, the glide turned off.
     changed(ChainPlace::ofBus(Bus::Delay), 1,
             {{.measure = 1, .parameter = DelP::kFeedback, .value = 85.0, .gradual = true},
+             {.measure = 1, .parameter = DelP::kWow, .value = 80.0, .gradual = true},
+             {.measure = 2,
+              .parameter = DelP::kCharacter,
+              .value = static_cast<double>(ghostnote::core::DelayCharacter::Warm)},
              {.measure = 2,
               .offset = Fraction(1, 4),
               .parameter = DelP::kTimeNote,
               .value = static_cast<double>(ghostnote::core::TempoSync::DottedEighth)},
              {.measure = 3, .parameter = DelP::kTimeNote, .value = 0.0},
+             {.measure = 3, .parameter = DelP::kGlide, .value = 0.0},
+             {.measure = 3, .parameter = DelP::kDuck, .value = 15.0, .gradual = true},
              {.measure = 3,
               .offset = Fraction(1, 2),
               .parameter = DelP::kTime,
@@ -272,20 +315,47 @@ Song bandWithEffects() {
              {.measure = 3, .parameter = TsP::kSpeed, .value = 250.0, .gradual = true}});
     changed(ChainPlace::ofBus(Bus::Master), 0,
             {{.measure = 3, .offset = Fraction(1, 8), .parameter = P::kMono, .value = 1.0}});
-    // The master's compressor: a threshold falling gradually, then a limiter.
+    // The multiband's crossovers and depth gradually, its bands at once.
+    changed(ChainPlace::ofBus(Bus::Delay), 2,
+            {{.measure = 1, .parameter = MbP::kLowCrossover, .value = 500.0, .gradual = true},
+             {.measure = 2, .parameter = MbP::kHighCrossover, .value = 8000.0, .gradual = true},
+             {.measure = 2, .offset = Fraction(1, 2), .parameter = MbP::kBands, .value = 0.0},
+             {.measure = 3, .parameter = MbP::kDepth, .value = 20.0, .gradual = true}});
+    // The master's compressor: a threshold falling gradually, a colour whose
+    // drive follows it turned on, then a limiter; its side chain heard for
+    // a while.
     changed(ChainPlace::ofBus(Bus::Master), 2,
             {{.measure = 1, .parameter = CompP::kThreshold, .value = -40.0, .gradual = true},
+             {.measure = 1, .offset = Fraction(1, 2), .parameter = CompP::kColour, .value = 1.0},
+             {.measure = 2, .parameter = CompP::kListen, .value = 1.0},
+             {.measure = 2, .offset = Fraction(1, 8), .parameter = CompP::kListen, .value = 0.0},
              {.measure = 2,
               .offset = Fraction(1, 4),
               .parameter = CompP::kRatio,
               .value = std::numeric_limits<double>::infinity()},
              {.measure = 3, .parameter = CompP::kMix, .value = 40.0, .gradual = true}});
-    // The saturation's drive and mix gradually, its style and mix 0 at once.
+    // The saturation's drive, mix, cuts and low split gradually, its style
+    // (clip, fold, fuzz, crush), its dynamics, bands, solo, a band muted and
+    // mix 0 at once (ADR-0425).
     changed(ChainPlace::ofTrack(2), 2,
             {{.measure = 1, .parameter = S::kDrive, .value = 30.0, .gradual = true},
+             {.measure = 1, .parameter = S::kLowCut, .value = 300.0, .gradual = true},
+             {.measure = 1, .offset = Fraction(1, 4), .parameter = S::kBands, .value = 2.0},
              {.measure = 1, .offset = Fraction(1, 2), .parameter = S::kStyle, .value = 3.0},
+             {.measure = 1, .offset = Fraction(1, 2), .parameter = S::kDynamics, .value = 70.0},
+             {.measure = 1, .offset = Fraction(3, 4), .parameter = S::kStyle, .value = 5.0},
              {.measure = 2, .parameter = S::kMix, .value = 0.0},
-             {.measure = 3, .parameter = S::kMix, .value = 90.0, .gradual = true}});
+             {.measure = 2, .parameter = S::kHighCut, .value = 4000.0},
+             {.measure = 2, .parameter = S::kLowSplit, .value = 500.0, .gradual = true},
+             {.measure = 2, .offset = Fraction(1, 2), .parameter = S::kLowMute, .value = 1.0},
+             {.measure = 3, .parameter = S::kMix, .value = 90.0, .gradual = true},
+             {.measure = 3, .parameter = S::kDynamics, .value = -60.0},
+             {.measure = 3, .parameter = S::kSolo, .value = 3.0},
+             {.measure = 3, .offset = Fraction(1, 4), .parameter = S::kStyle, .value = 4.0},
+             {.measure = 3, .offset = Fraction(1, 4), .parameter = S::kBands, .value = 1.0},
+             {.measure = 3, .offset = Fraction(1, 2), .parameter = S::kStyle, .value = 6.0},
+             {.measure = 3, .offset = Fraction(1, 2), .parameter = S::kLowCut, .value = 0.0},
+             {.measure = 3, .offset = Fraction(3, 4), .parameter = S::kHighCut, .value = 20000.0}});
     return s;
 }
 
@@ -469,10 +539,11 @@ TEST_CASE("export matches playback: through tracks', buses' and the master's eff
     constexpr double kRate = 48000.0;
     const RenderOptions options{.sampleRate = kRate, .tail = 1.0};
     const std::vector<float> file = exported(s, sequence, options, false, "effects").at(0);
-    // The master's compressor looks 3 ms ahead: the player plays it that
-    // much later, the file where the song has it (ADR-0348).
+    // The master's compressor looks 3 ms ahead and its equaliser's warmth
+    // runs at 2x (ADR-0412): the player plays it that much later, the file
+    // where the song has it (ADR-0348).
     const std::int64_t latency = masterLatency(s, sequence, options);
-    CHECK(latency == 144);
+    CHECK(latency == 144 + 5);
     Player player(kRate);
     player.load(s, sequence);
     player.play();

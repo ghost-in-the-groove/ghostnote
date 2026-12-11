@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Guitar Pro 7-8 recording track, embedded assets, and sync points import (ADR-0385).
+#include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/gp_recording.hpp>
 
 #include "archive.hpp"
+#include "gp_recording_reader.hpp"
 #include "import_budget.hpp"
 #include "import_finish.hpp"
 #include "key_index.hpp"
@@ -192,11 +194,6 @@ bool isWindowsReservedStem(std::string_view stem) noexcept {
         "LPT2", "LPT3", "LPT4", "LPT5", "LPT6",   "LPT7",    "LPT8", "LPT9"};
     return std::ranges::any_of(
         kReserved, [stem](std::string_view name) { return asciiEqualsIgnoreCase(stem, name); });
-}
-
-std::filesystem::path pathFromUtf8(std::string_view utf8) {
-    return std::filesystem::path(
-        std::u8string_view(reinterpret_cast<const char8_t*>(utf8.data()), utf8.size()));
 }
 
 /// Validates and normalizes a zip-relative asset path. Rejects NUL bytes, control
@@ -527,26 +524,8 @@ std::optional<std::string> findZipCandidate(const std::string& normalizedPath,
     return std::nullopt;
 }
 
-std::expected<std::optional<GpRecordingInfo>, FormatError>
-parseGpifRecording(std::string& mutableXml, const GpRecordingOptions& options,
-                   detail::ZipReader* zip) {
-    if (!std::isfinite(options.referenceFrameRateHz) || options.referenceFrameRateHz <= 0.0) {
-        return std::unexpected(
-            FormatError{"Guitar Pro: reference frame rate must be finite and positive"});
-    }
-
-    pugi::xml_document document;
-    const pugi::xml_parse_result parsed = document.load_buffer_inplace(
-        mutableXml.data(), mutableXml.size(), pugi::parse_default | pugi::parse_embed_pcdata);
-    if (!parsed) {
-        return std::unexpected(FormatError{std::format("Guitar Pro: damaged score: {} at byte {}",
-                                                       parsed.description(), parsed.offset)});
-    }
-    const pugi::xml_node root = document.child("GPIF");
-    if (!root) {
-        return std::unexpected(FormatError{"Guitar Pro: the score has no <GPIF> element"});
-    }
-
+std::optional<GpRecordingInfo>
+readRecordingRoot(pugi::xml_node root, const GpRecordingOptions& options, detail::ZipReader* zip) {
     detail::Warnings warnings;
 
     // 1. Parse <Assets> and index by id.
@@ -770,6 +749,29 @@ parseGpifRecording(std::string& mutableXml, const GpRecordingOptions& options,
 }
 
 std::expected<std::optional<GpRecordingInfo>, FormatError>
+parseGpifRecording(std::string& mutableXml, const GpRecordingOptions& options,
+                   detail::ZipReader* zip) {
+    if (!std::isfinite(options.referenceFrameRateHz) || options.referenceFrameRateHz <= 0.0) {
+        return std::unexpected(
+            FormatError{"Guitar Pro: reference frame rate must be finite and positive"});
+    }
+
+    pugi::xml_document document;
+    const pugi::xml_parse_result parsed = document.load_buffer_inplace(
+        mutableXml.data(), mutableXml.size(), pugi::parse_default | pugi::parse_embed_pcdata);
+    if (!parsed) {
+        return std::unexpected(FormatError{std::format("Guitar Pro: damaged score: {} at byte {}",
+                                                       parsed.description(), parsed.offset)});
+    }
+    const pugi::xml_node root = document.child("GPIF");
+    if (!root) {
+        return std::unexpected(FormatError{"Guitar Pro: the score has no <GPIF> element"});
+    }
+
+    return readRecordingRoot(root, options, zip);
+}
+
+std::expected<std::optional<GpRecordingInfo>, FormatError>
 readGpRecordingArchive(std::span<const std::uint8_t> gpBytes, const GpRecordingOptions& options) {
     if (!std::isfinite(options.referenceFrameRateHz) || options.referenceFrameRateHz <= 0.0) {
         return std::unexpected(
@@ -794,6 +796,15 @@ readGpRecordingArchive(std::span<const std::uint8_t> gpBytes, const GpRecordingO
 }
 
 } // namespace
+
+std::expected<std::optional<GpRecordingInfo>, FormatError>
+detail::readGpRecordingMetadata(pugi::xml_node root, ZipReader& zip) {
+    try {
+        return readRecordingRoot(root, {.loadEmbeddedAudio = false}, &zip);
+    } catch (...) {
+        return std::unexpected(detail::caughtFormatError(kFormat));
+    }
+}
 
 std::expected<std::optional<GpRecordingInfo>, FormatError>
 importGpRecording(std::span<const std::uint8_t> gpBytes, const GpRecordingOptions& options) {
@@ -953,7 +964,7 @@ writeGpRecordingAudioFile(const GpRecordingInfo& info, const std::filesystem::pa
                        : (!info.originalFilePath.empty() ? std::string_view(info.originalFilePath)
                                                          : std::string_view(info.name)));
         const std::string safeName = sanitizeRecordingFilename(rawCandidate);
-        const std::filesystem::path safeLeaf = pathFromUtf8(safeName);
+        const std::filesystem::path safeLeaf = files::pathFromUtf8(safeName);
         if (safeLeaf.empty() || safeLeaf.is_absolute() || safeLeaf.has_root_path() ||
             safeLeaf.has_parent_path() || safeLeaf.filename() != safeLeaf) {
             return std::unexpected(FormatError{"Guitar Pro: unsafe target recording filename"});

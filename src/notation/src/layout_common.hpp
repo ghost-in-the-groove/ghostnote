@@ -15,6 +15,7 @@
 #include <ghostnote/notation/staff_layout.hpp>
 
 #include "ink.hpp"
+#include "measure_context.hpp"
 
 #include <algorithm>
 #include <array>
@@ -356,10 +357,6 @@ private:
 /// struck: tied notes only sustain.
 void addStruck(std::optional<core::Dynamic>& loudest, const core::Beat& beat);
 
-/// The dynamic in force at the start of measure m of `staff`: the loudest of
-/// the last notes struck together before it, mf before the first.
-[[nodiscard]] core::Dynamic dynamicBefore(const core::Staff& staff, std::size_t m);
-
 /// Dynamics marks under a staff (ADR-0044): a mark under the notes whose
 /// dynamic differs from the one in force, all of a line on one baseline.
 class DynamicMarks {
@@ -461,12 +458,12 @@ public:
 
     /// Reads the chord symbols and texts of measure `m` of `staff`, one of
     /// each per start (the first voice's), the strings its tuning change
-    /// retunes (ADR-0201) and the track's sound changes in it (ADR-0208); gives
-    /// the columns of `ink` (in time order) the chord symbols' reach; a column
-    /// with no ink is added where one starts and no notes do. `centre` is
-    /// where a symbol's middle lies from its column's x.
-    void collect(const core::Staff& staff, std::size_t m, std::vector<ColumnInk>& ink,
-                 double centre);
+    /// retunes from the tuning `context` says was in force (ADR-0201) and the track's sound changes
+    /// in it (ADR-0208); gives the columns of `ink` (in time order) the chord symbols' reach; a
+    /// column with no ink is added where one starts and no notes do. `centre` is where a symbol's
+    /// middle lies from its column's x.
+    void collect(const core::Staff& staff, std::size_t m, const MeasureContext& context,
+                 std::vector<ColumnInk>& ink, double centre);
 
     /// What was read last, with its columns at `positions`; a tuning change
     /// stands at the first column, or at `start` in a measure without one.
@@ -580,25 +577,6 @@ inline constexpr double kLyricGap = 0.6;    // between neighbouring syllables
 inline constexpr double kLyricEndGap = 0.3; // between a syllable and the barline after it
 inline constexpr double kLyricBarlineReach =
     0.6; // how far one reaches into the gap after a barline
-
-/// Where a held syllable's notes end: the start of the last of them.
-struct HeldEnd {
-    std::size_t measure = 0;
-    core::Fraction start;
-    friend bool operator==(const HeldEnd&, const HeldEnd&) = default;
-};
-
-/// A syllable of `verse` held over notes from a measure before into another.
-struct HeldSyllable {
-    std::size_t verse = 0;
-    HeldEnd to{};
-    friend bool operator==(const HeldSyllable&, const HeldSyllable&) = default;
-};
-
-/// The syllables of `staff` held over notes from the measures before m into
-/// it, from at most 16 measures back: what a line starting at m draws from
-/// before its first measure.
-[[nodiscard]] std::vector<HeldSyllable> heldInto(const core::Staff& staff, std::size_t m);
 
 /// The lyrics under a staff. Each verse has its own line under the staff's
 /// ink, in order; a syllable is centred under its note, or starts at the
@@ -792,11 +770,6 @@ protected:
 
     /// Draws `which` with its box centred on (x, y).
     void glyphCentred(Glyph which, double x, double y, Role role);
-
-    /// The measure repeat sign measure m of `staff` shows (ADR-0102): its
-    /// own when it counts (core::repeatSource()), otherwise none.
-    [[nodiscard]] static core::MeasureRepeat shownRepeat(const core::Song& song,
-                                                         const core::Staff& staff, std::size_t m);
 
     /// What the sign of `repeat` needs between the gaps of its measure; 0 for
     /// none.

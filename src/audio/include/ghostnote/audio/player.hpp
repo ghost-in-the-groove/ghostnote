@@ -3,13 +3,16 @@
 #pragma once
 
 #include <ghostnote/audio/audio_source.hpp>
+#include <ghostnote/audio/meters.hpp>
 #include <ghostnote/audio/recording_sync.hpp>
+#include <ghostnote/core/mix_effects.hpp>
 
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -157,18 +160,17 @@ public:
     /// its stream or stretcher.
     void setRecordingSyncMap(RecordingSyncMap syncMap);
 
-    /// Control/any thread: updates the attached recording's mix level [0.0, 2.0].
+    /// Control thread (lock-free, never waits): sets the attached recording's
+    /// mix level, clamped to [0.0, 2.0], on its playback (ADR-0409).
     void setRecordingVolume(double volume) noexcept;
 
-    /// Control/any thread: mutes or unmutes the attached recording smoothly.
+    /// Control thread (lock-free, never waits): mutes or unmutes the attached
+    /// recording smoothly.
     void setRecordingMuted(bool muted) noexcept;
 
-    /// Control/any thread: updates the attached recording's A4 tuning reference (Hz).
+    /// Control thread (lock-free, never waits): sets the attached recording's
+    /// A4 tuning reference (Hz).
     void setRecordingReferenceA4Hz(double hz) noexcept;
-
-    /// Control thread: services any pending seek requested by the audio thread
-    /// for the attached recording stream; returns true if a seek was dispatched.
-    bool serviceRecordingSeek() noexcept;
 
     /// True while a recording is attached on the control thread.
     [[nodiscard]] bool hasRecording() const noexcept;
@@ -191,6 +193,48 @@ public:
     /// song does not use, or the track count differs: load the song again
     /// then. True when nothing is loaded.
     bool updateEffects(const core::Song& song) noexcept;
+
+    /// Control thread (lock-free, never waits): parameter `parameter` (its
+    /// place in core::effectParameters()) of the effect whose identifier is
+    /// `id` (ADR-0415) in the chain at `place` is heard at `value` from the
+    /// audio thread's next block on, gliding there as updateEffects()'s
+    /// values do, without a song: what a knob being dragged hands it, as a
+    /// fader being dragged hands updateMix() its mixes (ADR-0413). The
+    /// effect is found by its identifier among the ones its chain held when
+    /// the song was loaded, at most core::kMaxEffects of them, with no song
+    /// read; a song handed over for the loop's next pass hears it too. The
+    /// value holds until updateEffects() hands the song's own. Returns
+    /// false, handing nothing over, when the loaded song's chain at `place`
+    /// holds no effect `id` (or nothing is loaded), the effect's kind has no
+    /// such parameter or `value` is not one it allows.
+    bool previewEffect(const core::ChainPlace& place, core::EffectId id, std::size_t parameter,
+                       double value) noexcept;
+
+    /// Control thread (lock-free, never waits): part `part` of the effect
+    /// whose identifier is `id` in the chain at `place` heard alone from the
+    /// audio thread's next block on (an equaliser's band while its node is
+    /// held, ADR-0424), or none with `std::nullopt`, found as previewEffect()
+    /// finds it. Never in the song: an offline render never hears it, and a
+    /// song loaded again plays every part. Returns whether it was handed over.
+    bool soloEffect(const core::ChainPlace& place, core::EffectId id,
+                    std::optional<std::size_t> part) noexcept;
+
+    /// Control thread: a meter of `point` (ADR-0386), read on any one
+    /// thread: the audio thread copies the point's frames for it from its
+    /// next block on, and stops once it is gone. A track or a bus the song
+    /// does not play reads silence. None when 16 meters read already.
+    [[nodiscard]] std::optional<Meter> meter(MeterPoint point);
+
+    /// Control thread (lock-free, never waits): the identifiers (ADR-0415)
+    /// of the effects of the chain at `place` in the song last loaded, in
+    /// the order the sound goes through them, written to the start of `ids`
+    /// as far as it goes: whose gain reduction a meter's reading of that
+    /// chain's point carries at each place (MeterReading::gainReduction), so
+    /// that a display names an effect by its identifier, never its place
+    /// (ADR-0413). Returns how many the chain holds; 0 with nothing loaded
+    /// or for a place the song has not.
+    std::size_t effectIds(const core::ChainPlace& place,
+                          std::span<core::EffectId> ids) const noexcept;
 
     /// Moves to `seconds` (clamped to the song), silencing what sounds.
     /// Notes that started earlier are not struck again.
@@ -262,6 +306,9 @@ private:
     std::atomic<std::int64_t> countInInterval_{0}; // frames
     // The loop as two 32-bit frames, from in the high half; 0 for none.
     std::atomic<std::uint64_t> loop_{0};
+    // Where the audio thread copies what meters read (ADR-0386); shared with
+    // them, so that one outliving the player reads nothing more.
+    std::shared_ptr<detail::MeterTaps> meters_;
 
     // Audio thread only.
     Loaded* current_ = nullptr;
@@ -269,12 +316,7 @@ private:
     std::atomic<RecordingSlot*> pendingRecording_{nullptr};
     std::atomic<RecordingSlot*> retiredRecording_{nullptr};
     std::atomic<bool> hasRecording_{false};
-    std::atomic<double> recVolume_{0.8};
-    std::atomic<bool> recMuted_{false};
-    std::atomic<double> recReferenceA4Hz_{440.0};
-    std::atomic<std::uint64_t> recReferenceA4Gen_{0};
     RecordingSlot* currentRecording_ = nullptr; // audio thread
-    std::uint64_t currentRecordingA4Gen_ = 0;   // audio thread
     std::int64_t frame_ = 0;
     bool wasPlaying_ = false;
     std::uint64_t startGeneration_ = 0;

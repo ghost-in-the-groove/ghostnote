@@ -14,7 +14,6 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -163,7 +162,7 @@ public:
     void collect(std::size_t m, std::vector<ColumnInk>& ink) override {
         measure_ = m;
         measureIndex_ = m;
-        repeat_ = shownRepeat(song_, staff_, m);
+        repeat_ = context_.at(m).repeat;
         columns_.clear();
         bool notes = false;
         const core::Measure& measure = staff_.measure(m);
@@ -372,7 +371,7 @@ private:
     // system has it, lyrics under it (ADR-0080, ADR-0081, ADR-0084).
     void collectAbove(std::size_t m, std::vector<ColumnInk>& ink) {
         if (alone_) {
-            aboveRow_.collect(staff_, m, ink, widthOf(Glyph::NoteheadBlack) / 2);
+            aboveRow_.collect(staff_, m, context_.at(m), ink, widthOf(Glyph::NoteheadBlack) / 2);
             lyrics_.collect(m, ink, widthOf(Glyph::NoteheadBlack) / 2);
         }
     }
@@ -749,20 +748,14 @@ private:
         polygon({{x, y}, {x - kArrowWidth / 2, base}, {x + kArrowWidth / 2, base}}, Role::Bend);
     }
 
-    // The tuning in force in the measure being written (ADR-0201), looked up
-    // once a measure, when a note without a position needs it.
-    [[nodiscard]] const core::Tuning& tuningHere() const {
-        if (tuningMeasure_ != measure_) {
-            tuningMeasure_ = measure_;
-            tuningHere_ = staff_.tuningAt(measure_);
-        }
-        return *tuningHere_;
-    }
+    // The tuning in force in the measure being written (ADR-0201), for a note
+    // without a position.
+    [[nodiscard]] const core::Tuning& tuningHere() const { return *context_.at(measure_).tuning; }
 
     const core::Song& song_;
     const core::Staff& staff_;
-    mutable std::size_t tuningMeasure_ = std::numeric_limits<std::size_t>::max();
-    mutable const core::Tuning* tuningHere_ = nullptr;
+    // What a measure reads from others (ADR-0396); kept from measure to measure.
+    mutable StaffContext context_{song_, staff_};
     bool alone_; // no standard notation of the staff: rests and rhythm show here
     std::uint8_t rhythmVoice_ = 0;
     std::vector<RhythmItem> rhythm_; // the voice whose rhythm shows, in the measure read last

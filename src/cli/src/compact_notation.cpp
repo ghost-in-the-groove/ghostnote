@@ -936,9 +936,9 @@ private:
     static core::Trill trillOf(std::string_view value) {
         const std::size_t colon = value.find(':');
         const int semitones = number<int>("a trill such as 2 or 2:16", value.substr(0, colon));
-        if (semitones < 1 || semitones > core::Trill::kMaxSemitones) {
-            wrong(std::format("not a trill of 1 to {} semitones: {}", core::Trill::kMaxSemitones,
-                              value));
+        if (semitones == 0 || !core::Trill::inRange(semitones)) {
+            wrong(std::format("not a trill of 1 to {} semitones up or down: {}",
+                              core::Trill::kMaxSemitones, value));
         }
         core::Trill trill{.semitones = static_cast<std::int8_t>(semitones),
                           .speed = NoteValue::ThirtySecond};
@@ -1051,7 +1051,7 @@ private:
             char* end = nullptr;
             const double scaled = std::strtod(spaces.c_str(), &end) * 4.0;
             if (end != spaces.c_str() + spaces.size() || std::trunc(scaled) != scaled ||
-                scaled < Beat::kMinRoom || scaled > Beat::kMaxRoom) {
+                !Beat::roomInRange(scaled)) {
                 wrong(std::format("not room of a multiple of 0.25 from {} to {}: {}",
                                   Beat::kMinRoom / 4.0, Beat::kMaxRoom / 4.0, value));
             }

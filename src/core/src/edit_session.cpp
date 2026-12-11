@@ -16,6 +16,7 @@ void EditSession::start(std::size_t track) noexcept {
     input_ = Duration{};
     typed_.reset();
     anchor_.reset();
+    landed_ = {};
 }
 
 void EditSession::showTrack(const Song& song, std::optional<std::size_t> track) {
@@ -23,8 +24,16 @@ void EditSession::showTrack(const Song& song, std::optional<std::size_t> track) 
     fit(song);
 }
 
-void EditSession::songChanged(const Song& song) {
+void EditSession::songChanged(const Song& song, const Changes& changes) {
     typed_.reset();
+    caret_.track = changes.tracks.followOrNext(caret_.track, landed_.track);
+    caret_.measure = changes.measures.followOrNext(caret_.measure, landed_.measure);
+    if (shown_) {
+        shown_ = changes.tracks.followOrNext(*shown_, landed_.shown);
+    }
+    if (anchor_) {
+        anchor_ = changes.measures.followOrNext(*anchor_);
+    }
     fit(song);
 }
 
@@ -191,7 +200,10 @@ EntryResult EditSession::typeDigit(Document& document, int digit, Clock::time_po
         Entry two = enterFret(document.song(), caret_, fret, input_, typing_);
         if (!two.refused) {
             const EntryResult entered = enter(document, std::move(two));
-            // Entering nothing, the song is still back as before the first digit.
+            if (undone && !entered.changed) {
+                // Both digits restored the original fret. The first digit was provisional.
+                document.discardRedo();
+            }
             return EntryResult{.changed = entered.changed || undone};
         }
         // Off the neck: the first digit stays, and the second starts a fret.

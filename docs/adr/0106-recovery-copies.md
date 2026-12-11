@@ -38,9 +38,10 @@ offer a copy that is no longer needed.
   discarded, so the copy goes then too.
 - At start the window lists the copies whose lock nobody holds, the newest
   first, and takes their locks, so that two runs started together do not both
-  offer them. What such runs left besides a copy, files half written or a lock
-  held after their copy went, is removed then. For each one it offers Recover or Discard; closing the dialog
-  keeps the copies for the next start. A recovered song opens with its title
+  offer them. Discovery and cleanup use the recovery UUID and the suffixes it
+  writes, so other files in the folder are left alone. For each copy the
+  window offers Recover or Discard. Closing the dialog keeps the copies for
+  the next start. A recovered song opens with its title
   and its own file, if it had one, and with unsaved changes
   (`core::Document::markUnsaved()`). Its copy goes once this run's own copy
   holds the song.

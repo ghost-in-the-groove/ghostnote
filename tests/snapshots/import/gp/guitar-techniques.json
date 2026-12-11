@@ -47,6 +47,7 @@
   "tracks": [
    {
     "name": "Lead Guitar",
+    "colour": "#1f9e93",
     "instrument": {
      "name": "Electric Guitar",
      "kind": "fretted",

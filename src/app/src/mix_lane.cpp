@@ -3,6 +3,7 @@
 
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/mix_changes.hpp>
+#include <ghostnote/core/parameter_scale.hpp>
 #include <ghostnote/core/signature.hpp>
 
 #include "score_common.hpp"
@@ -93,12 +94,11 @@ void effectChangesInMeasure(std::span<const core::EffectChange> effectChanges, s
         canGlide, drag, out);
 }
 
-double changeX(const TimeWindow& window, double speed, const audio::PlayedMeasure& played,
+double changeX(const PlayedTime& time, const audio::PlayedMeasure& played,
                const core::Fraction& offset, const core::Fraction& measureLength) {
     const double share =
         measureLength > core::Fraction{} ? (offset / measureLength).toDouble() : 0.0;
-    const double seqSeconds = played.start + (played.end - played.start) * share;
-    return window.x(seqSeconds * speed);
+    return time.x(played.start + (played.end - played.start) * share);
 }
 
 double interpolate(double x0, double v0, double x1, double v1, double x) noexcept {
@@ -109,20 +109,17 @@ double interpolate(double x0, double v0, double x1, double v1, double x) noexcep
 }
 
 template <typename CollectFn, typename YFn>
-MixLaneGeometry buildAutomationGeometry(const audio::Sequence& sequence, const core::Song& song,
-                                        const TimeWindow& window, double height,
-                                        double initialValue, bool hasAnyChanges,
-                                        const MixLaneDrag* drag, CollectFn&& collectInMeasure,
-                                        YFn&& yOf) {
+MixLaneGeometry buildAutomationGeometry(const PlayedTime& time, double height, double initialValue,
+                                        bool hasAnyChanges, const MixLaneDrag* drag,
+                                        CollectFn&& collectInMeasure, YFn&& yOf) {
     MixLaneGeometry geometry;
-    const std::span<const audio::PlayedMeasure> played = sequence.measures();
-    if (played.empty() || !(window.width > 0.0) || !(window.pixelsPerSecond > 0.0) ||
-        !(height > 0.0)) {
+    const core::Song& song = time.song();
+    const std::span<const audio::PlayedMeasure> played = time.sequence().measures();
+    if (played.empty() || !time.shows() || !(height > 0.0)) {
         return geometry;
     }
-    const double speed = sequence.speed();
-    const double leftX = std::max(0.0, window.x(played.front().start * speed));
-    const double rightX = std::min(window.width, window.x(played.back().end * speed));
+    const double leftX = std::max(0.0, time.x(played.front().start));
+    const double rightX = std::min(time.width(), time.x(played.back().end));
     if (!(rightX > leftX)) {
         return geometry;
     }
@@ -134,15 +131,8 @@ MixLaneGeometry buildAutomationGeometry(const audio::Sequence& sequence, const c
         return geometry;
     }
 
-    const double from = window.start / speed;
-    const double to = window.end() / speed;
-    const auto firstIt = std::ranges::partition_point(
-        played, [from](const audio::PlayedMeasure& m) { return m.end <= from; });
-    const auto lastIt =
-        std::ranges::partition_point(std::ranges::subrange(firstIt, played.end()),
-                                     [to](const audio::PlayedMeasure& m) { return m.start < to; });
-    const auto firstIdx = static_cast<std::size_t>(firstIt - played.begin());
-    const auto lastIdx = static_cast<std::size_t>(lastIt - played.begin());
+    const std::size_t firstIdx = time.firstInView();
+    const std::size_t lastIdx = firstIdx + time.measuresInView().size();
 
     std::vector<ResolvedChange> scratch;
     // Scan backwards for the single incoming change before `leftX`.
@@ -156,7 +146,7 @@ MixLaneGeometry buildAutomationGeometry(const audio::Sequence& sequence, const c
             collectInMeasure(pm.measure, drag, scratch);
             bool found = false;
             for (auto it = scratch.rbegin(); it != scratch.rend(); ++it) {
-                const double x = changeX(window, speed, pm, it->offset, measureLength);
+                const double x = changeX(time, pm, it->offset, measureLength);
                 if (idx == firstIdx && x >= leftX) {
                     continue;
                 }
@@ -179,7 +169,7 @@ MixLaneGeometry buildAutomationGeometry(const audio::Sequence& sequence, const c
             song.measureHeader(pm.measure).timeSignature.measureLength();
         collectInMeasure(pm.measure, drag, scratch);
         for (const ResolvedChange& change : scratch) {
-            const double x = changeX(window, speed, pm, change.offset, measureLength);
+            const double x = changeX(time, pm, change.offset, measureLength);
             if (x < leftX) {
                 continue;
             }
@@ -213,7 +203,7 @@ MixLaneGeometry buildAutomationGeometry(const audio::Sequence& sequence, const c
                 const core::Fraction measureLength =
                     song.measureHeader(pm.measure).timeSignature.measureLength();
                 const ResolvedChange& change = scratch.front();
-                outgoing = {.x = changeX(window, speed, pm, change.offset, measureLength),
+                outgoing = {.x = changeX(time, pm, change.offset, measureLength),
                             .value = change.value,
                             .gradual = change.gradual};
                 break;
@@ -274,18 +264,6 @@ MixLaneGeometry buildAutomationGeometry(const audio::Sequence& sequence, const c
     return geometry;
 }
 
-double ratioScale(const core::EffectParameter& spec) noexcept {
-    return (std::isfinite(spec.initial) && spec.initial > spec.min) ? (spec.initial - spec.min)
-                                                                    : 3.0;
-}
-
-bool usesLogScale(const core::EffectParameter& spec) noexcept {
-    return (spec.unit == core::ParameterUnit::Hertz || spec.unit == core::ParameterUnit::Quality ||
-            spec.unit == core::ParameterUnit::Milliseconds ||
-            spec.unit == core::ParameterUnit::Seconds) &&
-           spec.min > 0.0 && std::isfinite(spec.max) && spec.max > spec.min;
-}
-
 QString trimNumber(double value, int decimals) {
     QString text = QString::number(value, 'f', decimals);
     if (decimals > 0 && text.contains(QLatin1Char('.'))) {
@@ -322,7 +300,20 @@ constexpr std::array kEffectKindNames = {
     Translation{"utility", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Utility")},
     Translation{"eq", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Equalizer")},
     Translation{"compressor", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Compressor")},
+    Translation{"saturation", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Saturation")},
+    Translation{"reverb", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Reverb")},
+    Translation{"delay", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Delay")},
+    Translation{"transient-shaper",
+                QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Transient shaper")},
+    Translation{"limiter", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Limiter")},
+    Translation{"multiband", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Multiband dynamics")},
+    Translation{"overdrive", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Overdrive")},
+    Translation{"distortion", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Distortion")},
+    Translation{"fuzz", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Fuzz")},
+    Translation{"cabinet", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Cabinet")},
 };
+static_assert(kEffectKindNames.size() == core::kEnumCount<core::EffectKind>,
+              "every kind of effect has a name in the window");
 
 constexpr std::array kEffectParamNames = {
     Translation{"gain", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Gain")},
@@ -330,6 +321,8 @@ constexpr std::array kEffectParamNames = {
     Translation{"mono", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Mono")},
     Translation{"width", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Width")},
     Translation{"output", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Output")},
+    Translation{"blend", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Blend")},
+    Translation{"level", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Level")},
     Translation{"shape", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Shape")},
     Translation{"frequency", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Frequency")},
     Translation{"q", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Q")},
@@ -344,6 +337,7 @@ constexpr std::array kEffectParamNames = {
     Translation{"mix", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Mix")},
     Translation{"makeup", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Makeup")},
     Translation{"auto-makeup", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Auto makeup")},
+    Translation{"auto-gain", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Auto gain")},
     Translation{"link", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Link")},
     Translation{"sidechain-hp", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Sidechain HP")},
     Translation{"auto-release", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Auto release")},
@@ -351,6 +345,20 @@ constexpr std::array kEffectParamNames = {
     Translation{"hold", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Hold")},
     Translation{"lookahead", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Lookahead")},
     Translation{"oversample", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Oversample")},
+    Translation{"low-cut", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low cut")},
+    Translation{"high-cut", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High cut")},
+    Translation{"dynamics", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Dynamics")},
+    Translation{"bands", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Bands")},
+    Translation{"low-split", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low split")},
+    Translation{"high-split", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High split")},
+    Translation{"low-drive", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low drive")},
+    Translation{"low-style", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low style")},
+    Translation{"high-drive", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High drive")},
+    Translation{"high-style", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High style")},
+    Translation{"solo", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Solo")},
+    Translation{"low-mute", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low mute")},
+    Translation{"mid-mute", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Mid mute")},
+    Translation{"high-mute", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High mute")},
 };
 
 constexpr std::array kChoiceNames = {
@@ -369,6 +377,19 @@ constexpr std::array kChoiceNames = {
     Translation{"glue", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Glue")},
     Translation{"punch", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Punch")},
     Translation{"opto", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Opto")},
+    Translation{"tube", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Tube")},
+    Translation{"tape", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Tape")},
+    Translation{"warm", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Warm")},
+    Translation{"clip", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Clip")},
+    Translation{"fuzz", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Fuzz")},
+    Translation{"fold", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Fold")},
+    Translation{"crush", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Crush")},
+    Translation{"one", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "One")},
+    Translation{"two", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Two")},
+    Translation{"three", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Three")},
+    Translation{"low", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low")},
+    Translation{"mid", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Mid")},
+    Translation{"high", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High")},
 };
 
 QString translateChoice(std::string_view key) {
@@ -418,15 +439,15 @@ double mixLaneValue(core::MixParameter parameter, double y, double height) noexc
     return 0.0;
 }
 
-std::optional<MixLanePlace> mixLanePlaceAt(const audio::Sequence& sequence, const core::Song& song,
-                                           const TimeWindow& window, double x) {
+std::optional<MixLanePlace> mixLanePlaceAt(const PlayedTime& time, double x) {
+    const audio::Sequence& sequence = time.sequence();
+    const core::Song& song = time.song();
     const std::span<const audio::PlayedMeasure> played = sequence.measures();
-    if (played.empty() || song.measureCount() == 0 || !(window.pixelsPerSecond > 0.0) ||
+    if (played.empty() || song.measureCount() == 0 || !(time.pixelsPerSecond() > 0.0) ||
         !std::isfinite(x) || x < 0.0) {
         return std::nullopt;
     }
-    const double speed = sequence.speed();
-    const double seqSeconds = window.seconds(x) / speed;
+    const double seqSeconds = time.seconds(x);
     if (seqSeconds < 0.0) {
         return std::nullopt;
     }
@@ -445,7 +466,7 @@ std::optional<MixLanePlace> mixLanePlaceAt(const audio::Sequence& sequence, cons
     }
     core::Fraction step = sig.pulseLength();
     const core::Fraction minStep(1, kMinSnapDenominator);
-    const double measurePixels = (measure.end - measure.start) * speed * window.pixelsPerSecond;
+    const double measurePixels = (measure.end - measure.start) * time.pixelsPerSecond();
     double stepPixels = measurePixels * (step / measureLength).toDouble();
     while (step / core::Fraction(2) >= minStep && stepPixels * 0.5 >= kSnapStepMinPixels) {
         step /= core::Fraction(2);
@@ -464,9 +485,10 @@ std::optional<MixLanePlace> mixLanePlaceAt(const audio::Sequence& sequence, cons
     return MixLanePlace{.measure = measure.measure, .offset = core::Fraction(snapped) * step};
 }
 
-MixLaneGeometry mixLaneGeometry(const audio::Sequence& sequence, const core::Song& song,
-                                std::size_t track, core::MixParameter parameter,
-                                const TimeWindow& window, double height, const MixLaneDrag* drag) {
+MixLaneGeometry mixLaneGeometry(const PlayedTime& played, std::size_t track,
+                                core::MixParameter parameter, double height,
+                                const MixLaneDrag* drag) {
+    const core::Song& song = played.song();
     if (track >= song.trackCount() || parameter == core::MixParameter::Program) {
         return {};
     }
@@ -474,7 +496,7 @@ MixLaneGeometry mixLaneGeometry(const audio::Sequence& sequence, const core::Son
     const std::span<const core::MixChange> trackChanges = of.mixChanges();
     const double initialValue = core::startValue(of, parameter);
     return buildAutomationGeometry(
-        sequence, song, window, height, initialValue, !trackChanges.empty(), drag,
+        played, height, initialValue, !trackChanges.empty(), drag,
         [trackChanges, parameter](std::size_t measure, const MixLaneDrag* activeDrag,
                                   std::vector<ResolvedChange>& out) {
             changesInMeasure(trackChanges, measure, parameter, activeDrag, out);
@@ -482,32 +504,20 @@ MixLaneGeometry mixLaneGeometry(const audio::Sequence& sequence, const core::Son
         [parameter, height](double value) { return mixLaneY(parameter, value, height); });
 }
 
+double effectShare(const core::EffectParameter& spec, double value) noexcept {
+    return core::parameterShare(spec, value);
+}
+
+double effectValueAt(const core::EffectParameter& spec, double share) noexcept {
+    return core::parameterValueAt(spec, share);
+}
+
 double effectLaneY(const core::EffectParameter& spec, double value, double height) noexcept {
     if (!(height > 2.0 * kMixLanePad)) {
         return height * 0.5;
     }
     const double usable = height - 2.0 * kMixLanePad;
-    const double clean = std::isnan(value) ? spec.initial : value;
-    double share = 0.0;
-    if (std::isinf(spec.max) && spec.max > 0.0) {
-        if (std::isinf(clean) && clean > 0.0) {
-            share = 1.0;
-        } else {
-            const double v = std::max(clean, spec.min);
-            const double d = v - spec.min;
-            const double scale = ratioScale(spec);
-            share = d / (d + scale);
-        }
-    } else if (spec.max > spec.min) {
-        const double clamped = std::clamp(clean, spec.min, spec.max);
-        if (usesLogScale(spec)) {
-            share = std::log(clamped / spec.min) / std::log(spec.max / spec.min);
-        } else {
-            share = (clamped - spec.min) / (spec.max - spec.min);
-        }
-    }
-    share = std::clamp(share, 0.0, 1.0);
-    return kMixLanePad + (1.0 - share) * usable;
+    return kMixLanePad + (1.0 - effectShare(spec, value)) * usable;
 }
 
 double effectLaneValue(const core::EffectParameter& spec, double y, double height) noexcept {
@@ -515,49 +525,17 @@ double effectLaneValue(const core::EffectParameter& spec, double y, double heigh
         return effectLaneClampValue(spec, spec.initial);
     }
     const double usable = height - 2.0 * kMixLanePad;
-    const double upShare = 1.0 - std::clamp((y - kMixLanePad) / usable, 0.0, 1.0);
-    if (std::isinf(spec.max) && spec.max > 0.0) {
-        if (upShare >= 1.0 - 1e-4) {
-            return spec.max;
-        }
-        return spec.min + (upShare * ratioScale(spec)) / (1.0 - upShare);
-    }
-    if (!(spec.max > spec.min)) {
-        return spec.min;
-    }
-    double value = spec.min;
-    if (usesLogScale(spec)) {
-        value = spec.min * std::exp(upShare * std::log(spec.max / spec.min));
-    } else {
-        value = spec.min + upShare * (spec.max - spec.min);
-    }
-    return effectLaneClampValue(spec, value);
+    return effectValueAt(spec, 1.0 - std::clamp((y - kMixLanePad) / usable, 0.0, 1.0));
 }
 
 double effectLaneClampValue(const core::EffectParameter& spec, double value) noexcept {
-    if (std::isnan(value)) {
-        return spec.initial;
-    }
-    if (std::isinf(spec.max) && spec.max > 0.0) {
-        if (std::isinf(value) && value > 0.0) {
-            return spec.max;
-        }
-        return std::max(value, spec.min);
-    }
-    double clamped = std::clamp(value, spec.min, spec.max);
-    if (spec.unit == core::ParameterUnit::Switch || spec.unit == core::ParameterUnit::Choice) {
-        clamped = std::clamp(std::round(clamped), spec.min, spec.max);
-    }
-    if (clamped == 0.0) {
-        clamped = 0.0;
-    }
-    return clamped;
+    return core::clampParameterValue(spec, value);
 }
 
-MixLaneGeometry effectLaneGeometry(const audio::Sequence& sequence, const core::Song& song,
-                                   std::size_t track, std::size_t effectIndex,
-                                   std::size_t paramIndex, const TimeWindow& window, double height,
+MixLaneGeometry effectLaneGeometry(const PlayedTime& played, std::size_t track,
+                                   std::size_t effectIndex, std::size_t paramIndex, double height,
                                    const MixLaneDrag* drag) {
+    const core::Song& song = played.song();
     if (track >= song.trackCount()) {
         return {};
     }
@@ -580,7 +558,7 @@ MixLaneGeometry effectLaneGeometry(const audio::Sequence& sequence, const core::
     const bool canGlide = spec.glides();
     const std::span<const core::EffectChange> effectChanges = effect.changes;
     return buildAutomationGeometry(
-        sequence, song, window, height, initialValue, hasAnyChanges, drag,
+        played, height, initialValue, hasAnyChanges, drag,
         [effectChanges, paramIndex, canGlide](std::size_t measure, const MixLaneDrag* activeDrag,
                                               std::vector<ResolvedChange>& out) {
             effectChangesInMeasure(effectChanges, measure, paramIndex, canGlide, activeDrag, out);
@@ -636,6 +614,33 @@ QString formatEffectValue(const core::EffectParameter& spec, double value) {
         return QString::number(v, 'f', 1) + QStringLiteral(":1");
     }
     return trimNumber(v, 2);
+}
+
+std::optional<double> parseEffectValue(const core::EffectParameter& spec, const QString& text,
+                                       const core::ValueReading& reading) {
+    const QString typed = text.trimmed();
+    if (typed.isEmpty()) {
+        return std::nullopt;
+    }
+    if (spec.unit == core::ParameterUnit::Switch) {
+        for (const double value : {0.0, 1.0}) {
+            if (typed.compare(formatEffectValue(spec, value), Qt::CaseInsensitive) == 0) {
+                return value;
+            }
+        }
+    } else if (spec.unit == core::ParameterUnit::Choice) {
+        for (std::size_t c = 0; c < spec.choices.size(); ++c) {
+            if (typed.compare(translateChoice(spec.choices[c]), Qt::CaseInsensitive) == 0) {
+                return static_cast<double>(c);
+            }
+        }
+    }
+    const std::optional<double> read =
+        core::parseParameterValue(spec, typed.toStdString(), reading);
+    if (!read || std::isnan(*read)) {
+        return std::nullopt;
+    }
+    return effectLaneClampValue(spec, *read);
 }
 
 QString formatEffectName(core::EffectKind kind) {

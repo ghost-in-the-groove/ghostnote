@@ -408,6 +408,30 @@ TEST_CASE("instrument_view: playback lookup binary-searches Sequence, resolves f
     CHECK(pastEnd.upcoming.empty());
 }
 
+TEST_CASE("instrument_view: a played note without a written place is off the neck past the capo",
+          "[app][instrument_view]") {
+    Song song;
+    song.addTrack(makeGuitarTrack(5));
+    song.appendMeasures(1);
+    Staff& staff = song.track(0).staff(0);
+    // Capo 5, string 1 fret 25: sounds MIDI 94.
+    staff.measure(0).voices[0].beats = {
+        makeBeat(NoteValue::Whole, {frettedNote(staff, 0, 1, 25)}),
+    };
+    const Sequence seq(song);
+    // The written note loses its place and the string is retuned 3 semitones
+    // lower: the played key is then fret 28 from the capo, 33 from the nut.
+    staff.measure(0).voices[0].beats[0].notes[0].position.reset();
+    staff.setTuning(Tuning{Pitch::fromMidi(61), Pitch::fromMidi(59), Pitch::fromMidi(55),
+                           Pitch::fromMidi(50), Pitch::fromMidi(45), Pitch::fromMidi(40)},
+                    5);
+    const InstrumentSnapshot snap =
+        instrumentSnapshot(song, &seq, CaretPlace{.track = 0}, 0.1, {}, maxNoteDuration(seq));
+    REQUIRE(snap.active.size() == 1);
+    CHECK(snap.active[0].string == 1);
+    CHECK(snap.active[0].fret == -1);
+}
+
 TEST_CASE("instrument_view: labels and scale/chord overlays", "[app][instrument_view]") {
     // NoteNames without octaves.
     const KeySignature cMajor(0, KeyMode::Major);

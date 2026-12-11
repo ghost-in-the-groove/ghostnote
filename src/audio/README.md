@@ -77,6 +77,28 @@ Four targets with different rules:
   a render to a peak, or to a loudness with its peak kept under a ceiling;
   `TruePeakMeter` finds the true peak of BS.1770-4, Annex 2, four times
   oversampled, the limiter's interpolator (ADR-0348);
+- meters (ADR-0386, `meters.hpp`, `src/meters.cpp`, `src/meter_taps.hpp`):
+  `Player::meter()` gives a `Meter` of a `MeterPoint` (the master after its
+  chain, a bus's return, a track after its chain, before its fader), up to
+  16 at once. The audio thread copies a read point's frames into a
+  `SampleRing` of the meter's own tap, made at the tap's first meter and
+  sized for about 150 ms, and with no meter loads one mask a block; a full
+  ring drops the newest frames and the reading counts them (`dropped`). A
+  generation in each tap's request tells the audio thread where a new
+  meter's frames begin, so it never reads its predecessor's. `Meter::read()`
+  works them out with `MeterAnalysis`: momentary, short-term and integrated
+  loudness from `LoudnessMeter`, peaks and true peaks from `TruePeakMeter`,
+  the sides' correlation over 400 ms, the gain reduction of each effect of
+  the point's chain and of each band of a multiband one (ADR-0389), and on
+  request a spectrum in 31 third octaves. A reading names those effects by
+  their place in the chain; `Player::effectIds()` gives their identifiers
+  (ADR-0415) in the song last loaded, for the chain of `MeterPoint::place()`,
+  so that a display names an effect by its identifier (ADR-0413). A point
+  inside a chain, `MeterPoint::before(place, id)` or `after(place, id)`
+  (ADR-0424), is fed by an `EffectTap` the chain copies frames into before
+  or after the effect, which the audio thread finds by its identifier at
+  each block (`MeterTaps::Block::hook()`), following it when the song loads
+  again with the chain reordered; with no such point asked for, no tap runs;
 - sound banks (ADR-0043): a `SoundBank` gives each track a `TrackSound`, the
   real-time-safe interface the renderer and the player strike notes on.
   `builtinBank()` wraps the built-in `Synth`; `RenderOptions::bank` and
@@ -133,6 +155,10 @@ Four targets with different rules:
 - `SpeedTrainer`, `trainerSpeed()` and `trainerLength()`: the speed of each
   pass of a loop, stepping from one speed towards another every few passes
   (ADR-0195);
+- `TrainerSession`: the speed trainer on one `Player`: which pass is next, at what
+  speed, when its song is asked for and when it is handed to the player
+  (`publishAtLoop()`); its driver, the app or the CLI, supplies what plays and
+  how a pass's song is made (ADR-0404);
 - `PedalMap`, `PedalTrigger`, `pressOf()` and `MidiMessage`: what a foot
   pedal's MIDI messages press, and the action (play or pause, next or
   previous page) each press asks for, once per press (ADR-0199);
@@ -175,14 +201,24 @@ Four targets with different rules:
   tail, waking on the samples alone, so its output does not depend on how the
   frames are split: playback and the offline render give the same samples.
   The kinds (`src/effect_processor.hpp`, `detail::EffectProcessor`) are the
-  utility (gain, polarity, mono and width) and the equaliser (ADR-0341,
+  utility (gain, polarity, mono, width, swap and the lows kept mono below a
+  frequency by a Linkwitz-Riley crossover on the side, ADR-0386) and the
+  equaliser (ADR-0341,
   `src/equalizer.cpp`): up to 24 bands of one to four second-order sections,
   each designed to match its analog prototype up to the Nyquist frequency
-  (`src/eq_design.hpp`, after Vicanek) and run as a trapezoidal
+  (`core/eq_design.hpp`, after Vicanek, in core so that the response the
+  view draws, `core/eq_response.hpp`, is that of the filters heard) and run
+  as a trapezoidal
   state-variable filter whose coefficients glide over 256 frames when a band
   moves; only the bands whose values moved are designed again, a band that
   changes nothing runs nothing, and the state is flushed on a grid of 64
   frames counted from its reset, the same however blocks split the frames;
+  its warmth, the saturation's warm style after the bands, its share and
+  drive one amount (ADR-0412); its auto gain, the opposite of
+  `core::eqAutoGain()`'s estimate added to its output (ADR-0424); and a band
+  heard alone (`EffectChain::solo()`, `Player::soloEffect()`, a preview never
+  in the song: a band-pass at the band's frequency and width of the
+  equaliser's input, crossfaded over 256 frames, ADR-0424);
   and the compressor (ADR-0343, `src/compressor.cpp`): feedforward, the
   static curve with its knee worked out in dB and smoothed by a branching
   peak detector (or decoupled, or on the power, by its character), a slow
@@ -191,10 +227,18 @@ Four targets with different rules:
   of 63 taps; `EffectChain::latency()` sums the frames effects delay the sound
   by, and `EffectChain::gainReduction()` reads, from any thread, the most a
   compressor took off in its last block (an atomic the audio thread stores);
-  and the saturation (ADR-0344, `src/saturation.cpp`): four styles voiced on
+  a compressor's colour from the saturation's core, before or after it, its
+  drive linked to the threshold, and its side chain heard on demand
+  (ADR-0412: `detail::Colour`, `src/colour.hpp`, the core in one of the
+  saturation's styles at 2x, crossing in and out over 64 frames, shared by
+  the effects that colour their sound);
+  and the saturation (ADR-0344, `src/saturation.cpp`): seven styles voiced on
   `detail::SaturationCore` (`src/saturation_core.hpp`: an emphasis and its
-  inverse, gain and bias into a smooth or hard shaper with antiderivative
-  antialiasing, a DC blocker, high loss, head bump and tone, dry and wet
+  inverse, gain and bias into a smooth, hard, folding or stepped shaper with
+  antiderivative antialiasing; the fuzz the fuzz pedal's voicing, a low and a
+  high cut on the shaped sound only, a drive that follows the level, and up
+  to three bands split by the multiband's Linkwitz-Riley crossovers, each
+  through its own core, ADR-0425, a DC blocker, high loss, head bump and tone, dry and wet
   mixed in phase at the high rate), run inside `detail::Oversampler`
   (`src/oversampler.hpp`: polyphase half-band allpasses in SIMD lanes, 2x,
   4x or 8x in stages of two, its latency reported); a mix of 0 leaves the
@@ -211,7 +255,13 @@ Four targets with different rules:
   line a side, echoes at a time in ms or in note values, each the
   feedback's share of the last through a low and a high cut in the loop,
   stereo or ping-pong, width and mix; a new time crossfaded from the old over
-  20 ms, never glided, so the echoes keep their pitch; its lines sized with
+  20 ms, so the echoes keep their pitch, or with a glide slid to, the read
+  head between samples (a cubic) and its pitch bending; a warm or tape
+  character, a `Colour` at its `Unity` level in the loop, coloured in pieces
+  of frames written before them and read its latency sooner, and wow, a
+  wobble of the read head from the frames run since reset (ADR-0412,
+  section 7); the echoes heard ducked by a follower of its input's level,
+  the loop left as it is (section 8); its lines sized with
   the chain for a whole note at the song's slowest tempo, up to 4 s; and the
   limiter (ADR-0348, `src/limiter.cpp`): a brickwall that looks 5 ms ahead,
   the least gain the peaks ask for over the lookahead held (a moving
@@ -230,9 +280,17 @@ Four targets with different rules:
   fast as the library's. The transient shaper (ADR-0349, `src/transient_shaper.cpp`): two
   followers of a sound's power, the second chasing the first, whose ratio in dB past a dead zone
   sets the gain of the attack (it is above) or the sustain (below), the same at any level, with no
-  lookahead and so no latency; its sides linked or not, a mix, an output gain and a soft limit;
+  lookahead and so no latency; its sides linked or not, a mix, an output gain and a clip (the
+  saturation core's at 2x, its latency reported, what rings past full scale held there, ADR-0412);
+  its lows left alone on demand below a Linkwitz-Riley crossover, only the band above shaped;
   it runs all the time when any of its values moves during the song, and its tail is four times
-  its slow follower's. A chain sleeps and wakes on the frame, inside a
+  its slow follower's. Multiband dynamics (ADR-0389, `src/multiband.cpp`): each side split in
+  three by two of the utility's Linkwitz-Riley crossovers (`CrossoverState`), the lows through
+  the high one's allpass so the bands add up flat, each band compressed by the compressor's
+  curve and detector (`src/dynamics.hpp`, shared with `src/compressor.cpp`) on the louder
+  side's peak, one depth scaling what every band takes off, a gain a band; two bands join the
+  high band to the middle one, so the number of bands changes without a click. Each band's
+  reduction reaches the meters (`EffectChain::bands()`, `bandReduction()`). A chain sleeps and wakes on the frame, inside a
   block as across blocks, so its output does not depend on how the frames
   are split, and an effect that `followsTempo()` is handed the seconds per
   whole note of the song's tempo map (`Sequence::tempi()`, `perWholeAt()`)
@@ -246,16 +304,30 @@ Four targets with different rules:
   stands at once where nothing could hear a step (asleep, after a jump,
   held). The offline render and the player give it the same frames, so
   they give the same samples, but for a saturation left at 2x;
+- the guitar rig (ADR-0410): `Rig` (`rig.hpp`) runs a track's first rig when
+  its blocks run in a row (`playsRig()`, `core::inARow()`), after the track's
+  sound and before its chain, in place in the track's frames. Its blocks run
+  in sections of one width, each section an `EffectChain` (the same atomics,
+  bypass crossfade, tail, latency and sleep): mono until a block of a kind
+  that makes two sides (`kindWidth()`: a delay, a reverb), where the frames
+  are widened half on each side as a stereo sound's are; two sides reaching a
+  kind that runs in mono (none yet) are summed first, and a rig ending mono
+  over a stereo sound is widened at its end. A track whose rig makes two
+  sides is a stereo track. A track with a rig plays its sound without the
+  bank's drive (`SoundBank::undrivenSound()`, ADR-0203); a rig whose paths
+  run side by side waits for their engine, its track playing as one without
+  a rig;
 - the tracks both play (`src/track_engine.hpp`, ADR-0287):
   `detail::makeTracks()` makes a song's tracks once for `OfflineRenderer` and
   `Player`: each track with something to play, then the metronome's, with its
   events in frames, its sound (`SoundOf`: the player keeps the sounds that
   stay the same, the render makes each anew), its program changes, its curve
-  of volume and pan, the headroom and a stem's track alone. A track
+  of volume and pan, its rig and chain (shared, so the player keeps them:
+  `KeepEffects`), the headroom and a stem's track alone. A track
   (`detail::EngineTrack`) seats itself on the program in force at a frame
   (`ProgramChanges`), plays a block, letting every note go where a range
-  ends, runs its chain of effects (`runEffects()`) and gives its level at a
-  frame. `detail::Buses` is the end of the mix both make, the same way: the
+  ends, runs its rig and its chain of effects (`runEffects()`) and gives its
+  level at a frame. `detail::Buses` is the end of the mix both make, the same way: the
   reverb and delay buses each track sends to, after its fader and pan, and
   the master's chain; a bus no track sends to and with no effect holds no
   frames. A block opens (`open()`, the buses the tracks send to in it,
@@ -269,7 +341,10 @@ Four targets with different rules:
   of 2048 frames side by side, every track in order within a piece, so a
   frame's sum does not depend on the threads. The player keeps what only
   real time needs: its faders, the chase of a track heard again, the
-  count-in, the loop's handover and the sounds kept;
+  count-in, the loop's handover and the sounds kept, with each the rig and
+  chain of a track an edit left alone (`EffectChain::carries()`,
+  `Rig::carries()`), handed the new song's values on the worker and not put
+  to sleep when the song is taken, so their tails ring on (ADR-0410);
 - `OutputDevice`, the interface of the device the transport plays through
   (open a device by `OutputDeviceChoice`, list the outputs, its sample rate,
   the source it plays, the test tone, and block budget timing via
@@ -295,19 +370,23 @@ Four targets with different rules:
   a chunked seekable recording decoder; `RecordingStream`, which reads a
   `RecordingReader` on a dedicated worker into a preallocated three-slot
   lock-free stereo ring buffer with generation-tagged seeks so the audio thread
-  never allocates, locks, waits on condition variables or does I/O;
+  never allocates, locks, waits on condition variables or does I/O; any thread
+  posts a seek, the audio thread included, and the worker serves the latest
+  (ADR-0409);
   `recordingFileSha256()` (streaming 64 KiB SHA-256 content hash),
   `computeRecordingPeaks()`, `writeRecordingPeaks()`/`readRecordingPeaks()`
   (`GNPK0001` compact 2-byte/bucket binary sidecar), and
   `detectRecordingAttacks()`, a streaming onset detector;
 - recording sync map (`recording_sync.hpp`, ADR-0381): `RecordingSettings`,
   `RecordingSyncPoint`, `RecordingPosition`, and `RecordingSyncMap` solve a
-  piecewise-linear mapping between written-measure anchors and a played
-  `Sequence` (handling repeats, jumps, gradual tempo changes, fermatas, and
-  practice speeds), compute `stretchRate` (`[0.125, 4.0]`) and fine tuning
-  `pitchSemitones` (`[415, 466]` Hz relative to 440 Hz) via lock-free
-  zero-allocation `O(log N)` binary search (`at()`) and inverse play-order
-  lookup (`sequenceSecondsFor()`). `findRecordingFile()` relocates moved or
+  piecewise-linear mapping between written-measure anchors and the song's
+  played measures at its written tempo (`core::TempoMap`, repeats, jumps,
+  gradual tempo changes and fermatas; ADR-0392), asked at written-tempo
+  seconds with the practice speed beside, compute `stretchRate`
+  (`[0.125, 4.0]`) and fine tuning `pitchSemitones` (`[415, 466]` Hz relative
+  to 440 Hz) via lock-free zero-allocation `O(log N)` binary search (`at()`),
+  a played measure read whole (`measure()`) and inverse play-order lookup
+  (`secondsFor()`). `findRecordingFile()` relocates moved or
   renamed recordings by SHA-256 content match without throwing, and
   `suggestSyncPointNear()` proposes non-binding attack snap candidates;
 - pitch-preserving recording time-stretching (`recording_stretch.hpp`, ADR-0382):
@@ -320,8 +399,14 @@ Four targets with different rules:
   `RecordingReader` (offline) with `RecordingSyncMap`, `RecordingStretcher`, and
   `RecordingStretchDriver` across sample rates, Speed Trainer tempos, fine
   tuning, pre-downbeat count-in silence, EOF tails, discontinuous seeks or A-B
-  loop wraps (via lock-free `pendingSeekFrame()` / `servicePendingSeek()`), and
-  click-free 5 ms gain/mute smoothing.
+  loop wraps (posted to the stream, whose worker serves them, ADR-0409), and
+  click-free 5 ms gain/mute smoothing;
+- the slot handover (`slot_handover.hpp`, ADR-0403): `detail::SlotHandover`,
+  three preallocated payloads that one writer fills and publishes and the
+  audio thread pins and confirms, holding nothing when it cannot confirm one.
+  `RecordingStream` hands its ring slots to the audio thread through it and
+  `RecordingPlayback` its sync maps; every new handover of a preallocated
+  payload to the audio thread goes through it.
 
 `ghostnote_audio_juce` opens the
 system audio device through JUCE (ADR-0002) and exposes a plain C++ API
@@ -331,7 +416,9 @@ takes an `OutputDeviceChoice`, a driver type and a device name or the
 system's default, and with `outputDevices()` may run on a worker while the
 main thread leaves the object alone (ADR-0122). `MicrophoneInput` (and
 `listInputDevices()`) listens to the default input on a device of its own and
-queues the loudest channel's samples in a `SampleRing` (ADR-0029).
+queues the loudest channel's samples in a `SampleRing` (ADR-0029); like the
+output, it is made and destroyed on the main thread and its `open()` and
+`close()`, which `MicrophoneSource` declares, may run on a worker.
 `MidiInputPort` (and `listMidiInputs()`) listens to one MIDI input and queues
 its short channel messages in a lock-free ring for the interface thread
 (ADR-0199).
@@ -358,13 +445,37 @@ any of them into floats, and `openRecordingStream()` opens them as a
 libsndfile, with libFLAC, libvorbis, Opus, LAME and mpg123,
 comes from vcpkg.
 
+The same target owns the audio export request (ADR-0401, `export_request.hpp`):
+`ExportRequest` is everything an export asks for (the file, the format, the
+range as written measures, a named loop or seconds of what plays, sample rate,
+the sound bank, stems, the master's chain, normalising, an optional recording)
+and `runExport()` resolves it against a song (`chooseFormat()` from the file's
+name or the choice, a loop's name into the seconds its measures play) and
+writes it through `exportAudio()`, returning an `ExportResult` or an
+`ExportFailure` (a loop the song has not, with the names it has, measures never
+played, a format the file's name contradicts, no audible track, a write
+failure). The window and the CLI only parse their input into a request and
+word the result; `tests/audio/test_export_request.cpp` tests the policy.
+
+The guitar rig's cabinet will convolve through `detail::Convolution`
+(ADR-0410, `src/convolution.hpp`): a uniformly partitioned convolution with
+no latency, the response's first partition worked directly in SIMD lanes and
+the rest in equal partitions of 128 frames through the FFT, on a grid counted
+from its reset, so the output does not depend on how the frames are split;
+the later partitions' products are spread over the frames of the partition
+before. A `detail::ConvolutionResponse` holds a response's spectra, immutable,
+shared by every convolution that plays it. The FFT is pffft's, behind
+`detail::Fft` (`src/fft.hpp`), the one file that names it; pffft comes from the
+overlay port in `cmake/vcpkg-ports/pffft`, which builds the maintained fork's
+single-precision transforms.
+
 ## Real-time rule
 
 Code that runs inside the audio callback (`ToneGenerator`, `fadeGain`,
 `Synth` and every `TrackSound` after construction, `Player::render()`,
 `RecordingStream::readStereo()`, `RecordingStream::framePosition()`,
 `RecordingStream::endOfStream()`, `RecordingStream::ready()`,
-`RecordingSyncMap::at()`, `RecordingSyncMap::sequenceSecondsFor()`,
+`RecordingSyncMap::at()`, `RecordingSyncMap::secondsFor()`, `RecordingSyncMap::measure()`,
 `RecordingStretcher::process()`, `RecordingStretcher::seek()`,
 `RecordingStretcher::reset()`, `RecordingStretcher::setSemitones()`,
 `RecordingStretchDriver::nextInputFrames()`,
@@ -372,7 +483,7 @@ Code that runs inside the audio callback (`ToneGenerator`, `fadeGain`,
 `RecordingPlayback::setVolume()`, `RecordingPlayback::setMuted()`,
 `RecordingPlayback::setReferenceA4Hz()`,
 `PitchDetector::detect()`,
-`SampleRing::write()`, `BlockTimer::record()`, the callbacks in
+`SampleRing::write()`, `SampleRing::writeFrames()`, `BlockTimer::record()`, the callbacks in
 `system_audio.cpp` and `microphone_input.cpp`) must not allocate, lock, log, throw or do I/O.
 Exchange data with the audio thread through atomics or lock-free queues only.
 

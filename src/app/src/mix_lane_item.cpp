@@ -80,7 +80,7 @@ void MixLaneView::setDocument(ScoreDocument* document) {
             }
             syncSelectionWithSong();
             invalidateGeometry();
-            if (effectIndex_ >= 0) {
+            if (effectId_ > 0) {
                 emit parameterChanged();
             }
         });
@@ -91,7 +91,7 @@ void MixLaneView::setDocument(ScoreDocument* document) {
                 selected_.reset();
                 cancelDrag();
                 invalidateGeometry();
-                if (effectIndex_ >= 0) {
+                if (effectId_ > 0) {
                     emit parameterChanged();
                 }
             }
@@ -115,15 +115,16 @@ void MixLaneView::setParameter(const QString& parameter) {
     emit parameterChanged();
 }
 
-void MixLaneView::setEffectIndex(int effectIndex) {
-    if (effectIndex == effectIndex_) {
+void MixLaneView::setEffectId(int effectId) {
+    const int known = std::max(effectId, 0);
+    if (known == effectId_) {
         return;
     }
-    effectIndex_ = effectIndex;
+    effectId_ = known;
     selected_.reset();
     cancelDrag();
     invalidateGeometry();
-    emit effectIndexChanged();
+    emit effectIdChanged();
     emit parameterChanged();
 }
 
@@ -203,11 +204,8 @@ int MixLaneView::paints() {
     return mixLanePaints.load();
 }
 
-TimeWindow MixLaneView::timeWindow() const noexcept {
-    if (axis_ == nullptr) {
-        return {};
-    }
-    return {.start = axis_->start(), .pixelsPerSecond = axis_->pixelsPerSecond(), .width = width()};
+std::optional<PlayedTime> MixLaneView::played() const {
+    return axis_ != nullptr ? axis_->played(width()) : std::nullopt;
 }
 
 int MixLaneView::currentTrack() const noexcept {
@@ -215,7 +213,7 @@ int MixLaneView::currentTrack() const noexcept {
 }
 
 std::optional<MixLaneView::Target> MixLaneView::resolvedTarget() const {
-    if (effectIndex_ >= 0) {
+    if (effectId_ > 0) {
         const int track = currentTrack();
         if (document_ == nullptr || !document_->song() || track < 0) {
             return std::nullopt;
@@ -226,10 +224,12 @@ std::optional<MixLaneView::Target> MixLaneView::resolvedTarget() const {
             return std::nullopt;
         }
         const std::span<const core::Effect> effects = song.track(t).effects();
-        const auto e = static_cast<std::size_t>(effectIndex_);
-        if (e >= effects.size()) {
+        const std::optional<std::size_t> place =
+            core::effectIndexOf(effects, static_cast<core::EffectId>(effectId_));
+        if (!place) {
             return std::nullopt;
         }
+        const std::size_t e = *place;
         const QByteArray utf8 = parameter_.toUtf8();
         const std::optional<std::size_t> p = core::parameterIndex(
             effects[e].kind,
@@ -237,7 +237,9 @@ std::optional<MixLaneView::Target> MixLaneView::resolvedTarget() const {
         if (!p) {
             return std::nullopt;
         }
-        return Target{.effectParam = *p, .spec = core::effectParameters(effects[e].kind)[*p]};
+        return Target{.effectParam = *p,
+                      .effectPlace = e,
+                      .spec = core::effectParameters(effects[e].kind)[*p]};
     }
     if (const std::optional<core::MixParameter> param = laneParameter(parameter_)) {
         return Target{.mix = *param};
@@ -246,8 +248,8 @@ std::optional<MixLaneView::Target> MixLaneView::resolvedTarget() const {
 }
 
 bool MixLaneView::hasSongAndSequence() const noexcept {
-    return axis_ != nullptr && document_ != nullptr && axis_->sequence() && document_->song() &&
-           width() > 0.0 && height() > 0.0;
+    return axis_ != nullptr && document_ != nullptr && axis_->sequence() && axis_->song() &&
+           document_->song() && width() > 0.0 && height() > 0.0;
 }
 
 bool MixLaneView::isPointSelected(const MixLanePoint& point) const noexcept {
@@ -333,9 +335,8 @@ MixLaneView::pointStateAt(const Target& target, std::size_t measure,
         }
         return std::nullopt;
     }
-    if (target.effectParam && effectIndex_ >= 0 &&
-        static_cast<std::size_t>(effectIndex_) < of.effects().size()) {
-        const core::Effect& effect = of.effects()[static_cast<std::size_t>(effectIndex_)];
+    if (target.effectParam && target.effectPlace < of.effects().size()) {
+        const core::Effect& effect = of.effects()[target.effectPlace];
         for (const core::EffectChange& change : effect.changes) {
             if (change.measure == measure && change.offset == offset &&
                 change.parameter == *target.effectParam) {
@@ -356,7 +357,7 @@ void MixLaneView::commitSetPoint(const Target& target, int track, std::size_t me
                                static_cast<int>(offset.numerator()),
                                static_cast<int>(offset.denominator()), value, gradual);
     } else {
-        document_->setEffectPoint(track, effectIndex_, parameter_, static_cast<int>(measure),
+        document_->setEffectPoint(track, effectId_, parameter_, static_cast<int>(measure),
                                   static_cast<int>(offset.numerator()),
                                   static_cast<int>(offset.denominator()), value, gradual);
     }
@@ -375,7 +376,7 @@ void MixLaneView::commitMovePoint(const Target& target, int track, const MixLane
             static_cast<int>(commit.toOffset.denominator()), commit.value, commit.gradual);
     } else {
         document_->moveEffectPoint(
-            track, effectIndex_, parameter_, static_cast<int>(commit.fromMeasure),
+            track, effectId_, parameter_, static_cast<int>(commit.fromMeasure),
             static_cast<int>(commit.fromOffset.numerator()),
             static_cast<int>(commit.fromOffset.denominator()), static_cast<int>(commit.toMeasure),
             static_cast<int>(commit.toOffset.numerator()),
@@ -393,7 +394,7 @@ void MixLaneView::commitRemovePoint(const Target& target, int track, std::size_t
                                   static_cast<int>(offset.numerator()),
                                   static_cast<int>(offset.denominator()));
     } else {
-        document_->removeEffectPoint(track, effectIndex_, parameter_, static_cast<int>(measure),
+        document_->removeEffectPoint(track, effectId_, parameter_, static_cast<int>(measure),
                                      static_cast<int>(offset.numerator()),
                                      static_cast<int>(offset.denominator()));
     }
@@ -420,12 +421,11 @@ void MixLaneView::ensureGeometry() const {
     }
     const auto t = static_cast<std::size_t>(track);
     if (target->mix) {
-        geometry_ = mixLaneGeometry(*axis_->sequence(), *document_->song(), t, *target->mix,
-                                    timeWindow(), height(), dragging_ ? &drag_ : nullptr);
-    } else if (target->effectParam && effectIndex_ >= 0) {
-        geometry_ = effectLaneGeometry(*axis_->sequence(), *document_->song(), t,
-                                       static_cast<std::size_t>(effectIndex_), *target->effectParam,
-                                       timeWindow(), height(), dragging_ ? &drag_ : nullptr);
+        geometry_ =
+            mixLaneGeometry(*played(), t, *target->mix, height(), dragging_ ? &drag_ : nullptr);
+    } else if (target->effectParam) {
+        geometry_ = effectLaneGeometry(*played(), t, target->effectPlace, *target->effectParam,
+                                       height(), dragging_ ? &drag_ : nullptr);
     }
 }
 
@@ -447,8 +447,7 @@ void MixLaneView::updateHover() {
     }
     if (hit) {
         setCursor(Qt::PointingHandCursor);
-    } else if (hasSongAndSequence() && mixLanePlaceAt(*axis_->sequence(), *document_->song(),
-                                                      timeWindow(), hoverPos_.x())) {
+    } else if (hasSongAndSequence() && mixLanePlaceAt(*played(), hoverPos_.x())) {
         setCursor(Qt::CrossCursor);
     } else {
         unsetCursor();
@@ -486,8 +485,7 @@ void MixLaneView::openContextAt(double x, double y) {
         emit contextMenuRequested(x, y, true, point.gradual);
         return;
     }
-    if (const std::optional<MixLanePlace> place =
-            mixLanePlaceAt(*axis_->sequence(), *document_->song(), timeWindow(), x)) {
+    if (const std::optional<MixLanePlace> place = mixLanePlaceAt(*played(), x)) {
         contextPoint_.reset();
         contextPlace_ = *place;
         contextValue_ = valueAtY(*target, y);
@@ -617,8 +615,7 @@ void MixLaneView::mousePressEvent(QMouseEvent* event) {
         event->accept();
         return;
     }
-    const std::optional<MixLanePlace> place =
-        mixLanePlaceAt(*axis_->sequence(), *document_->song(), timeWindow(), event->position().x());
+    const std::optional<MixLanePlace> place = mixLanePlaceAt(*played(), event->position().x());
     if (!place) {
         if (selected_) {
             selected_.reset();
@@ -654,22 +651,20 @@ void MixLaneView::mouseMoveEvent(QMouseEvent* event) {
         event->accept();
         return;
     }
-    const std::span<const audio::PlayedMeasure> played = axis_->sequence()->measures();
-    if (played.empty()) {
+    const PlayedTime time = *played();
+    const std::span<const audio::PlayedMeasure> measures = time.sequence().measures();
+    if (measures.empty()) {
         event->accept();
         return;
     }
-    const double speed = axis_->sequence()->speed();
-    const TimeWindow window = timeWindow();
-    const double minX = std::max(0.0, window.x(played.front().start * speed));
-    const double maxX = std::min(width(), window.x(played.back().end * speed));
+    const double minX = std::max(0.0, time.x(measures.front().start));
+    const double maxX = std::min(width(), time.x(measures.back().end));
     if (!(maxX > minX)) {
         event->accept();
         return;
     }
     const double clampedX = std::clamp(event->position().x(), minX, std::max(minX, maxX - 1e-6));
-    const std::optional<MixLanePlace> place =
-        mixLanePlaceAt(*axis_->sequence(), *document_->song(), window, clampedX);
+    const std::optional<MixLanePlace> place = mixLanePlaceAt(time, clampedX);
     const double value = valueAtY(*target, event->position().y());
     const bool movedPlace =
         place && (place->measure != drag_.toMeasure || place->offset != drag_.toOffset);
@@ -958,8 +953,7 @@ void MixLaneView::drawValuePill(QPainter* painter, const Target& target) const {
         anchor = pt.pos;
         value = pt.value;
         show = true;
-    } else if (hovering_ && mixLanePlaceAt(*axis_->sequence(), *document_->song(), timeWindow(),
-                                           hoverPos_.x())) {
+    } else if (hovering_ && hasSongAndSequence() && mixLanePlaceAt(*played(), hoverPos_.x())) {
         value = valueAtY(target, hoverPos_.y());
         anchor = hoverPos_;
         show = true;

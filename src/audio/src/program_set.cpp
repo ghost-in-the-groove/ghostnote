@@ -121,15 +121,18 @@ std::vector<int> programsOf(const core::Instrument& instrument, std::span<const 
 }
 
 std::unique_ptr<TrackSound> soundFor(const SoundBank& bank, const core::Instrument& instrument,
-                                     std::span<const int> programs, double sampleRate) {
+                                     std::span<const int> programs, double sampleRate,
+                                     bool undriven) {
+    const auto one = [&](const core::Instrument& played) {
+        return undriven ? bank.undrivenSound(played, sampleRate) : bank.sound(played, sampleRate);
+    };
     if (programs.size() <= 1) {
-        return bank.sound(instrument, sampleRate);
+        return one(instrument);
     }
     std::vector<ProgramSet::Member> members;
     members.reserve(programs.size());
     for (const int program : programs) {
-        members.push_back(
-            {.program = program, .sound = bank.sound(playing(instrument, program), sampleRate)});
+        members.push_back({.program = program, .sound = one(playing(instrument, program))});
     }
     return std::make_unique<ProgramSet>(std::move(members));
 }

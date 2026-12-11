@@ -9,8 +9,8 @@
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
+#include "../common/song_edits.hpp"
 #include "shared_pages.hpp"
-#include "song_edits.hpp"
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstddef>
@@ -48,8 +48,8 @@ using ghostnote::notation::selectTracks;
 using ghostnote::notation::SharedPages;
 using ghostnote::notation::StaffSelection;
 using ghostnote::notation::TrackView;
-using ghostnote::notation::test::edit;
 using ghostnote::notation::test::values;
+using ghostnote::test::edit;
 
 namespace {
 
@@ -137,6 +137,34 @@ TEST_CASE("Laying out again after an edit gives the pages a full layout gives",
     }
     // Most systems were reused, so the comparisons above checked reuse.
     CHECK(laidOut * 2 < systems);
+}
+
+TEST_CASE("Laying out the standard staves alone again after an edit gives what a full layout gives",
+          "[notation][pages][incremental]") {
+    // Without the tablature under it, a fretted track's standard staff still
+    // reads what the tablature reads of other measures (its tuning changes).
+    const PageLayoutOptions options;
+    for (const char* name :
+         {"gp/band.gp", "gp/guitar-techniques.gp", "musicxml/guitar-tab.musicxml"}) {
+        CAPTURE(name);
+        std::shared_ptr<const Song> song = open(name, 40);
+        std::vector<std::size_t> tracks(song->trackCount());
+        std::iota(tracks.begin(), tracks.end(), std::size_t{0});
+        const std::vector<StaffSelection> staves = selectTracks(*song, tracks, TrackView::Standard);
+        PageLayoutCache cache;
+        REQUIRE(values(cache.layout(song, staves, bravura(), options)) ==
+                layoutPages(*song, staves, bravura(), options));
+        std::mt19937 random(13);
+        for (int step = 0; step < 40; ++step) {
+            CAPTURE(step);
+            Song next = *song;
+            const std::string what = edit(next, random);
+            CAPTURE(what);
+            song = std::make_shared<const Song>(std::move(next));
+            REQUIRE(values(cache.layout(song, staves, bravura(), options)) ==
+                    layoutPages(*song, staves, bravura(), options));
+        }
+    }
 }
 
 TEST_CASE("Laying out again after an edit gives the strips a whole layout gives",
@@ -557,4 +585,38 @@ TEST_CASE("A meter edit invalidates the second half of a two-measure simile",
     CHECK(cache.lastReuse().measured < doc.song().measureCount());
     doc.undo();
     check();
+}
+
+TEST_CASE("An edit to a tuning change relabels the next one on every view",
+          "[notation][pages][incremental]") {
+    // ADR-0201: a tuning change is labelled with the strings it tunes to other
+    // notes than the tuning in force before it, which a change many measures
+    // back sets. The standard staff draws the label as the tablature does.
+    using namespace ghostnote::core;
+    Song song;
+    song.addTrack(Track("Guitar", {}, {Staff(Clef::Treble8vb, Tuning::standardGuitar())}));
+    song.appendMeasures(12);
+    for (std::size_t m = 0; m < song.measureCount(); ++m) {
+        song.track(0).staff(0).measure(m).voices[0].beats = {Beat{
+            .duration = Duration(NoteValue::Whole), .notes = {Note{.pitch = *Pitch::parse("G3")}}}};
+    }
+    song.track(0).staff(0).measure(2).tuning =
+        SharedOptional<Tuning>(*Tuning::preset("guitar-drop-d"));
+    song.track(0).staff(0).measure(8).tuning = SharedOptional<Tuning>(Tuning::standardGuitar());
+    Song retuned = song;
+    retuned.track(0).staff(0).measure(2).tuning =
+        SharedOptional<Tuning>(*Tuning::preset("guitar-open-g"));
+    const auto before = std::make_shared<const Song>(std::move(song));
+    const auto after = std::make_shared<const Song>(std::move(retuned));
+    const std::size_t track = 0;
+    const PageLayoutOptions options{.measuresPerSystem = 2, .credits = false};
+    for (const TrackView view : {TrackView::Standard, TrackView::Tablature, TrackView::Both}) {
+        CAPTURE(static_cast<int>(view));
+        const auto staves = selectTracks(*before, std::span(&track, 1), view);
+        PageLayoutCache cache;
+        (void)cache.layout(before, staves, bravura(), options);
+        CHECK(values(cache.layout(after, staves, bravura(), options)) ==
+              layoutPages(*after, staves, bravura(), options));
+        CHECK(cache.lastReuse().laidOut < cache.lastReuse().systems);
+    }
 }

@@ -7,21 +7,21 @@
 # shape a choice by name, and the master's utility turned down at once.
 [[case]]
 name = 'effect_changes_edit'
-run = '--json edit --out {out}/cli-effect-changes.ghost "add-track electric-guitar" "append-measures 4" "note 0 0 3 2 1" "effect-add 0 eq" "eq-band-add 0 0 bell 400 gain -6 q 2" "effect-change 0 0 band0-gain 1 -6 gradual" "effect-change 0 0 band0-gain 3 6" "effect-change 0 0 band0-shape 2 notch at 1/2" "effect-add master utility" "effect-change master 0 gain 3 -12" "effect-change master 0 mono 3 on"'
+run = '--json edit --out {out}/cli-effect-changes.ghost "add-track electric-guitar" "append-measures 4" "note 0 0 3 2 1" "effect-add 0 eq" "eq-band-add 0 0 bell 400 gain -6 q 2" "effect-change 0 0 band4-gain 1 -6 gradual" "effect-change 0 0 band4-gain 3 6" "effect-change 0 0 band4-shape 2 notch at 1/2" "effect-add master utility" "effect-change master 0 gain 3 -12" "effect-change master 0 mono 3 on"'
 json_has = '{"undo":{"count":11,"next":"Change effect changes"}}'
 makes = 'cli-effect-changes.ghost'
 
 [[case]]
 name = 'effect_changes_listed'
 run = 'effects {out}/cli-effect-changes.ghost'
-stdout = ['\n  0 eq band0 shape bell, frequency 400 Hz, gain -6 dB, q 2\n    measure 1: band0-gain -6 dB, gradual\n    measure 2 at 1/2: band0-shape notch\n    measure 3: band0-gain 6 dB\n',
+stdout = ['\n  0 eq band4 shape bell, frequency 400 Hz, gain -6 dB, q 2\n    measure 1: band4-gain -6 dB, gradual\n    measure 2 at 1/2: band4-shape notch\n    measure 3: band4-gain 6 dB\n',
           '\nmaster\n  0 utility\n    measure 3: gain -12 dB\n    measure 3: mono on\n$']
 
 [[case]]
 name = 'effect_changes_listed_json'
 run = '--json effects {out}/cli-effect-changes.ghost'
 json_has = [
-  '{"changes":[{"measure":1,"parameter":"band0-gain","value":-6,"gradual":true},{"measure":2,"offset":"1/2","parameter":"band0-shape","value":"notch","gradual":false},{"measure":3,"parameter":"band0-gain","value":6,"gradual":false}]}',
+  '{"changes":[{"measure":1,"parameter":"band4-gain","value":-6,"gradual":true},{"measure":2,"offset":"1/2","parameter":"band4-shape","value":"notch","gradual":false},{"measure":3,"parameter":"band4-gain","value":6,"gradual":false}]}',
   '{"master":[{"kind":"utility","changes":[{"measure":3,"parameter":"gain","value":-12},{"measure":3,"parameter":"mono","value":1}]}]}',
 ]
 
@@ -29,23 +29,23 @@ json_has = [
 # brings it back.
 [[case]]
 name = 'effect_changes_replaced_and_removed'
-run = '--json edit --in {out}/cli-effect-changes.ghost --out {out}/cli-effect-changes-less.ghost "effect-change 0 0 band0-gain 3 3" "effect-change master 0 gain 3 none"'
+run = '--json edit --in {out}/cli-effect-changes.ghost --out {out}/cli-effect-changes-less.ghost "effect-change 0 0 band4-gain 3 3" "effect-change master 0 gain 3 none"'
 json_has = '{"undo":{"count":2,"next":"Change effect changes"}}'
 makes = 'cli-effect-changes-less.ghost'
 
 [[case]]
 name = 'effect_changes_replaced_and_removed_listed'
 run = 'effects {out}/cli-effect-changes-less.ghost'
-stdout = ['\n    measure 3: band0-gain 3 dB\n', '\nmaster\n  0 utility\n    measure 3: mono on\n$']
+stdout = ['\n    measure 3: band4-gain 3 dB\n', '\nmaster\n  0 utility\n    measure 3: mono on\n$']
 
 [[case]]
 name = 'effect_changes_undo'
-run = '--json edit --in {out}/cli-effect-changes.ghost "effect-change 0 0 band0-gain 1 none" undo'
+run = '--json edit --in {out}/cli-effect-changes.ghost "effect-change 0 0 band4-gain 1 none" undo'
 json_has = '{"undo":{"count":0,"next":null},"redo":{"count":1,"next":"Change effect changes"}}'
 
 [[case]]
 name = 'effect_changes_unchanged'
-run = '--json edit --in {out}/cli-effect-changes.ghost "effect-change 0 0 band0-gain 3 6" "effect-change 0 0 band0-q 2 none"'
+run = '--json edit --in {out}/cli-effect-changes.ghost "effect-change 0 0 band4-gain 3 6" "effect-change 0 0 band4-q 2 none"'
 json_has = '{"undo":{"count":0,"next":null}}'
 
 # They move with their measures: removing measure 0 brings each one back.
@@ -57,38 +57,38 @@ makes = 'cli-effect-changes-moved.ghost'
 [[case]]
 name = 'effect_changes_moved_listed'
 run = 'effects {out}/cli-effect-changes-moved.ghost'
-stdout = ['\n    measure 0: band0-gain -6 dB, gradual\n    measure 1 at 1/2: band0-shape notch\n    measure 2: band0-gain 6 dB\n',
+stdout = ['\n    measure 0: band4-gain -6 dB, gradual\n    measure 1 at 1/2: band4-shape notch\n    measure 2: band4-gain 6 dB\n',
           '\n    measure 2: gain -12 dB\n']
 
 [[case]]
 name = 'effect_changes_step_gradual_choice'
-run = 'edit --in {out}/cli-effect-changes.ghost "effect-change 0 0 band0-shape 1 bell gradual"'
+run = 'edit --in {out}/cli-effect-changes.ghost "effect-change 0 0 band4-shape 1 bell gradual"'
 exit = 1
-stderr = "eq's band0-shape changes at once, not gradually"
+stderr = "eq's band4-shape changes at once, not gradually"
 
 [[case]]
 name = 'effect_changes_step_out_of_range'
-run = 'edit --in {out}/cli-effect-changes.ghost "effect-change 0 0 band0-gain 1 40"'
+run = 'edit --in {out}/cli-effect-changes.ghost "effect-change 0 0 band4-gain 1 40"'
 exit = 1
-stderr = "eq's band0-gain cannot change to 40"
+stderr = "eq's band4-gain cannot change to 40"
 
 [[case]]
 name = 'effect_changes_step_no_measure'
-run = 'edit --in {out}/cli-effect-changes.ghost "effect-change 0 0 band0-gain 9 3"'
+run = 'edit --in {out}/cli-effect-changes.ghost "effect-change 0 0 band4-gain 9 3"'
 exit = 1
 stderr = 'no measure 9 in a song of 4'
 
 [[case]]
 name = 'effect_changes_step_outside_measure'
-run = 'edit --in {out}/cli-effect-changes.ghost "effect-change 0 0 band0-gain 1 3 at 5/4"'
+run = 'edit --in {out}/cli-effect-changes.ghost "effect-change 0 0 band4-gain 1 3 at 5/4"'
 exit = 1
 stderr = 'the change is outside measure 1'
 
 [[case]]
 name = 'effect_changes_step_bad_parameter'
-run = 'edit --in {out}/cli-effect-changes.ghost "effect-change master 0 band0-gain 1 3"'
+run = 'edit --in {out}/cli-effect-changes.ghost "effect-change master 0 band4-gain 1 3"'
 exit = 2
-stderr = ['effect-change: not a parameter of a utility: band0-gain', 'valid: gain, phase, mono, width']
+stderr = ['effect-change: not a parameter of a utility: band4-gain', 'valid: gain, phase, mono, width, swap, mono-below']
 
 [[case]]
 name = 'effect_changes_step_bad_word'

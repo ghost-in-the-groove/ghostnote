@@ -221,8 +221,10 @@ struct RenderedStereo {
     std::vector<float> right;
 };
 
+// Renders `durationSeconds` of output from `startSeconds` of the song at its
+// written tempo, as the player does: the song advances at `playbackSpeed`.
 RenderedStereo renderOfflineRange(RecordingPlayback& playback, RecordingReader& reader,
-                                  double startSeqSeconds, double durationSeconds,
+                                  double startSeconds, double durationSeconds,
                                   double outputSampleRate = kOutRate, double playbackSpeed = 1.0,
                                   std::size_t blockFrames = kBlockFrames) {
     const auto totalFrames =
@@ -232,7 +234,8 @@ RenderedStereo renderOfflineRange(RecordingPlayback& playback, RecordingReader& 
     out.right.resize(totalFrames, 0.0f);
     for (std::size_t done = 0; done < totalFrames; done += blockFrames) {
         const std::size_t n = std::min(blockFrames, totalFrames - done);
-        const double seqSec = startSeqSeconds + (static_cast<double>(done) / outputSampleRate);
+        const double seqSec =
+            startSeconds + ((static_cast<double>(done) / outputSampleRate) * playbackSpeed);
         const auto res = playback.renderOfflineBlock(reader, seqSec, playbackSpeed,
                                                      std::span<float>(out.left).subspan(done, n),
                                                      std::span<float>(out.right).subspan(done, n));
@@ -263,7 +266,6 @@ void exerciseRealtimeControls(RecordingPlayback& playback, RecordingStream& stre
     static_cast<void>(playback.muted());
     static_cast<void>(playback.referenceA4Hz());
     static_cast<void>(playback.isActive());
-    static_cast<void>(playback.pendingSeekFrame());
 }
 
 void resetRealtimePlayback(RecordingPlayback& playback) noexcept GHOSTNOTE_NONBLOCKING {
@@ -275,11 +277,10 @@ void resetRealtimePlayback(RecordingPlayback& playback) noexcept GHOSTNOTE_NONBL
 TEST_CASE("RecordingPlayback: pre-downbeat count-in silence and EOF fade-out",
           "[audio][recording_playback]") {
     const Song song = simpleSong(4, 120.0); // 4 measures x 2.0 s = 8.0 s
-    const Sequence seq(song);
 
     // Anchor measure 1 (score t = 2.0 s) at recording t = 0.5 s -> measure 0 starts at -1.5 s.
     const std::vector<RecordingSyncPoint> anchors{{.measure = 1, .recordingSeconds = 0.5}};
-    const RecordingSyncMap syncMap(song, seq, anchors);
+    const RecordingSyncMap syncMap(song, anchors);
 
     constexpr double kRecSeconds = 1.5;
     const auto mono = makeMonoSine(440.0, kOutRate, kRecSeconds, 0.6f);
@@ -331,9 +332,8 @@ TEST_CASE("RecordingPlayback: pre-downbeat count-in silence and EOF fade-out",
 TEST_CASE("RecordingPlayback: multi-rate adaptation preserves duration and pitch",
           "[audio][recording_playback]") {
     const Song song = simpleSong(2, 120.0); // 4.0 s
-    const Sequence seq(song);
     const std::array anchors{RecordingSyncPoint{.measure = 0, .recordingSeconds = 0.0}};
-    const RecordingSyncMap syncMap(song, seq, anchors);
+    const RecordingSyncMap syncMap(song, anchors);
 
     SECTION("44100 Hz recording rendered at 48000 Hz output") {
         constexpr double kSrcRate = 44100.0;
@@ -416,7 +416,7 @@ TEST_CASE("RecordingPlayback: Speed Trainer stretches time while preserving pitc
 
     for (const double speed : {0.75, 1.25}) {
         const Sequence seq(song, SequenceOptions{.speed = speed});
-        const RecordingSyncMap syncMap(song, seq, anchors);
+        const RecordingSyncMap syncMap(song, anchors);           // asked at the written tempo
         const double measure1SeqStart = seq.measures()[1].start; // 2.0 / speed
         const double measure2SeqStart = seq.measures()[2].start; // 4.0 / speed
 
@@ -433,7 +433,7 @@ TEST_CASE("RecordingPlayback: Speed Trainer stretches time while preserving pitc
         playback.setSyncMap(syncMap);
 
         const auto rendered =
-            renderOfflineRange(playback, reader, 0.0, measure2SeqStart + 0.3, kOutRate, 1.0);
+            renderOfflineRange(playback, reader, 0.0, measure2SeqStart + 0.3, kOutRate, speed);
         REQUIRE(allFinite(rendered.left));
 
         // Measure 0 window [0.25 .. measure1SeqStart - 0.15] must hold ~220 Hz.
@@ -458,12 +458,47 @@ TEST_CASE("RecordingPlayback: Speed Trainer stretches time while preserving pitc
     }
 }
 
+TEST_CASE("RecordingPlayback: a block of many chunks moves through the song at the speed",
+          "[audio][recording_playback]") {
+    // Asked at the written tempo with the speed beside (ADR-0392): inside one block,
+    // each chunk starts that many output seconds times the speed further into the song.
+    const Song song = simpleSong(4, 120.0);
+    const std::array anchors{RecordingSyncPoint{.measure = 0, .recordingSeconds = 0.0}};
+    const RecordingSyncMap syncMap(song, anchors);
+
+    // One second of silence, then the tone: at half speed it starts 2 s into the output.
+    std::vector<float> rec(static_cast<std::size_t>(kOutRate), 0.0f);
+    const std::vector<float> tone = makeMonoSine(440.0, kOutRate, 2.0, 0.5f);
+    rec.insert(rec.end(), tone.begin(), tone.end());
+    MemoryRecordingReader reader(RecordingInfo{.sampleRate = static_cast<std::uint32_t>(kOutRate),
+                                               .channels = 1,
+                                               .frames = static_cast<std::uint64_t>(rec.size())},
+                                 rec);
+    RecordingPlayback playback({.outputSampleRate = kOutRate,
+                                .sourceSampleRate = kOutRate,
+                                .sourceChannels = 1,
+                                .sourceFrames = static_cast<std::uint64_t>(rec.size()),
+                                .volume = 1.0});
+    playback.setSyncMap(syncMap);
+
+    constexpr double kSpeed = 0.5;
+    constexpr double kSeconds = 3.0;
+    const auto oneBlock = static_cast<std::size_t>(kSeconds * kOutRate);
+    const auto rendered =
+        renderOfflineRange(playback, reader, 0.0, kSeconds, kOutRate, kSpeed, oneBlock);
+    REQUIRE(allFinite(rendered.left));
+    const auto onset =
+        std::ranges::find_if(rendered.left, [](float x) { return std::abs(x) > 0.1f; });
+    REQUIRE(onset != rendered.left.end());
+    const double onsetSeconds = static_cast<double>(onset - rendered.left.begin()) / kOutRate;
+    CHECK_THAT(onsetSeconds, WithinAbs(2.0, 0.1));
+}
+
 TEST_CASE("RecordingPlayback: fine tuning referenceA4Hz shifts pitch accurately",
           "[audio][recording_playback]") {
     const Song song = simpleSong(2, 120.0);
-    const Sequence seq(song);
     const std::array anchors{RecordingSyncPoint{.measure = 0, .recordingSeconds = 0.0}};
-    const RecordingSyncMap syncMap(song, seq, anchors);
+    const RecordingSyncMap syncMap(song, anchors);
 
     const auto mono = makeMonoSine(440.0, kOutRate, 2.0, 0.5f);
 
@@ -502,9 +537,8 @@ TEST_CASE("RecordingPlayback: fine tuning referenceA4Hz shifts pitch accurately"
 TEST_CASE("RecordingPlayback: A-B loop jump and discontinuous seek avoid clicks and land cleanly",
           "[audio][recording_playback]") {
     const Song song = simpleSong(4, 120.0); // 8.0 s
-    const Sequence seq(song);
     const std::array anchors{RecordingSyncPoint{.measure = 0, .recordingSeconds = 0.0}};
-    const RecordingSyncMap syncMap(song, seq, anchors);
+    const RecordingSyncMap syncMap(song, anchors);
 
     // Section A [0..2 s): 330 Hz; Section B [2..4 s): 660 Hz.
     std::vector<float> rec = makeMonoSine(330.0, kOutRate, 2.0, 0.5f);
@@ -548,9 +582,8 @@ TEST_CASE(
     "RecordingPlayback: mono fans out evenly, stereo stays distinct, and mute/volume ramp smoothly",
     "[audio][recording_playback]") {
     const Song song = simpleSong(2, 120.0);
-    const Sequence seq(song);
     const std::array anchors{RecordingSyncPoint{.measure = 0, .recordingSeconds = 0.0}};
-    const RecordingSyncMap syncMap(song, seq, anchors);
+    const RecordingSyncMap syncMap(song, anchors);
 
     SECTION("mono fans out equally to left and right") {
         const auto mono = makeMonoSine(440.0, kOutRate, 1.5, 0.5f);
@@ -630,9 +663,8 @@ TEST_CASE(
 TEST_CASE("RecordingPlayback: live RecordingStream and offline RecordingReader agree",
           "[audio][recording_playback]") {
     const Song song = simpleSong(2, 120.0);
-    const Sequence seq(song);
     const std::array anchors{RecordingSyncPoint{.measure = 0, .recordingSeconds = 0.0}};
-    const RecordingSyncMap syncMap(song, seq, anchors);
+    const RecordingSyncMap syncMap(song, anchors);
 
     constexpr double kSrcRate = 44100.0;
     const auto stereo = makeStereoSine(293.66, 440.0, kSrcRate, 2.0, 0.5f);
@@ -690,9 +722,8 @@ TEST_CASE("RecordingPlayback: live RecordingStream and offline RecordingReader a
 TEST_CASE("RecordingPlayback: reader errors surface cleanly in offline mode",
           "[audio][recording_playback]") {
     const Song song = simpleSong(2, 120.0);
-    const Sequence seq(song);
     const std::array anchors{RecordingSyncPoint{.measure = 0, .recordingSeconds = 0.0}};
-    const RecordingSyncMap syncMap(song, seq, anchors);
+    const RecordingSyncMap syncMap(song, anchors);
 
     const auto mono = makeMonoSine(440.0, kOutRate, 1.0, 0.5f);
     MemoryRecordingReader reader(RecordingInfo{.sampleRate = static_cast<std::uint32_t>(kOutRate),
@@ -722,9 +753,8 @@ TEST_CASE("RecordingPlayback realtime: live playback is nonblocking across pre-r
           "mute, and EOF",
           "[audio][recording_playback][realtime]") {
     const Song song = simpleSong(4, 120.0); // 8.0 s
-    const Sequence seq(song);
     const std::array anchors{RecordingSyncPoint{.measure = 0, .recordingSeconds = 0.0}};
-    const RecordingSyncMap syncMap(song, seq, anchors);
+    const RecordingSyncMap syncMap(song, anchors);
 
     // Section A [0..1.5 s): 330 Hz; Section B [1.5..3.0 s): 660 Hz.
     std::vector<float> rec = makeMonoSine(330.0, kOutRate, 1.5, 0.5f);
@@ -766,12 +796,10 @@ TEST_CASE("RecordingPlayback realtime: live playback is nonblocking across pre-r
     const double afterASec = 45.0 * static_cast<double>(kBlockFrames) / kOutRate;
     exerciseRealtimeControls(playback, stream, afterASec, outLeft, outRight);
 
-    // 4. Discontinuous forward jump to section B (1.8 s) inside [[clang::nonblocking]].
+    // 4. Discontinuous forward jump to section B (1.8 s) inside [[clang::nonblocking]]: the
+    //    block posts the seek to the stream, whose worker serves it with no one else calling.
     runRealtimeBlock(playback, stream, 1.8, 1.0, outLeft, outRight);
-    // Service any pending seek on control thread if needed, then verify section B renders cleanly.
-    if (playback.servicePendingSeek(stream)) {
-        waitUntilReady(stream, 32768U);
-    }
+    waitUntilReady(stream, 32768U);
     std::vector<float> accumB;
     for (int b = 0; b < 45; ++b) {
         const double seqSec =
@@ -784,14 +812,12 @@ TEST_CASE("RecordingPlayback realtime: live playback is nonblocking across pre-r
         kOutRate);
     CHECK(std::abs(pitchB - 660.0) < 6.0);
 
-    // 5. Backward A-B loop wrap back to 0.2 s (330 Hz) inside [[clang::nonblocking]].
+    // 5. Backward A-B loop wrap back to 0.2 s (330 Hz) inside [[clang::nonblocking]]: the
+    //    stream is asked for 0.2 s, read from no slot yet whether or not its worker served it.
     runRealtimeBlock(playback, stream, 0.2, 1.0, outLeft, outRight);
-    CHECK(playback.pendingSeekFrame().has_value());
-    // Exercise mid-seek waiting path inside [[clang::nonblocking]] BEFORE servicing the seek
-    // so the worker cannot race ahead of this block and advance cursorFrame() prematurely.
+    CHECK(stream.framePosition() == static_cast<std::uint64_t>(0.2 * kOutRate));
+    // The block after the wrap waits for the stream or starts priming from it.
     runRealtimeBlock(playback, stream, 0.2, 1.0, outLeft, outRight);
-    CHECK(playback.pendingSeekFrame().has_value());
-    REQUIRE(playback.servicePendingSeek(stream));
     waitUntilReady(stream, 32768U);
 
     std::vector<float> accumLoopBack;
@@ -825,9 +851,8 @@ TEST_CASE("RecordingPlayback: latency compensation aligns burst timing and concu
           "race-free",
           "[audio][recording_playback]") {
     const Song song = simpleSong(4, 120.0);
-    const Sequence seq(song);
     const std::array anchors{RecordingSyncPoint{.measure = 0, .recordingSeconds = 0.0}};
-    const RecordingSyncMap syncMap(song, seq, anchors);
+    const RecordingSyncMap syncMap(song, anchors);
 
     // Place a crisp 440 Hz tone burst starting exactly at t = 0.500 s.
     constexpr double kBurstTime = 0.500;
@@ -858,8 +883,8 @@ TEST_CASE("RecordingPlayback: latency compensation aligns burst timing and concu
     CHECK(peakAbs(std::span<const float>(out.left).first(earlyEnd)) < 0.02);
     CHECK(rmsLevel(std::span<const float>(out.left).subspan(onsetStart)) > 0.25);
 
-    // Concurrent control updates (setSyncMap, setVolume, setMuted, setReferenceA4Hz,
-    // servicePendingSeek) while audio thread renders live blocks.
+    // Concurrent control updates (setSyncMap, setVolume, setMuted, setReferenceA4Hz) while the
+    // audio thread renders live blocks, its loop wraps posting seeks the stream's worker serves.
     auto liveReader = std::make_unique<MemoryRecordingReader>(info, rec);
     RecordingStream stream(std::move(liveReader));
     waitUntilReady(stream);
@@ -895,7 +920,6 @@ TEST_CASE("RecordingPlayback: latency compensation aligns burst timing and concu
         livePlayback.setMuted((step % 5) == 0);
         livePlayback.setReferenceA4Hz(step % 2 == 0 ? 440.0 : 442.0);
         livePlayback.setSyncMap(syncMap);
-        static_cast<void>(livePlayback.servicePendingSeek(stream));
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     stopAudio.store(true, std::memory_order_release);

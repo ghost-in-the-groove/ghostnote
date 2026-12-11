@@ -278,7 +278,8 @@ TEST_CASE("Transient shaper: mix, output and clip", "[audio][effects][transient-
         const Frames both = through(shaper({{P::kAttack, 12.0}, {P::kOutput, 6.0}}), in);
         CHECK(std::abs(changeOf(in, both, kStart, kStart + 0.005) - 18.0) < 0.1);
     }
-    SECTION("the clip leaves what is below its knee and holds the rest under full scale") {
+    SECTION("the clip, the saturation core's, leaves what is below full scale and holds the "
+            "rest there") {
         const Frames loud = pluck(-3.0, 20.0);
         const Frames raised = through(shaper({{P::kAttack, 24.0}}), loud);
         const Frames clipped = through(shaper({{P::kAttack, 24.0}, {P::kClip, 1.0}}), loud);
@@ -287,13 +288,18 @@ TEST_CASE("Transient shaper: mix, output and clip", "[audio][effects][transient-
         for (std::size_t i = 0; i < loud.left.size(); ++i) {
             most = std::max(most, std::abs(clipped.left[i]));
             raisedMost = std::max(raisedMost, std::abs(raised.left[i]));
-            if (std::abs(raised.left[i]) <= 0.75f) {
-                REQUIRE(clipped.left[i] == raised.left[i]);
-            }
         }
+        // Its tail, far under full scale, comes out as it went in, a few
+        // frames late (ADR-0412).
+        const double tail = changeOf(raised, clipped, 0.6, 1.5);
+        INFO(
+            std::format("peak {} against {} raised; the tail moved {} dB", most, raisedMost, tail));
         CHECK(raisedMost > 1.5f);
         CHECK(most <= 1.0f);
         CHECK(most > 0.95f);
+        CHECK(std::abs(tail) < 0.05);
+        EffectChain chain(std::vector{shaper({{P::kClip, 1.0}})}, kRate);
+        CHECK(chain.latency() == 5);
     }
     SECTION("at its defaults it passes the sound as it is, and does nothing") {
         Frames out = in;
@@ -508,8 +514,10 @@ TEST_CASE("Transient shaper: its output does not depend on how the frames are sp
                             {P::kSustain, -7.0},
                             {P::kLink, link},
                             {P::kClip, 1.0},
-                            {P::kMix, 80.0}});
+                            {P::kMix, 80.0},
+                            {P::kLows, 120.0}});
     effect.changes.push_back({.parameter = P::kSustain, .value = -7.0});
+    effect.changes.push_back({.parameter = P::kLows, .value = 120.0});
     effect.changes.push_back({.parameter = P::kSpeed, .value = 100.0});
     effect.changes.push_back({.parameter = P::kAttack, .value = 9.0});
     const std::vector<EffectLane> lanes{
@@ -517,6 +525,11 @@ TEST_CASE("Transient shaper: its output does not depend on how the frames are sp
          .parameter = P::kSustain,
          .points = {{.time = 0.3, .value = 12.0, .gradual = true}, {.time = 1.1, .value = -12.0}}},
         {.effect = 0, .parameter = P::kSpeed, .points = {{.time = 0.9, .value = 250.0}}},
+        {.effect = 0,
+         .parameter = P::kLows,
+         .points = {{.time = 0.5, .value = 300.0, .gradual = true},
+                    {.time = 1.2, .value = 0.0},
+                    {.time = 1.8, .value = 80.0}}},
         {.effect = 0,
          .parameter = P::kAttack,
          .points = {{.time = 1.4, .value = 0.0, .gradual = true}}}};
@@ -547,4 +560,96 @@ TEST_CASE("Transient shaper: its output does not depend on how the frames are sp
         CHECK(pieces.left == whole.left);
         CHECK(pieces.right == whole.right);
     }
+}
+
+// ---- The lows left alone (ADR-0412) ------------------------------------------
+
+namespace {
+
+// A pluck of two parts from kStart, each at `level` dBFS and falling by
+// `decay` dB a second: a 50 Hz sine and a 3 kHz one.
+Frames lowAndHigh(double level, double decay, double seconds = 1.6) {
+    Frames out = silence(static_cast<std::size_t>(seconds * kRate));
+    const auto first = static_cast<std::size_t>(kStart * kRate);
+    for (std::size_t i = first; i < out.left.size(); ++i) {
+        const double t = static_cast<double>(i - first) / kRate;
+        const double envelope = (1.0 - std::exp(-t / 0.0005)) * fromDb(-decay * t);
+        const double wave = std::sin(2.0 * std::numbers::pi * 50.0 * t) +
+                            std::sin(2.0 * std::numbers::pi * 3000.0 * t);
+        const auto x = static_cast<float>(fromDb(level) * envelope * wave);
+        out.left[i] = x;
+        out.right[i] = x;
+    }
+    return out;
+}
+
+// The amplitude at `frequency` of the left side over [from, to) seconds,
+// from a Goertzel filter.
+double amplitudeAt(const Frames& frames, double frequency, double from, double to) {
+    const auto a = static_cast<std::size_t>(from * kRate);
+    const auto b = static_cast<std::size_t>(to * kRate);
+    const double c = 2.0 * std::cos(2.0 * std::numbers::pi * frequency / kRate);
+    double s1 = 0.0;
+    double s2 = 0.0;
+    for (std::size_t i = a; i < b; ++i) {
+        const double s = static_cast<double>(frames.left[i]) + (c * s1) - s2;
+        s2 = s1;
+        s1 = s;
+    }
+    return 2.0 * std::sqrt((s1 * s1) + (s2 * s2) - (c * s1 * s2)) / static_cast<double>(b - a);
+}
+
+} // namespace
+
+TEST_CASE("Transient shaper: the lows left alone keep their sound while the band above is shaped",
+          "[audio][effects][transient-shaper][colour]") {
+    const Frames in = lowAndHigh(-12.0, 20.0);
+    const Frames whole = through(shaper({{P::kAttack, 9.0}, {P::kSustain, -12.0}}), in);
+    const Frames above =
+        through(shaper({{P::kAttack, 9.0}, {P::kSustain, -12.0}, {P::kLows, 200.0}}), in);
+    // Over the tail, where the sustain lowers it.
+    const auto change = [&](const Frames& out, double frequency) {
+        return db(amplitudeAt(out, frequency, 0.5, 1.5) / amplitudeAt(in, frequency, 0.5, 1.5));
+    };
+    INFO(std::format("50 Hz: {} dB shaped whole, {} dB left alone; 3 kHz: {} dB, {} dB",
+                     change(whole, 50.0), change(above, 50.0), change(whole, 3000.0),
+                     change(above, 3000.0)));
+    CHECK(change(whole, 50.0) < -3.0);
+    CHECK(std::abs(change(above, 50.0)) < 0.2);
+    CHECK(change(above, 3000.0) < -3.0);
+    CHECK(std::abs(change(above, 3000.0) - change(whole, 3000.0)) < 1.0);
+    // It adds no latency of its own.
+    EffectChain chain(std::vector{shaper({{P::kAttack, 9.0}, {P::kLows, 200.0}})}, kRate);
+    CHECK(chain.latency() == 0);
+}
+
+TEST_CASE("Transient shaper: the lows left alone turned on, moved and off make no click",
+          "[audio][effects][transient-shaper][colour]") {
+    // A steady sine, which it leaves at its level, through a shaper whose
+    // lows are turned on at 1 s, glide up at 1.5 s and are turned off at 2.5 s.
+    Effect effect = shaper({{P::kAttack, 9.0}});
+    effect.changes.push_back({.parameter = P::kLows, .value = 0.0});
+    const std::vector<EffectLane> lanes{{.effect = 0,
+                                         .parameter = P::kLows,
+                                         .points = {{.time = 1.0, .value = 120.0},
+                                                    {.time = 1.5, .value = 400.0, .gradual = true},
+                                                    {.time = 2.5, .value = 0.0}}}};
+    EffectChain chain(std::vector{effect}, kRate, lanes);
+    constexpr double kFrequency = 150.0;
+    constexpr float kAmplitude = 0.25f;
+    Frames out = sine(static_cast<std::size_t>(3.0 * kRate), kFrequency, kAmplitude);
+    run(chain, out, 441);
+    // No frame steps much further from the one before than the sine's own
+    // steps do.
+    const double w = 2.0 * std::numbers::pi * kFrequency / kRate;
+    const double sineStep = static_cast<double>(kAmplitude) * w;
+    double largest = 0.0;
+    for (std::size_t i = static_cast<std::size_t>(0.5 * kRate); i < out.left.size(); ++i) {
+        largest = std::max(largest, std::abs(static_cast<double>(out.left[i] - out.left[i - 1])));
+    }
+    INFO(std::format("largest step {:.6f} against a sine's {:.6f}", largest, sineStep));
+    CHECK(largest < 1.5 * sineStep);
+    // Its level stays: the crossover's two parts add up to an allpass.
+    CHECK(std::abs(amplitudeAt(out, kFrequency, 1.2, 1.4) - static_cast<double>(kAmplitude)) <
+          0.01);
 }

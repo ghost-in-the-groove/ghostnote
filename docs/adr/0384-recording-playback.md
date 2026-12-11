@@ -1,6 +1,6 @@
 # 0384. Synchronized live and offline recording playback engine
 
-- Status: Accepted
+- Status: Accepted; the slot handover amended by [ADR-0403](0403-one-slot-handover-to-the-audio-thread.md); the seek handover of §1 amended by [ADR-0409](0409-the-recordings-seeks-served-by-its-stream.md)
 - Date: 2026-12-09
 
 ## Context

@@ -13,9 +13,25 @@ import Ghostnote.App
 Rectangle {
     id: root
 
-    /// Which tab shows: "tracks", "piano-roll", or "instrument".
+    /// Which tab shows: "tracks", "piano-roll", "instrument" or "effects".
     property string activeTab: "piano-roll"
+    /// The tabs it holds: those docked where it is (ADR-0421).
+    property var tabs: ["tracks", "piano-roll", "instrument", "effects"]
+    /// Under the score: it may span the window and takes its height from its
+    /// top edge. Elsewhere its edge or its window sizes it.
+    property bool atBottom: true
+    /// Docked at an edge: it offers to show its tab in a window of its own,
+    /// and each tab's menu.
+    property bool docked: true
     property ScoreDocument document: null
+    /// The chain of effects the Effects tab shows and edits (ADR-0413), which
+    /// the window keeps for its menus.
+    property EffectChainEditor effects: null
+    /// The window's meters, which the Effects tab reads (ADR-0413).
+    property MeterHub meters: null
+    /// The caret's track's name, as the Effects tab names its chain.
+    readonly property string effectsTrackName: trackName.text.length > 0 ? trackName.text
+                                                                         : qsTr("Track")
     /// The lanes and how they are shown, which the window keeps.
     property LowerLanes lanes: null
     /// Controller managing an attached external audio recording (ADR-0383).
@@ -33,14 +49,36 @@ Rectangle {
 
     signal seekRequested(real seconds)
     signal closeRequested
+    /// The two-headed arrow asks for the panel across the whole window, or
+    /// the score's width again.
+    signal fullWidthToggled
     /// The top edge was dragged: the height the player gives the panel.
     signal heightChosen(int height)
     signal tabRequested(string tab)
+    /// The window button asks for the tab in a window of its own.
+    signal detachRequested
+    /// A tab's menu was asked for (right click): where it docks, its window.
+    signal tabMenuRequested(string tab, Item button)
     signal tuningRequested(int track)
     signal noteAuditionRequested(int midi)
 
     readonly property real timeWidth: Math.max(1, width - Theme.laneHeader)
     /// The least height it shows at: its tool row, its ruler and a small lane.
+    /// The panel spans the window (the window state's choice, set by Main).
+    property bool fullWidth: false
+    /// The height before a double click on the edge folded the panel.
+    property int unfoldedHeight: 0
+
+    /// Fold the panel to its least height, or unfold it to the height it had.
+    function toggleFold() {
+        if (height > smallest + 4) {
+            unfoldedHeight = height;
+            heightChosen(smallest);
+        } else {
+            heightChosen(unfoldedHeight > smallest ? unfoldedHeight : 300);
+        }
+    }
+
     readonly property int smallest: Theme.panelRow + Theme.ruler + foldedStrip.height + 56
 
     property bool notesFolded: false
@@ -210,6 +248,23 @@ Rectangle {
         id: tabButton
 
         property bool active: false
+        /// The panel it shows (PanelLayout, ADR-0421).
+        property string panel
+
+        visible: root.tabs.includes(panel)
+        Keys.onPressed: event => {
+            if (root.docked && (event.key === Qt.Key_Menu
+                    || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier)))) {
+                root.tabMenuRequested(tabButton.panel, tabButton);
+                event.accepted = true;
+            }
+        }
+
+        TapHandler {
+            acceptedButtons: Qt.RightButton
+            enabled: root.docked
+            onTapped: root.tabMenuRequested(tabButton.panel, tabButton)
+        }
 
         implicitWidth: tabLabel.implicitWidth + 14
         implicitHeight: Theme.panelRow - 2
@@ -311,7 +366,7 @@ Rectangle {
                 }
 
                 ToolTip.visible: hovered && !splitGroup.popupOpened
-                ToolTip.delay: 600
+                ToolTip.delay: Theme.tipDelay
                 ToolTip.text: splitGroup.actionTip
             }
 
@@ -360,7 +415,7 @@ Rectangle {
                 }
 
                 ToolTip.visible: hovered && !splitGroup.popupOpened
-                ToolTip.delay: 600
+                ToolTip.delay: Theme.tipDelay
                 ToolTip.text: splitGroup.optionsTip
             }
         }
@@ -453,6 +508,7 @@ Rectangle {
         z: 2
         width: parent.width
         height: 5
+        visible: root.atBottom
         activeFocusOnTab: true
         Accessible.role: Accessible.Slider
         Accessible.name: qsTr("Height of the lower panel")
@@ -475,6 +531,9 @@ Rectangle {
 
             anchors.fill: parent
             cursorShape: Qt.SizeVerCursor
+            // A double click folds the panel to its least, and unfolds it to
+            // the height it had.
+            onDoubleClicked: root.toggleFold()
             onPressed: mouse => {
                 pressedAt = mapToItem(null, mouse.x, mouse.y).y;
                 heightAtPress = root.height;
@@ -505,21 +564,66 @@ Rectangle {
 
             TabPill {
                 objectName: "lowerTabTracks"
+                panel: "tracks"
                 text: qsTr("Tracks")
                 active: root.activeTab === "tracks"
                 onClicked: root.tabRequested("tracks")
             }
             TabPill {
                 objectName: "lowerTabPianoRoll"
+                panel: "piano-roll"
                 text: qsTr("Piano roll")
                 active: root.activeTab === "piano-roll"
                 onClicked: root.tabRequested("piano-roll")
             }
             TabPill {
                 objectName: "lowerTabInstrument"
+                panel: "instrument"
                 text: instrumentEditor.caretFretted ? qsTr("Fretboard") : qsTr("Keyboard")
                 active: root.activeTab === "instrument"
                 onClicked: root.tabRequested("instrument")
+            }
+            TabPill {
+                objectName: "lowerTabEffects"
+                panel: "effects"
+                text: qsTr("Effects")
+                active: root.activeTab === "effects"
+                onClicked: root.tabRequested("effects")
+            }
+
+            // Which chain the strip shows: the caret's track's, a bus's or
+            // the master's; made only while the Effects tab shows.
+            Loader {
+                anchors.verticalCenter: parent.verticalCenter
+                active: root.activeTab === "effects" && root.effects !== null
+                visible: active
+                sourceComponent: Row {
+                    spacing: 6
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 1
+                        height: 14
+                        color: Theme.line
+                    }
+                    Picker {
+                        readonly property var chains: ["track", "reverb", "delay", "master"]
+
+                        objectName: "lowerEffectsChain"
+                        anchors.verticalCenter: parent.verticalCenter
+                        implicitWidth: 180
+                        implicitHeight: Theme.toolSmall
+                        takesFocus: false
+                        font.pixelSize: Theme.fontSmall
+                        model: [root.effectsTrackName, qsTr("Reverb bus"), qsTr("Delay bus"),
+                            qsTr("Master")]
+                        swatches: [Theme.trackHue(root.document ? root.document.caretTrack : 0),
+                            "transparent", "transparent", "transparent"]
+                        currentIndex: Math.max(0, chains.indexOf(root.effects.chain))
+                        onActivated: index => root.effects.chain = chains[index]
+                        Accessible.name: qsTr("Chain of effects")
+                    }
+                }
             }
 
             Rectangle {
@@ -649,7 +753,7 @@ Rectangle {
                             }
 
                             ToolTip.visible: hovered
-                            ToolTip.delay: 600
+                            ToolTip.delay: Theme.tipDelay
                             ToolTip.text: KeyMap.tip(qsTr("Edit written notes and rhythm"),
                                                      KeyMap.labels["roll.togglePlayedMode"] ?? "")
                         }
@@ -696,7 +800,7 @@ Rectangle {
                             }
 
                             ToolTip.visible: hovered
-                            ToolTip.delay: 600
+                            ToolTip.delay: Theme.tipDelay
                             ToolTip.text: KeyMap.tip(qsTr("Edit played start and length"),
                                                      KeyMap.labels["roll.togglePlayedMode"] ?? "")
                         }
@@ -953,6 +1057,24 @@ Rectangle {
             }
 
             IconButton {
+                objectName: "lowerDetach"
+                visible: root.docked
+                iconPath: Icons.popOut
+                tip: qsTr("In a window of its own")
+                onClicked: root.detachRequested()
+            }
+
+            IconButton {
+                objectName: "lowerFullWidth"
+                visible: root.atBottom
+                iconPath: Icons.expandWidth
+                tip: root.fullWidth ? qsTr("Panel as wide as the score")
+                                    : qsTr("Panel across the whole window")
+                checked: root.fullWidth
+                onClicked: root.fullWidthToggled()
+            }
+
+            IconButton {
                 objectName: "lowerClose"
                 iconPath: Icons.close
                 tip: qsTr("Close")
@@ -967,6 +1089,7 @@ Rectangle {
             height: 1
             color: Theme.line
             visible: root.activeTab === "tracks" || root.activeTab === "instrument"
+                     || root.activeTab === "effects"
         }
 
         AppMenu {
@@ -1094,8 +1217,8 @@ Rectangle {
 
                             delegate: AppMenuItem {
                                 required property var modelData
-                                readonly property string fxId: "fx:"
-                                                             + fxMenu.effectData.effectIndex + ":"
+                                readonly property string fxId: "effect:"
+                                                             + fxMenu.effectData.effectId + ":"
                                                              + modelData.name
                                 readonly property bool laneShown: root.lanes !== null
                                                                   && root.lanes.isShown(fxId)
@@ -1104,7 +1227,7 @@ Rectangle {
                                 chosen: laneShown
                                 marked: !laneShown && modelData.hasPoints
                                 onTriggered: root.lanes.toggleEffectLane(
-                                                 fxMenu.effectData.effectIndex, modelData.name)
+                                                 fxMenu.effectData.effectId, modelData.name)
                             }
                             onObjectAdded: (index, object) => fxMenu.insertItem(index, object)
                             onObjectRemoved: (index, object) => fxMenu.removeItem(object)
@@ -1125,8 +1248,8 @@ Rectangle {
 
                                     delegate: AppMenuItem {
                                         required property var modelData
-                                        readonly property string fxId: "fx:"
-                                                                     + fxMenu.effectData.effectIndex
+                                        readonly property string fxId: "effect:"
+                                                                     + fxMenu.effectData.effectId
                                                                      + ":" + modelData.name
                                         readonly property bool laneShown: root.lanes !== null
                                                                           && root.lanes.isShown(fxId)
@@ -1135,7 +1258,7 @@ Rectangle {
                                         chosen: laneShown
                                         marked: !laneShown && modelData.hasPoints
                                         onTriggered: root.lanes.toggleEffectLane(
-                                                         fxMenu.effectData.effectIndex,
+                                                         fxMenu.effectData.effectId,
                                                          modelData.name)
                                     }
                                     onObjectAdded: (index, object) => moreBandsSubmenu.insertItem(
@@ -1321,7 +1444,6 @@ Rectangle {
             document: root.document
             editor: instrumentEditor
             axis: timeAxis
-            playSeconds: root.playing ? root.cursorSeconds : -1.0
             playing: root.playing
             optionsState: root.lanes ? root.lanes.instrumentOptions : ""
             trackHues: Theme.trackHues
@@ -1339,6 +1461,25 @@ Rectangle {
             Accessible.name: instrumentEditor.caretFretted
                              ? qsTr("Fretboard") : qsTr("Keyboard")
             onNoteAuditionRequested: midi => root.noteAuditionRequested(midi)
+        }
+    }
+
+    // The chain of effects of the caret's track, a bus or the master, shown
+    // under the Effects tab (ADR-0413); made only while the tab shows.
+    Loader {
+        id: effectsPaneLoader
+
+        objectName: "effectsPaneLoader"
+        y: Theme.panelRow
+        width: parent.width
+        height: Math.max(0, parent.height - y)
+        active: root.activeTab === "effects" && root.effects !== null
+        visible: active
+        sourceComponent: EffectChain {
+            objectName: "effectStrip"
+            editor: root.effects
+            trackName: root.effectsTrackName
+            meters: root.meters
         }
     }
 
@@ -1533,7 +1674,7 @@ Rectangle {
                         required property bool shown
                         required property int size
                         required property bool hasPoints
-                        required property int effectIndex
+                        required property int effectId
                         required property string effectParam
                         required property bool removable
 
@@ -1906,7 +2047,7 @@ Rectangle {
                                 document: root.document
                                 parameter: laneRow.kind === "effect" ? laneRow.effectParam
                                                                      : laneRow.lane
-                                effectIndex: laneRow.effectIndex
+                                effectId: laneRow.effectId
                                 hue: Theme.trackHue(root.document ? root.document.caretTrack : 0)
                                 surface: Theme.surface
                                 lineColour: Theme.line
@@ -2451,6 +2592,10 @@ Rectangle {
                     enabled: root.recordingController !== null
                     tip: qsTr("Recording volume")
                     onMoved: {
+                        if (root.recordingController)
+                            root.recordingController.previewVolume(value);
+                    }
+                    onReleased: {
                         if (root.recordingController)
                             root.recordingController.setVolume(value);
                     }

@@ -18,6 +18,7 @@
   "tracks": [
    {
     "name": "Drumset",
+    "colour": "#1f9e93",
     "instrument": {
      "name": "Drumset",
      "kind": "percussion"

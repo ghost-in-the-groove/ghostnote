@@ -9,15 +9,20 @@ qt_standard_project_setup(REQUIRES 6.12
 add_library(ghostnote_app_view STATIC
   src/command_line.cpp
   src/command_search.cpp
+  src/decibel_scale.cpp
   src/dynamics_lane.cpp
+  src/effect_view.cpp
+  src/eq_geometry.cpp
   src/general_midi.cpp
   src/included_sound.cpp
   src/instrument_view.cpp
   src/instrument_view.hpp
   src/key_map.cpp
   src/keyboard_guide.cpp
+  src/knob_geometry.cpp
   src/layout_memories.cpp
   src/lower_panel.cpp
+  src/meter_bars.cpp
   src/mix_changes.cpp
   src/mix_lane.cpp
   src/notes_lane.cpp
@@ -31,6 +36,7 @@ add_library(ghostnote_app_view STATIC
   src/song_states.cpp
   src/text_readings.cpp
   src/themes.cpp
+  src/track_colours.cpp
   src/track_list.cpp
   src/updates.cpp
   src/window_state.cpp)
@@ -106,10 +112,13 @@ qt_add_qml_module(ghostnote_app_qml
     qml/AppDialog.qml
     qml/PlacesDialog.qml
     qml/Elevation.qml
+    qml/ToolTipStyle.qml
     qml/ScoreView.qml
     qml/EntryBar.qml
     qml/EffectsPalette.qml
     qml/CommandPalette.qml
+    qml/CommandRow.qml
+    qml/KeyCap.qml
     qml/MeasurePopup.qml
     qml/MixPopup.qml
     qml/GripCard.qml
@@ -121,6 +130,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/WelcomePane.qml
     qml/SegmentedControl.qml
     qml/IconButton.qml
+    qml/IconTip.qml
     qml/Icon.qml
     qml/Logo.qml
     qml/PublisherLogo.qml
@@ -134,8 +144,17 @@ qt_add_qml_module(ghostnote_app_qml
     qml/PedalDialog.qml
     qml/ReadingOptionsDialog.qml
     qml/LowerPanel.qml
+    qml/TrackColourPopup.qml
+    qml/TrackTile.qml
     qml/TracksPane.qml
     qml/EffectChain.qml
+    qml/EffectHeader.qml
+    qml/MeterStrip.qml
+    qml/EffectView.qml
+    qml/EqView.qml
+    qml/MacroKnobs.qml
+    qml/Knob.qml
+    qml/KnobField.qml
     qml/AddTrackMenu.qml
     qml/KeysDialog.qml
     qml/AudioExportDialog.qml
@@ -148,8 +167,6 @@ qt_add_qml_module(ghostnote_app_qml
     src/accessible_controls.cpp
     src/audio_controller.hpp
     src/audio_controller.cpp
-    src/audio_file_export.hpp
-    src/audio_file_export.cpp
     src/key_names.hpp
     src/qml_network.hpp
     src/qml_network.cpp
@@ -158,8 +175,22 @@ qt_add_qml_module(ghostnote_app_qml
     src/quit_as_crash.cpp
     src/caret_editor.hpp
     src/caret_editor.cpp
+    src/decibel_scale_item.hpp
+    src/decibel_scale_item.cpp
     src/effect_chain_editor.hpp
     src/effect_chain_editor.cpp
+    src/eq_editor.hpp
+    src/eq_editor.cpp
+    src/eq_items.hpp
+    src/eq_items.cpp
+    src/knob_dial_item.hpp
+    src/knob_dial_item.cpp
+    src/icon_surface_item.hpp
+    src/icon_surface_item.cpp
+    src/meter_bars_item.hpp
+    src/meter_bars_item.cpp
+    src/meter_hub.hpp
+    src/meter_hub.cpp
     src/score_keys.hpp
     src/score_keys.cpp
     src/graphics_backend.hpp

@@ -97,6 +97,9 @@ guitar tablature and scores, on Windows, macOS and Linux.
 - Audio recording, clips, DAW timeline (a recording to play along with is in
   1.0, only played).
 - VST3 and LV2 plugins, planned for after 1.0 (`docs/effects-study.md`).
+- Lessons in the app, in levels from the fundamentals to the advanced, and a
+  simple view beside the advanced one over the same song, planned for after
+  1.0 (2026-12-10: `docs/tutorial-study.md`, `docs/simple-view-study.md`).
 - Advanced orchestral notation: parts/cues, cue notes, cross-staff beaming.
 - A model of Ghostnote's own, an account or a server: the chat uses the agent or
   the model the player already has (`docs/chat-study.md`).

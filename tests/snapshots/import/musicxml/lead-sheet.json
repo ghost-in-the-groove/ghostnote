@@ -26,6 +26,7 @@
   "tracks": [
    {
     "name": "Voice",
+    "colour": "#1f9e93",
     "instrument": {
      "name": "Voice",
      "kind": "pitched",

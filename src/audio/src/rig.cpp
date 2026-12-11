@@ -41,9 +41,12 @@ KindWidth kindWidth(core::EffectKind kind) noexcept {
     case core::EffectKind::TransientShaper:
     case core::EffectKind::Limiter:
     case core::EffectKind::Multiband:
-    // Until it convolves (ADR-0410, task 10b), a cabinet passes the sound on.
-    case core::EffectKind::Cabinet:
         return KindWidth::Either;
+    case core::EffectKind::Overdrive:
+    case core::EffectKind::Distortion:
+    case core::EffectKind::Fuzz:
+    case core::EffectKind::Cabinet:
+        return KindWidth::Mono;
     }
     return KindWidth::Either;
 }

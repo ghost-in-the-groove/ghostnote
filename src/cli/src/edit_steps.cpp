@@ -9,6 +9,8 @@
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/edit_session.hpp>
+#include <ghostnote/core/effect_defaults.hpp>
+#include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/fretting.hpp>
 #include <ghostnote/core/instrument.hpp>
@@ -16,6 +18,7 @@
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/parameter_text.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/refusal.hpp>
 #include <ghostnote/core/retune.hpp>
@@ -414,6 +417,16 @@ std::unique_ptr<Command> renameTrackStep(const Song& song, const Step& step) {
     return changeTrackName(song, track, step.has(2) ? step.rest(2) : std::string());
 }
 
+// track-colour <track> <#rrggbb>: the colour it shows in (ADR-0419)
+std::unique_ptr<Command> trackColourStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const std::optional<Colour> colour = Colour::parse(step.word(2));
+    if (!colour || step.has(3)) {
+        throw StepSyntaxError("track-colour: a track and a colour as #rrggbb, e.g. #e07b24");
+    }
+    return changeTrackColour(song, track, *colour);
+}
+
 // program <track> <0..127>: its sound (ADR-0206)
 std::unique_ptr<Command> programStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
@@ -638,14 +651,31 @@ std::size_t parameterOf(const Step& step, std::size_t i, EffectKind kind) {
     return *parameter;
 }
 
+// How a value is read in measure `measure` of `song`: a note value at its
+// tempo there.
+ValueReading readingAt(const Song& song, std::size_t measure) {
+    ValueReading reading;
+    if (song.measureCount() > 0) {
+        reading.secondsPerWhole =
+            song.tempoAt(std::min(measure, song.measureCount() - 1)).secondsFor(Fraction(1));
+    }
+    return reading;
+}
+
 // The value of `parameter` word `i` gives: on or off for a switch, a choice's
-// name, a number for the others.
-double parameterValueOf(const Step& step, std::size_t i, const EffectParameter& parameter) {
+// name, for the others a number, or one written in its unit as the window
+// takes it ("-6dB", "2k", "A4", "1/8.", ADR-0413). Unclamped: the edit
+// refuses a value out of range.
+double parameterValueOf(const Step& step, std::size_t i, const EffectParameter& parameter,
+                        const ValueReading& reading) {
     if (parameter.unit == ParameterUnit::Switch) {
         return onOrOff(step, i) ? 1.0 : 0.0;
     }
     if (parameter.unit == ParameterUnit::Choice) {
         return static_cast<double>(choiceOf(step, i, parameter));
+    }
+    if (const std::optional<double> value = parseParameterValue(parameter, step.word(i), reading)) {
+        return *value;
     }
     return step.decimal(i);
 }
@@ -657,11 +687,67 @@ std::unique_ptr<Command> effectSetStep(const Song& song, const Step& step) {
     const std::size_t index = step.index(2);
     const EffectKind kind = effectAt(song, place, index).kind;
     const std::size_t parameter = parameterOf(step, 3, kind);
-    const double value = parameterValueOf(step, 4, effectParameters(kind)[parameter]);
+    const double value =
+        parameterValueOf(step, 4, effectParameters(kind)[parameter], readingAt(song, 0));
     if (step.has(5)) {
         throw StepSyntaxError(std::format("effect-set: one value, not {}", step.rest(4)));
     }
     return setEffectParameter(song, place, index, parameter, value);
+}
+
+// effect-reset <chain> <n> [parameter...]: every value of an effect back to
+// its default, or those of the parameters named (ADR-0413).
+std::unique_ptr<Command> effectResetStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const std::size_t index = step.index(2);
+    const EffectKind kind = effectAt(song, place, index).kind;
+    std::vector<std::size_t> parameters;
+    for (std::size_t i = 3; step.has(i); ++i) {
+        parameters.push_back(parameterOf(step, i, kind));
+    }
+    // At its defaults already, nothing changes and no undo step is added, as
+    // a value set to the one there.
+    return resetEffect(song, place, index, parameters);
+}
+
+// effect-macro <chain> <n> <macro> <position>: a macro of the effect's card
+// moved to a position from 0 to 1, or written as a percent, every parameter
+// it moves set at once, one step (ADR-0417).
+std::unique_ptr<Command> effectMacroStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const std::size_t index = step.index(2);
+    const Effect& effect = effectAt(song, place, index);
+    const std::string_view name = step.word(3);
+    const std::optional<std::size_t> macro = findMacro(effect, name);
+    if (!macro) {
+        std::vector<std::string> names;
+        const FaceMacros face = faceMacros(effect);
+        for (std::size_t i = 0; i < face.count; ++i) {
+            names.emplace_back(effectMacros(effect.kind)[face.places[i]].name);
+        }
+        throw StepSyntaxError(
+            std::format("{}: not a macro of this {}: {}", step.verb(), nameOf(effect.kind), name),
+            std::move(names), std::string(kEffectsListed));
+    }
+    std::string text(step.word(4));
+    const bool percent = !text.empty() && text.back() == '%';
+    if (percent) {
+        text.pop_back();
+    }
+    char* end = nullptr;
+    double position = std::strtod(text.c_str(), &end);
+    if (text.empty() || end != text.c_str() + text.size() || !std::isfinite(position)) {
+        throw StepSyntaxError(std::format("{}: not a position: {}", step.verb(), step.word(4)));
+    }
+    position = percent ? position / 100.0 : position;
+    if (position < 0.0 || position > 1.0) {
+        throw StepSyntaxError(std::format("{}: a position is from 0 to 1 (or 0% to 100%), not {}",
+                                          step.verb(), step.word(4)));
+    }
+    if (step.has(5)) {
+        throw StepSyntaxError(std::format("effect-macro: one position, not {}", step.rest(4)));
+    }
+    return setEffectMacro(song, place, index, *macro, position);
 }
 
 // effect-change <chain> <n> <parameter> <m> <value|none> [at <n/d>] [gradual]
@@ -673,7 +759,9 @@ std::unique_ptr<Command> effectChangeStep(const Song& song, const Step& step) {
     const std::size_t parameter = parameterOf(step, 3, kind);
     const std::size_t measure = step.index(4);
     const bool none = step.word(5) == "none";
-    const double value = none ? 0.0 : parameterValueOf(step, 5, effectParameters(kind)[parameter]);
+    const double value = none ? 0.0
+                              : parameterValueOf(step, 5, effectParameters(kind)[parameter],
+                                                 readingAt(song, measure));
     Fraction offset;
     bool gradual = false;
     for (std::size_t i = 6; step.has(i); ++i) {
@@ -922,7 +1010,8 @@ std::unique_ptr<Command> blockSetStep(const Song& song, const Step& step) {
     const RigBlockId block = blockOf(step, 3);
     const EffectKind kind = rigBlockAt(song, track, rig, block).effect.kind;
     const std::size_t parameter = parameterOf(step, 4, kind);
-    const double value = parameterValueOf(step, 5, effectParameters(kind)[parameter]);
+    const double value =
+        parameterValueOf(step, 5, effectParameters(kind)[parameter], readingAt(song, 0));
     if (step.has(6)) {
         throw StepSyntaxError(std::format("block-set: one value, not {}", step.rest(5)));
     }
@@ -2561,6 +2650,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Song,
      .forms = {"rename-track <i> [name]"},
      .run = &renameTrackStep},
+    {.verb = "track-colour",
+     .section = Section::Song,
+     .forms = {"track-colour <i> <#rrggbb>"},
+     .run = &trackColourStep},
     {.verb = "program",
      .section = Section::Song,
      .forms = {"program <track> <0..127>"},
@@ -2607,6 +2700,14 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Effects,
      .forms = {"effect-set <track|reverb|delay|master> <n> <parameter> <value|on|off>"},
      .run = &effectSetStep},
+    {.verb = "effect-reset",
+     .section = Section::Effects,
+     .forms = {"effect-reset <track|reverb|delay|master> <n> [parameter...]"},
+     .run = &effectResetStep},
+    {.verb = "effect-macro",
+     .section = Section::Effects,
+     .forms = {"effect-macro <track|reverb|delay|master> <n> <macro> <position 0..1|0%..100%>"},
+     .run = &effectMacroStep},
     {.verb = "effect-change",
      .section = Section::Effects,
      .forms = {"effect-change <track|reverb|delay|master> <n> <parameter> <m> <value|none> "

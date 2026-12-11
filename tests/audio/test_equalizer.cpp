@@ -4,12 +4,14 @@
 // 20 kHz at 44.1 and 48 kHz; no zipper noise while a band moves; stable at
 // its extremes; nothing computed for a band that changes nothing.
 #include <ghostnote/audio/effect_chain.hpp>
+#include <ghostnote/core/eq_response.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <complex>
 #include <cstddef>
@@ -856,4 +858,75 @@ TEST_CASE("Equalizer: warm, its output does not depend on the blocks, and silenc
     runIn(chain, silence, silenceRight);
     CHECK(std::ranges::all_of(silence, [](float x) { return x == 0.0f; }));
     CHECK_FALSE(chain.awake());
+}
+
+TEST_CASE("Equalizer: the response drawn is the one heard", "[audio][effects][eq]") {
+    // core::eqBandResponse() works the sections' own transfer function out:
+    // it matches the impulse response the chain renders, at every shape.
+    const double rate = 48000.0;
+    std::vector<EqBand> bands = bells();
+    for (const std::vector<EqBand>& more : {shelves(), cuts(), notches()}) {
+        bands.insert(bands.end(), more.begin(), more.end());
+    }
+    for (std::size_t i = 0; i < bands.size(); i += 7) {
+        const EqBand& band = bands[i];
+        const std::vector<float> h = impulseResponse(equalizer(band), rate);
+        const std::vector<double> frequencies = probes();
+        std::vector<float> drawn(frequencies.size());
+        ghostnote::core::eqBandResponse(band, rate, frequencies, drawn);
+        for (std::size_t f = 0; f < frequencies.size(); ++f) {
+            // Deeper than 50 dB down, the float frames are too coarse to tell.
+            const double heard = std::max(digitalDb(h, frequencies[f], rate), -50.0);
+            const double shown = std::max(static_cast<double>(drawn[f]), -50.0);
+            INFO(describe(band, rate) << " at " << frequencies[f] << " Hz");
+            CHECK(std::abs(heard - shown) < 0.1);
+        }
+    }
+}
+
+TEST_CASE("Equalizer: auto gain keeps the level a boost raises", "[audio][effects][eq]") {
+    // A wide boost of 9 dB, its output brought back by the estimate (ADR-0424):
+    // pink-ish noise through it comes out near its level going in.
+    const double rate = 48000.0;
+    Effect effect = equalizer(EqBand{.shape = EqShape::LowShelf, .frequency = 2000.0, .gain = 9.0});
+    effect.values[EqP::kAutoGain] = 1.0;
+    const double estimate = ghostnote::core::eqAutoGain(effect.values, rate);
+    CHECK(estimate < -2.0);
+    // A sine at 100 Hz is boosted 9 dB and brought down by the estimate.
+    std::vector<Effect> effects{effect};
+    EffectChain chain(effects, rate);
+    std::vector<float> left(512);
+    double peak = 0.0;
+    for (std::size_t block = 0; block < 100; ++block) {
+        for (std::size_t i = 0; i < left.size(); ++i) {
+            const double t = static_cast<double>((block * left.size()) + i) / rate;
+            left[i] = static_cast<float>(0.1 * std::sin(2.0 * std::numbers::pi * 100.0 * t));
+        }
+        chain.process(left, {});
+        if (block >= 50) {
+            for (const float x : left) {
+                peak = std::max(peak, static_cast<double>(std::abs(x)));
+            }
+        }
+    }
+    const std::array<double, 1> at{100.0};
+    std::array<float, 1> boost{};
+    ghostnote::core::eqBandResponse(ghostnote::core::eqBand(effect.values, 0), rate, at, boost);
+    CHECK(std::abs((20.0 * std::log10(peak / 0.1)) - (static_cast<double>(boost[0]) + estimate)) <
+          0.05);
+    // Turned off, the output is the bands' alone.
+    effects[0].values[EqP::kAutoGain] = 0.0;
+    REQUIRE(chain.update(effects));
+    for (std::size_t block = 0; block < 40; ++block) {
+        for (std::size_t i = 0; i < left.size(); ++i) {
+            const double t = static_cast<double>(((block + 100) * left.size()) + i) / rate;
+            left[i] = static_cast<float>(0.1 * std::sin(2.0 * std::numbers::pi * 100.0 * t));
+        }
+        chain.process(left, {});
+    }
+    peak = 0.0;
+    for (const float x : left) {
+        peak = std::max(peak, static_cast<double>(std::abs(x)));
+    }
+    CHECK(std::abs((20.0 * std::log10(peak / 0.1)) - static_cast<double>(boost[0])) < 0.05);
 }

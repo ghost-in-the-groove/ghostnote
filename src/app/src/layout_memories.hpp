@@ -65,7 +65,8 @@ struct ViewLaidOut {
 };
 
 /// The memories of the views of a song shown last (ADR-0175): a track or every
-/// track, as notation, tablature or both, on pages or as one continuous page.
+/// track, each as notation, tablature or both, on pages or as one continuous
+/// page.
 /// Going back to a view shown before lays out only what was edited since, and
 /// nothing when nothing was. The views used longest ago are let go past
 /// `kMost`, and while the memories hold more bytes than the budget (ADR-0242),
@@ -75,7 +76,9 @@ class LayoutMemories {
 public:
     struct View {
         int track = 0; ///< from 0, or kAllTracks
-        notation::TrackView view = notation::TrackView::Both;
+        /// How each track of the song shows, by index (ADR-0418); a track
+        /// past its end shows both notation and tablature.
+        std::vector<notation::TrackView> views{};
         bool continuous = false;
         /// Hidden track indices (sorted) when `track == kAllTracks`.
         std::vector<std::size_t> hiddenTracks{};
@@ -140,5 +143,11 @@ private:
 /// `hidden` for LayoutMemories::kAllTracks.
 [[nodiscard]] std::vector<std::size_t> shownTracks(const core::Song& song, int track,
                                                    std::span<const std::size_t> hidden = {});
+
+/// How each of `tracks` shows, given how each track of the song does by index
+/// (`views`, ADR-0418): a track past its end shows both notation and
+/// tablature.
+[[nodiscard]] std::vector<notation::TrackView> viewsOf(std::span<const std::size_t> tracks,
+                                                       std::span<const notation::TrackView> views);
 
 } // namespace ghostnote::app

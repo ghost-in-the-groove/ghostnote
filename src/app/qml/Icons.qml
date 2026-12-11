@@ -37,8 +37,13 @@ QtObject {
     readonly property string zoomOut: "M15.5 10 A5.5 5.5 0 1 1 4.5 10 A5.5 5.5 0 1 1 15.5 10 M14 14 L20 20 M7.5 10 L12.5 10"
     readonly property string zoomIn: "M15.5 10 A5.5 5.5 0 1 1 4.5 10 A5.5 5.5 0 1 1 15.5 10 M14 14 L20 20 M7.5 10 L12.5 10 M10 7.5 L10 12.5"
     readonly property string allTracks: "M4.5 5.5 L4.5 18.5 M7.5 6.5 L19.5 6.5 M7.5 12 L19.5 12 M7.5 17.5 L19.5 17.5"
-    readonly property string eye: "M2.5 12 Q12 4.5 21.5 12 Q12 19.5 2.5 12 Z M9.5 12 A2.5 2.5 0 1 0 14.5 12 A2.5 2.5 0 1 0 9.5 12"
-    readonly property string eyeOff: "M17.5 16.2 Q14.8 18 12 18 Q6.2 18 2.5 12 Q5 8 8.8 6.5 M11.5 6 Q17 6 21.5 12 Q20.1 14.2 18.8 15.2 M9.8 14.2 A2.5 2.5 0 0 1 14.2 9.8 M4 20 L20 4"
+    readonly property string eye: "M3.5 12 C6 7.8 9 6.2 12 6.2 C15 6.2 18 7.8 20.5 12 C18 16.2 15 17.8 12 17.8 C9 17.8 6 16.2 3.5 12 Z M9.3 12 A2.7 2.7 0 1 0 14.7 12 A2.7 2.7 0 1 0 9.3 12"
+    /// A track shown as notation: a note on a staff, its line broken where
+    /// the head sits, as `tablature` breaks it for its number.
+    readonly property string notation: "M3.5 5 L20.5 5 M3.5 12 L5.8 12 M14.6 12 L20.5 12 M3.5 19 L20.5 19 M7.09 13.06 A3.1 2.3 -20 1 1 12.91 10.94 A3.1 2.3 -20 1 1 7.09 13.06 Z M13 11.5 L13 2.5"
+    /// A track shown as tablature: a fret number on a string.
+    readonly property string tablature: "M3.5 5 L20.5 5 M3.5 19 L20.5 19 M3.5 12 L7 12 M17 12 L20.5 12 M14.5 8 L10.3 8 L9.9 11.7 C10.6 11.1 11.3 10.9 12.1 10.9 C13.6 10.9 14.6 12 14.6 13.4 C14.6 15 13.4 16 11.9 16 C10.9 16 10.1 15.6 9.6 14.9"
+    readonly property string eyeOff: "M3.5 12 C6 7.8 9 6.2 12 6.2 C15 6.2 18 7.8 20.5 12 C18 16.2 15 17.8 12 17.8 C9 17.8 6 16.2 3.5 12 Z M9.3 12 A2.7 2.7 0 1 0 14.7 12 A2.7 2.7 0 1 0 9.3 12 M5 19 L19 5"
 
     // Entry.
     readonly property string trash: "M5 7 L19 7 M10 7 L10 4.5 L14 4.5 L14 7 M7 7 L8 19.5 L16 19.5 L17 7 M10.5 10.5 L10.5 16 M13.5 10.5 L13.5 16"
@@ -109,6 +114,9 @@ QtObject {
     readonly property string check: "M5.5 12.5 L10 17 L18.5 7.5"
     readonly property string search: "M10.5 4 A6.5 6.5 0 1 0 10.5 17 A6.5 6.5 0 1 0 10.5 4 Z M15.25 15.25 L20 20"
     readonly property string chevronDown: "M7 10 L12 15 L17 10"
+    readonly property string chevronUp: "M7 14 L12 9 L17 14"
+    /// A double-headed arrow across: the panel as wide as the window.
+    readonly property string expandWidth: "M4 12 L20 12 M7.5 8.5 L4 12 L7.5 15.5 M16.5 8.5 L20 12 L16.5 15.5"
     readonly property string chevronRight: "M10 7 L15 12 L10 17"
     /// On and off: an effect heard, or passed by (ADR-0413).
     readonly property string power: "M12 3.5 L12 11 M7.05 8.05 A7 7 0 1 0 16.95 8.05"

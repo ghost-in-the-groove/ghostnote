@@ -147,7 +147,8 @@ TEST_CASE("key map: a tooltip names the keys when there are some") {
     const KeyMap keys;
     CHECK(keys.tip(QStringLiteral("Close song"), QString()) == QStringLiteral("Close song"));
     CHECK(keys.tip(QStringLiteral("Close song"), QStringLiteral("Ctrl+W")) ==
-          QStringLiteral("Close song (Ctrl+W)"));
+          QStringLiteral("Close song\x1f"
+                         "Ctrl+W"));
     // Shift with Tab is written as the keys pressed, not as Backtab.
     CHECK(keys.label(QStringLiteral("Ctrl+Shift+Backtab")) ==
           keys.label(QStringLiteral("Ctrl+Shift+Tab")));

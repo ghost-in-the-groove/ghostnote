@@ -3,6 +3,7 @@
 
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/mix_changes.hpp>
+#include <ghostnote/core/parameter_scale.hpp>
 #include <ghostnote/core/signature.hpp>
 
 #include "score_common.hpp"
@@ -263,18 +264,6 @@ MixLaneGeometry buildAutomationGeometry(const PlayedTime& time, double height, d
     return geometry;
 }
 
-double ratioScale(const core::EffectParameter& spec) noexcept {
-    return (std::isfinite(spec.initial) && spec.initial > spec.min) ? (spec.initial - spec.min)
-                                                                    : 3.0;
-}
-
-bool usesLogScale(const core::EffectParameter& spec) noexcept {
-    return (spec.unit == core::ParameterUnit::Hertz || spec.unit == core::ParameterUnit::Quality ||
-            spec.unit == core::ParameterUnit::Milliseconds ||
-            spec.unit == core::ParameterUnit::Seconds) &&
-           spec.min > 0.0 && std::isfinite(spec.max) && spec.max > spec.min;
-}
-
 QString trimNumber(double value, int decimals) {
     QString text = QString::number(value, 'f', decimals);
     if (decimals > 0 && text.contains(QLatin1Char('.'))) {
@@ -348,6 +337,7 @@ constexpr std::array kEffectParamNames = {
     Translation{"mix", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Mix")},
     Translation{"makeup", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Makeup")},
     Translation{"auto-makeup", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Auto makeup")},
+    Translation{"auto-gain", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Auto gain")},
     Translation{"link", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Link")},
     Translation{"sidechain-hp", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Sidechain HP")},
     Translation{"auto-release", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Auto release")},
@@ -355,6 +345,20 @@ constexpr std::array kEffectParamNames = {
     Translation{"hold", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Hold")},
     Translation{"lookahead", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Lookahead")},
     Translation{"oversample", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Oversample")},
+    Translation{"low-cut", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low cut")},
+    Translation{"high-cut", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High cut")},
+    Translation{"dynamics", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Dynamics")},
+    Translation{"bands", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Bands")},
+    Translation{"low-split", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low split")},
+    Translation{"high-split", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High split")},
+    Translation{"low-drive", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low drive")},
+    Translation{"low-style", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low style")},
+    Translation{"high-drive", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High drive")},
+    Translation{"high-style", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High style")},
+    Translation{"solo", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Solo")},
+    Translation{"low-mute", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low mute")},
+    Translation{"mid-mute", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Mid mute")},
+    Translation{"high-mute", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High mute")},
 };
 
 constexpr std::array kChoiceNames = {
@@ -373,6 +377,19 @@ constexpr std::array kChoiceNames = {
     Translation{"glue", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Glue")},
     Translation{"punch", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Punch")},
     Translation{"opto", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Opto")},
+    Translation{"tube", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Tube")},
+    Translation{"tape", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Tape")},
+    Translation{"warm", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Warm")},
+    Translation{"clip", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Clip")},
+    Translation{"fuzz", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Fuzz")},
+    Translation{"fold", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Fold")},
+    Translation{"crush", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Crush")},
+    Translation{"one", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "One")},
+    Translation{"two", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Two")},
+    Translation{"three", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Three")},
+    Translation{"low", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low")},
+    Translation{"mid", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Mid")},
+    Translation{"high", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High")},
 };
 
 QString translateChoice(std::string_view key) {
@@ -487,32 +504,20 @@ MixLaneGeometry mixLaneGeometry(const PlayedTime& played, std::size_t track,
         [parameter, height](double value) { return mixLaneY(parameter, value, height); });
 }
 
+double effectShare(const core::EffectParameter& spec, double value) noexcept {
+    return core::parameterShare(spec, value);
+}
+
+double effectValueAt(const core::EffectParameter& spec, double share) noexcept {
+    return core::parameterValueAt(spec, share);
+}
+
 double effectLaneY(const core::EffectParameter& spec, double value, double height) noexcept {
     if (!(height > 2.0 * kMixLanePad)) {
         return height * 0.5;
     }
     const double usable = height - 2.0 * kMixLanePad;
-    const double clean = std::isnan(value) ? spec.initial : value;
-    double share = 0.0;
-    if (std::isinf(spec.max) && spec.max > 0.0) {
-        if (std::isinf(clean) && clean > 0.0) {
-            share = 1.0;
-        } else {
-            const double v = std::max(clean, spec.min);
-            const double d = v - spec.min;
-            const double scale = ratioScale(spec);
-            share = d / (d + scale);
-        }
-    } else if (spec.max > spec.min) {
-        const double clamped = std::clamp(clean, spec.min, spec.max);
-        if (usesLogScale(spec)) {
-            share = std::log(clamped / spec.min) / std::log(spec.max / spec.min);
-        } else {
-            share = (clamped - spec.min) / (spec.max - spec.min);
-        }
-    }
-    share = std::clamp(share, 0.0, 1.0);
-    return kMixLanePad + (1.0 - share) * usable;
+    return kMixLanePad + (1.0 - effectShare(spec, value)) * usable;
 }
 
 double effectLaneValue(const core::EffectParameter& spec, double y, double height) noexcept {
@@ -520,43 +525,11 @@ double effectLaneValue(const core::EffectParameter& spec, double y, double heigh
         return effectLaneClampValue(spec, spec.initial);
     }
     const double usable = height - 2.0 * kMixLanePad;
-    const double upShare = 1.0 - std::clamp((y - kMixLanePad) / usable, 0.0, 1.0);
-    if (std::isinf(spec.max) && spec.max > 0.0) {
-        if (upShare >= 1.0 - 1e-4) {
-            return spec.max;
-        }
-        return spec.min + (upShare * ratioScale(spec)) / (1.0 - upShare);
-    }
-    if (!(spec.max > spec.min)) {
-        return spec.min;
-    }
-    double value = spec.min;
-    if (usesLogScale(spec)) {
-        value = spec.min * std::exp(upShare * std::log(spec.max / spec.min));
-    } else {
-        value = spec.min + upShare * (spec.max - spec.min);
-    }
-    return effectLaneClampValue(spec, value);
+    return effectValueAt(spec, 1.0 - std::clamp((y - kMixLanePad) / usable, 0.0, 1.0));
 }
 
 double effectLaneClampValue(const core::EffectParameter& spec, double value) noexcept {
-    if (std::isnan(value)) {
-        return spec.initial;
-    }
-    if (std::isinf(spec.max) && spec.max > 0.0) {
-        if (std::isinf(value) && value > 0.0) {
-            return spec.max;
-        }
-        return std::max(value, spec.min);
-    }
-    double clamped = std::clamp(value, spec.min, spec.max);
-    if (spec.unit == core::ParameterUnit::Switch || spec.unit == core::ParameterUnit::Choice) {
-        clamped = std::clamp(std::round(clamped), spec.min, spec.max);
-    }
-    if (clamped == 0.0) {
-        clamped = 0.0;
-    }
-    return clamped;
+    return core::clampParameterValue(spec, value);
 }
 
 MixLaneGeometry effectLaneGeometry(const PlayedTime& played, std::size_t track,
@@ -641,6 +614,33 @@ QString formatEffectValue(const core::EffectParameter& spec, double value) {
         return QString::number(v, 'f', 1) + QStringLiteral(":1");
     }
     return trimNumber(v, 2);
+}
+
+std::optional<double> parseEffectValue(const core::EffectParameter& spec, const QString& text,
+                                       const core::ValueReading& reading) {
+    const QString typed = text.trimmed();
+    if (typed.isEmpty()) {
+        return std::nullopt;
+    }
+    if (spec.unit == core::ParameterUnit::Switch) {
+        for (const double value : {0.0, 1.0}) {
+            if (typed.compare(formatEffectValue(spec, value), Qt::CaseInsensitive) == 0) {
+                return value;
+            }
+        }
+    } else if (spec.unit == core::ParameterUnit::Choice) {
+        for (std::size_t c = 0; c < spec.choices.size(); ++c) {
+            if (typed.compare(translateChoice(spec.choices[c]), Qt::CaseInsensitive) == 0) {
+                return static_cast<double>(c);
+            }
+        }
+    }
+    const std::optional<double> read =
+        core::parseParameterValue(spec, typed.toStdString(), reading);
+    if (!read || std::isnan(*read)) {
+        return std::nullopt;
+    }
+    return effectLaneClampValue(spec, *read);
 }
 
 QString formatEffectName(core::EffectKind kind) {

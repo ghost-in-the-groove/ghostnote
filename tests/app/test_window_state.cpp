@@ -48,7 +48,9 @@ TEST_CASE("Window state: nothing is read or written until it remembers", "[app][
     CHECK(state.secondDigit() == 700);
     CHECK_FALSE(state.lowerPanel());
     CHECK(state.lowerPanelHeight() == WindowState::kLowerPanelHeight);
+    CHECK_FALSE(state.property("lowerPanelFullWidth").toBool());
     CHECK(state.lowerLanes().isEmpty());
+    CHECK(state.lowerEffect().isEmpty());
     CHECK(state.lowerTab() == QStringLiteral("piano-roll"));
     CHECK_FALSE(state.geometry().isValid());
 
@@ -85,7 +87,9 @@ TEST_CASE("Window state: the panels, the zoom, the page and the view come back",
         state.setProperty("secondDigit", 0);
         state.setProperty("lowerPanel", true);
         state.setProperty("lowerPanelHeight", 420);
+        state.setProperty("lowerPanelFullWidth", true);
         state.setProperty("lowerLanes", QStringLiteral("notes 1 150,pan 1 80"));
+        state.setProperty("lowerEffect", QStringLiteral("master:4"));
         state.setProperty("lowerTab", QStringLiteral("tracks"));
         state.save();
     }
@@ -107,7 +111,9 @@ TEST_CASE("Window state: the panels, the zoom, the page and the view come back",
     CHECK(next.secondDigit() == 0);
     CHECK(next.lowerPanel());
     CHECK(next.lowerPanelHeight() == 420);
+    CHECK(next.property("lowerPanelFullWidth").toBool());
     CHECK(next.lowerLanes() == QStringLiteral("notes 1 150,pan 1 80"));
+    CHECK(next.lowerEffect() == QStringLiteral("master:4"));
     CHECK(next.lowerTab() == QStringLiteral("tracks"));
 }
 

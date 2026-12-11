@@ -744,6 +744,7 @@ private:
     void track(const Track& value) {
         out_.beginObject();
         text("name", value.name());
+        text("colour", value.colour().hex()); // ADR-0419
         const Instrument& instrument = value.instrument();
         out_.key("instrument");
         out_.beginObject();
@@ -1597,8 +1598,18 @@ private:
             });
         }
         const std::string name(optionalText(object, "name").value_or(""));
-        const std::size_t index = guarded(
-            [&] { return song.addTrack(Track(name, std::move(instrument), std::move(staves))); });
+        // Without one, the track takes the next of the added tracks' colours.
+        std::optional<core::Colour> colour;
+        if (yyjson_obj_get(object, "colour") != nullptr) {
+            colour = parsed<core::Colour>(object, "colour", core::Colour::parse, "a colour");
+        }
+        const std::size_t index = guarded([&] {
+            Track track(name, std::move(instrument), std::move(staves));
+            if (colour) {
+                track.setColour(*colour);
+            }
+            return song.addTrack(std::move(track));
+        });
 
         Track& track = song.track(index);
         track.setMix(mix);

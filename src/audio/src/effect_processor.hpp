@@ -51,6 +51,21 @@ public:
     /// taken by the next prepare(). `effect` is of this kind.
     void set(const core::Effect& effect) noexcept;
 
+    /// Control thread: hands `value` of its parameter `parameter` over, the
+    /// others and the bypass flag as they were, to be taken by the next
+    /// prepare(), as set() does (ADR-0413). Nothing for a parameter its kind
+    /// lacks. Never allocates or waits.
+    void setValue(std::size_t parameter, double value) noexcept;
+
+    /// No part of it heard alone (solo()).
+    static constexpr std::size_t kNoSolo = SIZE_MAX;
+
+    /// Control thread: part `part` of it heard alone from its next block on
+    /// (an equaliser's band while its node is held, ADR-0424), or none with
+    /// kNoSolo; for a kind without parts, nothing. Never in the song, so an
+    /// offline render never hears it. Never allocates or waits.
+    void solo(std::size_t part) noexcept;
+
     /// Audio thread, at the start of a block: takes the values set since the
     /// last block, if any.
     void prepare() noexcept;
@@ -141,6 +156,9 @@ protected:
     /// Audio thread: the frames by which it delays the sound, as its values
     /// stand; none for most kinds.
     [[nodiscard]] virtual std::int64_t latencyFrames() const noexcept { return 0; }
+    /// Audio thread: part `part` is to be heard alone, or none (kNoSolo),
+    /// gliding there; a kind without parts ignores it.
+    virtual void takeSolo(std::size_t part) noexcept { static_cast<void>(part); }
 
     /// For a kind's constructor: takes the values it was made with.
     void takeFirst() noexcept { take(taken_, true); }
@@ -159,6 +177,7 @@ private:
     std::unique_ptr<std::atomic<double>[]> values_;
     std::atomic<bool> bypassed_;
     std::atomic<std::uint32_t> version_{0};
+    std::atomic<std::size_t> solo_{kNoSolo};
     // Audio thread only.
     std::vector<double> taken_;
     // The values set() handed over, for the parameters that move during the
@@ -166,6 +185,7 @@ private:
     std::vector<double> base_;
     std::vector<std::uint8_t> moving_;
     std::uint32_t seen_ = 0;
+    std::size_t soloTaken_ = kNoSolo;
     bool off_;            // bypassed, as last taken
     bool fading_ = false; // its bypass flipped: the next run crossfades
     std::array<float, kCrossfadeFrames> dryLeft_{};

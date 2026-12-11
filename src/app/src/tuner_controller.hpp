@@ -3,6 +3,7 @@
 
 #include <ghostnote/core/tuning.hpp>
 
+#include <QFuture>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -24,7 +25,9 @@ class Tuner;
 /// QML bridge to the tuner (ADR-0029): listens to the default audio input
 /// while `active` and shows what ghostnote::audio::Tuner reads. The input is
 /// opened only when the tuner is shown, so the app and its smoke test start
-/// without touching audio hardware. The reference A4 is kept in the settings
+/// without touching audio hardware. It opens and closes on a worker, one job
+/// at a time, so that the panel shows at once however long the device takes
+/// (ADR-0122); `opening` says while it does. The reference A4 is kept in the settings
 /// for the next start only while `remember` is on (off for checks and
 /// screenshots), and read when it turns on.
 class TunerController : public QObject {
@@ -33,6 +36,7 @@ class TunerController : public QObject {
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
     Q_PROPERTY(bool remember READ remember WRITE setRemember NOTIFY rememberChanged)
     Q_PROPERTY(bool listening READ listening NOTIFY listeningChanged)
+    Q_PROPERTY(bool opening READ opening NOTIFY openingChanged)
     Q_PROPERTY(bool hasReading READ hasReading NOTIFY readingChanged)
     Q_PROPERTY(QString noteName READ noteName NOTIFY readingChanged)
     Q_PROPERTY(int octave READ octave NOTIFY readingChanged)
@@ -53,14 +57,15 @@ public:
     /// The cents within which a note counts as in tune.
     static constexpr double kInTuneCents = 5.0;
 
-    /// Opens the input the tuner listens to, or says why it could not.
-    using InputOpener = std::function<
-        std::expected<std::unique_ptr<ghostnote::audio::MicrophoneSource>, std::string>()>;
+    /// Makes the input the tuner listens to, closed, on the interface thread:
+    /// the tuner then opens and closes it on a worker. It is made the first
+    /// time the tuner opens, and again after it failed or was lost.
+    using InputMaker = std::function<std::unique_ptr<ghostnote::audio::MicrophoneSource>()>;
 
     /// Listens to the system's default input.
     explicit TunerController(QObject* parent = nullptr);
-    /// Listens to the inputs `openInput` opens.
-    explicit TunerController(InputOpener openInput, QObject* parent = nullptr);
+    /// Listens to the inputs `makeInput` makes.
+    explicit TunerController(InputMaker makeInput, QObject* parent = nullptr);
     ~TunerController() override;
     TunerController(const TunerController&) = delete;
     TunerController& operator=(const TunerController&) = delete;
@@ -69,7 +74,10 @@ public:
 
     [[nodiscard]] bool active() const { return active_; }
     void setActive(bool active);
-    [[nodiscard]] bool listening() const;
+    [[nodiscard]] bool listening() const noexcept { return tuner_ != nullptr; }
+    /// True from when the tuner shows, or Retry, until the input has opened
+    /// on a worker, or failed to.
+    [[nodiscard]] bool opening() const noexcept { return opening_; }
 
     [[nodiscard]] bool remember() const noexcept { return remember_; }
     void setRemember(bool remember);
@@ -111,13 +119,15 @@ public:
     /// words where it gave some; empty while it listens.
     [[nodiscard]] QString errorMessage() const { return errorMessage_; }
     /// Opens the input again after it did not open, as closing and showing
-    /// the tuner again does. Nothing while the tuner is closed or listens.
+    /// the tuner again does. Nothing while the tuner is closed, listens or
+    /// opens it.
     Q_INVOKABLE void retry();
 
 signals:
     void activeChanged();
     void rememberChanged();
     void listeningChanged();
+    void openingChanged();
     void readingChanged();
     void levelChanged();
     void tuningChanged();
@@ -126,8 +136,17 @@ signals:
     void errorMessageChanged();
 
 private:
-    void start();
-    void stop();
+    /// Starts the device job the state asks for, when none runs: closing an
+    /// input open but not listened to, then opening one asked for.
+    void settle();
+    void openInput();
+    void closeInput();
+    void opened(const QString& error);
+    /// Listens to the input just opened, or says why it cannot.
+    void listen();
+    /// Stops reading the input, at once; settle() closes it.
+    void stopListening();
+    void setOpening(bool opening);
     void poll();
     void applyOptions();
     void showReading();
@@ -135,8 +154,16 @@ private:
     /// The tuning of entry `index` of tuningLabels(); none for chromatic.
     [[nodiscard]] std::optional<ghostnote::core::Tuning> tuningAt(int index) const;
 
-    InputOpener openInput_;
+    InputMaker makeInput_;
+    // Made, used between jobs and destroyed on this thread; while job_ runs,
+    // only the job uses it.
     std::unique_ptr<ghostnote::audio::MicrophoneSource> input_;
+    QFuture<QString> job_; // the device job running: its error, empty if none
+    bool busy_ = false;
+    bool inputOpen_ = false;  // input_ opened by the last job, not closed since
+    bool openWanted_ = false; // shown, or Retry, since the last open began
+    bool dropInput_ = false;  // make the next input anew: this one failed or was lost
+    bool opening_ = false;
     std::unique_ptr<ghostnote::audio::Tuner> tuner_;
     std::vector<float> block_;
     QTimer pollTimer_;

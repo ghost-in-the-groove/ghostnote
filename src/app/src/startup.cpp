@@ -15,11 +15,13 @@
 #include "caret_editor.hpp"
 #include "dynamics_lane_item.hpp"
 #include "effect_chain_editor.hpp"
+#include "eq_editor.hpp"
 #include "graphics_backend.hpp"
 #include "key_map.hpp"
 #include "keyboard_guide.hpp"
 #include "lower_panel.hpp"
 #include "measuring.hpp"
+#include "meter_hub.hpp"
 #include "mix_lane_item.hpp"
 #include "notes_lane_item.hpp"
 #include "qml_network.hpp"
@@ -41,6 +43,7 @@
 #include <QIcon>
 #include <QImage>
 #include <QJSValue>
+#include <QKeyEvent>
 #include <QList>
 #include <QMetaType>
 #include <QMouseEvent>
@@ -210,6 +213,18 @@ QQuickItem* findItem(QQuickItem* item, const QString& name) {
     return nullptr;
 }
 
+// How many items named `name` are under `item`, searching the items it shows.
+int countItems(const QQuickItem* item, const QString& name) {
+    if (item == nullptr) {
+        return 0;
+    }
+    int found = item->objectName() == name ? 1 : 0;
+    for (const QQuickItem* child : item->childItems()) {
+        found += countItems(child, name);
+    }
+    return found;
+}
+
 // Lays out `item` and all it shows now, as the next frame would: twice, as a
 // layout sizes what it holds and that then lays out its own.
 void polishShown(QQuickItem* item) {
@@ -315,14 +330,18 @@ QRectF laidOut(QQuickItem* item) {
 }
 
 // Whether a person reads `item` before `other`, in a bar or in a panel: it
-// lies wholly to its left in a bar, wholly above it in a panel. Beside each
+// lies wholly to its left in a bar (and not on a row below it, as the command
+// bar's two rows are read one after the other), wholly above it in a panel. Beside each
 // other in a panel they may come either way: its rows grow with the font,
 // which the smoke test's has taller than a person's.
 bool readsBefore(QQuickItem* item, QQuickItem* other, bool bar) {
     const QRectF one = laidOut(item);
     const QRectF two = laidOut(other);
     constexpr double kSlack = 0.5;
-    return bar ? one.right() <= two.left() + kSlack : one.bottom() <= two.top() + kSlack;
+    if (bar) {
+        return one.right() <= two.left() + kSlack && one.top() < two.bottom() - kSlack;
+    }
+    return one.bottom() <= two.top() + kSlack;
 }
 
 } // namespace
@@ -521,11 +540,13 @@ void Startup::queueSteps() {
         queueAudioExport();
         queueTrackRow();
         queueLowerPanel();
+        queueLowerPanelEdges();
         queueSymbols();
         queueLyricsPopup();
         queueEffectsPalette();
         queueCommands();
         queueLayoutSettings();
+        queueDialogMargins();
         queueLayoutMenu();
         queueLayoutIssues();
         queueChosenKeys();
@@ -543,6 +564,14 @@ void Startup::queueSteps() {
         queueTunerWidens();
     }
     if (options_.smokeTest) {
+        // The tool tips wear the theme: the shared tip is dressed (ToolTipStyle.qml).
+        steps_.emplace_back([this] {
+            const auto* style = window_->findChild<QQuickItem*>(QStringLiteral("toolTipStyle"));
+            if (style == nullptr || !style->property("dressed").toBool()) {
+                failure_ = QStringLiteral("the tool tips are not dressed in the theme");
+            }
+            return false;
+        });
         // The song opened with its page across the view, at most at the
         // reading zoom (ADR-0133).
         steps_.emplace_back([this] {
@@ -753,6 +782,44 @@ void Startup::queueLayoutSettings() {
         check(onPaper(210.0, 297.0), "undo did not bring A4 back");
         return false;
     });
+}
+
+// A dialog on AppDialog keeps its buttons clear of its bottom edge, as clear as
+// its sides: the lowest button's bottom is at least 16 logical pixels from the
+// dialog's edge (20 is drawn; the check leaves room for rounding).
+void Startup::queueDialogMargins() {
+    static constexpr std::array kDialogs{
+        "unsavedDialog", "aboutDialog",          "layoutSettingsDialog", "keyboardGuide",
+        "keysDialog",    "readingOptionsDialog", "pedalDialog",
+    };
+    for (const char* name : kDialogs) {
+        steps_.emplace_back([this, name] {
+            if (auto* dialog = made(QString::fromLatin1(name))) {
+                QMetaObject::invokeMethod(dialog, "open");
+            }
+            return true;
+        });
+        steps_.emplace_back([this, name] {
+            auto* dialog = window_->findChild<QObject*>(QLatin1StringView(name));
+            if (dialog == nullptr || !dialog->property("visible").toBool()) {
+                if (failure_.isEmpty()) {
+                    failure_ = QStringLiteral("dialog margins: %1 did not open")
+                                   .arg(QLatin1StringView(name));
+                }
+                return false;
+            }
+            QVariant gap;
+            QMetaObject::invokeMethod(dialog, "buttonsBottomGap", Q_RETURN_ARG(QVariant, gap));
+            if (gap.toDouble() >= 0.0 && gap.toDouble() < 16.0 && failure_.isEmpty()) {
+                failure_ = QStringLiteral("dialog margins: the buttons of %1 are %2 px from the "
+                                          "bottom edge, under 16")
+                               .arg(QLatin1StringView(name))
+                               .arg(gap.toDouble());
+            }
+            QMetaObject::invokeMethod(dialog, "close");
+            return true;
+        });
+    }
 }
 
 // Each command of the Layout menu (ADR-0152) from its item makes one edit at
@@ -2444,6 +2511,97 @@ void Startup::queueMadeOnFirstUse() {
     });
 }
 
+// The lower panel's other ways in: the chevron at the corner of the status bar
+// opens and closes it, a double click on its top edge folds and unfolds it, and
+// "across the whole window" makes it as wide as the window with the right dock
+// above it.
+void Startup::queueLowerPanelEdges() {
+    const auto check = [this](bool ok, const char* what) {
+        if (!ok && failure_.isEmpty()) {
+            failure_ = QStringLiteral("lower panel edges: %1").arg(QLatin1StringView(what));
+        }
+    };
+    const auto panel = [this] {
+        return window_->findChild<QQuickItem*>(QStringLiteral("lowerPanel"));
+    };
+    const auto click = [this](const char* name) {
+        if (auto* item = findItem(window_->contentItem(), QLatin1StringView(name))) {
+            QMetaObject::invokeMethod(item, "clicked");
+            return true;
+        }
+        return false;
+    };
+    auto openHeight = std::make_shared<double>(0.0);
+    steps_.emplace_back([this, check, click] {
+        const auto* state = window_->findChild<QObject*>(QStringLiteral("lowerPanelState"));
+        check(state != nullptr && !state->property("open").toBool(), "it was open before");
+        check(click("lowerPanelChevron"), "the status bar has no chevron");
+        return true;
+    });
+    steps_.emplace_back([this, check, panel, openHeight] {
+        auto* shown = panel();
+        const auto* state = window_->findChild<QObject*>(QStringLiteral("lowerPanelState"));
+        check(state != nullptr && state->property("open").toBool(), "the chevron did not open it");
+        if (shown == nullptr || !shown->isVisible() || shown->height() <= 0.0) {
+            again_ = true;
+            return false;
+        }
+        *openHeight = shown->height();
+        QMetaObject::invokeMethod(shown, "toggleFold"); // the edge's double click
+        return true;
+    });
+    steps_.emplace_back([panel, openHeight] {
+        auto* shown = panel();
+        if (shown == nullptr || shown->height() >= *openHeight - 1.0) {
+            return false;
+        }
+        QMetaObject::invokeMethod(shown, "toggleFold");
+        return true;
+    });
+    steps_.emplace_back([this, check, panel, openHeight, click] {
+        auto* shown = panel();
+        if (shown == nullptr || std::abs(shown->height() - *openHeight) > 1.0) {
+            again_ = true;
+            return false;
+        }
+        check(click("lowerFullWidth"), "the panel has no full width button");
+        return true;
+    });
+    steps_.emplace_back([this, check, panel] {
+        auto* shown = panel();
+        auto* content = window_->contentItem();
+        auto* dock = window_->findChild<QQuickItem*>(QStringLiteral("rightDock"));
+        auto* palette = window_->findChild<QQuickItem*>(QStringLiteral("effectsPanel"));
+        if (shown == nullptr || dock == nullptr || palette == nullptr) {
+            check(false, "the panel, the dock or the palette is missing");
+            return false;
+        }
+        if (std::abs(shown->width() - content->width()) > 1.0) {
+            again_ = true;
+            return false;
+        }
+        const double top = shown->mapToItem(content, QPointF(0, 0)).y();
+        check(dock->mapToItem(content, QPointF(0, dock->height())).y() <= top + 1.0,
+              "the right dock reaches under the full width panel");
+        check(palette->mapToItem(content, QPointF(0, palette->height())).y() <= top + 1.0,
+              "the palette reaches under the full width panel");
+        const auto* state = window_->findChild<QObject*>(QStringLiteral("lowerPanelState"));
+        check(state != nullptr && state->property("fullWidth").toBool(),
+              "the choice is not kept in the window's state");
+        setLowerPanel("fullWidth", false);
+        return true;
+    });
+    steps_.emplace_back([this, panel] {
+        auto* shown = panel();
+        if (shown == nullptr || shown->width() >= window_->contentItem()->width() - 1.0) {
+            again_ = true;
+            return false;
+        }
+        setLowerPanel("open", false);
+        return true;
+    });
+}
+
 // The lower panel (ADR-0265): opened as View > Piano roll opens it, it takes
 // its room from the score, marks the measures in its grid and paints its
 // ruler, zooms and scrolls on its own and shows, resizes and hides a lane. In a
@@ -2466,6 +2624,9 @@ void Startup::queueLowerPanel() {
         int dynamicsPaints = 0;
         int windowHeight = 0;
         int minimumHeight = 0;
+        qint64 wheelAt = -1;  // when the wheel turned a macro on a card
+        QString lastStep;     // what undo named before that
+        int extraEffects = 0; // effects added to make the chain too long
     };
     auto before = std::make_shared<Before>();
     const auto scoreView = [this] {
@@ -2601,7 +2762,7 @@ void Startup::queueLowerPanel() {
         }
         return true;
     });
-    steps_.emplace_back([this, check] {
+    steps_.emplace_back([this, check, before] {
         auto* strip = findItem(window_->contentItem(), QStringLiteral("effectCards"));
         auto* card = findItem(window_->contentItem(), QStringLiteral("effectCard"));
         if (strip == nullptr || card == nullptr) {
@@ -2613,9 +2774,230 @@ void Startup::queueLowerPanel() {
               "its Effects tab shows no card for the effect added");
         check(findItem(window_->contentItem(), QStringLiteral("effectAdd")) != nullptr,
               "its Effects tab has no card to add an effect");
+        check(findItem(window_->contentItem(), QStringLiteral("effectOpen")) != nullptr,
+              "its effect's card has no door to its full view");
+        // An icon button makes its tooltip when the pointer first rests on it,
+        // not before (IconButton).
+        if (auto* power = findItem(window_->contentItem(), QStringLiteral("effectPower"))) {
+            const auto move = [this](QPointF at) {
+                QMouseEvent event(QEvent::MouseMove, at, at, window_->mapToGlobal(at), Qt::NoButton,
+                                  Qt::NoButton, Qt::NoModifier);
+                QCoreApplication::sendEvent(window_, &event);
+            };
+            check(power->property("tipper").value<QObject*>() == nullptr,
+                  "an icon button made its tooltip before the pointer came to it");
+            move(power->mapToScene(QPointF(power->width() / 2, power->height() / 2)));
+            check(power->property("hovered").toBool() &&
+                      power->property("tipper").value<QObject*>() != nullptr,
+                  "an icon button made no tooltip for the pointer resting on it");
+            move(QPointF(1, 1));
+        }
+        // The meters at the strip's end, the chain's point and the master's,
+        // and the compressor's gain reduction on its card: asked of the
+        // window's hub while they show, read only while the song plays
+        // (ADR-0413).
+        auto* meterStrip = findItem(window_->contentItem(), QStringLiteral("effectMeters"));
+        auto* reduction = findItem(window_->contentItem(), QStringLiteral("effectReduction"));
+        if (meterStrip == nullptr || reduction == nullptr) {
+            again_ = true;
+            return false;
+        }
+        const auto* meterHub =
+            window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        check(meterStrip->isVisible() && reduction->isVisible(),
+              "its Effects tab shows no meters, or no gain reduction on its compressor");
+        check(countItems(meterStrip, QStringLiteral("levelMeter")) == 2,
+              "its meters are not the track's and the master's");
+        check(meterHub != nullptr && meterHub->transport() != nullptr && meterHub->asked() == 2 &&
+                  meterHub->askers(ghostnote::audio::MeterPoint::ofTrack(0)) == 2 &&
+                  !meterHub->running() && meterHub->meters() == 0,
+              "its meters did not ask for their points, or read while the song is paused");
+        // Its macros, while the strip has room for them (ADR-0417): one
+        // turned from the keyboard is one "Change effect", and undone.
+        const auto* stripRoot = findItem(window_->contentItem(), QStringLiteral("effectStrip"));
+        auto* macro = findItem(window_->contentItem(), QStringLiteral("effectMacro"));
+        const bool faces = stripRoot != nullptr && stripRoot->property("faces").toBool();
+        if (faces && (macro == nullptr || !macro->isVisible())) {
+            again_ = true;
+            return false;
+        }
+        if (faces) {
+            const QString lastMacro = score_->undoName();
+            macro->forceActiveFocus(Qt::TabFocusReason);
+            QKeyEvent end(QEvent::KeyPress, Qt::Key_End, Qt::NoModifier);
+            QCoreApplication::sendEvent(macro, &end);
+            check(score_->undoName() == ScoreDocument::tr("Change effect") &&
+                      score_->undoName() != lastMacro,
+                  "a macro of its card turned changes nothing");
+            score_->undo();
+            check(score_->undoName() == lastMacro, "a macro turned was not one undo step");
+            // The wheel over it turns it too: the knob takes the wheel
+            // before the strip, which would scroll instead.
+            auto* dial = findItem(macro, QStringLiteral("knobDial"));
+            check(dial != nullptr, "a macro of its card has no dial");
+            if (dial != nullptr) {
+                const QPointF at = dial->mapToScene(QPointF(dial->width() / 2, dial->height() / 2));
+                QWheelEvent wheel(at, window_->mapToGlobal(at), QPoint(), QPoint(0, 120),
+                                  Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+                QCoreApplication::sendEvent(window_, &wheel);
+                check(macro->property("held").toBool(),
+                      "the wheel over a macro of its card did not turn it");
+                before->wheelAt = clock_.elapsed();
+                before->lastStep = lastMacro;
+            }
+        }
+        return true;
+    });
+    // The wheel's turn is kept after its pause: one "Change effect". Then a
+    // chain too long for the strip, which the wheel over a gap between its
+    // cards scrolls.
+    steps_.emplace_back([this, check, before] {
+        if (before->wheelAt >= 0) {
+            const bool kept = score_->undoName() == ScoreDocument::tr("Change effect") &&
+                              score_->undoName() != before->lastStep;
+            if (!kept && clock_.elapsed() - before->wheelAt < 2000) {
+                again_ = true;
+                return false;
+            }
+            check(kept, "a macro the wheel turned was not kept after its pause");
+            if (kept) {
+                score_->undo();
+            }
+            before->wheelAt = -1;
+        }
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        const auto* strip = findItem(window_->contentItem(), QStringLiteral("effectStrip"));
+        auto* cards = findItem(window_->contentItem(), QStringLiteral("effectCards"));
+        if (chain == nullptr || strip == nullptr || cards == nullptr) {
+            check(false, "its Effects tab lost its strip");
+            return true;
+        }
+        const int pitch = std::max(1, strip->property("pitch").toInt());
+        const int more = static_cast<int>(cards->width()) / pitch + 2;
+        for (int i = 0; i < more; ++i) {
+            if (chain->add(QStringLiteral("compressor"))) {
+                ++before->extraEffects;
+            }
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check, before] {
+        auto* cards = findItem(window_->contentItem(), QStringLiteral("effectCards"));
+        const auto* strip = findItem(window_->contentItem(), QStringLiteral("effectStrip"));
+        auto* card = findItem(window_->contentItem(), QStringLiteral("effectCard"));
+        if (cards == nullptr || strip == nullptr || card == nullptr ||
+            cards->property("contentWidth").toDouble() <= cards->width()) {
+            again_ = true;
+            return false;
+        }
+        cards->setProperty("contentX", 0.0);
+        const double gap = strip->property("gap").toDouble();
+        const QPointF at = card->mapToScene(QPointF(card->width() + gap / 2, card->height() / 2));
+        QWheelEvent wheel(at, window_->mapToGlobal(at), QPoint(), QPoint(0, -120), Qt::NoButton,
+                          Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(window_, &wheel);
+        check(cards->property("contentX").toDouble() > 0.5,
+              "the wheel between the cards of a long chain did not scroll it");
+        cards->setProperty("contentX", 0.0);
+        for (; before->extraEffects > 0; --before->extraEffects) {
+            score_->undo();
+        }
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        check(chain != nullptr && chain->count() == 1,
+              "the effects added for a long chain were not undone");
+        // Its full view opened, as "Open" on the card does (ADR-0413).
+        if (chain != nullptr) {
+            chain->setCurrent(0);
+            chain->setOpenId(chain->currentId());
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* view = findItem(window_->contentItem(), QStringLiteral("effectView"));
+        auto* knob = findItem(window_->contentItem(), QStringLiteral("effectKnob"));
+        if (view == nullptr || knob == nullptr || !knob->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        check(findItem(window_->contentItem(), QStringLiteral("effectViewHeader")) != nullptr,
+              "its full view has no header");
+        // Its macros are the view's first section; pointing at one lights
+        // what it moves (ADR-0417).
+        check(findItem(window_->contentItem(), QStringLiteral("effectViewMacros")) != nullptr &&
+                  findItem(window_->contentItem(), QStringLiteral("effectMacro")) != nullptr,
+              "its full view shows no macros");
+        if (chain != nullptr) {
+            chain->lightMacro(chain->openId(), 0);
+            check(!chain->lit().isEmpty(), "a macro pointed at lit nothing in its full view");
+            chain->lightMacro(chain->openId(), -1);
+            check(chain->lit().isEmpty(), "a macro left did not put its lights out");
+        }
+        // A knob turned to its end from the keyboard: one "Change effect".
+        const QString lastStep = score_->undoName();
+        knob->forceActiveFocus(Qt::TabFocusReason);
+        QKeyEvent press(QEvent::KeyPress, Qt::Key_End, Qt::NoModifier);
+        QCoreApplication::sendEvent(knob, &press);
+        check(score_->undoName() == ScoreDocument::tr("Change effect") &&
+                  score_->undoName() != lastStep,
+              "a knob of its full view turned changes nothing");
+        check(chain != nullptr && !chain->openAtDefaults(),
+              "a knob of its full view turned left its effect at its defaults");
+        score_->undo();
+        score_->undo();
+        check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
+              "the effect added was not undone, or its view stayed open");
+        // An equaliser's own view next (ADR-0424).
+        if (chain != nullptr) {
+            check(chain->add(QStringLiteral("eq")), "its Effects tab added no equaliser");
+            chain->setOpenId(chain->currentId());
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* display = findItem(window_->contentItem(), QStringLiteral("eqDisplay"));
+        auto* eq = window_->findChild<ghostnote::app::EqEditor*>(QStringLiteral("eqEditor"));
+        if (display == nullptr || eq == nullptr || !display->isVisible() ||
+            display->width() <= 0.0 || display->height() <= 0.0) {
+            again_ = true;
+            return false;
+        }
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        check(eq->active() && eq->count() == 0, "the equaliser's view shows no equaliser");
+        // Its spectra before and after it ask while they show.
+        const auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        if (chain != nullptr && hub != nullptr) {
+            const auto inside = ghostnote::app::meterPointOf(
+                QStringLiteral("track:%1:before:%2").arg(chain->track()).arg(chain->openId()));
+            check(inside && hub->spectrumAskers(*inside) == 1,
+                  "the equaliser's view asks for no spectrum before it");
+        }
+        // A band added by a press on its curve: one "Add band", a node.
+        const int band = eq->press(0.5, 0.3);
+        eq->release(band);
+        check(band >= 0 && score_->undoName() == ScoreDocument::tr("Add band"),
+              "a press on the equaliser's curve added no band");
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* node = findItem(window_->contentItem(), QStringLiteral("eqNode"));
+        if (node == nullptr) {
+            again_ = true;
+            return false;
+        }
+        // Its node reached by Tab, and taken out with Delete.
+        check(node->activeFocusOnTab(), "an equaliser's node is not reached by Tab");
+        node->forceActiveFocus(Qt::TabFocusReason);
+        QKeyEvent press(QEvent::KeyPress, Qt::Key_Delete, Qt::NoModifier);
+        QCoreApplication::sendEvent(node, &press);
+        check(score_->undoName() == ScoreDocument::tr("Remove band"),
+              "Delete on an equaliser's node did not take its band out");
+        score_->undo();
+        score_->undo();
         score_->undo();
         auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
-        check(chain != nullptr && chain->count() == 0, "the effect added was not undone");
+        check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
+              "the equaliser added was not undone, or its view stayed open");
         setLowerPanel("tab", QStringLiteral("piano-roll"));
         setLowerPanel("open", false);
         return true;
@@ -2628,6 +3010,8 @@ void Startup::queueLowerPanel() {
         }
         check(std::abs(view->height() - before->scoreHeight) < 1.0,
               "closed, it did not give the score its room back");
+        const auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        check(hub != nullptr && hub->asked() == 0, "closed, its meters still ask for their points");
         return false;
     });
 }
@@ -2658,9 +3042,9 @@ QObject* Startup::made(const QString& name) const {
     return window_->findChild<QObject*>(name);
 }
 
-// A row of the song panel (ADR-0039): a mix change, and its undo, change the
-// rows but must not make them again; a name typed in a row, as a double click
-// on it starts, goes to its track. The mix itself is checked in
+// The song panel's Track tab (ADR-0039): it shows the caret's track alone; a
+// mix change, and its undo, change it but must not make it again; a name typed
+// in it goes to its track. The mix itself is checked in
 // tests/app/test_score_editing.cpp (ADR-0181).
 void Startup::queueTrackRow() {
     const auto check = [this](bool ok, const char* what) {
@@ -2679,11 +3063,29 @@ void Startup::queueTrackRow() {
         window_->setProperty("showSongPane", shown);
         return false;
     });
+    // Its Song tab lists no track; its Track tab, made the first time it
+    // shows, shows the caret's track alone.
     steps_.emplace_back([this, check] {
-        check(window_->findChild<QObject*>(QStringLiteral("songPane")) != nullptr,
-              "the song panel is not kept once it closes");
-        trackRow_ = findItem(window_->contentItem(), QStringLiteral("trackRow"));
-        check(trackRow_ != nullptr, "the song panel lists no track");
+        auto* pane = window_->findChild<QObject*>(QStringLiteral("songPane"));
+        check(pane != nullptr, "the song panel is not kept once it closes");
+        // `--tuning` opens the song panel on the Track tab from the start.
+        check(findItem(window_->contentItem(), QStringLiteral("trackPanel")) == nullptr ||
+                  (pane != nullptr && pane->property("tab").toInt() == 1),
+              "the Track tab is made before it shows");
+        check(findItem(window_->contentItem(), QStringLiteral("trackRow")) == nullptr,
+              "the song panel still lists every track");
+        if (pane != nullptr) {
+            pane->setProperty("tab", 1);
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        trackRow_ = findItem(window_->contentItem(), QStringLiteral("trackPanel"));
+        check(trackRow_ != nullptr, "the Track tab shows no track");
+        if (trackRow_ != nullptr) {
+            check(trackRow_->property("index").toInt() == score_->caretTrack(),
+                  "the Track tab does not show the caret's track");
+        }
         score_->setTrackMix(0, 0.25, -0.5, false, true);
         return true;
     });
@@ -2692,17 +3094,16 @@ void Startup::queueTrackRow() {
         return true;
     });
     steps_.emplace_back([this, check] {
-        check(trackRow_ != nullptr, "a mix change made the song panel's rows again");
+        check(trackRow_ != nullptr, "a mix change made the Track tab again");
         if (trackRow_ == nullptr) {
             return false;
         }
-        // The track's name typed in its row, as a double click on it starts.
+        // The track's name typed in the Track tab.
         trackName_ = score_->trackNames().front();
-        check(QMetaObject::invokeMethod(trackRow_, "rename") &&
-                  trackRow_->property("renaming").toBool(),
-              "a track's row does not take another name");
+        check(QMetaObject::invokeMethod(trackRow_, "rename"),
+              "the Track tab does not take another name");
         auto* field = trackRow_->findChild<QObject*>(QStringLiteral("trackNameField"));
-        check(field != nullptr, "a track's row has no field for its name");
+        check(field != nullptr, "the Track tab has no field for the name");
         if (field == nullptr) {
             return false;
         }
@@ -2710,9 +3111,8 @@ void Startup::queueTrackRow() {
               "the field does not start with the track's name");
         field->setProperty("text", QStringLiteral("Renamed in the panel"));
         QMetaObject::invokeMethod(field, "editingFinished");
-        check(score_->trackNames().front() == QStringLiteral("Renamed in the panel") &&
-                  !trackRow_->property("renaming").toBool(),
-              "the name typed in the row was not given to the track");
+        check(score_->trackNames().front() == QStringLiteral("Renamed in the panel"),
+              "the name typed in the Track tab was not given to the track");
         check(score_->undoName() == ScoreDocument::tr("Rename track"),
               "renaming a track is not undoable");
         score_->undo();
@@ -2747,7 +3147,7 @@ void Startup::queueTrackRow() {
         // The row is out of sight while the song panel is closed.
         check(button->property("visible").toBool() ==
                   (program >= 0 && trackRow_->property("visible").toBool()),
-              "the row's sound button shows on a drum track, or hides on another");
+              "the Track tab's sound button shows on a drum track, or hides on another");
         check(soundMenu->property("enabled").toBool() == (program >= 0),
               "the Sound menu's sound of the track is off, or on for drums");
         if (program < 0) {
@@ -4432,6 +4832,46 @@ void Startup::queueFollow() {
         }
         return false;
     });
+    // Ctrl + wheel zooms wherever the view is scrolled: in the middle of the
+    // song, where the pages could scroll either way, and not only at its top
+    // or bottom. Zoomed in and back out, the view is left at its zoom.
+    steps_.emplace_back([this, view, pages] {
+        QQuickItem* list = pages();
+        const double top =
+            list->property("originY").toDouble() - list->property("topMargin").toDouble();
+        const double bottom = list->property("originY").toDouble() +
+                              list->property("contentHeight").toDouble() +
+                              list->property("bottomMargin").toDouble() - list->height();
+        if (bottom - top < list->height()) {
+            failure_ = QStringLiteral("the song scrolls %1 px, too little to zoom in its middle")
+                           .arg(bottom - top);
+            return false;
+        }
+        list->setProperty("contentY", (top + bottom) / 2.0);
+        const QString fit = view()->property("fit").toString();
+        const QPointF at = view()->mapToScene(QPointF(view()->width() / 2, view()->height() / 2));
+        // Each turn of the wheel at its own time, as a mouse sends them: a
+        // Flickable lets go of a turn that comes at the time of the last.
+        auto wheel = [this, at, turns = quint64{0}](int delta) mutable {
+            QWheelEvent event(at, window_->mapToGlobal(at), QPoint(), QPoint(0, delta),
+                              Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
+            event.setTimestamp(static_cast<quint64>(clock_.elapsed()) + ++turns);
+            QCoreApplication::sendEvent(window_, &event);
+        };
+        const double before = view()->property("zoom").toDouble();
+        wheel(120);
+        const double zoomed = view()->property("zoom").toDouble();
+        if (std::abs(zoomed - before * std::pow(1.0015, 120)) > 1e-6) {
+            failure_ = QStringLiteral("Ctrl + wheel in the middle of the song took the zoom from "
+                                      "%1 % to %2 %; the pages scrolled to %3 px instead")
+                           .arg(before * 100.0)
+                           .arg(zoomed * 100.0)
+                           .arg(list->property("contentY").toDouble());
+        }
+        wheel(-120);
+        view()->setProperty("fit", fit);
+        return false;
+    });
     queueLoopOnScore();
 }
 
@@ -4669,8 +5109,9 @@ void Startup::queueCursorAfterEdit() {
     });
 }
 
-// The groups of the command bar (the menus, the file tools, the transport and
-// the panels) and those of the tool row (the entry tools, the track picker and
+// The groups of the command bar (the menus, the file tools, the transport, its
+// readings, the practice controls and the palette's button) and those of the
+// tool row (the entry tools, the track picker and
 // the view switch) must each lie inside the window, beside the others of their
 // bar, however narrow the window is.
 QString Startup::overlappingBars() const {
@@ -4715,7 +5156,8 @@ QString Startup::overlappingBars() const {
     };
     if (const QString problem =
             crowded({QStringLiteral("menus"), QStringLiteral("fileTools"),
-                     QStringLiteral("transport"), QStringLiteral("panelTools")});
+                     QStringLiteral("transport"), QStringLiteral("readings"),
+                     QStringLiteral("practiceTools"), QStringLiteral("panelTools")});
         !problem.isEmpty()) {
         return problem;
     }
@@ -4727,7 +5169,7 @@ QString Startup::overlappingBars() const {
         return QStringLiteral("the command bar shows the metronome and not the measure");
     }
     return crowded({QStringLiteral("entryBar"), QStringLiteral("allTracksToggle"),
-                    QStringLiteral("trackPicker"), QStringLiteral("viewSwitch")});
+                    QStringLiteral("trackPicker")});
 }
 
 void Startup::finish(bool ok, const QString& detail) {

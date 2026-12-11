@@ -176,6 +176,9 @@ Song bandWithEffects() {
     shaper.values[TsP::kSustain] = -6.0;
     shaper.values[TsP::kLink] = 50.0;
     shaper.values[TsP::kOutput] = -1.0;
+    // Its lows left alone and its clip the saturation core's (ADR-0412).
+    shaper.values[TsP::kLows] = 150.0;
+    shaper.values[TsP::kClip] = 1.0;
     s.setEffects(ChainPlace::ofTrack(1),
                  {utility(3.0, 100.0),
                   eq({{.shape = EqShape::LowCut, .frequency = 60.0, .slope = EqSlope::TwentyFour},
@@ -216,6 +219,12 @@ Song bandWithEffects() {
     echo.values[DelP::kFeedback] = 55.0;
     echo.values[DelP::kMode] = static_cast<double>(ghostnote::core::DelayMode::PingPong);
     echo.values[DelP::kWidth] = 80.0;
+    // Its repeats through tape, wobbling, a new time slid to (ADR-0412).
+    echo.values[DelP::kCharacter] = static_cast<double>(ghostnote::core::DelayCharacter::Tape);
+    echo.values[DelP::kDrive] = 12.0;
+    echo.values[DelP::kWow] = 35.0;
+    echo.values[DelP::kGlide] = 150.0;
+    echo.values[DelP::kDuck] = 6.0; // ducked while the track plays
     // Multiband dynamics after the echo (ADR-0389).
     using MbP = ghostnote::core::MultibandParameter;
     Effect multiband = Effect::of(EffectKind::Multiband);
@@ -277,14 +286,21 @@ Song bandWithEffects() {
               .parameter = RevP::kPreDelayNote,
               .value = static_cast<double>(ghostnote::core::TempoSync::DottedEighth)},
              {.measure = 3, .parameter = RevP::kType, .value = 2.0}});
-    // The delay's feedback gradually, its note at once and then a time in ms.
+    // The delay's feedback and wow gradually, its character at once, its
+    // note slid to and then a time in ms crossfaded, the glide turned off.
     changed(ChainPlace::ofBus(Bus::Delay), 1,
             {{.measure = 1, .parameter = DelP::kFeedback, .value = 85.0, .gradual = true},
+             {.measure = 1, .parameter = DelP::kWow, .value = 80.0, .gradual = true},
+             {.measure = 2,
+              .parameter = DelP::kCharacter,
+              .value = static_cast<double>(ghostnote::core::DelayCharacter::Warm)},
              {.measure = 2,
               .offset = Fraction(1, 4),
               .parameter = DelP::kTimeNote,
               .value = static_cast<double>(ghostnote::core::TempoSync::DottedEighth)},
              {.measure = 3, .parameter = DelP::kTimeNote, .value = 0.0},
+             {.measure = 3, .parameter = DelP::kGlide, .value = 0.0},
+             {.measure = 3, .parameter = DelP::kDuck, .value = 15.0, .gradual = true},
              {.measure = 3,
               .offset = Fraction(1, 2),
               .parameter = DelP::kTime,
@@ -318,12 +334,28 @@ Song bandWithEffects() {
               .parameter = CompP::kRatio,
               .value = std::numeric_limits<double>::infinity()},
              {.measure = 3, .parameter = CompP::kMix, .value = 40.0, .gradual = true}});
-    // The saturation's drive and mix gradually, its style and mix 0 at once.
+    // The saturation's drive, mix, cuts and low split gradually, its style
+    // (clip, fold, fuzz, crush), its dynamics, bands, solo, a band muted and
+    // mix 0 at once (ADR-0425).
     changed(ChainPlace::ofTrack(2), 2,
             {{.measure = 1, .parameter = S::kDrive, .value = 30.0, .gradual = true},
+             {.measure = 1, .parameter = S::kLowCut, .value = 300.0, .gradual = true},
+             {.measure = 1, .offset = Fraction(1, 4), .parameter = S::kBands, .value = 2.0},
              {.measure = 1, .offset = Fraction(1, 2), .parameter = S::kStyle, .value = 3.0},
+             {.measure = 1, .offset = Fraction(1, 2), .parameter = S::kDynamics, .value = 70.0},
+             {.measure = 1, .offset = Fraction(3, 4), .parameter = S::kStyle, .value = 5.0},
              {.measure = 2, .parameter = S::kMix, .value = 0.0},
-             {.measure = 3, .parameter = S::kMix, .value = 90.0, .gradual = true}});
+             {.measure = 2, .parameter = S::kHighCut, .value = 4000.0},
+             {.measure = 2, .parameter = S::kLowSplit, .value = 500.0, .gradual = true},
+             {.measure = 2, .offset = Fraction(1, 2), .parameter = S::kLowMute, .value = 1.0},
+             {.measure = 3, .parameter = S::kMix, .value = 90.0, .gradual = true},
+             {.measure = 3, .parameter = S::kDynamics, .value = -60.0},
+             {.measure = 3, .parameter = S::kSolo, .value = 3.0},
+             {.measure = 3, .offset = Fraction(1, 4), .parameter = S::kStyle, .value = 4.0},
+             {.measure = 3, .offset = Fraction(1, 4), .parameter = S::kBands, .value = 1.0},
+             {.measure = 3, .offset = Fraction(1, 2), .parameter = S::kStyle, .value = 6.0},
+             {.measure = 3, .offset = Fraction(1, 2), .parameter = S::kLowCut, .value = 0.0},
+             {.measure = 3, .offset = Fraction(3, 4), .parameter = S::kHighCut, .value = 20000.0}});
     return s;
 }
 

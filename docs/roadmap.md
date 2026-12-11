@@ -698,8 +698,8 @@ Guitar Pro, MuseScore and Dorico lay out the same job.
         data, and switching changes and drops nothing (tested)
   - [ ] Two levels at most, behind a door named for what it opens and visible
         on the panel, never only in a context menu; each panel remembers from
-        one run to the next whether it was open (ADR-0137); no global beginner
-        switch
+        one run to the next whether it was open (ADR-0137); no global switch
+        but the simple view (Milestone 12)
   - [ ] Hidden is never silent: a folded section, lane or setting that changes
         the result shows a mark where it is folded, and a reset
   - [ ] Presets are open objects everywhere they exist: picked from a short
@@ -1452,21 +1452,21 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         equalizer, compressor and reverb mapped once their scales can be
         checked, and a Guitar Pro writer for them (ADR-0347)
 - [ ] The equaliser, working as Pro-Q does
-  - [ ] Bands added on the curve: a faint preview of the band a click adds, its
+  - [x] Bands added on the curve: a faint preview of the band a click adds, its
         kind chosen by where the click falls (a cut at either end, a shelf
         dragged from an end, a bell elsewhere); a drag for frequency and gain,
-        the wheel for width; a small panel beside the selected node
+        the wheel for width; a small panel beside the selected node (ADR-0424)
   - [x] Bell, low and high shelf, low and high cut from 12 to 48 dB/oct, notch;
         up to 24 bands (ADR-0341; from `ghostnote-cli` until the chain's
         interface)
   - [x] Filters matched to the analog response so they do not cramp near the
         top of the spectrum (Vicanek), on state-variable filters retuned sample
         by sample without zipper noise; minimum phase, zero latency (ADR-0341)
-  - [ ] The spectrum before and after, while shown; a range that grows while
+  - [x] The spectrum before and after, while shown; a range that grows while
         dragging; a piano and note names along the frequency axis, a frequency
-        typed as "2k" or "A4"
-  - [ ] A band heard alone while its node is held; output gain, and an auto
-        gain called an estimate
+        typed as "2k" or "A4" (ADR-0424)
+  - [x] A band heard alone while its node is held; output gain, and an auto
+        gain called an estimate (ADR-0424)
   - [x] A warm character from the saturation's core, off until asked, its
         amount a control of its own (ADR-0412)
   - [ ] Then: proportional Q, a band on the left, right, mid or side, dynamic
@@ -1512,15 +1512,17 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [x] Four styles that differ and draw different curves: tube (soft, biased,
         the second harmonic), tape (emphasis, high loss, a head bump), warm (the
         lows driven most), clip (hard, odd harmonics) (ADR-0344)
-  - [ ] Fuzz, fold and bit crushing after them
+  - [x] Fuzz, fold and bit crushing after them (ADR-0425)
   - [x] Tone after the shaper; before it, which band saturates (keep the lows,
         neutral, keep the highs) (ADR-0344)
-  - [ ] Low and high cuts; a dynamics control for a drive that follows the
-        level
+  - [x] Low and high cuts; a dynamics control for a drive that follows the
+        level (ADR-0425)
   - [ ] The curve with the live input on it and the harmonics it adds; the curve
         dragged to change the amount
-  - [ ] Then: up to three bands, their crossovers dragged on the spectrum, each
-        band soloed or muted
+  - [x] Then: up to three bands, each its own drive and style, split where
+        asked, each band soloed or muted (ADR-0425)
+  - [ ] The bands' splits dragged on the spectrum (ADR-0413, the saturation's
+        view)
 - [ ] The reverb, on the reverb bus
   - [x] A feedback delay network of 8 to 16 lines, diffusion before it, slow
         random modulation against metallic ringing, a decay set per frequency
@@ -1538,9 +1540,9 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [x] A new time or tempo crossfaded without a click, the echoes kept at
         their pitch; its lines sized for the song's slowest tempo, allocated
         with the chain (ADR-0346)
-  - [ ] A warm or tape character: saturation and wow in the repeats, a time
-        that glides as a tape's does
-  - [ ] Ducking while the track plays
+  - [x] A warm or tape character: saturation and wow in the repeats, a time
+        that glides as a tape's does (ADR-0412, section 7)
+  - [x] Ducking while the track plays (ADR-0412, section 8)
 - [ ] A limiter on the master
   - [x] Ceiling, gain and release (auto release in two stages), a lookahead of
         5 ms that cannot overshoot, the true peak held too, its latency the
@@ -1560,8 +1562,9 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         level; speed, stereo link, an output gain, a mix and a soft limit at
         the output; no latency (ADR-0349; from `ghostnote-cli` until the
         chain's interface)
-  - [ ] The lows left alone on demand (it shapes the whole band), and the
+  - [x] The lows left alone on demand (it shapes the whole band), and the
         clip taken from the saturation's core instead of a soft knee
+        (ADR-0412)
 - [ ] Utility and meters, on any track and the master: gain, phase, mono, swap,
       mid/side width and the lows kept mono below a frequency; loudness (LUFS,
       ITU BS.1770), stereo correlation and the spectrum
@@ -1935,3 +1938,48 @@ ones do not cover. Every task keeps to the limits of Milestone 8's first two.
       the app does
 - [ ] Their processor and memory shown per plugin and recorded in
       `docs/performance.md`
+
+## Milestone 11 - Lessons in the app (after 1.0)
+
+An interactive tutorial in levels, from the fundamentals to the advanced: each
+lesson asks for one thing at a time on a practice song, with a card beside what
+to touch, and moves on when the app sees it done (`docs/tutorial-study.md`).
+
+- [ ] The lesson files and `ghostnote-cli lessons`, which lists them and runs
+      every lesson from its practice song, each goal reached by its own Show me
+      and not before; one sample lesson (an ADR)
+- [ ] The lessons in the app: the card and the spotlight, Help ▸ Tutorial and
+      Continue lesson, "Learn Ghostnote" on the welcome pane, progress kept from
+      run to run, one signal for a command that ran; Level 0; nothing loaded
+      while no lesson is open (`ghostnote.py usage`)
+- [ ] The map of levels; hints, Show me, Skip and Put it back; the end of a
+      lesson and of a level; a challenge closing each level
+- [ ] Levels 1 to 9, one pull request each, every text in Spanish too, every
+      control a lesson points at found by a test
+- [ ] Doors to the lessons from the panels, the keyboard guide and the
+      command palette
+- [ ] The map and the card checked with a screen reader on each system
+
+## Milestone 12 - The simple view (after 1.0)
+
+Two views of the same song, chosen in the band under the command bar: a simple
+view to write tablature with as much done by itself as it can, and the advanced
+view, the window as it is; switching loses nothing
+(`docs/simple-view-study.md`).
+
+- [ ] What the simple view edits, one list in the model; `ghostnote-cli find
+      --beyond-simple` and `edit --view simple`; a switch that changes nothing
+      and simple edits that keep what they do not show, tested (an ADR
+      amending interface principle 6)
+- [ ] The selector and View ▸ Simple view / Advanced view, kept from run to
+      run; the simple window: one track's tablature with its rhythm, the
+      continuous view, a short tool row; the caret kept on a switch, a layout
+      per view
+- [ ] What the simple view does not edit drawn or marked, a line in the status
+      bar, doors to the advanced view at the same place
+- [ ] Done by itself: measures added and filled with rests, a note carried tied
+      into the next measure, a new song from one card
+- [ ] The first start asks which view on the welcome pane; the lessons' Levels
+      0 and 1 taught in the simple view
+- [ ] The switch and the simple window measured (`bench`, `usage`) and checked
+      with a screen reader

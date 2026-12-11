@@ -1348,24 +1348,48 @@ DisplayList layoutSystem(const core::Song& song, std::span<const StaffSelection>
     return detail::layoutLine(song, staves, font, first, last, {});
 }
 
-std::vector<StaffSelection> selectTracks(const core::Song& song,
-                                         std::span<const std::size_t> tracks, TrackView view) {
+namespace {
+
+// Appends the staves of track `t` shown as `view`: a staff without a tuning
+// shows standard notation in every view.
+void selectTrack(const core::Song& song, std::size_t t, TrackView view,
+                 std::vector<StaffSelection>& selection) {
+    if (t >= song.trackCount()) {
+        throw std::out_of_range("selectTracks: no such track");
+    }
     const bool standard = view != TrackView::Tablature;
     const bool tablature = view != TrackView::Standard;
+    for (std::size_t s = 0; s < song.track(t).staffCount(); ++s) {
+        const bool fretted = song.track(t).staff(s).isFretted();
+        if (standard || !fretted) {
+            selection.push_back({.track = t, .staff = s, .view = StaffView::Standard});
+        }
+        if (tablature && fretted) {
+            selection.push_back({.track = t, .staff = s, .view = StaffView::Tablature});
+        }
+    }
+}
+
+} // namespace
+
+std::vector<StaffSelection> selectTracks(const core::Song& song,
+                                         std::span<const std::size_t> tracks, TrackView view) {
     std::vector<StaffSelection> selection;
     for (const std::size_t t : tracks) {
-        if (t >= song.trackCount()) {
-            throw std::out_of_range("selectTracks: no such track");
-        }
-        for (std::size_t s = 0; s < song.track(t).staffCount(); ++s) {
-            const bool fretted = song.track(t).staff(s).isFretted();
-            if (standard || !fretted) {
-                selection.push_back({.track = t, .staff = s, .view = StaffView::Standard});
-            }
-            if (tablature && fretted) {
-                selection.push_back({.track = t, .staff = s, .view = StaffView::Tablature});
-            }
-        }
+        selectTrack(song, t, view, selection);
+    }
+    return selection;
+}
+
+std::vector<StaffSelection> selectTracks(const core::Song& song,
+                                         std::span<const std::size_t> tracks,
+                                         std::span<const TrackView> views) {
+    if (views.size() != tracks.size()) {
+        throw std::invalid_argument("selectTracks: a view for each track");
+    }
+    std::vector<StaffSelection> selection;
+    for (std::size_t i = 0; i < tracks.size(); ++i) {
+        selectTrack(song, tracks[i], views[i], selection);
     }
     return selection;
 }

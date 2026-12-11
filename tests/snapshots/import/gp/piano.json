@@ -23,6 +23,7 @@
   "tracks": [
    {
     "name": "Piano",
+    "colour": "#1f9e93",
     "instrument": {
      "name": "Acoustic Grand Piano",
      "kind": "keyboard"
@@ -228,6 +229,7 @@
    },
    {
     "name": "Electric Piano",
+    "colour": "#e07b24",
     "instrument": {
      "name": "Electric Piano 1",
      "kind": "keyboard",

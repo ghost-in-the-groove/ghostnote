@@ -172,6 +172,7 @@ base speaks one vocabulary. American terms follow MusicXML.
 | banda | band | `EqBand` | One filter of an equaliser: a shape (bell, low or high shelf, low or high cut, notch), a frequency, a gain, a Q and, for a cut, a slope of 12 to 48 dB per octave; counted from 0 (ADR-0341) |
 | compresor | compressor | `EffectKind::Compressor` | An effect that turns the sound down by a ratio once it goes over a threshold, softly through its knee, after an attack and until a release; at a ratio of infinity, a limiter (ADR-0343) |
 | reducción de ganancia | gain reduction | `EffectChain::gainReduction()` | How many dB a compressor takes off the sound; the most of its last block, for the meters (ADR-0343) |
+| central de medidores | meter hub | `MeterHub` | The window's one reader of the player's meters: one meter a point however many displays show it, read 30 times a second only while a display shows and the song plays or a tail sounds (ADR-0413) |
 | carácter (del compresor) | character | `CompressorCharacter` | How a compressor works: clean, glue, punch or opto, each its own curve and timing (ADR-0343) |
 | latencia (de un efecto) | latency | `EffectChain::latency()` | The frames by which an effect delays the sound it gives back: a lookahead, an oversampling filter (ADR-0343) |
 | cadena de efectos | chain | `Song::effects(ChainPlace)`, `EffectChain` | The effects a track's sound goes through before its fader, or a bus's or the master's, in order; at most 16 (ADR-0340) |
@@ -182,6 +183,8 @@ base speaks one vocabulary. American terms follow MusicXML.
 | bloque (de un rig) | block | `RigBlock` | An effect placed in a rig: a pedal, an amp, a capture, a cabinet, a split or a mix, known by an identifier that never changes; at most 24 a rig (ADR-0410) |
 | cable (de un rig) | cable | `RigBlock::from` | What carries the sound from one block's output to a later block's input; a rig in a row holds none (ADR-0410) |
 | macro | macro | `Rig::macros` | One named control on a rig's face that moves up to 8 parameters, each within a range; 8 slots a rig (ADR-0410) |
+| macro (de un efecto) | effect macro | `core::Macro` | One of up to four knobs on an effect's card that move several of its parameters together, each within a range its kind's table gives; keeps no value, its position is read from its lead parameter (ADR-0417) |
+| cara (de un efecto) | face | `EffectChain.qml` | An effect's card in the lower panel's strip, grown while the chain has room to show its macros; the full view is the other side of it (ADR-0413) |
 | instantánea (de un rig) | snapshot | `Rig::snapshots` | A named set of the values and switches that differ from the rig as it stands, switched during the song without a gap; 8 slots a rig (ADR-0410) |
 | cambio de rig | rig change | `RigChange`, `Track::rigChanges()` | A track changing to another rig, or to another snapshot of its rig, at a place in the song (ADR-0410) |
 | captura (de un amplificador) | capture | `EffectKind::Capture`, `audio::Capture` | A small neural network that copies what an amplifier or pedal at fixed settings does to a guitar's signal, read from a `.nam` file (ADR-0212, ADR-0410) |

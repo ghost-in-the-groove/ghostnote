@@ -20,6 +20,13 @@
             <numerusform>The song has %n measures.</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%n command(s)</source>
+        <translation>
+            <numerusform>%n command</numerusform>
+            <numerusform>%n commands</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>EffectChain</name>

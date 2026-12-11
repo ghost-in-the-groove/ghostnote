@@ -30,6 +30,7 @@
   "tracks": [
    {
     "name": "Piano",
+    "colour": "#1f9e93",
     "instrument": {
      "name": "Acoustic Grand Piano",
      "kind": "keyboard"

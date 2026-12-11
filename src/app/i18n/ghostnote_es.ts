@@ -5032,6 +5032,10 @@
         <translation>Voz</translation>
     </message>
     <message>
+        <source>Speakers</source>
+        <translation>Altavoces</translation>
+    </message>
+    <message>
         <source>Band %1</source>
         <translation>Banda %1</translation>
     </message>
@@ -6045,6 +6049,10 @@
         <translation>Puerta de ruido</translation>
     </message>
     <message>
+        <source>Rotary speaker</source>
+        <translation>Altavoz rotativo</translation>
+    </message>
+    <message>
         <source>Gain</source>
         <translation>Ganancia</translation>
     </message>
@@ -6123,6 +6131,22 @@
     <message>
         <source>Rate</source>
         <translation>Velocidad</translation>
+    </message>
+    <message>
+        <source>Speed</source>
+        <translation>Velocidad</translation>
+    </message>
+    <message>
+        <source>Slow speed</source>
+        <translation>Velocidad lenta</translation>
+    </message>
+    <message>
+        <source>Fast speed</source>
+        <translation>Velocidad rápida</translation>
+    </message>
+    <message>
+        <source>Ramp</source>
+        <translation>Aceleración</translation>
     </message>
     <message>
         <source>Rate note</source>
@@ -6299,6 +6323,14 @@
     <message>
         <source>48 dB/oct</source>
         <translation>48 dB/oct</translation>
+    </message>
+    <message>
+        <source>Slow</source>
+        <translation>Lenta</translation>
+    </message>
+    <message>
+        <source>Fast</source>
+        <translation>Rápida</translation>
     </message>
     <message>
         <source>Sine</source>

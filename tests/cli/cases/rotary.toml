@@ -1,0 +1,59 @@
+# End-to-end cases of ghostnote-cli: the rotary speaker (ADR-0428): its
+# parameters listed, set by name and kept by the native format, and
+# render-audio hearing it over the guitar note as it sounds dry
+# (tests/cli/cases/effects.toml: peak 0.2, RMS 0.0118). One [[case]] per test;
+# the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'rotary_kinds'
+run = '--json effects'
+json_has = [
+  '{"name":"speed","unit":"choice","default":"slow","choices":["slow","fast"]}',
+  '{"name":"crossover","unit":"Hz","min":200,"max":1500,"default":800}',
+]
+
+[[case]]
+name = 'rotary_edit'
+run = '--json edit --out {out}/cli-rotary.ghost "add-track electric-guitar" "append-measures 1" "note 0 0 3 2 1" "effect-add 0 rotary" "effect-set 0 0 speed fast" "effect-set 0 0 ramp 2.5" "effect-set 0 0 crossover 600"'
+json_has = '{"undo":{"count":7,"next":"Change effect"}}'
+makes = 'cli-rotary.ghost'
+
+[[case]]
+name = 'rotary_of_a_song'
+run = 'effects {out}/cli-rotary.ghost'
+stdout = '\n  0 rotary speed fast, ramp 2.5 s, crossover 600 Hz\n'
+
+[[case]]
+name = 'rotary_step_bad_speed'
+run = 'edit --in {out}/cli-rotary.ghost "effect-set 0 0 speed stop"'
+exit = 2
+stderr = ['valid: slow, fast']
+
+[[case]]
+name = 'rotary_step_out_of_range'
+run = 'edit --in {out}/cli-rotary.ghost "effect-set 0 0 crossover 5000"'
+exit = 1
+stderr = "rotary's crossover must be from 200 to 1500"
+
+# render-audio hears the horn's and the drum's swell: the guitar note's level
+# falls with the swell at full depth, and stays with no depth.
+
+[[case]]
+name = 'rotary_render_swell'
+run = '--json edit --out {out}/cli-rotary-swell.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 rotary" "effect-set 0 0 speed fast"'
+makes = 'cli-rotary-swell.ghost'
+
+[[case]]
+name = 'rotary_render_swell_heard'
+run = '--json render-audio {out}/cli-rotary-swell.ghost --tail 0 --no-master'
+stdout = '"rms":0\.00[6-8][0-9]*,'
+
+[[case]]
+name = 'rotary_render_flat'
+run = '--json edit --out {out}/cli-rotary-flat.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 rotary" "effect-set 0 0 depth 0"'
+makes = 'cli-rotary-flat.ghost'
+
+[[case]]
+name = 'rotary_render_flat_heard'
+run = '--json render-audio {out}/cli-rotary-flat.ghost --tail 0 --no-master'
+stdout = '"rms":0\.01[01][0-9]*,'

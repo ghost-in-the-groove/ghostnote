@@ -176,7 +176,9 @@ TEST_CASE("Effect conformance: every kind is listed", "[audio][effects]") {
     // A cabinet, a split and a mix sit only in a rig, never in a chain.
     std::size_t inChains = 0;
     for (std::size_t k = 0; k < ghostnote::core::kEnumCount<EffectKind>; ++k) {
-        inChains += ghostnote::core::onlyInRig(static_cast<EffectKind>(k)) ? 0 : 1;
+        if (!ghostnote::core::onlyInRig(static_cast<EffectKind>(k))) {
+            ++inChains;
+        }
     }
     CHECK(kinds().size() == inChains);
     for (const Kind& kind : kinds()) {

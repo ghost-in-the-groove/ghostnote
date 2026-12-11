@@ -5,6 +5,7 @@
 #include <ghostnote/audio/audio_source.hpp>
 #include <ghostnote/audio/meters.hpp>
 #include <ghostnote/audio/recording_sync.hpp>
+#include <ghostnote/audio/rig_cost.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 
 #include <atomic>
@@ -101,6 +102,13 @@ public:
     /// they pass the sound through. A rig kept from the song before keeps the
     /// captures it holds.
     void setCaptureSource(std::shared_ptr<const CaptureSource> captures);
+
+    /// The timings the next load() chooses the size of its automatic captures
+    /// by (chooseCaptureSizes(), ADR-0410, section 12), within `budget`, a
+    /// share of one core; none, as at first, and they play Light. A rig kept
+    /// from the song before keeps the sizes it plays unless an edit changes
+    /// its captures.
+    void setCostStore(std::shared_ptr<const CostStore> costs, double budget = kRigBudget);
 
     /// Starts or resumes playback; from the start when it stopped at the end.
     void play() noexcept;
@@ -299,6 +307,8 @@ private:
     double duration_ = 0.0;                           // control thread
     std::shared_ptr<const SoundBank> bank_;           // control thread
     std::shared_ptr<const CaptureSource> captures_{}; // control thread
+    std::shared_ptr<const CostStore> costs_{};        // control thread
+    double rigBudget_ = kRigBudget;                   // control thread
     std::vector<KeptSound> kept_;                     // control thread: each track's sound
 
     Loaded* latest_ = nullptr;              // control thread: the song last loaded

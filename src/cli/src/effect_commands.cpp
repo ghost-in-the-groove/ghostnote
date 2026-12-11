@@ -3,7 +3,9 @@
 // their parameters, or a song's chains and sends; ghostnote-cli rigs FILE
 // (ADR-0410): a song's rigs; ghostnote-cli eq-curve FILE AT ID (ADR-0424):
 // an equaliser's response as its view draws it.
+#include <ghostnote/audio/nam_captures.hpp>
 #include <ghostnote/audio/rig.hpp>
+#include <ghostnote/audio/rig_cost.hpp>
 #include <ghostnote/core/asset.hpp>
 #include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/eq_response.hpp>
@@ -25,10 +27,12 @@
 #include <exception>
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include <optional>
 #include <span>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -521,7 +525,69 @@ std::string cableText(const core::RigCable& cable) {
 // identifier and effectText(), the cables written into it, where two sides
 // are summed or a mono sound widened before it and its place on the board
 // when it has them.
-void printRig(const core::Rig& rig, bool first) {
+// What the rigs command adds to a rig (ADR-0410, section 12): the costs the
+// store holds, the size each of its automatic captures plays and why, and
+// what its captures could not do.
+struct RigExtras {
+    const audio::CostStore* store = nullptr;
+    double rate = 48000.0;
+    // The song's choices, and the track this rig is on; none for a rig no
+    // track plays from the start.
+    const audio::CaptureChoices* choices = nullptr;
+    std::size_t track = 0;
+    std::span<const audio::CaptureSize> sizes{};
+    std::optional<audio::RigCost> cost{};
+    std::vector<std::string> problems{};
+    bool hasCaptures = false;
+
+    [[nodiscard]] const audio::CaptureChoice* choiceOf(core::RigBlockId block) const {
+        if (choices == nullptr) {
+            return nullptr;
+        }
+        for (const audio::CaptureChoice& choice : choices->choices) {
+            if (choice.track == track && choice.block == block) {
+                return &choice;
+            }
+        }
+        return nullptr;
+    }
+};
+
+std::string_view sizeName(audio::CaptureSize size) noexcept {
+    return size == audio::CaptureSize::Full ? "full" : "light";
+}
+
+std::string percentText(double share) {
+    return std::format("{:.2f} % of a core", share * 100.0);
+}
+
+// What `rig` costs and what its captures say, for a rig on track `track` of
+// a song whose choices are `choices` (null: none made).
+RigExtras extrasOf(const core::Rig& rig, bool played, std::size_t track, double rate,
+                   const audio::CostStore* store, const audio::CaptureChoices* choices) {
+    RigExtras extras{.store = store, .rate = rate};
+    if (played && choices != nullptr) {
+        extras.choices = choices;
+        extras.track = track;
+        extras.sizes = choices->of(track);
+    }
+    extras.hasCaptures = std::ranges::any_of(rig.blocks, [](const core::RigBlock& block) {
+        return block.effect.kind == core::EffectKind::Capture;
+    });
+    if (store != nullptr) {
+        extras.cost = audio::predictedCost(rig, rate, *store, extras.sizes);
+    }
+    if (extras.hasCaptures) {
+        // The rig made as the player makes it, to hear what its captures
+        // could not do (Rig::problems()).
+        const audio::Rig made(rig, rate, false, {}, audio::kindWidth, false,
+                              audio::namCaptures().get(), {.sizes = extras.sizes});
+        extras.problems = made.problems();
+    }
+    return extras;
+}
+
+void printRig(const core::Rig& rig, bool first, const RigExtras& extras = {}) {
     std::cout << std::format("  rig {} {}{}\n", rig.id, rig.name, first ? ", from the start" : "");
     if (rig.blocks.empty()) {
         std::cout << "    no blocks\n";
@@ -557,7 +623,24 @@ void printRig(const core::Rig& rig, bool first) {
             line += std::format("{} {} ({}, {} bytes)", f == 0 ? "; files" : ",", file.about().name,
                                 core::hexOf(file.hash()).substr(0, 12), file.bytes().size());
         }
+        if (const audio::CaptureChoice* choice = extras.choiceOf(block.id)) {
+            line +=
+                std::format("; plays {} ({})", sizeName(choice->size), audio::nameOf(choice->why));
+        }
+        if (extras.cost && !extras.cost->blocks[b].key.empty()) {
+            const auto& share = extras.cost->blocks[b].share;
+            line += share ? std::format("; costs {}", percentText(*share)) : "; cost not measured";
+        }
         std::cout << line << '\n';
+    }
+    if (extras.cost) {
+        std::cout << std::format("    predicted cost {}{}\n", percentText(extras.cost->share),
+                                 extras.cost->unmeasured > 0
+                                     ? std::format(", {} not measured", extras.cost->unmeasured)
+                                     : std::string());
+    }
+    for (const std::string& problem : extras.problems) {
+        std::cout << std::format("    problem: {}\n", problem);
     }
 }
 
@@ -569,7 +652,7 @@ void printRig(const core::Rig& rig, bool first) {
 // into it, a kind that runs in mono; "widened": a mono sound made two
 // sides before it, ADR-0410 section 4) and its place on the board when it
 // has one.
-void writeRig(JsonWriter& out, const core::Rig& rig) {
+void writeRig(JsonWriter& out, const core::Rig& rig, const RigExtras& extras = {}) {
     const std::vector<audio::BlockWidth> widths = audio::rigWidths(rig, false);
     out.beginObject()
         .field("id", rig.id)
@@ -634,18 +717,94 @@ void writeRig(JsonWriter& out, const core::Rig& rig) {
             }
             out.endArray();
         }
+        if (const audio::CaptureChoice* choice = extras.choiceOf(block.id)) {
+            // The size it plays, and why (ADR-0410, section 12).
+            out.key("capture")
+                .beginObject()
+                .field("quality", core::nameOf(static_cast<core::CaptureQuality>(
+                                      block.effect.values[core::CaptureParameter::kQuality])))
+                .field("size", sizeName(choice->size))
+                .field("why", audio::nameOf(choice->why))
+                .endObject();
+        }
+        if (extras.cost && !extras.cost->blocks[b].key.empty()) {
+            out.key("cost");
+            if (extras.cost->blocks[b].share) {
+                out.number(*extras.cost->blocks[b].share);
+            } else {
+                out.null();
+            }
+        }
         out.endObject();
     }
-    out.endArray().endObject();
+    out.endArray();
+    if (extras.cost) {
+        out.key("cost")
+            .beginObject()
+            .field("share", extras.cost->share)
+            .field("unmeasured", extras.cost->unmeasured)
+            .endObject();
+    }
+    if (extras.hasCaptures) {
+        out.key("problems").beginArray();
+        for (const std::string& problem : extras.problems) {
+            out.value(problem);
+        }
+        out.endArray();
+    }
+    out.endObject();
 }
 
-// rigs FILE (ADR-0410): each track with rigs, its rigs and their blocks.
-int runRigs(bool json, const std::string& file) {
-    const auto opened = openSong(file);
+// rigs's and rig-probe's options (ADR-0410, section 12).
+struct RigsOptions {
+    std::string file;
+    // The file the timings are kept in; none, and no cost is shown.
+    std::string costs;
+    double rate = 48000.0;
+    // The share of one core the song's rigs may take, as a percentage.
+    double budget = audio::kRigBudget * 100.0;
+    // rig-probe: time again what the file already holds.
+    bool again = false;
+};
+
+// Reads the timings `path` keeps; an empty store for a file not there yet.
+std::optional<audio::MemoryCostStore> readCosts(const std::string& path, std::string& error) {
+    audio::MemoryCostStore store;
+    const std::filesystem::path place = files::pathFromUtf8(path);
+    if (!std::filesystem::exists(place)) {
+        return store;
+    }
+    std::ifstream in(place, std::ios::binary);
+    std::ostringstream text;
+    text << in.rdbuf();
+    if (!in) {
+        error = std::format("cannot read {}", path);
+        return std::nullopt;
+    }
+    store.read(text.str());
+    return store;
+}
+
+// rigs FILE (ADR-0410): each track with rigs, its rigs and their blocks, and
+// with --costs what they are predicted to cost and the size each automatic
+// capture plays (section 12).
+int runRigs(bool json, const RigsOptions& options) {
+    const auto opened = openSong(options.file);
     if (!opened) {
         return fail(opened.error());
     }
     const core::Song& song = *opened;
+    std::optional<audio::MemoryCostStore> store;
+    if (!options.costs.empty()) {
+        std::string error;
+        store = readCosts(options.costs, error);
+        if (!store) {
+            return fail(error);
+        }
+    }
+    const double budget = options.budget / 100.0;
+    const audio::CaptureChoices choices =
+        audio::chooseCaptureSizes(song, options.rate, store ? &*store : nullptr, budget, false);
     JsonWriter out;
     out.beginObject().key("tracks").beginArray();
     bool any = false;
@@ -658,21 +817,120 @@ int runRigs(bool json, const std::string& file) {
         if (!json) {
             std::cout << std::format("track {} {}\n", t, track.name());
             for (std::size_t r = 0; r < track.rigs().size(); ++r) {
-                printRig(track.rigs()[r], r == 0);
+                printRig(track.rigs()[r], r == 0,
+                         extrasOf(track.rigs()[r], r == 0, t, options.rate,
+                                  store ? &*store : nullptr, &choices));
             }
             continue;
         }
         out.beginObject().field("track", t).field("name", track.name()).key("rigs").beginArray();
         for (std::size_t r = 0; r < track.rigs().size(); ++r) {
-            writeRig(out, track.rigs()[r]);
+            writeRig(out, track.rigs()[r],
+                     extrasOf(track.rigs()[r], r == 0, t, options.rate, store ? &*store : nullptr,
+                              &choices));
         }
         out.endArray().endObject();
     }
+    // The song's rigs together, as the player plays them: the sum, the
+    // budget, and whether the song fits (ADR-0410, section 12).
+    const bool measured = store.has_value() && any;
     if (json) {
-        out.endArray().endObject();
+        out.endArray();
+        if (measured) {
+            out.key("costs")
+                .beginObject()
+                .field("rate", options.rate)
+                .field("budget", budget)
+                .field("share", choices.share)
+                .field("unmeasured", choices.unmeasured)
+                .field("fits", choices.fits)
+                .endObject();
+        }
+        out.endObject();
         std::cout << out.text() << '\n';
     } else if (!any) {
         std::cout << "no rigs\n";
+    } else if (measured) {
+        std::cout << std::format(
+            "rigs together {} of {}{}\n", percentText(choices.share), percentText(budget),
+            choices.unmeasured > 0 ? std::format(", {} blocks not measured", choices.unmeasured)
+                                   : std::string());
+        if (!choices.fits) {
+            std::cout << std::format(
+                "will not fit: even the smallest choices take {}, over the budget of {}\n",
+                percentText(choices.share), percentText(budget));
+        }
+    }
+    return kExitOk;
+}
+
+// A store that times everything again and keeps the new figures in `inner`.
+class FreshCostStore final : public audio::CostStore {
+public:
+    explicit FreshCostStore(audio::CostStore& inner) : inner_(inner) {}
+    [[nodiscard]] std::optional<double> get(std::string_view /*key*/) const override {
+        return std::nullopt;
+    }
+    void put(std::string_view key, double share) override { inner_.put(key, share); }
+
+private:
+    audio::CostStore& inner_;
+};
+
+// rig-probe FILE --costs PATH (ADR-0410, section 12): times each heavy block
+// of the song's rigs the store does not hold, on this machine, and keeps the
+// figures in the file.
+int runRigProbe(bool json, const RigsOptions& options) {
+    const auto opened = openSong(options.file);
+    if (!opened) {
+        return fail(opened.error());
+    }
+    if (options.costs.empty()) {
+        return usageError("rig-probe needs --costs FILE, where the timings are kept");
+    }
+    std::string error;
+    auto store = readCosts(options.costs, error);
+    if (!store) {
+        return fail(error);
+    }
+    const core::Song& song = *opened;
+    const auto captures = audio::namCaptures();
+    FreshCostStore fresh(*store);
+    audio::CostStore& target = options.again ? static_cast<audio::CostStore&>(fresh)
+                                             : static_cast<audio::CostStore&>(*store);
+    std::vector<std::string> timed;
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        for (const core::Rig& rig : song.track(t).rigs()) {
+            for (std::string& key : audio::probeCosts(target, rig, options.rate, captures.get())) {
+                if (std::ranges::find(timed, key) == timed.end()) {
+                    timed.push_back(std::move(key));
+                }
+            }
+        }
+    }
+    {
+        std::ofstream file(files::pathFromUtf8(options.costs), std::ios::binary | std::ios::trunc);
+        file << store->text();
+        if (!file) {
+            return fail(std::format("cannot write {}", options.costs));
+        }
+    }
+    if (json) {
+        JsonWriter out;
+        out.beginObject().field("costs", options.costs).field("rate", options.rate);
+        out.key("timed").beginArray();
+        for (const std::string& key : timed) {
+            out.beginObject().field("key", key).field("share", *store->get(key)).endObject();
+        }
+        out.endArray().endObject();
+        std::cout << out.text() << '\n';
+    } else if (timed.empty()) {
+        std::cout << "nothing to time: every block is in " << options.costs << " already\n";
+    } else {
+        for (const std::string& key : timed) {
+            std::cout << std::format("{}: {}\n", key, percentText(*store->get(key)));
+        }
+        std::cout << std::format("{} timed, kept in {}\n", timed.size(), options.costs);
     }
     return kExitOk;
 }
@@ -830,10 +1088,34 @@ void addEffectCommands(CLI::App& app, Context& context) {
         context.exitCode = file->empty() ? runKinds(context.json) : runSong(context.json, *file);
     });
 
-    auto rigsFile = std::make_shared<std::string>();
+    const auto addRigCosts = [](CLI::App& rigCommand, RigsOptions& options, bool withBudget) {
+        rigCommand.add_option("file", options.file, "A .ghost file or any file import reads")
+            ->required();
+        rigCommand.add_option("--costs", options.costs,
+                              "The file the timings of rig-probe are kept in: shows the predicted "
+                              "costs and the size each automatic capture plays");
+        rigCommand.add_option("--rate", options.rate, "The song's sample rate in Hz (48000)")
+            ->check(CLI::Range(8000.0, 384000.0));
+        if (withBudget) {
+            rigCommand
+                .add_option("--budget", options.budget,
+                            "The share of one core the rigs may take, in percent (50)")
+                ->check(CLI::Range(0.01, 800.0));
+        }
+    };
+    auto rigsOptions = std::make_shared<RigsOptions>();
     auto* rigs = app.add_subcommand("rigs", "List a song's rigs: their blocks and cables");
-    rigs->add_option("file", *rigsFile, "A .ghost file or any file import reads")->required();
-    rigs->callback([&context, rigsFile] { context.exitCode = runRigs(context.json, *rigsFile); });
+    addRigCosts(*rigs, *rigsOptions, true);
+    rigs->callback(
+        [&context, rigsOptions] { context.exitCode = runRigs(context.json, *rigsOptions); });
+
+    auto probeOptions = std::make_shared<RigsOptions>();
+    auto* rigProbe =
+        app.add_subcommand("rig-probe", "Time the heavy blocks of a song's rigs on this machine");
+    addRigCosts(*rigProbe, *probeOptions, false);
+    rigProbe->add_flag("--again", probeOptions->again, "Time again what the file already holds");
+    rigProbe->callback(
+        [&context, probeOptions] { context.exitCode = runRigProbe(context.json, *probeOptions); });
 
     auto curve = std::make_shared<EqCurveOptions>();
     auto* eqCurve = app.add_subcommand("eq-curve", "An equaliser's response, as its view draws it");

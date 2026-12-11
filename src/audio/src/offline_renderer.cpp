@@ -4,6 +4,7 @@
 #include <ghostnote/audio/recording_playback.hpp>
 #include <ghostnote/audio/recording_stream.hpp>
 #include <ghostnote/audio/recording_stretch.hpp>
+#include <ghostnote/audio/rig_cost.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/parallel.hpp>
 #include <ghostnote/core/song.hpp>
@@ -148,12 +149,15 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
     // A stem's events alone (ADR-0253): the other tracks have nothing to
     // play, so no sound is made for them (a SoundFont's synthesizer each),
     // which matters with stems rendered side by side.
+    // A render to a file has no budget: every automatic capture plays Full.
+    const CaptureChoices choices = chooseCaptureSizes(song, rate, nullptr, 0.0, true);
     detail::EngineTracks made =
         detail::makeTracks(song, sequence,
                            {.sampleRate = rate,
                             .only = options_.track,
                             .exporting = true,
-                            .captures = options_.captures.get()},
+                            .captures = options_.captures.get(),
+                            .captureSizes = &choices.sizes},
                            [&](std::size_t t, const core::Instrument& instrument,
                                const std::vector<int>& programs) -> std::shared_ptr<TrackSound> {
                                return detail::soundFor(*bank, instrument, programs, rate,

@@ -753,7 +753,8 @@ struct CabinetParameter {
 /// The size a capture plays at (ADR-0212): an A2 file holds two, Light and
 /// Full; a file with one plays it whatever is asked.
 enum class CaptureQuality : std::uint8_t {
-    Automatic, ///< chosen by the player: Light until it measures what fits (task 12)
+    Automatic, ///< chosen with the song: the largest size that fits the budget (ADR-0410, section
+               ///< 12)
     Light,     ///< the smaller network: A2-Lite
     Full,      ///< the larger: A2-Full
 };

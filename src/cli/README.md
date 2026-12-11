@@ -23,7 +23,8 @@ ghostnote-cli [--json] tunings
 ghostnote-cli [--json] instruments                     # presets a track starts from, the drum kit's pieces
 ghostnote-cli [--json] keys                            # every key, as --key and the key step take them
 ghostnote-cli [--json] effects [FILE]                  # the kinds of mixing effects, or a song's chains and sends
-ghostnote-cli [--json] rigs FILE                        # a song's rigs: their blocks and cables
+ghostnote-cli [--json] rigs FILE [--costs FILE] [--rate HZ] [--budget PERCENT]  # a song's rigs: blocks, cables, costs, captures' sizes
+ghostnote-cli [--json] rig-probe FILE --costs FILE [--rate HZ] [--again]  # time the heavy blocks on this machine
 ghostnote-cli [--json] rig-save FILE TRACK RIG OUT      # one rig and its files as a rig file
 ghostnote-cli [--json] meters FILE [--at master|reverb|delay|<track>[:before|after:<id>]]... [--from S] [--length S] [--every S] [--block N] [--timeline] [--spectrum]
 ghostnote-cli [--json] eq-curve FILE AT ID [--points 31]  # an equaliser's response as its view draws it
@@ -391,6 +392,26 @@ sides before it. Playback and `render-audio` play a track's sound through
 its first rig, undriven, then its chain (ADR-0410): blocks in a row in
 place, paths side by side each in a buffer of its own, put in step where
 they meet.
+
+`rigs FILE --costs COSTS` adds what the rigs are predicted to cost
+(ADR-0410, section 12). `rig-probe FILE --costs COSTS` times each heavy block of
+the song's rigs that `COSTS` does not hold (a capture at both sizes, a
+cabinet by the length of its response, an amp by voicing, a reverb by type,
+whatever else costs something) on this machine, for `--rate` (48000), and
+keeps the figures in the file, a share of one core for each key; `--again`
+times what the file holds again. Run it while the machine is idle. With
+`--costs`, `rigs` shows each block's share and each rig's sum, the size each
+capture block plays and why, and the song's total against `--budget` (percent
+of one core, 50): an automatic capture plays Full where the song stays within
+the budget, in track order, Light elsewhere, and "will not fit" when even the
+smallest choices pass it. With `--json`: each capture block gains `"capture":
+{"quality", "size": "light" | "full", "why": "chosen" | "exporting" |
+"unmeasured" | "fits" | "over-budget"}`, each block with a cost a `"cost"`
+(a number, null when not measured), each rig `"cost": {"share",
+"unmeasured"}`, the reply `"costs": {"rate", "budget", "share",
+"unmeasured", "fits"}`, and each rig with a capture block `"problems"`, what
+its captures could not do (a file the reader refuses, no source). Without
+`--costs` the sizes are Light, `why` is `unmeasured` and no cost is shown.
 
 `rig-save FILE TRACK RIG OUT` writes one of a track's rigs and the files its
 blocks play as a rig file (`.ghostrig`, ADR-0414); with `--json`, `{"saved",

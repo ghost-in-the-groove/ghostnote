@@ -1,0 +1,90 @@
+# End-to-end cases of ghostnote-cli: what a rig costs and the size an
+# automatic capture plays (ADR-0410, section 12). The timings are those of
+# the machine running the tests, so the cases check their shape, not their
+# value; a budget no song can meet makes the song not fit on any machine.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+# Two guitars: an amp and a capture on the first, a reverb on the second.
+[[case]]
+name = 'rig_costs_song'
+run = '--json edit --out {out}/cli-rig-costs.ghost "add-track electric-guitar" "add-track electric-guitar" "append-measures 1" "rig-add 0 Amp" "block-add 0 1 amp" "block-add 0 1 capture" "block-file 0 1 2 1 {src}/fixtures/two-size.nam" "rig-add 1 Verb" "block-add 1 1 reverb"'
+json_has = '{"undo":{"count":9}}'
+makes = 'cli-rig-costs.ghost'
+
+# Without timings, an automatic capture plays Light and says it is not measured.
+[[case]]
+name = 'rig_costs_unmeasured'
+run = '--json rigs {out}/cli-rig-costs.ghost'
+json_has = ['{"id":2,"kind":"capture","capture":{"quality":"automatic","size":"light","why":"unmeasured"}}', '{"problems":[]}']
+absent = '"costs"'
+
+# The probe times each heavy block once: the amp, the capture at both sizes
+# and the reverb, and keeps the figures in a file; --again times them even
+# when a file from an earlier run holds them.
+[[case]]
+name = 'rig_costs_probe'
+run = 'rig-probe {out}/cli-rig-costs.ghost --costs {out}/cli-rig-costs.costs --again'
+stdout = ['(?s)amp:[a-z]+:x4@48000/128: [0-9.]+ % of a core.*capture:[0-9a-f]{12}:light@48000/128: [0-9.]+ % of a core.*capture:[0-9a-f]{12}:full@48000/128.*reverb@48000/128', '4 timed']
+makes = 'cli-rig-costs.costs'
+
+# A second probe has nothing left to time.
+[[case]]
+name = 'rig_costs_probe_again_is_empty'
+run = 'rig-probe {out}/cli-rig-costs.ghost --costs {out}/cli-rig-costs.costs'
+stdout = 'nothing to time'
+
+# With the timings, the rigs show their cost. A budget of eight cores holds
+# any song on any machine, so the capture plays Full; the default is half a
+# core, which a slow or loaded machine may not meet.
+[[case]]
+name = 'rig_costs_listed'
+run = '--json rigs {out}/cli-rig-costs.ghost --costs {out}/cli-rig-costs.costs --budget 800'
+json_has = ['{"id":2,"kind":"capture","capture":{"quality":"automatic","size":"full","why":"fits"}}', '{"costs":{"rate":48000,"budget":8,"unmeasured":0,"fits":true}}', '{"cost":{"unmeasured":0}}']
+
+[[case]]
+name = 'rig_costs_listed_text'
+run = 'rigs {out}/cli-rig-costs.ghost --costs {out}/cli-rig-costs.costs --budget 800'
+stdout = ['(?s)plays full \(fits\); costs [0-9.]+ % of a core', 'predicted cost [0-9.]+ % of a core', 'rigs together [0-9.]+ % of a core of 800.00 % of a core']
+absent = 'will not fit'
+
+# A budget no machine meets: the captures stay Light, and the song says it
+# will not fit.
+[[case]]
+name = 'rig_costs_will_not_fit'
+run = '--json rigs {out}/cli-rig-costs.ghost --costs {out}/cli-rig-costs.costs --budget 0.01'
+json_has = ['{"id":2,"kind":"capture","capture":{"size":"light","why":"over-budget"}}', '{"costs":{"fits":false}}']
+
+[[case]]
+name = 'rig_costs_will_not_fit_text'
+run = 'rigs {out}/cli-rig-costs.ghost --costs {out}/cli-rig-costs.costs --budget 0.01'
+stdout = 'will not fit: even the smallest choices take'
+
+# A song at another rate has its own timings: none for 44.1 kHz yet.
+[[case]]
+name = 'rig_costs_other_rate'
+run = '--json rigs {out}/cli-rig-costs.ghost --costs {out}/cli-rig-costs.costs --rate 44100'
+json_has = ['{"id":2,"kind":"capture","capture":{"size":"light","why":"unmeasured"}}', '{"costs":{"rate":44100}}']
+
+# A capture the reader refuses is listed with the problem.
+[[case]]
+name = 'rig_costs_problem'
+run = '--json edit --out {out}/cli-rig-problem.ghost "add-track electric-guitar" "append-measures 1" "rig-add 0 Bad" "block-add 0 1 capture" "block-file 0 1 1 1 {src}/fixtures/not-a-capture.nam"'
+json_has = '{"undo":{"count":5}}'
+makes = 'cli-rig-problem.ghost'
+
+[[case]]
+name = 'rig_costs_problem_listed'
+run = '--json rigs {out}/cli-rig-problem.ghost'
+stdout = '"problems":\["block 1: '
+
+[[case]]
+name = 'rig_costs_problem_listed_text'
+run = 'rigs {out}/cli-rig-problem.ghost'
+stdout = '    problem: block 1: '
+
+# The probe needs the costs file argument.
+[[case]]
+name = 'rig_costs_probe_needs_a_file'
+run = 'rig-probe {out}/cli-rig-costs.ghost'
+exit = 2
+stderr = 'costs'

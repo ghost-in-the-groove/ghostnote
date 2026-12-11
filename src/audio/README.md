@@ -541,10 +541,27 @@ it ever falls behind, so that every frame has an answer whatever the blocks.
 Its rest output (what it gives for silence) is measured when prepared and
 taken off at 48 kHz. Slimmable WaveNets are refused (they free memory inside
 `process()`); a file of two sizes (`SlimmableContainer`) plays the size asked
-for, Light until task 12 chooses. The libraries are pinned in
+for (`Rig` decides it, below). The libraries are pinned in
 `cmake/GhostnoteDependencies.cmake` and compiled without the project's
 warnings into `ghostnote_nam_core`, linked whole so that NeuralAmpModelerCore's
 network kinds stay registered.
+
+### What a rig costs, and the size a capture plays
+
+`rig_cost.hpp` (ADR-0410, section 12) predicts what a rig takes of the audio
+thread and uses it to choose the size an automatic capture plays. A
+`CostStore` keeps timings, a share of one core, by `costKey()` (a block's kind,
+what changes its cost, the rate and the block size 128); `MemoryCostStore` reads
+and writes them as text, and the app keeps one with its settings.
+`probeCosts()` times the blocks a store lacks, on the calling thread, off the
+audio thread and while the machine is idle; `predictedCost()` sums a rig's.
+`chooseCaptureSizes()` decides when the song is prepared (`Player::setCostStore()`
+for playback, always Full in a render to a file): capture by capture in track
+order, Full while the song stays within the budget (`kRigBudget`, half a core)
+with the rest on Light, Light where nothing is measured, and a `fits` that is
+false when even the smallest choices pass the budget. `RigLanes::sizes` hands
+the choice to each rig, and a rig carries over from the song before only when
+it is still the same.
 
 ## Real-time rule
 

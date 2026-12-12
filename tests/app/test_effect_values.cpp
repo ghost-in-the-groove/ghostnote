@@ -3,6 +3,7 @@
 // knob's value written and typed back, every unit of every kind; the sections
 // of each kind's view; the decibel scale every display shares; and a knob's
 // arc, pointer and edge as geometry.
+#include <ghostnote/core/builtin_rigs.hpp>
 #include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 
@@ -275,4 +276,19 @@ TEST_CASE("Effect view: every preset has a name the window can translate", "[app
                 QString::fromUtf8(preset.name.data(), static_cast<qsizetype>(preset.name.size())));
         }
     }
+}
+
+TEST_CASE("Effect view: the names in the rigs that come with the program can be translated",
+          "[app][effects]") {
+    for (const auto& each : ghostnote::core::builtinRigs()) {
+        CAPTURE(each.name);
+        CHECK(ghostnote::app::formatBuiltinRigText(each.rig.name).has_value());
+        for (const auto& macro : each.rig.macros) {
+            CHECK(ghostnote::app::formatBuiltinRigText(macro.name).has_value());
+        }
+        for (const auto& snapshot : each.rig.snapshots) {
+            CHECK(ghostnote::app::formatBuiltinRigText(snapshot.name).has_value());
+        }
+    }
+    CHECK_FALSE(ghostnote::app::formatBuiltinRigText("Banjo").has_value());
 }

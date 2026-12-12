@@ -31,6 +31,7 @@ add_library(ghostnote_core STATIC
   src/chord_name.cpp
   src/asset.cpp
   src/builtin_cabinets.cpp
+  src/builtin_rigs.cpp
   ${GHOSTNOTE_CABINET_DATA}
   src/clipboard.cpp
   src/colour.cpp

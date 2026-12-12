@@ -1657,8 +1657,10 @@ the pull requests: ADR-0410.
         responses (referred to by their hash), no cloud needed; rigs of Ghostnote's
         own for clean, crunch, lead, metal, bass and acoustic, read-only and
         copied with a click; presets for each pedal, the amp and the cabinet too
-        (presets for the blocks and designed cabinets, ADR-0436, are in; the rigs
-        wait for the rig's macros)
+        (the presets, the designed cabinets and the six rigs with their macros
+        and snapshots are in the model, the format and `ghostnote-cli`, ADR-0436,
+        ADR-0437; their list, the copy with a click and saving a copy by name
+        wait for the interface)
   - [ ] Changed during the song, as a sound change is (ADR-0208): a rig chosen
         at the caret, heard from there, named above the staff (in the model,
         the format, the score, playback and `ghostnote-cli`, ADR-0432; the

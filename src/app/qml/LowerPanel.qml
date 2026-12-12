@@ -63,6 +63,14 @@ Rectangle {
     signal noteAuditionRequested(int midi)
 
     readonly property real timeWidth: Math.max(1, width - Theme.laneHeader)
+
+    QtObject {
+        id: trackSettings
+        property bool timeline: true
+        property bool compact: false
+        property bool folded: false
+        property int side: 442
+    }
     /// The least height it shows at: its tool row, its ruler and a small lane.
     /// The panel spans the window (the window state's choice, set by Main).
     property bool fullWidth: false
@@ -666,7 +674,7 @@ Rectangle {
 
             PlainLabel {
                 anchors.verticalCenter: parent.verticalCenter
-                visible: root.activeTab === "tracks" && root.document !== null
+                visible: root.activeTab === "tracks" && root.document !== null && root.width >= Theme.scaled(940)
                 leftPadding: 6
                 text: {
                     if (!root.document)
@@ -916,6 +924,22 @@ Rectangle {
             Row {
                 visible: root.activeTab === "tracks"
                 spacing: 4
+
+                IconButton {
+                    objectName: "tracksCompact"
+                    iconPath: Icons.tighter
+                    checked: trackSettings.compact
+                    tip: qsTr("Compact track rows")
+                    onClicked: trackSettings.compact = !trackSettings.compact
+                }
+                IconButton {
+                    objectName: "tracksTimeline"
+                    visible: root.width >= 460
+                    iconPath: Icons.pianoRoll
+                    checked: trackSettings.timeline
+                    tip: checked ? qsTr("Show track table") : qsTr("Show track timeline")
+                    onClicked: trackSettings.timeline = !trackSettings.timeline
+                }
 
                 AbstractButton {
                     id: lowerShowAll
@@ -1417,6 +1441,12 @@ Rectangle {
         visible: active
         sourceComponent: TracksPane {
             objectName: "tracksPane"
+            position: root.cursorSeconds
+            speed: root.cursorSpeed
+            playing: root.playing
+            settings: trackSettings
+            meters: root.meters
+            onSeekRequested: seconds => root.seekRequested(seconds)
             document: root.document
             onMixLaneRequested: (track, parameter) => {
                 if (root.document)

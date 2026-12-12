@@ -211,7 +211,8 @@ struct MeterAnalysis::Parts {
     double rate;
     LoudnessMeter loudness;
     TruePeakMeter truePeak;
-    float peak = 0.0f;
+    float leftPeak = 0.0f;
+    float rightPeak = 0.0f;
     float peakHeld = 0.0f;
     float truePeakHeld = 0.0f;
     // The correlation's 100 ms steps: the one under way and the last whole
@@ -260,13 +261,15 @@ void MeterAnalysis::add(std::span<const float> interleaved) {
     p.loudness.add(interleaved);
     p.truePeak.add(interleaved);
     const std::size_t frames = interleaved.size() / 2;
-    float peak = p.peak;
+    float left = p.leftPeak;
+    float right = p.rightPeak;
     Products step = p.step;
     const std::size_t size = p.history.size();
     for (std::size_t i = 0; i < frames; ++i) {
         const float l = interleaved[2 * i];
         const float r = interleaved[(2 * i) + 1];
-        peak = std::max({peak, std::abs(l), std::abs(r)});
+        left = std::max(left, std::abs(l));
+        right = std::max(right, std::abs(r));
         const auto dl = static_cast<double>(l);
         const auto dr = static_cast<double>(r);
         step.ll += dl * dl;
@@ -281,7 +284,8 @@ void MeterAnalysis::add(std::span<const float> interleaved) {
         p.history[p.at] = 0.5f * (l + r);
         p.at = p.at + 1 == size ? 0 : p.at + 1;
     }
-    p.peak = peak;
+    p.leftPeak = left;
+    p.rightPeak = right;
     p.step = step;
     p.frames += frames;
 }
@@ -292,13 +296,16 @@ void MeterAnalysis::missed(std::uint64_t frames) noexcept {
 
 MeterReading MeterAnalysis::take() noexcept {
     Parts& p = *parts_;
-    const float truePeak = std::max(p.truePeak.takePeak(), p.peak);
-    p.peakHeld = std::max(p.peakHeld, p.peak);
+    const float peak = std::max(p.leftPeak, p.rightPeak);
+    const float truePeak = std::max(p.truePeak.takePeak(), peak);
+    p.peakHeld = std::max(p.peakHeld, peak);
     p.truePeakHeld = std::max(p.truePeakHeld, truePeak);
     MeterReading reading{.momentary = p.loudness.momentary(),
                          .shortTerm = p.loudness.shortTerm(),
                          .integrated = -kInfinity,
-                         .peak = decibels(p.peak),
+                         .peak = decibels(peak),
+                         .leftPeak = decibels(p.leftPeak),
+                         .rightPeak = decibels(p.rightPeak),
                          .truePeak = decibels(truePeak),
                          .peakHeld = decibels(p.peakHeld),
                          .truePeakHeld = decibels(p.truePeakHeld),
@@ -312,7 +319,7 @@ MeterReading MeterAnalysis::take() noexcept {
     } catch (...) {
         reading.integrated = -kInfinity;
     }
-    p.peak = 0.0f;
+    p.leftPeak = p.rightPeak = 0.0f;
     return reading;
 }
 

@@ -337,4 +337,64 @@ MeterShapes ReductionMeterItem::shapes(double ratio) const {
     return MeterBars::reduction(shown(), width(), height(), ratio);
 }
 
+TrackPeakItem::TrackPeakItem(QQuickItem* parent) : MeterItem(parent) {
+    connect(this, &TrackPeakItem::paletteChanged, this, &QQuickItem::update);
+    connect(this, &MeterItem::pointChanged, this, [this] {
+        stereo_ = point() == QStringLiteral("master");
+        clearPeak();
+    });
+}
+
+void TrackPeakItem::clearPeak() {
+    left_.reset();
+    right_.reset();
+    peak_ = level_ = LevelValues::kNothing;
+    update();
+    emit numbersChanged();
+}
+
+void TrackPeakItem::take(const MeterLevels* levels, bool numbers) {
+    if (levels == nullptr || !levels->live) {
+        if (peak_ != std::max(left_.held, right_.held)) {
+            peak_ = std::max(left_.held, right_.held);
+            emit numbersChanged();
+        }
+        left_.level = right_.level = level_ = LevelValues::kNothing;
+        setLive(false);
+        return;
+    }
+    const auto& reading = levels->reading;
+    left_.take(stereo_ ? reading.leftPeak : reading.peak, kTickSeconds);
+    if (stereo_) {
+        right_.take(reading.rightPeak, kTickSeconds);
+    }
+    setLive(true);
+    const double held = std::max(left_.held, right_.held);
+    if (numbers || (peak_ < 0 && held >= 0)) {
+        peak_ = held;
+        level_ = std::max(left_.level, right_.level);
+        emit numbersChanged();
+    }
+}
+
+MeterShapes TrackPeakItem::shapes(double ratio) const {
+    MeterShapes bars;
+    const double half = height() / 2;
+    left_.append(bars, width(), 0, stereo_ ? half - 1 : height(), ratio);
+    if (stereo_) {
+        right_.append(bars, width(), half + 1, height(), ratio);
+    }
+    return bars;
+}
+
+QColor TrackPeakItem::colourOf(MeterInk ink) const {
+    if (ink == MeterInk::Loudness) {
+        return warning_;
+    }
+    if (ink == MeterInk::Hold) {
+        return marker_;
+    }
+    return MeterItem::colourOf(ink);
+}
+
 } // namespace ghostnote::app

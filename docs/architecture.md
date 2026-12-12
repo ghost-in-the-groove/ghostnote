@@ -71,6 +71,11 @@ also decides the tests `check --changed` runs.
 - **Headless first** (ADR-0003). Every feature is reachable from `ghostnote-cli` and
   verifiable by tests without a screen or speakers.
 
+The Tracks timeline and piano roll share the document's played sequence.
+Each view keeps its own time window. The track rows and stereo master subscribe
+to the same meter hub as the effects panel. A display can clear its peak
+without changing the signal or another display's history.
+
 ## Threads
 
 | Thread | Owner | Rules |

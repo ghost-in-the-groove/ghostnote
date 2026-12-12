@@ -184,3 +184,24 @@ TEST_CASE("Meter bars: a gain reduction band by band, from 0 dB down", "[app][me
     CHECK(MeterBars::reduction({}, 132.0, 8.0, 1.0).count == 0);
     CHECK(MeterBars::reduction(three, 1.0, 8.0, 1.0).count == 0);
 }
+
+TEST_CASE("Track level: a channel holds its peak across silence until reset", "[app][meters]") {
+    ghostnote::app::ChannelPeak left;
+    ghostnote::app::ChannelPeak right;
+    left.take(1.0, 0.033);
+    right.take(-12.0, 0.033);
+    left.take(-24.0, 0.033);
+    CHECK(left.held == 1.0);
+    CHECK(left.level < 1.0);
+    CHECK(right.held == -12.0);
+    MeterShapes bars;
+    left.append(bars, 132, 0, 6, 1);
+    right.append(bars, 132, 8, 14, 1);
+    CHECK(count(bars, MeterInk::Hot) == 1);
+    CHECK(count(bars, MeterInk::Hold) == 2);
+    CHECK(count(bars, MeterInk::Track) == 2);
+    left.reset();
+    left.take(-18.0, 0.033);
+    CHECK(left.held == -18.0);
+    CHECK(left.level == -18.0);
+}

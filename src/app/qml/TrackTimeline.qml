@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import QtQuick
+import QtQuick.Controls
+import Ghostnote.App
+
+Item {
+    id: root
+
+    required property ScoreDocument document
+    required property real position
+    required property real speed
+    required property bool playing
+    readonly property TimeAxis axis: trackAxis
+    property bool fitted: true
+    required property real rowHeight
+    required property real scroll
+    required property real header
+    required property int count
+    signal seek(int track, real seconds)
+
+    clip: true
+
+    // The same song and clock as the piano roll, with its own zoom so
+    // fitting the arrangement never moves the note editor.
+    function fit() {
+        if (fitted && trackAxis.width > 0 && trackAxis.duration > 0)
+            trackAxis.showWholeSong();
+    }
+
+    TimeAxis {
+        id: trackAxis
+
+        objectName: "tracksAxis"
+        document: root.document
+        width: root.width
+        position: root.position
+        positionSpeed: root.speed
+        following: root.playing && root.visible
+        onTimeChanged: Qt.callLater(root.fit)
+        Component.onCompleted: root.fit()
+    }
+    onWidthChanged: Qt.callLater(fit)
+
+    TimeRuler {
+        width: parent.width
+        height: root.header
+        axis: root.axis
+        ink: Theme.inkSoft
+        tick: Theme.faint
+        section: Theme.accentInk
+        font.pixelSize: Theme.fontCaption
+    }
+
+    TimeGrid {
+        y: root.header
+        width: parent.width
+        height: notes.height
+        axis: root.axis
+        measureLine: Theme.line
+        beatLine: Qt.alpha(Theme.line, 0.45)
+    }
+
+    TrackOverview {
+        id: notes
+
+        objectName: "tracksOverview"
+        y: root.header
+        width: parent.width
+        height: Math.max(0, bar.y - y)
+        axis: root.axis
+        hues: Theme.trackHues
+        rowHeight: root.rowHeight
+        scroll: root.scroll
+    }
+
+    MouseArea {
+        width: parent.width
+        height: Math.max(0, bar.y)
+        Accessible.ignored: true
+        onClicked: mouse => {
+            const row = mouse.y < root.header ? -1 : Math.floor((mouse.y - root.header + root.scroll) / root.rowHeight);
+            root.seek(row < root.count ? row : -1, root.axis.seekAt(mouse.x));
+        }
+        onDoubleClicked: mouse => {
+            if (mouse.y < root.header) {
+                root.fitted = true;
+                root.fit();
+            }
+        }
+        onWheel: wheel => {
+            const delta = wheel.angleDelta.x || wheel.angleDelta.y;
+            if (wheel.modifiers & Qt.ControlModifier) {
+                root.fitted = false;
+                root.axis.zoomAround(Math.pow(1.25, delta / 120), wheel.x);
+            } else if (wheel.y < root.header || wheel.angleDelta.x || (wheel.modifiers & Qt.ShiftModifier))
+                root.axis.scrollBy(-delta / 120 * root.axis.span / 8);
+            else
+                wheel.accepted = false;
+        }
+    }
+
+    Scroll {
+        id: bar
+
+        readonly property real total: Math.max(root.axis.duration, root.axis.start + root.axis.span)
+        anchors.bottom: parent.bottom
+        width: parent.width
+        orientation: Qt.Horizontal
+        size: Math.min(1, root.axis.span / Math.max(0.001, total))
+        Binding on position {
+            when: !bar.pressed
+            value: root.axis.start / Math.max(0.001, bar.total)
+        }
+        onPositionChanged: {
+            if (pressed)
+                root.axis.scrollTo(position * total);
+        }
+    }
+
+    Rectangle {
+        visible: root.axis.cursorShown
+        x: root.axis.cursorX - 1
+        height: bar.y
+        width: 2
+        color: Theme.success
+    }
+}

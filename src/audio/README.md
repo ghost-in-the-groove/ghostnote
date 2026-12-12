@@ -88,7 +88,8 @@ Five targets with different rules:
   generation in each tap's request tells the audio thread where a new
   meter's frames begin, so it never reads its predecessor's. `Meter::read()`
   works them out with `MeterAnalysis`: momentary, short-term and integrated
-  loudness from `LoudnessMeter`, peaks and true peaks from `TruePeakMeter`,
+  loudness from `LoudnessMeter`, sample peaks for each side and their maximum,
+  true peaks from `TruePeakMeter`,
   the sides' correlation over 400 ms, the gain reduction of each effect of
   the point's chain and of each band of a multiband one (ADR-0389), and on
   request a spectrum in 31 third octaves. A reading names those effects by

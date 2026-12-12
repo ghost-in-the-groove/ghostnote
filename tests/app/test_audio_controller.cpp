@@ -1185,11 +1185,16 @@ TEST_CASE("A mix point edited during playback updates audio without stopping", "
     CHECK(rig.score.layoutWork().asked == layouts);
     CHECK(rig.audio.playingSong());
 
+    // Measure 1 as the player sounds it now. The new sequence reaches the
+    // player a little after the document has it, so each check waits for the
+    // sound itself rather than for a fixed time.
+    const auto measure1Peak = [&rig, measure1Start] {
+        rig.audio.seek(measure1Start);
+        return rig.device.play(0.2);
+    };
+
     // Advance into measure 1 without stopping playback: the published mix point silences it.
-    rig.audio.seek(measure1Start);
-    pump(15);
-    const float mutedPeak = rig.device.play(0.2);
-    CHECK(mutedPeak < 1e-4f);
+    CHECK(settle([&measure1Peak] { return measure1Peak() < 1e-4f; }));
     CHECK(rig.audio.playingSong());
 
     // Undo in one step restores measure 1 volume while still playing.
@@ -1197,10 +1202,7 @@ TEST_CASE("A mix point edited during playback updates audio without stopping", "
     rig.score.undo();
     REQUIRE(settle(
         [&rig, &seqMuted] { return !rig.score.busy() && rig.score.sequence() != seqMuted; }));
-    rig.audio.seek(measure1Start);
-    pump(15);
-    const float restoredPeak = rig.device.play(0.2);
-    CHECK(restoredPeak > 0.01f);
+    CHECK(settle([&measure1Peak] { return measure1Peak() > 0.01f; }));
     CHECK(rig.audio.playingSong());
 }
 

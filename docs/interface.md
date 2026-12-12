@@ -45,7 +45,7 @@ a long stretch. So:
 |           |----------------------------------------------|               |
 |           | lower panel: ruler, lanes (View > Piano roll)|               |
 +-----------+----------------------------------------------+---------------+
-| Measure 12 . Beat 2 . String 3   Page 1 of 4 . 64 measures    view  zoom |  status bar
+| Measure 12 . Beat 2 . String 3      5 notices   Page 1 of 4    view  zoom |  status bar
 +--------------------------------------------------------------------------+
 ```
 
@@ -62,7 +62,7 @@ a long stretch. So:
 | Rails | `PanelRail.qml` | A strip at each side of the window (ADR-0421): a button for each panel docked at that edge, at the right one's foot those docked under the score, lit while its panel shows, with a dot while it is in a window of its own. A click shows and hides the panel, or puts it back from its window; the button's menu (right click, the menu key, Shift+F10), the lower panel's tabs' and View ▸ Panels dock it at another edge, take it into a window of its own and put it back, and put every panel back; a button dragged to a rail docks its panel there, and dropped anywhere else opens it in a window there. |
 | Panel windows | `PanelWindow.qml` | A panel in a window of its own, above the main window and going with it, titled with the panel's name, with Back in the main window in its header; the main window's commands run with their keys in it. Closed, the panel goes back to its edge, hidden. It opens where it was last. |
 | Tuner | `TunerPane.qml` | The note to tune, made to be read from a metre with the instrument in the hands: an arc from ♭ to ♯ with a ring on it, which turns into a green disc with a tick once in tune; an arrow either side of the note, lit on the side the note is on (both, green, in tune); the cents in whole numbers, and a word for which way to go. Under them the strings of the shown track (Ctrl+Shift+T). It docks where the song panel does, one of the two at a time, 320 px wide up to a window of 1280 px and 440 px from 1600, its reading in proportion (ADR-0290), and listens only while it shows: a meter in its header says how loud the input is, and names the device under the pointer. Without an input, the reading's place says so, what to do about it and the system's reason, with Try again; an input that stays silent for five seconds gets a hint. |
-| Status bar | `StatusBar.qml` | Where the caret is, the page and the measures, what an import changed, the measures that do not add up and what the layout could not keep (each a count to click, shown only when there is one); the layout and the zoom. |
+| Status bar | `StatusBar.qml` | The caret and insert mode at the left. One notice count opens a menu of import changes, measures that do not add up and layout issues. Only categories with notices appear. At the right, export progress takes the place of page and measure totals beside the view and zoom controls. |
 | Command palette | `CommandPalette.qml`, `CommandRow.qml` | Every command by name, with its keys (Ctrl+E, ADR-0135): the menus' items, the entry tools, the note effects, the places to go and the tracks. It floats at the top of the window only while asked for, like a popup of the caret. Its button on the command bar is a field with its keys, lit while it shows; the row Enter runs wears a bar of the accent, and its foot shows the keys that work there and how many commands were found (ADR-0420). |
 | Keyboard guide | `KeyboardGuide.qml` | How a song is moved through, typed and played from the keys (Help ▸ Keyboard guide…, F1; ADR-0205): the score's own keys with what they do, the note effects with theirs, and the commands used most while typing with the keys the player gave them. |
 
@@ -145,7 +145,7 @@ error slides up over the foot of the score and goes; what an import changed
 stays in the status bar for as long as the song is open, and what the layout
 could not keep (ADR-0150) for as long as the pages have it, and the
 measures whose voices do not add up for as long as the song has them: a
-click lists them, and choosing a line takes the caret there, after the last
+choice of category lists them, and choosing a line takes the caret there, after the last
 beat of a short voice. Each short voice's gap up to the barline is marked
 in the voice's colour, over the page and never printed: a bar with the
 voice's number above the staff for voices 1 and 3, under it for 2 and 4, a

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQmlExtensionPlugin>
@@ -48,5 +50,11 @@ TEST_CASE("Status notices: one total with only the relevant categories", "[app][
     button->setProperty("layouts", 0);
     button->setProperty("measures", 0);
     CHECK_FALSE(button->isVisible());
+    // The menu remains visible until its exit transition finishes.
+    QElapsedTimer timer;
+    timer.start();
+    while (menu->property("visible").toBool() && timer.elapsed() < 2000) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
     CHECK_FALSE(menu->property("visible").toBool());
 }

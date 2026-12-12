@@ -3292,6 +3292,14 @@
 <context>
     <name>PracticeControls</name>
     <message>
+        <source>More practice controls</source>
+        <translation>Más controles de práctica</translation>
+    </message>
+    <message>
+        <source>Count-in</source>
+        <translation>Cuenta previa</translation>
+    </message>
+    <message>
         <source>Metronome</source>
         <translation>Metrónomo</translation>
     </message>

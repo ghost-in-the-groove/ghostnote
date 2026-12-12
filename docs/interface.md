@@ -113,11 +113,12 @@ plugged into, then for play or pause, next page and previous page, Learn and a
 press of the pedal. Page Down and Page Up turn the pages too, for the pedals
 that type keys.
 
-Narrow windows drop what is offered elsewhere, never overlap: the command bar's
-lower row gives up the label of the palette's button and the name after the
-mark first, then the tempo and the time readings, then the metronome and the
-count-in, which the Sound menu has, then the save, undo and redo tools, and the
-measure reading last. Under 1040 px the score keeps a
+The transport and its measure, time and tempo readings share the centre.
+The name after the mark and the command search label use spare room on their
+own sides. Below 840 px the readings leave the totals to their tooltips.
+When space is tight the practice menu groups the metronome and count-in,
+lighting up if either is active. Save, undo and redo stay beside Open.
+Under 1040 px the score keeps a
 panel at one side only: opening the palette closes the panel at the right, and
 opening that one closes the palette. The page keeps fitting the room between
 the panels until its zoom is chosen by hand.

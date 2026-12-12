@@ -3897,6 +3897,13 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>%n notice(s)</source>
+        <translation>
+            <numerusform>%n aviso</numerusform>
+            <numerusform>%n avisos</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%n change(s) on import</source>
         <translation>
             <numerusform>%n cambio al importar</numerusform>

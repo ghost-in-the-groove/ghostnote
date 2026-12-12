@@ -59,38 +59,6 @@ Rectangle {
         }
     }
 
-    // A count of what needs a look, in the warning colour: a click, or Space
-    // once Tab has reached it (ADR-0235), lists what it counts.
-    component Notice: AbstractButton {
-        id: notice
-
-        implicitWidth: implicitContentWidth + leftPadding + rightPadding
-        implicitHeight: implicitContentHeight + topPadding + bottomPadding
-        padding: 0
-        hoverEnabled: true
-        focusPolicy: Qt.TabFocus
-
-        contentItem: Label {
-            text: notice.text
-            font.pixelSize: Theme.fontSmall
-            font.underline: notice.hovered
-            color: Theme.warning
-        }
-
-        background: Rectangle {
-            anchors.fill: parent
-            anchors.margins: -2
-            radius: 3
-            color: "transparent"
-            border.width: notice.visualFocus ? 2 : 0
-            border.color: Theme.accentInk
-        }
-
-        HoverHandler {
-            cursorShape: Qt.PointingHandCursor
-        }
-    }
-
     component SmallTool: IconButton {
         implicitWidth: 26
         implicitHeight: 24
@@ -125,7 +93,15 @@ Rectangle {
             }
             color: Theme.ink
             elide: Text.ElideRight
-            Layout.maximumWidth: root.width * 0.4
+            Layout.minimumWidth: 0
+            Layout.maximumWidth: root.width * 0.5
+            ToolTip.visible: caretHover.hovered && truncated
+            ToolTip.delay: Theme.tipDelay
+            ToolTip.text: text
+
+            HoverHandler {
+                id: caretHover
+            }
         }
         // Typing inserts beats instead of changing them.
         Label {
@@ -136,73 +112,44 @@ Rectangle {
             font.weight: Font.DemiBold
             color: Theme.accentInk
         }
-        Dot {
-            visible: root.document.caretPage >= 0
+        Item {
+            Layout.fillWidth: true
         }
-        // Strips have no page numbers.
+
+        // Keep the detail menu out of the window until the score has a notice.
+        Loader {
+            id: noticeLoader
+
+            readonly property int imports: root.document.importWarnings.length
+
+            active: imports > 0 || root.document.measureIssueCount > 0 || root.document.layoutIssueCount > 0
+            visible: active
+
+            sourceComponent: StatusNotices {
+                imports: noticeLoader.imports
+                measures: root.document.measureIssueCount
+                layouts: root.document.layoutIssueCount
+                onImportWarningsRequested: root.importWarningsRequested()
+                onMeasureIssuesRequested: root.measureIssuesRequested()
+                onLayoutIssuesRequested: root.layoutIssuesRequested()
+            }
+        }
+
+        // Give the export the space normally used by page and song totals.
         Note {
-            visible: !root.document.showsStrips
+            id: pageNumber
+
+            visible: !root.document.showsStrips && !root.document.audioExporting
             text: qsTr("Page %1 of %2").arg(root.view.currentPage).arg(root.document.pageCount)
         }
         Dot {
-            visible: !root.document.showsStrips
+            visible: pageNumber.visible && measureTotal.visible
         }
         Note {
+            id: measureTotal
+
+            visible: !root.document.audioExporting && (root.width >= 940 || !pageNumber.visible)
             text: qsTr("%n measure(s)", "", root.document.measureCount)
-        }
-        // What opening the file changed or left out, to read again.
-        Dot {
-            visible: root.document.importWarnings.length > 0
-        }
-        Notice {
-            objectName: "importWarningsLabel"
-            visible: root.document.importWarnings.length > 0
-            text: qsTr("%n change(s) on import", "", root.document.importWarnings.length)
-            onClicked: root.importWarningsRequested()
-        }
-        // The voices that do not fill their measure (ADR-0021): made only
-        // while there are some.
-        Loader {
-            active: root.document.measureIssueCount > 0
-            visible: active
-
-            sourceComponent: Row {
-                spacing: 9
-
-                Dot {
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-                Notice {
-                    objectName: "measureIssuesLabel"
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("%n measure(s) do not add up", "",
-                               root.document.measureIssueCount)
-                    onClicked: root.measureIssuesRequested()
-                }
-            }
-        }
-        // What the layout could not keep (ADR-0150): made only while there is
-        // something to tell.
-        Loader {
-            active: root.document.layoutIssueCount > 0
-            visible: active
-
-            sourceComponent: Row {
-                spacing: 9
-
-                Dot {
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-                Notice {
-                    objectName: "layoutIssuesLabel"
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("%n layout issue(s)", "", root.document.layoutIssueCount)
-                    onClicked: root.layoutIssuesRequested()
-                }
-            }
-        }
-        Item {
-            Layout.fillWidth: true
         }
 
         // An audio export rendering on the worker (ADR-0250): how far it got,
@@ -216,6 +163,15 @@ Rectangle {
 
                 Note {
                     objectName: "audioExportLabel"
+                    width: Math.min(implicitWidth, root.width * 0.22)
+                    elide: Text.ElideMiddle
+                    ToolTip.visible: exportHover.hovered && truncated
+                    ToolTip.delay: Theme.tipDelay
+                    ToolTip.text: text
+
+                    HoverHandler {
+                        id: exportHover
+                    }
                     anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("Exporting %1 · %2 %").arg(root.document.audioExportName)
                                                        .arg(Math.floor(root.document.audioExportProgress * 100))
@@ -223,6 +179,7 @@ Rectangle {
                 ProgressBar {
                     objectName: "audioExportProgress"
                     anchors.verticalCenter: parent.verticalCenter
+                    visible: root.width >= 940
                     width: 72
                     value: root.document.audioExportProgress
                     Accessible.name: qsTr("Audio export")

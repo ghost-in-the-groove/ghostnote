@@ -5389,12 +5389,22 @@ QString Startup::overlappingBars() const {
         !problem.isEmpty()) {
         return problem;
     }
-    // The bar gives up the metronome before the measure it reads.
-    const auto* measure = window_->findChild<QQuickItem*>(QStringLiteral("measureReadout"));
-    const auto* metronome = window_->findChild<QQuickItem*>(QStringLiteral("metronomeButton"));
-    if (measure != nullptr && metronome != nullptr && metronome->isVisible() &&
-        !measure->isVisible()) {
-        return QStringLiteral("the command bar shows the metronome and not the measure");
+    const auto* transport = window_->findChild<QQuickItem*>(QStringLiteral("transport"));
+    if (transport != nullptr && transport->isVisible()) {
+        for (const auto& name : {QStringLiteral("measureReadout"), QStringLiteral("timeReadout"),
+                                 QStringLiteral("tempoReadout")}) {
+            const auto* reading = window_->findChild<QQuickItem*>(name);
+            if (reading == nullptr || !reading->isVisible()) {
+                return QStringLiteral("the command bar lost %1").arg(name);
+            }
+        }
+        const auto* more = window_->findChild<QQuickItem*>(QStringLiteral("practiceMore"));
+        const auto* metro = window_->findChild<QQuickItem*>(QStringLiteral("metronomeButton"));
+        const auto* count = window_->findChild<QQuickItem*>(QStringLiteral("countInButton"));
+        if (!more || !metro || !count || metro->isVisible() != count->isVisible() ||
+            more->isVisible() == metro->isVisible()) {
+            return QStringLiteral("practice controls need either buttons or an overflow menu");
+        }
     }
     return crowded({QStringLiteral("entryBar"), QStringLiteral("allTracksToggle"),
                     QStringLiteral("trackPicker")});

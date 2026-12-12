@@ -100,6 +100,10 @@ guitar tablature and scores, on Windows, macOS and Linux.
 - Lessons in the app, in levels from the fundamentals to the advanced, and a
   simple view beside the advanced one over the same song, planned for after
   1.0 (2026-12-10: `docs/tutorial-study.md`, `docs/simple-view-study.md`).
+- A practice view: a track's notes coming along a highway made for its
+  instrument, and the playing heard through MIDI or a microphone and judged,
+  planned for after 1.0 (2026-12-12: ADR-0438). The fretboard, the keyboard
+  and the practice tools above stay in 1.0.
 - Advanced orchestral notation: parts/cues, cue notes, cross-staff beaming.
 - A model of Ghostnote's own, an account or a server: the chat uses the agent or
   the model the player already has (`docs/chat-study.md`).

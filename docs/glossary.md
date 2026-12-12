@@ -138,6 +138,17 @@ base speaks one vocabulary. American terms follow MusicXML.
 | entrenador de velocidad | speed trainer | `audio::SpeedTrainer`, `trainerSpeed()` | The loop played pass after pass at a speed that steps towards another, every few passes (ADR-0195) |
 | claqueta (cuenta previa) | count-in | `CountIn`, `Sequence::countInAt()` | One measure of beats before playback starts, at the tempo there (ADR-0024) |
 | afinador | tuner | `Tuner`, `PitchDetector`, `tunerReading()` | YIN pitch detection; the nearest note, its cents and the nearest open string (ADR-0028); smoothed readings from the audio input (ADR-0029) |
+| vista de práctica | practice view | `PracticeView` | The panel that shows a track's notes coming to be played, in one or more panes, on the song's one transport; it only reads the song (ADR-0438) |
+| autopista (de notas) | highway | `practice::HighwayKind` | What a pane draws for a track: rows with cues moving to the hit line, in depth or flat (falling). Its kind comes from the track: strings, keys, drums, fretless, pitch or generic (ADR-0438) |
+| fila (de una autopista) | row | `practice::Row` | One string, key, piece of the kit or pitch of a highway. Not a lane, which is a parameter's changes or a staff's technique band (ADR-0438) |
+| indicación (nota por tocar) | cue | `practice::Cue`, `practice::cues()` | One thing to play, read from the played notes of one written note: start and end in seconds, its row, its marks. Not an orchestral cue note (ADR-0438) |
+| línea de golpeo | hit line | | Where a cue stands on its highway at the moment it starts (ADR-0438) |
+| reloj de la canción | song's clock | `Player` | Where the song is, and where it is heard, at a moment: each audio block stamped with its frame and the steady clock's time, read without a lock by what draws and what judges (ADR-0438) |
+| nota oída | heard note | `audio::HeardNote`, `audio::NoteDetector` | What an input gives of the playing: a time, a key with its cents, a level and how sure it is; from a MIDI message or found in sound (ADR-0438) |
+| objetivo | target | `practice::Judge` | The cues of a track that start together, judged as one: a note or a chord (ADR-0438) |
+| veredicto | verdict | `practice::Verdict` | What the judge says of a target or a heard note: hit, early, late, wrong, missed, extra or not judged, the last for whatever the input could not hear surely (ADR-0438) |
+| espera | wait | `Player` | Playback that holds at the next target by itself and goes on when it is played (ADR-0438) |
+| registro de práctica | practice log | `practice::Log` | How a player did on a song, by session and by written measure, kept outside the song's file (ADR-0438) |
 | banco de sonidos | sound bank | `audio::SoundBank`, `builtinBank()`, `SoundFont` | Where the tracks get their sound: the built-in synthesizer, or a SoundFont (SF2, SF3; ADR-0043) |
 | sonido de pista | track sound | `audio::TrackSound` | One track's sound as it plays, made by a sound bank for its instrument (ADR-0043) |
 | preset (de SoundFont) | preset | `SoundFontPreset`, `SoundFont::presetFor()` | One sound of a SoundFont, by bank and program; bank 128 holds drum kits |

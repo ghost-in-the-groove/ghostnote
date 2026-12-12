@@ -313,9 +313,9 @@ writes songs.
   docked tuner, a home with the recent scores, light and dark themes with a
   dark page, English and Spanish.
 - Themes (View ▸ Theme): the window light or dark as the system is, or either
-  whatever it is, with a theme chosen for each: Ghostnote or Sepia, warm paper
-  and brown ink, when light; Ghostnote or High contrast, white on black with a
-  yellow accent, when dark. The page is the theme's own, or White, Cream,
+  whatever it is. Light themes are Ghost Daylight and Sepia (warm paper and
+  brown ink). Dark themes are Ghost Midnight and High contrast (white on black
+  with a yellow accent). The page is the theme's own, or White, Cream,
   Dark or Black chosen for the light themes and for the dark ones, and the
   caret, the cursor and the other marks over it take its colours. The choice
   is kept for the next start, and `--theme` shows a theme at start.

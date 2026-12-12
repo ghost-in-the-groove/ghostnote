@@ -669,8 +669,8 @@ Guitar Pro, MuseScore and Dorico lay out the same job.
 - [x] The window remembers its size, its panels, its zoom and the dark page
       from one run to the next (ADR-0137)
 - [x] Themes, each light or dark: the window light or dark as the system is
-      or as chosen, a theme kept for each kind (Ghostnote and Sepia light,
-      Ghostnote and High contrast dark), each held to its contrast by tests
+      or as chosen, a theme kept for each kind (Ghost Daylight and Sepia light,
+      Ghost Midnight and High contrast dark), each held to its contrast by tests
       and kept from one run to the next (ADR-0288); the page the theme's own
       or one chosen for each kind, the marks over it in its colours
       (ADR-0289)

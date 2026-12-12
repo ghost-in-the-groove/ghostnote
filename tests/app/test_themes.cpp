@@ -276,7 +276,10 @@ TEST_CASE("Themes: only what it knows is taken", "[app][themes]") {
     REQUIRE(light.size() == 2);
     REQUIRE(dark.size() == 2);
     CHECK(light[0].toMap()[QStringLiteral("id")] == QStringLiteral("ghostnote-light"));
+    CHECK(light[0].toMap()[QStringLiteral("name")] == QStringLiteral("Ghost Daylight"));
     CHECK(light[1].toMap()[QStringLiteral("name")] == QStringLiteral("Sepia"));
+    CHECK(dark[0].toMap()[QStringLiteral("id")] == QStringLiteral("ghostnote-dark"));
+    CHECK(dark[0].toMap()[QStringLiteral("name")] == QStringLiteral("Ghost Midnight"));
     CHECK(dark[1].toMap()[QStringLiteral("id")] == QStringLiteral("high-contrast"));
     CHECK(dark[1].toMap()[QStringLiteral("name")] == QStringLiteral("High contrast"));
 }
@@ -289,6 +292,7 @@ TEST_CASE("Themes: the page is the theme's own, or the one chosen for its kind",
     CHECK(themes.currentPage() == QStringLiteral("white"));
     CHECK_FALSE(themes.pageDark());
     CHECK(themes.page() == Themes::findPage(u"white")->colours);
+    CHECK(luminance(themes.page().staff) > luminance(themes.page().ink));
     themes.choose(QStringLiteral("sepia"));
     CHECK(themes.currentPage() == QStringLiteral("cream"));
 

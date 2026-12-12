@@ -341,8 +341,9 @@ ghostnote [FILE...] [--track N|all] [--view notation|tab|both] [--seek SECONDS]
   system's language. With `--smoke-test` or `--screenshot` the app first prints
   `ui language: es`, which `app.smoke_spanish` checks; `app.language_unknown`
   checks that a language without a catalog is refused.
-- `--theme ID` shows the window in that theme (ADR-0288): `ghostnote-light`,
-  `sepia`, `ghostnote-dark` or `high-contrast`, as View ▸ Theme chooses it,
+- `--theme ID` shows the window in that theme (ADR-0288): `ghostnote-light`
+  (Ghost Daylight), `sepia`, `ghostnote-dark` (Ghost Midnight) or
+  `high-contrast`, as View ▸ Theme chooses it,
   making the window light or dark as the theme is. With `--smoke-test` or
   `--screenshot` the app prints `theme: ID (light|dark)`, which
   `app.smoke_theme_*` check, one test a theme; an unknown id is refused with

@@ -104,9 +104,11 @@ TEST_CASE("Rig costs: timed only while measured, read through a ring", "[audio][
     CHECK(costs.frames >= 45000);
     CHECK(costs.frames <= 48000);
     CHECK(costs.dropped == 0);
+    // A share has no upper bound here: a sanitizer or a slow runner can take
+    // longer than the audio lasts, and the share then rises past 1.
     for (const auto& block : costs.blocks) {
+        CHECK(std::isfinite(block.share));
         CHECK(block.share >= 0.0);
-        CHECK(block.share < 1.0);
     }
     CHECK(costs.blocks[1].seconds > 0.0); // a reverb always takes some time
     CHECK(costs.blocks[1].share > costs.blocks[2].share);

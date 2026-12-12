@@ -733,3 +733,18 @@ TEST_CASE("Meters: read on another thread while the audio thread plays",
     CHECK(meters > 0);
     CHECK(counted <= 2000 * 256);
 }
+
+TEST_CASE("Meters: left and right sample peaks are independent and restart at each reading",
+          "[audio][meters]") {
+    MeterAnalysis analysis(48000.0);
+    analysis.add(std::array{0.25f, -0.5f, -1.0f, 0.125f});
+    const auto first = analysis.take();
+    CHECK(first.leftPeak == 0.0);
+    CHECK_THAT(first.rightPeak, WithinAbs(-6.0206, 0.001));
+    CHECK(first.peak == first.leftPeak);
+    analysis.add(std::array{0.0f, 0.25f});
+    const auto next = analysis.take();
+    CHECK(next.leftPeak == -std::numeric_limits<double>::infinity());
+    CHECK_THAT(next.rightPeak, WithinAbs(-12.0412, 0.001));
+    CHECK(next.peak == next.rightPeak);
+}

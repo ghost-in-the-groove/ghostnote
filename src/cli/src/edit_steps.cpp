@@ -6,6 +6,7 @@
 
 #include <ghostnote/core/asset.hpp>
 #include <ghostnote/core/builtin_cabinets.hpp>
+#include <ghostnote/core/builtin_rigs.hpp>
 #include <ghostnote/core/clipboard.hpp>
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/document.hpp>
@@ -1390,6 +1391,20 @@ std::unique_ptr<Command> blockFileStep(const Song& song, const Step& step) {
 // its blocks whose files could not be read are switched off.
 std::unique_ptr<Command> rigLoadStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
+    if (step.word(2).starts_with("builtin:") && !step.has(3)) {
+        // A rig that comes with the program (ADR-0437): copied into the track.
+        const std::string_view name = step.word(2).substr(std::string_view("builtin:").size());
+        const std::optional<std::size_t> found = core::findBuiltinRig(name);
+        if (!found) {
+            std::vector<std::string> names;
+            for (const core::BuiltinRig& each : core::builtinRigs()) {
+                names.emplace_back(each.name);
+            }
+            throw StepSyntaxError(std::format("rig-load: not a built-in rig: {}", name),
+                                  std::move(names), "rig-load <track> <path>|builtin:<name>");
+        }
+        return loadRig(song, track, core::builtinRigs()[*found].rig);
+    }
     const std::filesystem::path path = ghostnote::files::pathFromUtf8(step.rawRest(2));
     auto read = ghostnote::io::openRigFile(path);
     if (!read) {
@@ -3146,7 +3161,7 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .run = &blockFileStep},
     {.verb = "rig-load",
      .section = Section::Rigs,
-     .forms = {"rig-load <track> <path>"},
+     .forms = {"rig-load <track> <path>|builtin:<name>"},
      .run = &rigLoadStep},
     {.verb = "cable-add",
      .section = Section::Rigs,

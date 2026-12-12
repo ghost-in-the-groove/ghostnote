@@ -194,6 +194,7 @@ base speaks one vocabulary. American terms follow MusicXML.
 | bus (de envío) | bus | `Bus::Reverb`, `Bus::Delay` | Where every track sends part of itself, after its fader and pan, to go through one chain and come back into the mix at unity (ADR-0340) |
 | envío | send | `TrackSends` | How much of a track goes to the reverb or delay bus, 0 to 1; the gain is the level squared (ADR-0340) |
 | máster | master | `Bus::Master` | The chain on the whole mix, before the soft limiter; the metronome's clicks go past it (ADR-0340) |
+| rig incluido | built-in rig | `BuiltinRig` | One of the six rigs that come with the program (clean, crunch, lead, metal, bass, acoustic), each with four macros (gain, tone, ambience, level) and a snapshot or two; `rig-load <track> builtin:<name>` copies one into a track (ADR-0437) |
 | gabinete incluido | built-in cabinet | `BuiltinCabinet` | One of the designed impulse responses that come with the program (1x12, 2x12, 4x12 closed and open, a bass 4x10); a song names it by `"builtin"` and does not carry its bytes (ADR-0436) |
 | rig (de guitarra) | rig | `Rig`, `Track::rigs()` | A track's own sound after its instrument: pedals, an amp and a cabinet as blocks joined by cables, before its chain of mixing effects; up to 8 a track (ADR-0410) |
 | bloque (de un rig) | block | `RigBlock` | An effect placed in a rig: a pedal, an amp, a capture, a cabinet, a split or a mix, known by an identifier that never changes; at most 24 a rig (ADR-0410) |

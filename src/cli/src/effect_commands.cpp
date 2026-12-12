@@ -10,6 +10,7 @@
 #include <ghostnote/audio/rig_cost.hpp>
 #include <ghostnote/core/asset.hpp>
 #include <ghostnote/core/builtin_cabinets.hpp>
+#include <ghostnote/core/builtin_rigs.hpp>
 #include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/eq_response.hpp>
 #include <ghostnote/core/mix_effects.hpp>
@@ -217,6 +218,41 @@ void printBuiltinCabinets() {
     }
 }
 
+// The rigs that come with the program (ADR-0437): the name rig-load calls
+// one by, its blocks and its macros.
+void printBuiltinRigs() {
+    for (const core::BuiltinRig& each : core::builtinRigs()) {
+        std::string macros;
+        for (const core::RigMacro& macro : each.rig.macros) {
+            macros += std::format("{}{}", macros.empty() ? "" : ", ", macro.name);
+        }
+        std::cout << std::format("built-in rig {}: {}, {} blocks; macros {}; {}\n", each.name,
+                                 each.title, each.rig.blocks.size(), macros, each.description);
+    }
+}
+
+void writeBuiltinRigs(JsonWriter& out) {
+    out.key("builtinRigs").beginArray();
+    for (const core::BuiltinRig& each : core::builtinRigs()) {
+        out.beginObject()
+            .field("name", each.name)
+            .field("title", each.title)
+            .field("description", each.description)
+            .field("blocks", each.rig.blocks.size())
+            .key("macros")
+            .beginArray();
+        for (const core::RigMacro& macro : each.rig.macros) {
+            out.beginObject().field("slot", macro.slot).field("name", macro.name).endObject();
+        }
+        out.endArray().key("snapshots").beginArray();
+        for (const core::RigSnapshot& snapshot : each.rig.snapshots) {
+            out.beginObject().field("slot", snapshot.slot).field("name", snapshot.name).endObject();
+        }
+        out.endArray().endObject();
+    }
+    out.endArray();
+}
+
 void writeBuiltinCabinets(JsonWriter& out) {
     out.key("builtin").beginArray();
     for (const core::BuiltinCabinet& cabinet : core::builtinCabinets()) {
@@ -325,8 +361,12 @@ int runKinds(bool json) {
         out.endObject();
     }
     if (json) {
-        out.endArray().endObject();
+        out.endArray();
+        writeBuiltinRigs(out);
+        out.endObject();
         std::cout << out.text() << '\n';
+    } else {
+        printBuiltinRigs();
     }
     return kExitOk;
 }

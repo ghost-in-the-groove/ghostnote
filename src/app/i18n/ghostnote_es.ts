@@ -4483,6 +4483,93 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::BuiltinRig</name>
+    <message>
+        <source>Clean</source>
+        <translation>Limpio</translation>
+    </message>
+    <message>
+        <source>Crunch</source>
+        <translation>Crunch</translation>
+    </message>
+    <message>
+        <source>Lead</source>
+        <translation>Solista</translation>
+    </message>
+    <message>
+        <source>Metal</source>
+        <translation>Metal</translation>
+    </message>
+    <message>
+        <source>Bass</source>
+        <translation>Bajo</translation>
+    </message>
+    <message>
+        <source>Acoustic</source>
+        <translation>Acústica</translation>
+    </message>
+    <message>
+        <source>Gain</source>
+        <translation>Ganancia</translation>
+    </message>
+    <message>
+        <source>Tone</source>
+        <translation>Tono</translation>
+    </message>
+    <message>
+        <source>Ambience</source>
+        <translation>Ambiente</translation>
+    </message>
+    <message>
+        <source>Level</source>
+        <translation>Nivel</translation>
+    </message>
+    <message>
+        <source>Bright</source>
+        <translation>Brillante</translation>
+    </message>
+    <message>
+        <source>Warm</source>
+        <translation>Cálido</translation>
+    </message>
+    <message>
+        <source>Edge of breakup</source>
+        <translation>Al borde de la saturación</translation>
+    </message>
+    <message>
+        <source>Rhythm</source>
+        <translation>Ritmo</translation>
+    </message>
+    <message>
+        <source>Lead boost</source>
+        <translation>Realce de solo</translation>
+    </message>
+    <message>
+        <source>Chug</source>
+        <translation>Machaque</translation>
+    </message>
+    <message>
+        <source>Solo</source>
+        <translation>Solo</translation>
+    </message>
+    <message>
+        <source>Fingers</source>
+        <translation>Con los dedos</translation>
+    </message>
+    <message>
+        <source>Grit</source>
+        <translation>Mordiente</translation>
+    </message>
+    <message>
+        <source>Strummed</source>
+        <translation>Rasgueado</translation>
+    </message>
+    <message>
+        <source>Fingerpicked</source>
+        <translation>Punteado</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::CaretEditor</name>
     <message>
         <source>Tie</source>

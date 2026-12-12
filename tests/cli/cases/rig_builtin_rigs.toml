@@ -1,0 +1,46 @@
+# End-to-end cases of ghostnote-cli: the rigs that come with the program
+# (ADR-0437). One [[case]] per test; the keys are described in
+# tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'builtin_rigs_listed'
+run = 'effects'
+stdout = [
+  '\nbuilt-in rig clean: Clean, 3 blocks; macros Gain, Tone, Ambience, Level; ',
+  '\nbuilt-in rig metal: Metal, 5 blocks; macros Gain, Tone, Ambience, Level; ',
+  '\nbuilt-in rig bass: Bass, 4 blocks; ',
+]
+
+[[case]]
+name = 'builtin_rigs_listed_json'
+run = '--json effects'
+json_has = [
+  '{"name":"clean","title":"Clean","description":"Open and sparkling, a plate on the end.","blocks":3,"macros":[{"slot":0,"name":"Gain"},{"slot":1,"name":"Tone"},{"slot":2,"name":"Ambience"},{"slot":3,"name":"Level"}],"snapshots":[{"slot":0,"name":"Bright"},{"slot":1,"name":"Warm"}]}',
+]
+
+[[case]]
+name = 'builtin_rig_loaded'
+run = '--json edit --out {out}/cli-builtin-rig.ghost "add-track electric-guitar" "append-measures 1" "rig-load 0 builtin:lead"'
+json_has = '{"undo":{"count":3,"next":"Load rig"}}'
+makes = 'cli-builtin-rig.ghost'
+
+[[case]]
+name = 'builtin_rig_listed_in_the_song'
+run = 'rigs {out}/cli-builtin-rig.ghost'
+stdout = [
+  'rig 1 Lead',
+  '4x12 closed',
+  'macro 0 Gain 0.5: drives block 2 gain 50..85',
+  'snapshot 0 Lead boost',
+]
+
+[[case]]
+name = 'builtin_rig_macro_moves'
+run = '--json edit --in {out}/cli-builtin-rig.ghost "macro-set 0 1 3 Level 1"'
+json_has = '{"undo":{"count":1,"next":"Set macro"}}'
+
+[[case]]
+name = 'builtin_rig_unknown'
+run = 'edit --in {out}/cli-builtin-rig.ghost "rig-load 0 builtin:banjo"'
+exit = 2
+stderr = ['not a built-in rig: banjo', 'valid: clean, crunch, lead, metal, bass, acoustic']

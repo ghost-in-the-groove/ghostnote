@@ -3456,6 +3456,14 @@
 <context>
     <name>PracticeControls</name>
     <message>
+        <source>More practice controls</source>
+        <translation>Más controles de práctica</translation>
+    </message>
+    <message>
+        <source>Count-in</source>
+        <translation>Cuenta previa</translation>
+    </message>
+    <message>
         <source>Metronome</source>
         <translation>Metrónomo</translation>
     </message>
@@ -4050,6 +4058,13 @@
         <translation>
             <numerusform>%n compás</numerusform>
             <numerusform>%n compases</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n notice(s)</source>
+        <translation>
+            <numerusform>%n aviso</numerusform>
+            <numerusform>%n avisos</numerusform>
         </translation>
     </message>
     <message numerus="yes">

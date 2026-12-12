@@ -144,7 +144,7 @@ if(TARGET ghostnote)
   # (main.cpp sets it). The transport plays through a device of the tests' own
   # (ADR-0126).
   ghostnote_add_unit_tests(app MAIN app/main.cpp
-    LIBRARIES ghostnote_app_qml ghostnote_app_icon
+    LIBRARIES ghostnote_app_qml ghostnote_app_qmlplugin ghostnote_app_icon
     DL_PATHS "$<TARGET_FILE_DIR:Qt6::Core>")
   set_target_properties(ghostnote_app_tests PROPERTIES AUTOMOC ON)
   target_compile_definitions(ghostnote_app_tests PRIVATE

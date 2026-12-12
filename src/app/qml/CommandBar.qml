@@ -5,9 +5,8 @@
 // play) centred on the window, with the readings of the measure, the time and
 // the tempo in one pill beside it; the practice controls and the command
 // palette's button at the right. Its lower edge is the song string, while the
-// workspace panels live on the left and right rails. In a narrow window an
-// independent greedy budget drops optional parts in priority order while
-// keeping high-frequency tools visible.
+// workspace panels live on the left and right rails. Centre the transport
+// and its readings together, reserving room on both sides for the tools.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -81,13 +80,6 @@ Rectangle {
     /// Between the practice controls and the command palette's button.
     readonly property real rightGap: 8
     readonly property real dividerWidth: 13
-    readonly property real fileToolWidth: 30
-    readonly property real nameCost: nameWidth - markWidth
-    readonly property real editFilesCost: 3 * (fileToolWidth + files.spacing)
-    readonly property real measureCost: hasScore ? readingsGap + measureCell.implicitWidth + wellEdge : 0
-    readonly property real togglesCost: hasScore ? practice.toggles : 0
-    readonly property real timeCost: hasScore ? timeCell.implicitWidth + 1 : 0
-    readonly property real tempoCost: hasScore ? tempoCell.implicitWidth + 1 : 0
     // The palette's button: an icon in a narrow window, then a field with its
     // name and its keys, which grows to read as a field when there is room.
     readonly property real compactSearchWidth: 30
@@ -100,30 +92,17 @@ Rectangle {
     /// than the one measured (Linux's) still leaves them inside the bar.
     readonly property real fontSlack: 12
 
-    // What always shows, plus an independent greedy budget so optional readouts
-    // and file tools stay visible as long as they fit individually.
-    readonly property real baseNeeded: Math.ceil(edgeLeft + markWidth + dividerWidth + fileToolWidth + zoneGap
-                                                 + (hasScore ? transport.implicitWidth + zoneGap
-                                                               + practice.coreWidth + 2 + rightGap
-                                                             : 0)
-                                                 + compactSearchWidth + edgeRight + fontSlack)
-    readonly property real budget0: Math.max(0, width - baseNeeded)
-    readonly property bool showMeasure: hasScore && budget0 >= measureCost
-    readonly property real budget1: showMeasure ? budget0 - measureCost : budget0
-    readonly property bool showEditFiles: hasScore && budget1 >= editFilesCost
-    readonly property real budget2: showEditFiles ? budget1 - editFilesCost : budget1
-    // Metronome and count-in require the measure readout to stay visible first.
-    readonly property bool showToggles: showMeasure && budget2 >= togglesCost
-    readonly property real budget3: showToggles ? budget2 - togglesCost : budget2
-    readonly property bool showTime: showMeasure && budget3 >= timeCost
-    readonly property real budget4: showTime ? budget3 - timeCost : budget3
-    readonly property bool showTempo: showMeasure && budget4 >= tempoCost
-    readonly property real budget5: showTempo ? budget4 - tempoCost : budget4
-    // The name after the mark.
-    readonly property bool showName: budget5 >= nameCost
-    readonly property real budget6: showName ? budget5 - nameCost : budget5
-    readonly property bool showSearchLabel: budget6 >= Math.max(0, wideSearchWidth - compactSearchWidth)
-    readonly property bool roomySearch: budget6 >= roomySearchWidth - compactSearchWidth
+    // At narrow widths keep the current position, leaving totals in the tips.
+    // The two wings can expand independently without moving the centre.
+    readonly property bool compact: hasScore && width < 840
+    readonly property real centreWidth: hasScore ? transport.implicitWidth + readingsGap + well.width : 0
+    readonly property real wingWidth: hasScore ? (width - centreWidth) / 2 - zoneGap : width / 2
+    readonly property bool showName: edgeLeft + nameWidth + dividerWidth + files.implicitWidth + 2
+                                     + fontSlack <= wingWidth
+    readonly property real searchSpace: wingWidth - edgeRight - fontSlack
+                                        - (hasScore ? practiceCapsule.implicitWidth + rightGap : 0)
+    readonly property bool showSearchLabel: searchSpace >= wideSearchWidth
+    readonly property bool roomySearch: searchSpace >= roomySearchWidth
 
     implicitHeight: menuRowHeight + mainRowHeight
     color: Theme.night
@@ -199,43 +178,52 @@ Rectangle {
                 }
             }
 
-            Row {
-                id: files
-
+            Rectangle {
                 objectName: "fileTools"
-                spacing: 2
+                implicitWidth: files.implicitWidth + 2
+                implicitHeight: Theme.control
+                radius: Theme.radiusSmall
+                color: Theme.nightWell
+                border.color: Theme.nightLine
 
-                BarTool {
-                    iconPath: Icons.open
-                    tip: qsTr("Open a score")
-                    keys: KeyMap.labels["file.open"] ?? ""
-                    onClicked: root.openRequested()
-                }
-                BarTool {
-                    visible: root.hasScore && root.showEditFiles
-                    enabled: root.document.modified || !root.document.savesInPlace
-                    iconPath: Icons.save
-                    tip: qsTr("Save")
-                    keys: KeyMap.labels["file.save"] ?? ""
-                    onClicked: root.saveRequested()
-                }
-                BarTool {
-                    visible: root.hasScore && root.showEditFiles
-                    enabled: root.document.canUndo
-                    iconPath: Icons.undo
-                    tip: root.document.canUndo ? qsTr("Undo %1").arg(root.document.undoName)
-                                               : qsTr("Undo")
-                    keys: KeyMap.labels["edit.undo"] ?? ""
-                    onClicked: root.document.undo()
-                }
-                BarTool {
-                    visible: root.hasScore && root.showEditFiles
-                    enabled: root.document.canRedo
-                    iconPath: Icons.redo
-                    tip: root.document.canRedo ? qsTr("Redo %1").arg(root.document.redoName)
-                                               : qsTr("Redo")
-                    keys: KeyMap.labels["edit.redo"] ?? ""
-                    onClicked: root.document.redo()
+                Row {
+                    id: files
+
+                    anchors.centerIn: parent
+                    spacing: 2
+
+                    BarTool {
+                        iconPath: Icons.open
+                        tip: qsTr("Open a score")
+                        keys: KeyMap.labels["file.open"] ?? ""
+                        onClicked: root.openRequested()
+                    }
+                    BarTool {
+                        visible: root.hasScore
+                        enabled: root.document.modified || !root.document.savesInPlace
+                        iconPath: Icons.save
+                        tip: qsTr("Save")
+                        keys: KeyMap.labels["file.save"] ?? ""
+                        onClicked: root.saveRequested()
+                    }
+                    BarTool {
+                        visible: root.hasScore
+                        enabled: root.document.canUndo
+                        iconPath: Icons.undo
+                        tip: root.document.canUndo ? qsTr("Undo %1").arg(root.document.undoName)
+                                                   : qsTr("Undo")
+                        keys: KeyMap.labels["edit.undo"] ?? ""
+                        onClicked: root.document.undo()
+                    }
+                    BarTool {
+                        visible: root.hasScore
+                        enabled: root.document.canRedo
+                        iconPath: Icons.redo
+                        tip: root.document.canRedo ? qsTr("Redo %1").arg(root.document.redoName)
+                                                   : qsTr("Redo")
+                        keys: KeyMap.labels["edit.redo"] ?? ""
+                        onClicked: root.document.redo()
+                    }
                 }
             }
         }
@@ -253,7 +241,7 @@ Rectangle {
                 const low = root.edgeLeft + leftGroup.implicitWidth + root.zoneGap;
                 const high = mainRow.width - root.edgeRight - rightGroup.implicitWidth - root.zoneGap
                              - (well.visible ? root.readingsGap + well.width : 0) - width;
-                return Math.max(low, Math.min((mainRow.width - width) / 2, high));
+                return Math.max(low, Math.min((mainRow.width - root.centreWidth) / 2, high));
             }
             spacing: 4
 
@@ -313,7 +301,7 @@ Rectangle {
             objectName: "readings"
             anchors.verticalCenter: parent.verticalCenter
             x: transport.x + transport.width + root.readingsGap
-            visible: root.showMeasure
+            visible: root.hasScore
             width: cells.implicitWidth + root.wellEdge
             height: Theme.control
             radius: Theme.radiusSmall
@@ -331,9 +319,9 @@ Rectangle {
                     objectName: "measureReadout"
                     iconPath: Icons.measure
                     value: root.playingMeasure
-                    rest: " / " + root.document.measureCount
-                    widest: "888 / 888"
-                    tip: qsTr("Measure")
+                    rest: root.compact ? "" : " / " + root.document.measureCount
+                    widest: root.compact ? "8888" : "8888 / 8888"
+                    tip: root.compact ? qsTr("Measure") + " / " + root.document.measureCount : qsTr("Measure")
                 }
                 Rectangle {
                     visible: timeCell.visible
@@ -346,11 +334,10 @@ Rectangle {
                     id: timeCell
 
                     objectName: "timeReadout"
-                    visible: root.showTime
                     value: root.clock(root.playback.position)
-                    rest: " / " + root.clock(root.document.duration)
-                    widest: "88:88 / 88:88"
-                    tip: qsTr("Time")
+                    rest: root.compact ? "" : " / " + root.clock(root.document.duration)
+                    widest: root.compact ? "888:88" : "888:88 / 888:88"
+                    tip: root.compact ? qsTr("Time") + " / " + root.clock(root.document.duration) : qsTr("Time")
                 }
                 Rectangle {
                     visible: tempoCell.visible
@@ -363,10 +350,9 @@ Rectangle {
                     id: tempoCell
 
                     objectName: "tempoReadout"
-                    visible: root.showTempo
-                    symbol: ""
-                    value: "= " + root.playingTempo
-                    widest: "= 888"
+                    value: root.playingTempo
+                    rest: " BPM"
+                    widest: "8888 BPM"
                     tip: root.document.speed === 100
                          ? qsTr("Tempo")
                          : qsTr("Tempo at %1 % of the speed written").arg(root.document.speed)
@@ -401,7 +387,8 @@ Rectangle {
                     insideCapsule: true
                     document: root.document
                     playback: root.playback
-                    compact: !root.showToggles
+                    compact: root.compact || coreWidth + toggles + 2 + root.rightGap
+                             + root.compactSearchWidth + root.edgeRight + root.fontSlack > root.wingWidth
                 }
             }
 

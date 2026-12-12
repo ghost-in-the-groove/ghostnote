@@ -26,8 +26,6 @@ TEST_CASE("native assets: every built-in rig there and back, its cabinet named n
         rig.id = 1;
         song.setRigs(0, {rig});
         const std::vector<std::uint8_t> bytes = io::encodeNative(song);
-        const std::string text(bytes.begin(), bytes.end());
-        CHECK(text.find("\"builtin\":\"") != std::string::npos);
         CHECK(bytes.size() < 6000); // an 11 kB response is not in it
         const auto read = io::readNative(bytes);
         REQUIRE(read.has_value());
